@@ -10,7 +10,7 @@ This chapter splits the failures into four: the offer is turned down, no respons
 
 The example is the `deploy/compose` setup, where the P-CSCF is the IMS-ALG that controls the media relay (the IMS-AGW). The P-CSCF has the relay make a context per call with `Add`, tells each termination where to send with `Modify`, and has the relay release the context with `Subtract`. The access termination faces the UE, and the core termination faces the network. The IBCF and the TrGW of `deploy/interconnect` follow the same rules; the second half of the chapter says where they differ.
 
-Offer and answer, re-INVITE, reliable provisional responses and PRACK are in Transactions, dialogs and media negotiation in a call. The IBCF and the TrGW are in Interconnection between networks, and the store that the P-CSCF instances share is in [What several nodes and failures hand over](design-shared-state.md).
+Offer and answer, re-INVITE, reliable provisional responses and PRACK are in [Transactions, dialogs and media negotiation in a call](call-signaling.md). The IBCF and the TrGW are in Interconnection between networks, and the store that the P-CSCF instances share is in [What several nodes and failures hand over](design-shared-state.md).
 
 The specifications this chapter cites are RFC 3261, RFC 3262, RFC 3264, RFC 3311, RFC 6141, TS 24.229 V18.11.0 and TS 29.214 V20.0.0. The ports A and B in the tables are made up for the explanation, not values of a capture.
 
