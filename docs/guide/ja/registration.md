@@ -178,7 +178,7 @@ S-CSCF は **401 Unauthorized** で答えます。**WWW-Authenticate** ヘッダ
 - `algorithm=MD5`。
 - `qop="auth"`。
 
-同時に、タイマー **reg-await-auth**（4 分、TS 24.229 Table 7.7.1）を始めます。
+同時に、タイマー **reg-await-auth**（4 分、TS 24.229 Table 7.8.1）を始めます。
 
 reg-await-auth が切れるまでに答えが来なければ、認証は失敗です（TS 24.229 5.4.1.2.3）。S-CSCF は Server-Assignment-Type が `AUTHENTICATION_TIMEOUT` の SAR を HSS に送ります。HSS はこれを受けて、手順 5 で付けた認証中の印を消します。利用者が登録していなければ、S-CSCF の名前も消します（TS 29.228 6.1.2.1）。それまで登録していたユーザは、登録されたままです。
 

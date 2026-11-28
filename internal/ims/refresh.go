@@ -22,7 +22,7 @@ func RefreshAfter(expires time.Duration) time.Duration {
 // subscription, 3761 s.
 const RegEventMargin = 161 * time.Second
 
-// RegAwaitAuth is the reg-await-auth timer of TS 24.229 Table 7.7.1, 4
+// RegAwaitAuth is the reg-await-auth timer of TS 24.229 Table 7.8.1, 4
 // minutes: how long the S-CSCF waits for the answer to a challenge
 // (5.4.1.2.1 step 7), and with IMS AKA the temporary lifetime of the
 // security associations that the challenge sets up in the UE and in the

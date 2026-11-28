@@ -160,7 +160,7 @@ The HSS also stores this S-CSCF for the user and marks the authentication as pen
 
 ### 6. The S-CSCF challenges the UE: 401
 
-The S-CSCF answers **401 Unauthorized** with a **WWW-Authenticate** header: the realm, a `nonce` it generated, `algorithm=MD5` and `qop="auth"` (TS 24.229 5.4.1.2.1B). It starts the timer **reg-await-auth**, 4 minutes (TS 24.229 Table 7.7.1).
+The S-CSCF answers **401 Unauthorized** with a **WWW-Authenticate** header: the realm, a `nonce` it generated, `algorithm=MD5` and `qop="auth"` (TS 24.229 5.4.1.2.1B). It starts the timer **reg-await-auth**, 4 minutes (TS 24.229 Table 7.8.1).
 
 If no answer comes before reg-await-auth runs out, the authentication has failed (TS 24.229 5.4.1.2.3). The S-CSCF sends the HSS a SAR with Server-Assignment-Type `AUTHENTICATION_TIMEOUT`. With it the HSS clears the pending mark of step 5, and the name of the S-CSCF as well if the user is not registered (TS 29.228 6.1.2.1). A user who was registered before stays registered.
 
