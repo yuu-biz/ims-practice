@@ -130,7 +130,7 @@ func (s *SCSCF) check(req *sip.Message, c sip.Credentials, ch Challenge) verdict
 
 1. Call-ID が、認証を求めた REGISTER と同じか。レルムが S-CSCF の出したものか。答えに `cnonce` と `nc` があるか。どれかが欠ければ、問いへの答えになっていません（TS 24.229 5.4.1.2.2A）。
 2. UE が Authorization に書いた algorithm が、401 で示したものか。ここでは MD5 です。algorithm を書かない答えも MD5 とみなします（RFC 2617 3.2.1）。示していない algorithm の答えは、確かめるまでもなく誤りです。
-3. その algorithm の H(A1) から計算した答えが、UE の `response` と一致するか。一致しなければパスワードが違います。SIP Digest では、`ch.digestHA1` が返すのは HSS から受け取った H(A1) そのものです。同じ関数は、IMS-AKA では認証ベクトルから H(A1) を作ります（VoLTE の登録と通話）。
+3. その algorithm の H(A1) から計算した答えが、UE の `response` と一致するか。一致しなければパスワードが違います。SIP Digest では、`ch.digestHA1` が返すのは HSS から受け取った H(A1) そのものです。同じ関数は、IMS-AKA では認証ベクトルから H(A1) を作ります（[VoLTE の登録と通話](volte.md)）。
 4. 答えが、いま待っている nonce への最初の答えか。パスワードは正しいのに nonce が古い場合は、誤りではなく「古い」として扱い、新しい nonce で問い直します（TS 24.229 5.4.1.2.3B）。
 
 `valid` なら、S-CSCF はチャレンジを消し、SAR（Server-Assignment-Request）を Server-Assignment-Type が `REGISTRATION`（1）で HSS に送ります。HSS は利用者がこの S-CSCF に登録されたと記録し、SAA の User-Data で利用者のプロファイルを返します。プロファイルには、一緒に登録される識別子と iFC が入っています。S-CSCF はそのあとで登録先を保存し、200 OK で答えます。
