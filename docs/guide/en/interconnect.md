@@ -646,7 +646,7 @@ A short message from UE B1 to UE A1 takes the same steps with the networks swapp
 
 The IP-SM-GW of network A sends that MESSAGE to UE A1 through the I-CSCF and the S-CSCF, like every short message for a user. Its P-Asserted-Identity is the IP-SM-GW's own URI, and the criterion has a negated condition on it, so the S-CSCF does not send the MESSAGE back to the IP-SM-GW. Without that condition, every short message for a user would loop between the S-CSCF and the IP-SM-GW. TS 23.218 5.2.3 NOTE 5 warns about such loops of the filter criteria. A short message inside network A still reaches the user the way the SMS guide shows.
 
-This project carries short messages between the networks this way because it is the one path that goes through the IBCFs, so the message shows in the capture of the link. The standard path for a user with an MSISDN goes from the SC through an SMS-GMSC, which asks the HSS of network B and hands the message to its IP-SM-GW over MAP or SGd (TS 23.204 6.4). This project has neither, so the short message crosses the II-NNI in SIP, the way TS 23.204 6.3a and 6.4a carry one between IMS networks for users without an MSISDN, without the multipart body that TS 24.341 5.3.3.5.2 adds.
+The standard path for a user with an MSISDN goes from the SC through an SMS-GMSC, which asks the HSS of network B and hands the message to its IP-SM-GW over MAP or SGd (TS 23.204 6.4). In this project the SC reaches the HSS and the IP-SM-GW of its own network only: no MAP or Diameter link joins the two networks, only the IBCFs do. So the short message crosses the II-NNI in SIP, the way TS 23.204 6.3a and 6.4a carry one between IMS networks for users without an MSISDN, without the multipart body that TS 24.341 5.3.3.5.2 adds.
 
 ## Wireshark display filters
 
@@ -724,7 +724,7 @@ Each item has a `SIMPLIFIED:` comment in the code; `grep -rn "SIMPLIFIED:" inter
 | Border, TS 26.114 6.2.5.2 | `b=AS` is not computed again for the codecs that are left. | The value of the widest codec stays large enough. |
 | Border, TS 24.229 5.10.8 | There is no local policy that treats a request without Privacy as one that asks for it. | No scenario needs it. |
 | SC, TS 23.204 6.4 step 3 | The SC finds a user of another network by ENUM, not by asking that network's HSS through an SMS-GMSC. | This project has no SMS-GMSC, MAP or S6c. |
-| IP-SM-GW, TS 23.204 6.4 steps 2 to 4 | The short message crosses in a SIP MESSAGE with the RP-DATA alone, not over MAP or SGd, and not in the multipart form of TS 24.341 5.3.3.5.2. | It is the one path that goes through the IBCF, so the short message crosses the border in the capture. |
+| IP-SM-GW, TS 23.204 6.4 steps 2 to 4 | The short message crosses in a SIP MESSAGE with the RP-DATA alone, not over MAP or SGd, and not in the multipart form of TS 24.341 5.3.3.5.2. | The SC of this project reaches the HSS and the IP-SM-GW of its own network only: no MAP or Diameter link joins the two networks, only the IBCFs do. |
 | IP-SM-GW, TS 24.341 5.3.3.5.4 and 5.3.3.5.6, TS 23.204 6.5 step 6 | No delivery report crosses back. The sending side ends the delivery when the other network accepts the MESSAGE; the receiving side reports to its own SC only. | It keeps both IP-SM-GWs to what they already do. |
 
 ## Clean up
