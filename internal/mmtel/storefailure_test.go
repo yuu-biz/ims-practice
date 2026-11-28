@@ -121,10 +121,12 @@ func TestAnINVITEWhoseReplacesCannotBeRead(t *testing.T) {
 	}
 }
 
-// TestACallThatCannotBeStored: the store fails once the callee has
-// answered. The caller has its 200 and the callee the ACK by then, so
-// the call goes on in this instance, and each side's BYE reaches the
-// other.
+// TestACallThatCannotBeStored: the store fails before the caller's
+// INVITE. The AS writes nothing of a call before the callee answers
+// (KeepDialogs), so the INVITE goes through, and the record that it
+// writes once the callee has answered does not get into the store. The
+// caller has its 200 and the callee the ACK by then, so the call goes on
+// in this instance, and the caller's BYE reaches the callee.
 func TestACallThatCannotBeStored(t *testing.T) {
 	as, kv := startASOnAStore(t, mmtel.Config{})
 	kv.down.Store(true)
