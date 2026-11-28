@@ -88,7 +88,7 @@ The first is `accept`, which accepts the registration after checking the answer 
 
 It compares only when a registration is stored and the arriving Contact is the same as the stored Contact. If the Contact differs, the rule treats it as another binding, so there is no comparison. In this implementation, the new Contact replaces the old binding.
 
-A registration past its expiry is not a stored binding for this comparison, even while it waits in the store for the S-CSCF to handle its expiry. A binding that has run out is gone, and step 7 compares only with a binding that exists. So a REGISTER with the Call-ID of an expired binding and a CSeq that is not higher is not refused: it starts a new registration. Registration order and expiry shows how the S-CSCF reads the registration so.
+A registration past its expiry is not a stored binding for this comparison, even while it waits in the store for the S-CSCF to handle its expiry. A binding that has run out is gone, and step 7 compares only with a binding that exists. So a REGISTER with the Call-ID of an expired binding and a CSeq that is not higher is not refused: it starts a new registration. [Registration order and expiry](design-registration-order.md) shows how the S-CSCF reads the registration so.
 
 The second is the deregistration, `deregister`.
 
@@ -156,7 +156,7 @@ The same CSeq arriving twice is not the same as a retransmission of one request.
 
 When several S-CSCFs run and keep the registrations in a shared store, another S-CSCF may rewrite the same user's registration between the comparison and the write. If two S-CSCFs each read an old CSeq, compare and both write, the comparison means nothing.
 
-The S-CSCF of this implementation takes a lock per user at the start of handling a REGISTER (`s.users.Lock` in `register`). Then only one S-CSCF at a time reads, compares and writes for the same user. It is a lock per user, not a lock that stops the whole role. Registration order and expiry looks at what this lock guarantees and what it does not.
+The S-CSCF of this implementation takes a lock per user at the start of handling a REGISTER (`s.users.Lock` in `register`). Then only one S-CSCF at a time reads, compares and writes for the same user. It is a lock per user, not a lock that stops the whole role. [Registration order and expiry](design-registration-order.md) looks at what this lock guarantees and what it does not.
 
 ## Run it yourself
 
