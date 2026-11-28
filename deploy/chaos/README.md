@@ -150,13 +150,13 @@ docker compose run -d --name b1-answer ue-b1 answer "${b1[@]}" -ring 1s -tone 12
 docker compose run --rm ue call -tone 10s tel:+12025550151
 ```
 
-During the call, `deploy/chaos/fault.sh kill ibcf-a`, and three seconds later `deploy/chaos/fault.sh start ibcf-a`. The voice goes on: in the capture of the link (`captures/nni/`), the RTP between the TrGWs has no gap, because only the IBCF died. The BYE at the end crosses the new IBCF A and ends the call in both networks: the IBCF is a proxy, and the Route of the BYE says where it goes. But the new IBCF A has lost what the old one kept of the call, and nobody releases the call's context in TrGW A:
+During the call, `deploy/chaos/fault.sh kill ibcf-a`, and three seconds later `deploy/chaos/fault.sh start ibcf-a`. The voice goes on: in the capture of the link (`captures/nni/`), the RTP between the TrGWs has no gap, because only the IBCF died. But the IBCF is a B2BUA, and the two dialogs of the call were in the process that died. The IBCFs of `deploy/interconnect` have no `store` section, so the new IBCF A starts with no record of the call ("When an IBCF instance starts again" in [the interconnect guide](../../docs/guide/en/interconnect.md)). When UE A1 hangs up, the MMTel AS answers its BYE and sends its own BYE towards network B; with the filter `sip.Method == "BYE" || sip.CSeq.method == "BYE"` in network A's capture, the new IBCF A answers that BYE with 481 (Call/Transaction Does Not Exist), as it knows no such dialog. UE B1 never hears the BYE, and its side of the call stays up. Nobody releases the call's context in TrGW A either:
 
 ```sh
 docker compose exec trgw-a wget -qO- http://127.0.0.1:8080/contexts
 ```
 
-still lists it after the call. TrGW B, whose IBCF kept running, has none left.
+still lists it after the call. TrGW B keeps its context too, as IBCF B still holds the call. Then `docker rm -f b1-answer`.
 
 ### Cut the link between the two networks
 
