@@ -150,13 +150,13 @@ docker compose run -d --name b1-answer ue-b1 answer "${b1[@]}" -ring 1s -tone 12
 docker compose run --rm ue call -tone 10s tel:+12025550151
 ```
 
-通話のあいだに `deploy/chaos/fault.sh kill ibcf-a` を実行し、3 秒後に `deploy/chaos/fault.sh start ibcf-a` を実行します。音声は続きます。回線のキャプチャ（`captures/nni/`）を見ると、TrGW のあいだの RTP に途切れがありません。止まったのは IBCF だけだからです。最後の BYE は、起動し直した IBCF A を通り、両方の網で呼を終わらせます。IBCF はプロキシで、BYE の行き先は BYE の Route に書いてあるためです。ただし、新しい IBCF A は、前の IBCF A が持っていた呼の記録を失っています。そのため、TrGW A のこの呼のコンテキストを、誰も解放しません。
+通話のあいだに `deploy/chaos/fault.sh kill ibcf-a` を実行し、3 秒後に `deploy/chaos/fault.sh start ibcf-a` を実行します。音声は続きます。回線のキャプチャ（`captures/nni/`）を見ると、TrGW のあいだの RTP に途切れがありません。止まったのは IBCF だけだからです。ただし、IBCF は B2BUA で、呼の 2 つのダイアログは止まったプロセスの中にありました。`deploy/interconnect` の IBCF には `store` の節が無いので、新しい IBCF A は呼の記録を持たずに起動します（[網間接続の手順書](../../docs/guide/ja/interconnect.md)の「IBCF の台が起動し直したとき」）。UE A1 が切ると、MMTel AS はその BYE に答え、網 B へ向けて自分の BYE を送ります。網 A のキャプチャをフィルタ `sip.Method == "BYE" || sip.CSeq.method == "BYE"` で見ると、新しい IBCF A がその BYE に 481（Call/Transaction Does Not Exist）を返しています。そのダイアログを知らないためです。UE B1 には BYE が届かず、網 B の側の呼は続いたままです。TrGW A のこの呼のコンテキストも、誰も解放しません。
 
 ```sh
 docker compose exec trgw-a wget -qO- http://127.0.0.1:8080/contexts
 ```
 
-通話のあとでも、このコンテキストが一覧に残っています。IBCF が動き続けていた TrGW B には、何も残っていません。
+通話のあとでも、このコンテキストが一覧に残っています。IBCF B がまだ呼を持っているので、TrGW B にもコンテキストが残っています。最後に `docker rm -f b1-answer` を実行します。
 
 ### 2 つの網のあいだの回線を切る
 
