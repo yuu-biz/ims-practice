@@ -1388,7 +1388,7 @@ Adaptive Multi-Rate
 - 1 つのパケットに 20 ms のフレームが 1 つです。CMR、目次（F、FT、Q）、音声のビットの順です（RFC 4867 4.3）。
 - UE は AMR を符号化も復号もしません。RFC 4867 5 の格納形式のフレームを送ります。送ったものと受けたものは、ビット単位で比べられます。Wireshark は、見た SDP に従って AMR-WB のフレームをデコードします。
 - DTMF の 1 桁はパケットの連なりで、最後の 3 つに終わりのビットが立ちます。
-- RTCP は RTP の 1 つ上のポートです（RFC 3550 6.4.1、IR.92 3.2.4）。DTMF は telephone-event です（RFC 4733）。フィルタは `amr`、`rtcp`、`rtpevent` です。
+- RTCP は RTP の 1 つ上のポートです（RFC 3550 11、IR.92 3.2.4）。DTMF は telephone-event です（RFC 4733）。フィルタは `amr`、`rtcp`、`rtpevent` です。
 
 > 手順書 [「フレーム」](../../../docs/guide/ja/volte.md#フレーム) と [「RTCP と DTMF」](../../../docs/guide/ja/volte.md#rtcp-と-dtmf)
 

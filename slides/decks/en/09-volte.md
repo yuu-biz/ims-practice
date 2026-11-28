@@ -1388,7 +1388,7 @@ Adaptive Multi-Rate
 - One 20 ms frame per packet: the CMR, the table of contents (F, FT, Q), the speech bits (RFC 4867 4.3).
 - The UE never encodes or decodes AMR. It sends frames in the storage format of RFC 4867 5, and what was sent compares bit for bit with what was received. Wireshark decodes the AMR-WB frames by the SDP it saw.
 - Each DTMF digit is a run of packets, the last three with the end bit.
-- RTCP is on the port above RTP (RFC 3550 6.4.1, IR.92 3.2.4). DTMF goes as telephone-events (RFC 4733). The filters are `amr`, `rtcp` and `rtpevent`.
+- RTCP is on the port above RTP (RFC 3550 11, IR.92 3.2.4). DTMF goes as telephone-events (RFC 4733). The filters are `amr`, `rtcp` and `rtpevent`.
 
 > Guide: ["The frames"](../../../docs/guide/en/volte.md#the-frames) and ["RTCP and DTMF"](../../../docs/guide/en/volte.md#rtcp-and-dtmf)
 

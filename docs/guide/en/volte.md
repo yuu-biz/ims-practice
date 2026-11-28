@@ -575,7 +575,7 @@ Wireshark shows the frames of the capture, and its RTP player plays only the cod
 
 ### RTCP and DTMF
 
-Both UEs send RTCP sender reports to the port above RTP, through the relay (RFC 3550 6.4.1, IR.92 3.2.4). DTMF digits go as telephone-events in the RTP stream (RFC 4733): each digit is a run of packets, the last three with the end bit. The relay passes them on as they are.
+Both UEs send RTCP sender reports (RFC 3550 6.4.1) to the port above RTP, through the relay (RFC 3550 11, IR.92 3.2.4). DTMF digits go as telephone-events in the RTP stream (RFC 4733): each digit is a run of packets, the last three with the end bit. The relay passes them on as they are.
 
 ## Session timer, Reason and early media
 
