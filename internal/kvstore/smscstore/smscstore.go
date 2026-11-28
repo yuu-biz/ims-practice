@@ -183,9 +183,10 @@ func keepUntilEmpty(queue) time.Duration { return 0 }
 // reconcile that follows does not get through. The SC answers the UE
 // with a failure, and a UE that sends the short message again has it
 // delivered twice. That is what holding the message outside the
-// instances costs, and TS 23.040 6.2 item 3 lets the SC leave such a
-// repeat to the receiving UE, which this project does (see the
-// SIMPLIFIED comment on smsc.MOForwardShortMessage).
+// instances costs. TS 23.040 3.1 has the receiving entity check whether
+// a second short message from the same originating address is a
+// duplicate, and the SC of this project leaves such a repeat to the
+// receiving UE (see the SIMPLIFIED comment on smsc.MOForwardShortMessage).
 func (s *Store) Enqueue(ctx context.Context, m smsc.Message, now time.Time) error {
 	if err := s.c.WriteDue(ctx, dueDestinations, m.Destination, now); err != nil {
 		return err
