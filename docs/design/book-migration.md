@@ -1,6 +1,6 @@
 # 旧デッキの内容の行き先
 
-勉強会の 1 回分ずつだったデッキを、読むだけで分かる Book とスライドに組み直したときの、内容の行き先の記録です。作りの理由は設計の記録 book.md にあります。`python3 scripts/check_deck_content.py docs/design/book-migration.md` が、この記録と、基準のコミットのデッキと、いまのファイルを突き合わせます。
+勉強会の 1 回分ずつだったデッキを、読むだけで分かる Book とスライドに組み直したときの、内容の行き先の記録です。作りの理由は [book.md](book.md) にあります。`python3 scripts/check_deck_content.py docs/design/book-migration.md` が、この記録と、基準のコミットのデッキと、いまのファイルを突き合わせます。
 
 基準のコミット: `a0ab0be520201b74062f5e9818346c6817913e0a`
 
