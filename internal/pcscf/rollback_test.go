@@ -147,7 +147,15 @@ func TestRejectedOfferGoesBackToTheLastOfferAndAnswer(t *testing.T) {
 	h, pcrf, relay := newPolicyHarness(t)
 	c := newUpCall(t, h)
 	farMoved := netip.MustParseAddrPort("192.0.2.99:6004")
-	c.in.Handle(func(r *sip.InDialogRequest) { r.Accept(sdpBody(sdp.Offer("3", farMoved))) })
+	// Accept returns once the far end has the ACK of its 200. Until then
+	// its INVITE server transaction is not done, and it may not send a
+	// re-INVITE of its own (RFC 3261 14.1). The ACK and the next re-INVITE
+	// of the UE cross the P-CSCF apart, so the far end waits for it below.
+	acked := make(chan struct{})
+	c.in.Handle(func(r *sip.InDialogRequest) {
+		r.Accept(sdpBody(sdp.Offer("3", farMoved)))
+		close(acked)
+	})
 	if resp := reoffer(t, c.out, "re-INVITE", moved); resp.StatusCode != 200 {
 		t.Fatalf("the re-INVITE of the UE got %d, want 200", resp.StatusCode)
 	}
@@ -158,6 +166,11 @@ func TestRejectedOfferGoesBackToTheLastOfferAndAnswer(t *testing.T) {
 	}
 	if got := relay.remote("1", agw.Access); got != moved {
 		t.Errorf("the access termination sends to %v after the 488, want %v of the last offer", got, moved)
+	}
+	select {
+	case <-acked:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the far end got no ACK of its 200 to the first re-INVITE")
 	}
 	if resp := reoffer(t, c.in, "re-INVITE", netip.MustParseAddrPort("192.0.2.99:6006")); resp.StatusCode != 488 {
 		t.Fatalf("the re-INVITE of the far end got %d, want the 488 of the UE", resp.StatusCode)
