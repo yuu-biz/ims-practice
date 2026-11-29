@@ -24,7 +24,8 @@ func TestCtlSendsTheRequestOfEachAction(t *testing.T) {
 	}))
 	defer server.Close()
 	control := strings.TrimPrefix(server.URL, "http://")
-	for _, args := range [][]string{{"status"}, {"call", "tel:+12025550102"}, {"hold"}, {"swap"}, {"hangup", "abc"}, {"conference"}} {
+	for _, args := range [][]string{{"status"}, {"call", "tel:+12025550102"}, {"hold"}, {"swap"}, {"hangup", "abc"}, {"conference"},
+		{"register"}, {"sms-availability", "off"}} {
 		if err := runCtl(control, args, io.Discard); err != nil {
 			t.Errorf("ue ctl %v: %v", args, err)
 		}
@@ -36,11 +37,12 @@ func TestCtlSendsTheRequestOfEachAction(t *testing.T) {
 	// Every POST goes as JSON, one without a body too: the API takes
 	// no other.
 	want := []string{"GET /status  ", `POST /call application/json {"target":"tel:+12025550102"}`, "POST /hold application/json ",
-		"POST /swap application/json ", `POST /hangup application/json {"call_id":"abc"}`, "GET /conference  ", "POST /merge application/json "}
+		"POST /swap application/json ", `POST /hangup application/json {"call_id":"abc"}`, "GET /conference  ",
+		"POST /register application/json ", `PUT /sms-availability application/json {"available":false}`, "POST /merge application/json "}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("requests:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
-	for _, bad := range [][]string{nil, {"dance"}, {"call"}, {"status", "x"}} {
+	for _, bad := range [][]string{nil, {"dance"}, {"call"}, {"status", "x"}, {"sms-availability"}, {"sms-availability", "maybe"}} {
 		if err := runCtl(control, bad, io.Discard); err != errCtlUsage {
 			t.Errorf("ue ctl %v: %v, want the usage", bad, err)
 		}
