@@ -17,6 +17,12 @@ type UEContext struct {
 	// IMSI (TS 23.501 5.9.2).
 	SUPI  string            `json:"supi"`
 	State RegistrationState `json:"state"`
+	// RegistrationID names this registration of the UE, so that a
+	// procedure that began in it can tell, when it ends, whether the UE
+	// is still in the same registration and not deregistered and
+	// registered again. It is the stub's own record and goes in no NAS
+	// message.
+	RegistrationID string `json:"registration_id"`
 }
 
 // PDUSession is a UE's PDU session to the IMS DNN: its address, its QoS
@@ -150,13 +156,16 @@ type Store interface {
 	TakeUEContext(supi string) (UEContext, bool)
 
 	// PutPDUSessionIfRegistered keeps s, in place of any session of the
-	// same address, only while the UE of s.IMSI is registered, and
-	// otherwise returns ErrNotRegistered and keeps nothing. The check and
-	// the keeping are one step: a deregistration of the UE that
-	// completes between them would leave a PDU session that belongs to
-	// no registration. A store outside the process does both under the
-	// key of the subscriber, with no lock on all UEs.
-	PutPDUSessionIfRegistered(s PDUSession) error
+	// same address, only while the UE of s.IMSI is in the registration
+	// registrationID names, and otherwise returns ErrNotRegistered and
+	// keeps nothing. The check and the keeping are one step: a
+	// deregistration of the UE that completes between them would leave
+	// a PDU session that belongs to no registration, and a new
+	// registration after it would have its own PDU session replaced by
+	// one of the registration that ended. A store outside the process
+	// does both under the key of the subscriber, with no lock on all
+	// UEs.
+	PutPDUSessionIfRegistered(s PDUSession, registrationID string) error
 	PDUSession(addr netip.Addr) (PDUSession, bool)
 	// UpdatePDUSession runs change on the session of addr and keeps the
 	// result, as one step. change must not do I/O; when it fails,
@@ -212,11 +221,12 @@ func (s *MemoryStore) TakeUEContext(supi string) (UEContext, bool) {
 	return decode[UEContext](b), true
 }
 
-func (s *MemoryStore) PutPDUSessionIfRegistered(p PDUSession) error {
+func (s *MemoryStore) PutPDUSessionIfRegistered(p PDUSession, registrationID string) error {
 	b := encode(p)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, ok := s.ueContexts[p.IMSI]; !ok {
+	c, ok := s.ueContexts[p.IMSI]
+	if !ok || decode[UEContext](c).RegistrationID != registrationID {
 		return ErrNotRegistered
 	}
 	s.sessions[p.Address] = b

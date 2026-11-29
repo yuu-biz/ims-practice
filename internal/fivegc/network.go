@@ -2,6 +2,7 @@ package fivegc
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -111,7 +112,7 @@ func (g *FiveGC) Register(ctx context.Context, imsi string, req RegistrationRequ
 	if _, ok := g.store.TakeUEContext(imsi); ok {
 		g.releaseLocally(ctx, addr)
 	}
-	g.store.PutUEContext(UEContext{SUPI: imsi, State: Registered})
+	g.store.PutUEContext(UEContext{SUPI: imsi, State: Registered, RegistrationID: rand.Text()})
 	g.log.Info("UE registered", "imsi", imsi)
 	return RegistrationAccept{
 		FiveGSRegistrationResult:    RegistrationResult{Value: Access3GPP},
@@ -195,7 +196,8 @@ func (g *FiveGC) EstablishPDUSession(ctx context.Context, imsi string, m ULNASTr
 	if err != nil {
 		return none, err
 	}
-	if _, ok := g.store.UEContext(imsi); !ok {
+	registration, ok := g.store.UEContext(imsi)
+	if !ok {
 		return none, ErrNotRegistered
 	}
 	req := m.PayloadContainer
@@ -240,8 +242,12 @@ func (g *FiveGC) EstablishPDUSession(ctx context.Context, imsi string, m ULNASTr
 			PacketFilters: []PacketFilter{{Direction: Bidirectional, Identifier: 1, MatchAll: true}},
 		},
 	}
-	// The UE may have been deregistered since the check above.
-	if err := g.store.PutPDUSessionIfRegistered(session); err != nil {
+	// The UE may have been deregistered since the check above, and may
+	// have registered again. Either way the registration this request
+	// came in has ended, and the SMF has released its PDU sessions
+	// locally (TS 24.501 5.5.2.2.3, 5.5.2.3.1): the session is not
+	// kept, and the request fails.
+	if err := g.store.PutPDUSessionIfRegistered(session, registration.RegistrationID); err != nil {
 		return none, err
 	}
 	g.log.Info("PDU session set up", "imsi", imsi, "pdu_session_id", req.PDUSessionID, "address", addr.String(), "dnn", g.cfg.DNN)
