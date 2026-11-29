@@ -39,10 +39,6 @@
   |             |------------->|  SRR (3)   |               |            |
   |             |              |----------->|  SRR (4)      |            |
   |             |              |            |-------------->|            |
-  |             |              |            |  SRR (5)      |            |
-  |             |              |            |<--------------|            |
-  |             |              |            |  SRA (IMSI)   |            |
-  |             |              |            |-------------->|            |
   |             |              |            |  SRA (6)      |            |
   |             |              |            |<--------------|            |
   |             |              |  SRA       |               |            |
@@ -66,7 +62,7 @@
 2. DEA-A は経路表で、この realm を DEA-B へ送ります。Route-Record に SC-A を足し、Hop-by-Hop Identifier を替えます（RFC 6733 6.1.9）。
 3. DEA-B は経路表で、この realm の S6c を HSS-B へ送ります。
 4. HSS-B は、利用者の IP-SM-GW が登録されているので、プロキシとして SRR を IP-SM-GW-B に回します（TS 29.338 5.3.1.1.3）。
-5. IP-SM-GW-B は、自分の SRR で HSS-B に問い合わせ、受信者の IMSI を受け取ります（TS 23.204 6.4 step 3b、5.2.3、TS 29.338 5.2.1.4）。HSS-B は、IP-SM-GW から来たこの SRR を回さずに、自分で答えます（TS 23.204 6.4 NOTE 1）。
+5. IP-SM-GW-B は、登録のときに Sh で読んだ IMSI で受信者を知っているので、HSS-B に問い合わせずに答えます（TS 24.341 5.3.3.3）。知らない利用者のときだけ、自分の SRR で HSS-B に問い合わせ、HSS-B はそれを回さずに自分で答えます（TS 23.204 6.4 step 3b、NOTE 1）。標準の中の食い違いと、こう決めた理由は「決めたこと」の「HSS が SRR を IP-SM-GW に回す」にあります。
 6. IP-SM-GW-B は、MT Correlation ID を作って、受け取った IMSI と一緒に保存先に置き、User-Name に MT Correlation ID、Serving-Node に自分の名前、realm、番号を入れて答えます（TS 23.204 6.4 step 3c、TS 23.040 3.2.7a）。答えは来た道を戻ります。
 7. SC-A は、Destination-Host を IP-SM-GW-B、Destination-Realm を `ims.mnc002.mcc001.3gppnetwork.org` にした TFR を DEA-A に送ります。User-Name は MT Correlation ID です。
 8. DEA-B は、Destination-Host が自分の相手の表にあるので、IP-SM-GW-B に直接送ります（RFC 6733 6.1.5）。IP-SM-GW-B は MT Correlation ID から IMSI を引き、今までどおり UE B1 に届けます。
@@ -104,7 +100,7 @@ DEA の経路表（網 A の例）です。網 B は網を入れ替えたもの�
 | DEA の待ち時間 | DEA が送った要求を答えまで覚えておく時間を、SC が TFA を待つ時間（`cmd/ims` の `scAnswerTimeout`）より長くします。TFA は UE の delivery report のあとに返るので、Diameter の普通の Answer timer では足りません。SC の待ち時間と同じく、IP-SM-GW の待ち時間の定数から作ります。 | RFC 6733 5.5.4、6.1.9（エージェントが送った要求を、答えまで覚えておくこと） |
 | SC（`internal/smsc`、`cmd/ims/sc.go`） | 番号の範囲から受信者の網の MCC と MNC を引く設定を足し、自網でなければ realm を作って DEA の組に S6c を送ります。TFR は、宛先の台に直接の接続があればそれで、無ければ DEA の組で送ります。ほかの網の IP-SM-GW には、同じ realm のほかの台を試す切り替えを行いません（SC はほかの網の台を知らないため）。SC は DEA に接続を開く側で、網の外の HSS からの ALR も、その接続で受けます。TFA を待つ時間は今までどおり、IP-SM-GW が配達の結果を待つ時間より長くします。 | TS 29.338 5.3.1.1.2、6.3.1.2、TS 23.003 19.2。待つ時間は TS 23.204 6.5a NOTE 1（SMS-GMSC のタイマーが短いと IP-SM-GW の配達に足りない） |
 | HSS（`internal/hss`） | 自分で処理する realm に `epc.mnc<MNC>.mcc<MCC>.3gppnetwork.org` を加えます。設定の `service_centres` に、ほかの網の SC（番号、`hosts`、`realm`）を書けるようにし、自網の外の realm の SC への ALR を、DEA が開いた接続で送ります。SRR を IP-SM-GW に回す作りと、SMS-GMSC の RDR の中身を無視する作りは、これより先に入れる別の作業です（「決めたこと」の「HSS が SRR を IP-SM-GW に回す」と「配達の結果を HSS に報告するノード」）。 | RFC 6733 6.1.4、TS 29.338 5.3.1.1.3、5.3.1.2、IR.88 v28.0 3.1.3.4 |
-| IP-SM-GW（`internal/ipsmgw`） | SRR に答える役割（自分の SRR で HSS から IMSI を受け取ること、MT Correlation ID の払い出し、IMSI との対応を保存先に置くこと）、TFR の User-Name の MT Correlation ID から IMSI を引くこと、配達に失敗したときの RDR は、先に入れる別の作業で作ります（「決めたこと」の「HSS が SRR を IP-SM-GW に回す」と「配達の結果を HSS に報告するノード」）。この作業では、DEA にも接続を開き、DEA から来る TFR を受けます。外すもの: IBCF へ送る `exitIBCF` と `leaveThroughIBCF`、相手網からの MESSAGE を受ける `shortMessageFromPeer`、結果の `Forwarded`、設定の `ipsmgw.ibcf`。 | TS 24.341 5.3.3.3、TS 23.204 6.4 step 3b、3c と 5、6.5a step 17 と 18、TS 23.040 3.2.7a |
+| IP-SM-GW（`internal/ipsmgw`） | SRR に答える役割（MT Correlation ID の払い出し、IMSI との対応を保存先に置くこと、利用者を知らないときだけ HSS に問い合わせること）、TFR の User-Name の MT Correlation ID から IMSI を引くこと、配達に失敗したときの RDR は、先に入れる別の作業で作ります（「決めたこと」の「HSS が SRR を IP-SM-GW に回す」と「配達の結果を HSS に報告するノード」）。この作業では、DEA にも接続を開き、DEA から来る TFR を受けます。外すもの: IBCF へ送る `exitIBCF` と `leaveThroughIBCF`、相手網からの MESSAGE を受ける `shortMessageFromPeer`、結果の `Forwarded`、設定の `ipsmgw.ibcf`。 | TS 24.341 5.3.3.3、TS 23.204 6.4 step 3b、3c と 5、6.5a step 17 と 18、TS 23.040 3.2.7a |
 | SC のスタブ（`internal/sc`） | `SetPeerNetworks`、`peerUserOf`、TP-ST 1 の `statusForwardedUnconfirmed` を外します。 | 「今の作りと、変える理由」 |
 | IBCF（`internal/ibcf`）と取り決め | コードは変えません。MESSAGE は II-NNI の任意のメソッドとして残ります（TS 29.165 Table 6.1）。取り決めの `methods.message` も残します。 | － |
 | iFC（`deploy/compose/hss.yaml`、`deploy/interconnect/b/hss.yaml`） | 着信側の MESSAGE を IP-SM-GW に渡す優先度 2 の条件を外します。相手網から SIP でショートメッセージが来なくなるためです。 | TS 23.204 6.4a は MSISDN の無い利用者の手順 |
@@ -139,7 +135,13 @@ DEA の経路表（網 A の例）です。網 B は網を入れ替えたもの�
 
 ### HSS が SRR を IP-SM-GW に回す
 
-HSS は、利用者の IP-SM-GW が登録されていれば、プロキシとして SRR を IP-SM-GW に回します。IP-SM-GW は自分の SRR で HSS から受信者の IMSI を受け取り（TS 23.204 6.4 step 3b）、MT Correlation ID を作って IMSI との対応を保存先に置き、自分の名前と MT Correlation ID で答えます。HSS は、IP-SM-GW から来た SRR を回しません（6.4 NOTE 1）。網の中の SMS の流れも変わるので、網間接続の切り替えより先に、別の Issue と PR で作ります。網間接続の作業は、この作りの上に積みます。
+HSS は、利用者の IP-SM-GW が登録されていれば、プロキシとして SRR を IP-SM-GW に回します。IP-SM-GW は、MT Correlation ID を作って IMSI との対応を保存先に置き、自分の名前と MT Correlation ID で答えます。HSS は、IP-SM-GW から来た SRR を回しません（6.4 NOTE 1）。
+
+IP-SM-GW が回された SRR に答える前に HSS へ問い合わせるかは、標準の中で食い違っています。TS 29.338 5.2.1.4 と TS 23.204 6.4 step 3b は、IP-SM-GW がいつも自分の SRR を HSS に送るとします。TS 24.341 5.3.3.3 は、MSISDN に当たる公開の識別子を知っていれば問い合わせずに自分のアドレスで答え、知らないときだけ HSS に問い合わせるとします。この作りは TS 24.341 5.3.3.3 に従います。IP-SM-GW 自身の手順の条項であり、この網の IP-SM-GW は登録のときに Sh で IMSI を読んで知っているからです。いつも問い合わせると、MSC も SGSN も持たないこの網の HSS は DIAMETER_ERROR_ABSENT_USER で答え、TS 29.338 5.2.1.3 によって MWD に SC を書きます。それを避けるには、IP-SM-GW から来た SRR では MWD を書かない、という条項に無い決まりを HSS に足すことになります。
+
+その代わり、SC への SRA には MWD-Status が入りません。今の SC は、MWD-Status に印があるときだけ配達の成功を HSS に報告しています。そこで IP-SM-GW が、TFR を配り終えるたびに、成功を RDR で HSS に報告します（TS 23.204 6.5 step 7、HSS が IP-SM-GW からの報告を受けることは 5.3.2）。IP-SM-GW は HSS の印を知らないので、毎回送ります。
+
+HSS が回す先の IP-SM-GW の台とつながっていないときは、S6c を名乗ってつながっている同じ網のほかの IP-SM-GW の台に回します。IP-SM-GW の状態は台のあいだで共有しているので、どの台も答えられます。RFC 6733 6.1 のとおり DIAMETER_UNABLE_TO_DELIVER で答えると、1 台がつながっていないだけでその利用者へのショートメッセージが届かなくなり、複数の台で動かす意味が薄れます。今の SC が同じ realm のほかの台に回しているのと同じ考えです。網の中の SMS の流れも変わるので、網間接続の切り替えより先に、別の Issue と PR で作ります。網間接続の作業は、この作りの上に積みます。
 
 理由です。
 
@@ -157,7 +159,7 @@ HSS は、利用者の IP-SM-GW が登録されていれば、プロキシとし
 
 - TS 23.204 5.3.2 は、HSS が SMS-GMSC の代わりに IP-SM-GW から配達の報告を受けるとします。IP-SM-GW は、すべてのドメインで届かなかったことを知っているノードです（6.5a）。
 - 今の作り（[sms.md](sms.md) の「配送の報告を送らないこと」）は、IP-SM-GW が報告せず、HSS が SMS-GMSC の報告で MWD を書きます。網をまたぐと、HSS が中身を使う報告が、送信者の網の SC から来ることになります。
-- IP-SM-GW が SRR に自分で答えると、SRA の MWD-Status は、IP-SM-GW が自分の SRR の答えで HSS から受け取ったものを渡すことになります（TS 29.338 5.2.1.4）。SC が配達の成功を HSS に報告する条件（[sms.md](sms.md) の「配達の成功の報告」）も、この作業で見直します。
+- IP-SM-GW が利用者を知っていて HSS に問い合わせないので、SC への SRA に MWD-Status は入りません。SC が MWD-Status を見て配達の成功を HSS に報告する今の作り（[sms.md](sms.md) の「配達の成功の報告」）の代わりに、IP-SM-GW が配り終えるたびに成功を RDR で報告します。
 
 送信者の網の SC は、今までどおり TS 29.338 5.2.3.2 の条件で RDR を送ります。網をまたぐときは DEA を通って受信者の網の HSS に届き、HSS は中身を無視します。
 
@@ -259,7 +261,7 @@ DEA には指標（中継した要求と答えの数）だけを付け、保守�
 作る前か、作る作業の中で確かめることです。
 
 - **TTC の国内の標準。** 網どうしの SMS について、TTC に国内の標準があるかを確かめられませんでした。ttc.or.jp は 503 を返し、Internet Archive への接続も切られました。[profiles.md](../background/profiles.md) にある JJ-90.30 の記録には、ショートメッセージの項目がありません。読めるようになったら、国内の違いを接続先ごとの設定として加えられるかを見ます。
-- **TS 29.338 5.2.1.4 と TS 24.341 5.3.3.3 の食い違い。** この記録は、IP-SM-GW が自分の SRR で HSS から IMSI を受け取る TS 23.204 6.4 step 3b と TS 29.338 5.2.1.4 に従います。TS 24.341 5.3.3.3 は、IP-SM-GW が MSISDN に結び付いた公開識別子を知っていれば自分のアドレスを返すとし、HSS への問い合わせを、知らないときの手順として書きます。CS と PS の serving node の無いこの構成で、HSS が IP-SM-GW の SRR に何を答えるか（TS 29.338 Table 5.2.1.1-2 は、Absent User の答えでも、UNRI が立っていなければ IMSI を入れるとします）と、SRA の MWD-Status を SC にどう渡すかは、「HSS が SRR を IP-SM-GW に回す」の作業で決めます。
+- **知らない利用者の SRR に HSS が何を答えるか。** IP-SM-GW が利用者を知らずに自分の SRR を送ったとき、CS と PS の serving node の無いこの構成の HSS は DIAMETER_ERROR_ABSENT_USER で答えます（TS 29.338 5.2.1.3、Table 5.2.1.1-2 は、その答えにも UNRI が立っていなければ IMSI を入れるとします）。IP-SM-GW はこの誤りを SC に返します。この場合の MWD の書き方は、「HSS が SRR を IP-SM-GW に回す」の作業で、試験とともに確かめます。
 - **1 回限りの通知の申し込み。** TS 23.204 6.5a step 18 の申し込みを、どのインタフェースのどの手順で運ぶかを、読んだ範囲では見つけていません。今の IP-SM-GW は、UE が戻ったことを reg イベントの購読で知ります。「配達の結果を HSS に報告するノード」の作業で調べます。
 - **go-diameter の振る舞い。** 次の 2 つは、コードを読んで立てた前提で、作る前に試作で確かめます。go-diameter v4.6.0 が辞書に無い AVP を `datatype.Unknown` として残すので、DEA が復号の誤りで中継を止めずに、元のバイト列のまま送れること。`PeerGroup` が Destination-Host のある要求をその名前の台にしか送らないので、相手がエージェントの組ではこの制限を外す必要があること。
 
@@ -267,7 +269,7 @@ DEA には指標（中継した要求と答えの数）だけを付け、保守�
 
 合わせて、Go のコードが試験を含めて 5500 行から 7500 行、文書が英語と日本語で 2000 行から 3000 行の見込みです。そのうち、網の中の SMS の 2 つの作業（SRR を回すことと、IP-SM-GW の報告）が、Go で 2000 行ほど、文書で 800 行ほどです。どの PR も、その時点の構成のふるまいを変えないか、変えたふるまいの手順書を同じ PR に入れるので、CI を通せます。
 
-1. **HSS が SRR を IP-SM-GW に回し、IP-SM-GW が MT Correlation ID で答える。** 網の中の SMS の作業で、別の Issue と PR にします。IP-SM-GW が自分の SRR で HSS から IMSI を受け取ることも入ります。網の中の SMS の流れが変わるので、SMS の手順書、Book、デッキ、`scripts/e2e-sms.sh` を同じ PR で直します。HSS のプロキシの働きに要る転送の部品（Route-Record と Hop-by-Hop Identifier の扱い）は、ここで `internal/diameter` に入れ、次の DEA でも使います。
+1. **HSS が SRR を IP-SM-GW に回し、IP-SM-GW が MT Correlation ID で答える。** 網の中の SMS の作業で、別の Issue と PR にします。IP-SM-GW が配達の成功を RDR で報告することも入ります。網の中の SMS の流れが変わるので、SMS の手順書、Book、デッキ、`scripts/e2e-sms.sh` を同じ PR で直します。HSS のプロキシの働きに要る転送の部品（Route-Record と Hop-by-Hop Identifier の扱い）は、ここで `internal/diameter` に入れ、次の DEA でも使います。
 2. **IP-SM-GW が配達の失敗を HSS に報告する。** 同じく網の中の SMS の作業です。IP-SM-GW の RDR と UNRI、1 回限りの通知の申し込み、HSS が SMS-GMSC の RDR の中身を無視することです。SMS の手順書、Book、デッキ、`scripts/e2e-sms.sh` を同じ PR で直します。SRR を回す作業と同じ Issue の 2 つ目の PR にするか、別の Issue にするかは、その Issue で決めます。
 3. **Diameter の中継のエージェント。** `internal/diameter` のリレーの部品、役割 `dea`、設定、試験、指標です。どの構成もまだ使わないので、e2e は変わりません。
 4. **SC の網の外への送り方。** 番号の範囲の設定、realm の作り方、DEA の組への S6c と TFR、DEA に開いた接続での ALR の受け取りです。設定に範囲が無ければ今までどおりなので、Compose の構成は変わりません。
