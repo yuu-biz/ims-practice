@@ -561,6 +561,56 @@ func TestA481ToANOTIFYWithinTheDialogEndsOnlyThatSubscription(t *testing.T) {
 	}
 }
 
+// TestNoNOTIFYWithinTheDialogGoesAfterA481: the state of the conference
+// changes while a NOTIFY within the dialog of a participant's session
+// is on its way, and the focus builds the NOTIFY of that change behind
+// it. A 481 to the one on its way then removes the subscription (RFC
+// 6665 4.2.2), and the NOTIFY behind it does not go. Carol answers the
+// NOTIFY of the refresh only once the other subscriber has seen her
+// hold, by which time the focus has built the NOTIFY of the hold.
+func TestNoNOTIFYWithinTheDialogGoesAfterA481(t *testing.T) {
+	mrfc := startConferenceMRFC(t)
+	as := startAS(t, noServices{}, mmtel.Config{MRFC: "sip:" + contactOf(t, mrfc.ua)})
+	_, focus, notifications := aliceConference(t, as, func(c *sip.IncomingCall) { c.Reject(480) })
+	receive(t, notifications, "first NOTIFY to alice")
+
+	within := make(chan *sip.InDialogRequest, 4)
+	carol := newParticipant(t, as, "carol", func(c *sip.IncomingCall) { c.Reject(480) })
+	inv := joining("carol", focus.URI)
+	inv.OnRequest = func(r *sip.InDialogRequest) { within <- r }
+	in, err := carol.Invite(inv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { in.Bye() })
+	if got := statuses(readAll(t, in)); got[len(got)-1] != 200 {
+		t.Fatalf("carol got %v, want 200", got)
+	}
+	end := subscribeWithinTheSession(t, in, within, "carol")
+
+	if resp, err := in.Send(sip.SUBSCRIBE, sip.Body{}, sip.HeaderField{Name: "Event", Value: confinfo.EventPackage},
+		sip.HeaderField{Name: "Expires", Value: "600"}); err != nil || resp.StatusCode != 200 {
+		t.Fatalf("refresh within carol's dialog got %v, %v", resp, err)
+	}
+	refresh := receive(t, within, "NOTIFY of the refresh")
+	if resp, err := in.ReInvite(audio("42002", "sendonly")); err != nil || resp.StatusCode != 200 {
+		t.Fatalf("re-INVITE of carol with the NOTIFY of the refresh unanswered got %v, %v; want 200", resp, err)
+	}
+	awaitNotification(t, notifications, "with carol on hold", func(_ sip.Notification, d confinfo.Document) bool {
+		return statusOf(d)["sip:carol@"+domain] == confinfo.OnHold
+	})
+	refresh.Reject(481)
+	end()
+
+	select {
+	case r := <-within:
+		t.Errorf("carol got %s with Subscription-State %q after the 481, want nothing", r.Request.Method, r.Request.Get("Subscription-State"))
+	case <-in.Done():
+		t.Fatal("the 481 to the NOTIFY ended carol's session")
+	case <-time.After(200 * time.Millisecond):
+	}
+}
+
 // subscribeWithinTheSession subscribes to the conference within the
 // dialog of out, the conference session of user, as a UE does when its
 // SUBSCRIBE outside that dialog gets 403 (TS 24.147 5.3.1.2). The UA of
