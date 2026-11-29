@@ -54,7 +54,7 @@ const script = `(function () {
       const visible = state.dataset.step === st.id;
       state.toggleAttribute('hidden', !visible);
       hasState ||= visible;
-      if (visible && animate) travel(state, Array.from(state.querySelectorAll('line')));
+      if (visible && animate && state.hasAttribute("data-signal-route")) travel(state, Array.from(state.querySelectorAll('line')));
     }
     slide.classList.toggle('has-state', hasState);
     const touched = new Set();

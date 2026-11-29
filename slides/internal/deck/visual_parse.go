@@ -483,6 +483,9 @@ func (p *parser) step(m *Model, s *Scene, r rawStep, before []string) (Step, []s
 		if r.State.Owner == "" || len(r.State.Rows) == 0 {
 			return Step{}, nil, fmt.Errorf("state requires an owner and rows")
 		}
+		if source := r.State.Source; source != nil && (source.Label == "" || source.Value == "" || len(r.State.Hops) != 0) {
+			return Step{}, nil, fmt.Errorf("a value source requires a label, a value and no signal hops")
+		}
 		var last string
 		for i, hop := range r.State.Hops {
 			e, ok := m.Event(hop)

@@ -996,10 +996,10 @@ steps:
   - id: nonce
     state:
       owner: S-CSCF · SIP Digest
+      source: {label: rand.Text(), value: N1}
       rows:
-        - {"label": "生成", "value": "nonce = N1"}
-        - {"label": "認証待ち", "value": "nonce = N1"}
-        - {"label": "reg-await-auth", "value": "4 分"}
+        - {label: "認証待ち（4 分）", value: "nonce = N1"}
+        - {label: "保存後の 401", value: "nonce = N1"}
     title: S-CSCF が nonce を作って保存する
     only: [scscf-challenge]
     focus: [scscf]
@@ -1205,7 +1205,8 @@ steps:
       reverse: false
       rows:
         - {label: "Route [1]", value: "P-CSCF"}
-        - {label: "Route [2]", value: "Service-Route → S-CSCF"}
+        - {label: "Route [2]", value: "Service-Route"}
+        - {label: "Service-Route", value: "S-CSCF URI"}
     title: Service-Route は UE から出ていく要求の経路
     only: [route-sr-store, mo-ue-p, mo-p-s]
     active: mo-p-s
