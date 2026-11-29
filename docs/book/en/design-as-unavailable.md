@@ -44,6 +44,65 @@ What the standard leaves to the operator and the implementation:
 - How long the "configurable time" is.
 - Which of 408 and 5xx to return when SESSION_TERMINATED applies and no response came.
 
+## Six cases
+
+"The AS is not available" covers several cases that look different from the S-CSCF. In this implementation they divide as follows. The two columns on the right are what the user gets with a SESSION_TERMINATED iFC, and the test that checks it.
+
+| Case | Default handling | What the user gets with SESSION_TERMINATED | Test |
+| --- | --- | --- | --- |
+| DNS returns no address for the name of the AS | Applies | 504 at once | `TestDefaultHandling` |
+| No response at all comes from the AS | Applies | 504 once the wait ends | Behavior read from the code |
+| A 408 or a 5xx comes before any provisional response | Applies | The response received; 500 for a 503 | `TestDefaultHandling` |
+| A 408 or a 5xx comes after a provisional response | Does not apply | The response received; 500 for a 503 | Behavior read from the code |
+| A 408 or a 5xx comes after the AS sent the request back | Does not apply | The response received; 500 for a 503 | `TestFailureAfterTheRequestCameBack` |
+| The AS answers with a 4xx, 6xx, 3xx or 2xx | Has no part | The response received | The barring example below |
+
+With a SESSION_CONTINUED iFC, the request goes on to the next iFC in the rows where default handling applies. The other rows are the same whatever the value.
+
+### When DNS does not find the AS
+
+When `nextHop` cannot look up a target, the request goes nowhere. This implementation handles that as the case where no response comes. The condition of the standard is that no response comes within a configurable time, and it does not name a DNS failure. But a request that never left gets no response, so the S-CSCF goes to default handling without waiting.
+
+When DNS returns several targets for the name of the AS, the SIP stack tries the next target first. A 503, a transport error, and no response at all before Timer B or Timer F are the reasons to move to the next target (RFC 3263 4.3). `invoke` in the S-CSCF sees a failure only after every target has failed. Running the AS on several instances is the first line of defense. Default handling is what applies once that defense is used up.
+
+### When no response comes
+
+The "configurable time" is a transaction timer in this implementation: Timer F for a request other than INVITE, such as MESSAGE, and Timer B for an INVITE. Both are 32 seconds by default (RFC 3261 17.1.1.2, 17.1.2.2). The node setting `transaction_timeout` shortens them.
+
+An INVITE needs care. While the SIP stack of the AS runs, the stack sends 100 (Trying) within 200 ms even if the application does not answer (RFC 3261 17.2.1). After the 100, Timer B stops, and the S-CSCF waits on Timer C of the proxy. Timer C is 3 minutes 30 seconds in this implementation (RFC 3261 16.6 step 11 only asks for more than 3 minutes). When Timer C fires, the S-CSCF sends a CANCEL and waits 64*T1 (32 seconds) more for a final response (RFC 3261 16.8, 9.1). Only when none comes does it go to default handling. When the host of the AS is down altogether, this takes 32 seconds; with an AS whose application alone has stopped, it takes more than 4 minutes. All that time, the caller does not even hear ringing.
+
+### After a provisional response
+
+Once a provisional response has been relayed, a 408 or a 5xx no longer leads to default handling. The conditions of the standard leave out the case after a 1xx too. A provisional response is a sign that the AS has taken the request on and is moving it forward. The user may already be getting ringing or early media. Switching to another AS or destination then would start the same call a second time.
+
+This implementation does not count a 100 (Trying) as that 1xx. It simplifies the condition of the standard there. A proxy stops a 100 at the hop it came over and does not send it on (RFC 3261 16.7 step 5), so the S-CSCF does not relay it either. In the excerpt above, the function that sets `provisional` is called only when `ProxyWith` relays a provisional response other than 100. A 503 that comes after a 100 therefore leads to default handling.
+
+### After the request came back
+
+![The MMTel AS sends a new INVITE back to the S-CSCF with the ODI. The S-CSCF goes on after the iFC that matched](figures/07-mmtel.odi.odi.svg)
+
+The MMTel AS is a B2BUA. It answers the INVITE it got as a UA, and sends a new INVITE back to the S-CSCF with the ODI. The S-CSCF reads the ODI and goes on after the iFC that matched. At this point the AS has taken the work on. A failure further along the call comes back through the AS afterwards. Even when it is a 408 or a 5xx, it is not a failure of the AS.
+
+That the request came back is kept in the record of the ODI.
+
+[internal/scscf/services.go](../../../internal/scscf/services.go)
+
+```go
+	d.Returned = true
+	if err := s.store.PutOriginalDialog(ctx, d); err != nil {
+		s.storeFailed(st, err, log)
+		return
+	}
+```
+
+The records of the ODIs are in the store that every S-CSCF instance shares, because the request that the AS sends back may reach an instance other than the one that sent it. When the first instance gets the failure from the AS, it reads `Returned` from the store. If it cannot read it, it cannot tell a failure from an answer, and it answers 500. A record goes away after 4 minutes, long enough to cover Timer C (more than 3 minutes), the wait of a proxy for the final response to an INVITE.
+
+`TestFailureAfterTheRequestCameBack` checks this case. The first AS sends the request back, and the AS of the second iFC answers 503. The second iFC is SESSION_TERMINATED. The test checks that the user gets 500, that nothing reaches the destination I-CSCF, and that the second AS gets the request only once.
+
+### The answer of the AS
+
+When the AS answers with a 4xx or a 6xx, that is the result of the AS handling the request. For outgoing barring, for example, the MMTel AS returns 603 (Decline) (`TestOutgoingCommunicationBarring` in `internal/mmtel/barring_test.go`). The S-CSCF returns this 603 to the user and does not match the iFCs of lower priority. The value of DefaultHandling plays no part.
+
 ## Where this implementation tells the cases apart
 
 The S-CSCF sends a request to the AS of one iFC in `invoke` and waits for the answer. These lines decide what happens after the wait.
@@ -163,65 +222,6 @@ const (
 	SessionTerminated DefaultHandling = 1
 )
 ```
-
-## Six cases
-
-"The AS is not available" covers several cases that look different from the S-CSCF. In this implementation they divide as follows. The two columns on the right are what the user gets with a SESSION_TERMINATED iFC, and the test that checks it.
-
-| Case | Default handling | What the user gets with SESSION_TERMINATED | Test |
-| --- | --- | --- | --- |
-| DNS returns no address for the name of the AS | Applies | 504 at once | `TestDefaultHandling` |
-| No response at all comes from the AS | Applies | 504 once the wait ends | Behavior read from the code |
-| A 408 or a 5xx comes before any provisional response | Applies | The response received; 500 for a 503 | `TestDefaultHandling` |
-| A 408 or a 5xx comes after a provisional response | Does not apply | The response received; 500 for a 503 | Behavior read from the code |
-| A 408 or a 5xx comes after the AS sent the request back | Does not apply | The response received; 500 for a 503 | `TestFailureAfterTheRequestCameBack` |
-| The AS answers with a 4xx, 6xx, 3xx or 2xx | Has no part | The response received | The barring example below |
-
-With a SESSION_CONTINUED iFC, the request goes on to the next iFC in the rows where default handling applies. The other rows are the same whatever the value.
-
-### When DNS does not find the AS
-
-When `nextHop` cannot look up a target, the request goes nowhere. This implementation handles that as the case where no response comes. The condition of the standard is that no response comes within a configurable time, and it does not name a DNS failure. But a request that never left gets no response, so the S-CSCF goes to default handling without waiting.
-
-When DNS returns several targets for the name of the AS, the SIP stack tries the next target first. A 503, a transport error, and no response at all before Timer B or Timer F are the reasons to move to the next target (RFC 3263 4.3). `invoke` in the S-CSCF sees a failure only after every target has failed. Running the AS on several instances is the first line of defense. Default handling is what applies once that defense is used up.
-
-### When no response comes
-
-The "configurable time" is a transaction timer in this implementation: Timer F for a request other than INVITE, such as MESSAGE, and Timer B for an INVITE. Both are 32 seconds by default (RFC 3261 17.1.1.2, 17.1.2.2). The node setting `transaction_timeout` shortens them.
-
-An INVITE needs care. While the SIP stack of the AS runs, the stack sends 100 (Trying) within 200 ms even if the application does not answer (RFC 3261 17.2.1). After the 100, Timer B stops, and the S-CSCF waits on Timer C of the proxy. Timer C is 3 minutes 30 seconds in this implementation (RFC 3261 16.6 step 11 only asks for more than 3 minutes). When Timer C fires, the S-CSCF sends a CANCEL and waits 64*T1 (32 seconds) more for a final response (RFC 3261 16.8, 9.1). Only when none comes does it go to default handling. When the host of the AS is down altogether, this takes 32 seconds; with an AS whose application alone has stopped, it takes more than 4 minutes. All that time, the caller does not even hear ringing.
-
-### After a provisional response
-
-Once a provisional response has been relayed, a 408 or a 5xx no longer leads to default handling. The conditions of the standard leave out the case after a 1xx too. A provisional response is a sign that the AS has taken the request on and is moving it forward. The user may already be getting ringing or early media. Switching to another AS or destination then would start the same call a second time.
-
-This implementation does not count a 100 (Trying) as that 1xx. It simplifies the condition of the standard there. A proxy stops a 100 at the hop it came over and does not send it on (RFC 3261 16.7 step 5), so the S-CSCF does not relay it either. In the excerpt above, the function that sets `provisional` is called only when `ProxyWith` relays a provisional response other than 100. A 503 that comes after a 100 therefore leads to default handling.
-
-### After the request came back
-
-![The MMTel AS sends a new INVITE back to the S-CSCF with the ODI. The S-CSCF goes on after the iFC that matched](figures/07-mmtel.odi.odi.svg)
-
-The MMTel AS is a B2BUA. It answers the INVITE it got as a UA, and sends a new INVITE back to the S-CSCF with the ODI. The S-CSCF reads the ODI and goes on after the iFC that matched. At this point the AS has taken the work on. A failure further along the call comes back through the AS afterwards. Even when it is a 408 or a 5xx, it is not a failure of the AS.
-
-That the request came back is kept in the record of the ODI.
-
-[internal/scscf/services.go](../../../internal/scscf/services.go)
-
-```go
-	d.Returned = true
-	if err := s.store.PutOriginalDialog(ctx, d); err != nil {
-		s.storeFailed(st, err, log)
-		return
-	}
-```
-
-The records of the ODIs are in the store that every S-CSCF instance shares, because the request that the AS sends back may reach an instance other than the one that sent it. When the first instance gets the failure from the AS, it reads `Returned` from the store. If it cannot read it, it cannot tell a failure from an answer, and it answers 500. A record goes away after 4 minutes, long enough to cover Timer C (more than 3 minutes), the wait of a proxy for the final response to an INVITE.
-
-`TestFailureAfterTheRequestCameBack` checks this case. The first AS sends the request back, and the AS of the second iFC answers 503. The second iFC is SESSION_TERMINATED. The test checks that the user gets 500, that nothing reaches the destination I-CSCF, and that the second AS gets the request only once.
-
-### The answer of the AS
-
-When the AS answers with a 4xx or a 6xx, that is the result of the AS handling the request. For outgoing barring, for example, the MMTel AS returns 603 (Decline) (`TestOutgoingCommunicationBarring` in `internal/mmtel/barring_test.go`). The S-CSCF returns this 603 to the user and does not match the iFCs of lower priority. The value of DefaultHandling plays no part.
 
 ## What TestDefaultHandling checks
 
