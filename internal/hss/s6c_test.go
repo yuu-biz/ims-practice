@@ -129,7 +129,7 @@ func (n s6cNetwork) requestFromSC(t *testing.T, m *diam.Message) *diam.Message {
 }
 
 // rdr reports how a delivery through the IP-SM-GW ended, as the
-// SMS-GMSC of the SC does.
+// IP-SM-GW does after each TFR (TS 23.204 6.5 step 7, 6.5a step 17).
 func (n s6cNetwork) rdr(t *testing.T, msisdn string, cause sgd.SMDeliveryCause) sgd.ReportSMDeliveryStatusAnswer {
 	t.Helper()
 	return n.rdrWithFlags(t, msisdn, cause, 0)
@@ -137,19 +137,36 @@ func (n s6cNetwork) rdr(t *testing.T, msisdn string, cause sgd.SMDeliveryCause) 
 
 func (n s6cNetwork) rdrWithFlags(t *testing.T, msisdn string, cause sgd.SMDeliveryCause, flags sgd.RDRFlags) sgd.ReportSMDeliveryStatusAnswer {
 	t.Helper()
-	a, err := sgd.ParseReportSMDeliveryStatusAnswer(n.requestFromSC(t, sgd.ReportSMDeliveryStatusRequest{
-		Header:         diameter.NewHeader(n.scNode, "", realm),
-		UserIdentifier: sgd.UserIdentifier{MSISDN: msisdn},
-		SCAddress:      scAddress,
-		SMDeliveryOutcome: sgd.SMDeliveryOutcome{
-			IPSMGWSMDeliveryOutcome: &sgd.NodeSMDeliveryOutcome{SMDeliveryCause: cause},
-		},
-		RDRFlags: flags,
-	}.Message()))
+	a, err := sgd.ParseReportSMDeliveryStatusAnswer(n.request(t, deliveryStatusReport(diameter.NewHeader(n.node, "", realm), msisdn, scAddress, cause, flags)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return a
+}
+
+// rdrFromSC reports the same as the SMS-GMSC of the SC does, over the
+// connection of the SC, with header.
+func (n s6cNetwork) rdrFromSC(t *testing.T, header diameter.Header, msisdn string, cause sgd.SMDeliveryCause) sgd.ReportSMDeliveryStatusAnswer {
+	t.Helper()
+	a, err := sgd.ParseReportSMDeliveryStatusAnswer(n.requestFromSC(t, deliveryStatusReport(header, msisdn, scAddress, cause, 0)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+// deliveryStatusReport is an RDR of a delivery through the IP-SM-GW for
+// msisdn from the service centre at sc, which ended with cause.
+func deliveryStatusReport(header diameter.Header, msisdn, sc string, cause sgd.SMDeliveryCause, flags sgd.RDRFlags) *diam.Message {
+	return sgd.ReportSMDeliveryStatusRequest{
+		Header:         header,
+		UserIdentifier: sgd.UserIdentifier{MSISDN: msisdn},
+		SCAddress:      sc,
+		SMDeliveryOutcome: sgd.SMDeliveryOutcome{
+			IPSMGWSMDeliveryOutcome: &sgd.NodeSMDeliveryOutcome{SMDeliveryCause: cause},
+		},
+		RDRFlags: flags,
+	}.Message()
 }
 
 // register puts the IP-SM-GW of the test network in the HSS for the
@@ -418,10 +435,13 @@ func TestSendRoutingInfoForAnUnknownNumber(t *testing.T) {
 	}
 }
 
-// TS 23.040 3.2.6 items 1a to 1e: a delivery that found the user absent puts
-// the SC address into the message waiting data and sets UNRI; one that
-// the UE refused for want of memory sets MCEF and clears UNRI, because
-// the UE is reachable and only free memory helps.
+// TS 23.040 3.2.6 items 1a to 1e and TS 23.204 6.5a step 17: a delivery
+// that the IP-SM-GW reports found the user absent puts the SC address
+// into the message waiting data and sets UNRI; one that the UE refused
+// for want of memory sets MCEF and clears UNRI, because the UE is
+// reachable and only free memory helps. The user has no IP-SM-GW
+// registered, as after a registration without the SMS over IP
+// capability: the HSS takes the report of any IP-SM-GW of the realm.
 func TestReportSMDeliveryStatusKeepsTheSCAddress(t *testing.T) {
 	n := newS6cNetwork(t)
 	if a := n.rdr(t, msisdnA, sgd.SMDeliveryCauseAbsentUser); a.Result != success {
@@ -494,6 +514,48 @@ func TestReportSMDeliveryStatusForAnUnknownNumber(t *testing.T) {
 	if want := diameter.Experimental(sgd.DiameterErrorUserUnknown); a.Result != want {
 		t.Errorf("RDA = %v, want %v", a.Result, want)
 	}
+}
+
+// TS 23.204 6.5 step 8, 6.5a step 19 and 5.3.2: the HSS takes the
+// reports of the IP-SM-GW instead of the ones of the SMS-GMSC, and
+// ignores what the SMS-GMSC reports. It still answers that report as TS
+// 29.338 5.2.3.4 has it: success for a user it knows, whatever the
+// report says, and DIAMETER_ERROR_USER_UNKNOWN for one it does not. The
+// HSS tells the report of the IP-SM-GW by the peer it came from, so one
+// of the SMS-GMSC that writes the name of the IP-SM-GW in Origin-Host is
+// ignored too.
+func TestReportSMDeliveryStatusOfTheSMSGMSCChangesNothing(t *testing.T) {
+	n := newS6cNetwork(t)
+	n.register(t)
+	asIPSMGW := diameter.NewHeader(n.scNode, "", realm)
+	asIPSMGW.OriginHost = ipsmgwHost
+	for _, header := range []diameter.Header{diameter.NewHeader(n.scNode, "", realm), asIPSMGW} {
+		for _, cause := range []sgd.SMDeliveryCause{sgd.SMDeliveryCauseAbsentUser, sgd.SMDeliveryCauseUEMemoryCapacityExceeded} {
+			if a := n.rdrFromSC(t, header, msisdnA, cause); a.Result != success {
+				t.Errorf("RDA of the SMS-GMSC from %s for %v = %v, want %v", header.OriginHost, cause, a.Result, success)
+			}
+			if u := n.subscriber(t); len(u.MessageWaitingData) != 0 || u.UNRI || u.MCEF {
+				t.Fatalf("after the report of the SMS-GMSC from %s for %v: MWD %v, UNRI %v, MCEF %v",
+					header.OriginHost, cause, u.MessageWaitingData, u.UNRI, u.MCEF)
+			}
+		}
+	}
+	if a := n.rdrFromSC(t, diameter.NewHeader(n.scNode, "", realm), "12025550188", sgd.SMDeliveryCauseAbsentUser); a.Result != diameter.Experimental(sgd.DiameterErrorUserUnknown) {
+		t.Errorf("RDA of the SMS-GMSC for an unknown number = %v, want DIAMETER_ERROR_USER_UNKNOWN", a.Result)
+	}
+
+	// Nor does a report of the SMS-GMSC that the short message got through
+	// clear what the report of the IP-SM-GW set.
+	if a := n.rdr(t, msisdnA, sgd.SMDeliveryCauseUEMemoryCapacityExceeded); a.Result != success {
+		t.Fatalf("RDA = %v", a.Result)
+	}
+	if a := n.rdrFromSC(t, diameter.NewHeader(n.scNode, "", realm), msisdnA, sgd.SMDeliveryCauseSuccessfulTransfer); a.Result != success {
+		t.Errorf("RDA of the SMS-GMSC = %v", a.Result)
+	}
+	if u := n.subscriber(t); len(u.MessageWaitingData) != 1 || !u.MCEF {
+		t.Errorf("after the report of the SMS-GMSC that the short message got through: MWD %v, MCEF %v", u.MessageWaitingData, u.MCEF)
+	}
+	n.noAlert(t)
 }
 
 // The whole store and deliver round inside the home network, as far as
@@ -667,14 +729,8 @@ func TestDeliveredShortMessageAlertsTheServiceCentresThatWait(t *testing.T) {
 	if err := n.hss.store.Put(context.Background(), u); err != nil {
 		t.Fatal(err)
 	}
-	a, err := sgd.ParseReportSMDeliveryStatusAnswer(n.requestFromSC(t, sgd.ReportSMDeliveryStatusRequest{
-		Header:         diameter.NewHeader(n.scNode, "", realm),
-		UserIdentifier: sgd.UserIdentifier{MSISDN: msisdnA},
-		SCAddress:      other,
-		SMDeliveryOutcome: sgd.SMDeliveryOutcome{
-			IPSMGWSMDeliveryOutcome: &sgd.NodeSMDeliveryOutcome{SMDeliveryCause: sgd.SMDeliveryCauseSuccessfulTransfer},
-		},
-	}.Message()))
+	a, err := sgd.ParseReportSMDeliveryStatusAnswer(n.request(t, deliveryStatusReport(diameter.NewHeader(n.node, "", realm),
+		msisdnA, other, sgd.SMDeliveryCauseSuccessfulTransfer, 0)))
 	if err != nil || a.Result != success {
 		t.Fatalf("RDA = %v, %v", a.Result, err)
 	}

@@ -1156,7 +1156,11 @@ units:
       - internal/ipsmgw/message.go:memoryAvailable
       - internal/smsc/deliver.go:deliveryFailure
       - internal/smsc/deliver.go:reportDelivered
-      - internal/ipsmgw/sgd.go:reportDelivered
+      - internal/ipsmgw/sgd.go:afterDelivery
+      - internal/ipsmgw/sgd.go:reportedCauses
+      - internal/ipsmgw/sgd.go:reportDeliveryStatus
+      - internal/hss/s6c.go:reportSMDeliveryStatus
+      - internal/hss/s6c.go:reportFromIPSMGW
       - internal/smsc/deliver.go:attemptHead
     tests:
       - internal/ipsmgw/chain_test.go:TestAbsentUserIsAlertedThroughTheServiceCentre
@@ -1165,17 +1169,19 @@ units:
       - internal/ipsmgw/chain_test.go:TestARetryAfterAFullMemoryClearsTheFlag
       - internal/ipsmgw/ipsmgw_test.go:TestMemoryAvailableThatTheHSSRefuses
       - internal/hss/s6c_test.go:TestReportSMDeliveryStatusKeepsTheSCAddress
+      - internal/hss/s6c_test.go:TestReportSMDeliveryStatusOfTheSMSGMSCChangesNothing
+      - internal/ipsmgw/sgd_test.go:TestMTForwardShortMessageFailures
       - internal/hss/s6c_test.go:TestSendRoutingInfoLeavesOutANodeMarkedNotReachable
       - internal/hss/s6c_test.go:TestReadyForShortMessages
       - internal/hss/s6c_test.go:TestRegistrationAlertsTheServiceCentre
       - internal/smsc/smsc_test.go:TestDeliveryFailures
       - internal/smsc/smsc_test.go:TestValidityPeriodExpires
     standards:
-      - TS 23.040 V20.0.0 3.2.6, 3.2.7 NOTE 5, 6.1, 9.2.3.15, 10.1, 11.2
-      - TS 23.204 V19.1.0 5.3.2, 6.5, 6.5b, 6.6
+      - TS 23.040 V20.0.0 3.2.6, 3.2.7 NOTE 5, 3.3.2, 6.1, 9.2.3.15, 10.1, 11.2
+      - TS 23.204 V19.1.0 5.3.2, 6.5, 6.5a, 6.5b, 6.6
       - TS 24.341 V19.0.0 5.3.3.4.2
       - TS 24.011 V20.0.0 7.3.2
       - TS 29.311 6.1.4.4.1
-      - TS 29.338 V19.3.0 5.2.2, 5.2.3, 5.2.3.1, 5.3.3.8, 7.3.3
+      - TS 29.338 V19.3.0 5.2.2, 5.2.3, 5.2.3.1, 5.2.3.2, 5.2.3.3, 5.2.3.4, 5.3.3.8, 5.3.3.19, 7.3.3
     evidence: [code, test]
     verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7

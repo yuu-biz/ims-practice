@@ -10,12 +10,15 @@
 #      to the IP-SM-GW, which answers with an MT Correlation ID in place of
 #      the IMSI, and reports each delivery that got through to the HSS;
 #   b) UE 2 takes no short message (480). The Service Centre holds it,
-#      the HSS keeps the Service Centre's address, and once UE 2 is back
-#      the HSS alerts the Service Centre, which delivers it. UE 2 shows
-#      that it is back first with a short message of its own, and the
-#      second time by registering again and nothing else;
-#   c) UE 2 has no memory (RP-ERROR, RP-Cause 22). The same, set off by
-#      the notification that it has memory again.
+#      the IP-SM-GW reports the absent user to the HSS, which keeps the
+#      Service Centre's address, and once UE 2 is back the HSS alerts the
+#      Service Centre, which delivers it. The Service Centre reports the
+#      failure too, and the HSS answers that report and ignores it. UE 2
+#      shows that it is back first with a short message of its own, and
+#      the second time by registering again and nothing else;
+#   c) UE 2 has no memory (RP-ERROR, RP-Cause 22). The same, with the
+#      memory capacity exceeded in the reports, set off by the
+#      notification that it has memory again.
 #
 # A short message to a number no subscriber has is refused on the way in.
 # Wireshark must decode the RP and TP layers of every short message, with
@@ -218,7 +221,9 @@ else
 fi
 # The HSS logs the message waiting data of a user each time it changes,
 # so each delivery that the Service Centre holds for an absent UE 2 adds
-# one line with its address and the unreachable flag set.
+# one line with its address and the unreachable flag set. The change
+# comes from the report of the IP-SM-GW: the HSS logs each report of the
+# Service Centre as one whose content it ignores.
 waiting_count() {
 	grep -c '"msg":"message waiting data".*"service_centres":\["12025550100"\].*"unri":true' \
 		<<<"$(docker compose logs --no-color hss 2>/dev/null)" || true
@@ -229,6 +234,19 @@ if wait_for 60 waiting_more_than 0; then
 	echo "ok   the HSS keeps the Service Centre's address for UE 2, with the unreachable flag"
 else
 	echo "FAIL the HSS did not keep the Service Centre's address"
+	fail=1
+fi
+# ignored_count: how many reports of the Service Centre the HSS has
+# answered without acting on them (TS 23.204 6.5a step 19).
+ignored_count() {
+	grep -c '"msg":"delivery status report of an SMS-GMSC: the HSS ignores what it says, since the IP-SM-GW reports itself".*"origin_host":"sc.ims.mnc001.mcc001.3gppnetwork.org"' \
+		<<<"$(docker compose logs --no-color hss 2>/dev/null)" || true
+}
+ignored_more_than() { [ "$(ignored_count)" -gt "$1" ]; }
+if wait_for 30 ignored_more_than 0; then
+	echo "ok   the HSS ignored what the Service Centre reported of the same failure"
+else
+	echo "FAIL the HSS did not log the report of the Service Centre as one it ignores"
 	fail=1
 fi
 if received phone2 "$away_text"; then
@@ -264,6 +282,7 @@ fi
 echo "b) again, and this time UE 2 only registers again"
 set_state phone2 PUT /sms-availability '{"available": false}'
 held_before="$(waiting_count)"
+ignored_before="$(ignored_count)"
 set_state phone1 POST /sms "{\"to\": \"+12025550102\", \"text\": \"$rereg_text\"}"
 if wait_for 30 accepted phone1 "$rereg_text"; then
 	echo "ok   the Service Centre took the second short message for the UE that takes none"
@@ -275,6 +294,12 @@ if wait_for 60 waiting_more_than "$held_before"; then
 	echo "ok   the HSS keeps the Service Centre's address for UE 2 again, with the unreachable flag"
 else
 	echo "FAIL the HSS did not keep the Service Centre's address the second time"
+	fail=1
+fi
+if wait_for 30 ignored_more_than "$ignored_before"; then
+	echo "ok   the HSS ignored what the Service Centre reported of the second failure"
+else
+	echo "FAIL the HSS did not log the second report of the Service Centre as one it ignores"
 	fail=1
 fi
 # A re-registration and nothing else: UE 2 sends no MESSAGE that could
@@ -290,6 +315,7 @@ fi
 
 echo "c) UE 2 has no memory, and its notification sets off the alert"
 set_state phone2 PUT /sms-memory '{"full": true}'
+ignored_before="$(ignored_count)"
 set_state phone1 POST /sms "{\"to\": \"+12025550102\", \"text\": \"$room_text\"}"
 if wait_for 30 accepted phone1 "$room_text"; then
 	echo "ok   the Service Centre took the short message for the UE without memory"
@@ -305,6 +331,12 @@ if wait_for 60 memory_exceeded; then
 	echo "ok   the HSS keeps the Service Centre's address for UE 2, with the memory capacity exceeded flag"
 else
 	echo "FAIL the HSS did not record that UE 2 has no memory"
+	fail=1
+fi
+if wait_for 30 ignored_more_than "$ignored_before"; then
+	echo "ok   the HSS ignored what the Service Centre reported of the full memory"
+else
+	echo "FAIL the HSS did not log the report of the Service Centre of the full memory as one it ignores"
 	fail=1
 fi
 # Giving the memory back sends the notification that the UE owes, which
@@ -410,6 +442,28 @@ reported_delivered() {
 	expect "RDR IP-SM-GW -> HSS with SM-Delivery-Cause SUCCESSFUL_TRANSFER for $1" \
 		"$rdr && ip.src == $ipsmgw && ip.dst == $hss && e164.msisdn == \"$1\" && diameter.SM-Delivery-Cause == 2"
 	expect "RDA 2001 HSS -> IP-SM-GW" "$(answer_to) && ip.src == $hss && diameter.Result-Code == 2001"
+}
+# reported_failed CAUSE NAME: once the TFA of a delivery to UE 2 that
+# failed is on its way, the IP-SM-GW reports the failure to the HSS with
+# the SM-Delivery-Cause CAUSE (TS 23.204 6.5a step 17, TS 29.338 5.2.3.3),
+# and the HSS answers. The Service Centre reports the same failure, as an
+# SMS-GMSC does (TS 29.338 5.2.3.2), and the HSS answers that report too,
+# although it ignores what it says (TS 23.204 6.5a step 19). The two
+# reports come in either order after the TFA, which the last expect
+# found. It sets reported to the frame of the report of the IP-SM-GW, and
+# leaves the search there: what changes the HSS, and what the scenario
+# waits for before it goes on, is that report.
+reported_failed() {
+	local cause="$1" name="$2" tfa_frame="$last"
+	expect "RDR IP-SM-GW -> HSS with SM-Delivery-Cause $name for UE 2, after the TFA" \
+		"$rdr && ip.src == $ipsmgw && ip.dst == $hss && e164.msisdn == \"12025550102\" && diameter.SM-Delivery-Cause == $cause"
+	reported="$last"
+	expect "RDA 2001 HSS -> IP-SM-GW" "$(answer_to) && ip.src == $hss && ip.dst == $ipsmgw && diameter.Result-Code == 2001"
+	last="$tfa_frame"
+	expect "RDR SC -> HSS with SM-Delivery-Cause $name, the report of the SMS-GMSC" \
+		"$rdr && ip.src == $sc && ip.dst == $hss && e164.msisdn == \"12025550102\" && diameter.SM-Delivery-Cause == $cause"
+	expect "RDA 2001 HSS -> SC, although the HSS ignores the report" "$(answer_to) && ip.src == $hss && ip.dst == $sc && diameter.Result-Code == 2001"
+	last="$reported"
 }
 # RP message types (TS 24.011 8.2.2) and TP message types (TS 23.040
 # 9.2.3.1). An RP-ACK from the network carries an SMS-SUBMIT-REPORT,
@@ -576,8 +630,7 @@ expect "480 reaches the IP-SM-GW" "sip.Status-Code == 480 && sip.Call-ID == \"$m
 # TS 29.311 6.1.4.4.1 maps the 480 to an absent subscriber, which TS
 # 29.338 7.3.3 carries as DIAMETER_ERROR_ABSENT_USER.
 expect "TFA DIAMETER_ERROR_ABSENT_USER for that TFR" "$tfa && ip.src == $ipsmgw && ip.dst == $sc && diameter.Session-Id == \"$tfr_session\" && diameter.Experimental-Result-Code == 5550"
-expect "RDR SC -> HSS with SM-Delivery-Cause ABSENT_USER" "$rdr && ip.src == $sc && ip.dst == $hss && e164.msisdn == \"12025550102\" && diameter.SM-Delivery-Cause == 1"
-expect "RDA 2001" "$(answer_to) && diameter.Result-Code == 2001"
+reported_failed 1 ABSENT_USER
 
 echo "UE 2 is back, the HSS alerts the Service Centre and it delivers (TS 23.204 6.5b, TS 23.040 3.2.6 item 2c)"
 expect "MESSAGE UE 2 -> P-CSCF: the short message of its own, in UCS2" "$message && $sms && ip.src == $ue2ip && $rp_data_mo && gsm_sms.tp-da == \"12025550101\" && gsm_sms.tp-dcs == 8 && gsm_sms.sms_text == \"$ucs2_text\""
@@ -615,11 +668,10 @@ expect "MT MESSAGE reaches UE 2" "$message && ip.dst == $ue2ip && gsm_sms.sms_te
 mt="$(field sip.Call-ID)"
 expect "480 Temporarily Unavailable UE 2 -> P-CSCF" "sip.Status-Code == 480 && sip.Call-ID == \"$mt\" && ip.src == $ue2ip"
 expect "TFA DIAMETER_ERROR_ABSENT_USER for that TFR" "$tfa && ip.src == $ipsmgw && ip.dst == $sc && diameter.Session-Id == \"$tfr_session\" && diameter.Experimental-Result-Code == 5550"
-expect "RDR SC -> HSS with SM-Delivery-Cause ABSENT_USER" "$rdr && ip.src == $sc && ip.dst == $hss && e164.msisdn == \"12025550102\" && diameter.SM-Delivery-Cause == 1"
-held="$last"
-expect "RDA 2001" "$(answer_to) && diameter.Result-Code == 2001"
-# UE 2 registers again once the HSS has logged the report, which it does
-# before it answers.
+reported_failed 1 ABSENT_USER
+held="$reported"
+# UE 2 registers again once the HSS has logged the change that the report
+# of the IP-SM-GW made, which it does before it answers.
 last="$held"
 expect "REGISTER UE 2 -> P-CSCF: the re-registration" "sip.Method == \"REGISTER\" && ip.src == $ue2ip && ip.dst == $pcscf"
 expect "third-party REGISTER S-CSCF -> IP-SM-GW for the re-registration" "sip.Method == \"REGISTER\" && ip.src == $scscf && ip.dst == $ipsmgw && sip.msg_body contains \"<service-info>12025550102</service-info>\" && sip.Expires == 3600"
@@ -657,8 +709,7 @@ mt="$(field sip.Call-ID)"
 expect "200 OK UE 2 -> P-CSCF: the MESSAGE arrived" "sip.Status-Code == 200 && sip.Call-ID == \"$mt\" && ip.src == $ue2ip"
 expect "delivery report UE 2 -> P-CSCF: RP-ERROR, cause 22, TP-FCS D3" "$message && $sms && ip.src == $ue2ip && sip.In-Reply-To == \"$mt\" && $rp_error_mo && gsm_a.rp.cause == 22 && gsm_sms.tp-fcs == 0xd3"
 expect "TFA DIAMETER_ERROR_SM_DELIVERY_FAILURE with MEMORY_CAPACITY_EXCEEDED" "$tfa && ip.src == $ipsmgw && ip.dst == $sc && diameter.Session-Id == \"$tfr_session\" && diameter.Experimental-Result-Code == 5555 && diameter.SM-Enumerated-Delivery-Failure-Cause == 0"
-expect "RDR SC -> HSS with SM-Delivery-Cause UE_MEMORY_CAPACITY_EXCEEDED" "$rdr && ip.src == $sc && ip.dst == $hss && e164.msisdn == \"12025550102\" && diameter.SM-Delivery-Cause == 0"
-expect "RDA 2001" "$(answer_to) && diameter.Result-Code == 2001"
+reported_failed 0 UE_MEMORY_CAPACITY_EXCEEDED
 expect "MESSAGE UE 2 -> P-CSCF: RP-SMMA, the notification it owes (TS 24.011 7.3.2)" "$message && $sms && ip.src == $ue2ip && $rp_smma"
 smma="$(field sip.Call-ID)"
 expect "RP-SMMA reaches the IP-SM-GW" "$message && sip.Call-ID == \"$smma\" && ip.dst == $ipsmgw && $rp_smma"

@@ -18,10 +18,12 @@ import (
 
 // This file is the HSS side of S6c, the interface to the SMS central
 // functions (TS 29.338 5). The SMS-GMSC asks which node serves a user
-// before it forwards a short message (SRR, 5.2.1), and tells the HSS
-// that a short message stays at the service centre when the delivery
-// failed, or that one got through (RDR, 5.2.3); the HSS alerts the
-// SMS-IWMSC once the user can take short messages again (ALR, 5.2.2).
+// before it forwards a short message (SRR, 5.2.1). The IP-SM-GW tells
+// the HSS that a short message stays at the service centre when the
+// delivery failed, or that one got through (RDR, 5.2.3); the HSS alerts
+// the SMS-IWMSC once the user can take short messages again (ALR,
+// 5.2.2). The SMS-GMSC reports how a delivery ended as well, and the
+// HSS answers that report without acting on it (TS 23.204 6.5 step 8).
 // The IP-SM-GW tells the HSS that a user can take them again with
 // Ready-For-SM, a command of this project's own.
 
@@ -42,7 +44,7 @@ func (h *HSS) handleS6c(ctx context.Context, request *diam.Message) *diam.Messag
 			h.log.Warn("cannot read request", "error", err.Error())
 			return sgd.ReportSMDeliveryStatusAnswer{Result: diameter.Base(diameter.DiameterUnableToComply)}.Message(request, identity)
 		}
-		return h.reportSMDeliveryStatus(ctx, rdr).Message(request, identity)
+		return h.reportSMDeliveryStatus(ctx, request, rdr).Message(request, identity)
 	case sgd.CommandReadyForSM:
 		r, err := sgd.ParseReadyForSMRequest(request)
 		if err != nil {
@@ -112,21 +114,19 @@ func (h *HSS) readyForSM(ctx context.Context, r sgd.ReadyForSMRequest) sgd.Ready
 	return sgd.ReadyForSMAnswer{Result: diameter.Base(diameter.DiameterSuccess)}
 }
 
-// reportSMDeliveryStatus is the HSS side of the delivery status report,
-// TS 29.338 5.2.3.4: the SMS-GMSC tells the HSS how a delivery ended,
-// and the HSS keeps or drops the service centre address accordingly (TS
-// 23.040 3.2.6).
+// reportSMDeliveryStatus is the HSS side of the delivery status report
+// of request, whose AVPs r holds, TS 29.338 5.2.3.4: a node tells the
+// HSS how a delivery ended, and the HSS keeps or drops the service
+// centre address accordingly (TS 23.040 3.2.6).
 //
-// A delivery that got through is reported by the IP-SM-GW, after every
-// TFR it delivered (TS 23.204 6.5 step 7, 5.3.2), and one that failed by
-// the SMS-GMSC.
-//
-// SIMPLIFIED: TS 23.204 6.5 step 8 and 6.5a step 19. The HSS acts on
-// the report of the SMS-GMSC as on that of the IP-SM-GW, which these
-// steps have it ignore because the IP-SM-GW reports to it itself (6.5
-// step 7, 6.5a step 17). The IP-SM-GW of this project reports no
-// delivery that failed, so the report of the SMS-GMSC is the only one
-// the HSS gets of a failure.
+// The HSS takes the reports of the IP-SM-GW instead of the ones of the
+// SMS-GMSC (TS 23.204 5.3.2). The IP-SM-GW reports each delivery that got
+// through (6.5 step 7) and each one that failed (6.5a step 17), with the
+// outcome that it saw in the IMS. The SMS-GMSC sends its own report as
+// well (6.5 step 8, 6.5a step 19, TS 29.338 5.2.3.2), and the HSS ignores
+// what it says: it answers that report as 5.2.3.4 has it, with
+// DIAMETER_ERROR_USER_UNKNOWN for a user it does not know and success
+// for one it does, and changes nothing.
 //
 // SIMPLIFIED: TS 23.040 3.2.6 items 1a and 1b. An absent user sets
 // UNRI whichever node reported it, rather than MNRF for a report from
@@ -137,8 +137,8 @@ func (h *HSS) readyForSM(ctx context.Context, r sgd.ReadyForSMRequest) sgd.Ready
 // The answer never carries the MSISDN-Alert of Table 5.2.3.1-2: the HSS
 // of this project finds the user by the very MSISDN of the request, so
 // the two are never different.
-func (h *HSS) reportSMDeliveryStatus(ctx context.Context, r sgd.ReportSMDeliveryStatusRequest) sgd.ReportSMDeliveryStatusAnswer {
-	log := h.log.With("msisdn", r.UserIdentifier.MSISDN, "sc_address", r.SCAddress)
+func (h *HSS) reportSMDeliveryStatus(ctx context.Context, request *diam.Message, r sgd.ReportSMDeliveryStatusRequest) sgd.ReportSMDeliveryStatusAnswer {
+	log := h.log.With("msisdn", r.UserIdentifier.MSISDN, "sc_address", r.SCAddress, "origin_host", r.OriginHost)
 	u, ok, err := h.shSubscriber(ctx, sh.UserIdentity{MSISDN: r.UserIdentifier.MSISDN})
 	if err != nil {
 		return sgd.ReportSMDeliveryStatusAnswer{Result: h.storeFailed(err)}
@@ -147,8 +147,15 @@ func (h *HSS) reportSMDeliveryStatus(ctx context.Context, r sgd.ReportSMDelivery
 		log.Info("delivery status report: no such user")
 		return sgd.ReportSMDeliveryStatusAnswer{Result: diameter.Experimental(sgd.DiameterErrorUserUnknown)}
 	}
+	// Who sent the report is the peer it came from, as for a routing info
+	// query (routeToServingNode).
+	if !h.reportFromIPSMGW(cmp.Or(h.node.ReceivedFrom(request), r.OriginHost), r.OriginRealm, u) {
+		log.Info("delivery status report of an SMS-GMSC: the HSS ignores what it says, since the IP-SM-GW reports itself")
+		return sgd.ReportSMDeliveryStatusAnswer{Result: diameter.Base(diameter.DiameterSuccess)}
+	}
 	switch report, cause := reportedOutcome(r.SMDeliveryOutcome); report {
 	case messageDelivered:
+		log.Info("delivery status report of the IP-SM-GW: the short message got through")
 		// The short message got through after all, which TS 29.338 5.2.3.1
 		// also reports here.
 		stored, alert, fail := h.updateMessageWaiting(ctx, u, func(s *Subscriber) bool {
@@ -161,6 +168,7 @@ func (h *HSS) reportSMDeliveryStatus(ctx context.Context, r sgd.ReportSMDelivery
 			h.alertServiceCentres(stored)
 		}
 	case messageWaits:
+		log.Info("delivery status report of the IP-SM-GW: the short message waits at the service centre", "cause", cause.String())
 		if r.RDRFlags&sgd.RDRSingleAttemptDelivery != 0 {
 			// TS 29.338 5.2.3.4: one attempt is all this short message
 			// gets, so an alert would come too late to be of use.
@@ -322,6 +330,22 @@ func (h *HSS) fromIPSMGW(sender string, u Subscriber) bool {
 		return true
 	}
 	return slices.ContainsFunc(h.ipsmgwInstances(u.IPSMGW.OriginRealm), func(host string) bool {
+		return strings.EqualFold(host, sender)
+	})
+}
+
+// reportFromIPSMGW reports whether sender, the node that a delivery
+// status report for u came from, is an IP-SM-GW: one that fromIPSMGW
+// knows for the user, or another IP-SM-GW of realm, the realm of the
+// report. The report of an IP-SM-GW may come after the user's
+// registration with it has gone, as for a UE that registered without
+// the SMS over IP capability: the IP-SM-GW then takes its registration
+// out of the HSS, and still answers a short message that reaches it.
+func (h *HSS) reportFromIPSMGW(sender, realm string, u Subscriber) bool {
+	if h.fromIPSMGW(sender, u) {
+		return true
+	}
+	return slices.ContainsFunc(h.ipsmgwInstances(realm), func(host string) bool {
 		return strings.EqualFold(host, sender)
 	})
 }

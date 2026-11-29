@@ -831,12 +831,13 @@ events:
       - UNRI: "Set for UE 2: only this node knows that the IMS failed"
   - id: a4-rdr
     msg: RDR
-    from: sc
+    from: ipsmgw
     to: hss
     proto: S6c
     note: (A4)
     fields:
-      - SM-Delivery-Cause: ABSENT_USER
+      - SM-Delivery-Cause: ABSENT_USER, in IP-SM-GW-SM-Delivery-Outcome
+      - When: After the TFA
   - id: hss-absent
     do: puts the SC in the MWD
     at: hss
@@ -846,9 +847,31 @@ events:
   - id: a4-rda
     msg: RDA
     from: hss
+    to: ipsmgw
+    proto: S6c
+    note: (A4)
+  - id: a4-rdr-sc
+    msg: RDR
+    from: sc
+    to: hss
+    proto: S6c
+    note: (A4)
+    fields:
+      - SM-Delivery-Cause: ABSENT_USER, as an SMS-GMSC reports it
+  - id: hss-ignores-a4
+    do: ignores the SC's report
+    at: hss
+    fields:
+      - Input: The RDR of an SMS-GMSC, told by the peer it came from
+      - Decision: "Changes nothing: the HSS takes the report of the IP-SM-GW instead"
+  - id: a4-rda-sc
+    msg: RDA
+    from: hss
     to: sc
     proto: S6c
     note: (A4)
+    fields:
+      - Result-Code: DIAMETER_SUCCESS (2001)
   - id: a5-ue2-p
     msg: MESSAGE
     from: ue2
@@ -1196,12 +1219,13 @@ events:
       - SM-Enumerated-Delivery-Failure-Cause: MEMORY_CAPACITY_EXCEEDED
   - id: b4-rdr
     msg: RDR
-    from: sc
+    from: ipsmgw
     to: hss
     proto: S6c
     note: (B4)
     fields:
-      - SM-Delivery-Cause: UE_MEMORY_CAPACITY_EXCEEDED
+      - SM-Delivery-Cause: UE_MEMORY_CAPACITY_EXCEEDED, in IP-SM-GW-SM-Delivery-Outcome
+      - When: After the TFA
   - id: hss-mcef
     do: sets MCEF
     at: hss
@@ -1212,9 +1236,30 @@ events:
   - id: b4-rda
     msg: RDA
     from: hss
+    to: ipsmgw
+    proto: S6c
+    note: (B4)
+  - id: b4-rdr-sc
+    msg: RDR
+    from: sc
+    to: hss
+    proto: S6c
+    note: (B4)
+    fields:
+      - SM-Delivery-Cause: UE_MEMORY_CAPACITY_EXCEEDED, as an SMS-GMSC reports it
+  - id: hss-ignores-b4
+    do: ignores the SC's report
+    at: hss
+    fields:
+      - Decision: "Changes nothing, as in A4"
+  - id: b4-rda-sc
+    msg: RDA
+    from: hss
     to: sc
     proto: S6c
     note: (B4)
+    fields:
+      - Result-Code: DIAMETER_SUCCESS (2001)
   - id: b5-ue2-p
     msg: MESSAGE
     from: ue2
@@ -2369,7 +2414,7 @@ The filter is `gsm_sms.tp-mti == 2`.
 
 ```ims-scene
 id: absent
-lead: When UE 2 refuses with 480, the SC keeps the short message. The HSS writes the SC's address into the MWD.
+lead: When UE 2 refuses with 480, the SC keeps the short message. On the IP-SM-GW's report, the HSS writes the SC's address into the MWD.
 steps:
   - id: tfr
     title: The delivery starts as in step 8 (A1)
@@ -2401,10 +2446,10 @@ steps:
     zoom: [ipsmgw, sc, hss]
     text: "UE-Not-Reachable-for-IP: the flag that has it tell the HSS when UE 2 is back."
   - id: rdr
-    title: "The SC reports to the HSS (A4: RDR)"
+    title: "The IP-SM-GW reports to the HSS (A4: RDR)"
     show: [a4-rdr]
     zoom: [ipsmgw, sc, hss]
-    text: S6c command 8388649, Report-SM-Delivery-Status.
+    text: S6c command 8388649, Report-SM-Delivery-Status, once the TFA is on its way. The IP-SM-GW knows how the delivery in the IMS ended.
   - id: hold
     checkpoint: true
     state:
@@ -2414,12 +2459,19 @@ steps:
         - {"label": "MWD", "value": "SC address"}
         - {"label": "SRA", "value": "no serving node"}
     title: The HSS puts the SC in the MWD
-    detail: [a3-tfa, hss-absent]
+    detail: [a4-rdr, hss-absent]
     show: [hss-absent, a4-rda]
     active: hss-absent
     focus: [hss]
     zoom: [ipsmgw, sc, hss]
     text: The HSS sets its UNRI too, and names no serving node in an SRA while it is set, so as not to send the SC to an IP-SM-GW that fails again.
+  - id: ignored
+    title: The SC reports too, and the HSS ignores it (A4)
+    show: [a4-rdr-sc, hss-ignores-a4, a4-rda-sc]
+    active: hss-ignores-a4
+    focus: [hss]
+    zoom: [ipsmgw, sc, hss]
+    text: The SC reports the failure as an SMS-GMSC does. The HSS answers with 2001 and changes nothing, since it takes the report of the IP-SM-GW instead. The two reports come in either order.
 ```
 
 `PUT /sms-availability` with `{"available": false}` on UE 2's control API, then a short message from UE 1.
@@ -2430,16 +2482,17 @@ SC -> IP-SM-GW: TFR // A1
 IP-SM-GW -> UE 2: MESSAGE SMS-DELIVER // A1
 UE 2 --> IP-SM-GW: 480 // A2
 IP-SM-GW --> SC: TFA absent user // A3
-SC <-> HSS: RDR, RDA // A4
+IP-SM-GW <-> HSS: RDR ABSENT_USER, RDA // A4
+SC <-> HSS: RDR, RDA // A4, ignored by the HSS
 ```
 
 | Step | What to see |
 | --- | --- |
 | A2 | 480 (Temporarily Unavailable): UE 2 was reached, but its state does not allow the request. No delivery report follows. |
 | A3 | DIAMETER_ERROR_ABSENT_USER (5550) in the TFA. The IP-SM-GW raises its own UNRI for UE 2. |
-| A4 | `SM-Delivery-Cause` ABSENT_USER. The HSS puts the SC's address in the MWD and sets UNRI, and names no serving node in an SRA while UNRI is set. |
+| A4 | The IP-SM-GW reports after the TFA: `SM-Delivery-Cause` ABSENT_USER. The HSS puts the SC's address in the MWD and sets UNRI, and names no serving node in an SRA while UNRI is set. The SC's RDR gets 2001 and changes nothing. |
 
-> Guide: ["UE 2 takes no short message"](../../../docs/guide/en/sms.md#ue-2-takes-no-short-message). TS 24.341 5.3.3.4.2. TS 29.311 6.1.4.4.1. TS 29.338 7.3.3, 5.2.3, 5.2.1.3. TS 23.040 2.1.1, 3.2.8.
+> Guide: ["UE 2 takes no short message"](../../../docs/guide/en/sms.md#ue-2-takes-no-short-message). TS 24.341 5.3.3.4.2. TS 29.311 6.1.4.4.1. TS 23.204 6.5a, 5.3.2. TS 29.338 7.3.3, 5.2.3, 5.2.1.3. TS 23.040 2.1.1, 3.2.6, 3.2.8.
 
 ---
 
@@ -2599,7 +2652,7 @@ steps:
     zoom: [ipsmgw, sc, hss]
     text: The TFA carries DIAMETER_ERROR_SM_DELIVERY_FAILURE with the cause MEMORY_CAPACITY_EXCEEDED.
   - id: rdr
-    title: "The SC reports to the HSS (B4: RDR)"
+    title: "The IP-SM-GW reports to the HSS (B4: RDR)"
     show: [b4-rdr]
     zoom: [ipsmgw, sc, hss]
     checkpoint: true
@@ -2611,6 +2664,13 @@ steps:
     focus: [hss]
     zoom: [ipsmgw, sc, hss]
     text: The UE is reachable and only has no room, so UNRI is not set.
+  - id: ignored
+    title: The SC's report changes nothing (B4)
+    show: [b4-rdr-sc, hss-ignores-b4, b4-rda-sc]
+    active: hss-ignores-b4
+    focus: [hss]
+    zoom: [ipsmgw, sc, hss]
+    text: As in A4, the HSS answers the SC's RDR and ignores what it says.
 ```
 
 `PUT /sms-memory` with `{"full": true}`, then a short message from UE 1.
@@ -2619,9 +2679,9 @@ steps:
 | --- | --- |
 | B2 | 200, then a delivery report: an RP-ERROR with RP-Cause 22 (memory capacity exceeded), TP-FCS `0xD3`. |
 | B3 | DIAMETER_ERROR_SM_DELIVERY_FAILURE (5555) in the TFA, with MEMORY_CAPACITY_EXCEEDED. |
-| B4 | An RDR with UE_MEMORY_CAPACITY_EXCEEDED. The HSS sets MCEF. UNRI stays clear: the UE is reachable and has no room. |
+| B4 | The IP-SM-GW's RDR with UE_MEMORY_CAPACITY_EXCEEDED. The HSS sets MCEF. UNRI stays clear: the UE is reachable and has no room. The SC's RDR changes nothing. |
 
-> Guide: ["UE 2 has no memory left"](../../../docs/guide/en/sms.md#ue-2-has-no-memory-left). TS 24.011 table 8.4 part 2. TS 23.040 9.2.3.22, 3.2.6. TS 29.338 7.3.8.
+> Guide: ["UE 2 has no memory left"](../../../docs/guide/en/sms.md#ue-2-has-no-memory-left). TS 24.011 table 8.4 part 2. TS 23.040 9.2.3.22, 3.2.6. TS 23.204 6.5a. TS 29.338 7.3.8, 5.2.3.
 
 ---
 

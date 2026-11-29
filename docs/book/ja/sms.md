@@ -8,7 +8,7 @@ UE 1 は、ショートメッセージを UE 2 ではなく、サービスセン
 - RP-ACK は、相手がショートメッセージを引き受けたことを伝えます。送信者への submit report の RP-ACK は SC が引き受けたこと、受信者からの delivery report の RP-ACK は UE 2 が受け取ったことです。
 - status report は、SC が受信者に届けたことを、あとから送信者に伝えます。
 
-UE 2 が受け取れないとき、SC はショートメッセージを捨てずに預かります。HSS は SC のアドレスを UE 2 の message waiting data（MWD）に書き、受け取れなかった理由を印（UNRI か MCEF）で覚えます。UE 2 が戻ったことを IP-SM-GW が伝えると、HSS が SC に知らせ、SC が送り直します。知らせが来なければ SC の再送が、有効期間が過ぎればその期限が、預かりを終わらせます。
+UE 2 が受け取れないとき、SC はショートメッセージを捨てずに預かります。HSS は IP-SM-GW の報告を受けて、SC のアドレスを UE 2 の message waiting data（MWD）に書き、受け取れなかった理由を印（UNRI か MCEF）で覚えます。UE 2 が戻ったことを IP-SM-GW が伝えると、HSS が SC に知らせ、SC が送り直します。知らせが来なければ SC の再送が、有効期間が過ぎればその期限が、預かりを終わらせます。
 
 この章では、どの条件でどのノードが何を決めるかを、判断する関数と、その動きを確かめる試験と一緒に追います。
 
@@ -30,7 +30,7 @@ CSCF は SIP を中継するだけで、ショートメッセージの中身を�
 | --- | --- | --- |
 | IP-SM-GW | UE の MESSAGE を SC 向けのショートメッセージに変え、SC から来たものを UE への MESSAGE に変える。利用者がショートメッセージを受けられるかを登録の状態で知り、自分がその利用者を受け持つことを HSS に書く。 | S-CSCF と I-CSCF（SIP）、SC（SGd）、HSS（Sh） |
 | SC | ショートメッセージを受け取り、配達できるか有効期間が切れるまで預かり、配達する（TS 23.040 6.1）。受け取る SMS-IWMSC と、配達する SMS-GMSC を兼ねる（TS 23.040 4.1 は 1 つのノードにまとめてよいとしている）。 | IP-SM-GW（SGd）、HSS（S6c） |
-| HSS | iFC を S-CSCF に渡す。IP-SM-GW の登録を受け、SC の問いに、受信者を受け持つ IP-SM-GW を答える。配達できなかった SC を MWD に覚え、利用者が戻ったら知らせる。 | S-CSCF（Cx）、IP-SM-GW（Sh と S6c）、SC（S6c） |
+| HSS | iFC を S-CSCF に渡す。IP-SM-GW の登録を受け、SC の問いに、受信者を受け持つ IP-SM-GW を答える。配達できなかった SC を、IP-SM-GW の報告を受けて MWD に覚え、利用者が戻ったら知らせる。 | S-CSCF（Cx）、IP-SM-GW（Sh と S6c）、SC（S6c） |
 
 MESSAGE のボディは、中継層（RP、TS 24.011）と転送層（TP、TS 23.040）の 2 つの層でできています。RP は「網のノードどうしの 1 区間の受け渡し」を、TP は「送信者から受信者までのショートメッセージ」を表します。
 
@@ -407,14 +407,59 @@ TP-MR は 8 ビットで一周するので、TP-MR だけでは、遅れて届�
 
 登録している UE でも、いつもショートメッセージを受け取れるとは限りません。この実装の UE シミュレータでは、制御 API で 2 つの状態を作れます。ショートメッセージを受け取らない状態と、メモリに空きが無い状態です。どちらも SC はショートメッセージを捨てずに預かりますが、HSS に残る印が違います（TS 23.040 3.2.6）。このあとの図のラベルの A1〜A9、B1〜B8、D1〜D3 は手順書とスライドの手順の名前で、A は受け取らない場合、B はメモリに空きが無い場合、D はメモリの知らせが失われた場合です。
 
-| 状態 | UE 2 の答え | TFA | SC の RDR の `SM-Delivery-Cause` | HSS の印 |
+| 状態 | UE 2 の答え | TFA | IP-SM-GW の RDR の `SM-Delivery-Cause` | HSS の印 |
 | --- | --- | --- | --- | --- |
 | 受け取らない | MESSAGE に 480（Temporarily Unavailable） | DIAMETER_ERROR_ABSENT_USER（5550） | ABSENT_USER | UNRI |
 | メモリに空きが無い | MESSAGE に 200、続けて RP-Cause 22 の RP-ERROR | DIAMETER_ERROR_SM_DELIVERY_FAILURE（5555）と MEMORY_CAPACITY_EXCEEDED | UE_MEMORY_CAPACITY_EXCEEDED | MCEF |
 
 480 は「相手には届いたが、その状態では要求を受けられない」という意味です。IP-SM-GW はこれを不在の加入者として SC に伝え（TS 24.341 5.3.3.4.2、TS 29.311 6.1.4.4.1、TS 29.338 7.3.3）、自分の UNRI（UE-Not-Reachable-for-IP）も立てます。IMS での配達が失敗したことを知っているのは IP-SM-GW だけなので、UE が戻ったときに知らせるのも IP-SM-GW です。
 
-SC は、どちらの失敗も一時的なものとして扱い、ショートメッセージを預かったまま、Report-SM-Delivery-Status（RDR、S6c）で HSS に報告します（TS 29.338 5.2.3）。HSS は次の関数で記録します。
+SC は、どちらの失敗も一時的なものとして扱い、ショートメッセージを預かったままにします。HSS に伝えるのは IP-SM-GW です。TFA を返したあとで、配達がどう終わったかを Report-SM-Delivery-Status（RDR、S6c）で報告します（TS 23.204 6.5a の手順 17、TS 29.338 5.2.3）。報告の `SM-Delivery-Cause` は、次の表で決まります。
+
+[internal/ipsmgw/sgd.go](../../../internal/ipsmgw/sgd.go)
+
+```go
+var reportedCauses = map[Outcome]sgd.SMDeliveryCause{
+	Delivered:              sgd.SMDeliveryCauseSuccessfulTransfer,
+	AbsentSubscriber:       sgd.SMDeliveryCauseAbsentUser,
+	UnidentifiedSubscriber: sgd.SMDeliveryCauseAbsentUser,
+	MemoryCapacityExceeded: sgd.SMDeliveryCauseUEMemoryCapacityExceeded,
+}
+```
+
+TS 29.338 の理由は、メモリ不足、不在、届いたことの 3 つです（5.3.3.19）。IMS が知らない利用者（404 か 604）も、不在として報告します。TS 23.040 は、不在の加入者の理由の 1 つに unidentified subscriber を挙げ（3.3.2 の Table 1）、TS 29.338 5.2.3.3 は IP-SM-GW にそれも報告させるからです。話中、プロトコルの誤り、System Failure は報告しません。ショートメッセージは SC の再送だけを待ちます。IP-SM-GW は HSS に尋ねないので（前の節）、HSS が SC のアドレスをもう持っているかを知りません。そのため、こうした結果はそのたびに報告します。報告するのは次の関数です。
+
+[internal/ipsmgw/sgd.go](../../../internal/ipsmgw/sgd.go)
+
+```go
+func (g *IPSMGW) afterDelivery(ctx context.Context, message *diam.Message, sub RegSubscription, scAddress string, outcome Outcome, log *slog.Logger) {
+	cause, ok := reportedCauses[outcome]
+	if !ok {
+		return
+	}
+	if cause == sgd.SMDeliveryCauseAbsentUser {
+		g.setNotReachable(ctx, sub, log)
+	}
+	g.afterAnswer(message, func() { g.reportDeliveryStatus(context.Background(), sub, scAddress, cause, log) })
+}
+```
+
+不在のときは、IP-SM-GW は TFA の前に自分の UNRI を立てます。報告は TFA を書き終えるまで待つので（`afterAnswer`）、キャプチャでは TFA のあとに RDR が来ます。
+
+SC も、SMS-GMSC として同じ失敗を自分の RDR で報告します（TS 29.338 5.2.3.2）。HSS は SMS-GMSC の代わりに IP-SM-GW から報告を受け、SMS-GMSC の報告の中身は無視します（TS 23.204 6.5 の手順 8、6.5a の手順 19、5.3.2）。それでも報告には答えます。知っている利用者なら成功、知らない利用者なら DIAMETER_ERROR_USER_UNKNOWN です（TS 29.338 5.2.3.4）。どのノードの報告かは、報告に書かれた Origin-Host ではなく、報告を送ってきた相手で見分けます。
+
+[internal/hss/s6c.go](../../../internal/hss/s6c.go)
+
+```go
+	if !h.reportFromIPSMGW(cmp.Or(h.node.ReceivedFrom(request), r.OriginHost), r.OriginRealm, u) {
+		log.Info("delivery status report of an SMS-GMSC: the HSS ignores what it says, since the IP-SM-GW reports itself")
+		return sgd.ReportSMDeliveryStatusAnswer{Result: diameter.Base(diameter.DiameterSuccess)}
+	}
+```
+
+![不在の TFA のあと、IP-SM-GW の ABSENT_USER の RDR で HSS が SC を MWD に入れる。同じ失敗の SC の RDR は RDA を受け、何も変えない](figures/06-sms.absent.ignored.svg)
+
+`reportFromIPSMGW` は、利用者が登録している IP-SM-GW の報告と、この HSS につながっている同じ realm のほかの IP-SM-GW の報告を受けます。SMS over IP を持たずに登録した UE のように、IP-SM-GW との登録が外れた利用者について、IP-SM-GW が報告することがあるからです。HSS は、IP-SM-GW の報告を次の関数で記録します。
 
 [internal/hss/store.go](../../../internal/hss/store.go)
 
@@ -439,11 +484,11 @@ func (s *Subscriber) addMessageWaiting(scAddress string, cause DeliveryFailure) 
 
 SC のアドレスを MWD に入れ、理由に応じて印を立てます。不在なら UNRI を立てます。メモリ不足なら MCEF を立て、UNRI は落とします。UE には届いており、入れる場所が無いだけだからです。MWD が一杯なら、SC のアドレスは入らず、SC は自分の再送だけに頼ります。
 
-![IP-SM-GW が TFA で DIAMETER_ERROR_ABSENT_USER を返して自分の UNRI を立て、SC の RDR を受けた HSS が SC のアドレスを MWD に入れて UNRI を立てる](figures/06-sms.absent.hold.svg)
+![IP-SM-GW が不在を報告したあと、HSS は UNRI と MWD の SC のアドレスを持ち、SRA に serving node を入れない](figures/06-sms.absent.hold.svg)
 
 印の違いは、そのあとの SRR への答えに出ます。UNRI が立っているあいだ、前の節の `servingNode` は配達先を返しません。SC をまた失敗する IP-SM-GW へ向かわせないためです。MCEF のときは UNRI が落ちているので配達先があり、HSS は問い合わせを IP-SM-GW に回します。その答えに MWD-Status は無いので、SC は MCEF が立っていることを知りません。
 
-`internal/hss/s6c_test.go` の `TestReportSMDeliveryStatusKeepsTheSCAddress` は、不在の RDR で SC のアドレスと UNRI が、メモリ不足の RDR で MCEF が残り、UNRI が落ちることを確かめています。`internal/smsc/smsc_test.go` の `TestDeliveryFailures` は、TFA の結果ごとに、SC がショートメッセージを預かって再送するか、捨てて status report を出すかを確かめています。`internal/hss/s6c_test.go` の `TestSendRoutingInfoLeavesOutANodeMarkedNotReachable` は、不在の報告のあとの SRR が 5550 になり、利用者が登録し直すと配達先が戻ることを確かめています。
+`internal/hss/s6c_test.go` の `TestReportSMDeliveryStatusKeepsTheSCAddress` は、IP-SM-GW の不在の RDR で SC のアドレスと UNRI が、メモリ不足の RDR で MCEF が残り、UNRI が落ちることを確かめています。同じファイルの `TestReportSMDeliveryStatusOfTheSMSGMSCChangesNothing` は、SC の RDR が 2001 を受け、何も変えないことを確かめています。Origin-Host に IP-SM-GW の名前を書いた RDR も同じです。`internal/ipsmgw/sgd_test.go` の `TestMTForwardShortMessageFailures` は、UE やその網の答えごとに、TFA の結果、IP-SM-GW の UNRI、報告の理由を確かめています。`internal/smsc/smsc_test.go` の `TestDeliveryFailures` は、TFA の結果ごとに、SC がショートメッセージを預かって再送するか、捨てて status report を出すかを確かめています。`internal/hss/s6c_test.go` の `TestSendRoutingInfoLeavesOutANodeMarkedNotReachable` は、不在の報告のあとの SRR が 5550 になり、利用者が登録し直すと配達先が戻ることを確かめています。
 
 ## 戻ったことの知らせと送り直し
 
@@ -494,20 +539,9 @@ SC は、知らせとは別に、自分で再送もします。再送の間隔�
 
 再送が意味を持つのは、たとえば RP-SMMA が途中で失われたときです。UE 2 にはメモリの空きがあるのに、HSS では MCEF が立ったままになります。MCEF が立っているあいだは、UE 2 が登録し直しても知らせは出ません。再送の SRR を HSS は IP-SM-GW に回し、その答えに MWD-Status は無く、配達は成功します。HSS に伝えるのは、IP-SM-GW の報告です。
 
-[internal/ipsmgw/sgd.go](../../../internal/ipsmgw/sgd.go)
+ショートメッセージを届けられた TFR のたびに、[受信者が受け取れないとき](#受信者が受け取れないとき)の `afterDelivery` が、TFA を返したあとで、IP-SM-GW-SM-Delivery-Outcome の `SM-Delivery-Cause` が SUCCESSFUL_TRANSFER の RDR を HSS に送ります（TS 23.204 6.5 の手順 7。HSS が IP-SM-GW から報告を受けることは 5.3.2）。HSS がこの利用者に印を立てているかを知らないので、届けられたたびに報告します。HSS は MCEF を落とし、SC のアドレスを MWD から消します（TS 23.040 3.2.6 の項目 2g と 2h）。この報告が無ければ、MCEF は立ったままになり、あとで UE 2 が届かなくなって戻っても、誰にも知らせが行きません。`internal/ipsmgw/chain_test.go` の `TestARetryAfterAFullMemoryClearsTheFlag` が、再送の間隔を 1 秒にして、この報告で MCEF と MWD が空になることを確かめています。
 
-```go
-	switch outcome {
-	case AbsentSubscriber:
-		g.setNotReachable(ctx, sub, log)
-	case Delivered:
-		g.afterAnswer(message, func() { g.reportDelivered(context.Background(), sub, r.SCAddress, log) })
-	}
-```
-
-IP-SM-GW は、ショートメッセージを届けられた TFR のたびに、TFA を返したあとで、IP-SM-GW-SM-Delivery-Outcome の `SM-Delivery-Cause` が SUCCESSFUL_TRANSFER の RDR を HSS に送ります（TS 23.204 6.5 の手順 7。HSS が IP-SM-GW から報告を受けることは 5.3.2）。HSS がこの利用者に印を立てているかを知らないので、届けられたたびに報告します。HSS は MCEF を落とし、SC のアドレスを MWD から消します（TS 23.040 3.2.6 の項目 2g と 2h）。この報告が無ければ、MCEF は立ったままになり、あとで UE 2 が届かなくなって戻っても、誰にも知らせが行きません。`internal/ipsmgw/chain_test.go` の `TestARetryAfterAFullMemoryClearsTheFlag` が、再送の間隔を 1 秒にして、この報告で MCEF と MWD が空になることを確かめています。
-
-SC も、SRA の MWD-Status に印が見えたときは配達を報告します（TS 23.040 10.1 の operation 3。`internal/smsc/deliver.go` の `reportDelivered`）。この網では、配達先を返す SRA は HSS に尋ねない IP-SM-GW から来るので、SC がそのような MWD-Status を見ることはありません。配達に失敗したときは、今までどおり SC が報告し、IP-SM-GW はその報告を SC に任せます。
+SC も、SRA の MWD-Status に印が見えたときは配達を報告します（TS 23.040 10.1 の operation 3。`internal/smsc/deliver.go` の `reportDelivered`）。この網では、配達先を返す SRA は HSS に尋ねない IP-SM-GW から来るので、SC がそのような MWD-Status を見ることはありません。SC が報告しても、配達に失敗したときの SC の報告と同じく、HSS はその中身を無視します。
 
 ![再送の配達のあとに IP-SM-GW が SUCCESSFUL_TRANSFER の RDR で配達を報告し、HSS が MCEF を落として SC のアドレスを MWD から消す](figures/06-sms.retry.clear.svg)
 
@@ -600,7 +634,7 @@ octet 2: lowest 2 bits of 'l' (00), then rest of 'e' (110010) = 0011 0010 = 32
 - `internal/ipsmgw/network_test.go` の `TestShortMessageThroughTheIMS`、`TestShortMessagesThatFail`、`TestRegistrationWithoutTheFeatureTag`、`TestDeliveryReportThroughAnotherIPSMGW`。S-CSCF、IP-SM-GW、HSS を 1 つのプロセスで動かす試験です。SC の代わりに、試験が結果を受け取る相手役を置いています。そのため、この試験の SC の動きを、`sc` のノードの動きとしては読めません。
 - `internal/ipsmgw/sgd_test.go` の `TestMTForwardShortMessage` と `TestMTForwardShortMessageFailures`、`internal/ipsmgw/routing_test.go` の `TestARoutingInfoQueryIsAnsweredWithAnMTCorrelationID` と `TestARoutingInfoQueryForAUserTheIPSMGWDoesNotKnow`、`internal/ipsmgw/regevent_test.go` の `TestContactWithoutTheFeatureTag`、`internal/ipsmgw/ipsmgw_test.go` の `TestMemoryAvailableThatTheHSSRefuses`。
 - `internal/smsc/smsc_test.go` の `TestRefusals`、`TestStatusReport`、`TestDeliveryFailures`、`TestValidityPeriodExpires`。SC の判断を、相手のノードを試験の相手役にして確かめています。
-- `internal/hss/s6c_test.go` の `TestSendRoutingInfoIsForwardedToTheRegisteredIPSMGW`、`TestSendRoutingInfoGoesToAnotherInstanceOfTheIPSMGW`、`TestSendRoutingInfoLeavesAnIPSMGWThatIsTooBusy`、`TestSendRoutingInfoWithNoIPSMGWConnected`、`TestSendRoutingInfoThatLoops`、`TestReportSMDeliveryStatusKeepsTheSCAddress`、`TestSendRoutingInfoLeavesOutANodeMarkedNotReachable`、`TestReadyForShortMessages`、`TestRegistrationAlertsTheServiceCentre`。
+- `internal/hss/s6c_test.go` の `TestSendRoutingInfoIsForwardedToTheRegisteredIPSMGW`、`TestSendRoutingInfoGoesToAnotherInstanceOfTheIPSMGW`、`TestSendRoutingInfoLeavesAnIPSMGWThatIsTooBusy`、`TestSendRoutingInfoWithNoIPSMGWConnected`、`TestSendRoutingInfoThatLoops`、`TestReportSMDeliveryStatusKeepsTheSCAddress`、`TestReportSMDeliveryStatusOfTheSMSGMSCChangesNothing`、`TestSendRoutingInfoLeavesOutANodeMarkedNotReachable`、`TestReadyForShortMessages`、`TestRegistrationAlertsTheServiceCentre`。
 - `internal/ifc/ifc_test.go` の `TestSMSCriteria`、`internal/ue/sms_ims_test.go` の `TestShortMessageThroughTheWholeIMS` と `TestShortMessageToAUEWithoutSMSOverIP`。
 
 図は、この構成の動きを手順書から描いた模式図で、キャプチャそのものではありません。ボディのオクテットは手順書のもので、本文と符号化の規則から計算した値と一致することを確かめています。

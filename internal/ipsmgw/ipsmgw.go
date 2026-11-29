@@ -108,8 +108,9 @@ type Config struct {
 
 // HSS is how the IP-SM-GW reaches the HSS. Over Sh it registers itself
 // for a user and reads the user's IMSI; over S6c it asks for the IMSI of
-// a user it does not know, and tells the HSS that a user can take short
-// messages again (TS 23.204 5.2.3). HSSClients is the HSS of a network.
+// a user it does not know, reports how each delivery ended, and tells
+// the HSS that a user can take short messages again (TS 23.204 5.2.3).
+// HSSClients is the HSS of a network.
 type HSS interface {
 	// IMSI reads the IMSI of a user (TS 29.328 7.6.24), which a TFR
 	// names the recipient of a short message by (TS 29.338 Table
@@ -126,11 +127,13 @@ type HSS interface {
 	// step 3b). It returns the answer whatever its result says, and an
 	// error only when no answer came.
 	SendRoutingInfoForSM(ctx context.Context, req sgd.SendRoutingInfoForSMRequest) (sgd.SendRoutingInfoForSMAnswer, error)
-	// ReportSMDeliveryStatus tells the HSS that a short message reached
-	// the user, so that it clears what it holds for the user and alerts
-	// the service centres that still wait (TS 23.204 6.5 step 7, TS
-	// 23.040 3.2.6). It returns the answer whatever its result says, and
-	// an error only when no answer came.
+	// ReportSMDeliveryStatus tells the HSS how a short message for the
+	// user ended (TS 23.204 6.5 step 7, 6.5a step 17, TS 23.040 3.2.6):
+	// one that got through clears what the HSS holds for the user and
+	// alerts the service centres that still wait, and one that failed
+	// puts the service centre in the message waiting data. It returns
+	// the answer whatever its result says, and an error only when no
+	// answer came.
 	ReportSMDeliveryStatus(ctx context.Context, req sgd.ReportSMDeliveryStatusRequest) (sgd.ReportSMDeliveryStatusAnswer, error)
 	// ReadyForSM tells the HSS that a user can take short messages
 	// again, so that it alerts the Service Centres that hold short

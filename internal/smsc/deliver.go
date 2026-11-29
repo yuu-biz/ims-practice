@@ -530,6 +530,12 @@ func deliveryFailure(tfa sgd.MTForwardShortMessageAnswer) failure {
 // 23.040 3.2.8 case 1 and 8.1.1, TS 29.338 5.2.3.2). The HSS then alerts
 // the SC when the recipient can take short messages again.
 //
+// The SMS-GMSC sends the report on the conditions of 5.2.3.2, whatever
+// node it delivered through. Where that node is an IP-SM-GW, the
+// IP-SM-GW reports the failure to the HSS itself, and the HSS ignores
+// what the report of the SMS-GMSC says (TS 23.204 6.5a steps 17 and 19),
+// but still answers it.
+//
 // SIMPLIFIED: TS 29.338 5.2.3.2. The SC reports each such failure, also
 // where the MWD-Status of the SRA shows that the HSS holds its address
 // and the flag of that failure already, which the clause leaves out.
@@ -553,9 +559,9 @@ func (c *SMSC) reportDeliveryStatus(ctx context.Context, msisdn string, failures
 	case !rda.Result.Success():
 		// TS 23.040 3.2.8: when the HSS cannot keep the SC address, the
 		// SC relies on its own retries.
-		log.Info("the HSS did not keep the SC address in the MWD; only the retries are left", "result", rda.Result.String())
+		log.Info("the HSS refused the delivery status report; only the retries are left", "result", rda.Result.String())
 	default:
-		log.Info("the HSS keeps the SC address in the MWD")
+		log.Info("the HSS took the delivery status report")
 	}
 }
 

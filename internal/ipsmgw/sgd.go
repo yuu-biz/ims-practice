@@ -56,24 +56,48 @@ import (
 // because this project has no such serving node for the IP-SM-GW to
 // reach, and the TFA reports the failure of the one domain there is.
 //
-// After each TFR whose short message got through, the IP-SM-GW reports
-// the delivery to the HSS in a Report SM Delivery Status (TS 23.204 6.5
-// step 7, 5.3.2), which clears what the HSS holds for the UE and alerts
-// the service centres that still wait (TS 23.040 3.2.6 items 2g and
-// 2h). The SMS-GMSC would report it where the answer to its routing info
-// query showed a flag of the HSS (TS 23.040 10.1 operation 3), but that
-// answer came from this IP-SM-GW, which does not ask the HSS (routing.go)
-// and so sends no MWD-Status. Not knowing the flags of the HSS, the
-// IP-SM-GW reports every delivery that got through.
+// After each TFR, the IP-SM-GW reports to the HSS how the delivery
+// ended, in a Report SM Delivery Status (TS 29.338 5.2.3, TS 23.204
+// 5.3.2). The HSS takes these reports of the IP-SM-GW instead of the
+// ones of the SMS-GMSC, whose content it ignores (TS 23.204 6.5 step 8,
+// 6.5a step 19), so they are what the message waiting data of the user
+// rests on:
 //
-// SIMPLIFIED: TS 23.204 6.5a steps 17 and 18. The IP-SM-GW sends the HSS
-// no Report SM Delivery Status of a delivery that failed, and subscribes
-// to no one-time notification that the UE is reachable again. The
-// SMS-GMSC reports the failure over S6c, which is what writes the
-// message waiting data in the HSS of this project. The IP-SM-GW hears of
-// the UE's return from the reg event subscription it holds anyway (TS
-// 24.341 5.3.3.2). It keeps UNRI of its own (store.go) all the same,
-// since only this node knows that the delivery over IMS failed.
+//   - A delivery that got through (TS 23.204 6.5 step 7) clears what the
+//     HSS holds for the UE and alerts the service centres that still
+//     wait (TS 23.040 3.2.6 items 2g and 2h). The SMS-GMSC would report
+//     it where the answer to its routing info query showed a flag of the
+//     HSS (TS 23.040 10.1 operation 3), but that answer came from this
+//     IP-SM-GW, which does not ask the HSS (routing.go) and so sends no
+//     MWD-Status.
+//   - A delivery that failed because the UE was absent, or had no
+//     memory, has the HSS put the address of the service centre in the
+//     message waiting data, with UNRI or MCEF (TS 23.204 6.5a step 17,
+//     TS 23.040 3.2.6 and its item 1e, TS 29.338 5.2.3.3). The IP-SM-GW
+//     sets its own UNRI for an absent UE as well (store.go), since only
+//     this node hears that the UE is back over IMS (regevent.go).
+//
+// TS 29.338 5.2.3.3 leaves out the report of a failure that the HSS
+// knows already, which the IP-SM-GW would learn from the
+// MAP_INFORM_SERVICE_CENTRE of the HSS. The IP-SM-GW does not ask the
+// HSS, so it knows neither the message waiting data nor the flags, and
+// reports every delivery.
+//
+// SIMPLIFIED: TS 23.204 6.5a step 18 and 6.5b step 2. The IP-SM-GW
+// subscribes to no one-time notification that the UE is reachable again
+// at the transport layer, which the HSS would send once an MME, an SGSN
+// or an AMF told it so; TS 29.328 has such a subscription of an AS to
+// UE reachability for IP, with One-Time-Notification (6.1.3, 7.6.17).
+// The EPC of this project has no MME that speaks to the HSS, so nothing
+// would ever fire the notification. The IP-SM-GW hears of the UE's
+// return over IMS from the reg event subscription it holds anyway (TS
+// 24.341 5.3.3.2), and from each request of the user.
+//
+// SIMPLIFIED: TS 29.338 Table 5.2.3.1-1 and TS 23.040 3.2.6. The report
+// of an absent user carries no Absent-User-Diagnostic-SM, so the HSS
+// keeps no UNRR, the reason why the UE was absent. The IP-SM-GW keeps
+// the outcome of a delivery, not why the UE did not take it, and no node
+// of this project reads the reason.
 
 // outcomePoll is how often the instance that holds a TFR looks in the
 // Store for the outcome of its delivery. It is the delay that a
@@ -126,8 +150,8 @@ func (g *IPSMGW) Handle(request *diam.Message) *diam.Message {
 // transactions, so the timeout_seconds of a shut down has to allow for
 // it (maintenance.go).
 //
-// message is the TFR as it came: the report of a delivery that got
-// through goes out to the HSS once its answer is on its way.
+// message is the TFR as it came: the report of how the delivery ended
+// goes out to the HSS once its answer is on its way.
 func (g *IPSMGW) mtForwardShortMessage(ctx context.Context, message *diam.Message, r sgd.MTForwardShortMessageRequest) sgd.MTForwardShortMessageAnswer {
 	log := g.log.With("command", "TFR", "session_id", r.SessionID, "user_name", r.UserName)
 	if !g.unlocked() {
@@ -178,7 +202,7 @@ func (g *IPSMGW) mtForwardShortMessage(ctx context.Context, message *diam.Messag
 		// registered without the SMS over IP capability, takes no short
 		// message, and the SC hears that the user is absent.
 		log.Info("short message for a user who takes none over IP", "public_identity", sub.PublicIdentity)
-		g.setNotReachable(ctx, sub, log)
+		g.afterDelivery(ctx, message, sub, r.SCAddress, AbsentSubscriber, log)
 		return answer(diameter.Experimental(sgd.DiameterErrorAbsentUser))
 	}
 	tpdu, err := sms.ParseTPDU(sms.RPDataNetworkToMS{UserData: r.SMRPUI})
@@ -221,12 +245,7 @@ func (g *IPSMGW) mtForwardShortMessage(ctx context.Context, message *diam.Messag
 		log.Warn("the short message is answered without an outcome", "error", err.Error())
 		return answer(diameter.Base(diameter.DiameterUnableToComply))
 	}
-	switch outcome {
-	case AbsentSubscriber:
-		g.setNotReachable(ctx, sub, log)
-	case Delivered:
-		g.afterAnswer(message, func() { g.reportDelivered(context.Background(), sub, r.SCAddress, log) })
-	}
+	g.afterDelivery(ctx, message, sub, r.SCAddress, outcome, log)
 	a := answerOf(outcome)
 	log.Info("short message answered", "outcome", outcome.String(), "result", a.Result.String())
 	return a
@@ -268,17 +287,54 @@ func (g *IPSMGW) afterAnswer(request *diam.Message, f func()) {
 	g.cfg.AfterAnswer(request, run)
 }
 
-// reportDelivered tells the HSS that the short message from the service
-// centre at scAddress reached the user of sub (TS 23.204 6.5 step 7): a
-// Report SM Delivery Status whose IP-SM-GW-SM-Delivery-Outcome is a
-// successful transfer (TS 29.338 5.2.3). The HSS finds the user by the
-// MSISDN, as for the report of an SMS-GMSC.
+// afterDelivery does what the outcome of the delivery of a TFR for the
+// user of sub asks of the IP-SM-GW besides the TFA: it sets its own
+// UNRI for a UE that was absent, and reports the outcome to the HSS
+// once the TFA is on its way (message is the TFR as it came).
 //
-// The report goes out once. The short message has reached the UE
-// whether or not the HSS answers, so an HSS that did not hear of the
-// delivery keeps its flags until the next notification of the UE, or
-// the report of a later delivery, clears them.
-func (g *IPSMGW) reportDelivered(ctx context.Context, sub RegSubscription, scAddress string, log *slog.Logger) {
+// An unidentified subscriber counts as an absent one, as Table 1 of TS
+// 23.040 3.3.2 lists it among the reasons of an absent subscriber, and TS
+// 29.338 5.2.3.3 has it reported with them: SM-Delivery-Cause has no
+// value of its own for it (5.3.3.19).
+func (g *IPSMGW) afterDelivery(ctx context.Context, message *diam.Message, sub RegSubscription, scAddress string, outcome Outcome, log *slog.Logger) {
+	cause, ok := reportedCauses[outcome]
+	if !ok {
+		return
+	}
+	if cause == sgd.SMDeliveryCauseAbsentUser {
+		g.setNotReachable(ctx, sub, log)
+	}
+	g.afterAnswer(message, func() { g.reportDeliveryStatus(context.Background(), sub, scAddress, cause, log) })
+}
+
+// reportedCauses is the SM-Delivery-Cause with which the IP-SM-GW
+// reports each outcome of a delivery to the HSS (TS 29.338 5.3.3.19).
+// The other outcomes are not reported: TS 29.338 5.2.3.3 reports a
+// failure only for an absent or unidentified user and a full memory,
+// after which the short message waits at the service centre for an
+// alert.
+var reportedCauses = map[Outcome]sgd.SMDeliveryCause{
+	Delivered:              sgd.SMDeliveryCauseSuccessfulTransfer,
+	AbsentSubscriber:       sgd.SMDeliveryCauseAbsentUser,
+	UnidentifiedSubscriber: sgd.SMDeliveryCauseAbsentUser,
+	MemoryCapacityExceeded: sgd.SMDeliveryCauseUEMemoryCapacityExceeded,
+}
+
+// reportDeliveryStatus tells the HSS how the short message from the
+// service centre at scAddress ended for the user of sub: a Report SM
+// Delivery Status whose IP-SM-GW-SM-Delivery-Outcome carries cause (TS
+// 29.338 5.2.3, TS 23.204 6.5 step 7 and 6.5a step 17). The HSS finds
+// the user by the MSISDN.
+//
+// The report goes out once. Whether or not the HSS answers, the short
+// message has reached the UE, or waits at the service centre, which
+// tries it again on its own. An HSS that did not hear of a delivery
+// keeps its flags until the next notification of the UE, or the report
+// of a later delivery, clears them; one that did not hear of a failure
+// alerts nobody when the UE is back, and the service centre's retry
+// delivers the short message.
+func (g *IPSMGW) reportDeliveryStatus(ctx context.Context, sub RegSubscription, scAddress string, cause sgd.SMDeliveryCause, log *slog.Logger) {
+	log = log.With("sm_delivery_cause", cause.String())
 	msisdn, err := g.numberOf(ctx, &sub, nil)
 	switch {
 	case err != nil:
@@ -293,7 +349,7 @@ func (g *IPSMGW) reportDelivered(ctx context.Context, sub RegSubscription, scAdd
 		UserIdentifier: sgd.UserIdentifier{MSISDN: msisdn},
 		SCAddress:      scAddress,
 		SMDeliveryOutcome: sgd.SMDeliveryOutcome{
-			IPSMGWSMDeliveryOutcome: &sgd.NodeSMDeliveryOutcome{SMDeliveryCause: sgd.SMDeliveryCauseSuccessfulTransfer},
+			IPSMGWSMDeliveryOutcome: &sgd.NodeSMDeliveryOutcome{SMDeliveryCause: cause},
 		},
 	})
 	switch {
