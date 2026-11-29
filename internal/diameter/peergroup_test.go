@@ -237,6 +237,47 @@ func TestPeerGroupKeepsToTheDestinationHost(t *testing.T) {
 	}
 }
 
+// A relay agent sends a request on to the host that its Destination-Host
+// names (RFC 6733 6.1.5, 6.1.6), so a request for a host that the
+// group does not hold goes to a peer that advertised the Relay
+// Application Id, and one for a host that the group holds goes to that
+// host first.
+func TestPeerGroupSendsAnAddressedRequestToARelay(t *testing.T) {
+	const relayHost = "dea." + realm
+	node, logs := newTestNode(scscf, testTimers)
+	relayHandler, relaySeen := answering(relayHost, DiameterSuccess)
+	relayNode, _ := newRelayNode(relayHost)
+	relayNode.Handle(relayHandler)
+	relayServer, err := relayNode.Listen("127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(relayServer.Stop)
+	toRelay := node.Connect(PeerConfig{Address: relayServer.Addr(), OriginHost: relayHost})
+	t.Cleanup(toRelay.Stop)
+	waitForLog(t, logs, fields{"msg": "peer state", "peer": relayHost, "to": "I-Open (OKAY)"})
+	first, firstSeen := answering(farmHost(1), DiameterSuccess)
+	group, _ := countingGroup(t, toRelay, openFarmPeer(t, node, logs, farmHost(1), first))
+
+	answer, err := group.Request(t.Context(), addressedTo(testRequest(node), "ipsmgw.other.example"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if originHost(answer) != relayHost {
+		t.Errorf("the request for a host of no peer was answered by %q, want the relay", originHost(answer))
+	}
+	requestSeen(t, relaySeen)
+
+	answer, err = group.Request(t.Context(), addressedTo(testRequest(node), farmHost(1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if originHost(answer) != farmHost(1) {
+		t.Errorf("the request for a peer of the group was answered by %q, want that peer", originHost(answer))
+	}
+	requestSeen(t, firstSeen)
+}
+
 // addressedTo gives request a Destination-Host, as the S-CSCF does once
 // it knows which instance of the HSS serves the user.
 func addressedTo(request *diam.Message, host string) *diam.Message {

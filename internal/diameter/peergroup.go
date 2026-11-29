@@ -61,8 +61,11 @@ func (g *PeerGroup) Available() bool { return slices.ContainsFunc(g.peers, (*Pee
 // A request that names a Destination-Host has a fixed destination: only
 // the peer of that host can serve it, so it goes there and nowhere
 // else, and the group has nothing to send on when that peer is gone
-// (RFC 6733 5.5.4). A request that names none may go to any peer of the
-// group.
+// (RFC 6733 5.5.4). A peer of the group that relays is the exception:
+// a relay agent sends a request on to the host it names, or towards
+// that host's realm (6.1.5, 6.1.6), so such a request may go to a relay
+// of the group as well, after the peer of that host if the group holds
+// one. A request that names none may go to any peer of the group.
 //
 // Among those peers it goes in the order of the configuration. A peer
 // whose connection is not open refuses the request at once, so the
@@ -147,9 +150,10 @@ func attempt(ctx context.Context, p *Peer, request *diam.Message, share time.Dur
 }
 
 // serving are the peers of the group that may take a request for host:
-// the one peer of that host when the request names one, and all of
-// them when it does not. A Diameter identity is an FQDN, which compares
-// without case.
+// when the request names one, the first peer of that host and then the
+// peers that advertised the Relay Application Id in their latest
+// capabilities exchange, and all of the peers when it does not. A
+// Diameter identity is an FQDN, which compares without case.
 //
 // SIMPLIFIED: RFC 6733 5.5.4 and TS 29.228 Table 6.1.2.1. Each instance
 // of the HSS names itself, so the S-CSCF addresses the requests of a
@@ -165,12 +169,16 @@ func (g *PeerGroup) serving(host string) []*Peer {
 	if host == "" {
 		return g.peers
 	}
+	var named, relays []*Peer
 	for _, p := range g.peers {
-		if strings.EqualFold(p.host, host) {
-			return []*Peer{p}
+		switch {
+		case named == nil && strings.EqualFold(p.host, host):
+			named = []*Peer{p}
+		case p.relays():
+			relays = append(relays, p)
 		}
 	}
-	return nil
+	return append(named, relays...)
 }
 
 // retransmission is request again for another peer: a copy with the T

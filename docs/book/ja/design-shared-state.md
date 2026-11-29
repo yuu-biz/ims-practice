@@ -129,9 +129,10 @@ HSS への要求は、設定に並べた HSS の台の組（`diameter.PeerGroup`
 
 ```go
 // serving are the peers of the group that may take a request for host:
-// the one peer of that host when the request names one, and all of
-// them when it does not. A Diameter identity is an FQDN, which compares
-// without case.
+// when the request names one, the first peer of that host and then the
+// peers that advertised the Relay Application Id in their latest
+// capabilities exchange, and all of the peers when it does not. A
+// Diameter identity is an FQDN, which compares without case.
 //
 // SIMPLIFIED: RFC 6733 5.5.4 and TS 29.228 Table 6.1.2.1. Each instance
 // of the HSS names itself, so the S-CSCF addresses the requests of a
@@ -147,16 +148,20 @@ func (g *PeerGroup) serving(host string) []*Peer {
 	if host == "" {
 		return g.peers
 	}
+	var named, relays []*Peer
 	for _, p := range g.peers {
-		if strings.EqualFold(p.host, host) {
-			return []*Peer{p}
+		switch {
+		case named == nil && strings.EqualFold(p.host, host):
+			named = []*Peer{p}
+		case p.relays():
+			relays = append(relays, p)
 		}
 	}
-	return nil
+	return append(named, relays...)
 }
 ```
 
-S-CSCF は、MAA を返した HSS の台の名前を覚え、その利用者の SAR の Destination-Host に入れます（TS 29.229 5.5）。Destination-Host のある要求は、その台にだけ届きます。そのため、始まった登録は、MAR に答えた HSS の台に結び付きます。その台が止まると、その登録の SAR は失敗します。REGISTER の処理なら、S-CSCF は 500 を返し、利用者は登録し直します。新しい問いのための MAR には Destination-Host が無いので、動いている台が答えます。`internal/diameter` の `TestPeerGroupFailsOverWhenThePeerDoesNotAnswer` は答えない台から次の台へ移ることを、`TestPeerGroupKeepsToTheDestinationHost` は宛先を決めた要求がほかの台へ移らないことを確かめています。
+S-CSCF は、MAA を返した HSS の台の名前を覚え、その利用者の SAR の Destination-Host に入れます（TS 29.229 5.5）。Destination-Host のある要求は、その台にだけ届きます。ほかに受け取れるのは Relay の Application Id を示した相手だけです。リレーのエージェントは、名前を指された台へ要求を送り届けるからです（RFC 6733 6.1.5）。HSS の台の組には、そうした相手はいません。そのため、始まった登録は、MAR に答えた HSS の台に結び付きます。その台が止まると、その登録の SAR は失敗します。REGISTER の処理なら、S-CSCF は 500 を返し、利用者は登録し直します。新しい問いのための MAR には Destination-Host が無いので、動いている台が答えます。`internal/diameter` の `TestPeerGroupFailsOverWhenThePeerDoesNotAnswer` は答えない台から次の台へ移ることを、`TestPeerGroupKeepsToTheDestinationHost` は宛先を決めた要求がほかの台へ移らないことを確かめています。
 
 ## 通話中の呼は、受けた台のプロセスにある
 
