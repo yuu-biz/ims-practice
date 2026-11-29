@@ -831,12 +831,13 @@ events:
       - UNRI: UE 2 について立てる。IMS での失敗を知るのはこのノードだけ
   - id: a4-rdr
     msg: RDR
-    from: sc
+    from: ipsmgw
     to: hss
     proto: S6c
     note: (A4)
     fields:
-      - SM-Delivery-Cause: ABSENT_USER
+      - SM-Delivery-Cause: IP-SM-GW-SM-Delivery-Outcome の中に ABSENT_USER
+      - いつ: TFA のあと
   - id: hss-absent
     do: MWD に SC を入れる
     at: hss
@@ -846,9 +847,31 @@ events:
   - id: a4-rda
     msg: RDA
     from: hss
+    to: ipsmgw
+    proto: S6c
+    note: (A4)
+  - id: a4-rdr-sc
+    msg: RDR
+    from: sc
+    to: hss
+    proto: S6c
+    note: (A4)
+    fields:
+      - SM-Delivery-Cause: SMS-GMSC として報告する ABSENT_USER
+  - id: hss-ignores-a4
+    do: SC の報告を無視する
+    at: hss
+    fields:
+      - 入力: SMS-GMSC の RDR。送ってきた相手で見分ける
+      - 判断: 何も変えない。SMS-GMSC の代わりに IP-SM-GW の報告を受ける
+  - id: a4-rda-sc
+    msg: RDA
+    from: hss
     to: sc
     proto: S6c
     note: (A4)
+    fields:
+      - Result-Code: DIAMETER_SUCCESS (2001)
   - id: a5-ue2-p
     msg: MESSAGE
     from: ue2
@@ -1196,12 +1219,13 @@ events:
       - SM-Enumerated-Delivery-Failure-Cause: MEMORY_CAPACITY_EXCEEDED
   - id: b4-rdr
     msg: RDR
-    from: sc
+    from: ipsmgw
     to: hss
     proto: S6c
     note: (B4)
     fields:
-      - SM-Delivery-Cause: UE_MEMORY_CAPACITY_EXCEEDED
+      - SM-Delivery-Cause: IP-SM-GW-SM-Delivery-Outcome の中に UE_MEMORY_CAPACITY_EXCEEDED
+      - いつ: TFA のあと
   - id: hss-mcef
     do: MCEF を立てる
     at: hss
@@ -1212,9 +1236,30 @@ events:
   - id: b4-rda
     msg: RDA
     from: hss
+    to: ipsmgw
+    proto: S6c
+    note: (B4)
+  - id: b4-rdr-sc
+    msg: RDR
+    from: sc
+    to: hss
+    proto: S6c
+    note: (B4)
+    fields:
+      - SM-Delivery-Cause: SMS-GMSC として報告する UE_MEMORY_CAPACITY_EXCEEDED
+  - id: hss-ignores-b4
+    do: SC の報告を無視する
+    at: hss
+    fields:
+      - 判断: A4 と同じく何も変えない
+  - id: b4-rda-sc
+    msg: RDA
+    from: hss
     to: sc
     proto: S6c
     note: (B4)
+    fields:
+      - Result-Code: DIAMETER_SUCCESS (2001)
   - id: b5-ue2-p
     msg: MESSAGE
     from: ue2
@@ -2369,7 +2414,7 @@ steps:
 
 ```ims-scene
 id: absent
-lead: UE 2 が 480 で断ると、SC はショートメッセージを捨てずに預かります。HSS は SC のアドレスを MWD に書きます。
+lead: UE 2 が 480 で断ると、SC はショートメッセージを捨てずに預かります。HSS は IP-SM-GW の報告を受けて、SC のアドレスを MWD に書きます。
 steps:
   - id: tfr
     title: 配達は手順 8 と同じように始まる（A1）
@@ -2401,10 +2446,10 @@ steps:
     zoom: [ipsmgw, sc, hss]
     text: UE-Not-Reachable-for-IP です。UE 2 が戻ったときに、HSS へ知らせるための印です。
   - id: rdr
-    title: SC が HSS に伝える（A4、RDR）
+    title: IP-SM-GW が HSS に伝える（A4、RDR）
     show: [a4-rdr]
     zoom: [ipsmgw, sc, hss]
-    text: S6c のコマンド 8388649、Report-SM-Delivery-Status です。
+    text: S6c のコマンド 8388649、Report-SM-Delivery-Status です。TFA を返したあとで送ります。IMS での配達がどう終わったかを知っているのは IP-SM-GW です。
   - id: hold
     checkpoint: true
     state:
@@ -2414,12 +2459,19 @@ steps:
         - {"label": "MWD", "value": "SC のアドレス"}
         - {"label": "SRA", "value": "担当ノードなし"}
     title: HSS が SC を MWD に入れる
-    detail: [a3-tfa, hss-absent]
+    detail: [a4-rdr, hss-absent]
     show: [hss-absent, a4-rda]
     active: hss-absent
     focus: [hss]
     zoom: [ipsmgw, sc, hss]
     text: HSS も UNRI を立てます。そのあいだ SRA に serving node を入れません。SC をまた失敗する IP-SM-GW へ向かわせないためです。
+  - id: ignored
+    title: SC も報告するが、HSS は無視する（A4）
+    show: [a4-rdr-sc, hss-ignores-a4, a4-rda-sc]
+    active: hss-ignores-a4
+    focus: [hss]
+    zoom: [ipsmgw, sc, hss]
+    text: SC は SMS-GMSC として失敗を報告します。HSS は 2001 で答えますが、何も変えません。SMS-GMSC の代わりに IP-SM-GW の報告を受けるからです。2 つの報告は、どちらが先に来ることもあります。
 ```
 
 UE 2 の制御 API に `PUT /sms-availability` で `{"available": false}` を送り、UE 1 からショートメッセージを送ります。
@@ -2430,16 +2482,17 @@ SC -> IP-SM-GW: TFR // A1
 IP-SM-GW -> UE 2: MESSAGE SMS-DELIVER // A1
 UE 2 --> IP-SM-GW: 480 // A2
 IP-SM-GW --> SC: TFA absent user // A3
-SC <-> HSS: RDR, RDA // A4
+IP-SM-GW <-> HSS: RDR ABSENT_USER, RDA // A4
+SC <-> HSS: RDR, RDA // A4、HSS は無視する
 ```
 
 | 手順 | 見どころ |
 | --- | --- |
 | A2 | 480（Temporarily Unavailable）。UE 2 には届いたが、その状態では要求を受けられない。delivery report は来ない。 |
 | A3 | TFA に DIAMETER_ERROR_ABSENT_USER（5550）。IP-SM-GW は UE 2 について自分の UNRI を立てる。 |
-| A4 | `SM-Delivery-Cause` は ABSENT_USER。HSS は SC のアドレスを MWD に入れて UNRI を立て、そのあいだは SRA に serving node を入れない。 |
+| A4 | TFA のあとの IP-SM-GW の RDR。`SM-Delivery-Cause` は ABSENT_USER。HSS は SC のアドレスを MWD に入れて UNRI を立て、そのあいだは SRA に serving node を入れない。SC の RDR は 2001 を受け、何も変えない。 |
 
-> 手順書 [「UE 2 がショートメッセージを受け取らない」](../../../docs/guide/ja/sms.md#ue-2-がショートメッセージを受け取らない)。TS 24.341 5.3.3.4.2。TS 29.311 6.1.4.4.1。TS 29.338 7.3.3、5.2.3、5.2.1.3。TS 23.040 2.1.1、3.2.8。
+> 手順書 [「UE 2 がショートメッセージを受け取らない」](../../../docs/guide/ja/sms.md#ue-2-がショートメッセージを受け取らない)。TS 24.341 5.3.3.4.2。TS 29.311 6.1.4.4.1。TS 23.204 6.5a、5.3.2。TS 29.338 7.3.3、5.2.3、5.2.1.3。TS 23.040 2.1.1、3.2.6、3.2.8。
 
 ---
 
@@ -2599,7 +2652,7 @@ steps:
     zoom: [ipsmgw, sc, hss]
     text: TFA に DIAMETER_ERROR_SM_DELIVERY_FAILURE と、理由の MEMORY_CAPACITY_EXCEEDED が入ります。
   - id: rdr
-    title: SC が HSS に伝える（B4、RDR）
+    title: IP-SM-GW が HSS に伝える（B4、RDR）
     show: [b4-rdr]
     zoom: [ipsmgw, sc, hss]
     checkpoint: true
@@ -2611,6 +2664,13 @@ steps:
     focus: [hss]
     zoom: [ipsmgw, sc, hss]
     text: UE には届いており、入れる場所が無いだけなので、UNRI は立てません。
+  - id: ignored
+    title: SC の報告は何も変えない（B4）
+    show: [b4-rdr-sc, hss-ignores-b4, b4-rda-sc]
+    active: hss-ignores-b4
+    focus: [hss]
+    zoom: [ipsmgw, sc, hss]
+    text: A4 と同じく、HSS は SC の RDR に答えますが、中身は無視します。
 ```
 
 `PUT /sms-memory` で `{"full": true}` を送り、UE 1 からショートメッセージを送ります。
@@ -2619,9 +2679,9 @@ steps:
 | --- | --- |
 | B2 | 200 のあとに delivery report。RP-Cause 22（memory capacity exceeded）の RP-ERROR で、TP-FCS は `0xD3`。 |
 | B3 | TFA に DIAMETER_ERROR_SM_DELIVERY_FAILURE（5555）と MEMORY_CAPACITY_EXCEEDED。 |
-| B4 | UE_MEMORY_CAPACITY_EXCEEDED の RDR。HSS は MCEF を立てる。UE には届いており、入れる場所が無いだけなので、UNRI は立てない。 |
+| B4 | IP-SM-GW の UE_MEMORY_CAPACITY_EXCEEDED の RDR。HSS は MCEF を立てる。UE には届いており、入れる場所が無いだけなので、UNRI は立てない。SC の RDR は何も変えない。 |
 
-> 手順書 [「UE 2 のメモリに空きが無い」](../../../docs/guide/ja/sms.md#ue-2-のメモリに空きが無い)。TS 24.011 Table 8.4 part 2。TS 23.040 9.2.3.22、3.2.6。TS 29.338 7.3.8。
+> 手順書 [「UE 2 のメモリに空きが無い」](../../../docs/guide/ja/sms.md#ue-2-のメモリに空きが無い)。TS 24.011 Table 8.4 part 2。TS 23.040 9.2.3.22、3.2.6。TS 23.204 6.5a。TS 29.338 7.3.8、5.2.3。
 
 ---
 

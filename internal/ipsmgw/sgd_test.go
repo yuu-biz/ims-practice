@@ -446,7 +446,10 @@ func TestMTForwardShortMessageWhenAnOutcomeReadFails(t *testing.T) {
 // TestMTForwardShortMessageFailures is the mapping of TS 29.338
 // 6.2.2.1 Table 6.2.2.1/2 and 7.3: what the UE or its network answers
 // becomes the result of the TFA. The SIP status codes are those of TS
-// 29.311 Table 6.1.4.4.1.1 (servicecentre.go).
+// 29.311 Table 6.1.4.4.1.1 (servicecentre.go). A user who was absent or
+// unidentified, or had no memory, is reported to the HSS after the TFA,
+// with the SM-Delivery-Cause of TS 29.338 5.3.3.19 (TS 23.204 6.5a step
+// 17, TS 29.338 5.2.3.3); the other failures are not.
 func TestMTForwardShortMessageFailures(t *testing.T) {
 	memoryFull := &sgd.SMDeliveryFailureCause{SMEnumeratedDeliveryFailureCause: sgd.MemoryCapacityExceeded}
 	ueError := &sgd.SMDeliveryFailureCause{SMEnumeratedDeliveryFailureCause: sgd.EquipmentProtocolError}
@@ -461,18 +464,23 @@ func TestMTForwardShortMessageFailures(t *testing.T) {
 		// notReachable is whether the IP-SM-GW marks the user unreachable
 		// for short messages over IP (TS 23.204 6.5a).
 		notReachable bool
+		// reported is the SM-Delivery-Cause of the report to the HSS, or
+		// nil for a failure that is not reported.
+		reported *sgd.SMDeliveryCause
 	}{
 		{name: "the UE has no memory", status: 200, want: diameter.Experimental(sgd.DiameterErrorSMDeliveryFailure), cause: memoryFull,
 			report: func(mr uint8) sms.RPMessage {
 				return sms.RPError{Direction: sms.MSToNetwork, MessageReference: mr, Cause: sms.RPCauseMemoryCapacityExceeded}
-			}},
+			}, reported: ptr(sgd.SMDeliveryCauseUEMemoryCapacityExceeded)},
 		{name: "the UE answers another RP-Cause", status: 200, want: diameter.Experimental(sgd.DiameterErrorSMDeliveryFailure), cause: ueError,
 			report: func(mr uint8) sms.RPMessage {
 				return sms.RPError{Direction: sms.MSToNetwork, MessageReference: mr, Cause: sms.RPCauseProtocolErrorUnspecified}
 			}},
-		{name: "the UE is not there", status: 480, want: diameter.Experimental(sgd.DiameterErrorAbsentUser), notReachable: true},
+		{name: "the UE is not there", status: 480, want: diameter.Experimental(sgd.DiameterErrorAbsentUser), notReachable: true,
+			reported: ptr(sgd.SMDeliveryCauseAbsentUser)},
 		{name: "the UE is busy", status: 486, want: diameter.Experimental(sgd.DiameterErrorUserBusyForMTSMS)},
-		{name: "no such user", status: 404, want: diameter.Experimental(sgd.DiameterErrorUserUnknown)},
+		{name: "no such user", status: 404, want: diameter.Experimental(sgd.DiameterErrorUserUnknown), notReachable: true,
+			reported: ptr(sgd.SMDeliveryCauseAbsentUser)},
 		{name: "the UE failed authentication", status: 401, want: diameter.Experimental(sgd.DiameterErrorIllegalUser)},
 		{name: "the network cannot say", status: 500, want: diameter.Base(diameter.DiameterUnableToComply)},
 	}
@@ -507,14 +515,34 @@ func TestMTForwardShortMessageFailures(t *testing.T) {
 			if err != nil || set != tt.notReachable {
 				t.Errorf("the user is marked unreachable: %v, %v; want %v", set, err, tt.notReachable)
 			}
-			// The SC reports a delivery that failed; the IP-SM-GW reports
-			// only one that got through.
-			select {
-			case r := <-h.hss.deliveryReports:
-				t.Errorf("the IP-SM-GW reported a delivery that failed: %+v", r)
-			case <-time.After(50 * time.Millisecond):
+			if tt.reported == nil {
+				select {
+				case r := <-h.hss.deliveryReports:
+					t.Errorf("the IP-SM-GW reported a failure that it does not report: %+v", r)
+				case <-time.After(50 * time.Millisecond):
+				}
+				return
 			}
+			h.reportedFailure(*tt.reported)
 		})
+	}
+}
+
+func ptr[T any](v T) *T { return &v }
+
+// reportedFailure checks that the next report of the IP-SM-GW of h to
+// the HSS is the failure of the delivery to Alice from the service
+// centre of the TFR, with cause.
+func (h *harness) reportedFailure(cause sgd.SMDeliveryCause) {
+	h.t.Helper()
+	rdr := h.nextDeliveryReport()
+	if rdr.DestinationRealm != domain || rdr.UserIdentifier.MSISDN != aliceMSISDN || rdr.SCAddress != scNumber {
+		h.t.Errorf("RDR to %q for %+v from %q, want the HSS of %s, MSISDN %s and SC %s",
+			rdr.DestinationRealm, rdr.UserIdentifier, rdr.SCAddress, domain, aliceMSISDN, scNumber)
+	}
+	if o := rdr.SMDeliveryOutcome.IPSMGWSMDeliveryOutcome; o == nil || o.SMDeliveryCause != cause ||
+		rdr.SMDeliveryOutcome.MMESMDeliveryOutcome != nil || rdr.SMDeliveryOutcome.SMSF3GPPSMDeliveryOutcome != nil {
+		h.t.Errorf("SM-Delivery-Outcome = %+v, want %v through the IP-SM-GW alone", rdr.SMDeliveryOutcome, cause)
 	}
 }
 
@@ -575,6 +603,9 @@ func TestMTForwardShortMessageForAUserWhoTakesNone(t *testing.T) {
 	if set, err := store.TakeNotReachable(t.Context(), alice); err != nil || !set {
 		t.Errorf("the user is not marked unreachable: %v, %v", set, err)
 	}
+	// TS 23.204 6.5a step 17: the HSS hears of the absent user from the
+	// IP-SM-GW, although the IP-SM-GW is no longer registered there.
+	h.reportedFailure(sgd.SMDeliveryCauseAbsentUser)
 	select {
 	case m := <-h.received:
 		t.Errorf("the IP-SM-GW sent %s to a user who takes no short message over IP", m.Method)
