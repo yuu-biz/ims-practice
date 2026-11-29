@@ -1,10 +1,12 @@
 # When a media renegotiation fails
 
-A re-INVITE or an UPDATE in a call carries a new offer that moves the media. The P-CSCF tells the media relay to send where the offer says before it passes the offer on. But when the offer ends with a final response other than 2xx, the SIP session stays as it was before the request (RFC 3261 14.1, RFC 3311 5.3). Only the relay sends to the new address.
+A re-INVITE or an UPDATE in a call carries a new offer that moves the media. The P-CSCF tells the media relay to send where the offer says before it passes the offer on. But when the request ends with a final response other than 2xx before any answer to the offer is done, the SIP session stays as it was before the request (RFC 3261 14.1, RFC 3311 5.3). Only the relay sends to the new address.
 
-This implementation answers as follows. Before the P-CSCF passes the non-2xx response on to the party that offered, it puts the relay back where the last offer and answer that were done said. When it cannot put the relay back, or cannot tell whether the relay carried out its change, the SIP agreement and the media path stay apart. The P-CSCF then ends the call with a BYE to each party.
+This implementation answers as follows. Before the P-CSCF passes that non-2xx response on to the party that offered, it puts the relay back where the last offer and answer that were done said. When it cannot put the relay back, or cannot tell whether the relay carried out its change, the SIP agreement and the media path stay apart. The P-CSCF then ends the call with a BYE to each party.
 
-This chapter splits the failures into four: the offer is turned down, no response comes, the relay may or may not have made the change, and the change back itself fails. A re-INVITE without an offer, whose 2xx carries the offer and whose ACK carries the answer, gets a section of its own. The chapter then compares three ways: put the relay back first, end the call, and keep the new setting.
+In a re-INVITE, an answer may be done before the final response. A reliable provisional response can carry the answer, and a UA that has sent or received that answer starts the session on that offer and answer without waiting for the final response to the INVITE (RFC 3262 5). When an offer and answer without preconditions are done this way, the change counts as carried out (RFC 6141 3.3). The same clause has a UAS that has carried out a change return a 2xx rather than an error response. An error response still comes from a UAS that does not follow this rule, or in a race. A UAC that gets one sends a new offer, so that both parties have one view of the session (RFC 6141 3.4). When a re-INVITE ends with an error response this way, the P-CSCF puts nothing back: what is done is that offer and answer, and the relay already sends where they say.
+
+This chapter splits the failures before an answer is done into four: the offer is turned down, no response comes, the relay may or may not have made the change, and the change back itself fails. An error response after an answer was done in a reliable provisional response is covered in the section on a turned-down offer, apart from a rejected offer. A re-INVITE without an offer, whose 2xx carries the offer and whose ACK carries the answer, gets a section of its own. The chapter then compares three ways: put the relay back first, end the call, and keep the new setting.
 
 ## The setup and what this chapter assumes
 
@@ -32,7 +34,7 @@ To reason about this, three things must be kept apart.
 | The offer in progress | The address of an offer that has gone out and has no answer yet | `offered` in the handling of that request; the SDP of a provisional response that is not reliable in `previewed`. The offer that a re-INVITE without an offer gets in its 2xx or in a reliable provisional response in `PendingOffer` of the record of the dialog, until the ACK or the PRACK that answers it | The request itself, and `previews` |
 | The current setting of the relay | Where each termination really sends | Only inside the relay; the P-CSCF cannot ask | Inside the TrGW; the IBCF keeps a copy in `sends` |
 
-Take a call in which the UE takes its media at port A. The UE sends a re-INVITE that moves it to port B, and the far end turns it down with 488. In time order, for the access termination only:
+Take a call in which the UE takes its media at port A. The UE sends a re-INVITE that moves it to port B, and the far end turns it down with 488 without having sent an answer. In time order, for the access termination only:
 
 | Moment | Last done | In progress | Setting of the relay |
 | --- | --- | --- | --- |
@@ -119,9 +121,9 @@ Only after that does the PCRF get the changed service information, in the policy
 
 What the standards fix is the state of the session.
 
-- After a final response other than 2xx, the session is as it was before the request (RFC 3261 14.1 for a re-INVITE, RFC 3311 5.3 for an UPDATE).
+- After a final response other than 2xx, the session is as it was before the request (RFC 3261 14.1 for a re-INVITE, RFC 3311 5.3 for an UPDATE). When an offer and answer were already done within the re-INVITE, the item on RFC 6141 below applies.
 - After a 408 or a 481, or when no response comes at all, the UAC should end the dialog (RFC 3261 12.2.1.2, repeated in 14.1 and RFC 3311 5.3).
-- The answer comes in a 2xx or in a reliable provisional response. The same answer may also be in provisional responses before it (RFC 3261 13.2.1).
+- The answer comes in a 2xx or in a reliable provisional response. The same answer may also be in provisional responses before it (RFC 3261 13.2.1). A UA that has sent or received the answer of a reliable provisional response starts the session on that offer and answer without waiting for the final response (RFC 3262 5).
 - A UAS that has already carried out changes within a re-INVITE should return a 2xx, not an error response (RFC 6141 3.3). A UAC that still gets an error response sends a new offer, so that both parties have one view of the session (RFC 6141 3.4).
 - A UE that uses preconditions gives up a change of the session with a CANCEL when the network cannot reserve the resources it needs (TS 24.229 6.1.4.2 item b). A cancelled re-INVITE also ends with a response other than 2xx.
 
@@ -166,7 +168,7 @@ A far end that turns the offer down with 488, and a UE that cancels so that the 
 	}
 ```
 
-It does nothing in three cases: the request ended with a 2xx; an answer was already done (`settled`); or the P-CSCF had already decided to release the call (`refused`). The second is the case of a reliable 183 to the re-INVITE that carried the answer: that offer and answer are done. RFC 6141 3.3 has a UAS that has carried out such a change return a 2xx, but the re-INVITE may still end with 488. Nothing goes back then either: each termination keeps sending where that offer and answer said, and the PCRF keeps the media of that answer. What brings the two parties to one view is the next offer of the UAC (RFC 6141 3.4).
+It does nothing in three cases: the request ended with a 2xx; an answer was already done (`settled`); or the P-CSCF had already decided to release the call (`refused`). The second is the case of a reliable 183 to the re-INVITE that carried the answer: that offer and answer are done. RFC 6141 3.3 has a UAS that has carried out such a change return a 2xx. Still, a UAS that does not follow this rule, or a race, may end the re-INVITE with an error response such as 488 (RFC 6141 3.4). Nothing goes back then either: each termination keeps sending where that offer and answer said, and the PCRF keeps the media of that answer. What brings the two parties to one view is the next offer of the UAC (RFC 6141 3.4).
 
 Otherwise the termination that faces the party that offered goes back from `offered`. The other termination, which the SDP of a provisional response that is not reliable may have moved, goes back from `previewed`. The PCRF was told nothing of the offer or of that SDP, so nothing goes back there: what the P-CSCF last gave the PCRF is still the media of the last offer and answer that are done. When either termination does not go back, `stuck` becomes true.
 
@@ -219,7 +221,7 @@ A media node of this project carries out nothing of a request that it answers wi
 
 ## When no response comes
 
-When a re-INVITE or an UPDATE gets no final response, the session is also as it was before the request. At the P-CSCF, `unanswered` gets the error `err` in place of a final response. `answeredWith2xx` is false, so the relay goes back as it does for a rejection. Then `ims.Finish` answers the party that offered with 504 (Server Time-out). The CSCFs of this implementation answer 504 to a request that the next node never answered.
+When a re-INVITE or an UPDATE gets no final response before any answer is done, the session is also as it was before the request. At the P-CSCF, `unanswered` gets the error `err` in place of a final response. `answeredWith2xx` is false, so the relay goes back as it does for a rejection. Then `ims.Finish` answers the party that offered with 504 (Server Time-out). The CSCFs of this implementation answer 504 to a request that the next node never answered.
 
 Whether the call goes on depends on what the party that offered receives.
 
@@ -432,9 +434,10 @@ The table lists the four failures and the cases close to them.
 
 | Failure | Setting of the relay | Where it goes back to | The call |
 | --- | --- | --- | --- |
-| The far end turned the offer down (488, the 487 of a cancel, ...) | Moved to the address of the offer | The last that is done, before the response goes on | Goes on |
+| The far end turned the offer down before an answer was done (488, the 487 of a cancel, ...) | Moved to the address of the offer | The last that is done, before the response goes on | Goes on |
+| A reliable 183 to the re-INVITE carried an answer that is done, and the re-INVITE then ended with an error response such as 488 | At the addresses of that offer and answer | Nothing; what is done is that offer and answer, and the PCRF keeps its media authorised | Goes on; the next offer of the UAC brings the two parties to one view (RFC 6141 3.4) |
 | The relay refused the `Modify` of the offer (not a PRACK) | Unchanged | Nothing; the P-CSCF answers 500 and the request goes no further | Goes on |
-| No final response | Moved to the address of the offer | The last that is done; then 504 | Goes on after a 504; the UAC ends it after its own timeout, a 408 or a 481 |
+| No final response before an answer was done | Moved to the address of the offer | The last that is done; then 504 | Goes on after a 504; the UAC ends it after its own timeout, a 408 or a 481 |
 | The relay did not answer in time, or its answer cannot be read | Not known | Cannot be decided | The P-CSCF answers 500 and sends a BYE to each party |
 | The relay has lost the context | No media | Nothing | The P-CSCF answers 500 and sends a BYE to each party |
 | The relay does not take the answer in a response, also after a 183 that is not reliable showed it | Not known on the side that answered | Cannot be decided | The 2xx goes on, then a BYE to each party |
@@ -448,7 +451,7 @@ The call goes on when the P-CSCF knows that the setting of the relay matches the
 
 ## Three ways compared
 
-There are several ways to handle the relay after an offer is turned down. None of them breaks the rules of the standards above. They differ in what they keep and what they give up.
+There are several ways to handle the relay after an offer is turned down. None of them breaks the rules of the standards above. They differ in what they keep and what they give up. What they are compared on is an offer turned down before an answer was done. Once a reliable provisional response has carried an answer that is done, the relay already sends as that agreement says, so there is no choice of putting it back to compare.
 
 | Way | What it keeps | What it gives up or needs | When it fits |
 | --- | --- | --- | --- |
@@ -466,7 +469,7 @@ The controller could also ask the relay for its setting before it decides, which
 
 ## The choice of this implementation and its limits
 
-**The P-CSCF.** It moves the relay when the offer passes, and puts it back before a non-2xx response goes on. It tells the PCRF of the changed media only once the answer is done, in a 2xx, in a reliable provisional response, or in the ACK or the PRACK of a re-INVITE without an offer, so a failed renegotiation leaves the PCRF with the media of the last offer and answer that are done. It keeps the addresses that are done with the record of the dialog, in the store that the instances share. When a re-INVITE passes the first instance and the next UPDATE the second, the second can put the relay back. The limits are these.
+**The P-CSCF.** It moves the relay when the offer passes, and when the request ends with a non-2xx response before an answer is done, it puts the relay back before that response goes on. It tells the PCRF of the changed media only once the answer is done, in a 2xx, in a reliable provisional response, or in the ACK or the PRACK of a re-INVITE without an offer, so a failed renegotiation leaves the PCRF with the media of the last offer and answer that are done. It keeps the addresses that are done with the record of the dialog, in the store that the instances share. When a re-INVITE passes the first instance and the next UPDATE the second, the second can put the relay back. The limits are these.
 
 - When the addresses that are done cannot be written to the store, a later offer that is turned down puts the relay back where the offer and answer before them said.
 - When the offer in the 2xx or the reliable provisional response of a re-INVITE without an offer cannot be written to the store, the P-CSCF releases the dialog, since the ACK or the PRACK could not bring the answer to the relay.
@@ -489,7 +492,7 @@ The explanation of this chapter was checked against the following code and tests
 - `TestRejectedOfferEndsTheCallWhenTheRelayDoesNotGoBack` in the same file. When the `Modify` back fails, each party gets a BYE after the 488 has gone on, and the PCRF session and the context are released.
 - `TestRejectedOfferAfterAPreviewKeepsTheAuthorisedMedia` in `internal/pcscf/renegotiate_test.go`. The far end shows its answer to a re-INVITE in a 183 that is not reliable and then answers 488. The PCRF still authorises the media of the INVITE, and the relay holds the one context of the call. The next offer, answered in a 200, has the PCRF authorise the media of that answer.
 - `TestAnswerAfterAPreviewIsAuthorisedOnce` in the same file. After a 183 that is not reliable, the far end answers in its 200. The PCRF gets nothing for the 183, and the media of the 200 once.
-- `TestRejectedOfferAfterAReliableAnswerKeepsTheNewMedia` in the same file. The far end answers a re-INVITE in a reliable 183, which the UE acknowledges with a PRACK, and then answers 488. The PCRF keeps the media of that answer, and each termination keeps sending where that offer and answer said.
+- `TestRejectedOfferAfterAReliableAnswerKeepsTheNewMedia` in the same file. The far end answers a re-INVITE in a reliable 183, which the UE acknowledges with a PRACK, and then answers 488. The PCRF keeps the media of that answer, and each termination keeps sending where that offer and answer said. Where a UAS that follows RFC 6141 3.3 would return a 2xx, the far end of the test answers 488, to stand for a UAS that does not follow that rule.
 - `TestRefusedAnswerOfThe2xxAfterAPreviewReleasesTheDialog` in the same file. The relay takes the SDP of a 183 that is not reliable and then not the answer of the 200. The 200 and its ACK go on, each party then gets a BYE, and the PCRF gets nothing for that answer.
 - `TestOfferInThe2xxOfAReINVITEWithoutAnOfferIsRelayedAndAuthorised` and `TestOfferInThe2xxOfTheUEIsRelayedAndAuthorised` in `internal/pcscf/offerless_test.go`. Whichever party gets the re-INVITE without an offer, the offer of its 2xx moves the termination that faces it and names the other termination, the answer of the ACK moves the other termination, and the PCRF gets the service information once the ACK has passed, not before.
 - `TestACKWithTheAnswerSentAgainReachesThePCRFOnce`, `TestOfferInThe2xxSentAgainReachesThePCRFOnce` and `TestACKOfAnotherRequestLeavesTheOfferOfThe2xxWaiting` in the same file. An ACK or a 2xx that comes again reaches the PCRF no more. The ACK of the INVITE sent again, and an ACK of the far end with the CSeq number of the re-INVITE, leave the offer waiting for its own ACK.
