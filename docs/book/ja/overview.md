@@ -114,7 +114,7 @@ home_domain: ims.mnc001.mcc001.3gppnetwork.org
 [internal/config/config.go](../../../internal/config/config.go)
 
 ```go
-var knownRoles = []Role{RoleHSS, RoleICSCF, RoleSCSCF, RolePCSCF, RoleAGW, RoleLab, RoleOAM, RoleIPSMGW, RoleSC, RoleEPC, RoleMMTel, RoleMRFP, RoleMRFC, RoleIBCF, RoleFault}
+var knownRoles = []Role{RoleHSS, RoleICSCF, RoleSCSCF, RolePCSCF, RoleAGW, RoleLab, RoleOAM, RoleIPSMGW, RoleSC, RoleEPC, RoleMMTel, RoleMRFP, RoleMRFC, RoleIBCF, RoleFault, RoleDEA}
 
 // Config is a node's validated configuration. Each role's section is
 // set exactly when the node has that role.

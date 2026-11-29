@@ -205,7 +205,7 @@ func TestParseRejects(t *testing.T) {
 		{"unknown field", "  timers:", "  timer_tw: 10s\n  timers:", "timer_tw"},
 		{"Tw below the RFC 3539 floor", "tw: 10s", "tw: 5s", "below the RFC 3539 minimum"},
 		{"peer without port", "3gppnetwork.org:3868", "3gppnetwork.org", "peers[0].address"},
-		{"diameter without a Diameter role", "roles: [scscf]", "roles: [agw]", "diameter: only the hss, icscf, scscf, ipsmgw, sc, mmtel, epc and pcscf roles"},
+		{"diameter without a Diameter role", "roles: [scscf]", "roles: [agw]", "diameter: only the hss, icscf, scscf, ipsmgw, sc, mmtel, epc, dea and pcscf roles"},
 		{"hss without listen", "roles: [scscf]", "roles: [scscf, hss]", "listen: required"},
 		{"role without its section", "roles: [scscf]", "roles: [scscf, icscf]", "icscf: required for the icscf role"},
 		{"section without its role", "scscf:\n", "icscf:\n  sip: {}\nscscf:\n", "icscf: only the icscf role"},
@@ -668,7 +668,7 @@ diameter:
 		{"a retry delay of zero", "[30s, 2m]", "[30s, 0s]", "retry_delays[1]"},
 		{"a negative retry delay", "[30s, 2m]", "[-1s]", "retry_delays[0]"},
 		{"an empty retry schedule", "[30s, 2m]", "[]", "retry_delays: empty"},
-		{"no Diameter listener", "  listen: 0.0.0.0:3868\n", "", "listen: required for the hss, sc and epc roles"},
+		{"no Diameter listener", "  listen: 0.0.0.0:3868\n", "", "listen: required for the hss, sc, epc and dea roles"},
 		{"no HSS peer", "  peers: [{address: hss.ims.mnc001.mcc001.3gppnetwork.org:3868, origin_host: hss.ims.mnc001.mcc001.3gppnetwork.org, kind: hss}]\n", "", "need the HSS as a peer"},
 		{"the sc section without the role", "roles: [sc]", "roles: [sc, hss]", "hss: required"},
 	} {
@@ -923,7 +923,7 @@ func TestParseRejectsEPC(t *testing.T) {
 		{"MCC of two digits", `mcc: "001"`, `mcc: "01"`, "three digits"},
 		{"ECI beyond 28 bits", "eci: 257", "eci: 268435456", "28 bits"},
 		{"APN with a space", "apn: ims", "apn: i ms", "apn:"},
-		{"no Diameter listener", "  listen: 0.0.0.0:3868\n", "", "listen: required for the hss, sc and epc roles"},
+		{"no Diameter listener", "  listen: 0.0.0.0:3868\n", "", "listen: required for the hss, sc, epc and dea roles"},
 		{"a Diameter peer", "  listen: 0.0.0.0:3868\n", "  listen: 0.0.0.0:3868\n  peers: [{address: hss:3868, origin_host: hss}]\n", "peers: only"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
