@@ -1172,6 +1172,7 @@ units:
       - internal/ipsmgw/ipsmgw_test.go:TestMemoryAvailableThatTheHSSRefuses
       - internal/hss/s6c_test.go:TestReportSMDeliveryStatusKeepsTheSCAddress
       - internal/hss/s6c_test.go:TestReportSMDeliveryStatusOfTheSMSGMSCChangesNothing
+      - internal/hss/s6c_test.go:TestReportSMDeliveryStatusOfTheSMSGMSCForAnotherNodeIsKept
       - internal/ipsmgw/sgd_test.go:TestMTForwardShortMessageFailures
       - internal/ipsmgw/routing_test.go:TestAnMTCorrelationIDOfAUserWhoDeregisteredSince
       - internal/ipsmgw/sgd_test.go:TestTheUEComesBackWhileItsAbsenceIsReported

@@ -862,7 +862,7 @@ events:
     do: SC の報告を無視する
     at: hss
     fields:
-      - 入力: SMS-GMSC の RDR。送ってきた相手で見分ける
+      - 入力: IP-SM-GW を通った配達についての SMS-GMSC の RDR。送ってきた相手で見分ける
       - 判断: 何も変えない。SMS-GMSC の代わりに IP-SM-GW の報告を受ける
   - id: a4-rda-sc
     msg: RDA

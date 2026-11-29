@@ -862,7 +862,7 @@ events:
     do: ignores the SC's report
     at: hss
     fields:
-      - Input: The RDR of an SMS-GMSC, told by the peer it came from
+      - Input: The RDR of an SMS-GMSC for a delivery through the IP-SM-GW, told by the peer it came from
       - Decision: "Changes nothing: the HSS takes the report of the IP-SM-GW instead"
   - id: a4-rda-sc
     msg: RDA

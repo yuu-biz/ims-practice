@@ -558,6 +558,41 @@ func TestReportSMDeliveryStatusOfTheSMSGMSCChangesNothing(t *testing.T) {
 	n.noAlert(t)
 }
 
+// TS 23.204 6.5 step 8 and 6.5a step 19 have the HSS ignore the report
+// of the SMS-GMSC for a delivery through an IP-SM-GW, which reports
+// itself. A report of a delivery through an MME, or an SMSF, has no
+// IP-SM-GW that reports in its place, and the HSS acts on it (TS 29.338
+// 5.2.3.4, TS 23.040 3.2.6).
+func TestReportSMDeliveryStatusOfTheSMSGMSCForAnotherNodeIsKept(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		outcome func(*sgd.NodeSMDeliveryOutcome) sgd.SMDeliveryOutcome
+	}{
+		{"MME", func(o *sgd.NodeSMDeliveryOutcome) sgd.SMDeliveryOutcome {
+			return sgd.SMDeliveryOutcome{MMESMDeliveryOutcome: o}
+		}},
+		{"SMSF", func(o *sgd.NodeSMDeliveryOutcome) sgd.SMDeliveryOutcome {
+			return sgd.SMDeliveryOutcome{SMSF3GPPSMDeliveryOutcome: o}
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			n := newS6cNetwork(t)
+			a, err := sgd.ParseReportSMDeliveryStatusAnswer(n.requestFromSC(t, sgd.ReportSMDeliveryStatusRequest{
+				Header:            diameter.NewHeader(n.scNode, "", realm),
+				UserIdentifier:    sgd.UserIdentifier{MSISDN: msisdnA},
+				SCAddress:         scAddress,
+				SMDeliveryOutcome: tt.outcome(&sgd.NodeSMDeliveryOutcome{SMDeliveryCause: sgd.SMDeliveryCauseAbsentUser}),
+			}.Message()))
+			if err != nil || a.Result != success {
+				t.Fatalf("RDA = %v, %v", a.Result, err)
+			}
+			if u := n.subscriber(t); len(u.MessageWaitingData) != 1 || u.MessageWaitingData[0] != scAddress || !u.UNRI {
+				t.Errorf("after the report of the SMS-GMSC through the %s: MWD %v, UNRI %v", tt.name, u.MessageWaitingData, u.UNRI)
+			}
+		})
+	}
+}
+
 // The whole store and deliver round inside the home network, as far as
 // the HSS sees it: a delivery finds no node, the SC address stays, the
 // user registers again, and the HSS alerts the SC (TS 23.040 3.2.6 item
