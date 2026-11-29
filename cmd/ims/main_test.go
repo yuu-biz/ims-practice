@@ -2049,3 +2049,69 @@ func TestTheServiceCentreEndsWhenTheNodeTellsIt(t *testing.T) {
 		t.Fatal("the SC did not end within 5 s of the node telling it to")
 	}
 }
+
+// forwardedTo is a Peers of the HSS that records the host it forwards
+// to, and answers for it with UNABLE_TO_DELIVER.
+type forwardedTo struct {
+	hss.Peers
+	hosts *[]string
+	node  *diameter.Node
+}
+
+func (p forwardedTo) Forward(_ context.Context, host string, request *diam.Message) (*diam.Message, error) {
+	*p.hosts = append(*p.hosts, host)
+	return diameter.ProtocolErrorAnswer(p.node.Identity(), request, diameter.DiameterUnableToDeliver), nil
+}
+
+// A routing info query that the HSS forwards to the IP-SM-GW of its own
+// node goes to that IP-SM-GW in the process, since the node has no
+// connection to itself (TS 29.338 5.3.1.1.3); one for an IP-SM-GW of
+// another node goes over the peers, as does every query on a node
+// without the ipsmgw role.
+func TestTheHSSForwardsToTheIPSMGWOfItsNodeInTheProcess(t *testing.T) {
+	if err := diameter.LoadDictionary(); err != nil {
+		t.Fatal(err)
+	}
+	if err := sgd.LoadDictionary(); err != nil {
+		t.Fatal(err)
+	}
+	self := "ims." + domain
+	node := diameter.NewNode(diameter.Identity{OriginHost: self, OriginRealm: domain},
+		[]uint32{sgd.ApplicationIDS6c, sgd.ApplicationIDSGd}, diameter.Timers{}, quiet())
+	srr := sgd.SendRoutingInfoForSMRequest{Header: diameter.NewHeader(node, "", domain),
+		MSISDN: "12025550102", SCAddress: "12025550100"}.Message()
+	// The IP-SM-GW holds no user, so it asks the HSS, which does not
+	// answer here.
+	gateway := ipsmgw.New(ipsmgw.Config{HomeDomain: domain, Number: "12025550199"}, &untouchedSC{},
+		ipsmgw.NewMemoryStore(), noSMSRegistration{}, noNames{}, quiet())
+	t.Cleanup(gateway.Close)
+	var withGateway, without atomic.Pointer[ipsmgw.IPSMGW]
+	withGateway.Store(gateway)
+	for _, tt := range []struct {
+		name      string
+		ipsmgw    *atomic.Pointer[ipsmgw.IPSMGW]
+		host      string
+		want      uint32
+		forwarded bool
+	}{
+		{"to the IP-SM-GW of the node", &withGateway, self, diameter.DiameterUnableToComply, false},
+		{"to the IP-SM-GW of the node, named in capitals", &withGateway, strings.ToUpper(self), diameter.DiameterUnableToComply, false},
+		{"to the IP-SM-GW of another node", &withGateway, "ipsmgw." + domain, diameter.DiameterUnableToDeliver, true},
+		{"on a node without the ipsmgw role", &without, self, diameter.DiameterUnableToDeliver, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var hosts []string
+			peers := withOwnIPSMGW{Peers: forwardedTo{hosts: &hosts, node: node}, self: self, ipsmgw: tt.ipsmgw}
+			answer, err := peers.Forward(t.Context(), tt.host, wire(t, srr))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := result(t, wire(t, answer)); got != tt.want {
+				t.Errorf("result %d, want %d", got, tt.want)
+			}
+			if went := len(hosts) == 1 && hosts[0] == tt.host; went != tt.forwarded {
+				t.Errorf("forwarded over the peers to %v, want over them: %v", hosts, tt.forwarded)
+			}
+		})
+	}
+}
