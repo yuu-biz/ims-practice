@@ -381,6 +381,8 @@ P-CSCF はポリシーと課金の制御のアプリケーション機能（AF�
 
 ue2 や pjsua のように attach していない UE では、PCRF は IP-CAN セッションを見つけられず、Experimental-Result-Code の IP-CAN_SESSION_NOT_AVAILABLE（5065）で答えます。P-CSCF はその UE をポリシー制御なしで扱い、通話の AAR も送りません。そのため、ソフトフォンの登録でも、この AAR と 5065 がキャプチャに出ます。
 
+200 OK はこの AAA が戻る前に UE へ送られます。そのため、登録したばかりの UE には、P-CSCF がその UE の IP-CAN セッションの有無をまだ知らないうちに通話が届き、UE が応答することもあります。AAA が来るまでは、P-CSCF はそうした通話でもメディアの AAR を送ります。PCRF は UE の IP-CAN セッションに結び付けるか、attach していない UE なら 5065 で答えます。5065 のときは、通話をポリシー制御なしで続けます。
+
 ### 通話のメディア
 
 両側の P-CSCF は、通話の SDP の answer がそろうと AAR を送ります（TS 29.214 A.1）。着信側の P-CSCF は volte12 から 183 を受けたとき、発信側の P-CSCF は volte10 に向かう 183 を受けたときです。上の実行の、着信側の AAR（#1036）は次のとおりです。

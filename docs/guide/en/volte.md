@@ -381,6 +381,8 @@ The AAR right after the registration (#786) has one Media-Component-Description 
 
 For a UE that did not attach, such as ue2 or pjsua, the PCRF finds no IP-CAN session and answers with the Experimental-Result-Code IP-CAN_SESSION_NOT_AVAILABLE (5065). The P-CSCF then serves that UE without policy control, and sends no AAR for its calls. The registration of every softphone therefore shows this AAR and its 5065 too.
 
+The 200 OK goes to the UE before this AAA comes back, so a call can reach a UE that has just registered, and the UE can answer it, while the P-CSCF does not know yet whether the UE has an IP-CAN session. Until the AAA comes, the P-CSCF sends the AAR for the media of such a call all the same. The PCRF binds it to the UE's IP-CAN session, or answers 5065 for a UE that did not attach, and the call then goes on without policy control.
+
 ### The media of a call
 
 The P-CSCF of each side sends an AAR when it has the SDP answer of the call (TS 29.214 A.1): the callee's P-CSCF when the 183 comes from volte12, the caller's when the 183 reaches it on the way to volte10. The AAR of the callee's side in the run above (#1036):
