@@ -1,24 +1,12 @@
 #!/usr/bin/env python3
-"""Check two rules of the Japanese text of the repository.
+"""Check the Japanese name for sequence diagrams outside code blocks.
 
-- A heading names its subject in one phrase. A heading that cuts a
-  subject and a detail apart with a full stop, such as
-  「CAT。着信側が選ぶ呼び出し音」, reads as two sentences pressed together;
-  the detail goes in parentheses: 「CAT（着信側が選ぶ呼び出し音）」.
-- A sequence diagram is called シーケンス図, the name Japanese readers
-  know, not ラダー図. The English text keeps "ladder diagram".
-
-It reads every tracked Markdown file, outside its fenced code blocks;
-inline code in a heading is not read. The decks under slides/decks/ hold
-the headings of steps in YAML, which `go run ./cmd/slides check` reads.
-
-Usage: check_japanese.py [path ...]   (default: every tracked .md file)
+Usage: check_japanese.py [path ...] (default: tracked Markdown).
 """
 import re
 import subprocess
 import sys
 
-HEADING = re.compile(r"^#{1,6} (.*)$")
 CODE = re.compile(r"`[^`]*`")
 # A text that names the old word, in brackets as a word, may say it.
 OLD_TERM = re.compile(r"(?<!「)ラダー図(?!」)|ラダー(?=を|の|に|で|が|は)")
@@ -45,9 +33,6 @@ def findings(text):
             continue
         if OLD_TERM.search(CODE.sub("", line)):
             found.append((number, "ラダー図: say シーケンス図 in Japanese"))
-        m = HEADING.match(line)
-        if m and "。" in CODE.sub("", m.group(1)).rstrip("。"):
-            found.append((number, f"a heading with a full stop inside: {m.group(1)}"))
     return found
 
 

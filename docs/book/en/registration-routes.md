@@ -1,8 +1,8 @@
 # Which request follows Path and which follows Service-Route
 
-Registration does more than tell the network where the UE is. It also sets the route that delivers requests to the UE, and the route the UE uses for the requests it sends. The first is Path: the S-CSCF stores it with the binding and uses it to send requests to the UE. The second is Service-Route: the UE takes it from the 200 OK, stores it and uses it as the route of its own requests.
+For an incoming INVITE, the serving S-CSCF uses the registered Contact as the Request-URI and the stored Path as the Route. In this setup the INVITE reaches the UE through the P-CSCF.
 
-Both reach the UE in the 200 OK, so they look like the same kind of thing. But the node that stores each one and the direction of the requests that use it are opposite. And both are routes for the new requests that come later. They do a different job from the list of Vias, which takes the response to the REGISTER just sent back to the UE.
+When the same UE originates a request, it puts the P-CSCF first in Route, followed by the Service-Route from the registration 200 OK. The Service-Route value is the serving S-CSCF URI. The P-CSCF also stores the Service-Route and checks the request against it. Via records how to return the response to the current request.
 
 ## The setup and the legs of this chapter
 

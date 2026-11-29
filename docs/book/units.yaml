@@ -38,7 +38,7 @@ units:
       - RFC 7616 3.4.2, 3.5
       - RFC 8760 2.3
     evidence: [code, test]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: 9c38dc969e0c187c2f6c3413288cf33d4d1d87a1
   - id: registration-routes
     question:
       ja: Path と Service-Route は誰が何のために使うのか
@@ -83,7 +83,7 @@ units:
       - RFC 3261 10.3 steps 6 and 7, 17.1.2, 17.2
       - TS 24.229 V18.11.0 5.4.1.2.2A
     evidence: [code, test, illustration]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: 9c38dc969e0c187c2f6c3413288cf33d4d1d87a1
   - id: registration
     question:
       ja: 登録で何が決まるのか
@@ -99,7 +99,7 @@ units:
     standards:
       - TS 24.229 V18.11.0 5.1.1.4.1, 5.4.1.2.2F
     evidence: [code, test]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: 9c38dc969e0c187c2f6c3413288cf33d4d1d87a1
   - id: registration-subscriptions
     question:
       ja: 誰が登録の状態を購読し、NOTIFY は何を伝えるのか
@@ -191,7 +191,7 @@ units:
       - RFC 3680 4.7.1
       - RFC 6665 4.2.1.2
     evidence: [code, test]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: 9c38dc969e0c187c2f6c3413288cf33d4d1d87a1
   - id: registration-binding-query
     question:
       ja: Contact の無い REGISTER は何を返し、何を変えないのか
@@ -208,7 +208,7 @@ units:
       - RFC 3261 10.2.3, 10.3 step 8
       - TS 24.229 V18.11.0 5.1.1.4.1
     evidence: [code, test]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: 9c38dc969e0c187c2f6c3413288cf33d4d1d87a1
   - id: registration-lab-view
     question:
       ja: ラボは登録をどう組み立てて見せるのか
@@ -473,7 +473,7 @@ units:
       - TS 24.229 V18.11.0 3.1, 5.2.2.2, 5.4.1.2.1, 5.4.1.2.2, 5.4.1.2.2A, 5.4.1.2.3, 5.4.1.2.3A, 5.4.1.2.3B, 5.4.1.4.1, Table 7.8.1
       - TS 29.228 V18.0.0 6.1.2.1, 6.3.1, 8.1.2
     evidence: [code, test, illustration]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: 9c38dc969e0c187c2f6c3413288cf33d4d1d87a1
   - id: design-shared-state
     question:
       ja: 状態を共有した台は、登録、新しい要求、処理中の呼、止まったプロセスの残りのうち、何を引き継げて、何を引き継げないか
@@ -523,7 +523,7 @@ units:
       - TS 29.228 V18.0.0 6.4, 8.1.2
       - TS 29.229 V18.1.0 5.5
     evidence: [code, test]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: 9c38dc969e0c187c2f6c3413288cf33d4d1d87a1
   - id: design-media-rollback
     question:
       ja: メディアの再交渉が失敗したとき、どの状態へ戻し、呼を続けるか終えるか
@@ -658,7 +658,7 @@ units:
       - TS 29.334 5.17.3.2
       - TS 23.333 8.30
     evidence: [code, test]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: 9c38dc969e0c187c2f6c3413288cf33d4d1d87a1
   - id: overview-nodes-and-paths
     question:
       ja: IMS のノードはそれぞれ何を受け持ち、信号と声はどこを通るのか

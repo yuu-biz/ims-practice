@@ -6,6 +6,14 @@ When the process of a node is stopped, when it disappears all at once, or when t
 
 This chapter compares four cases for five kinds of work: new registrations, new calls, calls in progress, Diameter requests in flight, and short messages held for delivery. The four cases are: taking the node out for maintenance, stopping it in order, its process disappearing, and losing the store.
 
+```mermaid
+flowchart TD
+    A["Maintenance request"] --> B["Decline new work"]
+    B --> C["Wait for the work owned by this instance"]
+    C --> D["LOCKED"]
+    D --> E["Stop the process"]
+```
+
 ## The setups and what this chapter assumes
 
 There are two setups. In `deploy/compose` each role runs on one node and keeps its state in the memory of the process. With `deploy/redundancy/redundancy.yaml` on top, the roles that hold state keep it in a shared Valkey store, and a node created again under the same name finds there what its earlier process left.

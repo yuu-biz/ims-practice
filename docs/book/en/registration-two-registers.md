@@ -1,8 +1,8 @@
 # Why a UE sends REGISTER twice
 
-In the first REGISTER, the UE says which user it wants to register as. It has not yet received the nonce that the network gives out, so it cannot put an answer to the authentication in the request. The S-CSCF gets the data for the authentication from the HSS and returns a challenge in a 401. The UE puts its answer to that challenge in the second REGISTER. The S-CSCF checks the answer, gets the user profile from the HSS and stores the binding. Then a 200 OK comes back.
+On initial registration with SIP Digest, the UE puts its identity in Authorization. The S-CSCF has yet to issue the nonce, so the first REGISTER has no Digest response.
 
-So the second REGISTER is not a retransmission of the first. The first request says who the user is. The second proves that the user is who it claims to be. This chapter follows, in order, what the network settles between the two: the S-CSCF that serves the user, and what the HSS and the S-CSCF each record.
+The 401 supplies that nonce. The UE computes the response and sends it in a REGISTER with the next CSeq. Between these requests the HSS records the serving S-CSCF. The S-CSCF saves the binding only after verifying the response and obtaining the profile from the HSS.
 
 ## The setup of this chapter
 

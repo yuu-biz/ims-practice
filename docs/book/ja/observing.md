@@ -1,102 +1,28 @@
 # 信号を観測する
 
-この本の章は、キャプチャとラボのシーケンス図から描いた信号を読みます。2 つは同じ信号を見せますが、根拠が違います。キャプチャは、Docker のブリッジを通ったパケットそのものを記録したファイルです。そこにあるものは観測したことです。ラボは、ノードが送るメッセージのコピーから図を組み立てます。SIP と Diameter のメッセージの中身は観測したものですが、Cx や Rx のメッセージがどの SIP の要求のためのものかは、ラボが規則で推定したものです。推定は外れることがあります。
+登録時のキャプチャには、S-CSCF に届いた REGISTER と、そこから HSS に向かう MAR が写ります。
+REGISTER の Call-ID と MAR の Session-Id は別の識別子なので、二つを照合しても、どの REGISTER が MAR のきっかけになったかは分かりません。
 
-この章では、キャプチャがどこから来て何を写さないか、本で使う表示フィルタが何を残すか、ラボが何を組み立て何を推定するか、そしてキャプチャの中でトランザクションとダイアログをどう見分けるかを説明します。
+ラボはノードから届いたコピーを読み、MAR を送ったノードが直前の 2 秒以内に同じ利用者の REGISTER を受け取っていれば、その要求と結び付けます。
+この対応はラボの推定です。同じ利用者の要求が短いあいだに重なると、別の REGISTER に結び付くことがあります。
+
+## 観測したことと推定したこと
+
+| 知りたいこと | キャプチャ | ラボのシーケンス図 |
+| --- | --- | --- |
+| SIP と Diameter のメッセージの中身 | 観測。ブリッジを通ったとおり | 観測。ノードが送ったコピーのとおり。Diameter は JSON にしたもの |
+| ノードが自分自身に送ったメッセージ | 写らない | 観測。同じ縦の線に戻る矢印 |
+| Cx と Rx がどの SIP の要求のためか | どこにも書かれていない | 推定。2 秒と同じ利用者の規則 |
+| どのダイアログが 1 つの通話か | icid-value のヘッダは観測できる | icid-value による解釈 |
+| RTP、HTTP、DNS | 観測 | 描かない |
+| HSS が自分から送る PPR と RTR | 観測 | 描かない |
+| UE のカード、アクセス網、障害のパネル | 関係しない | コピーではなく、UE シミュレータ、EPC スタブ、障害注入のエージェントの API が返す状態 |
+
+本の図は、このどちらでもありません。手順書とコードから描いた模式図です。値を確かめたいときは、キャプチャが根拠になります。
 
 ## この章で扱う構成
 
 `deploy/compose` の構成です。ノードはすべて 1 つの Docker のネットワーク（172.28.0.0/24）につながり、そのブリッジの名前は `ims0` です。キャプチャ用のコンテナ `capture` がブリッジを聞き、ラボ（172.28.0.60）がノードからのコピーを UDP の 9060 番で受けます。トランザクションとダイアログの規則は RFC 3261 の条項で書きます。
-
-## キャプチャはブリッジを通ったものを写す
-
-![ノードがすべて 1 つのブリッジにつながり、capture がそのブリッジを聞いて、起動した時刻の名前のファイルに書く](figures/03-captures.one-file.file.svg)
-
-`capture` のコンテナは、ノードのネットワークに入らず、ホストのネットワークをそのまま使います。そこからブリッジ `ims0` の上の tcpdump を動かし、すべてのパケットを `captures/ims-<UTC の起動時刻>.pcap` に書きます。ノードは、このコンテナで tcpdump が動き出してから起動します。そのため、各ノードが最初に送るメッセージもファイルに入ります。起動するたびに新しいファイルができ、ファイルは削除するまで残ります。2 つの網をつなぐ構成では、2 つの網と網のあいだのリンクの 3 つのブリッジに、それぞれキャプチャのコンテナとファイルができます。
-
-キャプチャに写らないものもあります。1 つは、ノードが自分自身に送るメッセージです。S-CSCF が発信者と着信者の両方を受け持つとき、自分に INVITE を送ります。このメッセージはコンテナの外に出ないので、ブリッジには現れません。もう 1 つは、tcpdump が取りこぼしたパケットです。キャプチャのスクリプトは、その起き方と、減らすための設定を説明しています。
-
-[images/capture/capture.sh](../../../images/capture/capture.sh)
-
-```sh
-# The kernel keeps the packets that tcpdump has not written out yet in a
-# buffer of its own, and drops the ones that no longer fit. A dropped
-# packet leaves a hole that nothing in the file points at: the capture
-# simply does not hold that message, and whoever reads the file sees the
-# flow go on without it. -B asks for 32 MiB rather than the 2 MiB that
-# the default gives, so that a burst on the bridge does not fill the
-# buffer while tcpdump waits for the processor. -U writes each packet out
-# as it comes, so that a reader of the file sees the flow as it happens.
-exec tcpdump -i "$iface" -U -n -B 32768 -w "$file"
-```
-
-カーネルは、tcpdump がまだ書き出していないパケットを自分のバッファに溜め、入りきらないものを捨てます。捨てたパケットは、ファイルのどこにも跡を残しません。読む人には、そのメッセージが無いまま流れが進んだように見えます。`-B 32768` はそのバッファを既定の 2 メビバイトから 32 メビバイトに広げ、`-U` は届いたパケットをすぐ書き出します。キャプチャに無いことは、送られなかったことの証明になりません。
-
-### 登録の前から写っているもの
-
-UE が何もしないうちから、ファイルには Diameter の接続ができる様子が入っています。表示フィルタ `diameter` で見えます。
-
-| 見るもの | 何が見えるか |
-| --- | --- |
-| CER と CEA | 3868 番への 7 本の接続。I-CSCF と S-CSCF は Cx、2 つの AS は Sh、IP-SM-GW から SC へは SGd、SC から HSS へは S6c、P-CSCF から PCRF へは Rx |
-| DWR と DWA | 約 30 秒なにも受け取らなかった側が、相手が動いているかを確かめる（RFC 3539 3.4.1） |
-| DPR と DPA | 止まるノードが、接続を閉じる前に相手に伝える。S-CSCF を止めると Disconnect-Cause が `REBOOTING` の DPR を送る |
-
-## 表示フィルタで残すもの
-
-1 つのファイルには、構成のすべての信号が入っています。Wireshark の表示フィルタで、読みたいものだけを残します。フィルタは、次の部品を `&&`（かつ）と `||`（または）でつなぎ、`not` か `!` で裏返したものです。
-
-| 書き方 | 残るもの |
-| --- | --- |
-| `sip`、`diameter`、`rtp` | そのプロトコルのパケットのすべて |
-| `diameter.cmd.code == 302` | フィールドが値と等しいもの。302 は Cx の LIR と LIA |
-| `diameter.cmd.code in {302, 306, 307}` | 1 つのフィールドが、いくつかの値のどれかのもの |
-| `ip.addr == 172.28.0.70` | 1 つのノード（ここでは IP-SM-GW）の両方向。`ip.src` と `ip.dst` は片方向 |
-| `sip.CSeq.method in {"MESSAGE", "REGISTER"}` | SIP のメソッドで絞ったもの |
-| `sip.Call-ID == "<Call-ID>"` | 1 つのダイアログのメッセージ |
-| `not udp.port == 9060` | ラボへのコピーを隠したもの |
-
-本の章が案内する手順書は、それぞれ次のフィルタを使います。どれも、その流れのメッセージを残し、関係の無いものを隠します。
-
-登録。SIP、Cx のメッセージ（コマンドコードが 300 以上）、NAPTR と SRV の問い合わせを残し、Diameter の監視（DWR と DWA、コマンドコード 280）を隠します。
-
-```text
-sip || diameter.cmd.code >= 300 || dns.qry.type == 35 || dns.qry.type == 33
-```
-
-通話。SIP、LIR と LIA、NAPTR の問い合わせ（ENUM）、RTP と RTCP を残します。
-
-```text
-sip || diameter.cmd.code == 302 || dns.qry.type == 35 || rtp || rtcp
-```
-
-SMS。REGISTER と MESSAGE、IP-SM-GW の SIP、LIR、UDR、PUR、SGd と S6c のコマンド、このプロジェクトの Ready-For-SM を残します。
-
-```text
-sip.CSeq.method in {"MESSAGE", "REGISTER"} || (sip && ip.addr == 172.28.0.70) || diameter.cmd.code in {302, 306, 307, 8388645, 8388646, 8388647, 8388648, 8388649, 16777214}
-```
-
-付加サービス。登録、購読、ショートメッセージを除いた SIP、MMTel AS の HTTP（Ut）、SAR、LIR、UDR、PUR を残します。
-
-```text
-(sip && !(sip.CSeq.method in {"REGISTER", "SUBSCRIBE", "NOTIFY", "MESSAGE"})) || (http && ip.addr == 172.28.0.75) || diameter.cmd.code in {301, 302, 306, 307}
-```
-
-MRF。通話の SIP、会議の購読、MRFP の HTTP（Mp）を残します。
-
-```text
-(sip && !(sip.CSeq.method in {"REGISTER", "SUBSCRIBE", "NOTIFY", "MESSAGE"})) || (sip.Event contains "conference") || (http && ip.addr == 172.28.0.86)
-```
-
-VoLTE。登録と通話の SIP、Rx のコマンド（AAR、STR、ASR）、MAR、EPC スタブの API を残します。
-
-```text
-(sip && !(sip.CSeq.method in {"SUBSCRIBE", "NOTIFY", "MESSAGE"})) || diameter.cmd.code in {265, 274, 275, 303} || (http && ip.addr == 172.28.0.80)
-```
-
-網間接続の手順書には、2 つの網と網のあいだの 3 つのキャプチャに当てるフィルタの表があります。SMS の手順書には、RP 層と TP 層のフィールドで絞るフィルタの表があります。
-
-Wireshark は、残したメッセージを図にもします。**Statistics > Flow Graph** で **Limit to display filter** に印を付けると、残ったメッセージがシーケンス図になります。**Telephony > VoIP Calls** は SIP のダイアログを 1 つずつ通話として並べ、**Play Streams** で音声を聞けます。
 
 ## ラボはノードが送るコピーから組み立てる
 
@@ -294,19 +220,95 @@ func (st *store) joinCall(e *callIDEntry, s *sip.Message, callID string) bool {
 
 ラボは、ダイアログを作る最初の INVITE（To にタグが無いもの）のコピーに icid-value があれば、そのダイアログを、同じ値の通話に加えます。UE 自身の INVITE のコピーには、まだ P-Charging-Vector がありません。P-CSCF が足すので、次の区間のコピーで加わります。P-CSCF は UE に送るものからこのヘッダを消すので、UE の側では値を見られません。Calls のパネルの Dialogs の列が、まとめたダイアログの数です。
 
-## 観測したことと推定したこと
+## キャプチャはブリッジを通ったものを写す
 
-| 知りたいこと | キャプチャ | ラボのシーケンス図 |
-| --- | --- | --- |
-| SIP と Diameter のメッセージの中身 | 観測。ブリッジを通ったとおり | 観測。ノードが送ったコピーのとおり。Diameter は JSON にしたもの |
-| ノードが自分自身に送ったメッセージ | 写らない | 観測。同じ縦の線に戻る矢印 |
-| Cx と Rx がどの SIP の要求のためか | どこにも書かれていない | 推定。2 秒と同じ利用者の規則 |
-| どのダイアログが 1 つの通話か | icid-value のヘッダは観測できる | icid-value による解釈 |
-| RTP、HTTP、DNS | 観測 | 描かない |
-| HSS が自分から送る PPR と RTR | 観測 | 描かない |
-| UE のカード、アクセス網、障害のパネル | 関係しない | コピーではなく、UE シミュレータ、EPC スタブ、障害注入のエージェントの API が返す状態 |
+![ノードがすべて 1 つのブリッジにつながり、capture がそのブリッジを聞いて、起動した時刻の名前のファイルに書く](figures/03-captures.one-file.file.svg)
 
-本の図は、このどちらでもありません。手順書とコードから描いた模式図です。値を確かめたいときは、キャプチャが根拠になります。
+`capture` のコンテナは、ノードのネットワークに入らず、ホストのネットワークをそのまま使います。そこからブリッジ `ims0` の上の tcpdump を動かし、すべてのパケットを `captures/ims-<UTC の起動時刻>.pcap` に書きます。ノードは、このコンテナで tcpdump が動き出してから起動します。そのため、各ノードが最初に送るメッセージもファイルに入ります。起動するたびに新しいファイルができ、ファイルは削除するまで残ります。2 つの網をつなぐ構成では、2 つの網と網のあいだのリンクの 3 つのブリッジに、それぞれキャプチャのコンテナとファイルができます。
+
+キャプチャに写らないものもあります。1 つは、ノードが自分自身に送るメッセージです。S-CSCF が発信者と着信者の両方を受け持つとき、自分に INVITE を送ります。このメッセージはコンテナの外に出ないので、ブリッジには現れません。もう 1 つは、tcpdump が取りこぼしたパケットです。キャプチャのスクリプトは、その起き方と、減らすための設定を説明しています。
+
+[images/capture/capture.sh](../../../images/capture/capture.sh)
+
+```sh
+# The kernel keeps the packets that tcpdump has not written out yet in a
+# buffer of its own, and drops the ones that no longer fit. A dropped
+# packet leaves a hole that nothing in the file points at: the capture
+# simply does not hold that message, and whoever reads the file sees the
+# flow go on without it. -B asks for 32 MiB rather than the 2 MiB that
+# the default gives, so that a burst on the bridge does not fill the
+# buffer while tcpdump waits for the processor. -U writes each packet out
+# as it comes, so that a reader of the file sees the flow as it happens.
+exec tcpdump -i "$iface" -U -n -B 32768 -w "$file"
+```
+
+カーネルは、tcpdump がまだ書き出していないパケットを自分のバッファに溜め、入りきらないものを捨てます。捨てたパケットは、ファイルのどこにも跡を残しません。読む人には、そのメッセージが無いまま流れが進んだように見えます。`-B 32768` はそのバッファを既定の 2 メビバイトから 32 メビバイトに広げ、`-U` は届いたパケットをすぐ書き出します。キャプチャに無いことは、送られなかったことの証明になりません。
+
+### 登録の前から写っているもの
+
+UE が何もしないうちから、ファイルには Diameter の接続ができる様子が入っています。表示フィルタ `diameter` で見えます。
+
+| 見るもの | 何が見えるか |
+| --- | --- |
+| CER と CEA | 3868 番への 7 本の接続。I-CSCF と S-CSCF は Cx、2 つの AS は Sh、IP-SM-GW から SC へは SGd、SC から HSS へは S6c、P-CSCF から PCRF へは Rx |
+| DWR と DWA | 約 30 秒なにも受け取らなかった側が、相手が動いているかを確かめる（RFC 3539 3.4.1） |
+| DPR と DPA | 止まるノードが、接続を閉じる前に相手に伝える。S-CSCF を止めると Disconnect-Cause が `REBOOTING` の DPR を送る |
+
+## 表示フィルタで残すもの
+
+1 つのファイルには、構成のすべての信号が入っています。Wireshark の表示フィルタで、読みたいものだけを残します。フィルタは、次の部品を `&&`（かつ）と `||`（または）でつなぎ、`not` か `!` で裏返したものです。
+
+| 書き方 | 残るもの |
+| --- | --- |
+| `sip`、`diameter`、`rtp` | そのプロトコルのパケットのすべて |
+| `diameter.cmd.code == 302` | フィールドが値と等しいもの。302 は Cx の LIR と LIA |
+| `diameter.cmd.code in {302, 306, 307}` | 1 つのフィールドが、いくつかの値のどれかのもの |
+| `ip.addr == 172.28.0.70` | 1 つのノード（ここでは IP-SM-GW）の両方向。`ip.src` と `ip.dst` は片方向 |
+| `sip.CSeq.method in {"MESSAGE", "REGISTER"}` | SIP のメソッドで絞ったもの |
+| `sip.Call-ID == "<Call-ID>"` | 1 つのダイアログのメッセージ |
+| `not udp.port == 9060` | ラボへのコピーを隠したもの |
+
+本の章が案内する手順書は、それぞれ次のフィルタを使います。どれも、その流れのメッセージを残し、関係の無いものを隠します。
+
+登録。SIP、Cx のメッセージ（コマンドコードが 300 以上）、NAPTR と SRV の問い合わせを残し、Diameter の監視（DWR と DWA、コマンドコード 280）を隠します。
+
+```text
+sip || diameter.cmd.code >= 300 || dns.qry.type == 35 || dns.qry.type == 33
+```
+
+通話。SIP、LIR と LIA、NAPTR の問い合わせ（ENUM）、RTP と RTCP を残します。
+
+```text
+sip || diameter.cmd.code == 302 || dns.qry.type == 35 || rtp || rtcp
+```
+
+SMS。REGISTER と MESSAGE、IP-SM-GW の SIP、LIR、UDR、PUR、SGd と S6c のコマンド、このプロジェクトの Ready-For-SM を残します。
+
+```text
+sip.CSeq.method in {"MESSAGE", "REGISTER"} || (sip && ip.addr == 172.28.0.70) || diameter.cmd.code in {302, 306, 307, 8388645, 8388646, 8388647, 8388648, 8388649, 16777214}
+```
+
+付加サービス。登録、購読、ショートメッセージを除いた SIP、MMTel AS の HTTP（Ut）、SAR、LIR、UDR、PUR を残します。
+
+```text
+(sip && !(sip.CSeq.method in {"REGISTER", "SUBSCRIBE", "NOTIFY", "MESSAGE"})) || (http && ip.addr == 172.28.0.75) || diameter.cmd.code in {301, 302, 306, 307}
+```
+
+MRF。通話の SIP、会議の購読、MRFP の HTTP（Mp）を残します。
+
+```text
+(sip && !(sip.CSeq.method in {"REGISTER", "SUBSCRIBE", "NOTIFY", "MESSAGE"})) || (sip.Event contains "conference") || (http && ip.addr == 172.28.0.86)
+```
+
+VoLTE。登録と通話の SIP、Rx のコマンド（AAR、STR、ASR）、MAR、EPC スタブの API を残します。
+
+```text
+(sip && !(sip.CSeq.method in {"SUBSCRIBE", "NOTIFY", "MESSAGE"})) || diameter.cmd.code in {265, 274, 275, 303} || (http && ip.addr == 172.28.0.80)
+```
+
+網間接続の手順書には、2 つの網と網のあいだの 3 つのキャプチャに当てるフィルタの表があります。SMS の手順書には、RP 層と TP 層のフィールドで絞るフィルタの表があります。
+
+Wireshark は、残したメッセージを図にもします。**Statistics > Flow Graph** で **Limit to display filter** に印を付けると、残ったメッセージがシーケンス図になります。**Telephony > VoIP Calls** は SIP のダイアログを 1 つずつ通話として並べ、**Play Streams** で音声を聞けます。
 
 ## この説明の根拠
 
