@@ -84,6 +84,36 @@ function stateOf() {
 
 // steps walks a deck forward, back and by address, and returns its
 // problems.
+// Freeze the browser clock between a delivered signal and the next frame.
+async function checkMotion(browser, url) {
+  const page = await browser.newPage({ reducedMotion: 'no-preference' });
+  try {
+    await page.clock.install();
+    await page.goto(url + '#challenge/assign');
+    await page.clock.pauseAt(new Date(Date.now() + 1000));
+    await page.keyboard.press('ArrowRight');
+    await page.clock.runFor(80);
+    const dot = page.locator('.traveller');
+    if (await dot.count() !== 1) throw new Error('expected an in-flight MAA');
+    await page.keyboard.press('m');
+    const stopped = await page.evaluate(stateOf);
+    if (await dot.count()) throw new Error('traveller survived reduced motion');
+    await page.clock.runFor(700);
+    if (await page.evaluate(stateOf) !== stopped) throw new Error('camera moved after stopping');
+    await page.reload();
+    if (await page.evaluate(stateOf) !== stopped) throw new Error('stopped state differs from direct link');
+    await page.keyboard.press('m');
+    await page.goto(url + '#challenge/assign');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowLeft');
+    await page.goto(url + '#routes/path');
+    await page.clock.runFor(700);
+    if (await dot.count()) throw new Error('old signal survived navigation');
+  } finally {
+    await page.close();
+  }
+}
+
 async function steps(browser, file, viewport) {
   const context = await browser.newContext({ viewport, reducedMotion: 'reduce' });
   const problems = [];
@@ -153,6 +183,7 @@ async function main() {
   let failed = false;
   try {
     for (const file of decks) {
+      if (path.basename(file) === "04-registration.html") await checkMotion(browser, "file://" + file);
       const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
       await page.goto('file://' + file + '?check');
       await page.evaluate(() => document.fonts.ready);

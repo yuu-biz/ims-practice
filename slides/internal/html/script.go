@@ -27,6 +27,18 @@ const script = `(function () {
   let current = { slide: 0, step: 0 };
   let cameras = new WeakMap();
 
+  // Only the visible slide can own an active transition.
+  let cameraFrame = 0;
+  let travelFrame = 0;
+  let traveller = null;
+
+  function stopMotion() {
+    cancelAnimationFrame(cameraFrame);
+    cancelAnimationFrame(travelFrame);
+    if (traveller) traveller.remove();
+    traveller = null;
+  }
+
   function store(key, value) {
     try { if (value === undefined) return localStorage.getItem(key); localStorage.setItem(key, value); } catch (e) { return null; }
   }
@@ -91,7 +103,6 @@ const script = `(function () {
     // box changes once, when the move starts, and the same stage has the
     // same box however it was reached.
     svg.style.setProperty('--aspect', (target[2] / target[3]).toFixed(3));
-    if (svg.dataset.raf) cancelAnimationFrame(+svg.dataset.raf);
     if (!animate || root.classList.contains('still') || !from) { set(target); return; }
     const start = performance.now();
     const duration = 450;
@@ -99,30 +110,33 @@ const script = `(function () {
       const t = Math.min(1, (now - start) / duration);
       const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
       set(from.map((v, i) => v + (target[i] - v) * e));
-      if (t < 1) svg.dataset.raf = requestAnimationFrame(step);
+      if (t < 1) cameraFrame = requestAnimationFrame(step);
     };
-    svg.dataset.raf = requestAnimationFrame(step);
+    cameraFrame = requestAnimationFrame(step);
   }
 
   // A dot runs along a message that a step adds, from its sender to its
   // receiver.
   function travel(svg, g) {
     if (root.classList.contains('still')) return;
-    const line = g.querySelector('line');
+    const line = g.querySelector('line.signal');
     if (!line) return;
     const [x1, y1, x2, y2] = ['x1', 'y1', 'x2', 'y2'].map((a) => +line.getAttribute(a));
     const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
     dot.setAttribute('r', 6);
     dot.setAttribute('class', 'traveller');
+    traveller = dot;
+    dot.setAttribute('cx', x1);
+    dot.setAttribute('cy', y1);
     g.appendChild(dot);
     const start = performance.now();
     const run = (now) => {
       const t = Math.min(1, (now - start) / 550);
       dot.setAttribute('cx', x1 + (x2 - x1) * t);
       dot.setAttribute('cy', y1 + (y2 - y1) * t);
-      if (t < 1 && dot.isConnected) requestAnimationFrame(run); else dot.remove();
+      if (t < 1) travelFrame = requestAnimationFrame(run); else { dot.remove(); traveller = null; }
     };
-    requestAnimationFrame(run);
+    travelFrame = requestAnimationFrame(run);
   }
 
   // ---- moving between states ------------------------------------------
@@ -133,6 +147,7 @@ const script = `(function () {
   }
 
   function show(pos, animate) {
+    stopMotion();
     pos = clamp(pos);
     const changed = pos.slide !== current.slide;
     current = pos;
@@ -233,6 +248,10 @@ const script = `(function () {
 
   function setStill(on) {
     root.classList.toggle('still', on);
+    if (on) {
+      stopMotion();
+      applyStep(slides[current.slide], scenes[current.slide], current.step, false);
+    }
     document.getElementById('motion').setAttribute('aria-pressed', String(on));
     store('ims-slides-still', on ? '1' : '0');
   }
