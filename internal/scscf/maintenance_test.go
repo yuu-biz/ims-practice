@@ -53,7 +53,21 @@ func TestOperationalStateFollowsTheHSS(t *testing.T) {
 func TestAShutDownSCSCFRefusesOnlyWhatIsNew(t *testing.T) {
 	h, _, pcscf := registeredHarness(t)
 	node := maintained(t, h, func() bool { return true })
-	// No transaction is in progress, so the S-CSCF is LOCKED at once.
+	// What follows the registration, such as the third-party REGISTER, may
+	// still be in hand. Once no transaction is in progress, the S-CSCF is
+	// LOCKED at once.
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		users := functionState(t, node).Users
+		if users == nil {
+			t.Fatal("the S-CSCF tells the maintenance API no count of its transactions")
+		}
+		if *users == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the S-CSCF still serves %d transactions of the registration after 5 s", *users)
+		}
+	}
 	f, err := node.SetAdministrativeState(role, maintenance.AdministrativeStateRequest{AdministrativeState: maintenance.ShuttingDown})
 	if err != nil || f.AdministrativeState != maintenance.Locked {
 		t.Fatalf("shut down gave %+v (%v), want LOCKED", f, err)
