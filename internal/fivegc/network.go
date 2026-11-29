@@ -111,12 +111,14 @@ func (g *FiveGC) Register(ctx context.Context, imsi string, req RegistrationRequ
 		return RegistrationAccept{}, fmt.Errorf("%w: 5GS registration type %q, the stub serves %q", ErrInvalidMessage, req.FiveGSRegistrationType, InitialRegistration)
 	}
 	// An initial registration from a UE that is still registered, as
-	// after a restart, deletes its 5GMM context first (TS 24.501
-	// 5.5.1.2.8 f), and with it the PDU session.
-	if old, ok := g.store.TakeUEContext(imsi); ok {
+	// after a restart, deletes its 5GMM context (TS 24.501 5.5.1.2.8 f),
+	// and with it the PDU session. The new context replaces the old one
+	// in one step, and only the session of the registration it replaced
+	// is released: another registration of the same UE that completes
+	// meanwhile replaces this one in turn, and ends it the same way.
+	if old, ok := g.store.ReplaceUEContext(UEContext{SUPI: imsi, State: Registered, RegistrationID: rand.Text()}); ok {
 		g.releaseLocally(ctx, addr, old.RegistrationID)
 	}
-	g.store.PutUEContext(UEContext{SUPI: imsi, State: Registered, RegistrationID: rand.Text()})
 	g.log.Info("UE registered", "imsi", imsi)
 	return RegistrationAccept{
 		FiveGSRegistrationResult:    RegistrationResult{Value: Access3GPP},
