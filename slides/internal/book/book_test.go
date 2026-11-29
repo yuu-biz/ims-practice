@@ -311,10 +311,21 @@ func committed(t *testing.T) (string, string) {
 // to the file at the commit, chapters to their names.
 func TestZennWritesTheBook(t *testing.T) {
 	root, commit := committed(t)
+	const chart = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><title>States</title></svg>`
+	for _, lang := range Languages {
+		dir := filepath.Join("docs", "book", lang)
+		file := filepath.Join(dir, "one.md")
+		write(t, root, file, read(t, filepath.Join(root, file))+"\n![State comparison](illustrations/states.svg)\n")
+		write(t, root, filepath.Join(dir, "illustrations", "states.svg"), chart)
+	}
+
 	out := t.TempDir()
 	repo := "https://github.com/o/r/blob/" + commit
 	if _, err := Zenn(load(t, root), "ja", out, repo); err != nil {
 		t.Fatal(err)
+	}
+	if got := read(t, filepath.Join(out, "images", "demo-book-of-tests", "states.svg")); got != chart {
+		t.Fatal("chapter illustration changed during export")
 	}
 	config := read(t, filepath.Join(out, "books", "demo-book-of-tests", "config.yaml"))
 	if !strings.Contains(config, "published: false") || !strings.Contains(config, "chapters:\n  - one\n  - two\n") {

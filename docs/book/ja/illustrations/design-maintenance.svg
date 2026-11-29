@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="282" viewBox="0 0 460 282" role="img" font-family="Calibri, Carlito, Noto Sans CJK JP, sans-serif">
+  <title>保守要求と LOCKED への移行</title>
+  <rect x="0" y="0" width="460" height="282" fill="#f7f8f8" rx="5" />
+  <rect x="0" y="0" width="460" height="46" fill="#203447" rx="5" />
+  <text x="12" y="29" fill="#ffffff" font-size="19" font-weight="700">保守要求と LOCKED への移行</text>
+  <rect x="8" y="60" width="444" height="47" fill="#e5ebef" rx="5" />
+  <text x="18" y="89" fill="#203447" font-size="17" font-weight="700">UNLOCKED</text>
+  <text x="191" y="89" fill="#203447" font-size="15" font-weight="400">保守要求を受ける</text>
+  <rect x="8" y="125" width="444" height="47" fill="#e5ebef" rx="5" />
+  <text x="18" y="154" fill="#203447" font-size="17" font-weight="700">SHUTTINGDOWN</text>
+  <text x="191" y="154" fill="#203447" font-size="15" font-weight="400">既存の利用者だけを扱う</text>
+  <rect x="8" y="190" width="444" height="47" fill="#f3e4bb" rx="5" />
+  <text x="18" y="219" fill="#203447" font-size="17" font-weight="700">LOCKED</text>
+  <text x="191" y="219" fill="#203447" font-size="15" font-weight="400">利用者がゼロ、または期限に到達</text>
+  <text x="12" y="269" fill="#203447" font-size="15" font-weight="400">初めから利用者がゼロなら、直ちに LOCKED。</text>
+</svg>

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="282" viewBox="0 0 460 282" role="img" font-family="Calibri, Carlito, Noto Sans CJK JP, sans-serif">
+  <title>Restore the relay before passing on 488</title>
+  <rect x="0" y="0" width="460" height="282" fill="#f7f8f8" rx="5" />
+  <rect x="0" y="0" width="460" height="46" fill="#203447" rx="5" />
+  <text x="12" y="29" fill="#ffffff" font-size="19" font-weight="700">Restore the relay before passing on 488</text>
+  <text x="12" y="79" fill="#203447" font-size="16" font-weight="700">Event</text>
+  <text x="190" y="79" fill="#203447" font-size="16" font-weight="700">Agreed</text>
+  <text x="277" y="79" fill="#203447" font-size="16" font-weight="700">Offer</text>
+  <text x="365" y="79" fill="#203447" font-size="16" font-weight="700">Relay</text>
+  <rect x="6" y="89" width="448" height="39" fill="#e5ebef" rx="5" />
+  <text x="12" y="115" fill="#203447" font-size="18" font-weight="400">Before re-INVITE</text>
+  <text x="190" y="115" fill="#203447" font-size="18" font-weight="400">A</text>
+  <text x="277" y="115" fill="#203447" font-size="18" font-weight="400">—</text>
+  <text x="365" y="115" fill="#203447" font-size="18" font-weight="700">A</text>
+  <rect x="6" y="133" width="448" height="39" fill="#e5ebef" rx="5" />
+  <text x="12" y="159" fill="#203447" font-size="18" font-weight="400">Offer B</text>
+  <text x="190" y="159" fill="#203447" font-size="18" font-weight="400">A</text>
+  <text x="277" y="159" fill="#203447" font-size="18" font-weight="400">B</text>
+  <text x="365" y="159" fill="#203447" font-size="18" font-weight="700">B</text>
+  <rect x="6" y="177" width="448" height="39" fill="#f3e4bb" rx="5" />
+  <text x="12" y="203" fill="#203447" font-size="18" font-weight="400">488 → P-CSCF</text>
+  <text x="190" y="203" fill="#203447" font-size="18" font-weight="400">A</text>
+  <text x="277" y="203" fill="#203447" font-size="18" font-weight="400">B → —</text>
+  <text x="365" y="203" fill="#203447" font-size="18" font-weight="700">B → A</text>
+  <rect x="6" y="221" width="448" height="39" fill="#e5ebef" rx="5" />
+  <text x="12" y="247" fill="#203447" font-size="18" font-weight="400">488 → UE</text>
+  <text x="190" y="247" fill="#203447" font-size="18" font-weight="400">A</text>
+  <text x="277" y="247" fill="#203447" font-size="18" font-weight="400">—</text>
+  <text x="365" y="247" fill="#203447" font-size="18" font-weight="700">A</text>
+</svg>

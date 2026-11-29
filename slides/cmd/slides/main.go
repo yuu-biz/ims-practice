@@ -102,7 +102,7 @@ func main() {
 			fmt.Println(summary(d))
 		}
 		fmt.Printf("%d decks: every slide parses, fits, links to what exists, quotes code that is in its file, names commands that the repository takes, and gives the nodes the addresses of the Compose files\n", len(all))
-		fmt.Printf("%d chapters in each of %s: every link reaches its file and heading, every excerpt is in its file, every figure is the drawing of its step, and the languages show the same figures and code\n",
+		fmt.Printf("%d chapters in each of %s: every link reaches its file and heading, every excerpt is in its file, every scene figure matches its step and each chapter illustration is a valid SVG, and the languages show the same figures and code\n",
 			len(b.Config.Chapters), strings.Join(book.Languages, ", "))
 		for _, s := range book.Stale(root, units) {
 			fmt.Println("to read again: " + s)

@@ -88,13 +88,14 @@ type Link struct {
 }
 
 var (
-	imagePattern  = regexp.MustCompile(`!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)`)
-	bookSlug      = regexp.MustCompile(`^[0-9a-z_-]{12,50}$`)
-	chapterName   = regexp.MustCompile(`^[0-9a-z_-]{1,50}$`)
-	figureFile    = regexp.MustCompile(`^[0-9a-z-]+\.[0-9a-z-]+\.[0-9a-z-]+\.svg$`)
-	linkPattern   = regexp.MustCompile(`\]\(([^)\s]+)\)`)
-	onlyLink      = regexp.MustCompile(`^\[[^\]]+\]\(([^)\s#]+)\)$`)
-	figurePattern = regexp.MustCompile(`^figures/([0-9a-z-]+)\.([0-9a-z-]+)\.([0-9a-z-]+)\.svg$`)
+	imagePattern        = regexp.MustCompile(`!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)`)
+	bookSlug            = regexp.MustCompile(`^[0-9a-z_-]{12,50}$`)
+	chapterName         = regexp.MustCompile(`^[0-9a-z_-]{1,50}$`)
+	figureFile          = regexp.MustCompile(`^[0-9a-z-]+\.[0-9a-z-]+\.[0-9a-z-]+\.svg$`)
+	linkPattern         = regexp.MustCompile(`\]\(([^)\s]+)\)`)
+	onlyLink            = regexp.MustCompile(`^\[[^\]]+\]\(([^)\s#]+)\)$`)
+	illustrationPattern = regexp.MustCompile(`^illustrations/[a-z0-9-]+\.svg$`)
+	figurePattern       = regexp.MustCompile(`^figures/([0-9a-z-]+)\.([0-9a-z-]+)\.([0-9a-z-]+)\.svg$`)
 	// A fence opens a code block as Markdown has it: up to three spaces,
 	// three or more backticks or tildes, and an info string of any kind,
 	// such as "go" or Zenn's "go:main.go"; its first word is the

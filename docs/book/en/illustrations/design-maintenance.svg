@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="282" viewBox="0 0 460 282" role="img" font-family="Calibri, Carlito, Noto Sans CJK JP, sans-serif">
+  <title>When a maintenance request reaches LOCKED</title>
+  <rect x="0" y="0" width="460" height="282" fill="#f7f8f8" rx="5" />
+  <rect x="0" y="0" width="460" height="46" fill="#203447" rx="5" />
+  <text x="12" y="29" fill="#ffffff" font-size="19" font-weight="700">When a maintenance request reaches LOCKED</text>
+  <rect x="8" y="60" width="444" height="47" fill="#e5ebef" rx="5" />
+  <text x="18" y="89" fill="#203447" font-size="17" font-weight="700">UNLOCKED</text>
+  <text x="191" y="89" fill="#203447" font-size="15" font-weight="400">Receive a shutdown request</text>
+  <rect x="8" y="125" width="444" height="47" fill="#e5ebef" rx="5" />
+  <text x="18" y="154" fill="#203447" font-size="17" font-weight="700">SHUTTINGDOWN</text>
+  <text x="191" y="154" fill="#203447" font-size="15" font-weight="400">Continue serving existing users</text>
+  <rect x="8" y="190" width="444" height="47" fill="#f3e4bb" rx="5" />
+  <text x="18" y="219" fill="#203447" font-size="17" font-weight="700">LOCKED</text>
+  <text x="191" y="219" fill="#203447" font-size="15" font-weight="400">No users left, or deadline reached</text>
+  <text x="12" y="269" fill="#203447" font-size="15" font-weight="400">With no users at shutdown, go directly to LOCKED.</text>
+</svg>
