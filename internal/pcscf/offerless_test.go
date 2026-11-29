@@ -718,7 +718,8 @@ func TestPRACKWithTheAnswerSentAgainReachesThePCRFOnce(t *testing.T) {
 // has no answer with the relay's address to pass on (TS 24.229
 // 6.7.2.1), so the PRACK goes no further: it gets 500 (RFC 3261 21.5.1),
 // and the P-CSCF releases the dialog (TS 24.229 5.2.8.1.2). The PCRF
-// gets nothing for that answer.
+// gets nothing for that answer. The SDP of the PRACK is the answer of the
+// offer of the 183 (RFC 3262 5), not an offer of its own.
 func TestRefusedAnswerInThePRACKReleasesTheDialog(t *testing.T) {
 	pcrf := &fakePolicy{}
 	c := newRawINVITEWith(t, pcrf)
@@ -731,6 +732,11 @@ func TestRefusedAnswerInThePRACKReleasesTheDialog(t *testing.T) {
 	if got := c.prackWithAnswer(t, "3", "1 2 INVITE", "4", netip.MustParseAddrPort("192.0.2.10:4006")); got.StatusCode != 500 {
 		t.Errorf("the PRACK got %d, want the 500 of the P-CSCF", got.StatusCode)
 	}
+	// The PRACK was taken as the answer of the offer of the 183, which
+	// the Dialog keeps, rather than as an offer of its own.
+	if o := c.dialog(t).PendingOffer; o == nil || o.CSeq != 2 || o.ToUE || !o.Authorized {
+		t.Errorf("the Dialog keeps the offer %+v, want the offer of the 183 to the re-INVITE 2, taken by its PRACK", o)
+	}
 	if m := nextRequest(t, "the far end", c.farGot); m.Method != sip.BYE {
 		t.Fatalf("the far end got %s, want the BYE of the release and no PRACK", m.Method)
 	}
@@ -739,5 +745,178 @@ func TestRefusedAnswerInThePRACKReleasesTheDialog(t *testing.T) {
 	}
 	if n := len(pcrf.mediaRequests()); n != authorised {
 		t.Errorf("the PCRF got %d service information for the answer that the relay did not take, want none", n-authorised)
+	}
+}
+
+// ueTransaction is the next request that reaches the UE of c while
+// c.ueByHand is set, for the test to answer.
+func (c *rawINVITE) ueTransaction(t *testing.T, what string) *sip.ServerTransaction {
+	t.Helper()
+	select {
+	case st := <-c.ueTransactions:
+		return st
+	case <-time.After(3 * time.Second):
+		t.Fatalf("the UE got no %s", what)
+		return nil
+	}
+}
+
+// TestOfferOfTheUEInAReliable183AndTheAnswerInThePRACKAreRelayedAndAuthorised:
+// the far end asks the UE for an offer with a re-INVITE without one, and
+// the UE offers in a reliable 183, so the PRACK of the far end carries
+// the answer (RFC 3262 5). The offer moves the access termination and
+// the answer the core termination (TS 24.229 6.7.2.1), the Dialog keeps
+// where the relay now sends to each party, and the PCRF gets the UE's
+// offer with the answer that the UE receives once (TS 29.214 A.1), not
+// again for the 2xx that repeats the offer and its ACK.
+func TestOfferOfTheUEInAReliable183AndTheAnswerInThePRACKAreRelayedAndAuthorised(t *testing.T) {
+	pcrf := &fakePolicy{}
+	c := newRawINVITEWith(t, pcrf)
+	c.upCall(t)
+	before := len(pcrf.mediaRequests())
+	c.ueByHand.Store(true)
+
+	reinvite := c.fromFarEnd(sip.INVITE, "1")
+	reinvite.Add("Contact", "<"+c.farContact+">")
+	ct, err := c.far.SendRequest(reinvite, sip.Destination{Transport: sip.UDP, Addr: c.pcscf.LocalAddr()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := c.ueTransaction(t, "re-INVITE")
+	if st.Request.Method != sip.INVITE || len(st.Request.Body) != 0 {
+		t.Fatalf("the UE got %s with %d bytes of body, want a re-INVITE without an offer", st.Request.Method, len(st.Request.Body))
+	}
+
+	ueMoved := netip.MustParseAddrPort("192.0.2.10:4006")
+	progress := sip.NewResponse(st.Request, 183, "")
+	progress.Add("Contact", "<"+c.ueContact+">")
+	progress.Add("Require", sip.Option100rel)
+	progress.Add("RSeq", "1")
+	progress.Add("Content-Type", "application/sdp")
+	progress.Body = sdp.Offer("3", ueMoved).Bytes()
+	st.Respond(progress)
+	r := next(t, ct.Responses())
+	for r.StatusCode == 100 {
+		r = next(t, ct.Responses())
+	}
+	if r.StatusCode != 183 {
+		t.Fatalf("the far end got %d, want the reliable 183 of the UE", r.StatusCode)
+	}
+	if got := audio(t, r.Body); got != relayCore {
+		t.Errorf("the offer in the reliable 183 names %v at the far end, want the core termination %v", got, relayCore)
+	}
+	if got := c.relay.remote("1", agw.Access); got != ueMoved {
+		t.Errorf("the access termination sends to %v, want the UE's new address %v", got, ueMoved)
+	}
+	wantLatchings(t, c.relay, agw.Access, "", agw.NAPTRelatch)
+	if n := len(pcrf.mediaRequests()); n != before {
+		t.Errorf("the PCRF got %d service information for the offer of the 183, want none before the answer", n-before)
+	}
+
+	farMoved := netip.MustParseAddrPort("192.0.2.99:6008")
+	prack := c.fromFarEnd(sip.PRACK, "2")
+	prack.Add("RAck", "1 1 INVITE")
+	prack.Add("Content-Type", "application/sdp")
+	prack.Body = sdp.Offer("4", farMoved).Bytes()
+	pt, err := c.far.SendRequest(prack, sip.Destination{Transport: sip.UDP, Addr: c.pcscf.LocalAddr()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := c.ueTransaction(t, "PRACK")
+	if got.Request.Method != sip.PRACK {
+		t.Fatalf("the UE got %s, want the PRACK with the answer", got.Request.Method)
+	}
+	if a := audio(t, got.Request.Body); a != relayAccess {
+		t.Errorf("the answer in the PRACK names %v at the UE, want the access termination %v", a, relayAccess)
+	}
+	got.Respond(sip.NewResponse(got.Request, 200, ""))
+	if r := final(t, pt.Responses(), 3*time.Second); r.StatusCode != 200 {
+		t.Fatalf("the PRACK got %d, want the 200 of the UE", r.StatusCode)
+	}
+	if a := c.relay.remote("1", agw.Core); a != farMoved {
+		t.Errorf("the core termination sends to %v, want the address of the answer %v", a, farMoved)
+	}
+	if rc := c.dialog(t).Relay; rc == nil || rc.AccessRemote != ueMoved || rc.CoreRemote != farMoved {
+		t.Errorf("the Dialog keeps the relay context %+v, want the UE at %v and the far end at %v", rc, ueMoved, farMoved)
+	}
+
+	requests := pcrf.mediaRequests()
+	if len(requests) != before+1 {
+		t.Fatalf("the PCRF got %d service information for the re-INVITE, want one for the answer of the PRACK", len(requests)-before)
+	}
+	a := requests[len(requests)-1]
+	if a.Session != "session-1" || !a.SDP.UEOffered || a.UE != c.ue.LocalAddr().Addr() {
+		t.Errorf("request after the PRACK = %+v; want session-1 for the UE's address with the offer of the UE", a)
+	}
+	if got := audio(t, a.SDP.Offer); got != ueMoved {
+		t.Errorf("the offer the PCRF authorises names %v, want the UE's new address %v", got, ueMoved)
+	}
+	if got := audio(t, a.SDP.Answer); got != relayAccess {
+		t.Errorf("the answer the PCRF authorises names %v, want the access termination %v", got, relayAccess)
+	}
+
+	// The 2xx repeats the offer, and the ACK carries no answer.
+	ok := sip.NewResponse(st.Request, 200, "")
+	ok.Add("Contact", "<"+c.ueContact+">")
+	ok.Add("Content-Type", "application/sdp")
+	ok.Body = sdp.Offer("3", ueMoved).Bytes()
+	st.Respond(ok)
+	if r := final(t, ct.Responses(), 3*time.Second); r.StatusCode != 200 {
+		t.Fatalf("the re-INVITE got %d, want the 200 of the UE", r.StatusCode)
+	}
+	c.p.OnACK(c.fromFarEnd(sip.ACK, "1"))
+	if n := len(pcrf.mediaRequests()); n != before+1 {
+		t.Errorf("the PCRF got %d service information for the 2xx and the ACK, want none", n-before-1)
+	}
+	if d := c.dialog(t); d.PendingOffer != nil {
+		t.Errorf("the Dialog keeps the offer %+v after the ACK, want none", d.PendingOffer)
+	}
+}
+
+// TestPRACKOfAnotherResponseIsNoAnswerToTheOfferOfThe183: the offer of a
+// reliable 183 to a re-INVITE without one is answered by the PRACK whose
+// RAck names the RSeq of that 183 and the CSeq of the re-INVITE (RFC
+// 3262 5, 7.2). A PRACK with SDP whose RAck names another RSeq, or the
+// CSeq of another INVITE, acknowledges another response, so its SDP is
+// an offer of its own (renegotiate): the offer of the 183 goes on
+// waiting for its answer, and the PCRF gets no service information for
+// that SDP as the answer. The PRACK of the 183 then brings the answer.
+func TestPRACKOfAnotherResponseIsNoAnswerToTheOfferOfThe183(t *testing.T) {
+	for _, tc := range []struct{ name, rack string }{
+		{"another RSeq", "2 2 INVITE"},
+		{"another CSeq", "1 1 INVITE"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pcrf := &fakePolicy{}
+			c := newRawINVITEWith(t, pcrf)
+			c.upCall(t)
+			before := len(pcrf.mediaRequests())
+			ct, st := c.reinviteWithoutOffer(t, "2")
+			c.offerInReliable183(t, ct, st, "1", "3", netip.MustParseAddrPort("192.0.2.99:6008"))
+
+			c.prackWithAnswer(t, "3", tc.rack, "4", netip.MustParseAddrPort("192.0.2.10:4004"))
+			if m := nextRequest(t, "the far end", c.farGot); m.Method != sip.PRACK {
+				t.Fatalf("the far end got %s, want the PRACK", m.Method)
+			}
+			if d := c.dialog(t); d.PendingOffer == nil || d.PendingOffer.Authorized {
+				t.Errorf("the Dialog keeps the offer %+v after the PRACK of RAck %q, want the offer of the 183 still unanswered", d.PendingOffer, tc.rack)
+			}
+			if n := len(pcrf.mediaRequests()); n != before {
+				t.Errorf("the PCRF got %d service information for the PRACK of RAck %q, want none", n-before, tc.rack)
+			}
+
+			ueMoved := netip.MustParseAddrPort("192.0.2.10:4006")
+			if got := c.prackWithAnswer(t, "4", "1 2 INVITE", "5", ueMoved); got.StatusCode != 200 {
+				t.Fatalf("the PRACK of the 183 got %d, want the 200 of the far end", got.StatusCode)
+			}
+			nextRequest(t, "the far end", c.farGot)
+			requests := pcrf.mediaRequests()
+			if len(requests) != before+1 {
+				t.Fatalf("the PCRF got %d service information for the re-INVITE, want one for the answer of the PRACK of the 183", len(requests)-before)
+			}
+			if got := audio(t, requests[len(requests)-1].SDP.Answer); got != ueMoved {
+				t.Errorf("the answer the PCRF authorises names %v, want the UE's address in the PRACK of the 183 %v", got, ueMoved)
+			}
+		})
 	}
 }

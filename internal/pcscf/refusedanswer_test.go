@@ -186,6 +186,10 @@ type rawINVITE struct {
 	// failLocate makes the next lookup of a next hop fail, as when DNS
 	// does not answer for a moment.
 	failLocate atomic.Bool
+	// ueByHand has the requests that reach the UE go to ueTransactions,
+	// for the test to answer, instead of to ueGot.
+	ueByHand       atomic.Bool
+	ueTransactions chan *sip.ServerTransaction
 }
 
 func newRawINVITE(t *testing.T) *rawINVITE {
@@ -199,7 +203,8 @@ func newRawINVITE(t *testing.T) *rawINVITE {
 func newRawINVITEWith(t *testing.T, pcrf *fakePolicy) *rawINVITE {
 	t.Helper()
 	c := &rawINVITE{relay: newFakeRelay(), store: NewMemoryStore(), pcrf: pcrf,
-		farGot: make(chan *sip.Message, 4), ueGot: make(chan *sip.Message, 4)}
+		farGot: make(chan *sip.Message, 4), ueGot: make(chan *sip.Message, 4),
+		ueTransactions: make(chan *sip.ServerTransaction, 4)}
 	invites := make(chan *sip.ServerTransaction, 2)
 	c.invites = invites
 	far := newStackConfig(t, sip.Config{Timers: sip.DefaultTimers(),
@@ -214,6 +219,10 @@ func newRawINVITEWith(t *testing.T, pcrf *fakePolicy) *rawINVITE {
 		}})
 	c.far, c.farContact = far, "sip:callee@"+far.LocalAddr().String()
 	ue := newStack(t, func(st *sip.ServerTransaction) {
+		if c.ueByHand.Load() {
+			c.ueTransactions <- st
+			return
+		}
 		c.ueGot <- st.Request
 		if code := c.ueAnswers.Load(); code != 0 {
 			st.Respond(sip.NewResponse(st.Request, int(code), ""))
