@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 	"sync/atomic"
 	"testing"
@@ -524,6 +525,56 @@ func TestMTForwardShortMessageFailures(t *testing.T) {
 				return
 			}
 			h.reportedFailure(*tt.reported)
+		})
+	}
+}
+
+// TestTheUEComesBackWhileItsAbsenceIsReported is TS 23.204 6.5b step 2
+// for a UE that shows itself between the TFA of a delivery that found it
+// absent and the answer to the report of its absence. Its sign of life
+// takes the IP-SM-GW's own UNRI, which the IP-SM-GW raised before the
+// TFA, and its Ready-For-SM reaches an HSS that has no service centre in
+// the message waiting data yet; the report then sets UNRI in the HSS.
+// The IP-SM-GW finds its flag gone once the report is answered, and tells
+// the HSS again that the user can take short messages, so that the HSS
+// clears UNRI and alerts the service centre. Where the flag is still
+// there, nothing more goes to the HSS.
+func TestTheUEComesBackWhileItsAbsenceIsReported(t *testing.T) {
+	for _, back := range []bool{true, false} {
+		t.Run(fmt.Sprintf("back=%v", back), func(t *testing.T) {
+			store := ipsmgw.NewMemoryStore()
+			h := newHarness(t, store, time.Minute, func(m *sip.Message) int {
+				if m.Method == sip.MESSAGE {
+					return 480
+				}
+				return 200
+			})
+			h.registered()
+			if back {
+				// What a request of the UE does on any instance while the
+				// report is on its way: it takes the flag (regevent.go).
+				hook := func() {
+					if set, err := store.TakeNotReachable(context.Background(), alice); err != nil || !set {
+						t.Errorf("the flag was not there to take while the report was on its way: %v, %v", set, err)
+					}
+				}
+				h.hss.onReport.Store(&hook)
+			}
+			if tfa := nextTFA(t, h.overSGd().forwarding(t, deliver)); tfa.Result != diameter.Experimental(sgd.DiameterErrorAbsentUser) {
+				t.Fatalf("TFA = %v, want DIAMETER_ERROR_ABSENT_USER", tfa.Result)
+			}
+			h.reportedFailure(sgd.SMDeliveryCauseAbsentUser)
+			if !back {
+				select {
+				case n := <-h.hss.notifications:
+					t.Errorf("the HSS heard %+v of a UE that has not come back", n)
+				case <-time.After(100 * time.Millisecond):
+				}
+				return
+			}
+			if n, want := h.nextNotification(), readyForSM(aliceMSISDN, sgd.AlertReasonUEPresent); n != want {
+				t.Errorf("Ready-For-SM = %+v, want %+v", n, want)
+			}
 		})
 	}
 }

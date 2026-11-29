@@ -667,7 +667,7 @@ func ipsmgwMTCorrelation(t *testing.T, a, b ipsmgw.Store) {
 // whose delivery failed and found on every other one, and of several
 // instances that find the user reachable again only one takes it, so
 // that the HSS hears of the return once. The flag is that of the public
-// identity, however the user is written.
+// identity, however the user is written. Reading the flag leaves it set.
 func ipsmgwNotReachable(t *testing.T, a, b ipsmgw.Store) {
 	notReachable := func(s ipsmgw.Store, publicID string) bool {
 		t.Helper()
@@ -683,14 +683,26 @@ func ipsmgwNotReachable(t *testing.T, a, b ipsmgw.Store) {
 			t.Errorf("PutNotReachable(%s): %v", publicID, err)
 		}
 	}
-	if notReachable(a, impu) {
+	isSet := func(s ipsmgw.Store, publicID string) bool {
+		t.Helper()
+		set, err := s.NotReachable(context.Background(), publicID)
+		if err != nil {
+			t.Errorf("NotReachable(%s): %v", publicID, err)
+		}
+		return set
+	}
+	if isSet(a, impu) || notReachable(a, impu) {
 		t.Error("the flag of a user no delivery failed for is set")
 	}
 	putNotReachable(a, impu, hourHence())
+	// Reading the flag leaves it for the instance that takes it.
+	if !isSet(b, impu) || !isSet(a, impu) {
+		t.Error("the other instance does not read the flag, or the read took it")
+	}
 	if !notReachable(b, "sip:001010000000001@IMS.mnc001.mcc001.3gppnetwork.org") {
 		t.Error("the other instance does not find the flag, or compares the host with case")
 	}
-	if notReachable(a, impu) {
+	if isSet(b, impu) || notReachable(a, impu) {
 		t.Error("the flag is still set after it was taken")
 	}
 

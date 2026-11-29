@@ -1160,6 +1160,7 @@ units:
       - internal/ipsmgw/sgd.go:reportedCauses
       - internal/ipsmgw/sgd.go:reportDeliveryStatus
       - internal/ipsmgw/sgd.go:reportDeliveryOf
+      - internal/ipsmgw/sgd.go:reachableMeanwhile
       - internal/hss/s6c.go:reportSMDeliveryStatus
       - internal/hss/s6c.go:reportFromIPSMGW
       - internal/smsc/deliver.go:attemptHead
@@ -1173,6 +1174,7 @@ units:
       - internal/hss/s6c_test.go:TestReportSMDeliveryStatusOfTheSMSGMSCChangesNothing
       - internal/ipsmgw/sgd_test.go:TestMTForwardShortMessageFailures
       - internal/ipsmgw/routing_test.go:TestAnMTCorrelationIDOfAUserWhoDeregisteredSince
+      - internal/ipsmgw/sgd_test.go:TestTheUEComesBackWhileItsAbsenceIsReported
       - internal/hss/s6c_test.go:TestSendRoutingInfoLeavesOutANodeMarkedNotReachable
       - internal/hss/s6c_test.go:TestReadyForShortMessages
       - internal/hss/s6c_test.go:TestRegistrationAlertsTheServiceCentre
