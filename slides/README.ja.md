@@ -403,3 +403,5 @@ steps:
 HTML は変えなくて済みます。レイアウトが置いた箱を、そのまま描くからです。
 
 シーンの図は、[internal/layout/diagram.go](internal/layout/diagram.go) が置き、[internal/layout/scene.go](internal/layout/scene.go) が pptx のページに描き、[internal/html/svg.go](internal/html/svg.go) が舞台に描きます。舞台の見た目は [internal/html/style.go](internal/html/style.go) に、段階の進め方は [internal/html/script.go](internal/html/script.go) にあります。
+
+段階の `state` は、画面の中心に置く保持者（`owner`）と、比べる項目・値（`rows`）を指定します。経路を比べるときは、順に通る信号の ID を `hops` に並べます。`reverse` でノードの配置を反転しても、要求の向きは各信号の送信元と宛先で決まります。

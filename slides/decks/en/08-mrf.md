@@ -760,6 +760,12 @@ steps:
     detail: []
     text: The RTP reaches the MRFP through the IMS-AGW.
   - id: sum
+    state:
+      owner: MRFP · mix
+      rows:
+        - {"label": "To A", "value": "B + C"}
+        - {"label": "To B", "value": "A + C"}
+        - {"label": "To C", "value": "A + B"}
     title: The MRFP makes a sum for each participant
     show: [mix-sum]
     checkpoint: true

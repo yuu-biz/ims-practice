@@ -686,6 +686,12 @@ steps:
       網のあいだの要求は IBCF-B の外側に届きます。網に入ってくる要求なので、IBCF-B はその入口です（5.10.3）。
       網 A のノードの Via、Route、Record-Route、Contact は、この要求に 1 つも入っていません。
   - id: hidden
+    state:
+      owner: IBCF · B2BUA
+      rows:
+        - {"label": "網内", "value": "Via / Route / Contact"}
+        - {"label": "網間", "value": "別のダイアログ"}
+        - {"label": "相手網へ", "value": "境界のアドレス"}
     title: 網のあいだの要求が持つもの
     only: [inv-nni]
     detail: [inv-nni]

@@ -1118,6 +1118,8 @@ lead: Only when the answer checks out does the S-CSCF tell the HSS and return 20
 steps:
   - id: verify
     title: The S-CSCF checks the answer
+    checkpoint: true
+    zoom: [scscf]
     only: [reg2-i-s, scscf-verify]
     focus: [scscf]
     text: It checks three things. The Call-ID, the realm and the nonce, and the response.
@@ -1135,7 +1137,7 @@ steps:
   - id: ok
     title: The 200 OK goes to the I-CSCF
     show: [ok-s-i]
-    text: Everything that the UE and the P-CSCF use later is in this 200 OK.
+    text: After storing the binding, the S-CSCF returns 200 OK with Contact and Service-Route.
   - id: relay
     title: The P-CSCF keeps the routes
     show: [ok-i-p, pcscf-store]
@@ -1182,6 +1184,13 @@ steps:
       The S-CSCF stores the Path that the P-CSCF put in the REGISTER, with the binding.
       The UE stores the Service-Route that the S-CSCF put in the 200 OK.
   - id: path
+    state:
+      owner: S-CSCF · Path
+      hops: [mt-s-p, mt-p-ue]
+      reverse: true
+      rows:
+        - {label: "Request-URI", value: "Contact"}
+        - {label: "Route", value: "Path → P-CSCF"}
     title: Path is the route of requests to the UE
     only: [route-path-store, mt-s-p, mt-p-ue]
     active: mt-p-ue
@@ -1191,6 +1200,13 @@ steps:
       The S-CSCF makes the Request-URI of a request for the UE the Contact, and puts the stored Path in its Route.
       An incoming INVITE reaches the UE through the P-CSCF that the UE registered through.
   - id: service-route
+    state:
+      owner: UE · Service-Route
+      hops: [mo-ue-p, mo-p-s]
+      reverse: false
+      rows:
+        - {label: "Route [1]", value: "P-CSCF"}
+        - {label: "Route [2]", value: "Service-Route → S-CSCF"}
     title: Service-Route is the route of requests from the UE
     only: [route-sr-store, mo-ue-p, mo-p-s]
     active: mo-p-s

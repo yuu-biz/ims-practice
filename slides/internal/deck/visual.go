@@ -128,8 +128,11 @@ type Scene struct {
 // it shows. The source may write a step as a change of the one before;
 // the parser resolves it.
 type StatePanel struct {
-	Owner string     `yaml:"owner"`
-	Rows  []StateRow `yaml:"rows"`
+	Hops    []string   `yaml:"hops"`
+	Reverse bool       `yaml:"reverse"`
+	Stops   []string   `yaml:"-"`
+	Owner   string     `yaml:"owner"`
+	Rows    []StateRow `yaml:"rows"`
 }
 
 type StateRow struct {

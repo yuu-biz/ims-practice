@@ -2003,6 +2003,13 @@ steps:
     zoom: [scscf, dns, mmtel]
     text: This project has no BGCF, so the call cannot go to the telephone network either.
   - id: r404
+    checkpoint: true
+    state:
+      owner: S-CSCF · ENUM
+      rows:
+        - {"label": "ENUM", "value": "no matching record"}
+        - {"label": "BGCF", "value": "absent in this setup"}
+        - {"label": "INVITE", "value": "404 Not Found"}
     title: The S-CSCF answers 404
     only: [r404-s-as]
     zoom: [scscf, dns, mmtel]

@@ -263,8 +263,10 @@ steps:
     zoom: [scscf, mmtel, ipsmgw, mrfc]
     text: ISC carries the third-party REGISTER and the INVITEs that the iFCs send; Mr' the INVITEs that ask for announcements and conferences.
   - id: border
+    checkpoint: true
     title: Mx and Ici, out of the network
-    show: [mx, ici]
+    only: [mx, ici]
+    zoom: [scscf, ibcf, peer-ibcf]
     focus: [scscf, ibcf, peer-ibcf]
     text: Over Mx a request that leaves the network reaches the IBCF, and over Ici the IBCFs of two networks meet.
 ```

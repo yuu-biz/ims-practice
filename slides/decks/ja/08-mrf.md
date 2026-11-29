@@ -760,6 +760,12 @@ steps:
     detail: []
     text: RTP は IMS-AGW を通って MRFP に届きます。
   - id: sum
+    state:
+      owner: MRFP · mix
+      rows:
+        - {"label": "A へ", "value": "B + C"}
+        - {"label": "B へ", "value": "A + C"}
+        - {"label": "C へ", "value": "A + B"}
     title: MRFP が参加者ごとに和を作る
     show: [mix-sum]
     checkpoint: true

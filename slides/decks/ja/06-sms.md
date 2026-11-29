@@ -2194,6 +2194,13 @@ steps:
     zoom: [ipsmgw, sc, hss]
     text: S6c のコマンド 8388649、Report-SM-Delivery-Status です。
   - id: hold
+    checkpoint: true
+    state:
+      owner: HSS · MWD
+      rows:
+        - {"label": "UE", "value": "UNRI = true"}
+        - {"label": "MWD", "value": "SC のアドレス"}
+        - {"label": "SRA", "value": "担当ノードなし"}
     title: HSS が SC を MWD に入れる
     detail: [a3-tfa, hss-absent]
     show: [hss-absent, a4-rda]
