@@ -267,7 +267,12 @@ DEA には指標（中継した要求と答えの数）だけを付け、保守�
   - TS 29.328 V20.0.0 には、これに当たる手順があります。AS が Sh-Subs-Notif で UE reachability for IP（Data-Reference 25）を申し込むもので、Table 6.1.3.1 はこの申し込みに One-Time-Notification を必須とします。7.6.17 は、この情報が URRP-MME と URRP-SGSN の変化、つまり MME と SGSN からの UE の活動の知らせと、AMF で UE に届くようになったことを表すとします。変更履歴には「IP-SM-GW UE reachability handling over Sh」（CP-100033）があります。ただし、6.5a step 18 をこの手順で運ぶと書いた条項は見つけていないので、[確かめられなかった条項](../unverified-clauses.md)に記録しました。
   - この作りでは、申し込みを省きます。通知のもとになるのは MME、SGSN、AMF が HSS に伝える UE の活動ですが、このプロジェクトの EPC には HSS と話す MME が無く、申し込んでも通知は来ないためです。UE が IMS で戻ったことは、今までどおり reg イベントの購読と、利用者からの要求で IP-SM-GW が知ります（6.5b の、IP-SM-GW が自分で UE に届くと分かった場合）。省いたことは、`internal/ipsmgw/sgd.go` の `SIMPLIFIED:` と、SMS の手順書の簡略化の表に書きました。Sh の購読の手順そのものを省いていることは、`internal/sh` の `SIMPLIFIED:` にあります。
   - 比べた案は、申し込みと HSS の記録だけを作ることです。HSS が通知を送る場面がこの構成には無く、Sh の購読の手順（SNR と SNA、HSS が持つ購読の記録）を新しく作るのに見合わないので採りません。
-- **go-diameter の振る舞い。** 次の 2 つは、コードを読んで立てた前提で、作る前に試作で確かめます。go-diameter v4.6.0 が辞書に無い AVP を `datatype.Unknown` として残すので、DEA が復号の誤りで中継を止めずに、元のバイト列のまま送れること。`PeerGroup` が Destination-Host のある要求をその名前の台にしか送らないので、相手がエージェントの組ではこの制限を外す必要があること。
+- **go-diameter の振る舞い。** 中継のエージェントの作業で、試験を書いて確かめました（`internal/diameter/relay_test.go`）。結果は次のとおりで、作りはこれに合わせました。
+  - 辞書に無い AVP は `datatype.Unknown` として残り、復号の誤りになりません。書き戻すと、元のバイト列と同じになります。
+  - 辞書に無いアプリケーションのメッセージでは、基本の AVP（Destination-Realm、Route-Record など）も `datatype.Unknown` になります。そこで、経路の AVP を読む部品は `datatype.Unknown` のバイト列も DiameterIdentity として読みます。
+  - 辞書にある AVP の中身が型に合わないと、go-diameter はメッセージと一緒に誤りを返します。今までは、どのノードもこれを読めないストリームとして扱い、接続を RST で切っていました。リレーのノードは、AVP の長さの合計がヘッダの Message Length と合うときだけ、このメッセージを受け取り、その AVP を届いたバイト列のまま送ります。ほかのノードは今までどおり接続を切ります。
+  - AVP の Length がメッセージの終わりを越えるときと、AVP のヘッダが途中で切れているときも、go-diameter は同じ形の誤りを返します。このときはその AVP から後ろが読まれず、残りを送ると短い要求になります。リレーのノードはそうした要求に DIAMETER_INVALID_AVP_LENGTH で答え、その AVP のヘッダの写しを Failed-AVP に入れます（RFC 6733 7.1.5、7.5）。答えのメッセージでこうなったときは、今までどおり接続を切ります。
+  - `PeerGroup` は、Destination-Host のある要求をその名前の台にしか送っていませんでした。CEA で Relay の Application Id を示した相手にも送るようにしました（名前の台が組にあれば、その台が先です）。
 
 ## 作業の大きさと PR の分け方
 

@@ -650,23 +650,23 @@ MSISDN を持つ利用者の標準の道では、SC から SMS-GMSC に渡り、
 
 ## Diameter Edge Agent（DEA）
 
-この手順書の 2 つの網は SIP だけでつながっていて、どちらの網も Diameter Edge Agent（DEA）を置いていません。役割 `dea` が、そのノードです。網の境界にある Diameter のリレーのエージェントで、ほかの網とのあいだで Diameter が網に出入りする唯一の地点になります（GSMA IR.88 3.1.3.2）。網の中でほかの網に届く Diameter のノードが DEA に接続し、DEA は自網の HSS と、相手の網ごとの DEA に接続します。
+この手順書の 2 つの網は SIP だけでつながっていて、どちらの網も Diameter Edge Agent（DEA）を置いていません。役割 `dea` がそのノードです。網の境界にある Diameter のリレーのエージェントで、ほかの網とのあいだで Diameter が網に出入りする唯一の地点になります（GSMA IR.88 3.1.3.2）。網の中でほかの網に届く Diameter のノードが DEA に接続し、DEA は自網の HSS と、相手の網ごとの DEA に接続します。
 
-リレーは、要求のヘッダと経路の AVP だけを読み、ほかは読みません（RFC 6733 2.8.1、6.1.9）。そのため、1 つのノードで S6c も SGd も、ほかのアプリケーションも同じように中継します。CER と CEA では、アプリケーションの代わりに Relay の Application Id（0xffffffff）を示し、相手はそれを、すべてのアプリケーションに対応しているものと受け取ります（RFC 6733 2.4）。GSMA IR.88 3.1.3.4 は、リレーがほかの網に向けてこれを示すとしています。
+リレーは要求のヘッダと経路の AVP だけを読み、ほかは読みません（RFC 6733 2.8.1、6.1.9）。そのため、1 つのノードで S6c も SGd も、ほかのアプリケーションも同じように中継します。CER と CEA ではアプリケーションの代わりに Relay の Application Id（0xffffffff）を示し、相手はそれをすべてのアプリケーションに対応しているものと受け取ります（RFC 6733 2.4）。GSMA IR.88 3.1.3.4 は、リレーがほかの網に向けてこれを示すとしています。
 
-DEA は、要求ごとに次の順で判断します（`internal/diameter/relay.go` の `relay`）。
+DEA は要求ごとに次の順で判断します（`internal/diameter/relay.go` の `relay`）。
 
 1. Route-Record に自分の名前があれば、要求が一回りして戻ってきたので、DIAMETER_LOOP_DETECTED で答えます（RFC 6733 6.1.3）。
 2. DEA 自身に宛てた要求（Destination-Host が DEA のもの、Destination-Host も Destination-Realm も無いもの、P ビットが 0 のもの）は、DEA のアプリケーションに宛てたものです。DEA はアプリケーションを持たないので、DIAMETER_APPLICATION_UNSUPPORTED で答えます（RFC 6733 3、6.1.4）。
 3. Destination-Host が DEA に接続している相手なら、その相手が最初の送り先です（RFC 6733 6.1.5）。ほかの網から名前で指されるノード（たとえば、SRR に自分の名前で答えた IP-SM-GW）には、この道で要求が届きます。
-4. 経路表で、Destination-Realm と Application Id から送り先を決めます。その realm のそのアプリケーションの経路、その realm のすべてのアプリケーションの経路、既定の経路の順に探します（RFC 6733 2.7、6.1.6）。どの経路も指さない realm には、DIAMETER_REALM_NOT_SERVED で答えます。
+4. 経路表で、Destination-Realm と Application Id から送り先を決めます。その realm のそのアプリケーションの経路、その realm のすべてのアプリケーションの経路、既定の経路の順に探します（RFC 6733 2.7、6.1.6）。どの経路も指さない realm には DIAMETER_REALM_NOT_SERVED で答えます。
 5. 要求の Route-Record にすでにある送り先と、そのアプリケーションも Relay の Application Id も示さなかった送り先は外します（RFC 6733 6.1.7、2.7）。送り先が残らないときと、どの送り先も要求を受け取らなかったときは、DIAMETER_UNABLE_TO_DELIVER で答えます。
 
-要求は受け取ったままの形で、AVP の後ろに、受け取った相手の Route-Record を足し、次の接続の Hop-by-Hop Identifier を付けて送ります。End-to-End Identifier、Origin-Host、そのほかの AVP は、DEA の辞書に無いアプリケーションのものも、送り手が書いたまま残ります（RFC 6733 6.1.9、6.3）。辞書のとおりに復号できない AVP も同じです。AVP の Length がメッセージの終わりを越える要求と、AVP のヘッダが途中で切れている要求は、そのままの形で送れません。DEA はこれに DIAMETER_INVALID_AVP_LENGTH で答え、その AVP のヘッダの写しを Failed-AVP に入れます（RFC 6733 7.1.5、7.5）。答えは、要求の Hop-by-Hop Identifier に戻して、要求を受け取った相手に返します。Result-Code は、答えたノードが書いたままです（RFC 6733 6.2.2）。答えが来る前に送り先が接続を閉じたときは、経路の次の送り先に T フラグを付けて送ります（RFC 6733 5.5.4）。送り先が DIAMETER_TOO_BUSY で答えたときも同じです。RFC 6733 7.1.3 は、この答えを受けたノードに、ほかの相手へ送るよう求めています。送り先が残っていなければ、その答えを返します。
+要求は受け取ったままの形で、AVP の後ろに、受け取った相手の Route-Record を足し、次の接続の Hop-by-Hop Identifier を付けて送ります。End-to-End Identifier、Origin-Host、そのほかの AVP は、DEA の辞書に無いアプリケーションのものも、送り手が書いたまま残ります（RFC 6733 6.1.9、6.3）。辞書のとおりに復号できない AVP も同じです。AVP の Length がメッセージの終わりを越える要求と、AVP のヘッダが途中で切れている要求は、そのままの形で送れません。DEA はこれに DIAMETER_INVALID_AVP_LENGTH で答え、その AVP のヘッダの写しを Failed-AVP に入れます（RFC 6733 7.1.5、7.5）。答えは要求の Hop-by-Hop Identifier に戻して、要求を受け取った相手に返します。Result-Code は答えたノードが書いたままです（RFC 6733 6.2.2）。答えが来る前に送り先が接続を閉じたときは、経路の次の送り先に T フラグを付けて送ります（RFC 6733 5.5.4）。送り先が DIAMETER_TOO_BUSY で答えたときも同じです。RFC 6733 7.1.3 はこの答えを受けたノードにほかの相手へ送るよう求めています。送り先が残っていなければ、その答えを返します。
 
-DEA が持つのはトランザクションの状態（次へ送った要求と、それを受け取った相手）だけで、プロセスの中に持ちます（RFC 6733 2.8.1）。答えは、SC が TFR の答えを待つ時間より長く待ちます。TFR の答えは UE がショートメッセージを受け取ったあとに返るので、SC のほうが先に待つのをやめるようにするためです（`cmd/ims/dea.go` の `deaAnswerTimeout`）。DEA を複数台にするときは、両側の相手が、複数の相手として DEA を並べます。
+DEA が持つのはトランザクションの状態（次へ送った要求と、それを受け取った相手）だけで、プロセスの中に持ちます（RFC 6733 2.8.1）。答えは、SC が TFR の答えを待つ時間より長く待ちます。TFR の答えは UE がショートメッセージを受け取ったあとに返るので、SC のほうが先に待つのをやめるようにするためです（`cmd/ims/dea.go` の `deaAnswerTimeout`）。DEA を複数台にするときは、両側の相手が複数の相手として DEA を並べます。
 
-網 A の DEA の設定は、たとえば次のようになります。相手は `diameter` の節に書き、経路はその `origin_host` で相手を指します。`peers` の無い経路は、DEA に接続してくるノードの realm を、要求の Destination-Host だけで受け持ちます。`applications` には `cx`、`sh`、`rx`、`s6c`、`sgd` を書けます。書かない経路は、すべてのアプリケーションの経路です。`default_route` の `peers` は、どの経路にも当たらない要求を受け持ちます。
+網 A の DEA の設定は、たとえば次のようになります。相手は `diameter` の節に書き、経路はその `origin_host` で相手を指します。`peers` の無い経路は DEA に接続してくるノードの realm を、要求の Destination-Host だけで受け持ちます。`applications` には `cx`、`sh`、`rx`、`s6c`、`sgd` を書けます。書かない経路はすべてのアプリケーションの経路です。`default_route` の `peers` はどの経路にも当たらない要求を受け持ちます。
 
 ```yaml
 node: dea-a
@@ -692,7 +692,7 @@ dea:
       applications: [s6c, sgd]
 ```
 
-役割 `dea` のノードは、ほかの Diameter の役割を持ちません。DEA は、受け取った要求と送った要求、その答えを、保守用のリスナーの `/metrics` で、`role="dea"` を付けて `ims_diameter_requests_total` と `ims_diameter_answers_total` に数えます。
+役割 `dea` のノードはほかの Diameter の役割を持ちません。DEA は受け取った要求と送った要求、その答えを、保守用のリスナーの `/metrics` で、`role="dea"` を付けて `ims_diameter_requests_total` と `ims_diameter_answers_total` に数えます。
 
 ## Wireshark の表示フィルタ
 
