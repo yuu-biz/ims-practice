@@ -16,7 +16,9 @@
 # brings UE B1 in with a Replaces that each IBCF maps to the dialog of
 # its other side; UE B1 leaves and comes back with an INVITE to the
 # conference URI. A host on the link that belongs to no peer sends
-# IBCF-A requests, which get no answer and do not get into network A.
+# IBCF-A requests, which get no answer and do not get into network A,
+# and hosts on the link that are not DEA-B send DEA-A CERs, which DEA-A
+# refuses with DIAMETER_UNKNOWN_PEER.
 # Last, the captures of
 # the three bridges are read: each IBCF is a B2BUA, so the INVITEs on
 # either side of it have Call-IDs of their own; the Diameter of the
@@ -57,6 +59,8 @@ c() { docker compose "$@"; }
 export IBCF_A_PROFILE=network-b.yaml IBCF_B_PROFILE=network-a.yaml
 
 tagged=()
+# The hosts of the link that send DEA-A a CER (cer_host below).
+cer_hosts=()
 build=(--build)
 if [ -n "${IMS_IMAGE:-}" ] && [ -n "${CAPTURE_IMAGE:-}" ]; then
 	for pair in "$IMS_IMAGE ims-practice/ims:dev" "$CAPTURE_IMAGE ims-practice/capture:dev"; do
@@ -78,6 +82,9 @@ fi
 # "|| true" in this script.
 cleanup() {
 	docker rm -f "${project}-ue-b1" "${project}-ue-a1" "${project}-ue-a2" >/dev/null 2>&1 || true
+	for name in "${cer_hosts[@]}"; do
+		docker rm -f "${project}-$name" >/dev/null 2>&1 || true
+	done
 	if [ "${E2E_KEEP:-0}" != 1 ]; then
 		c --profile ue down -v --remove-orphans >/dev/null 2>&1 || true
 		for name in "${tagged[@]}"; do
@@ -637,6 +644,89 @@ for method in INVITE MESSAGE; do
 done
 same_nodes
 
+echo "CERs on the link from hosts that are not DEA-B"
+# DEA-A takes a CER on the link only from DEA-B, by its Origin-Host and
+# from the address of dea.nni.mnc002.example.net, and answers any other
+# with DIAMETER_UNKNOWN_PEER and closes the connection (RFC 6733 5.3,
+# GSMA IR.88 6.5.2.4). Each host below is a node of the dea role whose
+# one peer is DEA-A, on an address of its own on the link: a DEA of a
+# third network, MNC 099, with which network A has no agreement; a host
+# that takes the name of the SC of network A; and one that takes the
+# name of DEA-B. Each sends its CER as soon as it starts, and again
+# after each Tc.
+cer_from_third=172.28.2.96
+cer_from_sc_name=172.28.2.97
+cer_from_dea_b_name=172.28.2.98
+third_host=dea.epc.mnc099.mcc001.3gppnetwork.org
+since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+# cer_host starts the host name on address, with host and realm as the
+# Origin-Host and the Origin-Realm of its CER. Its own two listeners are
+# on the loopback address and on address; nothing connects to them.
+cer_host() {
+	local name="$1" address="$2" host="$3" realm="$4"
+	cer_hosts+=("$name")
+	printf '%s\n' \
+		"node: $name" \
+		"roles: [dea]" \
+		"home_domain: ims.mnc099.mcc001.3gppnetwork.org" \
+		"diameter:" \
+		"  origin_host: $host" \
+		"  origin_realm: $realm" \
+		"  listen: 127.0.0.1:3868" \
+		"  peers:" \
+		"    - {address: \"172.28.2.12:3868\", origin_host: $dea_a_host, kind: dea}" \
+		"dea:" \
+		"  external_listen: $address:3868" \
+		"  default_route: {peers: [$dea_a_host]}" >"e2e-out/$name.yaml"
+	docker run -d --name "${project}-$name" --network "${project}_nni" --ip "$address" \
+		-v "$PWD/e2e-out/$name.yaml:/etc/ims/node.yaml:ro" ims-practice/ims:dev >/dev/null
+}
+cer_host cer-from-third "$cer_from_third" "$third_host" epc.mnc099.mcc001.3gppnetwork.org
+cer_host cer-from-sc-name "$cer_from_sc_name" "$sc_a_host" ims.mnc001.mcc001.3gppnetwork.org
+cer_host cer-from-dea-b-name "$cer_from_dea_b_name" "$dea_b_host" epc.mnc002.mcc001.3gppnetwork.org
+# refused_by_dea_a waits up to 30 s for DEA-A to log that it refused the
+# CER of host from address.
+refused_by_dea_a() {
+	local host="$1" address="$2" i
+	for i in $(seq 1 30); do
+		if grep '"msg":"refused a CER from an unknown peer"' <<<"$(c logs --no-color --since "$since" dea-a 2>/dev/null)" |
+			grep "\"peer\":\"$host\"" | grep -q "\"remote_addr\":\"$address:"; then
+			return 0
+		fi
+		sleep 1
+	done
+	return 1
+}
+for pair in "$cer_from_third $third_host" "$cer_from_sc_name $sc_a_host" "$cer_from_dea_b_name $dea_b_host"; do
+	read -r address host <<<"$pair"
+	if refused_by_dea_a "$host" "$address"; then
+		echo "ok   DEA-A refused the CER of $host from $address"
+	else
+		echo "FAIL DEA-A did not log that it refused the CER of $host from $address"
+		fail=1
+	fi
+done
+for name in "${cer_hosts[@]}"; do
+	docker logs "${project}-$name" >"e2e-out/$name.log" 2>&1 || true
+	if grep '"command":"CEA"' "e2e-out/$name.log" | grep -q '"result_code":3010'; then
+		echo "ok   $name got a CEA with DIAMETER_UNKNOWN_PEER"
+	else
+		echo "FAIL $name got no CEA with DIAMETER_UNKNOWN_PEER (e2e-out/$name.log)"
+		fail=1
+	fi
+	docker rm -f "${project}-$name" >/dev/null 2>&1 || true
+done
+# The host that took the name of DEA-B took nothing from DEA-B: DEA-A
+# kept its connections with DEA-B.
+if grep "\"peer\":\"$dea_b_host\"" <<<"$(c logs --no-color --since "$since" dea-a 2>/dev/null)" | grep '"msg":"peer state"' |
+	grep -q '"to":"Closed"'; then
+	echo "FAIL a connection of DEA-A with DEA-B closed while DEA-A refused the hosts"
+	fail=1
+else
+	echo "ok   DEA-A kept its connections with DEA-B"
+fi
+same_nodes
+
 echo "TrGW contexts"
 # Every call above has ended, failed or never started, so each IBCF has
 # released the context it reserved in its TrGW (TS 29.238 Table
@@ -671,6 +761,8 @@ echo "reading $pcap_a, $pcap_b and $pcap_nni"
 # the checks read.
 pcap="$pcap_nni" await "the MESSAGE from the host of no peer network" \
 	"sip.Method == \"MESSAGE\" && ip.src == $stranger && ip.dst == 172.28.2.10"
+pcap="$pcap_nni" await "the CEA of DEA-A to the host that took the name of DEA-B" \
+	"diameter.cmd.code == 257 && ip.src == 172.28.2.12 && ip.dst == $cer_from_dea_b_name"
 
 # The checks below read the capture that pcap names, with the helpers of
 # scripts/e2e-lib.sh. Each capture has an order of its own, so the
@@ -1027,6 +1119,28 @@ pcap="$pcap_nni" none "packets to the host of no peer network" "ip.dst == $stran
 pcap="$pcap_a" none "requests of the host of no peer network inside network A" \
 	'sip.From contains "+12025550198"'
 
+echo "the CERs of the hosts that are not DEA-B (RFC 6733 5.3, 7.1.3, 7.2)"
+# Each host sends its CER to the external side of DEA-A, and gets a CEA
+# with the E bit and DIAMETER_UNKNOWN_PEER; then the connection closes,
+# with no other Diameter message on it.
+pcap="$pcap_nni"
+cer_hosts_on_link="ip.addr in {$cer_from_third, $cer_from_sc_name, $cer_from_dea_b_name}"
+for pair in "$cer_from_third $third_host" "$cer_from_sc_name $sc_a_host" "$cer_from_dea_b_name $dea_b_host"; do
+	read -r address host <<<"$pair"
+	last=0
+	expect "CER $address -> DEA-A on the link, with the Origin-Host $host" \
+		"diameter.cmd.code == 257 && diameter.flags.request == 1 && ip.src == $address && ip.dst == $dea_a_nni && diameter.Origin-Host == \"$host\""
+	expect "CEA DEA-A -> $address: DIAMETER_UNKNOWN_PEER, with the E bit" \
+		"diameter.cmd.code == 257 && diameter.flags.request == 0 && diameter.flags.error == 1 && ip.src == $dea_a_nni && ip.dst == $address && diameter.Result-Code == 3010"
+	expect "DEA-A closes the connection with $address" "tcp.flags.fin == 1 && ip.src == $dea_a_nni && ip.dst == $address"
+done
+pcap="$pcap_nni" none "Diameter between DEA-A and the hosts that are not DEA-B, other than their CERs and CEAs" \
+	"diameter && $cer_hosts_on_link && diameter.cmd.code != 257"
+pcap="$pcap_nni" none "CEAs to the hosts that are not DEA-B that let them in" \
+	"diameter.cmd.code == 257 && diameter.flags.request == 0 && $cer_hosts_on_link && diameter.Result-Code != 3010"
+pcap="$pcap_a" none "Diameter of the hosts that are not DEA-B inside network A" \
+	"diameter.Origin-Host == \"$third_host\" || diameter.Route-Record == \"$third_host\""
+
 echo "the merge takes UE B1's call over (TS 24.147 5.3.2.5.4; RFC 3891 3; TS 24.229 5.7.5.1, 5.10.5)"
 # The focus's INVITE to UE B1 is the one INVITE with a Replaces in each
 # capture. Its Replaces names UE B1's call with UE A1 by the Call-ID of
@@ -1133,8 +1247,9 @@ pcap="$pcap_a" none "addresses of network B in network A's capture" 'ip.addr == 
 pcap="$pcap_nni" none "addresses of network B on the link" 'ip.addr == 172.28.1.0/24 || frame contains "172.28.1."'
 pcap="$pcap_a" none "addresses of network B in the Diameter of network A's capture" 'diameter && frame contains ac:1c:01'
 pcap="$pcap_nni" none "addresses of network B in the Diameter of the link" 'diameter && frame contains ac:1c:01'
-pcap="$pcap_nni" none "Diameter on the link between other nodes than the two DEAs" \
-	"diameter && !(ip.addr == $dea_a_nni && ip.addr == $dea_b_nni)"
+# The hosts that are not DEA-B got as far as their CERs, checked above.
+pcap="$pcap_nni" none "Diameter on the link between other nodes than the two DEAs, but for the refused CERs" \
+	"diameter && !(ip.addr == $dea_a_nni && ip.addr == $dea_b_nni) && !(diameter.cmd.code == 257 && $cer_hosts_on_link)"
 # The DEAs pass the Diameter names of the nodes behind them on as they
 # came: a relay does not change Origin-Host (RFC 6733 6.3), and the SRA
 # names the IP-SM-GW of the recipient's network. So the names of the
