@@ -159,6 +159,7 @@ units:
       - internal/scscf/scscf.go:register
       - internal/scscf/scscf.go:deregister
       - internal/scscf/scscf.go:registrationExpired
+      - internal/scscf/scscf.go:tellTimeoutDeregistration
       - internal/scscf/scscf.go:registration
       - internal/scscf/aka.go:reregister
       - internal/scscf/scscf.go:deregistrationEvents
@@ -169,6 +170,7 @@ units:
       - internal/scscf/scscf_test.go:TestDeregisteringAnUnregisteredUserGets481
       - internal/scscf/scscf_test.go:TestDeregistrationWithoutAnSAA
       - internal/scscf/scscf_test.go:TestRegistrationExpires
+      - internal/scscf/scscf_test.go:TestTheSAROfATimeoutDeregistrationIsSentAgain
       - internal/scscf/scscf_test.go:TestFailedReauthenticationKeepsTheRegistrationExpiry
       - internal/scscf/regevent_test.go:TestRegEventReportsAnExpiredContact
       - internal/scscf/regevent_test.go:TestRegistrationTerminationByTheHSS
@@ -412,6 +414,8 @@ units:
       - internal/scscf/scscf.go:regAwaitAuthExpired
       - internal/scscf/scscf.go:endRegAwaitAuth
       - internal/scscf/scscf.go:tellAuthenticationTimeout
+      - internal/scscf/scscf.go:answered
+      - internal/scscf/scscf.go:tellTimeoutDeregistration
       - internal/scscf/scscf.go:registrationExpired
       - internal/scscf/scscf.go:outOfOrder
       - internal/scscf/scscf.go:accept
@@ -435,10 +439,15 @@ units:
       - internal/scscf/registration_deadline_test.go:TestDeregisterAfterTheBindingExpiredGets481
       - internal/scscf/registration_deadline_test.go:TestProtectedRegisterAfterTheBindingExpiredIsRefused
       - internal/scscf/registration_deadline_test.go:TestTheExpiryOfAReplacedBindingLeavesTheNewRegistration
+      - internal/scscf/registration_deadline_test.go:TestAnExpiryHandledAgainLeavesANewRegistration
       - internal/scscf/scscf_test.go:TestRegAwaitAuthExpiry
       - internal/scscf/scscf_test.go:TestTheSAROfAnAuthenticationTimeoutIsSentAgain
       - internal/scscf/scscf_test.go:TestTheSAROfAnAuthenticationTimeoutAfterARefusal
       - internal/scscf/scscf_test.go:TestTheSAROfAnAuthenticationTimeoutStopsWithTheChallenge
+      - internal/scscf/scscf_test.go:TestTheSAROfATimeoutDeregistrationIsSentAgain
+      - internal/scscf/scscf_test.go:TestARegistrationWhoseExpiryTheHSSHasNotHeardIsNoBinding
+      - internal/scscf/scscf_test.go:TestAnotherSCSCFTookTheUserOver
+      - internal/kvstore/scscfstore/instances_test.go:TestAnExpiryWhoseClaimRunsOutWhileItIsHandled
       - internal/scscf/scscf_test.go:TestFailedReauthenticationKeepsTheRegistrationExpiry
       - internal/scscf/scscf_test.go:TestUsersDoNotWaitForEachOther
       - internal/scscf/instances_test.go:TestAnotherInstanceNamesTheAssignedSCSCF
@@ -450,7 +459,7 @@ units:
     standards:
       - RFC 3261 10.3 (the paragraph before the steps, steps 6 and 7), 17.2.2
       - TS 24.229 V18.11.0 3.1, 5.2.2.2, 5.4.1.2.1, 5.4.1.2.2, 5.4.1.2.2A, 5.4.1.2.3, 5.4.1.2.3A, 5.4.1.2.3B, 5.4.1.4.1, Table 7.8.1
-      - TS 29.228 V18.0.0 6.1.2.1, 6.3.1
+      - TS 29.228 V18.0.0 6.1.2.1, 6.3.1, 8.1.2
     evidence: [code, test, illustration]
     verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
   - id: design-shared-state

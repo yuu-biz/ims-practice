@@ -336,30 +336,16 @@ When the UE does not register again before the expiry, the registration expires.
 		return nil
 	}
 	log.Info("registration expired")
-	if err := s.store.DeleteRegistration(ctx, privateID); err != nil {
-		return err
-	}
-	// The registration is gone, so the expiry is handled: a NOTIFY or a
-	// SAR that does not get through is not sent again.
-	//
-	// SIMPLIFIED: TS 24.229 5.4.2.1.2 and TS 29.228 6.1.2. The expiry
-	// is an event of the user's registration state, which the NOTIFYs
-	// tell the subscribers, and the SAR tells the HSS that the S-CSCF no
-	// longer serves the user. Both go out only after the registration is
-	// deleted from the store. An instance that stops after the delete
-	// sends neither, and the instance that claims the expiry again finds
-	// no registration: no subscriber gets a NOTIFY of the expiry, and the
-	// HSS keeps the user registered until a later SAR for the user
-	// changes that. Sending first and deleting afterwards would send the
-	// NOTIFYs and the SAR again whenever the delete fails or the instance
-	// stops before it, since the expiry is then handled once more.
 	s.endRegistration(ctx, reg, reginfo.Expired, log)
-	s.serverAssignment(ctx, privateID, reg.PublicIdentities[0], reg.HSSHost, reg.ServerName, cx.TimeoutDeregistration)
+	if !s.tellTimeoutDeregistration(ctx, reg) {
+		return errors.New("the HSS did not answer the SAR of TIMEOUT_DEREGISTRATION")
+	}
+	return s.store.DeleteRegistration(ctx, privateID)
 ```
 
-This takes the lock of the user and then reads the registration again. After the expiry came up, another instance may have accepted a re-registration, or a new registration after the expiry. If the expiry is still ahead, nothing happens. If it has passed, the S-CSCF removes the registration from the store, sends the last NOTIFY with `expired`, and sends the HSS a SAR with TIMEOUT_DEREGISTRATION (4) (TS 24.229 5.4.2.1.2, TS 29.228 6.1.2). The search runs every second, so these two messages can come about a second after the expiry itself. A request for the user that comes meanwhile is not sent to the binding whose expiry has passed. A REGISTER that comes meanwhile finds no binding either. The S-CSCF takes it for an initial registration, so its SAR carries `REGISTRATION` and not RE_REGISTRATION, and the NOTIFY of the new registration reports a contact with a new id. A protected REGISTER with IMS AKA, which needs no new challenge while the registration stands, gets 500 (TS 24.229 5.4.1.2.3A), and the UE makes its initial registration again. When the expiry is handled after such a new registration, the registration it reads has a later expiry, so neither the NOTIFY of the expiry nor its SAR goes out.
+This takes the lock of the user and then reads the registration again. After the expiry came up, another instance may have accepted a re-registration, or a new registration after the expiry. If the expiry is still ahead, nothing happens. If it has passed, the S-CSCF sends the last NOTIFY with `expired`, sends the HSS a SAR with TIMEOUT_DEREGISTRATION (4) (TS 24.229 5.4.2.1.2, TS 29.228 6.1.2), and removes the registration from the store once the HSS has answered. The search runs every second, so these two messages can come about a second after the expiry itself. A request for the user that comes meanwhile is not sent to the binding whose expiry has passed. A REGISTER that comes meanwhile finds no binding either. The S-CSCF takes it for an initial registration, so its SAR carries `REGISTRATION` and not RE_REGISTRATION, and the NOTIFY of the new registration reports a contact with a new id. A protected REGISTER with IMS AKA, which needs no new challenge while the registration stands, gets 500 (TS 24.229 5.4.1.2.3A), and the UE makes its initial registration again. When the expiry is handled after such a new registration, the registration it reads has a later expiry, so neither the NOTIFY of the expiry nor its SAR goes out.
 
-The `SIMPLIFIED:` comment is a simplification of the order of removing and telling. This implementation removes first and sends the NOTIFY and the SAR afterwards. If the instance stops after the removal, neither is sent: the subscribers do not learn of the expiry, and the HSS takes the user as registered until the next SAR. The other order would handle the expiry again each time the removal failed, and send the NOTIFY and the SAR twice. This implementation avoids sending them twice.
+The order of telling and removing decides what happens when the SAR gets no answer. The S-CSCF cannot tell then whether the SAR did not reach the HSS or only the SAA was lost, and nothing else would tell the HSS that the registration has ended. In that case `tellTimeoutDeregistration` reports that the HSS did not answer, the registration stays in the store, and the function returns an error. An expiry that ends in an error is handled again once its claim runs out, about 15 seconds later, by whichever instance claims it, and that instance sends the same SAR again. The HSS sets the user Not Registered whether it takes the SAR once or twice (TS 29.228 6.1.2.1). The registration that stays is no binding meanwhile, because its `Expires` has passed. The NOTIFY goes out once all the same: `endRegistration` removes each subscription from the store before it sends the subscription's last NOTIFY, so the expiry handled again finds no subscription left to tell. `TestTheSAROfATimeoutDeregistrationIsSentAgain` in `internal/scscf/scscf_test.go` loses the first SAR, once on its way to the HSS and once after the HSS has taken it. In both cases the SAR goes out again, the subscriber gets one NOTIFY with `expired`, the HSS ends with the user Not Registered, and the registration leaves the store.
 
 The P-CSCF that gets the NOTIFY ends the IP association of the UE, as at a deregistration. The UE also learns from the NOTIFY to its own subscription that it is no longer registered.
 

@@ -465,7 +465,14 @@ func TestAnExpiryIsClaimedAgainWhenTheStoreFails(t *testing.T) {
 	}
 	h.failing.repair()
 	waitForAssignments(t, h.hss, cx.AssignRegistration, cx.TimeoutDeregistration)
-	if _, ok, err := h.store.Registration(context.Background(), impi); err != nil || ok {
+	// The registration leaves the store once the SAA is in, after the
+	// fake HSS counted the SAR.
+	var ok bool
+	var err error
+	if !came(3*time.Second, func() bool {
+		_, ok, err = h.store.Registration(context.Background(), impi)
+		return err == nil && !ok
+	}) {
 		t.Errorf("the registration is still there after the expiry: %v, %v", ok, err)
 	}
 }

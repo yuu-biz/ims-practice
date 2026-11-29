@@ -329,34 +329,53 @@ func TestAnotherInstanceTakesOverAnExpiryThatWasNotHandled(t *testing.T) {
 }
 
 // TestAnExpiryWhoseClaimRunsOutWhileItIsHandled: the HSS leaves the SAR
-// of the expiry unanswered until the claim runs out, so the second
-// instance claims the same expiry while the first is still at work. The
-// user is deregistered once all the same: the first instance had already
-// removed the registration, and the second finds nothing to do.
+// of the expiry unanswered until the claim runs out, so the first
+// instance gives up, and an instance claims the same expiry again. It
+// finds the registration still there, since the registration leaves the
+// store only once the HSS has answered, and sends the SAR again. The
+// subscriber hears of the expiry once all the same: its subscription
+// left the store before the first instance sent the NOTIFY. Once the
+// HSS answers, the registration and its expiry leave the store.
 func TestAnExpiryWhoseClaimRunsOutWhileItIsHandled(t *testing.T) {
 	const lease = 300 * time.Millisecond
 	in := startInstances(t, 2, lease)
-	answered := make(chan struct{})
-	defer close(answered)
-	in.hss.hold(impi, answered)
+	answering := make(chan struct{})
+	var once sync.Once
+	answer := func() { once.Do(func() { close(answering) }) }
+	defer answer()
+	in.hss.hold(impi, answering)
 	in.expire(t, in.store())
 
 	waitForSAR(t, in)
-	// Long enough for the claim to run out and for the other instance to
-	// claim the expiry and handle it, as
-	// TestAnotherInstanceTakesOverAnExpiryThatWasNotHandled sees it do.
-	came(4*lease, func() bool { return len(in.hss.assignments()) > 1 })
-	if got := in.hss.assignments(); len(got) != 1 || got[0] != cx.TimeoutDeregistration {
-		t.Errorf("SARs = %v, want one TIMEOUT_DEREGISTRATION", got)
+	// TestAnotherInstanceTakesOverAnExpiryThatWasNotHandled sees a claim
+	// taken over within as long.
+	if !came(4*lease, func() bool { return len(in.hss.assignments()) > 1 }) {
+		t.Fatalf("SARs = %v within %v, want the SAR sent again once the claim ran out", in.hss.assignments(), 4*lease)
+	}
+	answer()
+	ctx := context.Background()
+	if !came(4*lease, func() bool {
+		_, ok, err := in.store().Registration(ctx, impi)
+		return err == nil && !ok
+	}) {
+		t.Fatal("the registration is still in the store after the HSS answered")
+	}
+	sent := len(in.hss.assignments())
+	if came(watch, func() bool { return len(in.hss.assignments()) > sent }) {
+		t.Errorf("SARs = %v, want no more once the HSS has answered", in.hss.assignments())
+	}
+	for _, sar := range in.hss.assignments() {
+		if sar != cx.TimeoutDeregistration {
+			t.Errorf("SARs = %v, want TIMEOUT_DEREGISTRATION alone", in.hss.assignments())
+			break
+		}
 	}
 	if got := len(in.notify); got != 1 {
 		t.Errorf("%d NOTIFYs, want 1", got)
 	}
-	ctx := context.Background()
-	if _, ok, err := in.store().Registration(ctx, impi); err != nil || ok {
-		t.Errorf("the registration is still in the store: %v, %v", ok, err)
-	}
-	if got, err := in.store().ClaimDue(ctx, scscf.RegistrationExpiry, time.Now(), lease, 10); err != nil || len(got) != 0 {
+	// Done took the expiry out of the store, so it is not due even an
+	// hour from now.
+	if got, err := in.store().ClaimDue(ctx, scscf.RegistrationExpiry, time.Now().Add(time.Hour), lease, 10); err != nil || len(got) != 0 {
 		t.Errorf("the expiry is still in the store: %+v, %v; want it marked done", got, err)
 	}
 }

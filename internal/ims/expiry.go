@@ -24,10 +24,12 @@ import (
 // the next round of any instance finds them.
 //
 // An expiry is handled once. The instance that claims it reads the item
-// under the lock of its user, checks that it has really expired, removes
-// it, and then does what its end calls for. Should it stop half way, its
+// under the lock of its user, checks that it has really expired, and
+// does what its end calls for, removing the item either before it sends
+// or once the other node has answered. Should it stop half way, its
 // claim runs out and another instance claims the item again; that one
-// finds the item gone, or no longer expired, and leaves it alone.
+// finds the item gone, or no longer expired, and leaves it alone, or
+// finds it still there and sends again what got no answer.
 //
 // DueIndex is the same index in the memory of one process, for a Store
 // that keeps the state of the role there.
@@ -82,9 +84,9 @@ type Sweep[E Expiry] struct {
 
 // Start runs the sweep of this instance and returns the function that
 // stops it. That function ends the claiming and waits for the handlers
-// still at work, which it lets finish: a handler removes its item before
-// it sends what the expiry calls for, so one cut short would leave the
-// item gone and its NOTIFY or SAR unsent, and no instance would send
+// still at work, which it lets finish: a handler that removes its item
+// before it sends what the expiry calls for, if cut short, would leave
+// the item gone and its NOTIFY or SAR unsent, and no instance would send
 // them again. Each handler has until its claim runs out, as ever. A
 // node therefore stops its sweeps before its stacks and its
 // connections. An instance that ends without the function leaves its

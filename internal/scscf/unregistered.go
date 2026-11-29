@@ -109,8 +109,8 @@ func (s *SCSCF) unregisteredProfile(st *sip.ServerTransaction, user string, unkn
 	}
 	if registered {
 		// The user registered while the SAR was on its way, or has a
-		// registration that has expired and that no instance has ended
-		// yet, whose expiry then tells the HSS. This request uses the
+		// registration that has expired and whose expiry has not told
+		// the HSS yet, which it then does. This request uses the
 		// profile, and the registration keeps the HSS state.
 		return p, true
 	}
