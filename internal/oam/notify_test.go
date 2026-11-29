@@ -609,57 +609,99 @@ func TestARecordThatTheFullListDrops(t *testing.T) {
 	}
 }
 
+// TestARecipientThatMissedANotification: two OSSs miss the same
+// notification, one by refusing it and one by taking too long over it.
+// Each is owed a notifyAlarmListRebuilt, and gets the next notification
+// once it has taken that. It runs with a store that clears a mark at
+// once, and with one that takes longer than a round of the watchers to
+// clear it, as a busy disk may: then the next round takes another turn
+// before the answer to the first has cleared the mark.
 func TestARecipientThatMissedANotification(t *testing.T) {
-	scscf := newJournalNode(t, "scscf", maintenance.Config{})
-	oss := newOSSStandIn(t)
-	n := newNotifier(t, nil, scscf)
-	n.subscribe(t, oss, "oss-1", "")
-	n.subscribe(t, oss, "oss-2", "")
-	n.watching(t, "scscf")
-	// oss-1 refuses its first notification, and oss-2 takes too long
-	// over it.
-	oss.setAnswer(func(recipient string, k int) (int, time.Duration) {
-		switch {
-		case recipient == "/oss-1" && k == 1:
-			return http.StatusInternalServerError, 0
-		case recipient == "/oss-2" && k == 1:
-			return http.StatusNoContent, 2 * time.Second
-		}
-		return http.StatusNoContent, 0
-	})
+	for _, tt := range []struct {
+		name       string
+		clearDelay time.Duration
+	}{
+		{"a store that clears a mark at once", 0},
+		{"a store that clears a mark after a round", 150 * time.Millisecond},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			scscf := newJournalNode(t, "scscf", maintenance.Config{})
+			oss := newOSSStandIn(t)
+			n := startNotifierWith(t, t.TempDir(), func(c *Config) {
+				if tt.clearDelay > 0 {
+					c.NtfSubscriptions = slowClear{NtfSubscriptionStore: c.NtfSubscriptions, delay: tt.clearDelay}
+				}
+			}, nil, scscf)
+			n.subscribe(t, oss, "oss-1", "")
+			n.subscribe(t, oss, "oss-2", "")
+			n.watching(t, "scscf")
+			// oss-1 refuses its first notification, and oss-2 takes too
+			// long over it.
+			oss.setAnswer(func(recipient string, k int) (int, time.Duration) {
+				switch {
+				case recipient == "/oss-1" && k == 1:
+					return http.StatusInternalServerError, 0
+				case recipient == "/oss-2" && k == 1:
+					return http.StatusNoContent, 2 * time.Second
+				}
+				return http.StatusNoContent, 0
+			})
 
-	// After the miss no alarm changes, and the notifyAlarmListRebuilt
-	// that the miss owes each of them comes all the same, once its turn
-	// has come and the recipient answers again.
-	scscf.raise(t, "hss-1", maintenance.Major)
-	got := map[string]string{}
-	for range 2 {
-		r := oss.next(t, "the notification that the miss owes")
-		got[r.recipient] = r.field("notificationType") + " " + r.field("href")
+			// After the miss no alarm changes, and the notifyAlarmListRebuilt
+			// that the miss owes each of them comes all the same, once its
+			// turn has come and the recipient answers again. With the retry
+			// interval of this test far below the time to send and answer, a
+			// second turn may send oss-1 another one before the answer to
+			// the first has cleared the mark, while oss-2 is still being
+			// waited for. That one asks the OSS to read the list once more,
+			// which loses nothing, so this waits until each recipient has
+			// taken one, not for the first two notifications. Until oss-2
+			// has taken its own, its miss may not even be marked yet, and
+			// no mark would keep the next notification from it.
+			scscf.raise(t, "hss-1", maintenance.Major)
+			const owed = "notifyAlarmListRebuilt http://oam:8080/SubNetwork=ims"
+			for took := map[string]bool{}; len(took) < 2; {
+				r := oss.next(t, "the notification that the miss owes")
+				if r.String() != owed {
+					t.Fatalf("%s got %s, want %s", r.recipient, r.raw, owed)
+				}
+				took[r.recipient] = true
+			}
+			n.unmarked(t)
+			// Once it is taken, the next ones go to them again. A turn
+			// taken before the mark was cleared may still send another
+			// notifyAlarmListRebuilt, before the new alarm or after it, and
+			// is passed over here.
+			scscf.raise(t, "hss-3", maintenance.Major)
+			for heard := map[string]bool{}; len(heard) < 2; {
+				r := oss.next(t, "the notification after the owed one")
+				switch {
+				case r.String() == owed:
+				case r.field("notificationType") != "notifyNewAlarm" || !strings.HasSuffix(r.field("href"), "Peer=hss-3") || heard[r.recipient]:
+					t.Fatalf("%s got %s", r.recipient, r.raw)
+				default:
+					heard[r.recipient] = true
+				}
+			}
+			n.counted(t, `oam_alarm_notifications_total{notification_type="notifyNewAlarm",result="failed"} 2`)
+		})
 	}
-	for _, id := range []string{"/oss-1", "/oss-2"} {
-		if want := "notifyAlarmListRebuilt http://oam:8080/SubNetwork=ims"; got[id] != want {
-			t.Errorf("%s got %q, want %q", id, got[id], want)
-		}
+}
+
+// slowClear is a subscription store that waits delay before it clears
+// the mark of a miss.
+type slowClear struct {
+	NtfSubscriptionStore
+	delay time.Duration
+}
+
+func (s slowClear) ClearNtfSubscriptionMissed(ctx context.Context, id string, epoch uint64) (bool, error) {
+	select {
+	case <-time.After(s.delay):
+	case <-ctx.Done():
+		return false, ctx.Err()
 	}
-	n.unmarked(t)
-	// Once it is taken, the next ones go to them again. With the retry
-	// interval of this test far below the time to send and answer, a
-	// second turn may have sent another notifyAlarmListRebuilt before
-	// the first answer cleared the mark; it asks the OSS to read the
-	// list once more, which loses nothing, and is passed over here.
-	scscf.raise(t, "hss-3", maintenance.Major)
-	for heard := map[string]bool{}; len(heard) < 2; {
-		r := oss.next(t, "the notification after the owed one")
-		switch {
-		case r.field("notificationType") == "notifyAlarmListRebuilt" && !heard[r.recipient]:
-		case r.field("notificationType") != "notifyNewAlarm" || !strings.HasSuffix(r.field("href"), "Peer=hss-3") || heard[r.recipient]:
-			t.Fatalf("%s got %s", r.recipient, r.raw)
-		default:
-			heard[r.recipient] = true
-		}
-	}
-	n.counted(t, `oam_alarm_notifications_total{notification_type="notifyNewAlarm",result="failed"} 2`)
+	return s.NtfSubscriptionStore.ClearNtfSubscriptionMissed(ctx, id, epoch)
 }
 
 // TestOnly204IsDelivery: the recipient of a notification answers 204
