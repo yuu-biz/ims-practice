@@ -1156,6 +1156,17 @@ no_imsi_identity() {
 }
 pcap="$pcap_b" no_imsi_identity "network B's capture"
 pcap="$pcap_nni" no_imsi_identity "the link"
+# Nor in Diameter: the SRA and the TFR name the recipient by an MT
+# Correlation ID, which begins with the same six digits as its IMSI and
+# goes on with nine of its own (TS 23.040 3.2.7a), so the whole IMSIs
+# are looked for. UE A1 and UE A2 are 001010000000001 and
+# 001010000000002, UE B1 and UE B2 001020000000001 and 001020000000002.
+imsis_a='diameter && (frame contains "001010000000001" || frame contains "001010000000002")'
+imsis_b='diameter && (frame contains "001020000000001" || frame contains "001020000000002")'
+pcap="$pcap_b" none "IMSIs of network A in the Diameter of network B's capture" "$imsis_a"
+pcap="$pcap_nni" none "IMSIs of network A in the Diameter of the link" "$imsis_a"
+pcap="$pcap_a" none "IMSIs of network B in the Diameter of network A's capture" "$imsis_b"
+pcap="$pcap_nni" none "IMSIs of network B in the Diameter of the link" "$imsis_b"
 
 # Every display filter that the guide shows its readers finds something
 # in one of the three captures. The one that finds network A inside the

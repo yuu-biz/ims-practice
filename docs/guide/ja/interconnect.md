@@ -226,11 +226,11 @@ UE B1 から UE A2 への折り返しも、網の役割を入れ替えるだけ�
 | `captures/nni/ims-*.pcap`（網のあいだ） | 2 つの IBCF、2 つの TrGW、2 つの DEA だけ。IBCF の外側の名前を持つ 1 つの Via と Contact。IBCF が作った Call-ID。網のあいだの TrGW のアドレスを持つ SDP。TrGW どうしの RTP。DEA どうしの S6c と SGd。TFR の SM-RP-UI には TPDU が入っている | どちらの網の中のアドレスも（Diameter の中も含めて）、SIP と SDP の中のノードのホスト名も、網 A の IMSI から作った識別子も、Record-Route も |
 | `captures/b/ims-*.pcap`（網 B） | IBCF-B から I-CSCF への INVITE とその先、tel URI、TrGW-B を指す SDP。DEA-B が運んでくる網 A の SC の要求と、HSS が IP-SM-GW に回す SRR | 172.28.0.0/24 のアドレス、SIP と SDP の中の網 A のノードのホスト名、網 A の IMSI から作った識別子 |
 
-これがトポロジーの秘匿の確認です。相手網のキャプチャに、自網の中のアドレスが現れてはいけません。スクリプトは、IP のヘッダとフレームの全体からアドレスを探します。文字として探すほか、Diameter ではアドレスの 4 オクテットとしても探します。また、SIP と SDP の中で、相手網のドメインの前に `pcscf`、`scscf`、`icscf`、`mmtel`、`agw`、`ipsmgw`、`hss`、`ibcf`、`trgw` などのノードの名前が付いていないかも探します。網 B のキャプチャと網のあいだのキャプチャの SIP からは、網 A の IMSI で始まるユーザー部も探し、1 つも見つかりません。
+これがトポロジーの秘匿の確認です。相手網のキャプチャに、自網の中のアドレスが現れてはいけません。スクリプトは、IP のヘッダとフレームの全体からアドレスを探します。文字として探すほか、Diameter ではアドレスの 4 オクテットとしても探します。また、SIP と SDP の中で、相手網のドメインの前に `pcscf`、`scscf`、`icscf`、`mmtel`、`agw`、`ipsmgw`、`hss`、`ibcf`、`trgw` などのノードの名前が付いていないかも探します。網 B のキャプチャと網のあいだのキャプチャの SIP からは網 A の IMSI で始まるユーザー部を、Diameter からは網 A の IMSI そのものを探し、1 つも見つかりません。網 A のキャプチャと網のあいだのキャプチャでは、同じように網 B の IMSI を探します。
 
 自網の名前のうち、相手網に見えてよいものもあります。ドメインそのものは、利用者の識別子に現れます。たとえば From と P-Asserted-Identity の `sip:+12025550101@ims.mnc001.mcc001.3gppnetwork.org` です。網をまたぐのは、利用者の番号の識別子です。相手網は、折り返すためにこれが要ります。番号とドメインからは、網の中のノードも IMSI も分かりません。
 
-ショートメッセージの Diameter は、送信者の網のノードの名前を相手網に運び、その逆も運びます。SC の Origin-Host と Session-Id、Route-Record、SRA と TFR の IP-SM-GW の名前、ALR の SC の名前です。リレーのエージェントは Origin-Host をそのまま渡し（RFC 6733 6.3）、このプロジェクトの DEA はどの名前も置き換えません。IP アドレスは相手網に届きません。相手網につながるのは DEA だけだからです。そのため、スクリプトがノードの名前を探すのは SIP と SDP だけです（[このプロジェクトで簡略化したこと](#このプロジェクトで簡略化したこと)）。IMSI は届きません。SRA と TFR は、受信者を MT Correlation ID で示します。
+ショートメッセージの Diameter は、送信者の網のノードの名前を相手網に運び、その逆も運びます。SC の Origin-Host と Session-Id、Route-Record、SRA と TFR の IP-SM-GW の名前、ALR の SC の名前です。リレーのエージェントは Origin-Host をそのまま渡し（RFC 6733 6.3）、このプロジェクトの DEA はどの名前も置き換えません。IP アドレスは相手網に届きません。相手網につながるのは DEA だけだからです。そのため、スクリプトがノードの名前を探すのは SIP と SDP だけです（[このプロジェクトで簡略化したこと](#このプロジェクトで簡略化したこと)）。IMSI は届きません。SRA と TFR は、受信者を MT Correlation ID で示します。MT Correlation ID は、IMSI と同じ 6 桁で始まり、そのあとに自分の 9 桁が続きます（TS 23.040 3.2.7a）。
 
 ## キャプチャで見る境界まわりの 3 つのダイアログ
 
@@ -822,6 +822,7 @@ diameter:
 | `diameter.cmd.code == 8388647 && diameter.Route-Record` | DEA か、プロキシとしての HSS が先へ送った SRR。来た相手ごとに Route-Record が付く。 |
 | `diameter.cmd.code == 8388648` | HSS の ALR。網のあいだでは、網 B の HSS から網 A の SC へのもの。 |
 | `ip.addr == 172.28.0.0/24 \|\| frame contains "172.28.0."` | 網 B と網のあいだのキャプチャで、網 A の中のもの。何も見つからないのが正しい。 |
+| `diameter && frame contains "001010000000001"` | 網 B と網のあいだのキャプチャで、Diameter の中の UE A1 の IMSI。何も見つからないのが正しい。 |
 | `ip.addr == 172.28.2.99` | 網のあいだで、相手網でないホストの要求。答えは 1 つも無い。 |
 
 網のあいだのキャプチャで **Statistics > Flow Graph** を開くと、2 つの IBCF のあいだのシーケンス図が描けます。
