@@ -26,7 +26,10 @@ const (
 	DiameterTooBusy uint32 = 3004 // 7.1.3
 	// DiameterUnableToDeliver says that the request got no further, not
 	// that the node that answered it is gone (7.1.3).
-	DiameterUnableToDeliver       uint32 = 3002 // 7.1.3
+	DiameterUnableToDeliver uint32 = 3002 // 7.1.3
+	// DiameterLoopDetected is the answer of an agent that finds its own
+	// identity in the Route-Record of a request (6.1.3).
+	DiameterLoopDetected          uint32 = 3005 // 7.1.3
 	DiameterUnknownSessionID      uint32 = 5002 // 7.1.5
 	DiameterAuthorizationRejected uint32 = 5003 // 7.1.5
 	DiameterAVPOccursTooManyTimes uint32 = 5009 // 7.1.5

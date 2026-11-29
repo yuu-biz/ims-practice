@@ -181,10 +181,7 @@ func (g *PeerGroup) serving(host string) []*Peer {
 // the receiver tells a duplicate of a failover from a new request (RFC
 // 6733 5.5.4).
 func retransmission(request *diam.Message) *diam.Message {
-	header := *request.Header
-	header.CommandFlags |= diam.RetransmittedFlag
-	m := *request
-	m.Header = &header
-	m.AVP = slices.Clone(request.AVP)
-	return &m
+	m := copyMessage(request)
+	m.Header.CommandFlags |= diam.RetransmittedFlag
+	return m
 }

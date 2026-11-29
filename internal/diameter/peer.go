@@ -77,7 +77,14 @@ type Node struct {
 	// followUps holds, by request, what AfterAnswer asked to run once the
 	// request's answer is on its way.
 	followUps sync.Map // *diam.Message -> func()
-	endToEnd  atomic.Uint32
+	// receivedFrom holds, by request, the Origin-Host of the CER of the
+	// peer that the request came from, while the handler answers it
+	// (ReceivedFrom).
+	receivedFrom sync.Map // *diam.Message -> string
+	// forwarding holds the requests that Forward is sending on, which
+	// keep the End-to-End Identifier they came with.
+	forwarding sync.Map // *diam.Message -> struct{}
+	endToEnd   atomic.Uint32
 	// sessionHigh and sessionLow are the two counters of a Session-Id
 	// (RFC 6733 8.8).
 	sessionHigh uint32
@@ -113,6 +120,17 @@ func (n *Node) Handle(h Handler) { n.handler = h }
 // connection, and also when the connection closed before that, so a
 // counter that f brings down is never left standing.
 func (n *Node) AfterAnswer(request *diam.Message, f func()) { n.followUps.Store(request, f) }
+
+// ReceivedFrom is the peer that request came from, while a handler of
+// this node answers it: the Origin-Host that the peer sent in the
+// Capabilities Exchange of its connection, which an agent that sends the
+// request on records in Route-Record (RFC 6733 6.1.9, 6.7.1). It is ""
+// for a request that did not come over a connection of this node.
+func (n *Node) ReceivedFrom(request *diam.Message) string {
+	host, _ := n.receivedFrom.Load(request)
+	s, _ := host.(string)
+	return s
+}
 
 // Observe sets the observer of every message on every connection. Call
 // it before Listen and Connect.
@@ -246,6 +264,19 @@ func (p *Peer) Request(ctx context.Context, request *diam.Message) (*diam.Messag
 		p.abandon(out)
 		return nil, fmt.Errorf("no answer to %s: %w", commandName(request), ctx.Err())
 	}
+}
+
+// Forward sends a request that this node has received to the peer, as
+// a relay or a proxy agent sends one on, and waits for its answer as
+// Request does. request is what Forwarded made of the request received:
+// the peer gives it a Hop-by-Hop Identifier of this connection, and its
+// End-to-End Identifier stays the one of its originator (RFC 6733 3,
+// 6.1.9). ForwardedAnswer turns the answer into the one for the hop the
+// request came on.
+func (p *Peer) Forward(ctx context.Context, request *diam.Message) (*diam.Message, error) {
+	p.node.forwarding.Store(request, struct{}{})
+	defer p.node.forwarding.Delete(request)
+	return p.Request(ctx, request)
 }
 
 // abandon hands the loop a request whose caller stopped waiting, so that
@@ -495,8 +526,11 @@ func (l *loop) do(a Action) {
 			// attempt gets a new one. A retransmission to another peer, the
 			// T flag of RFC 6733 5.5.4, keeps the End-to-End Identifier it
 			// came with: that and the Origin-Host are what tell the
-			// receiver that it is a duplicate.
-			if a.Outgoing.message.Header.CommandFlags&diam.RetransmittedFlag == 0 {
+			// receiver that it is a duplicate. So does a request that an
+			// agent forwards: the identifier is the originator's, and only the
+			// Hop-by-Hop Identifier belongs to this hop (RFC 6733 3, 6.1.9).
+			_, forwarded := l.peer.node.forwarding.Load(a.Outgoing.message)
+			if a.Outgoing.message.Header.CommandFlags&diam.RetransmittedFlag == 0 && !forwarded {
 				a.Outgoing.message.Header.EndToEndID = ids.EndToEnd
 			}
 			a.Outgoing.hopByHop = ids.HopByHop
@@ -534,6 +568,7 @@ func (l *loop) process(m *diam.Message) {
 		return
 	}
 	node, gen, outbox, done := l.peer.node, l.gen, l.peer.outbox, l.peer.done
+	node.receivedFrom.Store(m, l.peer.host)
 	go func() {
 		var answer *diam.Message
 		if node.handler == nil {
@@ -541,6 +576,7 @@ func (l *loop) process(m *diam.Message) {
 		} else {
 			answer = node.handler(m)
 		}
+		node.receivedFrom.Delete(m)
 		select {
 		case outbox <- &outgoing{message: answer, gen: gen}:
 		case <-done:
