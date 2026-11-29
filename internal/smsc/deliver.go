@@ -494,8 +494,11 @@ func (c *SMSC) forwardTo(ctx context.Context, r route, node servingNode, userNam
 		SMRPUI:            tpdu,
 		MMENumberForMTSMS: node.mmeNumber,
 	})
-	if throughDEA {
-		log.Info("the short message went through the DEA: the SC has no connection to the node")
+	switch {
+	case throughDEA && err != nil:
+		log.Info("the TFR sent through the DEA got no TFA: the SC has no connection to the node", "error", err.Error())
+	case throughDEA:
+		log.Info("the TFA came back through the DEA: the SC has no connection to the node", "result", tfa.Result.String())
 	}
 	if err != nil {
 		return &failure{node: node, tryNextNode: true, notBegun: errors.Is(err, diameter.ErrPeerUnavailable),
