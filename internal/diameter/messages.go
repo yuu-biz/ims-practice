@@ -220,12 +220,38 @@ func originRealm(m *diam.Message) string {
 // request that names none and is for any node of its realm that serves
 // the application (RFC 6733 6.1).
 func destinationHost(m *diam.Message) string {
-	a, err := m.FindAVP(avp.DestinationHost, 0)
-	if err != nil {
-		return ""
+	host, _ := routingAVP(m, avp.DestinationHost)
+	return host
+}
+
+// routingAVP is the DiameterIdentity of the first AVP of code at the top
+// level of m, one of the routing AVPs of the base protocol, which have
+// no Vendor-Id: Destination-Host, Destination-Realm or Origin-Host
+// (RFC 6733 6.1). ok is false when m has none.
+func routingAVP(m *diam.Message, code uint32) (identity string, ok bool) {
+	for _, a := range m.AVP {
+		if a.Code == code && a.VendorID == 0 {
+			return diameterIdentityOf(a)
+		}
 	}
-	host, _ := a.Data.(datatype.DiameterIdentity)
-	return string(host)
+	return "", false
+}
+
+// diameterIdentityOf is the DiameterIdentity that a holds. The
+// dictionary decodes the AVPs of an application that it has, and leaves
+// those of one that it lacks, the base AVPs among them, as the octets
+// that came (datatype.Unknown), which are the identity just the same: a
+// DiameterIdentity is an OctetString (RFC 6733 4.3.1). So a node reads
+// the routing AVPs of a request of any application, as a relay agent
+// does (6.1.9).
+func diameterIdentityOf(a *diam.AVP) (string, bool) {
+	switch data := a.Data.(type) {
+	case datatype.DiameterIdentity:
+		return string(data), true
+	case datatype.Unknown:
+		return string(data), true
+	}
+	return "", false
 }
 
 // resultCode returns 0 when the AVP is missing, which no caller treats

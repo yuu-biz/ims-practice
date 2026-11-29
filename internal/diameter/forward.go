@@ -31,7 +31,7 @@ func RouteRecorded(request *diam.Message, identity string) bool {
 		if a.Code != avp.RouteRecord || a.VendorID != 0 {
 			continue
 		}
-		if host, ok := a.Data.(datatype.DiameterIdentity); ok && strings.EqualFold(string(host), identity) {
+		if host, ok := diameterIdentityOf(a); ok && strings.EqualFold(host, identity) {
 			return true
 		}
 	}
