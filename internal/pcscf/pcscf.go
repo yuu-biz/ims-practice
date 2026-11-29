@@ -94,17 +94,27 @@ type Association struct {
 	// IP-CAN session for the UE; the calls of such a UE get no policy
 	// control either.
 	SignallingSession policy.SessionID
-	// SignallingPathPending is true from the 200 to a REGISTER after
-	// which the P-CSCF subscribes to the signalling path until the PCRF
-	// has answered that subscription (TS 29.214 A.4). Meanwhile the
-	// P-CSCF cannot tell yet whether the UE has an IP-CAN session, and
-	// a call can already reach the UE.
-	SignallingPathPending bool
+	// SignallingPathPendingUntil is, from the 200 to a REGISTER after
+	// which the P-CSCF subscribes to the signalling path (TS 29.214 A.4),
+	// until when the PCRF's answer to that subscription may still come:
+	// the P-CSCF gives the subscription up then. Meanwhile the P-CSCF
+	// cannot tell yet whether the UE has an IP-CAN session, and a call
+	// can already reach the UE. The answer, with a session or with none,
+	// sets it back to zero. A time rather than a flag lapses by itself
+	// when no answer is ever written, as when the instance that sent the
+	// AAR stops before the answer, or the Store fails just then.
+	SignallingPathPendingUntil time.Time
 	// SignallingLost is true once the PCRF has reported that the bearer
 	// of the UE's signalling is gone. Requests to the UE are then
 	// refused, until the UE registers again (TS 24.229 5.2.6.4.3 item 1
 	// with NOTE 1).
 	SignallingLost bool
+}
+
+// signallingPathPending reports whether the PCRF's answer to the
+// subscription to the signalling path of a may still come at now.
+func (a Association) signallingPathPending(now time.Time) bool {
+	return now.Before(a.SignallingPathPendingUntil)
 }
 
 // SPIs name one set of security associations with a UE. They are SPI_P
@@ -739,6 +749,10 @@ type PCSCF struct {
 	// handlers it started.
 	stopSweep func()
 
+	// subscriptionWait is how long the P-CSCF waits for the PCRF's answer
+	// to a subscription to the signalling path (watchSignallingPath).
+	subscriptionWait time.Duration
+
 	// ackWait is how long a release waits for the ACK of a 2xx (release):
 	// 64*T1, after which the callee itself gives up waiting for the ACK
 	// (RFC 3261 13.3.1.4).
@@ -772,7 +786,7 @@ func New(cfg Config, locator Locator, store Store, relays []MediaRelay, log *slo
 	}
 	p := &PCSCF{cfg: cfg, locator: locator, relays: relays, log: log, measurements: measured, setups: map[DialogKey]*setup{},
 		regEventRefresh: ims.RefreshAfter, notifyWait: 64 * sip.DefaultTimers().T1,
-		ackWait: 64 * sip.DefaultTimers().T1, releasedKeep: sip.DefaultTimerC}
+		ackWait: 64 * sip.DefaultTimers().T1, releasedKeep: sip.DefaultTimerC, subscriptionWait: subscriptionWait}
 	p.admissions = newAdmissions(p.associationGone)
 	p.store = indexedStore{Store: store, admissions: p.admissions}
 	p.stopSweep = p.sweep()
@@ -1110,7 +1124,7 @@ func (p *PCSCF) association(st *sip.ServerTransaction, privateID string) (Associ
 // over names the security associations that the contact is registered
 // over. watch tells that the P-CSCF subscribes to the signalling path
 // once the 200 has gone, so the association is stored with the
-// subscription pending.
+// subscription pending for subscriptionWait.
 func (p *PCSCF) registered(st *sip.ServerTransaction, resp *sip.Message, privateID string, old Association, watch bool, over SPIs, log *slog.Logger) (Association, time.Duration, bool, error) {
 	ctx := context.Background()
 	end := func() error {
@@ -1169,8 +1183,11 @@ func (p *PCSCF) registered(st *sip.ServerTransaction, resp *sip.Message, private
 		Expires:          expires,
 		KeepUntil:        expires.Add(associationGrace),
 		// A refresh keeps the watch on the signalling path.
-		SignallingSession:     old.SignallingSession,
-		SignallingPathPending: watch || old.SignallingPathPending,
+		SignallingSession:          old.SignallingSession,
+		SignallingPathPendingUntil: old.SignallingPathPendingUntil,
+	}
+	if watch {
+		a.SignallingPathPendingUntil = time.Now().Add(p.subscriptionWait)
 	}
 	if err := p.store.PutAssociation(ctx, a); err != nil {
 		return Association{}, 0, false, err

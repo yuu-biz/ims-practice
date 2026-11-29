@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/netip"
 	"sync"
+	"time"
 
 	"github.com/yuu-biz/ims-practice/internal/agw"
 	"github.com/yuu-biz/ims-practice/internal/ims"
@@ -363,7 +364,7 @@ func (s *setup) authorize(answer []byte) error {
 	if err != nil {
 		return storeError(err)
 	}
-	if !ok || (a.SignallingSession == "" && !a.SignallingPathPending) {
+	if !ok || (a.SignallingSession == "" && !a.signallingPathPending(time.Now())) {
 		return nil
 	}
 	session, err := s.p.policy.AuthorizeMedia(context.Background(), policy.MediaRequest{

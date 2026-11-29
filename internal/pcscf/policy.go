@@ -20,12 +20,20 @@ import (
 // the PCRF does not know.
 func (p *PCSCF) SetPolicyControl(pc policy.PolicyControl) { p.policy = pc }
 
+// subscriptionWait bounds the wait for the PCRF's answer to a
+// subscription to the signalling path. RFC 6733 5.6.2 leaves the timeout
+// of a request to the application; this is the one that the Diameter
+// nodes of this project wait for an answer by default.
+const subscriptionWait = 5 * time.Second
+
 // watchSignallingPath asks the PCRF, once a UE has registered, to tell
 // the P-CSCF when the UE loses the bearer of its SIP signalling (TS
 // 29.214 A.4, 4.4.5). The AAR follows the initial registration once it
 // has succeeded, when the UE is authenticated and registered (TS 29.213
-// B.1 steps 1 to 5). It returns the association with the outcome in
-// it: the policy session, and the subscription no longer pending.
+// B.1 steps 1 to 5). The request ends when the subscription stops being
+// pending in a, at its SignallingPathPendingUntil. It returns the
+// association with the outcome in it: the policy session, and the
+// subscription no longer pending.
 //
 // A UE that does not come through the EPC, such as a softphone on the
 // host, has no IP-CAN session that the PCRF could bind to. Its
@@ -35,7 +43,9 @@ func (p *PCSCF) watchSignallingPath(a Association, log *slog.Logger) Association
 	if p.policy == nil {
 		return a
 	}
-	session, err := p.policy.SubscribeSignallingPath(context.Background(), a.Source.Addr.Addr())
+	subscribe, cancel := context.WithDeadline(context.Background(), a.SignallingPathPendingUntil)
+	session, err := p.policy.SubscribeSignallingPath(subscribe, a.Source.Addr.Addr())
+	cancel()
 	switch {
 	case errors.Is(err, policy.ErrIPCANSessionNotAvailable):
 		log.Info("the PCRF knows no IP-CAN session for the UE, serving it without policy control")
@@ -51,7 +61,7 @@ func (p *PCSCF) watchSignallingPath(a Association, log *slog.Logger) Association
 	ctx := context.Background()
 	current, ok, err := p.store.Association(ctx, a.Source)
 	if err == nil && ok && time.Now().Before(current.Expires) && current.SignallingSession == "" {
-		current.SignallingSession, current.SignallingPathPending = session, false
+		current.SignallingSession, current.SignallingPathPendingUntil = session, time.Time{}
 		if err = p.store.PutAssociation(ctx, current); err == nil {
 			return current
 		}

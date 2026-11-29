@@ -257,7 +257,7 @@ func (s *setup) authorize(answer []byte) error {
 	if err != nil {
 		return storeError(err)
 	}
-	if !ok || (a.SignallingSession == "" && !a.SignallingPathPending) {
+	if !ok || (a.SignallingSession == "" && !a.signallingPathPending(time.Now())) {
 		return nil
 	}
 	session, err := s.p.policy.AuthorizeMedia(context.Background(), policy.MediaRequest{
@@ -283,7 +283,7 @@ func (s *setup) authorize(answer []byte) error {
 
 入力の `answer` は、端末から見た SDP の answer です。最初の条件で、すでに許可を受けた answer なら何もしません。同じ answer は、信頼性の無い 183 のあとの 2xx や、2xx の再送にも入っているためです。次に、登録が信号の経路について何を知っているかを読みます。Rx のセッションがあれば、`AuthorizeMedia` が AAR を送ります。offer と answer の両方と、端末のアドレスと、知らせてほしい事象（bearer の喪失、解放、割り当ての失敗）を渡します。PCRF が断れば、P-CSCF は通話をここで終わらせます。セッションが無ければ、この端末は EPC を通っていないので、通話にもポリシー制御をかけません。`authorize` は 2 つ目の条件で戻ります。
 
-その間にあるのが、信号の経路の AAR への答えをまだ待っている登録（`SignallingPathPending`）です。P-CSCF は REGISTER への 200 とこの AAR を送りましたが、AAA はまだ来ていません。登録したばかりの端末には、この間にも通話が届き、端末は 183 で answer を返せます。P-CSCF には、その端末が EPC を通ったかどうかがまだ分からないので、メディアの AAR をそれでも送ります。PCRF は端末の IP-CAN セッションに結び付けるか、attach していない端末なら 5065（IP-CAN_SESSION_NOT_AVAILABLE）で答えます。5065 のときは、通話をポリシー制御なしで続けます。ここで AAR を送らなければ、着信側には音声の bearer ができず、資源がいつまでもそろわないので、呼び出しも始まりません。
+その間にあるのが、信号の経路の AAR への答えをまだ待っている登録です。P-CSCF は REGISTER への 200 とこの AAR を送りましたが、AAA はまだ来ていません。P-CSCF は、その答えがいつまで来うるか（`SignallingPathPendingUntil`）を登録に残します。P-CSCF がこの AAR の答えを待つのをやめる時刻です。真偽の印ではなく時刻なので、AAR を送った P-CSCF が AAA の前に止まったときのように答えが書かれないままでも、答えを待つ状態はひとりでに終わります。登録したばかりの端末には、この間にも通話が届き、端末は 183 で answer を返せます。P-CSCF には、その端末が EPC を通ったかどうかがまだ分からないので、メディアの AAR をそれでも送ります。PCRF は端末の IP-CAN セッションに結び付けるか、attach していない端末なら 5065（IP-CAN_SESSION_NOT_AVAILABLE）で答えます。5065 のときは、通話をポリシー制御なしで続けます。ここで AAR を送らなければ、着信側には音声の bearer ができず、資源がいつまでもそろわないので、呼び出しも始まりません。
 
 AAR の中身は SDP から作ります（TS 29.213 6.2）。着信側の AAR では、`Flow-Description` が `permit in 17 from 172.28.0.121 to 172.28.0.50 40004` で、メディアのもう一方の端はもう一方の端末ではなく中継ノードです。`Max-Requested-Bandwidth-UL` と `-DL` は b=AS から決めた 80000 と 41000（単位は bit/s）、`Flow-Status` は sendrecv から `ENABLED` です。保留すると、発信側の `Flow-Status` は `ENABLED-UPLINK`、着信側は `ENABLED-DOWNLINK` になります。`AF-Application-Identifier` を送るのは着信側の P-CSCF だけで、これは簡略化です。発信側は Feature-Caps から取るはずですが、それを書くノードがありません。
 

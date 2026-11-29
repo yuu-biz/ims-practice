@@ -116,12 +116,15 @@ func (f *fakePolicy) waitReleased(t *testing.T, want ...policy.SessionID) {
 // registrar is a UE and its home network around a P-CSCF with policy
 // control: the home network answers every REGISTER with 200.
 type registrar struct {
-	t      *testing.T
-	p      *PCSCF
-	store  *MemoryStore
-	policy *fakePolicy
-	pcscf  *sip.Stack
-	ue     *sip.Stack
+	t     *testing.T
+	p     *PCSCF
+	store *MemoryStore
+	// failing is the store as the P-CSCF has it, for a test that has it
+	// fail.
+	failing *failingStore
+	policy  *fakePolicy
+	pcscf   *sip.Stack
+	ue      *sip.Stack
 	// handled tells of each REGISTER that the P-CSCF is done with: what
 	// follows its 200 comes after the response, and no message shows
 	// when it is over.
@@ -131,6 +134,7 @@ type registrar struct {
 func newRegistrar(t *testing.T) *registrar {
 	t.Helper()
 	r := &registrar{t: t, store: NewMemoryStore(), policy: &fakePolicy{}, handled: make(chan struct{}, 1)}
+	r.failing = &failingStore{Store: r.store}
 	home := newStack(t, func(st *sip.ServerTransaction) {
 		resp := sip.NewResponse(st.Request, 200, sip.NewTag())
 		resp.Add("Service-Route", "<sip:orig@scscf."+domain+":5060;lr>")
@@ -139,7 +143,7 @@ func newRegistrar(t *testing.T) *registrar {
 		st.Respond(resp)
 	})
 	locate := locatorFunc(func(string) []sip.Destination { return []sip.Destination{{Transport: sip.UDP, Addr: home.LocalAddr()}} })
-	r.p = newPCSCF(t, Config{Host: "pcscf." + domain, Port: 5060, VisitedNetworkID: domain}, locate, r.store, nil, quiet())
+	r.p = newPCSCF(t, Config{Host: "pcscf." + domain, Port: 5060, VisitedNetworkID: domain}, locate, r.failing, nil, quiet())
 	r.p.SetPolicyControl(r.policy)
 	r.pcscf = newStackConfig(t, sip.Config{Timers: sip.DefaultTimers(), Admit: r.p.AdmitUnprotected,
 		OnRequest: func(st *sip.ServerTransaction) {
@@ -251,16 +255,45 @@ func TestTheSubscriptionIsPendingUntilThePCRFAnswers(t *testing.T) {
 			var meanwhile Association
 			r.policy.subscribing = func() { meanwhile, _, _ = r.store.Association(context.Background(), source) }
 			a, ok := r.register(3600)
-			if !meanwhile.SignallingPathPending || meanwhile.SignallingSession != "" {
+			if !meanwhile.signallingPathPending(time.Now()) || meanwhile.SignallingSession != "" {
 				t.Errorf("association while the PCRF has the AAR = %+v; want the subscription pending", meanwhile)
 			}
-			if !ok || a.SignallingPathPending || a.SignallingSession != tc.session {
+			if !ok || !a.SignallingPathPendingUntil.IsZero() || a.SignallingSession != tc.session {
 				t.Fatalf("association after the PCRF's answer = %+v, %v; want the policy session %q and nothing pending", a, ok, tc.session)
 			}
-			if a, _ = r.register(3600); a.SignallingPathPending {
+			if a, _ = r.register(3600); !a.SignallingPathPendingUntil.IsZero() {
 				t.Errorf("association after the refresh = %+v; want nothing pending", a)
 			}
 		})
+	}
+}
+
+// TestAPendingSubscriptionLapses: the PCRF's answer to the subscription
+// to the signalling path never reaches the association, here because
+// the Store fails just as it comes back, as it would not either if the
+// instance that sent the AAR stopped before the answer. The subscription
+// stays pending only until the P-CSCF would have given it up, and a
+// refresh of the registration does not make it pending again.
+func TestAPendingSubscriptionLapses(t *testing.T) {
+	r := newRegistrar(t)
+	r.p.subscriptionWait = 100 * time.Millisecond
+	r.policy.fail(policy.ErrIPCANSessionNotAvailable, nil)
+	r.policy.subscribing = func() { r.failing.down.Store(true) }
+	a, ok := r.register(3600)
+	r.failing.down.Store(false)
+	r.policy.subscribing = nil
+	if !ok || a.SignallingPathPendingUntil.IsZero() {
+		t.Fatalf("association = %+v, %v; want the subscription left pending, as the answer could not be written", a, ok)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for a.signallingPathPending(time.Now()) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the subscription is still pending 3 s after it should have lapsed at %v", a.SignallingPathPendingUntil)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if a, _ = r.register(3600); a.signallingPathPending(time.Now()) {
+		t.Errorf("association after the refresh = %+v; want the subscription no longer pending", a)
 	}
 }
 
@@ -430,26 +463,34 @@ func TestCallRightAfterTheRegistrationHasItsMediaAuthorised(t *testing.T) {
 // policy session do.
 func TestCallToAUEWhoseSubscriptionIsPendingHasItsMediaAuthorised(t *testing.T) {
 	for _, tc := range []struct {
-		name     string
+		name string
+		// pending is how long the subscription is still pending, and
+		// was not answered for, when the call comes.
+		pending  time.Duration
 		err      error
+		requests int
 		released []policy.SessionID
 	}{
-		{"bound to the IP-CAN session", nil, []policy.SessionID{"session-1"}},
-		{"no IP-CAN session", policy.ErrIPCANSessionNotAvailable, nil},
+		{"bound to the IP-CAN session", time.Hour, nil, 1, []policy.SessionID{"session-1"}},
+		{"no IP-CAN session", time.Hour, policy.ErrIPCANSessionNotAvailable, 1, nil},
+		// The answer never came, and the P-CSCF would have given the
+		// subscription up a while ago: the UE is served as one without a
+		// policy session.
+		{"lapsed", -time.Minute, nil, 0, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pcrf := &fakePolicy{}
 			pcrf.fail(nil, tc.err)
 			h := newCallHarness(t, harnessConfig{
 				relay:       newFakeRelay(),
-				association: func(a *Association) { a.SignallingPathPending = true },
+				association: func(a *Association) { a.SignallingPathPendingUntil = time.Now().Add(tc.pending) },
 				configure:   func(p *PCSCF) { p.SetPolicyControl(pcrf) },
 			})
 			out, in := h.callUE()
 			go in.Accept(answerTo(t, in.Request, ueMedia))
 			answered(t, out, 200)
-			if n := len(pcrf.mediaRequests()); n != 1 {
-				t.Errorf("%d requests to authorise media, want 1", n)
+			if n := len(pcrf.mediaRequests()); n != tc.requests {
+				t.Errorf("%d requests to authorise media, want %d", n, tc.requests)
 			}
 			if err := in.Bye(); err != nil {
 				t.Fatal(err)
