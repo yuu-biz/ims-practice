@@ -120,22 +120,32 @@ func deaSides(peers []config.Peer, lookup lookupNetIP, wait time.Duration) (inte
 		if len(found) == 0 {
 			return errors.New("the Origin-Host is that of no DEA of another network in the configuration")
 		}
+		// Every address of the partner is tried before the CER is
+		// refused: one whose name does not resolve says nothing of
+		// the others.
 		var hosts []string
+		var failed []error
 		for _, p := range found {
 			host, _, err := net.SplitHostPort(p.Address)
 			if err != nil {
-				return err
+				failed = append(failed, err)
+				continue
 			}
 			addrs, err := addressesOf(host, lookup, wait)
 			if err != nil {
-				return fmt.Errorf("the address of the DEA %s: %w", p.OriginHost, err)
+				failed = append(failed, fmt.Errorf("the address of the DEA %s: %w", p.OriginHost, err))
+				continue
 			}
 			if slices.Contains(addrs, c.Source) {
 				return nil
 			}
 			hosts = append(hosts, host)
 		}
-		return fmt.Errorf("the connection comes from %s, which is no address of %s", c.Source, strings.Join(hosts, ", "))
+		var refused error
+		if len(hosts) > 0 {
+			refused = fmt.Errorf("the connection comes from %s, which is no address of %s", c.Source, strings.Join(hosts, ", "))
+		}
+		return errors.Join(append([]error{refused}, failed...)...)
 	}
 	return internal, external
 }

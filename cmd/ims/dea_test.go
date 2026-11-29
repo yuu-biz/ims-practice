@@ -242,6 +242,16 @@ func TestTheSidesOfTheDEATakeTheirOwnPeers(t *testing.T) {
 	if err := external(from(deaB, "172.28.2.22")); err == nil || !strings.Contains(err.Error(), "server misbehaving") {
 		t.Errorf("with DNS failing, the external side says %v, want it refused with the reason", err)
 	}
+	// A name that does not resolve leaves the other addresses of the
+	// partner to be tried.
+	_, external = deaSides(peers, failing, time.Second)
+	if err := external(from(deaB, "172.28.2.23")); err != nil {
+		t.Errorf("with DNS failing for the first address, the second instance of DEA-B is refused: %v", err)
+	}
+	if err := external(from(deaB, "172.28.2.99")); err == nil || !strings.Contains(err.Error(), "server misbehaving") ||
+		!strings.Contains(err.Error(), "which is no address of 172.28.2.23") {
+		t.Errorf("from another host with DNS failing, the external side says %v, want both reasons", err)
+	}
 }
 
 // On the external side of a DEA, wired as run wires it, a CER from an
