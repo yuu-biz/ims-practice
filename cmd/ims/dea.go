@@ -32,10 +32,10 @@ const deaAnswerTimeout = scAnswerTimeout + 6*time.Second
 
 // startDEA makes the relay of the dea role on node, which sends on over
 // peers, the connections of the diameter section, and over the
-// connections that the nodes of its network open to server.
-func startDEA(c config.DEA, node *diameter.Node, peers []*diameter.Peer, server *diameter.Server,
+// connections that the nodes of its network open to servers.
+func startDEA(c config.DEA, node *diameter.Node, peers []*diameter.Peer, servers []*diameter.Server,
 	registry *metrics.Registry, log *slog.Logger) (*diameter.Relay, error) {
-	relay, err := diameter.NewRelay(node, c.Routes, peers, server, deaAnswerTimeout, registry, log)
+	relay, err := diameter.NewRelay(node, c.Routes, peers, servers, deaAnswerTimeout, registry, log)
 	if err != nil {
 		return nil, err
 	}

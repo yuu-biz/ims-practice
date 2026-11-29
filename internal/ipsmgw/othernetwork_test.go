@@ -171,7 +171,7 @@ func relayNode(t *testing.T, host, realm string) (*diameter.Node, *diameter.Serv
 func startRelay(t *testing.T, node *diameter.Node, relay *atomic.Pointer[diameter.Relay], table diameter.RoutingTable,
 	peers []*diameter.Peer, server *diameter.Server) {
 	t.Helper()
-	r, err := diameter.NewRelay(node, table, peers, server, 40*time.Second, metrics.NewRegistry(), quiet())
+	r, err := diameter.NewRelay(node, table, peers, []*diameter.Server{server}, 40*time.Second, metrics.NewRegistry(), quiet())
 	if err != nil {
 		t.Fatal(err)
 	}

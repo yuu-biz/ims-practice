@@ -49,7 +49,7 @@ func connect(t *testing.T, node *diameter.Node, address, host string) *diameter.
 func startEdgeAgent(t *testing.T, node *diameter.Node, relay *atomic.Pointer[diameter.Relay], table diameter.RoutingTable,
 	peers []*diameter.Peer, server *diameter.Server) {
 	t.Helper()
-	r, err := startDEA(config.DEA{Routes: table}, node, peers, server, metrics.NewRegistry(), quiet())
+	r, err := startDEA(config.DEA{Routes: table}, node, peers, []*diameter.Server{server}, metrics.NewRegistry(), quiet())
 	if err != nil {
 		t.Fatal(err)
 	}
