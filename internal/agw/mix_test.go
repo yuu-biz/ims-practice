@@ -18,7 +18,7 @@ import (
 )
 
 // speak sends hz as PCMU from conn to dst in packets of ptime ms, one
-// every ptime ms, until stop. ptime divides the 2 s of the tone.
+// every ptime ms, until stop.
 func speak(conn *net.UDPConn, dst netip.AddrPort, hz float64, ptime int, stop <-chan struct{}, done *sync.WaitGroup) {
 	defer done.Done()
 	samples := rtptest.Tone(hz, 2*mixer.SampleRate)
@@ -31,8 +31,11 @@ func speak(conn *net.UDPConn, dst netip.AddrPort, hz float64, ptime int, stop <-
 			return
 		case <-ticker.C:
 		}
-		start := i * n % len(samples)
-		p := rtp.Packet{PayloadType: 0, SequenceNumber: uint16(i), Timestamp: uint32(i * n), SSRC: uint32(hz), Payload: g711.Encode(samples[start : start+n])}
+		frame := make([]int16, n)
+		for j := range frame {
+			frame[j] = samples[(i*n+j)%len(samples)]
+		}
+		p := rtp.Packet{PayloadType: 0, SequenceNumber: uint16(i), Timestamp: uint32(i * n), SSRC: uint32(hz), Payload: g711.Encode(frame)}
 		conn.WriteToUDPAddrPort(p.Marshal(), dst)
 	}
 }
@@ -118,6 +121,78 @@ func speech(n int) []byte {
 	return g711.Encode(samples)
 }
 
+// arrival is a packet of n samples of a that reaches the MRFP ms
+// milliseconds into a test.
+type arrival struct{ ms, n int }
+
+// paced is the arrivals of packets that last the milliseconds of
+// lengths, from from on. A party sends a packet once it has the last
+// sample of it, so each packet comes as long after the one before as it
+// lasts itself.
+func paced(from int, lengths ...int) []arrival {
+	var out []arrival
+	ms := from
+	for _, l := range lengths {
+		ms += l
+		out = append(out, arrival{ms, l * mixer.SampleRate / 1000})
+	}
+	return out
+}
+
+// heardOf is what b hears in a conferenceOfThree in which a's packets
+// carry sent, in order, and reach the MRFP as arrivals say, and the
+// ticks come every 20 ms from 5 ms on, until well after the last
+// packet. Each packet that b gets has to be one of 20 ms.
+func heardOf(t *testing.T, arrivals []arrival, sent []byte) []byte {
+	t.Helper()
+	rc := conferenceOfThree()
+	a, b := rc.terms["a"], rc.terms["b"]
+	var heard []byte
+	next, at := 0, 0
+	for ms := 0; ms < arrivals[len(arrivals)-1].ms+400; ms++ {
+		for ; next < len(arrivals) && arrivals[next].ms == ms; next++ {
+			n := arrivals[next].n
+			a.hear((rtp.Packet{PayloadType: rtptest.PCMU, SequenceNumber: uint16(next), Timestamp: uint32(at), SSRC: 1, Payload: sent[at : at+n]}).Marshal())
+			at += n
+		}
+		if ms%mixer.Ptime != 5 {
+			continue
+		}
+		for _, out := range rc.mixTick(uint64(ms/mixer.Ptime + 1)) {
+			if out.to != b.rtp {
+				continue
+			}
+			p, err := rtp.Unmarshal(out.packet)
+			if err != nil || len(p.Payload) != mixer.FrameSize {
+				t.Fatalf("b gets %x (%v), want a packet of 20 ms", out.packet, err)
+			}
+			heard = append(heard, p.Payload...)
+		}
+	}
+	if at != len(sent) {
+		t.Fatalf("the arrivals carry %d samples, want the %d of sent", at, len(sent))
+	}
+	return heard
+}
+
+// samplesOf is what a party heard of a, without the silence. Besides
+// a's samples, b hears silence: before a's first packet, after its
+// last, and in a tick that finds no whole frame, since the mixer does
+// not wait for the packet that would fill one.
+func samplesOf(heard []byte) []byte {
+	silence := g711.EncodeMuLaw(0)
+	return slices.DeleteFunc(slices.Clone(heard), func(b byte) bool { return b == silence })
+}
+
+// lengthsOf is the total of samples that arrivals carry.
+func lengthsOf(arrivals []arrival) int {
+	n := 0
+	for _, a := range arrivals {
+		n += a.n
+	}
+	return n
+}
+
 // TestConferenceTakesEachPacketDuration is RFC 3551 4.2 and RFC 8866
 // 6.5: a party may send packets of any length up to the a=maxptime of
 // the SDP, 240 ms, and the mixer works on 20 ms a tick all the same. b
@@ -126,44 +201,78 @@ func speech(n int) []byte {
 // frame, and the last of them leaves half a frame, which goes out with
 // silence after it once a has stopped.
 func TestConferenceTakesEachPacketDuration(t *testing.T) {
-	const packets = 17
 	for _, ptime := range []int{10, 20, 30, 40, sdp.MaxPtime} {
 		t.Run(fmt.Sprintf("%d ms", ptime), func(t *testing.T) {
-			rc := conferenceOfThree()
-			a, b := rc.terms["a"], rc.terms["b"]
-			n := ptime * mixer.SampleRate / 1000
-			sent := speech(packets * n)
-			var heard []byte
-			// a's packets come every ptime from 0 ms on, and the ticks
-			// every 20 ms from 5 ms on.
-			for ms := 0; ms < (packets+2)*ptime+100; ms++ {
-				if i := ms / ptime; ms%ptime == 0 && i < packets {
-					a.hear((rtp.Packet{PayloadType: rtptest.PCMU, SequenceNumber: uint16(i), Timestamp: uint32(i * n), SSRC: 1, Payload: sent[i*n : (i+1)*n]}).Marshal())
-				}
-				if ms%mixer.Ptime != 5 {
-					continue
-				}
-				for _, out := range rc.mixTick(uint64(ms/mixer.Ptime + 1)) {
-					if out.to != b.rtp {
-						continue
-					}
-					p, err := rtp.Unmarshal(out.packet)
-					if err != nil || len(p.Payload) != mixer.FrameSize {
-						t.Fatalf("b gets %x (%v), want a packet of 20 ms", out.packet, err)
-					}
-					heard = append(heard, p.Payload...)
-				}
-			}
-			// Besides a's samples, b hears silence: before a's first
-			// packet, after its last, and in a tick that finds no whole
-			// frame, since the mixer does not wait for the packet that
-			// would fill one.
-			silence := g711.EncodeMuLaw(0)
-			got := slices.DeleteFunc(heard, func(b byte) bool { return b == silence })
-			if !bytes.Equal(got, sent) {
+			arrivals := paced(0, slices.Repeat([]int{ptime}, 17)...)
+			sent := speech(lengthsOf(arrivals))
+			if got := samplesOf(heardOf(t, arrivals, sent)); !bytes.Equal(got, sent) {
 				t.Errorf("b heard %d samples of a, want the %d that a sent, in order", len(got), len(sent))
 			}
 		})
+	}
+}
+
+// TestConferenceKeepsEverySampleWhenThePacketsChangeLength: a party may
+// change the length of its packets within the a=maxptime, as after a
+// re-INVITE with another a=ptime (RFC 8866 6.4). After a packet of
+// 240 ms the MRFP still holds most of it when the first packets of
+// 10 ms come, each 10 ms after the one before, and it keeps all of it:
+// that audio is due, not jitter.
+func TestConferenceKeepsEverySampleWhenThePacketsChangeLength(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		lengths []int
+	}{
+		{"240 ms then 10 ms", slices.Concat([]int{240, 240}, slices.Repeat([]int{10}, 40))},
+		{"40 ms then 10 ms", slices.Concat(slices.Repeat([]int{40}, 5), slices.Repeat([]int{10}, 20))},
+		{"10 ms then 40 ms", slices.Concat(slices.Repeat([]int{10}, 20), slices.Repeat([]int{40}, 5))},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			arrivals := paced(0, c.lengths...)
+			sent := speech(lengthsOf(arrivals))
+			if got := samplesOf(heardOf(t, arrivals, sent)); !bytes.Equal(got, sent) {
+				t.Errorf("b heard %d samples of a, want the %d that a sent, in order", len(got), len(sent))
+			}
+		})
+	}
+}
+
+// TestConferencePadsTheTailOnceAndMixesAgain: a party that stops after
+// 50 ms in packets of 10 ms leaves half a frame. It goes out once, with
+// silence after it, and when the party speaks again its packets are
+// mixed from the start of a frame of their own.
+func TestConferencePadsTheTailOnceAndMixesAgain(t *testing.T) {
+	arrivals := slices.Concat(paced(0, slices.Repeat([]int{10}, 5)...), paced(600, slices.Repeat([]int{10}, 5)...))
+	sent := speech(lengthsOf(arrivals))
+	heard := heardOf(t, arrivals, sent)
+	if got := samplesOf(heard); !bytes.Equal(got, sent) {
+		t.Fatalf("b heard %d samples of a, want the %d that a sent, in order", len(got), len(sent))
+	}
+	first := len(sent) / 2
+	half := mixer.FrameSize / 2
+	tail := bytes.Index(heard, sent[first-half:first]) + half - 1
+	resumed := bytes.Index(heard, sent[first:first+mixer.FrameSize])
+	silence := g711.Encode(make([]int16, half))
+	switch {
+	case tail%mixer.FrameSize != half-1:
+		t.Errorf("the last sample before the pause is sample %d of its frame, want the last of the first half", tail%mixer.FrameSize)
+	case !bytes.Equal(heard[tail+1:tail+1+half], silence):
+		t.Errorf("the half frame after the last sample before the pause is %x, want silence", heard[tail+1:tail+1+half])
+	case resumed%mixer.FrameSize != 0:
+		t.Errorf("the first frame after the pause starts at sample %d of a frame, want 0", resumed%mixer.FrameSize)
+	}
+}
+
+// TestConferenceDropsWhatABurstBringsBeyondTheJitter: packets that come
+// at once after a pause in the network came late, and would keep the
+// party late all the while it speaks. Of a burst of 20 packets of 20 ms,
+// b hears the last, and the 40 ms before it.
+func TestConferenceDropsWhatABurstBringsBeyondTheJitter(t *testing.T) {
+	arrivals := slices.Repeat([]arrival{{ms: 100, n: mixer.FrameSize}}, 20)
+	sent := speech(lengthsOf(arrivals))
+	keep := mixer.FrameSize + heardJitter
+	if got := samplesOf(heardOf(t, arrivals, sent)); !bytes.Equal(got, sent[len(sent)-keep:]) {
+		t.Errorf("b heard %d samples of a, want the last %d that a sent, in order", len(got), keep)
 	}
 }
 
