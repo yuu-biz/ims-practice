@@ -53,64 +53,10 @@ TREE = {
 }
 
 
-def jobs(text):
-    """The jobs of a workflow: each name with its needs and its if."""
-    body = text[text.index("\njobs:\n"):]
-    found = {}
-    for name, job in re.findall(r"^  ([\w-]+):\n(.*?)(?=^  [\w-]+:\n|\Z)", body, re.M | re.S):
-        needs = re.search(r"^    needs: (.*)$", job, re.M)
-        needs = re.findall(r"[\w-]+", needs.group(1)) if needs else []
-        condition = re.search(r"^    if: (.*)$", job, re.M)
-        found[name] = (needs, condition.group(1) if condition else None, job)
-    return found
-
-
-ATOMS = [
-    (re.compile(r"^needs\.changes\.outputs\.(\w+) == '([^']*)'$"), lambda o, m: o[m[1]] == m[2]),
-    (re.compile(r"^needs\.changes\.outputs\.(\w+) != '([^']*)'$"), lambda o, m: o[m[1]] != m[2]),
-    (re.compile(r"^contains\(needs\.changes\.outputs\.(\w+), '([^']*)'\)$"), lambda o, m: m[2] in o[m[1]]),
-]
-
-
-def holds(condition, outputs):
-    """Whether the if of a job holds for the outputs of the changes job.
-    It reads the forms that ci.yml uses, || of && of comparisons, and
-    fails on any other, so that a condition it cannot read is never
-    taken as true or false in silence."""
-    if condition is None or condition == "always()":
-        return True
-    alternatives = []
-    for alternative in condition.split(" || "):
-        terms = []
-        for atom in alternative.split(" && "):
-            for pattern, value in ATOMS:
-                m = pattern.match(atom.strip())
-                if m:
-                    terms.append(value(outputs, m))
-                    break
-            else:
-                raise ValueError(f"a condition that the test cannot read: {atom!r}")
-        alternatives.append(all(terms))
-    return any(alternatives)
-
-
-def started(outputs, workflow=None):
-    """The jobs of ci.yml that start for the outputs: a job starts when
-    its if holds and each job it needs started, as on GitHub, where a job
-    whose need was skipped is skipped too unless its if says otherwise."""
-    all_jobs = jobs((workflow or WORKFLOW).read_text(encoding="utf-8"))
-    runs = {}
-
-    def run(name):
-        if name not in runs:
-            needs, condition, _ = all_jobs[name]
-            if condition == "always()":
-                runs[name] = True
-            else:
-                runs[name] = all(run(n) for n in needs) and holds(condition, outputs)
-        return runs[name]
-
-    return {name for name in all_jobs if run(name)}
+# The tests read ci.yml as the rules read it.
+jobs = ci_changes.jobs
+holds = ci_changes.holds
+started = ci_changes.started
 
 
 class Tree(unittest.TestCase):
