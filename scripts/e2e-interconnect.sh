@@ -353,7 +353,17 @@ wait_phone() {
 
 echo "a short message for UE B1 while it takes none"
 # UE B1 stays registered and answers each short message with 480
-# (Temporarily Unavailable, RFC 3261 21.4.18). The IP-SM-GW of network B answers the TFR with
+# (Temporarily Unavailable, RFC 3261 21.4.18). That 480 stands in for
+# the one that the network answers for a UE that a short message cannot
+# reach: the S-CSCF answers 480 when no contact of the user is left to
+# route to (TS 24.229 5.4.3.3 step 10), and the P-CSCF when the contact
+# has no registration. The IP-SM-GW sees the same 480 on the wire and
+# takes it for an absent subscriber, as from the network. A UE that
+# takes the MESSAGE and refuses the short message itself answers with
+# an RP-ERROR in its delivery report instead: with RP-Cause 22 that is
+# the memory capacity exceeded of scripts/e2e-sms.sh, alerted by the
+# UE's notification of memory, and with any other cause an error that
+# no alert ends, so neither shows an absent user. The IP-SM-GW of network B answers the TFR with
 # DIAMETER_ERROR_ABSENT_USER and reports the absent user to the HSS of
 # network B, which keeps the address of the SC of network A; the SC of
 # network A reports the same failure through the DEAs, and that HSS
