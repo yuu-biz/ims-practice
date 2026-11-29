@@ -342,7 +342,7 @@ SRA は IP-SM-GW の名前と MT Correlation ID を返します。SC は TFR（M
 
 ![SC が配達のための SRR で HSS に尋ね、HSS がそれを IP-SM-GW に回し、IP-SM-GW が MT Correlation ID を払い出す。SC は SRA が返した IP-SM-GW へ、その ID で TFR を送る](figures/06-sms.sc-deliver.tfr.svg)
 
-IP-SM-GW は、MT Correlation ID を保存先で IMSI に戻し（`internal/ipsmgw/routing.go` の `imsiOfUserName`）、登録のときに UDR で読んだ IMSI から UE 2 を見つけ、3 通目の MESSAGE を UE 2 の tel URI に宛てて送ります。この MESSAGE には `Accept-Contact: *;+g.3gpp.smsip;require;explicit` が付きます。UE 2 の S-CSCF は、これを UE 2 が登録した連絡先のパラメータと照らし合わせ（RFC 3841 7.2.4）、機能タグを登録していない UE なら送らずに 480 を返します。`internal/ue/sms_ims_test.go` の `TestShortMessageToAUEWithoutSMSOverIP` が、MMTel だけを登録した UE への MESSAGE が 480 になり、UE が何も受け取らないことを確かめています。
+IP-SM-GW は、MT Correlation ID を保存先で IMSI に戻し（`internal/ipsmgw/routing.go` の `recipientOfUserName`）、登録のときに UDR で読んだ IMSI から UE 2 を見つけ、3 通目の MESSAGE を UE 2 の tel URI に宛てて送ります。この MESSAGE には `Accept-Contact: *;+g.3gpp.smsip;require;explicit` が付きます。UE 2 の S-CSCF は、これを UE 2 が登録した連絡先のパラメータと照らし合わせ（RFC 3841 7.2.4）、機能タグを登録していない UE なら送らずに 480 を返します。`internal/ue/sms_ims_test.go` の `TestShortMessageToAUEWithoutSMSOverIP` が、MMTel だけを登録した UE への MESSAGE が 480 になり、UE が何も受け取らないことを確かめています。
 
 UE 2 は 200 を返し、続けて 4 通目の delivery report を送ります。IP-SM-GW は In-Reply-To の Call-ID で配達を見つけ、202 で答えます。TFR への答え TFA は、このときに初めて SC に返ります。そのあとで IP-SM-GW は配達を HSS に報告します。この章の最後のほうの節で見ます。
 
@@ -440,11 +440,13 @@ func (g *IPSMGW) afterDelivery(ctx context.Context, message *diam.Message, sub R
 	if cause == sgd.SMDeliveryCauseAbsentUser {
 		g.setNotReachable(ctx, sub, log)
 	}
-	g.afterAnswer(message, func() { g.reportDeliveryStatus(context.Background(), sub, scAddress, cause, log) })
+	g.afterAnswer(message, func() { g.reportDeliveryOf(context.Background(), sub, scAddress, cause, log) })
 }
 ```
 
 不在のときは、IP-SM-GW は TFA の前に自分の UNRI を立てます。報告は TFA を書き終えるまで待つので（`afterAnswer`）、キャプチャでは TFA のあとに RDR が来ます。
+
+IP-SM-GW が経路の問い合わせに答えたあと、TFR が来る前に、UE 2 の登録が終わることもあります。TFR の MT Correlation ID は IP-SM-GW が知っている利用者に払い出したもので、保存先には問い合わせの MSISDN も一緒に置いてあります。そこで IP-SM-GW は、知っている IMSI の UE に届かないときの serving node と同じく DIAMETER_ERROR_ABSENT_USER で答え（TS 29.338 6.2.2.2）、その MSISDN で不在を報告します。この報告が無ければ、SC の報告を無視する HSS は、知らせる SC を持ちません。IP-SM-GW が ID を払い出したことのない IMSI には、今までどおり DIAMETER_ERROR_USER_UNKNOWN で答えます。`internal/ipsmgw/routing_test.go` の `TestAnMTCorrelationIDOfAUserWhoDeregisteredSince` が両方を確かめています。
 
 SC も、SMS-GMSC として同じ失敗を自分の RDR で報告します（TS 29.338 5.2.3.2）。HSS は SMS-GMSC の代わりに IP-SM-GW から報告を受け、SMS-GMSC の報告の中身は無視します（TS 23.204 6.5 の手順 8、6.5a の手順 19、5.3.2）。それでも報告には答えます。知っている利用者なら成功、知らない利用者なら DIAMETER_ERROR_USER_UNKNOWN です（TS 29.338 5.2.3.4）。どのノードの報告かは、報告に書かれた Origin-Host ではなく、報告を送ってきた相手で見分けます。
 

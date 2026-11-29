@@ -73,7 +73,7 @@ func (g *IPSMGW) sendRoutingInfoForSM(ctx context.Context, r sgd.SendRoutingInfo
 	if !result.Success() {
 		return sgd.SendRoutingInfoForSMAnswer{Result: result}
 	}
-	id, err := g.newMTCorrelationID(ctx, imsi)
+	id, err := g.newMTCorrelationID(ctx, MTCorrelation{IMSI: imsi, MSISDN: r.MSISDN})
 	if err != nil {
 		log.Warn("no MT Correlation ID was given out: the store failed", "error", err.Error())
 		return sgd.SendRoutingInfoForSMAnswer{Result: diameter.Base(diameter.DiameterUnableToComply)}
@@ -137,16 +137,16 @@ func (g *IPSMGW) imsiOfRecipient(ctx context.Context, r sgd.SendRoutingInfoForSM
 	return a.UserName, diameter.Base(diameter.DiameterSuccess)
 }
 
-// newMTCorrelationID gives out an MT Correlation ID for imsi and keeps
+// newMTCorrelationID gives out an MT Correlation ID for user and keeps
 // it in the Store for MTCorrelationLifetime.
-func (g *IPSMGW) newMTCorrelationID(ctx context.Context, imsi string) (string, error) {
+func (g *IPSMGW) newMTCorrelationID(ctx context.Context, user MTCorrelation) (string, error) {
 	for range mtCorrelationDraws {
-		id, err := mtCorrelationID(imsi)
+		id, err := mtCorrelationID(user.IMSI)
 		if err != nil {
 			return "", err
 		}
 		now := time.Now()
-		switch kept, err := g.store.PutMTCorrelation(ctx, id, imsi, now, now.Add(MTCorrelationLifetime)); {
+		switch kept, err := g.store.PutMTCorrelation(ctx, id, user, now, now.Add(MTCorrelationLifetime)); {
 		case err != nil:
 			return "", err
 		case kept:
@@ -174,18 +174,20 @@ func mtCorrelationID(imsi string) (string, error) {
 	return fmt.Sprintf("%s%09d", imsi[:6], n.Int64()), nil
 }
 
-// imsiOfUserName is the IMSI of the recipient of a TFR whose User-Name
-// is userName: the IMSI that an MT Correlation ID of this IP-SM-GW
-// stands for, or userName itself, which an SMS-GMSC that had the IMSI
-// from the HSS sends (TS 23.204 6.4 step 4). An ID that has expired
-// names no one, and is taken for an IMSI that no user has.
-func (g *IPSMGW) imsiOfUserName(ctx context.Context, userName string) (string, error) {
-	imsi, ok, err := g.store.MTCorrelation(ctx, userName, time.Now())
+// recipientOfUserName is the recipient of a TFR whose User-Name is
+// userName: the user that an MT Correlation ID of this IP-SM-GW stands
+// for, or the IMSI userName itself, which an SMS-GMSC that had the IMSI
+// from the HSS sends (TS 23.204 6.4 step 4). It reports whether
+// userName is such an ID, which names a user that this IP-SM-GW knew
+// when it answered the routing info query. An ID that has expired names
+// no one, and is taken for an IMSI that no user has.
+func (g *IPSMGW) recipientOfUserName(ctx context.Context, userName string) (MTCorrelation, bool, error) {
+	user, ok, err := g.store.MTCorrelation(ctx, userName, time.Now())
 	switch {
 	case err != nil:
-		return "", err
+		return MTCorrelation{}, false, err
 	case ok:
-		return imsi, nil
+		return user, true, nil
 	}
-	return userName, nil
+	return MTCorrelation{IMSI: userName}, false, nil
 }

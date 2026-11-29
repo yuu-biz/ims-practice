@@ -10,6 +10,7 @@ import (
 	"github.com/yuu-biz/ims-practice/internal/diameter"
 	"github.com/yuu-biz/ims-practice/internal/ipsmgw"
 	"github.com/yuu-biz/ims-practice/internal/maintenance"
+	"github.com/yuu-biz/ims-practice/internal/reginfo"
 	"github.com/yuu-biz/ims-practice/internal/sgd"
 	"github.com/yuu-biz/ims-practice/internal/sms"
 )
@@ -133,7 +134,7 @@ func TestAnExpiredMTCorrelationIDNamesNoUser(t *testing.T) {
 	h.registered()
 	const id = "001010999999999"
 	now := time.Now()
-	if _, err := store.PutMTCorrelation(context.Background(), id, aliceIMSI, now, now.Add(50*time.Millisecond)); err != nil {
+	if _, err := store.PutMTCorrelation(context.Background(), id, ipsmgw.MTCorrelation{IMSI: aliceIMSI, MSISDN: aliceMSISDN}, now, now.Add(50*time.Millisecond)); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(100 * time.Millisecond)
@@ -143,6 +144,48 @@ func TestAnExpiredMTCorrelationIDNamesNoUser(t *testing.T) {
 	select {
 	case m := <-h.received:
 		t.Errorf("the IP-SM-GW sent %s for an ID that has expired", m.Method)
+	case <-time.After(50 * time.Millisecond):
+	}
+}
+
+// TestAnMTCorrelationIDOfAUserWhoDeregisteredSince: the user's
+// registration ends between the answer to the routing info query and the
+// TFR. The IP-SM-GW gave out the ID for a user it knew, so it answers that
+// the user is absent (TS 29.338 6.2.2.2, TS 23.204 6.5b), and reports the
+// absent user to the HSS after the TFA, by the MSISDN of the query (6.5a
+// step 17): the HSS ignores what the SC reports, so the address of the SC
+// gets into the message waiting data, for the alert at the next
+// registration, from this report alone.
+func TestAnMTCorrelationIDOfAUserWhoDeregisteredSince(t *testing.T) {
+	h := newHarness(t, ipsmgw.NewMemoryStore(), time.Minute, answerOK)
+	subscribe := h.registered()
+	sra := sraOf(t, h.g, forwardedSRR(t, aliceMSISDN, gwDiameterHost))
+	if sra.Result != success {
+		t.Fatalf("SRA = %v", sra.Result)
+	}
+	h.send(notify(subscribe, 2, "terminated;reason=noresource", regDoc(reginfo.Terminated, reginfo.Terminated)))
+	if got := h.nextUpdate(); got != unregistered {
+		t.Fatalf("PUR = %+v, want %+v", got, unregistered)
+	}
+
+	if tfa := tfaOf(t, handling(h.g, tfrFor(t, sra.UserName, gwDiameterHost))); tfa.Result != diameter.Experimental(sgd.DiameterErrorAbsentUser) {
+		t.Errorf("TFA = %v, want DIAMETER_ERROR_ABSENT_USER", tfa.Result)
+	}
+	h.reportedFailure(sgd.SMDeliveryCauseAbsentUser)
+	select {
+	case m := <-h.received:
+		t.Errorf("the IP-SM-GW sent %s to a user who has deregistered", m.Method)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	// An IMSI that the IP-SM-GW never gave out an ID for is still a user
+	// it does not know, and nothing is reported.
+	if tfa := tfaOf(t, handling(h.g, tfrFor(t, "001010000000009", gwDiameterHost))); tfa.Result != diameter.Experimental(sgd.DiameterErrorUserUnknown) {
+		t.Errorf("TFA for an unknown IMSI = %v, want DIAMETER_ERROR_USER_UNKNOWN", tfa.Result)
+	}
+	select {
+	case r := <-h.hss.deliveryReports:
+		t.Errorf("the IP-SM-GW reported a TFR for an IMSI it does not know: %+v", r)
 	case <-time.After(50 * time.Millisecond):
 	}
 }
@@ -168,8 +211,8 @@ func TestARoutingInfoQueryForAUserTheIPSMGWDoesNotKnow(t *testing.T) {
 	if sra.Result != success || sra.ServingNode == nil || sra.ServingNode.IPSMGWName != gwDiameterHost {
 		t.Fatalf("SRA = %v with %+v, want this IP-SM-GW", sra.Result, sra.ServingNode)
 	}
-	if got, ok, err := store.MTCorrelation(context.Background(), sra.UserName, time.Now()); err != nil || !ok || got != imsi {
-		t.Errorf("the MT Correlation ID %s stands for %q, %v, %v; want the IMSI of the HSS", sra.UserName, got, ok, err)
+	if got, ok, err := store.MTCorrelation(context.Background(), sra.UserName, time.Now()); err != nil || !ok || got != (ipsmgw.MTCorrelation{IMSI: imsi, MSISDN: "12025550109"}) {
+		t.Errorf("the MT Correlation ID %s stands for %+v, %v, %v; want the IMSI of the HSS and the MSISDN of the query", sra.UserName, got, ok, err)
 	}
 
 	h.hss.routing.Store(&sgd.SendRoutingInfoForSMAnswer{Result: success})

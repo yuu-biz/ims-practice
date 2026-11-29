@@ -178,23 +178,43 @@ func (g *IPSMGW) mtForwardShortMessage(ctx context.Context, message *diam.Messag
 		return g.answerToCopy(ctx, r, first, log)
 	}
 
-	imsi, err := g.imsiOfUserName(ctx, r.UserName)
+	user, correlated, err := g.recipientOfUserName(ctx, r.UserName)
 	if err != nil {
 		log.Warn("the MT Correlation ID of the short message was not read: the store failed", "error", err.Error())
 		return answer(diameter.Base(diameter.DiameterUnableToComply))
 	}
-	log = log.With("imsi", imsi)
-	sub, ok, err := g.store.RegSubscriptionOfIMSI(ctx, imsi)
+	log = log.With("imsi", user.IMSI)
+	sub, ok, err := g.store.RegSubscriptionOfIMSI(ctx, user.IMSI)
 	switch {
 	case err != nil:
 		log.Warn("the user of the short message was not read: the store failed", "error", err.Error())
 		return answer(diameter.Base(diameter.DiameterUnableToComply))
+	case !ok && correlated:
+		// The IP-SM-GW gave out this MT Correlation ID for a user it knew
+		// a moment ago, whose registration has ended since. It knows the
+		// IMSI, and the UE is not reachable: TS 29.338 6.2.2.2 answers that
+		// DIAMETER_ERROR_ABSENT_USER, and TS 23.204 6.5b has a UE that is
+		// not registered in the IMS take no short message. The HSS hears
+		// of the absent user from this IP-SM-GW, by the MSISDN of the
+		// query that the ID answered (6.5a step 17), and alerts the SC
+		// when the user registers again (TS 23.040 3.2.6 item 2c). There
+		// is no subscription left to keep the IP-SM-GW's own UNRI with:
+		// the next registration starts a new one, whose PUR is the news
+		// for the HSS itself.
+		log.Info("short message for a user whose registration ended after the MT Correlation ID was given out")
+		if user.MSISDN != "" {
+			g.afterAnswer(message, func() {
+				g.reportDeliveryStatus(context.Background(), user.MSISDN, r.SCAddress, sgd.SMDeliveryCauseAbsentUser, log)
+			})
+		}
+		return answer(diameter.Experimental(sgd.DiameterErrorAbsentUser))
 	case !ok:
 		// TS 29.338 6.2.2.2 has a serving node that does not know the IMSI
 		// answer so. The IP-SM-GW knows the IMSIs of the users it has
-		// registered, and gives out MT Correlation IDs for those alone, so
-		// an unknown one means a registration that has since ended, or an
-		// ID that has expired.
+		// registered, and the TFR names one of them by IMSI only where an
+		// SMS-GMSC had the IMSI from the HSS, so an unknown one is a user
+		// this IP-SM-GW does not serve, or an MT Correlation ID that has
+		// expired.
 		log.Info("short message for an IMSI this IP-SM-GW holds no user for")
 		return answer(diameter.Experimental(sgd.DiameterErrorUserUnknown))
 	case !sub.Available:
@@ -304,7 +324,22 @@ func (g *IPSMGW) afterDelivery(ctx context.Context, message *diam.Message, sub R
 	if cause == sgd.SMDeliveryCauseAbsentUser {
 		g.setNotReachable(ctx, sub, log)
 	}
-	g.afterAnswer(message, func() { g.reportDeliveryStatus(context.Background(), sub, scAddress, cause, log) })
+	g.afterAnswer(message, func() { g.reportDeliveryOf(context.Background(), sub, scAddress, cause, log) })
+}
+
+// reportDeliveryOf reports the outcome of a delivery to the user of
+// sub, whom it names by MSISDN (numberOf), with cause.
+func (g *IPSMGW) reportDeliveryOf(ctx context.Context, sub RegSubscription, scAddress string, cause sgd.SMDeliveryCause, log *slog.Logger) {
+	msisdn, err := g.numberOf(ctx, &sub, nil)
+	switch {
+	case err != nil:
+		log.Warn("the delivery is not reported to the HSS: the MSISDN was not read", "error", err.Error())
+		return
+	case msisdn == "":
+		log.Info("the delivery is not reported to the HSS: the user has no MSISDN")
+		return
+	}
+	g.reportDeliveryStatus(ctx, msisdn, scAddress, cause, log)
 }
 
 // reportedCauses is the SM-Delivery-Cause with which the IP-SM-GW
@@ -321,29 +356,22 @@ var reportedCauses = map[Outcome]sgd.SMDeliveryCause{
 }
 
 // reportDeliveryStatus tells the HSS how the short message from the
-// service centre at scAddress ended for the user of sub: a Report SM
+// service centre at scAddress ended for the user of msisdn: a Report SM
 // Delivery Status whose IP-SM-GW-SM-Delivery-Outcome carries cause (TS
-// 29.338 5.2.3, TS 23.204 6.5 step 7 and 6.5a step 17). The HSS finds
-// the user by the MSISDN.
+// 29.338 5.2.3, TS 23.204 6.5 step 7 and 6.5a step 17). It reports
+// whether the HSS took the report.
 //
-// The report goes out once. Whether or not the HSS answers, the short
-// message has reached the UE, or waits at the service centre, which
-// tries it again on its own. An HSS that did not hear of a delivery
-// keeps its flags until the next notification of the UE, or the report
-// of a later delivery, clears them; one that did not hear of a failure
-// alerts nobody when the UE is back, and the service centre's retry
-// delivers the short message.
-func (g *IPSMGW) reportDeliveryStatus(ctx context.Context, sub RegSubscription, scAddress string, cause sgd.SMDeliveryCause, log *slog.Logger) {
+// The report goes out once; the Diameter layer sends it again only to
+// another instance of the HSS when its connection fails. Whether or not
+// the HSS answers, the short message has reached the UE, or waits at
+// the service centre, which tries it again on its own. An HSS that did
+// not hear of a delivery keeps its flags until the next notification of
+// the UE, or the report of a later delivery, clears them; one that did
+// not hear of a failure has no service centre in the message waiting
+// data, alerts nobody when the UE is back, and the short message waits
+// for the retry of the service centre.
+func (g *IPSMGW) reportDeliveryStatus(ctx context.Context, msisdn, scAddress string, cause sgd.SMDeliveryCause, log *slog.Logger) bool {
 	log = log.With("sm_delivery_cause", cause.String())
-	msisdn, err := g.numberOf(ctx, &sub, nil)
-	switch {
-	case err != nil:
-		log.Warn("the delivery is not reported to the HSS: the MSISDN was not read", "error", err.Error())
-		return
-	case msisdn == "":
-		log.Info("the delivery is not reported to the HSS: the user has no MSISDN")
-		return
-	}
 	a, err := g.hss.ReportSMDeliveryStatus(ctx, sgd.ReportSMDeliveryStatusRequest{
 		Header:         diameter.Header{DestinationRealm: g.cfg.HomeDomain},
 		UserIdentifier: sgd.UserIdentifier{MSISDN: msisdn},
@@ -355,11 +383,13 @@ func (g *IPSMGW) reportDeliveryStatus(ctx context.Context, sub RegSubscription, 
 	switch {
 	case err != nil:
 		log.Warn("the HSS did not answer the report of the delivery", "error", err.Error())
+		return false
 	case !a.Result.Success():
 		log.Info("the HSS refused the report of the delivery", "result", a.Result.String())
-	default:
-		log.Info("the delivery is reported to the HSS")
+		return false
 	}
+	log.Info("the delivery is reported to the HSS")
+	return true
 }
 
 // recipientOf is where the MESSAGE of a short message from an SMS-GMSC
