@@ -86,14 +86,14 @@ func checkpointPages(d *deck.Deck, s deck.Slide, diagram *Diagram, from, k int) 
 	page.Elements = append(page.Elements, &TextBox{X: MarginX, Y: captionY, W: SlideWidth - 2*MarginX, H: lineHeight(sizeCaption, lineHeightText), Paragraphs: caption})
 	bottom := captionY - 6
 	if step.State != nil {
-		w := min(600.0, SlideWidth-2*MarginX)
-		state := StateFigure(step.State, MarginX, top, w)
-		rest := SlideWidth - 2*MarginX - w - paneGap
+		width := SlideWidth - 2*MarginX
 		paragraphs := (builder{scale: 1}).stepParagraphs(scene, from, k, scene.FirstActive())
-		h := paragraphsHeight(paragraphs, rest)
-		if state.H <= bottom-top && h <= bottom-top {
+		textHeight := paragraphsHeight(paragraphs, width) + 12
+		figureWidth := min(560.0, width)
+		state := StateFigure(step.State, (SlideWidth-figureWidth)/2, top, figureWidth)
+		if state.H+paneGap+textHeight <= bottom-top {
 			page.Elements = append(page.Elements, state.Elements...)
-			page.Elements = append(page.Elements, &TextBox{X: MarginX + w + paneGap, Y: top, W: rest, H: h, Paragraphs: paragraphs})
+			page.Elements = append(page.Elements, &TextBox{X: MarginX, Y: top + state.H + paneGap, W: width, H: textHeight, Paragraphs: paragraphs})
 			return []Page{page}, nil
 		}
 	}
