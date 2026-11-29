@@ -724,7 +724,7 @@ DEA は要求ごとに次の順で判断します（`internal/diameter/relay.go`
 
 DEA が持つのはトランザクションの状態（次へ送った要求と、それを受け取った相手）だけで、プロセスの中に持ちます（RFC 6733 2.8.1）。答えは、SC が TFR の答えを待つ時間より長く待ちます。TFR の答えは UE がショートメッセージを受け取ったあとに返るので、SC のほうが先に待つのをやめるようにするためです（`cmd/ims/dea.go` の `deaAnswerTimeout`）。DEA を複数台にするときは、両側の相手が複数の相手として DEA を並べます。
 
-DEA-A の設定 `deploy/interconnect/a/dea.yaml` には、次の節があります。相手は `diameter` の節に書き、経路はその `origin_host` で相手を指します。`peers` の無い経路は DEA に接続してくるノードの realm を、要求の Destination-Host だけで受け持ちます。`applications` には `cx`、`sh`、`rx`、`s6c`、`sgd` を書けます。書かない経路はすべてのアプリケーションの経路です。`default_route` の `peers` はどの経路にも当たらない要求を受け持ちます。
+DEA-A の設定 `deploy/interconnect/a/dea.yaml` には、次の節があります。相手は `diameter` の節に書き、経路はその `origin_host` で相手を指します。`external_listen` はほかの網に向いた側です（[DEA の 2 つの側](#dea-の-2-つの側)）。`peers` の無い経路は DEA に接続してくるノードの realm を、要求の Destination-Host だけで受け持ちます。`applications` には `cx`、`sh`、`rx`、`s6c`、`sgd` を書けます。書かない経路はすべてのアプリケーションの経路です。`default_route` の `peers` はどの経路にも当たらない要求を受け持ちます。
 
 ```yaml
 node: dea-a
@@ -733,11 +733,12 @@ home_domain: ims.mnc001.mcc001.3gppnetwork.org
 diameter:
   origin_host: dea.epc.mnc001.mcc001.3gppnetwork.org
   origin_realm: epc.mnc001.mcc001.3gppnetwork.org
-  listen: 0.0.0.0:3868
+  listen: 172.28.0.92:3868
   peers:
     - {address: dea.nni.mnc002.example.net:3868, origin_host: dea.epc.mnc002.mcc001.3gppnetwork.org, kind: dea}
     - {address: hss.ims.mnc001.mcc001.3gppnetwork.org:3868, origin_host: hss.ims.mnc001.mcc001.3gppnetwork.org, kind: hss}
 dea:
+  external_listen: 172.28.2.12:3868
   routes:
     - realm: epc.mnc002.mcc001.3gppnetwork.org
       peers: [dea.epc.mnc002.mcc001.3gppnetwork.org]
@@ -769,6 +770,38 @@ hss:
 Alert-Service-Centre は、ホーム網のサービスセンタのときと同じく、Destination-Host でサービスセンタを、Destination-Realm でその realm を指します（TS 29.338 5.3.1.2）。realm がホーム網のものでなければ、HSS は DEA が開いた接続でこれを DEA に送り、DEA はその realm で、続いて Destination-Host で、相手まで中継します。HSS は、ホーム網の realm の相手のうち、CER で Relay の Application Id を示したものを DEA とみなします（`internal/hss/s6c.go` の `relays`）。HSS のインスタンスに DEA がつながっていなければ通知は送らず、アドレスは message waiting data に残って、利用者が次に戻るときを待ちます。`realm` の無い項目はホーム網のサービスセンタで、HSS はそのサービスセンタが開いた接続で通知します。その様子は [SMS の手順書](sms.md) にあります。
 
 役割 `dea` のノードはほかの Diameter の役割を持ちません。DEA は受け取った要求と送った要求、その答えを、保守用のリスナーの `/metrics` で、`role="dea"` を付けて `ims_diameter_requests_total` と `ims_diameter_answers_total` に数えます。
+
+### DEA の 2 つの側
+
+DEA は、網ごとに 1 つずつ、2 つの側で待ち受けます。`diameter` の節の `listen`（`ims0` の 172.28.0.92）は網の中のノードのための内側、`dea` の節の `external_listen`（`nni0` の 172.28.2.12）はほかの網の DEA のための外側です。網のあいだのホストが届くのは、外側だけです。知らない相手の CER を受けるかどうかは、RFC 6733 5.3 がノードの局所的な方針に任せています。DEA のそれぞれの側は、新しい接続ごとに、その CER を見て受けるかを決めます（`cmd/ims/dea.go` の `deaSides`）。
+
+- 外側は、`diameter` の節の、種類 `dea` の相手だけを受けます。CER の Origin-Host はその相手の `origin_host` でなければならず、接続はその `address` のホストが指すアドレスから来ていなければなりません。`dea.nni.mnc002.example.net` なら 172.28.2.22 です。これは、ほかの網の相手について GSMA IR.88 3.1.3.4 が勧める、相手の表（RFC 6733 2.6）の静的な項目です。IR.88 6.5.2.4 は、そうした相手の送信元のアドレスが、Origin-Host の示す網のものかを DEA が確かめるとしています。アドレスを確かめなければ、DEA-B がつながっていないあいだに、網のあいだのホストが DEA-B の名前を名乗れてしまいます。
+- 内側は、網の中のノードを受けます。DEA の設定には、それらのノードは載っていません。SC と IP-SM-GW は、DEA の相手として書かれないまま DEA に接続します。種類 `dea` の相手の Origin-Host は断ります。それらの相手は外側だけで接続するためです。
+
+受けない CER には、DIAMETER_UNKNOWN_PEER（3010）の CEA で答え、接続を閉じます。RFC 6733 5.3 は、そうした CER を答えずに捨てることも認めており、どちらの場合も接続を閉じます。IR.88 6.5.2.4 はこの答えを返すよう求めています。相手には状態機械も相手の表の項目も作らないので、要求がその相手へ送られることも、その相手から届くこともありません。DIAMETER_UNKNOWN_PEER はプロトコルの誤りなので、CEA には E ビットが立ち、Origin-Host、Origin-Realm、Result-Code だけが入ります（RFC 6733 7.1.3、7.2）。`internal/diameter` のサーバーは、接続を相手の状態機械に渡す前に、その側の方針に尋ねます（`internal/diameter/peer.go` の `Admission` と `Server.handshake`）。HSS のサーバーのように方針を持たないサーバーは、どの相手も受けます。この確認は、どの接続も始めに行う、基本のプロトコルの能力の交換の一部です。受けた接続に来る要求については、DEA は今までどおり経路のほかは何も確かめません（[このプロジェクトで簡略化したこと](#このプロジェクトで簡略化したこと)）。
+
+`external_listen` は必ず書きます。どちらのリスナーにもアドレスとポートを書き、`0.0.0.0` は使えません。2 つのアドレスは違うものにします。すべてのアドレスで待ち受けると、網のあいだからの接続を内側でも受けてしまうためです。
+
+スクリプトは、網のあいだに DEA-B でないホストを 3 つ起動します。どれも、DEA-A だけを相手に持つ役割 `dea` のノードです。172.28.2.96 は第 3 の網の DEA の名前（`dea.epc.mnc099.mcc001.3gppnetwork.org`）を名乗ります。この網は網 A と取り決めを結んでいません。172.28.2.97 は網 A の SC の名前を、172.28.2.98 は DEA-B の名前を名乗ります。
+
+```text
+172.28.2.98 のホスト                   DEA-A（172.28.2.12）  ║ 網 A
+  |  CER、Origin-Host dea.epc.mnc002...  |                  ║
+  |------------------------------------->|                  ║  （DEA-B の名前だが、172.28.2.22 からではない）
+  |  CEA、DIAMETER_UNKNOWN_PEER、E ビット |                  ║
+  |<-------------------------------------|                  ║
+  |  （DEA-A が接続を閉じる）            |                  ║  （網 A には何も入らない）
+```
+
+見えるものは次のとおりです。
+
+- **網のあいだのキャプチャ。** 各ホストから 172.28.2.12 への CER と、Result-Code が 3010 で E ビットの立った DEA-A の CEA（`diameter.flags.error == 1`）、そのあとの DEA-A の FIN があります。DEA-A とこれらのホストのあいだに、ほかの Diameter のメッセージはありません。ホストは動いているあいだ、Tc（30 秒）ごとに CER を送り直します。
+- **網 A のキャプチャ。** これらのホストのものは何もありません。
+- **DEA-A のログ。** CER ごとに、`"msg":"refused a CER from an unknown peer"` が、CER の名乗る `peer`、`remote_addr`、`reason` と一緒に出ます。`reason` は、はじめの 2 つのホストでは `the Origin-Host is that of no DEA of another network in the configuration`、3 つ目では `the connection comes from 172.28.2.98, which is no address of dea.nni.mnc002.example.net` です。続いて CEA の行が、`"command":"CEA"` と `"result_code":3010` で出ます。DEA-A と DEA-B のあいだの接続は開いたままです。
+
+IBCF は、相手網でないアドレスからの SIP の要求には何も答えません（[相手網でない送信元からの要求](#相手網でない送信元からの要求)）。DEA は、IR.88 6.5.2.4 のとおり CER には答え、そのホストからはほかに何も受けません。
+
+`cmd/ims/dea_test.go` の `TestTheSidesOfTheDEATakeTheirOwnPeers` と `TestTheDEARefusesUnknownPeersOnTheLink` が、それぞれの側が受けるものを確かめます。後者は実際の接続で確かめます。`internal/diameter/peer_test.go` の `TestAServerRefusesTheCERsOfUnknownPeers` が、CEA とその E ビット、閉じた接続を確かめます。
 
 ## ほかの網に送る SC
 
@@ -824,6 +857,7 @@ diameter:
 | `ip.addr == 172.28.0.0/24 \|\| frame contains "172.28.0."` | 網 B と網のあいだのキャプチャで、網 A の中のもの。何も見つからないのが正しい。 |
 | `diameter && frame contains "001010000000001"` | 網 B と網のあいだのキャプチャで、Diameter の中の UE A1 の IMSI。何も見つからないのが正しい。 |
 | `ip.addr == 172.28.2.99` | 網のあいだで、相手網でないホストの要求。答えは 1 つも無い。 |
+| `diameter.Result-Code == 3010` | 網のあいだで、DEA-B でないホストの CER を DEA-A が断る CEA。 |
 
 網のあいだのキャプチャで **Statistics > Flow Graph** を開くと、2 つの IBCF のあいだのシーケンス図が描けます。
 
@@ -856,7 +890,7 @@ GSMA IR.95 は、IMS 網のあいだの SIP と SDP の GSMA のプロファイ�
 | `internal/icscf/session.go` | `telURIOf`。SIP URI の番号を tel URI に直す。 |
 | `internal/hss/s6c.go`、`internal/ipsmgw/sgd.go` | ほかの網からのショートメッセージ。SRR を IP-SM-GW に回し（`forwardToIPSMGW`）、ほかの網のサービスセンタに DEA を通して知らせる（`alertServiceCentre`）HSS と、MT Correlation ID で答えて TFR を受け取る IP-SM-GW。 |
 | `internal/config/ibcf.go` | 役割 ibcf の設定とプロファイルのファイル。 |
-| `internal/diameter/relay.go`、`cmd/ims/dea.go`、`internal/config/dea.go` | DEA。経路表と、次の送り先を選ぶ順、答えを待つ時間、役割 dea の設定。 |
+| `internal/diameter/relay.go`、`cmd/ims/dea.go`、`internal/config/dea.go` | DEA。経路表と、次の送り先を選ぶ順、答えを待つ時間、それぞれの側が受ける相手、役割 dea の設定。 |
 | `internal/smsc/networks.go`、`cmd/ims/sc.go` | ほかの網に送る SC。番号の範囲、網の realm、要求ごとの送り先。 |
 | `deploy/interconnect/` | Compose の上書きのファイル、2 つの網の設定、網のあいだの名前を載せた各網の DNS、プロファイル。 |
 | `scripts/e2e-interconnect.sh` | この手順書のシナリオと確認。 |

@@ -12,7 +12,9 @@ import (
 // deaYAML is the DEA of network A: it sends what is for network B to
 // the DEA of network B, the S6c requests of its own EPC realm to its
 // HSS, and the S6c and SGd requests of its IMS realm by their
-// Destination-Host to the nodes that connect to it.
+// Destination-Host to the nodes that connect to it. The nodes of network
+// A connect to it on 172.28.0.92, and the DEA of network B on
+// 172.28.2.12, its address on the link between the networks.
 const deaYAML = `
 node: dea-a
 roles: [dea]
@@ -20,11 +22,12 @@ home_domain: ims.mnc001.mcc001.3gppnetwork.org
 diameter:
   origin_host: dea.epc.mnc001.mcc001.3gppnetwork.org
   origin_realm: epc.mnc001.mcc001.3gppnetwork.org
-  listen: 0.0.0.0:3868
+  listen: 172.28.0.92:3868
   peers:
     - {address: dea.nni.mnc002.example.net:3868, origin_host: dea.epc.mnc002.mcc001.3gppnetwork.org, kind: dea}
     - {address: hss:3868, origin_host: hss.ims.mnc001.mcc001.3gppnetwork.org, kind: hss}
 dea:
+  external_listen: 172.28.2.12:3868
   routes:
     - realm: epc.mnc002.mcc001.3gppnetwork.org
       peers: [dea.epc.mnc002.mcc001.3gppnetwork.org]
@@ -49,11 +52,11 @@ func TestParseDEA(t *testing.T) {
 		{Realm: "epc.mnc001.mcc001.3gppnetwork.org", Applications: []uint32{sgd.ApplicationIDS6c}, Peers: []string{hss}},
 		{Realm: "ims.mnc001.mcc001.3gppnetwork.org", Applications: []uint32{sgd.ApplicationIDS6c, sgd.ApplicationIDSGd}},
 	}}
-	if cfg.DEA == nil || !reflect.DeepEqual(cfg.DEA.Routes, want) {
-		t.Errorf("DEA = %+v, want the routes %+v", cfg.DEA, want)
+	if cfg.DEA == nil || !reflect.DeepEqual(cfg.DEA.Routes, want) || cfg.DEA.ExternalListen != "172.28.2.12:3868" {
+		t.Errorf("DEA = %+v, want the routes %+v and the listener on the link", cfg.DEA, want)
 	}
 	d := cfg.Diameter
-	if d == nil || d.Listen != "0.0.0.0:3868" || len(d.Peers) != 2 || d.Peers[0].Kind != PeerDEA || d.Peers[1].Kind != PeerHSS {
+	if d == nil || d.Listen != "172.28.0.92:3868" || len(d.Peers) != 2 || d.Peers[0].Kind != PeerDEA || d.Peers[1].Kind != PeerHSS {
 		t.Errorf("Diameter = %+v, want the listener and the two peers", d)
 	}
 
@@ -79,7 +82,16 @@ func TestParseDEARejects(t *testing.T) {
 		wantErr string
 	}{
 		{"a Diameter role beside it", "roles: [dea]", "roles: [dea, hss]", "cannot also be hss"},
-		{"no listener", "  listen: 0.0.0.0:3868\n", "", "listen: required for the hss, sc, epc and dea roles"},
+		{"no listener", "  listen: 172.28.0.92:3868\n", "", "listen: required for the hss, sc, epc and dea roles"},
+		{"no listener towards other networks", "  external_listen: 172.28.2.12:3868\n", "", "dea: external_listen: required"},
+		{"an internal listener on every address", "listen: 172.28.0.92:3868", "listen: 0.0.0.0:3868",
+			`dea: diameter.listen: "0.0.0.0:3868" must be one address of its network`},
+		{"an internal listener on a name", "listen: 172.28.0.92:3868", "listen: dea.epc.mnc001.mcc001.3gppnetwork.org:3868",
+			`dea: diameter.listen: "dea.epc.mnc001.mcc001.3gppnetwork.org:3868" must be one address of its network`},
+		{"an external listener on every address", "external_listen: 172.28.2.12:3868", "external_listen: '[::]:3868'",
+			`dea: external_listen: "[::]:3868" must be one address of its network`},
+		{"both sides on one address", "external_listen: 172.28.2.12:3868", "external_listen: 172.28.0.92:3869",
+			"dea: external_listen: must be another address than that of diameter.listen"},
 		{"a peer of kind sc", "kind: hss}", "kind: sc}", `not "sc"`},
 		{"an unknown application", "applications: [s6c]", "applications: [s6a]", `unknown application "s6a" (known: cx, rx, s6c, sgd, sh)`},
 		{"a next hop that is no peer", "peers: [hss.ims.mnc001.mcc001.3gppnetwork.org]", "peers: [hss-2.ims.mnc001.mcc001.3gppnetwork.org]",

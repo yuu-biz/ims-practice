@@ -518,7 +518,7 @@ func (raw rawConfig) validate(dir string) (Config, error) {
 		return Config{}, err
 	}
 	if raw.DEA != nil {
-		c, err := raw.DEA.validate(cfg.Diameter.Peers)
+		c, err := raw.DEA.validate(*cfg.Diameter)
 		if err != nil {
 			return Config{}, fmt.Errorf("dea: %w", err)
 		}
@@ -646,6 +646,7 @@ func (c Config) checkPorts() error {
 		address func() string
 	}{
 		{"the Diameter listener", c.Diameter != nil && c.Diameter.Listen != "", func() string { return c.Diameter.Listen }},
+		{"the external Diameter listener of the dea role", c.DEA != nil, func() string { return c.DEA.ExternalListen }},
 		{"the provisioning API of the hss role", c.HSS != nil && c.HSS.ProvisioningListen != "", func() string { return c.HSS.ProvisioningListen }},
 		{"the API of the epc role", c.EPC != nil, func() string { return c.EPC.API.String() }},
 		// A relay that takes its commands over H.248 serves no control

@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"slices"
 	"strings"
 
@@ -19,16 +20,22 @@ var diameterRoles = []Role{RoleHSS, RoleICSCF, RoleSCSCF, RolePCSCF, RoleIPSMGW,
 // the network, a relay agent at its edge (GSMA IR.88 3.1.3.2, RFC 6733
 // 2.8.1). Its peers are those of the diameter section: the ones it
 // connects to there, and the nodes of its own network that connect to
-// its listener.
+// the listener of that section. The DEAs of other networks, the peers of
+// kind dea, connect to ExternalListen.
 type DEA struct {
 	// Routes is the routing table. Each route names its next hops by the
 	// origin_host of a peer of the diameter section.
 	Routes diameter.RoutingTable
+	// ExternalListen is the address of the listener on the side towards
+	// other networks, such as 172.28.2.12:3868. The listener of the
+	// diameter section is the side of the nodes of the network.
+	ExternalListen string
 }
 
 type rawDEA struct {
-	Routes       []rawRoute       `yaml:"routes"`
-	DefaultRoute *rawDefaultRoute `yaml:"default_route"`
+	ExternalListen string           `yaml:"external_listen"`
+	Routes         []rawRoute       `yaml:"routes"`
+	DefaultRoute   *rawDefaultRoute `yaml:"default_route"`
 }
 
 // rawRoute is one entry of the routing table (RFC 6733 2.7).
@@ -60,9 +67,29 @@ var diameterApplications = map[string]uint32{
 	"sgd": sgd.ApplicationIDSGd,
 }
 
-// validate reads the routing table. peers are the peers of the diameter
-// section, which the routes name their next hops from.
-func (raw *rawDEA) validate(peers []Peer) (DEA, error) {
+// validate reads the listener towards other networks and the routing
+// table. section is the diameter section: its listener is the side of the
+// nodes of the network, and its peers are those that the routes name
+// their next hops from.
+func (raw *rawDEA) validate(section Diameter) (DEA, error) {
+	if raw.ExternalListen == "" {
+		return DEA{}, errors.New("external_listen: required, the side towards other networks, where their DEAs connect")
+	}
+	// Each side listens on one address of its own network, so that a host
+	// of another network reaches the external side alone: an internal
+	// listener on every address would take its connections too.
+	var sides []netip.Addr
+	for _, l := range []struct{ name, address string }{{"diameter.listen", section.Listen}, {"external_listen", raw.ExternalListen}} {
+		addr, err := netip.ParseAddrPort(l.address)
+		if err != nil || addr.Port() == 0 || addr.Addr().IsUnspecified() {
+			return DEA{}, fmt.Errorf("%s: %q must be one address of its network and a port, so that each side takes the connections of its own network alone", l.name, l.address)
+		}
+		sides = append(sides, addr.Addr())
+	}
+	if sides[0] == sides[1] {
+		return DEA{}, errors.New("external_listen: must be another address than that of diameter.listen, since each side is on a network of its own")
+	}
+	peers := section.Peers
 	if len(raw.Routes) == 0 && raw.DefaultRoute == nil {
 		return DEA{}, errors.New("routes: at least one route, or a default_route, is required")
 	}
@@ -127,7 +154,7 @@ func (raw *rawDEA) validate(peers []Peer) (DEA, error) {
 		}
 		table.Default = d.Peers
 	}
-	return DEA{Routes: table}, nil
+	return DEA{Routes: table, ExternalListen: raw.ExternalListen}, nil
 }
 
 // applicationNames are the names of diameterApplications, sorted.
