@@ -414,6 +414,50 @@ func TestRegEventRefreshAndUnsubscribe(t *testing.T) {
 	}
 }
 
+// A refresh gets a NOTIFY with the state as it is when the refresh
+// comes (RFC 6665 4.2.1.2). Before the binding's Expires, its contact is
+// active with the time it has left. Once that has passed, the contact is
+// terminated by the event expired (RFC 3680 4.7.1), though the sweep,
+// which comes round once an hour here, has not handled the expiry: the
+// refresh still gets 200 (TS 24.229 5.4.2.1.1), and its NOTIFY, with
+// every registration terminated, ends the subscription (5.4.2.1.2).
+func TestRegEventRefreshReportsTheBindingAsItIsThen(t *testing.T) {
+	h := newSubscriberHarness(t, Config{MaxExpires: 2 * time.Second, SweepInterval: time.Hour})
+	h.registerUser(sip.NewCallID())
+	reg := heldRegistration(t, h.harness)
+	sub, got := h.subscribe(pcscfPath, "")
+	n, _ := nextNotify(t, got)
+
+	if r := h.subscribeWithin(n.Request, 3600); r.StatusCode != 200 {
+		t.Fatalf("refresh before the expiry got %d, want 200", r.StatusCode)
+	}
+	n, doc := nextNotify(t, got)
+	contactState(t, doc, 1, reginfo.Active, reginfo.Registered)
+	if c := doc.Registrations[0].Contacts[0]; c.Expires == 0 {
+		t.Errorf("contact %+v before the expiry, want the seconds it has left", c)
+	}
+	if n.State.State != sip.SubscriptionActive {
+		t.Errorf("NOTIFY after the refresh before the expiry: %+v, want active", n.State)
+	}
+
+	passExpiry(t, reg)
+	if r := h.subscribeWithin(n.Request, 3600); r.StatusCode != 200 {
+		t.Fatalf("refresh after the expiry got %d, want 200", r.StatusCode)
+	}
+	n, doc = nextNotify(t, got)
+	contactState(t, doc, 2, reginfo.Terminated, reginfo.Expired)
+	if n.State.State != sip.SubscriptionTerminated || n.State.Reason != sip.ReasonNoResource {
+		t.Errorf("NOTIFY after the refresh after the expiry: %+v, want terminated with reason noresource", n.State)
+	}
+	waitEnd(t, sub)
+	if subs, _ := h.role.store.SubscriptionsOf(context.Background(), impi); len(subs) != 0 {
+		t.Errorf("the S-CSCF holds %+v, want no subscription once its NOTIFY ended it", subs)
+	}
+	if held := heldRegistration(t, h.harness); !held.Expires.Equal(reg.Expires) {
+		t.Errorf("registration = %+v, want the expired one left for the sweep, %+v", held, reg)
+	}
+}
+
 // The NOTIFY that the S-CSCF sends at the expiry comes as the
 // subscriber ends the subscription itself, and may get 481 from it, so
 // the test reads the Store to see that the S-CSCF let the subscription
