@@ -422,7 +422,7 @@ events:
     to: volte10
     proto: SIP
   - id: pre-met
-    do: 必須のプリコンディションがそろう
+    do: local + remote = sendrecv
     at: volte12
     fields:
       - 表の行: 区間（local と remote）と向き（send と recv）の組
@@ -1237,6 +1237,12 @@ steps:
       `curr:qos local` が `none` です。発信側はまだ音声の bearer を持っていません。
       このしくみは Supported で申し出るだけで、Require には入れません。
   - id: answer
+    state:
+      owner: 着信側 UE · QoS
+      rows:
+        - {"label": "local", "value": "none"}
+        - {"label": "remote", "value": "none"}
+        - {"label": "呼び出し", "value": "待機"}
     title: 183 が answer を返し、知らせを求める
     show: [r183-12-p]
     checkpoint: true
@@ -1265,13 +1271,32 @@ steps:
       発信側は dedicated bearer を受け取ったので、`curr:qos local` が `sendrecv` になります。
       状態の更新に使うのは UPDATE です。
   - id: both
+    state:
+      owner: 着信側 UE · QoS
+      rows:
+        - {"label": "local", "value": "sendrecv"}
+        - {"label": "remote", "value": "sendrecv"}
+        - {"label": "呼び出し", "value": "条件成立"}
     title: 200 で両方の区間がそろう
     show: [update-ok-12]
+    detail: [update-ok-12]
+    focus: [volte12]
     checkpoint: true
     text: 着信側から見た local と remote が、どちらも `sendrecv` になりました。
+  - id: ready
+    title: 着信側が必須の行を照合する
+    show: [pre-met]
+    focus: [volte12]
+    text: 着信側から見て local は自分、remote は発信側です。必須の向きが両方の区間でそろうと、呼び出せます。
   - id: alert
+    state:
+      owner: 着信側 UE · QoS
+      rows:
+        - {"label": "local", "value": "sendrecv"}
+        - {"label": "remote", "value": "sendrecv"}
+        - {"label": "呼び出し", "value": "180 Ringing"}
     title: ここで初めて呼び出しが始まる
-    show: [pre-met, r180-12-p]
+    show: [r180-12-p]
     active: r180-12-p
     detail: [pre-met, r180-12-p]
     checkpoint: true

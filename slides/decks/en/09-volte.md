@@ -422,7 +422,7 @@ events:
     to: volte10
     proto: SIP
   - id: pre-met
-    do: every mandatory precondition is met
+    do: local + remote = sendrecv
     at: volte12
     fields:
       - a row of the table: a segment (local or remote) and a direction (send or recv)
@@ -1237,6 +1237,12 @@ steps:
       `curr:qos local` is `none`: the caller has no voice bearer yet.
       The mechanism is offered in Supported only, never in Require.
   - id: answer
+    state:
+      owner: Terminating UE · QoS
+      rows:
+        - {"label": "local", "value": "none"}
+        - {"label": "remote", "value": "none"}
+        - {"label": "Alerting", "value": "waiting"}
     title: The 183 returns the answer and asks to be told
     show: [r183-12-p]
     checkpoint: true
@@ -1265,13 +1271,32 @@ steps:
       The caller has its dedicated bearer, so its `curr:qos local` becomes `sendrecv`.
       The status is updated with an UPDATE.
   - id: both
+    state:
+      owner: Terminating UE · QoS
+      rows:
+        - {"label": "local", "value": "sendrecv"}
+        - {"label": "remote", "value": "sendrecv"}
+        - {"label": "Alerting", "value": "conditions met"}
     title: The 200 completes both segments
     show: [update-ok-12]
+    detail: [update-ok-12]
+    focus: [volte12]
     checkpoint: true
     text: Local and remote, as the callee sees them, are both `sendrecv` now.
+  - id: ready
+    title: The callee checks the mandatory rows
+    show: [pre-met]
+    focus: [volte12]
+    text: At the callee, local means its own segment and remote means the caller’s. Alerting can start once every mandatory direction is current.
   - id: alert
+    state:
+      owner: Terminating UE · QoS
+      rows:
+        - {"label": "local", "value": "sendrecv"}
+        - {"label": "remote", "value": "sendrecv"}
+        - {"label": "Alerting", "value": "180 Ringing"}
     title: Only now does the ringing start
-    show: [pre-met, r180-12-p]
+    show: [r180-12-p]
     active: r180-12-p
     detail: [pre-met, r180-12-p]
     checkpoint: true

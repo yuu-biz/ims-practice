@@ -127,7 +127,18 @@ type Scene struct {
 // that is drawn, so that opening a step directly shows what stepping to
 // it shows. The source may write a step as a change of the one before;
 // the parser resolves it.
+type StatePanel struct {
+	Owner string     `yaml:"owner"`
+	Rows  []StateRow `yaml:"rows"`
+}
+
+type StateRow struct {
+	Label string `yaml:"label"`
+	Value string `yaml:"value"`
+}
+
 type Step struct {
+	State *StatePanel
 	ID    string
 	Title []Span
 	Text  [][]Span

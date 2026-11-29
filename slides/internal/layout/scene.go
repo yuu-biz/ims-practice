@@ -85,6 +85,18 @@ func checkpointPages(d *deck.Deck, s deck.Slide, diagram *Diagram, from, k int) 
 	captionY := BodyBottom - lineHeight(sizeCaption, lineHeightText)
 	page.Elements = append(page.Elements, &TextBox{X: MarginX, Y: captionY, W: SlideWidth - 2*MarginX, H: lineHeight(sizeCaption, lineHeightText), Paragraphs: caption})
 	bottom := captionY - 6
+	if step.State != nil {
+		w := min(600.0, SlideWidth-2*MarginX)
+		state := StateFigure(step.State, MarginX, top, w)
+		rest := SlideWidth - 2*MarginX - w - paneGap
+		paragraphs := (builder{scale: 1}).stepParagraphs(scene, from, k, scene.FirstActive())
+		h := paragraphsHeight(paragraphs, rest)
+		if state.H <= bottom-top && h <= bottom-top {
+			page.Elements = append(page.Elements, state.Elements...)
+			page.Elements = append(page.Elements, &TextBox{X: MarginX + w + paneGap, Y: top, W: rest, H: h, Paragraphs: paragraphs})
+			return []Page{page}, nil
+		}
+	}
 	camera := diagram.Bounds
 	if diagram.View == deck.ViewLadder {
 		camera = diagram.Cameras[k]

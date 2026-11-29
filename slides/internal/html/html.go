@@ -208,6 +208,15 @@ func (w *writer) stageScene(s deck.Slide, diagram *layout.Diagram, i, n int) {
 	b.WriteString("</header>\n")
 	b.WriteString(`<div class="figure">`)
 	diagramSVG(b, w.d, s, diagram, 0, "d-"+scene.ID, diagram.Cameras[0])
+	for _, st := range scene.Steps {
+		if st.State == nil {
+			continue
+		}
+		f := layout.StateFigure(st.State, 0, 0, 420)
+		fmt.Fprintf(b, `<svg class="state-figure" data-step="%s" role="img" aria-label="%s" viewBox="0 0 %s %s" hidden>`, st.ID, html.EscapeString(deck.PlainText(st.Title)), num(f.W), num(f.H))
+		drawElements(b, f.Elements)
+		b.WriteString("</svg>")
+	}
 	if diagram.View == deck.ViewMap {
 		// A small map of the whole shows where a close-up is. A ladder
 		// that scrolls needs none.
