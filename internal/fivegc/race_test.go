@@ -374,3 +374,35 @@ func TestFailedCommandOfAnEndedRegistrationKeepsTheNewVoiceQoSFlow(t *testing.T)
 	}
 	af.quiet()
 }
+
+// Two initial registrations of the same UE overlap: the first has ended
+// the registration before it and is releasing its PDU session locally,
+// while the second completes and the UE sets up PDU session 1 in it. The
+// UE then deregisters. The deregistration must release that session:
+// the UE context is the one of the registration the session was set up
+// in, whichever registration completed last.
+func TestOverlappingRegistrationsLeaveNoSessionAfterDeregistration(t *testing.T) {
+	store := newPausingStore()
+	stub := fivegc.New(stubConf, store, quiet())
+	register(t, stub)
+	establishSession1(t, stub)
+
+	store.hold("TakePDUSession")
+	first := make(chan error, 1)
+	go func() {
+		_, err := stub.Register(t.Context(), imsi1, fivegc.RegistrationRequest{FiveGSRegistrationType: fivegc.InitialRegistration})
+		first <- err
+	}()
+	store.reach(t, "the local release of the first registration")
+	register(t, stub)
+	establishSession1(t, stub)
+	close(store.proceed)
+	if err := wait(t, first, "the first registration"); err != nil {
+		t.Fatal(err)
+	}
+
+	deregister(t, stub)
+	if s, ok := store.PDUSession(ue1Addr); ok {
+		t.Errorf("PDU session left after the deregistration = %+v", s)
+	}
+}

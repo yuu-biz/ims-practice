@@ -155,7 +155,12 @@ var (
 // The event stream of a UE stays on the instance the UE connected to,
 // as the N1 connection of a UE stays on one AMF.
 type Store interface {
-	PutUEContext(c UEContext)
+	// ReplaceUEContext keeps c in place of the context of c.SUPI, and
+	// returns the context it replaced, if any. The two are one step, so
+	// that of two registrations of the same UE that overlap, each ends
+	// exactly the registration it replaced, and the last one kept is
+	// the one in force.
+	ReplaceUEContext(c UEContext) (replaced UEContext, ok bool)
 	UEContext(supi string) (UEContext, bool)
 	// TakeUEContext returns the context of supi and removes it.
 	TakeUEContext(supi string) (UEContext, bool)
@@ -203,11 +208,16 @@ func NewMemoryStore() *MemoryStore {
 	return &MemoryStore{ueContexts: map[string][]byte{}, sessions: map[netip.Addr][]byte{}, bindings: map[string]Binding{}}
 }
 
-func (s *MemoryStore) PutUEContext(c UEContext) {
+func (s *MemoryStore) ReplaceUEContext(c UEContext) (UEContext, bool) {
 	b := encode(c)
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	old, ok := s.ueContexts[c.SUPI]
 	s.ueContexts[c.SUPI] = b
+	s.mu.Unlock()
+	if !ok {
+		return UEContext{}, false
+	}
+	return decode[UEContext](old), true
 }
 
 func (s *MemoryStore) UEContext(supi string) (UEContext, bool) {
