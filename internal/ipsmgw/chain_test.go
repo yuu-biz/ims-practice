@@ -541,8 +541,8 @@ func TestMemoryFullIsAlertedThroughTheServiceCentre(t *testing.T) {
 // with 3.2.6 item 2g: a UE whose memory was full owes the network an
 // RP-SMMA, and here it never arrives, so MCEF stays set in the HSS. The
 // retry of the Service Centre delivers the short message all the same.
-// The routing info answer of that retry showed MCEF, so the Service
-// Centre reports the delivery, and the HSS clears MCEF and the address.
+// The IP-SM-GW reports every delivery that got through to the HSS (TS
+// 23.204 6.5 step 7), and the HSS clears MCEF and the address.
 func TestARetryAfterAFullMemoryClearsTheFlag(t *testing.T) {
 	c := newChainOf(t, answerOK, 1, 1, time.Second)
 	c.registerAlice()
@@ -597,12 +597,13 @@ func (c *chain) deliveredBy(mt *sip.Message, k int) {
 	}
 }
 
-// TestShortMessageForAShutDownIPSMGWGoesThroughAnother: the HSS names
-// the instance of the IP-SM-GW that registered Alice, and the operator
-// has shut that instance down since. It refuses the TFR with
-// DIAMETER_TOO_BUSY, and the Service Centre sends the short message to
-// the other instance of the realm, which finds Alice in the store the
-// two share (RFC 6733 7.1.3).
+// TestShortMessageForAShutDownIPSMGWGoesThroughAnother: the HSS forwards
+// the routing info query to the instance of the IP-SM-GW that registered
+// Alice, and the operator has shut that instance down since. It refuses
+// the query with DIAMETER_TOO_BUSY, the HSS forwards it to the other
+// instance of the realm (RFC 6733 7.1.3), which finds Alice in the store
+// the two share and answers with its own address, and the Service Centre
+// sends the short message there.
 func TestShortMessageForAShutDownIPSMGWGoesThroughAnother(t *testing.T) {
 	c := newChainOf(t, answerOK, 2, 1, time.Hour)
 	c.registerAlice()
@@ -623,10 +624,11 @@ func TestShortMessageForAShutDownIPSMGWGoesThroughAnother(t *testing.T) {
 }
 
 // TestShortMessageForAnIPSMGWWithoutAConnectionGoesThroughAnother: the
-// instance of the IP-SM-GW that the HSS names has lost its connection to
-// the Service Centre, as an instance that stops does. The Service Centre
-// has nothing to send that TFR on, and sends the short message to the
-// other instance of the realm.
+// instance of the IP-SM-GW that answers the routing info query has lost
+// its connection to the Service Centre, as an instance that stops does.
+// The Service Centre has nothing to send that TFR on, and sends the
+// short message to the other instance of the realm, which finds the MT
+// Correlation ID of the first in the store the two share.
 func TestShortMessageForAnIPSMGWWithoutAConnectionGoesThroughAnother(t *testing.T) {
 	c := newChainOf(t, answerOK, 2, 1, time.Hour)
 	c.registerAlice()

@@ -119,12 +119,23 @@ func registered(t *testing.T, kv kvstore.Store, cfg kvjson.Config, instance *hss
 	return ids
 }
 
+// noIPSMGWs is the part of hss.Peers that reaches the IP-SM-GWs, for
+// the fakes of the S-CSCFs: no IP-SM-GW is connected.
+type noIPSMGWs struct{}
+
+func (noIPSMGWs) Forward(context.Context, string, *diam.Message) (*diam.Message, error) {
+	return nil, diameter.ErrPeerUnavailable
+}
+
+func (noIPSMGWs) Hosts(string, uint32) []string { return nil }
+
 // recordingSCSCF is the S-CSCF of every subscriber, which each instance
 // of the HSS reaches. It records the private identity and the
 // application server of each PPR it answers. With stuckAfter above
 // zero, it answers that many PPRs and none after them: those wait until
 // their sender gives them up, and stuck is closed when the first comes.
 type recordingSCSCF struct {
+	noIPSMGWs
 	mu         sync.Mutex
 	pushed     []pushed
 	stuckAfter int

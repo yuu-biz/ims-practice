@@ -2010,6 +2010,10 @@ func (noSMSRegistration) SendRoutingInfoForSM(context.Context, sgd.SendRoutingIn
 	return sgd.SendRoutingInfoForSMAnswer{}, errors.New("no HSS in this test")
 }
 
+func (noSMSRegistration) ReportSMDeliveryStatus(context.Context, sgd.ReportSMDeliveryStatusRequest) (sgd.ReportSMDeliveryStatusAnswer, error) {
+	return sgd.ReportSMDeliveryStatusAnswer{}, errors.New("no HSS in this test")
+}
+
 // The Service Centre ends when the node tells it to, even when no
 // signal to stop came: the start of the node can fail after the SC has
 // started, and the node then returns its error without waiting for a

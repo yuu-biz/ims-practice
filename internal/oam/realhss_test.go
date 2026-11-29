@@ -34,14 +34,20 @@ import (
 // documents of the deployments are in deploy/compose/hss.yaml.
 const emptyMMTelServices = `<MMTelServices xmlns="http://uri.etsi.org/ngn/params/xml/simservs/xcap"/>`
 
-// noPeers is the S-CSCFs of the HSS, which these tests never reach: the
-// subscriptions they provision do not register, so the HSS neither
-// pushes a profile nor deregisters a user.
+// noPeers is the S-CSCFs and the IP-SM-GWs of the HSS, which these
+// tests never reach: the subscriptions they provision do not register,
+// so the HSS neither pushes a profile nor deregisters a user.
 type noPeers struct{}
 
 func (noPeers) Request(context.Context, string, *diam.Message) (*diam.Message, error) {
 	return nil, errors.New("no S-CSCF")
 }
+
+func (noPeers) Forward(context.Context, string, *diam.Message) (*diam.Message, error) {
+	return nil, errors.New("no IP-SM-GW")
+}
+
+func (noPeers) Hosts(string, uint32) []string { return nil }
 
 // newRealHSS serves the provisioning API of internal/hss on a store of
 // its own. Its configuration holds an MMTelServices document, so that a

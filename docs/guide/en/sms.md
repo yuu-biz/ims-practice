@@ -26,9 +26,9 @@ A short message can travel to a phone in several ways. Over the IMS, which this 
 | P-CSCF | 172.28.0.40 | Passes each MESSAGE between a UE and its S-CSCF, as for a call. |
 | S-CSCF | 172.28.0.30 | Serves both UEs. Its initial filter criteria (iFCs) send registrations and short messages to the IP-SM-GW. |
 | I-CSCF | 172.28.0.20 | Entry point of the home network for the MESSAGEs that the IP-SM-GW sends. It asks the HSS where the user is (LIR). |
-| IP-SM-GW | 172.28.0.70 | The application server (AS) of SMS over IP (TS 24.341 5.3.3). It turns a MESSAGE into a short message for the SC and back. |
+| IP-SM-GW | 172.28.0.70 | The application server (AS) of SMS over IP (TS 24.341 5.3.3). It turns a MESSAGE into a short message for the SC and back, and answers in place of the HSS the query of the SC about a user it serves. |
 | SC | 172.28.0.71 | The Service Centre: it takes each short message, holds it until it is delivered or its validity period ends, and delivers it (TS 23.040 6.1). The IP-SM-GW hands it the short messages of the UEs over SGd, and it brings back the ones for them over the same interface. |
-| HSS | 172.28.0.10 | Holds the iFCs (Cx). It answers the IP-SM-GW over Sh, as it does every application server, and over S6c when the IP-SM-GW tells it that a user can take short messages again. It answers the SC over S6c: which node serves a recipient, which Service Centres hold short messages for a user, and when that user can take them again. |
+| HSS | 172.28.0.10 | Holds the iFCs (Cx). It answers the IP-SM-GW over Sh, as it does every application server, and over S6c when the IP-SM-GW tells it that a user can take short messages again. It answers the SC over S6c: which Service Centres hold short messages for a user, and when that user can take them again. The query of which node serves a recipient it forwards to the IP-SM-GW registered for the recipient, which answers it. |
 | DNS | 172.28.0.2 | Gives the address of `ipsmgw.ims.mnc001.mcc001.3gppnetwork.org`, the AS named in the iFCs. |
 
 Two more numbers matter. The SC address, `+12025550100`, is what each UE puts in the short message as its SC; the UE simulator has it as `-sc`. The IP-SM-GW has the number `+12025550199`, which it registers in the HSS for each user it serves. All numbers are in the 555-0100 to 555-0199 range that the North American Numbering Plan keeps for fiction.
@@ -39,9 +39,9 @@ The CSCFs only route SIP. Short messages need a node that speaks both SIP and th
 
 The IP-SM-GW calls the SC through the `ServiceCentre` interface in `internal/ipsmgw/servicecentre.go`. Behind that interface sits either the SGd client, which this network uses, or the stub of `internal/sc`, which an IP-SM-GW whose configuration names no Service Centre among its Diameter peers uses instead. The stub holds nothing: it passes each short message on at once, and one that cannot be delivered then is dropped. [Follow a short message between two IMS networks](interconnect.md) shows that deployment.
 
-The IP-SM-GW talks to the HSS over Sh (TS 29.328, TS 29.329). It writes which IP-SM-GW serves a user with a Profile-Update-Request (PUR), and reads the user's IMSI with a User-Data-Request (UDR). To know when to write, the IP-SM-GW subscribes to the registration state of each user, as the P-CSCF does. Over S6c it tells the HSS that a user can take short messages again, with a Ready-For-SM. That command is this project's own: a network carries the notice in MAP, which this project does not implement ([When the UE cannot take it](#when-the-ue-cannot-take-it-hold-alert-and-resend)).
+The IP-SM-GW talks to the HSS over Sh (TS 29.328, TS 29.329). It writes which IP-SM-GW serves a user with a Profile-Update-Request (PUR), and reads the user's IMSI with a User-Data-Request (UDR). To know when to write, the IP-SM-GW subscribes to the registration state of each user, as the P-CSCF does. Over S6c it answers the query about a recipient that the HSS forwards to it, reports to the HSS each delivery that got through, and tells the HSS that a user can take short messages again, with a Ready-For-SM. That command is this project's own: a network carries the notice in MAP, which this project does not implement ([When the UE cannot take it](#when-the-ue-cannot-take-it-hold-alert-and-resend)).
 
-The SC talks to the HSS over S6c (TS 29.338 5). It asks which node serves a recipient with a Send-Routing-Info-for-SM (SRR), and reports how a delivery ended with a Report-SM-Delivery-Status (RDR): a delivery that failed, so that the HSS keeps its address in the message waiting data (MWD) of the user, or one that got through while the HSS held a flag for the user, so that the HSS clears it. It is told with an Alert-Service-Centre (ALR) that the user can take short messages again. Over SGd it takes a short message from the IP-SM-GW with an MO-Forward-Short-Message (OFR) and brings one back with an MT-Forward-Short-Message (TFR).
+The SC talks to the HSS over S6c (TS 29.338 5). It asks which node serves a recipient with a Send-Routing-Info-for-SM (SRR), which the HSS forwards to the IP-SM-GW of the recipient, and reports a delivery that failed with a Report-SM-Delivery-Status (RDR), so that the HSS keeps its address in the message waiting data (MWD) of the user. A delivery that got through is reported to the HSS by the IP-SM-GW, with an RDR of its own. It is told with an Alert-Service-Centre (ALR) that the user can take short messages again. Over SGd it takes a short message from the IP-SM-GW with an MO-Forward-Short-Message (OFR) and brings one back with an MT-Forward-Short-Message (TFR).
 
 ## How the S-CSCF picks the IP-SM-GW
 
@@ -308,6 +308,8 @@ When the UE deregisters, the S-CSCF ends the subscription with a NOTIFY whose Su
   |<--------|         |         |         |         |         |         |
   |         |         |         |         |-------->|         |         |  OFR (5)
   |         |         |         |         |         |-------->|         |  SRR (5)
+  |         |         |         |         |<------------------|         |  SRR, forwarded by the HSS
+  |         |         |         |         |------------------>|         |  SRA, with an MT Correlation ID
   |         |         |         |         |         |<--------|         |  SRA
   |         |         |         |         |<--------|         |         |  OFA
   |         |         |         |<--------|         |         |         |  MESSAGE submit report (6)
@@ -321,6 +323,8 @@ When the UE deregisters, the S-CSCF ends the subscription with a NOTIFY whose Su
   |         |         |-------->|         |         |         |         |
   |         |         |         |-------->|         |         |         |
   |         |         |         |         |         |-------->|         |  SRR (8)
+  |         |         |         |         |<------------------|         |  SRR, forwarded by the HSS
+  |         |         |         |         |------------------>|         |  SRA, with an MT Correlation ID
   |         |         |         |         |         |<--------|         |  SRA
   |         |         |         |         |<--------|         |         |  TFR (8)
   |         |         |         |<--------|         |         |         |  MESSAGE SMS-DELIVER (8)
@@ -340,11 +344,13 @@ When the UE deregisters, the S-CSCF ends the subscription with a NOTIFY whose Su
   |         |         |         |         |-------->|         |         |  TFA (12)
   |         |<--------|         |         |         |         |         |
   |         |---------------------------------------------------------->|
+  |         |         |         |         |------------------>|         |  RDR, delivered (12)
+  |         |         |         |         |<------------------|         |  RDA
 ```
 
 The I-CSCF does not record-route, and a MESSAGE starts no dialog, so every MESSAGE and its response go hop by hop. The MESSAGEs that the IP-SM-GW sends are new requests, each with its own Call-ID; the ladder of the Lab draws one Call-ID at a time.
 
-The ladder draws one thing after another, but some of them run at the same time. The IP-SM-GW hands the message to the SC as soon as it has sent the 202, so the OFR of step 5 may come before the 202 in the capture. Once the SC has taken the message, the submit report (step 6) and the delivery (step 8) leave together, and their LIRs and responses are interleaved.
+The ladder draws one thing after another, but some of them run at the same time. The IP-SM-GW hands the message to the SC as soon as it has sent the 202, so the OFR of step 5 may come before the 202 in the capture. The SRR that the HSS forwards to the IP-SM-GW keeps the Session-Id of the SRR of the SC, so its SRA and the SRA that goes back to the SC have the same Session-Id; the addresses tell them apart. Once the SC has taken the message, the submit report (step 6) and the delivery (step 8) leave together, and their LIRs and responses are interleaved.
 
 UE 1's `ue sms` registers just before it sends, so the capture also has the flow of the section above for UE 1, which may still be going on when the MESSAGE of step 1 is sent.
 
@@ -382,7 +388,7 @@ The IP-SM-GW sends the SMS-SUBMIT to the SC in an **MO-Forward-Short-Message** (
 - **`SM-RP-UI`**, the SMS-SUBMIT as UE 1 wrote it, octet for octet.
 - **Destination-Realm** `ims.mnc001.mcc001.3gppnetwork.org` and no Destination-Host: any instance of the SC may answer (TS 29.338 6.3.1.1).
 
-Before it takes the message, the SC asks the HSS whether anyone has the number: a **Send-Routing-Info-for-SM** (SRR, command 8388647 of S6c) with the MSISDN `12025550102`, which TS 23.040 8.2.2 lets the SMS-IWMSC send. The SRA names the IP-SM-GW that serves UE 2, from the registration of step R5, and carries UE 2's IMSI in User-Name. A number no subscriber has gets DIAMETER_ERROR_USER_UNKNOWN instead, and the sender hears so at once rather than in a status report (see "When it fails").
+Before it takes the message, the SC asks the HSS whether anyone has the number: a **Send-Routing-Info-for-SM** (SRR, command 8388647 of S6c) with the MSISDN `12025550102`, which TS 23.040 8.2.2 lets the SMS-IWMSC send. The HSS does not answer that SRR itself. UE 2 has an IP-SM-GW registered from step R5, so the HSS acts as a Diameter proxy and forwards the SRR to that IP-SM-GW (TS 29.338 5.3.1.1.3, TS 23.204 6.4 step 3a). The IP-SM-GW answers in place of the HSS; step 8 has what each of them writes. The SRA that comes back to the SC names the IP-SM-GW that serves UE 2 and carries, in User-Name, an MT Correlation ID in place of UE 2's IMSI. A number no subscriber has gets DIAMETER_ERROR_USER_UNKNOWN from the HSS itself, and the sender hears so at once rather than in a status report (see "When it fails").
 
 The SC takes the short message, gives it a time stamp of its own (TP-SCTS) and answers the OFA with Result-Code 2001 (DIAMETER_SUCCESS) and the SMS-SUBMIT-REPORT in `SM-RP-UI`. From here on the short message belongs to the SC, which keeps it until it is delivered or its validity period ends (TS 23.040 6.1).
 
@@ -411,14 +417,28 @@ The submit report is a request of its own, which stands alone with no tie to the
 
 The SC turns the SMS-SUBMIT into an SMS-DELIVER: the sender's number as TP-OA, the time it took the message as TP-SCTS, the same text, and TP-SRI set because UE 1 asked for a status report.
 
-It then asks the HSS again, with an SRR of its own (TS 23.040 8.1.1): the first one belonged to the SMS-IWMSC taking the message, this one to the SMS-GMSC delivering it, and in between the user may have moved or gone. The SRA names the IP-SM-GW again, and the SC sends it the short message in an **MT-Forward-Short-Message** (TFR, command 8388646 of SGd), which TS 29.338 6.2.2 describes:
+It then asks the HSS again, with an SRR of its own (TS 23.040 8.1.1): the first one belonged to the SMS-IWMSC taking the message, this one to the SMS-GMSC delivering it, and in between the user may have moved or gone. The HSS forwards it to the IP-SM-GW of UE 2, as in step 5. Look at the SRR that the HSS sends:
+
+- **Origin-Host** still the SC's, and the End-to-End Identifier of the SC's SRR: a proxy does not make a request of its own (RFC 6733 6.1.9).
+- **Route-Record** the SC, the peer the HSS got the SRR from (RFC 6733 6.1.9, 6.7.1). An HSS that finds its own name there has a loop, and answers DIAMETER_LOOP_DETECTED (RFC 6733 6.1.3).
+- **Destination-Host** the IP-SM-GW's Diameter identity, which the HSS has from the registration (TS 29.338 5.3.1.1.3).
+
+The HSS reaches the IP-SM-GW over the connection that the IP-SM-GW opened to it. When the IP-SM-GW of the registration is not connected to that instance of the HSS, or answers DIAMETER_TOO_BUSY, the HSS forwards the SRR to another IP-SM-GW of the same realm that is connected to it, one that announced both Sh and S6c in its CER: the HSS chooses the destination of a request that it forwards, and the instances of the IP-SM-GW keep their users in one store, so any of them can answer. When none can, the HSS answers DIAMETER_UNABLE_TO_DELIVER. An SRR that an IP-SM-GW sends itself is answered by the HSS, never forwarded (TS 23.204 6.4 NOTE 1).
+
+The IP-SM-GW knows UE 2 from step R5, with the IMSI that the UDA gave, so it answers at once without asking the HSS (TS 24.341 5.3.3.3). TS 23.204 6.4 step 3b and TS 29.338 5.2.1.4 have it ask the HSS with an SRR of its own every time; this IP-SM-GW follows TS 24.341 5.3.3.3, the procedure of the IP-SM-GW itself, and asks only for a number it knows no user of, passing an error of the HSS back to the SC. It reaches no domain but the IMS, so it has no use for the MSC or SGSN that such a query would return. Its SRA carries:
+
+- **Serving-Node** the IP-SM-GW alone: its number, Diameter identity and realm (TS 23.204 6.4 step 3c, TS 29.338 5.3.3.6).
+- **User-Name** an MT Correlation ID in place of UE 2's IMSI (TS 29.338 Table 5.2.1.1-2). It has the structure of an IMSI (TS 23.040 3.2.7a): the first six digits of the IMSI, which are the MCC and the MNC with the first digit of the MSIN after an MNC of two digits, here `001010`, and a Sender ID of nine random digits. The IP-SM-GW keeps the ID with the IMSI for five minutes in the store that its instances share, and writes it only where no live ID has the same digits, so one ID names one user while it lives. The SC never learns UE 2's IMSI.
+- No **MWD-Status**: the IP-SM-GW does not know what the HSS holds for UE 2.
+
+The HSS passes that answer back to the SC with the Hop-by-Hop Identifier of the SC's SRR (RFC 6733 6.2.2), and the SC sends the short message to the IP-SM-GW in an **MT-Forward-Short-Message** (TFR, command 8388646 of SGd), which TS 29.338 6.2.2 describes:
 
 - **Destination-Host** the IP-SM-GW's Diameter identity, which the SRA gave. A TFR always names the node it goes to (TS 29.338 6.3.1.2).
-- **User-Name** UE 2's IMSI, which is how a TFR names the recipient (TS 29.338 Table 6.2.2.1/1). The IP-SM-GW finds the user by the IMSI it read in step R5.
+- **User-Name** the MT Correlation ID of the SRA, which is how the SMS-GMSC names the recipient after such an answer (TS 23.204 6.4 step 4). The IP-SM-GW turns it back into the IMSI it read in step R5, and finds the user by it. A User-Name that names no live ID is taken for an IMSI, which a TFR carries after an answer of the HSS itself (TS 29.338 Table 6.2.2.1/1).
 - **SC-Address** `12025550100`, which becomes the RP-OA of the RP-DATA to the UE.
 - **`SM-RP-UI`**, the SMS-DELIVER.
 
-The IP-SM-GW looks the IMSI up, finds UE 2 and sends the short message in a MESSAGE (TS 24.341 5.3.3.4.2):
+The IP-SM-GW finds UE 2 and sends the short message in a MESSAGE (TS 24.341 5.3.3.4.2):
 
 - **Request-URI** `tel:+12025550102`, the tel URI of the IMSI it was given (TS 23.204 6.4 step 6).
 - **Accept-Contact: \*;+g.3gpp.smsip;require;explicit** and **Request-Disposition: no-fork**.
@@ -451,6 +471,8 @@ The delivery report is an originating request of UE 2, a MESSAGE with an SMS bod
 
 Only now does the TFR of step 8 get its answer: the **TFA** with Result-Code 2001, which tells the SC that the short message arrived (TS 23.204 6.4 NOTE 4). The SC drops it from its queue, and sends the status report if the sender asked for one. The TFR therefore waits for as long as the delivery takes, up to 66 seconds here, which is why the SC waits longer than that for a TFA: TS 23.204 6.5a NOTE 1 has the timer of the SMS-GMSC made longer where it leaves the serving node too little time.
 
+Once the TFA is on its way, the IP-SM-GW reports the delivery to the HSS: a **Report-SM-Delivery-Status** (RDR) for UE 2's MSISDN with the SC-Address of the TFR, whose `IP-SM-GW-SM-Delivery-Outcome` has the `SM-Delivery-Cause` SUCCESSFUL_TRANSFER (TS 23.204 6.5 step 7, TS 29.338 5.2.3). The HSS takes the reports of the IP-SM-GW (TS 23.204 5.3.2): it clears what it holds for UE 2 and alerts any other Service Centre that still waits for UE 2 ([The notification of free memory is lost](#the-notification-of-free-memory-is-lost)). The IP-SM-GW does not know what the HSS holds, so it reports every delivery that got through. A delivery that failed is reported by the SC, as the next sections show.
+
 TS 23.204 6.5 step 3 asks that the delivery report reach the IP-SM-GW that sent the short message. Here DNS may give another IP-SM-GW node, so every IP-SM-GW node keeps the deliveries in one shared `Store`, and whichever node gets the report finishes the delivery (`TestDeliveryReportThroughAnotherIPSMGW` in `internal/ipsmgw/network_test.go`). The wait for the report, 64 seconds, is kept with the delivery: every node looks once a second for the deliveries whose wait is over and tells the SC that those it finds could not be confirmed, so a delivery is not left without an outcome when the node that sent the message stops.
 
 ## The status report
@@ -461,6 +483,8 @@ UE 1 asked for one (TP-SRR in the SMS-SUBMIT), so once the delivery report is in
  UE 1     P-CSCF    S-CSCF    I-CSCF   IP-SM-GW   SC   HSS
   |         |         |         |          |    SRR (13)    |
   |         |         |         |          |    |---------->|
+  |         |         |         |          |<---------------|  SRR, forwarded
+  |         |         |         |          |--------------->|  SRA
   |         |         |         |          |    |  SRA      |
   |         |         |         |          |    |<----------|
   |         |         |         |          |<---| TFR (13)  |
@@ -478,7 +502,7 @@ UE 1 asked for one (TP-SRR in the SMS-SUBMIT), so once the delivery report is in
   |<--------|<--------|<-------------------|           |
 ```
 
-13. As soon as the TFA of step 12 is in, the SC puts an SMS-STATUS-REPORT for `+12025550101` in the queue of that number and delivers it like any short message: an SRR for the sender, and a TFR to the IP-SM-GW that serves them. The capture may show the SRR before the 202 of step 12.
+13. As soon as the TFA of step 12 is in, the SC puts an SMS-STATUS-REPORT for `+12025550101` in the queue of that number and delivers it like any short message: an SRR for the sender, which the HSS forwards to the IP-SM-GW that serves UE 1 and which that IP-SM-GW answers with an MT Correlation ID for UE 1, and a TFR to that IP-SM-GW. The capture may show the SRR before the 202 of step 12. After the TFA of the status report, the IP-SM-GW reports that delivery to the HSS as after step 12.
 14. The IP-SM-GW sends the status report like a short message (TS 24.341 5.3.3.4.4): to UE 1's tel URI, with Accept-Contact and `Request-Disposition: no-fork`, and an RP-DATA with an SMS-STATUS-REPORT inside. It repeats the TP-MR of the SMS-SUBMIT, the recipient as TP-RA, and the time the SC took the message as TP-SCTS. TP-MR is only 8 bits and wraps, so UE 1 records the report on a message only when all three match: a late report for an old message must not show its result on a newer one with the same TP-MR. TP-ST 0x00 says that the recipient received it (TS 23.040 9.2.3.15).
 15. UE 1 answers 200 and acknowledges the status report with a delivery report, as UE 2 did in step 11 (TS 24.341 5.3.1.3).
 
@@ -515,6 +539,8 @@ The ladders leave out the P-CSCF between the S-CSCF and the UE, and the LIR with
   |         |         |         |<--------|         |  ALR (A7)
   |         |         |         |-------->|         |  ALA
   |         |         |         |-------->|         |  SRR (A8)
+  |         |         |<------------------|         |  SRR, forwarded by the HSS
+  |         |         |------------------>|         |  SRA
   |         |         |         |<--------|         |  SRA
   |         |         |<--------|         |         |  TFR (A8)
   |         |<--------|         |         |         |  MESSAGE SMS-DELIVER
@@ -523,16 +549,18 @@ The ladders leave out the P-CSCF between the S-CSCF and the UE, and the LIR with
   |<------------------------------------------------|  200, then MESSAGE delivery report (A9)
   |------------------>|         |         |         |
   |         |         |-------->|         |         |  TFA 2001 (A9)
+  |         |         |------------------>|         |  RDR, delivered (A9)
+  |         |         |<------------------|         |  RDA
 ```
 
 - **A1 to A2.** The delivery is the one of step 8 above, as far as UE 2, which answers **480 (Temporarily Unavailable)**: it was reached, but its state does not allow the request (TS 24.341 5.3.3.4.2). No delivery report follows.
 - **A3.** TS 29.311 6.1.4.4.1 maps a 480 to the user error of MAP for an absent subscriber, which TS 29.338 7.3.3 carries as **DIAMETER_ERROR_ABSENT_USER (5550)** in the TFA. The IP-SM-GW also raises its own UE-Not-Reachable-for-IP flag (UNRI) for the user, since only it knows that the delivery over IMS failed (TS 23.040 2.1.1).
-- **A4.** The SC tells the HSS with a **Report-SM-Delivery-Status** (RDR, command 8388649 of S6c) whose `SM-Delivery-Cause` is ABSENT_USER (TS 29.338 5.2.3, TS 23.040 3.2.8). The HSS puts the SC's address in the MWD and sets UNRI of its own. While UNRI is set the HSS names no serving node in an SRA, so a Service Centre that asks now is not sent to an IP-SM-GW where the delivery would fail again (TS 29.338 5.2.1.3).
+- **A4.** The SC tells the HSS with a **Report-SM-Delivery-Status** (RDR, command 8388649 of S6c) whose `SM-Delivery-Cause` is ABSENT_USER (TS 29.338 5.2.3, TS 23.040 3.2.8). The HSS puts the SC's address in the MWD and sets UNRI of its own. While UNRI is set the HSS has no serving node for UE 2: it answers an SRR itself with DIAMETER_ERROR_ABSENT_USER instead of forwarding it, so a Service Centre that asks now is not sent to an IP-SM-GW where the delivery would fail again (TS 29.338 5.2.1.3).
 - **A5.** `{"available": true}` takes short messages again, and the next request of UE 2 that reaches the IP-SM-GW says that the UE is there, whatever that request carries (TS 23.204 6.5b step 2). The run uses a short message of UE 2's own, whose own OFR the ladder leaves out. A re-registration says the same, as the next run shows.
 - **A6.** The IP-SM-GW clears its own UNRI and tells the HSS over S6c in a **Ready-For-SM** whose `Alert-Reason` is UE_PRESENT. A network sends this notice in the READY_FOR_SM service of MAP (TS 23.204 6.5b step 2d, TS 29.002 12.4.1). Neither S6c nor Sh has a command for it, and this project speaks no MAP, so Ready-For-SM is a command of this project's own, with the experimental command code 16777214 of RFC 6733 11.2.1 ([What this project simplifies](#what-this-project-simplifies)). Wireshark shows it as an unknown command and warns that its dictionary does not have it; the AVPs inside it are standard ones, which it decodes. `User-Identifier` names UE 2 by MSISDN, as in an RDR, `IP-SM-GW-Number` names the IP-SM-GW, and `Alert-Reason` is the AVP with which an MME tells the HSS the same over S6a (TS 29.272 7.3.83). The HSS acts only when that number is the one that UE 2 is registered with. Its answer does not wait for the alert, so the capture may show it before the ALR.
 - **A7.** The HSS clears UNRI and sends every Service Centre in the MWD an **Alert-Service-Centre** (ALR, command 8388648 of S6c), over the connection that Service Centre opened (TS 29.338 5.2.2, TS 23.040 3.2.6 item 2c). An address whose Service Centre answers with an ALA leaves the MWD. The HSS finds the Diameter identity of the Service Centre by its address, in `service_centres` of `deploy/compose/hss.yaml`, and names it in Destination-Host (TS 29.338 5.3.1.2). A Service Centre that runs as several instances is listed there with one identity for each, under `hosts`, and the HSS alerts them in that order until one answers with a successful ALA: the instances hold the same short messages, so any one of them delivers.
-- **A8.** The alert makes the queue of that number due at once, ahead of the retry schedule: an SRR, which names the IP-SM-GW again now that UNRI is clear, and the TFR of the short message the SC held. The SC starts the delivery before it answers the alert, and the HSS takes the SC's address out of the MWD only once the ALA is back, so the SRA usually still carries **MWD-Status** 0: the SC's address is in the MWD, and no flag is set (TS 29.338 5.3.3.8). With no flag set, the SC does not report the delivery that follows ([The notification of free memory is lost](#the-notification-of-free-memory-is-lost)).
-- **A9.** UE 2 takes it this time. Its delivery report ends the delivery, and the TFA says 2001, as in steps 11 and 12.
+- **A8.** The alert makes the queue of that number due at once, ahead of the retry schedule: an SRR, which the HSS forwards to the IP-SM-GW again now that UNRI is clear, and the TFR of the short message the SC held, with the new MT Correlation ID of the IP-SM-GW's answer. The SC starts the delivery before it answers the alert, so its SRR may come before the ALA.
+- **A9.** UE 2 takes it this time. Its delivery report ends the delivery, the TFA says 2001, as in steps 11 and 12, and the IP-SM-GW reports the delivery to the HSS. The flags are clear already, so the report changes nothing there.
 
 ### UE 2 only registers again
 
@@ -595,7 +623,7 @@ The resend is the one of A8 and A9.
 - **B6 to B7.** The IP-SM-GW passes the notification to the HSS in a Ready-For-SM whose `Alert-Reason` is UE_MEMORY_AVAILABLE: the command of this project's own of A6, in place of the READY_FOR_SM of MAP with the alert reason memoryAvailable (TS 23.204 6.6 step 3, TS 24.341 5.3.3.4.1). The HSS clears MCEF and UNRI and alerts the Service Centres of the MWD (TS 23.040 3.2.6 item 2f).
 - **B8.** The IP-SM-GW answered the MESSAGE of B5 with 202 at once, before it passed the notification on, as it answers every MESSAGE of a UE; the RP-ACK comes in a MESSAGE of its own. It goes to the UE only after the HSS has taken the notification, so an RP-ACK never tells the UE that a notification got through when it did not. A notification that does not get through gets an RP-ERROR instead, with the cause that TS 23.040 11.2 gives the error of the HSS: RP-Cause 30, unknown subscriber, for a number that the HSS does not know, 69, requested facility not implemented, for an HSS that does not support Ready-For-SM, and 38, network out of order, for an HSS that does not answer or cannot take the notification. After any of them the UE still owes a notification.
 
-The resend is the one of A8 and A9: an SRR, the TFR of the short message the SC held, and the delivery report that ends it.
+The resend is the one of A8 and A9: an SRR that the HSS forwards to the IP-SM-GW, the TFR of the short message the SC held, the delivery report that ends it, and the report of the IP-SM-GW.
 
 ### The notification of free memory is lost
 
@@ -606,7 +634,9 @@ An RP-SMMA can be lost on its way. UE 2 then has memory again while MCEF is stil
   :         :         :         :         :         :  B1 to B4: the memory is full, and the SC holds the short message
   :         :         :         :         :         :  UE 2 has memory again, and its RP-SMMA is lost
   |         |         |         |-------->|         |  SRR at the retry (D1)
-  |         |         |         |<--------|         |  SRA with MWD-Status MCEF-Set
+  |         |         |<------------------|         |  SRR, forwarded by the HSS
+  |         |         |------------------>|         |  SRA, with no MWD-Status
+  |         |         |         |<--------|         |  SRA
   |         |         |<--------|         |         |  TFR (D2)
   |         |<--------|         |         |         |  MESSAGE SMS-DELIVER
   |<--------|         |         |         |         |
@@ -614,17 +644,17 @@ An RP-SMMA can be lost on its way. UE 2 then has memory again while MCEF is stil
   |<------------------------------------------------|  200, then MESSAGE delivery report (D2)
   |------------------>|         |         |         |
   |         |         |-------->|         |         |  TFA 2001 (D2)
-  |         |         |         |-------->|         |  RDR SUCCESSFUL_TRANSFER (D3)
-  |         |         |         |<--------|         |  RDA
+  |         |         |------------------>|         |  RDR SUCCESSFUL_TRANSFER (D3)
+  |         |         |<------------------|         |  RDA
 ```
 
-- **D1.** The retry comes after the delay of `retry_delays`. A full memory left UNRI clear, so the SRA names the IP-SM-GW. It also carries **MWD-Status** with bit 2, MCEF-Set: the HSS has MCEF set for the user. Bit 0, SC-Address Not included, is clear, as the SC's address is in the MWD (TS 29.338 5.3.3.8).
+- **D1.** The retry comes after the delay of `retry_delays`. A full memory left UNRI clear, so the HSS forwards the SRR to the IP-SM-GW, which answers with its own address and an MT Correlation ID. That answer carries no **MWD-Status**: the HSS has MCEF set for the user, but the SC does not learn of it.
 - **D2.** The delivery of A8 and A9. UE 2 takes the short message this time, and the TFA says 2001.
-- **D3.** A delivery that succeeds while the HSS has MCEF, MNRF or MNRG set for the user is one that the SMS-GMSC reports (TS 23.040 10.1 operation 3, 3.2.6 items 2g and 2h). The SC sends an RDR whose `SM-Delivery-Cause` is SUCCESSFUL_TRANSFER, for the IP-SM-GW that delivered it (TS 29.338 5.2.3.1, 5.3.3.19). The HSS clears MCEF, takes the SC's address out of the MWD, and alerts the other Service Centres that are still in it. Where the IP-SM-GW reports to the HSS itself, the HSS ignores this report of the SMS-GMSC and acts on the one of the IP-SM-GW (TS 23.204 6.5 steps 7 and 8). The IP-SM-GW of this project sends none, so the HSS acts on the report of the SC ([What this project simplifies](#what-this-project-simplifies)).
+- **D3.** After the TFA, the IP-SM-GW reports the delivery to the HSS, as it reports every delivery that got through (TS 23.204 6.5 step 7): an RDR whose `IP-SM-GW-SM-Delivery-Outcome` has the `SM-Delivery-Cause` SUCCESSFUL_TRANSFER (TS 29.338 5.2.3.1, 5.3.3.19). The HSS clears MCEF, takes the SC's address out of the MWD, and alerts the other Service Centres that are still in it (TS 23.040 3.2.6 items 2g and 2h). The SMS-GMSC reports such a delivery itself where an MWD-Status shows a flag (TS 23.040 10.1 operation 3), which the SC of this project does too. In this network the SRA comes from the IP-SM-GW without one, so the report is the IP-SM-GW's.
 
-Without D3, MCEF would stay set. When UE 2 was away and back again later, its registration would alert nobody, and a short message held for it then would wait for the next retry. The SC sends the report once: the short message has reached UE 2 and leaves the SC whether or not the RDA comes back. An HSS that did not get the report keeps MCEF set until the next notification of free memory from UE 2, or the report of a later delivery, clears it.
+Without D3, MCEF would stay set. When UE 2 was away and back again later, its registration would alert nobody, and a short message held for it then would wait for the next retry. The IP-SM-GW sends the report once: the short message has reached UE 2 whether or not the RDA comes back. An HSS that did not get the report keeps MCEF set until the next notification of free memory from UE 2, or the report of a later delivery, clears it.
 
-`TestARetryAfterAFullMemoryClearsTheFlag` in `internal/ipsmgw/chain_test.go` runs these steps with a retry after one second; in this network the retry is an hour away. The SRA of a resend that an alert set off carries no MCEF-Set, since the notification has cleared MCEF before the alert, so A8 is followed by no such RDR.
+`TestARetryAfterAFullMemoryClearsTheFlag` in `internal/ipsmgw/chain_test.go` runs these steps with a retry after one second; in this network the retry is an hour away. After a resend that an alert set off, the notification has cleared MCEF already, so the report of A9 finds nothing to clear.
 
 ## When it fails
 
@@ -715,11 +745,12 @@ It answers 503 to:
 
 A method that the IP-SM-GW does not take at all keeps its 405 (Method Not Allowed), out of service or not: the method is no more supported out of service than in it, and the next instance would answer the same.
 
-On its Diameter side the IP-SM-GW refuses a short message that a Service Centre brings over SGd, with DIAMETER_TOO_BUSY (3004). That is the answer of a node that is up but cannot serve a request that names it, and RFC 6733 7.1.3 has the node that gets it try an alternate peer. Nothing of the delivery has begun, so the Service Centre sends the TFR again to another instance of the IP-SM-GW: one of the same realm that is connected to it over SGd. Any instance finds the user by the IMSI, since the instances keep their users in one store. A command the IP-SM-GW does not take at all keeps its DIAMETER_COMMAND_UNSUPPORTED (3001), as a method keeps its 405.
+On its Diameter side the IP-SM-GW refuses, with DIAMETER_TOO_BUSY (3004), the routing info query that the HSS forwards to it and a short message that a Service Centre brings over SGd. That is the answer of a node that is up but cannot serve a request that names it, and RFC 6733 7.1.3 has the node that gets it try an alternate peer. Nothing has begun, so the HSS forwards the query to another instance of the IP-SM-GW of the same realm that is connected to it, and that instance answers with its own address; a TFR that reaches the instance out of service all the same, because the operator shut it down after it had answered the query, goes again from the Service Centre to another instance of the realm that is connected to it over SGd. Any instance finds the user by the MT Correlation ID, since the instances keep their users and those IDs in one store. A command the IP-SM-GW does not take at all keeps its DIAMETER_COMMAND_UNSUPPORTED (3001), as a method keeps its 405.
 
 ```text
  SC          IP-SM-GW 1     IP-SM-GW 2     UE 2
-  |  TFR        |              |              |  Destination-Host: the instance the HSS named
+  :             :              :              :  the HSS forwarded the query to IP-SM-GW 1, which answered it
+  |  TFR        |              |              |  Destination-Host: the instance that answered the query
   |------------>|              |              |
   |  TFA 3004   |              |              |  DIAMETER_TOO_BUSY: nothing has begun
   |<------------|              |              |
@@ -734,9 +765,9 @@ On its Diameter side the IP-SM-GW refuses a short message that a Service Centre 
 - **The SC makes the switch, not the Diameter routing.** A TFR names its node in Destination-Host (TS 29.338 6.3.1.2), which makes its destination fixed: a Diameter agent cannot send such a request to another server, and answers DIAMETER_UNABLE_TO_DELIVER when its destination is gone (RFC 6733 5.5.4). The sender is the one that can choose another node.
 - **An instance that the SC has no connection to**, because it has stopped, is passed over in the same way, before any TFR goes out to it.
 - **A TFR that went out and got no answer stays with its instance.** That instance may have delivered the short message already, and the UE would get it twice. The SC keeps the short message for its next retry instead.
-- **The HSS goes on naming the instance that registered the user**, until the user's ability to take short messages changes (TS 24.341 5.3.3.2), so each short message for that user goes to it first.
+- **The HSS goes on forwarding the query to the instance that registered the user first**, until the user's ability to take short messages changes (TS 24.341 5.3.3.2). The instance that is out of service answers it DIAMETER_TOO_BUSY, and the HSS forwards it to another one (`TestShortMessageForAShutDownIPSMGWGoesThroughAnother` in `internal/ipsmgw/chain_test.go`).
 
-This network runs one instance of the IP-SM-GW, so the Service Centre has no other to try, and a short message for a user waits for its next retry while the IP-SM-GW is out of service. `TestShortMessageForAShutDownIPSMGWGoesThroughAnother` in `internal/ipsmgw/chain_test.go` runs it with two.
+This network runs one instance of the IP-SM-GW, so neither the HSS nor the Service Centre has another to try: the SRA is DIAMETER_TOO_BUSY, and a short message for a user waits for its next retry while the IP-SM-GW is out of service. `TestShortMessageForAShutDownIPSMGWGoesThroughAnother` in `internal/ipsmgw/chain_test.go` runs it with two.
 
 3. Unlock the IP-SM-GW with the same request and `UNLOCKED`, and send the short message again:
 
@@ -908,6 +939,8 @@ A text with a character outside the alphabet, such as Japanese, is sent in UCS2 
 | `diameter.applicationId == 16777313` | SGd, between the IP-SM-GW and the Service Centre: the short messages themselves. `16777312` is S6c, between the Service Centre and the HSS (TS 29.338 4.8), which also carries the Ready-For-SM of the IP-SM-GW to the HSS. |
 | `diameter.cmd.code == 16777214` | Ready-For-SM, with which the IP-SM-GW tells the HSS that a user can take short messages again, and its answers. It is this project's own command, so Wireshark names it `Unknown` and adds the warning `diameter.cmd.code.unknown`. `diameter.Alert-Reason == 1` finds the ones that say the memory is free. |
 | `diameter.cmd.code == 8388646` | The short messages that the Service Centre forwards to a serving node (TFR), and the answers that say how each delivery ended (TFA). `8388645` is the pair of a short message from a UE (OFR, OFA), `8388647` the routing info query (SRR, SRA), `8388649` the delivery status report (RDR, RDA) and `8388648` the alert (ALR, ALA). |
+| `diameter.Route-Record` | The routing info queries that the HSS forwards to the IP-SM-GW, with the SC that sent each first. |
+| `diameter.SM-Delivery-Cause == 2` | The reports of the IP-SM-GW that a short message got through (SUCCESSFUL_TRANSFER). `0` and `1` are the reports of the Service Centre that one could not be delivered. |
 
 `scripts/e2e-sms.sh` runs every filter of this table against the capture of this scenario: a filter that finds no frame fails the run.
 
@@ -922,9 +955,10 @@ A text with a character outside the alphabet, such as Japanese, is sent in UCS2 
 | `internal/scscf/services.go` | How the S-CSCF evaluates the criteria, adds the ODI and applies the default handling. |
 | `internal/scscf/thirdparty.go` | The third-party REGISTER. |
 | `internal/scscf/callerprefs.go` | Accept-Contact matching (RFC 3841). |
-| `internal/ipsmgw` | The IP-SM-GW: `ipsmgw.go` (the third-party REGISTER), `regevent.go` (the reg event subscription, the PUR, and the Ready-For-SM when the UE is back), `message.go` (MESSAGEs from UEs, and the Ready-For-SM of an RP-SMMA), `deliver.go` (MESSAGEs to UEs), `servicecentre.go` (the boundary to the SC), `sgd.go` (a short message that a Service Centre brings over SGd), `store.go` (the deliveries in progress). |
+| `internal/ipsmgw` | The IP-SM-GW: `ipsmgw.go` (the third-party REGISTER), `regevent.go` (the reg event subscription, the PUR, and the Ready-For-SM when the UE is back), `message.go` (MESSAGEs from UEs, and the Ready-For-SM of an RP-SMMA), `deliver.go` (MESSAGEs to UEs), `servicecentre.go` (the boundary to the SC), `routing.go` (the answer to the routing info query that the HSS forwards, and the MT Correlation IDs), `sgd.go` (a short message that a Service Centre brings over SGd, and the report of a delivery to the HSS), `store.go` (the deliveries in progress). |
 | `internal/smsc` | The Service Centre: `submit.go` (a short message from a serving node), `deliver.go` (the routing info query, the delivery and the retries), `alert.go` (the alert of the HSS), `store.go` (the short messages it holds, by recipient), `maintenance.go` (what it tells the maintenance API of its node, and what it does out of service). |
-| `internal/sgd`, `internal/hss/s6c.go` | The SGd and S6c messages, their clients, and the HSS side of S6c. `internal/sgd/readyforsm.go` is Ready-For-SM. |
+| `internal/sgd`, `internal/hss/s6c.go` | The SGd and S6c messages, their clients, and the HSS side of S6c, which forwards the routing info query to the IP-SM-GW. `internal/sgd/readyforsm.go` is Ready-For-SM. |
+| `internal/diameter/forward.go` | What a node that forwards a request as a Diameter proxy does to it: the Route-Record, the destination, the loop, and the Hop-by-Hop Identifier of the answer. |
 | `cmd/ims/sc.go` | How the `sc` role wires the Service Centre to its Diameter node, and takes it off the Diameter listener of the node while the operator has it out of service. |
 | `internal/ipsmgw/smsiwmsc.go` | The IP-SM-GW handing a short message to the Service Centre over SGd. |
 | `internal/sc` | The SC stub, which an IP-SM-GW without a Service Centre of its own uses instead. |
@@ -944,7 +978,7 @@ Each item has a `SIMPLIFIED:` comment in the code; `grep -rn "SIMPLIFIED:" inter
 | IP-SM-GW, TS 24.341 5.3.3.2 | Without an MSISDN in service-info, the PUR names the user by the public identity, not by the IMSI of the UE's REGISTER. | The IMSI would come from the UE's REGISTER in a message/sip body, which the S-CSCF does not send. Sh accepts a public identity (TS 29.328 Table 7.6.1). |
 | IP-SM-GW, TS 24.341 5.3.3.4.1 | A delivery report without In-Reply-To is dropped. | TS 24.341 5.3.2.4 has the UE send it. Finding the delivery by RP-MR alone would need a second key in the Store. |
 | IP-SM-GW, TS 23.204 6.4 step 5 and 6.5a | The IP-SM-GW selects no domain: it delivers over IMS and nowhere else, and reports a delivery that failed instead of trying the CS or PS domain next. | This project has no MSC, SGSN, MME or SMSF for the IP-SM-GW to reach, so there is no second domain to try. |
-| IP-SM-GW, TS 23.204 6.5a steps 17 and 18, TS 23.204 6.5 step 7 | The IP-SM-GW sends the HSS no report of a delivery, whether it failed or got through, and subscribes to no one-time notification that the UE is reachable again. It does keep its own flag for a UE it could not reach. | The Service Centre reports the same to the HSS: the failure, which is what records the waiting Service Centre there, and the delivery that got through while the HSS held a flag for the UE, which clears it. The IP-SM-GW learns of the UE's return from the subscription to its registration state that it holds anyway. |
+| IP-SM-GW, TS 23.204 6.5a steps 17 and 18 | The IP-SM-GW sends the HSS no report of a delivery that failed, and subscribes to no one-time notification that the UE is reachable again. It does keep its own flag for a UE it could not reach, and it reports every delivery that got through. | The Service Centre reports the failure to the HSS, which is what records the waiting Service Centre there. The IP-SM-GW learns of the UE's return from the subscription to its registration state that it holds anyway. |
 | IP-SM-GW, TS 29.338 Table 6.2.2.1/2 | The answer to a short message that came over SGd carries no SMS-DELIVER-REPORT. | The IP-SM-GW keeps the outcome of a delivery, not the report itself, because the report may reach another instance than the one that answers. The element is optional, and the result code and the failure cause carry the same news. |
 | IP-SM-GW, TS 29.338 Table 6.2.1.1/1 | The short message that the IP-SM-GW hands a Service Centre over SGd names the sender by MSISDN only, and not by the IMSI that the IP-SM-GW read when it registered for the user. | The boundary to the Service Centre carries the sender as the E.164 number, which is what the SMS-DELIVER needs as its originating address, and no node of this project reads the IMSI of such a request. |
 | SC, TS 23.204 6.3 and 6.4, TS 23.040 3.2.1 and 3.2.6 | The stub of the SC, which an IP-SM-GW without a Service Centre of its own uses, speaks neither SGd and S6c nor MAP, chooses no domain between the IMS and the CS or PS domain, and does not hold a short message to try again: one that cannot be delivered at once is dropped, and the status report says so. It keeps no message waiting data and does not read the validity period. | The stub stands in for the Service Centre where the deployment runs none, as in [the interconnect guide](interconnect.md). The `sc` node of this network does all of it but the domain selection. |
@@ -973,12 +1007,11 @@ Each item has a `SIMPLIFIED:` comment in the code; `grep -rn "SIMPLIFIED:" inter
 | Sh, TS 29.328 7.6.16 | SMSRegistrationInfo has no SCAddress and no indication of SBI support. | The HSS hands no Service Centre address to the IP-SM-GW, which reaches the SC over Diameter only. |
 | HSS, TS 29.338 5.3.1.2 | The alert travels back over the connection that the service centre opened to this HSS instance, rather than being routed to its Diameter identity by an agent. An instance the service centre is not connected to sends no alert. | The HSS reaches an S-CSCF the same way, and this project has no Diameter agent. The address stays in the message waiting data, so the next return of the user alerts it from whichever instance answers. |
 | IP-SM-GW and HSS, TS 23.040 3.2.6 items 2c and 2f, TS 23.204 6.5b step 2d and 6.6 step 3, TS 29.002 12.4.1 | The two notifications that the UE is reachable for short messages again and that it has memory again travel over S6c in Ready-For-SM, a command of this project's own with the experimental command code 16777214, in place of the READY_FOR_SM service of MAP, with which a network carries them. Ready-For-SM names the user by MSISDN, where MAP names the IMSI, gives the reason in the `Alert-Reason` AVP with which an MME tells the HSS the same over S6a, and names the IP-SM-GW in `IP-SM-GW-Number`. | This project speaks no MAP, and neither S6c nor Sh has a command for either notification. The experimental code keeps the command from passing for one of TS 29.338 (RFC 6733 11.2.1): Wireshark marks it as unknown, and an HSS without it answers DIAMETER_COMMAND_UNSUPPORTED. |
-| HSS, TS 23.204 6.5 step 8 and 6.5a step 19 | The HSS acts on the delivery status report of the SMS-GMSC, of a delivery that failed and of one that got through, which these steps have it ignore because the IP-SM-GW reports to it itself. | The IP-SM-GW of this project sends no report of its own, so the report of the SMS-GMSC is the only one the HSS gets. |
+| HSS, TS 23.204 6.5 step 8 and 6.5a step 19 | The HSS acts on the delivery status report of the SMS-GMSC as on that of the IP-SM-GW, which these steps have it ignore because the IP-SM-GW reports to it itself. | The IP-SM-GW of this project reports no delivery that failed, so the report of the SMS-GMSC is the only one the HSS gets of a failure. |
 | HSS, TS 23.040 3.2.6 items 1a and 1b | An absent user sets the flag for a UE not reachable over IP whichever node reported it, rather than one flag for a report from an MSC and another for one from an SGSN. | The HSS names no such serving node, so only a delivery through the IP-SM-GW can fail. |
 | HSS, TS 29.338 5.2.1.3 | The routing info query is answered without the checks for an MT SMS teleservice subscription and for barring of mobile terminated short messages, so the answer is never DIAMETER_ERROR_SERVICE_NOT_SUBSCRIBED or DIAMETER_ERROR_SERVICE_BARRED. | Every subscriber of this HSS may receive short messages, and it keeps no operator determined barring. |
 | HSS, TS 29.338 Table 5.2.1.1-2 | A successful routing info answer leaves the IMSI out for a subscription whose private identity is not derived from one, such as the one a softphone registers by its number. An Sh read of the IMSI answers such a subscription with no user data at all. | The HSS keeps no IMSI of its own. It reads the IMSI of TS 23.003 13.3 out of the private identity. |
 | HSS, TS 29.338 Table 5.2.1.1-2 and TS 23.040 10.1 operation 7 | The routing info answer tells the Service Centre what waits for the user (`MWD-Status`) only when it names a serving node, and not with DIAMETER_ERROR_ABSENT_USER. | The Service Centre reads it only after a delivery that succeeded, and that delivery came after an answer that named a serving node. |
-| HSS, TS 23.204 6.4 steps 3a to 3c | The HSS answers the routing info query itself, instead of forwarding it to the IP-SM-GW, which would answer with its own address and an MT Correlation ID. | Forwarding is what makes a short message from another network pass through the home network of the recipient, which this project does not do, and the HSS has the IP-SM-GW's Diameter identity from the registration. |
 | HSS, TS 29.329 7.1 | No Supported-Features negotiation: the HSS acts as for an AS that supports none of the optional features, so a request names one Data-Reference, and for repository data one Service-Indication or one RepositoryData, and an answer leaves User-Data out when the HSS has none of the data. | The IP-SM-GW of this project announces no optional feature. |
 | HSS, TS 29.328 6.2 | No permissions per AS: every peer that connected may use Sh. | The IP-SM-GW is the only AS of this project. |
 | HSS, TS 29.328 6.1.1.1 and 6.1.2.1 step 2a | The private identity in User-Name is not read or checked. | The IP-SM-GW does not send it. |
