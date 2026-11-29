@@ -1720,7 +1720,10 @@ func peersOfKind(cfg config.Config, peers []*diameter.Peer, kind config.PeerKind
 // that reference point (TS 29.338 6.2). Of S6c, the alert (ALR) is for
 // the Service Centre, which it tells that a user is reachable again, and
 // every other command is one that a Service Centre (5.2) or the
-// IP-SM-GW sends the HSS. epcRole is nil on a node without the epc role, ipsmgwRole and
+// IP-SM-GW sends the HSS. The routing info query (SRR) that reaches a
+// node with the IP-SM-GW and without the HSS is one that the HSS
+// forwarded to the IP-SM-GW (TS 29.338 5.3.1.1.3), and is for the
+// IP-SM-GW. epcRole is nil on a node without the epc role, ipsmgwRole and
 // scRole are empty on a node without the ipsmgw and the sc role, and
 // policyControl is empty on a node whose P-CSCF has no PCRF.
 func diameterHandler(node *diameter.Node, hssRole *hss.HSS, scscfRole *atomic.Pointer[scscf.SCSCF], epcRole *epc.EPC,
@@ -1747,6 +1750,11 @@ func diameterHandler(node *diameter.Node, hssRole *hss.HSS, scscfRole *atomic.Po
 		}
 		if request.Header.ApplicationID == sgd.ApplicationIDS6c && request.Header.CommandCode == sgd.CommandAlertServiceCentre {
 			return forServiceCentre(request)
+		}
+		if request.Header.ApplicationID == sgd.ApplicationIDS6c && request.Header.CommandCode == sgd.CommandSendRoutingInfoForSM && hssRole == nil {
+			if g := ipsmgwRole.Load(); g != nil {
+				return g.Handle(request)
+			}
 		}
 		if request.Header.ApplicationID != diameter.ApplicationIDRx {
 			return cx(request)

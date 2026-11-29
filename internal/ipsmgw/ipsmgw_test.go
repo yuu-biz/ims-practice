@@ -115,6 +115,19 @@ type fakeHSS struct {
 	// is answered, and updateFails makes each PUR fail after it.
 	onUpdate    atomic.Pointer[func()]
 	updateFails atomic.Pointer[error]
+	// routing is the answer to each routing info query of the IP-SM-GW
+	// (TS 24.341 5.3.3.3), DIAMETER_ERROR_USER_UNKNOWN where it is not
+	// set, and routingQueries counts those queries.
+	routing        atomic.Pointer[sgd.SendRoutingInfoForSMAnswer]
+	routingQueries atomic.Int64
+}
+
+func (f *fakeHSS) SendRoutingInfoForSM(context.Context, sgd.SendRoutingInfoForSMRequest) (sgd.SendRoutingInfoForSMAnswer, error) {
+	f.routingQueries.Add(1)
+	if a := f.routing.Load(); a != nil {
+		return *a, nil
+	}
+	return sgd.SendRoutingInfoForSMAnswer{Result: diameter.Experimental(sgd.DiameterErrorUserUnknown)}, nil
 }
 
 func (f *fakeHSS) IMSI(_ context.Context, publicID string) (string, error) {

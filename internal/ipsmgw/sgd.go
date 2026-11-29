@@ -21,11 +21,11 @@ import (
 // to the UE over SIP as it delivers any other (deliver.go), and the TFA
 // says how that ended (TS 29.338 6.2.2, TS 23.204 6.4 and 6.5a).
 //
-// The TFR names the recipient by IMSI, which the IP-SM-GW read over Sh
-// when it registered itself for the user (regevent.go). An SMS-GMSC
-// sends the TFR to the Diameter identity that the HSS kept from that
-// registration, so a TFR only ever arrives for a user this IP-SM-GW has
-// registered.
+// The TFR names the recipient by the MT Correlation ID that the
+// IP-SM-GW gave the SMS-GMSC in its answer to the routing info query
+// (routing.go), or by the IMSI itself, which the IP-SM-GW read over Sh
+// when it registered itself for the user (regevent.go). Either way it
+// only ever arrives for a user this IP-SM-GW has registered.
 //
 // The TFA waits for the UE's delivery report, which comes in a MESSAGE
 // of its own and may reach another instance (TS 23.204 6.5 step 3 asks
@@ -75,15 +75,26 @@ import (
 const outcomePoll = 50 * time.Millisecond
 
 // Handle answers the Diameter requests that reach the node of the
-// IP-SM-GW over SGd: the TFR of a short message for a user it serves
-// (TS 29.338 6.2.2). Every other command gets the protocol error of RFC
-// 6733 7.2, as it would on a node without this role.
+// IP-SM-GW: over SGd the TFR of a short message for a user it serves
+// (TS 29.338 6.2.2), and over S6c the routing info query of an SMS-GMSC
+// that the HSS forwarded to it (routing.go). Every other command gets
+// the protocol error of RFC 6733 7.2, as it would on a node without this
+// role.
 //
 // A request that does not parse is answered DIAMETER_UNABLE_TO_COMPLY,
 // as the HSS answers one it cannot read: the IP-SM-GW cannot say which
-// AVP of TS 29.338 6.3.2.5 the sender left out without reading it.
+// AVP of TS 29.338 5.3.2.3 or 6.3.2.5 the sender left out without
+// reading it.
 func (g *IPSMGW) Handle(request *diam.Message) *diam.Message {
 	identity := g.cfg.Diameter
+	if request.Header.ApplicationID == sgd.ApplicationIDS6c && request.Header.CommandCode == sgd.CommandSendRoutingInfoForSM {
+		srr, err := sgd.ParseSendRoutingInfoForSMRequest(request)
+		if err != nil {
+			g.log.Warn("cannot read request", "error", err.Error())
+			return sgd.SendRoutingInfoForSMAnswer{Result: diameter.Base(diameter.DiameterUnableToComply)}.Message(request, identity)
+		}
+		return g.sendRoutingInfoForSM(context.Background(), srr).Message(request, identity)
+	}
 	if request.Header.ApplicationID != sgd.ApplicationIDSGd || request.Header.CommandCode != sgd.CommandMTForwardShortMessage {
 		return diameter.CommandUnsupportedAnswer(identity, request)
 	}
@@ -133,7 +144,15 @@ func (g *IPSMGW) mtForwardShortMessage(ctx context.Context, r sgd.MTForwardShort
 		return g.answerToCopy(ctx, r, first, log)
 	}
 
-	sub, ok, err := g.store.RegSubscriptionOfIMSI(ctx, r.UserName)
+	imsi, err := g.imsiOfUserName(ctx, r.UserName)
+	if err != nil {
+		log.Warn("the MT Correlation ID of the short message was not read: the store failed", "error", err.Error())
+		return answer(diameter.Base(diameter.DiameterUnableToComply))
+	}
+	if imsi != r.UserName {
+		log = log.With("imsi", imsi, "mt_correlation_id", r.UserName)
+	}
+	sub, ok, err := g.store.RegSubscriptionOfIMSI(ctx, imsi)
 	switch {
 	case err != nil:
 		log.Warn("the user of the short message was not read: the store failed", "error", err.Error())
@@ -141,8 +160,9 @@ func (g *IPSMGW) mtForwardShortMessage(ctx context.Context, r sgd.MTForwardShort
 	case !ok:
 		// TS 29.338 6.2.2.2 has a serving node that does not know the IMSI
 		// answer so. The IP-SM-GW knows the IMSIs of the users it has
-		// registered, and the HSS names it to an SMS-GMSC for those alone,
-		// so an unknown one means a registration that has since ended.
+		// registered, and gives out MT Correlation IDs for those alone, so
+		// an unknown one means a registration that has since ended, or an
+		// ID that has expired.
 		log.Info("short message for an IMSI this IP-SM-GW holds no user for")
 		return answer(diameter.Experimental(sgd.DiameterErrorUserUnknown))
 	case !sub.Available:

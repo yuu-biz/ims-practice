@@ -97,9 +97,9 @@ type Config struct {
 }
 
 // HSS is how the IP-SM-GW reaches the HSS. Over Sh it registers itself
-// for a user and reads the user's IMSI; over S6c it tells the HSS that a
-// user can take short messages again (TS 23.204 5.2.3). HSSClients is
-// the HSS of a network.
+// for a user and reads the user's IMSI; over S6c it asks for the IMSI of
+// a user it does not know, and tells the HSS that a user can take short
+// messages again (TS 23.204 5.2.3). HSSClients is the HSS of a network.
 type HSS interface {
 	// IMSI reads the IMSI of a user (TS 29.328 7.6.24), which a TFR
 	// names the recipient of a short message by (TS 29.338 Table
@@ -110,6 +110,12 @@ type HSS interface {
 	// the HSS has none for.
 	MSISDN(ctx context.Context, publicID string) (string, error)
 	UpdateSMSRegistrationInfo(ctx context.Context, id sh.UserIdentity, ipsmgwNumber string) error
+	// SendRoutingInfoForSM asks the HSS for the IMSI of a user that the
+	// IP-SM-GW knows no public user identity of, before it answers the
+	// routing info query of an SMS-GMSC (TS 24.341 5.3.3.3, TS 23.204 6.4
+	// step 3b). It returns the answer whatever its result says, and an
+	// error only when no answer came.
+	SendRoutingInfoForSM(ctx context.Context, req sgd.SendRoutingInfoForSMRequest) (sgd.SendRoutingInfoForSMAnswer, error)
 	// ReadyForSM tells the HSS that a user can take short messages
 	// again, so that it alerts the Service Centres that hold short
 	// messages for the user (TS 23.204 6.5b step 2d and 6.6 step 3). It
