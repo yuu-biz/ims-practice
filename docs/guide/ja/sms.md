@@ -412,6 +412,8 @@ IP-SM-GW は S-CSCF の Route を使いません。利用者に要求を送る A
 
 UE 1 は In-Reply-To を自分のショートメッセージと照らし合わせ、**200** を返し（TS 24.341 5.3.1.2）、メッセージを受け付けられたものとして記録します。
 
+submit report はそれ自体が 1 つの要求で、手順 1 の MESSAGE とも、その 202 とも結び付いていません（RFC 3428 2）。そのため、手順 4 の 202 より先に UE 1 に届くことがあります。UE 1 は送った時点から Call-ID を覚えているので、先に届いた submit report も同じように受け取ります。RP-ACK は RP-DATA への答えで、これが届いた時点で UE のリレー層は Wait for RP-ACK の状態を抜けています（TS 24.011 6.3.1）。そのあとで手順 1 の MESSAGE がどうなっても、結果は変わりません。202 が遅れて届いても、届かなくても、2xx 以外の最終応答が届いても、ショートメッセージは受け付けられたままです。制御 API の `POST /sms` は、MESSAGE が終わった時点で、`GET /sms` が示すとおりのショートメッセージを返します。そのため、答えがすでに `"state": "accepted"` のことがあります。submit report のあとで MESSAGE が失敗したときも、その状態を 200 で返します。UE はその失敗を `"msg":"sms MESSAGE got no 2xx after its submit report"` としてログに出します。先に届いたのが RP-ERROR のときも同じように残り、`"state": "failed"` になります。`POST /sms` が失敗するのは、submit report が届く前に MESSAGE が失敗したときだけです。このときは、UE はそのショートメッセージの記録を残しません。`internal/ue/sms_test.go` の `TestASubmitReportBeforeTheResponseToTheSubmission` と `TestPhoneAnswersWithTheSubmitReportThatCameFirst` が、これらの順序を流します。
+
 ### 8. SC がメッセージを転送し、IP-SM-GW が配達する（TFR と SMS-DELIVER）
 
 SC は SMS-SUBMIT を SMS-DELIVER に作り変えます。送信者の番号を TP-OA に、メッセージを受け取った時刻を TP-SCTS に入れ、本文はそのままです。UE 1 が status report を頼んだので、TP-SRI を立てます。

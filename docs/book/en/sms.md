@@ -100,6 +100,8 @@ In short, the sender, UE 1, learns things in three steps.
 
 UE 1 keeps the Call-ID of the MESSAGE it sent and compares it with the In-Reply-To of the submit report (TS 24.341 5.3.1.2). A status report it matches by TP-MR, TP-RA and TP-SCTS, which "Until the status report reaches the sender" below shows.
 
+The table is in the order in which the IP-SM-GW sends, but each MESSAGE stands alone, with no tie to another MESSAGE or its response (RFC 3428 2), so the submit report can reach UE 1 before the 202. UE 1 keeps the Call-ID from the moment it sends, so it takes such a report all the same. The RP-ACK answers the RP-DATA, and once it has come the UE's relay layer has left its Wait for RP-ACK state (TS 24.011 6.3.1). The 202 that follows says nothing new, and a first MESSAGE that fails after the report, by a final response that is no 2xx or by no response at all, does not take back that the SC took the short message on. `SendSMS` in `internal/ue/sms.go` therefore keeps a short message that has its submit report, and drops only one that failed before any report came. `TestASubmitReportBeforeTheResponseToTheSubmission` in `internal/ue/sms_test.go` checks both reports against each way the wait for the response can end.
+
 ## The iFCs that bring in the IP-SM-GW
 
 The S-CSCF decides which request goes to which AS by the iFCs that came in the User-Data of the SAA at registration (TS 29.228 B.2.2). The iFCs of this setup are in `deploy/compose/hss.yaml`, and three of them concern SMS over IP.

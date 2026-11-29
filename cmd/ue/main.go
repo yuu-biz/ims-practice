@@ -933,7 +933,9 @@ func (e *errNotAccepted) Error() string {
 // report as they come ("submit report", "status report").
 func (s *session) sms(ctx context.Context, to, text string) error {
 	sent, err := s.ue.SendSMS(ctx, ue.OutgoingSMS{To: to, Text: text, StatusReport: s.o.statusReport})
-	if err != nil {
+	// A submit report that came before the MESSAGE failed has told what
+	// became of the short message, which the UE has logged.
+	if err != nil && !sent.Reported() {
 		return err
 	}
 	wait, cancel := context.WithTimeout(ctx, s.o.reportWait)

@@ -301,7 +301,9 @@ func TestPhoneSendsAndListsShortMessages(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &sent); code != http.StatusOK || err != nil {
 		t.Fatalf("POST /sms: %d %s", code, body)
 	}
-	if sent.State != ue.Submitted || sent.To != "+12025550102" || !sent.StatusReportRequested || sent.CallID == "" {
+	// The answer has the state of the short message when the 202 came,
+	// which the submit report may have overtaken.
+	if sent.State != ue.Submitted && sent.State != ue.SubmitAccepted || sent.To != "+12025550102" || !sent.StatusReportRequested || sent.CallID == "" {
 		t.Errorf("POST /sms answered %s", body)
 	}
 	receive(t, g.submissions, "submission")

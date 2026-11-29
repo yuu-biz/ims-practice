@@ -69,8 +69,8 @@ type OutgoingSMS struct {
 type SubmitState string
 
 const (
-	// Submitted: the MESSAGE got its 202 (Accepted), and the submit
-	// report has not come yet.
+	// Submitted: the UE has sent the MESSAGE, and the submit report has
+	// not come yet.
 	Submitted SubmitState = "submitted"
 	// SubmitAccepted: the submit report is an RP-ACK; the SC has taken
 	// the message.
@@ -103,6 +103,10 @@ type SentSMS struct {
 	FailureCause sms.FailureCause  `json:"failure_cause,omitempty"`
 	StatusReport *StatusReportInfo `json:"status_report,omitempty"`
 }
+
+// Reported tells whether the submit report has come, which tells what
+// became of the short message at the SC.
+func (s SentSMS) Reported() bool { return s.State == SubmitAccepted || s.State == SubmitFailed }
 
 // StatusReportInfo is what an SMS-STATUS-REPORT told of a short message
 // that the UE sent (TS 23.040 9.2.2.3).
@@ -656,9 +660,19 @@ func (e *SMSRefused) Error() string {
 // SMS-SUBMIT inside an RP-DATA, in a MESSAGE to the PSI of the SC that
 // goes along the Service-Route like any request of the UE. It returns
 // once the MESSAGE has its final response, a 202 (Accepted) from the
-// IP-SM-GW (RFC 3428 7). The submit report, and the status report when
-// one is asked for, come later in MESSAGEs of their own; WaitSMS waits
-// for them.
+// IP-SM-GW (RFC 3428 7), with the short message as the history has it
+// then. The submit report, and the status report when one is asked
+// for, come in MESSAGEs of their own, usually later; WaitSMS waits for
+// them.
+//
+// When the MESSAGE gets no 2xx, or ctx ends first, SendSMS returns the
+// error. If the submit report has come already, the short message stays
+// in the history as the report left it, and SendSMS returns it along
+// with the error: the RP-ACK or RP-ERROR answers the RP-DATA end to end,
+// and once it has come the SMR entity is no longer in the Wait for
+// RP-ACK state (TS 24.011 6.3.1), so what happens to the MESSAGE
+// afterwards does not change what the report said. Otherwise the UE
+// keeps no record of the short message and returns an empty SentSMS.
 func (u *UE) SendSMS(ctx context.Context, out OutgoingSMS) (SentSMS, error) {
 	if u.cfg.SCAddress == "" {
 		return SentSMS{}, ErrNoServiceCentre
@@ -713,16 +727,29 @@ func (u *UE) SendSMS(ctx context.Context, out OutgoingSMS) (SentSMS, error) {
 		err = &SMSRefused{StatusCode: resp.StatusCode, Reason: resp.Reason}
 	}
 	log := u.log.With("call_id", sent.CallID)
-	if err != nil {
-		u.mu.Lock()
+	// Under the same lock as receiveSubmitReport, so that a submit report
+	// either comes before this and is kept, or comes after and finds no
+	// short message.
+	u.mu.Lock()
+	if i := slices.IndexFunc(u.sms.sent, func(s SentSMS) bool { return s.CallID == sent.CallID }); i >= 0 {
+		sent = u.sms.sent[i]
+	}
+	if err != nil && !sent.Reported() {
 		u.sms.sent = slices.DeleteFunc(u.sms.sent, func(s SentSMS) bool { return s.CallID == sent.CallID })
 		u.changedLocked()
-		u.mu.Unlock()
+	}
+	u.mu.Unlock()
+	switch {
+	case err == nil:
+		log.Info("sms sent", "to", to, "text", out.Text, "tp_mr", int(tpMR), "rp_mr", int(mr), "status", resp.StatusCode,
+			"state", string(sent.State))
+	case sent.Reported():
+		log.Warn("sms MESSAGE got no 2xx after its submit report", "to", to, "state", string(sent.State), "error", err.Error())
+	default:
 		log.Warn("sms not sent", "to", to, "error", err.Error())
 		return SentSMS{}, err
 	}
-	log.Info("sms sent", "to", to, "text", out.Text, "tp_mr", int(tpMR), "rp_mr", int(mr), "status", resp.StatusCode)
-	return sent, nil
+	return sent, err
 }
 
 // serviceCentrePSI is the PSI of the SC as a tel URI made from the

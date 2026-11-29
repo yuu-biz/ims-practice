@@ -64,6 +64,8 @@ type phone struct {
 	server  *httptest.Server
 	// wire has the messages of the phone's SIP transport.
 	wire *wireLog
+	// addr is the address of the phone's SIP transport.
+	addr netip.AddrPort
 }
 
 func newPhone(t *testing.T, pcscfAddr netip.AddrPort, private, public, pass string, policy ue.AnswerPolicy) *phone {
@@ -119,7 +121,7 @@ func servePhone(t *testing.T, cfg ue.Config, policy ue.AnswerPolicy) *phone {
 		}
 		srv.Close()
 	})
-	ph := &phone{t: t, url: srv.URL, api: api, handler: handler, server: srv, wire: wire}
+	ph := &phone{t: t, url: srv.URL, api: api, handler: handler, server: srv, wire: wire, addr: addr}
 	ph.waitFor("registered", func(s statusJSON) bool { return s.Registered })
 	return ph
 }

@@ -265,7 +265,14 @@ paths:
     post:
       operationId: sendSMS
       summary: Send a short message (TS 24.341 5.3.1.2).
-      description: Answers once the MESSAGE has its 202. A short message that cannot be sent, such as a text too long for one, gets 400.
+      description: |
+        Answers once the MESSAGE has its 202, with the short message as
+        GET /sms lists it then: the submit report may have overtaken the
+        202. A MESSAGE that gets no 2xx fails the request, unless the
+        submit report has come already and told what became of the short
+        message (TS 24.011 6.3.1); the answer is then 200 with that state.
+        A short message that cannot be sent, such as a text too long for
+        one, gets 400.
       requestBody:
         required: true
         content:
@@ -274,7 +281,7 @@ paths:
               $ref: '#/components/schemas/SMSRequest'
       responses:
         '200':
-          description: The short message as it was sent.
+          description: The short message as the history has it.
           content:
             application/json:
               schema:

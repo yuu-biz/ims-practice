@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"net/netip"
+	"reflect"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -34,6 +37,9 @@ type fakeNetwork struct {
 	// contact is the URI that the UE registered, where requests to the
 	// UE go.
 	contact atomic.Pointer[string]
+	// held has the transaction of each MESSAGE of a network that leaves
+	// the response to the test (newFakeNetworkHolding).
+	held chan *sip.ServerTransaction
 }
 
 // newFakeNetwork answers each MESSAGE 202, as the IP-SM-GW does.
@@ -41,7 +47,19 @@ func newFakeNetwork(t *testing.T) *fakeNetwork { return newFakeNetworkAnswering(
 
 func newFakeNetworkAnswering(t *testing.T, answer int) *fakeNetwork {
 	t.Helper()
-	n := &fakeNetwork{t: t, requests: make(chan *sip.Message, 8)}
+	return newFakeNetworkWith(t, answer, false)
+}
+
+// newFakeNetworkHolding answers no MESSAGE by itself: the test answers
+// each one through held, late or not at all. Other requests get 202.
+func newFakeNetworkHolding(t *testing.T) *fakeNetwork {
+	t.Helper()
+	return newFakeNetworkWith(t, 202, true)
+}
+
+func newFakeNetworkWith(t *testing.T, answer int, holdMessages bool) *fakeNetwork {
+	t.Helper()
+	n := &fakeNetwork{t: t, requests: make(chan *sip.Message, 8), held: make(chan *sip.ServerTransaction, 8)}
 	n.stack = stack(t, func(st *sip.ServerTransaction) {
 		req := st.Request
 		if req.Method == sip.REGISTER {
@@ -55,10 +73,27 @@ func newFakeNetworkAnswering(t *testing.T, answer int) *fakeNetwork {
 			st.Respond(resp)
 			return
 		}
-		st.Respond(sip.NewResponse(req, answer, sip.NewTag()))
+		if holdMessages && req.Method == sip.MESSAGE {
+			n.held <- st
+		} else {
+			st.Respond(sip.NewResponse(req, answer, sip.NewTag()))
+		}
 		n.requests <- req
 	})
 	return n
+}
+
+// hold is the transaction of the next MESSAGE of the UE, which has no
+// response yet.
+func (n *fakeNetwork) hold() *sip.ServerTransaction {
+	n.t.Helper()
+	select {
+	case st := <-n.held:
+		return st
+	case <-time.After(5 * time.Second):
+		n.t.Fatal("the UE sent no MESSAGE")
+		return nil
+	}
 }
 
 // next is the next request of the UE besides REGISTER.
@@ -110,6 +145,12 @@ func newSMSUE(t *testing.T, pcscf netip.AddrPort, private, public, pass string, 
 // 5.3.3.4.2) with body, sent straight to the UE's address.
 func (n *fakeNetwork) mtMessage(ua *sip.UA, contentType string, body []byte, extra ...sip.HeaderField) (*sip.Message, int) {
 	n.t.Helper()
+	return n.mtMessageTo(ua.Stack().LocalAddr(), contentType, body, extra...)
+}
+
+// mtMessageTo is mtMessage to the UE whose SIP transport is at addr.
+func (n *fakeNetwork) mtMessageTo(addr netip.AddrPort, contentType string, body []byte, extra ...sip.HeaderField) (*sip.Message, int) {
+	n.t.Helper()
 	m := &sip.Message{Method: sip.MESSAGE, RequestURI: *n.contact.Load()}
 	m.Add("Max-Forwards", "70")
 	m.Add("From", "<"+ipsmgwURI+">;tag="+sip.NewTag())
@@ -124,7 +165,7 @@ func (n *fakeNetwork) mtMessage(ua *sip.UA, contentType string, body []byte, ext
 	}
 	m.Add("Content-Type", contentType)
 	m.Body = body
-	ct, err := n.stack.SendRequest(m, sip.Destination{Transport: sip.UDP, Addr: ua.Stack().LocalAddr()})
+	ct, err := n.stack.SendRequest(m, sip.Destination{Transport: sip.UDP, Addr: addr})
 	if err != nil {
 		n.t.Fatal(err)
 	}
@@ -571,6 +612,179 @@ func TestTheSCRefusesAShortMessage(t *testing.T) {
 	got := waitSent(t, u, sent.CallID, func(s ue.SentSMS) bool { return s.State != ue.Submitted })
 	if got.State != ue.SubmitFailed || got.RPCause != sms.RPCauseUnassignedNumber || got.FailureCause != sms.FCSInvalidSMEAddress {
 		t.Errorf("sent %+v, want failed with RP-Cause 1 and TP-FCS 0xc3", got)
+	}
+}
+
+// The submit report comes in a MESSAGE of its own, which stands alone,
+// with no tie to the submission or its response (RFC 3428 2), so it can
+// come first. Its RP-ACK or RP-ERROR answers the RP-DATA, and takes the
+// UE's SMR entity out of the Wait for RP-ACK state (TS 24.011 6.3.1):
+// however the wait for the response ends afterwards, the short message
+// stays as the report left it. SendSMS returns it as the history has
+// it, with the error of the MESSAGE when it got no 2xx.
+func TestASubmitReportBeforeTheResponseToTheSubmission(t *testing.T) {
+	reports := []struct {
+		name  string
+		rp    func(mr uint8) sms.RPMessage
+		state ue.SubmitState
+		cause sms.RPCause
+	}{
+		{"RP-ACK", func(mr uint8) sms.RPMessage {
+			return sms.RPAck{Direction: sms.NetworkToMS, MessageReference: mr}
+		}, ue.SubmitAccepted, 0},
+		{"RP-ERROR", func(mr uint8) sms.RPMessage {
+			return sms.RPError{Direction: sms.NetworkToMS, MessageReference: mr, Cause: sms.RPCauseUnassignedNumber}
+		}, ue.SubmitFailed, sms.RPCauseUnassignedNumber},
+	}
+	ends := []struct {
+		name string
+		// end ends the wait for the response to the submission st.
+		end func(st *sip.ServerTransaction, cancel context.CancelFunc)
+		// returned tells whether err is what SendSMS is to return.
+		returned func(err error) bool
+	}{
+		{"202", func(st *sip.ServerTransaction, _ context.CancelFunc) {
+			st.Respond(sip.NewResponse(st.Request, 202, sip.NewTag()))
+		}, func(err error) bool { return err == nil }},
+		{"408", func(st *sip.ServerTransaction, _ context.CancelFunc) {
+			st.Respond(sip.NewResponse(st.Request, 408, sip.NewTag()))
+		}, func(err error) bool { var r *ue.SMSRefused; return errors.As(err, &r) && r.StatusCode == 408 }},
+		{"no response", func(_ *sip.ServerTransaction, cancel context.CancelFunc) { cancel() },
+			func(err error) bool { return errors.Is(err, context.Canceled) }},
+	}
+	for _, report := range reports {
+		for _, end := range ends {
+			t.Run(report.name+" then "+end.name, func(t *testing.T) {
+				n := newFakeNetworkHolding(t)
+				u, ua := smsUE(t, n)
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				type result struct {
+					sent ue.SentSMS
+					err  error
+				}
+				returned := make(chan result, 1)
+				go func() {
+					sent, err := u.SendSMS(ctx, ue.OutgoingSMS{To: "+12025550102", Text: "early"})
+					returned <- result{sent, err}
+				}()
+				st := n.hold()
+				data, _ := submitted(t, st.Request)
+				callID := st.Request.Get("Call-ID")
+				if _, code := n.mtMessage(ua, ue.SMSContentType, marshal(t, report.rp(data.MessageReference)),
+					sip.HeaderField{Name: "In-Reply-To", Value: callID}); code != 200 {
+					t.Fatalf("submit report got %d, want 200", code)
+				}
+				waitSent(t, u, callID, func(s ue.SentSMS) bool { return s.State == report.state })
+
+				end.end(st, cancel)
+				var r result
+				select {
+				case r = <-returned:
+				case <-time.After(5 * time.Second):
+					t.Fatal("SendSMS did not return after the wait for the response ended")
+				}
+				if !end.returned(r.err) {
+					t.Errorf("SendSMS returned the error %v", r.err)
+				}
+				if r.sent.CallID != callID || r.sent.State != report.state || r.sent.RPCause != report.cause {
+					t.Errorf("SendSMS returned %+v, want %s with RP-Cause %d", r.sent, report.state, report.cause)
+				}
+				if h := u.SMS(); len(h.Sent) != 1 || !reflect.DeepEqual(h.Sent[0], r.sent) {
+					t.Errorf("history %+v, want what SendSMS returned, %+v", h.Sent, r.sent)
+				}
+			})
+		}
+	}
+}
+
+// TS 24.011 6.3.1: when the wait for the response to the
+// submission ends without a submit report, nothing tells the UE what
+// became of the short message. SendSMS fails, and the UE keeps no
+// record of it.
+func TestASubmissionWithoutAResponseOrAReport(t *testing.T) {
+	n := newFakeNetworkHolding(t)
+	u, _ := smsUE(t, n)
+	ctx, cancel := context.WithCancel(context.Background())
+	returned := make(chan error, 1)
+	go func() {
+		_, err := u.SendSMS(ctx, ue.OutgoingSMS{To: "+12025550102", Text: "lost"})
+		returned <- err
+	}()
+	n.hold()
+	cancel()
+	select {
+	case err := <-returned:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("SendSMS: %v, want the end of its context", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("SendSMS did not return after its context ended")
+	}
+	if h := u.SMS(); len(h.Sent) != 0 {
+		t.Errorf("sent %+v, want none", h.Sent)
+	}
+}
+
+// The control API answers POST /sms with the short message as GET /sms
+// lists it. When the submit report came before the MESSAGE got a final
+// response that is no 2xx, the report has told what became of the short
+// message, so POST /sms answers 200 with it rather than the failure of
+// the MESSAGE.
+func TestPhoneAnswersWithTheSubmitReportThatCameFirst(t *testing.T) {
+	n := newFakeNetworkHolding(t)
+	p := newPhone(t, n.stack.LocalAddr(), impi, impu, password, autoAnswer)
+	type answer struct {
+		code int
+		body string
+		err  error
+	}
+	answered := make(chan answer, 1)
+	go func() {
+		resp, err := http.Post(p.url+"/sms", "application/json", strings.NewReader(`{"to": "+12025550102", "text": "early"}`))
+		if err != nil {
+			answered <- answer{err: err}
+			return
+		}
+		defer resp.Body.Close()
+		b, err := io.ReadAll(resp.Body)
+		answered <- answer{resp.StatusCode, string(b), err}
+	}()
+	st := n.hold()
+	data, _ := submitted(t, st.Request)
+	callID := st.Request.Get("Call-ID")
+	ack := sms.RPAck{Direction: sms.NetworkToMS, MessageReference: data.MessageReference}
+	if _, code := n.mtMessageTo(p.addr, ue.SMSContentType, marshal(t, ack), sip.HeaderField{Name: "In-Reply-To", Value: callID}); code != 200 {
+		t.Fatalf("submit report got %d, want 200", code)
+	}
+	var history ue.SMSHistory
+	for deadline := time.Now().Add(5 * time.Second); len(history.Sent) != 1 || history.Sent[0].State != ue.SubmitAccepted; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("GET /sms: %+v, want the short message accepted", history)
+		}
+		code, body := p.do("GET", "/sms", "")
+		if err := json.Unmarshal([]byte(body), &history); code != http.StatusOK || err != nil {
+			t.Fatalf("GET /sms: %d %s", code, body)
+		}
+	}
+
+	st.Respond(sip.NewResponse(st.Request, 408, sip.NewTag()))
+	var a answer
+	select {
+	case a = <-answered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("POST /sms did not answer after the MESSAGE got its final response")
+	}
+	var sent ue.SentSMS
+	if a.err != nil || a.code != http.StatusOK || json.Unmarshal([]byte(a.body), &sent) != nil {
+		t.Fatalf("POST /sms: %d %s (%v), want 200 with the short message", a.code, a.body, a.err)
+	}
+	if code, body := p.do("GET", "/sms", ""); code != http.StatusOK || json.Unmarshal([]byte(body), &history) != nil ||
+		len(history.Sent) != 1 || !reflect.DeepEqual(history.Sent[0], sent) {
+		t.Errorf("POST /sms answered %+v, GET /sms lists %d %s", sent, code, body)
+	}
+	if sent.CallID != callID || sent.State != ue.SubmitAccepted {
+		t.Errorf("POST /sms answered %+v, want the short message accepted", sent)
 	}
 }
 
