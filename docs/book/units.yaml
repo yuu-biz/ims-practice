@@ -556,6 +556,8 @@ units:
       - internal/ims/route.go:Finish
       - internal/ibcf/call.go:Unanswered
       - internal/ibcf/call.go:goBack
+      - internal/ibcf/call.go:prepares
+      - internal/ibcf/call.go:takeBack
       - internal/ibcf/call.go:callStays
       - internal/sip/indialog.go:lost
     tests:
@@ -592,6 +594,7 @@ units:
       - internal/ibcf/rollback_test.go:TestCancelledReInvitePutsTheTrGWBack
       - internal/ibcf/rollback_test.go:TestRejectedOfferAfterAPreviewGoesBackToTheLastOfferAndAnswer
       - internal/ibcf/rollback_test.go:TestRejectedOfferAfterAReliableAnswerKeepsIt
+      - internal/ibcf/rollback_test.go:TestRejectedOfferAfterAReliableAnswerWithPreconditionsGoesBack
       - internal/sip/indialog_test.go:TestA481WithinTheDialogEndsTheCall
       - internal/sip/reinviteprack_test.go:TestPRACKOfAReINVITEThatGets481EndsTheCall
     standards:
