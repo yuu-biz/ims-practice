@@ -427,10 +427,13 @@ func (m *Media) Stop() {
 	default:
 	}
 	close(m.stopped)
-	// The BYE takes its share of the RTCP bandwidth too (RFC 3556 2). A
-	// UE without a share has never sent RTCP, and so sends no BYE
-	// either (RFC 3550 6.3.7).
-	if m.started && m.rtcpParams(time.Now(), false).HasShare() {
+	// The BYE takes its share of the RTCP bandwidth like any RTCP packet
+	// (RFC 3556 2). With b=RR:0, a UE that has sent no RTP for the
+	// sender timeout has none, and leaves without a BYE: the far end
+	// times it out (RFC 3550 6.3.5). A UE that never sent an RTP or
+	// RTCP packet sends no BYE either (RFC 3550 6.3.7).
+	sentAny := m.stats.PacketsSent > 0 || m.stats.RTCPSent > 0
+	if m.started && sentAny && m.rtcpParams(time.Now(), false).HasShare() {
 		m.writeRTCP(true)
 	}
 	m.mu.Unlock()
