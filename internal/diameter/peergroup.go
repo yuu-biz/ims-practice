@@ -141,6 +141,45 @@ func (g *PeerGroup) Request(ctx context.Context, request *diam.Message) (*diam.M
 	return answer, err
 }
 
+// RequestOnce sends request to one peer of the group, the first of
+// those that Request would try that takes it, and returns its answer.
+// That peer gets the whole of the Answer timer, or of the timeout that
+// WithAnswerTimeout put in the context. The request goes on to the next
+// peer only when it did not reach the connection of the one before; a
+// request that went out is not sent again, whatever came back, a
+// DIAMETER_TOO_BUSY or no answer at all.
+//
+// It is for a request whose answer waits for something slow beyond the
+// peer, such as a TFR through a relay agent: the IP-SM-GW answers it
+// once the UE has acknowledged the short message. Request would share
+// that wait among the peers, and send a copy through the next peer
+// before an answer that is on its way could come. What the requests
+// that go out are counted as, and what comes back to them, is as for
+// Request.
+func (g *PeerGroup) RequestOnce(ctx context.Context, request *diam.Message) (*diam.Message, error) {
+	peers := g.serving(destinationHost(request))
+	if len(peers) == 0 {
+		return nil, ErrPeerUnavailable
+	}
+	ctx, cancel := context.WithTimeout(ctx, answerTimeout(ctx, peers[0].node.timers))
+	defer cancel()
+	err := ErrPeerUnavailable
+	for _, p := range peers {
+		var answer *diam.Message
+		answer, err = p.Request(ctx, request)
+		if errors.Is(err, errNotSent) {
+			p.log.Info("peer did not take the request; trying the next", "command", commandName(request), "reason", err.Error())
+			continue
+		}
+		g.measured.sent(g.role, request)
+		if err == nil {
+			g.measured.received(g.role, request, answer)
+		}
+		return answer, err
+	}
+	return nil, err
+}
+
 // attempt sends request to p and waits at most share for the answer,
 // within what is left of the group's own deadline.
 func attempt(ctx context.Context, p *Peer, request *diam.Message, share time.Duration) (*diam.Message, error) {

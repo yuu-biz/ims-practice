@@ -323,3 +323,66 @@ func TestTheSCReachesAnotherNetworkThroughTheDEAs(t *testing.T) {
 		}
 	}
 }
+
+// With two DEAs, a TFR whose TFA is slow, as one is while the IP-SM-GW
+// of the other network waits for the UE, gets the whole wait through the
+// first DEA: the TFA comes back after more than half of it, and the
+// second DEA sees no copy. Only a DEA that does not take the TFR sends
+// it to the second.
+func TestTheTFRWaitsForItsTFAThroughOneDEA(t *testing.T) {
+	if err := diameter.LoadDictionary(); err != nil {
+		t.Fatal(err)
+	}
+	if err := sgd.LoadDictionary(); err != nil {
+		t.Fatal(err)
+	}
+	const (
+		epcA    = "epc.mnc001.mcc001.3gppnetwork.org"
+		domainB = "ims.mnc002.mcc001.3gppnetwork.org"
+		ipsmgwB = "ipsmgw." + domainB
+		// tfaWait stands for scAnswerTimeout, which the test does not wait
+		// for; the first DEA answers after 70% of it.
+		tfaWait = 2 * time.Second
+	)
+	// dea stands in for a DEA and the IP-SM-GW behind it: it answers each
+	// TFR after delay, and hands the test what it got.
+	dea := func(host string, delay time.Duration) (*diameter.Server, chan *diam.Message) {
+		seen := make(chan *diam.Message, 4)
+		var node *diameter.Node
+		node, server := stubNode(t, host, epcA, []uint32{diameter.ApplicationIDRelay}, func(req *diam.Message) *diam.Message {
+			seen <- req
+			time.Sleep(delay)
+			return sgd.MTForwardShortMessageAnswer{Result: diameter.Base(diameter.DiameterSuccess)}.Message(req, node.Identity())
+		}, true)
+		return server, seen
+	}
+	slowServer, slowSeen := dea("dea-1."+epcA, tfaWait*7/10)
+	otherServer, otherSeen := dea("dea-2."+epcA, 0)
+
+	scNode, _ := stubNode(t, "sc."+domain, domain, []uint32{sgd.ApplicationIDS6c, sgd.ApplicationIDSGd},
+		func(*diam.Message) *diam.Message { return nil }, false)
+	down := connect(t, scNode, freeAddress(t), "dea-0."+epcA)
+	first := connect(t, scNode, slowServer.Addr(), "dea-1."+epcA)
+	second := connect(t, scNode, otherServer.Addr(), "dea-2."+epcA)
+	group, err := diameter.NewPeerGroup(metrics.NewRegistry(), string(config.RoleSC), down, first, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	until(t, "the connections to the two DEAs to open", func() bool { return first.Available() && second.Available() })
+
+	client := sgd.NewSGdClient(scNode, throughDEA{group}, tfaWait)
+	tfa, err := client.MTForwardShortMessage(t.Context(), sgd.MTForwardShortMessageRequest{
+		Header:   diameter.Header{DestinationHost: ipsmgwB, DestinationRealm: domainB},
+		UserName: "0010200000000017f", SCAddress: "12025550100", SMRPUI: []byte{0x04}})
+	if err != nil || !tfa.Result.Success() {
+		t.Fatalf("TFA = %+v, %v, want the success of the slow DEA", tfa, err)
+	}
+	if got := receive(t, slowSeen, "the TFR at the first DEA"); got.Header.CommandFlags&diam.RetransmittedFlag != 0 {
+		t.Error("the TFR went out with the T flag")
+	}
+	select {
+	case m := <-otherSeen:
+		t.Errorf("the second DEA got a copy of the TFR: %v", m.Header)
+	default:
+	}
+}
