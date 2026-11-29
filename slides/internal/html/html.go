@@ -196,7 +196,13 @@ func stateSVG(b *strings.Builder, st deck.Step, hidden bool) {
 	if hidden {
 		attrs = ` class="state-figure" hidden`
 	}
+	if len(st.State.Hops) > 0 {
+		attrs += ` data-signal-route`
+	}
 	description := st.State.Owner
+	if source := st.State.Source; source != nil {
+		description += ". " + source.Label + ": " + source.Value
+	}
 	for _, row := range st.State.Rows {
 		description += ". " + row.Label + ": " + row.Value
 	}

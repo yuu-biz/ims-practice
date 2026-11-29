@@ -18,6 +18,19 @@ func StateFigure(state *deck.StatePanel, x, y, width float64) *FigureShapes {
 	}
 	cell(state.Owner, 0, 0, designWidth, 46, 20, ColorInk, ColorWhite, true)
 	rowTop := 50.0
+	if source := state.Source; source != nil {
+		middle := rowTop + float64(len(state.Rows))*45
+		cell(source.Label, 0, middle-42, 118, 42, 15, ColorNodeFill, ColorInk, false)
+		cell(source.Value, 0, middle, 118, 44, 19, ColorFocusFill, ColorInk, true)
+		for i, row := range state.Rows {
+			top := rowTop + float64(i)*90
+			figure.Elements = append(figure.Elements, &Line{X1: x + 118*scale, Y1: y + middle*scale, X2: x + 177*scale, Y2: y + (top+43)*scale, Color: ColorAccent, Width: 2 * scale, HeadEnd: true})
+			cell(row.Label, 179, top, 241, 42, 16, ColorStage, ColorInk, false)
+			cell(row.Value, 179, top+42, 241, 44, 17, ColorFocusFill, ColorInk, true)
+		}
+		figure.H = (rowTop + float64(len(state.Rows))*90) * scale
+		return figure
+	}
 	if len(state.Stops) > 1 {
 		const boxW = 90.0
 		gap := (designWidth - boxW) / float64(len(state.Stops)-1)
