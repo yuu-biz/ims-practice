@@ -12,14 +12,19 @@ concurrency:
 
 jobs:
   # Each kind of change runs the jobs that it can break, and a skipped
-  # job counts as passed:
-  # - A change of code, which is any file outside the documents (.md,
-  #   docs/, the licence files) and outside slides/, runs every job.
-  # - The packages of the slide generator under slides/ import no other
-  #   package of the repository, and none imports them. A
-  #   change to it, or to any other document, runs the slide-tests job,
-  #   since the generator also reads the decks and the files that they
-  #   link to: the guides, the glossary and the READMEs.
+  # job counts as passed. scripts/ci_changes.py holds the rules and says
+  # what each output means; its tests (scripts/ci_changes_test.py) run
+  # them on changes of each kind. In short:
+  # - A change of code runs every job, and so does a path that no rule
+  #   names.
+  # - A change of Go tests alone (_test.go files, testdata) runs the go
+  #   job for those packages only, and no job that builds an image.
+  # - A change of documents or of slides/ runs the slide-tests job, since
+  #   the slide generator reads the book, the decks and the files that
+  #   they link to; so does any file that the book or a deck names.
+  # - web/lab and web/oam run their own job and the scenario that reads
+  #   their page; deploy/cloud and deploy/k8s run the cloud or the
+  #   kustomize job and the go job, whose tests read them.
   # - deploy/compose checks the tables of docs/guide/*/capture.md and
   #   docs/guide/*/README.md against compose.yaml. A change of one of
   #   them runs that test in the compose-docs job.
@@ -31,34 +36,27 @@ jobs:
   changes:
     runs-on: ubuntu-latest
     outputs:
-      code: ${{ steps.diff.outputs.code }}
+      go_packages: ${{ steps.diff.outputs.go_packages }}
+      slides: ${{ steps.diff.outputs.slides }}
       compose_docs: ${{ steps.diff.outputs.compose_docs }}
       guides: ${{ steps.diff.outputs.guides }}
+      scenarios: ${{ steps.diff.outputs.scenarios }}
+      web_lab: ${{ steps.diff.outputs.web_lab }}
+      web_oam: ${{ steps.diff.outputs.web_oam }}
+      cloud: ${{ steps.diff.outputs.cloud }}
+      kustomize: ${{ steps.diff.outputs.kustomize }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      # A new branch, or a base the clone does not have, gets every job.
       - id: diff
         env:
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: |
-          # A new branch, or a base the clone does not have, gets every job.
-          if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-            echo "code=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          # A rename lists both paths, so that code moved into slides/ or
-          # docs/, or a guide moved away, still counts where it was.
-          files=$(git diff --name-only --no-renames "$BASE" HEAD)
-          code=$(echo "$files" | grep -Ev '\.md$|^docs/|^LICENSE|^NOTICE$|^slides/' | head -n 1 || true)
-          echo "first file of code: ${code:-none}"
-          echo "code=$([ -n "$code" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          compose=$(echo "$files" | grep -E '^docs/guide/(en|ja)/(capture|README)\.md$' | head -n 1 || true)
-          echo "compose_docs=$([ -n "$compose" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          guides=$(echo "$files" | grep -E '^docs/guide/en/(capture|interconnect|mmtel|mrf|oss|sms|volte)\.md$' |
-            sed 's|^docs/guide/en/||; s|\.md$||' | tr '\n' ' ' || true)
-          echo "guides whose filters a scenario runs: ${guides:-none}"
-          echo "guides= $guides" >> "$GITHUB_OUTPUT"
+          out="$(python3 scripts/ci_changes.py "$BASE")"
+          echo "$out"
+          echo "$out" >> "$GITHUB_OUTPUT"
 
   docs:
     runs-on: ubuntu-latest
@@ -95,10 +93,12 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: python scripts/check_commit_messages.py "$BASE" "$HEAD"
 
+  # Every package, or only the packages whose tests alone changed
+  # (GO_PACKAGES, from scripts/ci_changes.py).
   go:
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.go_packages != ''
     # The stores of the nodes run their tests against a Valkey server
     # too when KVSTORE_VALKEY_ADDR names one. With it set, a test that
     # cannot reach the server fails instead of being skipped.
@@ -119,28 +119,40 @@ jobs:
     env:
       KVSTORE_VALKEY_ADDR: 127.0.0.1:6379
       PPTX_XMLLINT: xmllint
+      GO_PACKAGES: ${{ needs.changes.outputs.go_packages }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      # Only the tests of the slide generator run xmllint, and they are
+      # among the packages only when every package is.
       - name: xmllint
+        if: env.GO_PACKAGES == './...'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxml2-utils
       - name: gofmt
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
       # go vet and go test compile the test files too, so only a plain
       # build notices code that leans on a helper from a _test.go file.
-      - run: go build ./...
-      - run: go vet ./...
-      - run: go test -race ./...
+      # The go tool leaves the _test.go files out of a build, so a
+      # change of tests alone cannot change what it notices.
+      - if: env.GO_PACKAGES == './...'
+        run: go build ./...
+      - run: |
+          read -ra packages <<<"$GO_PACKAGES"
+          go vet "${packages[@]}"
+      - run: |
+          read -ra packages <<<"$GO_PACKAGES"
+          go test -race "${packages[@]}"
 
-  # The go job runs the tests of the slide generator with the others.
-  # This job runs only them, when no code changed. Like the go job,
-  # it validates the pptx against the schemas of ECMA-376 with xmllint.
+  # The go job runs the tests of the slide generator with the others
+  # when it tests every package. This job runs only them, when the go
+  # job does not. Like the go job, it validates the pptx against the
+  # schemas of ECMA-376 with xmllint.
   slide-tests:
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.code == 'false'
+    if: needs.changes.outputs.slides == 'true' && needs.changes.outputs.go_packages != './...'
     env:
       PPTX_XMLLINT: xmllint
     steps:
@@ -158,12 +170,13 @@ jobs:
       - run: go vet ./slides/...
       - run: go test -race ./slides/...
 
-  # The go job runs this test with the others; this job runs it alone
-  # when a change of documents touches the guides that it reads.
+  # The go job runs this test with the others when it tests every
+  # package; this job runs it alone when the go job does not and a
+  # change touches the guides that it reads.
   compose-docs:
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.code == 'false' && needs.changes.outputs.compose_docs == 'true'
+    if: needs.changes.outputs.compose_docs == 'true' && needs.changes.outputs.go_packages != './...'
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -174,7 +187,7 @@ jobs:
   web-lab:
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.web_lab == 'true'
     defaults:
       run:
         working-directory: web/lab
@@ -193,7 +206,7 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.scenarios == 'true'
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-diameter.sh
@@ -211,7 +224,7 @@ jobs:
   e2e-registration:
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.scenarios == 'true'
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-registration.sh
@@ -233,7 +246,7 @@ jobs:
   e2e-oam:
     runs-on: ubuntu-latest
     needs: [changes, web-oam]
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.scenarios == 'true' || needs.changes.outputs.web_oam == 'true'
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-oam.sh
@@ -257,7 +270,7 @@ jobs:
   e2e-fm:
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.code == 'true' || contains(needs.changes.outputs.guides, ' oss ')
+    if: needs.changes.outputs.scenarios == 'true' || contains(needs.changes.outputs.guides, ' oss ')
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-fm.sh
@@ -279,7 +292,7 @@ jobs:
   e2e-admission:
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.scenarios == 'true'
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-admission.sh
@@ -297,7 +310,7 @@ jobs:
   e2e-call:
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.scenarios == 'true'
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-call.sh
@@ -317,7 +330,7 @@ jobs:
   e2e-lab:
     runs-on: ubuntu-latest
     needs: [changes, web-lab]
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.scenarios == 'true' || needs.changes.outputs.web_lab == 'true'
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-lab.sh
@@ -337,7 +350,7 @@ jobs:
   e2e-sms:
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.code == 'true' || contains(needs.changes.outputs.guides, ' sms ') || contains(needs.changes.outputs.guides, ' capture ')
+    if: needs.changes.outputs.scenarios == 'true' || contains(needs.changes.outputs.guides, ' sms ') || contains(needs.changes.outputs.guides, ' capture ')
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-sms.sh
@@ -357,7 +370,7 @@ jobs:
   e2e-volte:
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.code == 'true' || contains(needs.changes.outputs.guides, ' volte ')
+    if: needs.changes.outputs.scenarios == 'true' || contains(needs.changes.outputs.guides, ' volte ')
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-volte.sh
@@ -382,7 +395,7 @@ jobs:
   e2e-esp:
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.scenarios == 'true'
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-esp.sh
@@ -406,7 +419,7 @@ jobs:
   e2e-esp-encryption:
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.scenarios == 'true'
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-esp-encryption.sh
@@ -428,7 +441,7 @@ jobs:
   e2e-mmtel:
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.code == 'true' || contains(needs.changes.outputs.guides, ' mmtel ')
+    if: needs.changes.outputs.scenarios == 'true' || contains(needs.changes.outputs.guides, ' mmtel ')
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-mmtel.sh
@@ -449,7 +462,7 @@ jobs:
   e2e-mrf:
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.code == 'true' || contains(needs.changes.outputs.guides, ' mrf ')
+    if: needs.changes.outputs.scenarios == 'true' || contains(needs.changes.outputs.guides, ' mrf ')
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-mrf.sh
@@ -472,7 +485,7 @@ jobs:
   e2e-interconnect:
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.code == 'true' || contains(needs.changes.outputs.guides, ' interconnect ')
+    if: needs.changes.outputs.scenarios == 'true' || contains(needs.changes.outputs.guides, ' interconnect ')
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-interconnect.sh
@@ -497,7 +510,7 @@ jobs:
   e2e-fault:
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.scenarios == 'true'
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-fault.sh
@@ -514,7 +527,7 @@ jobs:
   e2e-h248:
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.scenarios == 'true'
     env:
       COMPOSE_FILE: compose.yaml:deploy/h248/h248.yaml
       COMPOSE_PATH_SEPARATOR: ":"
@@ -545,7 +558,7 @@ jobs:
   e2e-observability:
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.scenarios == 'true'
     env:
       COMPOSE_FILE: compose.yaml:deploy/observability/compose.observability.yaml
       COMPOSE_PATH_SEPARATOR: ":"
@@ -574,7 +587,7 @@ jobs:
   e2e-maintenance-sip:
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.scenarios == 'true'
     env:
       COMPOSE_FILE: compose.yaml:deploy/observability/compose.observability.yaml
       COMPOSE_PATH_SEPARATOR: ":"
@@ -595,7 +608,7 @@ jobs:
   e2e-maintenance-sms:
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.scenarios == 'true'
     env:
       COMPOSE_FILE: compose.yaml:deploy/observability/compose.observability.yaml
       COMPOSE_PATH_SEPARATOR: ":"
@@ -616,7 +629,7 @@ jobs:
   e2e-maintenance-hss:
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.scenarios == 'true'
     env:
       COMPOSE_FILE: compose.yaml:deploy/observability/compose.observability.yaml
       COMPOSE_PATH_SEPARATOR: ":"
@@ -643,7 +656,7 @@ jobs:
   e2e-redundancy:
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.code == 'true' || contains(needs.changes.outputs.guides, ' sms ') || contains(needs.changes.outputs.guides, ' mrf ') || contains(needs.changes.outputs.guides, ' capture ')
+    if: needs.changes.outputs.scenarios == 'true' || contains(needs.changes.outputs.guides, ' sms ') || contains(needs.changes.outputs.guides, ' mrf ') || contains(needs.changes.outputs.guides, ' capture ')
     env:
       COMPOSE_FILE: compose.yaml:deploy/redundancy/redundancy.yaml
       COMPOSE_PATH_SEPARATOR: ":"
@@ -750,7 +763,7 @@ jobs:
   cloud:
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.cloud == 'true'
     permissions:
       contents: read
     strategy:
@@ -787,7 +800,7 @@ jobs:
   kustomize:
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.kustomize == 'true'
     permissions:
       contents: read
     # KUBECTL_SHA256 is the content of
@@ -820,7 +833,7 @@ jobs:
   web-oam:
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.web_oam == 'true'
     defaults:
       run:
         working-directory: web/oam
@@ -834,8 +847,9 @@ jobs:
       - run: npm run build
 
   # The one check that the protection of main requires. It passes when no
-  # job failed or was cancelled; the jobs that a change to documents
-  # skips count as passed.
+  # job failed or was cancelled; the jobs that the changes job did not
+  # choose count as passed. It fails when the changes job chose nothing,
+  # since every job would then be skipped and so pass.
   all-passed:
     runs-on: ubuntu-latest
     needs: [changes, docs, go, slide-tests, compose-docs, web-lab, web-oam, e2e, e2e-registration, e2e-oam, e2e-fm, e2e-admission, e2e-call, e2e-lab, e2e-sms, e2e-volte, e2e-esp, e2e-esp-encryption, e2e-mmtel, e2e-mrf, e2e-interconnect, e2e-h248, e2e-observability, e2e-maintenance-sip, e2e-maintenance-sms, e2e-maintenance-hss, e2e-redundancy, e2e-fault, cloud, kustomize]
@@ -844,8 +858,13 @@ jobs:
       - name: no job failed or was cancelled
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
+          SCENARIOS: ${{ needs.changes.outputs.scenarios }}
         run: |
           echo "results: $RESULTS"
           case " $RESULTS " in
             *" failure "* | *" cancelled "*) exit 1 ;;
+          esac
+          case "$SCENARIOS" in
+            true | false) ;;
+            *) echo "the changes job gave no choice of jobs"; exit 1 ;;
           esac

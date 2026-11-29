@@ -6,10 +6,12 @@
 
 import contextlib
 import io
+import re
 import tempfile
 import unittest
 from pathlib import Path
 
+import ci_changes
 import guide_filters
 
 GUIDE = """# A guide
@@ -100,14 +102,14 @@ class ReadsTheFilters(unittest.TestCase):
             guide_filters.filters(self.guide(rows))
 
 
-# A CI that names the guides that changed, and runs the job of a scenario
-# when its guide is among them.
+# A CI whose changes job names the guides that changed, with the rules of
+# scripts/ci_changes.py, and that runs the job of a scenario when its
+# guide is among them.
 CI = """jobs:
   changes:
     steps:
       - run: |
-          compose=$(echo "$files" | grep -E '^docs/guide/(en|ja)/(capture|sms)\\.md$')
-          guides=$(echo "$files" | grep -E '^docs/guide/en/(sms|mmtel)\\.md$')
+          out="$(python3 scripts/ci_changes.py "$BASE")"
   e2e-sms:
     needs: changes
     if: needs.changes.outputs.code == 'true' || contains(needs.changes.outputs.guides, ' sms ')
@@ -125,6 +127,8 @@ class ChecksTheGuides(unittest.TestCase):
         self.root = Path(tmp.name)
         for name in ("GUIDES", "SCRIPTS", "CI"):
             self.addCleanup(setattr, guide_filters, name, getattr(guide_filters, name))
+        for name in ("SCENARIO_GUIDES", "COMPOSE_GUIDES"):
+            self.addCleanup(setattr, ci_changes, name, getattr(ci_changes, name))
         guide_filters.GUIDES = self.root / "docs/guide"
         guide_filters.SCRIPTS = self.root / "scripts"
         guide_filters.CI = self.root / "ci.yml"
@@ -155,10 +159,16 @@ class ChecksTheGuides(unittest.TestCase):
         self.assertIn("no script under", out)
 
     def test_a_guide_whose_change_the_ci_skips(self):
-        self.write("ci.yml", CI.replace("(sms|mmtel)", "(mmtel)"))
+        ci_changes.SCENARIO_GUIDES = re.compile(r"^docs/guide/en/(mmtel)\.md$")
         status, out = self.check()
         self.assertEqual(status, 1)
         self.assertIn("the CI skips the end-to-end scripts when only this guide changes", out)
+
+    def test_a_ci_that_does_not_choose_with_the_script(self):
+        self.write("ci.yml", CI.replace("scripts/ci_changes.py", "scripts/other.py"))
+        status, out = self.check()
+        self.assertEqual(status, 1)
+        self.assertIn("does not choose its jobs with scripts/ci_changes.py", out)
 
     def test_a_job_that_does_not_run_when_its_guide_changes(self):
         self.write("ci.yml", CI.replace(" || contains(needs.changes.outputs.guides, ' sms ')", ""))
@@ -167,7 +177,9 @@ class ChecksTheGuides(unittest.TestCase):
         self.assertIn("the CI job e2e-sms runs a script that reads this guide", out)
 
     def test_a_guide_that_only_another_pattern_names(self):
-        self.write("ci.yml", CI.replace("en/(sms|mmtel)", "en/(mmtel)"))
+        # The guides of deploy/compose start a test, not the end-to-end jobs.
+        ci_changes.SCENARIO_GUIDES = re.compile(r"^docs/guide/en/(mmtel)\.md$")
+        ci_changes.COMPOSE_GUIDES = re.compile(r"^docs/guide/(en|ja)/(capture|sms)\.md$")
         status, out = self.check()
         self.assertEqual(status, 1)
         self.assertIn("the CI skips the end-to-end scripts when only this guide changes", out)
