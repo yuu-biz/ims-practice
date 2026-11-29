@@ -2,6 +2,7 @@ package book
 
 import (
 	"bytes"
+	"encoding/xml"
 	"fmt"
 	"net/url"
 	"os"
@@ -110,11 +111,26 @@ func firstLine(lines []string) string {
 // checkFigure reports a figure that names no step of a scene, or whose
 // file is not the drawing of that step as the deck is now.
 func checkFigure(c *Chapter, f Figure, decks *deckCache) error {
-	if f.DeckName == "" {
-		return fmt.Errorf("%s:%d: the image %s is not a figure; a figure is figures/<deck>.<scene>.<step>.svg", c.Path, f.Line, f.Target)
-	}
 	if strings.TrimSpace(f.Alt) == "" {
 		return fmt.Errorf("%s:%d: the figure %s has no text; say in it what the figure shows", c.Path, f.Line, f.Target)
+	}
+	if illustrationPattern.MatchString(f.Target) {
+		data, err := os.ReadFile(filepath.Join(filepath.Dir(c.Path), f.Target))
+		if err != nil {
+			return err
+		}
+		var svg struct {
+			XMLName xml.Name `xml:"http://www.w3.org/2000/svg svg"`
+			Width   float64  `xml:"width,attr"`
+			Height  float64  `xml:"height,attr"`
+		}
+		if err := xml.Unmarshal(data, &svg); err != nil || svg.Width <= 0 || svg.Height <= 0 {
+			return fmt.Errorf("%s:%d: %s must be an SVG with a positive width and height", c.Path, f.Line, f.Target)
+		}
+		return nil
+	}
+	if f.DeckName == "" {
+		return fmt.Errorf("%s:%d: the image %s is not a figure; use illustrations/<name>.svg or figures/<deck>.<scene>.<step>.svg", c.Path, f.Line, f.Target)
 	}
 	want, err := Draw(decks, c.Lang, f)
 	if err != nil {

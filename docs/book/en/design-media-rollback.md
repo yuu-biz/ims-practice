@@ -2,12 +2,7 @@
 
 Suppose a UE moves its audio receive port from A to B during a call. Before forwarding the re-INVITE offer, the P-CSCF sets the media relay to send to B. If the peer rejects the offer with 488 before answering it, the agreed port is still A, but the relay sends to B (RFC 3261 14.1, RFC 3311 5.3 for UPDATE).
 
-```mermaid
-flowchart TD
-    A["Before the offer · Agreed A · Relay A"] --> B["Offer B · Agreed A · Relay B"]
-    B -->|"488 before an answer"| C["Relay B → A"]
-    C --> D["Restore the relay, then forward 488 · Agreed A · Offered none"]
-```
+![Restore the relay before passing on 488](illustrations/design-media-rollback.svg)
 
 Before the P-CSCF passes the non-2xx response on to the party that offered, it puts the relay back where the last offer and answer that were done said. When it cannot put the relay back, or cannot tell whether the relay carried out its change, the SIP agreement and the media path stay apart. The P-CSCF then ends the call with a BYE to each party. If a reliable 183 already carried the answer, this implementation keeps the new settings even if a 488 follows. That 488 comes from a test peer. A UAS that has executed the change normally returns 2xx (RFC 6141 3.3).
 

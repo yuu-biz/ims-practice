@@ -6,13 +6,7 @@ When the process of a node is stopped, when it disappears all at once, or when t
 
 This chapter compares four cases for five kinds of work: new registrations, new calls, calls in progress, Diameter requests in flight, and short messages held for delivery. The four cases are: taking the node out for maintenance, stopping it in order, its process disappearing, and losing the store.
 
-```mermaid
-flowchart TD
-    A["Maintenance request"] --> B["Decline new work"]
-    B --> C["Wait for the work owned by this instance"]
-    C --> D["LOCKED"]
-    D --> E["Stop the process"]
-```
+![New work is refused during shutdown. The role locks once no users remain or the deadline expires.](illustrations/design-maintenance.svg)
 
 ## The setups and what this chapter assumes
 

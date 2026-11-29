@@ -97,7 +97,13 @@ func Zenn(b *Book, lang, out, repository string) ([]string, error) {
 	}
 	for _, c := range chapters {
 		for _, f := range c.Figures {
-			data, err := Draw(&decks, lang, f)
+			var data []byte
+			var err error
+			if illustrationPattern.MatchString(f.Target) {
+				data, err = os.ReadFile(filepath.Join(filepath.Dir(c.Path), f.Target))
+			} else {
+				data, err = Draw(&decks, lang, f)
+			}
 			if err != nil {
 				return nil, fmt.Errorf("%s:%d: %w", c.Path, f.Line, err)
 			}
@@ -139,7 +145,7 @@ func zennChapter(b *Book, c *Chapter, slug, repository string, chapters map[stri
 		}
 		out.WriteString(rewriteLinks(line, func(target string, image bool) string {
 			if image {
-				if fm := figurePattern.FindStringSubmatch(target); fm != nil {
+				if figurePattern.MatchString(target) || illustrationPattern.MatchString(target) {
 					return "/images/" + slug + "/" + strings.TrimSuffix(path.Base(target), ".svg") + ".png"
 				}
 			}
