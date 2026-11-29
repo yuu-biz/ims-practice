@@ -483,6 +483,23 @@ func (p *parser) step(m *Model, s *Scene, r rawStep, before []string) (Step, []s
 		if r.State.Owner == "" || len(r.State.Rows) == 0 {
 			return Step{}, nil, fmt.Errorf("state requires an owner and rows")
 		}
+		var last string
+		for i, hop := range r.State.Hops {
+			e, ok := m.Event(hop)
+			if !ok || e.Kind != EventMessage || !slices.Contains(drawn, hop) || (i > 0 && last != e.From) {
+				return Step{}, nil, fmt.Errorf("state hop %s is not a consecutive visible signal", hop)
+			}
+			if i == 0 {
+				n, _ := m.Node(e.From)
+				r.State.Stops = append(r.State.Stops, n.Label)
+			}
+			n, _ := m.Node(e.To)
+			r.State.Stops = append(r.State.Stops, n.Label)
+			last = e.To
+		}
+		if len(r.State.Stops) > 4 {
+			return Step{}, nil, fmt.Errorf("state route has room for four nodes")
+		}
 		for _, row := range r.State.Rows {
 			if row.Label == "" || row.Value == "" {
 				return Step{}, nil, fmt.Errorf("state row requires a label and a value")

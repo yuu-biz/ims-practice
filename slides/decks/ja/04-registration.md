@@ -1117,6 +1117,8 @@ lead: 答えが正しいと分かってから、S-CSCF は HSS に知らせ、20
 steps:
   - id: verify
     title: S-CSCF が答えを確かめる
+    checkpoint: true
+    zoom: [scscf]
     only: [reg2-i-s, scscf-verify]
     focus: [scscf]
     text: Call-ID、レルムと nonce、response の 3 つを確かめます。
@@ -1181,6 +1183,13 @@ steps:
       S-CSCF は、P-CSCF が REGISTER に付けた Path を、登録先と一緒に保存します。
       S-CSCF が 200 OK に付けた Service-Route は、UE が保存します。
   - id: path
+    state:
+      owner: S-CSCF · Path
+      hops: [mt-s-p, mt-p-ue]
+      reverse: true
+      rows:
+        - {label: "Request-URI", value: "Contact"}
+        - {label: "Route", value: "Path → P-CSCF"}
     title: Path は UE に届く要求の経路
     only: [route-path-store, mt-s-p, mt-p-ue]
     active: mt-p-ue
@@ -1190,6 +1199,13 @@ steps:
       S-CSCF は UE あての要求の Request-URI を Contact にし、保存した Path を Route に入れます。
       着信の INVITE は、UE が登録に使った P-CSCF を通って届きます。
   - id: service-route
+    state:
+      owner: UE · Service-Route
+      hops: [mo-ue-p, mo-p-s]
+      reverse: false
+      rows:
+        - {label: "Route [1]", value: "P-CSCF"}
+        - {label: "Route [2]", value: "Service-Route → S-CSCF"}
     title: Service-Route は UE から出ていく要求の経路
     only: [route-sr-store, mo-ue-p, mo-p-s]
     active: mo-p-s

@@ -1262,6 +1262,11 @@ steps:
     detail: [prack]
     text: The 183 is a reliable provisional response, so it needs an acknowledgement. The UPDATE waits for this 200.
   - id: update
+    state:
+      owner: Calling UE · UPDATE
+      rows:
+        - {label: "curr:qos local", value: sendrecv}
+        - {label: "curr:qos remote", value: none}
     title: The UPDATE tells of its own segment
     show: [update-10-p, update-p-12]
     active: update-10-p

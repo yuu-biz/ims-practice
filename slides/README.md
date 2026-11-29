@@ -403,3 +403,5 @@ A new layout takes four places:
 The HTML needs no change: it draws whatever boxes the layout places.
 
 The diagrams of the scenes are placed in [internal/layout/diagram.go](internal/layout/diagram.go), drawn on the pages of the pptx in [internal/layout/scene.go](internal/layout/scene.go), and drawn on the stage in [internal/html/svg.go](internal/html/svg.go), with the look of the stage in [internal/html/style.go](internal/html/style.go) and its steps in [internal/html/script.go](internal/html/script.go).
+
+A step can use `state` to show an owner and the labelled values to compare (`rows`). For a route, list consecutive signal IDs in `hops`. Setting `reverse` reverses the placement of the nodes. Each signal still runs from its sender to its receiver.

@@ -49,10 +49,12 @@ const script = `(function () {
     if (!slide.classList.contains('scene')) return;
     const svg = slide.querySelector('svg.diagram');
     let hasState = false;
+    let signal = null;
     for (const state of slide.querySelectorAll('.state-figure')) {
       const visible = state.dataset.step === st.id;
       state.toggleAttribute('hidden', !visible);
       hasState ||= visible;
+      if (visible && animate) travel(state, Array.from(state.querySelectorAll('line')));
     }
     slide.classList.toggle('has-state', hasState);
     const touched = new Set();
@@ -62,7 +64,7 @@ const script = `(function () {
       let state = 'off';
       if (st.events.includes(id)) state = id === st.active ? 'active' : 'done';
       g.dataset.state = state;
-      if (animate && state === 'active' && was === 'off') travel(svg, g);
+      if (animate && !hasState && state === 'active' && was === 'off') signal = g;
     }
     for (const id of st.events) {
       const g = svg.querySelector('.event[data-id="' + id + '"]');
@@ -76,10 +78,12 @@ const script = `(function () {
     for (const div of slide.querySelectorAll('.panel .detail .fields')) div.hidden = !st.detail.includes(div.dataset.id);
     const count = slide.querySelector('.panel .count');
     if (count) count.textContent = words.step + ' ' + (k + 1) + ' ' + words.of + ' ' + scene.steps.length;
-    moveCamera(slide, svg, st.camera, animate);
+    moveCamera(slide, svg, st.camera, animate && !hasState, () => {
+      if (signal) travel(signal, Array.from(signal.querySelectorAll('line.signal')));
+    });
   }
 
-  function moveCamera(slide, svg, target, animate) {
+  function moveCamera(slide, svg, target, animate, settled) {
     const from = cameras.get(svg) || svg.viewBox.baseVal && [svg.viewBox.baseVal.x, svg.viewBox.baseVal.y, svg.viewBox.baseVal.width, svg.viewBox.baseVal.height];
     const heads = svg.querySelector('.heads');
     const mini = slide.querySelector('.minimap');
@@ -110,40 +114,39 @@ const script = `(function () {
     // box changes once, when the move starts, and the same stage has the
     // same box however it was reached.
     svg.style.setProperty('--aspect', (target[2] / target[3]).toFixed(3));
-    if (!animate || root.classList.contains('still') || !from) { set(target); return; }
+    if (!animate || root.classList.contains('still') || !from || from.every((v,i) => v === target[i])) { set(target); settled(); return; }
     const start = performance.now();
     const duration = 450;
     const step = (now) => {
       const t = Math.min(1, (now - start) / duration);
       const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
       set(from.map((v, i) => v + (target[i] - v) * e));
-      if (t < 1) cameraFrame = requestAnimationFrame(step);
+      if (t < 1) cameraFrame = requestAnimationFrame(step); else settled();
     };
     cameraFrame = requestAnimationFrame(step);
   }
 
   // A dot runs along a message that a step adds, from its sender to its
   // receiver.
-  function travel(svg, g) {
-    if (root.classList.contains('still')) return;
-    const line = g.querySelector('line.signal');
-    if (!line) return;
-    const [x1, y1, x2, y2] = ['x1', 'y1', 'x2', 'y2'].map((a) => +line.getAttribute(a));
+  function travel(group, lines) {
+    if (!lines.length || root.classList.contains('still')) return;
+    const segments = lines.map(line => ['x1','y1','x2','y2'].map(key => +line.getAttribute(key)));
     const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    dot.setAttribute('r', 6);
+    dot.setAttribute('r', group.classList.contains('state-figure') ? 4 : 6);
     dot.setAttribute('class', 'traveller');
+    group.appendChild(dot);
     traveller = dot;
-    dot.setAttribute('cx', x1);
-    dot.setAttribute('cy', y1);
-    g.appendChild(dot);
     const start = performance.now();
-    const run = (now) => {
-      const t = Math.min(1, (now - start) / 550);
-      dot.setAttribute('cx', x1 + (x2 - x1) * t);
-      dot.setAttribute('cy', y1 + (y2 - y1) * t);
-      if (t < 1) travelFrame = requestAnimationFrame(run); else { dot.remove(); traveller = null; }
+    const run = now => {
+      const position = (now - start) / 550;
+      if (position >= segments.length) { dot.remove(); traveller = null; return; }
+      const i = Math.floor(position);
+      const [x1,y1,x2,y2] = segments[i];
+      dot.setAttribute('cx', x1 + (x2-x1)*(position-i));
+      dot.setAttribute('cy', y1 + (y2-y1)*(position-i));
+      travelFrame = requestAnimationFrame(run);
     };
-    travelFrame = requestAnimationFrame(run);
+    run(start);
   }
 
   // ---- moving between states ------------------------------------------
@@ -253,14 +256,14 @@ const script = `(function () {
     }
   }
 
-  function setStill(on) {
+  function setStill(on, persist = true) {
     root.classList.toggle('still', on);
     if (on) {
       stopMotion();
       applyStep(slides[current.slide], scenes[current.slide], current.step, false);
     }
     document.getElementById('motion').setAttribute('aria-pressed', String(on));
-    store('ims-slides-still', on ? '1' : '0');
+    if (persist) store('ims-slides-still', on ? '1' : '0');
   }
 
   function fit() {
@@ -342,9 +345,10 @@ const script = `(function () {
     cameras.set(svg, [v.x, v.y, v.width, v.height]);
   }
   if (location.search.includes('check')) { check(); return; }
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const saved = store('ims-slides-still');
-  setStill(saved === null ? reduced : saved === '1');
+  setStill(saved === null ? reduced.matches : saved === '1', false);
+  reduced.addEventListener('change', e => setStill(e.matches, false));
   document.getElementById('prev').addEventListener('click', prev);
   document.getElementById('next').addEventListener('click', next);
   document.getElementById('jump').addEventListener('change', (e) => show({ slide: +e.target.value, step: 0 }, false));

@@ -2194,6 +2194,13 @@ steps:
     zoom: [ipsmgw, sc, hss]
     text: S6c command 8388649, Report-SM-Delivery-Status.
   - id: hold
+    checkpoint: true
+    state:
+      owner: HSS · MWD
+      rows:
+        - {"label": "UE", "value": "UNRI = true"}
+        - {"label": "MWD", "value": "SC address"}
+        - {"label": "SRA", "value": "no serving node"}
     title: The HSS puts the SC in the MWD
     detail: [a3-tfa, hss-absent]
     show: [hss-absent, a4-rda]

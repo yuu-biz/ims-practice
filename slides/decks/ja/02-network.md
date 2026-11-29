@@ -263,8 +263,10 @@ steps:
     zoom: [scscf, mmtel, ipsmgw, mrfc]
     text: ISC で第三者 REGISTER と iFC が送る INVITE が、Mr' で音声ガイダンスや会議を頼む INVITE が流れます。
   - id: border
+    checkpoint: true
     title: 網の外へ向かう Mx と Ici
-    show: [mx, ici]
+    only: [mx, ici]
+    zoom: [scscf, ibcf, peer-ibcf]
     focus: [scscf, ibcf, peer-ibcf]
     text: Mx で網から出ていく要求が IBCF に届き、Ici で 2 つの網の IBCF がつながります。
 ```

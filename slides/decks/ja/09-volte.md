@@ -1262,6 +1262,11 @@ steps:
     detail: [prack]
     text: 183 は信頼性のある暫定応答なので、確認が要ります。UPDATE はこの 200 を待ちます。
   - id: update
+    state:
+      owner: 発信側 UE · UPDATE
+      rows:
+        - {label: "curr:qos local", value: sendrecv}
+        - {label: "curr:qos remote", value: none}
     title: UPDATE が自分の区間を伝える
     show: [update-10-p, update-p-12]
     active: update-10-p
@@ -1277,7 +1282,7 @@ steps:
         - {"label": "local", "value": "sendrecv"}
         - {"label": "remote", "value": "sendrecv"}
         - {"label": "呼び出し", "value": "条件成立"}
-    title: 200 で両方の区間がそろう
+    title: 着信側の 200 が両区間の状態を伝える
     show: [update-ok-12]
     detail: [update-ok-12]
     focus: [volte12]

@@ -2003,6 +2003,13 @@ steps:
     zoom: [scscf, dns, mmtel]
     text: このプロジェクトには BGCF が無いので、電話網へ送ることもできません。
   - id: r404
+    checkpoint: true
+    state:
+      owner: S-CSCF · ENUM
+      rows:
+        - {"label": "ENUM", "value": "該当レコードなし"}
+        - {"label": "BGCF", "value": "この構成にはない"}
+        - {"label": "INVITE", "value": "404 Not Found"}
     title: S-CSCF が 404 で答える
     only: [r404-s-as]
     zoom: [scscf, dns, mmtel]
