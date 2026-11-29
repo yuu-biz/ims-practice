@@ -268,10 +268,15 @@ func (m *MRFC) takeOffer(l *leg, r *sip.InDialogRequest, o offered, direction st
 	case errors.Is(err, sip.ErrCallEnded):
 		// A BYE has ended the dialog, and release subtracts the
 		// termination.
-	default:
+	case err == nil || errors.Is(err, sip.ErrNoACK):
 		// The 2xx with the answer has gone, even when no ACK came for
 		// it (ErrNoACK), and the UA then ends the dialog.
 		l.agree(change)
+	default:
+		// No 2xx went, as when the UA could not send it: the request
+		// ends without one, and the session stays as it was.
+		l.log.Warn("the answer did not go", "method", string(r.Request.Method), "error", err.Error())
+		l.restore()
 	}
 }
 
