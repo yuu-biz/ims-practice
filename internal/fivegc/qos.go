@@ -135,7 +135,7 @@ func (g *FiveGC) ModificationCompleted(ctx context.Context, imsi string, m ULNAS
 		if m.PayloadContainer.PDUSessionID != s.PDUSessionID {
 			return fmt.Errorf("%w: PDU session %d, the UE has %d", ErrInvalidMessage, m.PayloadContainer.PDUSessionID, s.PDUSessionID)
 		}
-		fx = effects{imsi: imsi}
+		fx = effects{imsi: imsi, registrationID: s.RegistrationID}
 		if s.State != PDUSessionModificationPending {
 			return nil // a repeated COMPLETE
 		}
@@ -164,7 +164,7 @@ func (g *FiveGC) ModificationRejected(ctx context.Context, imsi string, m ULNAST
 		return err
 	}
 	g.log.Info("UE rejected the PDU session modification", "imsi", imsi, "5gsm_cause", m.PayloadContainer.FiveGSMCause.String())
-	fx, err := g.voiceQoSFlowFailed(imsi, m.PayloadContainer.PDUSessionID)
+	fx, err := g.voiceQoSFlowFailed(imsi, m.PayloadContainer.PDUSessionID, "")
 	if err != nil {
 		return err
 	}
@@ -178,16 +178,26 @@ func (g *FiveGC) ModificationRejected(ctx context.Context, imsi string, m ULNAST
 // (TS 29.514 4.2.5.8). As all the resources of those contexts failed,
 // the PCF then asks their AFs to delete them with ALL_SDF_DEACTIVATION
 // (TS 29.514 4.2.5.3).
-func (g *FiveGC) voiceQoSFlowFailed(imsi string, pduSessionID uint8) (effects, error) {
+//
+// madeIn, when not empty, is the registration of the session the
+// command was made for. The UE may have registered again since, and a
+// session of the new registration has no part in the failure. The
+// answer of the UE, which comes for the session it has now, has none.
+func (g *FiveGC) voiceQoSFlowFailed(imsi string, pduSessionID uint8, madeIn string) (effects, error) {
 	addr, err := g.address(imsi)
 	if err != nil {
 		return effects{}, err
 	}
 	var ended []AppSession
+	var registrationID string
 	_, err = g.store.UpdatePDUSession(addr, func(s *PDUSession) error {
+		if madeIn != "" && s.RegistrationID != madeIn {
+			return fmt.Errorf("%w: PDU session %d of the registration that has ended", ErrNoPDUSession, pduSessionID)
+		}
 		if pduSessionID != s.PDUSessionID {
 			return fmt.Errorf("%w: PDU session %d, the UE has %d", ErrInvalidMessage, pduSessionID, s.PDUSessionID)
 		}
+		registrationID = s.RegistrationID
 		s.State = PDUSessionActive
 		if s.VoiceQoSFlow == nil {
 			return nil // the command was the one that deleted the flow
@@ -199,7 +209,7 @@ func (g *FiveGC) voiceQoSFlowFailed(imsi string, pduSessionID uint8) (effects, e
 	if err != nil {
 		return effects{}, err
 	}
-	fx := effects{imsi: imsi}
+	fx := effects{imsi: imsi, registrationID: registrationID}
 	for _, a := range ended {
 		if a.subscribed(n5.FailedResourcesAllocation) {
 			fx.toAF = append(fx.toAF, failed(a))
@@ -267,6 +277,7 @@ func (g *FiveGC) ReleaseQoSFlow(ctx context.Context, imsi string, pduSessionID, 
 		if s.PDUSessionID != pduSessionID {
 			return fmt.Errorf("%w: PDU session %d", ErrNoPDUSession, pduSessionID)
 		}
+		fx.registrationID = s.RegistrationID
 		f := s.VoiceQoSFlow
 		if f == nil || f.QFI != qfi {
 			return fmt.Errorf("%w: QFI %d", ErrUnknownQoSFlow, qfi)
