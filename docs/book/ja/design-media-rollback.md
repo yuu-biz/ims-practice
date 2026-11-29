@@ -464,7 +464,7 @@ PCRF がオファーとアンサーを受け取るのは、PRACK が通るとき
 - 中継ノードの失敗で呼を終わらせるときの BYE は 5.2.8.1.2 の手順ですが、その節はこのきっかけを挙げていません。この実装の選択です。BYE の Reason は `SIP;cause=503;text="Service Unavailable"` です。
 - PCRF が変わったメディアを断ったときは、P-CSCF はログに残すだけです。呼は前に許可されたまま続きます（コードの `SIMPLIFIED:`。TS 29.214 4.4.2）。
 
-**IBCF。** 規則は P-CSCF と同じで、アンサー成立前なら 2xx 以外の応答を渡す前に TrGW を戻し、戻せなければ呼を解放します。違うのは、成立したアドレスの置き場です。IBCF は B2BUA で、呼の 2 つのダイアログは、その INVITE を受けた台のプロセスの中にあります。ダイアログの中の要求は、いつも同じ台に戻ってきます。そのため、成立したアドレスもその台のメモリに置けば足ります。台が止まれば呼も止まり、保存先が残っていれば、同じ名前で起動し直した台がその記録から呼を終わらせます（[網間接続](interconnect.md) と [保守で止めることと、突然失うこと](design-maintenance.md)）。
+**IBCF。** 規則は P-CSCF と同じで、アンサー成立前なら 2xx 以外の応答を渡す前に TrGW を戻し、戻せなければ呼を解放します。信頼性のある暫定応答のプリコンディションのあるアンサーのあとは、そのアンサーの前の `agreed` を覚え（`prepares`）、誤りの応答のあとにそれを戻して、両方のターミネーションも戻します（`takeBack`）。簡略化したことは P-CSCF と同じです。違うのは、成立したアドレスの置き場です。IBCF は B2BUA で、呼の 2 つのダイアログは、その INVITE を受けた台のプロセスの中にあります。ダイアログの中の要求は、いつも同じ台に戻ってきます。そのため、成立したアドレスもその台のメモリに置けば足ります。台が止まれば呼も止まり、保存先が残っていれば、同じ名前で起動し直した台がその記録から呼を終わらせます（[網間接続](interconnect.md) と [保守で止めることと、突然失うこと](design-maintenance.md)）。
 
 **同時に進むオファー。** 2 つの当事者が、別々の要求でそれぞれオファーを送ることがあります。IBCF は、ある要求が失敗したとき、その要求が動かしたターミネーションだけを戻します（`movedFor`）。もう一方の要求が動かしたターミネーションは、その要求の結果を待ちます。
 
@@ -578,7 +578,7 @@ PCRF が変わったサービス情報を受け取るのは、そのあとです
 - `internal/pcscf/refusedoffer_test.go` の `TestRefusedOfferWithinTheDialogIsRejected`。中継ノードが `Modify` を断ると、P-CSCF が 500 を返して要求を先へ渡さず、呼が続き、次のオファーは通ることを確かめています。
 - 同じファイルの `TestOfferWithinTheDialogEndsTheCallWhenTheRelayMayHaveTakenIt`。中継ノードが期限内に答えない場合（試験の中継ノードは変更を実行している）と、コンテキストを無くしたと答える場合に、500 と両方への BYE になることを確かめています。
 - `internal/pcscf/refusedanswer_test.go` の `TestRefusedAnswerWithinTheDialogReleasesTheCall`。応答のアンサーを中継ノードが受け取らないと、200 が渡ったあと（re-INVITE なら ACK のあと）に BYE が届くことを確かめています。
-- `internal/ibcf/rollback_test.go` の `TestRejectedOfferPutsTheTrGWBack`、`TestRejectedOfferEndsTheCallWhenTheTrGWDoesNotGoBack`、`TestCancelledReInvitePutsTheTrGWBack`、`TestRejectedOfferAfterAPreviewGoesBackToTheLastOfferAndAnswer`、`TestRejectedOfferAfterAReliableAnswerKeepsIt`。IBCF と TrGW で同じ規則が働くことと、信頼性のある 183 でプリコンディションの無いアンサーが成立したあとの 488 では何も戻らないことを確かめています。
+- `internal/ibcf/rollback_test.go` の `TestRejectedOfferPutsTheTrGWBack`、`TestRejectedOfferEndsTheCallWhenTheTrGWDoesNotGoBack`、`TestCancelledReInvitePutsTheTrGWBack`、`TestRejectedOfferAfterAPreviewGoesBackToTheLastOfferAndAnswer`、`TestRejectedOfferAfterAReliableAnswerKeepsIt`、`TestRejectedOfferAfterAReliableAnswerWithPreconditionsGoesBack`。IBCF と TrGW で同じ規則が働くことを確かめています。信頼性のある 183 でプリコンディションの無いアンサーが成立したあとの 488 では何も戻らず、プリコンディションのあるアンサーのあとの 580 では、それぞれの TrGW の両方のターミネーションが re-INVITE の前の送り先へ戻ります。
 - `internal/sip/indialog_test.go` の `TestA481WithinTheDialogEndsTheCall` と `internal/sip/reinviteprack_test.go` の `TestPRACKOfAReINVITEThatGets481EndsTheCall`。ダイアログの中の要求が 481 を受けると、UA が BYE で呼を終わらせることを確かめています。re-INVITE そのものの時間切れを確かめる試験は無く、その場合の UA の動きは、上で引いた `lost` を呼ぶコードから読んだものです。
 
 ## 自分で動かす場合
