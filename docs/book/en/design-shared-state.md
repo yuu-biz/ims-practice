@@ -129,9 +129,10 @@ Requests to the HSS go through the group of HSS instances in the configuration (
 
 ```go
 // serving are the peers of the group that may take a request for host:
-// the one peer of that host when the request names one, and all of
-// them when it does not. A Diameter identity is an FQDN, which compares
-// without case.
+// when the request names one, the first peer of that host and then the
+// peers that advertised the Relay Application Id in their latest
+// capabilities exchange, and all of the peers when it does not. A
+// Diameter identity is an FQDN, which compares without case.
 //
 // SIMPLIFIED: RFC 6733 5.5.4 and TS 29.228 Table 6.1.2.1. Each instance
 // of the HSS names itself, so the S-CSCF addresses the requests of a
@@ -147,16 +148,20 @@ func (g *PeerGroup) serving(host string) []*Peer {
 	if host == "" {
 		return g.peers
 	}
+	var named, relays []*Peer
 	for _, p := range g.peers {
-		if strings.EqualFold(p.host, host) {
-			return []*Peer{p}
+		switch {
+		case named == nil && strings.EqualFold(p.host, host):
+			named = []*Peer{p}
+		case p.relays():
+			relays = append(relays, p)
 		}
 	}
-	return nil
+	return append(named, relays...)
 }
 ```
 
-The S-CSCF keeps the name of the HSS instance that sent the MAA, and puts it in the Destination-Host of the SARs of that user (TS 29.229 5.5). A request with a Destination-Host reaches that instance only. A registration that has started is therefore bound to the HSS instance that answered its MAR. When that instance stops, the SARs of the registration fail. For a REGISTER, the S-CSCF answers 500 and the user registers again; the MAR of the new challenge has no Destination-Host, so an instance that runs answers it. `TestPeerGroupFailsOverWhenThePeerDoesNotAnswer` in `internal/diameter` checks that a request moves from a silent instance to the next, and `TestPeerGroupKeepsToTheDestinationHost` that a request with a fixed destination does not move to another instance.
+The S-CSCF keeps the name of the HSS instance that sent the MAA, and puts it in the Destination-Host of the SARs of that user (TS 29.229 5.5). A request with a Destination-Host reaches that instance only. The one other peer that may take it is one that advertised the Relay Application Id, since a relay agent sends a request on to the host it names (RFC 6733 6.1.5), and a group of HSS instances holds none. A registration that has started is therefore bound to the HSS instance that answered its MAR. When that instance stops, the SARs of the registration fail. For a REGISTER, the S-CSCF answers 500 and the user registers again; the MAR of the new challenge has no Destination-Host, so an instance that runs answers it. `TestPeerGroupFailsOverWhenThePeerDoesNotAnswer` in `internal/diameter` checks that a request moves from a silent instance to the next, and `TestPeerGroupKeepsToTheDestinationHost` that a request with a fixed destination does not move to another instance.
 
 ## A call in progress lives in the process that took it
 

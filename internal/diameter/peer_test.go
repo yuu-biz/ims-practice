@@ -65,6 +65,14 @@ func newTestNode(host string, timers Timers) (*Node, *logBuffer) {
 	return NewNode(Identity{OriginHost: host, OriginRealm: realm}, []uint32{ApplicationIDCx}, timers, log), logs
 }
 
+// newRelayNode is a node that advertises the Relay Application Id, as
+// a relay agent does (RFC 6733 2.4).
+func newRelayNode(host string) (*Node, *logBuffer) {
+	logs := &logBuffer{}
+	log := slog.New(slog.NewJSONHandler(logs, nil))
+	return NewNode(Identity{OriginHost: host, OriginRealm: realm}, []uint32{ApplicationIDRelay}, testTimers, log), logs
+}
+
 // fields is a partial match against one log record.
 type fields map[string]any
 
@@ -139,9 +147,7 @@ func TestInitiatorAndResponderOpenWatchAndDisconnect(t *testing.T) {
 // and the relay that its peer serves Cx and nothing else.
 func TestARelayAdvertisesTheRelayApplicationID(t *testing.T) {
 	const relayHost = "dea." + realm
-	relayLogs := &logBuffer{}
-	relayNode := NewNode(Identity{OriginHost: relayHost, OriginRealm: realm}, []uint32{ApplicationIDRelay}, testTimers,
-		slog.New(slog.NewJSONHandler(relayLogs, nil)))
+	relayNode, relayLogs := newRelayNode(relayHost)
 	relayServer, err := relayNode.Listen("127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
