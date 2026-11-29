@@ -648,6 +648,52 @@ UE B1 から UE A1 へのショートメッセージは、網を入れ替えた�
 
 MSISDN を持つ利用者の標準の道では、SC から SMS-GMSC に渡り、SMS-GMSC が網 B の HSS に問い合わせ、MAP か SGd で網 B の IP-SM-GW に渡します（TS 23.204 6.4）。このプロジェクトの SC が届くのは、自分の網の HSS と IP-SM-GW だけです。2 つの網のあいだには MAP や Diameter のつながりが無く、つないでいるのは IBCF だけです。そこで、TS 23.204 6.3a と 6.4a が MSISDN の無い利用者のために IMS 網のあいだで運ぶ方法にならい、SIP で II-NNI を通します。TS 24.341 5.3.3.5.2 が足す multipart の本文は使いません。
 
+## Diameter Edge Agent（DEA）
+
+この手順書の 2 つの網は SIP だけでつながっていて、どちらの網も Diameter Edge Agent（DEA）を置いていません。役割 `dea` が、そのノードです。網の境界にある Diameter のリレーのエージェントで、ほかの網とのあいだで Diameter が網に出入りする唯一の地点になります（GSMA IR.88 3.1.3.2）。網の中でほかの網に届く Diameter のノードが DEA に接続し、DEA は自網の HSS と、相手の網ごとの DEA に接続します。
+
+リレーは、要求のヘッダと経路の AVP だけを読み、ほかは読みません（RFC 6733 2.8.1、6.1.9）。そのため、1 つのノードで S6c も SGd も、ほかのアプリケーションも同じように中継します。CER と CEA では、アプリケーションの代わりに Relay の Application Id（0xffffffff）を示し、相手はそれを、すべてのアプリケーションに対応しているものと受け取ります（RFC 6733 2.4）。GSMA IR.88 3.1.3.4 は、リレーがほかの網に向けてこれを示すとしています。
+
+DEA は、要求ごとに次の順で判断します（`internal/diameter/relay.go` の `relay`）。
+
+1. Route-Record に自分の名前があれば、要求が一回りして戻ってきたので、DIAMETER_LOOP_DETECTED で答えます（RFC 6733 6.1.3）。
+2. DEA 自身に宛てた要求（Destination-Host が DEA のもの、Destination-Host も Destination-Realm も無いもの、P ビットが 0 のもの）は、DEA のアプリケーションに宛てたものです。DEA はアプリケーションを持たないので、DIAMETER_APPLICATION_UNSUPPORTED で答えます（RFC 6733 3、6.1.4）。
+3. Destination-Host が DEA に接続している相手なら、その相手が最初の送り先です（RFC 6733 6.1.5）。ほかの網から名前で指されるノード（たとえば、SRR に自分の名前で答えた IP-SM-GW）には、この道で要求が届きます。
+4. 経路表で、Destination-Realm と Application Id から送り先を決めます。その realm のそのアプリケーションの経路、その realm のすべてのアプリケーションの経路、既定の経路の順に探します（RFC 6733 2.7、6.1.6）。どの経路も指さない realm には、DIAMETER_REALM_NOT_SERVED で答えます。
+5. 要求の Route-Record にすでにある送り先と、そのアプリケーションも Relay の Application Id も示さなかった送り先は外します（RFC 6733 6.1.7、2.7）。送り先が残らないときと、どの送り先も要求を受け取らなかったときは、DIAMETER_UNABLE_TO_DELIVER で答えます。
+
+要求は受け取ったままの形で、AVP の後ろに、受け取った相手の Route-Record を足し、次の接続の Hop-by-Hop Identifier を付けて送ります。End-to-End Identifier、Origin-Host、そのほかの AVP は、DEA の辞書に無いアプリケーションのものも、送り手が書いたまま残ります（RFC 6733 6.1.9、6.3）。答えは、要求の Hop-by-Hop Identifier に戻して、要求を受け取った相手に返します。Result-Code は、答えたノードが書いたままです（RFC 6733 6.2.2）。答えが来る前に送り先が接続を閉じたときは、経路の次の送り先に T フラグを付けて送ります（RFC 6733 5.5.4）。
+
+DEA が持つのはトランザクションの状態（次へ送った要求と、それを受け取った相手）だけで、プロセスの中に持ちます（RFC 6733 2.8.1）。答えは、SC が TFR の答えを待つ時間より長く待ちます。TFR の答えは UE がショートメッセージを受け取ったあとに返るので、SC のほうが先に待つのをやめるようにするためです（`cmd/ims/dea.go` の `deaAnswerTimeout`）。DEA を複数台にするときは、両側の相手が、複数の相手として DEA を並べます。
+
+網 A の DEA の設定は、たとえば次のようになります。相手は `diameter` の節に書き、経路はその `origin_host` で相手を指します。`peers` の無い経路は、DEA に接続してくるノードの realm を、要求の Destination-Host だけで受け持ちます。`applications` には `cx`、`sh`、`rx`、`s6c`、`sgd` を書けます。書かない経路は、すべてのアプリケーションの経路です。`default_route` の `peers` は、どの経路にも当たらない要求を受け持ちます。
+
+```yaml
+node: dea-a
+roles: [dea]
+home_domain: ims.mnc001.mcc001.3gppnetwork.org
+diameter:
+  origin_host: dea.epc.mnc001.mcc001.3gppnetwork.org
+  origin_realm: epc.mnc001.mcc001.3gppnetwork.org
+  listen: 0.0.0.0:3868
+  peers:
+    - {address: dea.nni.mnc002.example.net:3868, origin_host: dea.epc.mnc002.mcc001.3gppnetwork.org, kind: dea}
+    - {address: hss:3868, origin_host: hss.ims.mnc001.mcc001.3gppnetwork.org, kind: hss}
+dea:
+  routes:
+    - realm: epc.mnc002.mcc001.3gppnetwork.org
+      peers: [dea.epc.mnc002.mcc001.3gppnetwork.org]
+    - realm: ims.mnc002.mcc001.3gppnetwork.org
+      peers: [dea.epc.mnc002.mcc001.3gppnetwork.org]
+    - realm: epc.mnc001.mcc001.3gppnetwork.org
+      applications: [s6c]
+      peers: [hss.ims.mnc001.mcc001.3gppnetwork.org]
+    - realm: ims.mnc001.mcc001.3gppnetwork.org
+      applications: [s6c, sgd]
+```
+
+役割 `dea` のノードは、ほかの Diameter の役割を持ちません。DEA は、受け取った要求と送った要求、その答えを、保守用のリスナーの `/metrics` で、`role="dea"` を付けて `ims_diameter_requests_total` と `ims_diameter_answers_total` に数えます。
+
 ## Wireshark の表示フィルタ
 
 | フィルタ | 見つかるもの |
@@ -698,6 +744,7 @@ GSMA IR.95 は、IMS 網のあいだの SIP と SDP の GSMA のプロファイ�
 | `internal/icscf/session.go` | `telURIOf`。SIP URI の番号を tel URI に直す。 |
 | `internal/sc/sc.go`、`internal/ipsmgw/deliver.go`、`internal/ipsmgw/message.go` | 網をまたぐショートメッセージ。SC の ENUM、IBCF を通る MESSAGE、別の網からの MESSAGE。 |
 | `internal/config/ibcf.go` | 役割 ibcf の設定とプロファイルのファイル。 |
+| `internal/diameter/relay.go`、`cmd/ims/dea.go`、`internal/config/dea.go` | DEA。経路表と、次の送り先を選ぶ順、答えを待つ時間、役割 dea の設定。 |
 | `deploy/interconnect/` | Compose の上書きのファイル、2 つの網の設定、プロファイル。 |
 | `scripts/e2e-interconnect.sh` | この手順書のシナリオと確認。 |
 

@@ -198,6 +198,8 @@ func TestDiameterApplicationsFollowTheRoles(t *testing.T) {
 		{[]config.Role{config.RoleSCSCF, config.RoleIPSMGW}, append(cxAndSh, sgd.ApplicationIDS6c, sgd.ApplicationIDSGd)},
 		// A node with both ends of SGd and S6c advertises each once.
 		{[]config.Role{config.RoleIPSMGW, config.RoleSC}, ipsmgw},
+		// The DEA relays every application, and advertises none of them.
+		{[]config.Role{config.RoleDEA}, []uint32{diameter.ApplicationIDRelay}},
 	}
 	for _, tt := range tests {
 		if got := diameterApplications(config.Config{Roles: tt.roles}); !reflect.DeepEqual(got, tt.want) {

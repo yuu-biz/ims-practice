@@ -98,7 +98,11 @@ func run(configPath string, log *slog.Logger, level *slog.LevelVar) error {
 		return err
 	}
 	applications := diameterApplications(cfg)
-	if slices.Contains(applications, sgd.ApplicationIDS6c) || slices.Contains(applications, sgd.ApplicationIDSGd) {
+	// The DEA relays the requests of every application, and decodes the
+	// AVPs of those its dictionary has, so that its log and its HEP copies
+	// name the commands of S6c and SGd that cross between networks.
+	if slices.Contains(applications, sgd.ApplicationIDS6c) || slices.Contains(applications, sgd.ApplicationIDSGd) ||
+		cfg.HasRole(config.RoleDEA) {
 		if err := sgd.LoadDictionary(); err != nil {
 			return err
 		}
@@ -142,6 +146,9 @@ func run(configPath string, log *slog.Logger, level *slog.LevelVar) error {
 	// The P-CSCF's Rx client takes the RARs and ASRs of the PCRF. Like
 	// the S-CSCF it is made after its peer, so the handler finds it here.
 	var policyControl atomic.Pointer[rx.Client]
+	// The relay of the dea role sends on over the connections of the
+	// node, so it is made after them, and the handler finds it here.
+	var deaRole atomic.Pointer[diameter.Relay]
 	var stacks []*sip.Stack
 	var mmtelRole *mmtel.AS
 	// work is the work that the roles do of their own accord (stopNode).
@@ -188,7 +195,11 @@ func run(configPath string, log *slog.Logger, level *slog.LevelVar) error {
 		if cfg.EPC != nil {
 			epcRole = epc.New(cfg.EPC.Config, epc.NewMemoryStore(), node, log.With("role", config.RoleEPC))
 		}
-		node.Handle(diameterHandler(node, hssRole, &scscfRole, epcRole, &ipsmgwRole, &scRole, &policyControl, log))
+		if cfg.DEA != nil {
+			node.Handle(relayHandler(node, &deaRole))
+		} else {
+			node.Handle(diameterHandler(node, hssRole, &scscfRole, epcRole, &ipsmgwRole, &scRole, &policyControl, log))
+		}
 		if d.Listen != "" {
 			server, err = node.Listen(d.Listen)
 			if err != nil {
@@ -219,6 +230,13 @@ func run(configPath string, log *slog.Logger, level *slog.LevelVar) error {
 		// connections.
 		if err := diameter.RegisterPeerUp(registry, peers); err != nil {
 			return err
+		}
+		if c := cfg.DEA; c != nil {
+			relay, err := startDEA(*c, node, peers, server, registry, log.With("role", config.RoleDEA))
+			if err != nil {
+				return err
+			}
+			deaRole.Store(relay)
 		}
 	}
 	if hssRole != nil && cfg.HSS.ProvisioningListen != "" {
@@ -1033,6 +1051,9 @@ var roleApplications = map[config.Role][]uint32{
 	// PCRF serves it (TS 29.214).
 	config.RolePCSCF: {diameter.ApplicationIDRx},
 	config.RoleEPC:   {diameter.ApplicationIDRx},
+	// The DEA relays every application, which a relay advertises with the
+	// Relay Application Id alone (RFC 6733 2.4).
+	config.RoleDEA: {diameter.ApplicationIDRelay},
 }
 
 // diameterApplications are the applications the node advertises in its

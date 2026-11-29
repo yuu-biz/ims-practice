@@ -648,6 +648,52 @@ The IP-SM-GW of network A sends that MESSAGE to UE A1 through the I-CSCF and the
 
 The standard path for a user with an MSISDN goes from the SC through an SMS-GMSC, which asks the HSS of network B and hands the message to its IP-SM-GW over MAP or SGd (TS 23.204 6.4). In this project the SC reaches the HSS and the IP-SM-GW of its own network only: no MAP or Diameter link joins the two networks, only the IBCFs do. So the short message crosses the II-NNI in SIP, the way TS 23.204 6.3a and 6.4a carry one between IMS networks for users without an MSISDN, without the multipart body that TS 24.341 5.3.3.5.2 adds.
 
+## The Diameter Edge Agent
+
+The two networks of this guide join over SIP alone, and neither runs a Diameter Edge Agent (DEA). The `dea` role is that node: a Diameter relay agent at the edge of its network, the one point where Diameter enters and leaves it towards other networks (GSMA IR.88 3.1.3.2). The Diameter nodes of the network that reach another network connect to it, and it connects to the HSS of its network and to the DEA of each other network.
+
+A relay reads the header and the routing AVPs of a request and nothing else (RFC 6733 2.8.1, 6.1.9), so one node relays S6c, SGd and any other application alike. In its CER and CEA it advertises the Relay Application Id, 0xffffffff, in place of any application, and the peer takes it to support all of them (RFC 6733 2.4). GSMA IR.88 3.1.3.4 has a relay advertise it towards other networks.
+
+For each request the DEA decides in this order (`relay` in `internal/diameter/relay.go`):
+
+1. Its own name in a Route-Record means that the request has come round: it answers DIAMETER_LOOP_DETECTED (RFC 6733 6.1.3).
+2. A request for the DEA itself, by its Destination-Host, with neither Destination-Host nor Destination-Realm, or with the P bit clear, is for an application of the DEA, which has none: DIAMETER_APPLICATION_UNSUPPORTED (RFC 6733 3, 6.1.4).
+3. A Destination-Host that is a peer connected to the DEA is the first next hop (RFC 6733 6.1.5). That is how a request reaches a node that another network knows by name, such as an IP-SM-GW that answered an SRR in its own name.
+4. The routing table gives the next hops by the Destination-Realm and the Application Id: the route of the realm for the application, then the route of the realm for every application, then the default route (RFC 6733 2.7, 6.1.6). A realm that no route names gets DIAMETER_REALM_NOT_SERVED.
+5. A next hop that is already in a Route-Record of the request, and one that advertised neither the application nor the Relay Application Id, is left out (RFC 6733 6.1.7, 2.7). When none is left, or none takes the request, the answer is DIAMETER_UNABLE_TO_DELIVER.
+
+The request goes on as it came, with a Route-Record of the peer it came from after its AVPs, and with a Hop-by-Hop Identifier of the next connection. Its End-to-End Identifier, its Origin-Host and every other AVP, those of an application that the dictionary of the DEA lacks too, stay as the sender wrote them (RFC 6733 6.1.9, 6.3). The answer goes back to that peer with the Hop-by-Hop Identifier of the request, and with the Result-Code that the answering node wrote (RFC 6733 6.2.2). When a next hop closes its connection before the answer comes, the request goes to the next one of the route with the T flag (RFC 6733 5.5.4).
+
+The DEA keeps the state of each transaction alone, the request it has sent on and the peer it came from, and keeps it in its process (RFC 6733 2.8.1). It waits for an answer longer than an SC waits for the answer to a TFR, which comes only once the UE has acknowledged the short message, so that the SC gives up first (`deaAnswerTimeout` in `cmd/ims/dea.go`). To run several DEAs, the peers on each side list them as several peers.
+
+The configuration of a DEA of network A could read as below. The peers are in the `diameter` section, and the routes name them by their `origin_host`. A route without `peers` serves a realm whose nodes connect to the DEA, by the Destination-Host of each request alone. `applications` takes `cx`, `sh`, `rx`, `s6c` and `sgd`, and a route without it is for every application. A `default_route` with `peers` takes the requests that no route matches.
+
+```yaml
+node: dea-a
+roles: [dea]
+home_domain: ims.mnc001.mcc001.3gppnetwork.org
+diameter:
+  origin_host: dea.epc.mnc001.mcc001.3gppnetwork.org
+  origin_realm: epc.mnc001.mcc001.3gppnetwork.org
+  listen: 0.0.0.0:3868
+  peers:
+    - {address: dea.nni.mnc002.example.net:3868, origin_host: dea.epc.mnc002.mcc001.3gppnetwork.org, kind: dea}
+    - {address: hss:3868, origin_host: hss.ims.mnc001.mcc001.3gppnetwork.org, kind: hss}
+dea:
+  routes:
+    - realm: epc.mnc002.mcc001.3gppnetwork.org
+      peers: [dea.epc.mnc002.mcc001.3gppnetwork.org]
+    - realm: ims.mnc002.mcc001.3gppnetwork.org
+      peers: [dea.epc.mnc002.mcc001.3gppnetwork.org]
+    - realm: epc.mnc001.mcc001.3gppnetwork.org
+      applications: [s6c]
+      peers: [hss.ims.mnc001.mcc001.3gppnetwork.org]
+    - realm: ims.mnc001.mcc001.3gppnetwork.org
+      applications: [s6c, sgd]
+```
+
+A node of the `dea` role has no other Diameter role. The DEA counts the requests it gets and sends, and their answers, in `ims_diameter_requests_total` and `ims_diameter_answers_total` with `role="dea"`, at `/metrics` of the maintenance listener.
+
 ## Wireshark display filters
 
 | Filter | What it finds |
@@ -698,6 +744,7 @@ The Japanese standard for the interconnect between IMS operators is TTC JJ-90.30
 | `internal/icscf/session.go` | `telURIOf`: the number in a SIP URI becomes a tel URI. |
 | `internal/sc/sc.go`, `internal/ipsmgw/deliver.go`, `internal/ipsmgw/message.go` | The short message across: ENUM in the SC, the MESSAGE through the IBCF, the one from another network. |
 | `internal/config/ibcf.go` | The settings of the ibcf role and the profile files. |
+| `internal/diameter/relay.go`, `cmd/ims/dea.go`, `internal/config/dea.go` | The DEA: the routing table and the order in which it chooses the next hop, how long it waits, and the settings of the dea role. |
 | `deploy/interconnect/` | The Compose override, the files of both networks, and the profiles. |
 | `scripts/e2e-interconnect.sh` | The scenarios and the checks of this guide. |
 

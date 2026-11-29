@@ -64,9 +64,13 @@ const (
 	// that a learner can watch what a failure does. It is not an IMS
 	// function and sends no signalling.
 	RoleFault Role = "fault"
+	// RoleDEA is the Diameter Edge Agent, the relay agent at the edge of
+	// the network through which Diameter enters and leaves it (GSMA IR.88
+	// 3.1.3.2).
+	RoleDEA Role = "dea"
 )
 
-var knownRoles = []Role{RoleHSS, RoleICSCF, RoleSCSCF, RolePCSCF, RoleAGW, RoleLab, RoleOAM, RoleIPSMGW, RoleSC, RoleEPC, RoleMMTel, RoleMRFP, RoleMRFC, RoleIBCF, RoleFault}
+var knownRoles = []Role{RoleHSS, RoleICSCF, RoleSCSCF, RolePCSCF, RoleAGW, RoleLab, RoleOAM, RoleIPSMGW, RoleSC, RoleEPC, RoleMMTel, RoleMRFP, RoleMRFC, RoleIBCF, RoleFault, RoleDEA}
 
 // Config is a node's validated configuration. Each role's section is
 // set exactly when the node has that role.
@@ -88,7 +92,9 @@ type Config struct {
 	// Maintenance is set when the node serves its maintenance API.
 	Maintenance *Maintenance
 	// Diameter is set for the roles that speak Cx, Sh or Rx: hss, icscf,
-	// scscf, ipsmgw, mmtel and epc, and a pcscf that talks to a PCRF.
+	// scscf, ipsmgw, mmtel and epc, and a pcscf that talks to a PCRF; for
+	// the sc role, which speaks S6c and SGd; and for the dea role, which
+	// relays every application.
 	Diameter *Diameter
 	PCSCF    *PCSCF
 	AGW      *AGW
@@ -102,6 +108,7 @@ type Config struct {
 	EPC      *EPC
 	MMTel    *MMTel
 	IBCF     *IBCF
+	DEA      *DEA
 
 	Lab   *Lab
 	OAM   *OAM
@@ -111,12 +118,13 @@ type Config struct {
 // Diameter is the node's Diameter identity and connections.
 type Diameter struct {
 	Identity diameter.Identity
-	// Listen is set only for the hss, sc and epc roles, which accept
-	// connections.
+	// Listen is set only for the hss, sc, epc and dea roles, which
+	// accept connections.
 	Listen string
 	// Peers is set for the icscf, scscf, ipsmgw, sc and mmtel roles,
 	// which connect to the HSS, for a pcscf, which connects to the PCRF,
-	// and for an ipsmgw that reaches the SC over SGd. Each peer says
+	// for an ipsmgw that reaches the SC over SGd, and for the dea role,
+	// which reaches the next hops of its routes. Each peer says
 	// which of the kinds it is, so a node with several such roles has no
 	// doubt about it. Several peers of the HSS are its instances, which
 	// all serve the same subscribers.
@@ -140,6 +148,10 @@ const (
 	// the SC over SGd; one without it uses the stub of the SC inside its
 	// own process.
 	PeerSC PeerKind = "sc"
+	// PeerDEA relays every application: the Diameter Edge Agent of
+	// another network, which the dea role sends the requests for that
+	// network to (GSMA IR.88 3.1.3.3).
+	PeerDEA PeerKind = "dea"
 )
 
 // Peer is one Diameter peer: where to reach it, the Origin-Host it must
@@ -194,6 +206,7 @@ type rawConfig struct {
 	EPC         *rawEPC         `yaml:"epc"`
 	MMTel       *rawMMTel       `yaml:"mmtel"`
 	IBCF        *rawIBCF        `yaml:"ibcf"`
+	DEA         *rawDEA         `yaml:"dea"`
 
 	Lab   *rawLab   `yaml:"lab"`
 	OAM   *rawOAM   `yaml:"oam"`
@@ -302,12 +315,19 @@ func (raw rawConfig) validate(dir string) (Config, error) {
 	// The P-CSCF speaks Rx only once it is given a PCRF, so its Diameter
 	// is optional.
 	needsDiameter := cfg.HasRole(RoleHSS) || cfg.HasRole(RoleICSCF) || cfg.HasRole(RoleSCSCF) || cfg.HasRole(RoleIPSMGW) ||
-		cfg.HasRole(RoleSC) || cfg.HasRole(RoleMMTel) || cfg.HasRole(RoleEPC)
+		cfg.HasRole(RoleSC) || cfg.HasRole(RoleMMTel) || cfg.HasRole(RoleEPC) || cfg.HasRole(RoleDEA)
 	switch {
 	case needsDiameter && raw.Diameter == nil:
-		return Config{}, errors.New("diameter: required for the hss, icscf, scscf, ipsmgw, sc, mmtel and epc roles")
+		return Config{}, errors.New("diameter: required for the hss, icscf, scscf, ipsmgw, sc, mmtel, epc and dea roles")
 	case !needsDiameter && !cfg.HasRole(RolePCSCF) && raw.Diameter != nil:
-		return Config{}, errors.New("diameter: only the hss, icscf, scscf, ipsmgw, sc, mmtel, epc and pcscf roles use this section")
+		return Config{}, errors.New("diameter: only the hss, icscf, scscf, ipsmgw, sc, mmtel, epc, dea and pcscf roles use this section")
+	}
+	if cfg.HasRole(RoleDEA) {
+		for _, r := range diameterRoles {
+			if cfg.HasRole(r) {
+				return Config{}, fmt.Errorf("roles: the dea role relays every application, so its node cannot also be %s, which speaks one", r)
+			}
+		}
 	}
 	if raw.Diameter != nil {
 		d, err := raw.Diameter.validate(cfg)
@@ -481,6 +501,17 @@ func (raw rawConfig) validate(dir string) (Config, error) {
 			return Config{}, fmt.Errorf("fault: %w", err)
 		}
 		cfg.Fault = &c
+	}
+
+	if err := section("dea", raw.DEA != nil, cfg.HasRole(RoleDEA), "the dea role"); err != nil {
+		return Config{}, err
+	}
+	if raw.DEA != nil {
+		c, err := raw.DEA.validate(cfg.Diameter.Peers)
+		if err != nil {
+			return Config{}, fmt.Errorf("dea: %w", err)
+		}
+		cfg.DEA = &c
 	}
 
 	if err := cfg.checkPorts(); err != nil {
@@ -698,12 +729,14 @@ func (raw rawDiameter) validate(cfg Config) (Diameter, error) {
 	// SGd connection: it brings the mobile originated short messages,
 	// and the SC sends the mobile terminated ones back over the same
 	// connection (TS 29.338 6.3.1.1, 6.3.1.2).
-	listens := cfg.HasRole(RoleHSS) || cfg.HasRole(RoleSC) || cfg.HasRole(RoleEPC)
+	// The DEA listens because the nodes of its network that reach another
+	// network open their connections to it.
+	listens := cfg.HasRole(RoleHSS) || cfg.HasRole(RoleSC) || cfg.HasRole(RoleEPC) || cfg.HasRole(RoleDEA)
 	switch {
 	case listens && raw.Listen == "":
-		return Diameter{}, errors.New("listen: required for the hss, sc and epc roles")
+		return Diameter{}, errors.New("listen: required for the hss, sc, epc and dea roles")
 	case !listens && raw.Listen != "":
-		return Diameter{}, errors.New("listen: only the hss, sc and epc roles listen")
+		return Diameter{}, errors.New("listen: only the hss, sc, epc and dea roles listen")
 	case listens:
 		if err := checkHostPort(raw.Listen); err != nil {
 			return Diameter{}, fmt.Errorf("listen: %w", err)
@@ -714,14 +747,15 @@ func (raw rawDiameter) validate(cfg Config) (Diameter, error) {
 	needsHSS := cfg.HasRole(RoleICSCF) || cfg.HasRole(RoleSCSCF) || cfg.HasRole(RoleIPSMGW) ||
 		cfg.HasRole(RoleSC) || cfg.HasRole(RoleMMTel)
 	onlyRx := !needsHSS && !listens && cfg.HasRole(RolePCSCF)
-	kinds := fmt.Sprintf("%q, %q or %q", PeerHSS, PeerPCRF, PeerSC)
+	relay := cfg.HasRole(RoleDEA)
+	kinds := fmt.Sprintf("%q, %q, %q or %q", PeerHSS, PeerPCRF, PeerSC, PeerDEA)
 	switch {
 	case needsHSS && len(raw.Peers) == 0:
 		return Diameter{}, errors.New("peers: the icscf, scscf, ipsmgw, sc and mmtel roles need the HSS as a peer")
 	case onlyRx && len(raw.Peers) == 0:
 		return Diameter{}, errors.New("peers: the pcscf role needs the PCRF as a peer")
-	case !needsHSS && !cfg.HasRole(RolePCSCF) && len(raw.Peers) != 0:
-		return Diameter{}, errors.New("peers: only the icscf, scscf, ipsmgw, sc, mmtel and pcscf roles connect to peers")
+	case !needsHSS && !cfg.HasRole(RolePCSCF) && !relay && len(raw.Peers) != 0:
+		return Diameter{}, errors.New("peers: only the icscf, scscf, ipsmgw, sc, mmtel, pcscf and dea roles connect to peers")
 	}
 	for i, p := range raw.Peers {
 		if err := checkHostPort(p.Address); err != nil {
@@ -734,10 +768,14 @@ func (raw rawDiameter) validate(cfg Config) (Diameter, error) {
 		switch {
 		case p.Kind == "":
 			return Diameter{}, fmt.Errorf("peers[%d].kind: required, %s", i, kinds)
-		case kind != PeerHSS && kind != PeerPCRF && kind != PeerSC:
+		case kind != PeerHSS && kind != PeerPCRF && kind != PeerSC && kind != PeerDEA:
 			return Diameter{}, fmt.Errorf("peers[%d].kind: %q is not %s", i, p.Kind, kinds)
-		case kind == PeerHSS && !needsHSS:
-			return Diameter{}, fmt.Errorf("peers[%d].kind: only the icscf, scscf, ipsmgw, sc and mmtel roles reach the HSS", i)
+		case kind == PeerHSS && !needsHSS && !relay:
+			return Diameter{}, fmt.Errorf("peers[%d].kind: only the icscf, scscf, ipsmgw, sc, mmtel and dea roles reach the HSS", i)
+		case kind == PeerDEA && !relay:
+			return Diameter{}, fmt.Errorf("peers[%d].kind: only the dea role reaches the DEA of another network", i)
+		case relay && kind != PeerHSS && kind != PeerDEA:
+			return Diameter{}, fmt.Errorf("peers[%d].kind: the dea role reaches the HSS and the DEA of another network, not %q", i, p.Kind)
 		case kind == PeerPCRF && !cfg.HasRole(RolePCSCF):
 			return Diameter{}, fmt.Errorf("peers[%d].kind: only the pcscf role reaches the PCRF", i)
 		case kind == PeerSC && !cfg.HasRole(RoleIPSMGW):
