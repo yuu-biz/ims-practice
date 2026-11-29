@@ -1,6 +1,7 @@
 package scscf
 
 import (
+	"context"
 	"slices"
 	"testing"
 	"time"
@@ -214,6 +215,43 @@ func TestAnExpiryHandledAgainLeavesANewRegistration(t *testing.T) {
 	}
 	if sub := h.hss.subscriber(t); sub.State != hss.Registered || sub.ServerName != reg.ServerName {
 		t.Errorf("the HSS holds the user %v at %q, want %v at %q", sub.State, sub.ServerName, hss.Registered, reg.ServerName)
+	}
+}
+
+// An expiry whose SAR gets no answer is handled again while a claim can
+// still come before the KeepUntil of the registration. The attempt
+// whose claim runs out at the KeepUntil or after it is the last one: it
+// removes the registration itself, and the expiry is handled, although
+// the HSS was never told.
+func TestTheLastAttemptOfAnExpiryRemovesTheRegistration(t *testing.T) {
+	h := newHarness(t, briefBinding())
+	expired := registerWithDigest(t, h, sip.NewCallID())
+	passExpiry(t, expired)
+	claimed, err := h.store.ClaimDue(t.Context(), RegistrationExpiry, time.Now(), time.Minute, 10)
+	if err != nil || len(claimed) != 1 {
+		t.Fatalf("claimed %+v (%v), want the expiry of the binding", claimed, err)
+	}
+
+	h.hss.lose(cx.TimeoutDeregistration, requestLost)
+	before, cancel := context.WithDeadline(t.Context(), expired.KeepUntil.Add(-time.Second))
+	defer cancel()
+	if err := h.role.handleExpiry(before, claimed[0]); err == nil {
+		t.Fatal("the expiry whose SAR got no answer was handled with a claim that ends before the KeepUntil, want an error")
+	}
+	heldRegistration(t, h)
+
+	h.hss.lose(cx.TimeoutDeregistration, requestLost)
+	last, cancel := context.WithDeadline(t.Context(), expired.KeepUntil)
+	defer cancel()
+	if err := h.role.handleExpiry(last, claimed[0]); err != nil {
+		t.Fatalf("the last attempt before the KeepUntil returned %v, want the expiry handled", err)
+	}
+	if reg, ok, err := h.store.Registration(t.Context(), impi); err != nil || ok {
+		t.Errorf("registration after the last attempt = %+v (%v, %v), want none", reg, ok, err)
+	}
+	want := []cx.ServerAssignmentType{cx.AssignRegistration, cx.TimeoutDeregistration, cx.TimeoutDeregistration}
+	if got := h.hss.assignments(); !slices.Equal(got, want) {
+		t.Errorf("SARs = %v, want %v", got, want)
 	}
 }
 

@@ -338,14 +338,18 @@ UE が期限までに再登録しないと、登録の期限が切れます。S-
 	log.Info("registration expired")
 	s.endRegistration(ctx, reg, reginfo.Expired, log)
 	if !s.tellTimeoutDeregistration(ctx, reg) {
-		return errors.New("the HSS did not answer the SAR of TIMEOUT_DEREGISTRATION")
+		if !lastAttempt(ctx, reg) {
+			return errors.New("the HSS did not answer the SAR of TIMEOUT_DEREGISTRATION")
+		}
+		log.Warn("the HSS was never told of the expiry: the SAR of TIMEOUT_DEREGISTRATION is not sent again, and the HSS may keep the user registered here",
+			"keep_until", reg.KeepUntil)
 	}
 	return s.store.DeleteRegistration(ctx, privateID)
 ```
 
 この処理は、利用者のロックを取ったあとで登録を読み直します。期限が来たと分かったあとで、ほかの台が再登録か、期限が切れたあとの新しい登録を受け付けているかもしれないからです。期限がまだ先なら、何もしません。期限が過ぎていれば、`expired` の最後の NOTIFY を送り、HSS に TIMEOUT_DEREGISTRATION（4）の SAR を送り（TS 24.229 5.4.2.1.2、TS 29.228 6.1.2）、HSS が答えてから登録を保存先から消します。登録を探すのが 1 秒ごとなので、この 2 つのメッセージは期限そのものより 1 秒ほど遅れることがあります。そのあいだに利用者あての要求が来ても、S-CSCF は期限の過ぎた登録先へは送りません。そのあいだに REGISTER が来ても、登録先は見つかりません。S-CSCF はその REGISTER を最初の登録として扱うので、SAR には RE_REGISTRATION ではなく `REGISTRATION` が入り、新しい登録を知らせる NOTIFY の contact の id も新しくなります。IMS-AKA の保護された REGISTER は、登録があるあいだは新しい問いが要りませんが、ここでは 500 を受けます（TS 24.229 5.4.1.2.3A）。UE はそこで最初の登録をやり直します。そうして登録し直したあとで期限を処理すると、読み直した登録の期限は先にあるので、期限切れの NOTIFY も SAR も送られません。
 
-知らせることと消すことの順は、SAR に答えが来なかったときに効きます。そのとき S-CSCF には、SAR が HSS に届かなかったのか、SAA だけが失われたのかが分かりません。登録が終わったことを HSS に知らせるものも、ほかにありません。そのときは、`tellTimeoutDeregistration` が HSS は答えなかったと返し、登録は保存先に残り、この処理は誤りを返します。誤りで終わった期限は、借りが切れる 15 秒ほどあとに、次にその期限を借りた台がもう一度処理し、同じ SAR を送り直します。HSS は、この SAR を 1 回受け取っても 2 回受け取っても、利用者を Not Registered にします（TS 29.228 6.1.2.1）。残った登録は、`Expires` が過ぎているので、そのあいだもバインディングではありません。NOTIFY は 1 回しか送りません。`endRegistration` は、購読ごとに最後の NOTIFY を送る前に、その購読を保存先から消します。期限をもう一度処理しても、知らせる購読は残っていません。`internal/scscf/scscf_test.go` の `TestTheSAROfATimeoutDeregistrationIsSentAgain` は、最初の SAR を、HSS へ届く前に失う場合と、HSS が受け取ったあとで失う場合を試します。どちらの場合も SAR は送り直され、購読者には `expired` の NOTIFY が 1 つだけ届き、HSS では利用者が Not Registered になり、登録は保存先から消えます。
+知らせることと消すことの順は、SAR に答えが来なかったときに効きます。そのとき S-CSCF には、SAR が HSS に届かなかったのか、SAA だけが失われたのかが分かりません。登録が終わったことを HSS に知らせるものも、ほかにありません。そのときは、`tellTimeoutDeregistration` が HSS は答えなかったと返し、登録は保存先に残り、この処理は誤りを返します。誤りで終わった期限は、借りが切れる 15 秒ほどあとに、次にその期限を借りた台がもう一度処理し、同じ SAR を送り直します。HSS は、この SAR を 1 回受け取っても 2 回受け取っても、利用者を Not Registered にします（TS 29.228 6.1.2.1）。残った登録は、`Expires` が過ぎているので、そのあいだもバインディングではありません。送り直しは、`Expires` から reg-await-auth の後の `KeepUntil` で終わります。保存先がその時刻に登録を忘れるからです。その前の最後の試みが登録を消し、HSS に知らせられなかったことをログに出します。そのため、HSS に届かないときも、SAR の数には上限があります。NOTIFY は 1 回しか送りません。`endRegistration` は、購読ごとに最後の NOTIFY を送る前に、その購読を保存先から消します。期限をもう一度処理しても、知らせる購読は残っていません。`internal/scscf/scscf_test.go` の `TestTheSAROfATimeoutDeregistrationIsSentAgain` は、最初の SAR を、HSS へ届く前に失う場合と、HSS が受け取ったあとで失う場合を試します。どちらの場合も SAR は送り直され、購読者には `expired` の NOTIFY が 1 つだけ届き、HSS では利用者が Not Registered になり、登録は保存先から消えます。
 
 NOTIFY を受けた P-CSCF は、解除のときと同じく UE の IP の対応付けを終えます。UE も、自分の購読への NOTIFY で、登録が無くなったことを知ります。
 

@@ -34,6 +34,7 @@ func SCSCF(t *testing.T, newPair func(t *testing.T) (scscf.Store, scscf.Store)) 
 		{"RegistrationLosesAPublicIdentity", scscfRegistrationLosesIdentity},
 		{"DeleteRegistration", scscfDeleteRegistration},
 		{"RegistrationByPublicIdentityUntilItsExpires", scscfRegistrationOfUntilExpires},
+		{"RegistrationUntilItsKeepUntil", scscfRegistrationKeptUntil},
 		{"Subscriptions", scscfSubscriptions},
 		{"SubscriptionMovesToAnotherRegistration", scscfSubscriptionMoves},
 		{"ConcurrentSubscriptionsOfOneUser", scscfConcurrentSubscriptions},
@@ -359,6 +360,42 @@ func scscfRegistrationOfUntilExpires(t *testing.T, a, b scscf.Store) {
 	}
 	if _, ok := getRegistration(t, a, impi); !ok {
 		t.Error("Registration after its Expires found nothing, which the instance that claims its expiry reads")
+	}
+}
+
+// scscfRegistrationKeptUntil: the Store keeps a registration past its
+// Expires, for the instance that claims its expiry, until the KeepUntil
+// that the S-CSCF wrote into it, also one put after that time. A
+// registration that replaces it is kept until its own.
+func scscfRegistrationKeptUntil(t *testing.T, a, b scscf.Store) {
+	r := registration()
+	r.Expires, r.KeepUntil = time.Now(), time.Now().Add(short).Round(time.Millisecond)
+	putRegistration(t, a, r)
+	if _, ok := getRegistration(t, b, impi); !ok {
+		t.Fatal("Registration before its KeepUntil")
+	}
+	past := registration()
+	past.PrivateIdentity, past.PublicIdentities = otherIMPI, []string{otherIMPU}
+	past.Expires, past.KeepUntil = time.Now().Add(-2*time.Second), time.Now().Add(-time.Second)
+	putRegistration(t, b, past)
+	waitOut()
+	if _, ok := getRegistration(t, b, impi); ok {
+		t.Error("Registration after its KeepUntil")
+	}
+	if _, ok := getRegistration(t, a, otherIMPI); ok {
+		t.Error("Registration put after its KeepUntil")
+	}
+
+	r.KeepUntil = time.Now().Add(short)
+	putRegistration(t, a, r)
+	r.Expires, r.KeepUntil = time.Now().Add(time.Minute), time.Now().Add(time.Hour).Round(time.Millisecond)
+	putRegistration(t, b, r)
+	waitOut()
+	if got, ok := getRegistration(t, a, impi); !ok || !got.KeepUntil.Equal(r.KeepUntil) {
+		t.Errorf("Registration after the KeepUntil of the registration it replaced = %+v, %v; want the one kept until %v", got, ok, r.KeepUntil)
+	}
+	if _, ok := registrationOf(t, b, impu); !ok {
+		t.Error("RegistrationOf the registration that replaced one past its KeepUntil found nothing")
 	}
 }
 
