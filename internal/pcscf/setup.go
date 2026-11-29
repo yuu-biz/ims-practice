@@ -452,6 +452,9 @@ func (s *setup) remember(resp *sip.Message, sent netip.AddrPort) error {
 		confirmed = !d.Confirmed && resp.StatusCode >= 200
 		d.Confirmed = d.Confirmed || resp.StatusCode >= 200
 		d.PolicySession = s.session
+		if s.session != "" && s.authorized != nil {
+			d.Authorized = &AuthorizedMedia{UE: s.ue.Source.Addr.Addr(), SDP: policy.OfferAnswer{Offer: s.offered, Answer: s.authorized, UEOffered: !s.toUE()}}
+		}
 		d.Callee.NameAddr = resp.Get("To")
 		d.Callee.Route = toCallee
 		if contact := contactOf(resp); contact != "" {
