@@ -142,12 +142,10 @@ func TestRefusedAnswerInTheACKEndsTheCall(t *testing.T) {
 	endedByBYE(t, "the caller's call", call.Done(), call.EndedBy)
 	endedByBYE(t, "the callee's call", in.Done(), in.EndedBy)
 	// The BYE may reach the callee before the ACK that went ahead of it,
-	// so the ACK is read from what the callee received.
-	acks := p.b.rec.requests("ue", sip.ACK)
-	if len(acks) == 0 {
-		t.Error("the callee's 200 got no ACK")
-	}
-	for _, ack := range acks {
+	// so the call may have ended with the ACK still on its way: the ACK
+	// is read from what the callee received once it is there.
+	waitFor(t, "the ACK of the callee's 200", func() bool { return len(p.b.rec.requests("ue", sip.ACK)) > 0 })
+	for _, ack := range p.b.rec.requests("ue", sip.ACK) {
 		answer, err := sdp.Parse(ack.Body)
 		if err != nil || len(answer.Media) == 0 {
 			t.Errorf("the callee's 200 got an ACK with %q, want an answer that rejects its offer: %v", ack.Body, err)
