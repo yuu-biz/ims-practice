@@ -355,3 +355,92 @@ func TestEmptyPeerGroupHasNowhereToSend(t *testing.T) {
 		t.Fatalf("err = %v, want ErrPeerUnavailable", err)
 	}
 }
+
+// RequestOnce gives the peer that took the request the whole Answer
+// timer: an answer that comes after more than half of it, when Request
+// would have sent a copy to the second peer, still comes back, and the
+// second peer sees nothing.
+func TestPeerGroupRequestOnceWaitsTheWholeTimerForOnePeer(t *testing.T) {
+	node, logs := newTestNode(scscf, testTimers)
+	answer, slowSeen := answering(farmHost(1), DiameterSuccess)
+	slow := func(req *diam.Message) *diam.Message {
+		m := answer(req)
+		time.Sleep(testTimers.Answer * 7 / 10)
+		return m
+	}
+	handler, seen := answering(farmHost(2), DiameterSuccess)
+	group, _ := countingGroup(t,
+		openFarmPeer(t, node, logs, farmHost(1), slow),
+		openFarmPeer(t, node, logs, farmHost(2), handler),
+	)
+
+	got, err := group.RequestOnce(t.Context(), testRequest(node))
+	if err != nil {
+		t.Fatalf("the slow peer's answer did not come: %v", err)
+	}
+	if resultCode(got) != DiameterSuccess {
+		t.Errorf("Result-Code = %d, want %d", resultCode(got), DiameterSuccess)
+	}
+	if retransmitted(requestSeen(t, slowSeen)) {
+		t.Error("T flag set on the only attempt")
+	}
+	select {
+	case m := <-seen:
+		t.Errorf("the second peer got %v", m.Header)
+	default:
+	}
+}
+
+// RequestOnce goes on to the next peer only when the request did not go
+// out: past a peer whose connection is not open, and not past one that
+// answered DIAMETER_TOO_BUSY or did not answer at all.
+func TestPeerGroupRequestOnceGoesOnOnlyWhenNothingWentOut(t *testing.T) {
+	node, logs := newTestNode(scscf, testTimers)
+	handler, seen := answering(farmHost(2), DiameterSuccess)
+	group, _ := countingGroup(t,
+		deadFarmPeer(t, node, farmHost(1)),
+		openFarmPeer(t, node, logs, farmHost(2), handler),
+	)
+	if got, err := group.RequestOnce(t.Context(), testRequest(node)); err != nil || resultCode(got) != DiameterSuccess {
+		t.Fatalf("past a peer that is not open: %v", err)
+	}
+	if retransmitted(requestSeen(t, seen)) {
+		t.Error("T flag set on a request that went out once")
+	}
+
+	release := make(chan struct{})
+	defer close(release)
+	for i, tc := range []struct {
+		name string
+		// silent keeps the first peer from answering.
+		silent bool
+	}{{"too busy", false}, {"no answer", true}} {
+		first, second := farmHost(3+2*i), farmHost(4+2*i)
+		busy, busySeen := answering(first, DiameterTooBusy)
+		handler := func(req *diam.Message) *diam.Message {
+			m := busy(req)
+			if tc.silent {
+				<-release
+			}
+			return m
+		}
+		other, otherSeen := answering(second, DiameterSuccess)
+		group, _ := countingGroup(t,
+			openFarmPeer(t, node, logs, first, handler),
+			openFarmPeer(t, node, logs, second, other),
+		)
+		got, err := group.RequestOnce(t.Context(), testRequest(node))
+		switch {
+		case tc.silent && err == nil:
+			t.Errorf("%s: an answer came: %v", tc.name, got.Header)
+		case !tc.silent && (err != nil || resultCode(got) != DiameterTooBusy):
+			t.Errorf("%s: %v, want the DIAMETER_TOO_BUSY of the first peer", tc.name, err)
+		}
+		requestSeen(t, busySeen)
+		select {
+		case m := <-otherSeen:
+			t.Errorf("%s: the second peer got %v", tc.name, m.Header)
+		default:
+		}
+	}
+}

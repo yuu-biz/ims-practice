@@ -114,10 +114,18 @@ func numberRanges(c config.SC) []string {
 // 2.4), which send it on towards that host (6.1.5, 6.1.6). The SC knows
 // no serving node of another network by its connection, so it has none
 // to list.
+//
+// The TFR goes out through one DEA, which gets the whole wait for the
+// TFA, and through the next one only when the first did not take it
+// (PeerGroup.RequestOnce). A wait shared among the DEAs, as for the SRR,
+// would end on the first DEA while the IP-SM-GW still waits for the UE,
+// and send a copy through the next DEA that the IP-SM-GW would only
+// answer from the first. The SC does not send a TFR that went out
+// again at once, as for one over its own connection (smsc.SMSC.forward).
 type throughDEA struct{ group *diameter.PeerGroup }
 
 func (d throughDEA) Request(ctx context.Context, _ string, request *diam.Message) (*diam.Message, error) {
-	return d.group.Request(ctx, request)
+	return d.group.RequestOnce(ctx, request)
 }
 
 func (throughDEA) Hosts(string, uint32) []string { return nil }
