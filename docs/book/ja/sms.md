@@ -100,6 +100,8 @@ IP-SM-GW が答える SIP の応答は 200 ではなく 202 です。MESSAGE を
 
 UE 1 は、自分が送った MESSAGE の Call-ID を覚えておき、submit report の In-Reply-To と照らし合わせます（TS 24.341 5.3.1.2）。status report は、TP-MR、TP-RA、TP-SCTS で照らし合わせます。照らし合わせ方は、あとの「status report が送信者に届くまで」で見ます。
 
+表は IP-SM-GW が送る順に並べていますが、MESSAGE はどれも 1 つずつ独立していて、ほかの MESSAGE やその応答とは結び付いていません（RFC 3428 2）。そのため、submit report が 202 より先に UE 1 に届くことがあります。UE 1 は送った時点から Call-ID を覚えているので、先に届いた submit report も同じように受け取ります。RP-ACK は RP-DATA への答えで、これが届いた時点で UE のリレー層は Wait for RP-ACK の状態を抜けています（TS 24.011 6.3.1）。あとから届く 202 は新しいことを何も伝えません。submit report のあとで 1 通目の MESSAGE が 2xx 以外の最終応答や応答なしで失敗しても、SC がショートメッセージを引き受けたことは取り消されません。そこで `internal/ue/sms.go` の `SendSMS` は、submit report の届いたショートメッセージを残し、submit report が届く前に失敗したものだけを消します。`internal/ue/sms_test.go` の `TestASubmitReportBeforeTheResponseToTheSubmission` が、2 種類の submit report のそれぞれを、応答の待ちの終わり方ごとに確かめます。
+
 ## S-CSCF が IP-SM-GW を呼び込む iFC
 
 S-CSCF は、どの要求をどの AS へ送るかを、登録のときに SAA の User-Data で受け取った iFC で決めます（TS 29.228 B.2.2）。この構成の iFC は `deploy/compose/hss.yaml` にあり、SMS over IP に関わるものは 3 つです。

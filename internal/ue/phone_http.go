@@ -43,7 +43,8 @@ import (
 //	POST /sms             {"to": "+12025550102", "text": text,
 //	                       "status_report": bool}: send a short message
 //	                      (TS 24.341 5.3.1.2); answers with the SentSMS
-//	                      once the MESSAGE has its 202
+//	                      once the MESSAGE has its 202, or once it fails
+//	                      after the submit report has come
 //	GET  /sms             the SMSHistory: {"sent": [SentSMS...],
 //	                      "received": [ReceivedSMS...]}, oldest first
 //	PUT  /sms-memory      {"full": bool}: take the memory of the UE for
