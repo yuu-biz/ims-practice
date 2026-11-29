@@ -30,11 +30,16 @@ type UEContext struct {
 // association, the application session contexts of N5 bound to it (TS
 // 29.513 6.2).
 type PDUSession struct {
-	IMSI         string          `json:"imsi"`
-	PDUSessionID uint8           `json:"pdu_session_id"`
-	Address      netip.Addr      `json:"address"`
-	DNN          string          `json:"dnn"`
-	State        PDUSessionState `json:"state"`
+	IMSI         string `json:"imsi"`
+	PDUSessionID uint8  `json:"pdu_session_id"`
+	// RegistrationID is the registration of the UE the session was set
+	// up in (UEContext.RegistrationID). The session ends with that
+	// registration, so a procedure that began in another one leaves the
+	// session alone.
+	RegistrationID string          `json:"registration_id"`
+	Address        netip.Addr      `json:"address"`
+	DNN            string          `json:"dnn"`
+	State          PDUSessionState `json:"state"`
 	// DefaultQoSFlow is the QoS flow of the default QoS rule, which
 	// carries SIP (5QI 5) and lasts as long as the session (TS 23.501
 	// 5.7.1.1).
@@ -157,22 +162,27 @@ type Store interface {
 
 	// PutPDUSessionIfRegistered keeps s, in place of any session of the
 	// same address, only while the UE of s.IMSI is in the registration
-	// registrationID names, and otherwise returns ErrNotRegistered and
-	// keeps nothing. The check and the keeping are one step: a
+	// s.RegistrationID names, and otherwise returns ErrNotRegistered and
+	// keeps nothing. It returns the session it replaced, if any, for the
+	// caller to end. The check and the keeping are one step: a
 	// deregistration of the UE that completes between them would leave
 	// a PDU session that belongs to no registration, and a new
 	// registration after it would have its own PDU session replaced by
 	// one of the registration that ended. A store outside the process
 	// does both under the key of the subscriber, with no lock on all
 	// UEs.
-	PutPDUSessionIfRegistered(s PDUSession, registrationID string) error
+	PutPDUSessionIfRegistered(s PDUSession) (replaced *PDUSession, err error)
 	PDUSession(addr netip.Addr) (PDUSession, bool)
 	// UpdatePDUSession runs change on the session of addr and keeps the
 	// result, as one step. change must not do I/O; when it fails,
 	// nothing is kept.
 	UpdatePDUSession(addr netip.Addr, change func(*PDUSession) error) (PDUSession, error)
-	// TakePDUSession returns the session of addr and removes it.
-	TakePDUSession(addr netip.Addr) (PDUSession, bool)
+	// TakePDUSession returns the session of addr and removes it, only
+	// when it was set up in the registration registrationID names. A
+	// release that began in a registration that has ended thus leaves
+	// the session of the next one alone. The check and the removal are
+	// one step.
+	TakePDUSession(addr netip.Addr, registrationID string) (PDUSession, bool)
 
 	PutBinding(appSessionID string, b Binding)
 	Binding(appSessionID string) (Binding, bool)
@@ -221,16 +231,21 @@ func (s *MemoryStore) TakeUEContext(supi string) (UEContext, bool) {
 	return decode[UEContext](b), true
 }
 
-func (s *MemoryStore) PutPDUSessionIfRegistered(p PDUSession, registrationID string) error {
+func (s *MemoryStore) PutPDUSessionIfRegistered(p PDUSession) (*PDUSession, error) {
 	b := encode(p)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c, ok := s.ueContexts[p.IMSI]
-	if !ok || decode[UEContext](c).RegistrationID != registrationID {
-		return ErrNotRegistered
+	if !ok || decode[UEContext](c).RegistrationID != p.RegistrationID {
+		return nil, ErrNotRegistered
+	}
+	var replaced *PDUSession
+	if old, ok := s.sessions[p.Address]; ok {
+		r := decode[PDUSession](old)
+		replaced = &r
 	}
 	s.sessions[p.Address] = b
-	return nil
+	return replaced, nil
 }
 
 func (s *MemoryStore) PDUSession(addr netip.Addr) (PDUSession, bool) {
@@ -258,15 +273,19 @@ func (s *MemoryStore) UpdatePDUSession(addr netip.Addr, change func(*PDUSession)
 	return p, nil
 }
 
-func (s *MemoryStore) TakePDUSession(addr netip.Addr) (PDUSession, bool) {
+func (s *MemoryStore) TakePDUSession(addr netip.Addr, registrationID string) (PDUSession, bool) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	b, ok := s.sessions[addr]
-	delete(s.sessions, addr)
-	s.mu.Unlock()
 	if !ok {
 		return PDUSession{}, false
 	}
-	return decode[PDUSession](b), true
+	p := decode[PDUSession](b)
+	if p.RegistrationID != registrationID {
+		return PDUSession{}, false
+	}
+	delete(s.sessions, addr)
+	return p, true
 }
 
 func (s *MemoryStore) PutBinding(appSessionID string, b Binding) {
