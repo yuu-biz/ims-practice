@@ -25,7 +25,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"log/slog"
-	"strings"
 	"time"
 
 	"github.com/yuu-biz/ims-practice/internal/cx"
@@ -33,8 +32,6 @@ import (
 	"github.com/yuu-biz/ims-practice/internal/ims"
 	"github.com/yuu-biz/ims-practice/internal/ipsmgw"
 	"github.com/yuu-biz/ims-practice/internal/sh"
-	"github.com/yuu-biz/ims-practice/internal/sip"
-	"github.com/yuu-biz/ims-practice/internal/sipdns"
 	"github.com/yuu-biz/ims-practice/internal/sms"
 )
 
@@ -51,22 +48,12 @@ type IPSMGW interface {
 	Deliver(d ipsmgw.Delivery)
 }
 
-// ENUM turns a number into a SIP URI (RFC 6116). *sipdns.Resolver is
-// one.
-type ENUM interface {
-	ENUM(ctx context.Context, number, suffix string) (string, error)
-}
-
 // ServiceCentre is the SC stub.
 type ServiceCentre struct {
 	users  Users
 	store  Store
 	ipsmgw IPSMGW
 	log    *slog.Logger
-	// enum and homeDomain find the users of other IMS networks; nil
-	// knows only the users of the home network.
-	enum       ENUM
-	homeDomain string
 }
 
 var _ ipsmgw.ServiceCentre = (*ServiceCentre)(nil)
@@ -80,15 +67,6 @@ func New(users Users, store Store, log *slog.Logger) *ServiceCentre {
 // SetIPSMGW gives the stub the IP-SM-GW to deliver through. It is called
 // before the IP-SM-GW takes requests.
 func (c *ServiceCentre) SetIPSMGW(g IPSMGW) { c.ipsmgw = g }
-
-// SetPeerNetworks lets the stub deliver to the users of other IMS
-// networks that the home network interconnects with: a number
-// that no user of the home network has, and that ENUM gives a SIP URI
-// outside homeDomain for, is delivered to that URI. It is called before
-// the IP-SM-GW takes requests.
-func (c *ServiceCentre) SetPeerNetworks(enum ENUM, homeDomain string) {
-	c.enum, c.homeDomain = enum, homeDomain
-}
 
 // statusReportLifetime is how long the stub remembers that a sender
 // asked for a status report. It outlasts the wait of the IP-SM-GW for
@@ -121,12 +99,6 @@ func (c *ServiceCentre) Submit(ctx context.Context, originator sms.Address, subm
 		return nil, refusal(sms.RPCauseUnassignedNumber, sms.FCSInvalidSMEAddress, now)
 	}
 	recipient, err := c.userOf(ctx, da)
-	if errors.Is(err, errNoSuchUser) {
-		if uri, ok := c.peerUserOf(ctx, da); ok {
-			log.Info("the number is in another network", "uri", uri)
-			recipient, err = uri, nil
-		}
-	}
 	switch {
 	case errors.Is(err, errNoSuchUser):
 		log.Info("short message refused: no user has the number")
@@ -216,46 +188,13 @@ func statusOf(o ipsmgw.Outcome) sms.Status {
 	switch o {
 	case ipsmgw.Delivered:
 		return sms.StatusReceivedBySME
-	case ipsmgw.Forwarded:
-		return statusForwardedUnconfirmed
 	case ipsmgw.AbsentSubscriber, ipsmgw.SubscriberBusy, ipsmgw.SystemFailure, ipsmgw.MemoryCapacityExceeded:
 		return sms.StatusNoResponseFromSME
 	}
 	return sms.StatusNotObtainable
 }
 
-// statusForwardedUnconfirmed is TP-ST 0000001 (TS 23.040 9.2.3.15): the
-// SC forwarded the short message but cannot confirm its delivery, as
-// for one that another IMS network took.
-const statusForwardedUnconfirmed sms.Status = 0b000_0001
-
 var errNoSuchUser = errors.New("sc: no user has the number")
-
-// peerUserOf is the SIP URI of a user of another IMS network that has
-// number, as ENUM gives it: a URI whose host is outside the home domain.
-//
-// SIMPLIFIED: TS 23.204 6.4 step 3. An SMS-GMSC finds where to deliver
-// by asking the HSS of the recipient (MAP or S6c), which needs no
-// interconnect of the IMS. The stub has no SMS-GMSC, and asks ENUM, as
-// the S-CSCF does for a call (TS 24.229 5.4.3.2 step 10).
-func (c *ServiceCentre) peerUserOf(ctx context.Context, number sms.Address) (string, bool) {
-	if c.enum == nil {
-		return "", false
-	}
-	uri, err := c.enum.ENUM(ctx, number.String(), sipdns.ENUMSuffix)
-	if err != nil {
-		return "", false
-	}
-	u, err := sip.ParseURI(uri)
-	if err != nil {
-		return "", false
-	}
-	host, home := strings.ToLower(strings.TrimSuffix(u.Host, ".")), strings.ToLower(c.homeDomain)
-	if host == home || strings.HasSuffix(host, "."+home) {
-		return "", false
-	}
-	return uri, true
-}
 
 // userOf is the public identity to deliver to for an international
 // number: its tel URI, which TS 23.204 6.4 step 6 prefers, or else the

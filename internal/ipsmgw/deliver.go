@@ -3,8 +3,6 @@ package ipsmgw
 import (
 	"context"
 	"log/slog"
-	"slices"
-	"strings"
 	"time"
 
 	"github.com/yuu-biz/ims-practice/internal/diameter"
@@ -101,79 +99,17 @@ func (g *IPSMGW) deliver(d Delivery) {
 		return
 	}
 
-	next := g.entryPoint()
-	ibcf, leaves := g.exitIBCF(d.Recipient)
-	if leaves {
-		next = ibcf
-		g.leaveThroughIBCF(m)
-		log = log.With("ibcf", ibcf.String())
-	}
 	log.Info("delivering")
-	final, err := g.send(m, next)
+	final, err := g.send(m, g.entryPoint())
 	switch {
 	case err != nil:
 		// No final response is a 408 to TS 29.311 Table 6.1.4.4.1.1.
 		g.endDeliveryNow(callID, outcomeOfFailure(408), log.With("error", err.Error()))
 	case final.StatusCode >= 300:
 		g.endDeliveryNow(callID, outcomeOfFailure(final.StatusCode), log.With("status", final.StatusCode))
-	case leaves:
-		// SIMPLIFIED: TS 24.341 5.3.3.5.4 and 5.3.3.5.6, TS 23.204 6.5
-		// step 6. The IP-SM-GW of the other network sends no delivery
-		// report back across the border, so the delivery ends when that
-		// network accepts the MESSAGE. The SC learns that it cannot
-		// confirm the delivery (statusOf in package sc).
-		g.endDeliveryNow(callID, Forwarded, log.With("status", final.StatusCode))
 	default:
 		log.Info("MESSAGE accepted, waiting for the delivery report", "status", final.StatusCode)
 	}
-}
-
-// exitIBCF is the IBCF that a MESSAGE to recipient leaves through, as a
-// loose route: when the IP-SM-GW has an IBCF and the recipient is a SIP
-// URI of a host outside the home domain, as the SC finds a user of
-// another network by ENUM. The S-CSCF routes its own requests the same
-// way (TS 24.229 5.4.3.2 steps 11 and 12).
-func (g *IPSMGW) exitIBCF(recipient string) (sip.URI, bool) {
-	if g.cfg.IBCF.Host == "" {
-		return sip.URI{}, false
-	}
-	u, err := sip.ParseURI(recipient)
-	if err != nil {
-		return sip.URI{}, false
-	}
-	host, home := strings.ToLower(strings.TrimSuffix(u.Host, ".")), strings.ToLower(g.cfg.HomeDomain)
-	if host == home || strings.HasSuffix(host, "."+home) {
-		return sip.URI{}, false
-	}
-	ibcf := g.cfg.IBCF
-	ibcf.Params = slices.Clone(ibcf.Params)
-	ibcf.Params.Set("lr", "")
-	return ibcf, true
-}
-
-// leaveThroughIBCF prepares m, the delivery of a short message, for a
-// user of another IMS network, which send hands to the IBCF: the
-// MESSAGE comes from the SC, by its E.164 number, the RP-OA of the
-// RP-DATA. The IP-SM-GW of the other network takes it as one from
-// outside, and delivers it (shortMessageFromPeer).
-//
-// SIMPLIFIED: TS 23.204 6.4 steps 2 to 4. A short message for a user
-// with an MSISDN in another network goes from the SC to an SMS-GMSC,
-// which asks the HSS of that network for the routeing information and
-// hands the short message to its IP-SM-GW over MAP or SGd. The stub of
-// the SC inside the IP-SM-GW (internal/sc) reaches neither, and no MAP
-// or Diameter link joins the networks that use it, so the short message
-// crosses the II-NNI in a SIP MESSAGE
-// to the recipient's number, as TS 23.204 6.3a and 6.4a carry one
-// between IMS networks for users without an MSISDN. The MESSAGE is not
-// the one of TS 24.341 5.3.3.5.2: it has the RP-DATA alone, without the
-// multipart body, the XML of the sender and Feature-Caps. The SC, not
-// the IP-SM-GW's SIP URI, is the asserted identity, so that no host name
-// of the home network crosses the border.
-func (g *IPSMGW) leaveThroughIBCF(m *sip.Message) {
-	sc := sip.NameAddr{URI: "tel:" + g.cfg.ServiceCentre.String()}
-	m.Set("From", sc.String()+";tag="+sip.NewTag())
-	m.Set("P-Asserted-Identity", sc.String())
 }
 
 // deliveryMessage is the MESSAGE of TS 24.341 5.3.3.4.2 or 5.3.3.4.4:

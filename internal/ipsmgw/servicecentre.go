@@ -104,10 +104,6 @@ const (
 	MemoryCapacityExceeded
 	// ProtocolError is an RP-ERROR with any other cause.
 	ProtocolError
-	// Forwarded is a short message that the IP-SM-GW handed to another
-	// IMS network, which accepted it. Whether the UE got it is not
-	// known here (deliver.go).
-	Forwarded
 )
 
 var outcomeNames = map[Outcome]string{
@@ -119,7 +115,6 @@ var outcomeNames = map[Outcome]string{
 	IllegalSubscriber:      "illegal subscriber",
 	MemoryCapacityExceeded: "memory capacity exceeded",
 	ProtocolError:          "protocol error",
-	Forwarded:              "forwarded to another network",
 }
 
 func (o Outcome) String() string { return outcomeNames[o] }

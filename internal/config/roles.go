@@ -899,18 +899,12 @@ type IPSMGW struct {
 	// that a short message from a UE must carry, and the RP-OA of a short
 	// message to a UE (TS 24.011 8.2.5.1, 8.2.5.2).
 	ServiceCentre sms.Address
-	// IBCF is the IBCF that a short message for a user of another IMS
-	// network leaves through. With it, the SC finds such users by ENUM.
-	// Its zero value has no host: the SC knows the users of
-	// the home network only.
-	IBCF sip.URI
 }
 
 type rawIPSMGW struct {
 	SIP           rawSIP `yaml:"sip"`
 	Number        string `yaml:"number"`
 	ServiceCentre string `yaml:"service_centre"`
-	IBCF          string `yaml:"ibcf"`
 }
 
 func (raw *rawIPSMGW) validate() (IPSMGW, error) {
@@ -926,13 +920,7 @@ func (raw *rawIPSMGW) validate() (IPSMGW, error) {
 	if err != nil {
 		return IPSMGW{}, fmt.Errorf("service_centre: %w", err)
 	}
-	c := IPSMGW{SIP: sip, Number: number, ServiceCentre: sms.InternationalNumber("+" + sc)}
-	if raw.IBCF != "" {
-		if c.IBCF, err = parseSIPURI(raw.IBCF); err != nil {
-			return IPSMGW{}, fmt.Errorf("ibcf: %w", err)
-		}
-	}
-	return c, nil
+	return IPSMGW{SIP: sip, Number: number, ServiceCentre: sms.InternationalNumber("+" + sc)}, nil
 }
 
 // SC is the configuration of the sc role.

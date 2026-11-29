@@ -568,9 +568,7 @@ type tfaResult struct {
 // System Failure has no result of its own in TS 29.338: 7.3.1 leaves the
 // permanent failures of the base protocol in force beside the ones it
 // defines, so it becomes DIAMETER_UNABLE_TO_COMPLY (RFC 6733 7.1.5), the
-// answer of a node that cannot say more. Forwarded cannot arise here: it
-// is a short message that left for another IMS network (deliver.go), and
-// a TFR is for a user this IP-SM-GW has registered.
+// answer of a node that cannot say more.
 var tfaResults = map[Outcome]tfaResult{
 	Delivered:              {result: diameter.Base(diameter.DiameterSuccess)},
 	AbsentSubscriber:       {result: diameter.Experimental(sgd.DiameterErrorAbsentUser)},

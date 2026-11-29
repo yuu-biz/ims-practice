@@ -34,8 +34,6 @@ const (
 	aliceIMSI = "001010000000001"
 	// scscfHost is the host of the S-CSCF in the NOTIFYs of the tests.
 	scscfHost = "scscf." + domain
-	// ibcfHost is the IBCF of the home network (interconnect_test.go).
-	ibcfHost = "ibcf." + domain
 	// gwDiameterHost and scDiameterHost are the Diameter identities of
 	// the IP-SM-GW and of the SC it speaks SGd with (sgd_test.go).
 	gwDiameterHost = "ipsmgw." + domain
@@ -254,9 +252,8 @@ func newHarness(t *testing.T, store ipsmgw.Store, reportTimeout time.Duration, a
 	return newHarnessWith(t, store, reportTimeout, answer, ipsmgw.Config{})
 }
 
-// newHarnessWith is newHarness for an IP-SM-GW with the IBCF and the
-// lock per user of extra. The IBCF is the entry point too, as far as
-// the test sees it: a MESSAGE for it carries the IBCF in Route.
+// newHarnessWith is newHarness for an IP-SM-GW with the lock per user
+// of extra.
 func newHarnessWith(t *testing.T, store ipsmgw.Store, reportTimeout time.Duration, answer func(*sip.Message) int, extra ipsmgw.Config) *harness {
 	t.Helper()
 	return newHarnessParts(t, store, reportTimeout, answer, extra, nil, nil)
@@ -297,7 +294,7 @@ func newHarnessParts(t *testing.T, store ipsmgw.Store, reportTimeout time.Durati
 	if hssClient != nil {
 		hssPart = hssClient
 	}
-	h.names = locator{domain: entry.LocalAddr(), scscfHost: h.scscf.LocalAddr(), ibcfHost: entry.LocalAddr()}
+	h.names = locator{domain: entry.LocalAddr(), scscfHost: h.scscf.LocalAddr()}
 	h.g, h.stack = h.start(gwDiameterHost, store, reportTimeout, extra, centre, hssPart)
 	h.gw = h.stack.LocalAddr()
 	return h
@@ -311,8 +308,8 @@ func (h *harness) start(host string, store ipsmgw.Store, reportTimeout time.Dura
 	sc ipsmgw.ServiceCentre, hssClient ipsmgw.HSS) (*ipsmgw.IPSMGW, *sip.Stack) {
 	h.t.Helper()
 	g := ipsmgw.New(ipsmgw.Config{URI: ownURI, HomeDomain: domain, Number: number, ServiceCentre: scAddress, ReportTimeout: reportTimeout,
-		Diameter: diameter.Identity{OriginHost: host, OriginRealm: domain},
-		IBCF:     extra.IBCF, UserLocks: extra.UserLocks,
+		Diameter:  diameter.Identity{OriginHost: host, OriginRealm: domain},
+		UserLocks: extra.UserLocks,
 		// The sweep comes round often, so that a test which shortens
 		// TR1N does not wait a second for the delivery it ends, and ends
 		// it while the Store still keeps the delivery.

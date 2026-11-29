@@ -863,7 +863,7 @@ GSMA IR.95 は、IMS 網のあいだの SIP と SDP の GSMA のプロファイ�
 
 ## このプロジェクトで簡略化したこと
 
-それぞれ、コードに `SIMPLIFIED:` のコメントがあります。`grep -rn "SIMPLIFIED:" internal/ibcf internal/b2bua internal/interconnect internal/sc internal/ipsmgw internal/diameter/relay.go internal/smsc` で、SMS の手順書のものと一緒に一覧できます。
+それぞれ、コードに `SIMPLIFIED:` のコメントがあります。`grep -rn "SIMPLIFIED:" internal/ibcf internal/b2bua internal/interconnect internal/diameter/relay.go internal/smsc` で、SMS の手順書のものと一緒に一覧できます。
 
 | 場所 | 省いたこと | 理由 |
 | --- | --- | --- |
@@ -884,9 +884,6 @@ GSMA IR.95 は、IMS 網のあいだの SIP と SDP の GSMA のプロファイ�
 | 境界、TS 29.165 6.1.4 | multipart の本文の中の SDP は絞りません。 | このプロジェクトのノードは、それを境界の外に送らないため。 |
 | 境界、TS 26.114 6.2.5.2 | 残ったコーデックに合わせて `b=AS` を計算し直しません。 | いちばん広いコーデックの値で足りるため。 |
 | 境界、TS 24.229 5.10.8 | Privacy の無い要求を、Privacy を求めたものとして扱う局所的な方針はありません。 | シナリオに要らないため。 |
-| SC、TS 23.204 6.4 の手順 3 | IP-SM-GW の中の SC のスタブ（`internal/sc`）は、IP-SM-GW に設定 `ibcf` があると、別の網の利用者を、SMS-GMSC を通して相手網の HSS に問い合わせず、ENUM で探します。この手順書の網は、どちらもスタブを使いません。 | スタブには SMS-GMSC が無く、S6c も話さず、このプロジェクトに MAP も無いため。役割 `sc` の SC は、DEA を通してその HSS に問い合わせます（[ほかの網に送る SC](#ほかの網に送る-sc)）。 |
-| IP-SM-GW、TS 23.204 6.4 の手順 2 から 4 | そのスタブでは、ショートメッセージは、RP-DATA だけを入れた SIP の MESSAGE で境界を越えます。MAP や SGd は使わず、TS 24.341 5.3.3.5.2 の multipart の形にもしません。 | スタブが届くのは自分の網の HSS と IP-SM-GW だけのため。 |
-| IP-SM-GW、TS 24.341 5.3.3.5.4、5.3.3.5.6、TS 23.204 6.5 の手順 6 | その道では、delivery report は境界を越えて戻りません。送る側は、相手網が MESSAGE を受け付けた時点で配送を終えます。 | このプロジェクトの IP-SM-GW は、そうした MESSAGE を受けないので、報告を送る IP-SM-GW が無いため。 |
 | SC、TS 29.338 5.3.1.1.2 | 番号の網は、設定の番号の範囲だけで決めます。NOTE 2 が網のエージェントに許す番号ポータビリティのデータベースは引かないので、ほかの網に移った番号も、範囲のとおりに送ります。どの範囲にも入らない番号は断り、MAP への変換の機能に渡しません。 | このプロジェクトの 2 つの網の番号は重ならず、移る番号も無いため。このプロジェクトに MAP は無いため。 |
 | SC、TS 29.338 6.2.2.3、RFC 6733 5.5.4 | ほかの網の IP-SM-GW に送る TFR は、SRA が示した台が配達を始めなかったときも、その IP-SM-GW のほかの台には送りません。ショートメッセージは、次の再送か知らせを待ちます。 | SC が知っているのは SRA が示したサービングノードだけで、その網のほかのノードを知らないため。 |
 | DEA、GSMA IR.88 3.1.3.2 | DEA はトポロジーを秘匿しません。後ろにあるノードの Diameter の名前（要求の Origin-Host、Route-Record、SRA の IP-SM-GW の名前、ALR の SC の名前）は、そのまま相手網に届き、相手網のキャプチャに見えます。IP アドレスは届きません。相手網につながるのは DEA だけだからです。 | リレーは Origin-Host を変えてはならず（RFC 6733 6.3）、トポロジーを秘匿するエージェントがどの AVP をどう書き換えるかを決めた 3GPP の条項も無いため。 |

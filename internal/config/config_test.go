@@ -632,17 +632,14 @@ diameter:
 	if cfg.IPSMGW == nil || !reflect.DeepEqual(*cfg.IPSMGW, want) || len(cfg.Diameter.Peers) != 1 {
 		t.Errorf("ipsmgw = %+v, diameter = %+v", cfg.IPSMGW, cfg.Diameter)
 	}
-	// The IBCF for short messages to the users of other networks.
-	withIBCF := strings.Replace(yaml, `  service_centre: "+12025550100"`, `  service_centre: "+12025550100"`+"\n  ibcf: sip:ibcf.ims.mnc001.mcc001.3gppnetwork.org:5060", 1)
-	if cfg, err := Parse(strings.NewReader(withIBCF)); err != nil || cfg.IPSMGW.IBCF.Host != "ibcf.ims.mnc001.mcc001.3gppnetwork.org" {
-		t.Errorf("ipsmgw with an IBCF: %v, %+v", err, cfg.IPSMGW)
-	}
 	for _, bad := range []struct{ old, new string }{
 		{`"+12025550199"`, `"12025550199"`},
 		{`"+12025550100"`, `"+1202555010x"`},
 		{`"+12025550100"`, `"+1234567890123456"`},
 		{"  peers:", "  unused:"},
-		{`  service_centre: "+12025550100"`, `  service_centre: "+12025550100"` + "\n  ibcf: ibcf"},
+		// The IP-SM-GW sends nothing through an IBCF: a short message
+		// for a user of another network goes from the SC through the DEA.
+		{`  service_centre: "+12025550100"`, `  service_centre: "+12025550100"` + "\n  ibcf: sip:ibcf.ims.mnc001.mcc001.3gppnetwork.org:5060"},
 	} {
 		if _, err := Parse(strings.NewReader(strings.Replace(yaml, bad.old, bad.new, 1))); err == nil {
 			t.Errorf("accepted %s in place of %s", bad.new, bad.old)
@@ -799,14 +796,6 @@ diameter:
 	}
 	if len(cfg.Diameter.Peers) != 2 || cfg.Diameter.Peers[1].Kind != PeerSC {
 		t.Fatalf("peers = %+v", cfg.Diameter.Peers)
-	}
-	// The IBCF is for the deliveries of the stub of the SC, which an
-	// IP-SM-GW with a Service Centre peer does not run.
-	withIBCF := strings.Replace(yaml, `service_centre: "+12025550100"`,
-		`service_centre: "+12025550100"
-  ibcf: sip:ibcf.ims.mnc001.mcc001.3gppnetwork.org:5060`, 1)
-	if _, err := Parse(strings.NewReader(withIBCF)); err == nil || !strings.Contains(err.Error(), "sends nothing through an IBCF") {
-		t.Errorf("error = %v, want it to refuse an IBCF beside a peer of kind sc", err)
 	}
 	// Only the ipsmgw role reaches the SC.
 	notGateway := strings.Replace(strings.Replace(yaml, "roles: [ipsmgw]", "roles: [scscf]", 1),

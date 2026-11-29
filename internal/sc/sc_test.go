@@ -195,8 +195,6 @@ func TestStatusReport(t *testing.T) {
 		{ipsmgw.UnidentifiedSubscriber, sms.StatusNotObtainable},
 		{ipsmgw.IllegalSubscriber, sms.StatusNotObtainable},
 		{ipsmgw.ProtocolError, sms.StatusNotObtainable},
-		// TS 23.040 9.2.3.15: forwarded, but the SC cannot confirm it.
-		{ipsmgw.Forwarded, sms.Status(0b000_0001)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.outcome.String(), func(t *testing.T) {
