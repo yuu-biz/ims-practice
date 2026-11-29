@@ -299,6 +299,30 @@ func TestSendRoutingInfoOfTheIPSMGWIsNotForwarded(t *testing.T) {
 	n.ipsmgw.none(t)
 }
 
+// TS 23.040 3.2.7a and RFC 6733 6.7.1: the HSS tells the query of an
+// IP-SM-GW by the peer it came from. A query of the SMS-GMSC that writes
+// the IP-SM-GW's name in Origin-Host is still forwarded, and the SMS-GMSC
+// gets the MT Correlation ID, not the IMSI.
+func TestSendRoutingInfoThatNamesTheIPSMGWFromAnotherPeerIsForwarded(t *testing.T) {
+	n := newS6cNetwork(t)
+	n.register(t)
+	header := diameter.NewHeader(n.scNode, "", realm)
+	header.OriginHost = ipsmgwHost
+	a, err := sgd.ParseSendRoutingInfoForSMAnswer(n.requestFromSC(t, sgd.SendRoutingInfoForSMRequest{
+		Header:            header,
+		MSISDN:            msisdnA,
+		SupportedFeatures: sgd.SMSFSupport,
+		SCAddress:         scAddress,
+	}.Message()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.ipsmgw.next(t)
+	if a.UserName != mtCorrelationID {
+		t.Errorf("User-Name = %q, want the MT Correlation ID of the IP-SM-GW", a.UserName)
+	}
+}
+
 // TS 29.338 5.3.3.8: a successful SRA of the HSS tells what the HSS holds
 // for the user in the message waiting data, as the SC that the query
 // names sees it: whether its address is there, and whether MCEF is set.

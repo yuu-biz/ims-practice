@@ -291,12 +291,18 @@ HSS が配達先（serving node）を返すのは、IP-SM-GW が PUR で番号�
 ```go
 func (h *HSS) routeToServingNode(ctx context.Context, request *diam.Message, r sgd.SendRoutingInfoForSMRequest, u Subscriber, log *slog.Logger) *diam.Message {
 	node := servingNode(u)
-	if !h.fromIPSMGW(r.OriginHost, u) {
+	// Who sent the query is the peer it came from, by the Origin-Host of
+	// its CER (RFC 6733 6.7.1), not the Origin-Host the query writes: an
+	// SMS-GMSC that wrote the name of the IP-SM-GW there would get the
+	// IMSI, which the MT Correlation ID keeps from it (TS 23.040 3.2.7a).
+	// A query handed to the HSS on no connection of its node has no such
+	// peer, and its Origin-Host stands in for it.
+	if !h.fromIPSMGW(cmp.Or(h.node.ReceivedFrom(request), r.OriginHost), u) {
 		return h.forwardToIPSMGW(ctx, request, r.OriginHost, u, log)
 	}
 ```
 
-`fromIPSMGW` は、問い合わせの Origin-Host が、登録した IP-SM-GW か、そのほかの台であれば、IP-SM-GW のものとみなします。ほかの台とは、同じ realm の相手のうち、CER で Sh と S6c の両方を名乗ったものです。HSS につながるノードのうち、両方を話すのは IP-SM-GW だけです。`forwardToIPSMGW` は、IP-SM-GW を Destination-Host に書き、問い合わせが来た相手の Route-Record を足し、SMS-GMSC の Origin-Host と End-to-End Identifier はそのままにします。返す答えには、問い合わせの Hop-by-Hop Identifier を戻します（RFC 6733 6.1.9、6.2.2）。この HSS をすでに通った問い合わせはループなので、DIAMETER_LOOP_DETECTED で答えます（6.1.3）。HSS は、IP-SM-GW が HSS に開いた接続で IP-SM-GW に届けます。登録した IP-SM-GW がこの HSS の台につながっていないか、DIAMETER_TOO_BUSY で答えたときは、つながっている同じ realm のほかの IP-SM-GW に回します。回す問い合わせの宛先は HSS が決めるもので、IP-SM-GW の台は利用者の状態を共有しているからです。どれも受けないときに限り、HSS は DIAMETER_UNABLE_TO_DELIVER で答えます。`internal/hss/s6c_test.go` の `TestSendRoutingInfoIsForwardedToTheRegisteredIPSMGW`、`TestSendRoutingInfoGoesToAnotherInstanceOfTheIPSMGW`、`TestSendRoutingInfoLeavesAnIPSMGWThatIsTooBusy`、`TestSendRoutingInfoWithNoIPSMGWConnected`、`TestSendRoutingInfoThatLoops` が、それぞれを確かめています。
+`fromIPSMGW` は、問い合わせが来た相手が、登録した IP-SM-GW か、そのほかの台であれば、IP-SM-GW からの問い合わせとみなします。問い合わせに書かれた Origin-Host では決めません。ほかの台とは、同じ realm の相手のうち、CER で Sh と S6c の両方を名乗ったものです。HSS につながるノードのうち、両方を話すのは IP-SM-GW だけです。`forwardToIPSMGW` は、IP-SM-GW を Destination-Host に書き、問い合わせが来た相手の Route-Record を足し、SMS-GMSC の Origin-Host と End-to-End Identifier はそのままにします。返す答えには、問い合わせの Hop-by-Hop Identifier を戻します（RFC 6733 6.1.9、6.2.2）。この HSS をすでに通った問い合わせはループなので、DIAMETER_LOOP_DETECTED で答えます（6.1.3）。HSS は、IP-SM-GW が HSS に開いた接続で IP-SM-GW に届けます。登録した IP-SM-GW がこの HSS の台につながっていないか、DIAMETER_TOO_BUSY で答えたときは、つながっている同じ realm のほかの IP-SM-GW に回します。回す問い合わせの宛先は HSS が決めるもので、IP-SM-GW の台は利用者の状態を共有しているからです。どれも受けないときに限り、HSS は DIAMETER_UNABLE_TO_DELIVER で答えます。`internal/hss/s6c_test.go` の `TestSendRoutingInfoIsForwardedToTheRegisteredIPSMGW`、`TestSendRoutingInfoGoesToAnotherInstanceOfTheIPSMGW`、`TestSendRoutingInfoLeavesAnIPSMGWThatIsTooBusy`、`TestSendRoutingInfoWithNoIPSMGWConnected`、`TestSendRoutingInfoThatLoops`、`TestSendRoutingInfoThatNamesTheIPSMGWFromAnotherPeerIsForwarded` が、それぞれを確かめています。
 
 IP-SM-GW は HSS に代わって答えます。その前に HSS に尋ねるかは、標準の中で食い違っています。TS 23.204 6.4 の手順 3b と TS 29.338 5.2.1.4 は、IP-SM-GW がいつも自分の SRR を送るとします。IP-SM-GW 自身の手順である TS 24.341 5.3.3.3 は、番号に結び付いた公開の識別子を知っていればすぐに答え、知らないときだけ HSS に尋ねるとします。この IP-SM-GW は TS 24.341 5.3.3.3 に従います。登録のときに Sh で IMSI を読んでいて、ほかのドメインには届けないからです。自分の SRR を送ると、MSC も SGSN も MME も返さないこの HSS は DIAMETER_ERROR_ABSENT_USER で答え、MWD に SC を書いてしまいます（TS 29.338 5.2.1.3）。
 
