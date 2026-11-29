@@ -1079,7 +1079,7 @@ units:
       - TS 24.229 V20.1.0 5.10.2.2, 5.10.3.2, 5.10.5
       - RFC 3261 12.2.2
     evidence: [code, test]
-    verified: 28864c9c9c1feb3bad1f75c1a5a43201c3e2123c
+    verified: 9f519aacce833aa4aa22afc6c55787767948552b
   - id: sms-acknowledgements
     question:
       ja: SIP の 202 と 200、RP-ACK、status report は、それぞれ何が届いたことを伝えるのか
