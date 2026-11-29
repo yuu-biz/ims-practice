@@ -701,14 +701,13 @@ diameter:
 
 // scWithRangesYAML is the SC of network A with number ranges: its own
 // numbers, and those of network B, which it reaches through the DEA of
-// network A.
+// network A. The network of the SC is that of home_domain.
 const scWithRangesYAML = `
 node: sc
 roles: [sc]
 home_domain: ims.mnc001.mcc001.3gppnetwork.org
 sc:
   address: "+12025550100"
-  network: {mcc: "001", mnc: "01"}
   number_ranges:
     - {prefix: "+120255501", mcc: "001", mnc: "01"}
     - {prefix: "+1202555015", mcc: "001", mnc: "002"}
@@ -726,7 +725,7 @@ func TestParseSCNumberRanges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := &smsc.Numbering{Home: smsc.PLMN{MCC: "001", MNC: "01"}, Ranges: []smsc.NumberRange{
+	want := &smsc.Numbering{Home: smsc.PLMN{MCC: "001", MNC: "001"}, Ranges: []smsc.NumberRange{
 		{Prefix: "120255501", Network: smsc.PLMN{MCC: "001", MNC: "01"}},
 		{Prefix: "1202555015", Network: smsc.PLMN{MCC: "001", MNC: "002"}},
 	}}
@@ -745,17 +744,19 @@ func TestParseSCNumberRanges(t *testing.T) {
 	}
 
 	for _, bad := range []struct{ name, old, new, wantErr string }{
-		{"ranges without the network of the SC", `  network: {mcc: "001", mnc: "01"}` + "\n", "", "sc: network: required with number_ranges"},
-		{"the network of the SC without ranges",
-			"  number_ranges:\n" + `    - {prefix: "+120255501", mcc: "001", mnc: "01"}` + "\n" + `    - {prefix: "+1202555015", mcc: "001", mnc: "002"}` + "\n",
-			"  number_ranges: []\n", "sc: number_ranges: required with network"},
-		{"an MNC of one digit", `network: {mcc: "001", mnc: "01"}`, `network: {mcc: "001", mnc: "1"}`, "sc: network: MCC"},
+		{"empty ranges", "  number_ranges:\n" + `    - {prefix: "+120255501", mcc: "001", mnc: "01"}` + "\n" + `    - {prefix: "+1202555015", mcc: "001", mnc: "002"}` + "\n",
+			"  number_ranges: []\n", "sc: number_ranges: empty"},
+		{"a home domain without the MCC and the MNC", "home_domain: ims.mnc001.mcc001.3gppnetwork.org", "home_domain: ims.example.net",
+			`sc: number_ranges: home_domain "ims.example.net" is not of the form ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org`},
+		{"a home domain with an MNC of two digits", "home_domain: ims.mnc001.mcc001.3gppnetwork.org", "home_domain: ims.mnc01.mcc001.3gppnetwork.org",
+			"is not of the form ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org"},
+		{"an MNC of one digit", `{prefix: "+120255501", mcc: "001", mnc: "01"}`, `{prefix: "+120255501", mcc: "001", mnc: "1"}`, "sc: number_ranges[0]: MCC"},
 		{"an MCC of two digits", `{prefix: "+1202555015", mcc: "001"`, `{prefix: "+1202555015", mcc: "01"`, "sc: number_ranges[1]: MCC"},
 		{"a prefix without +", `prefix: "+1202555015"`, `prefix: "1202555015"`, "sc: number_ranges[1].prefix"},
 		{"a prefix with a letter", `prefix: "+1202555015"`, `prefix: "+120255501x"`, "sc: number_ranges[1].prefix"},
 		{"a prefix twice", `prefix: "+1202555015"`, `prefix: "+120255501"`, `sc: number_ranges[1].prefix: "+120255501" listed twice`},
 		{"no range of the network of the SC", `{prefix: "+120255501", mcc: "001", mnc: "01"}`, `{prefix: "+120255501", mcc: "001", mnc: "03"}`,
-			"sc: number_ranges: no range of the network of the SC, 001/01"},
+			"sc: number_ranges: no range of the network of the SC, 001/001"},
 		{"a range of another network without the DEA",
 			"    - {address: dea.epc.mnc001.mcc001.3gppnetwork.org:3868, origin_host: dea.epc.mnc001.mcc001.3gppnetwork.org, kind: dea}\n", "",
 			"sc: number_ranges: a range of another network needs a Diameter peer of kind dea"},
