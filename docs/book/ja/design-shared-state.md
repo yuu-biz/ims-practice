@@ -42,7 +42,7 @@ S-CSCF が保存先に置くものは、次のキーです。どれも構成の�
 
 ```go
 //	challenge:<private identity>            Challenge, time to live until its KeepUntil
-//	registration:<private identity>         Registration, no time to live
+//	registration:<private identity>         Registration, time to live until its KeepUntil
 //	impu:<public identity>                  index: the private identity of the registration
 //	subscription:<Call-ID>:<tags>           Subscription, no time to live
 //	subscriptions-of:<private identity>     index: the subscriptions to that registration
@@ -55,7 +55,7 @@ S-CSCF が保存先に置くものは、次のキーです。どれも構成の�
 
 | 状態 | 置き場所 | 寿命 | 終わらせるもの |
 | --- | --- | --- | --- |
-| S-CSCF の登録 | 保存先の `registration:` | 登録の `Expires` まで。生存時間は付けない | 期限を借りた台の `registrationExpired` |
+| S-CSCF の登録 | 保存先の `registration:` | 登録の `Expires` まで。HSS が期限切れの SAR に答えないあいだは `KeepUntil` まで。`KeepUntil` までの生存時間 | 期限を借りた台の `registrationExpired`。HSS がその SAR に最後まで答えなければ、生存時間 |
 | S-CSCF の認証の途中の記録 | 保存先の `challenge:` | `KeepUntil` までの生存時間 | 答えの REGISTER か、期限を借りた台の `regAwaitAuthExpired`。HSS が時間切れの SAR に答えなければ、生存時間 |
 | S-CSCF の元のダイアログの識別子 | 保存先の `original-dialog:` | 4 分の生存時間 | 保存先 |
 | 期限の時刻と、それを借りた印 | 保存先の時刻の索引 | 借りは 15 秒 | 処理した台の `Done`。止まった台の借りは切れる |
@@ -65,7 +65,7 @@ S-CSCF が保存先に置くものは、次のキーです。どれも構成の�
 | MMTel AS の呼の記録 | 保存先の `mmtel:call:` | 2xx から呼の終わりまで。生存時間は無い | 呼を終えた台。止まった台の記録は残る |
 | IBCF の呼の記録 | 保存先の、台の名前の下 | 呼の始まりから終わりまで | 呼を終えた台か、同じ名前で作り直した台 |
 
-S-CSCF の登録に生存時間が無いのは、その終わりに SAR と NOTIFY が要るからです。生存時間で消えると、誰も HSS と購読者に知らせません。期限を借りた台が登録を読み、消し、知らせます。認証の途中の記録は、時間切れの処理を期限の索引で行い、記録そのものには `KeepUntil` までの生存時間を付けます。処理が遅れても記録が見つかり、誰も処理しないときや、HSS が時間切れの SAR に答えないときも、最後には消えるようにするためです。元のダイアログの識別子は、消えるだけでよいので、生存時間だけを付けます。
+S-CSCF の登録の生存時間が、`Expires` から reg-await-auth の後の `KeepUntil` までと長いのは、その終わりに SAR と NOTIFY が要るからです。`Expires` で消えると、誰も HSS と購読者に知らせません。期限を借りた台が登録を読み、知らせ、HSS が答えてから消します。生存時間は、HSS が答えないときに SAR を送り直す時間の上限になります。認証の途中の記録は、時間切れの処理を期限の索引で行い、記録そのものには `KeepUntil` までの生存時間を付けます。処理が遅れても記録が見つかり、誰も処理しないときや、HSS が時間切れの SAR に答えないときも、最後には消えるようにするためです。元のダイアログの識別子は、消えるだけでよいので、生存時間だけを付けます。
 
 ## 登録を共有すると、別の台が続けられること
 

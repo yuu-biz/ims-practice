@@ -116,6 +116,12 @@ type Registration struct {
 	// 7.2.3).
 	ContactParams sip.Params
 	Expires       time.Time
+	// KeepUntil is when the Store forgets the registration:
+	// reg-await-auth after Expires, as for a challenge (register). The
+	// expiry keeps the registration past Expires while the HSS has not
+	// answered its SAR, and sends that SAR again until then at most
+	// (SCSCF.registrationExpired).
+	KeepUntil time.Time
 	// Path is the Path header of the REGISTER, the route back to the UE
 	// for terminating requests (RFC 3327).
 	Path    []string
@@ -365,8 +371,8 @@ type Store interface {
 	PutChallenge(ctx context.Context, c Challenge) error
 	DeleteChallenge(ctx context.Context, privateID string) error
 	// Registration returns the registration of a private identity,
-	// whether or not it has expired: the instance that claims its
-	// RegistrationExpiry reads it to find whom to tell.
+	// whether or not it has expired, until its KeepUntil: the instance
+	// that claims its RegistrationExpiry reads it to find whom to tell.
 	Registration(ctx context.Context, privateID string) (Registration, bool, error)
 	// RegistrationOf finds, until its Expires, the registration that
 	// holds a public identity, in the canonical form of
@@ -521,10 +527,18 @@ func (s *MemoryStore) DeleteChallenge(_ context.Context, privateID string) error
 	return nil
 }
 
+// Registration finds a registration until its KeepUntil, as an external
+// store would with a time to live, and forgets it once a read finds it
+// past that, as Challenge does.
 func (s *MemoryStore) Registration(_ context.Context, privateID string) (Registration, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	r, ok := s.registrations[key(privateID)]
+	k := key(privateID)
+	r, ok := s.registrations[k]
+	if ok && !r.KeepUntil.IsZero() && !time.Now().Before(r.KeepUntil) {
+		s.removeRegistration(k)
+		return Registration{}, false, nil
+	}
 	return r, ok, nil
 }
 

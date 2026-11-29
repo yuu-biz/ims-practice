@@ -963,6 +963,40 @@ func TestARegistrationWhoseExpiryTheHSSHasNotHeardIsNoBinding(t *testing.T) {
 	}
 }
 
+// The SARs of an expiry that the HSS never answers stop at the
+// KeepUntil of the registration, reg-await-auth after its Expires, as
+// those of a challenge do: the last attempt before then removes the
+// registration, and the expiry is marked done. An HSS that answers
+// nothing therefore costs a bounded number of SARs, and the expired
+// registration does not stay in the Store for ever.
+func TestTheSAROfATimeoutDeregistrationStopsAtTheKeepUntil(t *testing.T) {
+	h := newHarness(t, Config{MinExpires: time.Second, MaxExpires: time.Second, RegAwaitAuth: time.Second, ExpiryLease: 100 * time.Millisecond})
+	h.registerUser(sip.NewCallID())
+	reg := heldRegistration(t, h)
+	if want := reg.Expires.Add(time.Second); !reg.KeepUntil.Equal(want) {
+		t.Fatalf("KeepUntil = %v, want reg-await-auth after the Expires, %v", reg.KeepUntil, want)
+	}
+	// From here the HSS answers nothing: every SAR ends with the claim
+	// of the expiry that sent it.
+	h.hss.stall(impi, make(chan struct{}))
+	if !came(3*time.Second, func() bool { return len(h.hss.assignments()) >= 3 }) {
+		t.Fatalf("SARs = %v, want the SAR of TIMEOUT_DEREGISTRATION sent again before the KeepUntil", h.hss.assignments())
+	}
+	if !came(3*time.Second, func() bool {
+		_, ok, err := h.store.Registration(t.Context(), impi)
+		return err == nil && !ok
+	}) {
+		t.Fatalf("the Store holds the registration past its KeepUntil %v", reg.KeepUntil)
+	}
+	sent := len(h.hss.assignments())
+	if came(watch, func() bool { return len(h.hss.assignments()) > sent }) {
+		t.Errorf("SARs = %v, want no more than the %d sent before the KeepUntil", h.hss.assignments(), sent)
+	}
+	if h.failing.handled(RegistrationExpiry) == 0 {
+		t.Error("the expiry was never marked done, so it stays in the Store")
+	}
+}
+
 // TestASlowExpiryHoldsUpNeitherAnotherNorClose: the HSS does not answer
 // the SAR of one user's expiry, so that handler waits. The expiry of
 // another user is handled all the same. Close lets the handler that

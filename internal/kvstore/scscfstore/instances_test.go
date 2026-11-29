@@ -203,9 +203,17 @@ func listen(t *testing.T, onRequest func(*sip.ServerTransaction)) *sip.Stack {
 // stops refreshing.
 func (in *instances) expire(t *testing.T, store *scscfstore.Store) {
 	t.Helper()
+	in.expireKeptUntil(t, store, time.Now().Add(time.Hour))
+}
+
+// expireKeptUntil is expire with a registration that the store keeps
+// until keepUntil.
+func (in *instances) expireKeptUntil(t *testing.T, store *scscfstore.Store, keepUntil time.Time) {
+	t.Helper()
 	ctx := context.Background()
 	reg := registration(time.Now().Add(-time.Second))
 	reg.ContactID, reg.ContactEvent = "c1", reginfo.Registered
+	reg.KeepUntil = keepUntil
 	must(t, store.PutRegistration(ctx, reg))
 
 	var sub scscf.Subscription
@@ -377,6 +385,45 @@ func TestAnExpiryWhoseClaimRunsOutWhileItIsHandled(t *testing.T) {
 	// hour from now.
 	if got, err := in.store().ClaimDue(ctx, scscf.RegistrationExpiry, time.Now().Add(time.Hour), lease, 10); err != nil || len(got) != 0 {
 		t.Errorf("the expiry is still in the store: %+v, %v; want it marked done", got, err)
+	}
+}
+
+// TestAnExpiryTheHSSNeverAnswersEndsAtItsKeepUntil: the HSS answers no
+// SAR of the expiry, so the instances send it once per claim, until the
+// KeepUntil of the registration. Then the registration leaves the store,
+// the expiry is marked done, and no more SARs follow: an HSS that cannot
+// be reached costs a bounded number of SARs.
+func TestAnExpiryTheHSSNeverAnswersEndsAtItsKeepUntil(t *testing.T) {
+	const lease = 300 * time.Millisecond
+	in := startInstances(t, 2, lease)
+	answering := make(chan struct{})
+	defer close(answering)
+	in.hss.hold(impi, answering)
+	keepUntil := time.Now().Add(3 * lease)
+	in.expireKeptUntil(t, in.store(), keepUntil)
+
+	ctx := context.Background()
+	if !came(8*lease, func() bool {
+		_, ok, err := in.store().Registration(ctx, impi)
+		return err == nil && !ok
+	}) {
+		t.Fatalf("the registration is still in the store %v after it was put, past its KeepUntil; SARs = %v", 8*lease, in.hss.assignments())
+	}
+	if got := in.hss.assignments(); len(got) < 2 {
+		t.Errorf("SARs = %v, want the SAR sent again until the KeepUntil", got)
+	}
+	sent := len(in.hss.assignments())
+	if came(4*lease, func() bool { return len(in.hss.assignments()) > sent }) {
+		t.Errorf("SARs = %v, want no more after the KeepUntil %v", in.hss.assignments(), keepUntil)
+	}
+	// Within those claims the expiry was marked done: by the handler of
+	// the last attempt, or by the one that claimed it next and found no
+	// registration.
+	if got, err := in.store().ClaimDue(ctx, scscf.RegistrationExpiry, time.Now().Add(time.Hour), lease, 10); err != nil || len(got) != 0 {
+		t.Errorf("the expiry is still in the store: %+v, %v; want it marked done", got, err)
+	}
+	if got := len(in.notify); got != 1 {
+		t.Errorf("%d NOTIFYs, want 1", got)
 	}
 }
 

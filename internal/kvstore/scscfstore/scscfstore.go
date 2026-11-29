@@ -7,7 +7,7 @@
 // compares it:
 //
 //	challenge:<private identity>            Challenge, time to live until its KeepUntil
-//	registration:<private identity>         Registration, no time to live
+//	registration:<private identity>         Registration, time to live until its KeepUntil
 //	impu:<public identity>                  index: the private identity of the registration
 //	subscription:<Call-ID>:<tags>           Subscription, no time to live
 //	subscriptions-of:<private identity>     index: the subscriptions to that registration
@@ -22,9 +22,10 @@
 //
 // The four expiries of the S-CSCF that need an action (scscf.ExpiryKind)
 // are time indexes, each named after its kind. An item whose end needs
-// an action (a SAR, a NOTIFY) keeps no time to live of its own: the
-// instance that claims its expiry reads it, acts, and removes it. The
-// items that only have to go away have one.
+// an action (a SAR, a NOTIFY) keeps no time to live of its own, or one
+// well after its expiry (KeepUntil) that bounds how long the action is
+// tried again: the instance that claims its expiry reads it, acts, and
+// removes it. The items that only have to go away have one.
 //
 // Every operation returns the failure of the store, and a lookup does
 // not take it for a missing item. A write returns it until the main item
@@ -286,7 +287,7 @@ func (s *Store) PutRegistration(ctx context.Context, r scscf.Registration) error
 	if err := s.c.WriteDue(ctx, string(scscf.RegistrationExpiry), userMember(k), r.Expires); err != nil {
 		return err
 	}
-	if err := kvjson.Write(ctx, s.c, s.c.Key("registration", k), r, 0); err != nil {
+	if err := kvjson.Write(ctx, s.c, s.c.Key("registration", k), r, s.c.TTLUntil(r.KeepUntil)); err != nil {
 		return err
 	}
 	for _, pk := range publicKeys(old.PublicIdentities) {

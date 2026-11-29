@@ -417,6 +417,7 @@ units:
       - internal/scscf/scscf.go:answered
       - internal/scscf/scscf.go:tellTimeoutDeregistration
       - internal/scscf/scscf.go:registrationExpired
+      - internal/scscf/scscf.go:lastAttempt
       - internal/scscf/scscf.go:outOfOrder
       - internal/scscf/scscf.go:accept
       - internal/scscf/scscf.go:deregister
@@ -440,14 +441,18 @@ units:
       - internal/scscf/registration_deadline_test.go:TestProtectedRegisterAfterTheBindingExpiredIsRefused
       - internal/scscf/registration_deadline_test.go:TestTheExpiryOfAReplacedBindingLeavesTheNewRegistration
       - internal/scscf/registration_deadline_test.go:TestAnExpiryHandledAgainLeavesANewRegistration
+      - internal/scscf/registration_deadline_test.go:TestTheLastAttemptOfAnExpiryRemovesTheRegistration
       - internal/scscf/scscf_test.go:TestRegAwaitAuthExpiry
       - internal/scscf/scscf_test.go:TestTheSAROfAnAuthenticationTimeoutIsSentAgain
       - internal/scscf/scscf_test.go:TestTheSAROfAnAuthenticationTimeoutAfterARefusal
       - internal/scscf/scscf_test.go:TestTheSAROfAnAuthenticationTimeoutStopsWithTheChallenge
       - internal/scscf/scscf_test.go:TestTheSAROfATimeoutDeregistrationIsSentAgain
       - internal/scscf/scscf_test.go:TestARegistrationWhoseExpiryTheHSSHasNotHeardIsNoBinding
+      - internal/scscf/scscf_test.go:TestTheSAROfATimeoutDeregistrationStopsAtTheKeepUntil
       - internal/scscf/scscf_test.go:TestAnotherSCSCFTookTheUserOver
       - internal/kvstore/scscfstore/instances_test.go:TestAnExpiryWhoseClaimRunsOutWhileItIsHandled
+      - internal/kvstore/scscfstore/instances_test.go:TestAnExpiryTheHSSNeverAnswersEndsAtItsKeepUntil
+      - internal/kvstore/storetest/scscf.go:scscfRegistrationKeptUntil
       - internal/scscf/scscf_test.go:TestFailedReauthenticationKeepsTheRegistrationExpiry
       - internal/scscf/scscf_test.go:TestUsersDoNotWaitForEachOther
       - internal/scscf/instances_test.go:TestAnotherInstanceNamesTheAssignedSCSCF

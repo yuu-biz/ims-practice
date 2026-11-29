@@ -521,6 +521,10 @@ func (s *SCSCF) accept(st *sip.ServerTransaction, c sip.Credentials, ch Challeng
 		Expires:         time.Now().Add(expires),
 		Path:            req.GetAll("Path"),
 	}
+	// The Store keeps the registration for reg-await-auth after its
+	// Expires, so that its expiry can send its SAR again while the HSS
+	// does not answer, as for a challenge (putChallenge).
+	reg.KeepUntil = reg.Expires.Add(s.cfg.RegAwaitAuth)
 	if profile, err := registrableProfile(saa.UserData); err == nil {
 		reg.PublicIdentities, reg.BarredIdentities = profile.PublicIdentities, profile.BarredIdentities
 		reg.InitialFilterCriteria = profile.InitialFilterCriteria
@@ -1107,7 +1111,12 @@ func answered(saa cx.ServerAssignmentAnswer, err error) bool {
 // (ims.ExpiryLease). They stop when the HSS answers, or when the
 // registration is no longer the expired one: a REGISTER of the user
 // has stored a new registration, whose own SAR has told the HSS, or an
-// RTR has removed it, after the HSS deregistered the user itself.
+// RTR has removed it, after the HSS deregistered the user itself. At
+// the latest they stop at the KeepUntil of the registration, when the
+// Store forgets it: the attempt after which no claim comes before then
+// removes the registration itself and logs that the HSS was never told
+// (lastAttempt). An HSS that answers nothing therefore costs a bounded
+// number of SARs, and the registration does not stay for ever.
 //
 // It returns the failure of the store or of the lock that left the
 // registration where it was, and the SAR that the HSS did not answer,
@@ -1131,9 +1140,26 @@ func (s *SCSCF) registrationExpired(ctx context.Context, privateID string) error
 	log.Info("registration expired")
 	s.endRegistration(ctx, reg, reginfo.Expired, log)
 	if !s.tellTimeoutDeregistration(ctx, reg) {
-		return errors.New("the HSS did not answer the SAR of TIMEOUT_DEREGISTRATION")
+		if !lastAttempt(ctx, reg) {
+			return errors.New("the HSS did not answer the SAR of TIMEOUT_DEREGISTRATION")
+		}
+		log.Warn("the HSS was never told of the expiry: the SAR of TIMEOUT_DEREGISTRATION is not sent again, and the HSS may keep the user registered here",
+			"keep_until", reg.KeepUntil)
 	}
 	return s.store.DeleteRegistration(ctx, privateID)
+}
+
+// lastAttempt reports whether the SAR that the expiry of reg has just
+// sent is the last one before the Store forgets reg at its KeepUntil.
+// The next claim of the expiry comes once this claim has run out, at
+// the deadline of ctx (ims.Sweep), or now for a handler with no
+// deadline. A registration without a KeepUntil has one attempt.
+func lastAttempt(ctx context.Context, reg Registration) bool {
+	next := time.Now()
+	if deadline, ok := ctx.Deadline(); ok {
+		next = deadline
+	}
+	return !next.Before(reg.KeepUntil)
 }
 
 // serverAssignment sends a SAR of type t to hssHost, under the
