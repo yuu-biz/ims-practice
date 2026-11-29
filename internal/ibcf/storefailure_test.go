@@ -91,9 +91,11 @@ func TestARequestWhoseRecordCannotBeWrittenGets500(t *testing.T) {
 	if err != nil || resp.StatusCode != 500 {
 		t.Fatalf("the PRACK with the offer got %v %v, want 500", resp, err)
 	}
-	if got := p.a.counter(t, `ims_ibcf_requests_rejected_total{peer="peer-b",direction="exit",method="PRACK",status="500"}`); got != 1 {
-		t.Errorf("PRACKs refused with 500 counted %v, want 1", got)
-	}
+	// The IBCF counts a refusal once its response has gone
+	// (b2bua.Hooks.Refused), so the count may come just after the 500
+	// has reached the caller.
+	refusedPRACKs := `ims_ibcf_requests_rejected_total{peer="peer-b",direction="exit",method="PRACK",status="500"}`
+	waitFor(t, "the count of the PRACK refused with 500", func() bool { return p.a.counter(t, refusedPRACKs) != 0 })
 	select {
 	case prack := <-pracked:
 		t.Errorf("a PRACK reached network B's UE: %s", prack.Get("CSeq"))
@@ -106,6 +108,9 @@ func TestARequestWhoseRecordCannotBeWrittenGets500(t *testing.T) {
 	waitDone(t, "the caller's call", call.Done())
 	if reservedA, reservedB := p.waitReleased(t); reservedA != 1 || reservedB != 0 {
 		t.Errorf("TrGW contexts reserved: A %d, B %d; want one in A, released", reservedA, reservedB)
+	}
+	if got := p.a.counter(t, refusedPRACKs); got != 1 {
+		t.Errorf("PRACKs refused with 500 counted %v, want 1", got)
 	}
 }
 
