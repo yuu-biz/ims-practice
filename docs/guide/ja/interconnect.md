@@ -662,7 +662,7 @@ DEA は、要求ごとに次の順で判断します（`internal/diameter/relay.
 4. 経路表で、Destination-Realm と Application Id から送り先を決めます。その realm のそのアプリケーションの経路、その realm のすべてのアプリケーションの経路、既定の経路の順に探します（RFC 6733 2.7、6.1.6）。どの経路も指さない realm には、DIAMETER_REALM_NOT_SERVED で答えます。
 5. 要求の Route-Record にすでにある送り先と、そのアプリケーションも Relay の Application Id も示さなかった送り先は外します（RFC 6733 6.1.7、2.7）。送り先が残らないときと、どの送り先も要求を受け取らなかったときは、DIAMETER_UNABLE_TO_DELIVER で答えます。
 
-要求は受け取ったままの形で、AVP の後ろに、受け取った相手の Route-Record を足し、次の接続の Hop-by-Hop Identifier を付けて送ります。End-to-End Identifier、Origin-Host、そのほかの AVP は、DEA の辞書に無いアプリケーションのものも、送り手が書いたまま残ります（RFC 6733 6.1.9、6.3）。答えは、要求の Hop-by-Hop Identifier に戻して、要求を受け取った相手に返します。Result-Code は、答えたノードが書いたままです（RFC 6733 6.2.2）。答えが来る前に送り先が接続を閉じたときは、経路の次の送り先に T フラグを付けて送ります（RFC 6733 5.5.4）。
+要求は受け取ったままの形で、AVP の後ろに、受け取った相手の Route-Record を足し、次の接続の Hop-by-Hop Identifier を付けて送ります。End-to-End Identifier、Origin-Host、そのほかの AVP は、DEA の辞書に無いアプリケーションのものも、送り手が書いたまま残ります（RFC 6733 6.1.9、6.3）。辞書のとおりに復号できない AVP も同じです。AVP の Length がメッセージの終わりを越える要求と、AVP のヘッダが途中で切れている要求は、そのままの形で送れません。DEA はこれに DIAMETER_INVALID_AVP_LENGTH で答え、その AVP のヘッダの写しを Failed-AVP に入れます（RFC 6733 7.1.5、7.5）。答えは、要求の Hop-by-Hop Identifier に戻して、要求を受け取った相手に返します。Result-Code は、答えたノードが書いたままです（RFC 6733 6.2.2）。答えが来る前に送り先が接続を閉じたときは、経路の次の送り先に T フラグを付けて送ります（RFC 6733 5.5.4）。
 
 DEA が持つのはトランザクションの状態（次へ送った要求と、それを受け取った相手）だけで、プロセスの中に持ちます（RFC 6733 2.8.1）。答えは、SC が TFR の答えを待つ時間より長く待ちます。TFR の答えは UE がショートメッセージを受け取ったあとに返るので、SC のほうが先に待つのをやめるようにするためです（`cmd/ims/dea.go` の `deaAnswerTimeout`）。DEA を複数台にするときは、両側の相手が、複数の相手として DEA を並べます。
 

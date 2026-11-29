@@ -43,7 +43,11 @@ const (
 	DiameterAuthorizationRejected  uint32 = 5003 // 7.1.5
 	DiameterAVPOccursTooManyTimes  uint32 = 5009 // 7.1.5
 	DiameterNoCommonApplication    uint32 = 5010 // 7.1.5
-	DiameterUnableToComply         uint32 = 5012 // 7.1.5
+	// DiameterInvalidAVPLength is the answer to a request with an AVP
+	// whose length does not fit it, which names that AVP in a Failed-AVP
+	// (7.1.5, 7.5).
+	DiameterInvalidAVPLength uint32 = 5014 // 7.1.5
+	DiameterUnableToComply   uint32 = 5012 // 7.1.5
 )
 
 // DisconnectCause is the Disconnect-Cause AVP of a DPR (RFC 6733 5.4.3).
