@@ -28,8 +28,19 @@ type fakePolicy struct {
 	media      []policy.MediaRequest
 	released   []policy.SessionID
 	// subscribing, when set, runs as the PCRF has the subscription to a
-	// signalling path, before it answers.
+	// signalling path, before it answers (onSubscribe).
 	subscribing func()
+}
+
+// onSubscribe has hook run as the PCRF has each subscription to a
+// signalling path, before it answers; nil runs nothing. The P-CSCF
+// subscribes on a goroutine of its own, after a REGISTER that came over
+// a socket, which is no synchronization the race detector sees; hence
+// the lock.
+func (f *fakePolicy) onSubscribe(hook func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.subscribing = hook
 }
 
 func (f *fakePolicy) newSession() policy.SessionID {
@@ -38,8 +49,11 @@ func (f *fakePolicy) newSession() policy.SessionID {
 }
 
 func (f *fakePolicy) SubscribeSignallingPath(_ context.Context, ue netip.Addr) (policy.SessionID, error) {
-	if f.subscribing != nil {
-		f.subscribing()
+	f.mu.Lock()
+	hook := f.subscribing
+	f.mu.Unlock()
+	if hook != nil {
+		hook()
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -133,6 +147,13 @@ type registrar struct {
 
 func newRegistrar(t *testing.T) *registrar {
 	t.Helper()
+	return newRegistrarWith(t, nil)
+}
+
+// newRegistrarWith is newRegistrar with configure run on the P-CSCF
+// before it takes requests.
+func newRegistrarWith(t *testing.T, configure func(*PCSCF)) *registrar {
+	t.Helper()
 	r := &registrar{t: t, store: NewMemoryStore(), policy: &fakePolicy{}, handled: make(chan struct{}, 1)}
 	r.failing = &failingStore{Store: r.store}
 	home := newStack(t, func(st *sip.ServerTransaction) {
@@ -145,6 +166,9 @@ func newRegistrar(t *testing.T) *registrar {
 	locate := locatorFunc(func(string) []sip.Destination { return []sip.Destination{{Transport: sip.UDP, Addr: home.LocalAddr()}} })
 	r.p = newPCSCF(t, Config{Host: "pcscf." + domain, Port: 5060, VisitedNetworkID: domain}, locate, r.failing, nil, quiet())
 	r.p.SetPolicyControl(r.policy)
+	if configure != nil {
+		configure(r.p)
+	}
 	r.pcscf = newStackConfig(t, sip.Config{Timers: sip.DefaultTimers(), Admit: r.p.AdmitUnprotected,
 		OnRequest: func(st *sip.ServerTransaction) {
 			r.p.OnRequest(st)
@@ -253,7 +277,7 @@ func TestTheSubscriptionIsPendingUntilThePCRFAnswers(t *testing.T) {
 			r.policy.fail(tc.err, nil)
 			source := sip.Destination{Transport: sip.UDP, Addr: r.ue.LocalAddr()}
 			var meanwhile Association
-			r.policy.subscribing = func() { meanwhile, _, _ = r.store.Association(context.Background(), source) }
+			r.policy.onSubscribe(func() { meanwhile, _, _ = r.store.Association(context.Background(), source) })
 			a, ok := r.register(3600)
 			if !meanwhile.signallingPathPending(time.Now()) || meanwhile.SignallingSession != "" {
 				t.Errorf("association while the PCRF has the AAR = %+v; want the subscription pending", meanwhile)
@@ -275,13 +299,12 @@ func TestTheSubscriptionIsPendingUntilThePCRFAnswers(t *testing.T) {
 // stays pending only until the P-CSCF would have given it up, and a
 // refresh of the registration does not make it pending again.
 func TestAPendingSubscriptionLapses(t *testing.T) {
-	r := newRegistrar(t)
-	r.p.subscriptionWait = 100 * time.Millisecond
+	r := newRegistrarWith(t, func(p *PCSCF) { p.subscriptionWait = 100 * time.Millisecond })
 	r.policy.fail(policy.ErrIPCANSessionNotAvailable, nil)
-	r.policy.subscribing = func() { r.failing.down.Store(true) }
+	r.policy.onSubscribe(func() { r.failing.down.Store(true) })
 	a, ok := r.register(3600)
 	r.failing.down.Store(false)
-	r.policy.subscribing = nil
+	r.policy.onSubscribe(nil)
 	if !ok || a.SignallingPathPendingUntil.IsZero() {
 		t.Fatalf("association = %+v, %v; want the subscription left pending, as the answer could not be written", a, ok)
 	}
