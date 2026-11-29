@@ -74,7 +74,7 @@ var FamilyColors = map[string]string{
 // that a line that fits in the measure fits on the screen.
 const (
 	FontLatin     = "Calibri"
-	FontEastAsian = "Yu Gothic"
+	FontEastAsian = "Noto Sans CJK JP"
 	FontMono      = "Consolas"
 )
 
