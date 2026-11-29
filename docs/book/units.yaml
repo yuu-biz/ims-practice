@@ -175,6 +175,7 @@ units:
       - internal/scscf/scscf_test.go:TestFailedReauthenticationKeepsTheRegistrationExpiry
       - internal/scscf/regevent_test.go:TestRegEventReportsAnExpiredContact
       - internal/scscf/regevent_test.go:TestRegEventRefreshReportsTheBindingAsItIsThen
+      - internal/scscf/regevent_test.go:TestRegEventSubscriptionThatExpiresAfterTheBindingReportsTheExpiry
       - internal/scscf/regevent_test.go:TestRegistrationTerminationByTheHSS
       - internal/scscf/regevent_test.go:TestRegistrationTerminationReasons
       - internal/ue/regevent_test.go:TestRegEventReportsTheExpiryThroughTheWholeIMS
