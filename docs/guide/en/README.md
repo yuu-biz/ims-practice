@@ -93,7 +93,7 @@ The UEs are in profiles, so `docker compose up` does not start them.
 
 The test subscribers of this network are in `deploy/compose/hss.yaml`, those of network B of the interconnect guide in `deploy/interconnect/b/hss.yaml`. The guides call a UE by the subscriber it uses, UE 1 for subscriber 1, and write the name of the service where a command or a card of the Lab needs it. Where two networks are in play, the letter of the network comes first: UE A1 is UE 1 of network A, and UE B1 the UE of network B's first subscriber. A service of network B ends in `-b`, as `scscf-b` does, and a digit in the name of a UE is the subscriber it uses.
 
-| Subscriber | Private identity | Number | Services | Called in the guides |
+| Subscriber | IMPI (private identity) | Number | Services | Called in the guides |
 | --- | --- | --- | --- | --- |
 | 1 | `001010000000001@ims.mnc001.mcc001.3gppnetwork.org` | +1-202-555-0101 | `ue`, `phone1` | UE 1, UE A1 in the interconnect guide |
 | 2 | `001010000000002@ims.mnc001.mcc001.3gppnetwork.org` | +1-202-555-0102 | `ue2`, `phone2` | UE 2, UE A2 in the interconnect guide |

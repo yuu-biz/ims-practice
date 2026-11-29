@@ -1,8 +1,8 @@
 # Glossary / 用語集
 
-This glossary lists the abbreviations used in this project. Each entry has an English and a Japanese description. The specifications cited in each entry give the normative definitions.
+This glossary lists the abbreviations used in this project. Each entry has an English and a Japanese description. Where an entry cites a specification, follow that reference for its normative definition.
 
-このプロジェクトで使う略語の一覧です。各項目に英語と日本語の説明があります。正式な定義は、各項目に挙げた仕様にあります。
+このプロジェクトで使う略語の一覧です。各項目に英語と日本語の説明があります。仕様を挙げた項目では、その仕様で正式な定義を確認できます。
 
 ## Nodes / ノード
 
