@@ -105,6 +105,10 @@ func NewNode(identity Identity, applications []uint32, timers Timers, log *slog.
 	return n
 }
 
+// relays says whether the node is a relay agent, which advertises the
+// Relay Application Id (RFC 6733 2.4).
+func (n *Node) relays() bool { return slices.Contains(n.applications, ApplicationIDRelay) }
+
 // Handle sets the handler for requests from peers. Call it before
 // Listen and Connect. Without a handler every request is answered with
 // DIAMETER_COMMAND_UNSUPPORTED.
@@ -387,7 +391,7 @@ func (p *Peer) dial(gen uint64) {
 func (p *Peer) read(gen uint64, conn net.Conn) {
 	for {
 		m, err := diam.ReadMessage(conn, dict.Default)
-		if err != nil {
+		if err != nil && !(p.node.relays() && framed(m, err)) {
 			resetIfUnparseable(conn, err)
 			p.post(input{gen: gen, event: PeerDisc{}, err: err})
 			return
@@ -396,6 +400,18 @@ func (p *Peer) read(gen uint64, conn net.Conn) {
 			return
 		}
 	}
+}
+
+// framed reports whether err, which diam.ReadMessage returned with m,
+// says no more than that some AVPs of m did not decode as the dictionary
+// of this node has them. The message came whole, and each such AVP
+// holds the octets that came (datatype.Unknown), so a relay agent sends
+// m on as it came: it reads the header and the routing AVPs alone
+// (RFC 6733 6.1.9), and leaves the other AVPs to the node they are for
+// (2.7). Any other node takes such a message for a stream it cannot
+// read.
+func framed(m *diam.Message, err error) bool {
+	return m != nil && m.DecodeErr != nil && err == m.DecodeErr
 }
 
 // resetIfUnparseable makes the coming Close send a TCP RST when the
