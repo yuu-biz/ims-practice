@@ -160,6 +160,7 @@ units:
       - internal/scscf/scscf.go:deregister
       - internal/scscf/scscf.go:registrationExpired
       - internal/scscf/scscf.go:registration
+      - internal/scscf/regevent.go:currentRegInfo
       - internal/scscf/aka.go:reregister
       - internal/scscf/scscf.go:deregistrationEvents
       - internal/scscf/scscf.go:registrationTermination
@@ -171,6 +172,7 @@ units:
       - internal/scscf/scscf_test.go:TestRegistrationExpires
       - internal/scscf/scscf_test.go:TestFailedReauthenticationKeepsTheRegistrationExpiry
       - internal/scscf/regevent_test.go:TestRegEventReportsAnExpiredContact
+      - internal/scscf/regevent_test.go:TestRegEventRefreshReportsTheBindingAsItIsThen
       - internal/scscf/regevent_test.go:TestRegistrationTerminationByTheHSS
       - internal/scscf/regevent_test.go:TestRegistrationTerminationReasons
       - internal/ue/regevent_test.go:TestRegEventReportsTheExpiryThroughTheWholeIMS
@@ -183,6 +185,8 @@ units:
       - TS 24.229 V18.11.0 5.1.1.6.1, 5.1.1.7, 5.2.2.3, 5.3.1.3, 5.4.1.2.3A, 5.4.1.2.3B, 5.4.1.4.1, 5.4.1.5, 5.4.2.1.2
       - TS 29.228 V18.0.0 6.1.1, 6.1.1.1, 6.1.2, 6.1.2.1, 6.1.3, A.4.4.2
       - TS 23.228 5.3.1
+      - RFC 3680 4.7.1
+      - RFC 6665 4.2.1.2
     evidence: [code, test]
     verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
   - id: registration-binding-query
@@ -417,6 +421,7 @@ units:
       - internal/scscf/scscf.go:accept
       - internal/scscf/scscf.go:deregister
       - internal/scscf/scscf.go:registration
+      - internal/scscf/regevent.go:currentRegInfo
       - internal/scscf/aka.go:reregister
       - internal/kvstore/scscfstore/scscfstore.go:RegistrationOf
       - internal/kvstore/kvlock/kvlock.go:Lock
@@ -431,6 +436,7 @@ units:
       - internal/kvstore/scscfstore/challenge_deadline_test.go:TestAChallengePastItsExpiresIsNotAnswered
       - internal/kvstore/scscfstore/instances_test.go:TestARegistrationRefreshedBeforeItsExpiryIsHandled
       - internal/scscf/session_test.go:TestTerminatingCallAfterTheExpiryDoesNotGoToTheContact
+      - internal/scscf/regevent_test.go:TestRegEventRefreshReportsTheBindingAsItIsThen
       - internal/scscf/registration_deadline_test.go:TestRegisterAfterTheBindingExpiredStartsAfresh
       - internal/scscf/registration_deadline_test.go:TestDeregisterAfterTheBindingExpiredGets481
       - internal/scscf/registration_deadline_test.go:TestProtectedRegisterAfterTheBindingExpiredIsRefused

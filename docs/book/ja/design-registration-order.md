@@ -275,6 +275,8 @@ func (s *Store) RegistrationOf(ctx context.Context, publicID string) (scscf.Regi
 
 公開の識別子から登録を引く `RegistrationOf` は、保存先の時計で `Expires` を過ぎた登録を、無いものとして返します。`internal/scscf/session_test.go` の `TestTerminatingCallAfterTheExpiryDoesNotGoToTheContact` は、見回りを 1 時間に 1 回にして、期限を過ぎたがまだ残っている登録の利用者に着信を送ります。結果は 480 で、要求は期限の切れた Contact へ届きません。
 
+登録状態の購読を更新したあとの NOTIFY も、同じように時刻を確かめます（`internal/scscf/regevent.go` の `currentRegInfo`）。`internal/scscf/regevent_test.go` の `TestRegEventRefreshReportsTheBindingAsItIsThen` は、見回りを 1 時間に 1 回にして、P-CSCF の購読を登録の `Expires` の前とあとで更新します。前の更新では、NOTIFY は contact を `active` とし、残りの秒数を伝えます。あとの更新では、期限はまだ処理されていませんが、NOTIFY は contact を `terminated` の `expired` とし、購読を終わらせます。
+
 登録の期限を処理する `registrationExpired` は、ロックを取ったあとで登録を読み直し、時刻をもう一度確かめます。`registration` を通さず、保存先から直接読みます。期限の切れた記録が要るのは、この処理だからです。
 
 [internal/scscf/scscf.go](../../../internal/scscf/scscf.go)
@@ -293,7 +295,7 @@ func (s *Store) RegistrationOf(ctx context.Context, publicID string) (scscf.Regi
 
 期限を借りてからロックを取るまでのあいだに、UE が登録を更新しているかもしれません。そのときは `Expires` が先に延びているので、何もしません。`internal/kvstore/scscfstore` の `TestARegistrationRefreshedBeforeItsExpiryIsHandled` は、期限を借りた台がロックを待っているあいだに、登録を 1 時間先まで延ばします。ロックを渡すと、SAR も NOTIFY も出ず、登録は延びたまま残ります。延ばさなければ、同じ時間のうちに SAR が出ます。期限が切れたあとの REGISTER で作り直した登録も、`Expires` が先にあります。`internal/scscf/registration_deadline_test.go` の `TestTheExpiryOfAReplacedBindingLeavesTheNewRegistration` は、期限を借りてから利用者を登録し直し、そのあとで借りた期限を処理します。新しい登録は残り、HSS に TIMEOUT_DEREGISTRATION の SAR は届きません。
 
-つまり、答えを受け付けるか、REGISTER が登録先を見つけるか、宛先にするかは、記録に書いた時刻を、使う側がそのたびに確かめて決めます。見回りが受け持つのは、終わったことを HSS と購読者に伝えることと、記録を片付けることです。見回りが遅れても、正しくない答えが正しくなることはありません。遅れるのは、伝えることと片付けることだけです。
+つまり、答えを受け付けるか、REGISTER が登録先を見つけるか、宛先にするか、NOTIFY でどう伝えるかは、記録に書いた時刻を、使う側がそのたびに確かめて決めます。見回りが受け持つのは、終わったことを HSS と購読者に伝えることと、記録を片付けることです。見回りが遅れても、正しくない答えが正しくなることはありません。遅れるのは、伝えることと片付けることだけです。
 
 ## 再認証が時間切れになったときの登録
 
@@ -432,6 +434,7 @@ func (l *Locker) release(key, version string) {
 - `internal/scscf/challenge_deadline_test.go` の `TestRegistrationRejectsExpiredChallengeBeforeSweep`、`TestExpiredChallengeKeepsTheRegistration`、`TestIMSAKARejectsExpiredChallengeBeforeSweep`。期限を過ぎた答えを受け付けないこと、登録を残すこと、そのあとで古い期限を処理しても HSS に時間切れを 2 回は伝えないこと。
 - `internal/kvstore/scscfstore` の `TestAChallengePastItsExpiresIsNotAnswered` と `TestARegistrationRefreshedBeforeItsExpiryIsHandled`。Valkey に置く Store の実装でも、期限を過ぎた答えを受け付けないこと。期限を借りた台が、更新された登録を終わらせないこと。
 - `internal/scscf/session_test.go` の `TestTerminatingCallAfterTheExpiryDoesNotGoToTheContact`。期限を過ぎた登録の Contact に着信を送らないこと。
+- `internal/scscf/regevent_test.go` の `TestRegEventRefreshReportsTheBindingAsItIsThen`。購読の更新のあとの NOTIFY が、期限の前は contact を `active` とし、期限のあとは `terminated` の `expired` として購読を終わらせること。
 - `internal/scscf/registration_deadline_test.go` の `TestRegisterAfterTheBindingExpiredStartsAfresh`、`TestDeregisterAfterTheBindingExpiredGets481`、`TestProtectedRegisterAfterTheBindingExpiredIsRefused`、`TestTheExpiryOfAReplacedBindingLeavesTheNewRegistration`。登録の期限が切れたあとの REGISTER が登録先を見つけず、新しい登録を作るか、481 か 500 を受けること。そのあとで処理する期限が、新しい登録を残すこと。
 - `internal/scscf/scscf_test.go` の `TestRegAwaitAuthExpiry`、`TestTheSAROfAnAuthenticationTimeoutIsSentAgain`、`TestTheSAROfAnAuthenticationTimeoutAfterARefusal`、`TestTheSAROfAnAuthenticationTimeoutStopsWithTheChallenge`、`TestFailedReauthenticationKeepsTheRegistrationExpiry`、`TestUsersDoNotWaitForEachOther`。答えの来ない問いに AUTHENTICATION_TIMEOUT の SAR が出ること。HSS が答えないときと DIAMETER_UNABLE_TO_COMPLY を返したときは SAR を送り直し、ほかの答えのあとと、保存先が記録を忘れたあとは送らないこと。誤った答えのあとも登録が期限まで残ること。利用者どうしが待たないこと。
 - `internal/scscf/instances_test.go` の `TestAnotherInstanceNamesTheAssignedSCSCF`。別の台が期限を処理したあと、HSS が S-CSCF の名前を持たないこと。

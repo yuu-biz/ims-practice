@@ -211,7 +211,10 @@ func icidOf(req *sip.Message) string {
 // unsubscribe with Expires 0 (RFC 6665 4.2.1.4). TS 24.229 5.4.2.1.1
 // accepts a refresh from the UE whether or not the user is still
 // registered; here a subscription ends with the registration, so one
-// that is still held always has its registration.
+// that is still held has its registration in the Store, though the
+// binding may have run out before any instance handled its expiry. The
+// NOTIFY that follows the 200 tells the state as it is then
+// (currentRegInfo).
 func (s *SCSCF) resubscribe(st *sip.ServerTransaction, sub Subscription) {
 	req := st.Request
 	log := s.log.With("call_id", req.Get("Call-ID"))
@@ -238,17 +241,15 @@ func (s *SCSCF) resubscribe(st *sip.ServerTransaction, sub Subscription) {
 		s.storeFailed(st, err, log)
 		return
 	}
-	doc := reginfo.Document{}
-	if ok {
-		doc = regInfo(reg, reginfo.Active, reg.ContactEvent, time.Now())
-	} else {
+	doc, registered := currentRegInfo(reg, ok, time.Now())
+	if !registered {
 		sub.Terminate(sip.ReasonNoResource)
 	}
 	n, accepted := s.acceptSubscribe(ctx, st, ok200, sub, doc, log)
 	if !accepted {
 		return
 	}
-	if ok {
+	if registered {
 		log.Info("reg event subscription refreshed", "subscriber", sub.Dialog.RemoteURI, "expires", int(expires/time.Second))
 	}
 	s.sendNotify(n, log)
@@ -470,6 +471,25 @@ func (s *SCSCF) lockSubscription(ctx context.Context, id sip.DialogID) (sub Subs
 		return Subscription{}, nil, false, err
 	}
 	return sub, unlock, true, nil
+}
+
+// currentRegInfo is the full state at now of the registration that the
+// Store holds for a user, if held, and whether the user is still
+// registered. A registration past its Expires is no binding any more,
+// although the Store keeps it until an instance has handled its expiry
+// (SCSCF.registration). Its contact has then gone from active to
+// terminated by the event expired (RFC 3680 4.7.1), and so has every
+// registration with it, which ends the subscription (TS 24.229
+// 5.4.2.1.2). The NOTIFY of the expiry that follows reaches only the
+// subscriptions still held, so each subscriber learns of it once.
+func currentRegInfo(reg Registration, held bool, now time.Time) (reginfo.Document, bool) {
+	switch {
+	case !held:
+		return reginfo.Document{}, false
+	case reg.expired(now):
+		return regInfo(reg, reginfo.Terminated, reginfo.Expired, now), false
+	}
+	return regInfo(reg, reginfo.Active, reg.ContactEvent, now), true
 }
 
 // regInfo is the full state of a registration, which every NOTIFY of
