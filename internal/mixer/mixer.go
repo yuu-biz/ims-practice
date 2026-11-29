@@ -2,12 +2,13 @@
 // that gives each participant of a conference the sum of everybody
 // else, and a player that turns an audio file into the payloads of an
 // announcement. Both work on G.711 mu-law (PCMU, payload type 0 of RFC
-// 3551 Table 4), 8000 samples per second in packets of 20 ms, which is
+// 3551 Table 4), 8000 samples per second in frames of 20 ms, which is
 // the codec every UE and media node of this project can send.
 //
 // Neither part reads a clock, starts a goroutine or touches the
-// network. The caller keeps the 20 ms tick, collects the RTP payloads
-// that arrived, and writes the RTP headers (internal/rtp). That keeps
+// network. The caller keeps the 20 ms tick, cuts the RTP payloads that
+// arrived into frames of 20 ms, whatever the length of the packets that
+// brought them, and writes the RTP headers (internal/rtp). That keeps
 // the arithmetic testable on its own and lets the same code sit behind
 // the HTTP control API and behind H.248.
 package mixer
@@ -24,10 +25,13 @@ const (
 	// SampleRate is the G.711 sampling rate (RFC 3551 4.5.14, Table 4).
 	SampleRate = 8000
 	// Ptime is the packet time in milliseconds, the default of RFC 3551
-	// 4.2 and the value this project puts in SDP.
+	// 4.2 and the value this project puts in SDP. It is the length of a
+	// frame that the mixer mixes and the player plays, and of a packet
+	// that the MRFP sends.
 	Ptime = 20
-	// FrameSize is the number of samples in one packet. G.711 has one
-	// byte per sample, so it is also the length of a PCMU payload.
+	// FrameSize is the number of samples in one frame. G.711 has one
+	// byte per sample, so it is also the length of a PCMU payload of
+	// 20 ms.
 	FrameSize = SampleRate * Ptime / 1000
 )
 
@@ -95,8 +99,8 @@ func (c *Conference) Participants() []string {
 	return ids
 }
 
-// Mix makes one 20 ms tick of the conference. in holds the latest PCMU
-// payload received from each participant, FrameSize bytes long. A
+// Mix makes one 20 ms tick of the conference. in holds the next 20 ms
+// of PCMU received from each participant, FrameSize bytes long. A
 // participant missing from in, or mapped to nil, sent nothing in this
 // tick (a lost packet, or silence suppression of RFC 3551 4.1) and adds
 // silence.

@@ -1,8 +1,11 @@
 package agw
 
 import (
+	"bytes"
+	"fmt"
 	"net"
 	"net/netip"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -11,13 +14,16 @@ import (
 	"github.com/yuu-biz/ims-practice/internal/mixer"
 	"github.com/yuu-biz/ims-practice/internal/rtp"
 	"github.com/yuu-biz/ims-practice/internal/rtptest"
+	"github.com/yuu-biz/ims-practice/internal/sdp"
 )
 
-// speak sends hz as PCMU from conn to dst every 20 ms until stop.
-func speak(conn *net.UDPConn, dst netip.AddrPort, hz float64, stop <-chan struct{}, done *sync.WaitGroup) {
+// speak sends hz as PCMU from conn to dst in packets of ptime ms, one
+// every ptime ms, until stop. ptime divides the 2 s of the tone.
+func speak(conn *net.UDPConn, dst netip.AddrPort, hz float64, ptime int, stop <-chan struct{}, done *sync.WaitGroup) {
 	defer done.Done()
-	samples := rtptest.Tone(hz, 100*mixer.FrameSize)
-	ticker := time.NewTicker(tick)
+	samples := rtptest.Tone(hz, 2*mixer.SampleRate)
+	n := ptime * mixer.SampleRate / 1000
+	ticker := time.NewTicker(time.Duration(ptime) * time.Millisecond)
 	defer ticker.Stop()
 	for i := 0; ; i++ {
 		select {
@@ -25,16 +31,28 @@ func speak(conn *net.UDPConn, dst netip.AddrPort, hz float64, stop <-chan struct
 			return
 		case <-ticker.C:
 		}
-		frame := samples[(i%100)*mixer.FrameSize : (i%100+1)*mixer.FrameSize]
-		p := rtp.Packet{PayloadType: 0, SequenceNumber: uint16(i), Timestamp: uint32(i * mixer.FrameSize), SSRC: uint32(hz), Payload: g711.Encode(frame)}
+		start := i * n % len(samples)
+		p := rtp.Packet{PayloadType: 0, SequenceNumber: uint16(i), Timestamp: uint32(i * n), SSRC: uint32(hz), Payload: g711.Encode(samples[start : start+n])}
 		conn.WriteToUDPAddrPort(p.Marshal(), dst)
 	}
 }
 
 // TestConferenceGivesEachTheMixOfTheOthers is TS 23.333 6.2.9.1: with a
 // third termination the context mixes, and each party hears the other
-// two and never itself.
+// two and never itself. Party a sends packets of 10, 20 and 40 ms in
+// turn, which the a=ptime and a=maxptime of the SDP let it do (RFC 8866
+// 6.4 and 6.5), and b and c packets of 20 ms.
 func TestConferenceGivesEachTheMixOfTheOthers(t *testing.T) {
+	for _, ptime := range []int{10, 20, 40} {
+		t.Run(fmt.Sprintf("a sends %d ms", ptime), func(t *testing.T) {
+			mixOfTheOthers(t, map[TerminationID]int{"a": ptime, "b": mixer.Ptime, "c": mixer.Ptime})
+		})
+	}
+}
+
+// mixOfTheOthers is a conference of a, b and c over their sockets, in
+// which each party sends packets of the length that ptime gives it.
+func mixOfTheOthers(t *testing.T, ptime map[TerminationID]int) {
 	r := newRelay(t, 20)
 	hz := map[TerminationID]float64{"a": 400, "b": 1000, "c": 1700}
 	parties := map[TerminationID]*net.UDPConn{"a": udp(t), "b": udp(t), "c": udp(t)}
@@ -51,7 +69,7 @@ func TestConferenceGivesEachTheMixOfTheOthers(t *testing.T) {
 	var speaking sync.WaitGroup
 	for _, view := range r.Contexts()[0].Terminations {
 		speaking.Add(1)
-		go speak(parties[view.ID], view.Local, hz[view.ID], stop, &speaking)
+		go speak(parties[view.ID], view.Local, hz[view.ID], ptime[view.ID], stop, &speaking)
 	}
 	defer speaking.Wait()
 	defer close(stop)
@@ -73,6 +91,94 @@ func TestConferenceGivesEachTheMixOfTheOthers(t *testing.T) {
 				t.Errorf("%s hears its own %v Hz at %.0f", id, f, p)
 			case other != id && p < 1e5:
 				t.Errorf("%s hears %s's %v Hz at only %.0f", id, other, f, p)
+			}
+		}
+	}
+}
+
+// conferenceOfThree is a conference context of a, b and c without
+// sockets or a clock, whose ticks the test makes itself.
+func conferenceOfThree() *relayContext {
+	rc := &relayContext{id: "1", relay: &Relay{log: quiet()}, terms: map[TerminationID]*relayTermination{}, mix: mixer.NewConference()}
+	for _, id := range []TerminationID{"a", "b", "c"} {
+		rc.terms[id] = &relayTermination{id: id, ctx: rc, rtp: &channel{}, mode: SendReceive, own: newSource()}
+		rc.mix.Join(string(id))
+	}
+	return rc
+}
+
+// speech is n samples that change from one to the next and are never
+// silence, so that a test can find each of them, in its place, in what
+// a party hears.
+func speech(n int) []byte {
+	samples := make([]int16, n)
+	for i := range samples {
+		samples[i] = int16(1000 + i*7919%20000)
+	}
+	return g711.Encode(samples)
+}
+
+// TestConferenceTakesEachPacketDuration is RFC 3551 4.2 and RFC 8866
+// 6.5: a party may send packets of any length up to the a=maxptime of
+// the SDP, 240 ms, and the mixer works on 20 ms a tick all the same. b
+// hears every sample that a sent, in the order a sent them, whatever
+// the length of a's packets. A packet of 10 or 30 ms fills a part of a
+// frame, and the last of them leaves half a frame, which goes out with
+// silence after it once a has stopped.
+func TestConferenceTakesEachPacketDuration(t *testing.T) {
+	const packets = 17
+	for _, ptime := range []int{10, 20, 30, 40, sdp.MaxPtime} {
+		t.Run(fmt.Sprintf("%d ms", ptime), func(t *testing.T) {
+			rc := conferenceOfThree()
+			a, b := rc.terms["a"], rc.terms["b"]
+			n := ptime * mixer.SampleRate / 1000
+			sent := speech(packets * n)
+			var heard []byte
+			// a's packets come every ptime from 0 ms on, and the ticks
+			// every 20 ms from 5 ms on.
+			for ms := 0; ms < (packets+2)*ptime+100; ms++ {
+				if i := ms / ptime; ms%ptime == 0 && i < packets {
+					a.hear((rtp.Packet{PayloadType: rtptest.PCMU, SequenceNumber: uint16(i), Timestamp: uint32(i * n), SSRC: 1, Payload: sent[i*n : (i+1)*n]}).Marshal())
+				}
+				if ms%mixer.Ptime != 5 {
+					continue
+				}
+				for _, out := range rc.mixTick(uint64(ms/mixer.Ptime + 1)) {
+					if out.to != b.rtp {
+						continue
+					}
+					p, err := rtp.Unmarshal(out.packet)
+					if err != nil || len(p.Payload) != mixer.FrameSize {
+						t.Fatalf("b gets %x (%v), want a packet of 20 ms", out.packet, err)
+					}
+					heard = append(heard, p.Payload...)
+				}
+			}
+			// Besides a's samples, b hears silence: before a's first
+			// packet, after its last, and in a tick that finds no whole
+			// frame, since the mixer does not wait for the packet that
+			// would fill one.
+			silence := g711.EncodeMuLaw(0)
+			got := slices.DeleteFunc(heard, func(b byte) bool { return b == silence })
+			if !bytes.Equal(got, sent) {
+				t.Errorf("b heard %d samples of a, want the %d that a sent, in order", len(got), len(sent))
+			}
+		})
+	}
+}
+
+// TestConferenceDropsAPacketBeyondMaxptime: a packet longer than the
+// a=maxptime of the SDP is not one the party may send (RFC 8866 6.5),
+// and nobody hears it.
+func TestConferenceDropsAPacketBeyondMaxptime(t *testing.T) {
+	rc := conferenceOfThree()
+	a, b := rc.terms["a"], rc.terms["b"]
+	a.hear((rtp.Packet{PayloadType: rtptest.PCMU, SSRC: 1, Payload: speech(maxHeard + mixer.FrameSize)}).Marshal())
+	silence := g711.Encode(make([]int16, mixer.FrameSize))
+	for tick := range uint64(3) {
+		for _, out := range rc.mixTick(tick + 1) {
+			if p, err := rtp.Unmarshal(out.packet); out.to == b.rtp && (err != nil || !bytes.Equal(p.Payload, silence)) {
+				t.Fatalf("b gets %x (%v) in tick %d, want silence", out.packet, err, tick+1)
 			}
 		}
 	}

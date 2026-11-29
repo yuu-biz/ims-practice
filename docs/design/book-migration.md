@@ -111,6 +111,7 @@
 | 通話を断る前の音声ガイダンス | 「測ります」を、手順書のキャプチャの値と、その値になる理由を言う文にした | 課題から解説へ | `slides/decks/ja/08-mrf.md#announce` `docs/book/ja/mrf.md#規制した通話を断る前の音声ガイダンス` | `手順書のキャプチャでは` `再生が終わると MRFC が BYE を送るからです` |
 | 呼び出し音を止めて比べる | 「見比べてください」を、比べると何が分かるかを言う文にした | 再編集 | `slides/decks/ja/08-mrf.md#呼び出し音を止めて比べる` `docs/book/ja/mrf.md#応答で止めメディアを着信者に移す` | `ほかは何も変わらない` |
 | 簡略化していること | SIMPLIFIED を一覧するコマンドは任意の再現のスライドへ移した | 移動 | `slides/decks/ja/08-mrf.md#自分で動かす場合キャプチャと後片付け` | `grep -rn "SIMPLIFIED:" internal/mmtel internal/mrfc` |
+| 簡略化していること | 混ぜ合わせがためる量を、20 ms のパケット 3 つ分と書いていた。answer の `a=maxptime:240` のとおり、参加者は 240 ms までのパケットを送れる。そのため MRFP は、パケットの数ではなく、最後のパケットのほかに 40 ms までをためる。表の行をその量に改めた | 訂正 | `slides/decks/ja/08-mrf.md#簡略化していること` | `混ぜ合わせは PCMU だけを扱い、ジッタのために 3 フレームだけをためる。CSRC の一覧を書かず、RTCP も送らない。` |
 
 ## en/08-mrf.md
 
@@ -129,6 +130,7 @@
 | An announcement before a rejection | "Measure" became a sentence with the value of the capture of the guide and the reason for that value | 課題から解説へ | `slides/decks/en/08-mrf.md#announce` `docs/book/en/mrf.md#an-announcement-before-a-barred-call-is-rejected` | `In the capture of the guide` `the MRFC sends the BYE when the play ends` |
 | The same call with the tone off | "Compare them" became a sentence that says what the pair shows | 再編集 | `slides/decks/en/08-mrf.md#the-same-call-with-the-tone-off` `docs/book/en/mrf.md#the-answer-stops-it-and-moves-the-media-to-the-callee` | `nothing else of the call changes` |
 | What this project simplifies | The command that lists SIMPLIFIED moved to an optional slide | 移動 | `slides/decks/en/08-mrf.md#run-it-yourself-the-capture-and-clean-up` | `grep -rn "SIMPLIFIED:" internal/mmtel internal/mrfc` |
+| What this project simplifies | 混ぜ合わせがためる量を、20 ms のパケット 3 つ分と書いていた。answer の `a=maxptime:240` のとおり、参加者は 240 ms までのパケットを送れる。そのため MRFP は、パケットの数ではなく、最後のパケットのほかに 40 ms までをためる。表の行をその量に改めた | 訂正 | `slides/decks/en/08-mrf.md#what-this-project-simplifies` | `The mixer takes PCMU, keeps three frames for jitter, writes no CSRC list and sends no RTCP.` |
 
 ## ja/00-go.md
 
