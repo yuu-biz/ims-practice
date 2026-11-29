@@ -88,6 +88,9 @@ code, .mono, kbd { font-family: $MONO; }
 .scene h2 { margin: 0; font-size: 33px; line-height: 1.22; color: $INK; }
 .lead { margin: 6px 0 0; font-size: 18px; line-height: 1.45; color: $MUTED; }
 .figure { display: flex; flex-direction: column; min-height: 0; position: relative; }
+.state-figure { flex: 1; width: 100%; min-height: 0; }
+.state-figure[hidden], .has-state .diagram, .has-state .minimap, .has-state .legend { display: none; }
+body.narrow .state-figure { flex: none; height: auto; }
 .diagram { flex: 1; width: 100%; min-height: 0; background: $STAGEFILL; border-radius: 14px; display: block; }
 .under { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding-top: 8px; }
 .caption { margin: 0; font-size: 12.5px; line-height: 1.4; color: $MUTED; }

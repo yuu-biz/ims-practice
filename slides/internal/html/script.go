@@ -48,6 +48,13 @@ const script = `(function () {
     const st = scene.steps[k];
     if (!slide.classList.contains('scene')) return;
     const svg = slide.querySelector('svg.diagram');
+    let hasState = false;
+    for (const state of slide.querySelectorAll('.state-figure')) {
+      const visible = state.dataset.step === st.id;
+      state.toggleAttribute('hidden', !visible);
+      hasState ||= visible;
+    }
+    slide.classList.toggle('has-state', hasState);
     const touched = new Set();
     for (const g of svg.querySelectorAll('.event')) {
       const id = g.dataset.id;

@@ -66,17 +66,18 @@ type rawScene struct {
 }
 
 type rawStep struct {
-	ID         string    `yaml:"id"`
-	Title      string    `yaml:"title"`
-	Text       string    `yaml:"text"`
-	Show       []string  `yaml:"show"`
-	Hide       []string  `yaml:"hide"`
-	Only       *[]string `yaml:"only"`
-	Active     *string   `yaml:"active"`
-	Focus      *[]string `yaml:"focus"`
-	Zoom       []string  `yaml:"zoom"`
-	Detail     *[]string `yaml:"detail"`
-	Checkpoint bool      `yaml:"checkpoint"`
+	State      *StatePanel `yaml:"state"`
+	ID         string      `yaml:"id"`
+	Title      string      `yaml:"title"`
+	Text       string      `yaml:"text"`
+	Show       []string    `yaml:"show"`
+	Hide       []string    `yaml:"hide"`
+	Only       *[]string   `yaml:"only"`
+	Active     *string     `yaml:"active"`
+	Focus      *[]string   `yaml:"focus"`
+	Zoom       []string    `yaml:"zoom"`
+	Detail     *[]string   `yaml:"detail"`
+	Checkpoint bool        `yaml:"checkpoint"`
 }
 
 // decodeYAML reads a fenced block as YAML into out. line is the number
@@ -478,6 +479,17 @@ func (p *parser) step(m *Model, s *Scene, r rawStep, before []string) (Step, []s
 		e, _ := m.Event(step.Active)
 		step.Focus = e.Nodes()
 	}
+	if r.State != nil {
+		if r.State.Owner == "" || len(r.State.Rows) == 0 {
+			return Step{}, nil, fmt.Errorf("state requires an owner and rows")
+		}
+		for _, row := range r.State.Rows {
+			if row.Label == "" || row.Value == "" {
+				return Step{}, nil, fmt.Errorf("state row requires a label and a value")
+			}
+		}
+	}
+	step.State = r.State
 	step.Zoom = r.Zoom
 	if r.Detail != nil {
 		step.Detail = *r.Detail
