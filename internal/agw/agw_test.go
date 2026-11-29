@@ -13,7 +13,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yuu-biz/ims-practice/internal/g711"
+	"github.com/yuu-biz/ims-practice/internal/mixer"
+	"github.com/yuu-biz/ims-practice/internal/rtp"
 	"github.com/yuu-biz/ims-practice/internal/rtptest"
+	"github.com/yuu-biz/ims-practice/internal/sdp"
 )
 
 func quiet() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
@@ -62,7 +66,7 @@ func newMRFP(t *testing.T, n int, announcements Announcements) *Relay {
 func read(t *testing.T, c *net.UDPConn) ([]byte, netip.AddrPort) {
 	t.Helper()
 	c.SetReadDeadline(time.Now().Add(2 * time.Second))
-	buf := make([]byte, 1500)
+	buf := make([]byte, 65535)
 	n, src, err := c.ReadFromUDPAddrPort(buf)
 	if err != nil {
 		t.Fatal(err)
@@ -144,6 +148,25 @@ func TestRelayLatchesAndForwards(t *testing.T) {
 	}
 	if err := client.Subtract(t.Context(), c.ID); !errors.Is(err, ErrNoContext) {
 		t.Errorf("a second Subtract got %v, want ErrNoContext", err)
+	}
+}
+
+// TestRelayForwardsThePacketsOfMaxptime: a party may put as much audio
+// in a packet as the a=maxptime of the SDP allows (RFC 8866 6.5), and
+// 240 ms of PCMU makes an RTP packet longer than an Ethernet frame. The
+// relay forwards it whole.
+func TestRelayForwardsThePacketsOfMaxptime(t *testing.T) {
+	r := newRelay(t, 20)
+	a, b := udp(t), udp(t)
+	c, err := r.Add(TerminationRequest{ID: "a", Remote: addr(a)}, TerminationRequest{ID: "b", Remote: addr(b)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := g711.Encode(rtptest.Tone(400, mixer.SampleRate*sdp.MaxPtime/1000))
+	sent := (rtp.Packet{PayloadType: rtptest.PCMU, SSRC: 42, Payload: payload}).Marshal()
+	a.WriteToUDPAddrPort(sent, c.Terminations["a"].Local)
+	if got, _ := read(t, b); !bytes.Equal(got, sent) {
+		t.Errorf("b got %d bytes, want the %d bytes of a's packet as a sent it", len(got), len(sent))
 	}
 }
 

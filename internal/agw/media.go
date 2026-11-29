@@ -313,7 +313,12 @@ func (t *relayTermination) setLatch(l Latch) {
 // packet that reaches a termination comes from the party it faces.
 func (t *relayTermination) read(kind string, in *channel) {
 	log := t.ctx.relay.log
-	buf := make([]byte, 1500)
+	// A read gives a datagram only as far as the buffer goes, and drops
+	// the rest of it unseen. A packet of 240 ms of PCMU, which the
+	// a=maxptime of the SDP lets a party send (sdp.MaxPtime), is already
+	// longer than an Ethernet frame, so the buffer takes the largest
+	// datagram that UDP has room for.
+	buf := make([]byte, 65535)
 	for {
 		n, src, err := in.conn.ReadFromUDPAddrPort(buf)
 		if err != nil {
