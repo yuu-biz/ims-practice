@@ -513,6 +513,38 @@ func TestRegEventSubscriptionPastItsExpiryEndsAtTheNextNotify(t *testing.T) {
 	}
 }
 
+// The last NOTIFY of a subscription that was not refreshed tells the
+// state as it is then, too (RFC 6665 4.2.1.4): a binding past its
+// Expires, whose expiry the sweep has not handled, is terminated by the
+// event expired (RFC 3680 4.7.1). No message moves the expiry of a
+// subscription into the past, so the test writes it in the Store and
+// handles it itself.
+func TestRegEventSubscriptionThatExpiresAfterTheBindingReportsTheExpiry(t *testing.T) {
+	h := newSubscriberHarness(t, Config{MaxExpires: time.Second, SweepInterval: time.Hour})
+	h.registerUser(sip.NewCallID())
+	reg := heldRegistration(t, h.harness)
+	sub, got := h.subscribe(pcscfPath, "")
+	nextNotify(t, got)
+	subs, _ := h.role.store.SubscriptionsOf(context.Background(), impi)
+	if len(subs) != 1 {
+		t.Fatalf("the S-CSCF holds %d subscriptions, want 1", len(subs))
+	}
+	stored := subs[0]
+	stored.Expires = time.Now().Add(-time.Second)
+	h.role.store.PutSubscription(context.Background(), stored)
+	passExpiry(t, reg)
+
+	if err := h.role.subscriptionExpired(context.Background(), stored.Dialog.ID); err != nil {
+		t.Fatal(err)
+	}
+	n, doc := nextNotify(t, got)
+	contactState(t, doc, 1, reginfo.Terminated, reginfo.Expired)
+	if n.State.State != sip.SubscriptionTerminated || n.State.Reason != sip.ReasonTimeout {
+		t.Errorf("NOTIFY at the expiry of the subscription says %+v, want terminated with reason timeout", n.State)
+	}
+	waitEnd(t, sub)
+}
+
 // subscribeWithin sends a SUBSCRIBE within the subscription of notify,
 // a NOTIFY that the S-CSCF sent, asking for expires seconds, and
 // returns the final response.

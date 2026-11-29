@@ -315,15 +315,12 @@ func (s *SCSCF) subscriptionExpired(ctx context.Context, id sip.DialogID) error 
 	if time.Now().Before(sub.Expires) {
 		return nil
 	}
-	reg, registered, err := s.store.Registration(ctx, sub.PrivateIdentity)
+	reg, held, err := s.store.Registration(ctx, sub.PrivateIdentity)
 	if err != nil {
 		return err
 	}
 	sub.Terminate(sip.ReasonTimeout)
-	doc := reginfo.Document{}
-	if registered {
-		doc = regInfo(reg, reginfo.Active, reg.ContactEvent, time.Now())
-	}
+	doc, _ := currentRegInfo(reg, held, time.Now())
 	return s.notify(ctx, sub, doc, log)
 }
 
