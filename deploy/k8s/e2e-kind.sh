@@ -555,8 +555,16 @@ last="$mo_at_gw"
 # TFR (TS 29.338 6.2.1, 5.2.1, 6.2.2).
 expect "OFR IP-SM-GW -> SC with the SMS-SUBMIT" "diameter.cmd.code == 8388645 && $req && ip.src == $ipsmgw && ip.dst == $sc && diameter.SM-RP-UI"
 expect "SRR SC -> HSS for UE 2's number" "diameter.cmd.code == 8388647 && $req && ip.src == $sc && ip.dst == $hss && e164.msisdn == \"12025550102\""
-expect "SRA 2001 with the IP-SM-GW as the serving node" "$(answer) && diameter.Result-Code == 2001 && diameter.IP-SM-GW-Name"
-expect "TFR SC -> IP-SM-GW naming UE 2 by IMSI" "diameter.cmd.code == 8388646 && $req && ip.src == $sc && ip.dst == $ipsmgw && diameter.User-Name == \"001010000000002\""
+# The HSS forwards the query to the IP-SM-GW registered for UE 2, as a
+# Diameter proxy, and passes its answer back: the IP-SM-GW names itself
+# the serving node and gives an MT Correlation ID in place of the IMSI
+# (TS 29.338 5.3.1.1.3, TS 23.040 3.2.7a).
+srr_session="$(field diameter.Session-Id | cut -d, -f1)"
+expect "SRR HSS -> IP-SM-GW, forwarded" "diameter.cmd.code == 8388647 && $req && ip.src == $hss && ip.dst == $ipsmgw && diameter.Session-Id == \"$srr_session\""
+expect "SRA 2001 IP-SM-GW -> HSS with the IP-SM-GW as the serving node" "$(answer) && ip.src == $ipsmgw && ip.dst == $hss && diameter.Result-Code == 2001 && diameter.IP-SM-GW-Name"
+mt_id="$(field diameter.User-Name | cut -d, -f1)"
+expect "SRA 2001 HSS -> SC with an MT Correlation ID, not UE 2's IMSI" "$(answer) && ip.src == $hss && ip.dst == $sc && diameter.Result-Code == 2001 && diameter.User-Name == \"${mt_id:-none}\" && diameter.User-Name matches \"^001010[0-9]{9}$\" && diameter.User-Name != \"001010000000002\""
+expect "TFR SC -> IP-SM-GW naming UE 2 by that MT Correlation ID" "diameter.cmd.code == 8388646 && $req && ip.src == $sc && ip.dst == $ipsmgw && diameter.User-Name == \"${mt_id:-none}\""
 expect "MT MESSAGE IP-SM-GW -> I-CSCF: SMS-DELIVER" "$message && $sms && ip.src == $ipsmgw && ip.dst == $icscf && sip.r-uri == \"tel:+12025550102\" && gsm_sms.tp-mti == 0 && gsm_sms.sms_text == \"$gsm_text\""
 mt="$(field sip.Call-ID)"
 expect "LIR for UE 2's tel URI" "$lir && $req && ip.src == $icscf && diameter.Public-Identity == \"tel:+12025550102\""
