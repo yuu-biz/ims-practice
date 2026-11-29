@@ -6,6 +6,10 @@
 Most tests give the rules the paths of a change of one kind, in a small
 tree that holds what the rules read, and compare the jobs of
 .github/workflows/ci.yml that would then start with those that must.
+Others hold ci.yml, the rules and the map of the end-to-end scenarios
+to one another, so that a job or a scenario added without its rule
+fails here, and give --explain a change of each kind in this
+repository.
 """
 
 import os
@@ -53,64 +57,10 @@ TREE = {
 }
 
 
-def jobs(text):
-    """The jobs of a workflow: each name with its needs and its if."""
-    body = text[text.index("\njobs:\n"):]
-    found = {}
-    for name, job in re.findall(r"^  ([\w-]+):\n(.*?)(?=^  [\w-]+:\n|\Z)", body, re.M | re.S):
-        needs = re.search(r"^    needs: (.*)$", job, re.M)
-        needs = re.findall(r"[\w-]+", needs.group(1)) if needs else []
-        condition = re.search(r"^    if: (.*)$", job, re.M)
-        found[name] = (needs, condition.group(1) if condition else None, job)
-    return found
-
-
-ATOMS = [
-    (re.compile(r"^needs\.changes\.outputs\.(\w+) == '([^']*)'$"), lambda o, m: o[m[1]] == m[2]),
-    (re.compile(r"^needs\.changes\.outputs\.(\w+) != '([^']*)'$"), lambda o, m: o[m[1]] != m[2]),
-    (re.compile(r"^contains\(needs\.changes\.outputs\.(\w+), '([^']*)'\)$"), lambda o, m: m[2] in o[m[1]]),
-]
-
-
-def holds(condition, outputs):
-    """Whether the if of a job holds for the outputs of the changes job.
-    It reads the forms that ci.yml uses, || of && of comparisons, and
-    fails on any other, so that a condition it cannot read is never
-    taken as true or false in silence."""
-    if condition is None or condition == "always()":
-        return True
-    alternatives = []
-    for alternative in condition.split(" || "):
-        terms = []
-        for atom in alternative.split(" && "):
-            for pattern, value in ATOMS:
-                m = pattern.match(atom.strip())
-                if m:
-                    terms.append(value(outputs, m))
-                    break
-            else:
-                raise ValueError(f"a condition that the test cannot read: {atom!r}")
-        alternatives.append(all(terms))
-    return any(alternatives)
-
-
-def started(outputs, workflow=None):
-    """The jobs of ci.yml that start for the outputs: a job starts when
-    its if holds and each job it needs started, as on GitHub, where a job
-    whose need was skipped is skipped too unless its if says otherwise."""
-    all_jobs = jobs((workflow or WORKFLOW).read_text(encoding="utf-8"))
-    runs = {}
-
-    def run(name):
-        if name not in runs:
-            needs, condition, _ = all_jobs[name]
-            if condition == "always()":
-                runs[name] = True
-            else:
-                runs[name] = all(run(n) for n in needs) and holds(condition, outputs)
-        return runs[name]
-
-    return {name for name in all_jobs if run(name)}
+# The tests read ci.yml as the rules read it.
+jobs = ci_changes.jobs
+holds = ci_changes.holds
+started = ci_changes.started
 
 
 class Tree(unittest.TestCase):
@@ -275,6 +225,267 @@ class TheWorkflow(unittest.TestCase):
         self.assertEqual(condition, "always()")
         self.assertEqual(set(needs), set(self.jobs) - {"all-passed"})
 
+    # A job that reads no output, or an output that no job reads, is a
+    # job or a rule that was added without the other, and all-passed
+    # would not notice: the job would run on every change or on none.
+    def test_every_job_reads_an_output_of_the_changes_job(self):
+        for name, (_, condition, _) in self.jobs.items():
+            if name in ALWAYS:
+                continue
+            with self.subTest(job=name):
+                self.assertRegex(condition, r"needs\.changes\.outputs\.\w+")
+
+    def test_every_output_is_read_by_a_job(self):
+        read = set()
+        for name, (_, condition, body) in self.jobs.items():
+            if name != "changes":
+                read.update(re.findall(r"needs\.changes\.outputs\.(\w+)", body))
+        self.assertEqual(set(ci_changes.OUTPUTS) - read, set())
+
+    def test_every_job_runs_here_or_with_docker(self):
+        scenarios = ci_changes.Scenarios(REPOSITORY)
+        alone = set(self.jobs) - ci_changes.BOOKKEEPING
+        self.assertEqual(alone - set(ci_changes.LOCAL) - set(scenarios.jobs), set())
+        self.assertEqual(set(ci_changes.LOCAL) - set(self.jobs), set())
+        self.assertEqual(set(ci_changes.LOCAL) & set(scenarios.jobs), set())
+
+    def test_the_variables_and_services_of_a_job_are_set_up_here(self):
+        # A job of LOCAL whose variables or services were left out here
+        # would give commands that skip what the job tests.
+        for name in ci_changes.LOCAL:
+            _, _, body = self.jobs[name]
+            env = {n: v for n, v in re.findall(r"^      (\w+): (.*)$", re.search(r"^    env:\n((?:      .*\n)+)", body, re.M).group(1), re.M)
+                   if "${{" not in v} if "\n    env:\n" in body else {}
+            before, after = ci_changes.set_up(name, body)
+            with self.subTest(job=name):
+                self.assertEqual(set(env) - set(ci_changes.JOB_ENV), set())
+                for variable, value in env.items():
+                    value = value.strip('"')
+                    if ci_changes.JOB_ENV[variable][0]:
+                        self.assertIn(f"{variable}={value}", next(l for l in before if l.startswith("export ")))
+                    self.assertIn(f"# {variable}={value}: {ci_changes.JOB_ENV[variable][1]}", before)
+                for image in re.findall(r"^        image: (\S+)$", body, re.M):
+                    self.assertTrue(any(l.startswith("docker run ") and f" {image}" in l for l in before), image)
+                    self.assertTrue(after)
+
+    def test_the_go_job_has_its_valkey_and_xmllint_here(self):
+        plan = explained("internal/kvstore/valkey_test.go")
+        _, _, go = self.jobs["go"]
+        image = re.search(r"^        image: (\S+)$", go, re.M).group(1)
+        here = plan["here"]
+        start = next(i for i, l in enumerate(here) if l.startswith("docker run "))
+        self.assertIn(f"-p 6379:6379 {image}", here[start])
+        self.assertIn("export KVSTORE_VALKEY_ADDR=127.0.0.1:6379 PPTX_XMLLINT=xmllint", here)
+        test = here.index("CGO_ENABLED=1 GOTOOLCHAIN=auto go test -race -timeout 500s ./internal/kvstore")
+        self.assertLess(start, test)
+        self.assertTrue(here[test + 1].startswith("docker rm -f "))
+
+    def test_the_end_to_end_jobs_run_no_script_of_their_own(self):
+        # A check written into ci.yml between the scenarios would run in
+        # the CI alone; it belongs in a script under scripts/.
+        for name, (_, _, body) in self.jobs.items():
+            steps = [(n, r) for n, r, always in ci_changes.job_steps(body) if r is not None and not always]
+            if not any(r.startswith("scripts/e2e-") for _, r in steps):
+                continue
+            with self.subTest(job=name):
+                self.assertEqual([n for n, r in steps if "\n" in r], [])
+                for _, r in steps:
+                    for script in re.findall(r"^(scripts/\S+\.sh)\b", r):
+                        self.assertTrue(os.access(REPOSITORY / script, os.X_OK), script)
+
+    def test_the_commands_of_the_docs_job_run_here(self):
+        _, _, docs = self.jobs["docs"]
+        commands = ci_changes.docs_commands(docs, "origin/main")
+        self.assertEqual(len(commands), len(re.findall(r"run: python ", docs)))
+        for command in commands:
+            self.assertNotIn("$", command)
+        self.assertIn("python3 scripts/check_commit_messages.py origin/main", commands)
+
+
+class TheScenarios(unittest.TestCase):
+    """The map of what the capture of each end-to-end job shows holds to
+    the scripts, the nodes and ci.yml."""
+
+    def setUp(self):
+        self.scenarios = ci_changes.Scenarios(REPOSITORY)
+        self.scripts = sorted(p.relative_to(REPOSITORY).as_posix() for p in (REPOSITORY / "scripts").glob("e2e-*.sh"))
+
+    def sourced(self):
+        return {s for f in self.scripts
+                for s in re.findall(r"^\. (scripts/e2e-[\w-]+\.sh)$", (REPOSITORY / f).read_text(encoding="utf-8"), re.M)}
+
+    def test_every_scenario_has_its_nodes(self):
+        scenarios = {ci_changes.scenario(s) for s in self.scripts if s not in self.sourced()}
+        self.assertEqual(scenarios, set(ci_changes.SCENARIOS))
+
+    def test_a_job_runs_every_scenario(self):
+        run = {s for job in self.scenarios.jobs.values() for s in job["scripts"]}
+        self.assertEqual(set(self.scripts) - run, set())
+
+    def test_the_names_are_nodes_or_packages(self):
+        for scenario, names in ci_changes.SCENARIOS.items():
+            for name in names:
+                with self.subTest(scenario=scenario, name=name):
+                    if "/" in name:
+                        self.assertIn(name, self.scenarios.graph)
+                    else:
+                        self.assertIn(name, ci_changes.NODES)
+        for node, packages in ci_changes.NODES.items():
+            for package in packages:
+                with self.subTest(node=node, package=package):
+                    self.assertIn(package, self.scenarios.graph)
+        for prefix in ci_changes.NODE_FILES:
+            self.assertTrue((REPOSITORY / prefix).is_dir(), prefix)
+
+    def test_the_files_of_the_nodes(self):
+        for f in sorted((REPOSITORY / "deploy/compose").glob("*.yaml")):
+            with self.subTest(file=f.name):
+                self.assertIn(f.stem, ci_changes.NODES)
+
+    def test_every_job_that_keeps_a_capture_names_it(self):
+        for name, job in self.scenarios.jobs.items():
+            with self.subTest(job=name):
+                if name == "e2e-fault":
+                    self.assertIsNone(job["capture"])
+                else:
+                    self.assertTrue(job["capture"].endswith("-capture"), job["capture"])
+
+    def test_no_capture_of_a_job_that_does_not_start(self):
+        # Every package of the repository, and a file of every deployment
+        # and every script: what the captures bring in, the CI starts.
+        paths = [f"{p}/x.go" for p in self.scenarios.graph]
+        paths += [s for s in self.scripts]
+        paths += [f"{d}x.yaml" for job in self.scenarios.jobs.values() for d in job["deployments"]]
+        paths += [f"deploy/compose/{n}.yaml" for n in ci_changes.NODES] + list(ci_changes.NODE_FILES)
+        for path in paths:
+            with self.subTest(path=path):
+                touched, _ = self.scenarios.touched(path)
+                self.assertEqual(touched - started(ci_changes.select([path], root=REPOSITORY)), set())
+
+
+def explained(*paths):
+    return ci_changes.explain(list(paths), "origin/main", root=REPOSITORY)
+
+
+class ExplainsAChange(unittest.TestCase):
+    """The one decision of a change of each kind, as --explain prints it:
+    the jobs of the CI, the commands here and the captures to read."""
+
+    def assertSameDecision(self, plan, *paths):
+        self.assertEqual(set(plan["start"]), started(ci_changes.select(list(paths), root=REPOSITORY)))
+        self.assertEqual(plan["missed"], [])
+
+    def test_tests_of_one_package(self):
+        tests = sorted(p.relative_to(REPOSITORY).as_posix() for p in (REPOSITORY / "internal/oam").glob("*_test.go"))
+        test = next(t for t in tests if t not in ci_changes.cited(REPOSITORY))
+        plan = explained(test)
+        self.assertSameDecision(plan, test)
+        self.assertEqual(set(plan["start"]) - ALWAYS, {"go"})
+        self.assertIn("CGO_ENABLED=1 GOTOOLCHAIN=auto go test -race -timeout 500s ./internal/oam", plan["here"])
+        self.assertNotIn("GOTOOLCHAIN=auto go build ./...", plan["here"])
+        self.assertEqual(plan["docker"], [])
+        self.assertEqual(plan["captures"], {})
+        self.assertEqual(plan["workflows"], {"kind": False, "slides": False})
+
+    def test_the_shared_sip_code(self):
+        plan = explained("internal/sip/message.go")
+        self.assertSameDecision(plan, "internal/sip/message.go")
+        self.assertIn("CGO_ENABLED=1 GOTOOLCHAIN=auto go test -race -timeout 500s ./...", plan["here"])
+        self.assertIn("scripts/e2e-sms.sh", plan["docker"])
+        # Every node speaks SIP or runs a package that does.
+        self.assertEqual(set(plan["captures"]), set(ci_changes.Scenarios(REPOSITORY).jobs))
+        self.assertTrue(plan["workflows"]["kind"])
+
+    def test_the_code_of_one_node(self):
+        plan = explained("internal/ipsmgw/ipsmgw.go")
+        self.assertSameDecision(plan, "internal/ipsmgw/ipsmgw.go")
+        captures = {capture for capture, _ in plan["captures"].values()}
+        self.assertIn("sms-capture", captures)
+        self.assertIn("registration-capture", captures)
+        self.assertNotIn("mrf-capture", captures)
+        plan = explained("internal/mrfc/mrfc.go")
+        captures = {capture for capture, _ in plan["captures"].values()}
+        self.assertIn("mrf-capture", captures)
+        self.assertNotIn("sms-capture", captures)
+
+    def test_the_book(self):
+        plan = explained("docs/book/en/README.md")
+        self.assertSameDecision(plan, "docs/book/en/README.md")
+        self.assertEqual(set(plan["start"]) - ALWAYS, {"slide-tests"})
+        self.assertIn("(cd slides && GOTOOLCHAIN=auto go run ./cmd/slides check)", plan["here"])
+        self.assertEqual(plan["docker"], [])
+        self.assertEqual(plan["captures"], {})
+        self.assertEqual(plan["workflows"], {"kind": False, "slides": True})
+
+    def test_a_guide_whose_filters_scenarios_run(self):
+        plan = explained("docs/guide/en/sms.md")
+        self.assertSameDecision(plan, "docs/guide/en/sms.md")
+        self.assertEqual(set(plan["start"]) - ALWAYS, {"slide-tests", "e2e-sms", "e2e-redundancy-registration-sms"})
+        redundancy = "COMPOSE_FILE=compose.yaml:deploy/redundancy/redundancy.yaml COMPOSE_PATH_SEPARATOR=: "
+        self.assertEqual(plan["docker"], [
+            "scripts/e2e-sms.sh",
+            redundancy + "scripts/e2e-registration.sh",
+            # The check that the S-CSCF keeps its registrations in the
+            # store, without which a role on its own memory would pass.
+            redundancy + "scripts/redundancy-scscf-store.sh",
+            redundancy + "scripts/redundancy-built-once.sh",
+            redundancy + "docker compose --profile ue down -v --remove-orphans",
+            redundancy + "scripts/e2e-sms.sh",
+        ])
+        self.assertEqual(plan["ci_only"], [])
+        self.assertEqual({capture for capture, _ in plan["captures"].values()},
+                         {"sms-capture", "redundancy-registration-sms-capture"})
+
+    def test_a_path_that_no_rule_names(self):
+        plan = explained("tools/new/thing.txt")
+        self.assertSameDecision(plan, "tools/new/thing.txt")
+        self.assertEqual(set(plan["start"]) - ALWAYS, EVERY_JOB)
+        self.assertEqual(set(plan["captures"]), set(ci_changes.Scenarios(REPOSITORY).jobs))
+
+    def test_a_deployment_that_one_scenario_reads(self):
+        plan = explained("deploy/h248/h248.yaml")
+        self.assertEqual(set(plan["captures"]), {"e2e-h248"})
+
+    def test_a_package_that_no_node_runs(self):
+        graph = ci_changes.import_graph(REPOSITORY)
+        run = set().union(*(ci_changes.closure(graph, [b]) for b in ("cmd/ims", "cmd/ue", "cmd/oss")))
+        alone = sorted(p for p in graph if p.startswith("internal/") and p not in run)
+        self.assertTrue(alone)
+        self.assertEqual(explained(f"{alone[0]}/x.go")["captures"], {})
+
+
+    def test_a_capture_of_a_job_that_does_not_start(self):
+        # A job of a scenario whose if leaves out a change of code that
+        # its capture shows.
+        text = WORKFLOW.read_text(encoding="utf-8")
+        condition = "    if: needs.changes.outputs.scenarios == 'true' || contains(needs.changes.outputs.guides, ' sms ') || contains(needs.changes.outputs.guides, ' capture ')\n"
+        start = text.index("  e2e-sms:\n")
+        self.assertIn(condition, text[start:])
+        text = text[:start] + text[start:].replace(condition, "    if: needs.changes.outputs.scenarios != 'true'\n", 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            workflow = Path(tmp) / "ci.yml"
+            workflow.write_text(text, encoding="utf-8")
+            plan = ci_changes.explain(["internal/ipsmgw/ipsmgw.go"], "origin/main", root=REPOSITORY, workflow=workflow)
+        self.assertEqual([job for job, _ in plan["missed"]], ["e2e-sms"])
+
+
+class TheWorkflowsOfTheirOwnPaths(unittest.TestCase):
+    def test_filters(self):
+        self.assertTrue(ci_changes.glob_pattern("deploy/k8s/**").match("deploy/k8s/base/a.yaml"))
+        self.assertTrue(ci_changes.glob_pattern("!**/*.md".lstrip("!")).match("README.md"))
+        self.assertTrue(ci_changes.glob_pattern("**/*_test.go").match("internal/sip/a_test.go"))
+        self.assertFalse(ci_changes.glob_pattern("internal/*").match("internal/sip/a.go"))
+
+    def test_kind(self):
+        self.assertTrue(ci_changes.triggered("kind", ["internal/sip/message.go"]))
+        self.assertFalse(ci_changes.triggered("kind", ["internal/sip/message_test.go"]))
+        self.assertFalse(ci_changes.triggered("kind", ["internal/sip/README.md"]))
+        self.assertTrue(ci_changes.triggered("kind", ["internal/sip/README.md", "deploy/k8s/base/pcscf.yaml"]))
+
+    def test_slides(self):
+        self.assertTrue(ci_changes.triggered("slides", ["docs/book/en/README.md"]))
+        self.assertFalse(ci_changes.triggered("slides", ["internal/sip/message.go"]))
+
 
 class TheRepository(unittest.TestCase):
     """The rules on the files of this repository."""
@@ -345,6 +556,15 @@ class ReadsTheDiff(unittest.TestCase):
         self.assertEqual(out["go_packages"], "./...")
         self.assertEqual(out["scenarios"], "true")
         self.assertIn("does not hold the base", log)
+
+    def test_explain_reads_the_working_tree(self):
+        self.write("internal/oam/nodes_test.go", "package oam\n\n// changed\n")
+        self.write("internal/oam/new_test.go", "package oam\n")
+        out = subprocess.run([sys.executable, str(SCRIPT), "--explain", self.base],
+                             cwd=self.repo, check=True, capture_output=True, text=True).stdout
+        self.assertIn("internal/oam/new_test.go: a test of ./internal/oam", out)
+        self.assertIn("internal/oam/nodes_test.go: a test of ./internal/oam", out)
+        self.assertIn("go test -race -timeout 500s ./internal/oam", out)
 
     def test_every_output_once(self):
         out, _ = self.run_script(self.base)
