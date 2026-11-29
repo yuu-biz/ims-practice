@@ -692,6 +692,22 @@ dea:
       applications: [s6c, sgd]
 ```
 
+`epc.mnc001.mcc001.3gppnetwork.org` の経路は、ほかの網から来る、HSS の利用者への要求を HSS に届けます。利用者の MCC と MNC だけを番号から知るほかの網のノードは、この realm を Destination-Realm に入れます（TS 29.338 5.3.1.1.2、TS 23.003 19.2）。GSMA IR.88 3.1.3.4 は、加入者のこうした realm をすべて HSS が扱うとしています。そこで HSS は、ホーム網のドメインと自分の Origin-Realm に加えて、この realm も自分で処理します。この realm は、`home_domain` に TS 23.003 13.2 の形で書かれた MCC と MNC から作ります（`internal/config/roles.go` の `homeNetworkRealm`）。MCC と MNC を含まない `home_domain` からは作りません。ほかの realm に宛てた要求と、Destination-Host でほかのノードを指す要求は、HSS に宛てたものではありません（RFC 6733 6.1.4）。HSS はエージェントではないので、そうした要求を次へ送れません（`internal/diameter/messages.go` の `LocalConsumption`）。Destination-Host の無い要求には、realm が分からないときの答えである DIAMETER_REALM_NOT_SERVED で答えます。DEA が、どの経路も指さない realm に返すのと同じ答えです。Destination-Host がほかのノードを指す要求には、DIAMETER_UNABLE_TO_DELIVER で答えます（RFC 6733 6.1、7.1.3）。
+
+ほかの網のサービスセンタへの HSS の通知は、DEA を通って戻ります。HSS は設定の `service_centres` で番号からサービスセンタを引きます。ほかの網のサービスセンタの項目には、その網の `realm` も書きます。
+
+```yaml
+hss:
+  service_centres:
+    - address: "12025550100"
+      hosts: [sc.ims.mnc001.mcc001.3gppnetwork.org]
+    - address: "12025550150"
+      hosts: [sc.ims.mnc002.mcc001.3gppnetwork.org]
+      realm: ims.mnc002.mcc001.3gppnetwork.org
+```
+
+Alert-Service-Centre は、ホーム網のサービスセンタのときと同じく、Destination-Host でサービスセンタを、Destination-Realm でその realm を指します（TS 29.338 5.3.1.2）。realm がホーム網のものでなければ、HSS は DEA が開いた接続でこれを DEA に送り、DEA はその realm で、続いて Destination-Host で、相手まで中継します。HSS は、ホーム網の realm の相手のうち、CER で Relay の Application Id を示したものを DEA とみなします（`internal/hss/s6c.go` の `relays`）。HSS のインスタンスに DEA がつながっていなければ通知は送らず、アドレスは message waiting data に残って、利用者が次に戻るときを待ちます。`realm` の無い項目はホーム網のサービスセンタで、HSS はそのサービスセンタが開いた接続で通知します。その様子は [SMS の手順書](sms.md) にあります。
+
 役割 `dea` のノードはほかの Diameter の役割を持ちません。DEA は受け取った要求と送った要求、その答えを、保守用のリスナーの `/metrics` で、`role="dea"` を付けて `ims_diameter_requests_total` と `ims_diameter_answers_total` に数えます。
 
 ## ほかの網に送る SC

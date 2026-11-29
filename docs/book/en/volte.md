@@ -248,15 +248,16 @@ func (s *setup) authorize(answer []byte) error {
 		return nil
 	}
 	// The P-CSCF subscribes to the signalling path after its 200 to the
-	// REGISTER (watchSignallingPath), so a UE that calls at once can send
-	// its INVITE before the policy session is in the association. The
-	// answer comes back through the callee, so the registration is read
-	// as it is now, not as it was when the INVITE came.
+	// REGISTER (watchSignallingPath), so the INVITE of a UE that calls at
+	// once, and even the answer of a call to a UE that has just
+	// registered, can come before the PCRF has answered. The answer comes
+	// back through the callee, so the registration is read as it is now,
+	// not as it was when the INVITE came.
 	a, ok, err := s.p.store.Association(context.Background(), s.ue.Source)
 	if err != nil {
 		return storeError(err)
 	}
-	if !ok || a.SignallingSession == "" {
+	if !ok || (a.SignallingSession == "" && !a.signallingPathPending(time.Now())) {
 		return nil
 	}
 	session, err := s.p.policy.AuthorizeMedia(context.Background(), policy.MediaRequest{
@@ -266,6 +267,10 @@ func (s *setup) authorize(answer []byte) error {
 		ApplicationID: s.communicationService(),
 		Subscribe:     mediaEvents,
 	})
+	if errors.Is(err, policy.ErrIPCANSessionNotAvailable) && a.SignallingSession == "" {
+		s.log.Info("the PCRF knows no IP-CAN session for the UE, the call goes on without policy control")
+		return nil
+	}
 	if err != nil {
 		s.log.Warn("the network has no resources for the media", "error", err.Error())
 		return fmt.Errorf("%w: %w", errResources, err)
@@ -276,7 +281,9 @@ func (s *setup) authorize(answer []byte) error {
 }
 ```
 
-The input `answer` is the SDP answer as the phone sees it. The first condition does nothing for an answer that was authorised already: the same answer comes again in the 2xx after an unreliable 183, and in each retransmission of the 2xx. Next it reads whether the registration has a policy session for its signalling path. Without one, this phone did not come through the EPC, and its calls get no policy control either. With one, `AuthorizeMedia` sends the AAR with the offer and the answer, the phone's address, and the events to be told about (the loss of a bearer, its release, and a failed allocation). If the PCRF refuses, the P-CSCF ends the call there.
+The input `answer` is the SDP answer as the phone sees it. The first condition does nothing for an answer that was authorised already: the same answer comes again in the 2xx after an unreliable 183, and in each retransmission of the 2xx. Next it reads what the registration knows of its signalling path. With a policy session, `AuthorizeMedia` sends the AAR with the offer and the answer, the phone's address, and the events to be told about (the loss of a bearer, its release, and a failed allocation). If the PCRF refuses, the P-CSCF ends the call there. Without a policy session, this phone did not come through the EPC, and its calls get no policy control either: `authorize` returns at its second condition.
+
+Between the two is a registration whose subscription is still pending: the P-CSCF has sent its 200 to the REGISTER and the AAR of the signalling path, and the AAA has not come yet. The P-CSCF keeps in the registration until when that answer may still come (`SignallingPathPendingUntil`): the time at which it stops waiting for the answer to this AAR. A time rather than a flag ends by itself, also when no answer is ever written, as when the P-CSCF that sent the AAR stops before the AAA comes. A call can reach a phone that has just registered in that time, and the phone can answer it in its 183. The P-CSCF cannot tell yet whether the phone came through the EPC, so it sends the AAR for the media all the same. The PCRF binds it to the phone's IP-CAN session, or answers 5065 (IP-CAN_SESSION_NOT_AVAILABLE) for a phone that did not attach, and the call then goes on without policy control. Were the AAR left out here, the callee would get no voice bearer, its resources would never be ready, and it would never ring.
 
 The content of the AAR comes from the SDP (TS 29.213 6.2). In the callee's AAR, one `Flow-Description` is `permit in 17 from 172.28.0.121 to 172.28.0.50 40004`: the other end of the media is the relay, not the other phone. `Max-Requested-Bandwidth-UL` and `-DL` are 80000 and 41000 from b=AS, in bit/s, and `Flow-Status` is `ENABLED` from sendrecv. On hold, the caller's `Flow-Status` becomes `ENABLED-UPLINK` and the callee's `ENABLED-DOWNLINK`. Only the callee's P-CSCF sends `AF-Application-Identifier`, which is a simplification: the caller's would take it from Feature-Caps, and no node writes that.
 

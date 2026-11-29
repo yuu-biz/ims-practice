@@ -660,13 +660,22 @@ const (
 // 5.5.4), so it is the HSS that turns to the next instance. TS 29.338
 // 5.2.2.2 leaves sending the alert again to the operator.
 //
-// SIMPLIFIED: TS 29.338 5.3.1.2. The alert goes out over the connection
-// that the service centre opened to this HSS instance, as the
-// Registration-Termination-Request to an S-CSCF does, instead of being
-// routed to the Destination-Host by a Diameter agent. An instance that
-// the service centre is not connected to therefore sends no alert; the
-// address stays in the message waiting data, so the next return of the
-// user alerts it from whichever instance answers that request.
+// A service centre of another network, one whose realm is none of the
+// realms of the home network, is reached through the Diameter Edge
+// Agent of the home network, the one point where Diameter leaves it
+// (GSMA IR.88 3.1.3.2): the HSS sends the alert to the DEA, which relays
+// it towards the realm and host that it names (RFC 6733 6.1.5, 6.1.6).
+// The DEA opened its connection to the HSS, as the service centres of
+// the home network do, and the HSS sends over that connection.
+//
+// SIMPLIFIED: TS 29.338 5.3.1.2. The alert to a service centre of the
+// home network goes out over the connection that the service centre
+// opened to this HSS instance, as the Registration-Termination-Request
+// to an S-CSCF does, instead of being routed to the Destination-Host by
+// a Diameter agent. An instance that the service centre is not
+// connected to therefore sends no alert; the address stays in the
+// message waiting data, so the next return of the user alerts it from
+// whichever instance answers that request.
 func (h *HSS) alertServiceCentre(ctx context.Context, u Subscriber, address string) alertOutcome {
 	log := h.log.With("private_identity", u.PrivateIdentity, "sc_address", address)
 	centre, ok := h.serviceCentres[address]
@@ -690,24 +699,72 @@ func (h *HSS) alertServiceCentre(ctx context.Context, u Subscriber, address stri
 		log.Warn("no alert sent: the user has no MSISDN")
 		return alertRefused
 	}
+	var relays []string
+	if !h.localRealm(centre.Realm) {
+		relays = h.relays(*peers)
+		log = log.With("sc_realm", centre.Realm, "deas", relays)
+		if len(relays) == 0 {
+			log.Warn("no alert sent: the service centre is in another network, and no DEA is connected to this HSS instance")
+			return alertRefused
+		}
+	}
 	for _, host := range centre.Hosts {
-		if h.alertInstance(ctx, *peers, host, centre.Realm, address, msisdn, log) {
+		// An instance of the home network is its own next hop; one of
+		// another network is reached through a DEA.
+		via := relays
+		if via == nil {
+			via = []string{host}
+		}
+		if h.alertInstance(ctx, *peers, via, host, centre.Realm, address, msisdn, log) {
 			return alertTaken
 		}
 	}
 	return alertRefused
 }
 
+// relays are the Diameter Edge Agents connected to this HSS instance:
+// the peers of the realms of the home network whose CER announced the
+// Relay Application Id in place of any application (RFC 6733 2.4),
+// sorted. The DEA of the home network has its name in one of the realms
+// of that network.
+func (h *HSS) relays(peers Peers) []string {
+	var hosts []string
+	for _, realm := range h.localRealms {
+		for _, host := range peers.Hosts(realm, diameter.ApplicationIDRelay) {
+			if !slices.ContainsFunc(hosts, func(h string) bool { return strings.EqualFold(h, host) }) {
+				hosts = append(hosts, host)
+			}
+		}
+	}
+	slices.Sort(hosts)
+	return hosts
+}
+
 // alertInstance sends one ALR to host, an instance of the service
-// centre of address, and reports whether it took the alert.
-func (h *HSS) alertInstance(ctx context.Context, peers Peers, host, realm, address, msisdn string, log *slog.Logger) bool {
+// centre of address, and reports whether it took the alert. The ALR goes
+// to the first peer of via, the next hops that can take it, whose
+// connection is open: the instance itself, or the DEAs for an instance
+// of another network. A next hop whose connection is not open has not
+// taken the request, so the next one gets it; any other failure ends the
+// alert to this instance, as for an instance that does not answer.
+func (h *HSS) alertInstance(ctx context.Context, peers Peers, via []string, host, realm, address, msisdn string, log *slog.Logger) bool {
 	log = log.With("sc_host", host)
 	request := sgd.AlertServiceCentreRequest{
 		Header:         diameter.NewHeader(h.node, host, realm),
 		SCAddress:      address,
 		UserIdentifier: sgd.UserIdentifier{MSISDN: msisdn},
+	}.Message()
+	var answer *diam.Message
+	err := diameter.ErrPeerUnavailable
+	for _, next := range via {
+		answer, err = peers.Request(ctx, next, request)
+		if !errors.Is(err, diameter.ErrPeerUnavailable) {
+			if next != host {
+				log = log.With("dea", next)
+			}
+			break
+		}
 	}
-	answer, err := peers.Request(ctx, host, request.Message())
 	if err != nil {
 		log.Warn("the service centre did not answer the alert", "error", err.Error())
 		return false

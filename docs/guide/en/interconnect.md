@@ -692,6 +692,22 @@ dea:
       applications: [s6c, sgd]
 ```
 
+The route of `epc.mnc001.mcc001.3gppnetwork.org` brings the HSS the requests of another network for its users. A node of another network that knows only the MCC and MNC of a user, from the number, names that realm in Destination-Realm (TS 29.338 5.3.1.1.2, TS 23.003 19.2), and GSMA IR.88 3.1.3.4 has the HSS handle every such realm of its subscribers. The HSS therefore processes that realm itself, beside the home network domain and its own Origin-Realm, and makes it from the MCC and MNC of `home_domain`, as TS 23.003 13.2 writes them there (`homeNetworkRealm` in `internal/config/roles.go`); a `home_domain` without them gives no such realm. A request for any other realm, or one whose Destination-Host names another node, is not for the HSS (RFC 6733 6.1.4). The HSS is no agent, so it can neither forward nor route such a request (`LocalConsumption` in `internal/diameter/messages.go`). It answers one that names no Destination-Host with DIAMETER_REALM_NOT_SERVED, the answer for a realm that is not recognized, as the DEA does for a realm that no route names, and one whose Destination-Host names another node with DIAMETER_UNABLE_TO_DELIVER (RFC 6733 6.1, 7.1.3).
+
+The alerts of the HSS to a Service Centre of another network go back through the DEA. The HSS finds a Service Centre by its number in `service_centres` of its configuration, and an entry for a Service Centre of another network gives the `realm` of that network as well:
+
+```yaml
+hss:
+  service_centres:
+    - address: "12025550100"
+      hosts: [sc.ims.mnc001.mcc001.3gppnetwork.org]
+    - address: "12025550150"
+      hosts: [sc.ims.mnc002.mcc001.3gppnetwork.org]
+      realm: ims.mnc002.mcc001.3gppnetwork.org
+```
+
+The Alert-Service-Centre names the Service Centre in Destination-Host and its realm in Destination-Realm, as for one of the home network (TS 29.338 5.3.1.2). For a realm that is not of the home network, the HSS sends it to the DEA, over the connection that the DEA opened, and the DEA relays it there by its realm and then by its Destination-Host. The HSS takes as the DEA a peer of a realm of the home network that advertised the Relay Application Id in its CER (`relays` in `internal/hss/s6c.go`). With no DEA connected to the instance of the HSS, no alert goes out, and the address stays in the message waiting data for the next return of the user. An entry without `realm` is for a Service Centre of the home network, which the HSS alerts over the connection that the Service Centre opened, as the [SMS guide](sms.md) shows.
+
 A node of the `dea` role has no other Diameter role. The DEA counts the requests it gets and sends, and their answers, in `ims_diameter_requests_total` and `ims_diameter_answers_total` with `role="dea"`, at `/metrics` of the maintenance listener.
 
 ## The SC towards another network

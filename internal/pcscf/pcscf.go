@@ -94,11 +94,27 @@ type Association struct {
 	// IP-CAN session for the UE; the calls of such a UE get no policy
 	// control either.
 	SignallingSession policy.SessionID
+	// SignallingPathPendingUntil is, from the 200 to a REGISTER after
+	// which the P-CSCF subscribes to the signalling path (TS 29.214 A.4),
+	// until when the PCRF's answer to that subscription may still come:
+	// the P-CSCF gives the subscription up then. Meanwhile the P-CSCF
+	// cannot tell yet whether the UE has an IP-CAN session, and a call
+	// can already reach the UE. The answer, with a session or with none,
+	// sets it back to zero. A time rather than a flag lapses by itself
+	// when no answer is ever written, as when the instance that sent the
+	// AAR stops before the answer, or the Store fails just then.
+	SignallingPathPendingUntil time.Time
 	// SignallingLost is true once the PCRF has reported that the bearer
 	// of the UE's signalling is gone. Requests to the UE are then
 	// refused, until the UE registers again (TS 24.229 5.2.6.4.3 item 1
 	// with NOTE 1).
 	SignallingLost bool
+}
+
+// signallingPathPending reports whether the PCRF's answer to the
+// subscription to the signalling path of a may still come at now.
+func (a Association) signallingPathPending(now time.Time) bool {
+	return now.Before(a.SignallingPathPendingUntil)
 }
 
 // SPIs name one set of security associations with a UE. They are SPI_P
@@ -733,6 +749,10 @@ type PCSCF struct {
 	// handlers it started.
 	stopSweep func()
 
+	// subscriptionWait is how long the P-CSCF waits for the PCRF's answer
+	// to a subscription to the signalling path (watchSignallingPath).
+	subscriptionWait time.Duration
+
 	// ackWait is how long a release waits for the ACK of a 2xx (release):
 	// 64*T1, after which the callee itself gives up waiting for the ACK
 	// (RFC 3261 13.3.1.4).
@@ -766,7 +786,7 @@ func New(cfg Config, locator Locator, store Store, relays []MediaRelay, log *slo
 	}
 	p := &PCSCF{cfg: cfg, locator: locator, relays: relays, log: log, measurements: measured, setups: map[DialogKey]*setup{},
 		regEventRefresh: ims.RefreshAfter, notifyWait: 64 * sip.DefaultTimers().T1,
-		ackWait: 64 * sip.DefaultTimers().T1, releasedKeep: sip.DefaultTimerC}
+		ackWait: 64 * sip.DefaultTimers().T1, releasedKeep: sip.DefaultTimerC, subscriptionWait: subscriptionWait}
 	p.admissions = newAdmissions(p.associationGone)
 	p.store = indexedStore{Store: store, admissions: p.admissions}
 	p.stopSweep = p.sweep()
@@ -974,6 +994,11 @@ func (p *PCSCF) register(st *sip.ServerTransaction, protected bool) {
 	}
 	var registered *Association
 	var interval time.Duration
+	// TS 29.214 A.4: on the initial registration, after its 200 (TS
+	// 29.213 B.1). A refresh keeps the session of the registration it
+	// refreshes, unless the signalling path was lost: this REGISTER shows
+	// that the UE has it again (TS 24.229 5.2.6.4.3 NOTE 1).
+	watch := p.policy != nil && (!associated || assoc.SignallingLost)
 	switch {
 	case final.StatusCode == 200:
 		// The contact is registered over the security associations that
@@ -982,7 +1007,7 @@ func (p *PCSCF) register(st *sip.ServerTransaction, protected bool) {
 		if agreement != nil && agreement.over != nil {
 			over = agreement.over.SPIs()
 		}
-		a, d, ok, err := p.registered(st, final, privateID, assoc, over, log)
+		a, d, ok, err := p.registered(st, final, privateID, assoc, watch, over, log)
 		if err != nil {
 			// A 200 would stand for a registration that no P-CSCF
 			// instance can find.
@@ -1002,12 +1027,7 @@ func (p *PCSCF) register(st *sip.ServerTransaction, protected bool) {
 	crossBoundary(final, responseToUE)
 	respond(final)
 	if registered != nil {
-		if !associated || assoc.SignallingLost {
-			// TS 29.214 A.4: on the initial registration, after its 200
-			// (TS 29.213 B.1). A refresh keeps the session of the
-			// registration it refreshes, unless the signalling path was
-			// lost: this REGISTER shows that the UE has it again (TS
-			// 24.229 5.2.6.4.3 NOTE 1).
+		if watch {
 			*registered = p.watchSignallingPath(*registered, log)
 		}
 		p.watchRegEvent(*registered, interval, log)
@@ -1102,8 +1122,10 @@ func (p *PCSCF) association(st *sip.ServerTransaction, privateID string) (Associ
 // (RFC 3261 10.2.3) and changes none (10.3 step 6), so its 200 leaves
 // the association as it is, with nothing to watch or subscribe to.
 // over names the security associations that the contact is registered
-// over.
-func (p *PCSCF) registered(st *sip.ServerTransaction, resp *sip.Message, privateID string, old Association, over SPIs, log *slog.Logger) (Association, time.Duration, bool, error) {
+// over. watch tells that the P-CSCF subscribes to the signalling path
+// once the 200 has gone, so the association is stored with the
+// subscription pending for subscriptionWait.
+func (p *PCSCF) registered(st *sip.ServerTransaction, resp *sip.Message, privateID string, old Association, watch bool, over SPIs, log *slog.Logger) (Association, time.Duration, bool, error) {
 	ctx := context.Background()
 	end := func() error {
 		a, ok, err := p.store.Association(ctx, p.ueSource(st))
@@ -1161,7 +1183,11 @@ func (p *PCSCF) registered(st *sip.ServerTransaction, resp *sip.Message, private
 		Expires:          expires,
 		KeepUntil:        expires.Add(associationGrace),
 		// A refresh keeps the watch on the signalling path.
-		SignallingSession: old.SignallingSession,
+		SignallingSession:          old.SignallingSession,
+		SignallingPathPendingUntil: old.SignallingPathPendingUntil,
+	}
+	if watch {
+		a.SignallingPathPendingUntil = time.Now().Add(p.subscriptionWait)
 	}
 	if err := p.store.PutAssociation(ctx, a); err != nil {
 		return Association{}, 0, false, err

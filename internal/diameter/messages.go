@@ -4,6 +4,8 @@ import (
 	"encoding/binary"
 	"fmt"
 	"net"
+	"slices"
+	"strings"
 
 	"github.com/fiorix/go-diameter/v4/diam"
 	"github.com/fiorix/go-diameter/v4/diam/avp"
@@ -223,6 +225,25 @@ func originRealm(m *diam.Message) string {
 func destinationHost(m *diam.Message) string {
 	host, _ := routingAVP(m, avp.DestinationHost)
 	return host
+}
+
+// LocalConsumption reports whether request is for local consumption at
+// the node whose Origin-Host is host and which processes realms locally
+// (RFC 6733 6.1.4): its Destination-Host names that node, or it names no
+// Destination-Host and its Destination-Realm is one of realms, or it
+// names neither. A Diameter identity and a realm are FQDNs, which compare
+// without case. Whether the node supports the application of the request,
+// which 6.1.4 asks as well, is for the handler of the request to answer.
+func LocalConsumption(request *diam.Message, host string, realms []string) bool {
+	destination, hasHost := routingAVP(request, avp.DestinationHost)
+	realm, hasRealm := routingAVP(request, avp.DestinationRealm)
+	switch {
+	case hasHost:
+		return strings.EqualFold(destination, host)
+	case hasRealm:
+		return slices.ContainsFunc(realms, func(r string) bool { return strings.EqualFold(r, realm) })
+	}
+	return true
 }
 
 // routingAVP is the DiameterIdentity of the first AVP of code at the top

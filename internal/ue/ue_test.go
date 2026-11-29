@@ -36,6 +36,7 @@ import (
 	"github.com/yuu-biz/ims-practice/internal/maintenance"
 	"github.com/yuu-biz/ims-practice/internal/metrics"
 	"github.com/yuu-biz/ims-practice/internal/pcscf"
+	"github.com/yuu-biz/ims-practice/internal/policy"
 	"github.com/yuu-biz/ims-practice/internal/rx"
 	"github.com/yuu-biz/ims-practice/internal/scscf"
 	"github.com/yuu-biz/ims-practice/internal/sip"
@@ -266,6 +267,10 @@ type networkConfig struct {
 	// metrics is the registry in which the three CSCFs count, as the
 	// roles of one node do; nil gives each a registry of its own.
 	metrics *metrics.Registry
+	// policyControl, when set, stands between the P-CSCF and its Rx
+	// client, for a test that changes when the PCRF's answers reach the
+	// P-CSCF.
+	policyControl func(policy.PolicyControl) policy.PolicyControl
 }
 
 // The UEs of the EPC stub have loopback addresses of their own, as UEs
@@ -290,7 +295,7 @@ var stubCell = epc.SystemInformation{
 // startEPC starts the EPC stub with its PCRF, and gives p policy control
 // over Rx against it, as cmd/ims does for a pcscf with a PCRF. It
 // returns the stub's API.
-func startEPC(t *testing.T, p *pcscf.PCSCF, pcscfAddr netip.Addr, reg *metrics.Registry) string {
+func startEPC(t *testing.T, p *pcscf.PCSCF, pcscfAddr netip.Addr, cfg networkConfig) string {
 	t.Helper()
 	pcrfID := diameter.Identity{OriginHost: "pcrf." + domain, OriginRealm: domain}
 	pcrfNode := diameter.NewNode(pcrfID, []uint32{diameter.ApplicationIDRx}, timers, quiet())
@@ -318,12 +323,16 @@ func startEPC(t *testing.T, p *pcscf.PCSCF, pcscfAddr netip.Addr, reg *metrics.R
 	t.Cleanup(peer.Stop)
 	// The P-CSCF reaches the one PCRF through a group of one, as it does
 	// in Compose, and counts its Rx requests there.
-	pcrf, err := diameter.NewPeerGroup(reg, "pcscf", peer)
+	pcrf, err := diameter.NewPeerGroup(cfg.metrics, "pcscf", peer)
 	if err != nil {
 		t.Fatal(err)
 	}
 	client.Store(rx.NewClient(afNode, pcrf, domain, p.PolicyEvent, quiet()))
-	p.SetPolicyControl(client.Load())
+	var pc policy.PolicyControl = client.Load()
+	if cfg.policyControl != nil {
+		pc = cfg.policyControl(pc)
+	}
+	p.SetPolicyControl(pc)
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		_, err := peer.Request(context.Background(), rx.SessionTerminationRequest{Header: diameter.NewHeader(afNode, "", domain),
@@ -414,7 +423,7 @@ func startNetwork(t *testing.T, cfg networkConfig) testNetwork {
 	pcscfStack := stackConfig(t, sip.Config{Admit: p.AdmitUnprotected, OnRequest: p.OnRequest, OnACK: p.OnACK, OnCANCEL: p.OnCANCEL})
 	var epcAPI string
 	if cfg.epc {
-		epcAPI = startEPC(t, p, pcscfStack.LocalAddr().Addr(), cfg.metrics)
+		epcAPI = startEPC(t, p, pcscfStack.LocalAddr().Addr(), cfg)
 	}
 	p.SetStack(pcscfStack)
 	dns.add("pcscf."+domain, pcscfStack.LocalAddr())
