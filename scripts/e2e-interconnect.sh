@@ -234,10 +234,31 @@ else
 fi
 docker rm -f "${project}-ue-a2" >/dev/null 2>&1 || true
 
+# sms_registered SERVICE MSISDN SINCE: the IP-SM-GW of SERVICE has
+# logged, since the time SINCE, that it registered itself in the HSS for
+# MSISDN.
+sms_registered() {
+	grep -q "\"msg\":\"SMS registration sent to the HSS\".*\"msisdn\":\"$2\"" <<<"$(c logs --no-color --since "$3" "$1" 2>/dev/null)"
+}
+# wait_sms_registration SERVICE MSISDN SINCE waits up to 30 s for that.
+# The IP-SM-GW registers itself for a user after the third-party
+# REGISTER, the Sh read of the IMSI and the reg event NOTIFY that says
+# the UE takes short messages over IP (TS 24.341 5.3.3.2), a moment
+# after the UE has logged its registration. Until then the HSS has no
+# IP-SM-GW to forward the routing query of an SC to, and answers it
+# DIAMETER_ERROR_ABSENT_USER itself.
+wait_sms_registration() {
+	wait_for 30 sms_registered "$1" "$2" "$3" && return 0
+	echo "FAIL $1 did not log within 30 s that it registered itself in the HSS for $2"
+	return 1
+}
+
 echo "short message from network A to network B"
 docker rm -f "${project}-ue-b1" >/dev/null 2>&1 || true
+since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 c run --no-deps -d --name "${project}-ue-b1" ue-b1 register "${ue_b1[@]}" >/dev/null
 wait_log "${project}-ue-b1" '"msg":"registered"' || fail=1
+wait_sms_registration ipsmgw-b 12025550151 "$since" || fail=1
 # TP-ST 0: the short message reached UE B1 (TS 23.040 9.2.3.15). The TFA
 # of the IP-SM-GW of network B comes back through the DEAs once UE B1
 # has sent its delivery report.
@@ -264,8 +285,10 @@ echo "short message from network B to network A"
 # first.
 docker stop "${project}-ue-b1" >/dev/null 2>&1 || true
 docker rm -f "${project}-ue-b1" "${project}-ue-a1" >/dev/null 2>&1 || true
+since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 c run --no-deps -d --name "${project}-ue-a1" ue register >/dev/null
 wait_log "${project}-ue-a1" '"msg":"registered"' || fail=1
+wait_sms_registration ipsmgw 12025550101 "$since" || fail=1
 # TP-ST 0 again: the SC of network B delivered it to network A.
 if out="$(c run --no-deps --rm ue-b1 sms "${ue_b1[@]}" "${sc_b[@]}" --status-report +12025550101 "$gsm_text_back" 2>&1)" &&
 	grep -q '"msg":"status report".*"status":0,' <<<"$out"; then
@@ -338,8 +361,10 @@ echo "a short message for UE B1 while it takes none"
 # short messages again and only registers again: the HSS of network B
 # alerts the SC of network A through the DEAs, and the SC delivers (TS
 # 23.204 6.5b, TS 23.040 3.2.6 item 2c).
+since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 serve "$b1" ue-b1 "${ue_b1[@]}"
 wait_phone "$b1" "registered idle 0" || fail=1
+wait_sms_registration ipsmgw-b 12025550151 "$since" || fail=1
 if ctl "$b1" sms-availability off >/dev/null; then
 	echo "ok   UE B1 takes no short message"
 else
