@@ -232,7 +232,7 @@ func run(configPath string, log *slog.Logger, level *slog.LevelVar) error {
 			return err
 		}
 		if c := cfg.DEA; c != nil {
-			relay, err := startDEA(*c, node, peers, server, registry, log.With("role", config.RoleDEA))
+			relay, err := startDEA(*c, node, peers, []*diameter.Server{server}, registry, log.With("role", config.RoleDEA))
 			if err != nil {
 				return err
 			}

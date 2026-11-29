@@ -121,7 +121,7 @@ dea:
 		t.Errorf("before the relay is made: result %d, want DIAMETER_UNABLE_TO_DELIVER", got)
 	}
 	registry := metrics.NewRegistry()
-	relay, err := startDEA(*cfg.DEA, node, peers, server, registry, quiet())
+	relay, err := startDEA(*cfg.DEA, node, peers, []*diameter.Server{server}, registry, quiet())
 	if err != nil {
 		t.Fatal(err)
 	}
