@@ -109,9 +109,9 @@ S-CSCF の登録に生存時間が無いのは、その終わりに SAR と NOTI
 
 - `TestTwoInstancesHandleARegistrationExpiryOnce`。2 つの台が同じ保存先を見回っても、期限の切れた登録について HSS に届く TIMEOUT_DEREGISTRATION の SAR は 1 つ、購読者に届く NOTIFY も 1 つです。
 - `TestAnotherInstanceTakesOverAnExpiryThatWasNotHandled`。期限を借りた台が、処理せずに止まります。もう 1 つの台は、借りが切れるまでは処理せず、切れたあとで処理します。
-- `TestAnExpiryWhoseClaimRunsOutWhileItIsHandled`。HSS が SAR に答えないので、1 台目が処理しているあいだに借りが切れ、2 台目が同じ期限を借ります。2 台目は登録を見つけません。1 台目がすでに消しているからです。SAR と NOTIFY は 1 つずつです。
+- `TestAnExpiryWhoseClaimRunsOutWhileItIsHandled`。HSS が SAR に答えないので、1 台目が処理しているあいだに借りが切れ、ほかの台が同じ期限を借り直します。その台は登録を見つけます。登録は、HSS が答えてから保存先を離れるからです。その台は SAR を送り直します。それでも購読者に届く NOTIFY は 1 つで、HSS が答えると、登録とその期限は保存先から消えます。
 
-この順には限界があります。期限を処理する台は、登録を消してから NOTIFY と SAR を送ります。消したあとで台が止まると、どちらも送られず、借り直した台は何も見つけません。購読者は期限切れを知らず、HSS は次の SAR まで利用者を登録済みとして扱います。逆の順にすると、消すのに失敗するたびや、消す前に止まるたびに、NOTIFY と SAR をもう一度送ることになります。この実装は、二度送るより、送らないほうを選んでいます。手順書の [このプロジェクトで簡略化していること](../../guide/ja/registration.md#このプロジェクトで簡略化していること) の表にも、この点があります。
+台が途中で止まったときも、この順が効きます。期限を処理する台は、先に NOTIFY と SAR を送り、HSS が答えてから登録を消します。答えの前に台が止まると、期限を借り直した台は登録を見つけ、SAR を送り直します。HSS は、SAR を 1 回受け取っても 2 回受け取っても同じ状態になります。NOTIFY は送り直しません。購読は、NOTIFY を送る前にそれぞれ保存先から消えているからです。台が止まっても、増えるのは SAR が多くて 1 つで、期限切れを 2 回聞く購読者はいません（[登録の順序と期限](design-registration-order.md)）。
 
 ## 次の要求が届く台を見つける
 
@@ -336,7 +336,7 @@ MMTel AS は、作り直した台が前のプロセスの呼を、続けるこ�
 この章の説明は、次のコードと試験に照らして確かめたものです。試験は、どれもこのリポジトリの Go の試験として通ることを確かめています。`internal/kvstore` の試験は、プロセスの中の保存先で動かしています。Valkey のサーバーでの実行は、環境変数 `KVSTORE_VALKEY_ADDR` があるときだけ行われ、この章を書くときには行っていません。
 
 - `internal/scscf/instances_test.go` の `TestAnotherInstanceNamesTheAssignedSCSCF`。別の台が問いへの答えを受けて登録すること、HSS が最初に割り当てた名前のままであること。
-- `internal/kvstore/scscfstore/instances_test.go` の `TestTwoInstancesHandleARegistrationExpiryOnce`、`TestAnotherInstanceTakesOverAnExpiryThatWasNotHandled`、`TestAnExpiryWhoseClaimRunsOutWhileItIsHandled`。期限を 1 台だけが処理し、止まった台の期限を別の台が引き継ぐこと。
+- `internal/kvstore/scscfstore/instances_test.go` の `TestTwoInstancesHandleARegistrationExpiryOnce`、`TestAnotherInstanceTakesOverAnExpiryThatWasNotHandled`、`TestAnExpiryWhoseClaimRunsOutWhileItIsHandled`。期限を一度に 1 台だけが処理し、止まった台の期限を別の台が引き継ぐこと。借りの切れた期限の SAR は送り直され、NOTIFY は 2 回送られないこと。
 - `internal/sip/nexttarget_test.go` の `TestRequestGoesToTheNextTargetWhenTheFirstIsSilent` と `TestRequestGoesToTheNextTargetAfterA503`。
 - `internal/diameter/peergroup_test.go` の `TestPeerGroupFailsOverWhenThePeerDoesNotAnswer` と `TestPeerGroupKeepsToTheDestinationHost`。
 - `internal/mmtel` の `TestFocusInviteWithReplacesThroughTheAS`、`TestRecordFollowsTheDialogs`、`TestACallThatCannotBeStored`、`TestAnINVITEWhoseReplacesCannotBeRead`。

@@ -173,6 +173,50 @@ func TestTheExpiryOfAReplacedBindingLeavesTheNewRegistration(t *testing.T) {
 	}
 }
 
+// An expiry whose SAR of TIMEOUT_DEREGISTRATION got no answer keeps the
+// expired registration, and is handled again. Once the user has
+// registered anew, the expiry handled again finds the new registration,
+// whose own SAR has told the HSS where the user stands, and leaves both
+// alone: no SAR of TIMEOUT_DEREGISTRATION follows, and the HSS keeps
+// the user registered at this S-CSCF.
+func TestAnExpiryHandledAgainLeavesANewRegistration(t *testing.T) {
+	h := newHarness(t, briefBinding())
+	expired := registerWithDigest(t, h, sip.NewCallID())
+	passExpiry(t, expired)
+
+	claimed, err := h.store.ClaimDue(t.Context(), RegistrationExpiry, time.Now(), time.Minute, 10)
+	if err != nil || len(claimed) != 1 {
+		t.Fatalf("claimed %+v (%v), want the expiry of the binding", claimed, err)
+	}
+	h.hss.lose(cx.TimeoutDeregistration, requestLost)
+	if err := h.role.handleExpiry(t.Context(), claimed[0]); err == nil {
+		t.Fatal("the expiry whose SAR got no answer was handled, want an error, so that it is claimed again")
+	}
+	if reg := heldRegistration(t, h); !reg.Expires.Equal(expired.Expires) {
+		t.Fatalf("registration = %+v, want the expired one kept for the expiry handled again, %+v", reg, expired)
+	}
+
+	callID := sip.NewCallID()
+	auth, _ := answer(t, h.register(callID, 1, 600000, initial), password, "ip-assoc-pending")
+	if r := h.register(callID, 2, 600000, auth); r.StatusCode != 200 {
+		t.Fatalf("REGISTER after the expiry got %d, want 200", r.StatusCode)
+	}
+	reg := heldRegistration(t, h)
+	if err := h.role.handleExpiry(t.Context(), claimed[0]); err != nil {
+		t.Fatal(err)
+	}
+	if got := heldRegistration(t, h); got.CallID != callID || !got.Expires.Equal(reg.Expires) {
+		t.Errorf("registration after the expiry = %+v, want the new one %+v", got, reg)
+	}
+	want := []cx.ServerAssignmentType{cx.AssignRegistration, cx.TimeoutDeregistration, cx.AssignRegistration}
+	if got := h.hss.assignments(); !slices.Equal(got, want) {
+		t.Errorf("SARs = %v, want %v", got, want)
+	}
+	if sub := h.hss.subscriber(t); sub.State != hss.Registered || sub.ServerName != reg.ServerName {
+		t.Errorf("the HSS holds the user %v at %q, want %v at %q", sub.State, sub.ServerName, hss.Registered, reg.ServerName)
+	}
+}
+
 // A protected REGISTER that comes after the binding expired is no
 // re-registration either: no user is registered by that name any more,
 // and this S-CSCF has no restoration procedures, so it gets 500 (TS

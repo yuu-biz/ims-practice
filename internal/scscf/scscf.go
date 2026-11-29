@@ -207,8 +207,9 @@ func (s *SCSCF) OnRequest(st *sip.ServerTransaction) {
 
 // registration reads the registration of a user and reports whether it
 // is still a binding: one past its Expires is no binding any more,
-// although no instance may have handled its expiry yet (ClaimDue), so
-// the registration procedures hold the user to be not registered. The
+// although no instance may have handled its expiry yet (ClaimDue), or
+// the HSS may not have answered the SAR of the expiry yet, so the
+// registration procedures hold the user to be not registered. The
 // handler of the expiry reads the Store itself, which keeps such a
 // registration for it (registrationExpired).
 //
@@ -274,8 +275,8 @@ func (s *SCSCF) register(st *sip.ServerTransaction) {
 	}
 	defer unlock()
 
-	// A REGISTER that comes after the binding expired, and before any
-	// instance has handled its expiry, finds no registration: TS 24.229
+	// A REGISTER that comes after the binding expired, and before its
+	// expiry has removed it, finds no registration: TS 24.229
 	// 5.4.1.2.2A NOTE 13 counts as a previous registration only one that
 	// has neither been deregistered nor expired. So this REGISTER starts
 	// a registration afresh, and one that asks for no interval has no
@@ -975,9 +976,8 @@ func covers(reg Registration, ids []string) bool {
 // answer. Nothing else would tell the HSS of a challenge that no
 // REGISTER ever answered, and the HSS takes the same SAR twice with the
 // same outcome (tellAuthenticationTimeout), so sending it again is no
-// worse than sending it once. The expiry of a registration removes its
-// item first instead, because it sends NOTIFYs as well, which the
-// subscribers would then see twice (registrationExpired).
+// worse than sending it once. The expiry of a registration keeps its
+// item until the HSS answers too (registrationExpired).
 //
 // One claim sends one SAR, so the attempts come a claim apart
 // (ims.ExpiryLease) and stop when the Store forgets the challenge,
@@ -1026,27 +1026,52 @@ func (s *SCSCF) endRegAwaitAuth(ctx context.Context, ch Challenge) error {
 }
 
 // tellAuthenticationTimeout sends the SAR of AUTHENTICATION_TIMEOUT for
-// the challenge ch and reports whether the HSS answered it. The HSS
-// clears the authentication pending flag that the MAR of the challenge
-// set (TS 29.228 6.3.1), and the name of this S-CSCF if the user is not
-// registered, while the registration state of a user who was registered
-// stays as it is (TS 29.228 6.1.2.1, TS 33.203 6.1.2.3 and N.2.2.3).
-//
-// With no answer the S-CSCF cannot tell whether the SAR reached the HSS
-// or only its answer was lost, and DIAMETER_UNABLE_TO_COMPLY says that
-// the HSS changed nothing (TS 29.228 6.1.2.1); either way the same SAR
-// may still get through, and the HSS reaches the same state whether it
-// takes it once or twice. Any other answer is the HSS's word on this
-// user, such as DIAMETER_ERROR_USER_UNKNOWN, which the same SAR would
-// only hear again.
+// the challenge ch and reports whether the HSS answered it (answered).
+// The HSS clears the authentication pending flag that the MAR of the
+// challenge set (TS 29.228 6.3.1), and the name of this S-CSCF if the
+// user is not registered, while the registration state of a user who
+// was registered stays as it is (TS 29.228 6.1.2.1, TS 33.203 6.1.2.3
+// and N.2.2.3). The HSS reaches the same state whether it takes the SAR
+// once or twice.
 func (s *SCSCF) tellAuthenticationTimeout(ctx context.Context, ch Challenge) bool {
 	saa, err := s.serverAssignment(ctx, ch.PrivateIdentity, ch.PublicIdentity, ch.HSSHost, ch.ServerName, cx.AuthenticationTimeout)
-	if err == nil && saa.Result != diameter.Base(diameter.DiameterUnableToComply) {
+	if answered(saa, err) {
 		return true
 	}
 	s.log.Warn("the HSS did not answer the SAR of AUTHENTICATION_TIMEOUT",
 		"private_identity", ch.PrivateIdentity, "result", describe(saa.Result, err))
 	return false
+}
+
+// tellTimeoutDeregistration sends the SAR of TIMEOUT_DEREGISTRATION for
+// the registration reg, which has expired, and reports whether the HSS
+// answered it (answered). The HSS sets the user Not Registered and
+// clears the name of this S-CSCF, whether it held the user Registered
+// or Unregistered here (TS 29.228 6.1.2.1). A second SAR finds the user
+// Not Registered already, and leaves the HSS in that state. Nor does
+// the SAR take the user from another S-CSCF: the HSS that holds the
+// user under another name keeps it, and answers
+// DIAMETER_ERROR_IDENTITY_ALREADY_REGISTERED (8.1.2).
+func (s *SCSCF) tellTimeoutDeregistration(ctx context.Context, reg Registration) bool {
+	saa, err := s.serverAssignment(ctx, reg.PrivateIdentity, reg.PublicIdentities[0], reg.HSSHost, reg.ServerName, cx.TimeoutDeregistration)
+	if answered(saa, err) {
+		return true
+	}
+	s.log.Warn("the HSS did not answer the SAR of TIMEOUT_DEREGISTRATION",
+		"private_identity", reg.PrivateIdentity, "result", describe(saa.Result, err))
+	return false
+}
+
+// answered reports whether the HSS has had its say on a SAR that an
+// expiry sends, so that the S-CSCF need not send the same SAR again.
+// With no answer the S-CSCF cannot tell whether the SAR reached the HSS
+// or only its answer was lost, and DIAMETER_UNABLE_TO_COMPLY says that
+// the HSS changed nothing (TS 29.228 6.1.2.1); either way the same SAR
+// may still get through. Any other answer is the HSS's word on this
+// user, such as DIAMETER_ERROR_USER_UNKNOWN, which the same SAR would
+// only hear again.
+func answered(saa cx.ServerAssignmentAnswer, err error) bool {
+	return err == nil && saa.Result != diameter.Base(diameter.DiameterUnableToComply)
 }
 
 // registrationExpired ends a registration that was not refreshed, and
@@ -1063,9 +1088,30 @@ func (s *SCSCF) tellAuthenticationTimeout(ctx context.Context, ch Challenge) boo
 // 5.4.1.7 item e), and one that subscribed to the reg event package
 // hears of the expiry in the NOTIFY.
 //
+// The registration leaves the Store only once the HSS has answered the
+// SAR (tellTimeoutDeregistration), so that the expiry is still in the
+// Store to be claimed again when the HSS does not answer. Nothing else
+// would tell the HSS, which keeps the user registered here until it is
+// told. Until then the registration is no binding: no request goes to
+// its contact (Store.RegistrationOf), and a REGISTER of the user finds
+// no registration (registration).
+//
+// The NOTIFYs go out once all the same. Each subscription leaves the
+// Store before its NOTIFY is sent (keepSubscription), so the expiry
+// handled once more finds none of the subscriptions it has told, and
+// sends no subscriber the same NOTIFY twice. The SAR is the only thing
+// that it sends again, and the HSS reaches the same state whether it
+// takes that SAR once or twice.
+//
+// One claim sends one SAR, so the attempts come a claim apart
+// (ims.ExpiryLease). They stop when the HSS answers, or when the
+// registration is no longer the expired one: a REGISTER of the user
+// has stored a new registration, whose own SAR has told the HSS, or an
+// RTR has removed it, after the HSS deregistered the user itself.
+//
 // It returns the failure of the store or of the lock that left the
-// registration where it was, so that the expiry is handled again
-// (handleExpiry).
+// registration where it was, and the SAR that the HSS did not answer,
+// so that the expiry is handled again (handleExpiry).
 func (s *SCSCF) registrationExpired(ctx context.Context, privateID string) error {
 	log := s.log.With("private_identity", privateID)
 	unlock, err := s.users.Lock(ctx, privateID)
@@ -1083,26 +1129,11 @@ func (s *SCSCF) registrationExpired(ctx context.Context, privateID string) error
 		return nil
 	}
 	log.Info("registration expired")
-	if err := s.store.DeleteRegistration(ctx, privateID); err != nil {
-		return err
-	}
-	// The registration is gone, so the expiry is handled: a NOTIFY or a
-	// SAR that does not get through is not sent again.
-	//
-	// SIMPLIFIED: TS 24.229 5.4.2.1.2 and TS 29.228 6.1.2. The expiry
-	// is an event of the user's registration state, which the NOTIFYs
-	// tell the subscribers, and the SAR tells the HSS that the S-CSCF no
-	// longer serves the user. Both go out only after the registration is
-	// deleted from the store. An instance that stops after the delete
-	// sends neither, and the instance that claims the expiry again finds
-	// no registration: no subscriber gets a NOTIFY of the expiry, and the
-	// HSS keeps the user registered until a later SAR for the user
-	// changes that. Sending first and deleting afterwards would send the
-	// NOTIFYs and the SAR again whenever the delete fails or the instance
-	// stops before it, since the expiry is then handled once more.
 	s.endRegistration(ctx, reg, reginfo.Expired, log)
-	s.serverAssignment(ctx, privateID, reg.PublicIdentities[0], reg.HSSHost, reg.ServerName, cx.TimeoutDeregistration)
-	return nil
+	if !s.tellTimeoutDeregistration(ctx, reg) {
+		return errors.New("the HSS did not answer the SAR of TIMEOUT_DEREGISTRATION")
+	}
+	return s.store.DeleteRegistration(ctx, privateID)
 }
 
 // serverAssignment sends a SAR of type t to hssHost, under the

@@ -22,6 +22,7 @@ import (
 	"github.com/yuu-biz/ims-practice/internal/diameter"
 	"github.com/yuu-biz/ims-practice/internal/hss"
 	"github.com/yuu-biz/ims-practice/internal/ifc"
+	"github.com/yuu-biz/ims-practice/internal/reginfo"
 	"github.com/yuu-biz/ims-practice/internal/sip"
 )
 
@@ -689,10 +690,32 @@ func TestAnotherSCSCFTookTheUserOver(t *testing.T) {
 		register(t, h, sip.NewCallID())
 		takeOver(t, h.hss, cx.SchemeUnknown)
 		waitForAssignments(t, h.hss, cx.AssignRegistration, cx.TimeoutDeregistration)
-		if registered(t, h) {
+		// The S-CSCF removes the registration once it has the SAA,
+		// after the fake HSS counted the SAR.
+		if !came(3*time.Second, func() bool { return !registered(t, h) }) {
 			t.Error("the registration stays after its expiry")
 		}
 		calledAtTheOther(t, h.hss)
+	})
+	// The first SAR of the expiry does not reach the HSS, and the user
+	// registers at the other S-CSCF before the expiry is claimed again.
+	// The SAR sent again is refused, and leaves the user at the other
+	// S-CSCF: the S-CSCF takes the refusal for the HSS's answer, removes
+	// its registration and sends the SAR no more.
+	t.Run("expiry whose first SAR got no answer", func(t *testing.T) {
+		h := newHarness(t, Config{MinExpires: time.Second, MaxExpires: time.Second, ExpiryLease: time.Second})
+		h.hss.lose(cx.TimeoutDeregistration, requestLost)
+		register(t, h, sip.NewCallID())
+		waitForAssignments(t, h.hss, cx.AssignRegistration, cx.TimeoutDeregistration)
+		takeOver(t, h.hss, cx.SchemeUnknown)
+		waitForAssignments(t, h.hss, cx.AssignRegistration, cx.TimeoutDeregistration, cx.TimeoutDeregistration)
+		if !came(3*time.Second, func() bool { return !registered(t, h) }) {
+			t.Error("the registration stays after the HSS refused its SAR")
+		}
+		calledAtTheOther(t, h.hss)
+		if came(watch, func() bool { return len(h.hss.assignments()) > 3 }) {
+			t.Errorf("SARs = %v, want no more after the refusal", h.hss.assignments())
+		}
 	})
 	t.Run("deregistration by the UE", func(t *testing.T) {
 		h := newHarness(t, Config{})
@@ -850,12 +873,101 @@ func TestTheSAROfAnAuthenticationTimeoutStopsWithTheChallenge(t *testing.T) {
 	}
 }
 
+// The SAR of a registration that expired goes out again when its answer
+// does not come, as the SAR of an authentication that timed out does:
+// until the HSS is told, it keeps the user registered at this S-CSCF
+// (TS 29.228 6.1.2.1). The expiry stays in the Store for another claim,
+// and the registration with it, so the instance that claims it next
+// sends the SAR again, and the HSS reaches the same state whether it
+// took the first SAR or not. The subscriber hears of the expiry once.
+func TestTheSAROfATimeoutDeregistrationIsSentAgain(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		lost lostAt
+	}{
+		{"the SAR does not reach the HSS", requestLost},
+		{"the HSS takes the SAR and the SAA is lost", answerLost},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newSubscriberHarness(t, Config{MinExpires: time.Second, MaxExpires: 2 * time.Second, ExpiryLease: 100 * time.Millisecond})
+			h.hss.lose(cx.TimeoutDeregistration, tc.lost)
+			h.registerUser(sip.NewCallID())
+			sub, got := h.subscribe(pcscfPath, "")
+			nextNotify(t, got)
+			_, doc := nextNotify(t, got)
+			contactState(t, doc, 1, reginfo.Terminated, reginfo.Expired)
+			waitEnd(t, sub)
+			waitForAssignments(t, h.hss, cx.AssignRegistration, cx.TimeoutDeregistration, cx.TimeoutDeregistration)
+			// As in TestTheSAROfAnAuthenticationTimeoutIsSentAgain, the
+			// expiry is marked done only once the handler that got the SAA
+			// has returned.
+			if !came(3*time.Second, func() bool { return h.failing.handled(RegistrationExpiry) > 0 }) {
+				t.Fatalf("the expiry was never marked done after the SARs %v", h.hss.assignments())
+			}
+			if sub := h.hss.subscriber(t); sub.State != hss.NotRegistered || sub.ServerName != "" {
+				t.Errorf("the HSS holds the user %v at %q, want %v at no S-CSCF", sub.State, sub.ServerName, hss.NotRegistered)
+			}
+			if _, ok, err := h.store.Registration(t.Context(), impi); err != nil || ok {
+				t.Errorf("the registration is %v (%v) once the HSS has been told, want it gone", ok, err)
+			}
+			// The subscription left the Store before its NOTIFY, so the
+			// expiry handled again told it nothing more.
+			if subs, err := h.store.SubscriptionsOf(t.Context(), impi); err != nil || len(subs) != 0 {
+				t.Errorf("subscriptions after the expiry = %v (%v), want none", subs, err)
+			}
+			if came(watch, func() bool { return len(h.hss.assignments()) > 3 }) {
+				t.Errorf("SARs = %v, want no more once the HSS has answered", h.hss.assignments())
+			}
+		})
+	}
+}
+
+// While the HSS answers nothing, the SAR of the expiry goes out once
+// per claim, and the registration stays in the Store. It is no binding
+// all the while: the lookup of where to send a call for the user finds
+// none. Once the HSS answers again, the next SAR gets through, and the
+// registration leaves the Store.
+func TestARegistrationWhoseExpiryTheHSSHasNotHeardIsNoBinding(t *testing.T) {
+	h := newHarness(t, Config{MinExpires: time.Second, MaxExpires: time.Second, ExpiryLease: 100 * time.Millisecond})
+	h.registerUser(sip.NewCallID())
+	expired := heldRegistration(t, h)
+	answering := make(chan struct{})
+	var once sync.Once
+	answer := func() { once.Do(func() { close(answering) }) }
+	defer answer()
+	h.hss.stall(impi, answering)
+	if !came(3*time.Second, func() bool { return len(h.hss.assignments()) >= 3 }) {
+		t.Fatalf("SARs = %v, want the SAR of TIMEOUT_DEREGISTRATION sent again while the HSS answers nothing", h.hss.assignments())
+	}
+	if reg := heldRegistration(t, h); !reg.Expires.Equal(expired.Expires) {
+		t.Errorf("registration = %+v, want the expired one kept until the HSS answers, %+v", reg, expired)
+	}
+	if reg, ok, err := h.store.RegistrationOf(t.Context(), impu); err != nil || ok {
+		t.Errorf("the binding of %s is %+v (%v, %v), want none once the registration has expired", impu, reg, ok, err)
+	}
+	answer()
+	if !came(3*time.Second, func() bool {
+		_, ok, err := h.store.Registration(t.Context(), impi)
+		return err == nil && !ok
+	}) {
+		t.Fatalf("the registration stays after the HSS answered; SARs = %v", h.hss.assignments())
+	}
+	if sub := h.hss.subscriber(t); sub.State != hss.NotRegistered || sub.ServerName != "" {
+		t.Errorf("the HSS holds the user %v at %q, want %v at no S-CSCF", sub.State, sub.ServerName, hss.NotRegistered)
+	}
+	for _, sar := range h.hss.assignments()[1:] {
+		if sar != cx.TimeoutDeregistration {
+			t.Errorf("SARs = %v, want TIMEOUT_DEREGISTRATION after the registration", h.hss.assignments())
+			break
+		}
+	}
+}
+
 // TestASlowExpiryHoldsUpNeitherAnotherNorClose: the HSS does not answer
 // the SAR of one user's expiry, so that handler waits. The expiry of
 // another user is handled all the same. Close lets the handler that
-// waits finish, since the registration it ended has left the store and
-// its SAR would go unsent otherwise, but waits for it no longer than its
-// claim: after that the expiry is any instance's.
+// waits finish, as it lets every handler (ims.Sweep), but waits for it
+// no longer than its claim: after that the expiry is any instance's.
 func TestASlowExpiryHoldsUpNeitherAnotherNorClose(t *testing.T) {
 	const otherIMPI = "001010000000002@" + domain
 	const lease = 2 * time.Second
