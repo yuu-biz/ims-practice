@@ -10,6 +10,8 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -252,6 +254,92 @@ func TestResponderRefusesCERWithoutCommonApplication(t *testing.T) {
 	}
 	if _, err := diam.ReadMessage(conn, dict.Default); !errors.Is(err, io.EOF) {
 		t.Errorf("after the CEA, read returned %v, want EOF (the HSS closes)", err)
+	}
+}
+
+// A server with an Admission answers the CER of a peer that the policy
+// does not take with DIAMETER_UNKNOWN_PEER, in a CEA with the E bit, and
+// closes the connection (RFC 6733 5.3, 7.1.3, 7.2). The peer gets no
+// entry, so nothing can be sent to it. A peer that the policy takes
+// opens its connection as on any server. The policy sees the Origin-Host
+// of the CER and the address the connection comes from.
+func TestAServerRefusesTheCERsOfUnknownPeers(t *testing.T) {
+	const known, unknown = "dea.epc.mnc002.mcc001.3gppnetwork.org", "stranger.example.invalid"
+	deaNode, logs := newRelayNode("dea.epc.mnc001.mcc001.3gppnetwork.org")
+	var mu sync.Mutex
+	var seen []Candidate
+	server, err := deaNode.ListenAdmitting("127.0.0.1:0", func(c Candidate) error {
+		mu.Lock()
+		seen = append(seen, c)
+		mu.Unlock()
+		if !strings.EqualFold(c.OriginHost, known) {
+			return errors.New("no partner of that name")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Stop()
+
+	conn, err := net.Dial("tcp", server.Addr())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	cer := diam.NewRequest(diam.CapabilitiesExchange, 0, dict.Default)
+	cer.NewAVP(avp.OriginHost, avp.Mbit, 0, datatype.DiameterIdentity(unknown))
+	cer.NewAVP(avp.OriginRealm, avp.Mbit, 0, datatype.DiameterIdentity("example.invalid"))
+	cer.NewAVP(avp.HostIPAddress, avp.Mbit, 0, datatype.Address(net.IPv4(127, 0, 0, 1)))
+	cer.NewAVP(avp.VendorID, avp.Mbit, 0, datatype.Unsigned32(0))
+	cer.NewAVP(avp.ProductName, 0, 0, datatype.UTF8String("test"))
+	cer.NewAVP(avp.AuthApplicationID, avp.Mbit, 0, datatype.Unsigned32(ApplicationIDRelay))
+	if _, err := cer.WriteTo(conn); err != nil {
+		t.Fatal(err)
+	}
+	conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	cea, err := diam.ReadMessage(conn, dict.Default)
+	if err != nil {
+		t.Fatalf("no CEA to the unknown peer: %v", err)
+	}
+	if cea.Header.CommandCode != diam.CapabilitiesExchange || isRequest(cea) {
+		t.Fatalf("got %s, want CEA", commandName(cea))
+	}
+	if got := resultCode(cea); got != DiameterUnknownPeer {
+		t.Errorf("Result-Code = %d, want DIAMETER_UNKNOWN_PEER (%d)", got, DiameterUnknownPeer)
+	}
+	if cea.Header.CommandFlags&diam.ErrorFlag == 0 {
+		t.Error("the CEA of a protocol error has no E bit")
+	}
+	if cea.Header.HopByHopID != cer.Header.HopByHopID || cea.Header.EndToEndID != cer.Header.EndToEndID {
+		t.Error("CEA identifiers do not match the CER")
+	}
+	if got := originHost(cea); got != deaNode.Identity().OriginHost {
+		t.Errorf("the CEA comes from %q, want the node of the server", got)
+	}
+	if _, err := diam.ReadMessage(conn, dict.Default); !errors.Is(err, io.EOF) {
+		t.Errorf("after the CEA, read returned %v, want EOF (the server closes)", err)
+	}
+	if server.peer(unknown) != nil {
+		t.Error("the server holds an entry of the peer it refused")
+	}
+	waitForLog(t, logs, fields{"msg": "refused a CER from an unknown peer", "peer": unknown, "reason": "no partner of that name"})
+
+	partner, _ := newRelayNode(known)
+	toServer := partner.Connect(PeerConfig{Address: server.Addr(), OriginHost: deaNode.Identity().OriginHost})
+	defer toServer.Stop()
+	deadline := time.Now().Add(5 * time.Second)
+	for !toServer.Available() || server.peer(known) == nil {
+		if time.Now().After(deadline) {
+			t.Fatal("the peer that the policy takes did not open its connection")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	want := []Candidate{{OriginHost: unknown, Source: netip.MustParseAddr("127.0.0.1")}, {OriginHost: known, Source: netip.MustParseAddr("127.0.0.1")}}
+	if !slices.Equal(seen, want) {
+		t.Errorf("the policy saw %v, want %v", seen, want)
 	}
 }
 

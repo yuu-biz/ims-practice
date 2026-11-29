@@ -820,6 +820,24 @@ type Server struct {
 	refusedBy map[string]bool
 	closed    bool
 	peers     map[string]connected // by lower-case Origin-Host
+	// admit is the local policy over the peers the server takes, nil for
+	// a server that takes every peer (ListenAdmitting).
+	admit Admission
+}
+
+// Admission is the local policy by which a server decides whether it
+// takes a peer whose CER has arrived on a new connection. RFC 6733 5.3
+// leaves to that policy whether a node takes a CER from a peer that is
+// not in its peer table (2.6). An Admission returns nil to take the
+// peer, and otherwise why the node does not know it.
+type Admission func(Candidate) error
+
+// Candidate is a peer as a server sees it when its CER arrives: the
+// Origin-Host of the CER, which is the identity of the peer (5.6.1), and
+// the address that the connection comes from.
+type Candidate struct {
+	OriginHost string
+	Source     netip.Addr
 }
 
 // connected is a peer that has connected to a server, with what the CER
@@ -843,12 +861,26 @@ type connected struct {
 // TCP works on every machine that runs the containers of this project,
 // which SCTP does not. Rx leaves nothing out this way, as TS 29.214 5.2
 // leaves its connections to the base protocol.
+//
+// The server takes every peer that sends a CER, the local policy that
+// RFC 6733 5.3 allows: a node that does not know beforehand which nodes
+// connect to it has no peer table to look them up in. The entry of such
+// a peer lives as long as its connection.
 func (n *Node) Listen(address string) (*Server, error) {
+	return n.ListenAdmitting(address, nil)
+}
+
+// ListenAdmitting is Listen for a server that takes only the peers that
+// admit lets in. It answers the CER of any other peer with
+// DIAMETER_UNKNOWN_PEER and closes the connection (RFC 6733 5.3). A nil
+// admit takes every peer, as Listen does.
+func (n *Node) ListenAdmitting(address string, admit Admission) (*Server, error) {
 	ln, err := net.Listen("tcp", address)
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{node: n, address: ln.Addr().String(), listener: ln, refusedBy: map[string]bool{}, peers: map[string]connected{}}
+	s := &Server{node: n, address: ln.Addr().String(), listener: ln, refusedBy: map[string]bool{}, peers: map[string]connected{},
+		admit: admit}
 	n.log.Info("listening", "address", s.address)
 	s.wg.Add(1)
 	go s.accept(ln)
@@ -991,6 +1023,14 @@ func (s *Server) handshake(conn net.Conn) {
 		return
 	}
 	s.node.record(log.With("peer", cer.OriginHost), conn, false, m)
+	// The policy runs before the lock, since it may wait, for DNS for
+	// instance, and the server goes on with its other connections.
+	if s.admit != nil {
+		if err := s.admit(Candidate{OriginHost: cer.OriginHost, Source: addrPort(conn.RemoteAddr()).Addr()}); err != nil {
+			s.refuse(log.With("peer", cer.OriginHost), conn, m, err)
+			return
+		}
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1022,6 +1062,22 @@ func (s *Server) handshake(conn net.Conn) {
 		delete(s.peers, key)
 		s.mu.Unlock()
 	}()
+}
+
+// refuse answers cer, the CER of a peer that the server does not take,
+// with DIAMETER_UNKNOWN_PEER and closes the connection (RFC 6733 5.3).
+// The peer gets no state machine: the server knows no such peer. The
+// Result-Code is a protocol error, so the CEA has the E bit and the form
+// of the answer-message of 7.2 (7.1.3).
+func (s *Server) refuse(log *slog.Logger, conn net.Conn, cer *diam.Message, why error) {
+	defer conn.Close()
+	log.Warn("refused a CER from an unknown peer", "reason", why.Error())
+	cea := ProtocolErrorAnswer(s.node.identity, cer, DiameterUnknownPeer)
+	s.node.record(log, conn, true, cea)
+	conn.SetWriteDeadline(time.Now().Add(s.node.timers.Answer))
+	if _, err := cea.WriteTo(conn); err != nil {
+		log.Info("write failed", "error", err.Error())
+	}
 }
 
 // Stop closes the listener for good and stops every peer, each with a

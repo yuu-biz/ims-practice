@@ -39,10 +39,13 @@ const (
 	// application that the node does not support, such as one for a
 	// relay agent itself, which supports none of its own (6.1.4).
 	DiameterApplicationUnsupported uint32 = 3007 // 7.1.3
-	DiameterUnknownSessionID       uint32 = 5002 // 7.1.5
-	DiameterAuthorizationRejected  uint32 = 5003 // 7.1.5
-	DiameterAVPOccursTooManyTimes  uint32 = 5009 // 7.1.5
-	DiameterNoCommonApplication    uint32 = 5010 // 7.1.5
+	// DiameterUnknownPeer is the answer to a CER from a peer that the
+	// local policy of the node does not take (5.3).
+	DiameterUnknownPeer           uint32 = 3010 // 7.1.3
+	DiameterUnknownSessionID      uint32 = 5002 // 7.1.5
+	DiameterAuthorizationRejected uint32 = 5003 // 7.1.5
+	DiameterAVPOccursTooManyTimes uint32 = 5009 // 7.1.5
+	DiameterNoCommonApplication   uint32 = 5010 // 7.1.5
 	// DiameterInvalidAVPLength is the answer to a request with an AVP
 	// whose length does not fit it, which names that AVP in a Failed-AVP
 	// (7.1.5, 7.5).

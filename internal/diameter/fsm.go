@@ -282,9 +282,9 @@ func fromClosed(s State, e Event) (State, []Action) {
 		if s.Role != Responder {
 			return s, nil
 		}
-		// Local policy accepts a CER from any Origin-Host, which RFC
-		// 6733 5.3 allows. The peer entry lives as long as the
-		// connection.
+		// The server has taken the peer by its local policy before the
+		// CER gets here (RFC 6733 5.3, Server.handshake). The peer entry
+		// lives as long as the connection.
 		s.PeerHost = e.OriginHost
 		if !hasCommonApplication(s.Applications, e.ApplicationIDs) {
 			// RFC 6733 5.3: answer DIAMETER_NO_COMMON_APPLICATION and
