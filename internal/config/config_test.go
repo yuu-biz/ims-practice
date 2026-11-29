@@ -371,6 +371,15 @@ func TestParseCombinedRoles(t *testing.T) {
 			Realm: "ims.mnc001.mcc001.3gppnetwork.org"}}) {
 		t.Errorf("service_centres: %v, %+v", err, cfg.HSS.ServiceCentres)
 	}
+	// A service centre of another network has the realm of that network,
+	// to which the HSS sends its alert through the DEA.
+	foreign := "  service_centres:\n    - address: \"12025550150\"\n" +
+		"      hosts: [sc.ims.mnc002.mcc001.3gppnetwork.org]\n      realm: ims.mnc002.mcc001.3gppnetwork.org\n"
+	if cfg, err := Parse(strings.NewReader(strings.Replace(combinedYAML, "hss:\n", "hss:\n"+foreign, 1))); err != nil ||
+		!reflect.DeepEqual(cfg.HSS.ServiceCentres, []hss.ServiceCentre{{Address: "12025550150",
+			Hosts: []string{"sc.ims.mnc002.mcc001.3gppnetwork.org"}, Realm: "ims.mnc002.mcc001.3gppnetwork.org"}}) {
+		t.Errorf("service_centres of another network: %v, %+v", err, cfg.HSS.ServiceCentres)
+	}
 	// TS 23.003 19.2: the HSS processes the realm of the MCC and MNC of
 	// the home domain as well, which a node of another network names.
 	if got := cfg.HSS.HomeNetworkRealm; got != "epc.mnc001.mcc001.3gppnetwork.org" {
