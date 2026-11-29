@@ -160,8 +160,10 @@ func (g *IPSMGW) exitIBCF(recipient string) (sip.URI, bool) {
 // SIMPLIFIED: TS 23.204 6.4 steps 2 to 4. A short message for a user
 // with an MSISDN in another network goes from the SC to an SMS-GMSC,
 // which asks the HSS of that network for the routeing information and
-// hands the short message to its IP-SM-GW over MAP or SGd. This project
-// has neither, so the short message crosses the II-NNI in a SIP MESSAGE
+// hands the short message to its IP-SM-GW over MAP or SGd. The stub of
+// the SC inside the IP-SM-GW (internal/sc) reaches neither, and no MAP
+// or Diameter link joins the networks that use it, so the short message
+// crosses the II-NNI in a SIP MESSAGE
 // to the recipient's number, as TS 23.204 6.3a and 6.4a carry one
 // between IMS networks for users without an MSISDN. The MESSAGE is not
 // the one of TS 24.341 5.3.3.5.2: it has the RP-DATA alone, without the
