@@ -27,6 +27,10 @@ const ctlUsage = `usage: ue ctl [-control host:port] ACTION
   swap              POST /swap
   merge             POST /merge      three-way session of the two calls
   conference        GET  /conference the conference and its users
+  register          POST /register   registers again
+  sms-availability on|off
+                    PUT  /sms-availability {"available": true|false}
+                                     off answers each short message 480
 `
 
 // ctlRequest is the request of the control API that a "ue ctl" action
@@ -45,8 +49,10 @@ func ctlRequest(args []string) (method, path string, body any, err error) {
 		return http.MethodPost, "/call", map[string]string{"target": rest[0]}, nil
 	case action == "hangup" && len(rest) == 1:
 		return http.MethodPost, "/hangup", map[string]string{"call_id": rest[0]}, nil
+	case action == "sms-availability" && len(rest) == 1 && (rest[0] == "on" || rest[0] == "off"):
+		return http.MethodPut, "/sms-availability", map[string]bool{"available": rest[0] == "on"}, nil
 	case len(rest) == 0 && (action == "answer" || action == "hangup" || action == "hold" || action == "resume" ||
-		action == "swap" || action == "merge"):
+		action == "swap" || action == "merge" || action == "register"):
 		return http.MethodPost, "/" + action, nil, nil
 	}
 	return "", "", nil, errCtlUsage
