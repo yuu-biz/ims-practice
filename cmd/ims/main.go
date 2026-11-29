@@ -216,6 +216,9 @@ func run(configPath string, log *slog.Logger, level *slog.LevelVar) error {
 			}
 			server, err = node.ListenAdmitting(d.Listen, internal)
 			if err != nil {
+				if external != nil {
+					external.Stop()
+				}
 				return err
 			}
 		}
