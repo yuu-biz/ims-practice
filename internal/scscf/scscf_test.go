@@ -765,6 +765,15 @@ func TestTheSAROfAnAuthenticationTimeoutIsSentAgain(t *testing.T) {
 				t.Fatalf("REGISTER got %d, want 401", r.StatusCode)
 			}
 			waitForAssignments(t, h.hss, cx.AuthenticationTimeout, cx.AuthenticationTimeout)
+			// The fake HSS counts a SAR when it arrives, before the HSS
+			// stub takes it and before the S-CSCF reads the SAA and
+			// removes the challenge. The sweep marks the expiry done only
+			// once the handler that got the SAA has returned, so the HSS
+			// has been told, and the S-CSCF has acted on its answer, by
+			// then.
+			if !came(3*time.Second, func() bool { return h.failing.handled(RegAwaitAuthExpiry) > 0 }) {
+				t.Fatalf("the expiry was never marked done after the SARs %v", h.hss.assignments())
+			}
 			if sub := h.hss.subscriber(t); sub.State != hss.NotRegistered || sub.ServerName != "" || sub.AuthenticationPending {
 				t.Errorf("the HSS holds the user %v at %q with the authentication pending %v, want %v at no S-CSCF with none pending",
 					sub.State, sub.ServerName, sub.AuthenticationPending, hss.NotRegistered)
