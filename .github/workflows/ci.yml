@@ -78,7 +78,7 @@ jobs:
         run: python scripts/check_simplified.py
       - name: every abbreviation in the guides is in the glossary
         run: python scripts/check_glossary.py
-      - name: the Japanese headings are plain phrases and say シーケンス図
+      - name: Japanese text uses the project term for sequence diagrams
         run: python scripts/check_japanese.py
       - name: the display filters of a guide are the same in both languages, and a scenario runs them
         run: python scripts/guide_filters.py --check

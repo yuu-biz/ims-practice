@@ -1,102 +1,26 @@
 # Watching the signalling
 
-The chapters of this book read signalling drawn from captures and from the ladder diagrams of the Lab. The two show the same signalling, but on different grounds. A capture is a file of the packets themselves that crossed the Docker bridge: what is in it was observed. The Lab builds its ladder from copies of the messages that the nodes send it. The content of the SIP and Diameter messages is observed there too, but which SIP request a Cx or Rx message was for is something the Lab infers by a rule. An inference can be wrong.
+A registration capture shows a REGISTER arriving at the S-CSCF and a MAR leaving for the HSS. The REGISTER has a Call-ID and the MAR has a Diameter Session-Id. Comparing these identifiers cannot tell you which REGISTER triggered the MAR.
 
-This chapter explains where a capture comes from and what it does not show, what the display filters of the book keep, what the Lab builds and what it infers, and how to tell transactions and dialogs apart in a capture.
+The Lab reads copies supplied by the nodes. It associates the MAR with a REGISTER for the same subscriber that the sending node received within the preceding two seconds. When requests for one subscriber overlap, the inferred association can be wrong.
+
+## Observed and inferred
+
+| What to know | The capture | The ladder of the Lab |
+| --- | --- | --- |
+| The content of SIP and Diameter messages | Observed, as it crossed the bridge | Observed, as in the copies of the nodes. Diameter as JSON |
+| A message a node sent to itself | Not there | Observed: an arrow back to the same column |
+| Which SIP request a Cx or Rx message was for | Written nowhere | Inferred: the rule of 2 seconds and the same user |
+| Which dialogs are one call | The icid-value header can be observed | The Lab's reading of the icid-value |
+| RTP, HTTP, DNS | Observed | Not drawn |
+| The PPR and RTR that the HSS sends on its own | Observed | Not drawn |
+| The UE cards, the access network, the faults panel | Not concerned | Not from the copies: the state that the APIs of the UE simulator, the EPC stub and the fault agent return |
+
+The figures of the book are neither. They are schematics drawn from the guides and the code. To check a value, the capture is the ground.
 
 ## The setup of this chapter
 
 The setup is `deploy/compose`. Every node is on one Docker network (172.28.0.0/24), whose bridge is named `ims0`. The capture container `capture` listens on the bridge, and the Lab (172.28.0.60) receives the copies of the nodes on UDP port 9060. The rules of transactions and dialogs are given with the clauses of RFC 3261.
-
-## A capture shows what crossed the bridge
-
-![All nodes are attached to one bridge; capture listens on it and writes a file named after the time it started](figures/03-captures.one-file.file.svg)
-
-The `capture` container does not join the network of the nodes; it uses the network of the host as it is. From there it runs tcpdump on the bridge `ims0` and writes every packet to `captures/ims-<start time in UTC>.pcap`. The nodes start only after tcpdump runs in this container, so the first message of each node is in the file too. Each start makes a new file, and a file stays until it is deleted. In the setup that joins two networks, each of the three bridges, those of the two networks and that of the link between them, gets a capture container and a file of its own.
-
-Some things are not in a capture. One is a message that a node sends to itself. When the S-CSCF serves both the caller and the callee, it sends an INVITE to itself. That message never leaves the container, so the bridge never shows it. The other is a packet that tcpdump missed. The capture script explains how that happens, and what it sets to make it rarer.
-
-[images/capture/capture.sh](../../../images/capture/capture.sh)
-
-```sh
-# The kernel keeps the packets that tcpdump has not written out yet in a
-# buffer of its own, and drops the ones that no longer fit. A dropped
-# packet leaves a hole that nothing in the file points at: the capture
-# simply does not hold that message, and whoever reads the file sees the
-# flow go on without it. -B asks for 32 MiB rather than the 2 MiB that
-# the default gives, so that a burst on the bridge does not fill the
-# buffer while tcpdump waits for the processor. -U writes each packet out
-# as it comes, so that a reader of the file sees the flow as it happens.
-exec tcpdump -i "$iface" -U -n -B 32768 -w "$file"
-```
-
-The kernel keeps in a buffer of its own the packets that tcpdump has not written out yet, and drops those that do not fit. A dropped packet leaves no trace in the file: to a reader, the flow simply goes on without that message. `-B 32768` widens the buffer from the default 2 mebibytes to 32, and `-U` writes each packet out as it comes. That a message is not in a capture does not prove that it was not sent.
-
-### What is in the file before any registration
-
-Before any UE does anything, the file holds the Diameter connections coming up. The display filter `diameter` shows them.
-
-| Look at | What to see |
-| --- | --- |
-| CER and CEA | Seven connections to port 3868: Cx from the I-CSCF and the S-CSCF, Sh from the two ASs, SGd from the IP-SM-GW to the SC, S6c from the SC to the HSS, Rx from the P-CSCF to the PCRF |
-| DWR and DWA | A side that has heard nothing for about 30 seconds asks whether its peer is alive (RFC 3539 3.4.1) |
-| DPR and DPA | A node that stops tells its peer before it closes the connection. A stopped S-CSCF sends a DPR with Disconnect-Cause `REBOOTING` |
-
-## What a display filter keeps
-
-One file holds all the signalling of the setup. A display filter of Wireshark keeps only what is to be read. A filter joins the following parts with `&&` (and) and `||` (or), and turns one round with `not` or `!`.
-
-| Written | What it keeps |
-| --- | --- |
-| `sip`, `diameter`, `rtp` | Every packet of that protocol |
-| `diameter.cmd.code == 302` | What has a field equal to a value. 302 is the LIR and LIA of Cx |
-| `diameter.cmd.code in {302, 306, 307}` | What has a field equal to one of several values |
-| `ip.addr == 172.28.0.70` | Both directions of one node, here the IP-SM-GW. `ip.src` and `ip.dst` are one direction |
-| `sip.CSeq.method in {"MESSAGE", "REGISTER"}` | SIP messages of some methods |
-| `sip.Call-ID == "<Call-ID>"` | The messages of one dialog |
-| `not udp.port == 9060` | Everything but the copies for the Lab |
-
-The guides that the chapters of the book point to use the following filters. Each keeps the messages of its flow and hides what has nothing to do with it.
-
-Registration. It keeps SIP, the Cx messages (command codes 300 and above) and the NAPTR and SRV queries, and hides the watchdog of Diameter (DWR and DWA, command code 280).
-
-```text
-sip || diameter.cmd.code >= 300 || dns.qry.type == 35 || dns.qry.type == 33
-```
-
-Calls. It keeps SIP, the LIR and LIA, the NAPTR queries (ENUM), and RTP and RTCP.
-
-```text
-sip || diameter.cmd.code == 302 || dns.qry.type == 35 || rtp || rtcp
-```
-
-SMS. It keeps REGISTER and MESSAGE, the SIP of the IP-SM-GW, the LIR, UDR and PUR, the commands of SGd and S6c, and this project's Ready-For-SM.
-
-```text
-sip.CSeq.method in {"MESSAGE", "REGISTER"} || (sip && ip.addr == 172.28.0.70) || diameter.cmd.code in {302, 306, 307, 8388645, 8388646, 8388647, 8388648, 8388649, 16777214}
-```
-
-The supplementary services. It keeps the SIP that is not registration, subscription or short message, the HTTP of the MMTel AS (Ut), and the SAR, LIR, UDR and PUR.
-
-```text
-(sip && !(sip.CSeq.method in {"REGISTER", "SUBSCRIBE", "NOTIFY", "MESSAGE"})) || (http && ip.addr == 172.28.0.75) || diameter.cmd.code in {301, 302, 306, 307}
-```
-
-The MRF. It keeps the SIP of the calls, the subscriptions to conferences and the HTTP of the MRFP (Mp).
-
-```text
-(sip && !(sip.CSeq.method in {"REGISTER", "SUBSCRIBE", "NOTIFY", "MESSAGE"})) || (sip.Event contains "conference") || (http && ip.addr == 172.28.0.86)
-```
-
-VoLTE. It keeps the SIP of registration and calls, the commands of Rx (AAR, STR, ASR), the MAR and the API of the EPC stub.
-
-```text
-(sip && !(sip.CSeq.method in {"SUBSCRIBE", "NOTIFY", "MESSAGE"})) || diameter.cmd.code in {265, 274, 275, 303} || (http && ip.addr == 172.28.0.80)
-```
-
-The guide on interconnection has a table of filters for the three captures of the two networks and the link between them. The guide on SMS has a table of filters on the fields of the RP and TP layers.
-
-Wireshark also draws what a filter kept. **Statistics > Flow Graph** with **Limit to display filter** ticked makes a ladder diagram of the messages left. **Telephony > VoIP Calls** lists each SIP dialog as a call, and **Play Streams** plays its audio.
 
 ## The Lab builds from the copies the nodes send
 
@@ -294,19 +218,95 @@ func (st *store) joinCall(e *callIDEntry, s *sip.Message, callID string) bool {
 
 When a copy of the INVITE that starts a dialog (one with no tag in To) has an icid-value, the Lab adds that dialog to the call of that value. The UE's own copy of its INVITE has no P-Charging-Vector yet. The P-CSCF adds it, so the dialog joins with the copy of the next leg. The P-CSCF takes the header out of what it sends to a UE, so the UEs never see the value. The Dialogs column of the Calls panel is the number of dialogs joined.
 
-## Observed and inferred
+## A capture shows what crossed the bridge
 
-| What to know | The capture | The ladder of the Lab |
-| --- | --- | --- |
-| The content of SIP and Diameter messages | Observed, as it crossed the bridge | Observed, as in the copies of the nodes. Diameter as JSON |
-| A message a node sent to itself | Not there | Observed: an arrow back to the same column |
-| Which SIP request a Cx or Rx message was for | Written nowhere | Inferred: the rule of 2 seconds and the same user |
-| Which dialogs are one call | The icid-value header can be observed | The Lab's reading of the icid-value |
-| RTP, HTTP, DNS | Observed | Not drawn |
-| The PPR and RTR that the HSS sends on its own | Observed | Not drawn |
-| The UE cards, the access network, the faults panel | Not concerned | Not from the copies: the state that the APIs of the UE simulator, the EPC stub and the fault agent return |
+![All nodes are attached to one bridge; capture listens on it and writes a file named after the time it started](figures/03-captures.one-file.file.svg)
 
-The figures of the book are neither. They are schematics drawn from the guides and the code. To check a value, the capture is the ground.
+The `capture` container does not join the network of the nodes; it uses the network of the host as it is. From there it runs tcpdump on the bridge `ims0` and writes every packet to `captures/ims-<start time in UTC>.pcap`. The nodes start only after tcpdump runs in this container, so the first message of each node is in the file too. Each start makes a new file, and a file stays until it is deleted. In the setup that joins two networks, each of the three bridges, those of the two networks and that of the link between them, gets a capture container and a file of its own.
+
+Some things are not in a capture. One is a message that a node sends to itself. When the S-CSCF serves both the caller and the callee, it sends an INVITE to itself. That message never leaves the container, so the bridge never shows it. The other is a packet that tcpdump missed. The capture script explains how that happens, and what it sets to make it rarer.
+
+[images/capture/capture.sh](../../../images/capture/capture.sh)
+
+```sh
+# The kernel keeps the packets that tcpdump has not written out yet in a
+# buffer of its own, and drops the ones that no longer fit. A dropped
+# packet leaves a hole that nothing in the file points at: the capture
+# simply does not hold that message, and whoever reads the file sees the
+# flow go on without it. -B asks for 32 MiB rather than the 2 MiB that
+# the default gives, so that a burst on the bridge does not fill the
+# buffer while tcpdump waits for the processor. -U writes each packet out
+# as it comes, so that a reader of the file sees the flow as it happens.
+exec tcpdump -i "$iface" -U -n -B 32768 -w "$file"
+```
+
+The kernel keeps in a buffer of its own the packets that tcpdump has not written out yet, and drops those that do not fit. A dropped packet leaves no trace in the file: to a reader, the flow simply goes on without that message. `-B 32768` widens the buffer from the default 2 mebibytes to 32, and `-U` writes each packet out as it comes. That a message is not in a capture does not prove that it was not sent.
+
+### What is in the file before any registration
+
+Before any UE does anything, the file holds the Diameter connections coming up. The display filter `diameter` shows them.
+
+| Look at | What to see |
+| --- | --- |
+| CER and CEA | Seven connections to port 3868: Cx from the I-CSCF and the S-CSCF, Sh from the two ASs, SGd from the IP-SM-GW to the SC, S6c from the SC to the HSS, Rx from the P-CSCF to the PCRF |
+| DWR and DWA | A side that has heard nothing for about 30 seconds asks whether its peer is alive (RFC 3539 3.4.1) |
+| DPR and DPA | A node that stops tells its peer before it closes the connection. A stopped S-CSCF sends a DPR with Disconnect-Cause `REBOOTING` |
+
+## What a display filter keeps
+
+One file holds all the signalling of the setup. A display filter of Wireshark keeps only what is to be read. A filter joins the following parts with `&&` (and) and `||` (or), and turns one round with `not` or `!`.
+
+| Written | What it keeps |
+| --- | --- |
+| `sip`, `diameter`, `rtp` | Every packet of that protocol |
+| `diameter.cmd.code == 302` | What has a field equal to a value. 302 is the LIR and LIA of Cx |
+| `diameter.cmd.code in {302, 306, 307}` | What has a field equal to one of several values |
+| `ip.addr == 172.28.0.70` | Both directions of one node, here the IP-SM-GW. `ip.src` and `ip.dst` are one direction |
+| `sip.CSeq.method in {"MESSAGE", "REGISTER"}` | SIP messages of some methods |
+| `sip.Call-ID == "<Call-ID>"` | The messages of one dialog |
+| `not udp.port == 9060` | Everything but the copies for the Lab |
+
+The guides that the chapters of the book point to use the following filters. Each keeps the messages of its flow and hides what has nothing to do with it.
+
+Registration. It keeps SIP, the Cx messages (command codes 300 and above) and the NAPTR and SRV queries, and hides the watchdog of Diameter (DWR and DWA, command code 280).
+
+```text
+sip || diameter.cmd.code >= 300 || dns.qry.type == 35 || dns.qry.type == 33
+```
+
+Calls. It keeps SIP, the LIR and LIA, the NAPTR queries (ENUM), and RTP and RTCP.
+
+```text
+sip || diameter.cmd.code == 302 || dns.qry.type == 35 || rtp || rtcp
+```
+
+SMS. It keeps REGISTER and MESSAGE, the SIP of the IP-SM-GW, the LIR, UDR and PUR, the commands of SGd and S6c, and this project's Ready-For-SM.
+
+```text
+sip.CSeq.method in {"MESSAGE", "REGISTER"} || (sip && ip.addr == 172.28.0.70) || diameter.cmd.code in {302, 306, 307, 8388645, 8388646, 8388647, 8388648, 8388649, 16777214}
+```
+
+The supplementary services. It keeps the SIP that is not registration, subscription or short message, the HTTP of the MMTel AS (Ut), and the SAR, LIR, UDR and PUR.
+
+```text
+(sip && !(sip.CSeq.method in {"REGISTER", "SUBSCRIBE", "NOTIFY", "MESSAGE"})) || (http && ip.addr == 172.28.0.75) || diameter.cmd.code in {301, 302, 306, 307}
+```
+
+The MRF. It keeps the SIP of the calls, the subscriptions to conferences and the HTTP of the MRFP (Mp).
+
+```text
+(sip && !(sip.CSeq.method in {"REGISTER", "SUBSCRIBE", "NOTIFY", "MESSAGE"})) || (sip.Event contains "conference") || (http && ip.addr == 172.28.0.86)
+```
+
+VoLTE. It keeps the SIP of registration and calls, the commands of Rx (AAR, STR, ASR), the MAR and the API of the EPC stub.
+
+```text
+(sip && !(sip.CSeq.method in {"SUBSCRIBE", "NOTIFY", "MESSAGE"})) || diameter.cmd.code in {265, 274, 275, 303} || (http && ip.addr == 172.28.0.80)
+```
+
+The guide on interconnection has a table of filters for the three captures of the two networks and the link between them. The guide on SMS has a table of filters on the fields of the RP and TP layers.
+
+Wireshark also draws what a filter kept. **Statistics > Flow Graph** with **Limit to display filter** ticked makes a ladder diagram of the messages left. **Telephony > VoIP Calls** lists each SIP dialog as a call, and **Play Streams** plays its audio.
 
 ## What this explanation rests on
 

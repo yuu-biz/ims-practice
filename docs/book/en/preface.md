@@ -24,7 +24,7 @@ Reading the introduction in order gives the whole map. After that, any intermedi
 
 ## How a chapter is built
 
-Every chapter answers its question in its first few sentences. Then it follows the grounds for the answer: the condition in the specifications, the code that decides it, the state that changes and the result. Two sections end each chapter.
+The registration chapter starts with the difference between two REGISTER requests, then follows the values recorded between them. The design chapters compare outcomes as conditions change. Each account points to the code or test behind a decision and to the guide for observing the signals.
 
 - **What this explanation rests on.** The names of the code and the tests that the explanation was checked against, and what each test checks. A test is said to show only what it checks.
 - **Running it yourself.** For those who want to see the same flow in a capture of their own, the sections of the guides ([docs/guide/en/](../../guide/en/README.md)) to go to. The chapter is complete without them.
@@ -33,7 +33,7 @@ The text keeps four things apart: what the specifications require, what this imp
 
 ## Figures and slides
 
-The figures of the book are scenes of the slides of this repository ([slides/](../../../slides/README.md)), drawn at one step. In the HTML of the slides the same scene goes forward one step at a time. A chapter and its slides take the same question: the chapter gives the reasons and the exceptions, the slides the places and the changes.
+Many signalling figures in the book are scenes of the slides of this repository ([slides/](../../../slides/README.md)), drawn at one step. In the HTML of the slides the same scene goes forward one step at a time. A chapter and its slides take the same question: the chapter gives the reasons and the exceptions, the slides the places and the changes.
 
 A figure reads like this.
 
