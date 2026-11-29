@@ -706,12 +706,18 @@ for pair in "$cer_from_third $third_host" "$cer_from_sc_name $sc_a_host" "$cer_f
 		fail=1
 	fi
 done
+# got_unknown_peer NAME: the host NAME has logged a CEA with
+# DIAMETER_UNKNOWN_PEER. It logs the CEA a moment after DEA-A has logged
+# that it refused the CER.
+got_unknown_peer() {
+	docker logs "${project}-$1" >"e2e-out/$1.log" 2>&1 || true
+	grep '"command":"CEA"' "e2e-out/$1.log" | grep -q '"result_code":3010'
+}
 for name in "${cer_hosts[@]}"; do
-	docker logs "${project}-$name" >"e2e-out/$name.log" 2>&1 || true
-	if grep '"command":"CEA"' "e2e-out/$name.log" | grep -q '"result_code":3010'; then
+	if wait_for 30 got_unknown_peer "$name"; then
 		echo "ok   $name got a CEA with DIAMETER_UNKNOWN_PEER"
 	else
-		echo "FAIL $name got no CEA with DIAMETER_UNKNOWN_PEER (e2e-out/$name.log)"
+		echo "FAIL $name logged no CEA with DIAMETER_UNKNOWN_PEER within 30 s (e2e-out/$name.log)"
 		fail=1
 	fi
 	docker rm -f "${project}-$name" >/dev/null 2>&1 || true
