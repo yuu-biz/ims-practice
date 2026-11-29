@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/netip"
 	"sync"
 
@@ -68,7 +69,9 @@ type call struct {
 	// in a response, until the ACK or the PRACK answers it (offers).
 	// previews holds, for a termination that the session description of
 	// a provisional response that is not reliable moved, the request that
-	// response answered (previewed).
+	// response answered (previewed). prepared holds, for a request whose
+	// answer came in a reliable provisional response with preconditions,
+	// agreed as it was before that answer (prepares).
 	mediaMu  sync.Mutex
 	media    *MediaContext
 	ended    bool
@@ -76,6 +79,7 @@ type call struct {
 	agreed   map[Side]netip.AddrPort
 	offered  map[Side]responseOffer
 	previews map[Side]*sip.Message
+	prepared map[*sip.Message]map[Side]netip.AddrPort
 }
 
 // responseOffer is an offer that one side made in a response to a
@@ -404,6 +408,60 @@ func (c *call) previewed(d interconnect.Direction, req *sip.Message) {
 	c.previews[from] = req
 }
 
+// prepares notes that the answer to the offer of req came in a reliable
+// provisional response with preconditions, before agree takes it. Such
+// an offer and answer only make the new media ready: the change counts
+// as carried out once media with them is sent or received, or once an
+// offer and answer without preconditions are done (RFC 6141 3.3). So the
+// call keeps where each termination sent for the last offer and answer
+// before it, to go back there when req then gets no 2xx (Unanswered). A
+// reliable provisional response that comes again leaves what the first
+// one kept.
+func (c *call) prepares(req *sip.Message) {
+	c.mediaMu.Lock()
+	defer c.mediaMu.Unlock()
+	if _, ok := c.prepared[req]; ok {
+		return
+	}
+	if c.prepared == nil {
+		c.prepared = map[*sip.Message]map[Side]netip.AddrPort{}
+	}
+	c.prepared[req] = maps.Clone(c.agreed)
+}
+
+// settles forgets what prepares kept for req, which has its 2xx: the
+// change is carried out, and the offer and answer stay those that are
+// done.
+func (c *call) settles(req *sip.Message) {
+	c.mediaMu.Lock()
+	defer c.mediaMu.Unlock()
+	delete(c.prepared, req)
+}
+
+// takeBack has agreed be again what prepares kept for req, which got no
+// 2xx, and reports whether it kept anything.
+func (c *call) takeBack(req *sip.Message) bool {
+	c.mediaMu.Lock()
+	defer c.mediaMu.Unlock()
+	before, ok := c.prepared[req]
+	if !ok {
+		return false
+	}
+	delete(c.prepared, req)
+	c.agreed = before
+	return true
+}
+
+// withPreconditions reports whether the session description of m sets
+// a precondition on its audio stream (sdp.Session.AudioConditional).
+func withPreconditions(m *sip.Message) bool {
+	if !sip.HasSessionDescription(m) {
+		return false
+	}
+	s, err := sdp.Parse(m.Body)
+	return err == nil && s.AudioConditional()
+}
+
 // answersFor reports whether the session description of resp is the
 // answer of the offer in the request it answers, or the offer of a
 // request without one: the one in a 2xx, or in a reliable provisional
@@ -507,9 +565,29 @@ func (c *call) Refused(req *sip.Message, d b2bua.Direction, status int) {
 // that RFC 3261 14.1 leaves. When the TrGW does not take a change back,
 // the termination keeps sending where the side no longer takes the
 // media, and the IBCF releases the call (ok false).
+//
+// An answer without preconditions in a reliable provisional response to
+// req has carried the change out (RFC 6141 3.3): both sides have it, and
+// it stays the last offer and answer though req then fails. One with
+// preconditions has only made the new media ready (prepares), so after
+// it both terminations go back where the offer and answer before req
+// said, and those are the last ones again (takeBack).
+//
+// SIMPLIFIED: RFC 6141 3.3. With preconditions, the change also counts
+// as carried out once a side has sent or received media with the new
+// parameters, or once an offer and answer without preconditions are done
+// in another request within the re-INVITE, such as an UPDATE. The IBCF
+// does not ask the TrGW whether such media has passed, and does not look
+// at the other requests within the re-INVITE: it takes the error
+// response as saying that nothing was carried out. Nor does it take back
+// the offer that a re-INVITE without one gets in a reliable provisional
+// response, and the answer in its PRACK, when they came with
+// preconditions.
 func (c *call) Unanswered(req *sip.Message, d b2bua.Direction) bool {
+	sides := c.movedFor(req, c.across(d))
+	c.takeBack(req)
 	ok := true
-	for _, side := range c.movedFor(req, c.across(d)) {
+	for _, side := range sides {
 		if err := c.goBack(side); err != nil {
 			c.log.Warn("the TrGW does not go back to the last offer and answer: the IBCF releases the call",
 				"method", string(req.Method), "side", string(side), "error", err.Error())
@@ -522,7 +600,8 @@ func (c *call) Unanswered(req *sip.Message, d b2bua.Direction) bool {
 // movedFor are the terminations that the IBCF moved for req, a request
 // within a dialog that crosses in d: the one facing the side that sent
 // an offer in req, and the one facing the other side when a provisional
-// response to req that is not reliable moved it (previewed). A
+// response to req that is not reliable moved it (previewed), or a
+// reliable one whose answer came with preconditions (prepares). A
 // termination that another request moved, one with an offer of its own
 // on the way, is not among them: that request leaves its own offer
 // open, and puts its own termination back when it fails.
@@ -534,8 +613,9 @@ func (c *call) movedFor(req *sip.Message, d interconnect.Direction) []Side {
 	}
 	c.mediaMu.Lock()
 	previewed := c.previews[to] == req
+	_, prepared := c.prepared[req]
 	c.mediaMu.Unlock()
-	if previewed {
+	if previewed || prepared {
 		sides = append(sides, to)
 	}
 	return sides
@@ -716,6 +796,9 @@ func (c *call) Response(resp, req *sip.Message, d b2bua.Direction) (b2bua.Messag
 		if err := c.throughTrGW(m, c.across(d)); err != nil && c.notPassedOn("a response", err, "status", resp.StatusCode) {
 			return b2bua.Message{}, false
 		}
+		if resp.StatusCode >= 200 {
+			c.settles(req)
+		}
 		switch {
 		case !sip.HasSessionDescription(resp):
 			// A response without SDP, such as a 180, ends no offer. A 2xx
@@ -735,6 +818,9 @@ func (c *call) Response(resp, req *sip.Message, d b2bua.Direction) (b2bua.Messag
 			c.previewed(c.across(d), req)
 		case sip.HasSessionDescription(req):
 			// The answer to the offer of req.
+			if resp.StatusCode < 200 && withPreconditions(resp) {
+				c.prepares(req)
+			}
 			c.agree(c.across(d), offerOf(req))
 		default:
 			// An offer to a request without one, which the ACK or the

@@ -540,6 +540,11 @@ units:
       - internal/pcscf/session.go:answerInRequest
       - internal/pcscf/release.go:release
       - internal/pcscf/session.go:goBack
+      - internal/pcscf/session.go:takeBack
+      - internal/pcscf/session.go:noteAuthorized
+      - internal/pcscf/session.go:withPreconditions
+      - internal/pcscf/dialog.go:AuthorizedMedia
+      - internal/sdp/precondition.go:AudioConditional
       - internal/pcscf/dialog.go:relatching
       - internal/pcscf/dialog.go:ResponseOffer
       - internal/pcscf/dialog.go:answering
@@ -551,6 +556,8 @@ units:
       - internal/ims/route.go:Finish
       - internal/ibcf/call.go:Unanswered
       - internal/ibcf/call.go:goBack
+      - internal/ibcf/call.go:prepares
+      - internal/ibcf/call.go:takeBack
       - internal/ibcf/call.go:callStays
       - internal/sip/indialog.go:lost
     tests:
@@ -563,6 +570,7 @@ units:
       - internal/pcscf/renegotiate_test.go:TestRejectedOfferAfterAPreviewKeepsTheAuthorisedMedia
       - internal/pcscf/renegotiate_test.go:TestAnswerAfterAPreviewIsAuthorisedOnce
       - internal/pcscf/renegotiate_test.go:TestRejectedOfferAfterAReliableAnswerKeepsTheNewMedia
+      - internal/pcscf/renegotiate_test.go:TestRejectedOfferAfterAReliableAnswerWithPreconditionsGoesBack
       - internal/pcscf/renegotiate_test.go:TestRefusedAnswerOfThe2xxAfterAPreviewReleasesTheDialog
       - internal/pcscf/offerless_test.go:TestOfferInThe2xxOfAReINVITEWithoutAnOfferIsRelayedAndAuthorised
       - internal/pcscf/offerless_test.go:TestOfferInThe2xxOfTheUEIsRelayedAndAuthorised
@@ -586,6 +594,7 @@ units:
       - internal/ibcf/rollback_test.go:TestCancelledReInvitePutsTheTrGWBack
       - internal/ibcf/rollback_test.go:TestRejectedOfferAfterAPreviewGoesBackToTheLastOfferAndAnswer
       - internal/ibcf/rollback_test.go:TestRejectedOfferAfterAReliableAnswerKeepsIt
+      - internal/ibcf/rollback_test.go:TestRejectedOfferAfterAReliableAnswerWithPreconditionsGoesBack
       - internal/sip/indialog_test.go:TestA481WithinTheDialogEndsTheCall
       - internal/sip/reinviteprack_test.go:TestPRACKOfAReINVITEThatGets481EndsTheCall
     standards:
@@ -594,10 +603,10 @@ units:
       - RFC 3264 8.3.1
       - RFC 3311 5.3
       - RFC 6141 3.3, 3.4
-      - TS 24.229 V18.11.0 5.2.8.1.2, 5.10.2.4, 5.10.3.4, 6.1.4.2, 6.7.2.1
+      - TS 24.229 V18.11.0 5.2.8.1.2, 5.10.2.4, 5.10.3.4, 6.1.4.2, 6.1.4.3, 6.7.2.1
       - TS 29.214 V20.0.0 4.4.2, A.1
     evidence: [code, test, illustration]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: 7714207799880871f0013406e2ebd2aa2376bb8b
   - id: design-maintenance
     question:
       ja: 保守で外すとき、正常に止めるとき、プロセスが消えるとき、保存先を失うとき、どの仕事を断り、どれを終えるか

@@ -8,6 +8,7 @@ import (
 
 	"github.com/yuu-biz/ims-practice/internal/ibcf"
 	"github.com/yuu-biz/ims-practice/internal/ims"
+	"github.com/yuu-biz/ims-practice/internal/precondition"
 	"github.com/yuu-biz/ims-practice/internal/sdp"
 	"github.com/yuu-biz/ims-practice/internal/sip"
 )
@@ -458,7 +459,8 @@ func TestRejectedOfferGoesBackToTheAnswerInAPRACK(t *testing.T) {
 
 // TestRejectedOfferAfterAReliableAnswerKeepsIt: the callee answers the
 // re-INVITE of UE A1 in a reliable 183, at another port, and then turns
-// the offer down with 488. That answer is the one that counts, and the
+// the offer down with 488. Neither SDP has preconditions. That answer is
+// the one that counts, and the
 // offer and the answer are done with it (RFC 3261 13.2.1, RFC 3262 5):
 // UE A1 has it, since each IBCF copies a reliable provisional response
 // reliably and passes the PRACK back. So the 488 puts no termination
@@ -517,6 +519,118 @@ func TestRejectedOfferAfterAReliableAnswerKeepsIt(t *testing.T) {
 	}
 	if got := onlyContext(t, p.b.trgw).remote[ibcf.CoreSide]; got != answered {
 		t.Errorf("TrGW-B sends to %s after the 488, want %s of the answer in the reliable 183", got, answered)
+	}
+	if err := call.Bye(); err != nil {
+		t.Fatalf("BYE: %v", err)
+	}
+	p.waitReleased(t)
+}
+
+// withQoS is body, an SDP, with the segmented QoS preconditions of a
+// VoLTE UE on its audio stream (TS 24.229 6.1.2, 6.1.3), as the table of
+// role writes them in an offer or, given the offer, in its answer (RFC
+// 3312 5.1, 5.2).
+func withQoS(t *testing.T, body []byte, role precondition.Role, offer []byte) []byte {
+	t.Helper()
+	s, err := sdp.Parse(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	table := precondition.NewSegmented(role, precondition.Mandatory, precondition.Optional)
+	attrs := table.Offer()
+	if offer != nil {
+		o, err := sdp.Parse(offer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		offered, err := o.AudioMedia().Preconditions()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if attrs, err = table.Answer(offered); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.AudioMedia().SetPreconditions(attrs)
+	return s.Bytes()
+}
+
+// TestRejectedOfferAfterAReliableAnswerWithPreconditionsGoesBack: UE A1
+// offers another port in a re-INVITE with preconditions, and the callee
+// answers with preconditions in a reliable 183, at another port of its
+// own, which UE A1 acknowledges. That offer and answer only make the new
+// media ready, and the change counts as carried out only once the media
+// use them (RFC 6141 3.3). The callee then ends the re-INVITE with the
+// 580 of a UE whose network cannot reserve the resources (TS 24.229
+// 6.1.4.3), having carried nothing out, and the session is as it was
+// before the re-INVITE (RFC 3261 14.1). So each IBCF puts both
+// terminations of its TrGW back where they sent before the re-INVITE.
+func TestRejectedOfferAfterAReliableAnswerWithPreconditionsGoesBack(t *testing.T) {
+	p := newPair(t, nil)
+	callee := p.b.startPreviewingCallee(t, false)
+	call := p.a.invite(t, p.b.sipURI(), p.a.offer(t, sdp.VoLTECodecs(), 1, ""), nil)
+	if resp := final(t, call); resp.StatusCode != 200 {
+		t.Fatalf("the INVITE got %d, want 200", resp.StatusCode)
+	}
+	inA, _ := planA.instanceHosts(0)
+	inB, _ := planB.instanceHosts(0)
+	p.a.waitAcknowledged(t, inA)
+	p.b.waitAcknowledged(t, inB)
+	wantA, wantB := onlyContext(t, p.a.trgw).remote, onlyContext(t, p.b.trgw).remote
+
+	moved := netip.AddrPortFrom(p.a.media.Addr(), p.a.media.Port()+2)
+	answered := netip.AddrPortFrom(callee.media.Addr(), callee.media.Port()+2)
+	offer := p.a.offerAt(t, moved.Port(), 2)
+	offer.Content = withQoS(t, offer.Content, precondition.Originating, nil)
+	rejected := make(chan *sip.Message, 1)
+	go func() {
+		resp, err := call.ReInvite(offer)
+		if err != nil {
+			t.Errorf("re-INVITE: %v", err)
+		}
+		rejected <- resp
+	}()
+	var st *sip.ServerTransaction
+	select {
+	case st = <-callee.reinvites:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the re-INVITE did not reach the callee")
+	}
+	progress := callee.reliable(st.Request, 183, answered)
+	progress.Set("Require", sip.Option100rel+", "+sip.OptionPrecondition)
+	progress.Body = withQoS(t, progress.Body, precondition.Terminating, st.Request.Body)
+	st.Respond(progress)
+	select {
+	case <-callee.pracks:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the reliable 183 of the callee got no PRACK")
+	}
+	if got := onlyContext(t, p.a.trgw).remote[ibcf.CoreSide]; got != moved {
+		t.Fatalf("TrGW-A sends to %s after the 183, want %s of the offer", got, moved)
+	}
+	if got := onlyContext(t, p.b.trgw).remote[ibcf.CoreSide]; got != answered {
+		t.Fatalf("TrGW-B sends to %s after the 183, want %s of its answer", got, answered)
+	}
+	st.Respond(sip.NewResponse(st.Request, 580, ""))
+	select {
+	case resp := <-rejected:
+		if resp == nil || resp.StatusCode != 580 {
+			t.Fatalf("the re-INVITE got %v, want 580", resp)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the re-INVITE got no final response")
+	}
+
+	if got := onlyContext(t, p.a.trgw).remote; !maps.Equal(got, wantA) {
+		t.Errorf("TrGW-A sends to %v after the 580, want %v of the last offer and answer before the re-INVITE", got, wantA)
+	}
+	if got := onlyContext(t, p.b.trgw).remote; !maps.Equal(got, wantB) {
+		t.Errorf("TrGW-B sends to %v after the 580, want %v of the last offer and answer before the re-INVITE", got, wantB)
+	}
+	select {
+	case <-call.Done():
+		t.Fatal("the call ended")
+	default:
 	}
 	if err := call.Bye(); err != nil {
 		t.Fatalf("BYE: %v", err)

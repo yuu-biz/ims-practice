@@ -626,7 +626,7 @@ peer -> UE  200 (INVITE)   the answer, a=sendrecv
 UE -> peer  ACK
 ```
 
-With preconditions, the offer and answer of the 183 only make the new parameters ready, and the peer starts to use them once it sends media with them (RFC 6141 3.3). The UE takes the error as saying that the peer used none of them, without looking at the media to tell ([What this project simplifies](call.md#what-this-project-simplifies)): it goes back to the session before the hold and sends no new re-INVITE. No node of this network answers a re-INVITE in a reliable 183, so the capture of `scripts/e2e-volte.sh` does not have these exchanges; the tests in `internal/ue/holdprack_test.go` play the peer.
+With preconditions, the offer and answer of the 183 only make the new parameters ready, and the peer starts to use them once it sends media with them (RFC 6141 3.3). The UE takes the error as saying that the peer used none of them, without looking at the media to tell ([What this project simplifies](call.md#what-this-project-simplifies)): it goes back to the session before the hold and sends no new re-INVITE. The P-CSCF decides the same way: it puts the media relay back to the session before the re-INVITE, and gives the PCRF the media of that session again ([When the far end turns an offer down](call.md#when-the-far-end-turns-an-offer-down)). No node of this network answers a re-INVITE in a reliable 183, so the capture of `scripts/e2e-volte.sh` does not have these exchanges; the tests in `internal/ue/holdprack_test.go` play the peer.
 
 ## Run it
 
