@@ -682,7 +682,7 @@ cer_host() {
 		-v "$PWD/e2e-out/$name.yaml:/etc/ims/node.yaml:ro" ims-practice/ims:dev >/dev/null
 }
 cer_host cer-from-third "$cer_from_third" "$third_host" epc.mnc099.mcc001.3gppnetwork.org
-cer_host cer-from-sc-name "$cer_from_sc_name" "$sc_a_host" "$home_domain"
+cer_host cer-from-sc-name "$cer_from_sc_name" "$sc_a_host" ims.mnc001.mcc001.3gppnetwork.org
 cer_host cer-from-dea-b-name "$cer_from_dea_b_name" "$dea_b_host" epc.mnc002.mcc001.3gppnetwork.org
 # refused_by_dea_a waits up to 30 s for DEA-A to log that it refused the
 # CER of host from address.
