@@ -21,6 +21,7 @@ import (
 	"github.com/yuu-biz/ims-practice/internal/sh"
 	"github.com/yuu-biz/ims-practice/internal/sip"
 	"github.com/yuu-biz/ims-practice/internal/sms"
+	"github.com/yuu-biz/ims-practice/internal/smsc"
 )
 
 // SIP is where a CSCF role listens and how it names itself.
@@ -947,11 +948,94 @@ type SC struct {
 	// autonomous retries to the operator. Nil takes the schedule of
 	// smsc.DefaultRetrySchedule.
 	RetryDelays []time.Duration
+	// Numbering is the network of the SC and the number ranges that give
+	// the network of each recipient, so that the SC sends the S6c
+	// requests for a recipient of another network to the realm of that
+	// network through the DEA (TS 29.338 5.3.1.1.2). Nil, without
+	// number_ranges, has every recipient in the network of the SC.
+	Numbering *smsc.Numbering
 }
 
 type rawSC struct {
 	Address     string          `yaml:"address"`
 	RetryDelays []time.Duration `yaml:"retry_delays"`
+	// Network is the PLMN of the SC, which number_ranges needs to tell
+	// the ranges of its own network from those of the others.
+	Network      *rawPLMN         `yaml:"network"`
+	NumberRanges []rawNumberRange `yaml:"number_ranges"`
+}
+
+type rawPLMN struct {
+	MCC string `yaml:"mcc"`
+	MNC string `yaml:"mnc"`
+}
+
+// rawNumberRange is one number range: the numbers that begin with
+// prefix, an international number such as +1202555015, belong to the
+// PLMN of mcc and mnc.
+type rawNumberRange struct {
+	Prefix string `yaml:"prefix"`
+	MCC    string `yaml:"mcc"`
+	MNC    string `yaml:"mnc"`
+}
+
+// validate reads a PLMN. TS 23.003 2.2: the MCC has three digits and the
+// MNC two or three.
+func (raw rawPLMN) validate() (smsc.PLMN, error) {
+	if !isDigits(raw.MCC, 3, 3) || !isDigits(raw.MNC, 2, 3) {
+		return smsc.PLMN{}, fmt.Errorf("MCC %q and MNC %q must be three digits and two or three digits", raw.MCC, raw.MNC)
+	}
+	return smsc.PLMN{MCC: raw.MCC, MNC: raw.MNC}, nil
+}
+
+// validateNumbering reads network and number_ranges. It refuses a
+// prefix listed twice, which would give one number two networks. A
+// range inside a longer one is allowed: the longest prefix that
+// matches a number gives its network.
+func (raw *rawSC) validateNumbering() (*smsc.Numbering, error) {
+	switch {
+	case raw.Network == nil && raw.NumberRanges == nil:
+		return nil, nil
+	case raw.Network == nil:
+		return nil, errors.New("network: required with number_ranges, to tell the ranges of the network of the SC")
+	case len(raw.NumberRanges) == 0:
+		return nil, errors.New("number_ranges: required with network, and not empty")
+	}
+	home, err := raw.Network.validate()
+	if err != nil {
+		return nil, fmt.Errorf("network: %w", err)
+	}
+	n := &smsc.Numbering{Home: home}
+	ownRange := false
+	for i, r := range raw.NumberRanges {
+		prefix, ok := strings.CutPrefix(r.Prefix, "+")
+		if !ok || !isDigits(prefix, 1, 15) {
+			return nil, fmt.Errorf("number_ranges[%d].prefix: %q is not the leading digits of an international number, such as +1202555015", i, r.Prefix)
+		}
+		if slices.ContainsFunc(n.Ranges, func(o smsc.NumberRange) bool { return o.Prefix == prefix }) {
+			return nil, fmt.Errorf("number_ranges[%d].prefix: %q listed twice", i, r.Prefix)
+		}
+		network, err := rawPLMN{MCC: r.MCC, MNC: r.MNC}.validate()
+		if err != nil {
+			return nil, fmt.Errorf("number_ranges[%d]: %w", i, err)
+		}
+		ownRange = ownRange || network.Realm() == home.Realm()
+		n.Ranges = append(n.Ranges, smsc.NumberRange{Prefix: prefix, Network: network})
+	}
+	// The status reports go to the senders, the subscribers of the
+	// network of the SC, by their numbers too.
+	if !ownRange {
+		return nil, fmt.Errorf("number_ranges: no range of the network of the SC, %s, so the SC could reach none of its own subscribers", home)
+	}
+	return n, nil
+}
+
+// OtherNetworks reports whether a number range of the SC is of another
+// network than its own: the SC then reaches the DEA.
+func (c SC) OtherNetworks() bool {
+	return c.Numbering != nil && slices.ContainsFunc(c.Numbering.Ranges, func(r smsc.NumberRange) bool {
+		return r.Network.Realm() != c.Numbering.Home.Realm()
+	})
 }
 
 func (raw *rawSC) validate() (SC, error) {
@@ -967,7 +1051,11 @@ func (raw *rawSC) validate() (SC, error) {
 			return SC{}, fmt.Errorf("retry_delays[%d]: %v is not a positive duration", i, d)
 		}
 	}
-	return SC{Address: address, RetryDelays: raw.RetryDelays}, nil
+	numbering, err := raw.validateNumbering()
+	if err != nil {
+		return SC{}, err
+	}
+	return SC{Address: address, RetryDelays: raw.RetryDelays, Numbering: numbering}, nil
 }
 
 // e164Digits reads an international number such as +12025550199 and

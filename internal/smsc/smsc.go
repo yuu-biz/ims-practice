@@ -22,6 +22,11 @@
 // TS 23.040 lets the SC be one node with the SMS-GMSC and the SMS-IWMSC
 // (4.1, Figure 4), and this package is all three.
 //
+// The recipient may be a subscriber of another network. The SC then
+// sends the S6c requests to the HSS of that network, and the TFR to the
+// serving node it names, through the Diameter Edge Agent of its own
+// network (networks.go).
+//
 // The package works on the decoded structs of package sgd and does not
 // touch Diameter itself. The role that wires it passes each OFR and ALR
 // that arrives to the method of the same name and sends back the answer
@@ -86,11 +91,16 @@ type Config struct {
 	// messages to, and the SC-Address of every request (TS 29.338
 	// 6.3.3.2).
 	Address string
-	// HSSRealm is the Destination-Realm of the S6c requests. HSSHost is
-	// their Destination-Host, or empty to let the Diameter routing find
-	// the HSS of the user (TS 29.338 5.3.1.1.3).
+	// HSSRealm is the Destination-Realm of the S6c requests for the
+	// recipients of the network of the SC. HSSHost is their
+	// Destination-Host, or empty to let the Diameter routing find the HSS
+	// of the user (TS 29.338 5.3.1.1.3).
 	HSSRealm string
 	HSSHost  string
+	// OtherNetworks is how the SC reaches the recipients of other
+	// networks (networks.go). Nil has every recipient in the network of
+	// the SC.
+	OtherNetworks *OtherNetworks
 	// RetrySchedule is how long the SC waits after an attempt that
 	// failed for a reason that may pass: the n-th failure in a row waits
 	// the n-th delay, and the last delay repeats. Empty means

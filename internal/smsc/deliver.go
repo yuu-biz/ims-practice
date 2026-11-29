@@ -251,8 +251,9 @@ type outcome struct {
 	reason string
 }
 
-// attempt delivers m once: it asks the HSS for the nodes that serve the
-// recipient and forwards the message to them in turn.
+// attempt delivers m once: it asks the HSS of the network of the
+// recipient for the nodes that serve the recipient and forwards the
+// message to them in turn.
 func (c *SMSC) attempt(ctx context.Context, m Message, more bool, log *slog.Logger) outcome {
 	// The SC has to release the lease before it runs out.
 	ctx, cancel := context.WithTimeout(ctx, c.cfg.Lease*9/10)
@@ -261,9 +262,15 @@ func (c *SMSC) attempt(ctx context.Context, m Message, more bool, log *slog.Logg
 	if err != nil {
 		return outcome{kind: permanentFailure, reason: "cannot write the TPDU: " + err.Error()}
 	}
+	r, ok := c.routeTo(m.Destination)
+	if !ok {
+		// The SC took the message under a configuration whose number
+		// ranges covered the number, and no longer has one that does.
+		return outcome{kind: permanentFailure, reason: "no number range gives the network of the recipient"}
+	}
 
-	sra, err := c.s6c.SendRoutingInfoForSM(ctx, sgd.SendRoutingInfoForSMRequest{
-		Header:            c.s6cHeader(),
+	sra, err := r.s6c.SendRoutingInfoForSM(ctx, sgd.SendRoutingInfoForSMRequest{
+		Header:            r.header,
 		MSISDN:            m.Destination,
 		SupportedFeatures: sgd.SMSFSupport,
 		SCAddress:         c.cfg.Address,
@@ -281,9 +288,9 @@ func (c *SMSC) attempt(ctx context.Context, m Message, more bool, log *slog.Logg
 
 	var failures []failure
 	for _, node := range nodes {
-		f := c.forward(ctx, node, sra.UserName, tpdu, log)
+		f := c.forward(ctx, r, node, sra.UserName, tpdu, log)
 		if f == nil {
-			c.reportDelivered(ctx, m.Destination, node.kind, sra.MWDStatus, log)
+			c.reportDelivered(ctx, r, m.Destination, node.kind, sra.MWDStatus, log)
 			return outcome{kind: delivered}
 		}
 		failures = append(failures, *f)
@@ -291,7 +298,7 @@ func (c *SMSC) attempt(ctx context.Context, m Message, more bool, log *slog.Logg
 			break
 		}
 	}
-	c.reportDeliveryStatus(ctx, m.Destination, failures, log)
+	c.reportDeliveryStatus(ctx, r, m.Destination, failures, log)
 	// TS 23.040 8.1.1: the report to the SC carries the errors of every
 	// path. The message is kept if any of them may pass.
 	o := outcome{kind: permanentFailure}
@@ -428,6 +435,17 @@ func waitingFor(c sgd.SMDeliveryCause) *sgd.SMDeliveryCause { return &c }
 // once. Nor does a TFR to an MME go to another MME, as it carries the
 // number of that MME for MT SMS.
 //
+// A TFR for a recipient of another network goes to the serving node
+// that the HSS of that network named, over the connection of that node
+// to the SC if it has one, and through the DEA otherwise (mtForward).
+//
+// SIMPLIFIED: TS 29.338 6.2.2.3, RFC 6733 5.5.4. A TFR for an IP-SM-GW
+// of another network goes to no other instance of that IP-SM-GW, even
+// when the one the HSS named has not begun the delivery. The SC knows
+// the serving node that the SRA named, and no other node of that
+// network; the short message waits for the next retry or for the alert
+// of that HSS.
+//
 // SIMPLIFIED: RFC 6733 3 and 5.5.4. A TFR that got no answer is not sent
 // again as a copy, with the T flag and the same End-to-End Identifier,
 // which the IP-SM-GW would answer from the delivery of the first one.
@@ -437,9 +455,9 @@ func waitingFor(c sgd.SMDeliveryCause) *sgd.SMDeliveryCause { return &c }
 // new request of whichever instance holds the queue of the recipient at
 // the time; a copy would need the request and its identifier kept with
 // the queue.
-func (c *SMSC) forward(ctx context.Context, node servingNode, userName string, tpdu []byte, log *slog.Logger) *failure {
-	f := c.forwardTo(ctx, node, userName, tpdu, log)
-	if f == nil || !f.notBegun || node.kind != nodeIPSMGW {
+func (c *SMSC) forward(ctx context.Context, r route, node servingNode, userName string, tpdu []byte, log *slog.Logger) *failure {
+	f := c.forwardTo(ctx, r, node, userName, tpdu, log)
+	if f == nil || !f.notBegun || node.kind != nodeIPSMGW || !r.home() {
 		return f
 	}
 	// The other instances are the peers of the realm that took SGd in
@@ -455,7 +473,7 @@ func (c *SMSC) forward(ctx context.Context, node servingNode, userName string, t
 			"node", f.node.host, "reason", f.reason, "next_node", host)
 		other := node
 		other.host = host
-		if f = c.forwardTo(ctx, other, userName, tpdu, log); f == nil || !f.notBegun {
+		if f = c.forwardTo(ctx, r, other, userName, tpdu, log); f == nil || !f.notBegun {
 			return f
 		}
 	}
@@ -464,10 +482,10 @@ func (c *SMSC) forward(ctx context.Context, node servingNode, userName string, t
 
 // forwardTo sends the TPDU to node in a TFR, and returns nil when the
 // node delivered it.
-func (c *SMSC) forwardTo(ctx context.Context, node servingNode, userName string, tpdu []byte, log *slog.Logger) *failure {
+func (c *SMSC) forwardTo(ctx context.Context, r route, node servingNode, userName string, tpdu []byte, log *slog.Logger) *failure {
 	log = log.With("node", node.host)
 	log.Info("forwarding the short message", "node_kind", node.kind.String())
-	tfa, err := c.sgd.MTForwardShortMessage(ctx, sgd.MTForwardShortMessageRequest{
+	tfa, throughDEA, err := c.mtForward(ctx, r, sgd.MTForwardShortMessageRequest{
 		Header: diameter.Header{DestinationHost: node.host, DestinationRealm: node.realm},
 		// The IMSI, or the MT Correlation ID of an IP-SM-GW that
 		// answered the SRR in place of the HSS (TS 23.204 6.4 step 3c).
@@ -476,6 +494,9 @@ func (c *SMSC) forwardTo(ctx context.Context, node servingNode, userName string,
 		SMRPUI:            tpdu,
 		MMENumberForMTSMS: node.mmeNumber,
 	})
+	if throughDEA {
+		log.Info("the short message went through the DEA: the SC has no connection to the node")
+	}
 	if err != nil {
 		return &failure{node: node, tryNextNode: true, notBegun: errors.Is(err, diameter.ErrPeerUnavailable),
 			reason: "system failure: no answer: " + err.Error()}
@@ -534,7 +555,8 @@ func deliveryFailure(tfa sgd.MTForwardShortMessageAnswer) failure {
 // node it delivered through. Where that node is an IP-SM-GW, the
 // IP-SM-GW reports the failure to the HSS itself, and the HSS ignores
 // what the report of the SMS-GMSC says (TS 23.204 6.5a steps 17 and 19),
-// but still answers it.
+// but still answers it. For a recipient of another network, the report
+// goes to the HSS of that network, through the DEA, as the SRR did.
 //
 // SIMPLIFIED: TS 29.338 5.2.3.2. The SC reports each such failure, also
 // where the MWD-Status of the SRA shows that the HSS holds its address
@@ -542,7 +564,7 @@ func deliveryFailure(tfa sgd.MTForwardShortMessageAnswer) failure {
 // Such a report changes nothing in the HSS (TS 23.040 3.2.6 items 1a to
 // 1e), and the flag of a failure through the IP-SM-GW, UNRI, has no bit
 // in the MWD-Status (TS 29.338 Table 5.3.3.8/1).
-func (c *SMSC) reportDeliveryStatus(ctx context.Context, msisdn string, failures []failure, log *slog.Logger) {
+func (c *SMSC) reportDeliveryStatus(ctx context.Context, r route, msisdn string, failures []failure, log *slog.Logger) {
 	var outcome sgd.SMDeliveryOutcome
 	for _, f := range failures {
 		if f.waiting != nil {
@@ -552,7 +574,7 @@ func (c *SMSC) reportDeliveryStatus(ctx context.Context, msisdn string, failures
 	if outcome == (sgd.SMDeliveryOutcome{}) {
 		return
 	}
-	rda, err := c.sendDeliveryStatus(ctx, msisdn, outcome)
+	rda, err := c.sendDeliveryStatus(ctx, r, msisdn, outcome)
 	switch {
 	case err != nil:
 		log.Warn("the HSS did not answer the delivery status report; only the retries are left", "error", err.Error())
@@ -591,13 +613,13 @@ func (c *SMSC) reportDeliveryStatus(ctx context.Context, msisdn string, failures
 // alone where the MWD-Status asks for a report, and nothing otherwise.
 // The HSS of this project names one serving node, so a delivery it
 // routes has no second one.
-func (c *SMSC) reportDelivered(ctx context.Context, msisdn string, kind nodeKind, status *sgd.MWDStatus, log *slog.Logger) {
+func (c *SMSC) reportDelivered(ctx context.Context, r route, msisdn string, kind nodeKind, status *sgd.MWDStatus, log *slog.Logger) {
 	if status == nil || *status&(sgd.MWDMNRFSet|sgd.MWDMCEFSet|sgd.MWDMNRGSet) == 0 {
 		return
 	}
 	var outcome sgd.SMDeliveryOutcome
 	setOutcome(&outcome, kind, sgd.SMDeliveryCauseSuccessfulTransfer)
-	rda, err := c.sendDeliveryStatus(ctx, msisdn, outcome)
+	rda, err := c.sendDeliveryStatus(ctx, r, msisdn, outcome)
 	switch {
 	case err != nil:
 		log.Warn("the HSS did not answer the report of the delivery; its flags for the recipient stay set", "error", err.Error())
@@ -622,11 +644,11 @@ func setOutcome(o *sgd.SMDeliveryOutcome, kind nodeKind, cause sgd.SMDeliveryCau
 	}
 }
 
-// sendDeliveryStatus sends the HSS the RDR of TS 29.338 5.2.3 for
-// msisdn with outcome.
-func (c *SMSC) sendDeliveryStatus(ctx context.Context, msisdn string, outcome sgd.SMDeliveryOutcome) (sgd.ReportSMDeliveryStatusAnswer, error) {
-	return c.s6c.ReportSMDeliveryStatus(ctx, sgd.ReportSMDeliveryStatusRequest{
-		Header:            c.s6cHeader(),
+// sendDeliveryStatus sends the HSS of the network of the recipient, on
+// route r, the RDR of TS 29.338 5.2.3 for msisdn with outcome.
+func (c *SMSC) sendDeliveryStatus(ctx context.Context, r route, msisdn string, outcome sgd.SMDeliveryOutcome) (sgd.ReportSMDeliveryStatusAnswer, error) {
+	return r.s6c.ReportSMDeliveryStatus(ctx, sgd.ReportSMDeliveryStatusRequest{
+		Header:            r.header,
 		UserIdentifier:    sgd.UserIdentifier{MSISDN: msisdn},
 		SCAddress:         c.cfg.Address,
 		SMDeliveryOutcome: outcome,

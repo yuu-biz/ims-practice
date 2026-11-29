@@ -2039,7 +2039,7 @@ func TestTheServiceCentreEndsWhenTheNodeTellsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, stop := startSC(context.Background(), config.SC{Address: "12025550100"}, domain, time.Second, smsc.NewMemoryStore(),
-		node, server, hssGroup, quiet())
+		node, server, hssGroup, nil, quiet())
 	done := make(chan struct{})
 	go func() {
 		stop()
