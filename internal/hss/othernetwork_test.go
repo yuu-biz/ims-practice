@@ -215,12 +215,14 @@ func startRelay(t *testing.T, identity diameter.Identity, table diameter.Routing
 		return diameter.ProtocolErrorAnswer(node.Identity(), request, diameter.DiameterUnableToDeliver)
 	})
 	var server *diameter.Server
+	var servers []*diameter.Server
 	if listen {
 		var err error
 		if server, err = node.Listen("127.0.0.1:0"); err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(server.Stop)
+		servers = append(servers, server)
 	}
 	var connected []*diameter.Peer
 	for _, p := range peers {
@@ -228,7 +230,7 @@ func startRelay(t *testing.T, identity diameter.Identity, table diameter.Routing
 		t.Cleanup(peer.Stop)
 		connected = append(connected, peer)
 	}
-	r, err := diameter.NewRelay(node, table, connected, server, 5*time.Second, nil, quiet())
+	r, err := diameter.NewRelay(node, table, connected, servers, 5*time.Second, nil, quiet())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -114,10 +114,10 @@ func (t RoutingTable) serves(realm string) bool {
 // transaction state and no session state). An instance that stops ends
 // what it holds; the originators send those requests again.
 type Relay struct {
-	node   *Node
-	table  RoutingTable
-	peers  []*Peer
-	server *Server
+	node    *Node
+	table   RoutingTable
+	peers   []*Peer
+	servers []*Server
 	// wait is how long a request that the relay has sent on waits for
 	// its answer, over every attempt together.
 	wait     time.Duration
@@ -126,15 +126,15 @@ type Relay struct {
 }
 
 // NewRelay makes the relay of node, which routes by table. peers are
-// the peers the node connects to, and server the server that the other
-// peers connect to, nil on a node that listens for none. A request that
+// the peers the node connects to, and servers the servers that the other
+// peers connect to, none on a node that listens for none. A request that
 // the relay sends on waits at most wait for its answer, which is
 // longer than the Answer timer of the node: the relay does not read the
 // application, so it waits as long as the slowest answer of any
 // application that it relays. reg is the registry of the node, which
 // the relay counts its requests and answers in under the role dea; nil
 // gives it a registry of its own.
-func NewRelay(node *Node, table RoutingTable, peers []*Peer, server *Server, wait time.Duration,
+func NewRelay(node *Node, table RoutingTable, peers []*Peer, servers []*Server, wait time.Duration,
 	reg *metrics.Registry, log *slog.Logger) (*Relay, error) {
 	if reg == nil {
 		reg = metrics.NewRegistry()
@@ -143,7 +143,7 @@ func NewRelay(node *Node, table RoutingTable, peers []*Peer, server *Server, wai
 	if err != nil {
 		return nil, err
 	}
-	return &Relay{node: node, table: table, peers: slices.Clone(peers), server: server, wait: wait,
+	return &Relay{node: node, table: table, peers: slices.Clone(peers), servers: slices.Clone(servers), wait: wait,
 		measured: measured, log: log}, nil
 }
 
@@ -282,10 +282,10 @@ func (r *Relay) relay(request *diam.Message) *diam.Message {
 // connections are the connections of the relay to the peer whose
 // Origin-Host is host, those that take requests first: the ones the node
 // opened, in the order of the configuration, and the one that the peer
-// opened to its server. A configuration may name one host at several
-// addresses, and a peer that the node connects to may connect to its
-// server as well. A Diameter identity is an FQDN, which compares without
-// case.
+// opened to a server of the node. A configuration may name one host at
+// several addresses, and a peer that the node connects to may connect to
+// a server as well. A Diameter identity is an FQDN, which compares
+// without case.
 func (r *Relay) connections(host string) []*Peer {
 	var found []*Peer
 	for _, p := range r.peers {
@@ -293,8 +293,8 @@ func (r *Relay) connections(host string) []*Peer {
 			found = append(found, p)
 		}
 	}
-	if r.server != nil {
-		if p := r.server.peer(host); p != nil {
+	for _, s := range r.servers {
+		if p := s.peer(host); p != nil {
 			found = append(found, p)
 		}
 	}

@@ -308,7 +308,7 @@ func startRelay(t *testing.T, host string, table RoutingTable, reg *metrics.Regi
 		t.Cleanup(peer.Stop)
 		connected = append(connected, peer)
 	}
-	relay, err := NewRelay(node, table, connected, server, time.Second, reg, node.log)
+	relay, err := NewRelay(node, table, connected, []*Server{server}, time.Second, reg, node.log)
 	if err != nil {
 		t.Fatal(err)
 	}
