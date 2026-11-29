@@ -89,8 +89,8 @@ func (s *setup) toUE() bool { return s.leg == terminating }
 // in the PRACK or the ACK, gets no relay context, and its SDP is left as
 // it is and is not authorised. A re-INVITE without SDP has the relay
 // context of the dialog, and offerInResponse puts the offer of its 2xx
-// through it; offers in requests within the dialog are handled by
-// renegotiate.
+// or of a reliable provisional response through it; offers in requests
+// within the dialog are handled by renegotiate.
 //
 // SIMPLIFIED: RFC 3264 6. Only the first audio stream with a port goes
 // through the relay, even when the answer accepts another one instead.

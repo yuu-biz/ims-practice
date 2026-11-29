@@ -29,7 +29,7 @@ To reason about this, three things must be kept apart.
 | State | What it is | Where the P-CSCF keeps it | Where the IBCF keeps it |
 | --- | --- | --- | --- |
 | The last offer and answer that are done | Where each party takes its media, as far as SIP is concerned | `AccessRemote` and `CoreRemote` in the record of the dialog, in the store that the instances share | `agreed` of the call, in the memory of the instance |
-| The offer in progress | The address of an offer that has gone out and has no answer yet | `offered` in the handling of that request; the SDP of a provisional response that is not reliable in `previewed`. The offer in the 2xx of a re-INVITE without an offer in `PendingOffer` of the record of the dialog, until its ACK | The request itself, and `previews` |
+| The offer in progress | The address of an offer that has gone out and has no answer yet | `offered` in the handling of that request; the SDP of a provisional response that is not reliable in `previewed`. The offer that a re-INVITE without an offer gets in its 2xx or in a reliable provisional response in `PendingOffer` of the record of the dialog, until the ACK or the PRACK that answers it | The request itself, and `previews` |
 | The current setting of the relay | Where each termination really sends | Only inside the relay; the P-CSCF cannot ask | Inside the TrGW; the IBCF keeps a copy in `sends` |
 
 Take a call in which the UE takes its media at port A. The UE sends a re-INVITE that moves it to port B, and the far end turns it down with 488. In time order, for the access termination only:
@@ -306,34 +306,45 @@ A re-INVITE may carry no body. It then asks the other party for an offer: the 2x
 - **The answer of the ACK moves the other termination**, and only then does the PCRF get the service information, with the offer of the 2xx and this answer (TS 29.214 A.1).
 - **The offer waits in the record of the dialog.** The ACK of a 2xx is a request of its own, not part of the INVITE transaction, and may pass another P-CSCF instance than the re-INVITE.
 
+The other party may also answer the re-INVITE with its offer in a reliable provisional response. The answer is then in the PRACK of that response (RFC 3262 5), and the same three steps fall on the 183 and the PRACK: the offer of the 183 moves the termination that faces the party that offered, waits in the record of the dialog, and the answer of the PRACK moves the other termination and reaches the PCRF with the offer. The PRACK is a request within the dialog like the ACK, and may pass another instance too.
+
 [internal/pcscf/dialog.go](../../../internal/pcscf/dialog.go)
 
 ```go
-// ResponseOffer is the SDP offer that the 2xx of a re-INVITE without an
-// offer carried, as a Dialog keeps it until the ACK of that 2xx brings
-// the answer (RFC 3261 13.2.1, 14.1). The ACK may pass another P-CSCF
-// instance than the re-INVITE, so it is in the Store rather than in the
-// transaction.
+// ResponseOffer is the SDP offer that a response to a re-INVITE without
+// an offer carried, as a Dialog keeps it until the request that answers
+// it: the ACK of a 2xx (RFC 3261 13.2.1, 14.1), or the PRACK of a
+// reliable provisional response (RFC 3262 5). That request may pass
+// another P-CSCF instance than the re-INVITE, so the offer is in the
+// Store rather than in the transaction.
 type ResponseOffer struct {
 	// CSeq is the sequence number of the re-INVITE, and ToUE is true
 	// when it went towards the UE. Its ACK carries the same number (RFC
-	// 3261 13.2.2.4) and goes the same way, which tells the ACK that
-	// answers this offer from the ACK of another request: each party
-	// numbers its own requests (12.2.1.1), so the number alone does not.
+	// 3261 13.2.2.4), and so does the RAck of its PRACK (RFC 3262 7.2).
+	// Both go the same way as the re-INVITE, which tells the request that
+	// answers this offer from one of another request: each party numbers
+	// its own requests (12.2.1.1), so the number alone does not.
 	CSeq uint32
 	ToUE bool
+	// RSeq is that of the reliable provisional response that carried the
+	// offer, which the RAck of its PRACK names (RFC 3262 7.2), or zero
+	// for an offer in the 2xx.
+	RSeq uint32
 	// SDP is the offer as the UE sees it, and UE the address of the UE,
 	// for the service information that the PCRF gets with the answer (TS
 	// 29.214 A.1).
 	SDP []byte
 	UE  netip.Addr
-	// Authorized is true once the PCRF has the answer of the ACK. The
-	// far end sends its 2xx again until the ACK comes, so the same ACK
-	// comes again, and the PCRF gets that answer once (TS 29.214 A.1).
+	// Authorized is true once the PCRF has the answer. The far end sends
+	// its 2xx again until the ACK comes, so the same ACK comes again; a
+	// PRACK may come again too (RFC 3262 4). The PCRF gets that answer
+	// once (TS 29.214 A.1).
 	Authorized bool
 ```
 
 The ACK that answers the offer carries the CSeq number of the re-INVITE (RFC 3261 13.2.2.4), but the number alone does not tell it: each party numbers its own requests (12.2.1.1), so an ACK of the other party may carry the same number. `CSeq` and `ToUE` together pick the ACK out. The party that sent the 2xx sends it again until the ACK arrives (13.3.1.4), and the other party answers each 2xx with the ACK again. Each of those ACKs reaches the relay, which moves nothing, and `Authorized` has the answer reach the PCRF once. A 2xx that comes again leaves the offer that the record keeps, and `Authorized`, as they were.
+
+For an offer in a reliable provisional response, `RSeq` keeps the RSeq of that response. The RAck of the PRACK names it with the CSeq of the re-INVITE (RFC 3262 7.2), and only a PRACK whose RAck names both answers the offer. The SDP of any other PRACK, such as one for a later reliable response, is a new offer, which goes to `renegotiate`. The UAC should not send the PRACK again when the 183 comes again, though doing so is no error (RFC 3262 4), and `Authorized` has such a PRACK reach the PCRF no more. The 2xx that ends the re-INVITE may repeat the offer. The record then keeps the offer of the 183, with `Authorized` set, and the ACK of that 2xx, which carries no answer, ends it.
 
 The responses of the re-INVITE go through this part of `offerInResponse`:
 
@@ -356,16 +367,22 @@ The responses of the re-INVITE go through this part of `offerInResponse`:
 		// (RFC 3261 13.2.1); the SDP of one that is not reliable shows it
 		// before it comes, and a refusal of the offer after it still
 		// releases the dialog.
-		if resp.StatusCode >= 200 || resp.Requires(sip.Option100rel) {
-			taken = true
-		} else {
+		if resp.StatusCode < 200 && !resp.Requires(sip.Option100rel) {
 			previewed = sent
+			return
+		}
+		taken = true
+		offer := ResponseOffer{CSeq: cseq.Number, ToUE: toUE, SDP: ueSide(received, resp.Body, !toUE), UE: ue}
+		if resp.StatusCode < 200 {
+			// The offer of a reliable provisional response is answered in
+			// the PRACK of that response (RFC 3262 5), not in the ACK.
+			offer.RSeq, _ = sip.ParseRSeq(resp.Get("RSeq"))
 		}
 ```
 
-`taken` plays the part of `settled`: only a 2xx or a reliable provisional response carries the offer (RFC 3261 13.2.1, 14.1). A 183 that is not reliable only shows it. The relay follows its SDP all the same, so that early media of the changed session pass, and the address goes into `previewed`. When the re-INVITE then gets no 2xx, the session is as it was before it (14.1). The `unanswered` of `offerInResponse` has that termination go back with `goBack`, before the response goes on, and when the relay does not take it back, the P-CSCF releases the dialog once the response has gone, as for a re-INVITE that offers.
+`taken` plays the part of `settled`: only a 2xx or a reliable provisional response carries the offer (RFC 3261 13.2.1, 14.1), and only such an offer goes into the record of the dialog, as `offer`. A 183 that is not reliable only shows it. The relay follows its SDP all the same, so that early media of the changed session pass, and the address goes into `previewed`. When the re-INVITE then gets no 2xx, the session is as it was before it (14.1). The `unanswered` of `offerInResponse` has that termination go back with `goBack`, before the response goes on, and when the relay does not take it back, the P-CSCF releases the dialog once the response has gone, as for a re-INVITE that offers.
 
-When the relay does not take the offer of the 2xx while `taken` is false, after such a 183 too, the P-CSCF has no SDP of its own with the address of the relay to pass on. The 2xx is the final response of the request and goes on as it came, and `release` with `true` waits for its ACK, so that no BYE overtakes the 2xx. The record then keeps no offer, and the answer of that ACK reaches neither the relay nor the PCRF. The P-CSCF releases the dialog in the same way when the store does not take the offer: the ACK would then find no offer to answer, and would go on as it came.
+When the relay does not take the offer of the 2xx while `taken` is false, after such a 183 too, the P-CSCF has no SDP of its own with the address of the relay to pass on. The 2xx is the final response of the request and goes on as it came, and `release` with `true` waits for its ACK, so that no BYE overtakes the 2xx. The record then keeps no offer, and the answer of that ACK reaches neither the relay nor the PCRF. The P-CSCF releases the dialog in the same way when the store does not take the offer: the ACK or the PRACK would then find no offer to answer, and would go on as it came.
 
 The ACK is handled in `forwardACK`:
 
@@ -382,7 +399,7 @@ The ACK is handled in `forwardACK`:
 		p.log.Warn("could not note the ACK in the dialog: the store failed", "call_id", ack.Get("Call-ID"), "error", err.Error())
 	}
 	log := p.log.With("method", string(sip.ACK), "call_id", key.CallID)
-	if offered != nil && !p.answerInACK(out, d, *offered, first, toUE, log) {
+	if offered != nil && p.answerInRequest(out, d, *offered, first, toUE, log) != nil {
 		// The answer goes no further than the P-CSCF, so neither does the
 		// ACK that carries it.
 		log.Warn("the answer in the ACK is not pointed at the media relay: the P-CSCF releases the dialog")
@@ -391,9 +408,23 @@ The ACK is handled in `forwardACK`:
 	}
 ```
 
-`answering` gives the kept offer when this ACK is the one that answers it, and `first` is true only the first time. `answerInACK` puts the answer through the relay, writes the new address to the record of the dialog, and, when `first` is true, sends the offer and this answer to the PCRF. When the relay does not take the answer, the P-CSCF has no answer of its own to pass on, and no response to an ACK is allowed. An ACK sent on as it came would take the media of the other party past the relay. So the ACK goes no further, and the P-CSCF releases the dialog at once. The other party, which got no ACK, sends its 2xx again until the BYE arrives, or ends the session itself when it has sent it for 64*T1 without an ACK (RFC 3261 13.3.1.4).
+`answering` gives the kept offer when this ACK is the one that answers it, and `first` is true only the first time. `answerInRequest` puts the answer through the relay, writes the new address to the record of the dialog, and, when `first` is true, sends the offer and this answer to the PCRF. When the relay does not take the answer, the P-CSCF has no answer of its own to pass on, and no response to an ACK is allowed. An ACK sent on as it came would take the media of the other party past the relay. So the ACK goes no further, and the P-CSCF releases the dialog at once. The other party, which got no ACK, sends its 2xx again until the BYE arrives, or ends the session itself when it has sent it for 64*T1 without an ACK (RFC 3261 13.3.1.4).
 
-Neither the offer of a 2xx nor the answer of an ACK can be refused: the first is the final response of the request, and no response to an ACK is allowed. So with a re-INVITE without an offer, a relay that fails at either step leaves the P-CSCF nothing but ending the call. The 500 that turns down an offer in a request has no counterpart here.
+The PRACK is handled in `subsequent`, which takes the offer that it answers in the same step of the store as the note of its CSeq (`answeringPRACK`), and hands it to the same function:
+
+[internal/pcscf/session.go](../../../internal/pcscf/session.go)
+
+```go
+	case kept && offered != nil:
+		if err := p.answerInRequest(out, d, *offered, first, toUE, log); err != nil {
+			p.notRelayed(st, d, err, log)
+			return
+		}
+```
+
+The PCRF gets the offer and the answer as the PRACK passes, before the PRACK has its 200. Once the answer has been sent, the parties set the session up as the offer and the answer say, even before the INVITE has its final response (RFC 3262 5), and the 200 to the PRACK carries no SDP to wait for. A PRACK can be answered, unlike an ACK, so when the relay does not take its answer, `notRelayed` answers it 500 and releases the dialog, as for any SDP of a PRACK that the relay does not take. A 2xx to the PRACK would tell the party that answered that the offer and the answer are done, though the answer never reached the party that offered.
+
+Neither the offer of a 2xx nor the answer of an ACK can be refused: the first is the final response of the request, and no response to an ACK is allowed. So with a re-INVITE without an offer, a relay that fails at either step leaves the P-CSCF nothing but ending the call. The 500 that turns down an offer in a request and keeps the call has no counterpart here, nor with an offer in a reliable 183: the PRACK with the answer can be answered 500, but the call ends with it.
 
 ## The failure cases side by side
 
@@ -410,6 +441,7 @@ The table lists the four failures and the cases close to them.
 | A re-INVITE without an offer gets no 2xx after a 183 that is not reliable showed the offer | Moved to the address of that SDP | The last that is done, before the response goes on | Goes on |
 | The relay does not take the offer in the 2xx of a re-INVITE without an offer, also after such a 183 | Not known on the side that offered | Cannot be decided | The 2xx and its ACK go on, then a BYE to each party |
 | The relay does not take the answer in the ACK | Not known on the side that answered | Cannot be decided | The ACK goes no further; a BYE to each party |
+| The relay does not take the answer in the PRACK of a reliable 183 that carried the offer | Not known on the side that answered | Cannot be decided | The P-CSCF answers the PRACK 500 and sends a BYE to each party |
 | The `Modify` that puts the relay back fails | Still at the address of the offer | Could not go back | The non-2xx goes on, then a BYE to each party |
 
 The call goes on when the P-CSCF knows that the setting of the relay matches the last offer and answer. When it cannot make them match, or cannot tell whether they match, it ends the call.
@@ -428,17 +460,16 @@ There are several ways to handle the relay after an offer is turned down. None o
 
 **Keeping the new setting** is safe only in a few cases. When the offer did not change the address, there is nothing to undo, and `goBack` sends no `Modify`. A relay that sends to the source of the packets it gets (latching) depends less on the address in the SDP. Even so, the access termination does not move to a new source by itself once it has latched; it moves only when the P-CSCF asks it to latch again. And the core termination of this implementation does not latch: it sends to the address of the latest SDP. On that termination, which faces the network, putting the relay back is what keeps the audio right.
 
-A further way is to **change the relay only when the answer comes**. The relay is left alone on the offer, and both terminations change as the answer passes. Nothing has to go back after a rejection. RFC 3264 8.3.1 has the party that offered keep taking media at the old port until it has the answer and media arrive at the new one, so sending to the old address in the meantime also follows the rules. In exchange, the failures of the relay all fall on the moment the answer passes. Nobody can refuse an answer, so a relay that fails then leaves nothing but ending the call. When the relay moves on the offer, most of its failures cost only a 500 to the offer. This implementation does not do this for the relay, but it does for the PCRF: the P-CSCF tells the PCRF of the changed media neither on the offer nor on the SDP of a provisional response that is not reliable, but only when the answer comes in a 2xx or a reliable provisional response, or, for a re-INVITE without an offer, in the ACK. So an offer that is turned down leaves nothing to undo at the PCRF, even after a 183 that showed its answer early. For the PCRF the trade differs from that of the relay. Moving the relay early lets the early media of the renegotiated session through and leaves most failures of the relay at the offer, while telling the PCRF early would reserve resources for media that nobody has agreed.
+A further way is to **change the relay only when the answer comes**. The relay is left alone on the offer, and both terminations change as the answer passes. Nothing has to go back after a rejection. RFC 3264 8.3.1 has the party that offered keep taking media at the old port until it has the answer and media arrive at the new one, so sending to the old address in the meantime also follows the rules. In exchange, the failures of the relay all fall on the moment the answer passes. Nobody can refuse an answer, so a relay that fails then leaves nothing but ending the call. When the relay moves on the offer, most of its failures cost only a 500 to the offer. This implementation does not do this for the relay, but it does for the PCRF: the P-CSCF tells the PCRF of the changed media neither on the offer nor on the SDP of a provisional response that is not reliable, but only when the answer comes in a 2xx or a reliable provisional response, or, for a re-INVITE without an offer, in the ACK or the PRACK. So an offer that is turned down leaves nothing to undo at the PCRF, even after a 183 that showed its answer early. For the PCRF the trade differs from that of the relay. Moving the relay early lets the early media of the renegotiated session through and leaves most failures of the relay at the offer, while telling the PCRF early would reserve resources for media that nobody has agreed.
 
 The controller could also ask the relay for its setting before it decides, which would leave fewer cases unknown. But the control operations of this implementation have none that reads the setting of a termination, and the response would wait for the question as well.
 
 ## The choice of this implementation and its limits
 
-**The P-CSCF.** It moves the relay when the offer passes, and puts it back before a non-2xx response goes on. It tells the PCRF of the changed media only once the answer is done, in a 2xx, in a reliable provisional response, or in the ACK of a re-INVITE without an offer, so a failed renegotiation leaves the PCRF with the media of the last offer and answer that are done. It keeps the addresses that are done with the record of the dialog, in the store that the instances share. When a re-INVITE passes the first instance and the next UPDATE the second, the second can put the relay back. The limits are these.
+**The P-CSCF.** It moves the relay when the offer passes, and puts it back before a non-2xx response goes on. It tells the PCRF of the changed media only once the answer is done, in a 2xx, in a reliable provisional response, or in the ACK or the PRACK of a re-INVITE without an offer, so a failed renegotiation leaves the PCRF with the media of the last offer and answer that are done. It keeps the addresses that are done with the record of the dialog, in the store that the instances share. When a re-INVITE passes the first instance and the next UPDATE the second, the second can put the relay back. The limits are these.
 
 - When the addresses that are done cannot be written to the store, a later offer that is turned down puts the relay back where the offer and answer before them said.
-- When the offer in the 2xx of a re-INVITE without an offer cannot be written to the store, the P-CSCF releases the dialog, since the ACK could not bring the answer to the relay.
-- When the offer of a re-INVITE without an offer comes in a reliable provisional response instead, with the answer in the PRACK (RFC 3262 5), both go through the relay, but the PCRF gets no service information for them (a `SIMPLIFIED:` in the code): the 2xx of the PRACK carries no SDP to send it with.
+- When the offer in the 2xx or the reliable provisional response of a re-INVITE without an offer cannot be written to the store, the P-CSCF releases the dialog, since the ACK or the PRACK could not bring the answer to the relay.
 - When the relay does not answer, the P-CSCF has no way to check the state of the relay. It ends the call.
 - The BYEs that end a call for a failure of the relay follow 5.2.8.1.2, but that clause does not name this trigger. It is the choice of this implementation. The Reason of the BYE is `SIP;cause=503;text="Service Unavailable"`.
 - When the PCRF refuses the changed media, the P-CSCF only logs it, and the call stays authorised as before (a `SIMPLIFIED:` in the code; TS 29.214 4.4.2).
@@ -465,6 +496,9 @@ The explanation of this chapter was checked against the following code and tests
 - `TestOfferOfTheNextUPDATEThatFailsGoesBackToTheOfferOfThe2xx` in the same file. The offer of the 2xx and the answer of the ACK are the last that are done: an UPDATE turned down after them puts the relay back there.
 - `TestFailedReINVITEWithoutAnOfferAfterAPreviewGoesBack` and `TestFailedReINVITEWithoutAnOfferEndsTheCallWhenTheRelayDoesNotGoBack` in the same file. After a 183 that is not reliable showed the offer, a 488 puts the core termination back, the call goes on, and the PCRF gets nothing. When the relay does not go back, each party gets a BYE after the 488.
 - `TestRefusedOfferInThe2xxReleasesTheDialog` and `TestRefusedOfferInThe2xxAfterAPreviewReleasesTheDialog` in the same file. When the relay does not take the offer of the 2xx, with or without a 183 before it, the 2xx goes on, the BYEs come after its ACK, and the PCRF gets nothing.
+- `TestOfferInAReliable183AndTheAnswerInThePRACKAreRelayedAndAuthorised` in the same file. The far end offers in a reliable 183 and the UE answers in the PRACK. The offer moves the core termination, the answer the access termination, the record of the dialog keeps both addresses, and the PCRF gets the offer and the answer once the PRACK has passed. The 2xx that repeats the offer and its ACK without an answer change nothing, and reach the PCRF no more.
+- `TestPRACKWithTheAnswerSentAgainReachesThePCRFOnce` in the same file. A PRACK sent again for the same 183 moves nothing, asks for no latching again, and reaches the PCRF no more.
+- `TestRefusedAnswerInThePRACKReleasesTheDialog` in the same file. When the relay does not take the answer of the PRACK, the PRACK gets 500 and goes no further, each party gets a BYE, and the PCRF gets nothing.
 - `TestRefusedAnswerInTheACKReleasesTheDialog` in the same file. When the relay does not take the answer of the ACK, the far end gets a BYE and no ACK, the UE gets a BYE, and the PCRF gets nothing.
 - `TestRefusedOfferWithinTheDialogIsRejected` in `internal/pcscf/refusedoffer_test.go`. When the relay refuses the `Modify`, the P-CSCF answers 500 and passes nothing on, the call stays up, and the next offer goes through.
 - `TestOfferWithinTheDialogEndsTheCallWhenTheRelayMayHaveTakenIt` in the same file. When the relay does not answer in time (the test relay has carried the change out), or answers that it has lost the context, the request gets 500 and each party a BYE.

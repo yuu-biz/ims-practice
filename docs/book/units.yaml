@@ -530,12 +530,13 @@ units:
       - internal/pcscf/session.go:renegotiate
       - internal/pcscf/session.go:offerInResponse
       - internal/pcscf/session.go:forwardACK
-      - internal/pcscf/session.go:answerInACK
+      - internal/pcscf/session.go:answerInRequest
       - internal/pcscf/release.go:release
       - internal/pcscf/session.go:goBack
       - internal/pcscf/dialog.go:relatching
       - internal/pcscf/dialog.go:ResponseOffer
       - internal/pcscf/dialog.go:answering
+      - internal/pcscf/dialog.go:answeringPRACK
       - internal/pcscf/session.go:notRelayed
       - internal/pcscf/session.go:mediaGone
       - internal/pcscf/setup.go:authorize
@@ -567,6 +568,9 @@ units:
       - internal/pcscf/offerless_test.go:TestRefusedOfferInThe2xxReleasesTheDialog
       - internal/pcscf/offerless_test.go:TestRefusedOfferInThe2xxAfterAPreviewReleasesTheDialog
       - internal/pcscf/offerless_test.go:TestRefusedAnswerInTheACKReleasesTheDialog
+      - internal/pcscf/offerless_test.go:TestOfferInAReliable183AndTheAnswerInThePRACKAreRelayedAndAuthorised
+      - internal/pcscf/offerless_test.go:TestPRACKWithTheAnswerSentAgainReachesThePCRFOnce
+      - internal/pcscf/offerless_test.go:TestRefusedAnswerInThePRACKReleasesTheDialog
       - internal/pcscf/refusedoffer_test.go:TestRefusedOfferWithinTheDialogIsRejected
       - internal/pcscf/refusedoffer_test.go:TestOfferWithinTheDialogEndsTheCallWhenTheRelayMayHaveTakenIt
       - internal/pcscf/refusedanswer_test.go:TestRefusedAnswerWithinTheDialogReleasesTheCall
@@ -579,7 +583,7 @@ units:
       - internal/sip/reinviteprack_test.go:TestPRACKOfAReINVITEThatGets481EndsTheCall
     standards:
       - RFC 3261 12.2.1.1, 12.2.1.2, 13.2.1, 13.2.2.4, 13.3.1.4, 14.1, 21.5.1
-      - RFC 3262 4, 5
+      - RFC 3262 4, 5, 7.2
       - RFC 3264 8.3.1
       - RFC 3311 5.3
       - RFC 6141 3.3, 3.4

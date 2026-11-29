@@ -398,9 +398,45 @@ The offer and the answer then cross the P-CSCF the other way round, and both go 
 - **When the relay does not take the answer of the ACK**, the ACK goes no further: no response to an ACK is allowed, and an ACK that carried the address of UE 1 would take the media of the far end past the relay. The P-CSCF releases the dialog, and the far end sends its 2xx again until the BYE arrives, or until it gives up waiting for the ACK after 64*T1 (RFC 3261 13.3.1.4).
 - **A 183 that is not reliable only shows the offer.** Its SDP is no offer (RFC 3261 13.2.1), but the relay follows it, so that early media of the changed session passes. When the re-INVITE then gets no 2xx, the session is as it was before it (RFC 3261 14.1): the termination that the 183 moved goes back where the last offer and answer said, and the P-CSCF releases the dialog when the relay does not take it back. A relay that took the SDP of the 183 and then does not take the offer of the 2xx counts as one that did not take the offer.
 
-When the other party answers such a re-INVITE with the offer in a reliable 183 instead, the PRACK carries the answer (RFC 3262 5). Both go through the relay the same way; what the P-CSCF leaves out there is in [What this project simplifies](#what-this-project-simplifies).
+When the other party answers such a re-INVITE with the offer in a reliable 183 instead, the PRACK carries the answer (RFC 3262 5):
 
-The tests `TestOfferInThe2xxOfAReINVITEWithoutAnOfferIsRelayedAndAuthorised`, `TestOfferInThe2xxOfTheUEIsRelayedAndAuthorised`, `TestACKWithTheAnswerSentAgainReachesThePCRFOnce`, `TestACKOfAnotherRequestLeavesTheOfferOfThe2xxWaiting`, `TestOfferOfTheNextUPDATEThatFailsGoesBackToTheOfferOfThe2xx`, `TestRefusedOfferInThe2xxReleasesTheDialog`, `TestRefusedAnswerInTheACKReleasesTheDialog` and `TestACKWithoutAnAnswerAfterAnOfferInAReliable183` of `internal/pcscf` run these flows in one process.
+```text
+ UE 1          P-CSCF          media relay      network
+ | re-INVITE without a body       |                 |
+ |-------------->| re-INVITE                        |
+ |               |--------------------------------->|
+ |               |  reliable 183 (INVITE), offer    |
+ |               |<---------------------------------|
+ |               | PUT .../terminations/core        |  Modify: where the far end receives
+ |               |--------------->|                 |
+ |  183 (INVITE) |                |                 |  the offer names the access termination
+ |<--------------|                |                 |
+ |  PRACK with the answer         |                 |
+ |-------------->|                |                 |
+ |               | PUT .../terminations/access      |  Modify: where UE 1 receives
+ |               |--------------->|                 |
+ |               | AAR: the media of the session    |  to the PCRF
+ |               | PRACK                            |  the answer names the core termination
+ |               |--------------------------------->|
+ |               |                    200 (PRACK)   |
+ |               |<---------------------------------|
+ |  200 (PRACK)  |                |                 |
+ |<--------------|                |                 |
+ |               |        200 (INVITE), no new offer|
+ |               |<---------------------------------|
+ |  200 (INVITE) |                |                 |
+ |<--------------|                |                 |
+ |  ACK without a body            |                 |
+ |-------------->| ACK                              |
+ |               |--------------------------------->|
+```
+
+- **The offer and the answer go through the relay as above**, the offer of the 183 and the answer of the PRACK in place of those of the 2xx and the ACK, and the P-CSCF keeps the offer with the dialog until the PRACK comes. The RAck of the PRACK names the RSeq of the 183 and the CSeq of the re-INVITE (RFC 3262 7.2), which tells the PRACK that answers this offer from any other.
+- **The PCRF gets the service information as the PRACK passes**, with the offer of the 183 and the answer of the PRACK (TS 29.214 A.1). Once the answer has been sent, both parties take up the media it agrees on, even before the re-INVITE has its final response (RFC 3262 5). The 200 to the PRACK carries no SDP, so the P-CSCF does not wait for it.
+- **The change reaches the PCRF once.** A PRACK that UE 1 sends again for the same 183 goes through the relay again, which moves nothing, and reaches the PCRF no more. The 2xx of the re-INVITE may repeat the offer, but the 183 and the PRACK have done the offer and the answer (RFC 3262 5), so its ACK carries no answer: neither changes the media, and neither reaches the PCRF.
+- **When the relay does not take the answer of the PRACK**, the PRACK goes no further, and the P-CSCF has no answer of its own with the address of the relay to send instead. A 200 to the PRACK would tell UE 1 that the offer and the answer are done, though the answer never reached the far end. So the P-CSCF answers the PRACK 500 and releases the dialog, as for any SDP of a PRACK that the relay does not take ([When the relay does not take an offer](#when-the-relay-does-not-take-an-offer)).
+
+The tests `TestOfferInThe2xxOfAReINVITEWithoutAnOfferIsRelayedAndAuthorised`, `TestOfferInThe2xxOfTheUEIsRelayedAndAuthorised`, `TestACKWithTheAnswerSentAgainReachesThePCRFOnce`, `TestACKOfAnotherRequestLeavesTheOfferOfThe2xxWaiting`, `TestOfferOfTheNextUPDATEThatFailsGoesBackToTheOfferOfThe2xx`, `TestRefusedOfferInThe2xxReleasesTheDialog`, `TestRefusedAnswerInTheACKReleasesTheDialog`, `TestOfferInAReliable183AndTheAnswerInThePRACKAreRelayedAndAuthorised`, `TestPRACKWithTheAnswerSentAgainReachesThePCRFOnce` and `TestRefusedAnswerInThePRACKReleasesTheDialog` of `internal/pcscf` run these flows in one process.
 
 ## When the relay does not take an answer
 
@@ -641,7 +677,7 @@ Each item has a `SIMPLIFIED:` comment in the code; `grep -rn "SIMPLIFIED:" inter
 | P-CSCF, TS 24.229 5.2.6.4.4 step 1 and 5.2.6.4.8 step 2 | The P-Asserted-Identity of the UE that answers carries no display name. | The user profiles of this project hold no display name, so the S-CSCF puts none in P-Associated-URI at registration, and the P-CSCF has none to add. |
 | P-CSCF, TS 24.229 4.4.2 and RFC 3325 5 | The P-CSCF tells a request from the network by how it is addressed, since the UEs and the network reach it at the same address and port. Any host that reaches that port can send a request with the URI that the P-CSCF put in Path as its top Route and the contact of a UE as its Request-URI. The P-CSCF forwards it to the UE without an IP association, and the P-Asserted-Identity that the host wrote reaches the UE as one that the network asserts. | A real P-CSCF takes the requests of the network (Mw) on an interface of its own, which only the nodes of the network reach. The containers of this project share one network, and the security that a commercial network puts on that boundary is out of scope. |
 | P-CSCF, TS 24.229 5.2.6.3.5 step 7 and 5.2.6.3.9 step 3 | A request that the UE sends in a dialog other than that of an INVITE, such as the refresh of its subscription, carries no P-Charging-Vector. A response of the UE in such a dialog takes the icid-value of the request that it answers. | The P-CSCF keeps only the dialogs of INVITEs, and with them the icid-value of the INVITE. |
-| P-CSCF, RFC 3264 and RFC 3262 | An initial INVITE without an offer gets no relay context: the offer that then comes in a reliable 1xx or in the 2xx, and the answer in the PRACK or the ACK, are left as they are. An offer in an UPDATE or a re-INVITE goes through the relay like the one in the INVITE, and so do the offer in the 2xx of a re-INVITE without one and the answer in its ACK. When that offer comes in a reliable 1xx instead, with the answer in the PRACK, both go through the relay but the PCRF gets no service information for them: the 2xx of a PRACK carries no SDP to send it with. | The UE simulator always puts its offer in the INVITE, and no node of this project sends a re-INVITE without one. |
+| P-CSCF, RFC 3264 and RFC 3262 | An initial INVITE without an offer gets no relay context: the offer that then comes in a reliable 1xx or in the 2xx, and the answer in the PRACK or the ACK, are left as they are. An offer in an UPDATE or a re-INVITE goes through the relay like the one in the INVITE, and so do the offer that a re-INVITE without one gets in the 2xx or in a reliable 1xx, and the answer in the ACK or the PRACK. | The UE simulator always puts its offer in the INVITE, and no node of this project sends a re-INVITE without one. |
 | P-CSCF, RFC 3264 6 | Only the first audio stream with a port goes through the relay. Another stream gets no termination and keeps the address it was offered with, which the other side sees. | The UE simulator offers a single stream. |
 | P-CSCF, RFC 5621 4.2 and TS 24.229 6.7.2.1 | An SDP in a part of a multipart body does not go through the relay. A request that carries one gets 415, and a response ends the call, as one whose answer the relay does not take. | A UA has to read multipart bodies, and the SDP of an emergency call comes in one, with the location of the UE. No node of this project sends a multipart body in an INVITE dialog. |
 | P-CSCF, TS 24.229 5.2.8.1.1 | When a request within an early dialog, such as an UPDATE whose answer the relay does not take, passes another instance of the P-CSCF than its INVITE, the INVITE is answered 500 and cancelled only when its next response reaches the instance that forwards it: a provisional response or the 200, or a final response that ends the INVITE anyway. Without one, Timer C of that instance ends it (RFC 3261 16.8): 3 minutes 30 seconds here, as RFC 3261 16.6 step 11 asks for more than 3 minutes. Until then the INVITE goes on, without media through the relay. When that instance has stopped, the store forgets the dialog after the same time. | Only the instance that forwards an INVITE can answer and cancel it. The instances share one store and do not ask one another: the instance that releases the dialog marks it in the store, and the other finds the mark with the next response. In the preconditions of a VoLTE call, the 180 comes right after the 200 to the UPDATE. The PCRF sends the events of a session to the instance that opened it, so a lost bearer always reaches the instance that forwards the INVITE. |

@@ -70,9 +70,11 @@ type Dialog struct {
 	// PolicySession is the policy session in which the PCRF authorised
 	// the media of the dialog (TS 29.214 4.4.1), or empty.
 	PolicySession policy.SessionID
-	// PendingOffer is the offer that the 2xx of a re-INVITE without one
-	// carried, which the ACK of that 2xx answers (RFC 3261 14.1), or nil
-	// when no such offer has come.
+	// PendingOffer is the offer that a response to a re-INVITE without
+	// one carried: the 2xx, which the ACK of that 2xx answers (RFC 3261
+	// 14.1), or a reliable provisional response, which the PRACK of that
+	// response answers (RFC 3262 5). It is nil when no such offer has
+	// come.
 	PendingOffer *ResponseOffer
 	// KeepUntil is when the Store forgets the dialog, or zero to keep it
 	// until the P-CSCF takes it (TakeDialog). A dialog that the P-CSCF
@@ -87,27 +89,34 @@ type Dialog struct {
 	ICID string
 }
 
-// ResponseOffer is the SDP offer that the 2xx of a re-INVITE without an
-// offer carried, as a Dialog keeps it until the ACK of that 2xx brings
-// the answer (RFC 3261 13.2.1, 14.1). The ACK may pass another P-CSCF
-// instance than the re-INVITE, so it is in the Store rather than in the
-// transaction.
+// ResponseOffer is the SDP offer that a response to a re-INVITE without
+// an offer carried, as a Dialog keeps it until the request that answers
+// it: the ACK of a 2xx (RFC 3261 13.2.1, 14.1), or the PRACK of a
+// reliable provisional response (RFC 3262 5). That request may pass
+// another P-CSCF instance than the re-INVITE, so the offer is in the
+// Store rather than in the transaction.
 type ResponseOffer struct {
 	// CSeq is the sequence number of the re-INVITE, and ToUE is true
 	// when it went towards the UE. Its ACK carries the same number (RFC
-	// 3261 13.2.2.4) and goes the same way, which tells the ACK that
-	// answers this offer from the ACK of another request: each party
-	// numbers its own requests (12.2.1.1), so the number alone does not.
+	// 3261 13.2.2.4), and so does the RAck of its PRACK (RFC 3262 7.2).
+	// Both go the same way as the re-INVITE, which tells the request that
+	// answers this offer from one of another request: each party numbers
+	// its own requests (12.2.1.1), so the number alone does not.
 	CSeq uint32
 	ToUE bool
+	// RSeq is that of the reliable provisional response that carried the
+	// offer, which the RAck of its PRACK names (RFC 3262 7.2), or zero
+	// for an offer in the 2xx.
+	RSeq uint32
 	// SDP is the offer as the UE sees it, and UE the address of the UE,
 	// for the service information that the PCRF gets with the answer (TS
 	// 29.214 A.1).
 	SDP []byte
 	UE  netip.Addr
-	// Authorized is true once the PCRF has the answer of the ACK. The
-	// far end sends its 2xx again until the ACK comes, so the same ACK
-	// comes again, and the PCRF gets that answer once (TS 29.214 A.1).
+	// Authorized is true once the PCRF has the answer. The far end sends
+	// its 2xx again until the ACK comes, so the same ACK comes again; a
+	// PRACK may come again too (RFC 3262 4). The PCRF gets that answer
+	// once (TS 29.214 A.1).
 	Authorized bool
 }
 
@@ -319,18 +328,14 @@ func (d *Dialog) ofAnotherDialog(req *sip.Message, toUE bool) bool {
 	return d.Confirmed && tagOf(req.Get(header)) != tagOf(d.remote().NameAddr)
 }
 
-// answering is the offer that the 2xx of a re-INVITE without one
-// carried and that ack, the ACK of that 2xx, answers: the ACK carries
-// the CSeq number of the re-INVITE (RFC 3261 13.2.2.4). It is nil for
-// the ACK of any other request, and for an ACK that brings no answer,
-// which ends the offer: the 2xx then only repeated the offer of a
-// reliable provisional response that the PRACK has answered (RFC 3262
+// answering is the offer that a response to a re-INVITE without one
+// carried and that ack, the ACK of that re-INVITE, answers: the ACK
+// carries the CSeq number of the re-INVITE (RFC 3261 13.2.2.4). It is
+// nil for the ACK of any other request, and for an ACK that brings no
+// answer, which ends the offer: the 2xx then only repeated the offer of
+// a reliable provisional response that the PRACK has answered (RFC 3262
 // 5). first is false for an ACK that comes again, whose answer goes to
 // the relay once more but to the PCRF only once.
-//
-// The Dialogs that the Store gives out may share one ResponseOffer, so
-// the one that answering marks is a copy, as for a RelayContext
-// (agreeing).
 func (d *Dialog) answering(ack *sip.Message, toUE bool) (offer *ResponseOffer, first bool) {
 	cseq, err := sip.ParseCSeq(ack.Get("CSeq"))
 	if err != nil || d.PendingOffer == nil || d.PendingOffer.CSeq != cseq.Number || d.PendingOffer.ToUE != toUE {
@@ -340,6 +345,37 @@ func (d *Dialog) answering(ack *sip.Message, toUE bool) (offer *ResponseOffer, f
 		d.PendingOffer = nil
 		return nil, false
 	}
+	return d.answered()
+}
+
+// answeringPRACK is the offer that a reliable provisional response to a
+// re-INVITE without one carried and that prack, the PRACK of that
+// response, answers (RFC 3262 5): its RAck names the RSeq of the
+// response and the CSeq of the re-INVITE (7.2). It is nil for any other
+// PRACK, whose SDP is an offer of its own (renegotiate), and for one
+// that brings no answer. first is false for a PRACK that comes again,
+// whose answer goes to the relay once more but to the PCRF only once.
+// The offer stays in the Dialog, so that the 2xx which repeats it and
+// the ACK of that 2xx do not have the PCRF get it again.
+func (d *Dialog) answeringPRACK(prack *sip.Message, toUE bool) (offer *ResponseOffer, first bool) {
+	if prack.Method != sip.PRACK || d.PendingOffer == nil || d.PendingOffer.RSeq == 0 || !carriesSDP(prack, d.Relay) {
+		return nil, false
+	}
+	rack, err := sip.ParseRAck(prack.Get("RAck"))
+	if err != nil || rack.CSeq.Method != sip.INVITE || rack.RSeq != d.PendingOffer.RSeq ||
+		rack.CSeq.Number != d.PendingOffer.CSeq || d.PendingOffer.ToUE != toUE {
+		return nil, false
+	}
+	return d.answered()
+}
+
+// answered gives the offer that the Dialog keeps to the request that
+// answers it, with first true the first time, and marks it Authorized.
+//
+// The Dialogs that the Store gives out may share one ResponseOffer, so
+// the one that answered marks is a copy, as for a RelayContext
+// (agreeing).
+func (d *Dialog) answered() (offer *ResponseOffer, first bool) {
 	offer = d.PendingOffer
 	if offer.Authorized {
 		return offer, false

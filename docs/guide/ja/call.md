@@ -417,9 +417,45 @@ re-INVITE はふつうオファーを運び、その 2xx がアンサーを運�
 - **中継ノードが ACK のアンサーを受け取らなかったとき**、ACK はそこから先へ進みません。ACK には応答を返せません。UE 1 のアドレスが入った ACK を渡すと、相手のメディアが中継ノードを通らなくなります。P-CSCF はダイアログを解放し、相手は BYE が届くまで、あるいは 64*T1 で ACK を待つのをやめるまで、200 を送り直します（RFC 3261 13.3.1.4）。
 - **信頼性のない 183 はオファーを先に見せるだけです。** その SDP はオファーではありません（RFC 3261 13.2.1）。それでも、変わるセッションの early media を通すために、中継ノードはそれに従います。そのあと re-INVITE が 2xx を得なければ、セッションは要求の前のままです（RFC 3261 14.1）。183 が動かしたターミネーションは最後のオファーとアンサーの宛先へ戻り、中継ノードが戻らなければ P-CSCF はダイアログを解放します。183 の SDP を受け取ったあとで 2xx のオファーを受け取らなかった中継ノードも、オファーを受け取らなかったものとして扱います。
 
-相手がこの re-INVITE に、信頼性のある 183 でオファーを返すこともあります。このときアンサーは PRACK に入ります（RFC 3262 5）。どちらも同じように中継ノードを通ります。そこで P-CSCF が省いていることは、[このプロジェクトで簡略化していること](#このプロジェクトで簡略化していること)にあります。
+相手がこの re-INVITE に、信頼性のある 183 でオファーを返すこともあります。このときアンサーは PRACK に入ります（RFC 3262 5）。
 
-`internal/pcscf` の試験 `TestOfferInThe2xxOfAReINVITEWithoutAnOfferIsRelayedAndAuthorised`、`TestOfferInThe2xxOfTheUEIsRelayedAndAuthorised`、`TestACKWithTheAnswerSentAgainReachesThePCRFOnce`、`TestACKOfAnotherRequestLeavesTheOfferOfThe2xxWaiting`、`TestOfferOfTheNextUPDATEThatFailsGoesBackToTheOfferOfThe2xx`、`TestRefusedOfferInThe2xxReleasesTheDialog`、`TestRefusedAnswerInTheACKReleasesTheDialog`、`TestACKWithoutAnAnswerAfterAnOfferInAReliable183` が、これらの流れを 1 つのプロセスの中で動かします。
+```text
+ UE 1          P-CSCF          メディア中継ノード  網
+ | 本文の無い re-INVITE           |                 |
+ |-------------->| re-INVITE                        |
+ |               |--------------------------------->|
+ |               | オファーの入った信頼性のある 183 |
+ |               |<---------------------------------|
+ |               | PUT .../terminations/core        |  Modify: 相手がどこで受けるか
+ |               |--------------->|                 |
+ |  183（INVITE）|                |                 |  オファーには access のアドレス
+ |<--------------|                |                 |
+ |  アンサーの入った PRACK        |                 |
+ |-------------->|                |                 |
+ |               | PUT .../terminations/access      |  Modify: UE 1 がどこで受けるか
+ |               |--------------->|                 |
+ |               | AAR（セッションのメディア）      |  PCRF へ
+ |               | PRACK                            |  アンサーには core のアドレス
+ |               |--------------------------------->|
+ |               |                    200（PRACK）  |
+ |               |<---------------------------------|
+ |  200（PRACK） |                |                 |
+ |<--------------|                |                 |
+ |               |  新しいオファーの無い 200（INVITE）
+ |               |<---------------------------------|
+ |  200（INVITE）|                |                 |
+ |<--------------|                |                 |
+ |  本文の無い ACK                |                 |
+ |-------------->| ACK                              |
+ |               |--------------------------------->|
+```
+
+- **オファーとアンサーは、上と同じように中継ノードを通ります。** 2xx と ACK の代わりに、183 のオファーと PRACK のアンサーが通ります。P-CSCF は、PRACK が来るまで、オファーをダイアログと一緒に持ちます。PRACK の RAck は、183 の RSeq と re-INVITE の CSeq を示します（RFC 3262 7.2）。これで、このオファーに答える PRACK を、ほかの PRACK と区別します。
+- **PCRF には、PRACK が通るときにサービス情報を渡します。** 渡すのは 183 のオファーと PRACK のアンサーです（TS 29.214 A.1）。アンサーを送ったら、re-INVITE の最終応答の前でも、両者はアンサーで合意したメディアを使い始めます（RFC 3262 5）。PRACK への 200 には SDP が無いので、P-CSCF はそれを待ちません。
+- **PCRF に変更を渡すのは 1 回です。** UE 1 が同じ 183 に PRACK を送り直すと、そのアンサーはまた中継ノードを通りますが、何も動かさず、PCRF へは届きません。re-INVITE の 2xx はオファーを繰り返すことがあります。それでも、オファーとアンサーは 183 と PRACK で済んでいるので（RFC 3262 5）、その ACK にはアンサーが入りません。どちらもメディアを変えず、PCRF へは届きません。
+- **中継ノードが PRACK のアンサーを受け取らなかったとき**、PRACK はそこから先へ進みません。P-CSCF には、代わりに送る、中継ノードのアドレスを書いた自分のアンサーもありません。PRACK に 200 を返すと、UE 1 はオファーとアンサーが終わったと受け取りますが、アンサーは相手に届いていません。そのため P-CSCF は PRACK に 500 で答え、ダイアログを解放します。中継ノードが PRACK の SDP を受け取らなかったほかの場合と同じです（[中継ノードがオファーを受け取らないとき](#中継ノードがオファーを受け取らないとき)）。
+
+`internal/pcscf` の試験 `TestOfferInThe2xxOfAReINVITEWithoutAnOfferIsRelayedAndAuthorised`、`TestOfferInThe2xxOfTheUEIsRelayedAndAuthorised`、`TestACKWithTheAnswerSentAgainReachesThePCRFOnce`、`TestACKOfAnotherRequestLeavesTheOfferOfThe2xxWaiting`、`TestOfferOfTheNextUPDATEThatFailsGoesBackToTheOfferOfThe2xx`、`TestRefusedOfferInThe2xxReleasesTheDialog`、`TestRefusedAnswerInTheACKReleasesTheDialog`、`TestOfferInAReliable183AndTheAnswerInThePRACKAreRelayedAndAuthorised`、`TestPRACKWithTheAnswerSentAgainReachesThePCRFOnce`、`TestRefusedAnswerInThePRACKReleasesTheDialog` が、これらの流れを 1 つのプロセスの中で動かします。
 
 ## 中継ノードがアンサーを受け取らないとき
 
@@ -660,7 +696,7 @@ TS 24.229 がオファーのためにダイアログを解放するのは、オ�
 | P-CSCF。TS 24.229 5.2.6.4.4 の手順 1、5.2.6.4.8 の手順 2 | 応答した UE の P-Asserted-Identity に表示名を付けない。 | このプロジェクトの利用者のプロファイルには表示名が無いため。S-CSCF は登録のときに P-Associated-URI に表示名を入れず、P-CSCF にも付ける表示名が無い。 |
 | P-CSCF。TS 24.229 4.4.2、RFC 3325 5 | UE と網は P-CSCF の同じアドレスとポートに要求を送るので、P-CSCF は要求のあて先の形で網からの要求を見分ける。そのポートに届くホストならどれでも、P-CSCF が Path に入れた URI を一番上の Route にし、UE の Contact を Request-URI にした要求を送れる。P-CSCF はその要求を IP の対応付けなしに UE へ送り、ホストが書いた P-Asserted-Identity は、網が保証した識別子として UE に届く。 | 実際の P-CSCF は、網からの要求（Mw）を専用のインタフェースで受け、そこには網のノードしか届かない。このプロジェクトのコンテナは 1 つのネットワークを共有し、商用網がこの境界にかけるセキュリティは対象外のため。 |
 | P-CSCF。TS 24.229 5.2.6.3.5 の手順 7、5.2.6.3.9 の手順 3 | INVITE のダイアログ以外で UE が送る要求（購読の更新など）には、P-Charging-Vector を付けない。そのようなダイアログでの UE の応答には、応答する要求の icid-value を使う。 | P-CSCF が持つのは INVITE のダイアログだけで、INVITE の icid-value もそこに持つため。 |
-| P-CSCF。RFC 3264、RFC 3262 | オファーの無い最初の INVITE には中継のコンテキストを作らない。このときオファーは 2xx か信頼性のある 1xx に、アンサーは PRACK か ACK に入るが、どちらも書き換えない。UPDATE と re-INVITE に入ったオファーは、INVITE のオファーと同じく中継ノードを通す。オファーの無い re-INVITE の 2xx に入ったオファーと、その ACK に入ったアンサーも通す。そのオファーが信頼性のある 1xx に、アンサーが PRACK に入るときは、どちらも中継ノードを通すが、PCRF にはサービス情報を渡さない。PRACK の 2xx には、一緒に渡す SDP が無いためである。 | UE シミュレータはオファーを必ず INVITE に入れ、このプロジェクトのどのノードもオファーの無い re-INVITE を送らないため。 |
+| P-CSCF。RFC 3264、RFC 3262 | オファーの無い最初の INVITE には中継のコンテキストを作らない。このときオファーは 2xx か信頼性のある 1xx に、アンサーは PRACK か ACK に入るが、どちらも書き換えない。UPDATE と re-INVITE に入ったオファーは、INVITE のオファーと同じく中継ノードを通す。オファーの無い re-INVITE が 2xx か信頼性のある 1xx で受けたオファーと、ACK か PRACK に入ったアンサーも通す。 | UE シミュレータはオファーを必ず INVITE に入れ、このプロジェクトのどのノードもオファーの無い re-INVITE を送らないため。 |
 | P-CSCF。RFC 3264 6 | 中継ノードを通すのは、ポートのある最初の音声ストリームだけ。ほかのストリームには終端を作らず、offer されたアドレスのままにする。そのアドレスは相手側に見える。 | UE シミュレータがオファーするストリームは 1 つだけのため。 |
 | P-CSCF。RFC 5621 4.2 と TS 24.229 6.7.2.1 | マルチパートの本文の一部に入った SDP は、中継ノードを通さない。その本文の入った要求には 415 を返し、応答なら、中継ノードがアンサーを受け取らないときと同じく呼を終わらせる。 | UA はマルチパートの本文を読まなければならず、緊急呼の SDP は UE の位置といっしょにマルチパートで届く。このプロジェクトには、INVITE のダイアログでマルチパートの本文を送るノードが無い。 |
 | P-CSCF。TS 24.229 5.2.8.1.1 | early dialog の中の要求（中継ノードがアンサーを受け取らなかった UPDATE など）が、INVITE とは別の P-CSCF のインスタンスを通ったときは、INVITE への次の応答が、その INVITE を転送しているインスタンスに届いたときに、はじめて INVITE に 500 を返して取り消す。その応答は、暫定応答か 200 か、どのみち INVITE を終わらせる最終応答である。応答が来なければ、そのインスタンスの Timer C が INVITE を終わらせる（RFC 3261 16.8）。RFC 3261 16.6 step 11 は 3 分より長くするよう求めていて、ここでは 3 分 30 秒である。それまで INVITE は、中継ノードを通る音声の無いまま進む。そのインスタンスが止まっていれば、保存先は同じ時間ののちにダイアログを消す。 | INVITE に答えて取り消せるのは、その INVITE を転送しているインスタンスだけのため。インスタンスどうしは保存先を共有し、互いに頼むことはしない。ダイアログを解放したインスタンスが保存先のダイアログに印を付け、もう一方のインスタンスが次の応答でその印を見つける。VoLTE の呼のプリコンディションでは、UPDATE への 200 のすぐあとに 180 が届く。PCRF はセッションのイベントをそのセッションを開いたインスタンスに送るので、bearer を失ったという知らせは、いつも INVITE を転送しているインスタンスに届く。 |
