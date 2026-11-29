@@ -41,9 +41,9 @@ ones, which are the same filters in the same order with the same
 expectations. It also checks that an end-to-end script runs the table
 of each English guide that has one, and that the CI runs the end-to-end
 jobs that run those scripts when only that guide changes: the "changes"
-job of .github/workflows/ci.yml names, in its guides output, each guide
-of its pattern that changed, and a job whose script reads a guide runs
-when it finds that name there.
+job of .github/workflows/ci.yml runs scripts/ci_changes.py, which names
+in its guides output each such guide that changed, and a job whose
+script reads a guide runs when it finds that name there.
 """
 
 import re
@@ -61,11 +61,9 @@ NOTHING = ("It must find nothing.", "何も見つからないのが正しい。"
 PLACEHOLDER = re.compile(r"<[^<>]+>")
 # How an end-to-end script runs the table of a guide (scripts/e2e-lib.sh).
 RUNS = re.compile(r"\bguide_filters\s+(docs/guide/en/[\w.-]+\.md)\b")
-# The pattern with which the changes job of the CI puts a guide in its
-# guides output: the grep -E of the line that sets guides. The pattern of
-# the guides that deploy/compose reads names docs/guide too, but a guide
-# that only it matches never reaches the end-to-end jobs.
-CI_PATTERN = re.compile(r"guides=\$\(echo \"\$files\" \| grep -E '([^']*docs/guide[^']*)'")
+# The script with which the changes job of the CI chooses the jobs, and
+# puts a guide in its guides output.
+CHOOSER = "scripts/ci_changes.py"
 # A job of the CI: its name, and the lines up to the next job.
 CI_JOB = re.compile(r"^  ([\w-]+):\n(.*?)(?=^  [\w-]+:\n|\Z)", re.M | re.S)
 
@@ -137,11 +135,16 @@ def run_by_a_script():
 
 def read_by_the_ci():
     """Whether a change of each guide alone is named in the guides output
-    of the CI, by its patterns; None when the CI names no guide."""
-    patterns = [re.compile(p) for p in CI_PATTERN.findall(CI.read_text(encoding="utf-8"))] if CI.exists() else []
-    if not patterns:
+    of the CI; None when the CI does not choose its jobs with the script
+    that names the guides."""
+    if not CI.exists() or CHOOSER not in CI.read_text(encoding="utf-8"):
         return None
-    return lambda guide: any(p.search(guide) for p in patterns)
+    # Imported here, so that an end-to-end script that only reads the
+    # filters of a guide does not depend on the rules of the CI.
+    import ci_changes
+
+    root = GUIDES.parent.parent
+    return lambda guide: f" {Path(guide).stem} " in ci_changes.select([guide], root=root)["guides"]
 
 
 def jobs_left_out(guide):
@@ -166,7 +169,7 @@ def check_translations():
     run = run_by_a_script()
     ci = read_by_the_ci()
     if ci is None:
-        print(f"FAIL {CI} has no pattern of the guides that a test reads")
+        print(f"FAIL {CI} does not choose its jobs with {CHOOSER}, which names the guides that a test reads")
         status = 1
     for english in sorted((GUIDES / "en").glob("*.md")):
         japanese = GUIDES / "ja" / english.name
