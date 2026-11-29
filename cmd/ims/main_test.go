@@ -276,8 +276,10 @@ func TestDiameterHandlerSendsRxToTheEPCRole(t *testing.T) {
 // Each command of SGd and S6c reaches the role that owns its end of the
 // reference point: the short message of a UE (OFR) and the alert (ALR)
 // the Service Centre, the short message for a UE (TFR) the IP-SM-GW, and
-// the routing info query (SRR) the HSS. A node without the role that a
-// command belongs to says that it does not serve it.
+// the routing info query (SRR) the HSS, or the IP-SM-GW on a node
+// without the HSS, where only a query that the HSS forwarded arrives. A
+// node without the role that a command belongs to says that it does not
+// serve it.
 func TestDiameterHandlerSendsTheSMSCommandsToTheirRole(t *testing.T) {
 	if err := diameter.LoadDictionary(); err != nil {
 		t.Fatal(err)
@@ -310,34 +312,46 @@ func TestDiameterHandlerSendsTheSMSCommandsToTheirRole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The IP-SM-GW holds no user, so it asks the HSS, which does not
+	// answer here.
+	gateway := ipsmgw.New(ipsmgw.Config{HomeDomain: domain, Number: "12025550199"}, &untouchedSC{},
+		ipsmgw.NewMemoryStore(), noSMSRegistration{}, noNames{}, quiet())
+	t.Cleanup(gateway.Close)
 	var noSCSCF atomic.Pointer[scscf.SCSCF]
 	for _, tt := range []struct {
 		name    string
 		sc      *smsc.SMSC
 		hss     *hss.HSS
+		ipsmgw  *ipsmgw.IPSMGW
 		request *diam.Message
 		want    uint32
 	}{
 		// The HSS does not answer, so the SC cannot take the message.
-		{"OFR on an sc node", centre, nil, ofr, sgd.DiameterErrorSMDeliveryFailure},
-		{"OFR on a node without sc", nil, hssRole, ofr, diameter.DiameterCommandUnsupported},
-		{"ALR on an sc node", centre, nil, alr, diameter.DiameterSuccess},
-		{"ALR on a node without sc", nil, hssRole, alr, diameter.DiameterCommandUnsupported},
+		{"OFR on an sc node", centre, nil, nil, ofr, sgd.DiameterErrorSMDeliveryFailure},
+		{"OFR on a node without sc", nil, hssRole, nil, ofr, diameter.DiameterCommandUnsupported},
+		{"ALR on an sc node", centre, nil, nil, alr, diameter.DiameterSuccess},
+		{"ALR on a node without sc", nil, hssRole, nil, alr, diameter.DiameterCommandUnsupported},
 		// The TFR is the IP-SM-GW's end, which this node does not have
 		// even with the sc role.
-		{"TFR on an sc node", centre, nil, tfr, diameter.DiameterCommandUnsupported},
+		{"TFR on an sc node", centre, nil, nil, tfr, diameter.DiameterCommandUnsupported},
 		// The SRR is for the HSS, also on a node that has both roles.
-		{"SRR on an hss node", nil, hssRole, srr, sgd.DiameterErrorUserUnknown},
-		{"SRR on a node with hss and sc", centre, hssRole, srr, sgd.DiameterErrorUserUnknown},
+		{"SRR on an hss node", nil, hssRole, nil, srr, sgd.DiameterErrorUserUnknown},
+		{"SRR on a node with hss and sc", centre, hssRole, nil, srr, sgd.DiameterErrorUserUnknown},
+		{"SRR on a node with hss and ipsmgw", nil, hssRole, gateway, srr, sgd.DiameterErrorUserUnknown},
+		{"SRR on an ipsmgw node", nil, nil, gateway, srr, diameter.DiameterUnableToComply},
+		{"SRR on an sc node", centre, nil, nil, srr, diameter.DiameterCommandUnsupported},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var scRole atomic.Pointer[smsc.SMSC]
 			if tt.sc != nil {
 				scRole.Store(tt.sc)
 			}
-			var noIPSMGW atomic.Pointer[ipsmgw.IPSMGW]
+			var ipsmgwRole atomic.Pointer[ipsmgw.IPSMGW]
+			if tt.ipsmgw != nil {
+				ipsmgwRole.Store(tt.ipsmgw)
+			}
 			var noPolicy atomic.Pointer[rx.Client]
-			answer := diameterHandler(node, tt.hss, &noSCSCF, nil, &noIPSMGW, &scRole, &noPolicy, quiet())(wire(t, tt.request))
+			answer := diameterHandler(node, tt.hss, &noSCSCF, nil, &ipsmgwRole, &scRole, &noPolicy, quiet())(wire(t, tt.request))
 			if got := result(t, wire(t, answer)); got != tt.want {
 				t.Errorf("result %d, want %d", got, tt.want)
 			}
@@ -1992,6 +2006,14 @@ func (noSMSRegistration) ReadyForSM(context.Context, sgd.ReadyForSMRequest) (sgd
 	return sgd.ReadyForSMAnswer{}, errors.New("no HSS in this test")
 }
 
+func (noSMSRegistration) SendRoutingInfoForSM(context.Context, sgd.SendRoutingInfoForSMRequest) (sgd.SendRoutingInfoForSMAnswer, error) {
+	return sgd.SendRoutingInfoForSMAnswer{}, errors.New("no HSS in this test")
+}
+
+func (noSMSRegistration) ReportSMDeliveryStatus(context.Context, sgd.ReportSMDeliveryStatusRequest) (sgd.ReportSMDeliveryStatusAnswer, error) {
+	return sgd.ReportSMDeliveryStatusAnswer{}, errors.New("no HSS in this test")
+}
+
 // The Service Centre ends when the node tells it to, even when no
 // signal to stop came: the start of the node can fail after the SC has
 // started, and the node then returns its error without waiting for a
@@ -2025,5 +2047,71 @@ func TestTheServiceCentreEndsWhenTheNodeTellsIt(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the SC did not end within 5 s of the node telling it to")
+	}
+}
+
+// forwardedTo is a Peers of the HSS that records the host it forwards
+// to, and answers for it with UNABLE_TO_DELIVER.
+type forwardedTo struct {
+	hss.Peers
+	hosts *[]string
+	node  *diameter.Node
+}
+
+func (p forwardedTo) Forward(_ context.Context, host string, request *diam.Message) (*diam.Message, error) {
+	*p.hosts = append(*p.hosts, host)
+	return diameter.ProtocolErrorAnswer(p.node.Identity(), request, diameter.DiameterUnableToDeliver), nil
+}
+
+// A routing info query that the HSS forwards to the IP-SM-GW of its own
+// node goes to that IP-SM-GW in the process, since the node has no
+// connection to itself (TS 29.338 5.3.1.1.3); one for an IP-SM-GW of
+// another node goes over the peers, as does every query on a node
+// without the ipsmgw role.
+func TestTheHSSForwardsToTheIPSMGWOfItsNodeInTheProcess(t *testing.T) {
+	if err := diameter.LoadDictionary(); err != nil {
+		t.Fatal(err)
+	}
+	if err := sgd.LoadDictionary(); err != nil {
+		t.Fatal(err)
+	}
+	self := "ims." + domain
+	node := diameter.NewNode(diameter.Identity{OriginHost: self, OriginRealm: domain},
+		[]uint32{sgd.ApplicationIDS6c, sgd.ApplicationIDSGd}, diameter.Timers{}, quiet())
+	srr := sgd.SendRoutingInfoForSMRequest{Header: diameter.NewHeader(node, "", domain),
+		MSISDN: "12025550102", SCAddress: "12025550100"}.Message()
+	// The IP-SM-GW holds no user, so it asks the HSS, which does not
+	// answer here.
+	gateway := ipsmgw.New(ipsmgw.Config{HomeDomain: domain, Number: "12025550199"}, &untouchedSC{},
+		ipsmgw.NewMemoryStore(), noSMSRegistration{}, noNames{}, quiet())
+	t.Cleanup(gateway.Close)
+	var withGateway, without atomic.Pointer[ipsmgw.IPSMGW]
+	withGateway.Store(gateway)
+	for _, tt := range []struct {
+		name      string
+		ipsmgw    *atomic.Pointer[ipsmgw.IPSMGW]
+		host      string
+		want      uint32
+		forwarded bool
+	}{
+		{"to the IP-SM-GW of the node", &withGateway, self, diameter.DiameterUnableToComply, false},
+		{"to the IP-SM-GW of the node, named in capitals", &withGateway, strings.ToUpper(self), diameter.DiameterUnableToComply, false},
+		{"to the IP-SM-GW of another node", &withGateway, "ipsmgw." + domain, diameter.DiameterUnableToDeliver, true},
+		{"on a node without the ipsmgw role", &without, self, diameter.DiameterUnableToDeliver, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var hosts []string
+			peers := withOwnIPSMGW{Peers: forwardedTo{hosts: &hosts, node: node}, self: self, ipsmgw: tt.ipsmgw}
+			answer, err := peers.Forward(t.Context(), tt.host, wire(t, srr))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := result(t, wire(t, answer)); got != tt.want {
+				t.Errorf("result %d, want %d", got, tt.want)
+			}
+			if went := len(hosts) == 1 && hosts[0] == tt.host; went != tt.forwarded {
+				t.Errorf("forwarded over the peers to %v, want over them: %v", hosts, tt.forwarded)
+			}
+		})
 	}
 }

@@ -172,10 +172,23 @@ var Families = []string{"sip", "diameter", "dns", "http", "media", "other", "rel
 
 // Draw places a scene.
 func Draw(m *deck.Model, s *deck.Scene) *Diagram {
+	var diagram *Diagram
 	if s.View == deck.ViewLadder {
-		return drawLadder(m, s)
+		diagram = drawLadder(m, s)
+	} else {
+		diagram = drawMap(m, s)
 	}
-	return drawMap(m, s)
+	for _, step := range s.Steps {
+		if step.State == nil {
+			continue
+		}
+		for _, element := range StateFigure(step.State, 0, 0, 420).Elements {
+			if box, ok := element.(*TextBox); ok && paragraphsHeight(box.Paragraphs, box.W-2*box.Inset) > box.H-2*box.Inset {
+				diagram.Problems = append(diagram.Problems, fmt.Sprintf("step %s: %q does not fit its state cell", step.ID, box.Name))
+			}
+		}
+	}
+	return diagram
 }
 
 func eventShape(m *deck.Model, id string, numbers map[string]int) (deck.Event, EventShape) {

@@ -305,6 +305,13 @@ steps:
     checkpoint: true
     text: 状態はプロセスの中にあります。
   - id: shared
+    checkpoint: true
+    state:
+      owner: S-CSCF · Store
+      rows:
+        - {"label": "Compose", "value": "MemoryStore"}
+        - {"label": "deploy/redundancy", "value": "Valkey"}
+        - {"label": "読み書き", "value": "Store interface"}
     title: 冗長の構成では共有の保存先
     show: [shared-is-store, shared-valkey]
     active: ''

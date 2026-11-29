@@ -111,7 +111,7 @@ A scene gives a page for each of its checkpoints, the states that its source mar
 
 Known limits:
 
-- The pptx names its fonts: Calibri for Latin text, Yu Gothic for Japanese, Consolas for code. A machine without one of them substitutes another, whose letters may be wider or narrower.
+- The pptx names its fonts: Calibri for Latin text, `Noto Sans CJK JP` for Japanese, Consolas for code. A machine without one of them substitutes another, whose letters may be wider or narrower.
 - The generator measures text with the widths of Arial, which are wider than those of Calibri and of the Latin letters of most Japanese fonts. A line therefore fits wherever the fonts are of the usual widths, but the rows of a table may be a little taller than their text needs.
 - A slide whose text was made smaller to fit (see "Check") keeps that smaller size in the pptx. Text typed into a box in PowerPoint does not move the boxes below it.
 
@@ -403,3 +403,5 @@ A new layout takes four places:
 The HTML needs no change: it draws whatever boxes the layout places.
 
 The diagrams of the scenes are placed in [internal/layout/diagram.go](internal/layout/diagram.go), drawn on the pages of the pptx in [internal/layout/scene.go](internal/layout/scene.go), and drawn on the stage in [internal/html/svg.go](internal/html/svg.go), with the look of the stage in [internal/html/style.go](internal/html/style.go) and its steps in [internal/html/script.go](internal/html/script.go).
+
+A step can use `state` to show an owner and the labelled values to compare (`rows`). For a route, list consecutive signal IDs in `hops`. Setting `reverse` reverses the placement of the nodes. Each signal still runs from its sender to its receiver.

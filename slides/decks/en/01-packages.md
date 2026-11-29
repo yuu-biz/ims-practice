@@ -305,6 +305,13 @@ steps:
     checkpoint: true
     text: The state is in the process.
   - id: shared
+    checkpoint: true
+    state:
+      owner: S-CSCF · Store
+      rows:
+        - {"label": "Compose", "value": "MemoryStore"}
+        - {"label": "deploy/redundancy", "value": "Valkey"}
+        - {"label": "Access", "value": "Store interface"}
     title: A shared store in the redundant setup
     show: [shared-is-store, shared-valkey]
     active: ''

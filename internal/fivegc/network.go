@@ -2,6 +2,7 @@ package fivegc
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -61,8 +62,12 @@ var sessionAMBR = SessionAMBR{SessionAMBRForDownlink: 1000, SessionAMBRForUplink
 // update.
 type effects struct {
 	imsi string
-	toUE []ueMessage
-	toAF []afMessage
+	// registrationID is the registration of the PDU session the change
+	// was made to. What follows from a failed message to the UE is
+	// applied only to a session of the same registration.
+	registrationID string
+	toUE           []ueMessage
+	toAF           []afMessage
 }
 
 type ueMessage struct {
@@ -106,12 +111,14 @@ func (g *FiveGC) Register(ctx context.Context, imsi string, req RegistrationRequ
 		return RegistrationAccept{}, fmt.Errorf("%w: 5GS registration type %q, the stub serves %q", ErrInvalidMessage, req.FiveGSRegistrationType, InitialRegistration)
 	}
 	// An initial registration from a UE that is still registered, as
-	// after a restart, deletes its 5GMM context first (TS 24.501
-	// 5.5.1.2.8 f), and with it the PDU session.
-	if _, ok := g.store.TakeUEContext(imsi); ok {
-		g.releaseLocally(ctx, addr)
+	// after a restart, deletes its 5GMM context (TS 24.501 5.5.1.2.8 f),
+	// and with it the PDU session. The new context replaces the old one
+	// in one step, and only the session of the registration it replaced
+	// is released: another registration of the same UE that completes
+	// meanwhile replaces this one in turn, and ends it the same way.
+	if old, ok := g.store.ReplaceUEContext(UEContext{SUPI: imsi, State: Registered, RegistrationID: rand.Text()}); ok {
+		g.releaseLocally(ctx, addr, old.RegistrationID)
 	}
-	g.store.PutUEContext(UEContext{SUPI: imsi, State: Registered})
 	g.log.Info("UE registered", "imsi", imsi)
 	return RegistrationAccept{
 		FiveGSRegistrationResult:    RegistrationResult{Value: Access3GPP},
@@ -132,11 +139,12 @@ func (g *FiveGC) Deregister(ctx context.Context, imsi string, req Deregistration
 	if req.DeregistrationType.AccessType != Access3GPP {
 		return nil, fmt.Errorf("%w: access type %q, the stub serves %q", ErrInvalidMessage, req.DeregistrationType.AccessType, Access3GPP)
 	}
-	if _, ok := g.store.TakeUEContext(imsi); !ok {
+	c, ok := g.store.TakeUEContext(imsi)
+	if !ok {
 		return nil, ErrNotRegistered
 	}
 	g.log.Info("UE deregistered", "imsi", imsi, "switch_off", req.DeregistrationType.SwitchOff)
-	g.releaseLocally(ctx, addr)
+	g.releaseLocally(ctx, addr, c.RegistrationID)
 	if req.DeregistrationType.SwitchOff {
 		return nil, nil
 	}
@@ -153,12 +161,13 @@ func (g *FiveGC) NetworkInitiatedDeregistration(ctx context.Context, imsi string
 	if err != nil {
 		return err
 	}
-	if _, ok := g.store.TakeUEContext(imsi); !ok {
+	c, ok := g.store.TakeUEContext(imsi)
+	if !ok {
 		return ErrNotRegistered
 	}
 	g.log.Info("network deregisters the UE", "imsi", imsi)
 	fx := effects{imsi: imsi}
-	if s, ok := g.store.TakePDUSession(addr); ok {
+	if s, ok := g.store.TakePDUSession(addr, c.RegistrationID); ok {
 		fx = g.endPDUSession(s)
 	}
 	fx.toUE = append(fx.toUE, ueMessage{TypeDeregistrationRequest, DeregistrationRequest{
@@ -195,7 +204,8 @@ func (g *FiveGC) EstablishPDUSession(ctx context.Context, imsi string, m ULNASTr
 	if err != nil {
 		return none, err
 	}
-	if _, ok := g.store.UEContext(imsi); !ok {
+	registration, ok := g.store.UEContext(imsi)
+	if !ok {
 		return none, ErrNotRegistered
 	}
 	req := m.PayloadContainer
@@ -223,26 +233,37 @@ func (g *FiveGC) EstablishPDUSession(ctx context.Context, imsi string, m ULNASTr
 	default:
 		return none, fmt.Errorf("%w: PDU session type %q, the stub serves %q", ErrInvalidMessage, req.PDUSessionType, IPv4)
 	}
-	if old, ok := g.store.PDUSession(addr); ok {
-		if old.PDUSessionID != req.PDUSessionID {
-			return none, fmt.Errorf("%w: PDU session %d is set up already; the stub serves one PDU session per UE", ErrInvalidMessage, old.PDUSessionID)
-		}
-		// TS 24.501 6.4.1.7 c: an initial request for an existing PDU
-		// session ID releases the old session locally first.
-		g.releaseLocally(ctx, addr)
+	// A session of another registration is one whose registration has
+	// ended: its release is under way, or the keeping below replaces it.
+	if old, ok := g.store.PDUSession(addr); ok && old.RegistrationID == registration.RegistrationID && old.PDUSessionID != req.PDUSessionID {
+		return none, fmt.Errorf("%w: PDU session %d is set up already; the stub serves one PDU session per UE", ErrInvalidMessage, old.PDUSessionID)
 	}
 
 	session := PDUSession{
-		IMSI: imsi, PDUSessionID: req.PDUSessionID, Address: addr, DNN: g.cfg.DNN, State: PDUSessionActive,
+		IMSI: imsi, PDUSessionID: req.PDUSessionID, RegistrationID: registration.RegistrationID,
+		Address: addr, DNN: g.cfg.DNN, State: PDUSessionActive,
 		DefaultQoSFlow: QoSFlow{
 			QFI: defaultQFI, FiveQI: FiveQIIMSSignalling,
 			QoSRuleIdentifier: defaultQRI, QoSRulePrecedence: defaultRulePrecedence,
 			PacketFilters: []PacketFilter{{Direction: Bidirectional, Identifier: 1, MatchAll: true}},
 		},
 	}
-	// The UE may have been deregistered since the check above.
-	if err := g.store.PutPDUSessionIfRegistered(session); err != nil {
+	// The UE may have been deregistered since the check above, and may
+	// have registered again. Either way the registration this request
+	// came in has ended, and the SMF has released its PDU sessions
+	// locally (TS 24.501 5.5.2.2.3, 5.5.2.3.1): the session is not
+	// kept, and the request fails.
+	replaced, err := g.store.PutPDUSessionIfRegistered(session)
+	if err != nil {
 		return none, err
+	}
+	if replaced != nil {
+		// TS 24.501 6.4.1.7 c: an initial request for an existing PDU
+		// session ID releases the old session locally. The keeping above
+		// replaced it in the same step as the check of the registration,
+		// so a request of a registration that has ended releases nothing.
+		g.log.Info("PDU session released locally", "imsi", imsi, "pdu_session_id", replaced.PDUSessionID)
+		g.carryOut(ctx, g.endPDUSession(*replaced))
 	}
 	g.log.Info("PDU session set up", "imsi", imsi, "pdu_session_id", req.PDUSessionID, "address", addr.String(), "dnn", g.cfg.DNN)
 
@@ -293,7 +314,9 @@ func (g *FiveGC) ReleasePDUSession(ctx context.Context, imsi string, m ULNASTran
 	if req.PDUSessionID != s.PDUSessionID {
 		return none, fmt.Errorf("%w: PDU session %d, the UE has %d", ErrInvalidMessage, req.PDUSessionID, s.PDUSessionID)
 	}
-	if s, ok = g.store.TakePDUSession(addr); !ok {
+	// The UE may have registered again since s was read; the session of
+	// the new registration is not the one this request releases.
+	if s, ok = g.store.TakePDUSession(addr, s.RegistrationID); !ok {
 		return none, ErrNoPDUSession
 	}
 	g.log.Info("UE released the PDU session", "imsi", imsi, "pdu_session_id", s.PDUSessionID)
@@ -323,11 +346,11 @@ func (g *FiveGC) NetworkRequestedPDUSessionRelease(ctx context.Context, imsi str
 	if err != nil {
 		return err
 	}
-	if s, ok := g.store.PDUSession(addr); !ok || s.PDUSessionID != pduSessionID {
+	s, ok := g.store.PDUSession(addr)
+	if !ok || s.PDUSessionID != pduSessionID {
 		return fmt.Errorf("%w: PDU session %d", ErrNoPDUSession, pduSessionID)
 	}
-	s, ok := g.store.TakePDUSession(addr)
-	if !ok {
+	if s, ok = g.store.TakePDUSession(addr, s.RegistrationID); !ok {
 		return ErrNoPDUSession
 	}
 	g.log.Info("network released the PDU session", "imsi", imsi, "pdu_session_id", s.PDUSessionID)
@@ -338,11 +361,12 @@ func (g *FiveGC) NetworkRequestedPDUSessionRelease(ctx context.Context, imsi str
 	return nil
 }
 
-// releaseLocally ends the PDU session of addr, if there is one, without
-// telling the UE, as a deregistration or a new registration does (TS
-// 24.501 5.5.2.2.3, 5.5.2.3.1).
-func (g *FiveGC) releaseLocally(ctx context.Context, addr netip.Addr) {
-	if s, ok := g.store.TakePDUSession(addr); ok {
+// releaseLocally ends the PDU session of addr that was set up in the
+// registration registrationID, if there is one, without telling the
+// UE, as a deregistration or a new registration does (TS 24.501
+// 5.5.2.2.3, 5.5.2.3.1). A session of a later registration stays.
+func (g *FiveGC) releaseLocally(ctx context.Context, addr netip.Addr, registrationID string) {
+	if s, ok := g.store.TakePDUSession(addr, registrationID); ok {
 		g.log.Info("PDU session released locally", "imsi", s.IMSI, "pdu_session_id", s.PDUSessionID)
 		g.carryOut(ctx, g.endPDUSession(s))
 	}
@@ -353,7 +377,7 @@ func (g *FiveGC) releaseLocally(ctx context.Context, addr netip.Addr) {
 // bound to the session to delete it, with the cause
 // PDU_SESSION_TERMINATION (TS 29.514 4.2.5.3).
 func (g *FiveGC) endPDUSession(s PDUSession) effects {
-	return effects{imsi: s.IMSI, toAF: g.terminateAll(s.Address, s.AppSessions, n5.PDUSessionTermination)}
+	return effects{imsi: s.IMSI, registrationID: s.RegistrationID, toAF: g.terminateAll(s.Address, s.AppSessions, n5.PDUSessionTermination)}
 }
 
 // terminate is the termination request for the context a (TS 29.514
@@ -400,7 +424,7 @@ func (g *FiveGC) carryOut(ctx context.Context, fx effects) {
 		// A UE without an event stream cannot take a new voice QoS flow,
 		// which then fails as if the UE had rejected it.
 		if c, ok := m.message.(DLNASTransport[PDUSessionModificationCommand]); ok && createsQoSFlow(c.PayloadContainer) {
-			if failed, err := g.voiceQoSFlowFailed(fx.imsi, c.PDUSessionID); err == nil {
+			if failed, err := g.voiceQoSFlowFailed(fx.imsi, c.PDUSessionID, fx.registrationID); err == nil {
 				fx.toAF = append(fx.toAF, failed.toAF...)
 			}
 		}

@@ -677,7 +677,11 @@ func (p *Phone) withSession(do func(*Session) error) error {
 }
 
 // SendSMS submits a short message (TS 24.341 5.3.1.2) and returns once
-// the MESSAGE has its 202; History follows what becomes of it.
+// the MESSAGE has its 202; History follows what becomes of it. A
+// MESSAGE that gets no 2xx after the submit report has come is no
+// failure of the short message, whose fate the report has told
+// (UE.SendSMS), so SendSMS returns the short message without the error.
+// The phone still learns that the request got no response.
 func (p *Phone) SendSMS(ctx context.Context, out OutgoingSMS) (SentSMS, error) {
 	p.mu.Lock()
 	registered := p.registered
@@ -687,6 +691,9 @@ func (p *Phone) SendSMS(ctx context.Context, out OutgoingSMS) (SentSMS, error) {
 	}
 	sent, err := p.ue.SendSMS(ctx, out)
 	p.noteUnanswered(err)
+	if sent.Reported() {
+		return sent, nil
+	}
 	return sent, err
 }
 

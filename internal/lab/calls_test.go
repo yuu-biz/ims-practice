@@ -217,12 +217,90 @@ func TestForkedCallEndsWithItsLastBranch(t *testing.T) {
 	forkedCall(h, id)
 	h.along(toCaller, response(id, 200, "OK", 1, "INVITE", "calleeB"))
 	h.along(toCaller, response(id, 487, "Request Terminated", 1, "INVITE", "calleeA"))
-	// The callee hangs up: its tag is in From and the caller's in To.
-	bye := strings.NewReplacer(
-		`From: "UE 1" <`+caller+`>;tag=caller1`, "From: <"+callee+">;tag=calleeB",
-		"To: <"+callee+">;tag=calleeB", `To: "UE 1" <`+caller+`>;tag=caller1`,
-	).Replace(request(id, "BYE", 1, "calleeB"))
-	h.along(toCaller, bye)
+	h.along(toCaller, byCallee(request(id, "BYE", 1, "calleeB"), "calleeB"))
+	h.wantCall(id, CallTerminated, 200)
+}
+
+// byCallee turns a request or a response of the dialog with calleeTag
+// into one of a request that the callee sent: its tag is in From and
+// the caller's in To (RFC 3261 12.2.1.1).
+func byCallee(text, calleeTag string) string {
+	return strings.NewReplacer(
+		`From: "UE 1" <`+caller+`>;tag=caller1`, "From: <"+callee+">;tag="+calleeTag,
+		"To: <"+callee+">;tag="+calleeTag, `To: "UE 1" <`+caller+`>;tag=caller1`,
+	).Replace(text)
+}
+
+// reInviteByCallee is a re-INVITE that the callee sends on its dialog,
+// with its 200 and the ACK. The callee numbers its requests on its own
+// (RFC 3261 12.2.1.1), so the CSeq can be that of the caller's INVITE:
+// only the tags tell the two apart.
+func (h *harness) reInviteByCallee(id, calleeTag string) {
+	h.t.Helper()
+	h.along(toCaller, byCallee(request(id, "INVITE", 1, calleeTag), calleeTag))
+	h.along(toCallee, byCallee(response(id, 200, "OK", 1, "INVITE", calleeTag), calleeTag))
+	h.along(toCaller, byCallee(request(id, "ACK", 1, calleeTag), calleeTag))
+}
+
+// TestReInviteByTheCalleeStaysOnItsDialog: a dialog is the Call-ID
+// and the two tags, whichever side sent the request (RFC 3261 12).
+// The response to the callee's re-INVITE has the caller's tag in To,
+// and it moves no dialog of its own: the BYE of either side ends the
+// call.
+func TestReInviteByTheCalleeStaysOnItsDialog(t *testing.T) {
+	confirmed := func(h *harness, id string) {
+		h.t.Helper()
+		h.along(toCallee, invite(id))
+		h.along(toCaller, response(id, 200, "OK", 1, "INVITE", "callee2"))
+		h.along(toCallee, request(id, "ACK", 1, "callee2"))
+		h.reInviteByCallee(id, "callee2")
+		h.wantCall(id, CallConfirmed, 200)
+	}
+	t.Run("the caller hangs up", func(t *testing.T) {
+		h := newHarness(t, Config{})
+		const id = "reinvite-caller-bye@172.28.0.100"
+		confirmed(h, id)
+		h.along(toCallee, request(id, "BYE", 2, "callee2"))
+		h.wantCall(id, CallTerminated, 200)
+	})
+	t.Run("the callee hangs up", func(t *testing.T) {
+		h := newHarness(t, Config{})
+		const id = "reinvite-callee-bye@172.28.0.100"
+		confirmed(h, id)
+		h.along(toCaller, byCallee(request(id, "UPDATE", 2, "callee2"), "callee2"))
+		h.along(toCallee, byCallee(response(id, 200, "OK", 2, "UPDATE", "callee2"), "callee2"))
+		h.wantCall(id, CallConfirmed, 200)
+		h.along(toCaller, byCallee(request(id, "BYE", 3, "callee2"), "callee2"))
+		h.wantCall(id, CallTerminated, 200)
+	})
+	t.Run("the caller refuses it", func(t *testing.T) {
+		h := newHarness(t, Config{})
+		const id = "reinvite-refused@172.28.0.100"
+		confirmed(h, id)
+		h.along(toCaller, byCallee(request(id, "INVITE", 2, "callee2"), "callee2"))
+		h.along(toCallee, byCallee(response(id, 491, "Request Pending", 2, "INVITE", "callee2"), "callee2"))
+		h.wantCall(id, CallConfirmed, 200)
+		h.along(toCallee, request(id, "BYE", 2, "callee2"))
+		h.wantCall(id, CallTerminated, 200)
+	})
+}
+
+// TestForkedCallWithTwoAnswersAndAReInviteByACallee: both callees of a
+// forked INVITE answer, which makes two dialogs (RFC 3261 13.2.2.4).
+// A re-INVITE by one callee stays on its own dialog, and the call
+// ends when the caller has ended both.
+func TestForkedCallWithTwoAnswersAndAReInviteByACallee(t *testing.T) {
+	h := newHarness(t, Config{})
+	const id = "fork-two-200-reinvite@172.28.0.100"
+	forkedCall(h, id)
+	h.along(toCaller, response(id, 200, "OK", 1, "INVITE", "calleeA"))
+	h.along(toCaller, response(id, 200, "OK", 1, "INVITE", "calleeB"))
+	h.along(toCallee, request(id, "ACK", 1, "calleeA"))
+	h.along(toCallee, request(id, "ACK", 1, "calleeB"))
+	h.reInviteByCallee(id, "calleeA")
+	h.along(toCallee, request(id, "BYE", 2, "calleeB"))
+	h.wantCall(id, CallConfirmed, 200)
+	h.along(toCallee, request(id, "BYE", 2, "calleeA"))
 	h.wantCall(id, CallTerminated, 200)
 }
 

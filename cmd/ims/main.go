@@ -204,7 +204,7 @@ func run(configPath string, log *slog.Logger, level *slog.LevelVar) error {
 			// The S-CSCF and the service centres connect to the HSS, so
 			// the RTR and the ALR go back over the server's connections.
 			// A nil server would be a Peers that is not nil.
-			hssRole.SetPeers(server)
+			hssRole.SetPeers(withOwnIPSMGW{Peers: server, self: node.Identity().OriginHost, ipsmgw: &ipsmgwRole})
 		}
 		if epcRole != nil {
 			epcRole.SetAFs(server)
@@ -438,6 +438,9 @@ func run(configPath string, log *slog.Logger, level *slog.LevelVar) error {
 			IBCF:          c.IBCF,
 			UserLocks:     stores.locks(config.RoleIPSMGW, roleLog),
 			Diameter:      diameterIdentity(node),
+			// The ipsmgw role needs the diameter section, so the node is
+			// there.
+			AfterAnswer: node.AfterAnswer,
 		}, centre, ipsmgwStore(stores, roleLog), ipsmgw.HSSClients{Client: users, S6cClient: sgd.NewS6cClient(node, hss)}, resolver, roleLog)
 		ipsmgwRole.Store(g)
 		// The sweep that ends the deliveries whose TR1N has run out runs
@@ -1720,7 +1723,12 @@ func peersOfKind(cfg config.Config, peers []*diameter.Peer, kind config.PeerKind
 // that reference point (TS 29.338 6.2). Of S6c, the alert (ALR) is for
 // the Service Centre, which it tells that a user is reachable again, and
 // every other command is one that a Service Centre (5.2) or the
-// IP-SM-GW sends the HSS. epcRole is nil on a node without the epc role, ipsmgwRole and
+// IP-SM-GW sends the HSS. The routing info query (SRR) that reaches a
+// node with the IP-SM-GW and without the HSS is one that the HSS
+// forwarded to the IP-SM-GW (TS 29.338 5.3.1.1.3), and is for the
+// IP-SM-GW. On a node with both, the HSS of the node takes every query,
+// a forwarded one too, and hands the IP-SM-GW of the node what it
+// forwards to it (withOwnIPSMGW). epcRole is nil on a node without the epc role, ipsmgwRole and
 // scRole are empty on a node without the ipsmgw and the sc role, and
 // policyControl is empty on a node whose P-CSCF has no PCRF.
 func diameterHandler(node *diameter.Node, hssRole *hss.HSS, scscfRole *atomic.Pointer[scscf.SCSCF], epcRole *epc.EPC,
@@ -1748,6 +1756,11 @@ func diameterHandler(node *diameter.Node, hssRole *hss.HSS, scscfRole *atomic.Po
 		if request.Header.ApplicationID == sgd.ApplicationIDS6c && request.Header.CommandCode == sgd.CommandAlertServiceCentre {
 			return forServiceCentre(request)
 		}
+		if request.Header.ApplicationID == sgd.ApplicationIDS6c && request.Header.CommandCode == sgd.CommandSendRoutingInfoForSM && hssRole == nil {
+			if g := ipsmgwRole.Load(); g != nil {
+				return g.Handle(request)
+			}
+		}
 		if request.Header.ApplicationID != diameter.ApplicationIDRx {
 			return cx(request)
 		}
@@ -1760,6 +1773,26 @@ func diameterHandler(node *diameter.Node, hssRole *hss.HSS, scscfRole *atomic.Po
 		}
 		return diameter.CommandUnsupportedAnswer(node.Identity(), request)
 	}
+}
+
+// withOwnIPSMGW are the peers of the HSS of a node, through which the HSS
+// forwards a routing info query to the IP-SM-GW registered for the user
+// (TS 29.338 5.3.1.1.3). An IP-SM-GW of the same node has the node's
+// Diameter identity and no connection to it, so the HSS hands it the
+// query in the process; the IP-SM-GW answers it as a query that came on
+// no connection. A node without the ipsmgw role has no such IP-SM-GW,
+// and the query goes out as to any other host.
+type withOwnIPSMGW struct {
+	hss.Peers
+	self   string
+	ipsmgw *atomic.Pointer[ipsmgw.IPSMGW]
+}
+
+func (p withOwnIPSMGW) Forward(ctx context.Context, host string, request *diam.Message) (*diam.Message, error) {
+	if g := p.ipsmgw.Load(); g != nil && strings.EqualFold(host, p.self) {
+		return g.Handle(request), nil
+	}
+	return p.Peers.Forward(ctx, host, request)
 }
 
 // diameterIdentity is how the node names itself on Diameter, and the

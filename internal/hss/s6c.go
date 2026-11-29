@@ -1,9 +1,12 @@
 package hss
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/fiorix/go-diameter/v4/diam"
@@ -32,7 +35,7 @@ func (h *HSS) handleS6c(ctx context.Context, request *diam.Message) *diam.Messag
 			h.log.Warn("cannot read request", "error", err.Error())
 			return sgd.SendRoutingInfoForSMAnswer{Result: diameter.Base(diameter.DiameterUnableToComply)}.Message(request, identity)
 		}
-		return h.sendRoutingInfoForSM(ctx, srr).Message(request, identity)
+		return h.sendRoutingInfoForSM(ctx, request, srr)
 	case sgd.CommandReportSMDeliveryStatus:
 		rdr, err := sgd.ParseReportSMDeliveryStatusRequest(request)
 		if err != nil {
@@ -114,12 +117,16 @@ func (h *HSS) readyForSM(ctx context.Context, r sgd.ReadyForSMRequest) sgd.Ready
 // and the HSS keeps or drops the service centre address accordingly (TS
 // 23.040 3.2.6).
 //
+// A delivery that got through is reported by the IP-SM-GW, after every
+// TFR it delivered (TS 23.204 6.5 step 7, 5.3.2), and one that failed by
+// the SMS-GMSC.
+//
 // SIMPLIFIED: TS 23.204 6.5 step 8 and 6.5a step 19. The HSS acts on
-// the report of the SMS-GMSC, of a delivery that failed and of one that
-// got through, which these steps have it ignore because the IP-SM-GW
-// reports to it itself (6.5 step 7, 6.5a step 17). The IP-SM-GW of this
-// project sends no report of its own, so the report of the SMS-GMSC is
-// the only one the HSS gets.
+// the report of the SMS-GMSC as on that of the IP-SM-GW, which these
+// steps have it ignore because the IP-SM-GW reports to it itself (6.5
+// step 7, 6.5a step 17). The IP-SM-GW of this project reports no
+// delivery that failed, so the report of the SMS-GMSC is the only one
+// the HSS gets of a failure.
 //
 // SIMPLIFIED: TS 23.040 3.2.6 items 1a and 1b. An absent user sets
 // UNRI whichever node reported it, rather than MNRF for a report from
@@ -218,38 +225,31 @@ func reportedOutcome(o sgd.SMDeliveryOutcome) (smDeliveryReport, DeliveryFailure
 }
 
 // sendRoutingInfoForSM is the HSS side of the routing info query, TS
-// 29.338 5.2.1.3.
+// 29.338 5.2.1.3 and 5.3.1.1.3, and gives the answer to request, whose
+// AVPs r holds. For a user that has an IP-SM-GW registered for MT SMS
+// the HSS acts as a Diameter proxy and forwards the query to that
+// IP-SM-GW, which answers in place of the HSS (forwardToIPSMGW); a query
+// that came from an IP-SM-GW it answers itself (TS 23.204 6.4 NOTE 1).
+// For any other user it answers itself as 5.2.1.3 has it.
 //
 // SIMPLIFIED: TS 29.338 5.2.1.3. The checks for an MT SMS teleservice
 // subscription and for barring of MT short messages are left out, so
 // the HSS answers neither DIAMETER_ERROR_SERVICE_NOT_SUBSCRIBED nor
 // DIAMETER_ERROR_SERVICE_BARRED: every subscriber of this HSS may
 // receive short messages, and it keeps no operator determined barring.
-//
-// SIMPLIFIED: TS 23.204 6.4 steps 3a to 3c. The HSS answers the query
-// itself instead of forwarding it to the IP-SM-GW, which would answer
-// with its own address and an MT Correlation ID. Forwarding is what
-// enforces delivery through the home network of the recipient (TS
-// 29.338 5.2.1.1), which this project does not do, and the HSS has the
-// IP-SM-GW's Diameter identity from the registration anyway.
-func (h *HSS) sendRoutingInfoForSM(ctx context.Context, r sgd.SendRoutingInfoForSMRequest) sgd.SendRoutingInfoForSMAnswer {
-	log := h.log.With("msisdn", r.MSISDN, "sc_address", r.SCAddress)
+func (h *HSS) sendRoutingInfoForSM(ctx context.Context, request *diam.Message, r sgd.SendRoutingInfoForSMRequest) *diam.Message {
+	identity := h.node.Identity()
+	log := h.log.With("msisdn", r.MSISDN, "sc_address", r.SCAddress, "origin_host", r.OriginHost)
 	u, ok, err := h.shSubscriber(ctx, sh.UserIdentity{MSISDN: r.MSISDN})
 	if err != nil {
-		return sgd.SendRoutingInfoForSMAnswer{Result: h.storeFailed(err)}
+		return sgd.SendRoutingInfoForSMAnswer{Result: h.storeFailed(err)}.Message(request, identity)
 	}
 	if !ok {
 		log.Info("routing info for a short message: no such user")
-		return sgd.SendRoutingInfoForSMAnswer{Result: diameter.Experimental(sgd.DiameterErrorUserUnknown)}
+		return sgd.SendRoutingInfoForSMAnswer{Result: diameter.Experimental(sgd.DiameterErrorUserUnknown)}.Message(request, identity)
 	}
-	if node := servingNode(u); node != nil {
-		log.Info("routing info for a short message", "serving_node", node.IPSMGWName)
-		return sgd.SendRoutingInfoForSMAnswer{
-			Result:      diameter.Base(diameter.DiameterSuccess),
-			UserName:    imsi(u.PrivateIdentity),
-			ServingNode: node,
-			MWDStatus:   messageWaitingStatus(u, r.SCAddress),
-		}
+	if servingNode(u) != nil {
+		return h.routeToServingNode(ctx, request, r, u, log)
 	}
 	// No node is registered for MT SMS. The SC address goes into the
 	// message waiting data, so that the HSS alerts the SC once a node
@@ -276,19 +276,152 @@ func (h *HSS) sendRoutingInfoForSM(ctx context.Context, r sgd.SendRoutingInfoFor
 		return false
 	})
 	if fail != (diameter.Result{}) {
-		return sgd.SendRoutingInfoForSMAnswer{Result: fail}
+		return sgd.SendRoutingInfoForSMAnswer{Result: fail}.Message(request, identity)
 	}
-	if node := servingNode(stored); node != nil {
-		log.Info("routing info for a short message: a node registered while the query was answered", "serving_node", node.IPSMGWName)
-		return sgd.SendRoutingInfoForSMAnswer{
-			Result:      diameter.Base(diameter.DiameterSuccess),
-			UserName:    imsi(stored.PrivateIdentity),
-			ServingNode: node,
-			MWDStatus:   messageWaitingStatus(stored, r.SCAddress),
-		}
+	if servingNode(stored) != nil {
+		log.Info("routing info for a short message: a node registered while the query was answered")
+		return h.routeToServingNode(ctx, request, r, stored, log)
 	}
 	log.Info("routing info for a short message: no node is registered for MT SMS")
-	return sgd.SendRoutingInfoForSMAnswer{Result: diameter.Experimental(sgd.DiameterErrorAbsentUser)}
+	return sgd.SendRoutingInfoForSMAnswer{Result: diameter.Experimental(sgd.DiameterErrorAbsentUser)}.Message(request, identity)
+}
+
+// routeToServingNode answers the query of request for u, a user that
+// has an IP-SM-GW registered for MT SMS. The query of an SMS-GMSC goes
+// on to the IP-SM-GW (TS 29.338 5.3.1.1.3, TS 23.204 6.4 step 3a). The
+// query of an IP-SM-GW, which it sends for a user it does not know
+// before it answers a forwarded one (TS 24.341 5.3.3.3), is not forwarded
+// (TS 23.204 6.4 NOTE 1): the HSS answers it with the IMSI and the
+// serving node it has (5.3.2).
+func (h *HSS) routeToServingNode(ctx context.Context, request *diam.Message, r sgd.SendRoutingInfoForSMRequest, u Subscriber, log *slog.Logger) *diam.Message {
+	node := servingNode(u)
+	// Who sent the query is the peer it came from, by the Origin-Host of
+	// its CER (RFC 6733 6.7.1), not the Origin-Host the query writes: an
+	// SMS-GMSC that wrote the name of the IP-SM-GW there would get the
+	// IMSI, which the MT Correlation ID keeps from it (TS 23.040 3.2.7a).
+	// A query handed to the HSS on no connection of its node has no such
+	// peer, and its Origin-Host stands in for it.
+	if !h.fromIPSMGW(cmp.Or(h.node.ReceivedFrom(request), r.OriginHost), u) {
+		return h.forwardToIPSMGW(ctx, request, r.OriginHost, u, log)
+	}
+	log.Info("routing info for a short message, for the IP-SM-GW itself", "serving_node", node.IPSMGWName)
+	return sgd.SendRoutingInfoForSMAnswer{
+		Result:      diameter.Base(diameter.DiameterSuccess),
+		UserName:    imsi(u.PrivateIdentity),
+		ServingNode: node,
+		MWDStatus:   messageWaitingStatus(u, r.SCAddress),
+	}.Message(request, h.node.Identity())
+}
+
+// fromIPSMGW reports whether sender, the node that a query for u came
+// from, is an IP-SM-GW: the one registered for the user, or another
+// instance of it (ipsmgwInstances). A Diameter identity is an FQDN,
+// which compares without case.
+func (h *HSS) fromIPSMGW(sender string, u Subscriber) bool {
+	if strings.EqualFold(sender, u.IPSMGW.OriginHost) {
+		return true
+	}
+	return slices.ContainsFunc(h.ipsmgwInstances(u.IPSMGW.OriginRealm), func(host string) bool {
+		return strings.EqualFold(host, sender)
+	})
+}
+
+// ipsmgwInstances are the IP-SM-GWs of realm that are connected to this
+// HSS instance: the peers of the realm whose CER announced both S6c and
+// Sh. Of the nodes that connect to an HSS, the IP-SM-GW is the one that
+// speaks both (TS 23.204 5.2.3); an SMS-GMSC speaks S6c alone and an
+// application server Sh alone.
+func (h *HSS) ipsmgwInstances(realm string) []string {
+	peers := h.peers.Load()
+	if peers == nil {
+		return nil
+	}
+	overSh := (*peers).Hosts(realm, diameter.ApplicationIDSh)
+	return slices.DeleteFunc((*peers).Hosts(realm, sgd.ApplicationIDS6c), func(host string) bool {
+		return !slices.Contains(overSh, host)
+	})
+}
+
+// forwardToIPSMGW forwards the routing info query of request to the
+// IP-SM-GW registered for u, as a Diameter proxy: it names the IP-SM-GW
+// as the destination of the query, and passes its answer back to the
+// SMS-GMSC (TS 29.338 5.3.1.1.3, TS 23.204 5.3.2). The query keeps its
+// Origin-Host and End-to-End Identifier, and carries a Route-Record of
+// the peer it came from; the answer gets the Hop-by-Hop Identifier of
+// the query back (RFC 6733 6.1.9, 6.2.2). A query that has passed this
+// HSS before is a loop, answered DIAMETER_LOOP_DETECTED (6.1.3).
+//
+// The HSS reaches the IP-SM-GW over the connection that the IP-SM-GW
+// opened to it, and only an instance of the HSS that the IP-SM-GW is
+// connected to can forward to it. The instances of the IP-SM-GW share
+// the state of their users, so any of them answers the query, and the
+// TFR that follows comes to the instance that answered. When the
+// registered instance is not connected to this HSS instance, or answers
+// DIAMETER_TOO_BUSY, after which RFC 6733 7.1.3 has the sender try an
+// alternate peer, the HSS forwards the query to the other IP-SM-GWs of
+// the same realm that are connected to it, one after another. The HSS
+// chooses the destination of a query that it forwards, so it may name
+// another instance: answering DIAMETER_UNABLE_TO_DELIVER instead would
+// leave the user without short messages while one instance is away.
+// Only when none of them takes the query does the HSS answer
+// DIAMETER_UNABLE_TO_DELIVER (RFC 6733 6.1).
+func (h *HSS) forwardToIPSMGW(ctx context.Context, request *diam.Message, originHost string, u Subscriber, log *slog.Logger) *diam.Message {
+	identity := h.node.Identity()
+	if diameter.RouteRecorded(request, identity.OriginHost) {
+		log.Warn("routing info query not forwarded: it has passed this HSS before")
+		return diameter.ProtocolErrorAnswer(identity, request, diameter.DiameterLoopDetected)
+	}
+	peers := h.peers.Load()
+	if peers == nil {
+		log.Warn("routing info query not forwarded: the Diameter connections of this instance are not set yet")
+		return diameter.ProtocolErrorAnswer(identity, request, diameter.DiameterUnableToDeliver)
+	}
+	// The peer that the query came from, by the Origin-Host of its CER
+	// (RFC 6733 6.7.1). A query handed to the HSS on no connection of its
+	// node has no such peer, and its originator stands in for it.
+	from := cmp.Or(h.node.ReceivedFrom(request), originHost)
+	realm := u.IPSMGW.OriginRealm
+	instances := []string{u.IPSMGW.OriginHost}
+	for _, host := range h.ipsmgwInstances(realm) {
+		if !strings.EqualFold(host, u.IPSMGW.OriginHost) {
+			instances = append(instances, host)
+		}
+	}
+	var last *diam.Message
+	sent := false
+	for _, host := range instances {
+		forwarded := diameter.Forwarded(request, from)
+		diameter.SetDestination(forwarded, host, realm)
+		if sent {
+			// The query went out to an instance before, which answered it:
+			// this is the same request again, as the T flag says (RFC 6733
+			// 5.5.4).
+			forwarded.Header.CommandFlags |= diam.RetransmittedFlag
+		}
+		answer, err := (*peers).Forward(ctx, host, forwarded)
+		switch {
+		case errors.Is(err, diameter.ErrPeerUnavailable):
+			log.Info("routing info query not forwarded to this IP-SM-GW: it is not connected", "ip_sm_gw", host)
+			continue
+		case err != nil:
+			log.Warn("the IP-SM-GW did not answer the forwarded routing info query", "ip_sm_gw", host, "error", err.Error())
+			return diameter.ProtocolErrorAnswer(identity, request, diameter.DiameterUnableToDeliver)
+		}
+		sent = true
+		last = diameter.ForwardedAnswer(answer, request)
+		sra, err := sgd.ParseSendRoutingInfoForSMAnswer(answer)
+		if err == nil && sra.Result == diameter.Base(diameter.DiameterTooBusy) {
+			log.Info("the IP-SM-GW is too busy for the forwarded routing info query", "ip_sm_gw", host)
+			continue
+		}
+		log.Info("routing info query forwarded to the IP-SM-GW", "ip_sm_gw", host, "result", sra.Result.String())
+		return last
+	}
+	if last != nil {
+		return last
+	}
+	log.Warn("routing info query not forwarded: no IP-SM-GW of the realm is connected to this HSS instance", "ip_sm_gw", u.IPSMGW.OriginHost)
+	return diameter.ProtocolErrorAnswer(identity, request, diameter.DiameterUnableToDeliver)
 }
 
 // messageWaitingStatus is the MWD-Status of a successful SRA to the
@@ -304,6 +437,12 @@ func (h *HSS) sendRoutingInfoForSM(ctx context.Context, r sgd.SendRoutingInfoFor
 // either. The status is nil when neither the address nor MCEF is there:
 // an SRA without MWD-Status tells the SC the same, so the answer for a
 // user that nothing waits for carries none.
+//
+// The HSS answers a query that names a serving node itself only for an
+// IP-SM-GW (routeToServingNode). The query of an SMS-GMSC goes on to the
+// IP-SM-GW, whose answer carries no MWD-Status, since it does not ask
+// the HSS (TS 24.341 5.3.3.3); the IP-SM-GW reports each delivery that
+// got through itself instead (TS 23.204 6.5 step 7).
 //
 // SIMPLIFIED: TS 29.338 Table 5.2.1.1-2 and TS 23.040 10.1 operation 7.
 // The HSS sends MWD-Status only in a successful SRA, and not with

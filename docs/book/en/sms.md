@@ -100,6 +100,8 @@ In short, the sender, UE 1, learns things in three steps.
 
 UE 1 keeps the Call-ID of the MESSAGE it sent and compares it with the In-Reply-To of the submit report (TS 24.341 5.3.1.2). A status report it matches by TP-MR, TP-RA and TP-SCTS, which "Until the status report reaches the sender" below shows.
 
+The table is in the order in which the IP-SM-GW sends, but each MESSAGE stands alone, with no tie to another MESSAGE or its response (RFC 3428 2), so the submit report can reach UE 1 before the 202. UE 1 keeps the Call-ID from the moment it sends, so it takes such a report all the same. The RP-ACK answers the RP-DATA, and once it has come the UE's relay layer has left its Wait for RP-ACK state (TS 24.011 6.3.1). The 202 that follows says nothing new, and a first MESSAGE that fails after the report, by a final response that is no 2xx or by no response at all, does not take back that the SC took the short message on. `SendSMS` in `internal/ue/sms.go` therefore keeps a short message that has its submit report, and drops only one that failed before any report came. `TestASubmitReportBeforeTheResponseToTheSubmission` in `internal/ue/sms_test.go` checks both reports against each way the wait for the response can end.
+
 ## The iFCs that bring in the IP-SM-GW
 
 The S-CSCF decides which request goes to which AS by the iFCs that came in the User-Data of the SAA at registration (TS 29.228 B.2.2). The iFCs of this setup are in `deploy/compose/hss.yaml`, and three of them concern SMS over IP.
@@ -211,7 +213,7 @@ The input is the reginfo of the NOTIFY and the public user identity of the user 
 
 ![The IP-SM-GW writes its number into the HSS with a PUR: Data-Reference 24, SMSRegistrationInfo, with 12025550199 in IP-SM-GW-Number](figures/06-sms.register.pur.svg)
 
-The IMSI that the UDR reads is there because a TFR from the SC names the recipient by IMSI. The IP-SM-GW stores the IMSI with the state of the subscription before it sends the PUR. An HSS that gets the PUR may alert a waiting SC at once, and the TFR that follows may arrive before the answer to the PUR; the IP-SM-GW finds the user all the same.
+The IMSI that the UDR reads is what the IP-SM-GW later answers the routing info query of the SC with, hidden behind an MT Correlation ID, and what the TFR of the SC leads back to. The IP-SM-GW stores the IMSI with the state of the subscription before it sends the PUR. An HSS that gets the PUR may alert a waiting SC at once, and the TFR that follows may arrive before the answer to the PUR; the IP-SM-GW finds the user all the same.
 
 A UE that registered without the feature tag gets no PUR. The HSS has no IP-SM-GW for that user, so the SC gets no node to deliver to, and holds the short message. `TestContactWithoutTheFeatureTag` in `internal/ipsmgw/regevent_test.go` checks that a NOTIFY without the feature tag sends no PUR and one with it does. `TestRegistrationWithoutTheFeatureTag` in `internal/ipsmgw/network_test.go` checks the same with the S-CSCF and the HSS in the loop.
 
@@ -219,9 +221,9 @@ A UE that registered without the feature tag gets no PUR. The HSS has no IP-SM-G
 
 After its 202, the IP-SM-GW checks the RP-DATA: that RP-DA is the number of its SC, that the SMS-SUBMIT inside decodes, and that P-Asserted-Identity has a tel URI of the sender. The S-CSCF adds the tel URI as a second P-Asserted-Identity when it serves the sender (TS 24.229 5.4.3.2). The SC deals with the sender by telephone number, and the IP-SM-GW passes that number on (TS 24.341 5.3.1.2 NOTE 2).
 
-The IP-SM-GW hands the SMS-SUBMIT to the SC in an OFR (MO-Forward-Short-Message, SGd; TS 23.204 6.3, TS 29.338 6.2.1). Before the SC takes it, it asks the HSS with an SRR (Send-Routing-Info-for-SM, S6c) whether a user has the recipient's number. TS 23.040 8.2.2 lets the SMS-IWMSC make that query as an option. There it retrieves the recipient's IMSI from the HLR to check that an SMS interworking agreement exists, and returns an error when the HLR returns one. This SC uses the query to refuse a number that the HSS does not know.
+The IP-SM-GW hands the SMS-SUBMIT to the SC in an OFR (MO-Forward-Short-Message, SGd; TS 23.204 6.3, TS 29.338 6.2.1). Before the SC takes it, it asks the HSS with an SRR (Send-Routing-Info-for-SM, S6c) whether a user has the recipient's number. TS 23.040 8.2.2 lets the SMS-IWMSC make that query as an option. There it retrieves the recipient's IMSI from the HLR to check that an SMS interworking agreement exists, and returns an error when the HLR returns one. This SC uses the query to refuse a number that the HSS does not know. For UE 2, which has an IP-SM-GW registered, the HSS does not answer the query itself but forwards it to that IP-SM-GW, which answers in its place; the next section shows how.
 
-![The IP-SM-GW hands the message to the SC in an OFR; the SC checks the recipient's number with the HSS in an SRR, and the SRA names UE 2's IP-SM-GW and IMSI, so the SC takes the message on in the OFA](figures/06-sms.sc-accept.ofa.svg)
+![The IP-SM-GW hands the message to the SC in an OFR; the SC checks the recipient's number with the HSS in an SRR, the HSS forwards it to UE 2's IP-SM-GW, whose SRA comes back with its address and an MT Correlation ID, so the SC takes the message on in the OFA](figures/06-sms.sc-accept.ofa.svg)
 
 The SC's decision depends on the HSS's answer. When the HSS does not know the number (DIAMETER_ERROR_USER_UNKNOWN), the SC refuses in the OFA. When a user has the number, the SC takes the message on, whether that user can be reached now or not: that is for the delivery to find out. The SC stamps the message with the time it took it, TP-SCTS, holds it, and returns an SMS-SUBMIT-REPORT in the OFA. From here on, the short message is the SC's.
 
@@ -263,7 +265,7 @@ A sender who mistyped the number learns of the failure in the submit report, wit
 
 The SC rewrites the SMS-SUBMIT into an SMS-DELIVER. In place of the recipient's number, TP-DA, it puts the sender's number, TP-OA, and it adds TP-SCTS. The text stays as it is. The sender asked for a status report, so the SC sets TP-SRI too.
 
-Before the delivery, the SC sends another SRR, this time as the SMS-GMSC that delivers (TS 23.040 8.1.1): the user may have moved or gone since the message was taken. The HSS decides with this function whether to name a node.
+Before the delivery, the SC sends another SRR, this time as the SMS-GMSC that delivers (TS 23.040 8.1.1): the user may have moved or gone since the message was taken. The HSS decides with this function whether a node is registered for the user.
 
 [internal/hss/s6c.go](../../../internal/hss/s6c.go)
 
@@ -282,13 +284,67 @@ func servingNode(u Subscriber) *sgd.ServingNode {
 
 The HSS names a node to deliver to (the serving node) when the IP-SM-GW wrote its number with a PUR, the HSS knows its Diameter name, and UNRI is not set. UNRI is the flag of an earlier delivery that found the user absent, which a later section covers. When it names none, the SRA is DIAMETER_ERROR_ABSENT_USER (5550), and the SC sends no TFR (TS 29.338 5.2.1.3).
 
-The SRA gives the name of the IP-SM-GW and the IMSI of the recipient. The SC sends a TFR (MT-Forward-Short-Message, SGd) with that IP-SM-GW in Destination-Host. A TFR always names the node it is for (TS 29.338 6.3.1.2), and it names the recipient by the IMSI in User-Name.
+When there is a node, the HSS does not answer the SMS-GMSC itself. TS 29.338 5.3.1.1.3 has an HSS that has an IP-SM-GW registered for the user act as a Diameter proxy and forward the query to that IP-SM-GW, and TS 23.204 6.4 step 3a has the same. A query that came from an IP-SM-GW is not forwarded (6.4 NOTE 1).
 
-![The SC asks the HSS with the SRR of the delivery, and sends the TFR to the IP-SM-GW that the SRA named](figures/06-sms.sc-deliver.tfr.svg)
+[internal/hss/s6c.go](../../../internal/hss/s6c.go)
 
-The IP-SM-GW finds UE 2 by the IMSI it read with the UDR at registration, and sends the third MESSAGE to UE 2's tel URI. The MESSAGE carries `Accept-Contact: *;+g.3gpp.smsip;require;explicit`. UE 2's S-CSCF matches it against the parameters of the contacts that UE 2 registered (RFC 3841 7.2.4), and for a UE that did not register the feature tag it sends nothing and answers 480. `TestShortMessageToAUEWithoutSMSOverIP` in `internal/ue/sms_ims_test.go` checks that a MESSAGE to a UE that registered only MMTel gets a 480, and that the UE gets nothing.
+```go
+func (h *HSS) routeToServingNode(ctx context.Context, request *diam.Message, r sgd.SendRoutingInfoForSMRequest, u Subscriber, log *slog.Logger) *diam.Message {
+	node := servingNode(u)
+	// Who sent the query is the peer it came from, by the Origin-Host of
+	// its CER (RFC 6733 6.7.1), not the Origin-Host the query writes: an
+	// SMS-GMSC that wrote the name of the IP-SM-GW there would get the
+	// IMSI, which the MT Correlation ID keeps from it (TS 23.040 3.2.7a).
+	// A query handed to the HSS on no connection of its node has no such
+	// peer, and its Origin-Host stands in for it.
+	if !h.fromIPSMGW(cmp.Or(h.node.ReceivedFrom(request), r.OriginHost), u) {
+		return h.forwardToIPSMGW(ctx, request, r.OriginHost, u, log)
+	}
+```
 
-UE 2 answers 200, then sends the fourth MESSAGE, the delivery report. The IP-SM-GW finds the delivery by the Call-ID in In-Reply-To and answers 202. Only now does the answer to the TFR, the TFA, go back to the SC.
+`fromIPSMGW` takes the peer that the query came from, not the Origin-Host that the query writes, for an IP-SM-GW when it is the IP-SM-GW of the registration or another of its instances: a peer of its realm that announced both Sh and S6c in its CER, which of the nodes that connect to an HSS only an IP-SM-GW does. `forwardToIPSMGW` writes the IP-SM-GW in Destination-Host, appends a Route-Record of the peer the query came from, keeps the Origin-Host and the End-to-End Identifier of the SMS-GMSC, and restores the Hop-by-Hop Identifier of the query in the answer it passes back (RFC 6733 6.1.9, 6.2.2). A query that has passed this HSS already is a loop and gets DIAMETER_LOOP_DETECTED (6.1.3). The HSS reaches the IP-SM-GW over the connection that the IP-SM-GW opened to it. When the IP-SM-GW of the registration is not connected to this instance of the HSS, or answers DIAMETER_TOO_BUSY, the HSS forwards the query to another IP-SM-GW of the same realm that is connected: the HSS chooses the destination of a query it forwards, and the instances of the IP-SM-GW share the state of their users. Only when none takes it does the HSS answer DIAMETER_UNABLE_TO_DELIVER. `TestSendRoutingInfoIsForwardedToTheRegisteredIPSMGW`, `TestSendRoutingInfoGoesToAnotherInstanceOfTheIPSMGW`, `TestSendRoutingInfoLeavesAnIPSMGWThatIsTooBusy`, `TestSendRoutingInfoWithNoIPSMGWConnected`, `TestSendRoutingInfoThatLoops` and `TestSendRoutingInfoThatNamesTheIPSMGWFromAnotherPeerIsForwarded` in `internal/hss/s6c_test.go` check each of these.
+
+The IP-SM-GW answers in place of the HSS. Whether it asks the HSS first is where the standards part: TS 23.204 6.4 step 3b and TS 29.338 5.2.1.4 have it always send an SRR of its own, while TS 24.341 5.3.3.3, the procedure of the IP-SM-GW itself, has it answer at once when it knows a public user identity of the number, and ask the HSS only when it knows none. This IP-SM-GW follows TS 24.341 5.3.3.3. It read the IMSI over Sh at the registration, it reaches no other domain, and an SRR of its own would have this HSS, which names no MSC, SGSN or MME, answer DIAMETER_ERROR_ABSENT_USER and write the SC into the MWD (TS 29.338 5.2.1.3).
+
+[internal/ipsmgw/routing.go](../../../internal/ipsmgw/routing.go)
+
+```go
+	sub, ok, err := g.store.RegSubscriptionOfMSISDN(ctx, r.MSISDN)
+	switch {
+	case err != nil:
+		log.Warn("the user of the routing info query was not read: the store failed", "error", err.Error())
+		return "", diameter.Base(diameter.DiameterUnableToComply)
+	case ok && sub.IMSI != "":
+		return sub.IMSI, diameter.Base(diameter.DiameterSuccess)
+	}
+```
+
+A user that the IP-SM-GW does not know gets the query of its own, and an error of the HSS goes back to the SC as it is. For the user it knows, the IP-SM-GW gives the SC its own address and, in User-Name, an MT Correlation ID in place of the IMSI (TS 23.204 6.4 step 3c, TS 29.338 Table 5.2.1.1-2).
+
+[internal/ipsmgw/routing.go](../../../internal/ipsmgw/routing.go)
+
+```go
+func mtCorrelationID(imsi string) (string, error) {
+	if len(imsi) < 6 || !sgd.ValidE164(imsi) {
+		return "", fmt.Errorf("ipsmgw: %q is not an IMSI", imsi)
+	}
+	n, err := rand.Int(rand.Reader, big.NewInt(1_000_000_000))
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%s%09d", imsi[:6], n.Int64()), nil
+}
+```
+
+TS 23.040 3.2.7a builds the ID from the MCC and the MNC of the recipient's home network in six digits, with the first digit of the MSIN after an MNC of two digits, and a Sender ID of nine random digits. Either way the six digits are the first six of the IMSI. The IP-SM-GW keeps the ID with the IMSI in the store that its instances share, for five minutes, and writes it only where no live ID of the same digits is, so that one ID names one user while it lives. The SC never learns the IMSI of the recipient. `TestARoutingInfoQueryIsAnsweredWithAnMTCorrelationID` and `TestARoutingInfoQueryForAUserTheIPSMGWDoesNotKnow` in `internal/ipsmgw/routing_test.go` check both cases.
+
+The SRA gives the name of the IP-SM-GW and the MT Correlation ID. The SC sends a TFR (MT-Forward-Short-Message, SGd) with that IP-SM-GW in Destination-Host. A TFR always names the node it is for (TS 29.338 6.3.1.2), and it names the recipient by what the SRA gave in User-Name, here the MT Correlation ID (TS 23.204 6.4 step 4).
+
+![The SC asks the HSS with the SRR of the delivery, the HSS forwards it to the IP-SM-GW, which gives an MT Correlation ID, and the SC sends the TFR with that ID to the IP-SM-GW that the SRA named](figures/06-sms.sc-deliver.tfr.svg)
+
+The IP-SM-GW turns the MT Correlation ID back into the IMSI in its store (`imsiOfUserName` in `internal/ipsmgw/routing.go`), finds UE 2 by the IMSI it read with the UDR at registration, and sends the third MESSAGE to UE 2's tel URI. The MESSAGE carries `Accept-Contact: *;+g.3gpp.smsip;require;explicit`. UE 2's S-CSCF matches it against the parameters of the contacts that UE 2 registered (RFC 3841 7.2.4), and for a UE that did not register the feature tag it sends nothing and answers 480. `TestShortMessageToAUEWithoutSMSOverIP` in `internal/ue/sms_ims_test.go` checks that a MESSAGE to a UE that registered only MMTel gets a 480, and that the UE gets nothing.
+
+UE 2 answers 200, then sends the fourth MESSAGE, the delivery report. The IP-SM-GW finds the delivery by the Call-ID in In-Reply-To and answers 202. Only now does the answer to the TFR, the TFA, go back to the SC. After it, the IP-SM-GW reports the delivery to the HSS, as the last section of this chapter shows.
 
 ![The IP-SM-GW finds the delivery by the delivery report and ends it, and returns the TFA (2001) to the TFR it held to the SC](figures/06-sms.delivery-report.tfa.svg)
 
@@ -385,7 +441,7 @@ It puts the SC's address in the MWD and sets the flag that the reason asks for. 
 
 ![The IP-SM-GW answers the TFA with DIAMETER_ERROR_ABSENT_USER and raises its own UNRI; the HSS, which gets the SC's RDR, puts the SC's address in the MWD and sets UNRI](figures/06-sms.absent.hold.svg)
 
-The difference between the flags shows in the next answers to an SRR. While UNRI is set, `servingNode` of the section before names no node, so that the SC is not sent to an IP-SM-GW where it would only fail again. With MCEF, UNRI is clear, so a node is named, and the MWD-Status of the SRA has the bit MCEF-Set (TS 29.338 5.3.3.8).
+The difference between the flags shows in the next answers to an SRR. While UNRI is set, `servingNode` of the section before names no node, so that the SC is not sent to an IP-SM-GW where it would only fail again. With MCEF, UNRI is clear, so a node is there, and the HSS forwards the query to the IP-SM-GW. That answer carries no MWD-Status, so the SC does not learn that MCEF is set.
 
 `TestReportSMDeliveryStatusKeepsTheSCAddress` in `internal/hss/s6c_test.go` checks that an RDR of an absent user leaves the SC's address and UNRI, and one of a full memory MCEF, with UNRI cleared. `TestDeliveryFailures` in `internal/smsc/smsc_test.go` checks, for each result of the TFA, whether the SC holds the short message and tries again, or drops it and sends a status report. `TestSendRoutingInfoLeavesOutANodeMarkedNotReachable`, also in `internal/hss/s6c_test.go`, checks that the SRR after a report of an absent user gets 5550, and that the node comes back once the user registers again.
 
@@ -424,7 +480,7 @@ UE_PRESENT clears UNRI, but while MCEF is set it alerts no one: that the UE is t
 
 ![The IP-SM-GW sends the HSS a Ready-For-SM with Alert-Reason UE_PRESENT; the HSS answers and alerts the SC with an ALR](figures/06-sms.alert.alert.svg)
 
-The alerted SC puts the queue of that number up for delivery at once, without waiting for its retry. The SRR now gets the IP-SM-GW, and the delivery goes as in the section before.
+The alerted SC puts the queue of that number up for delivery at once, without waiting for its retry. The SRR now goes on to the IP-SM-GW, and the delivery goes as in the section before.
 
 The notice about memory has one more condition. The IP-SM-GW answers the MESSAGE that carried the RP-SMMA with 202 at once, but sends the RP-ACK to the RP-SMMA, in a MESSAGE of its own, only after the HSS has answered the Ready-For-SM with success (`memoryAvailable` in `internal/ipsmgw/message.go`). That way it never tells the UE that a notice got through when it did not. When the HSS does not answer, it returns an RP-ERROR with RP-Cause 38 (network out of order), and the UE keeps the notice as one it still owes (TS 23.040 11.2). `TestMemoryAvailableThatTheHSSRefuses` in `internal/ipsmgw/ipsmgw_test.go` checks the RP-Cause of the RP-ERROR for each answer of the HSS.
 
@@ -436,20 +492,24 @@ Three tests in `internal/ipsmgw/chain_test.go` check this flow with the IP-SM-GW
 
 Besides the alerts, the SC retries on its own. The interval of the retries is the operator's choice (TS 23.040 3.2.7 NOTE 5), and in this setup it is one hour, from `retry_delays` in `deploy/compose/sc.yaml`. What delivers a held short message is normally the alert; the retry is there for an alert that never comes.
 
-A retry matters, for example, when the RP-SMMA is lost on the way. UE 2 has memory again, but MCEF stays set in the HSS. While MCEF is set, a re-registration of UE 2 sends no alert. At the retry, the HSS answers the SRR with an MWD-Status that has MCEF-Set, and the delivery succeeds. From that answer the SC knows to report the successful delivery to the HSS.
+A retry matters, for example, when the RP-SMMA is lost on the way. UE 2 has memory again, but MCEF stays set in the HSS. While MCEF is set, a re-registration of UE 2 sends no alert. At the retry, the HSS forwards the SRR to the IP-SM-GW, whose answer carries no MWD-Status, and the delivery succeeds. What tells the HSS is the report of the IP-SM-GW.
 
-[internal/smsc/deliver.go](../../../internal/smsc/deliver.go)
+[internal/ipsmgw/sgd.go](../../../internal/ipsmgw/sgd.go)
 
 ```go
-func (c *SMSC) reportDelivered(ctx context.Context, msisdn string, kind nodeKind, status *sgd.MWDStatus, log *slog.Logger) {
-	if status == nil || *status&(sgd.MWDMNRFSet|sgd.MWDMCEFSet|sgd.MWDMNRGSet) == 0 {
-		return
+	switch outcome {
+	case AbsentSubscriber:
+		g.setNotReachable(ctx, sub, log)
+	case Delivered:
+		g.afterAnswer(message, func() { g.reportDelivered(context.Background(), sub, r.SCAddress, log) })
 	}
 ```
 
-When none of MNRF, MCEF and MNRG is set in the MWD-Status, it reports nothing. When one is, it sends an RDR with `SM-Delivery-Cause` SUCCESSFUL_TRANSFER (TS 23.040 10.1 operation 3, TS 29.338 5.2.3.1). The HSS clears MCEF and takes the SC's address out of the MWD. Without this report MCEF would stay set, and when UE 2 later became unreachable and came back, no one would be alerted. `TestARetryAfterAFullMemoryClearsTheFlag` in `internal/ipsmgw/chain_test.go` sets the retry to one second and checks that this report leaves MCEF and the MWD clear.
+After each TFR whose short message got through, the IP-SM-GW sends the HSS an RDR whose IP-SM-GW-SM-Delivery-Outcome has `SM-Delivery-Cause` SUCCESSFUL_TRANSFER, once the TFA is on its way (TS 23.204 6.5 step 7; the HSS takes the reports of the IP-SM-GW, 5.3.2). It does not know whether the HSS holds a flag for the user, so it reports every delivery that got through. The HSS clears MCEF and takes the SC's address out of the MWD (TS 23.040 3.2.6 items 2g and 2h). Without this report MCEF would stay set, and when UE 2 later became unreachable and came back, no one would be alerted. `TestARetryAfterAFullMemoryClearsTheFlag` in `internal/ipsmgw/chain_test.go` sets the retry to one second and checks that this report leaves MCEF and the MWD clear.
 
-![The MWD-Status of the SRA at the retry had MCEF-Set, so after the delivery the SC reports it in an RDR; the HSS clears MCEF and takes the SC's address out of the MWD](figures/06-sms.retry.clear.svg)
+The SC can report a delivery too, when the MWD-Status of an SRA shows a flag (TS 23.040 10.1 operation 3; `reportDelivered` in `internal/smsc/deliver.go`). In this network the SRA that names a node comes from the IP-SM-GW, which does not ask the HSS, so the SC never sees such an MWD-Status. A delivery that failed is still reported by the SC, and the IP-SM-GW leaves that report to it.
+
+![After the delivery at the retry, the IP-SM-GW reports it in an RDR with SUCCESSFUL_TRANSFER; the HSS clears MCEF and takes the SC's address out of the MWD](figures/06-sms.retry.clear.svg)
 
 ## When the validity period ends
 
@@ -536,11 +596,11 @@ octet 2: lowest 2 bits of 'l' (00), then rest of 'e' (110010) = 0011 0010 = 32
 What this chapter says was checked against the following code and tests. Each test passes as a Go test of this repository.
 
 - `TestShortMessageThroughTheServiceCentre` in `internal/ipsmgw/chain_test.go`. The UE's MESSAGE reaches the SC over SGd, the SC asks the HSS and brings the message back to the IP-SM-GW, the submit report is an RP-ACK, the delivery report ends the delivery, and no SC is left waiting in the HSS. The S-CSCF and the UE of this test are stand-ins; the IP-SM-GW, the SC and the HSS are the real ones.
-- `TestAbsentUserIsAlertedThroughTheServiceCentre`, `TestAbsentUserWhoRegistersAgainIsAlertedThroughTheServiceCentre`, `TestMemoryFullIsAlertedThroughTheServiceCentre` and `TestARetryAfterAFullMemoryClearsTheFlag` in the same file: holding, the flags, the alerts, the resend, and the report after a retry.
+- `TestAbsentUserIsAlertedThroughTheServiceCentre`, `TestAbsentUserWhoRegistersAgainIsAlertedThroughTheServiceCentre`, `TestMemoryFullIsAlertedThroughTheServiceCentre` and `TestARetryAfterAFullMemoryClearsTheFlag` in the same file: holding, the flags, the alerts, the resend, and the report of the IP-SM-GW after a retry.
 - `TestShortMessageThroughTheIMS`, `TestShortMessagesThatFail`, `TestRegistrationWithoutTheFeatureTag` and `TestDeliveryReportThroughAnotherIPSMGW` in `internal/ipsmgw/network_test.go`. They run the S-CSCF, the IP-SM-GW and the HSS in one process, with a stand-in in place of the SC that collects the outcomes. What the SC does in these tests is therefore not what the `sc` node does.
-- `TestMTForwardShortMessageFailures` in `internal/ipsmgw/sgd_test.go`, `TestContactWithoutTheFeatureTag` in `internal/ipsmgw/regevent_test.go` and `TestMemoryAvailableThatTheHSSRefuses` in `internal/ipsmgw/ipsmgw_test.go`.
+- `TestMTForwardShortMessage` and `TestMTForwardShortMessageFailures` in `internal/ipsmgw/sgd_test.go`, `TestARoutingInfoQueryIsAnsweredWithAnMTCorrelationID` and `TestARoutingInfoQueryForAUserTheIPSMGWDoesNotKnow` in `internal/ipsmgw/routing_test.go`, `TestContactWithoutTheFeatureTag` in `internal/ipsmgw/regevent_test.go` and `TestMemoryAvailableThatTheHSSRefuses` in `internal/ipsmgw/ipsmgw_test.go`.
 - `TestRefusals`, `TestStatusReport`, `TestDeliveryFailures` and `TestValidityPeriodExpires` in `internal/smsc/smsc_test.go`. They check the decisions of the SC with stand-ins for the nodes it talks to.
-- `TestReportSMDeliveryStatusKeepsTheSCAddress`, `TestSendRoutingInfoLeavesOutANodeMarkedNotReachable`, `TestReadyForShortMessages` and `TestRegistrationAlertsTheServiceCentre` in `internal/hss/s6c_test.go`.
+- `TestSendRoutingInfoIsForwardedToTheRegisteredIPSMGW`, `TestSendRoutingInfoGoesToAnotherInstanceOfTheIPSMGW`, `TestSendRoutingInfoLeavesAnIPSMGWThatIsTooBusy`, `TestSendRoutingInfoWithNoIPSMGWConnected`, `TestSendRoutingInfoThatLoops`, `TestReportSMDeliveryStatusKeepsTheSCAddress`, `TestSendRoutingInfoLeavesOutANodeMarkedNotReachable`, `TestReadyForShortMessages` and `TestRegistrationAlertsTheServiceCentre` in `internal/hss/s6c_test.go`.
 - `TestSMSCriteria` in `internal/ifc/ifc_test.go`, and `TestShortMessageThroughTheWholeIMS` and `TestShortMessageToAUEWithoutSMSOverIP` in `internal/ue/sms_ims_test.go`.
 
 The figures are diagrams of how this setup behaves, drawn from the guide. They are not captures. The octets of the body are those of the guide, and they match what the text and the coding rules give.

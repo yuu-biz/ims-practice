@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/fiorix/go-diameter/v4/diam"
+	"github.com/fiorix/go-diameter/v4/diam/avp"
+	"github.com/fiorix/go-diameter/v4/diam/datatype"
 
 	"github.com/yuu-biz/ims-practice/internal/diameter"
 	"github.com/yuu-biz/ims-practice/internal/sgd"
@@ -187,25 +189,77 @@ func (n s6cNetwork) subscriber(t *testing.T) Subscriber {
 	return u
 }
 
-// TS 29.338 5.2.1.3: the HSS names the IP-SM-GW registered for the user
-// as the serving node, by the Diameter identity the registration left
-// behind, so that the SMS-GMSC can send it the TFR.
-func TestSendRoutingInfoNamesTheRegisteredIPSMGW(t *testing.T) {
+// routeRecords are the identities in the Route-Records of m.
+func routeRecords(m *diam.Message) []string {
+	var hosts []string
+	for _, a := range m.AVP {
+		if a.Code == avp.RouteRecord {
+			hosts = append(hosts, string(a.Data.(datatype.DiameterIdentity)))
+		}
+	}
+	return hosts
+}
+
+// identityOf is the DiameterIdentity of the AVP code of m, or "".
+func identityOf(m *diam.Message, code uint32) string {
+	a, err := m.FindAVP(code, 0)
+	if err != nil {
+		return ""
+	}
+	return string(a.Data.(datatype.DiameterIdentity))
+}
+
+// TS 29.338 5.3.1.1.3 and TS 23.204 6.4 step 3a: for a user that has an
+// IP-SM-GW registered, the HSS acts as a Diameter proxy and forwards the
+// routing info query of the SMS-GMSC to that IP-SM-GW, by its Diameter
+// identity from the registration. The query keeps the Origin-Host and
+// the End-to-End Identifier of the SMS-GMSC and carries a Route-Record
+// of the peer it came from (RFC 6733 6.1.9); the SMS-GMSC gets the
+// answer of the IP-SM-GW, with its address and the MT Correlation ID in
+// place of the IMSI (TS 23.204 6.4 step 3c), on the Hop-by-Hop
+// Identifier of its query (RFC 6733 6.2.2).
+func TestSendRoutingInfoIsForwardedToTheRegisteredIPSMGW(t *testing.T) {
 	n := newS6cNetwork(t)
 	n.register(t)
 
-	a := n.srr(t, msisdnA)
-	if a.Result != success {
-		t.Fatalf("SRA = %v", a.Result)
+	query := sgd.SendRoutingInfoForSMRequest{
+		Header:            diameter.NewHeader(n.scNode, "", realm),
+		MSISDN:            msisdnA,
+		SupportedFeatures: sgd.SMSFSupport,
+		SCAddress:         scAddress,
+	}.Message()
+	answer := n.requestFromSC(t, query)
+	forwarded := n.ipsmgw.next(t)
+	if rr := routeRecords(forwarded); len(rr) != 1 || rr[0] != scHost {
+		t.Errorf("Route-Record = %v, want [%s], the peer the query came from", rr, scHost)
+	}
+	if o := identityOf(forwarded, avp.OriginHost); o != scHost {
+		t.Errorf("Origin-Host = %q, want the SMS-GMSC's", o)
+	}
+	if h, r := identityOf(forwarded, avp.DestinationHost), identityOf(forwarded, avp.DestinationRealm); h != ipsmgwHost || r != realm {
+		t.Errorf("destination = %q, %q, want the IP-SM-GW of the registration", h, r)
+	}
+	if forwarded.Header.EndToEndID != query.Header.EndToEndID || forwarded.Header.CommandFlags&diam.RetransmittedFlag != 0 {
+		t.Errorf("End-to-End Identifier %#x and flags %#x, want the SMS-GMSC's %#x and no T flag",
+			forwarded.Header.EndToEndID, forwarded.Header.CommandFlags, query.Header.EndToEndID)
+	}
+	if srr, err := sgd.ParseSendRoutingInfoForSMRequest(forwarded); err != nil || srr.MSISDN != msisdnA || srr.SCAddress != scAddress {
+		t.Errorf("forwarded query = %+v, %v; want the one of the SMS-GMSC", srr, err)
+	}
+
+	a, err := sgd.ParseSendRoutingInfoForSMAnswer(answer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Result != success || identityOf(answer, avp.OriginHost) != ipsmgwHost {
+		t.Fatalf("SRA = %v from %q, want the success of the IP-SM-GW", a.Result, identityOf(answer, avp.OriginHost))
 	}
 	want := &sgd.ServingNode{IPSMGWNumber: ipsmgwNumber, IPSMGWName: ipsmgwHost, IPSMGWRealm: realm}
 	if a.ServingNode == nil || *a.ServingNode != *want {
 		t.Errorf("Serving-Node = %+v, want %+v", a.ServingNode, want)
 	}
-	// The IMSI lets the IP-SM-GW find the user again when the TFR
-	// arrives (TS 24.341 5.3.3.4.2).
-	if a.UserName != "001010000000001" {
-		t.Errorf("User-Name = %q, want the IMSI", a.UserName)
+	if a.UserName != mtCorrelationID || a.MWDStatus != nil {
+		t.Errorf("User-Name = %q, MWD-Status = %v; want the MT Correlation ID alone", a.UserName, mwdStatus(a.MWDStatus))
 	}
 	// Nothing failed, so nothing waits at a service centre.
 	if u := n.subscriber(t); len(u.MessageWaitingData) != 0 || u.UNRI {
@@ -213,12 +267,70 @@ func TestSendRoutingInfoNamesTheRegisteredIPSMGW(t *testing.T) {
 	}
 }
 
-// TS 29.338 5.3.3.8: a successful SRA tells the SC what the HSS holds
-// for the user in the message waiting data, as that SC sees it: whether
-// its address is there, and whether MCEF is set. The answer for a user
-// that nothing waits for, and one where only another service centre
-// waits without MCEF, carry no MWD-Status, which says the same as its
-// SC-Address Not included bit alone.
+// srrFromIPSMGW sends the routing info query of the IP-SM-GW itself,
+// which it sends for a user it does not know before it answers a
+// forwarded one (TS 24.341 5.3.3.3).
+func (n s6cNetwork) srrFromIPSMGW(t *testing.T, msisdn string) sgd.SendRoutingInfoForSMAnswer {
+	t.Helper()
+	a, err := sgd.ParseSendRoutingInfoForSMAnswer(n.request(t, sgd.SendRoutingInfoForSMRequest{
+		Header:    diameter.NewHeader(n.node, "", realm),
+		MSISDN:    msisdn,
+		SCAddress: scAddress,
+	}.Message()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+// TS 23.204 6.4 NOTE 1 and 5.3.2: the HSS does not forward the query of
+// the IP-SM-GW itself, and answers it with the IMSI and the serving node
+// it has (TS 29.338 5.2.1.3).
+func TestSendRoutingInfoOfTheIPSMGWIsNotForwarded(t *testing.T) {
+	n := newS6cNetwork(t)
+	n.register(t)
+	a := n.srrFromIPSMGW(t, msisdnA)
+	if a.Result != success || a.ServingNode == nil || a.ServingNode.IPSMGWName != ipsmgwHost {
+		t.Fatalf("SRA = %v with %+v, want the serving node of the HSS", a.Result, a.ServingNode)
+	}
+	if a.UserName != "001010000000001" {
+		t.Errorf("User-Name = %q, want the IMSI", a.UserName)
+	}
+	n.ipsmgw.none(t)
+}
+
+// TS 23.040 3.2.7a and RFC 6733 6.7.1: the HSS tells the query of an
+// IP-SM-GW by the peer it came from. A query of the SMS-GMSC that writes
+// the IP-SM-GW's name in Origin-Host is still forwarded, and the SMS-GMSC
+// gets the MT Correlation ID, not the IMSI.
+func TestSendRoutingInfoThatNamesTheIPSMGWFromAnotherPeerIsForwarded(t *testing.T) {
+	n := newS6cNetwork(t)
+	n.register(t)
+	header := diameter.NewHeader(n.scNode, "", realm)
+	header.OriginHost = ipsmgwHost
+	a, err := sgd.ParseSendRoutingInfoForSMAnswer(n.requestFromSC(t, sgd.SendRoutingInfoForSMRequest{
+		Header:            header,
+		MSISDN:            msisdnA,
+		SupportedFeatures: sgd.SMSFSupport,
+		SCAddress:         scAddress,
+	}.Message()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.ipsmgw.next(t)
+	if a.UserName != mtCorrelationID {
+		t.Errorf("User-Name = %q, want the MT Correlation ID of the IP-SM-GW", a.UserName)
+	}
+}
+
+// TS 29.338 5.3.3.8: a successful SRA of the HSS tells what the HSS holds
+// for the user in the message waiting data, as the SC that the query
+// names sees it: whether its address is there, and whether MCEF is set.
+// The answer for a user that nothing waits for, and one where only
+// another service centre waits without MCEF, carry no MWD-Status, which
+// says the same as its SC-Address Not included bit alone. The HSS
+// answers a query that names a serving node itself only for the
+// IP-SM-GW; that of an SMS-GMSC is forwarded.
 func TestSendRoutingInfoTellsTheMessageWaitingStatus(t *testing.T) {
 	n := newS6cNetwork(t)
 	n.register(t)
@@ -240,7 +352,7 @@ func TestSendRoutingInfoTellsTheMessageWaitingStatus(t *testing.T) {
 		if err := n.hss.store.Put(context.Background(), u); err != nil {
 			t.Fatal(err)
 		}
-		a := n.srr(t, msisdnA)
+		a := n.srrFromIPSMGW(t, msisdnA)
 		if a.Result != success || a.ServingNode == nil {
 			t.Fatalf("%s: SRA = %v with %+v, want success with the IP-SM-GW", tc.name, a.Result, a.ServingNode)
 		}
@@ -971,4 +1083,123 @@ func TestIMSI(t *testing.T) {
 			t.Errorf("imsi(%q) = %q, want %q", c.privateIdentity, got, c.want)
 		}
 	}
+}
+
+// anotherIPSMGW connects a second instance of the IP-SM-GW of the test
+// network to the HSS, with a Diameter identity of its own, and waits
+// until the HSS has its connection.
+func (n s6cNetwork) anotherIPSMGW(t *testing.T) *routingAnswers {
+	t.Helper()
+	node := diameter.NewNode(diameter.Identity{OriginHost: "ipsmgw-2." + realm, OriginRealm: realm},
+		[]uint32{diameter.ApplicationIDSh, sgd.ApplicationIDS6c},
+		diameter.Timers{Watchdog: time.Minute, Reconnect: 50 * time.Millisecond, Answer: 2 * time.Second}, quiet())
+	answers := newRoutingAnswers(node)
+	peer := node.Connect(diameter.PeerConfig{Address: n.server.Addr(), OriginHost: "hss." + realm})
+	t.Cleanup(peer.Stop)
+	n.waitForIPSMGWs(t, "ipsmgw-2."+realm, ipsmgwHost)
+	return answers
+}
+
+// waitForIPSMGWs waits until the IP-SM-GWs that the HSS is connected to
+// are hosts, in sorted order.
+func (n s6cNetwork) waitForIPSMGWs(t *testing.T, hosts ...string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for !slices.Equal(n.hss.ipsmgwInstances(realm), hosts) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the HSS is connected to the IP-SM-GWs %v, want %v", n.hss.ipsmgwInstances(realm), hosts)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// The HSS chooses the IP-SM-GW that it forwards a query to. When the
+// instance registered for the user is not connected to this HSS
+// instance, the query goes to another IP-SM-GW of the same realm that
+// is, since the instances share the state of their users; the SC, which
+// is connected over S6c as well, is not an IP-SM-GW and gets none.
+func TestSendRoutingInfoGoesToAnotherInstanceOfTheIPSMGW(t *testing.T) {
+	n := newS6cNetwork(t)
+	n.register(t)
+	second := n.anotherIPSMGW(t)
+	n.peer.Stop()
+	n.waitForIPSMGWs(t, "ipsmgw-2."+realm)
+
+	a := n.srr(t, msisdnA)
+	if a.Result != success || a.ServingNode == nil || a.ServingNode.IPSMGWName != "ipsmgw-2."+realm {
+		t.Fatalf("SRA = %v with %+v, want the answer of the second instance", a.Result, a.ServingNode)
+	}
+	if h := identityOf(second.next(t), avp.DestinationHost); h != "ipsmgw-2."+realm {
+		t.Errorf("Destination-Host = %q, want the instance the query went to", h)
+	}
+}
+
+// RFC 6733 7.1.3: an IP-SM-GW that answers DIAMETER_TOO_BUSY has the HSS
+// try an alternate peer, the next instance, which gets the same query
+// with the T flag (5.5.4).
+func TestSendRoutingInfoLeavesAnIPSMGWThatIsTooBusy(t *testing.T) {
+	n := newS6cNetwork(t)
+	n.register(t)
+	second := n.anotherIPSMGW(t)
+	n.ipsmgw.busy.Store(true)
+
+	a := n.srr(t, msisdnA)
+	if a.Result != success || a.ServingNode == nil || a.ServingNode.IPSMGWName != "ipsmgw-2."+realm {
+		t.Fatalf("SRA = %v with %+v, want the answer of the second instance", a.Result, a.ServingNode)
+	}
+	first, again := n.ipsmgw.next(t), second.next(t)
+	if first.Header.EndToEndID != again.Header.EndToEndID || again.Header.CommandFlags&diam.RetransmittedFlag == 0 {
+		t.Errorf("second query: End-to-End Identifier %#x, flags %#x; want %#x with the T flag",
+			again.Header.EndToEndID, again.Header.CommandFlags, first.Header.EndToEndID)
+	}
+
+	// With no instance left that takes it, the answer of the last one
+	// tried goes back as it came (RFC 6733 6.2.2).
+	second.busy.Store(true)
+	if a := n.srr(t, msisdnA); a.Result != diameter.Base(diameter.DiameterTooBusy) {
+		t.Errorf("SRA = %v, want DIAMETER_TOO_BUSY", a.Result)
+	}
+}
+
+// RFC 6733 6.1: with no IP-SM-GW connected, the HSS cannot deliver the
+// query, and says so with the E bit set. It keeps no address in the
+// message waiting data: the query never reached a node that could tell
+// whether the user is absent.
+func TestSendRoutingInfoWithNoIPSMGWConnected(t *testing.T) {
+	n := newS6cNetwork(t)
+	n.register(t)
+	n.peer.Stop()
+	n.waitForIPSMGWs(t)
+
+	answer := n.requestFromSC(t, sgd.SendRoutingInfoForSMRequest{
+		Header: diameter.NewHeader(n.scNode, "", realm), MSISDN: msisdnA, SCAddress: scAddress}.Message())
+	a, err := sgd.ParseSendRoutingInfoForSMAnswer(answer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Result != diameter.Base(diameter.DiameterUnableToDeliver) || answer.Header.CommandFlags&diam.ErrorFlag == 0 {
+		t.Errorf("SRA = %v with flags %#x, want DIAMETER_UNABLE_TO_DELIVER with the E bit", a.Result, answer.Header.CommandFlags)
+	}
+	if u := n.subscriber(t); len(u.MessageWaitingData) != 0 {
+		t.Errorf("message waiting data = %v, want none", u.MessageWaitingData)
+	}
+}
+
+// RFC 6733 6.1.3: a query that carries the HSS's own identity in a
+// Route-Record has passed it before, and the HSS answers
+// DIAMETER_LOOP_DETECTED instead of forwarding it again.
+func TestSendRoutingInfoThatLoops(t *testing.T) {
+	n := newS6cNetwork(t)
+	n.register(t)
+	query := sgd.SendRoutingInfoForSMRequest{
+		Header: diameter.NewHeader(n.scNode, "", realm), MSISDN: msisdnA, SCAddress: scAddress}.Message()
+	query.NewAVP(avp.RouteRecord, avp.Mbit, 0, datatype.DiameterIdentity("HSS."+realm))
+	a, err := sgd.ParseSendRoutingInfoForSMAnswer(n.requestFromSC(t, query))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Result != diameter.Base(diameter.DiameterLoopDetected) {
+		t.Errorf("SRA = %v, want DIAMETER_LOOP_DETECTED", a.Result)
+	}
+	n.ipsmgw.none(t)
 }

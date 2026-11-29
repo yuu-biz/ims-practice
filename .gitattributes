@@ -8,3 +8,5 @@
 # Copies of files of a standard, which their licence allows only
 # unchanged: Git keeps their bytes, line endings included.
 slides/internal/pptx/testdata/ecma376/*.xsd -text
+.agents/skills/yomiyasu/** -text
+.agents/skills/tsuzuri/** -text

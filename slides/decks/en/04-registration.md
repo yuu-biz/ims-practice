@@ -151,13 +151,14 @@ events:
       - what it stores: this S-CSCF serves the user; authentication pending
       - used: in the answer to the second UAR
   - id: scscf-challenge
-    do: makes a nonce, starts a timer
+    do: nonce N1 → pending
     at: scscf
     fields:
       - nonce: made by the S-CSCF
       - reg-await-auth: 4 minutes
   - id: r401-s-i
     msg: "401"
+    note: nonce=N1
     from: scscf
     to: icscf
     proto: SIP
@@ -165,11 +166,13 @@ events:
       - WWW-Authenticate: 'the realm, a `nonce`, `algorithm=MD5`, `qop="auth"`'
   - id: r401-i-p
     msg: "401"
+    note: nonce=N1
     from: icscf
     to: pcscf
     proto: SIP
   - id: r401-p-ue
     msg: "401"
+    note: nonce=N1
     from: pcscf
     to: ue
     proto: SIP
@@ -226,7 +229,7 @@ events:
       - Via: "the Via of the I-CSCF says `SIP/2.0/TCP`"
   # The registration is accepted (steps 9 and 10)
   - id: scscf-verify
-    do: checks the answer
+    do: verify response
     at: scscf
     fields:
       - Call-ID: that of the challenged REGISTER?
@@ -276,13 +279,13 @@ events:
     proto: SIP
   # The routes used after the registration
   - id: route-path-store
-    do: Stores the Path
+    do: Contact + Path
     at: scscf
     fields:
       - What it stores: "The Contact and the Path, `sip:term@pcscf...`"
       - When it is used: When a request for this UE goes out
   - id: route-sr-store
-    do: Stores the Service-Route
+    do: Service-Route = S-CSCF
     at: ue
     fields:
       - What it stores: "The Service-Route of the 200 OK, `sip:orig@scscf...`"
@@ -992,13 +995,29 @@ steps:
     checkpoint: true
     text: H(A1) is a hash of the user name, the realm and the password. With it alone the S-CSCF can check the answer of the UE.
   - id: nonce
-    title: The S-CSCF makes its question
-    show: [scscf-challenge]
+    state:
+      owner: S-CSCF · SIP Digest
+      source: {label: rand.Text(), value: N1}
+      rows:
+        - {label: "Pending (4 minutes)", value: "nonce = N1"}
+        - {label: "401 after storage", value: "nonce = N1"}
+    title: The S-CSCF creates and stores the nonce
+    only: [scscf-challenge]
     focus: [scscf]
-    text: It makes a nonce and starts the timer reg-await-auth (4 minutes).
+    zoom: [scscf]
+    checkpoint: true
+    text: N1 represents the generated value in this SIP Digest example. The pending challenge expires after four minutes by default.
+  - id: challenge-401
+    title: The 401 carries N1
+    show: [r401-s-i]
+    text: After storing the challenge, the S-CSCF puts the same nonce in WWW-Authenticate.
+  - id: relay-401
+    title: The I-CSCF relays the 401
+    show: [r401-i-p]
+    text: The I-CSCF removes its own Via and forwards the nonce unchanged.
   - id: back
     title: The 401 goes back to the UE
-    show: [r401-s-i, r401-i-p, r401-p-ue]
+    show: [r401-p-ue]
     text: |
       It goes back through the I-CSCF and the P-CSCF. Each removes its own Via.
       The 401 is not a failure. It is the question the UE has to answer.
@@ -1028,6 +1047,12 @@ nodes: [ue, pcscf, dns, icscf, hss, scscf]
 lead: The second REGISTER reaches the same S-CSCF because the HSS remembers it.
 steps:
   - id: answer
+    state:
+      owner: UE · REGISTER
+      rows:
+        - {"label": "Call-ID", "value": "same value"}
+        - {"label": "CSeq", "value": "+1"}
+        - {"label": "Authorization", "value": "nonce=N1, response"}
     title: The UE answers the question
     only: [reg2-ue-p]
     checkpoint: true
@@ -1093,6 +1118,8 @@ lead: Only when the answer checks out does the S-CSCF tell the HSS and return 20
 steps:
   - id: verify
     title: The S-CSCF checks the answer
+    checkpoint: true
+    zoom: [scscf]
     only: [reg2-i-s, scscf-verify]
     focus: [scscf]
     text: It checks three things. The Call-ID, the realm and the nonce, and the response.
@@ -1110,7 +1137,7 @@ steps:
   - id: ok
     title: The 200 OK goes to the I-CSCF
     show: [ok-s-i]
-    text: Everything that the UE and the P-CSCF use later is in this 200 OK.
+    text: After storing the binding, the S-CSCF returns 200 OK with Contact and Service-Route.
   - id: relay
     title: The P-CSCF keeps the routes
     show: [ok-i-p, pcscf-store]
@@ -1144,7 +1171,7 @@ The filter is `diameter.cmd.code == 301`. Wireshark names User-Data `Cx-User-Dat
 
 ```ims-scene
 id: routes
-nodes: [ue, pcscf, icscf, scscf]
+nodes: [ue, pcscf, scscf]
 lead: Registration sets up both routes, but a different node keeps each, and they are used in opposite directions.
 steps:
   - id: register
@@ -1157,8 +1184,15 @@ steps:
       The S-CSCF stores the Path that the P-CSCF put in the REGISTER, with the binding.
       The UE stores the Service-Route that the S-CSCF put in the 200 OK.
   - id: path
+    state:
+      owner: S-CSCF · Path
+      hops: [mt-s-p, mt-p-ue]
+      reverse: true
+      rows:
+        - {label: "Request-URI", value: "Contact"}
+        - {label: "Route", value: "Path → P-CSCF"}
     title: Path is the route of requests to the UE
-    only: [mt-s-p, mt-p-ue]
+    only: [route-path-store, mt-s-p, mt-p-ue]
     active: mt-p-ue
     focus: [scscf, pcscf, ue]
     checkpoint: true
@@ -1166,13 +1200,21 @@ steps:
       The S-CSCF makes the Request-URI of a request for the UE the Contact, and puts the stored Path in its Route.
       An incoming INVITE reaches the UE through the P-CSCF that the UE registered through.
   - id: service-route
+    state:
+      owner: UE · Service-Route
+      hops: [mo-ue-p, mo-p-s]
+      reverse: false
+      rows:
+        - {label: "Route [1]", value: "P-CSCF"}
+        - {label: "Route [2]", value: "Service-Route"}
+        - {label: "Service-Route", value: "S-CSCF URI"}
     title: Service-Route is the route of requests from the UE
-    only: [mo-ue-p, mo-p-s]
+    only: [route-sr-store, mo-ue-p, mo-p-s]
     active: mo-p-s
     focus: [ue, pcscf, scscf]
     checkpoint: true
     text: |
-      The UE puts the Service-Route at the top of its requests. They go from the P-CSCF straight to its S-CSCF, not through the I-CSCF.
+      The UE puts the P-CSCF first in Route, followed by the Service-Route (the serving S-CSCF URI). The P-CSCF also stores and checks the Service-Route.
       An outgoing INVITE takes this route, and so does the SUBSCRIBE of the UE later in this deck.
 ```
 

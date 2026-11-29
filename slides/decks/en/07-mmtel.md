@@ -1742,6 +1742,13 @@ steps:
     show: [bar-m-ack]
     text: When the caller acknowledges the 183 with a PRACK, the AS sends the MRFC an ACK, and the MRFP starts the announcement.
   - id: decline
+    checkpoint: true
+    state:
+      owner: MMTel AS
+      rows:
+        - {"label": "Incoming barring", "value": "603 + Reason"}
+        - {"label": "ACR", "value": "433"}
+        - {"label": "BAOC", "value": "603 · no C2"}
     title: The announcement ends, and a 603
     show: [bar-m-bye, bar-603, bar-603-ue1]
     active: bar-603

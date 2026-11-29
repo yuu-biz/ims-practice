@@ -74,8 +74,8 @@ WHO = ("who decided or asked", re.compile(r"利用者の(指示|判断)|依頼�
 
 
 def tracked(paths):
-    out = subprocess.run(["git", "ls-files", "--", *paths], check=True, capture_output=True, text=True)
-    return [p for p in out.stdout.splitlines() if not SKIPPED.match(p)]
+    out = subprocess.run(["git", "ls-files", "-z", "--", *paths], check=True, capture_output=True, text=True)
+    return [p for p in out.stdout.rstrip("\0").split("\0") if p and not SKIPPED.match(p) and not p.startswith((".agents/skills/yomiyasu/", ".agents/skills/tsuzuri/"))]
 
 
 def patterns_for(path):

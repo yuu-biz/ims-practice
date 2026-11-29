@@ -111,6 +111,7 @@
 | 通話を断る前の音声ガイダンス | 「測ります」を、手順書のキャプチャの値と、その値になる理由を言う文にした | 課題から解説へ | `slides/decks/ja/08-mrf.md#announce` `docs/book/ja/mrf.md#規制した通話を断る前の音声ガイダンス` | `手順書のキャプチャでは` `再生が終わると MRFC が BYE を送るからです` |
 | 呼び出し音を止めて比べる | 「見比べてください」を、比べると何が分かるかを言う文にした | 再編集 | `slides/decks/ja/08-mrf.md#呼び出し音を止めて比べる` `docs/book/ja/mrf.md#応答で止めメディアを着信者に移す` | `ほかは何も変わらない` |
 | 簡略化していること | SIMPLIFIED を一覧するコマンドは任意の再現のスライドへ移した | 移動 | `slides/decks/ja/08-mrf.md#自分で動かす場合キャプチャと後片付け` | `grep -rn "SIMPLIFIED:" internal/mmtel internal/mrfc` |
+| 簡略化していること | 混ぜ合わせがためる量を、20 ms のパケット 3 つ分と書いていた。answer の `a=maxptime:240` のとおり、参加者は 240 ms までのパケットを送れる。そのため MRFP は、パケットの数ではなく、パケットの間隔から見込める量のほかに 40 ms までをためる。表の行をその量に改めた | 訂正 | `slides/decks/ja/08-mrf.md#簡略化していること` | `混ぜ合わせは PCMU だけを扱い、ジッタのために 3 フレームだけをためる。CSRC の一覧を書かず、RTCP も送らない。` |
 
 ## en/08-mrf.md
 
@@ -129,6 +130,7 @@
 | An announcement before a rejection | "Measure" became a sentence with the value of the capture of the guide and the reason for that value | 課題から解説へ | `slides/decks/en/08-mrf.md#announce` `docs/book/en/mrf.md#an-announcement-before-a-barred-call-is-rejected` | `In the capture of the guide` `the MRFC sends the BYE when the play ends` |
 | The same call with the tone off | "Compare them" became a sentence that says what the pair shows | 再編集 | `slides/decks/en/08-mrf.md#the-same-call-with-the-tone-off` `docs/book/en/mrf.md#the-answer-stops-it-and-moves-the-media-to-the-callee` | `nothing else of the call changes` |
 | What this project simplifies | The command that lists SIMPLIFIED moved to an optional slide | 移動 | `slides/decks/en/08-mrf.md#run-it-yourself-the-capture-and-clean-up` | `grep -rn "SIMPLIFIED:" internal/mmtel internal/mrfc` |
+| What this project simplifies | 混ぜ合わせがためる量を、20 ms のパケット 3 つ分と書いていた。answer の `a=maxptime:240` のとおり、参加者は 240 ms までのパケットを送れる。そのため MRFP は、パケットの数ではなく、パケットの間隔から見込める量のほかに 40 ms までをためる。表の行をその量に改めた | 訂正 | `slides/decks/en/08-mrf.md#what-this-project-simplifies` | `The mixer takes PCMU, keeps three frames for jitter, writes no CSRC list and sends no RTCP.` |
 
 ## ja/00-go.md
 
@@ -388,6 +390,10 @@
 | ボディを読む（TP 層と文字） | 「詰めてみます」「送ると変わります」を、H と e が `c8` と `32` になる説明と、UCS2 の例の値に変えた | 課題から解説へ | `slides/decks/ja/06-sms.md#ボディを読むtp-層と文字`、`docs/book/ja/sms.md#ボディを読む1-通目の-message` | `下位のビットから`、`26 オクテット` |
 | Wireshark の表示フィルタ | 「どれが残るかを予想します」を、表の右の列が何を残すかの説明に変えた | 課題から解説へ | `slides/decks/ja/06-sms.md#wireshark-の表示フィルタ` | `どれを残すか` |
 | 失敗するとき | 「試し方」の列を「UE シミュレータでの例」にし、コマンドの書き方の指示を、手順書の節を指す説明に変えた | 再編集 | `slides/decks/ja/06-sms.md#失敗するとき` | `UE シミュレータでの例`、`ショートメッセージを送る` |
+| ims-model | TFR の User-Name の値を、IMSI から MT Correlation ID に直した。HSS が SRR を受信者の IP-SM-GW に回し、IP-SM-GW が IMSI の代わりに MT Correlation ID で答える作りに変えたため（TS 29.338 5.3.1.1.3、TS 23.204 6.4 の手順 3c）。モデルには、HSS が回す SRR と IP-SM-GW の SRA、IP-SM-GW の RDR を足した | 訂正 |  | `001010000000001`、`001010000000002` |
+| SC が配達を始める（8） | TFR が受信者を IMSI で表すという表のセルを、HSS が回した SRR と、MT Correlation ID で表す TFR の 2 行に直した。作りの変更による | 訂正 |  | `サービスセンタが SMS-DELIVER を SGd で IP-SM-GW へ転送する。受信者は IMSI で表す。` |
+| SC が送り直す（A8、A9） | SRA は HSS に尋ねない IP-SM-GW の答えになり、MWD-Status が入らなくなった。表の行を、回した SRR と MWD-Status の無い SRA、IP-SM-GW の RDR に直した | 訂正 |  | `SRA の MWD-Status`、`たいてい 0。SC のアドレスが MWD にあり、どの印も立っていない。` |
+| 再送と配達の報告（D1〜D3） | 再送の SRA に MWD-Status が入らなくなり、配達の成功を報告するのは SC ではなく IP-SM-GW になった（TS 23.204 6.5 の手順 7）。D1 と D3 の行を直した | 訂正 |  | `SUCCESSFUL_TRANSFER の RDR。HSS が印を立てていたので、SC が配達を報告する。HSS は MCEF を落とし、SC のアドレスを MWD から消す。`、`再送のときの SRR。SRA には IP-SM-GW が返り、MWD-Status のビット 2 の MCEF-Set が立っている。` |
 
 ## en/06-sms.md
 
@@ -408,3 +414,7 @@
 | Read the body: the TP layer and the text | "Pack" and "send one and watch" became how H and e come out as `c8` and `32`, and the values of the UCS2 example | 課題から解説へ | `slides/decks/en/06-sms.md#read-the-body-the-tp-layer-and-the-text`、`docs/book/en/sms.md#reading-the-body-of-the-first-message` | `from the lowest bit`、`26 octets` |
 | Wireshark display filters | "Guess which stay" became what the right column says each filter keeps | 課題から解説へ | `slides/decks/en/06-sms.md#wireshark-display-filters` | `each filter keeps` |
 | When it fails | The column "How to try it" became "Example with the UE simulator", and the instruction on how to write the command a pointer to the section of the guide | 再編集 | `slides/decks/en/06-sms.md#when-it-fails` | `Example with the UE simulator`、`Send a short message` |
+| ims-model | The value of User-Name in the TFRs went from the IMSI to an MT Correlation ID. The HSS now forwards the SRR to the IP-SM-GW of the recipient, which answers with an MT Correlation ID in place of the IMSI (TS 29.338 5.3.1.1.3, TS 23.204 6.4 step 3c). The model got the forwarded SRR, the SRA of the IP-SM-GW and the RDR of the IP-SM-GW | 訂正 |  | `001010000000001`、`001010000000002` |
+| The SC starts the delivery (8) | The cell that said the TFR names the recipient by IMSI became two rows: the SRR that the HSS forwards, and the TFR that names the recipient by the MT Correlation ID. The flow changed | 訂正 |  | `The Service Centre forwards the SMS-DELIVER to the IP-SM-GW over SGd, naming the recipient by IMSI.` |
+| The SC sends it again (A8, A9) | The SRA is now the answer of the IP-SM-GW, which does not ask the HSS, and carries no MWD-Status. The rows became the forwarded SRR, the SRA without MWD-Status, and the RDR of the IP-SM-GW | 訂正 |  | `MWD-Status of the SRA`、`Mostly 0: the SC's address is in the MWD, and no flag is set.` |
+| The retry, and the report of a delivery (D1 to D3) | The SRA of the retry carries no MWD-Status any more, and the delivery is reported by the IP-SM-GW, not the SC (TS 23.204 6.5 step 7). The rows of D1 and D3 were corrected | 訂正 |  | `An RDR with SUCCESSFUL_TRANSFER: the HSS had a flag set, so the SC reports the delivery. The HSS clears MCEF and takes the SC's address out of the MWD.`、`The SRR at the retry. The SRA names the IP-SM-GW, and its MWD-Status has bit 2, MCEF-Set.` |

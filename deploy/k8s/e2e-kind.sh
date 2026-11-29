@@ -555,8 +555,24 @@ last="$mo_at_gw"
 # TFR (TS 29.338 6.2.1, 5.2.1, 6.2.2).
 expect "OFR IP-SM-GW -> SC with the SMS-SUBMIT" "diameter.cmd.code == 8388645 && $req && ip.src == $ipsmgw && ip.dst == $sc && diameter.SM-RP-UI"
 expect "SRR SC -> HSS for UE 2's number" "diameter.cmd.code == 8388647 && $req && ip.src == $sc && ip.dst == $hss && e164.msisdn == \"12025550102\""
-expect "SRA 2001 with the IP-SM-GW as the serving node" "$(answer) && diameter.Result-Code == 2001 && diameter.IP-SM-GW-Name"
-expect "TFR SC -> IP-SM-GW naming UE 2 by IMSI" "diameter.cmd.code == 8388646 && $req && ip.src == $sc && ip.dst == $ipsmgw && diameter.User-Name == \"001010000000002\""
+# The HSS forwards the query to the IP-SM-GW registered for UE 2, as a
+# Diameter proxy, and passes its answer back: the IP-SM-GW names itself
+# the serving node and gives an MT Correlation ID in place of the IMSI
+# (TS 29.338 5.3.1.1.3, TS 23.040 3.2.7a).
+mt_ue2='diameter.User-Name matches "^001010[0-9]{9}$" && diameter.User-Name != "001010000000002"'
+srr_session="$(field diameter.Session-Id | cut -d, -f1)"
+expect "SRR HSS -> IP-SM-GW, forwarded" "diameter.cmd.code == 8388647 && $req && ip.src == $hss && ip.dst == $ipsmgw && diameter.Session-Id == \"$srr_session\""
+expect "SRA 2001 IP-SM-GW -> HSS with the IP-SM-GW as the serving node" "$(answer) && ip.src == $ipsmgw && ip.dst == $hss && diameter.Result-Code == 2001 && diameter.IP-SM-GW-Name"
+expect "SRA 2001 HSS -> SC with an MT Correlation ID, not UE 2's IMSI" "$(answer) && ip.src == $hss && ip.dst == $sc && diameter.Result-Code == 2001 && $mt_ue2"
+# The SMS-GMSC asks again before it delivers, and each answer has an ID
+# of its own; the TFR names the user by the ID of one of them.
+expect "TFR SC -> IP-SM-GW naming UE 2 by an MT Correlation ID" "diameter.cmd.code == 8388646 && $req && ip.src == $sc && ip.dst == $ipsmgw && $mt_ue2"
+mt_id="$(field diameter.User-Name | cut -d, -f1)"
+if [ -n "$(tshark_fields "diameter.cmd.code == 8388647 && $ans && ip.src == $hss && ip.dst == $sc && diameter.User-Name == \"$mt_id\"")" ]; then
+	ok "the MT Correlation ID $mt_id of the TFR came in an SRA of the HSS to the SC"
+else
+	bad "no SRA of the HSS to the SC gave the MT Correlation ID $mt_id of the TFR"
+fi
 expect "MT MESSAGE IP-SM-GW -> I-CSCF: SMS-DELIVER" "$message && $sms && ip.src == $ipsmgw && ip.dst == $icscf && sip.r-uri == \"tel:+12025550102\" && gsm_sms.tp-mti == 0 && gsm_sms.sms_text == \"$gsm_text\""
 mt="$(field sip.Call-ID)"
 expect "LIR for UE 2's tel URI" "$lir && $req && ip.src == $icscf && diameter.Public-Identity == \"tel:+12025550102\""

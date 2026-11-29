@@ -383,6 +383,14 @@ steps:
     show: [mar]
     text: The Session-Id of Diameter is unrelated to the Call-ID of SIP.
   - id: link
+    checkpoint: true
+    state:
+      owner: Lab · REGISTER / MAR
+      rows:
+        - {"label": "Observed", "value": "REGISTER, MAR"}
+        - {"label": "Match", "value": "same node and user"}
+        - {"label": "Time window", "value": "2 seconds"}
+        - {"label": "Association", "value": "inferred"}
     title: The Lab links them
     show: [link]
     focus: [lab]

@@ -77,7 +77,14 @@ type Node struct {
 	// followUps holds, by request, what AfterAnswer asked to run once the
 	// request's answer is on its way.
 	followUps sync.Map // *diam.Message -> func()
-	endToEnd  atomic.Uint32
+	// receivedFrom holds, by request, the Origin-Host of the CER of the
+	// peer that the request came from, while the handler answers it
+	// (ReceivedFrom).
+	receivedFrom sync.Map // *diam.Message -> string
+	// forwarding holds the requests that Forward is sending on, which
+	// keep the End-to-End Identifier they came with.
+	forwarding sync.Map // *diam.Message -> struct{}
+	endToEnd   atomic.Uint32
 	// sessionHigh and sessionLow are the two counters of a Session-Id
 	// (RFC 6733 8.8).
 	sessionHigh uint32
@@ -103,16 +110,28 @@ func NewNode(identity Identity, applications []uint32, timers Timers, log *slog.
 // DIAMETER_COMMAND_UNSUPPORTED.
 func (n *Node) Handle(h Handler) { n.handler = h }
 
-// AfterAnswer runs f once the answer to request has been handed to its
-// connection, so that whatever f sends goes out after that answer. A
+// AfterAnswer runs f once the answer to request has been written to its
+// connection, so that whatever f sends goes out after that answer, on
+// the same connection or on another one to another peer. A
 // handler calls it for the request it is answering: an AF, for example,
 // must answer an ASR before it ends the session with an STR (TS 29.214
 // 4.4.6.1). f runs on the handler's goroutine and may wait for answers.
 // One f per request: a second call for the same request replaces the
-// first. f runs once the handler has given its answer to the
-// connection, and also when the connection closed before that, so a
-// counter that f brings down is never left standing.
+// first. f runs once the connection has written the answer, and also
+// when the connection closed before that, so a counter that f brings
+// down is never left standing.
 func (n *Node) AfterAnswer(request *diam.Message, f func()) { n.followUps.Store(request, f) }
+
+// ReceivedFrom is the peer that request came from, while a handler of
+// this node answers it: the Origin-Host that the peer sent in the
+// Capabilities Exchange of its connection, which an agent that sends the
+// request on records in Route-Record (RFC 6733 6.1.9, 6.7.1). It is ""
+// for a request that did not come over a connection of this node.
+func (n *Node) ReceivedFrom(request *diam.Message) string {
+	host, _ := n.receivedFrom.Load(request)
+	s, _ := host.(string)
+	return s
+}
 
 // Observe sets the observer of every message on every connection. Call
 // it before Listen and Connect.
@@ -153,9 +172,20 @@ type outgoing struct {
 	// hopByHop is what the loop gave a request it sent. Only the loop
 	// reads and writes it.
 	hopByHop uint32
+	// written, for an answer, is closed once the loop has written the
+	// answer to its connection, or has dropped it (Node.AfterAnswer).
+	written chan struct{}
 }
 
 func (o *outgoing) isRequest() bool { return o.answer != nil }
+
+// settled tells whoever waits on written that the loop is done with the
+// answer. Only the loop calls it, once per answer.
+func (o *outgoing) settled() {
+	if o.written != nil {
+		close(o.written)
+	}
+}
 
 type answerResult struct {
 	message *diam.Message
@@ -246,6 +276,19 @@ func (p *Peer) Request(ctx context.Context, request *diam.Message) (*diam.Messag
 		p.abandon(out)
 		return nil, fmt.Errorf("no answer to %s: %w", commandName(request), ctx.Err())
 	}
+}
+
+// Forward sends a request that this node has received to the peer, as
+// a relay or a proxy agent sends one on, and waits for its answer as
+// Request does. request is what Forwarded made of the request received:
+// the peer gives it a Hop-by-Hop Identifier of this connection, and its
+// End-to-End Identifier stays the one of its originator (RFC 6733 3,
+// 6.1.9). ForwardedAnswer turns the answer into the one for the hop the
+// request came on.
+func (p *Peer) Forward(ctx context.Context, request *diam.Message) (*diam.Message, error) {
+	p.node.forwarding.Store(request, struct{}{})
+	defer p.node.forwarding.Delete(request)
+	return p.Request(ctx, request)
 }
 
 // abandon hands the loop a request whose caller stopped waiting, so that
@@ -410,6 +453,7 @@ func (l *loop) wait() Event {
 			if !out.isRequest() && out.gen != l.gen {
 				// The connection the request came on is gone, and with
 				// it the peer that waits for this answer.
+				out.settled()
 				continue
 			}
 			return SendMessage{Outgoing: out}
@@ -495,19 +539,24 @@ func (l *loop) do(a Action) {
 			// attempt gets a new one. A retransmission to another peer, the
 			// T flag of RFC 6733 5.5.4, keeps the End-to-End Identifier it
 			// came with: that and the Origin-Host are what tell the
-			// receiver that it is a duplicate.
-			if a.Outgoing.message.Header.CommandFlags&diam.RetransmittedFlag == 0 {
+			// receiver that it is a duplicate. So does a request that an
+			// agent forwards: the identifier is the originator's, and only the
+			// Hop-by-Hop Identifier belongs to this hop (RFC 6733 3, 6.1.9).
+			_, forwarded := l.peer.node.forwarding.Load(a.Outgoing.message)
+			if a.Outgoing.message.Header.CommandFlags&diam.RetransmittedFlag == 0 && !forwarded {
 				a.Outgoing.message.Header.EndToEndID = ids.EndToEnd
 			}
 			a.Outgoing.hopByHop = ids.HopByHop
 			l.outstanding[ids.HopByHop] = pending{command: commandName(a.Outgoing.message), answer: a.Outgoing.answer}
 		}
 		l.send(a.Outgoing.message)
+		a.Outgoing.settled()
 	case RefuseMessage:
 		if a.Outgoing.isRequest() {
 			a.Outgoing.answer <- answerResult{err: ErrPeerUnavailable}
 		} else {
 			l.peer.log.Info("dropped answer, connection is closing", "command", commandName(a.Outgoing.message))
+			a.Outgoing.settled()
 		}
 	case Disconnect:
 		l.disconnect()
@@ -534,6 +583,7 @@ func (l *loop) process(m *diam.Message) {
 		return
 	}
 	node, gen, outbox, done := l.peer.node, l.gen, l.peer.outbox, l.peer.done
+	node.receivedFrom.Store(m, l.peer.host)
 	go func() {
 		var answer *diam.Message
 		if node.handler == nil {
@@ -541,12 +591,18 @@ func (l *loop) process(m *diam.Message) {
 		} else {
 			answer = node.handler(m)
 		}
+		node.receivedFrom.Delete(m)
+		out := &outgoing{message: answer, gen: gen, written: make(chan struct{})}
 		select {
-		case outbox <- &outgoing{message: answer, gen: gen}:
+		case outbox <- out:
+			// What f sends, on this connection or on another, goes out
+			// after the answer has been written.
+			select {
+			case <-out.written:
+			case <-done:
+			}
 		case <-done:
 		}
-		// The loop writes the answer before it takes the next message from
-		// the outbox, so a request sent from here follows it.
 		if f, ok := node.followUps.LoadAndDelete(m); ok {
 			f.(func())()
 		}

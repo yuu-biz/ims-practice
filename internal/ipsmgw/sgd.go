@@ -21,11 +21,11 @@ import (
 // to the UE over SIP as it delivers any other (deliver.go), and the TFA
 // says how that ended (TS 29.338 6.2.2, TS 23.204 6.4 and 6.5a).
 //
-// The TFR names the recipient by IMSI, which the IP-SM-GW read over Sh
-// when it registered itself for the user (regevent.go). An SMS-GMSC
-// sends the TFR to the Diameter identity that the HSS kept from that
-// registration, so a TFR only ever arrives for a user this IP-SM-GW has
-// registered.
+// The TFR names the recipient by the MT Correlation ID that the
+// IP-SM-GW gave the SMS-GMSC in its answer to the routing info query
+// (routing.go), or by the IMSI itself, which the IP-SM-GW read over Sh
+// when it registered itself for the user (regevent.go). Either way it
+// only ever arrives for a user this IP-SM-GW has registered.
 //
 // The TFA waits for the UE's delivery report, which comes in a MESSAGE
 // of its own and may reach another instance (TS 23.204 6.5 step 3 asks
@@ -56,17 +56,24 @@ import (
 // because this project has no such serving node for the IP-SM-GW to
 // reach, and the TFA reports the failure of the one domain there is.
 //
-// SIMPLIFIED: TS 23.204 6.5a steps 17 and 18, TS 23.204 6.5 step 7. The
-// IP-SM-GW sends the HSS no Report SM Delivery Status of its own,
-// neither of a delivery that failed nor of one that got through, and
-// subscribes to no one-time notification that the UE is reachable
-// again. The SMS-GMSC reports the same over S6c: the failure, which is
-// what writes the message waiting data in the HSS of this project, and
-// the delivery that got through while the HSS held a flag for the UE,
-// which clears it. The IP-SM-GW hears of the UE's return from the reg
-// event subscription it holds anyway (TS 24.341 5.3.3.2). It keeps UNRI
-// of its own (store.go) all the same, since only this node knows that
-// the delivery over IMS failed.
+// After each TFR whose short message got through, the IP-SM-GW reports
+// the delivery to the HSS in a Report SM Delivery Status (TS 23.204 6.5
+// step 7, 5.3.2), which clears what the HSS holds for the UE and alerts
+// the service centres that still wait (TS 23.040 3.2.6 items 2g and
+// 2h). The SMS-GMSC would report it where the answer to its routing info
+// query showed a flag of the HSS (TS 23.040 10.1 operation 3), but that
+// answer came from this IP-SM-GW, which does not ask the HSS (routing.go)
+// and so sends no MWD-Status. Not knowing the flags of the HSS, the
+// IP-SM-GW reports every delivery that got through.
+//
+// SIMPLIFIED: TS 23.204 6.5a steps 17 and 18. The IP-SM-GW sends the HSS
+// no Report SM Delivery Status of a delivery that failed, and subscribes
+// to no one-time notification that the UE is reachable again. The
+// SMS-GMSC reports the failure over S6c, which is what writes the
+// message waiting data in the HSS of this project. The IP-SM-GW hears of
+// the UE's return from the reg event subscription it holds anyway (TS
+// 24.341 5.3.3.2). It keeps UNRI of its own (store.go) all the same,
+// since only this node knows that the delivery over IMS failed.
 
 // outcomePoll is how often the instance that holds a TFR looks in the
 // Store for the outcome of its delivery. It is the delay that a
@@ -75,15 +82,26 @@ import (
 const outcomePoll = 50 * time.Millisecond
 
 // Handle answers the Diameter requests that reach the node of the
-// IP-SM-GW over SGd: the TFR of a short message for a user it serves
-// (TS 29.338 6.2.2). Every other command gets the protocol error of RFC
-// 6733 7.2, as it would on a node without this role.
+// IP-SM-GW: over SGd the TFR of a short message for a user it serves
+// (TS 29.338 6.2.2), and over S6c the routing info query of an SMS-GMSC
+// that the HSS forwarded to it (routing.go). Every other command gets
+// the protocol error of RFC 6733 7.2, as it would on a node without this
+// role.
 //
 // A request that does not parse is answered DIAMETER_UNABLE_TO_COMPLY,
 // as the HSS answers one it cannot read: the IP-SM-GW cannot say which
-// AVP of TS 29.338 6.3.2.5 the sender left out without reading it.
+// AVP of TS 29.338 5.3.2.3 or 6.3.2.5 the sender left out without
+// reading it.
 func (g *IPSMGW) Handle(request *diam.Message) *diam.Message {
 	identity := g.cfg.Diameter
+	if request.Header.ApplicationID == sgd.ApplicationIDS6c && request.Header.CommandCode == sgd.CommandSendRoutingInfoForSM {
+		srr, err := sgd.ParseSendRoutingInfoForSMRequest(request)
+		if err != nil {
+			g.log.Warn("cannot read request", "error", err.Error())
+			return sgd.SendRoutingInfoForSMAnswer{Result: diameter.Base(diameter.DiameterUnableToComply)}.Message(request, identity)
+		}
+		return g.sendRoutingInfoForSM(context.Background(), srr).Message(request, identity)
+	}
 	if request.Header.ApplicationID != sgd.ApplicationIDSGd || request.Header.CommandCode != sgd.CommandMTForwardShortMessage {
 		return diameter.CommandUnsupportedAnswer(identity, request)
 	}
@@ -92,7 +110,7 @@ func (g *IPSMGW) Handle(request *diam.Message) *diam.Message {
 		g.log.Warn("cannot read request", "error", err.Error())
 		return sgd.MTForwardShortMessageAnswer{Result: diameter.Base(diameter.DiameterUnableToComply)}.Message(request, identity)
 	}
-	return g.mtForwardShortMessage(context.Background(), tfr).Message(request, identity)
+	return g.mtForwardShortMessage(context.Background(), request, tfr).Message(request, identity)
 }
 
 // mtForwardShortMessage delivers the short message of a TFR to the UE
@@ -107,8 +125,11 @@ func (g *IPSMGW) Handle(request *diam.Message) *diam.Message {
 // one piece of work of this role which takes longer than a few SIP
 // transactions, so the timeout_seconds of a shut down has to allow for
 // it (maintenance.go).
-func (g *IPSMGW) mtForwardShortMessage(ctx context.Context, r sgd.MTForwardShortMessageRequest) sgd.MTForwardShortMessageAnswer {
-	log := g.log.With("command", "TFR", "session_id", r.SessionID, "imsi", r.UserName)
+//
+// message is the TFR as it came: the report of a delivery that got
+// through goes out to the HSS once its answer is on its way.
+func (g *IPSMGW) mtForwardShortMessage(ctx context.Context, message *diam.Message, r sgd.MTForwardShortMessageRequest) sgd.MTForwardShortMessageAnswer {
+	log := g.log.With("command", "TFR", "session_id", r.SessionID, "user_name", r.UserName)
 	if !g.unlocked() {
 		// RFC 6733 7.1.3: the SMS-GMSC should try an alternate peer,
 		// and the Service Centre tries the other instances of the
@@ -133,7 +154,13 @@ func (g *IPSMGW) mtForwardShortMessage(ctx context.Context, r sgd.MTForwardShort
 		return g.answerToCopy(ctx, r, first, log)
 	}
 
-	sub, ok, err := g.store.RegSubscriptionOfIMSI(ctx, r.UserName)
+	imsi, err := g.imsiOfUserName(ctx, r.UserName)
+	if err != nil {
+		log.Warn("the MT Correlation ID of the short message was not read: the store failed", "error", err.Error())
+		return answer(diameter.Base(diameter.DiameterUnableToComply))
+	}
+	log = log.With("imsi", imsi)
+	sub, ok, err := g.store.RegSubscriptionOfIMSI(ctx, imsi)
 	switch {
 	case err != nil:
 		log.Warn("the user of the short message was not read: the store failed", "error", err.Error())
@@ -141,8 +168,9 @@ func (g *IPSMGW) mtForwardShortMessage(ctx context.Context, r sgd.MTForwardShort
 	case !ok:
 		// TS 29.338 6.2.2.2 has a serving node that does not know the IMSI
 		// answer so. The IP-SM-GW knows the IMSIs of the users it has
-		// registered, and the HSS names it to an SMS-GMSC for those alone,
-		// so an unknown one means a registration that has since ended.
+		// registered, and gives out MT Correlation IDs for those alone, so
+		// an unknown one means a registration that has since ended, or an
+		// ID that has expired.
 		log.Info("short message for an IMSI this IP-SM-GW holds no user for")
 		return answer(diameter.Experimental(sgd.DiameterErrorUserUnknown))
 	case !sub.Available:
@@ -193,8 +221,11 @@ func (g *IPSMGW) mtForwardShortMessage(ctx context.Context, r sgd.MTForwardShort
 		log.Warn("the short message is answered without an outcome", "error", err.Error())
 		return answer(diameter.Base(diameter.DiameterUnableToComply))
 	}
-	if outcome == AbsentSubscriber {
+	switch outcome {
+	case AbsentSubscriber:
 		g.setNotReachable(ctx, sub, log)
+	case Delivered:
+		g.afterAnswer(message, func() { g.reportDelivered(context.Background(), sub, r.SCAddress, log) })
 	}
 	a := answerOf(outcome)
 	log.Info("short message answered", "outcome", outcome.String(), "result", a.Result.String())
@@ -219,6 +250,60 @@ func (g *IPSMGW) answerToCopy(ctx context.Context, r sgd.MTForwardShortMessageRe
 	a := answerOf(outcome)
 	log.Info("TFR sent again: answered as the first copy was", "outcome", outcome.String(), "result", a.Result.String())
 	return a
+}
+
+// afterAnswer runs f once the answer to request is on its way
+// (Config.AfterAnswer). Until f has run, it counts as a user of the
+// IP-SM-GW, so that a shut down waits for it.
+func (g *IPSMGW) afterAnswer(request *diam.Message, f func()) {
+	g.userArrived()
+	run := func() {
+		defer g.userQuit()
+		f()
+	}
+	if g.cfg.AfterAnswer == nil {
+		go run()
+		return
+	}
+	g.cfg.AfterAnswer(request, run)
+}
+
+// reportDelivered tells the HSS that the short message from the service
+// centre at scAddress reached the user of sub (TS 23.204 6.5 step 7): a
+// Report SM Delivery Status whose IP-SM-GW-SM-Delivery-Outcome is a
+// successful transfer (TS 29.338 5.2.3). The HSS finds the user by the
+// MSISDN, as for the report of an SMS-GMSC.
+//
+// The report goes out once. The short message has reached the UE
+// whether or not the HSS answers, so an HSS that did not hear of the
+// delivery keeps its flags until the next notification of the UE, or
+// the report of a later delivery, clears them.
+func (g *IPSMGW) reportDelivered(ctx context.Context, sub RegSubscription, scAddress string, log *slog.Logger) {
+	msisdn, err := g.numberOf(ctx, &sub, nil)
+	switch {
+	case err != nil:
+		log.Warn("the delivery is not reported to the HSS: the MSISDN was not read", "error", err.Error())
+		return
+	case msisdn == "":
+		log.Info("the delivery is not reported to the HSS: the user has no MSISDN")
+		return
+	}
+	a, err := g.hss.ReportSMDeliveryStatus(ctx, sgd.ReportSMDeliveryStatusRequest{
+		Header:         diameter.Header{DestinationRealm: g.cfg.HomeDomain},
+		UserIdentifier: sgd.UserIdentifier{MSISDN: msisdn},
+		SCAddress:      scAddress,
+		SMDeliveryOutcome: sgd.SMDeliveryOutcome{
+			IPSMGWSMDeliveryOutcome: &sgd.NodeSMDeliveryOutcome{SMDeliveryCause: sgd.SMDeliveryCauseSuccessfulTransfer},
+		},
+	})
+	switch {
+	case err != nil:
+		log.Warn("the HSS did not answer the report of the delivery", "error", err.Error())
+	case !a.Result.Success():
+		log.Info("the HSS refused the report of the delivery", "result", a.Result.String())
+	default:
+		log.Info("the delivery is reported to the HSS")
+	}
 }
 
 // recipientOf is where the MESSAGE of a short message from an SMS-GMSC

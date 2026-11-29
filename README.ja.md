@@ -4,6 +4,8 @@
 
 ims-practice は 3GPP の IMS（IP Multimedia Subsystem）を学習用に実装するプロジェクトです。手元のマシンで起動して、電話や SMS の最初の SIP メッセージから最後のメッセージまでを、Wireshark とラボで追えるようにします。ラボは、IMS を試しながらその動きを観察するための Web の画面です。
 
+[図とコードを読む](docs/book/ja/README.md) · [信号の流れをスライドで見る](slides/README.ja.md) · [手元で起動する](docs/guide/ja/README.md#最初のコマンド)
+
 ## 学べること
 
 コアネットワークを初めて学ぶ技術者のための教材です。次の 3 つを並べて見られるようにします。

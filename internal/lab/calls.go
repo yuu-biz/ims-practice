@@ -96,15 +96,33 @@ type Call struct {
 	Ended    *time.Time `json:"ended"`
 	Messages int        `json:"messages"`
 
-	// branches holds each dialog that the INVITE created, by To tag. A
+	// branches holds each dialog that the INVITE created, by its tags. A
 	// forking proxy sends the INVITE to several callees, and each answers
 	// with a tag of its own, so one Call-ID has an early and a confirmed
 	// dialog per branch (RFC 3261 12.1, 13.2.2.4). State and Status are
 	// derived from them (see derive), so the 200 of one branch counts
 	// whether or not another branch ended first.
-	branches map[string]branch
+	branches map[dialogTags]branch
 	// moves counts the changes of branches, to tell which was last.
 	moves int
+}
+
+// dialogTags are the tags of the two ends of a dialog. A dialog is its
+// Call-ID and the two tags, which each UA calls local and remote (RFC
+// 3261 12). The Lab is neither end and sees the requests of both, so it
+// keeps the tags in an order of its own: a request from either side,
+// and the responses to it, name the same dialog.
+type dialogTags struct {
+	lower, higher string
+}
+
+func dialogOf(m *sip.Message) dialogTags {
+	from, _ := tagOf(m, "From")
+	to, _ := tagOf(m, "To")
+	if to < from {
+		from, to = to, from
+	}
+	return dialogTags{lower: from, higher: to}
 }
 
 // branch is one dialog of a call: where it stands, the latest response
@@ -130,11 +148,11 @@ func newCall(invite *sip.Message, at time.Time) *Call {
 // session from its branches, and reports whether the call changed.
 func (c *Call) apply(m *sip.Message, at time.Time) bool {
 	event := classify(m)
-	tag, ok := c.branchOf(m, event)
+	dialog, ok := c.branchOf(m, event)
 	if !ok {
 		return false
 	}
-	b, known := c.branches[tag]
+	b, known := c.branches[dialog]
 	if !known {
 		b.state = CallCalling
 	}
@@ -143,14 +161,14 @@ func (c *Call) apply(m *sip.Message, at time.Time) bool {
 		return false
 	}
 	if c.branches == nil {
-		c.branches = map[string]branch{}
+		c.branches = map[dialogTags]branch{}
 	}
 	c.moves++
 	b.state, b.moved = next, c.moves
 	if !m.IsRequest() {
 		b.status = m.StatusCode
 	}
-	c.branches[tag] = b
+	c.branches[dialog] = b
 
 	changed := false
 	state, status := derive(c.branches)
@@ -171,26 +189,22 @@ func (c *Call) apply(m *sip.Message, at time.Time) bool {
 	return changed
 }
 
-// branchOf is the To tag of the branch that m belongs to. A response
-// carries it in To. A BYE carries it in To when the caller sends it and
-// in From when the callee does, so it is the tag of a branch that the
-// Lab knows.
-func (c *Call) branchOf(m *sip.Message, event callEvent) (string, bool) {
+// branchOf is the dialog that m belongs to. The side that sends a
+// request puts its own tag in From and the other side's in To (RFC 3261
+// 12.2.1.1), and the responses keep them where they are. So the
+// response to the callee's re-INVITE has the caller's tag in To, and
+// names the dialog of the callee's tag all the same. A BYE ends only a
+// dialog that the Lab knows.
+func (c *Call) branchOf(m *sip.Message, event callEvent) (dialogTags, bool) {
+	dialog := dialogOf(m)
 	switch event {
 	case eventNone:
-		return "", false
+		return dialogTags{}, false
 	case eventBYE:
-		for _, header := range []string{"To", "From"} {
-			if tag, _ := tagOf(m, header); tag != "" {
-				if _, ok := c.branches[tag]; ok {
-					return tag, true
-				}
-			}
-		}
-		return "", false
+		_, known := c.branches[dialog]
+		return dialog, known
 	}
-	tag, _ := tagOf(m, "To")
-	return tag, true
+	return dialog, true
 }
 
 // derive gives the state of the session and its status from its
@@ -201,7 +215,7 @@ func (c *Call) branchOf(m *sip.Message, event callEvent) (string, bool) {
 // them got a failure response, and cancelled only if the caller
 // withdrew from every one. The status is that of the branch that last
 // moved into the state.
-func derive(branches map[string]branch) (CallState, int) {
+func derive(branches map[dialogTags]branch) (CallState, int) {
 	for _, state := range []CallState{CallConfirmed, CallEarly, CallTerminated, CallFailed, CallCancelled} {
 		var latest branch
 		for _, b := range branches {

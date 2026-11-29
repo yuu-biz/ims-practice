@@ -383,6 +383,14 @@ steps:
     show: [mar]
     text: Diameter の Session-Id は、SIP の Call-ID と無関係です。
   - id: link
+    checkpoint: true
+    state:
+      owner: Lab · REGISTER / MAR
+      rows:
+        - {"label": "観測", "value": "REGISTER, MAR"}
+        - {"label": "相関の条件", "value": "同じノードと利用者"}
+        - {"label": "時間窓", "value": "2 秒"}
+        - {"label": "対応関係", "value": "推定"}
     title: ラボが結び付ける
     show: [link]
     focus: [lab]

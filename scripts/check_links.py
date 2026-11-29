@@ -20,6 +20,8 @@ def main() -> int:
     root = pathlib.Path(__file__).resolve().parent.parent
     broken = []
     for md in root.rglob("*.md"):
+        if md.relative_to(root).as_posix().startswith((".agents/skills/yomiyasu/", ".agents/skills/tsuzuri/")):
+            continue
         if SKIP_DIRS.intersection(md.relative_to(root).parts):
             continue
         for target in LINK.findall(CODE.sub("", FENCE.sub("", md.read_text(encoding="utf-8")))):

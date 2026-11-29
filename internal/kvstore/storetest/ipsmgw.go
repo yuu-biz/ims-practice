@@ -28,6 +28,7 @@ func IPSMGW(t *testing.T, newPair func(t *testing.T) (ipsmgw.Store, ipsmgw.Store
 		{"OutcomeReachesTheInstanceThatWaitsForIt", ipsmgwOutcome},
 		{"TFRIsBegunOnce", ipsmgwTFRBegunOnce},
 		{"TFRIsFoundWithoutBeginningIt", ipsmgwTFR},
+		{"MTCorrelationIDNamesOneUser", ipsmgwMTCorrelation},
 		{"NotReachableIsTakenOnce", ipsmgwNotReachable},
 		{"RegSubscription", ipsmgwRegSubscription},
 		{"RegSubscriptionOfIMSI", ipsmgwRegSubscriptionOfIMSI},
@@ -578,6 +579,76 @@ func ipsmgwTFR(t *testing.T, a, b ipsmgw.Store) {
 	}
 	if got, ok := tfrOf(t, b, "sc;1", now.Add(2*time.Hour)); ok {
 		t.Errorf("TFR after the record expired = %s", got)
+	}
+}
+
+func putMTCorrelation(t *testing.T, s ipsmgw.Store, id, imsi string, now, expires time.Time) bool {
+	t.Helper()
+	kept, err := s.PutMTCorrelation(context.Background(), id, imsi, now, expires)
+	if err != nil {
+		t.Errorf("PutMTCorrelation(%s): %v", id, err)
+	}
+	return kept
+}
+
+func mtCorrelationOf(t *testing.T, s ipsmgw.Store, id string, now time.Time) (string, bool) {
+	t.Helper()
+	imsi, ok, err := s.MTCorrelation(context.Background(), id, now)
+	if err != nil {
+		t.Errorf("MTCorrelation(%s): %v", id, err)
+	}
+	return imsi, ok
+}
+
+// ipsmgwMTCorrelation: an MT Correlation ID that one instance gave out
+// names the same IMSI on every instance until it expires. Of the
+// instances that put one ID at once, one has its IMSI kept and the
+// others are told that the ID is taken; once the ID has expired, by the
+// clock of the caller or by the store's, it is free again.
+func ipsmgwMTCorrelation(t *testing.T, a, b ipsmgw.Store) {
+	const id = "001010123456789"
+	now := time.Now()
+	if got, ok := mtCorrelationOf(t, b, id, now); ok {
+		t.Errorf("MTCorrelation of an ID no instance gave out = %s", got)
+	}
+	var kept atomic.Int32
+	var mu sync.Mutex
+	imsis := map[string]bool{}
+	parallel(10, func(i int) {
+		s := a
+		if i%2 == 1 {
+			s = b
+		}
+		imsi := "00101000000000" + string(rune('0'+i))
+		if putMTCorrelation(t, s, id, imsi, time.Now(), hourHence()) {
+			kept.Add(1)
+			mu.Lock()
+			imsis[imsi] = true
+			mu.Unlock()
+		}
+	})
+	if got := kept.Load(); got != 1 {
+		t.Fatalf("%d instances kept their IMSI under one ID, want 1", got)
+	}
+	for _, s := range []ipsmgw.Store{a, b} {
+		if got, ok := mtCorrelationOf(t, s, id, time.Now()); !ok || !imsis[got] {
+			t.Errorf("MTCorrelation = %s, %v; want the IMSI that was kept, of %v", got, ok, imsis)
+		}
+	}
+	if _, ok := mtCorrelationOf(t, b, id, now.Add(2*time.Hour)); ok {
+		t.Error("MTCorrelation after the ID expired by the clock of the caller")
+	}
+	if !putMTCorrelation(t, b, id, imsi, now.Add(2*time.Hour), now.Add(3*time.Hour)) {
+		t.Error("an ID that has expired by the clock of the caller was not given out again")
+	}
+
+	putMTCorrelation(t, a, "001010987654321", imsi, time.Now(), time.Now().Add(short))
+	waitOut()
+	if _, ok := mtCorrelationOf(t, b, "001010987654321", time.Now()); ok {
+		t.Error("MTCorrelation after the ID expired")
+	}
+	if !putMTCorrelation(t, b, "001010987654321", imsi, time.Now(), hourHence()) {
+		t.Error("an ID that has expired was not given out again")
 	}
 }
 

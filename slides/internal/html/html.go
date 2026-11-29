@@ -189,6 +189,28 @@ func (w *writer) stagePage(s deck.Slide, page layout.Page, i, n int) {
 // stageScene writes a slide with a scene: its header, the diagram, the
 // panel with the text of each step and the fields of each event, and its
 // longer explanation, which the drawer shows.
+// stateSVG draws the same checkpoint in the stage and the reading view.
+func stateSVG(b *strings.Builder, st deck.Step, hidden bool) {
+	f := layout.StateFigure(st.State, 0, 0, 420)
+	attrs := ""
+	if hidden {
+		attrs = ` class="state-figure" hidden`
+	}
+	if len(st.State.Hops) > 0 {
+		attrs += ` data-signal-route`
+	}
+	description := st.State.Owner
+	if source := st.State.Source; source != nil {
+		description += ". " + source.Label + ": " + source.Value
+	}
+	for _, row := range st.State.Rows {
+		description += ". " + row.Label + ": " + row.Value
+	}
+	fmt.Fprintf(b, `<svg%s data-step="%s" role="img" aria-label="%s" viewBox="0 0 %s %s">`, attrs, st.ID, html.EscapeString(description), num(f.W), num(f.H))
+	drawElements(b, f.Elements)
+	b.WriteString("</svg>")
+}
+
 func (w *writer) stageScene(s deck.Slide, diagram *layout.Diagram, i, n int) {
 	b := &w.b
 	scene := s.Scene
@@ -208,6 +230,12 @@ func (w *writer) stageScene(s deck.Slide, diagram *layout.Diagram, i, n int) {
 	b.WriteString("</header>\n")
 	b.WriteString(`<div class="figure">`)
 	diagramSVG(b, w.d, s, diagram, 0, "d-"+scene.ID, diagram.Cameras[0])
+	for _, st := range scene.Steps {
+		if st.State == nil {
+			continue
+		}
+		stateSVG(b, st, true)
+	}
 	if diagram.View == deck.ViewMap {
 		// A small map of the whole shows where a close-up is. A ladder
 		// that scrolls needs none.
@@ -356,7 +384,11 @@ func (w *writer) reading(pages map[int]layout.Page, diagrams map[int]*layout.Dia
 				camera = diagram.Cameras[k]
 			}
 			b.WriteString(`<figure class="checkpoint">`)
-			diagramSVG(b, w.d, s, diagram, k, fmt.Sprintf("r-%s-%s", scene.ID, st.ID), camera)
+			if st.State != nil {
+				stateSVG(b, st, false)
+			} else {
+				diagramSVG(b, w.d, s, diagram, k, fmt.Sprintf("r-%s-%s", scene.ID, st.ID), camera)
+			}
 			fmt.Fprintf(b, `<figcaption>%s</figcaption></figure>`, html.EscapeString(layout.BasisWords[w.d.Lang][scene.Basis]))
 			b.WriteString(`<ol class="read-steps">`)
 			var details []string

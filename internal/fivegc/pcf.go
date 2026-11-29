@@ -109,7 +109,7 @@ func (p pcf) Create(ctx context.Context, c n5.AppSessionContext) (string, n5.App
 	}
 	var fx effects
 	_, err = g.store.UpdatePDUSession(addr, func(session *PDUSession) error {
-		fx = effects{imsi: session.IMSI}
+		fx = effects{imsi: session.IMSI, registrationID: session.RegistrationID}
 		session.AppSessions = append(session.AppSessions, s)
 		return g.provision(session, s.AppSessionID, &fx)
 	})
@@ -153,7 +153,7 @@ func (p pcf) Update(ctx context.Context, appSessionID string, patch n5.AppSessio
 	}
 	var fx effects
 	_, err := g.store.UpdatePDUSession(binding.Address, func(session *PDUSession) error {
-		fx = effects{imsi: session.IMSI}
+		fx = effects{imsi: session.IMSI, registrationID: session.RegistrationID}
 		i := slices.IndexFunc(session.AppSessions, func(s AppSession) bool { return s.AppSessionID == appSessionID })
 		if i < 0 {
 			return n5.NewProblem(n5.CauseApplicationSessionContextNotFound, "")
@@ -209,7 +209,7 @@ func (p pcf) Delete(ctx context.Context, appSessionID string, evSubsc *n5.Events
 	}
 	var fx effects
 	_, err := g.store.UpdatePDUSession(binding.Address, func(session *PDUSession) error {
-		fx = effects{imsi: session.IMSI}
+		fx = effects{imsi: session.IMSI, registrationID: session.RegistrationID}
 		session.AppSessions = slices.DeleteFunc(session.AppSessions, func(s AppSession) bool { return s.AppSessionID == appSessionID })
 		return g.reconcileVoiceQoSFlow(session, &fx)
 	})

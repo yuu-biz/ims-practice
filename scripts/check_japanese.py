@@ -29,8 +29,8 @@ SKIPPED = re.compile(r"^scripts/check_japanese(?:_test)?\.py$")
 def tracked(paths):
     if paths:
         return paths
-    out = subprocess.run(["git", "ls-files", "*.md"], capture_output=True, text=True, check=True).stdout
-    return [p for p in out.splitlines() if not SKIPPED.search(p)]
+    out = subprocess.run(["git", "ls-files", "-z", "*.md"], capture_output=True, text=True, check=True).stdout
+    return [p for p in out.rstrip("\0").split("\0") if p and not SKIPPED.search(p) and not p.startswith((".agents/skills/yomiyasu/", ".agents/skills/tsuzuri/"))]
 
 
 def findings(text):

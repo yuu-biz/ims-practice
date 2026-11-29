@@ -4,6 +4,8 @@
 
 ims-practice is a learning implementation of the 3GPP IP Multimedia Subsystem (IMS). You run it on your own machine and follow each call and SMS from the first SIP message to the last, in Wireshark and in the Lab, a web page where you try things on the IMS and watch what happens.
 
+[Read the illustrated book](docs/book/en/README.md) · [Follow the signals in the slides](slides/README.md) · [Start the local lab](docs/guide/en/README.md#the-first-commands)
+
 ## What you can learn from it
 
 The project is teaching material for engineers who are new to telecom core networks. It aims to show three things side by side:

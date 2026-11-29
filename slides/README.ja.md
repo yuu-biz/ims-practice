@@ -111,7 +111,7 @@ pptx は普通の PowerPoint のファイルです。スライドの上のもの
 
 分かっている制約。
 
-- pptx はフォントの名前を書いています。ラテン文字は Calibri、日本語は Yu Gothic、コードは Consolas です。どれかが無いマシンでは別のフォントに置き換わり、文字の幅が少し変わります。
+- pptx はフォントの名前を書いています。ラテン文字は Calibri、日本語は `Noto Sans CJK JP`、コードは Consolas です。どれかが無いマシンでは別のフォントに置き換わり、文字の幅が少し変わります。
 - 生成器は文字の幅を Arial の幅で測ります。Arial は Calibri や多くの日本語のフォントのラテン文字より広いので、普通の幅のフォントなら行は収まります。その代わり、表の行が文字に必要な高さより少し高くなることがあります。
 - 収めるために文字を小さくしたスライド（「確かめる」を参照）は、pptx でもその大きさのままです。PowerPoint で箱に文字を足しても、下の箱は動きません。
 
@@ -403,3 +403,5 @@ steps:
 HTML は変えなくて済みます。レイアウトが置いた箱を、そのまま描くからです。
 
 シーンの図は、[internal/layout/diagram.go](internal/layout/diagram.go) が置き、[internal/layout/scene.go](internal/layout/scene.go) が pptx のページに描き、[internal/html/svg.go](internal/html/svg.go) が舞台に描きます。舞台の見た目は [internal/html/style.go](internal/html/style.go) に、段階の進め方は [internal/html/script.go](internal/html/script.go) にあります。
+
+段階の `state` は、画面の中心に置く保持者（`owner`）と、比べる項目・値（`rows`）を指定します。経路を比べるときは、順に通る信号の ID を `hops` に並べます。`reverse` でノードの配置を反転しても、要求の向きは各信号の送信元と宛先で決まります。

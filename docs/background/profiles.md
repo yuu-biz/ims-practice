@@ -59,7 +59,7 @@ IR.92 のうち、このプロジェクトに関わる必須の要件です。�
 | 発信の 486 での拒否（UDUB） | 2.2.4 | 対応している | 対応済み |
 | reg イベントの購読と、網からの登録解除への対応 | 2.2.1 | UE は reg イベントを購読し、NOTIFY の `event="rejected"` では登録し直さずに通話を解放し、`event="deactivated"` では登録し直す。網からの解除は、HSS が S-CSCF に RTR を送って始める。HSS は、加入の削除（プロビジョニングの API と、それを呼ぶ OAM）と、登録中の利用者の既定の公開の識別子が変わる置き換えのときに送る。S-CSCF は RTA で答え、SAR は送らず、購読者に最後の NOTIFY を送る。Reason-Code は PERMANENT_TERMINATION を rejected に、SERVER_CHANGE を deactivated に対応させる。NEW_SERVER_ASSIGNED と REMOVE_S-CSCF は DIAMETER_UNABLE_TO_COMPLY で断る（SIMPLIFIED）。流れは[登録の手順書](../guide/ja/registration.md)にあり、`scripts/e2e-registration.sh` が RTR、NOTIFY、UE の動きを確かめる | 対応済み（簡略化あり）。NEW_SERVER_ASSIGNED と REMOVE_S-CSCF の解除は未対応 |
 | 305 と 503 を受けたときの P-CSCF の選び直し | 2.2.1 | 対応していない | 冗長構成で扱う（[docs/design/state-redundancy.md](../design/state-redundancy.md)） |
-| IMS-AKA、Sec-Agree、IPsec、ISIM | 2.2.2 | IMS-AKA と sec-agree（Security-Client、Security-Server、Security-Verify と保護ポート）に対応している。既定は ESP をかけない平文の構成で、キャプチャで SIP をそのまま読める。ESP をかけるには、上書きの構成 [deploy/esp/esp.yaml](../../deploy/esp/esp.yaml) を重ねる。かかるのは完全性の保護（HMAC-SHA2-256-128）だけで、暗号化は null である。ほかのアルゴリズムの組み合わせは作っていない。ESP の SA は Linux カーネルの XFRM に `ip xfrm` で入れる。そのため、P-CSCF と UE のコンテナに NET_ADMIN が要り、コンテナが使うカーネルに XFRM と ESP が要る。カーネルに無いと、P-CSCF は REGISTER に 500 を返し、平文には戻らない。保護クライアントポートは 1 つに固定し、認証を伴う再登録で変えない（SIMPLIFIED）。TLS の上の AKAv2 は使わない。ISIM は持たず、UE は USIM の IMSI から識別子を作る。手順は [VoLTE の手順書](../guide/ja/volte.md)、確認は `scripts/e2e-volte.sh`（既定）と `scripts/e2e-esp.sh`（ESP）、作りは [docs/design/volte-access.md](../design/volte-access.md) にある | IMS-AKA と sec-agree は対応済み。ESP は上書きの構成で対応済み（完全性だけ、暗号化は null）で、秘匿までかける構成は未対応。ISIM は未対応 |
+| IMS-AKA、Sec-Agree、IPsec、ISIM | 2.2.2 | IMS-AKA と sec-agree（Security-Client、Security-Server、Security-Verify と保護ポート）に対応している。UE と P-CSCF のあいだの信号の守り方は 3 つの構成から選ぶ。既定は ESP をかけない平文の構成で、キャプチャで SIP をそのまま読める。上書きの構成 [deploy/esp/esp.yaml](../../deploy/esp/esp.yaml) を重ねると、完全性の保護（HMAC-SHA2-256-128）だけをかけ、暗号化を null にした ESP になる。その上に [deploy/esp/encryption.yaml](../../deploy/esp/encryption.yaml) を重ねると、AES-CBC で秘匿までかけた ESP になる。各構成の確認スクリプトとキャプチャの読み方は、下の[IMS-AKA の信号を守る構成](#ims-aka-の信号を守る構成)の表にある。TS 33.203 Annex H のほかのアルゴリズムの組み合わせは作っていない。ESP の SA は Linux カーネルの XFRM に `ip xfrm` で入れる。そのため、ESP をかける 2 つの構成では、P-CSCF と UE のコンテナに NET_ADMIN が要り、コンテナが使うカーネルに XFRM と ESP が要る。カーネルに無いと、P-CSCF は REGISTER に 500 を返し、平文には戻らない。保護クライアントポートは 1 つに固定し、認証を伴う再登録で変えない（SIMPLIFIED）。TLS の上の AKAv2 は使わない。ISIM は持たず、UE は USIM の IMSI から識別子を作る。手順は [VoLTE の手順書](../guide/ja/volte.md)、作りは [docs/design/volte-access.md](../design/volte-access.md) にある | IMS-AKA と sec-agree は対応済み。ESP は上書きの構成で対応済みで、完全性だけの構成（暗号化は null）と、AES-CBC で秘匿までかける構成がある。TS 33.203 Annex H のほかのアルゴリズムは未対応。ISIM は未対応 |
 | SIP の信号は IMS の APN の QCI 5 の default bearer、音声は QCI 1 の dedicated bearer。P-CSCF は PCO で見つける | 4.4.1、4.4.2、4.5 | EPC スタブで対応している | 対応済み |
 | PDN 接続や音声の GBR bearer を失ったら、網がセッションを終える | 2.4.2.1、2.4.2.3 | 対応している。P-CSCF が BYE で通話を終える | 対応済み |
 | 着信側の資源が無いときは、資源を確保するまで 180 を返さない | 2.4.1 | 対応している | 対応済み |
@@ -73,6 +73,20 @@ IR.92 のうち、このプロジェクトに関わる必須の要件です。�
 NG.114 の規定の大半は IR.92 と同じ内容です。違いは、EVS が必須になることと、冗長なフレームの受信が必須になることです（3.2.3）。VoNR の構成は 5GC の側で扱います。
 
 IR.92 2.3 の付加サービスの一覧は、付加サービスと MRF の設計に使いました。調査は [mmtel-mrf.md](mmtel-mrf.md) にあります。
+
+### IMS-AKA の信号を守る構成
+
+IR.92 2.2.2 は、完全性の保護への対応を UE と網の両方に必須とし、秘匿への対応を網では任意としています。TS 33.203（V20.0.0）の 5.1.3 は、UE に暗号化アルゴリズムを必ず提示させ、秘匿をかけるかどうかを P-CSCF に決めさせます。この実装は、その方針を P-CSCF の設定（`sec_agree.esp.confidentiality`）に置きます。ESP をかける 2 つの構成では、UE も保護クライアントポート（`-port-c`）を持ち、`ealg=aes-cbc` と `ealg=null` を必ず提示して、P-CSCF が選んだほうを使います。そのため、秘匿をかけるかどうかで UE の設定は変わりません。ESP をかけない UE は `ealg=null` だけを提示します。3 つの構成の違いは次のとおりです。
+
+| 構成 | 重ねるファイル | ESP | P-CSCF の Security-Server | キャプチャで SIP を読む方法 | 確認 |
+| --- | --- | --- | --- | --- | --- |
+| 既定（平文） | なし | かけない。SA を取り決めて保護ポートを使うが、通信路の上では暗号化も完全性の保護もしない。保護しない IMS-AKA は標準に無く、この実装の簡略化である | `alg=hmac-sha2-256-128` と `ealg=null` | そのまま読める | `scripts/e2e-volte.sh` |
+| ESP（完全性だけ） | [deploy/esp/esp.yaml](../../deploy/esp/esp.yaml) | 完全性は HMAC-SHA2-256-128、暗号化は null | 同じ（`ealg=null` だけ） | Wireshark の ESP SAs に、暗号化を `NULL` とする行を足す。鍵は要らない | `scripts/e2e-esp.sh` |
+| ESP（秘匿まで） | 上に加えて [deploy/esp/encryption.yaml](../../deploy/esp/encryption.yaml)。P-CSCF の設定は [deploy/esp/pcscf-encryption.yaml](../../deploy/esp/pcscf-encryption.yaml) に替わり、`confidentiality: true` と `wireshark_sa_file: /captures/esp_sa` が増える | 完全性は同じ。暗号化は AES-CBC（RFC 3602）。鍵は 128 ビットで、CK をそのまま使う（TS 33.203 Annex I） | `ealg=aes-cbc` を `q=0.2`、`ealg=null` を `q=0.1` で提示し、aes-cbc も提示した UE には AES-CBC を選ぶ | UE と P-CSCF のあいだで平文のまま読めるのは、最初の REGISTER とその 401 だけになる。P-CSCF が書き出す `captures/esp_sa` の行を Wireshark の ESP SAs に入れると読める | `scripts/e2e-esp-encryption.sh` |
+
+P-CSCF の提示と選択は、`internal/pcscf/esp_test.go` の試験が確かめます。`TestESPConfidentialityPolicy` は 3 つ目の構成で AES-CBC を選ぶこと、`TestESPWithoutConfidentialityPolicy` は 2 つ目の構成で、UE が aes-cbc を提示しても null だけを提示して選ぶこと、`TestESPKeysForWireshark` は鍵のファイルの行を確かめます。手順は手順書の [ESP をかけた sec-agree](../guide/ja/volte.md#esp-をかけた-sec-agree) と [秘匿までかけた ESP](../guide/ja/volte.md#秘匿までかけた-esp) に、Book では VoLTE の章の [既定では ESP をかけない](../book/ja/volte.md#既定では-esp-をかけない) にあります。
+
+作っていないものもあります。TS 33.203 Annex H の `ealg` には `aes-cbc` と `null` のほかに `aes-gcm` と `aes-gcm-us` があり、`alg` には `hmac-sha2-256-128` のほかに `hmac-sha-1-96`、`aes-gmac`、`aes-gmac-us`、`null` があります。この実装が組むのは `hmac-sha2-256-128` と `null`、`hmac-sha2-256-128` と `aes-cbc` の 2 つだけです。Annex H は `aes-cbc` を推奨しないとしていますが、それでも AES-CBC を選んだ理由は [docs/design/volte-access.md](../design/volte-access.md) の「秘匿までかける構成」にあります。
 
 ## 国内標準（TTC）
 

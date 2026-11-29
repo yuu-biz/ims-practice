@@ -63,3 +63,9 @@ Data files
                               which allow the files to be copied and
                               distributed unchanged. The licences of this
                               repository do not apply to them.
+
+Japanese editorial tools under .agents/skills/
+yomiyasu v3.4.1, https://github.com/nanaism/yomiyasu/tree/3979c750b5e1fe9892bd47bb354f0fb51d534ff2/skills/yomiyasu
+MIT and Unicode notices are included in the skill directory.
+tsuzuri v1.1.2, https://github.com/MaryCache/tsuzuri/tree/39dc9b4226a6b81ac475309f52a4afffedffe521/skills/tsuzuri
+The upstream MIT license is included in the skill directory.

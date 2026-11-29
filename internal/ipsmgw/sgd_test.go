@@ -190,6 +190,31 @@ func TestMTForwardShortMessage(t *testing.T) {
 		t.Errorf("the SC stub heard %+v of a short message that came over SGd", got)
 	case <-time.After(50 * time.Millisecond):
 	}
+	// TS 23.204 6.5 step 7: the IP-SM-GW reports the delivery to the HSS
+	// of the home network, naming the user by MSISDN and the service
+	// centre of the TFR.
+	rdr := h.nextDeliveryReport()
+	if rdr.DestinationRealm != domain || rdr.UserIdentifier.MSISDN != aliceMSISDN || rdr.SCAddress != scNumber {
+		t.Errorf("RDR to %q for %+v from %q, want the HSS of %s, MSISDN %s and SC %s",
+			rdr.DestinationRealm, rdr.UserIdentifier, rdr.SCAddress, domain, aliceMSISDN, scNumber)
+	}
+	if o := rdr.SMDeliveryOutcome.IPSMGWSMDeliveryOutcome; o == nil || o.SMDeliveryCause != sgd.SMDeliveryCauseSuccessfulTransfer ||
+		rdr.SMDeliveryOutcome.MMESMDeliveryOutcome != nil || rdr.SMDeliveryOutcome.SMSF3GPPSMDeliveryOutcome != nil {
+		t.Errorf("SM-Delivery-Outcome = %+v, want a successful transfer through the IP-SM-GW alone", rdr.SMDeliveryOutcome)
+	}
+}
+
+// nextDeliveryReport is the next Report SM Delivery Status that the
+// IP-SM-GW of h sent the HSS.
+func (h *harness) nextDeliveryReport() sgd.ReportSMDeliveryStatusRequest {
+	h.t.Helper()
+	select {
+	case r := <-h.hss.deliveryReports:
+		return r
+	case <-time.After(5 * time.Second):
+		h.t.Fatal("the IP-SM-GW sent the HSS no report of the delivery within 5 s")
+		return sgd.ReportSMDeliveryStatusRequest{}
+	}
 }
 
 // TestTFRSentAgainToAnotherInstance is RFC 6733 3: an SC that got no
@@ -481,6 +506,13 @@ func TestMTForwardShortMessageFailures(t *testing.T) {
 			set, err := store.TakeNotReachable(t.Context(), alice)
 			if err != nil || set != tt.notReachable {
 				t.Errorf("the user is marked unreachable: %v, %v; want %v", set, err, tt.notReachable)
+			}
+			// The SC reports a delivery that failed; the IP-SM-GW reports
+			// only one that got through.
+			select {
+			case r := <-h.hss.deliveryReports:
+				t.Errorf("the IP-SM-GW reported a delivery that failed: %+v", r)
+			case <-time.After(50 * time.Millisecond):
 			}
 		})
 	}

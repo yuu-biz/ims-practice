@@ -686,6 +686,12 @@ steps:
       The request on the link arrives on the external side of IBCF-B. It enters that network, so IBCF-B is its entry point (5.10.3).
       Not one Via, Route, Record-Route or Contact of a node of network A is in it.
   - id: hidden
+    state:
+      owner: IBCF · B2BUA
+      rows:
+        - {"label": "Inside network", "value": "Via / Route / Contact"}
+        - {"label": "Between networks", "value": "separate dialog"}
+        - {"label": "Exposed to peer", "value": "border address"}
     title: What the request on the link carries
     only: [inv-nni]
     detail: [inv-nni]

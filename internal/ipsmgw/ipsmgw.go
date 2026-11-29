@@ -25,6 +25,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/fiorix/go-diameter/v4/diam"
+
 	"github.com/yuu-biz/ims-practice/internal/diameter"
 	"github.com/yuu-biz/ims-practice/internal/ims"
 	"github.com/yuu-biz/ims-practice/internal/maintenance"
@@ -87,6 +89,14 @@ type Config struct {
 	// message for a user of another IMS network leaves (deliver.go). The
 	// zero value has no host: every recipient is in the home network.
 	IBCF sip.URI
+	// AfterAnswer runs f once the answer to request, a Diameter request
+	// that the IP-SM-GW answers, is on its way: it is the AfterAnswer of
+	// the Diameter node that hands the IP-SM-GW its requests
+	// (diameter.Node.AfterAnswer). The IP-SM-GW reports a delivery that a
+	// TFR brought to the HSS after the TFA, as TS 23.204 6.5 steps 6 and 7
+	// order them. Nil runs f on a goroutine of its own as soon as the
+	// answer is given back.
+	AfterAnswer func(request *diam.Message, f func())
 	// UserLocks serialises what happens to the reg event subscription
 	// of one user. Nil means a lock per user in the memory of this
 	// process (ims.UserLocks), which serves an IP-SM-GW that runs as one
@@ -97,9 +107,9 @@ type Config struct {
 }
 
 // HSS is how the IP-SM-GW reaches the HSS. Over Sh it registers itself
-// for a user and reads the user's IMSI; over S6c it tells the HSS that a
-// user can take short messages again (TS 23.204 5.2.3). HSSClients is
-// the HSS of a network.
+// for a user and reads the user's IMSI; over S6c it asks for the IMSI of
+// a user it does not know, and tells the HSS that a user can take short
+// messages again (TS 23.204 5.2.3). HSSClients is the HSS of a network.
 type HSS interface {
 	// IMSI reads the IMSI of a user (TS 29.328 7.6.24), which a TFR
 	// names the recipient of a short message by (TS 29.338 Table
@@ -110,6 +120,18 @@ type HSS interface {
 	// the HSS has none for.
 	MSISDN(ctx context.Context, publicID string) (string, error)
 	UpdateSMSRegistrationInfo(ctx context.Context, id sh.UserIdentity, ipsmgwNumber string) error
+	// SendRoutingInfoForSM asks the HSS for the IMSI of a user that the
+	// IP-SM-GW knows no public user identity of, before it answers the
+	// routing info query of an SMS-GMSC (TS 24.341 5.3.3.3, TS 23.204 6.4
+	// step 3b). It returns the answer whatever its result says, and an
+	// error only when no answer came.
+	SendRoutingInfoForSM(ctx context.Context, req sgd.SendRoutingInfoForSMRequest) (sgd.SendRoutingInfoForSMAnswer, error)
+	// ReportSMDeliveryStatus tells the HSS that a short message reached
+	// the user, so that it clears what it holds for the user and alerts
+	// the service centres that still wait (TS 23.204 6.5 step 7, TS
+	// 23.040 3.2.6). It returns the answer whatever its result says, and
+	// an error only when no answer came.
+	ReportSMDeliveryStatus(ctx context.Context, req sgd.ReportSMDeliveryStatusRequest) (sgd.ReportSMDeliveryStatusAnswer, error)
 	// ReadyForSM tells the HSS that a user can take short messages
 	// again, so that it alerts the Service Centres that hold short
 	// messages for the user (TS 23.204 6.5b step 2d and 6.6 step 3). It

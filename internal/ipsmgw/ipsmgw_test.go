@@ -115,6 +115,30 @@ type fakeHSS struct {
 	// is answered, and updateFails makes each PUR fail after it.
 	onUpdate    atomic.Pointer[func()]
 	updateFails atomic.Pointer[error]
+	// routing is the answer to each routing info query of the IP-SM-GW
+	// (TS 24.341 5.3.3.3), DIAMETER_ERROR_USER_UNKNOWN where it is not
+	// set, and routingQueries counts those queries.
+	routing        atomic.Pointer[sgd.SendRoutingInfoForSMAnswer]
+	routingQueries atomic.Int64
+	// deliveryReports are the Report SM Delivery Status requests of the
+	// IP-SM-GW (TS 23.204 6.5 step 7), each answered DIAMETER_SUCCESS.
+	deliveryReports chan sgd.ReportSMDeliveryStatusRequest
+}
+
+func (f *fakeHSS) ReportSMDeliveryStatus(_ context.Context, r sgd.ReportSMDeliveryStatusRequest) (sgd.ReportSMDeliveryStatusAnswer, error) {
+	select {
+	case f.deliveryReports <- r:
+	default:
+	}
+	return sgd.ReportSMDeliveryStatusAnswer{Result: diameter.Base(diameter.DiameterSuccess)}, nil
+}
+
+func (f *fakeHSS) SendRoutingInfoForSM(context.Context, sgd.SendRoutingInfoForSMRequest) (sgd.SendRoutingInfoForSMAnswer, error) {
+	f.routingQueries.Add(1)
+	if a := f.routing.Load(); a != nil {
+		return *a, nil
+	}
+	return sgd.SendRoutingInfoForSMAnswer{Result: diameter.Experimental(sgd.DiameterErrorUserUnknown)}, nil
 }
 
 func (f *fakeHSS) IMSI(_ context.Context, publicID string) (string, error) {
@@ -243,7 +267,8 @@ func newHarnessParts(t *testing.T, store ipsmgw.Store, reportTimeout time.Durati
 		t:  t,
 		sc: &fakeSC{submits: make(chan submitted, 10), reports: make(chan reported, 10)},
 		hss: &fakeHSS{updates: make(chan update, 10), notifications: make(chan notification, 10),
-			imsi: map[string]string{alice: aliceIMSI}, msisdn: map[string]string{}},
+			deliveryReports: make(chan sgd.ReportSMDeliveryStatusRequest, 10),
+			imsi:            map[string]string{alice: aliceIMSI}, msisdn: map[string]string{}},
 		received: make(chan *sip.Message, 10),
 		atSCSCF:  make(chan *sip.Message, 10),
 	}

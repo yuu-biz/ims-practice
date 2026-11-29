@@ -1742,6 +1742,13 @@ steps:
     show: [bar-m-ack]
     text: 発信者が PRACK で 183 を受け取ったことを伝えると、AS は MRFC に ACK を送ります。MRFP が音声ガイダンスを流し始めます。
   - id: decline
+    checkpoint: true
+    state:
+      owner: MMTel AS
+      rows:
+        - {"label": "着信規制", "value": "603 + Reason"}
+        - {"label": "ACR", "value": "433"}
+        - {"label": "BAOC", "value": "603 · C2 なし"}
     title: 音声ガイダンスが終わって 603
     show: [bar-m-bye, bar-603, bar-603-ue1]
     active: bar-603
