@@ -483,6 +483,9 @@ func TestARelayAnswersWhatItCannotRelay(t *testing.T) {
 	n := startRelayNetworks(t)
 	withRecord := n.scRequest(applicationIDS6c, "", otherRealm)
 	withRecord.NewAVP(avp.RouteRecord, avp.Mbit, 0, datatype.DiameterIdentity(relayA))
+	withoutRealm := n.scRequest(applicationIDS6c, otherGW, otherIMS)
+	withoutRealm.AVP = slices.DeleteFunc(withoutRealm.AVP, func(a *diam.AVP) bool { return a.Code == avp.DestinationRealm })
+	withoutRealm.Header.MessageLength = uint32(withoutRealm.Len())
 	notProxiable := n.scRequest(applicationIDS6c, "", otherRealm)
 	notProxiable.Header.CommandFlags &^= diam.ProxiableFlag
 	tests := []struct {
@@ -508,6 +511,8 @@ func TestARelayAnswersWhatItCannotRelay(t *testing.T) {
 		// 6.1.4: a request for the relay itself is for an application of
 		// its own, and it serves none.
 		{"a request for the relay itself", n.scRequest(applicationIDS6c, relayA, homeRealm), relayA, DiameterApplicationUnsupported},
+		// RFC 6733 7.1.3: a Destination-Host without a Destination-Realm.
+		{"a Destination-Host without a Destination-Realm", withoutRealm, relayA, DiameterUnableToDeliver},
 		// RFC 6733 3: a request without the P bit is processed where it
 		// arrives.
 		{"a request that must not be relayed", notProxiable, relayA, DiameterApplicationUnsupported},
@@ -740,6 +745,39 @@ func scBehind(t *testing.T, server *Server) relayNetworks {
 	return relayNetworks{sc: sc, scNode: scNode}
 }
 
+// A next hop that answers DIAMETER_TOO_BUSY leaves the request to the
+// next peer of the route, which gets it with the T flag, as RFC 6733
+// 7.1.3 has a node that gets that answer try an alternate peer. When
+// every peer of the route is too busy, the answer goes back as it came.
+func TestARelaySendsTheRequestAgainWhenItsNextHopIsTooBusy(t *testing.T) {
+	const busyHost = "hss-busy." + otherIMS
+	busy := newAnsweringEndpoint(busyHost, otherIMS, DiameterTooBusy, applicationIDS6c)
+	hssB := newEndpoint(otherHSS, otherIMS)
+	server, _ := startRelay(t, relayA, RoutingTable{Routes: []Route{
+		{Realm: otherRealm, Peers: []string{busyHost, otherHSS}},
+		{Realm: "busy.example", Peers: []string{busyHost}},
+	}}, nil,
+		PeerConfig{Address: busy.listen(t), OriginHost: busyHost},
+		PeerConfig{Address: hssB.listen(t), OriginHost: otherHSS})
+	n := scBehind(t, server)
+
+	answer := n.send(t, n.scRequest(applicationIDS6c, "", otherRealm))
+	if resultCode(answer) != DiameterSuccess || identityOf(answer, avp.OriginHost) != otherHSS {
+		t.Errorf("answer from %q with Result-Code %d, want the success of the second peer", identityOf(answer, avp.OriginHost), resultCode(answer))
+	}
+	if retransmitted(busy.request(t)) {
+		t.Error("the first peer got the request with the T flag")
+	}
+	if !retransmitted(hssB.request(t)) {
+		t.Error("the second peer got the request without the T flag")
+	}
+
+	answer = n.send(t, n.scRequest(applicationIDS6c, "", "busy.example"))
+	if resultCode(answer) != DiameterTooBusy || identityOf(answer, avp.OriginHost) != busyHost {
+		t.Errorf("answer from %q with Result-Code %d, want the DIAMETER_TOO_BUSY of the one peer", identityOf(answer, avp.OriginHost), resultCode(answer))
+	}
+}
+
 // One host may have several connections to the relay: two addresses in
 // the configuration, of which the first does not answer. The request
 // goes over the one that is open (RFC 6733 6.1.5, 6.1.6).
@@ -754,4 +792,23 @@ func TestARelayUsesTheOpenConnectionOfAHost(t *testing.T) {
 		t.Errorf("answer from %q with Result-Code %d, want the success of the HSS", identityOf(answer, avp.OriginHost), resultCode(answer))
 	}
 	hssB.request(t)
+}
+
+// A next hop that advertised other applications, and not the Relay
+// Application Id, is passed over for the next one of the route (RFC 6733
+// 2.7).
+func TestARelayPassesOverANextHopOfAnotherApplication(t *testing.T) {
+	const cxHost = "hss-cx." + otherIMS
+	cxOnly := newAnsweringEndpoint(cxHost, otherIMS, DiameterSuccess, ApplicationIDCx)
+	hssB := newEndpoint(otherHSS, otherIMS)
+	server, _ := startRelay(t, relayA, RoutingTable{Routes: []Route{{Realm: otherRealm, Peers: []string{cxHost, otherHSS}}}}, nil,
+		PeerConfig{Address: cxOnly.listen(t), OriginHost: cxHost},
+		PeerConfig{Address: hssB.listen(t), OriginHost: otherHSS})
+	n := scBehind(t, server)
+	answer := n.send(t, n.scRequest(applicationIDS6c, "", otherRealm))
+	if identityOf(answer, avp.OriginHost) != otherHSS {
+		t.Errorf("answer from %q, want the peer of S6c", identityOf(answer, avp.OriginHost))
+	}
+	hssB.request(t)
+	cxOnly.nothingSeen(t)
 }

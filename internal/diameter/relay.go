@@ -185,6 +185,9 @@ func (r *Relay) relay(request *diam.Message) *diam.Message {
 	if request.Header.CommandFlags&diam.ProxiableFlag == 0 {
 		return refuse(DiameterApplicationUnsupported, "its P bit is clear, so it is for the node it reaches first")
 	}
+	// RFC 6733 7.1.3 names this case as one of DIAMETER_UNABLE_TO_DELIVER:
+	// a Destination-Host without the Destination-Realm that 6.1.6 asks of
+	// a request that agents may forward.
 	if !hasRealm {
 		return refuse(DiameterUnableToDeliver, "it names a Destination-Host without a Destination-Realm")
 	}
@@ -214,28 +217,34 @@ func (r *Relay) relay(request *diam.Message) *diam.Message {
 		return refuse(DiameterUnableToDeliver, "no peer serves it")
 	}
 	// A peer that the request has passed would send it round again
-	// (6.1.7), and one that advertised neither its application nor the
-	// Relay Application Id cannot take it (2.7). A peer whose connection
-	// has never opened has advertised nothing yet, and refuses the
-	// request when its turn comes.
-	candidates = slices.DeleteFunc(candidates, func(p *Peer) bool {
-		advertised := p.advertised.Load() != nil
-		return RouteRecorded(forwarded, p.Host()) || (advertised && !p.serves(application))
-	})
+	// (6.1.7).
+	candidates = slices.DeleteFunc(candidates, func(p *Peer) bool { return RouteRecorded(forwarded, p.Host()) })
 	if len(candidates) == 0 {
-		return refuse(DiameterUnableToDeliver, "every peer that could take it has passed it or does not serve its application")
+		return refuse(DiameterUnableToDeliver, "every peer that could take it has passed it")
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), r.wait)
 	defer cancel()
 	ctx = WithAnswerTimeout(ctx, r.wait)
 	sent := false
+	var busy *diam.Message
 	for _, p := range candidates {
+		// A peer may take only a request of an application that it
+		// advertised, or every one when it relays (2.7). The check is
+		// made here, just before the request goes out, so that a peer
+		// whose connection has opened since the candidates were chosen has
+		// advertised what it serves by then; one whose connection has
+		// never opened serves nothing.
+		if !p.serves(application) {
+			log.Info("next hop does not serve the application", "next_hop", p.Host())
+			continue
+		}
 		message := forwarded
 		if sent {
-			// The request went out on a connection that closed before its
-			// answer came: the next peer gets it again, with the T flag
-			// (RFC 6733 5.5.4).
+			// The request went out to a peer before: on a connection that
+			// closed before its answer came, or to a peer that answered
+			// DIAMETER_TOO_BUSY. The next peer gets it again, with the T
+			// flag (RFC 6733 5.5.4).
 			message = retransmission(forwarded)
 		}
 		answer, err := p.Forward(ctx, message)
@@ -243,6 +252,13 @@ func (r *Relay) relay(request *diam.Message) *diam.Message {
 			r.measured.sent(relayRole, message)
 		}
 		switch {
+		case err == nil && resultCode(answer) == DiameterTooBusy:
+			// RFC 6733 7.1.3 has the node that gets DIAMETER_TOO_BUSY send
+			// the request to an alternate peer, which a relay does as any
+			// sender. When no peer is left, the answer goes back as it came.
+			r.measured.received(relayRole, message, answer)
+			sent, busy = true, answer
+			log.Info("next hop too busy", "next_hop", p.Host())
 		case err == nil:
 			r.measured.received(relayRole, message, answer)
 			log.Info("request relayed", "next_hop", p.Host(), "result", resultOrExperimental(answer).String())
@@ -255,6 +271,10 @@ func (r *Relay) relay(request *diam.Message) *diam.Message {
 		default:
 			return refuse(DiameterUnableToDeliver, "the next hop did not answer in time: "+err.Error())
 		}
+	}
+	if busy != nil {
+		log.Info("request relayed, and every next hop was too busy")
+		return ForwardedAnswer(busy, request)
 	}
 	return refuse(DiameterUnableToDeliver, "no next hop took it")
 }
