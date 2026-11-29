@@ -450,12 +450,13 @@ IP-SM-GW が経路の問い合わせに答えたあと、TFR が来る前に、U
 
 TFA と報告への答えのあいだに、UE 2 が戻ってくることもあります。その要求は IP-SM-GW の UNRI を取って Ready-For-SM を送りますが、HSS の MWD にはまだ SC がありません。そのあとに着いた報告が、HSS の UNRI を立てます。そこで IP-SM-GW は、報告に答えが返ったら自分の UNRI を見ます（`internal/ipsmgw/sgd.go` の `reachableMeanwhile`）。印が無くなっていれば、UE_PRESENT の Ready-For-SM をもう一度 HSS に送り、HSS は UNRI を落として SC に知らせます（TS 23.204 6.5b の手順 2）。`internal/ipsmgw/sgd_test.go` の `TestTheUEComesBackWhileItsAbsenceIsReported` が、報告の途中で印を取り、この知らせが出ること、印が残っていれば何も出ないことを確かめています。
 
-SC も、SMS-GMSC として同じ失敗を自分の RDR で報告します（TS 29.338 5.2.3.2）。HSS は SMS-GMSC の代わりに IP-SM-GW から報告を受け、SMS-GMSC の報告の中身は無視します（TS 23.204 6.5 の手順 8、6.5a の手順 19、5.3.2）。それでも報告には答えます。知っている利用者なら成功、知らない利用者なら DIAMETER_ERROR_USER_UNKNOWN です（TS 29.338 5.2.3.4）。どのノードの報告かは、報告に書かれた Origin-Host ではなく、報告を送ってきた相手で見分けます。
+SC も、SMS-GMSC として同じ失敗を自分の RDR で報告します（TS 29.338 5.2.3.2）。IP-SM-GW を通る配達では、HSS は SMS-GMSC の代わりに IP-SM-GW から報告を受け、SMS-GMSC の報告の中身は無視します（TS 23.204 6.5 の手順 8、6.5a の手順 19、5.3.2）。そうした報告には IP-SM-GW-SM-Delivery-Outcome が入っています。それでも報告には答えます。知っている利用者なら成功、知らない利用者なら DIAMETER_ERROR_USER_UNKNOWN です（TS 29.338 5.2.3.4）。MME か SMSF だけを通った配達についての SMS-GMSC の報告は、代わりに報告する IP-SM-GW がいないので、HSS はその報告に従います。この構成では、そうした配達は起きません。どのノードの報告かは、報告に書かれた Origin-Host ではなく、報告を送ってきた相手で見分けます。この網のように IP-SM-GW が HSS に直接つながっているから見分けられるので、あいだに Diameter のエージェントがあれば、相手はエージェントになります。
 
 [internal/hss/s6c.go](../../../internal/hss/s6c.go)
 
 ```go
-	if !h.reportFromIPSMGW(cmp.Or(h.node.ReceivedFrom(request), r.OriginHost), r.OriginRealm, u) {
+	if r.SMDeliveryOutcome.IPSMGWSMDeliveryOutcome != nil &&
+		!h.reportFromIPSMGW(cmp.Or(h.node.ReceivedFrom(request), r.OriginHost), r.OriginRealm, u) {
 		log.Info("delivery status report of an SMS-GMSC: the HSS ignores what it says, since the IP-SM-GW reports itself")
 		return sgd.ReportSMDeliveryStatusAnswer{Result: diameter.Base(diameter.DiameterSuccess)}
 	}
@@ -492,7 +493,7 @@ SC のアドレスを MWD に入れ、理由に応じて印を立てます。不
 
 印の違いは、そのあとの SRR への答えに出ます。UNRI が立っているあいだ、前の節の `servingNode` は配達先を返しません。SC をまた失敗する IP-SM-GW へ向かわせないためです。MCEF のときは UNRI が落ちているので配達先があり、HSS は問い合わせを IP-SM-GW に回します。その答えに MWD-Status は無いので、SC は MCEF が立っていることを知りません。
 
-`internal/hss/s6c_test.go` の `TestReportSMDeliveryStatusKeepsTheSCAddress` は、IP-SM-GW の不在の RDR で SC のアドレスと UNRI が、メモリ不足の RDR で MCEF が残り、UNRI が落ちることを確かめています。同じファイルの `TestReportSMDeliveryStatusOfTheSMSGMSCChangesNothing` は、SC の RDR が 2001 を受け、何も変えないことを確かめています。Origin-Host に IP-SM-GW の名前を書いた RDR も同じです。`internal/ipsmgw/sgd_test.go` の `TestMTForwardShortMessageFailures` は、UE やその網の答えごとに、TFA の結果、IP-SM-GW の UNRI、報告の理由を確かめています。`internal/smsc/smsc_test.go` の `TestDeliveryFailures` は、TFA の結果ごとに、SC がショートメッセージを預かって再送するか、捨てて status report を出すかを確かめています。`internal/hss/s6c_test.go` の `TestSendRoutingInfoLeavesOutANodeMarkedNotReachable` は、不在の報告のあとの SRR が 5550 になり、利用者が登録し直すと配達先が戻ることを確かめています。
+`internal/hss/s6c_test.go` の `TestReportSMDeliveryStatusKeepsTheSCAddress` は、IP-SM-GW の不在の RDR で SC のアドレスと UNRI が、メモリ不足の RDR で MCEF が残り、UNRI が落ちることを確かめています。同じファイルの `TestReportSMDeliveryStatusOfTheSMSGMSCChangesNothing` は、SC の RDR が 2001 を受け、何も変えないことを確かめています。Origin-Host に IP-SM-GW の名前を書いた RDR も同じです。`TestReportSMDeliveryStatusOfTheSMSGMSCForAnotherNodeIsKept` は、MME か SMSF についての報告には今までどおり従うことを確かめています。`internal/ipsmgw/sgd_test.go` の `TestMTForwardShortMessageFailures` は、UE やその網の答えごとに、TFA の結果、IP-SM-GW の UNRI、報告の理由を確かめています。`internal/smsc/smsc_test.go` の `TestDeliveryFailures` は、TFA の結果ごとに、SC がショートメッセージを預かって再送するか、捨てて status report を出すかを確かめています。`internal/hss/s6c_test.go` の `TestSendRoutingInfoLeavesOutANodeMarkedNotReachable` は、不在の報告のあとの SRR が 5550 になり、利用者が登録し直すと配達先が戻ることを確かめています。
 
 ## 戻ったことの知らせと送り直し
 

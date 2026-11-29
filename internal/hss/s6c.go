@@ -119,14 +119,18 @@ func (h *HSS) readyForSM(ctx context.Context, r sgd.ReadyForSMRequest) sgd.Ready
 // HSS how a delivery ended, and the HSS keeps or drops the service
 // centre address accordingly (TS 23.040 3.2.6).
 //
-// The HSS takes the reports of the IP-SM-GW instead of the ones of the
-// SMS-GMSC (TS 23.204 5.3.2). The IP-SM-GW reports each delivery that got
-// through (6.5 step 7) and each one that failed (6.5a step 17), with the
-// outcome that it saw in the IMS. The SMS-GMSC sends its own report as
-// well (6.5 step 8, 6.5a step 19, TS 29.338 5.2.3.2), and the HSS ignores
-// what it says: it answers that report as 5.2.3.4 has it, with
-// DIAMETER_ERROR_USER_UNKNOWN for a user it does not know and success
-// for one it does, and changes nothing.
+// For a delivery through an IP-SM-GW, the HSS takes the report of the
+// IP-SM-GW instead of the one of the SMS-GMSC (TS 23.204 5.3.2). The
+// IP-SM-GW reports each delivery that got through (6.5 step 7) and each
+// one that failed (6.5a step 17), with the outcome that it saw in the
+// IMS. The SMS-GMSC sends its own report of such a delivery as well,
+// with IP-SM-GW-SM-Delivery-Outcome (6.5 step 8, 6.5a step 19, TS 29.338
+// 5.2.3.2), and the HSS ignores what it says: it answers that report as
+// 5.2.3.4 has it, with DIAMETER_ERROR_USER_UNKNOWN for a user it does not
+// know and success for one it does, and changes nothing. A report of the
+// SMS-GMSC about a delivery through an MME or an SMSF alone is one that
+// no IP-SM-GW makes in its place, and the HSS acts on it; the HSS of this
+// project names no such node, so none comes today.
 //
 // SIMPLIFIED: TS 23.040 3.2.6 items 1a and 1b. An absent user sets
 // UNRI whichever node reported it, rather than MNRF for a report from
@@ -148,8 +152,12 @@ func (h *HSS) reportSMDeliveryStatus(ctx context.Context, request *diam.Message,
 		return sgd.ReportSMDeliveryStatusAnswer{Result: diameter.Experimental(sgd.DiameterErrorUserUnknown)}
 	}
 	// Who sent the report is the peer it came from, as for a routing info
-	// query (routeToServingNode).
-	if !h.reportFromIPSMGW(cmp.Or(h.node.ReceivedFrom(request), r.OriginHost), r.OriginRealm, u) {
+	// query (routeToServingNode). That is the node itself only where it
+	// is connected to the HSS directly: a Diameter agent in between would
+	// be the peer, and hide the sender. The IP-SM-GW and its HSS are in
+	// one network, with no agent between them.
+	if r.SMDeliveryOutcome.IPSMGWSMDeliveryOutcome != nil &&
+		!h.reportFromIPSMGW(cmp.Or(h.node.ReceivedFrom(request), r.OriginHost), r.OriginRealm, u) {
 		log.Info("delivery status report of an SMS-GMSC: the HSS ignores what it says, since the IP-SM-GW reports itself")
 		return sgd.ReportSMDeliveryStatusAnswer{Result: diameter.Base(diameter.DiameterSuccess)}
 	}
