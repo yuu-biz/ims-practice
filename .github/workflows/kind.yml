@@ -2,6 +2,11 @@ name: kind
 
 # Runs only when a file it depends on changes: the manifests and the
 # script, and everything the images are built from, the code included.
+# The tests of the Go packages and the Markdown files are left out: the
+# go tool builds neither into a binary, the images take only the
+# binaries, the web pages and the announcements from their build, and
+# kustomize reads only the manifests. A pattern that starts with ! takes
+# out what the patterns above it matched.
 on:
   push:
     branches: [main]
@@ -19,6 +24,8 @@ on:
       - go.mod
       - go.sum
       - .github/workflows/kind.yml
+      - "!**/*_test.go"
+      - "!**/*.md"
   pull_request:
     paths:
       - deploy/k8s/**
@@ -34,6 +41,8 @@ on:
       - go.mod
       - go.sum
       - .github/workflows/kind.yml
+      - "!**/*_test.go"
+      - "!**/*.md"
 
 jobs:
   e2e-kind:
