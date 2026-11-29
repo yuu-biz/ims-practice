@@ -1,6 +1,7 @@
 package diameter
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -235,7 +236,10 @@ type input struct {
 	event Event         // RcvConnAck, RcvConnNack or PeerDisc; nil for msg
 	conn  net.Conn      // with RcvConnAck
 	msg   *diam.Message // a received message
-	err   error         // why the dial or the read failed
+	// failedAVP names the AVP of msg, a request, whose length does not
+	// fit the message, which the node answers itself (avplength.go).
+	failedAVP *diam.AVP
+	err       error // why the dial or the read failed
 }
 
 // Connect starts an initiator peer. It connects, retries every Tc, and
@@ -390,28 +394,45 @@ func (p *Peer) dial(gen uint64) {
 
 func (p *Peer) read(gen uint64, conn net.Conn) {
 	for {
-		m, err := diam.ReadMessage(conn, dict.Default)
-		if err != nil && !(p.node.relays() && framed(m, err)) {
+		in, err := p.readMessage(conn)
+		if err != nil {
 			resetIfUnparseable(conn, err)
 			p.post(input{gen: gen, event: PeerDisc{}, err: err})
 			return
 		}
-		if !p.post(input{gen: gen, msg: m}) {
+		in.gen = gen
+		if !p.post(in) {
 			return
 		}
 	}
 }
 
-// framed reports whether err, which diam.ReadMessage returned with m,
-// says no more than that some AVPs of m did not decode as the dictionary
-// of this node has them. The message came whole, and each such AVP
-// holds the octets that came (datatype.Unknown), so a relay agent sends
-// m on as it came: it reads the header and the routing AVPs alone
-// (RFC 6733 6.1.9), and leaves the other AVPs to the node they are for
-// (2.7). Any other node takes such a message for a stream it cannot
-// read.
-func framed(m *diam.Message, err error) bool {
-	return m != nil && m.DecodeErr != nil && err == m.DecodeErr
+// readMessage reads the next message of conn. A message that go-diameter
+// cannot read is an error, which ends the connection, except at a relay
+// agent (avplength.go). A relay sends on a message of which go-diameter
+// read every AVP, also when some of them did not decode as the
+// dictionary of this node has them: it reads the header and the routing
+// AVPs alone (RFC 6733 6.1.9), and leaves the other AVPs to the node
+// they are for (2.7). It answers a request of which go-diameter could
+// not read every AVP with DIAMETER_INVALID_AVP_LENGTH (7.1.5).
+func (p *Peer) readMessage(conn net.Conn) (input, error) {
+	frame, err := readFrame(conn)
+	if err != nil {
+		return input{}, err
+	}
+	m, err := diam.ReadMessage(bytes.NewReader(frame), dict.Default)
+	switch {
+	case err == nil:
+		return input{msg: m}, nil
+	case !p.node.relays():
+		return input{}, err
+	case framed(m, frame):
+		return input{msg: m}, nil
+	case m != nil && m.Header != nil && isRequest(m):
+		p.log.Warn("request with an AVP whose length does not fit the message", "error", err.Error())
+		return input{msg: m, failedAVP: failedAVPOfLength(m, frame)}, nil
+	}
+	return input{}, err
 }
 
 // resetIfUnparseable makes the coming Close send a TCP RST when the
@@ -525,6 +546,10 @@ func (l *loop) wait() Event {
 			}
 			if in.msg != nil {
 				if ev, ok := l.received(in.msg); ok {
+					if rcv, isMessage := ev.(RcvMessage); isMessage {
+						rcv.FailedAVP = in.failedAVP
+						return rcv
+					}
 					return ev
 				}
 				continue
@@ -585,7 +610,7 @@ func (l *loop) do(a Action) {
 	case SendDPA:
 		l.send(disconnectPeerAnswer(local, a.Request))
 	case Process:
-		l.process(a.Message)
+		l.process(a.Message, a.FailedAVP)
 	case SndMessage:
 		if a.Outgoing.isRequest() {
 			ids := l.nextIDs()
@@ -623,7 +648,7 @@ func (l *loop) do(a Action) {
 // process gives an answer to the request waiting for it, and a request
 // to the handler. The handler runs on its own goroutine so that a slow
 // answer never holds up the watchdog.
-func (l *loop) process(m *diam.Message) {
+func (l *loop) process(m *diam.Message, failedAVP *diam.AVP) {
 	if !isRequest(m) {
 		p, ok := l.outstanding[m.Header.HopByHopID]
 		if !ok || p.answer == nil {
@@ -641,9 +666,12 @@ func (l *loop) process(m *diam.Message) {
 	node.receivedFrom.Store(m, l.peer.host)
 	go func() {
 		var answer *diam.Message
-		if node.handler == nil {
+		switch {
+		case failedAVP != nil:
+			answer = invalidAVPLengthAnswer(node.identity, m, failedAVP)
+		case node.handler == nil:
 			answer = CommandUnsupportedAnswer(node.identity, m)
-		} else {
+		default:
 			answer = node.handler(m)
 		}
 		node.receivedFrom.Delete(m)

@@ -158,7 +158,12 @@ type (
 	}
 	RcvDPA struct{}
 	// RcvMessage is any other message, such as a Cx request or answer.
-	RcvMessage struct{ Message *diam.Message }
+	// FailedAVP is set for a request that a relay agent answers itself,
+	// because an AVP of it does not fit the message (avplength.go).
+	RcvMessage struct {
+		Message   *diam.Message
+		FailedAVP *diam.AVP
+	}
 	// SendMessage asks to send an application message: a request from
 	// the application, or the answer the handler made for a received
 	// request.
@@ -216,7 +221,10 @@ type (
 	SetTimer   struct{ Timer Timer }
 	// Process hands a received application message to the node: a
 	// request to the handler, an answer to the request waiting for it.
-	Process struct{ Message *diam.Message }
+	Process struct {
+		Message   *diam.Message
+		FailedAVP *diam.AVP
+	}
 	// SndMessage writes an application message to the connection.
 	SndMessage struct{ Outgoing *outgoing }
 	// RefuseMessage tells the application that its message cannot be
@@ -350,7 +358,7 @@ func fromOpen(s State, e Event) (State, []Action) {
 		// Any message counts as activity for the watchdog (RFC 3539
 		// 3.4.1 [2]).
 		s.Watchdog = s.Watchdog.received(false)
-		return s, []Action{Process{Message: e.Message}, SetTimer{Timer: TimerWatchdog}}
+		return s, []Action{Process{Message: e.Message, FailedAVP: e.FailedAVP}, SetTimer{Timer: TimerWatchdog}}
 	case RConnCER, RcvCEA, RcvDPA:
 		// A second CER or an unexpected CEA or DPA has no meaning on an
 		// open connection. It still proves the peer is alive.

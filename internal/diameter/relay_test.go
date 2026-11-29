@@ -617,3 +617,97 @@ func TestARelaySendsTheRequestAgainWhenItsNextHopGoesAway(t *testing.T) {
 		t.Error("the second peer got the request without the T flag")
 	}
 }
+
+// readAnswerFrame reads from conn, within five seconds, the first
+// message other than a DWR, answering each DWR on the way, and returns
+// it as go-diameter reads it, with the error of the reading, if any.
+func readAnswerFrame(t *testing.T, conn net.Conn) *diam.Message {
+	t.Helper()
+	conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	for {
+		frame, err := readFrame(conn)
+		if err != nil {
+			t.Fatalf("no answer came: %v", err)
+		}
+		m, _ := diam.ReadMessage(bytes.NewReader(frame), dict.Default)
+		if m.Header.CommandCode != diam.DeviceWatchdog {
+			return m
+		}
+		deviceWatchdogAnswer(Identity{OriginHost: "peer." + realm, OriginRealm: realm}, messageIDs(m)).WriteTo(conn)
+	}
+}
+
+// An AVP whose Length runs past the end of the message, or whose header
+// is cut short, stops go-diameter from reading the AVPs from that one
+// on. A relay would send on a request without them, so it answers
+// DIAMETER_INVALID_AVP_LENGTH, without the E bit, with a Failed-AVP that
+// holds a copy of the header of that AVP, padded with zeros where it is
+// cut short, and a payload of zeros of the least length of its type: a
+// DiameterIdentity has none (RFC 6733 7.1.5, 7.5). Its handler sees
+// nothing.
+func TestARelayAnswersARequestWhoseAVPDoesNotFitTheMessage(t *testing.T) {
+	routeRecord := diam.NewAVP(avp.RouteRecord, avp.Mbit, 0, datatype.DiameterIdentity("agent."+realm)).Len()
+	longer := func(wire []byte) []byte {
+		out := bytes.Clone(wire)
+		last := len(out) - routeRecord
+		out[last+5], out[last+6], out[last+7] = 0, 0, 200
+		return out
+	}
+	cutShort := func(wire []byte) []byte {
+		out := append(bytes.Clone(wire), 0, 0, avp.DestinationRealm>>8, avp.DestinationRealm&0xff)
+		length := len(out)
+		out[1], out[2], out[3] = byte(length>>16), byte(length>>8), byte(length)
+		return out
+	}
+	for _, tt := range []struct {
+		name   string
+		frame  func([]byte) []byte
+		failed []byte
+	}{
+		{"a Length past the end", longer, []byte{0, 0, avp.RouteRecord >> 8, avp.RouteRecord & 0xff, avp.Mbit, 0, 0, 200}},
+		{"a header cut short", cutShort, []byte{0, 0, avp.DestinationRealm >> 8, avp.DestinationRealm & 0xff, 0, 0, 0, 0}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			relayNode, _ := newRelayNode("dea." + realm)
+			seen := make(chan *diam.Message, 1)
+			relayNode.Handle(func(req *diam.Message) *diam.Message {
+				seen <- req
+				return ProtocolErrorAnswer(relayNode.Identity(), req, DiameterUnableToDeliver)
+			})
+			relayServer, err := relayNode.Listen("127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(relayServer.Stop)
+			conn := openRawConnection(t, relayServer, "sc."+realm)
+			request := relayedRequest(applicationIDS6c)
+			if _, err := conn.Write(tt.frame(serialized(t, request))); err != nil {
+				t.Fatal(err)
+			}
+			answer := readAnswerFrame(t, conn)
+			if got := resultCode(answer); got != DiameterInvalidAVPLength {
+				t.Fatalf("Result-Code %d, want DIAMETER_INVALID_AVP_LENGTH", got)
+			}
+			if answer.Header.CommandFlags&diam.ErrorFlag != 0 {
+				t.Error("the answer has the E bit, which only a protocol error sets (RFC 6733 7.1.5)")
+			}
+			if answer.Header.HopByHopID != request.Header.HopByHopID || answer.Header.EndToEndID != request.Header.EndToEndID {
+				t.Error("the answer does not carry the identifiers of the request")
+			}
+			var failed []byte
+			for _, a := range answer.AVP {
+				if a.Code == avp.FailedAVP {
+					failed, _ = a.Data.(datatype.Unknown)
+				}
+			}
+			if !bytes.Equal(failed, tt.failed) {
+				t.Errorf("Failed-AVP holds %x, want %x", failed, tt.failed)
+			}
+			select {
+			case m := <-seen:
+				t.Errorf("the handler got the request, with %d AVPs", len(m.AVP))
+			default:
+			}
+		})
+	}
+}
