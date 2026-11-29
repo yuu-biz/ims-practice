@@ -4,6 +4,11 @@
 .audit
 captures
 recordings
+# What the end-to-end scripts leave behind: frame lists, logs and a copy
+# of the UE simulator. A scenario writes them after its build, so with
+# them in the context the next scenario's build would copy other files
+# and compile the same Go code again.
+e2e-out
 bin
 dist
 deploy
