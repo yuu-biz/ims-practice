@@ -190,6 +190,18 @@ phone1 は応答済みの通話を 2 つ持っていて、**Merge** を押しま
 - **AS は会議のフォーカスであり、通知サービスでもあります**（TS 24.147 4）。参加者それぞれとダイアログを持ち、参加者ごとにメディアのための MRFC とのダイアログも持ちます。
 - **MRFC は、最初の `conf=` の INVITE で混ぜ合わせを作り**、そのあとの INVITE ごとにターミネーションを加えます。MRFP は、それぞれの参加者にほかの参加者の音声の和を送ります（TS 23.333 6.2.9）。キャプチャでは、MRFP から agw への 3 つのストリームと、その逆の 3 つが見えます。スクリプトは、ある参加者が受け取る混ぜ合わせた音声が、どの参加者 1 人のトーンよりも大きいことを確かめます。
 - **招かれた相手もプリコンディションを使います。** そのため、それぞれが MRFP の offer に高信頼の 183 で答え、200 には SDP を付けません。AS はその answer を M2 の ACK に入れて MRFC に渡します（RFC 3262 5）。
+- **取り消された保留では、参加者は混ぜ合わせに残ります。** 参加者は、re-INVITE で会議を保留にし、保留を戻します。AS はその offer を、参加者ごとの MRFC とのダイアログで MRFC に渡します。MRFC は、答える前に、参加者のターミネーションへの Modify で MRFP に offer を当てます。参加者が answer を受け取ったときから、ターミネーションがその answer のとおりに送るためです。200 が出る前に参加者が re-INVITE を取り消すと、MRFC はそれに 487 で答え（RFC 3261 9.2）、その要求は何も変えていないことになります（RFC 3261 12.2.2、RFC 6141 3.1）。そこで MRFC は、もう 1 度 Modify を送り、ターミネーションのモード、相手のアドレス、ペイロードタイプを、最後に成立した offer と answer のものに戻します。MRFP が Modify を断ったとき（500）と、MRFC が offer に答えられないとき（488）も、同じように戻します。200 のあとに届いた CANCEL は何も変えず、保留はそのまま残ります。キャプチャではなく、説明のための図です。
+
+  ```text
+  party  -> MMTel  INVITE   re-INVITE, a=sendonly: hold
+  MMTel  -> MRFC   INVITE   the same offer, in the party's dialog with the MRFC
+  MRFC   -> MRFP   Modify   the party's termination: recvonly, to the hold address
+  party  -> MMTel  CANCEL
+  MRFC   -> MMTel  487      (INVITE)
+  MRFC   -> MRFP   Modify   back to sendrecv, the earlier address and payload type
+  ```
+
+  `internal/mrfc` の `TestACancelledHoldPutsThePartyBackInTheMix` と `TestACancelledResumeKeepsTheHold` は、MRFP の Modify への答えを止めたまま re-INVITE を取り消して、これを確かめます。
 - **フォーカスは REFER を 200（OK）で受け付けます。** RFC 3515 では 202（Accepted）で応答していました。RFC 7647 5 がこれを改め、REFER を受け付ける側は 200 を送り、202 を送ってはいけないことになりました。古い UA から 202 を受けた側は、200 と同じに扱います。RFC 6665 8.3.1 が SUBSCRIBE について決めたのと同じです。改めた理由は、202 が 200 と違うことを何も伝えず、途中のプロキシに吸収されることもあるからです。TS 24.147 は RFC 3515 を、RFC 6665 と RFC 7647 による改訂を含めて参照していて、その流れの例でも 200 を返しています（A.4.4.1）。
 - **REFER はそれぞれ refer イベントの購読を作ります**（RFC 3515 2.4.4）。フォーカスはすぐに、試していること（sipfrag の本文の `SIP/2.0 100 Trying`）を知らせます。相手への INVITE に最終応答が来たら、その応答を最後の NOTIFY で知らせ、Subscription-State を `terminated;reason=noresource` にします（2.4.7）。購読の長さは INVITE にかかりうる時間より長い 4 分です（3.4）。先に 4 分が過ぎたら、フォーカスは `terminated;reason=timeout` で購読を終えます（RFC 6665 4.2.1.4）。phone1 の側も、最後の `expires` が示した時刻に購読を終え、`active;expires=0` を受けたときはすぐに終えます（4.1.3）。
 - **NOTIFY** には conference-info の XML（RFC 4575）が入っていて、参加者ごとに `<user>` と、状態が `connected` の `<endpoint>` があります。`<user>` の `entity` は、網が保証した参加者の識別子です。`<endpoint>` の `entity` はフォーカスが作るキーで、`urn:uuid:` の URI です。RFC 4575 5.7 はこのキーの作り方をフォーカスに任せ、例として Contact と GRUU を挙げています。フォーカスは Contact を使いません。Contact は参加者の UE のアドレスなので、NOTIFY に入れると、ほかの網の購読者を含むすべての購読者に見えてしまいます（[境界を越える会議](interconnect.md#境界を越える会議)）。ラボの各カードは、これを **Conference** の行に並べます。phone1 は購読が切れる前に更新します。更新されなかった購読は期限の時刻に終わり、フォーカスはそのとき `terminated;reason=timeout` の NOTIFY を送ります。そのあと、この購読には何も送りません（RFC 6665 4.2.1.4）。
