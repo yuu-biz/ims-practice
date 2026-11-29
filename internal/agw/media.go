@@ -74,11 +74,13 @@ type relayTermination struct {
 	// payload type 0 (RFC 3551 6).
 	receivePT, sendPT uint8
 	// heard holds the PCMU samples of a conference that arrived and are
-	// not mixed yet, oldest first, one byte a sample. last is the number
-	// of samples in the packet that came last, and quiet the samples of
-	// the ticks that have gone by since it came.
-	heard       []byte
-	last, quiet int
+	// not mixed yet, oldest first, one byte a sample. due is how many
+	// of them the pace of the party accounts for (hear); the rest came
+	// early, as a burst does. last is the number of samples in the
+	// packet that came last, and quiet the samples of the ticks that
+	// have gone by since it came.
+	heard            []byte
+	due, last, quiet int
 }
 
 // channel is one socket of a termination, with the address it sends to.
@@ -349,10 +351,11 @@ func (rc *relayContext) conference() bool { return len(rc.terms) >= 3 }
 const maxHeard = mixer.SampleRate * sdp.MaxPtime / 1000
 
 // heardJitter is how much audio a termination of a conference keeps
-// besides the packet that came last: enough for packets that come in a
-// burst after a short delay, and little enough that a party heard late
-// is not heard much later than it spoke. For packets of 20 ms it is two
-// of them.
+// beyond what the pace of the party accounts for (hear): enough for
+// packets that come in a burst after a short delay, and little enough
+// that a party heard late is not heard much later than it spoke. For
+// packets of 20 ms that come at their pace, it is two packets besides
+// the one that came last.
 const heardJitter = 2 * mixer.FrameSize
 
 // receive takes a packet that arrived on channel in of termination
@@ -370,8 +373,9 @@ const heardJitter = 2 * mixer.FrameSize
 //
 // SIMPLIFIED: TS 23.333 5.10 and RFC 3550 6 and 7.1. The mixer takes
 // PCMU only and drops other payloads, telephone-event among them. For
-// jitter it keeps no more than 40 ms of a party besides its last packet
-// (heardJitter), and mixes a frame as soon as it is whole, with no delay
+// jitter it keeps no more than 40 ms of a party beyond what the pace of
+// its packets accounts for (heardJitter), and mixes a frame as soon as
+// it is whole, with no delay
 // that would let a late packet catch up. It writes no CSRC list of the
 // parties it mixed, and sends no RTCP of its own. That is enough for a
 // conference of a few UEs on one bridge.
@@ -426,16 +430,26 @@ const tick = mixer.Ptime * time.Millisecond
 
 // hear keeps the samples of an RTP packet of PCMU for the mixer, after
 // those that came before. The length of the packet is the sender's
-// choice, and the mixer takes them 20 ms at a time (nextFrame). Of what
-// came before, no more than heardJitter is kept.
-// ctx.mu is held.
+// choice, and the mixer takes them 20 ms at a time (nextFrame).
+//
+// A party sends a packet once it has the last sample of it, so a packet
+// comes as long after the one before as it lasts itself. Of the
+// samples that were due before it, that much has had time to be mixed,
+// and the rest is still due: after a packet of 240 ms, packets of 10 ms
+// find most of it here, and it stays. Only what lies beyond the due
+// samples by more than heardJitter came too early, as a burst after a
+// pause does, and the oldest of it goes. ctx.mu is held.
 func (t *relayTermination) hear(packet []byte) {
 	p, err := rtp.Unmarshal(packet)
 	if err != nil || p.PayloadType != t.receivePT || len(p.Payload) == 0 || len(p.Payload) > maxHeard {
 		return
 	}
+	// The samples that are left cap what is due: a party that paused, or
+	// whose packets came late, has had them mixed, or silence in their
+	// place.
+	t.due = min(max(0, t.due-len(p.Payload)), len(t.heard)) + len(p.Payload)
 	t.heard = append(t.heard, p.Payload...)
-	if keep := len(p.Payload) + heardJitter; len(t.heard) > keep {
+	if keep := t.due + heardJitter; len(t.heard) > keep {
 		t.heard = t.heard[len(t.heard)-keep:]
 	}
 	t.last, t.quiet = len(p.Payload), 0
@@ -638,7 +652,7 @@ func (c *channel) send(b []byte) {
 func (rc *relayContext) mixTick(now uint64) []outgoing {
 	if !rc.conference() {
 		for _, t := range rc.terms {
-			t.heard = nil
+			t.heard, t.due = nil, 0
 		}
 		return nil
 	}

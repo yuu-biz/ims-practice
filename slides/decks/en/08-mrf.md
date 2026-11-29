@@ -875,7 +875,7 @@ steps:
 | Where | The main items |
 | --- | --- |
 | MRFC | PCMU only, and no transcoding: an offer without PCMU gets 488 with a Warning. Only provisioned announcements, so no Cr. The Contact is the URI of the instance, not a GRUU. |
-| MRFP | The mixer takes PCMU, keeps no more than 40 ms of a party besides its last packet for jitter, writes no CSRC list and sends no RTCP. |
+| MRFP | The mixer takes PCMU, keeps no more than 40 ms of a party for jitter beyond what the pace of its packets accounts for, writes no CSRC list and sends no RTCP. |
 | AS, the tone | The callee's 183 with preconditions goes to the caller as it came, and the tone starts without a look at the caller's preconditions. |
 | AS, the conference | Every served user may create one; there is no conference policy. A REFER that asks the focus to remove a participant is refused with 403. |
 
