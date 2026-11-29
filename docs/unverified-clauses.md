@@ -7,6 +7,7 @@
 | --- | --- | --- | --- |
 | `deploy/announcements/announcements.go` のパッケージのコメント | notice は特殊情報音（SIT）の上がっていく 3 つの音で、網の音声ガイダンスの前に流す。 | ITU-T E.180 | SIT の周波数と長さを定める条項の番号。 |
 | `internal/ipsmgw/smsiwmsc.go` の `submitFailureCauses` と `refusalCause` | OFA の結果コードと SM-Enumerated-Delivery-Failure-Cause を、UE へ返す RP-ERROR の RP-Cause に写す対応。 | TS 29.338 6.2.1.1、TS 24.011 Table 8.4 part 1 | この 2 つの対応を定める条項。MAP ではエラーの対応が決まっているはずなので、その箇所も探す。 |
+| `docs/design/sms-interconnect.md` の「確かめること」、`docs/background/sms.md` の「失敗したときと、受信者が戻ったとき」 | TS 23.204 6.5a step 18 の、IP-SM-GW が HSS に申し込む 1 回限りの通知は、TS 29.328 の Sh-Subs-Notif で UE reachability for IP を One-Time-Notification 付きで申し込む手順にあたる。 | TS 23.204 6.5a、TS 29.328 6.1.3、7.6.17 | step 18 をこの手順で運ぶと書いた条項。TS 29.328 の CP-100033（IP-SM-GW UE reachability handling over Sh）の本文や、TS 23.204 のほかの版も見る。 |
 | `internal/epc/api.go` の `SystemInformation` | UE はセルから網、トラッキングエリア、セルの識別子を知る。 | TS 36.331 の SystemInformationBlockType1 | SystemInformationBlockType1 を定める条項の番号。 |
 | `internal/fivegc/api.go` の `SystemInformation` | UE は NR のセルから網、トラッキングエリア、セルの識別子を知る。 | TS 38.331 の SIB1 | SIB1 を定める条項の番号。 |
 | `deploy/interconnect/profiles/example-ttc-jj-90.30.yaml` の `transports` | SIP は UDP の 5060 番が必須。長いメッセージを TCP で送るかどうかは書かれていない。 | TTC JJ-90.30 第 13 版 4.1 | 4.1 の本文と、TCP の扱いを定める箇所。 |
