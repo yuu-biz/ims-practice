@@ -40,6 +40,8 @@ AI エージェント（Claude Code、Codex、Cursor など）がこのリポジ
 
 冗長構成は、CI の 2 つのジョブが並んで確かめます。どちらも `deploy/redundancy/` の上書きのファイルを重ねた構成です。`e2e-redundancy-registration-sms` は登録と SMS のスクリプトを流し、S-CSCF が登録を保存先に置いていることを読みます。`e2e-redundancy-call-mrf` は通話と MRF のスクリプトを流し、MRFC と MRFP が会議とコンテキストを保存先に置いていることを読みます。
 
+ある変更でどのスクリプトを流し、どの pcap を読めばよいかは、`python3 scripts/ci_changes.py --explain` が挙げます（下の「Docker が使えない環境」）。
+
 ## ビルドと試験のコマンド
 
 ホストに Go を入れる必要はありません。ビルドと試験はリポジトリのルートで `golang:1.27.4-alpine` のコンテナを使って実行します。Git Bash では、パスが書き換えられないように `MSYS_NO_PATHCONV=1` を付けます。
@@ -88,12 +90,13 @@ BUILDX_BUILDER=ims-practice docker compose up -d --build
 
 クラウドの開発環境など、Docker が使えないか、`docker compose` のネットワークやキャプチャが動かない環境でも開発を続けられます。次のように置き換えます。
 
+- 何を確かめるかは、まず `python3 scripts/ci_changes.py --explain` で調べます。CI の `changes` のジョブと同じ判断で、`origin/main` との差分（コミットしていない変更と、まだ Git に入れていないファイルを含む）について、手元で流すコマンド、CI で流れるジョブと流れないジョブ、`kind` と `slides` のワークフローが動くかどうか、Docker が要る e2e のスクリプト、信号が変わりうる pcap（CI の成果物の名前）を出します。ファイルを指定するときは `--explain --files <パス>...` です。
 - Go の試験はホストの Go で `GOTOOLCHAIN=auto go test ./...` を実行します。`go.mod` のバージョン（1.27.4）がホストに無くても、Go がそのバージョンを取ってきます。`-race` は `CGO_ENABLED=1` を付けます。
 - フロントエンドの試験はホストの Node で `web/lab` と `web/oam` の `npm ci && npm test && npm run build` を実行します。`node_modules` と `dist` は Git の対象外です。
 - `go test` には必ず `-timeout` を付けます（パッケージ全体なら `-timeout 500s`、`-count=N` で繰り返すなら回数に合わせて延ばします）。`-timeout 0` は使いません。止まった試験のプロセスが、ほかの実行の邪魔をし続けるためです。
 - 試験は、ほかのプロセスが握っているかもしれない固定のポートに頼りません。待つときは期限を付け、期限が切れたら、何を待っていたかを出して失敗します。
 - 登録と通話の流れは `internal/ue` の試験で、SMS の流れは `internal/ipsmgw` の試験で確かめます。どちらの試験も IMS 全体を 1 つのプロセスの中で動かします。
-- Compose の e2e と pcap の確認は、PR の CI に任せます。CI の結果を `gh run view` で確かめるまで、作業を終えたと報告しないでください。pcap は `gh run download` で CI の成果物から取り出せます。
+- Compose の e2e と pcap の確認は、PR の CI に任せます。CI の結果を `gh run view` で確かめるまで、作業を終えたと報告しないでください。pcap は `gh run download` で CI の成果物から取り出せます。どの成果物を読むかは `--explain` が挙げます。
 - 実行できなかった確認は報告にそう書きます。CI で通ったものと、手元で通ったものを分けて書きます。
 
 
@@ -231,7 +234,7 @@ README は学習者が最初に読む文書です。開発の記録への案内�
 - 作業は Issue から始めます。1 つの Issue を 1 つの PR で閉じます。
 - PR は「Rebase and merge」で入れます。CI が通るまで、マージしません。
 - 別々の Issue は並行して進めてかまいません。Issue ごとに worktree とブランチを分け、それぞれ PR を出します。1 つの PR に、別の Issue の変更を混ぜません。
-- CI は、変更が壊しうるジョブだけを流します（[CONTRIBUTING.md](CONTRIBUTING.md) の「Issue とブランチと PR」）。GitHub Actions の時間を無駄にしないためと、関わりの無いジョブの失敗でマージが止まらないようにするためです。ジョブを足すときや、文書を読む試験を足すときは、`changes` のジョブの分け方（`scripts/ci_changes.py` とその試験）も直し、その変更で要るジョブだけが流れるようにします。
+- CI は、変更が壊しうるジョブだけを流します（[CONTRIBUTING.md](CONTRIBUTING.md) の「Issue とブランチと PR」）。GitHub Actions の時間を無駄にしないためと、関わりの無いジョブの失敗でマージが止まらないようにするためです。ジョブを足すときや、文書を読む試験を足すときは、`changes` のジョブの分け方（`scripts/ci_changes.py` とその試験）も直し、その変更で要るジョブだけが流れるようにします。e2e のスクリプトを足すときは、そのキャプチャで読むノードを `scripts/ci_changes.py` の `SCENARIOS` に書きます。書き漏らすと、その試験が落ちます。
 - CI の失敗が変更と関わらないと判断する前に、main の同じジョブでも落ちているかを確かめます。関わりの無い失敗はその PR で直さず、別の Issue を立てて原因を調べます。検査を弱めたり飛ばしたりして通しません。
 - `main` へ直接 push しません。PR を出す前に、ビルドと試験を実際に実行します。
 - Issue、PR、コミットメッセージは公開されます。開発の記録と同じく、番号で引く書き方、決めた日付、人や作業の分担を指す言葉を書きません。
