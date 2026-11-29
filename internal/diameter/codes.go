@@ -10,8 +10,10 @@ const (
 	// ApplicationIDRx is the Rx application between the P-CSCF and the
 	// PCRF (TS 29.214 5.1). go-diameter's default dictionary has it.
 	ApplicationIDRx uint32 = 16777236
-	// applicationIDRelay is advertised by relay agents (RFC 6733 2.4).
-	applicationIDRelay uint32 = 0xffffffff
+	// ApplicationIDRelay is the Application Id that a relay agent
+	// advertises in its capabilities exchange in place of the
+	// applications it relays, since it relays every one (RFC 6733 2.4).
+	ApplicationIDRelay uint32 = 0xffffffff
 	// VendorID3GPP is the IANA enterprise number of 3GPP.
 	VendorID3GPP uint32 = 10415
 )

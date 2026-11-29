@@ -213,6 +213,10 @@ type Peer struct {
 	// available is what State.TakesRequests says of the state the loop
 	// is in, for Available.
 	available atomic.Bool
+	// advertised are the Application-Ids that the peer sent in the
+	// capabilities exchange of the latest of its connections that opened,
+	// nil before one has (serves).
+	advertised atomic.Pointer[[]uint32]
 	// reachMu guards reach and watchers, of this peer only.
 	reachMu  sync.Mutex
 	reach    Reachability
@@ -320,6 +324,38 @@ func (p *Peer) Host() string { return p.host }
 // now: it is open, and the watchdog does not suspect it.
 func (p *Peer) Available() bool { return p.available.Load() }
 
+// serves says whether the peer advertised application, or the Relay
+// Application Id, in the capabilities exchange of its latest connection
+// that opened. A relay supports every application (RFC 6733 2.4), and
+// only a peer that advertised the application of a request, or relays,
+// may be sent it (2.7). A peer whose connection has never opened serves
+// nothing yet.
+func (p *Peer) serves(application uint32) bool {
+	advertised := p.advertised.Load()
+	return advertised != nil && (slices.Contains(*advertised, application) || slices.Contains(*advertised, ApplicationIDRelay))
+}
+
+// relays says whether the peer advertised the Relay Application Id:
+// it is a relay agent, which sends a request on to the host that its
+// Destination-Host names (RFC 6733 2.4, 6.1.5, 6.1.6).
+func (p *Peer) relays() bool {
+	advertised := p.advertised.Load()
+	return advertised != nil && slices.Contains(*advertised, ApplicationIDRelay)
+}
+
+// opened keeps what the peer advertised in the capabilities exchange
+// that ev, the event that opened its connection, carried.
+func (p *Peer) opened(ev Event) {
+	var applications []uint32
+	switch e := ev.(type) {
+	case RcvCEA:
+		applications = e.ApplicationIDs
+	case RConnCER:
+		applications = e.ApplicationIDs
+	}
+	p.advertised.Store(&applications)
+}
+
 // Stop sends a DPR if the connection is open, waits for the DPA, and
 // returns once the peer has finished.
 func (p *Peer) Stop() {
@@ -418,6 +454,9 @@ func (p *Peer) run(s State, first Event, conn net.Conn) {
 		next, actions := Transition(s, ev)
 		// Before the log line, so that whoever reads the line finds the
 		// peer as it says.
+		if next.Phase == Open && s.Phase != Open {
+			p.opened(ev)
+		}
 		p.available.Store(next.TakesRequests())
 		if next.Phase != s.Phase || next.Watchdog != s.Watchdog {
 			p.log.Info("peer state", "event", ev.eventName(), "from", describe(s), "to", describe(next))
