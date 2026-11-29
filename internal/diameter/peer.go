@@ -110,15 +110,16 @@ func NewNode(identity Identity, applications []uint32, timers Timers, log *slog.
 // DIAMETER_COMMAND_UNSUPPORTED.
 func (n *Node) Handle(h Handler) { n.handler = h }
 
-// AfterAnswer runs f once the answer to request has been handed to its
-// connection, so that whatever f sends goes out after that answer. A
+// AfterAnswer runs f once the answer to request has been written to its
+// connection, so that whatever f sends goes out after that answer, on
+// the same connection or on another one to another peer. A
 // handler calls it for the request it is answering: an AF, for example,
 // must answer an ASR before it ends the session with an STR (TS 29.214
 // 4.4.6.1). f runs on the handler's goroutine and may wait for answers.
 // One f per request: a second call for the same request replaces the
-// first. f runs once the handler has given its answer to the
-// connection, and also when the connection closed before that, so a
-// counter that f brings down is never left standing.
+// first. f runs once the connection has written the answer, and also
+// when the connection closed before that, so a counter that f brings
+// down is never left standing.
 func (n *Node) AfterAnswer(request *diam.Message, f func()) { n.followUps.Store(request, f) }
 
 // ReceivedFrom is the peer that request came from, while a handler of
@@ -171,9 +172,20 @@ type outgoing struct {
 	// hopByHop is what the loop gave a request it sent. Only the loop
 	// reads and writes it.
 	hopByHop uint32
+	// written, for an answer, is closed once the loop has written the
+	// answer to its connection, or has dropped it (Node.AfterAnswer).
+	written chan struct{}
 }
 
 func (o *outgoing) isRequest() bool { return o.answer != nil }
+
+// settled tells whoever waits on written that the loop is done with the
+// answer. Only the loop calls it, once per answer.
+func (o *outgoing) settled() {
+	if o.written != nil {
+		close(o.written)
+	}
+}
 
 type answerResult struct {
 	message *diam.Message
@@ -441,6 +453,7 @@ func (l *loop) wait() Event {
 			if !out.isRequest() && out.gen != l.gen {
 				// The connection the request came on is gone, and with
 				// it the peer that waits for this answer.
+				out.settled()
 				continue
 			}
 			return SendMessage{Outgoing: out}
@@ -537,11 +550,13 @@ func (l *loop) do(a Action) {
 			l.outstanding[ids.HopByHop] = pending{command: commandName(a.Outgoing.message), answer: a.Outgoing.answer}
 		}
 		l.send(a.Outgoing.message)
+		a.Outgoing.settled()
 	case RefuseMessage:
 		if a.Outgoing.isRequest() {
 			a.Outgoing.answer <- answerResult{err: ErrPeerUnavailable}
 		} else {
 			l.peer.log.Info("dropped answer, connection is closing", "command", commandName(a.Outgoing.message))
+			a.Outgoing.settled()
 		}
 	case Disconnect:
 		l.disconnect()
@@ -577,12 +592,17 @@ func (l *loop) process(m *diam.Message) {
 			answer = node.handler(m)
 		}
 		node.receivedFrom.Delete(m)
+		out := &outgoing{message: answer, gen: gen, written: make(chan struct{})}
 		select {
-		case outbox <- &outgoing{message: answer, gen: gen}:
+		case outbox <- out:
+			// What f sends, on this connection or on another, goes out
+			// after the answer has been written.
+			select {
+			case <-out.written:
+			case <-done:
+			}
 		case <-done:
 		}
-		// The loop writes the answer before it takes the next message from
-		// the outbox, so a request sent from here follows it.
 		if f, ok := node.followUps.LoadAndDelete(m); ok {
 			f.(func())()
 		}
