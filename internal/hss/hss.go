@@ -703,13 +703,21 @@ func (h *HSS) answer(request *diam.Message) *diam.Message {
 	identity := h.node.Identity()
 	if !diameter.LocalConsumption(request, identity.OriginHost, h.localRealms) {
 		// A request for another node or for a realm of another network.
-		// The HSS is no agent, so it can neither forward nor route it, and
-		// RFC 6733 6.1 answers such a request with
-		// DIAMETER_UNABLE_TO_DELIVER.
-		destinationHost, destinationRealm := destinationOf(request)
+		// The HSS is no agent, so it can neither forward nor route it.
+		// One whose Destination-Host names another node, with its
+		// Destination-Realm or without one, cannot be delivered (RFC 6733
+		// 6.1, 7.1.3 DIAMETER_UNABLE_TO_DELIVER); one that names no host is
+		// for a realm that the HSS does not recognize (7.1.3
+		// DIAMETER_REALM_NOT_SERVED).
+		destinationHost, hasHost := destinationAVP(request, avp.DestinationHost)
+		destinationRealm, _ := destinationAVP(request, avp.DestinationRealm)
+		code := diameter.DiameterRealmNotServed
+		if hasHost {
+			code = diameter.DiameterUnableToDeliver
+		}
 		h.log.Warn("request not for this HSS", "command_code", request.Header.CommandCode,
-			"destination_host", destinationHost, "destination_realm", destinationRealm)
-		return diameter.ProtocolErrorAnswer(identity, request, diameter.DiameterUnableToDeliver)
+			"destination_host", destinationHost, "destination_realm", destinationRealm, "result_code", code)
+		return diameter.ProtocolErrorAnswer(identity, request, code)
 	}
 	// diameter.Handler carries no context to bound the work for the
 	// request. The Store bounds each of its operations itself: an
@@ -1217,18 +1225,16 @@ func (h *HSS) localRealm(realm string) bool {
 	return slices.ContainsFunc(h.localRealms, func(r string) bool { return strings.EqualFold(r, realm) })
 }
 
-// destinationOf is the Destination-Host and the Destination-Realm of
-// request, for the log, each "" when request names none.
-func destinationOf(request *diam.Message) (host, realm string) {
-	identity := func(code uint32) string {
-		a, err := request.FindAVP(code, 0)
-		if err != nil {
-			return ""
-		}
-		id, _ := a.Data.(datatype.DiameterIdentity)
-		return string(id)
+// destinationAVP is the DiameterIdentity of the routing AVP code of
+// request, Destination-Host or Destination-Realm, and whether request
+// has that AVP at all.
+func destinationAVP(request *diam.Message, code uint32) (identity string, ok bool) {
+	a, err := request.FindAVP(code, 0)
+	if err != nil {
+		return "", false
 	}
-	return identity(avp.DestinationHost), identity(avp.DestinationRealm)
+	id, _ := a.Data.(datatype.DiameterIdentity)
+	return string(id), true
 }
 
 // origin is the Diameter identity of the node that sent a request.
