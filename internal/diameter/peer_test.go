@@ -131,6 +131,70 @@ func TestInitiatorAndResponderOpenWatchAndDisconnect(t *testing.T) {
 	}
 }
 
+// A relay advertises the Relay Application Id alone, in an
+// Auth-Application-Id of its own, and supports every application, so it
+// opens a connection with a node of any application whichever end
+// connects (RFC 6733 2.4, 5.3). Each end keeps what the other
+// advertised: the node finds that its peer relays every application,
+// and the relay that its peer serves Cx and nothing else.
+func TestARelayAdvertisesTheRelayApplicationID(t *testing.T) {
+	const relayHost = "dea." + realm
+	relayLogs := &logBuffer{}
+	relayNode := NewNode(Identity{OriginHost: relayHost, OriginRealm: realm}, []uint32{ApplicationIDRelay}, testTimers,
+		slog.New(slog.NewJSONHandler(relayLogs, nil)))
+	relayServer, err := relayNode.Listen("127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer relayServer.Stop()
+	hssNode, _ := newTestNode(hss, testTimers)
+	hssServer, err := hssNode.Listen("127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hssServer.Stop()
+
+	scscfNode, scscfLogs := newTestNode(scscf, testTimers)
+	answers := make(chan *diam.Message, 4)
+	scscfNode.Observe(func(c Capture) {
+		if !c.Sent && c.Message.Header.CommandCode == diam.CapabilitiesExchange {
+			answers <- c.Message
+		}
+	})
+	toRelay := scscfNode.Connect(PeerConfig{Address: relayServer.Addr(), OriginHost: relayHost})
+	defer toRelay.Stop()
+	toHSS := relayNode.Connect(PeerConfig{Address: hssServer.Addr(), OriginHost: hss})
+	defer toHSS.Stop()
+	waitForLog(t, scscfLogs, fields{"msg": "peer state", "to": "I-Open (OKAY)"})
+	waitForLog(t, relayLogs, fields{"msg": "peer state", "peer": scscf, "to": "R-Open (OKAY)"})
+	waitForLog(t, relayLogs, fields{"msg": "peer state", "peer": hss, "to": "I-Open (OKAY)"})
+
+	var cea *diam.Message
+	select {
+	case cea = <-answers:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the S-CSCF observed no CEA from the relay")
+	}
+	var auth []uint32
+	for _, a := range cea.AVP {
+		switch a.Code {
+		case avp.AuthApplicationID:
+			auth = append(auth, uint32(a.Data.(datatype.Unsigned32)))
+		case avp.VendorSpecificApplicationID:
+			t.Error("the CEA of the relay holds a Vendor-Specific-Application-Id")
+		}
+	}
+	if len(auth) != 1 || auth[0] != ApplicationIDRelay {
+		t.Errorf("Auth-Application-Ids of the CEA = %v, want the Relay Application Id alone", auth)
+	}
+	if !toRelay.relays() || !toRelay.serves(ApplicationIDSh) {
+		t.Error("the S-CSCF does not take its peer for a relay of every application")
+	}
+	if toHSS.relays() || !toHSS.serves(ApplicationIDCx) || toHSS.serves(ApplicationIDSh) {
+		t.Error("the relay does not take its peer for a node of Cx alone")
+	}
+}
+
 func countLogs(records []map[string]any, want fields) int {
 	n := 0
 	for _, r := range records {

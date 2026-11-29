@@ -60,6 +60,12 @@ func addCapabilities(m *diam.Message, local Identity, applications []uint32, hos
 	// capture shows which node speaks what. Both Cx and Sh are
 	// 3GPP applications.
 	for _, id := range applications {
+		if id == ApplicationIDRelay {
+			// The Relay Application Id belongs to no vendor, so it goes
+			// in an Auth-Application-Id of its own (RFC 6733 2.4, 5.3.1).
+			m.NewAVP(avp.AuthApplicationID, avp.Mbit, 0, datatype.Unsigned32(id))
+			continue
+		}
 		AddVendorSpecificApplicationID(m, id)
 	}
 }

@@ -445,9 +445,10 @@ func closed(s State, actions []Action) (State, []Action) {
 // hasCommonApplication reports whether the peer advertised one of the
 // applications this node supports. RFC 6733 5.3: the Vendor-Id inside a
 // Vendor-Specific-Application-Id is not used, and a relay counts as
-// supporting every application (RFC 6733 2.4).
+// supporting every application (RFC 6733 2.4), whichever end of the
+// connection the relay is.
 func hasCommonApplication(local, peerApplicationIDs []uint32) bool {
-	if slices.Contains(peerApplicationIDs, applicationIDRelay) {
+	if slices.Contains(peerApplicationIDs, ApplicationIDRelay) || slices.Contains(local, ApplicationIDRelay) {
 		return true
 	}
 	return slices.ContainsFunc(local, func(id uint32) bool { return slices.Contains(peerApplicationIDs, id) })
