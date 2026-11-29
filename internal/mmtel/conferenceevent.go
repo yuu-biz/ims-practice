@@ -33,11 +33,17 @@ const conferenceExpires = time.Hour
 // does not end while the subscription goes on (RFC 5057 5.5): end tells
 // the SIP stack that the subscription is over, after its last NOTIFY
 // (sip.CallDialog.AddSubscriptionUsage).
+//
+// lost tells that a NOTIFY that failed has ended the subscription (RFC
+// 6665 4.2.2). The NOTIFYs that the focus built for it while that one
+// was on its way are still in the outbox of the dialog, and go nowhere.
+// It is guarded by the mu of the conference.
 type inDialogSubscription struct {
 	event   string
 	expires time.Time
 	version uint32
 	end     func()
+	lost    bool
 }
 
 // subscribe is the AS's UAConfig.OnSubscribe: a SUBSCRIBE outside the
@@ -488,10 +494,12 @@ func (f *conference) send(ua *sip.UA, req *sip.Message) (*sip.Message, error) {
 // it active. f.mu is held.
 //
 // A NOTIFY that times out, or gets 408 or 481, ends the subscription
-// without a last NOTIFY (RFC 6665 4.2.2), and nothing else: the session
-// of the participant shares the dialog, and goes on (RFC 5057 5.1,
-// 5.2). Once the subscription has ended, by its last NOTIFY or by such
-// a failure, the SIP stack no longer keeps the dialog for it: a dialog
+// without a last NOTIFY (RFC 6665 4.2.2): none of the NOTIFYs behind it
+// in the outbox goes, as for a subscription outside a dialog
+// (sendOutside). Nothing else ends with it: the session of the
+// participant shares the dialog, and goes on (RFC 5057 5.1, 5.2).
+// Once the subscription has ended, by its last NOTIFY or by such a
+// failure, the SIP stack no longer keeps the dialog for it: a dialog
 // whose session a BYE has ended then ends too. So it does for a NOTIFY
 // that never goes, behind the BYE that ends the conference (end).
 func (f *conference) notifyInDialog(p *party, sub *inDialogSubscription, reason string) {
@@ -518,6 +526,15 @@ func (f *conference) notifyInDialog(p *party, sub *inDialogSubscription, reason 
 		return
 	}
 	f.post(&p.outbox, outgoing{send: func() bool {
+		f.mu.Lock()
+		lost := sub.lost
+		f.mu.Unlock()
+		if lost {
+			if ended != nil {
+				ended()
+			}
+			return false
+		}
 		final, err := leg.Send(sip.NOTIFY, sip.Body{Type: confinfo.ContentType, Content: body},
 			sip.HeaderField{Name: "Event", Value: sub.event},
 			sip.HeaderField{Name: "Subscription-State", Value: state.String()},
@@ -528,6 +545,7 @@ func (f *conference) notifyInDialog(p *party, sub *inDialogSubscription, reason 
 		}
 		if reason == "" && sip.NotifyEndsSubscription(final, err) {
 			f.mu.Lock()
+			sub.lost = true
 			f.forgetInDialog(p, sub)
 			f.mu.Unlock()
 			f.log.Info("conference subscription within the dialog removed", "status", statusOf(final))
