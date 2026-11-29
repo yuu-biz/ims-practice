@@ -176,6 +176,19 @@ type Store interface {
 	// would find it, without writing anything.
 	TFR(ctx context.Context, request string, now time.Time) (string, bool, error)
 
+	// PutMTCorrelation keeps imsi under id, an MT Correlation ID that
+	// this IP-SM-GW gave an SMS-GMSC in place of the IMSI (TS 23.204 6.4
+	// step 3c), until expires, unless the Store holds a record under id at
+	// now already; a record whose expiry has passed by now counts as none.
+	// It reports whether it kept imsi. Of several instances that put the
+	// same id at once, one has its IMSI kept, so that an id names one
+	// user for as long as it lives (TS 23.040 3.2.7a).
+	PutMTCorrelation(ctx context.Context, id, imsi string, now, expires time.Time) (bool, error)
+	// MTCorrelation returns the IMSI that id stands for, and whether the
+	// Store holds a record of id at now. It is how a TFR whose User-Name
+	// is an MT Correlation ID finds its recipient (TS 23.204 6.4 step 5).
+	MTCorrelation(ctx context.Context, id string, now time.Time) (string, bool, error)
+
 	// PutNotReachable sets the IP-SM-GW's own UE-Not-Reachable-for-IP
 	// flag for the user of publicID until expires: a delivery to that
 	// user has failed because the UE was absent (TS 23.204 6.5a, TS
@@ -240,6 +253,9 @@ type MemoryStore struct {
 	// tfrs are the deliveries of the TFRs this IP-SM-GW has begun, by the
 	// request that names each TFR.
 	tfrs map[string]storedOutcome
+	// mtCorrelations are the IMSIs of the MT Correlation IDs this
+	// IP-SM-GW has given out, by ID.
+	mtCorrelations map[string]mtCorrelation
 	// notReachable holds the users this IP-SM-GW could not reach, by
 	// public identity, each until its time.
 	notReachable map[string]time.Time
@@ -261,6 +277,7 @@ func NewMemoryStore() *MemoryStore {
 	return &MemoryStore{deliveries: map[string]PendingDelivery{}, messageReferences: map[string]messageReferences{},
 		outcomes:         map[string]storedOutcome{},
 		tfrs:             map[string]storedOutcome{},
+		mtCorrelations:   map[string]mtCorrelation{},
 		notReachable:     map[string]time.Time{},
 		regSubscriptions: map[string]RegSubscription{}, regSubscriptionOf: map[string]string{},
 		regSubscriptionOfIMSI: map[string]string{}, regSubscriptionOfMSISDN: map[string]string{},
@@ -410,6 +427,43 @@ func (s *MemoryStore) TFR(_ context.Context, request string, now time.Time) (str
 		return "", false, nil
 	}
 	return first.reference, true, nil
+}
+
+// mtCorrelation is the IMSI that one MT Correlation ID stands for, until
+// expires.
+type mtCorrelation struct {
+	imsi    string
+	expires time.Time
+}
+
+// PutMTCorrelation keeps the IMSI until expires, as an external store
+// would with a time to live. A record that has expired by now counts as
+// gone, whether or not its timer has taken it away yet.
+func (s *MemoryStore) PutMTCorrelation(_ context.Context, id, imsi string, now, expires time.Time) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if kept, ok := s.mtCorrelations[id]; ok && now.Before(kept.expires) {
+		return false, nil
+	}
+	s.mtCorrelations[id] = mtCorrelation{imsi: imsi, expires: expires}
+	time.AfterFunc(time.Until(expires), func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if kept, ok := s.mtCorrelations[id]; ok && !time.Now().Before(kept.expires) {
+			delete(s.mtCorrelations, id)
+		}
+	})
+	return true, nil
+}
+
+func (s *MemoryStore) MTCorrelation(_ context.Context, id string, now time.Time) (string, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	kept, ok := s.mtCorrelations[id]
+	if !ok || !now.Before(kept.expires) {
+		return "", false, nil
+	}
+	return kept.imsi, true, nil
 }
 
 // PutNotReachable keeps the flag until expires, as an external store
