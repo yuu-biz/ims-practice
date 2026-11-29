@@ -67,3 +67,27 @@ func TestPreconditionsThroughSDP(t *testing.T) {
 		t.Error("a bad a=curr was accepted")
 	}
 }
+
+// TestAudioConditional reads whether the audio stream of an SDP sets a
+// precondition: a VoLTE offer does, a plain one does not, and neither
+// does one whose precondition attributes cannot be read.
+func TestAudioConditional(t *testing.T) {
+	plain := Offer("1", netip.MustParseAddrPort("192.0.2.10:4000"))
+	if plain.AudioConditional() {
+		t.Error("an offer without preconditions sets one")
+	}
+	volte := Offer("1", netip.MustParseAddrPort("192.0.2.10:4000"))
+	volte.AudioMedia().SetPreconditions(precondition.NewSegmented(precondition.Originating, precondition.Mandatory, precondition.Optional).Offer())
+	back, err := Parse(volte.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !back.AudioConditional() {
+		t.Errorf("the offer with segmented QoS preconditions sets none:\n%s", volte.Bytes())
+	}
+	bad := Offer("1", netip.MustParseAddrPort("192.0.2.10:4000"))
+	bad.AudioMedia().Attributes = append(bad.AudioMedia().Attributes, Attribute{Name: "des", Value: "qos mandatory nowhere sendrecv"})
+	if bad.AudioConditional() {
+		t.Error("an unreadable a=des sets a precondition")
+	}
+}
