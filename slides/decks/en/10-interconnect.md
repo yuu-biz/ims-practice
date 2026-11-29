@@ -1821,7 +1821,7 @@ steps:
 | `sip.Status-Code in {404, 488}` | The rejections of the mismatch scenarios. |
 | `diameter && ip.addr == 172.28.2.0/24` | On the link: the Diameter between the two DEAs. |
 
-- The guide has eight more, among them the short messages decoded, the SRRs to the realm of the other network, and the one that looks for anything of network A's inside in the other two captures. That one must find nothing.
+- The guide has nine more, among them the short messages decoded, the SRRs to the realm of the other network, and the one that looks for anything of network A's inside in the other two captures. That one must find nothing.
 - Each filter belongs to one of the three captures. The script checks the frames of each capture in the order of the scenarios, and the frames that must not be there at all.
 
 > Guide: ["Wireshark display filters"](../../../docs/guide/en/interconnect.md#wireshark-display-filters)
