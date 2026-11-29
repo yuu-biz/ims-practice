@@ -569,6 +569,47 @@ func TestRTCPFollowsTheUEFromReceiverToSender(t *testing.T) {
 	waitFor(t, "RTCP once the UE sends RTP again", func() bool { return m.Stats().RTCPSent != before })
 }
 
+// TestRTCPByeNeedsAShareAndSomethingSent is RFC 3550 6.3.7 and RFC
+// 3556 2 at the end of a call: a UE that sent RTP and RTCP with
+// b=RR:0, and then has sent no RTP for the sender timeout, has no share
+// left for a BYE; and a UE that never sent an RTP or RTCP packet sends
+// no BYE, whatever its share.
+func TestRTCPByeNeedsAShareAndSomethingSent(t *testing.T) {
+	t.Run("a former sender with b=RR:0", func(t *testing.T) {
+		ue.SetRTCPInterval(t, 20*time.Millisecond)
+		const timeout = 200 * time.Millisecond
+		ue.SetSenderTimeout(t, timeout)
+		m, other := between(t, pcmu, nil)
+		if err := m.SetStream(ue.Stream{Remote: loopback(other.Port()), Codec: pcmu, RS: 4000, RR: 0}); err != nil {
+			t.Fatal(err)
+		}
+		m.Start(ue.Speech{PCM: ue.Tone(440, 30*time.Second)})
+		waitFor(t, "RTCP while the UE sends RTP", func() bool { return m.Stats().RTCPSent != 0 })
+		m.SetFlow(ue.Flow{Send: false, Receive: true})
+		held := time.Now()
+		waitFor(t, "the sender timeout to pass", func() bool { return time.Since(held) > 2*timeout })
+		before := m.Stats().RTCPSent
+		m.Stop()
+		if n := m.Stats().RTCPSent - before; n != 0 {
+			t.Errorf("%d RTCP packets at the end of the call, want no BYE", n)
+		}
+	})
+	t.Run("a receiver that sent nothing yet", func(t *testing.T) {
+		// No regular RTCP goes out before the end of the call.
+		ue.SetRTCPInterval(t, time.Hour)
+		m, other := between(t, pcmu, nil)
+		if err := m.SetStream(ue.Stream{Remote: loopback(other.Port()), Codec: pcmu, RS: 0, RR: 4000}); err != nil {
+			t.Fatal(err)
+		}
+		m.SetFlow(ue.Flow{Send: false, Receive: true})
+		m.Start(ue.Speech{})
+		m.Stop()
+		if n := m.Stats().RTCPSent; n != 0 {
+			t.Errorf("%d RTCP packets from a UE that never sent RTP or RTCP, want no BYE", n)
+		}
+	})
+}
+
 // dtmfPeer is a socket that stands for the far end of a call, to read the
 // RTP that a Media sends.
 func dtmfPeer(t *testing.T) *net.UDPConn {
