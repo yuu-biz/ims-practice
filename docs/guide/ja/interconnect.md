@@ -703,7 +703,7 @@ GSMA IR.95 は、IMS 網のあいだの SIP と SDP の GSMA のプロファイ�
 
 ## このプロジェクトで簡略化したこと
 
-それぞれ、コードに `SIMPLIFIED:` のコメントがあります。`grep -rn "SIMPLIFIED:" internal/ibcf internal/b2bua internal/interconnect internal/sc internal/ipsmgw` で、SMS の手順書のものと一緒に一覧できます。
+それぞれ、コードに `SIMPLIFIED:` のコメントがあります。`grep -rn "SIMPLIFIED:" internal/ibcf internal/b2bua internal/interconnect internal/sc internal/ipsmgw internal/diameter/relay.go` で、SMS の手順書のものと一緒に一覧できます。
 
 | 場所 | 省いたこと | 理由 |
 | --- | --- | --- |
@@ -727,6 +727,9 @@ GSMA IR.95 は、IMS 網のあいだの SIP と SDP の GSMA のプロファイ�
 | SC、TS 23.204 6.4 の手順 3 | 別の網の利用者を、SMS-GMSC を通して相手網の HSS に問い合わせず、ENUM で探します。 | このプロジェクトに SMS-GMSC、MAP、S6c が無いため。 |
 | IP-SM-GW、TS 23.204 6.4 の手順 2 から 4 | ショートメッセージは、RP-DATA だけを入れた SIP の MESSAGE で境界を越えます。MAP や SGd は使わず、TS 24.341 5.3.3.5.2 の multipart の形にもしません。 | このプロジェクトの SC が届くのは自分の網の HSS と IP-SM-GW だけで、2 つの網のあいだには MAP や Diameter のつながりが無く、IBCF だけがつないでいるため。 |
 | IP-SM-GW、TS 24.341 5.3.3.5.4、5.3.3.5.6、TS 23.204 6.5 の手順 6 | delivery report は境界を越えて戻りません。送る側は、相手網が MESSAGE を受け付けた時点で配送を終えます。受ける側は、自網の SC にだけ報告します。 | 2 つの IP-SM-GW が今あることだけで動くようにするため。 |
+| DEA、GSMA IR.88 3.1.3.2 | DEA はトポロジーを秘匿しません。後ろにあるノードの Diameter の名前（要求の Origin-Host や Route-Record）は、そのまま相手網に届きます。IP アドレスは届きません。相手網につながるのは DEA だけだからです。 | リレーは Origin-Host を変えてはならず（RFC 6733 6.3）、トポロジーを秘匿するエージェントがどの AVP をどう書き換えるかを決めた 3GPP の条項も無いため。 |
+| DEA、GSMA IR.88 3.1.3.2 | DEA は、プロキシのエージェントの働き（受け入れの制御、方針、アプリケーションの AVP の検査、フィルタ）をしません。 | 要求の中継には、どれも要らないため。 |
+| DEA、GSMA IR.88 3.1.3.4 | DEA は、次の宛先を設定の経路表だけで決め、DNS の NAPTR と SRV の問い合わせでは探しません。 | IR.88 が、相手網の相手には静的な経路表を勧めているため。 |
 
 ## 後片付け
 

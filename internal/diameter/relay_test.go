@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/binary"
 	"net"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,6 +13,8 @@ import (
 	"github.com/fiorix/go-diameter/v4/diam/avp"
 	"github.com/fiorix/go-diameter/v4/diam/datatype"
 	"github.com/fiorix/go-diameter/v4/diam/dict"
+
+	"github.com/yuu-biz/ims-practice/internal/metrics"
 )
 
 // applicationIDS6c is S6c (TS 29.338 7.1.3), which the dictionary of
@@ -204,5 +208,412 @@ func TestARelayTakesARequestWithAnAVPThatDoesNotDecode(t *testing.T) {
 	}
 	if m, err := readApplicationMessage(t, conn); err == nil {
 		t.Errorf("a node of Cx answered %s, want it to close the connection", commandName(m))
+	}
+}
+
+// The two networks of the relay tests. Each has a relay at its edge,
+// the DEA of GSMA IR.88 3.1.3.2. The SC of network A reaches the nodes
+// of network B through both relays: the HSS that the relay of network
+// B connects to, and the IP-SM-GW that connects to that relay.
+const (
+	homeRealm  = realm
+	otherRealm = "epc.mnc002.mcc001.3gppnetwork.org"
+	otherIMS   = "ims.mnc002.mcc001.3gppnetwork.org"
+	scHost     = "sc." + homeRealm
+	relayA     = "dea." + homeRealm
+	relayB     = "dea." + otherRealm
+	otherHSS   = "hss." + otherIMS
+	otherGW    = "ipsmgw." + otherIMS
+)
+
+// endpoint is a node behind the relays: it hands the test each request
+// it gets and answers it with DIAMETER_SUCCESS in its own name.
+type endpoint struct {
+	node *Node
+	seen chan *diam.Message
+}
+
+func newEndpoint(host, ownRealm string) endpoint {
+	node, _ := newTestNode(host, testTimers)
+	e := endpoint{node: NewNode(Identity{OriginHost: host, OriginRealm: ownRealm}, []uint32{applicationIDS6c}, testTimers, node.log),
+		seen: make(chan *diam.Message, 8)}
+	e.node.Handle(func(req *diam.Message) *diam.Message {
+		e.seen <- req
+		ans := NewAnswer(req)
+		ans.NewAVP(avp.ResultCode, avp.Mbit, 0, datatype.Unsigned32(DiameterSuccess))
+		e.node.Identity().AddOrigin(ans)
+		return ans
+	})
+	return e
+}
+
+func (e endpoint) request(t *testing.T) *diam.Message {
+	t.Helper()
+	select {
+	case m := <-e.seen:
+		return m
+	case <-time.After(5 * time.Second):
+		t.Fatalf("%s got no request", e.node.Identity().OriginHost)
+		return nil
+	}
+}
+
+func (e endpoint) nothingSeen(t *testing.T) {
+	t.Helper()
+	select {
+	case m := <-e.seen:
+		t.Errorf("%s got a request it should not have, with the Route-Records %v", e.node.Identity().OriginHost, routeRecords(m))
+	default:
+	}
+}
+
+// relayNetworks are the nodes of the two networks, connected.
+type relayNetworks struct {
+	sc       *Peer // the connection of the SC to the relay of network A
+	scNode   *Node
+	hss, gw  endpoint
+	relayReg *metrics.Registry // the registry of the relay of network A
+}
+
+// startRelay starts the relay host with table, which connects to
+// peers, and waits until each of those connections is open.
+func startRelay(t *testing.T, host string, table RoutingTable, reg *metrics.Registry, peers ...PeerConfig) (*Server, *logBuffer) {
+	t.Helper()
+	node, logs := newRelayNode(host)
+	server, err := node.Listen("127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(server.Stop)
+	var connected []*Peer
+	for _, p := range peers {
+		peer := node.Connect(p)
+		t.Cleanup(peer.Stop)
+		connected = append(connected, peer)
+	}
+	relay, err := NewRelay(node, table, connected, server, time.Second, reg, node.log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	node.Handle(relay.Handle)
+	for _, p := range connected {
+		if p.address != "127.0.0.1:1" {
+			waitForLog(t, logs, fields{"msg": "peer state", "peer": p.Host(), "to": "I-Open (OKAY)"})
+		}
+	}
+	return server, logs
+}
+
+// startRelayNetworks builds the two networks. The relay of network A
+// sends every request for network B, of either of its realms, to the
+// relay of network B. That one sends the S6c requests of its EPC realm
+// to its HSS, has a route for a realm that sends back to the relay of
+// network A, and serves its IMS realm only by the Destination-Host of
+// the nodes connected to it (RFC 6733 6.1.5).
+func startRelayNetworks(t *testing.T, defaultRoute ...string) relayNetworks {
+	t.Helper()
+	hssB := newEndpoint(otherHSS, otherIMS)
+	hssServer, err := hssB.node.Listen("127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(hssServer.Stop)
+
+	// The relay of network B names the relay of network A, which starts
+	// after it, as a peer it never connects to: the requests it sends back
+	// go over the connection that the relay of network A opens.
+	serverB, logsB := startRelay(t, relayB, RoutingTable{Routes: []Route{
+		{Realm: otherRealm, Applications: []uint32{applicationIDS6c}, Peers: []string{otherHSS}},
+		{Realm: "loop.example", Peers: []string{relayA}},
+		{Realm: otherIMS, Applications: []uint32{applicationIDS6c}},
+	}}, nil, PeerConfig{Address: hssServer.Addr(), OriginHost: otherHSS})
+
+	relayReg := metrics.NewRegistry()
+	serverA, logsA := startRelay(t, relayA, RoutingTable{Routes: []Route{
+		{Realm: otherRealm, Peers: []string{relayB}},
+		{Realm: otherIMS, Peers: []string{relayB}},
+		{Realm: "loop.example", Peers: []string{relayB}},
+		{Realm: "unreachable.example", Peers: []string{"gone.example"}},
+	}, Default: defaultRoute}, relayReg,
+		PeerConfig{Address: serverB.Addr(), OriginHost: relayB},
+		PeerConfig{Address: "127.0.0.1:1", OriginHost: "gone.example"})
+	waitForLog(t, logsB, fields{"msg": "peer state", "peer": relayA, "to": "R-Open (OKAY)"})
+
+	gwB := newEndpoint(otherGW, otherIMS)
+	toB := gwB.node.Connect(PeerConfig{Address: serverB.Addr(), OriginHost: relayB})
+	t.Cleanup(toB.Stop)
+	waitForLog(t, logsB, fields{"msg": "peer state", "peer": otherGW, "to": "R-Open (OKAY)"})
+
+	scNode, scLogs := newTestNode(scHost, testTimers)
+	sc := scNode.Connect(PeerConfig{Address: serverA.Addr(), OriginHost: relayA})
+	t.Cleanup(sc.Stop)
+	waitForLog(t, scLogs, fields{"msg": "peer state", "to": "I-Open (OKAY)"})
+	waitForLog(t, logsA, fields{"msg": "peer state", "peer": scHost, "to": "R-Open (OKAY)"})
+	return relayNetworks{sc: sc, scNode: scNode, hss: hssB, gw: gwB, relayReg: relayReg}
+}
+
+// scRequest is a request of application that the SC sends to realm,
+// and to host when it is not empty, with the AVPs of relayedRequest
+// that no dictionary has.
+func (n relayNetworks) scRequest(application uint32, host, realm string) *diam.Message {
+	m := NewRequest(application, 8388647)
+	NewHeader(n.scNode, host, realm).AddSessionID(m)
+	m.NewAVP(avp.AuthSessionState, avp.Mbit, 0, datatype.Enumerated(AuthSessionStateNoStateMaintained))
+	h := NewHeader(n.scNode, host, realm)
+	h.AddOrigin(m)
+	h.AddDestinationHost(m)
+	h.AddDestinationRealm(m)
+	m.NewAVP(64999, avp.Mbit|avp.Vbit, VendorID3GPP, datatype.OctetString("odd"))
+	m.NewAVP(64998, 0, 0, datatype.OctetString("none of a vendor"))
+	return m
+}
+
+// send sends request from the SC and returns the answer it gets.
+func (n relayNetworks) send(t *testing.T, request *diam.Message) *diam.Message {
+	t.Helper()
+	answer, err := n.sc.Request(t.Context(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return answer
+}
+
+// identityOf reads an identity AVP of m whatever its dictionary made of
+// it.
+func identityOf(m *diam.Message, code uint32) string {
+	s, _ := routingAVP(m, code)
+	return s
+}
+
+func recordedHosts(m *diam.Message) []string {
+	var hosts []string
+	for _, a := range m.AVP {
+		if a.Code == avp.RouteRecord {
+			h, _ := diameterIdentityOf(a)
+			hosts = append(hosts, h)
+		}
+	}
+	return hosts
+}
+
+// A request for the realm of the other network goes through both
+// relays, each choosing the next hop by the realm and the application
+// (RFC 6733 6.1.6). Each relay appends a Route-Record of the peer it
+// got the request from and gives it a Hop-by-Hop Identifier of its own
+// connection (6.1.9); the End-to-End Identifier, the Origin-Host and the
+// AVPs that no dictionary has reach the HSS as the SC sent them (2.7,
+// 6.3). The answer of the HSS comes back the same way with the
+// Hop-by-Hop Identifier of each hop restored (6.2.2), and the relay
+// counts both.
+func TestARelayRoutesByRealmAndApplication(t *testing.T) {
+	n := startRelayNetworks(t)
+	request := n.scRequest(applicationIDS6c, "", otherRealm)
+	sent := serialized(t, request)
+	answer := n.send(t, request)
+
+	got := n.hss.request(t)
+	if rr := recordedHosts(got); !slices.Equal(rr, []string{scHost, relayA}) {
+		t.Errorf("Route-Records at the HSS = %v, want the SC, then the relay of network A", rr)
+	}
+	if got.Header.EndToEndID != request.Header.EndToEndID {
+		t.Errorf("End-to-End Identifier %#x at the HSS, want the SC's %#x", got.Header.EndToEndID, request.Header.EndToEndID)
+	}
+	if got.Header.HopByHopID == request.Header.HopByHopID {
+		t.Error("the HSS got the Hop-by-Hop Identifier of the SC's own hop")
+	}
+	if o := identityOf(got, avp.OriginHost); o != scHost {
+		t.Errorf("Origin-Host at the HSS = %q, want the SC's", o)
+	}
+	if body := serialized(t, got)[20:len(sent)]; !bytes.Equal(body, sent[20:]) {
+		t.Errorf("the AVPs of the SC changed on the way:\n got %x\nwant %x", body, sent[20:])
+	}
+
+	if resultCode(answer) != DiameterSuccess || identityOf(answer, avp.OriginHost) != otherHSS {
+		t.Errorf("answer from %q with Result-Code %d, want the HSS's success", identityOf(answer, avp.OriginHost), resultCode(answer))
+	}
+	if answer.Header.HopByHopID != request.Header.HopByHopID || answer.Header.EndToEndID != request.Header.EndToEndID {
+		t.Errorf("answer identifiers %#x, %#x, want the request's %#x, %#x", answer.Header.HopByHopID,
+			answer.Header.EndToEndID, request.Header.HopByHopID, request.Header.EndToEndID)
+	}
+	n.gw.nothingSeen(t)
+	hasSeries(t, n.relayReg,
+		`ims_diameter_requests_total{role="dea",direction="received",command="other"} 1`,
+		`ims_diameter_requests_total{role="dea",direction="sent",command="other"} 1`,
+		`ims_diameter_answers_total{role="dea",direction="received",command="other",result="DIAMETER_SUCCESS"} 1`,
+		`ims_diameter_answers_total{role="dea",direction="sent",command="other",result="DIAMETER_SUCCESS"} 1`)
+}
+
+// A request whose Destination-Host is a node connected to the relay goes
+// to that node, whatever the routes of its realm say (RFC 6733 6.1.5):
+// the IP-SM-GW of network B gets the request that the SC addresses to
+// it, which the relay of network A routes on the realm.
+func TestARelaySendsARequestToTheConnectedDestinationHost(t *testing.T) {
+	n := startRelayNetworks(t)
+	answer := n.send(t, n.scRequest(applicationIDS6c, otherGW, otherIMS))
+	if identityOf(answer, avp.OriginHost) != otherGW {
+		t.Errorf("answer from %q, want the IP-SM-GW that the request named", identityOf(answer, avp.OriginHost))
+	}
+	if rr := recordedHosts(n.gw.request(t)); !slices.Equal(rr, []string{scHost, relayA}) {
+		t.Errorf("Route-Records at the IP-SM-GW = %v", rr)
+	}
+	n.hss.nothingSeen(t)
+}
+
+// The answers of a relay that cannot send a request on (RFC 6733 6.1,
+// 7.1.3), and the failure of the next relay, which comes back unchanged
+// (6.2.2).
+func TestARelayAnswersWhatItCannotRelay(t *testing.T) {
+	n := startRelayNetworks(t)
+	withRecord := n.scRequest(applicationIDS6c, "", otherRealm)
+	withRecord.NewAVP(avp.RouteRecord, avp.Mbit, 0, datatype.DiameterIdentity(relayA))
+	notProxiable := n.scRequest(applicationIDS6c, "", otherRealm)
+	notProxiable.Header.CommandFlags &^= diam.ProxiableFlag
+	tests := []struct {
+		name    string
+		request *diam.Message
+		from    string
+		want    uint32
+	}{
+		// 6.1.3: the relay finds its own identity in a Route-Record.
+		{"a request that has passed the relay", withRecord, relayA, DiameterLoopDetected},
+		// 6.1.7: the one route of the relay of network B leads back to the
+		// relay of network A, which the request has passed.
+		{"a route back to a relay the request has passed", n.scRequest(applicationIDS6c, "", "loop.example"), relayB, DiameterUnableToDeliver},
+		// 6.1.6 and 7.1.3: no route names the realm.
+		{"a realm of no route", n.scRequest(applicationIDS6c, "", "nowhere.example"), relayA, DiameterRealmNotServed},
+		// The routes of the EPC realm of network B are for S6c alone.
+		{"an application that no route of the realm serves", n.scRequest(ApplicationIDSh, "", otherRealm), relayB, DiameterUnableToDeliver},
+		// The IMS realm of network B is served by Destination-Host, and no
+		// node of that name is connected.
+		{"a Destination-Host that is not connected", n.scRequest(applicationIDS6c, "other."+otherIMS, otherIMS), relayB, DiameterUnableToDeliver},
+		// The one peer of the route never connected.
+		{"a peer of the route that is not there", n.scRequest(applicationIDS6c, "", "unreachable.example"), relayA, DiameterUnableToDeliver},
+		// 6.1.4: a request for the relay itself is for an application of
+		// its own, and it serves none.
+		{"a request for the relay itself", n.scRequest(applicationIDS6c, relayA, homeRealm), relayA, DiameterApplicationUnsupported},
+		// RFC 6733 3: a request without the P bit is processed where it
+		// arrives.
+		{"a request that must not be relayed", notProxiable, relayA, DiameterApplicationUnsupported},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			answer := n.send(t, tt.request)
+			if got := resultCode(answer); got != tt.want {
+				t.Errorf("Result-Code %d, want %d", got, tt.want)
+			}
+			if answer.Header.CommandFlags&diam.ErrorFlag == 0 {
+				t.Error("the answer has no E bit, which a protocol error sets (RFC 6733 7.1.3)")
+			}
+			if o := identityOf(answer, avp.OriginHost); o != tt.from {
+				t.Errorf("answered by %q, want %q", o, tt.from)
+			}
+		})
+	}
+	n.hss.nothingSeen(t)
+	n.gw.nothingSeen(t)
+}
+
+// The default entry of the routing table takes the requests that no
+// route matches (RFC 6733 2.7): the relay of network B, which has no
+// route for the realm, answers them, and the relay of network A passes
+// that failure back as it came (6.2.2).
+func TestARelaySendsWhatNoRouteMatchesToTheDefaultEntry(t *testing.T) {
+	n := startRelayNetworks(t, relayB)
+	answer := n.send(t, n.scRequest(applicationIDS6c, "", "nowhere.example"))
+	if got, from := resultCode(answer), identityOf(answer, avp.OriginHost); got != DiameterRealmNotServed || from != relayB {
+		t.Errorf("Result-Code %d from %q, want DIAMETER_REALM_NOT_SERVED from the relay of network B", got, from)
+	}
+}
+
+// The routing table chooses the route of the application before the
+// route of every application of the realm, and then the default entry,
+// whatever their order.
+func TestRoutingTableLookup(t *testing.T) {
+	table := RoutingTable{Routes: []Route{
+		{Realm: otherRealm, Peers: []string{"every"}},
+		{Realm: otherRealm, Applications: []uint32{ApplicationIDSh, applicationIDS6c}, Peers: []string{"s6c"}},
+		{Realm: otherIMS, Applications: []uint32{applicationIDS6c}, Peers: []string{"ims"}},
+	}, Default: []string{"default"}}
+	for _, tt := range []struct {
+		realm       string
+		application uint32
+		want        string
+	}{
+		{otherRealm, applicationIDS6c, "s6c"},
+		{strings.ToUpper(otherRealm), ApplicationIDSh, "s6c"},
+		{otherRealm, ApplicationIDCx, "every"},
+		{otherIMS, ApplicationIDCx, "default"},
+		{"nowhere.example", applicationIDS6c, "default"},
+	} {
+		route, ok := table.Lookup(tt.realm, tt.application)
+		if !ok || len(route.Peers) != 1 || route.Peers[0] != tt.want {
+			t.Errorf("Lookup(%s, %d) = %+v, %v, want the route to %s", tt.realm, tt.application, route, ok, tt.want)
+		}
+	}
+	table.Default = nil
+	if route, ok := table.Lookup(otherIMS, ApplicationIDCx); ok {
+		t.Errorf("Lookup of an application that no route of the realm has, without a default entry: %+v", route)
+	}
+}
+
+// droppingRelay is a peer that opens the connection as a relay does,
+// and closes it when the first request after that comes. It returns its
+// address.
+func droppingRelay(t *testing.T, host string) string {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		cer, err := diam.ReadMessage(conn, dict.Default)
+		if err != nil {
+			return
+		}
+		local := Identity{OriginHost: host, OriginRealm: otherRealm}
+		capabilitiesExchangeAnswer(local, []uint32{ApplicationIDRelay}, net.IPv4(127, 0, 0, 1), messageIDs(cer), DiameterSuccess).WriteTo(conn)
+		for {
+			m, err := diam.ReadMessage(conn, dict.Default)
+			if err != nil || m.Header.CommandCode != diam.DeviceWatchdog {
+				return
+			}
+			deviceWatchdogAnswer(local, messageIDs(m)).WriteTo(conn)
+		}
+	}()
+	return listener.Addr().String()
+}
+
+// A peer whose connection closes after the request went out on it
+// leaves that request to the next peer of the route, which gets it with
+// the T flag, since the first may have taken it (RFC 6733 5.5.4).
+func TestARelaySendsTheRequestAgainWhenItsNextHopGoesAway(t *testing.T) {
+	const dropping = "dea-1." + otherRealm
+	hssB := newEndpoint(otherHSS, otherIMS)
+	hssServer, err := hssB.node.Listen("127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(hssServer.Stop)
+	server, _ := startRelay(t, relayA, RoutingTable{Routes: []Route{{Realm: otherRealm, Peers: []string{dropping, otherHSS}}}}, nil,
+		PeerConfig{Address: droppingRelay(t, dropping), OriginHost: dropping},
+		PeerConfig{Address: hssServer.Addr(), OriginHost: otherHSS})
+	scNode, scLogs := newTestNode(scHost, testTimers)
+	sc := scNode.Connect(PeerConfig{Address: server.Addr(), OriginHost: relayA})
+	t.Cleanup(sc.Stop)
+	waitForLog(t, scLogs, fields{"msg": "peer state", "to": "I-Open (OKAY)"})
+
+	n := relayNetworks{sc: sc, scNode: scNode}
+	answer := n.send(t, n.scRequest(applicationIDS6c, "", otherRealm))
+	if resultCode(answer) != DiameterSuccess || identityOf(answer, avp.OriginHost) != otherHSS {
+		t.Errorf("answer from %q with Result-Code %d, want the HSS's success", identityOf(answer, avp.OriginHost), resultCode(answer))
+	}
+	if got := hssB.request(t); !retransmitted(got) {
+		t.Error("the second peer got the request without the T flag")
 	}
 }

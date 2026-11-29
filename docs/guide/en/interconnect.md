@@ -703,7 +703,7 @@ The Japanese standard for the interconnect between IMS operators is TTC JJ-90.30
 
 ## What this project simplifies
 
-Each item has a `SIMPLIFIED:` comment in the code; `grep -rn "SIMPLIFIED:" internal/ibcf internal/b2bua internal/interconnect internal/sc internal/ipsmgw` lists them, with those of the SMS guide.
+Each item has a `SIMPLIFIED:` comment in the code; `grep -rn "SIMPLIFIED:" internal/ibcf internal/b2bua internal/interconnect internal/sc internal/ipsmgw internal/diameter/relay.go` lists them, with those of the SMS guide.
 
 | Where | What is left out | Why |
 | --- | --- | --- |
@@ -727,6 +727,9 @@ Each item has a `SIMPLIFIED:` comment in the code; `grep -rn "SIMPLIFIED:" inter
 | SC, TS 23.204 6.4 step 3 | The SC finds a user of another network by ENUM, not by asking that network's HSS through an SMS-GMSC. | This project has no SMS-GMSC, MAP or S6c. |
 | IP-SM-GW, TS 23.204 6.4 steps 2 to 4 | The short message crosses in a SIP MESSAGE with the RP-DATA alone, not over MAP or SGd, and not in the multipart form of TS 24.341 5.3.3.5.2. | The SC of this project reaches the HSS and the IP-SM-GW of its own network only: no MAP or Diameter link joins the two networks, only the IBCFs do. |
 | IP-SM-GW, TS 24.341 5.3.3.5.4 and 5.3.3.5.6, TS 23.204 6.5 step 6 | No delivery report crosses back. The sending side ends the delivery when the other network accepts the MESSAGE; the receiving side reports to its own SC only. | It keeps both IP-SM-GWs to what they already do. |
+| DEA, GSMA IR.88 3.1.3.2 | The DEA hides no topology. The Diameter names of the nodes behind it, such as the Origin-Host of a request and the Route-Records, reach the other network as they came. Their IP addresses do not, since only the DEA connects to the other network. | A relay must not change Origin-Host (RFC 6733 6.3), and no 3GPP clause says which AVPs an agent that hides the topology rewrites, or how. |
+| DEA, GSMA IR.88 3.1.3.2 | The DEA does none of the work of a proxy agent: no admission control, no policy, no inspection of the AVPs of an application, no filtering. | Relaying a request needs none of them. |
+| DEA, GSMA IR.88 3.1.3.4 | The DEA takes the next hop from the routing table of its configuration alone, and does not look one up with NAPTR and SRV queries in DNS. | IR.88 recommends the static table for the peers of another network. |
 
 ## Clean up
 
