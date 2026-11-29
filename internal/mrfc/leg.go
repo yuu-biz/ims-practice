@@ -49,12 +49,22 @@ type leg struct {
 	// each new description (RFC 3264 8).
 	sessionID string
 	version   uint64
+
+	// changing makes the changes of the session go one at a time, from
+	// the Modify for an offer to the final response that tells whether
+	// the offer and answer took place, and guards agreed: the mode, the
+	// remote address and the payload type that the termination sends
+	// with under the last offer and answer that took place.
+	changing sync.Mutex
+	agreed   agw.TerminationRequest
 }
 
-func newLeg(p Processor, contextID string, t agw.Termination, receive sdp.Codec, log *slog.Logger) *leg {
+// newLeg is the leg of the termination t, which the MRFP added for req.
+func newLeg(p Processor, contextID string, t agw.Termination, req agw.TerminationRequest, log *slog.Logger) *leg {
 	return &leg{
-		mrfp: p, context: contextID, id: t.ID, local: t.Local, receive: receive, sessionID: strconv.FormatUint(rand.Uint64N(1<<62), 10),
-		log: log.With("mrfp", p.Name, "context", contextID, "termination", string(t.ID)),
+		mrfp: p, context: contextID, id: t.ID, local: t.Local, receive: req.LocalMedia.Codecs[0], sessionID: strconv.FormatUint(rand.Uint64N(1<<62), 10),
+		agreed: agw.TerminationRequest{Mode: req.Mode, Remote: req.Remote, RemoteMedia: req.RemoteMedia},
+		log:    log.With("mrfp", p.Name, "context", contextID, "termination", string(t.ID)),
 	}
 }
 
@@ -183,7 +193,86 @@ func (l *leg) takeAnswer(body []byte) error {
 	if c, ok := pcmuOf(*m); ok {
 		change.RemoteMedia = agw.Media{Codecs: []sdp.Codec{c}}
 	}
-	return l.modify(change)
+	l.changing.Lock()
+	defer l.changing.Unlock()
+	if err := l.modify(change); err != nil {
+		return err
+	}
+	l.agree(change)
+	return nil
+}
+
+// agree records change, which an offer and answer have just made, as
+// the session of the termination. A change without a remote address or
+// payload type keeps the ones before it, as Modify does. changing is
+// held.
+func (l *leg) agree(change agw.TerminationRequest) {
+	l.agreed.Mode = change.Mode
+	if change.Remote.IsValid() {
+		l.agreed.Remote = change.Remote
+	}
+	if len(change.RemoteMedia.Codecs) > 0 {
+		l.agreed.RemoteMedia = change.RemoteMedia
+	}
+}
+
+// restore puts the termination back to the session of the last offer
+// and answer, after a request whose offer the termination took has
+// ended without a 2xx. changing is held.
+func (l *leg) restore() {
+	if err := l.modify(l.agreed); err != nil {
+		l.log.Warn("termination not put back to the last offer and answer", "error", err.Error())
+		return
+	}
+	l.log.Info("termination put back to the last offer and answer", "mode", string(l.agreed.Mode), "remote", l.agreed.Remote.String())
+}
+
+// takeOffer answers the offer o of r, a re-INVITE or an UPDATE within
+// the dialog, with direction. The termination takes the offer before
+// the answer goes, so that it sends as the answer says from the moment
+// the peer has it.
+//
+// A request that ends without a 2xx changes no state, and the session
+// stays as it was before it (RFC 3261 12.2.2, RFC 6141 3.1). That is so
+// when the MRFP or the answer fails here, and when the peer cancels a
+// re-INVITE while the MRFP changes the termination: the UA has answered
+// it with 487 then (RFC 3261 9.2), and Accept returns
+// sip.ErrRequestAnswered. The termination then goes back to the last
+// offer and answer. A request after that 487 waits on changing, so that
+// putting the termination back does not undo the change that it makes.
+// A 2xx makes the offer and answer of r the session, and a CANCEL that
+// comes after it changes nothing (RFC 3261 9.2). For a re-INVITE,
+// Accept returns once the ACK has come, so changing is held until then.
+func (m *MRFC) takeOffer(l *leg, r *sip.InDialogRequest, o offered, direction string) {
+	l.changing.Lock()
+	defer l.changing.Unlock()
+	change := agw.TerminationRequest{Remote: o.remote, RemoteMedia: agw.Media{Codecs: []sdp.Codec{o.codec}}, Mode: agw.Mode(direction)}
+	if err := l.modify(change); err != nil {
+		l.log.Warn("MRFP refused the new offer", "error", err.Error())
+		// A Modify that got no answer in time may have been carried out.
+		l.restore()
+		r.Reject(500)
+		return
+	}
+	body, err := l.answer(o, direction)
+	if err != nil {
+		l.restore()
+		r.Reject(488, m.warning(305, "Incompatible media format"))
+		return
+	}
+	_, err = r.Accept(body)
+	switch {
+	case errors.Is(err, sip.ErrRequestAnswered):
+		l.log.Info("offer given up before the answer", "method", string(r.Request.Method))
+		l.restore()
+	case errors.Is(err, sip.ErrCallEnded):
+		// A BYE has ended the dialog, and release subtracts the
+		// termination.
+	default:
+		// The 2xx with the answer has gone, even when no ACK came for
+		// it (ErrNoACK), and the UA then ends the dialog.
+		l.agree(change)
+	}
 }
 
 // release subtracts the termination, and tells whether that deleted the
@@ -237,19 +326,7 @@ func (m *MRFC) handle(l *leg, direction func(offered string) string) func(*sip.I
 				r.Reject(488, m.warning(305, "Incompatible media format"))
 				return
 			}
-			dir := direction(o.direction)
-			change := agw.TerminationRequest{Remote: o.remote, RemoteMedia: agw.Media{Codecs: []sdp.Codec{o.codec}}, Mode: agw.Mode(dir)}
-			if err := l.modify(change); err != nil {
-				l.log.Warn("MRFP refused the new offer", "error", err.Error())
-				r.Reject(500)
-				return
-			}
-			body, err := l.answer(o, dir)
-			if err != nil {
-				r.Reject(488, m.warning(305, "Incompatible media format"))
-				return
-			}
-			r.Accept(body)
+			m.takeOffer(l, r, o, direction(o.direction))
 		case method == sip.INVITE:
 			// A re-INVITE without an offer gets one in the 200, and the
 			// answer comes in the ACK (RFC 3261 14.2).

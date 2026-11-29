@@ -54,7 +54,7 @@ func (m *MRFC) announce(c *sip.IncomingCall, u sip.URI, a netann.Announcement, l
 	for _, only := range cx.Terminations {
 		t = *only
 	}
-	l := newLeg(p, cx.ID, t, req.LocalMedia.Codecs[0], log)
+	l := newLeg(p, cx.ID, t, req, log)
 	defer l.release()
 	c.Handle(m.handle(l, announcementDirection))
 
