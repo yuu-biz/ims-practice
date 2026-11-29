@@ -136,7 +136,7 @@ func provisioned(t *testing.T) kvstore.Store {
 
 // noSCSCFs is an S-CSCF that no test reaches: no user of the tests
 // registers before its subscription goes.
-type noSCSCFs struct{}
+type noSCSCFs struct{ noIPSMGWs }
 
 func (noSCSCFs) Request(context.Context, string, *diam.Message) (*diam.Message, error) {
 	return nil, errors.New("no S-CSCF")

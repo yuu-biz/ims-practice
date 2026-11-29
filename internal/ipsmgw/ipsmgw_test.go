@@ -120,6 +120,17 @@ type fakeHSS struct {
 	// set, and routingQueries counts those queries.
 	routing        atomic.Pointer[sgd.SendRoutingInfoForSMAnswer]
 	routingQueries atomic.Int64
+	// deliveryReports are the Report SM Delivery Status requests of the
+	// IP-SM-GW (TS 23.204 6.5 step 7), each answered DIAMETER_SUCCESS.
+	deliveryReports chan sgd.ReportSMDeliveryStatusRequest
+}
+
+func (f *fakeHSS) ReportSMDeliveryStatus(_ context.Context, r sgd.ReportSMDeliveryStatusRequest) (sgd.ReportSMDeliveryStatusAnswer, error) {
+	select {
+	case f.deliveryReports <- r:
+	default:
+	}
+	return sgd.ReportSMDeliveryStatusAnswer{Result: diameter.Base(diameter.DiameterSuccess)}, nil
 }
 
 func (f *fakeHSS) SendRoutingInfoForSM(context.Context, sgd.SendRoutingInfoForSMRequest) (sgd.SendRoutingInfoForSMAnswer, error) {
@@ -256,7 +267,8 @@ func newHarnessParts(t *testing.T, store ipsmgw.Store, reportTimeout time.Durati
 		t:  t,
 		sc: &fakeSC{submits: make(chan submitted, 10), reports: make(chan reported, 10)},
 		hss: &fakeHSS{updates: make(chan update, 10), notifications: make(chan notification, 10),
-			imsi: map[string]string{alice: aliceIMSI}, msisdn: map[string]string{}},
+			deliveryReports: make(chan sgd.ReportSMDeliveryStatusRequest, 10),
+			imsi:            map[string]string{alice: aliceIMSI}, msisdn: map[string]string{}},
 		received: make(chan *sip.Message, 10),
 		atSCSCF:  make(chan *sip.Message, 10),
 	}

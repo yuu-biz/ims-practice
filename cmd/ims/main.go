@@ -438,6 +438,9 @@ func run(configPath string, log *slog.Logger, level *slog.LevelVar) error {
 			IBCF:          c.IBCF,
 			UserLocks:     stores.locks(config.RoleIPSMGW, roleLog),
 			Diameter:      diameterIdentity(node),
+			// The ipsmgw role needs the diameter section, so the node is
+			// there.
+			AfterAnswer: node.AfterAnswer,
 		}, centre, ipsmgwStore(stores, roleLog), ipsmgw.HSSClients{Client: users, S6cClient: sgd.NewS6cClient(node, hss)}, resolver, roleLog)
 		ipsmgwRole.Store(g)
 		// The sweep that ends the deliveries whose TR1N has run out runs

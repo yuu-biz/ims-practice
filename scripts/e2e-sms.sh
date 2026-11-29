@@ -6,7 +6,9 @@
 #
 #   a) UE 1 to UE 2 and back: the short message crosses SGd to the
 #      Service Centre and comes back over it, with a status report at the
-#      end;
+#      end. The HSS forwards each routing info query of the Service Centre
+#      to the IP-SM-GW, which answers with an MT Correlation ID in place of
+#      the IMSI, and reports each delivery that got through to the HSS;
 #   b) UE 2 takes no short message (480). The Service Centre holds it,
 #      the HSS keeps the Service Centre's address, and once UE 2 is back
 #      the HSS alerts the Service Centre, which delivers it. UE 2 shows
@@ -368,6 +370,47 @@ rdr="diameter.cmd.code == 8388649 && $req"
 # network sends that notice in MAP-READY-FOR-SM (TS 29.002 12.4.1); the
 # command code is the experimental one of RFC 6733 11.2.1.
 ready="diameter.cmd.code == 16777214 && diameter.applicationId == 16777312 && $req"
+sra="diameter.cmd.code == 8388647 && $ans"
+ipsmgw_host=ipsmgw.ims.mnc001.mcc001.3gppnetwork.org
+# The User-Name of a TFR to UE 2: an MT Correlation ID, which has the
+# structure of an IMSI, starts with the MCC and MNC of UE 2's IMSI as six
+# digits, and is not that IMSI (TS 23.040 3.2.7a).
+mt_ue2='diameter.User-Name matches "^001010[0-9]{9}$" && diameter.User-Name != "001010000000002"'
+# forwarded_srr LABEL MSISDN: the SRR of the Service Centre that the last
+# expect found, as the HSS forwards it to the IP-SM-GW as a Diameter
+# proxy (TS 29.338 5.3.1.1.3): the same Session-Id and Origin-Host, a
+# Route-Record of the Service Centre, and the IP-SM-GW in
+# Destination-Host (RFC 6733 6.1.9). Then the answer of the IP-SM-GW to
+# the HSS, and the same answer from the HSS to the Service Centre. It
+# sets mt_id to the User-Name of that answer, an MT Correlation ID.
+forwarded_srr() {
+	local label="$1" msisdn="$2" sid
+	sid="$(field diameter.Session-Id | cut -d, -f1)"
+	expect "SRR HSS -> IP-SM-GW: $label, forwarded with a Route-Record of the SC" \
+		"$srr && ip.src == $hss && ip.dst == $ipsmgw && diameter.Session-Id == \"$sid\" && e164.msisdn == \"$msisdn\" && diameter.Origin-Host == \"$sc_host\" && diameter.Route-Record == \"$sc_host\" && diameter.Destination-Host == \"$ipsmgw_host\""
+	expect "SRA 2001 IP-SM-GW -> HSS with the IP-SM-GW alone as the serving node" \
+		"$sra && ip.src == $ipsmgw && ip.dst == $hss && diameter.Session-Id == \"$sid\" && diameter.Result-Code == 2001 && diameter.IP-SM-GW-Name == \"$ipsmgw_host\""
+	mt_id="$(field diameter.User-Name | cut -d, -f1)"
+	expect "SRA 2001 HSS -> SC: the answer of the IP-SM-GW, passed back" \
+		"$sra && ip.src == $hss && ip.dst == $sc && diameter.Session-Id == \"$sid\" && diameter.Result-Code == 2001 && diameter.Origin-Host == \"$ipsmgw_host\" && diameter.User-Name == \"${mt_id:-none}\""
+}
+# is_mt_correlation_id IMSI: mt_id is an MT Correlation ID for the user
+# of IMSI (TS 23.040 3.2.7a), not the IMSI itself.
+is_mt_correlation_id() {
+	if [[ "${mt_id:-}" =~ ^${1:0:6}[0-9]{9}$ && "$mt_id" != "$1" ]]; then
+		echo "ok   User-Name $mt_id is an MT Correlation ID in place of the IMSI $1"
+	else
+		echo "FAIL User-Name ${mt_id:-none} is not an MT Correlation ID for the IMSI $1"
+		fail=1
+	fi
+}
+# reported_delivered MSISDN: the IP-SM-GW reports a delivery that got
+# through to the HSS (TS 23.204 6.5 step 7), and the HSS answers.
+reported_delivered() {
+	expect "RDR IP-SM-GW -> HSS with SM-Delivery-Cause SUCCESSFUL_TRANSFER for $1" \
+		"$rdr && ip.src == $ipsmgw && ip.dst == $hss && e164.msisdn == \"$1\" && diameter.SM-Delivery-Cause == 2"
+	expect "RDA 2001 HSS -> IP-SM-GW" "$(answer_to) && ip.src == $hss && diameter.Result-Code == 2001"
+}
 # RP message types (TS 24.011 8.2.2) and TP message types (TS 23.040
 # 9.2.3.1). An RP-ACK from the network carries an SMS-SUBMIT-REPORT,
 # one from the MS an SMS-DELIVER-REPORT; both have TP-MTI 1 and 0, as
@@ -458,7 +501,8 @@ expect "OFR IP-SM-GW -> SC with the sender's MSISDN and the SMS-SUBMIT" "$ofr &&
 # the realm alone, so any instance of the Service Centre may answer.
 none "OFR of the IP-SM-GW naming a Destination-Host" "$ofr && ip.src == $ipsmgw && diameter.Destination-Host"
 expect "SRR SC -> HSS for UE 2's number (TS 23.040 8.2.2)" "$srr && ip.src == $sc && ip.dst == $hss && e164.msisdn == \"12025550102\""
-expect "SRA 2001 with the IP-SM-GW as the serving node and UE 2's IMSI" "$(answer_to) && diameter.Result-Code == 2001 && diameter.IP-SM-GW-Name && diameter.User-Name == \"001010000000002\""
+forwarded_srr "the query of the SMS-IWMSC" 12025550102
+is_mt_correlation_id 001010000000002
 # The Service Centre starts delivering as soon as it has taken the short
 # message, so the query of the delivery may come before this answer; both
 # are therefore looked for from here.
@@ -473,8 +517,9 @@ last="$after_sra"
 
 echo "the Service Centre delivers it (TS 23.040 8.1.1, TS 29.338 6.2.2)"
 expect "SRR SC -> HSS, the SMS-GMSC's own query before the delivery" "$srr && ip.src == $sc && ip.dst == $hss && e164.msisdn == \"12025550102\""
-expect "SRA 2001 with the IP-SM-GW" "$(answer_to) && diameter.Result-Code == 2001 && diameter.IP-SM-GW-Name"
-expect "TFR SC -> IP-SM-GW naming UE 2 by IMSI" "$tfr && ip.src == $sc && ip.dst == $ipsmgw && diameter.User-Name == \"001010000000002\" && diameter.SM-RP-UI"
+forwarded_srr "the query of the SMS-GMSC" 12025550102
+is_mt_correlation_id 001010000000002
+expect "TFR SC -> IP-SM-GW naming UE 2 by the MT Correlation ID of the SRA (TS 23.204 6.4 step 4)" "$tfr && ip.src == $sc && ip.dst == $ipsmgw && diameter.User-Name == \"${mt_id:-none}\" && diameter.SM-RP-UI"
 tfr_session="$(field diameter.Session-Id | cut -d, -f1)"
 expect "MT MESSAGE IP-SM-GW -> I-CSCF: RP-DATA with SMS-DELIVER, the entry point in Route" "$message && $sms && ip.src == $ipsmgw && ip.dst == $icscf && sip.Route contains \"<sip:ims.mnc001.mcc001.3gppnetwork.org;lr>\" && sip.r-uri == \"tel:+12025550102\" && $rp_data_mt && gsm_sms.tp-mti == 0 && gsm_sms.tp-oa == \"12025550101\" && gsm_sms.sms_text == \"$gsm_text\" && $smsip && sip.Request-Disposition == \"no-fork\""
 mt="$(field sip.Call-ID)"
@@ -492,10 +537,14 @@ expect "202 Accepted IP-SM-GW -> S-CSCF for the delivery report" "sip.Status-Cod
 # report, not the 200 to the MESSAGE that carried the short message.
 expect "TFA 2001 IP-SM-GW -> SC for that TFR" "$tfa && ip.src == $ipsmgw && ip.dst == $sc && diameter.Session-Id == \"$tfr_session\" && diameter.Result-Code == 2001"
 delivered_frame="$last"
+reported_delivered 12025550102
+last="$delivered_frame"
 
 echo "the status report of that short message"
 expect "SRR SC -> HSS for the sender" "$srr && ip.src == $sc && ip.dst == $hss && e164.msisdn == \"12025550101\""
-expect "TFR SC -> IP-SM-GW with the SMS-STATUS-REPORT" "$tfr && ip.src == $sc && ip.dst == $ipsmgw && diameter.User-Name == \"001010000000001\""
+forwarded_srr "the query for the sender" 12025550101
+is_mt_correlation_id 001010000000001
+expect "TFR SC -> IP-SM-GW with the SMS-STATUS-REPORT, naming UE 1 by the MT Correlation ID" "$tfr && ip.src == $sc && ip.dst == $ipsmgw && diameter.User-Name == \"${mt_id:-none}\""
 expect "status report IP-SM-GW -> I-CSCF: SMS-STATUS-REPORT, received by the SME" "$message && $sms && ip.src == $ipsmgw && sip.r-uri == \"tel:+12025550101\" && $rp_data_mt && gsm_sms.tp-mti == 2 && gsm_sms.tp-ra == \"12025550102\" && gsm_sms.dis_field.st_error == 0 && gsm_sms.dis.field_st_reason == 0"
 sr="$(field sip.Call-ID)"
 expect "status report reaches UE 1" "$message && sip.Call-ID == \"$sr\" && ip.dst == $ue1"
@@ -507,7 +556,8 @@ expect "MESSAGE UE 1 -> P-CSCF to +12025550198" "$message && $sms && ip.src == $
 mo="$(field sip.Call-ID)"
 expect "OFR IP-SM-GW -> SC" "$ofr && ip.src == $ipsmgw && ip.dst == $sc"
 expect "SRR SC -> HSS for 12025550198" "$srr && ip.src == $sc && e164.msisdn == \"12025550198\""
-expect "SRA DIAMETER_ERROR_USER_UNKNOWN" "$(answer_to) && diameter.Experimental-Result-Code == 5001"
+expect "SRA DIAMETER_ERROR_USER_UNKNOWN from the HSS itself" "$(answer_to) && ip.src == $hss && diameter.Experimental-Result-Code == 5001"
+none "SRR forwarded for a number no one has" "$srr && ip.src == $hss && e164.msisdn == \"12025550198\""
 # TS 29.338 6.2.1.1: the SMS-IWMSC refuses the short message with the
 # cause that says why, and the TP-FCS of its report tells the UE.
 expect "OFA DIAMETER_ERROR_SM_DELIVERY_FAILURE with INVALID_SME-ADDRESS" "$ofa && ip.src == $sc && diameter.Experimental-Result-Code == 5555 && diameter.SM-Enumerated-Delivery-Failure-Cause == 5"
@@ -517,7 +567,7 @@ refused_frame="$last"
 echo "b) UE 2 takes no short message: the Service Centre holds it (TS 23.204 6.5a)"
 last="$refused_frame"
 expect "MESSAGE UE 1 -> P-CSCF for the UE that takes none" "$message && $sms && ip.src == $ue1 && gsm_sms.sms_text == \"$away_text\""
-expect "TFR SC -> IP-SM-GW" "$tfr && ip.src == $sc && ip.dst == $ipsmgw && diameter.User-Name == \"001010000000002\""
+expect "TFR SC -> IP-SM-GW, with an MT Correlation ID for UE 2" "$tfr && ip.src == $sc && ip.dst == $ipsmgw && $mt_ue2"
 tfr_session="$(field diameter.Session-Id | cut -d, -f1)"
 expect "MT MESSAGE IP-SM-GW -> I-CSCF" "$message && $sms && ip.src == $ipsmgw && ip.dst == $icscf && gsm_sms.sms_text == \"$away_text\""
 mt="$(field sip.Call-ID)"
@@ -543,8 +593,9 @@ expect "ALA 2001 SC -> HSS" "$(answer_to) && diameter.Result-Code == 2001"
 # so its query may come before this answer.
 last="$alerted"
 expect "SRR SC -> HSS, now that the unreachable flag is clear" "$srr && ip.src == $sc && e164.msisdn == \"12025550102\""
-expect "SRA 2001 with the IP-SM-GW again" "$(answer_to) && diameter.Result-Code == 2001 && diameter.IP-SM-GW-Name"
-expect "TFR SC -> IP-SM-GW: the short message it held" "$tfr && ip.src == $sc && ip.dst == $ipsmgw && diameter.User-Name == \"001010000000002\""
+forwarded_srr "the query of the resend" 12025550102
+is_mt_correlation_id 001010000000002
+expect "TFR SC -> IP-SM-GW: the short message it held, with the MT Correlation ID of the SRA" "$tfr && ip.src == $sc && ip.dst == $ipsmgw && diameter.User-Name == \"${mt_id:-none}\""
 tfr_session="$(field diameter.Session-Id | cut -d, -f1)"
 expect "MT MESSAGE reaches UE 2, the text it did not take before" "$message && ip.dst == $ue2ip && gsm_sms.sms_text == \"$away_text\""
 mt="$(field sip.Call-ID)"
@@ -553,11 +604,12 @@ mt="$(field sip.Call-ID)"
 away_delivered="$last"
 expect "delivery report UE 2 -> P-CSCF: RP-ACK" "$message && $sms && ip.src == $ue2ip && sip.In-Reply-To == \"$mt\" && $rp_ack_mo"
 expect "TFA 2001 for that TFR" "$tfa && ip.src == $ipsmgw && ip.dst == $sc && diameter.Session-Id == \"$tfr_session\" && diameter.Result-Code == 2001"
+reported_delivered 12025550102
 
 echo "b) again: UE 2 only registers again, and that alone sets off the alert (TS 23.204 6.5b step 2a)"
 last="$away_delivered"
 expect "MESSAGE UE 1 -> P-CSCF for the UE that will only register again" "$message && $sms && ip.src == $ue1 && gsm_sms.sms_text == \"$rereg_text\""
-expect "TFR SC -> IP-SM-GW" "$tfr && ip.src == $sc && ip.dst == $ipsmgw && diameter.User-Name == \"001010000000002\""
+expect "TFR SC -> IP-SM-GW, with an MT Correlation ID for UE 2" "$tfr && ip.src == $sc && ip.dst == $ipsmgw && $mt_ue2"
 tfr_session="$(field diameter.Session-Id | cut -d, -f1)"
 expect "MT MESSAGE reaches UE 2" "$message && ip.dst == $ue2ip && gsm_sms.sms_text == \"$rereg_text\""
 mt="$(field sip.Call-ID)"
@@ -585,8 +637,9 @@ alerted="$last"
 expect "ALA 2001 SC -> HSS" "$(answer_to) && diameter.Result-Code == 2001"
 last="$alerted"
 expect "SRR SC -> HSS, now that the unreachable flag is clear" "$srr && ip.src == $sc && e164.msisdn == \"12025550102\""
-expect "SRA 2001 with the IP-SM-GW again" "$(answer_to) && diameter.Result-Code == 2001 && diameter.IP-SM-GW-Name"
-expect "TFR SC -> IP-SM-GW: the short message it held" "$tfr && ip.src == $sc && ip.dst == $ipsmgw && diameter.User-Name == \"001010000000002\""
+forwarded_srr "the query of the resend" 12025550102
+is_mt_correlation_id 001010000000002
+expect "TFR SC -> IP-SM-GW: the short message it held, with the MT Correlation ID of the SRA" "$tfr && ip.src == $sc && ip.dst == $ipsmgw && diameter.User-Name == \"${mt_id:-none}\""
 tfr_session="$(field diameter.Session-Id | cut -d, -f1)"
 expect "MT MESSAGE reaches UE 2, the text it did not take before" "$message && ip.dst == $ue2ip && gsm_sms.sms_text == \"$rereg_text\""
 mt="$(field sip.Call-ID)"
@@ -597,7 +650,7 @@ expect "TFA 2001 for that TFR" "$tfa && ip.src == $ipsmgw && ip.dst == $sc && di
 echo "c) UE 2 has no memory: the notification sets off the alert (TS 23.204 6.6, TS 23.040 3.2.6 item 2f)"
 last="$rereg_delivered"
 expect "MESSAGE UE 1 -> P-CSCF for the UE without memory" "$message && $sms && ip.src == $ue1 && gsm_sms.sms_text == \"$room_text\""
-expect "TFR SC -> IP-SM-GW" "$tfr && ip.src == $sc && ip.dst == $ipsmgw && diameter.User-Name == \"001010000000002\""
+expect "TFR SC -> IP-SM-GW, with an MT Correlation ID for UE 2" "$tfr && ip.src == $sc && ip.dst == $ipsmgw && $mt_ue2"
 tfr_session="$(field diameter.Session-Id | cut -d, -f1)"
 expect "MT MESSAGE reaches UE 2" "$message && ip.dst == $ue2ip && gsm_sms.sms_text == \"$room_text\""
 mt="$(field sip.Call-ID)"
@@ -620,10 +673,11 @@ expect "ALR HSS -> SC for UE 2" "$alr && ip.src == $hss && ip.dst == $sc && e164
 alerted="$last"
 expect "ALA 2001 SC -> HSS" "$(answer_to) && diameter.Result-Code == 2001"
 last="$alerted"
-expect "TFR SC -> IP-SM-GW: the short message it held" "$tfr && ip.src == $sc && ip.dst == $ipsmgw && diameter.User-Name == \"001010000000002\""
+expect "TFR SC -> IP-SM-GW: the short message it held, with an MT Correlation ID for UE 2" "$tfr && ip.src == $sc && ip.dst == $ipsmgw && $mt_ue2"
 tfr_session="$(field diameter.Session-Id | cut -d, -f1)"
 expect "MT MESSAGE reaches UE 2 again, with the same text" "$message && ip.dst == $ue2ip && gsm_sms.sms_text == \"$room_text\""
 expect "TFA 2001 for that TFR" "$tfa && ip.src == $ipsmgw && ip.dst == $sc && diameter.Session-Id == \"$tfr_session\" && diameter.Result-Code == 2001"
+reported_delivered 12025550102
 # The RP-ACK for the notification goes out only after the HSS has taken
 # it (TS 23.204 6.6), so it comes after the answer to the Ready-For-SM
 # and may come after the alert.
@@ -652,6 +706,14 @@ none "Sh update carrying anything but the IP-SM-GW's registration" 'diameter.cmd
 none "retransmitted MESSAGEs and their responses" 'sip.CSeq.method == "MESSAGE" && sip.resend == 1'
 # RFC 3261 18.1.1: a request over 1300 bytes does not go over UDP.
 none "SIP requests over 1300 bytes on UDP" 'sip.Method && udp && udp.length > 1308'
+# The IMSI of a user stays with the HSS and the IP-SM-GW: the Service
+# Centre gets an MT Correlation ID in its place, in every SRA and so in
+# every TFR (TS 23.040 3.2.7a NOTE).
+none "SRA to the SC or TFR carrying the IMSI of UE 1 or UE 2" \
+	"diameter.cmd.code in {8388646, 8388647} && (ip.src == $sc || ip.dst == $sc) && (diameter.User-Name == \"001010000000001\" || diameter.User-Name == \"001010000000002\")"
+# The Service Centre reports no delivery that got through: the SRA came
+# from the IP-SM-GW without MWD-Status, and the IP-SM-GW reports it.
+none "RDR SC -> HSS with SM-Delivery-Cause SUCCESSFUL_TRANSFER" "$rdr && ip.src == $sc && diameter.SM-Delivery-Cause == 2"
 # The Service Centre speaks Diameter with the IP-SM-GW and the HSS, and
 # with nobody else.
 none "Diameter between the Service Centre and a node other than the IP-SM-GW or the HSS" \

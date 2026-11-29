@@ -515,6 +515,7 @@ func TestASecondChangeWhileARoundIsMidPage(t *testing.T) {
 // unconnectedSCSCFs is the Diameter server of an instance that the
 // S-CSCF did not connect to: a request to it is not sent (Server.Request).
 type unconnectedSCSCFs struct {
+	noIPSMGWs
 	mu    sync.Mutex
 	tries int
 }

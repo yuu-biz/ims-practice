@@ -25,6 +25,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/fiorix/go-diameter/v4/diam"
+
 	"github.com/yuu-biz/ims-practice/internal/diameter"
 	"github.com/yuu-biz/ims-practice/internal/ims"
 	"github.com/yuu-biz/ims-practice/internal/maintenance"
@@ -87,6 +89,14 @@ type Config struct {
 	// message for a user of another IMS network leaves (deliver.go). The
 	// zero value has no host: every recipient is in the home network.
 	IBCF sip.URI
+	// AfterAnswer runs f once the answer to request, a Diameter request
+	// that the IP-SM-GW answers, is on its way: it is the AfterAnswer of
+	// the Diameter node that hands the IP-SM-GW its requests
+	// (diameter.Node.AfterAnswer). The IP-SM-GW reports a delivery that a
+	// TFR brought to the HSS after the TFA, as TS 23.204 6.5 steps 6 and 7
+	// order them. Nil runs f on a goroutine of its own as soon as the
+	// answer is given back.
+	AfterAnswer func(request *diam.Message, f func())
 	// UserLocks serialises what happens to the reg event subscription
 	// of one user. Nil means a lock per user in the memory of this
 	// process (ims.UserLocks), which serves an IP-SM-GW that runs as one
@@ -116,6 +126,12 @@ type HSS interface {
 	// step 3b). It returns the answer whatever its result says, and an
 	// error only when no answer came.
 	SendRoutingInfoForSM(ctx context.Context, req sgd.SendRoutingInfoForSMRequest) (sgd.SendRoutingInfoForSMAnswer, error)
+	// ReportSMDeliveryStatus tells the HSS that a short message reached
+	// the user, so that it clears what it holds for the user and alerts
+	// the service centres that still wait (TS 23.204 6.5 step 7, TS
+	// 23.040 3.2.6). It returns the answer whatever its result says, and
+	// an error only when no answer came.
+	ReportSMDeliveryStatus(ctx context.Context, req sgd.ReportSMDeliveryStatusRequest) (sgd.ReportSMDeliveryStatusAnswer, error)
 	// ReadyForSM tells the HSS that a user can take short messages
 	// again, so that it alerts the Service Centres that hold short
 	// messages for the user (TS 23.204 6.5b step 2d and 6.6 step 3). It

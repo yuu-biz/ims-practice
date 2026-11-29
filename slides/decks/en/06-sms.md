@@ -248,6 +248,24 @@ events:
     fields:
       - MSISDN: The recipient's, `12025550102`
       - Asks: Is there a user with this number?
+  - id: srr1-fwd
+    msg: SRR
+    from: hss
+    to: ipsmgw
+    proto: S6c
+    note: (on submit)
+    fields:
+      - Destination-Host: The IP-SM-GW registered for the user, which the HSS writes in
+      - Origin-Host: Still the SC. The HSS adds a Route-Record of the SC
+  - id: sra1-ip
+    msg: SRA
+    from: ipsmgw
+    to: hss
+    proto: S6c
+    note: (on submit)
+    fields:
+      - User-Name: An MT Correlation ID in place of the IMSI
+      - IP-SM-GW-Name: The IP-SM-GW itself, the only address it gives
   - id: sra1
     msg: SRA
     from: hss
@@ -256,8 +274,9 @@ events:
     note: (on submit)
     fields:
       - Result-Code: DIAMETER_SUCCESS (2001)
-      - IP-SM-GW-Name: The IP-SM-GW of UE 2, from the registration of R5
-      - User-Name: UE 2's IMSI
+      - Origin-Host: UE 2's IP-SM-GW. The HSS passes its answer back
+      - IP-SM-GW-Name: The IP-SM-GW of UE 2, the one registered in R5
+      - User-Name: An MT Correlation ID, not UE 2's IMSI
   - id: ofa
     msg: OFA
     from: sc
@@ -357,6 +376,31 @@ events:
     fields:
       - MSISDN: The recipient's, `12025550102`
       - Asked by: The SMS-GMSC that delivers. The first came from the SMS-IWMSC that took it
+  - id: srr2-fwd
+    msg: SRR
+    from: hss
+    to: ipsmgw
+    proto: S6c
+    note: (to deliver)
+    fields:
+      - Destination-Host: The IP-SM-GW registered for the user, which the HSS writes in
+      - Origin-Host: Still the SC. The HSS adds a Route-Record of the SC
+  - id: ipsmgw-corr
+    do: answers in place of the HSS
+    at: ipsmgw
+    fields:
+      - The user: Known from R5, with the IMSI that the UDA gave, so it asks the HSS nothing
+      - MT Correlation ID: The first six digits of the IMSI, then nine random digits
+      - The Store: Keeps the ID with the IMSI for five minutes, for every instance
+  - id: sra2-ip
+    msg: SRA
+    from: ipsmgw
+    to: hss
+    proto: S6c
+    note: (to deliver)
+    fields:
+      - User-Name: An MT Correlation ID in place of the IMSI
+      - IP-SM-GW-Name: The IP-SM-GW itself, the only address it gives
   - id: sra2
     msg: SRA
     from: hss
@@ -365,7 +409,7 @@ events:
     note: (to deliver)
     fields:
       - IP-SM-GW-Name: UE 2's IP-SM-GW again
-      - User-Name: UE 2's IMSI
+      - User-Name: A new MT Correlation ID
   - id: tfr
     msg: TFR
     from: sc
@@ -373,14 +417,14 @@ events:
     proto: SGd
     fields:
       - Destination-Host: The IP-SM-GW of the SRA. A TFR always names its node
-      - User-Name: UE 2's IMSI, `001010000000002`
+      - User-Name: The MT Correlation ID of the SRA
       - SC-Address: "`12025550100`, which becomes the RP-OA"
       - SM-RP-UI: SMS-DELIVER
   - id: ipsmgw-find
-    do: finds the user by IMSI
+    do: finds the user by the MT Correlation ID
     at: ipsmgw
     fields:
-      - User-Name: Matched against the IMSI read in the UDA of R5
+      - User-Name: Turned back into the IMSI in the Store, and matched against the IMSI read in the UDA of R5
       - Recipient: "`tel:+12025550102`, the tel URI of the IMSI"
       - The delivery: Put in the shared `Store` before the MESSAGE goes
   - id: m3-ip-i
@@ -519,6 +563,21 @@ events:
     fields:
       - Result-Code: DIAMETER_SUCCESS (2001)
       - Meaning: The short message arrived
+  - id: rdr-ok
+    msg: RDR
+    from: ipsmgw
+    to: hss
+    proto: S6c
+    note: (12)
+    fields:
+      - SM-Delivery-Cause: SUCCESSFUL_TRANSFER, in IP-SM-GW-SM-Delivery-Outcome
+      - User-Identifier: The MSISDN of the recipient
+  - id: rda-ok
+    msg: RDA
+    from: hss
+    to: ipsmgw
+    proto: S6c
+    note: (12)
   - id: sc-sr
     do: makes the status report
     at: sc
@@ -534,6 +593,24 @@ events:
     note: (status report)
     fields:
       - MSISDN: The sender's, `12025550101`
+  - id: srr3-fwd
+    msg: SRR
+    from: hss
+    to: ipsmgw
+    proto: S6c
+    note: (status report)
+    fields:
+      - Destination-Host: The IP-SM-GW registered for the user, which the HSS writes in
+      - Origin-Host: Still the SC. The HSS adds a Route-Record of the SC
+  - id: sra3-ip
+    msg: SRA
+    from: ipsmgw
+    to: hss
+    proto: S6c
+    note: (status report)
+    fields:
+      - User-Name: An MT Correlation ID in place of the IMSI
+      - IP-SM-GW-Name: The IP-SM-GW itself, the only address it gives
   - id: sra3
     msg: SRA
     from: hss
@@ -542,7 +619,7 @@ events:
     note: (status report)
     fields:
       - IP-SM-GW-Name: The IP-SM-GW of UE 1
-      - User-Name: UE 1's IMSI
+      - User-Name: An MT Correlation ID for UE 1
   - id: tfr3
     msg: TFR
     from: sc
@@ -550,7 +627,7 @@ events:
     proto: SGd
     note: (status report)
     fields:
-      - User-Name: UE 1's IMSI, `001010000000001`
+      - User-Name: The MT Correlation ID of the SRA
       - SM-RP-UI: SMS-STATUS-REPORT
   - id: m5-ip-i
     msg: MESSAGE
@@ -664,6 +741,21 @@ events:
     note: (status report)
     fields:
       - Result-Code: DIAMETER_SUCCESS (2001)
+  - id: rdr3
+    msg: RDR
+    from: ipsmgw
+    to: hss
+    proto: S6c
+    note: (status report)
+    fields:
+      - SM-Delivery-Cause: SUCCESSFUL_TRANSFER, in IP-SM-GW-SM-Delivery-Outcome
+      - User-Identifier: The MSISDN of the recipient
+  - id: rda3
+    msg: RDA
+    from: hss
+    to: ipsmgw
+    proto: S6c
+    note: (status report)
   - id: a1-tfr
     msg: TFR
     from: sc
@@ -853,6 +945,24 @@ events:
     to: hss
     proto: S6c
     note: (A8)
+  - id: a8-srr-fwd
+    msg: SRR
+    from: hss
+    to: ipsmgw
+    proto: S6c
+    note: (A8)
+    fields:
+      - Destination-Host: The IP-SM-GW registered for the user, which the HSS writes in
+      - Origin-Host: Still the SC. The HSS adds a Route-Record of the SC
+  - id: a8-sra-ip
+    msg: SRA
+    from: ipsmgw
+    to: hss
+    proto: S6c
+    note: (A8)
+    fields:
+      - User-Name: An MT Correlation ID in place of the IMSI
+      - IP-SM-GW-Name: The IP-SM-GW itself, the only address it gives
   - id: a8-sra
     msg: SRA
     from: hss
@@ -860,8 +970,8 @@ events:
     proto: S6c
     note: (A8)
     fields:
-      - IP-SM-GW-Name: "There again: UNRI is clear"
-      - MWD-Status: "Mostly 0: the SC is in the MWD, and no flag is set"
+      - IP-SM-GW-Name: "There again: UNRI is clear, so the HSS forwards the query"
+      - MWD-Status: "None: the IP-SM-GW answered, and it does not ask the HSS"
   - id: a8-tfr
     msg: TFR
     from: sc
@@ -964,6 +1074,21 @@ events:
     note: (A9)
     fields:
       - Result-Code: DIAMETER_SUCCESS (2001)
+  - id: a9-rdr
+    msg: RDR
+    from: ipsmgw
+    to: hss
+    proto: S6c
+    note: (A9)
+    fields:
+      - SM-Delivery-Cause: SUCCESSFUL_TRANSFER, in IP-SM-GW-SM-Delivery-Outcome
+      - User-Identifier: The MSISDN of the recipient
+  - id: a9-rda
+    msg: RDA
+    from: hss
+    to: ipsmgw
+    proto: S6c
+    note: (A9)
   - id: b1-tfr
     msg: TFR
     from: sc
@@ -1198,6 +1323,24 @@ events:
     to: hss
     proto: S6c
     note: (retry)
+  - id: d1-srr-fwd
+    msg: SRR
+    from: hss
+    to: ipsmgw
+    proto: S6c
+    note: (retry)
+    fields:
+      - Destination-Host: The IP-SM-GW registered for the user, which the HSS writes in
+      - Origin-Host: Still the SC. The HSS adds a Route-Record of the SC
+  - id: d1-sra-ip
+    msg: SRA
+    from: ipsmgw
+    to: hss
+    proto: S6c
+    note: (retry)
+    fields:
+      - User-Name: An MT Correlation ID in place of the IMSI
+      - IP-SM-GW-Name: The IP-SM-GW itself, the only address it gives
   - id: d1-sra
     msg: SRA
     from: hss
@@ -1205,8 +1348,8 @@ events:
     proto: S6c
     note: (retry)
     fields:
-      - IP-SM-GW-Name: "There: a full memory sets no UNRI"
-      - MWD-Status: Bit 2, MCEF-Set, is set. Bit 0 is clear
+      - IP-SM-GW-Name: "There: a full memory sets no UNRI, so the HSS forwards the query"
+      - MWD-Status: "None, although MCEF is set in the HSS: the IP-SM-GW answered"
   - id: d2-tfr
     msg: TFR
     from: sc
@@ -1221,15 +1364,15 @@ events:
     note: (D2)
     fields:
       - Result-Code: DIAMETER_SUCCESS (2001)
-  - id: sc-report
+  - id: ipsmgw-report
     do: reports the delivery to the HSS
-    at: sc
+    at: ipsmgw
     fields:
-      - Input: MCEF-Set in the MWD-Status of the SRA
-      - Decision: Reports the delivery once
+      - Input: The TFA of a delivery that got through
+      - Decision: Reports every such delivery once. It does not know the flags of the HSS
   - id: d3-rdr
     msg: RDR
-    from: sc
+    from: ipsmgw
     to: hss
     proto: S6c
     note: (D3)
@@ -1244,7 +1387,7 @@ events:
   - id: d3-rda
     msg: RDA
     from: hss
-    to: sc
+    to: ipsmgw
     proto: S6c
     note: (D3)
   - id: f-ofr
@@ -1346,6 +1489,18 @@ events:
     to: hss
     proto: S6c
     note: (acceptance)
+  - id: ov-srr1-fwd
+    msg: SRR
+    from: hss
+    to: ipsmgw
+    proto: S6c
+    note: (acceptance)
+  - id: ov-sra1-ip
+    msg: SRA
+    from: ipsmgw
+    to: hss
+    proto: S6c
+    note: (acceptance)
   - id: ov-sra1
     msg: SRA
     from: hss
@@ -1371,6 +1526,18 @@ events:
   - id: ov-srr2
     msg: SRR
     from: sc
+    to: hss
+    proto: S6c
+    note: (delivery)
+  - id: ov-srr2-fwd
+    msg: SRR
+    from: hss
+    to: ipsmgw
+    proto: S6c
+    note: (delivery)
+  - id: ov-sra2-ip
+    msg: SRA
+    from: ipsmgw
     to: hss
     proto: S6c
     note: (delivery)
@@ -1415,6 +1582,18 @@ events:
   - id: ov-srr3
     msg: SRR
     from: sc
+    to: hss
+    proto: S6c
+    note: (status report)
+  - id: ov-srr3-fwd
+    msg: SRR
+    from: hss
+    to: ipsmgw
+    proto: S6c
+    note: (status report)
+  - id: ov-sra3-ip
+    msg: SRA
+    from: ipsmgw
     to: hss
     proto: S6c
     note: (status report)
@@ -1650,25 +1829,25 @@ steps:
       The 202 only says that the IP-SM-GW got the MESSAGE.
   - id: accept
     title: The SC takes it on, and the submit report comes back (5 to 7)
-    show: [ov-ofr, ov-srr1, ov-sra1, ov-ofa, ov-m2, ov-m2a]
+    show: [ov-ofr, ov-srr1, ov-srr1-fwd, ov-sra1-ip, ov-sra1, ov-ofa, ov-m2, ov-m2a]
     active: ov-m2
     detail: []
     checkpoint: true
     text: |
-      The SC checks the number of the recipient with the HSS, then takes the message on in the OFA.
+      The SC checks the number of the recipient with the HSS, which forwards the query to the IP-SM-GW of the recipient. Then the SC takes the message on in the OFA.
       The RP-ACK of the submit report tells UE 1 that the SC took it on.
   - id: deliver
     title: The SC delivers, and UE 2 sends the delivery report (8 to 12)
-    show: [ov-srr2, ov-sra2, ov-tfr, ov-m3, ov-m3a, ov-m4, ov-m4a, ov-tfa]
+    show: [ov-srr2, ov-srr2-fwd, ov-sra2-ip, ov-sra2, ov-tfr, ov-m3, ov-m3a, ov-m4, ov-m4a, ov-tfa]
     active: ov-tfa
     detail: []
     checkpoint: true
     text: |
       The 200 of UE 2 says that the MESSAGE arrived; the RP-ACK of the delivery report, that UE 2 took the short message.
-      The TFA goes back to the SC after the delivery report.
+      The TFA goes back to the SC after the delivery report. The report of the IP-SM-GW to the HSS that follows it is left out.
   - id: status
     title: The status report reaches UE 1 (13 to 15)
-    show: [ov-srr3, ov-sra3, ov-tfr3, ov-m5, ov-m5a, ov-m6, ov-m6a, ov-tfa3]
+    show: [ov-srr3, ov-srr3-fwd, ov-sra3-ip, ov-sra3, ov-tfr3, ov-m5, ov-m5a, ov-m6, ov-m6a, ov-tfa3]
     active: ov-m5
     detail: []
     text: The SC delivers it to the sender the same way as any short message. The status report says that the message reached the recipient.
@@ -1848,12 +2027,23 @@ steps:
     zoom: [ipsmgw, sc, hss]
     checkpoint: true
     text: S6c command 8388647. It checks that a user has the number.
+  - id: forward
+    title: The HSS forwards the query to UE 2's IP-SM-GW
+    show: [srr1-fwd]
+    zoom: [ipsmgw, sc, hss]
+    checkpoint: true
+    text: UE 2 has the IP-SM-GW registered by the PUR of R5, so the HSS acts as a Diameter proxy and names that IP-SM-GW as the destination.
+  - id: answer
+    title: The IP-SM-GW answers in place of the HSS
+    show: [sra1-ip]
+    zoom: [ipsmgw, sc, hss]
+    text: It knows UE 2 from R5, so it asks the HSS nothing. It gives its own address and an MT Correlation ID.
   - id: sra
-    title: The HSS names UE 2's IP-SM-GW (SRA)
+    title: The HSS passes the answer back (SRA)
     show: [sra1]
     zoom: [ipsmgw, sc, hss]
     checkpoint: true
-    text: The IP-SM-GW registered by the PUR of R5. A number that no subscriber has gets DIAMETER_ERROR_USER_UNKNOWN here.
+    text: The SC learns UE 2's IP-SM-GW, but not UE 2's IMSI. A number that no subscriber has gets DIAMETER_ERROR_USER_UNKNOWN from the HSS itself.
   - id: ofa
     title: The SC takes it (OFA)
     detail: [sra1]
@@ -1865,7 +2055,7 @@ steps:
 | Look at | What to see |
 | --- | --- |
 | OFR and OFA | The IP-SM-GW hands the SMS-SUBMIT to the Service Centre over SGd, and the answer carries the submit report. |
-| SRR and SRA | The Service Centre asks the HSS over S6c whether anyone has the recipient's number. |
+| SRR and SRA | The Service Centre asks the HSS over S6c whether anyone has the recipient's number. The HSS forwards the SRR to the IP-SM-GW, with a Route-Record of the SC, and the SRA comes back from the IP-SM-GW with an MT Correlation ID in User-Name. |
 
 The filter is `diameter.cmd.code in {8388645, 8388647} || sip.In-Reply-To`. It keeps the submit report of the next slide too.
 
@@ -1932,7 +2122,7 @@ steps:
 
 ```ims-scene
 id: sc-deliver
-lead: Before it delivers, the SC asks the HSS again. The TFR names the recipient by IMSI.
+lead: Before it delivers, the SC asks the HSS again, and the IP-SM-GW answers. The TFR names the recipient by the MT Correlation ID of that answer.
 steps:
   - id: make
     title: The SC makes the SMS-DELIVER
@@ -1945,12 +2135,25 @@ steps:
     zoom: [ipsmgw, sc, hss]
     checkpoint: true
     text: The first query was the SMS-IWMSC's. The user may have moved or gone away since.
-  - id: sra
-    title: The IP-SM-GW again (SRA)
-    show: [sra2]
+  - id: forward
+    title: The HSS forwards it to the IP-SM-GW
+    show: [srr2-fwd]
+    zoom: [ipsmgw, sc, hss]
+    text: As for the first query. The query keeps the Origin-Host of the SC.
+  - id: correlate
+    title: The IP-SM-GW gives an MT Correlation ID
+    show: [ipsmgw-corr]
+    focus: [ipsmgw]
     zoom: [ipsmgw, sc, hss]
     checkpoint: true
-    text: The SRA names UE 2's IP-SM-GW and gives UE 2's IMSI.
+    text: It keeps the ID with UE 2's IMSI in the shared `Store`, so that whichever instance gets the TFR finds UE 2.
+  - id: sra
+    title: The IP-SM-GW again (SRA)
+    show: [sra2-ip, sra2]
+    active: sra2
+    zoom: [ipsmgw, sc, hss]
+    checkpoint: true
+    text: The SRA names UE 2's IP-SM-GW and gives the MT Correlation ID. It has no MWD-Status.
   - id: tfr
     title: The SC hands it to the IP-SM-GW in a TFR (8)
     show: [tfr]
@@ -1958,20 +2161,22 @@ steps:
     checkpoint: true
     text: SGd command 8388646. This TFR gets no answer until the delivery is over.
   - id: find
-    title: The IP-SM-GW finds UE 2 by IMSI
+    title: The IP-SM-GW finds UE 2 by the MT Correlation ID
     show: [ipsmgw-find]
     focus: [ipsmgw]
-    text: It uses the IMSI read in the UDA of R5. It puts the delivery in the shared `Store` before the MESSAGE goes.
+    text: It turns the ID back into the IMSI, and finds UE 2 by the IMSI read in the UDA of R5. It puts the delivery in the shared `Store` before the MESSAGE goes.
 ```
 
 | Look at | What to see |
 | --- | --- |
-| TFR | The Service Centre forwards the SMS-DELIVER to the IP-SM-GW over SGd, naming the recipient by IMSI. |
+| SRR forwarded by the HSS | From the HSS to the IP-SM-GW, with the Origin-Host of the Service Centre and a Route-Record of it. |
+| TFR | The Service Centre forwards the SMS-DELIVER to the IP-SM-GW over SGd, naming the recipient by the MT Correlation ID in User-Name: the six digits of MCC and MNC, then nine more. |
 
 - The SMS-DELIVER differs from the SMS-SUBMIT in two things: TP-DA became TP-OA, and TP-SCTS is new.
 - A TFR always names its node in Destination-Host: the IP-SM-GW of the SRA.
+- The SC never learns UE 2's IMSI: the MT Correlation ID stands in for it (TS 23.040 3.2.7a).
 
-> Guide: [8](../../../docs/guide/en/sms.md#8-the-sc-forwards-the-message-and-the-ip-sm-gw-delivers-it-tfr-and-sms-deliver). TS 23.040 8.1.1. TS 29.338 6.2.2, 6.3.1.2.
+> Guide: [8](../../../docs/guide/en/sms.md#8-the-sc-forwards-the-message-and-the-ip-sm-gw-delivers-it-tfr-and-sms-deliver). TS 23.040 8.1.1, 3.2.7a. TS 29.338 5.3.1.1.3, 6.2.2, 6.3.1.2. TS 24.341 5.3.3.3. TS 23.204 6.4.
 
 ---
 
@@ -2064,6 +2269,12 @@ steps:
     active: tfa
     zoom: [ipsmgw, sc, hss]
     text: The answer to the TFR of step 8 comes only now. The TFR waits as long as the delivery takes, up to 66 seconds here.
+  - id: rdr
+    title: The IP-SM-GW reports the delivery to the HSS
+    show: [rdr-ok, rda-ok]
+    active: rdr-ok
+    zoom: [ipsmgw, sc, hss]
+    text: After the TFA, an RDR with SUCCESSFUL_TRANSFER. The HSS clears any flag it has for UE 2.
 ```
 
 | Look at | What to see |
@@ -2076,6 +2287,7 @@ steps:
 
 - The delivery report is a MESSAGE that UE 2 originates, so UE 2's own iFC takes it to the IP-SM-GW.
 - The state of a delivery is in the `Store` of the IP-SM-GW, so whichever IP-SM-GW gets the delivery report can finish the delivery.
+- The IP-SM-GW reports every delivery that got through to the HSS (TS 23.204 6.5 step 7). The SC does not report it: the SRA came from the IP-SM-GW and has no MWD-Status.
 
 > Guide: [11](../../../docs/guide/en/sms.md#11-ue-2-sends-the-delivery-report) and [12](../../../docs/guide/en/sms.md#12-the-delivery-report-reaches-the-ip-sm-gw-through-ue-2s-criteria). TS 24.341 5.3.2.4, 5.3.3.4.1. TS 23.204 6.5.
 
@@ -2096,18 +2308,18 @@ steps:
     text: UE 1 asked for it with TP-SRR in the SMS-SUBMIT. The SC makes it as soon as the TFA of step 12 is in.
   - id: srr
     title: It asks the HSS about the sender (SRR and SRA)
-    only: [srr3, sra3]
+    only: [srr3, srr3-fwd, sra3-ip, sra3]
     active: sra3
     zoom: [ipsmgw, sc, hss]
-    detail: [srr3, sra3]
+    detail: [srr3-fwd, sra3]
     checkpoint: true
-    text: This time the recipient is UE 1. The HSS names UE 1's IP-SM-GW.
+    text: This time the recipient is UE 1. The HSS forwards the query to UE 1's IP-SM-GW, which answers with an MT Correlation ID for UE 1.
   - id: tfr
     title: It goes to the IP-SM-GW in a TFR (13)
     show: [tfr3]
     zoom: [ipsmgw, sc, hss]
     checkpoint: true
-    text: SM-RP-UI is the SMS-STATUS-REPORT. The recipient is UE 1's IMSI.
+    text: SM-RP-UI is the SMS-STATUS-REPORT. The recipient is the MT Correlation ID of that answer.
   - id: send
     title: The status report reaches UE 1 (14)
     only: [m5-ip-i, lir-m5, lia-m5, m5-i-s, m5-s-p, m5-p-ue1]
@@ -2130,9 +2342,9 @@ steps:
     text: Like UE 2 in step 11, it says that the status report arrived. UE 1's own iFC takes it to the IP-SM-GW.
   - id: end
     title: The 202 and the TFA end the delivery
-    show: [m6a-ip-s, m6a-s-p, m6a-p-ue1, tfa3]
+    show: [m6a-ip-s, m6a-s-p, m6a-p-ue1, tfa3, rdr3, rda3]
     active: tfa3
-    text: The IP-SM-GW answers 202, and tells the SC in a TFA that the status report was delivered.
+    text: The IP-SM-GW answers 202, tells the SC in a TFA that the status report was delivered, and reports that delivery to the HSS in an RDR.
 ```
 
 - UE 1 asked for a status report with TP-SRR in the SMS-SUBMIT.
@@ -2303,15 +2515,16 @@ steps:
   - id: srr
     title: The SC asks the HSS (SRR)
     hide: [a7-alr]
-    show: [a8-srr]
+    show: [a8-srr, a8-srr-fwd]
+    active: a8-srr-fwd
     zoom: [ipsmgw, sc, hss]
-    text: Unlike after A4, UNRI is now clear.
+    text: Unlike after A4, UNRI is now clear, so the HSS forwards the query to the IP-SM-GW.
   - id: sra
     title: The IP-SM-GW is named again (SRA and ALA)
-    show: [a8-sra, a7-ala]
+    show: [a8-sra-ip, a8-sra, a7-ala]
     active: a8-sra
     zoom: [ipsmgw, sc, hss]
-    text: The SC starts the delivery before it answers the ALR, and the HSS takes the SC out of the MWD only after the ALA, so MWD-Status in the SRA is mostly 0.
+    text: The SC starts the delivery before it answers the ALR. The SRA comes from the IP-SM-GW, which does not ask the HSS, so it carries no MWD-Status.
   - id: tfr
     title: It sends what it held in a TFR
     show: [a8-tfr]
@@ -2329,17 +2542,24 @@ steps:
     only: [a8-tfr, a9-ue2-p, a9-p-s, a9-s-ip, a9a-ip-s, a9a-s-p, a9a-p-ue2, a9-tfa]
     active: a9-tfa
     text: UE 2's delivery report reaches the IP-SM-GW, and the TFA says 2001.
+  - id: rdr
+    title: The IP-SM-GW reports the delivery (A9)
+    show: [a9-rdr, a9-rda]
+    active: a9-rdr
+    zoom: [ipsmgw, sc, hss]
+    text: As after step 12. Here no flag is left in the HSS, so the report changes nothing there.
 ```
 
 | Look at | What to see |
 | --- | --- |
-| MWD-Status of the SRA | Mostly 0: the SC's address is in the MWD, and no flag is set. |
+| SRR and SRA | The HSS forwards the SRR to the IP-SM-GW again, and the SRA, with an MT Correlation ID, has no MWD-Status. |
 | TFA | 2001. As in step 12, it follows the delivery report. |
+| RDR of the IP-SM-GW | SUCCESSFUL_TRANSFER, after the TFA. |
 
-- No flag is set, so the SC does not report this delivery to the HSS. It reports one when a flag stays set (D1 to D3).
+- The IP-SM-GW reports this delivery as it reports every one. The report matters when a flag stays set (D1 to D3).
 - If UE 2 sends nothing and only registers again, the IP-SM-GW sends the HSS the same news (C1 to C4 of the guide). The resend is the one of this slide.
 
-> Guide: ["UE 2 takes no short message"](../../../docs/guide/en/sms.md#ue-2-takes-no-short-message) and ["UE 2 only registers again"](../../../docs/guide/en/sms.md#ue-2-only-registers-again). TS 29.338 5.3.3.8. TS 23.040 3.2.6.
+> Guide: ["UE 2 takes no short message"](../../../docs/guide/en/sms.md#ue-2-takes-no-short-message) and ["UE 2 only registers again"](../../../docs/guide/en/sms.md#ue-2-only-registers-again). TS 29.338 5.3.1.1.3. TS 23.204 6.5. TS 23.040 3.2.6.
 
 ---
 
@@ -2461,19 +2681,21 @@ The filter is `diameter.Alert-Reason == 1`. The resend is the one of A8 and A9.
 
 ```ims-scene
 id: retry
-lead: When the RP-SMMA is lost, MCEF stays set. The retry of the SC sends the short message again, and the SC then reports the delivery to the HSS.
+lead: When the RP-SMMA is lost, MCEF stays set. The retry of the SC sends the short message again, and the IP-SM-GW then reports the delivery to the HSS.
 steps:
   - id: srr
     title: The SRR at the retry (D1)
-    only: [d1-srr]
+    only: [d1-srr, d1-srr-fwd]
+    active: d1-srr-fwd
     zoom: [ipsmgw, sc, hss]
     text: After B1 to B4, UE 2 has room again, but its RP-SMMA was lost. The retry comes after the interval of `retry_delays`.
   - id: sra
-    title: The SRA has MCEF-Set
-    show: [d1-sra]
+    title: The IP-SM-GW answers, without MWD-Status
+    show: [d1-sra-ip, d1-sra]
+    active: d1-sra
     zoom: [ipsmgw, sc, hss]
     checkpoint: true
-    text: It says that the HSS has MCEF set for the user.
+    text: A full memory sets no UNRI, so the HSS forwards the query. The SC does not learn that MCEF is set.
   - id: tfr
     title: The SC sends a TFR (D2)
     show: [d2-tfr]
@@ -2485,20 +2707,20 @@ steps:
     zoom: [ipsmgw, sc, hss]
     text: After the delivery report, the TFA says 2001.
   - id: decide
-    title: The SC decides to report the delivery
-    show: [sc-report]
-    focus: [sc]
+    title: The IP-SM-GW reports the delivery
+    show: [ipsmgw-report]
+    focus: [ipsmgw]
     zoom: [ipsmgw, sc, hss]
-    text: The delivery succeeded while the HSS had a flag set, so the SC reports it.
+    text: It does not know whether the HSS has a flag set, so it reports every delivery that got through.
   - id: rdr
     title: An RDR with SUCCESSFUL_TRANSFER (D3)
     show: [d3-rdr]
     zoom: [ipsmgw, sc, hss]
     checkpoint: true
-    text: The SC sends this report once.
+    text: The IP-SM-GW sends this report once.
   - id: clear
     title: The HSS clears MCEF
-    detail: [d1-sra, hss-success]
+    detail: [d3-rdr, hss-success]
     show: [hss-success, d3-rda]
     active: hss-success
     focus: [hss]
@@ -2510,14 +2732,14 @@ An RP-SMMA can be lost. MCEF then stays set, no registration of UE 2 alerts the 
 
 | Step | What to see |
 | --- | --- |
-| D1 | The SRR at the retry. The SRA names the IP-SM-GW, and its MWD-Status has bit 2, MCEF-Set. |
+| D1 | The SRR at the retry. The HSS forwards it, and the IP-SM-GW answers with its address and an MT Correlation ID, without MWD-Status. |
 | D2 | The delivery of A8 and A9. The TFA says 2001. |
-| D3 | An RDR with SUCCESSFUL_TRANSFER: the HSS had a flag set, so the SC reports the delivery. The HSS clears MCEF and takes the SC's address out of the MWD. |
+| D3 | An RDR with SUCCESSFUL_TRANSFER from the IP-SM-GW, which reports every delivery that got through. The HSS clears MCEF and takes the SC's address out of the MWD. |
 
 - In this network the retry is an hour away. `TestARetryAfterAFullMemoryClearsTheFlag` in `internal/ipsmgw/chain_test.go` runs these steps with a retry after one second.
-- After an alert the flags are already clear, so the SRA of A8 has no MCEF-Set and no such RDR follows.
+- After an alert the flags are already clear, so the RDR of A9 changes nothing in the HSS. Here it is the report that clears MCEF.
 
-> Guide: ["The notification of free memory is lost"](../../../docs/guide/en/sms.md#the-notification-of-free-memory-is-lost). TS 29.338 5.3.3.8, 5.2.3.1, 5.3.3.19. TS 23.040 10.1, 3.2.6.
+> Guide: ["The notification of free memory is lost"](../../../docs/guide/en/sms.md#the-notification-of-free-memory-is-lost). TS 29.338 5.2.3.1, 5.3.3.19. TS 23.204 6.5. TS 23.040 3.2.6.
 
 ---
 
@@ -2639,6 +2861,7 @@ The right column says which of the six MESSAGEs, and which Diameter messages, ea
 | `diameter.cmd.code == 306 \|\| diameter.cmd.code == 307` | The Sh messages: UDR, UDA, PUR, PUA. |
 | `diameter.applicationId == 16777313` | SGd, between the IP-SM-GW and the SC. `16777312` is S6c. |
 | `diameter.cmd.code == 16777214` | Ready-For-SM, this project's own command, and its answers. |
+| `diameter.Route-Record` | The routing info queries that the HSS forwards to the IP-SM-GW. |
 
 > Guide: ["Wireshark display filters"](../../../docs/guide/en/sms.md#wireshark-display-filters), and [the capture guide, "Display filters for SMS over IP"](../../../docs/guide/en/capture.md#display-filters-for-sms-over-ip)
 
@@ -2653,8 +2876,8 @@ The right column says which of the six MESSAGEs, and which Diameter messages, ea
 | The third-party REGISTER | `internal/scscf/thirdparty.go` |
 | Matching Accept-Contact | `internal/scscf/callerprefs.go` |
 | The IP-SM-GW | `message.go`, `deliver.go`, `regevent.go`, `store.go` in `internal/ipsmgw` (`message`, `submit`, `outcomeOfReport`) |
-| The Service Centre | `submit.go`, `deliver.go`, `alert.go`, `store.go` in `internal/smsc` (`takeShortMessage`, `attemptHead`, `reportDelivered`) |
-| SGd and S6c | `internal/sgd`, `internal/hss/s6c.go` (`servingNode`, `readyForSM`) |
+| The Service Centre | `submit.go`, `deliver.go`, `alert.go`, `store.go` in `internal/smsc` (`takeShortMessage`, `attemptHead`) |
+| SGd and S6c | `internal/sgd`, `internal/hss/s6c.go` (`servingNode`, `forwardToIPSMGW`, `readyForSM`), `internal/ipsmgw/routing.go` (`sendRoutingInfoForSM`) |
 | The SC boundary, the SC stub | `internal/ipsmgw/servicecentre.go`, `internal/sc` |
 | Sh | `internal/sh`, `internal/hss/sh.go` |
 | The UE | `internal/ue/sms.go` |
@@ -2680,7 +2903,7 @@ The flow of this deck reads without running anything. To see it in a capture of 
 ## Summing up
 
 - A UE sends a short message to the SC, not to the recipient. The iFC of the S-CSCF takes it to the IP-SM-GW, and the IP-SM-GW hands it to the SC over SGd.
-- The SC asks the HSS over S6c which IP-SM-GW serves the recipient, and has it deliver with a TFR. The IP-SM-GW registers itself in the HSS once the reg event of the registration shows `+g.3gpp.smsip`.
+- The SC asks the HSS over S6c which node serves the recipient. The HSS forwards the query to the IP-SM-GW of the recipient, which answers with its own address and an MT Correlation ID, and the SC has it deliver with a TFR. The IP-SM-GW registers itself in the HSS once the reg event of the registration shows `+g.3gpp.smsip`.
 - The 202 and the 200 say that a MESSAGE arrived, an RP-ACK that the short message was taken on, and the status report that it reached the recipient.
 - When the recipient cannot take it, the SC holds it, and the HSS writes the SC into the MWD and sets UNRI or MCEF. The news that the UE is back has it sent again, or the retry of the SC when no news comes, and the end of the validity period drops it.
 

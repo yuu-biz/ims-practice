@@ -275,7 +275,7 @@ TTC の文書は、今回も読めませんでした。ttc.or.jp は 503 を返�
 
 - 今の網間接続の構成（`deploy/interconnect`）では、どちらの網の IP-SM-GW も SC のスタブ（`internal/sc`）を使います。スタブは自網の HSS に利用者がいない番号を ENUM で引き、IP-SM-GW が RP-DATA を入れた MESSAGE を、受信者の番号の SIP URI に宛てて IBCF から送ります。受信側の網では、着信側の iFC が MESSAGE を IP-SM-GW に渡します。MSISDN のある利用者について、標準に無い道で運んでいます。
 - SC（`internal/smsc`）は、S6c の要求を自網の HSS の組にだけ送り、TFR を IP-SM-GW が SC に開いた接続でだけ送ります。網の外の HSS と IP-SM-GW には届きません。
-- HSS は、SRR を IP-SM-GW に回さず自分で答え、User-Name に IMSI を入れて返します（`internal/hss/s6c.go` の `SIMPLIFIED:`）。網をまたぐと、受信者の IMSI が送信者の網に渡ります。TS 23.040 3.2.7a の NOTE が MT Correlation ID で避けるとしていることです。IP-SM-GW は、問い合わせに答える役割（TS 24.341 5.3.3.3）を持っていません。
+- HSS は、利用者に IP-SM-GW が登録されていれば SRR をその IP-SM-GW に回し、IP-SM-GW が自分のアドレスと MT Correlation ID で答えます（`internal/hss/s6c.go` の `forwardToIPSMGW`、`internal/ipsmgw/routing.go`）。受信者の IMSI は SC に渡りません。
 - HSS は ALR を SC が開いた接続でだけ送ります（`internal/hss/s6c.go` の `SIMPLIFIED:`）。網の外の SC には届きません。
 - `internal/diameter` には、リレーとプロキシのエージェントがありません。CER で相手が Relay を示したときに共通のアプリケーションがあるとみなすところ（`fsm.go` の `hasCommonApplication`）だけがあります。
 

@@ -338,9 +338,20 @@ func TestProvisioningNamesTheDigestScheme(t *testing.T) {
 	}
 }
 
+// noIPSMGWs is the part of Peers that reaches the IP-SM-GWs, for the
+// fakes of the S-CSCFs: no IP-SM-GW is connected.
+type noIPSMGWs struct{}
+
+func (noIPSMGWs) Forward(context.Context, string, *diam.Message) (*diam.Message, error) {
+	return nil, diameter.ErrPeerUnavailable
+}
+
+func (noIPSMGWs) Hosts(string, uint32) []string { return nil }
+
 // fakeSCSCFs answers the requests of the HSS as an S-CSCF would,
 // through the wire format, and keeps them.
 type fakeSCSCFs struct {
+	noIPSMGWs
 	mu     sync.Mutex
 	hosts  []string
 	rtrs   []cx.RegistrationTerminationRequest

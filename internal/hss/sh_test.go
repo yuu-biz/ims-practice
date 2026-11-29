@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -33,6 +34,70 @@ type shNetwork struct {
 	node   *diameter.Node   // the IP-SM-GW's
 	peer   *diameter.Peer   // its connection to the HSS
 	server *diameter.Server // the HSS's listener, which the SC also connects to
+	// ipsmgw answers the routing info queries that the HSS forwards to
+	// the IP-SM-GW of node.
+	ipsmgw *routingAnswers
+}
+
+// mtCorrelationID is what the IP-SM-GW of the tests puts in User-Name
+// in place of the IMSI when it answers a forwarded routing info query
+// (TS 23.204 6.4 step 3c): the MCC and MNC of the IMSI of store_test.go,
+// and a Sender ID.
+const mtCorrelationID = "001010123456789"
+
+// routingAnswers is the IP-SM-GW side of the routing info query that
+// the HSS forwards (TS 24.341 5.3.3.3): each query goes to forwarded, as
+// far as it has room,
+// and is answered with the address of the IP-SM-GW and mtCorrelationID,
+// or with DIAMETER_TOO_BUSY while busy is set.
+type routingAnswers struct {
+	node      *diameter.Node
+	forwarded chan *diam.Message
+	busy      atomic.Bool
+}
+
+func newRoutingAnswers(node *diameter.Node) *routingAnswers {
+	r := &routingAnswers{node: node, forwarded: make(chan *diam.Message, 64)}
+	node.Handle(r.answer)
+	return r
+}
+
+func (r *routingAnswers) answer(request *diam.Message) *diam.Message {
+	select {
+	case r.forwarded <- request:
+	default: // a test that does not read the queries
+	}
+	if r.busy.Load() {
+		return sgd.SendRoutingInfoForSMAnswer{Result: diameter.Base(diameter.DiameterTooBusy)}.Message(request, r.node.Identity())
+	}
+	return sgd.SendRoutingInfoForSMAnswer{
+		Result:      diameter.Base(diameter.DiameterSuccess),
+		UserName:    mtCorrelationID,
+		ServingNode: &sgd.ServingNode{IPSMGWNumber: ipsmgwNumber, IPSMGWName: r.node.Identity().OriginHost, IPSMGWRealm: realm},
+	}.Message(request, r.node.Identity())
+}
+
+// next is the next query that the HSS forwarded to this IP-SM-GW.
+func (r *routingAnswers) next(t *testing.T) *diam.Message {
+	t.Helper()
+	select {
+	case m := <-r.forwarded:
+		return m
+	case <-time.After(5 * time.Second):
+		t.Fatalf("the HSS forwarded no routing info query to %s within 5 s", r.node.Identity().OriginHost)
+		return nil
+	}
+}
+
+// none says that the HSS forwarded no routing info query to this
+// IP-SM-GW.
+func (r *routingAnswers) none(t *testing.T) {
+	t.Helper()
+	select {
+	case m := <-r.forwarded:
+		t.Errorf("the HSS forwarded a routing info query to %s: %v", r.node.Identity().OriginHost, m)
+	default:
+	}
 }
 
 func newShNetwork(t *testing.T) shNetwork {
@@ -81,10 +146,11 @@ func newShNetworkOn(t *testing.T, scHosts []string, store Store) shNetwork {
 	t.Cleanup(server.Stop)
 	node := diameter.NewNode(diameter.Identity{OriginHost: ipsmgwHost, OriginRealm: realm},
 		[]uint32{diameter.ApplicationIDSh, sgd.ApplicationIDS6c}, timers, quiet())
+	answers := newRoutingAnswers(node)
 	peer := node.Connect(diameter.PeerConfig{Address: server.Addr(), OriginHost: "hss." + realm})
 	t.Cleanup(peer.Stop)
 	h.SetPeers(server)
-	return shNetwork{hss: h, node: node, peer: peer, server: server}
+	return shNetwork{hss: h, node: node, peer: peer, server: server, ipsmgw: answers}
 }
 
 // request sends m to the HSS, waiting for the CER/CEA if the
