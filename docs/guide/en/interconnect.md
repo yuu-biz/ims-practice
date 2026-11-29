@@ -724,7 +724,7 @@ The request goes on as it came, with a Route-Record of the peer it came from aft
 
 The DEA keeps the state of each transaction alone, the request it has sent on and the peer it came from, and keeps it in its process (RFC 6733 2.8.1). It waits for an answer longer than an SC waits for the answer to a TFR, which comes only once the UE has acknowledged the short message, so that the SC gives up first (`deaAnswerTimeout` in `cmd/ims/dea.go`). To run several DEAs, the peers on each side list them as several peers.
 
-The configuration of DEA-A, `deploy/interconnect/a/dea.yaml`, has these sections. The peers are in the `diameter` section, and the routes name them by their `origin_host`. A route without `peers` serves a realm whose nodes connect to the DEA, by the Destination-Host of each request alone. `applications` takes `cx`, `sh`, `rx`, `s6c` and `sgd`, and a route without it is for every application. A `default_route` with `peers` takes the requests that no route matches.
+The configuration of DEA-A, `deploy/interconnect/a/dea.yaml`, has these sections. The peers are in the `diameter` section, and the routes name them by their `origin_host`. `external_listen` is the side towards the other networks ([The two sides of the DEA](#the-two-sides-of-the-dea)). A route without `peers` serves a realm whose nodes connect to the DEA, by the Destination-Host of each request alone. `applications` takes `cx`, `sh`, `rx`, `s6c` and `sgd`, and a route without it is for every application. A `default_route` with `peers` takes the requests that no route matches.
 
 ```yaml
 node: dea-a
@@ -733,11 +733,12 @@ home_domain: ims.mnc001.mcc001.3gppnetwork.org
 diameter:
   origin_host: dea.epc.mnc001.mcc001.3gppnetwork.org
   origin_realm: epc.mnc001.mcc001.3gppnetwork.org
-  listen: 0.0.0.0:3868
+  listen: 172.28.0.92:3868
   peers:
     - {address: dea.nni.mnc002.example.net:3868, origin_host: dea.epc.mnc002.mcc001.3gppnetwork.org, kind: dea}
     - {address: hss.ims.mnc001.mcc001.3gppnetwork.org:3868, origin_host: hss.ims.mnc001.mcc001.3gppnetwork.org, kind: hss}
 dea:
+  external_listen: 172.28.2.12:3868
   routes:
     - realm: epc.mnc002.mcc001.3gppnetwork.org
       peers: [dea.epc.mnc002.mcc001.3gppnetwork.org]
@@ -769,6 +770,38 @@ hss:
 The Alert-Service-Centre names the Service Centre in Destination-Host and its realm in Destination-Realm, as for one of the home network (TS 29.338 5.3.1.2). For a realm that is not of the home network, the HSS sends it to the DEA, over the connection that the DEA opened, and the DEA relays it there by its realm and then by its Destination-Host. The HSS takes as the DEA a peer of a realm of the home network that advertised the Relay Application Id in its CER (`relays` in `internal/hss/s6c.go`). With no DEA connected to the instance of the HSS, no alert goes out, and the address stays in the message waiting data for the next return of the user. An entry without `realm` is for a Service Centre of the home network, which the HSS alerts over the connection that the Service Centre opened, as the [SMS guide](sms.md) shows.
 
 A node of the `dea` role has no other Diameter role. The DEA counts the requests it gets and sends, and their answers, in `ims_diameter_requests_total` and `ims_diameter_answers_total` with `role="dea"`, at `/metrics` of the maintenance listener.
+
+### The two sides of the DEA
+
+The DEA listens on two sides, each on its address on one network: on `listen` of the `diameter` section, 172.28.0.92 on `ims0`, for the nodes of its network, and on `external_listen` of the `dea` section, 172.28.2.12 on `nni0`, for the DEAs of the other networks. A host on the link reaches the external side alone. RFC 6733 5.3 leaves it to the local policy of a node whether it takes the CER of a peer that it does not know. Each side of the DEA decides by the CER of each new connection (`deaSides` in `cmd/ims/dea.go`):
+
+- The external side takes the peers of kind `dea` of the `diameter` section alone. The Origin-Host of the CER must be the `origin_host` of such a peer, and the connection must come from an address that the host of its `address` resolves to: 172.28.2.22 for `dea.nni.mnc002.example.net`. These are the static entries of the peer table (RFC 6733 2.6) that GSMA IR.88 3.1.3.4 recommends for the peers of other networks, and IR.88 6.5.2.4 has a DEA check the source address of such a peer against the network that its Origin-Host names. Without the check of the address, a host on the link could take the name of DEA-B while DEA-B is not connected.
+- The internal side takes the nodes of the network, which the configuration of the DEA does not list: the SC and the IP-SM-GW connect to the DEA without being its peers. It refuses the Origin-Host of a peer of kind `dea`, which connects on the external side alone.
+
+A side answers a CER that it does not take with a CEA of DIAMETER_UNKNOWN_PEER (3010), and closes the connection. RFC 6733 5.3 allows a node to discard such a CER without an answer too, and closes the connection either way; IR.88 6.5.2.4 asks for this answer. The peer gets no state machine and no entry, so no request goes to it or comes from it. DIAMETER_UNKNOWN_PEER is a protocol error, so the CEA has the E bit and holds the Origin-Host, the Origin-Realm and the Result-Code alone (RFC 6733 7.1.3, 7.2). The server of `internal/diameter` asks the policy of its side before it hands the connection to the state machine of the peer (`Admission` and `Server.handshake` in `internal/diameter/peer.go`). A server without a policy, such as that of the HSS, takes every peer. The check is part of the capabilities exchange of the base protocol, which opens every connection. Of the requests on a connection that it took, the DEA still checks nothing but their routing ([What this project simplifies](#what-this-project-simplifies)).
+
+`external_listen` is required. Both listeners take an address and a port, not `0.0.0.0`, and the two addresses differ: a listener on every address would take the connections of the link on the internal side as well.
+
+The script starts three hosts on the link that are not DEA-B, each a node of the `dea` role whose one peer is DEA-A: 172.28.2.96 with the name of a DEA of a third network, `dea.epc.mnc099.mcc001.3gppnetwork.org`, which has no agreement with network A; 172.28.2.97 with the name of the SC of network A; and 172.28.2.98 with the name of DEA-B.
+
+```text
+host 172.28.2.98                       DEA-A (172.28.2.12)  ║ network A
+  |  CER, Origin-Host dea.epc.mnc002...  |                  ║
+  |------------------------------------->|                  ║  (the name of DEA-B, not from 172.28.2.22)
+  |  CEA, DIAMETER_UNKNOWN_PEER, E bit   |                  ║
+  |<-------------------------------------|                  ║
+  |  (DEA-A closes the connection)       |                  ║  (nothing enters network A)
+```
+
+What you see:
+
+- **The capture of the link.** The CER of each host to 172.28.2.12, the CEA of DEA-A with Result-Code 3010 and the E bit (`diameter.flags.error == 1`), and the FIN of DEA-A after it. No other Diameter message goes between DEA-A and these hosts. Each host sends a new CER after every Tc, 30 s, for as long as it runs.
+- **The capture of network A.** Nothing of these hosts.
+- **The log of DEA-A.** For each CER, `"msg":"refused a CER from an unknown peer"` with the `peer` that the CER names, the `remote_addr` and the `reason`: `the Origin-Host is that of no DEA of another network in the configuration` for the first two hosts, and `the connection comes from 172.28.2.98, which is no address of dea.nni.mnc002.example.net` for the third. Then the CEA, `"command":"CEA"` with `"result_code":3010`. The connections of DEA-A with DEA-B stay open.
+
+The IBCF answers nothing to a SIP request from an address of no peer network ([A request from no peer network](#a-request-from-no-peer-network)). The DEA answers the CER, as IR.88 6.5.2.4 asks, and takes nothing else from the host.
+
+`TestTheSidesOfTheDEATakeTheirOwnPeers` and `TestTheDEARefusesUnknownPeersOnTheLink` in `cmd/ims/dea_test.go` check what each side takes, the second over real connections. `TestAServerRefusesTheCERsOfUnknownPeers` in `internal/diameter/peer_test.go` checks the CEA, its E bit and the closed connection.
 
 ## The SC towards another network
 
@@ -824,6 +857,7 @@ The configuration refuses ranges with a `home_domain` that is not of the form `i
 | `ip.addr == 172.28.0.0/24 \|\| frame contains "172.28.0."` | In the captures of network B and of the link: anything of network A's inside. It must find nothing. |
 | `diameter && frame contains "001010000000001"` | In the captures of network B and of the link: the IMSI of UE A1 in Diameter. It must find nothing. |
 | `ip.addr == 172.28.2.99` | On the link: the requests of the host of no peer network. None of them has an answer. |
+| `diameter.Result-Code == 3010` | On the link: the CEAs with which DEA-A refuses the CERs of the hosts that are not DEA-B. |
 
 **Statistics > Flow Graph** on the capture of the link draws the ladder between the two IBCFs.
 
@@ -856,7 +890,7 @@ The Japanese standard for the interconnect between IMS operators is TTC JJ-90.30
 | `internal/icscf/session.go` | `telURIOf`: the number in a SIP URI becomes a tel URI. |
 | `internal/hss/s6c.go`, `internal/ipsmgw/sgd.go` | The short message from another network: the HSS that forwards the SRR to the IP-SM-GW (`forwardToIPSMGW`) and alerts a Service Centre of another network through the DEA (`alertServiceCentre`), and the IP-SM-GW that answers with an MT Correlation ID and takes the TFR. |
 | `internal/config/ibcf.go` | The settings of the ibcf role and the profile files. |
-| `internal/diameter/relay.go`, `cmd/ims/dea.go`, `internal/config/dea.go` | The DEA: the routing table and the order in which it chooses the next hop, how long it waits, and the settings of the dea role. |
+| `internal/diameter/relay.go`, `cmd/ims/dea.go`, `internal/config/dea.go` | The DEA: the routing table and the order in which it chooses the next hop, how long it waits, the peers that each of its sides takes, and the settings of the dea role. |
 | `internal/smsc/networks.go`, `cmd/ims/sc.go` | The SC towards another network: the number ranges, the realm of a network, and the way that each request takes. |
 | `deploy/interconnect/` | The Compose override, the files of both networks, the DNS of each network with the names on the link, and the profiles. |
 | `scripts/e2e-interconnect.sh` | The scenarios and the checks of this guide. |

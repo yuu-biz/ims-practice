@@ -18,7 +18,9 @@ diameter:
   # and alerts the SC of network B through it.
   origin_host: dea.epc.mnc001.mcc001.3gppnetwork.org
   origin_realm: epc.mnc001.mcc001.3gppnetwork.org
-  listen: 0.0.0.0:3868
+  # The side of the nodes of network A, on ims0. The DEA listens on
+  # its address there, so that no host on nni0 reaches this side.
+  listen: 172.28.0.92:3868
   # DEA-B by its name on the link, and the HSS of network A. The routes
   # below name them by their origin_host.
   peers:
@@ -35,6 +37,12 @@ diameter:
     tw: 30s
     tc: 30s
 dea:
+  # The side towards network B, on nni0. Here the DEA takes a CER only
+  # from a peer of kind dea of the diameter section, by its Origin-Host,
+  # and only from an address of the name in its address, and answers
+  # any other with DIAMETER_UNKNOWN_PEER (RFC 6733 5.3, GSMA IR.88
+  # 6.5.2.4). The side of ims0 refuses those peers in turn.
+  external_listen: 172.28.2.12:3868
   # The routing table, by the Destination-Realm and the application of
   # each request (RFC 6733 2.7, 6.1.6). A Destination-Host that is
   # connected to the DEA comes first (6.1.5).

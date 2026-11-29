@@ -7,7 +7,7 @@ home_domain: ims.mnc002.mcc001.3gppnetwork.org
 diameter:
   origin_host: dea.epc.mnc002.mcc001.3gppnetwork.org
   origin_realm: epc.mnc002.mcc001.3gppnetwork.org
-  listen: 0.0.0.0:3868
+  listen: 172.28.1.92:3868
   peers:
     - address: dea.nni.mnc001.example.net:3868
       origin_host: dea.epc.mnc001.mcc001.3gppnetwork.org
@@ -22,6 +22,8 @@ diameter:
     tw: 30s
     tc: 30s
 dea:
+  # The side towards network A, on nni0, as for DEA-A.
+  external_listen: 172.28.2.22:3868
   # The routes of DEA-A with the networks swapped.
   routes:
     - realm: epc.mnc001.mcc001.3gppnetwork.org

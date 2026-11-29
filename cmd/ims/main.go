@@ -131,6 +131,9 @@ func run(configPath string, log *slog.Logger, level *slog.LevelVar) error {
 
 	var node *diameter.Node
 	var server *diameter.Server
+	// external is the side of the dea role towards other networks, where
+	// their DEAs connect; server is then the side of its own network.
+	var external *diameter.Server
 	var peers []*diameter.Peer
 	var hssRole *hss.HSS
 	var scscfRole atomic.Pointer[scscf.SCSCF]
@@ -166,8 +169,10 @@ func run(configPath string, log *slog.Logger, level *slog.LevelVar) error {
 		}
 		stopNode(work, sipStops, func() {
 			diameter.StopAll(peers)
-			if server != nil {
-				server.Stop()
+			for _, s := range []*diameter.Server{server, external} {
+				if s != nil {
+					s.Stop()
+				}
 			}
 		})
 	})
@@ -201,7 +206,15 @@ func run(configPath string, log *slog.Logger, level *slog.LevelVar) error {
 			node.Handle(diameterHandler(node, hssRole, &scscfRole, epcRole, &ipsmgwRole, &scRole, &policyControl, log))
 		}
 		if d.Listen != "" {
-			server, err = node.Listen(d.Listen)
+			var internal diameter.Admission
+			if c := cfg.DEA; c != nil {
+				var outside diameter.Admission
+				internal, outside = deaSides(d.Peers, net.DefaultResolver.LookupNetIP, d.Timers.Answer)
+				if external, err = node.ListenAdmitting(c.ExternalListen, outside); err != nil {
+					return err
+				}
+			}
+			server, err = node.ListenAdmitting(d.Listen, internal)
 			if err != nil {
 				return err
 			}
@@ -232,7 +245,7 @@ func run(configPath string, log *slog.Logger, level *slog.LevelVar) error {
 			return err
 		}
 		if c := cfg.DEA; c != nil {
-			relay, err := startDEA(*c, node, peers, []*diameter.Server{server}, registry, log.With("role", config.RoleDEA))
+			relay, err := startDEA(*c, node, peers, []*diameter.Server{server, external}, registry, log.With("role", config.RoleDEA))
 			if err != nil {
 				return err
 			}
