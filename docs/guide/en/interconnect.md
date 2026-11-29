@@ -646,7 +646,7 @@ A short message from UE B1 to UE A1 takes the same steps with the networks swapp
 
 The IP-SM-GW of network A sends that MESSAGE to UE A1 through the I-CSCF and the S-CSCF, like every short message for a user. Its P-Asserted-Identity is the IP-SM-GW's own URI, and the criterion has a negated condition on it, so the S-CSCF does not send the MESSAGE back to the IP-SM-GW. Without that condition, every short message for a user would loop between the S-CSCF and the IP-SM-GW. TS 23.218 5.2.3 NOTE 5 warns about such loops of the filter criteria. A short message inside network A still reaches the user the way the SMS guide shows.
 
-The standard path for a user with an MSISDN goes from the SC through an SMS-GMSC, which asks the HSS of network B and hands the message to its IP-SM-GW over MAP or SGd (TS 23.204 6.4). In this project the SC reaches the HSS and the IP-SM-GW of its own network only: no MAP or Diameter link joins the two networks, only the IBCFs do. So the short message crosses the II-NNI in SIP, the way TS 23.204 6.3a and 6.4a carry one between IMS networks for users without an MSISDN, without the multipart body that TS 24.341 5.3.3.5.2 adds.
+The standard path for a user with an MSISDN goes from the SC through an SMS-GMSC, which asks the HSS of network B and hands the message to its IP-SM-GW over MAP or SGd (TS 23.204 6.4). The two networks of this guide do not take it: their short messages go to the SC inside the IP-SM-GW, which reaches the HSS and the IP-SM-GW of its own network only, and no MAP or Diameter link joins the two networks, only the IBCFs do. The SC of the `sc` role can take the standard path through a Diameter Edge Agent ([The SC towards another network](#the-sc-towards-another-network)). So the short message crosses the II-NNI in SIP, the way TS 23.204 6.3a and 6.4a carry one between IMS networks for users without an MSISDN, without the multipart body that TS 24.341 5.3.3.5.2 adds.
 
 ## The Diameter Edge Agent
 
@@ -710,6 +710,38 @@ The Alert-Service-Centre names the Service Centre in Destination-Host and its re
 
 A node of the `dea` role has no other Diameter role. The DEA counts the requests it gets and sends, and their answers, in `ims_diameter_requests_total` and `ims_diameter_answers_total` with `role="dea"`, at `/metrics` of the maintenance listener.
 
+## The SC towards another network
+
+The two networks of this guide do not use this either. A node of the `sc` role can reach the subscribers of another network the standard way, as the SMS-GMSC of TS 23.204 6.4: it asks the HSS of the network of the recipient over S6c, and hands the short message over SGd to the serving node that this HSS names, both through the DEA of its own network.
+
+The SC learns the network of the recipient from the number. The `number_ranges` of its `sc` section give the MCC and the MNC of the network of the numbers that begin with each prefix, and `network` gives those of the network of the SC. For each recipient, the SC takes the range with the longest prefix that the number begins with (`routeTo` in `internal/smsc/networks.go`):
+
+1. A range of its own network: the SRR and the RDR go to the HSS of its network, as they do without ranges.
+2. A range of another network: the SC builds the realm of that network, `epc.mnc<MNC>.mcc<MCC>.3gppnetwork.org`, in which both codes have three digits, so an MNC of two digits gets a zero in front (TS 23.003 19.2). The SRR and the RDR carry that realm in Destination-Realm and no Destination-Host, since the SC knows the MCC and the MNC of the recipient and not the name of its HSS (TS 29.338 5.3.1.1.2). They go to a peer of kind `dea`, the DEA of the network of the SC, which relays them by that realm.
+3. No range: the SC refuses the short message, with "invalid SME address" in the OFA and TP-FCS 0xC3 in the submit report.
+
+The SRA of the other network names the serving node, such as the IP-SM-GW that answered in place of its HSS, with an MT Correlation ID in User-Name in place of the IMSI (TS 23.204 6.4 step 3c). The TFR names that node in Destination-Host and its realm in Destination-Realm (TS 29.338 6.3.1.2). When the node has a connection to the SC, the TFR goes over it; otherwise it goes to the DEA, which relays it by its Destination-Host and its realm (`mtForward` in the same file). The SC waits for the TFA as long as it does in its own network (`scAnswerTimeout` in `cmd/ims/sc.go`), and the DEA waits longer. When the recipient was absent, the HSS of the other network later alerts the SC through the DEAs, and the ALR reaches the SC over the connection that the SC opened to its DEA.
+
+Without `number_ranges`, every recipient is a subscriber of the network of the SC, as in the configurations of this project. The SC of network A could read as below. The numbers of network B, `+1202555015x`, lie inside the range of network A, and the longer prefix wins.
+
+```yaml
+sc:
+  address: "+12025550100"
+  network: {mcc: "001", mnc: "01"}
+  number_ranges:
+    - {prefix: "+120255501", mcc: "001", mnc: "01"}
+    - {prefix: "+1202555015", mcc: "001", mnc: "02"}
+diameter:
+  origin_host: sc.ims.mnc001.mcc001.3gppnetwork.org
+  origin_realm: ims.mnc001.mcc001.3gppnetwork.org
+  listen: 0.0.0.0:3868
+  peers:
+    - {address: hss.ims.mnc001.mcc001.3gppnetwork.org:3868, origin_host: hss.ims.mnc001.mcc001.3gppnetwork.org, kind: hss}
+    - {address: dea.epc.mnc001.mcc001.3gppnetwork.org:3868, origin_host: dea.epc.mnc001.mcc001.3gppnetwork.org, kind: dea}
+```
+
+The configuration refuses a prefix listed twice, ranges with none of the network of the SC, a range of another network without a peer of kind `dea`, and a peer of kind `dea` without such a range. `TestTheSCReachesAnotherNetworkThroughTheDEAs` in `cmd/ims/sc_interconnect_test.go` runs an SC, two DEAs and stand-ins for the HSS and the IP-SM-GW of each network in one process, and follows a short message for an absent subscriber of network B: the SRRs, the TFR and the RDR through the DEAs, the alert back, and the status report once the second TFR is delivered.
+
 ## Wireshark display filters
 
 | Filter | What it finds |
@@ -761,12 +793,13 @@ The Japanese standard for the interconnect between IMS operators is TTC JJ-90.30
 | `internal/sc/sc.go`, `internal/ipsmgw/deliver.go`, `internal/ipsmgw/message.go` | The short message across: ENUM in the SC, the MESSAGE through the IBCF, the one from another network. |
 | `internal/config/ibcf.go` | The settings of the ibcf role and the profile files. |
 | `internal/diameter/relay.go`, `cmd/ims/dea.go`, `internal/config/dea.go` | The DEA: the routing table and the order in which it chooses the next hop, how long it waits, and the settings of the dea role. |
+| `internal/smsc/networks.go`, `cmd/ims/sc.go` | The SC towards another network: the number ranges, the realm of a network, and the way that each request takes. |
 | `deploy/interconnect/` | The Compose override, the files of both networks, and the profiles. |
 | `scripts/e2e-interconnect.sh` | The scenarios and the checks of this guide. |
 
 ## What this project simplifies
 
-Each item has a `SIMPLIFIED:` comment in the code; `grep -rn "SIMPLIFIED:" internal/ibcf internal/b2bua internal/interconnect internal/sc internal/ipsmgw internal/diameter/relay.go` lists them, with those of the SMS guide.
+Each item has a `SIMPLIFIED:` comment in the code; `grep -rn "SIMPLIFIED:" internal/ibcf internal/b2bua internal/interconnect internal/sc internal/ipsmgw internal/diameter/relay.go internal/smsc` lists them, with those of the SMS guide.
 
 | Where | What is left out | Why |
 | --- | --- | --- |
@@ -790,6 +823,8 @@ Each item has a `SIMPLIFIED:` comment in the code; `grep -rn "SIMPLIFIED:" inter
 | SC, TS 23.204 6.4 step 3 | The SC finds a user of another network by ENUM, not by asking that network's HSS through an SMS-GMSC. | This project has no SMS-GMSC, MAP or S6c. |
 | IP-SM-GW, TS 23.204 6.4 steps 2 to 4 | The short message crosses in a SIP MESSAGE with the RP-DATA alone, not over MAP or SGd, and not in the multipart form of TS 24.341 5.3.3.5.2. | The SC of this project reaches the HSS and the IP-SM-GW of its own network only: no MAP or Diameter link joins the two networks, only the IBCFs do. |
 | IP-SM-GW, TS 24.341 5.3.3.5.4 and 5.3.3.5.6, TS 23.204 6.5 step 6 | No delivery report crosses back. The sending side ends the delivery when the other network accepts the MESSAGE; the receiving side reports to its own SC only. | It keeps both IP-SM-GWs to what they already do. |
+| SC, TS 29.338 5.3.1.1.2 | The network of a number comes from the number ranges of the configuration alone. The SC consults no number portability database, which NOTE 2 lets an agent of its network do, so a number that has moved to another network is routed by its range. A number that no range covers is refused, not sent on to MAP through an interworking function. | The numbers of the two networks of this project do not overlap and none of them moves, and this project has no MAP. |
+| SC, TS 29.338 6.2.2.3, RFC 6733 5.5.4 | A TFR for an IP-SM-GW of another network goes to no other instance of that IP-SM-GW, even when the one that the SRA named has not begun the delivery. The short message waits for the next retry or for the alert. | The SC knows the serving node that the SRA named, and no other node of that network. |
 | DEA, GSMA IR.88 3.1.3.2 | The DEA hides no topology. The Diameter names of the nodes behind it, such as the Origin-Host of a request and the Route-Records, reach the other network as they came. Their IP addresses do not, since only the DEA connects to the other network. | A relay must not change Origin-Host (RFC 6733 6.3), and no 3GPP clause says which AVPs an agent that hides the topology rewrites, or how. |
 | DEA, GSMA IR.88 3.1.3.2 | The DEA does none of the work of a proxy agent: no admission control, no policy, no inspection of the AVPs of an application, no filtering. | Relaying a request needs none of them. |
 | DEA, GSMA IR.88 3.1.3.4 | The DEA takes the next hop from the routing table of its configuration alone, and does not look one up with NAPTR and SRV queries in DNS. | IR.88 recommends the static table for the peers of another network. |

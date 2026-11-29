@@ -287,12 +287,21 @@ func parseSubmit(tpdu []byte) (sms.Submit, sms.FailureCause, error) {
 	return sms.Submit{}, fcs, err
 }
 
-// checkRecipient asks the HSS whether the recipient exists. It returns
+// checkRecipient asks the HSS of the network of the recipient whether
+// the recipient exists. It returns
 // false with the answer that refuses the short message, or true when the
 // SC may take it.
 func (c *SMSC) checkRecipient(ctx context.Context, msisdn string, now time.Time, log *slog.Logger) (sgd.MOForwardShortMessageAnswer, bool) {
-	sra, err := c.s6c.SendRoutingInfoForSM(ctx, sgd.SendRoutingInfoForSMRequest{
-		Header:            c.s6cHeader(),
+	r, ok := c.routeTo(msisdn)
+	if !ok {
+		// The SC can reach no HSS for the number (networks.go). TP-FCS C3
+		// is "invalid SME address", which a number that no HSS can be
+		// asked about is to the SC.
+		log.Info("short message refused: no number range gives the network of the recipient")
+		return refusal(sgd.InvalidSMEAddress, sms.FCSInvalidSMEAddress, now), false
+	}
+	sra, err := r.s6c.SendRoutingInfoForSM(ctx, sgd.SendRoutingInfoForSMRequest{
+		Header:            r.header,
 		MSISDN:            msisdn,
 		SupportedFeatures: sgd.SMSFSupport,
 		SCAddress:         c.cfg.Address,

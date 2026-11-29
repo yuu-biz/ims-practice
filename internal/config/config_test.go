@@ -14,6 +14,7 @@ import (
 	"github.com/yuu-biz/ims-practice/internal/hss"
 	"github.com/yuu-biz/ims-practice/internal/sip"
 	"github.com/yuu-biz/ims-practice/internal/sms"
+	"github.com/yuu-biz/ims-practice/internal/smsc"
 )
 
 const scscfYAML = `
@@ -689,6 +690,81 @@ diameter:
 		t.Run(bad.name, func(t *testing.T) {
 			edited := strings.Replace(yaml, bad.old, bad.new, 1)
 			if edited == yaml {
+				t.Fatalf("test edit %q did not apply", bad.old)
+			}
+			if _, err := Parse(strings.NewReader(edited)); err == nil || !strings.Contains(err.Error(), bad.wantErr) {
+				t.Errorf("error = %v, want it to mention %q", err, bad.wantErr)
+			}
+		})
+	}
+}
+
+// scWithRangesYAML is the SC of network A with number ranges: its own
+// numbers, and those of network B, which it reaches through the DEA of
+// network A.
+const scWithRangesYAML = `
+node: sc
+roles: [sc]
+home_domain: ims.mnc001.mcc001.3gppnetwork.org
+sc:
+  address: "+12025550100"
+  network: {mcc: "001", mnc: "01"}
+  number_ranges:
+    - {prefix: "+120255501", mcc: "001", mnc: "01"}
+    - {prefix: "+1202555015", mcc: "001", mnc: "002"}
+diameter:
+  origin_host: sc.ims.mnc001.mcc001.3gppnetwork.org
+  origin_realm: ims.mnc001.mcc001.3gppnetwork.org
+  listen: 0.0.0.0:3868
+  peers:
+    - {address: hss.ims.mnc001.mcc001.3gppnetwork.org:3868, origin_host: hss.ims.mnc001.mcc001.3gppnetwork.org, kind: hss}
+    - {address: dea.epc.mnc001.mcc001.3gppnetwork.org:3868, origin_host: dea.epc.mnc001.mcc001.3gppnetwork.org, kind: dea}
+`
+
+func TestParseSCNumberRanges(t *testing.T) {
+	cfg, err := Parse(strings.NewReader(scWithRangesYAML))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := &smsc.Numbering{Home: smsc.PLMN{MCC: "001", MNC: "01"}, Ranges: []smsc.NumberRange{
+		{Prefix: "120255501", Network: smsc.PLMN{MCC: "001", MNC: "01"}},
+		{Prefix: "1202555015", Network: smsc.PLMN{MCC: "001", MNC: "002"}},
+	}}
+	if cfg.SC == nil || !reflect.DeepEqual(cfg.SC.Numbering, want) || !cfg.SC.OtherNetworks() {
+		t.Errorf("sc = %+v, want the numbering %+v", cfg.SC, want)
+	}
+	if d := cfg.Diameter; len(d.Peers) != 2 || d.Peers[1].Kind != PeerDEA {
+		t.Errorf("peers = %+v, want the HSS and the DEA", d.Peers)
+	}
+
+	// The ranges of the network of the SC alone need no DEA.
+	homeOnly := strings.Replace(scWithRangesYAML, `    - {prefix: "+1202555015", mcc: "001", mnc: "002"}`+"\n", "", 1)
+	homeOnly = strings.Replace(homeOnly, "    - {address: dea.epc.mnc001.mcc001.3gppnetwork.org:3868, origin_host: dea.epc.mnc001.mcc001.3gppnetwork.org, kind: dea}\n", "", 1)
+	if cfg, err := Parse(strings.NewReader(homeOnly)); err != nil || cfg.SC.OtherNetworks() {
+		t.Errorf("the ranges of the network of the SC alone: %v, %+v", err, cfg.SC)
+	}
+
+	for _, bad := range []struct{ name, old, new, wantErr string }{
+		{"ranges without the network of the SC", `  network: {mcc: "001", mnc: "01"}` + "\n", "", "sc: network: required with number_ranges"},
+		{"the network of the SC without ranges",
+			"  number_ranges:\n" + `    - {prefix: "+120255501", mcc: "001", mnc: "01"}` + "\n" + `    - {prefix: "+1202555015", mcc: "001", mnc: "002"}` + "\n",
+			"  number_ranges: []\n", "sc: number_ranges: required with network"},
+		{"an MNC of one digit", `network: {mcc: "001", mnc: "01"}`, `network: {mcc: "001", mnc: "1"}`, "sc: network: MCC"},
+		{"an MCC of two digits", `{prefix: "+1202555015", mcc: "001"`, `{prefix: "+1202555015", mcc: "01"`, "sc: number_ranges[1]: MCC"},
+		{"a prefix without +", `prefix: "+1202555015"`, `prefix: "1202555015"`, "sc: number_ranges[1].prefix"},
+		{"a prefix with a letter", `prefix: "+1202555015"`, `prefix: "+120255501x"`, "sc: number_ranges[1].prefix"},
+		{"a prefix twice", `prefix: "+1202555015"`, `prefix: "+120255501"`, `sc: number_ranges[1].prefix: "+120255501" listed twice`},
+		{"no range of the network of the SC", `{prefix: "+120255501", mcc: "001", mnc: "01"}`, `{prefix: "+120255501", mcc: "001", mnc: "03"}`,
+			"sc: number_ranges: no range of the network of the SC, 001/01"},
+		{"a range of another network without the DEA",
+			"    - {address: dea.epc.mnc001.mcc001.3gppnetwork.org:3868, origin_host: dea.epc.mnc001.mcc001.3gppnetwork.org, kind: dea}\n", "",
+			"sc: number_ranges: a range of another network needs a Diameter peer of kind dea"},
+		{"the DEA without a range of another network", `{prefix: "+1202555015", mcc: "001", mnc: "002"}`, `{prefix: "+1202555015", mcc: "001", mnc: "001"}`,
+			"a peer of kind dea is for an SC with a number range of another network"},
+	} {
+		t.Run(bad.name, func(t *testing.T) {
+			edited := strings.Replace(scWithRangesYAML, bad.old, bad.new, 1)
+			if edited == scWithRangesYAML {
 				t.Fatalf("test edit %q did not apply", bad.old)
 			}
 			if _, err := Parse(strings.NewReader(edited)); err == nil || !strings.Contains(err.Error(), bad.wantErr) {

@@ -646,7 +646,7 @@ UE B1 から UE A1 へのショートメッセージは、網を入れ替えた�
 
 網 A の IP-SM-GW は、この MESSAGE を、ほかのショートメッセージと同じように I-CSCF と S-CSCF を通して UE A1 に送ります。その P-Asserted-Identity は IP-SM-GW 自身の URI です。条件にはこれを否定する項目があるので、S-CSCF は MESSAGE を IP-SM-GW に戻しません。この項目が無いと、利用者へのショートメッセージがすべて S-CSCF と IP-SM-GW のあいだを回り続けます。TS 23.218 5.2.3 NOTE 5 は、フィルタ条件のこうしたループに気をつけるよう求めています。網 A の中のショートメッセージは、今までどおり SMS の手順書のとおりに届きます。
 
-MSISDN を持つ利用者の標準の道では、SC から SMS-GMSC に渡り、SMS-GMSC が網 B の HSS に問い合わせ、MAP か SGd で網 B の IP-SM-GW に渡します（TS 23.204 6.4）。このプロジェクトの SC が届くのは、自分の網の HSS と IP-SM-GW だけです。2 つの網のあいだには MAP や Diameter のつながりが無く、つないでいるのは IBCF だけです。そこで、TS 23.204 6.3a と 6.4a が MSISDN の無い利用者のために IMS 網のあいだで運ぶ方法にならい、SIP で II-NNI を通します。TS 24.341 5.3.3.5.2 が足す multipart の本文は使いません。
+MSISDN を持つ利用者の標準の道では、SC から SMS-GMSC に渡り、SMS-GMSC が網 B の HSS に問い合わせ、MAP か SGd で網 B の IP-SM-GW に渡します（TS 23.204 6.4）。この手順書の 2 つの網は、この道を通りません。ショートメッセージは IP-SM-GW の中の SC に渡り、その SC が届くのは自分の網の HSS と IP-SM-GW だけです。2 つの網のあいだには MAP や Diameter のつながりが無く、つないでいるのは IBCF だけです。役割 `sc` の SC なら、Diameter Edge Agent を通して標準の道で送れます（[ほかの網に送る SC](#ほかの網に送る-sc)）。そこで、TS 23.204 6.3a と 6.4a が MSISDN の無い利用者のために IMS 網のあいだで運ぶ方法にならい、SIP で II-NNI を通します。TS 24.341 5.3.3.5.2 が足す multipart の本文は使いません。
 
 ## Diameter Edge Agent（DEA）
 
@@ -710,6 +710,38 @@ Alert-Service-Centre は、ホーム網のサービスセンタのときと同�
 
 役割 `dea` のノードはほかの Diameter の役割を持ちません。DEA は受け取った要求と送った要求、その答えを、保守用のリスナーの `/metrics` で、`role="dea"` を付けて `ims_diameter_requests_total` と `ims_diameter_answers_total` に数えます。
 
+## ほかの網に送る SC
+
+この手順書の 2 つの網は、これも使いません。役割 `sc` のノードは、ほかの網の加入者に標準の道で届けられます。TS 23.204 6.4 の SMS-GMSC として、受信者の網の HSS に S6c で問い合わせ、その HSS が指すサービングノードに SGd でショートメッセージを渡します。どちらも自網の DEA を通ります。
+
+SC は、受信者の網を番号から知ります。`sc` の節の `number_ranges` は、各接頭辞で始まる番号の網の MCC と MNC を、`network` は SC 自身の網の MCC と MNC を示します。SC は受信者ごとに、番号の先頭に一致する接頭辞のうち最も長い範囲を選びます（`internal/smsc/networks.go` の `routeTo`）。
+
+1. 自網の範囲なら、SRR と RDR を自網の HSS に送ります。範囲を設定しないときと同じです。
+2. ほかの網の範囲なら、その網の realm `epc.mnc<MNC>.mcc<MCC>.3gppnetwork.org` を作ります。MCC も MNC も 3 桁で書くので、2 桁の MNC には先頭に 0 を付けます（TS 23.003 19.2）。SRR と RDR は、Destination-Realm にこの realm を入れ、Destination-Host を入れません。SC が知っているのは受信者の MCC と MNC で、HSS の名前ではないからです（TS 29.338 5.3.1.1.2）。送り先は種類 `dea` の相手、つまり SC の網の DEA で、DEA がこの realm で中継します。
+3. どの範囲にも入らなければ、SC はショートメッセージを断ります。OFA には「invalid SME address」が、submit report には TP-FCS 0xC3 が入ります。
+
+ほかの網の SRA は、サービングノードを示します。たとえば、HSS の代わりに答えた IP-SM-GW で、User-Name には IMSI の代わりに MT Correlation ID が入ります（TS 23.204 6.4 の手順 3c）。TFR は、Destination-Host にそのノードを、Destination-Realm にその realm を入れます（TS 29.338 6.3.1.2）。そのノードが SC に接続していればその接続で、していなければ DEA に送り、DEA が Destination-Host と realm で中継します（同じファイルの `mtForward`）。SC が TFA を待つ時間は、自網のときと同じです（`cmd/ims/sc.go` の `scAnswerTimeout`）。DEA は、それより長く待ちます。受信者が不在だったときは、あとでほかの網の HSS が DEA を通して SC に知らせます。ALR は、SC が自網の DEA に開いた接続で SC に届きます。
+
+`number_ranges` が無ければ、受信者はすべて SC の網の加入者です。このプロジェクトの構成はどれもこの形です。網 A の SC は、たとえば次のように書けます。網 B の番号 `+1202555015x` は網 A の範囲の内側にあり、長いほうの接頭辞が選ばれます。
+
+```yaml
+sc:
+  address: "+12025550100"
+  network: {mcc: "001", mnc: "01"}
+  number_ranges:
+    - {prefix: "+120255501", mcc: "001", mnc: "01"}
+    - {prefix: "+1202555015", mcc: "001", mnc: "02"}
+diameter:
+  origin_host: sc.ims.mnc001.mcc001.3gppnetwork.org
+  origin_realm: ims.mnc001.mcc001.3gppnetwork.org
+  listen: 0.0.0.0:3868
+  peers:
+    - {address: hss.ims.mnc001.mcc001.3gppnetwork.org:3868, origin_host: hss.ims.mnc001.mcc001.3gppnetwork.org, kind: hss}
+    - {address: dea.epc.mnc001.mcc001.3gppnetwork.org:3868, origin_host: dea.epc.mnc001.mcc001.3gppnetwork.org, kind: dea}
+```
+
+設定は、同じ接頭辞を 2 回書いたもの、SC の網の範囲が 1 つも無いもの、ほかの網の範囲があるのに種類 `dea` の相手が無いもの、そうした範囲が無いのに種類 `dea` の相手があるものを断ります。`cmd/ims/sc_interconnect_test.go` の `TestTheSCReachesAnotherNetworkThroughTheDEAs` は、SC、2 つの DEA、それぞれの網の HSS と IP-SM-GW の代わりを 1 つのプロセスで動かし、網 B の不在の加入者へのショートメッセージを追います。DEA を通る SRR、TFR、RDR、戻ってくる知らせ、2 回目の TFR が届いたあとの status report です。
+
 ## Wireshark の表示フィルタ
 
 | フィルタ | 見つかるもの |
@@ -761,12 +793,13 @@ GSMA IR.95 は、IMS 網のあいだの SIP と SDP の GSMA のプロファイ�
 | `internal/sc/sc.go`、`internal/ipsmgw/deliver.go`、`internal/ipsmgw/message.go` | 網をまたぐショートメッセージ。SC の ENUM、IBCF を通る MESSAGE、別の網からの MESSAGE。 |
 | `internal/config/ibcf.go` | 役割 ibcf の設定とプロファイルのファイル。 |
 | `internal/diameter/relay.go`、`cmd/ims/dea.go`、`internal/config/dea.go` | DEA。経路表と、次の送り先を選ぶ順、答えを待つ時間、役割 dea の設定。 |
+| `internal/smsc/networks.go`、`cmd/ims/sc.go` | ほかの網に送る SC。番号の範囲、網の realm、要求ごとの送り先。 |
 | `deploy/interconnect/` | Compose の上書きのファイル、2 つの網の設定、プロファイル。 |
 | `scripts/e2e-interconnect.sh` | この手順書のシナリオと確認。 |
 
 ## このプロジェクトで簡略化したこと
 
-それぞれ、コードに `SIMPLIFIED:` のコメントがあります。`grep -rn "SIMPLIFIED:" internal/ibcf internal/b2bua internal/interconnect internal/sc internal/ipsmgw internal/diameter/relay.go` で、SMS の手順書のものと一緒に一覧できます。
+それぞれ、コードに `SIMPLIFIED:` のコメントがあります。`grep -rn "SIMPLIFIED:" internal/ibcf internal/b2bua internal/interconnect internal/sc internal/ipsmgw internal/diameter/relay.go internal/smsc` で、SMS の手順書のものと一緒に一覧できます。
 
 | 場所 | 省いたこと | 理由 |
 | --- | --- | --- |
@@ -790,6 +823,8 @@ GSMA IR.95 は、IMS 網のあいだの SIP と SDP の GSMA のプロファイ�
 | SC、TS 23.204 6.4 の手順 3 | 別の網の利用者を、SMS-GMSC を通して相手網の HSS に問い合わせず、ENUM で探します。 | このプロジェクトに SMS-GMSC、MAP、S6c が無いため。 |
 | IP-SM-GW、TS 23.204 6.4 の手順 2 から 4 | ショートメッセージは、RP-DATA だけを入れた SIP の MESSAGE で境界を越えます。MAP や SGd は使わず、TS 24.341 5.3.3.5.2 の multipart の形にもしません。 | このプロジェクトの SC が届くのは自分の網の HSS と IP-SM-GW だけで、2 つの網のあいだには MAP や Diameter のつながりが無く、IBCF だけがつないでいるため。 |
 | IP-SM-GW、TS 24.341 5.3.3.5.4、5.3.3.5.6、TS 23.204 6.5 の手順 6 | delivery report は境界を越えて戻りません。送る側は、相手網が MESSAGE を受け付けた時点で配送を終えます。受ける側は、自網の SC にだけ報告します。 | 2 つの IP-SM-GW が今あることだけで動くようにするため。 |
+| SC、TS 29.338 5.3.1.1.2 | 番号の網は、設定の番号の範囲だけで決めます。NOTE 2 が網のエージェントに許す番号ポータビリティのデータベースは引かないので、ほかの網に移った番号も、範囲のとおりに送ります。どの範囲にも入らない番号は断り、MAP への変換の機能に渡しません。 | このプロジェクトの 2 つの網の番号は重ならず、移る番号も無いため。このプロジェクトに MAP は無いため。 |
+| SC、TS 29.338 6.2.2.3、RFC 6733 5.5.4 | ほかの網の IP-SM-GW に送る TFR は、SRA が示した台が配達を始めなかったときも、その IP-SM-GW のほかの台には送りません。ショートメッセージは、次の再送か知らせを待ちます。 | SC が知っているのは SRA が示したサービングノードだけで、その網のほかのノードを知らないため。 |
 | DEA、GSMA IR.88 3.1.3.2 | DEA はトポロジーを秘匿しません。後ろにあるノードの Diameter の名前（要求の Origin-Host や Route-Record）は、そのまま相手網に届きます。IP アドレスは届きません。相手網につながるのは DEA だけだからです。 | リレーは Origin-Host を変えてはならず（RFC 6733 6.3）、トポロジーを秘匿するエージェントがどの AVP をどう書き換えるかを決めた 3GPP の条項も無いため。 |
 | DEA、GSMA IR.88 3.1.3.2 | DEA は、プロキシのエージェントの働き（受け入れの制御、方針、アプリケーションの AVP の検査、フィルタ）をしません。 | 要求の中継には、どれも要らないため。 |
 | DEA、GSMA IR.88 3.1.3.4 | DEA は、次の宛先を設定の経路表だけで決め、DNS の NAPTR と SRV の問い合わせでは探しません。 | IR.88 が、相手網の相手には静的な経路表を勧めているため。 |

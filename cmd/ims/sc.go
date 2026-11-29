@@ -26,6 +26,13 @@ import (
 // also the one that brings the mobile originated short messages, so the
 // SC listens and sends each TFR back over the connection of the node it
 // goes to (TS 29.338 6.3.1.1, 6.3.1.2).
+//
+// With number ranges of other networks, the SC also connects to the
+// Diameter Edge Agent (DEA) of its network, the peers of kind dea. The
+// S6c requests for a recipient of another network go there, by the
+// realm of that network alone, and so does a TFR for a serving node of
+// that network, which has no connection to the SC. The HSS of the other
+// network alerts the SC through the DEAs too, over that connection.
 
 // scAnswerTimeout is how long the SC waits for a TFA. A serving node
 // answers only once the UE has acknowledged the short message or TR1N
@@ -42,7 +49,8 @@ const scAnswerTimeout = ipsmgw.DefaultOutcomeWait + 24*time.Second
 // 5.3.1.1.3 allows a sender that knows only the realm: every instance of
 // the HSS of this project holds every subscriber. answerTimer is the
 // Answer timer of the Diameter node, which the serving nodes that send
-// the OFRs have as well.
+// the OFRs have as well. dea is the group of the DEAs, or nil for an SC
+// without them.
 //
 // The function it returns stops the SC: it cuts the attempts under way
 // short, which leaves their recipients due at once for another
@@ -56,10 +64,22 @@ const scAnswerTimeout = ipsmgw.DefaultOutcomeWait + 24*time.Second
 // an ALR that arrives after the stop is answered as ever, and leaves its
 // delivery to an instance in service.
 func startSC(ctx context.Context, c config.SC, realm string, answerTimer time.Duration, store smsc.Store,
-	node *diameter.Node, server *diameter.Server, hss *diameter.PeerGroup, log *slog.Logger) (*smsc.SMSC, func()) {
+	node *diameter.Node, server *diameter.Server, hss, dea *diameter.PeerGroup, log *slog.Logger) (*smsc.SMSC, func()) {
+	var others *smsc.OtherNetworks
+	if c.Numbering != nil {
+		others = &smsc.OtherNetworks{Numbering: *c.Numbering}
+		if dea != nil {
+			others.S6c = sgd.NewS6cClient(node, dea)
+			// The TFR waits for its TFA through the DEAs as long as it does
+			// over a connection of its own, and the DEAs wait longer
+			// (deaAnswerTimeout).
+			others.SGd = sgd.NewSGdClient(node, throughDEA{dea}, scAnswerTimeout)
+		}
+	}
 	centre := smsc.New(smsc.Config{
 		Address:       c.Address,
 		HSSRealm:      realm,
+		OtherNetworks: others,
 		RetrySchedule: c.RetryDelays,
 		AnswerTimer:   answerTimer,
 	}, store, sgd.NewSGdClient(node, server, scAnswerTimeout), sgd.NewS6cClient(node, hss), smsc.SystemClock, log)
@@ -69,12 +89,38 @@ func startSC(ctx context.Context, c config.SC, realm string, answerTimer time.Du
 		centre.Run(runCtx)
 		close(stopped)
 	}()
-	log.Info("service centre ready", "address", c.Address, "retry_delays", c.RetryDelays)
+	log.Info("service centre ready", "address", c.Address, "retry_delays", c.RetryDelays, "number_ranges", numberRanges(c))
 	return centre, func() {
 		end()
 		<-stopped
 	}
 }
+
+// numberRanges are the number ranges of c, for the log.
+func numberRanges(c config.SC) []string {
+	if c.Numbering == nil {
+		return nil
+	}
+	var ranges []string
+	for _, r := range c.Numbering.Ranges {
+		ranges = append(ranges, "+"+r.Prefix+" "+r.Network.String())
+	}
+	return ranges
+}
+
+// throughDEA is how the SC sends a TFR to a serving node of another
+// network: to one of the DEAs of the group. A request that names a
+// Destination-Host goes to the peers of the group that relay (RFC 6733
+// 2.4), which send it on towards that host (6.1.5, 6.1.6). The SC knows
+// no serving node of another network by its connection, so it has none
+// to list.
+type throughDEA struct{ group *diameter.PeerGroup }
+
+func (d throughDEA) Request(ctx context.Context, _ string, request *diam.Message) (*diam.Message, error) {
+	return d.group.Request(ctx, request)
+}
+
+func (throughDEA) Hosts(string, uint32) []string { return nil }
 
 // scFunction is what the sc role tells the maintenance API of its node:
 // what the SC tells of itself (smsc.SMSC.Function), and what the node

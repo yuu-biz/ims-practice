@@ -123,8 +123,9 @@ type Diameter struct {
 	Listen string
 	// Peers is set for the icscf, scscf, ipsmgw, sc and mmtel roles,
 	// which connect to the HSS, for a pcscf, which connects to the PCRF,
-	// for an ipsmgw that reaches the SC over SGd, and for the dea role,
-	// which reaches the next hops of its routes. Each peer says
+	// for an ipsmgw that reaches the SC over SGd, for an sc that reaches
+	// other networks through the DEA, and for the dea role, which
+	// reaches the next hops of its routes. Each peer says
 	// which of the kinds it is, so a node with several such roles has no
 	// doubt about it. Several peers of the HSS are its instances, which
 	// all serve the same subscribers.
@@ -148,9 +149,12 @@ const (
 	// the SC over SGd; one without it uses the stub of the SC inside its
 	// own process.
 	PeerSC PeerKind = "sc"
-	// PeerDEA relays every application: the Diameter Edge Agent of
-	// another network, which the dea role sends the requests for that
-	// network to (GSMA IR.88 3.1.3.3).
+	// PeerDEA relays every application: for the dea role, the Diameter
+	// Edge Agent of another network, which it sends the requests for that
+	// network to (GSMA IR.88 3.1.3.3); for the sc role, the DEA of its
+	// own network, which it sends the requests for the recipients of
+	// other networks through. Several peers of kind dea are instances of
+	// the DEA.
 	PeerDEA PeerKind = "dea"
 )
 
@@ -433,6 +437,16 @@ func (raw rawConfig) validate(dir string) (Config, error) {
 		c, err := raw.SC.validate()
 		if err != nil {
 			return Config{}, fmt.Errorf("sc: %w", err)
+		}
+		// The S6c requests and the TFRs for the recipients of another
+		// network go through the DEA of the network of the SC, and only
+		// they do.
+		toDEA := slices.ContainsFunc(cfg.Diameter.Peers, func(p Peer) bool { return p.Kind == PeerDEA })
+		switch {
+		case c.OtherNetworks() && !toDEA:
+			return Config{}, errors.New("sc: number_ranges: a range of another network needs a Diameter peer of kind dea, which the requests for it go through")
+		case !c.OtherNetworks() && toDEA:
+			return Config{}, errors.New("diameter: peers: a peer of kind dea is for an SC with a number range of another network")
 		}
 		cfg.SC = &c
 	}
@@ -772,8 +786,8 @@ func (raw rawDiameter) validate(cfg Config) (Diameter, error) {
 			return Diameter{}, fmt.Errorf("peers[%d].kind: %q is not %s", i, p.Kind, kinds)
 		case kind == PeerHSS && !needsHSS && !relay:
 			return Diameter{}, fmt.Errorf("peers[%d].kind: only the icscf, scscf, ipsmgw, sc, mmtel and dea roles reach the HSS", i)
-		case kind == PeerDEA && !relay:
-			return Diameter{}, fmt.Errorf("peers[%d].kind: only the dea role reaches the DEA of another network", i)
+		case kind == PeerDEA && !relay && !cfg.HasRole(RoleSC):
+			return Diameter{}, fmt.Errorf("peers[%d].kind: only the dea role reaches the DEA of another network, and the sc role the DEA of its own", i)
 		case relay && kind != PeerHSS && kind != PeerDEA:
 			return Diameter{}, fmt.Errorf("peers[%d].kind: the dea role reaches the HSS and the DEA of another network, not %q", i, p.Kind)
 		case kind == PeerPCRF && !cfg.HasRole(RolePCSCF):

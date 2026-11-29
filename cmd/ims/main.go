@@ -485,12 +485,20 @@ func run(configPath string, log *slog.Logger, level *slog.LevelVar) error {
 		if err != nil {
 			return err
 		}
-		centre, stop := startSC(ctx, *c, cfg.HomeDomain, cfg.Diameter.Timers.Answer, smscStore(stores, roleLog), node, server, hss, roleLog)
+		var dea *diameter.PeerGroup
+		deaPeers := peersOfKind(cfg, peers, config.PeerDEA)
+		if len(deaPeers) > 0 {
+			if dea, err = diameter.NewPeerGroup(registry, string(config.RoleSC), deaPeers...); err != nil {
+				return err
+			}
+		}
+		centre, stop := startSC(ctx, *c, cfg.HomeDomain, cfg.Diameter.Timers.Answer, smscStore(stores, roleLog), node, server, hss, dea, roleLog)
 		// The deliveries of this instance end with the work of the node,
 		// before its Diameter connections, which the attempts send on.
 		work = append(work, stop)
 		scRole.Store(centre)
-		managed = append(managed, managedRole{function: scFunction(centre, server, hss.Available, roleLog), manage: centre.Manage, diameterPeers: hss.Peers()})
+		managed = append(managed, managedRole{function: scFunction(centre, server, hss.Available, roleLog), manage: centre.Manage,
+			diameterPeers: append(hss.Peers(), deaPeers...)})
 	}
 	if c := cfg.IBCF; c != nil {
 		roleLog := log.With("role", config.RoleIBCF)
@@ -1222,7 +1230,8 @@ type managedRole struct {
 	// its configuration changes only with the file and a restart.
 	settings []maintenance.Setting
 	// diameterPeers are the Diameter peers that the role sends its
-	// requests to, the instances of the HSS. The role raises an alarm
+	// requests to: the instances of the HSS, and for the SC the DEAs as
+	// well. The role raises an alarm
 	// while it cannot reach one of them (raiseDiameterPeerAlarms).
 	diameterPeers []*diameter.Peer
 }
