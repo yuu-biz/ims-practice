@@ -4,10 +4,12 @@ import (
 	"context"
 	"net/http"
 	"net/netip"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/yuu-biz/ims-practice/internal/epc"
+	"github.com/yuu-biz/ims-practice/internal/policy"
 	"github.com/yuu-biz/ims-practice/internal/sip"
 	"github.com/yuu-biz/ims-practice/internal/ue"
 )
@@ -115,6 +117,60 @@ func TestVoLTECallOverTheEPCStub(t *testing.T) {
 	for _, imsi := range []string{"001010000000001", "001010000000002"} {
 		waitFor(t, "the voice bearer of "+imsi+" released after the call", func() bool { return !voiceBearer(t, n.epc, imsi) })
 	}
+}
+
+// lateSubscription is the P-CSCF's policy control with the PCRF's
+// answer to the subscription to the signalling path of one UE held back
+// until release is closed: the PCRF has bound the subscription, and the
+// P-CSCF does not know it yet.
+type lateSubscription struct {
+	policy.PolicyControl
+	ue      netip.Addr
+	release chan struct{}
+}
+
+func (l *lateSubscription) SubscribeSignallingPath(ctx context.Context, ue netip.Addr) (policy.SessionID, error) {
+	session, err := l.PolicyControl.SubscribeSignallingPath(ctx, ue)
+	if ue == l.ue {
+		<-l.release
+	}
+	return session, err
+}
+
+// TestCallReachesAUEWhoseSubscriptionIsUnanswered: the P-CSCF subscribes
+// to the signalling path of a UE after its 200 to the REGISTER (TS
+// 29.214 A.4), so a call can reach the UE, and the UE can answer it in
+// its 183, before the PCRF's answer to that subscription has reached the
+// P-CSCF. The P-CSCF asks the PCRF for the media of the callee all the
+// same (TS 29.214 A.1), the stub sets up the callee's voice bearer, the
+// callee alerts once both sides have their resources, and the call is
+// answered.
+func TestCallReachesAUEWhoseSubscriptionIsUnanswered(t *testing.T) {
+	late := &lateSubscription{ue: epcAddress["001010000000002"], release: make(chan struct{})}
+	n := startNetwork(t, networkConfig{minExpires: time.Second, maxExpires: time.Hour, epc: true,
+		policyControl: func(pc policy.PolicyControl) policy.PolicyControl { late.PolicyControl = pc; return late }})
+	var once sync.Once
+	release := func() { once.Do(func() { close(late.release) }) }
+	t.Cleanup(release)
+	caller := newEPCParty(t, n, impi, impu, password)
+	callee := newEPCParty(t, n, impi2, impu2, password2)
+
+	answered := answerIn(t, callee, ue.ToneSpeech(time.Second), ue.AnswerOptions{PickUp: time.After(0)})
+	called := make(chan error, 1)
+	go func() {
+		called <- caller.ue.Call(t.Context(), caller.ua, caller.reg, impu2, caller.media, ue.ToneSpeech(500*time.Millisecond), ue.CallOptions{})
+	}()
+	// The P-CSCF passes the 183 on to the caller once it has asked the
+	// PCRF about the answer in it, on the side of each UE.
+	caller.wire.find(t, "< 183 INVITE")
+	release()
+	if err := wait(t, "the call", called); err != nil {
+		t.Fatal(err)
+	}
+	if err := wait(t, "the answer", answered); err != nil {
+		t.Fatal(err)
+	}
+	callee.wire.inOrder(t, "< INVITE", "> 183 INVITE", "< UPDATE", "> 200 UPDATE", "> 180 INVITE", "> 200 INVITE")
 }
 
 // TestNetworkEndsTheCallWhenItTakesTheBearer is IR.92 2.4.2.3 and TS

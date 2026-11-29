@@ -27,6 +27,9 @@ type fakePolicy struct {
 	signalling []netip.Addr
 	media      []policy.MediaRequest
 	released   []policy.SessionID
+	// subscribing, when set, runs as the PCRF has the subscription to a
+	// signalling path, before it answers.
+	subscribing func()
 }
 
 func (f *fakePolicy) newSession() policy.SessionID {
@@ -35,6 +38,9 @@ func (f *fakePolicy) newSession() policy.SessionID {
 }
 
 func (f *fakePolicy) SubscribeSignallingPath(_ context.Context, ue netip.Addr) (policy.SessionID, error) {
+	if f.subscribing != nil {
+		f.subscribing()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.signalling = append(f.signalling, ue)
@@ -223,6 +229,41 @@ func TestUEWithoutIPCANSessionRegistersWithoutPolicyControl(t *testing.T) {
 	r.policy.waitReleased(t)
 }
 
+// TestTheSubscriptionIsPendingUntilThePCRFAnswers: the P-CSCF sends its
+// 200 to the REGISTER before it subscribes to the signalling path (TS
+// 29.214 A.4), so the association that a call to the UE finds may have
+// no outcome of the subscription yet. It is marked pending until the
+// PCRF has answered, with a session or with none, and a refresh does
+// not mark it again.
+func TestTheSubscriptionIsPendingUntilThePCRFAnswers(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		err     error
+		session policy.SessionID
+	}{
+		{"bound to the IP-CAN session", nil, "session-1"},
+		{"no IP-CAN session", policy.ErrIPCANSessionNotAvailable, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRegistrar(t)
+			r.policy.fail(tc.err, nil)
+			source := sip.Destination{Transport: sip.UDP, Addr: r.ue.LocalAddr()}
+			var meanwhile Association
+			r.policy.subscribing = func() { meanwhile, _, _ = r.store.Association(context.Background(), source) }
+			a, ok := r.register(3600)
+			if !meanwhile.SignallingPathPending || meanwhile.SignallingSession != "" {
+				t.Errorf("association while the PCRF has the AAR = %+v; want the subscription pending", meanwhile)
+			}
+			if !ok || a.SignallingPathPending || a.SignallingSession != tc.session {
+				t.Fatalf("association after the PCRF's answer = %+v, %v; want the policy session %q and nothing pending", a, ok, tc.session)
+			}
+			if a, _ = r.register(3600); a.SignallingPathPending {
+				t.Errorf("association after the refresh = %+v; want nothing pending", a)
+			}
+		})
+	}
+}
+
 // newPolicyHarness is a call harness whose UE came through the EPC: its
 // registration has a policy session, and the P-CSCF has a PCRF and a
 // media relay.
@@ -377,6 +418,45 @@ func TestCallRightAfterTheRegistrationHasItsMediaAuthorised(t *testing.T) {
 		t.Fatal(err)
 	}
 	pcrf.waitReleased(t, "session-1")
+}
+
+// TestCallToAUEWhoseSubscriptionIsPendingHasItsMediaAuthorised: a call
+// can reach a UE that has just registered, and the UE can answer it,
+// before the PCRF has answered the subscription to its signalling path.
+// The P-CSCF cannot tell yet whether the UE came through the EPC, so it
+// asks the PCRF about the answer all the same (TS 29.214 A.1). When the
+// PCRF finds no IP-CAN session for the UE (5.5.1), the call goes on
+// without policy control, as the calls of a UE whose registration has no
+// policy session do.
+func TestCallToAUEWhoseSubscriptionIsPendingHasItsMediaAuthorised(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		err      error
+		released []policy.SessionID
+	}{
+		{"bound to the IP-CAN session", nil, []policy.SessionID{"session-1"}},
+		{"no IP-CAN session", policy.ErrIPCANSessionNotAvailable, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pcrf := &fakePolicy{}
+			pcrf.fail(nil, tc.err)
+			h := newCallHarness(t, harnessConfig{
+				relay:       newFakeRelay(),
+				association: func(a *Association) { a.SignallingPathPending = true },
+				configure:   func(p *PCSCF) { p.SetPolicyControl(pcrf) },
+			})
+			out, in := h.callUE()
+			go in.Accept(answerTo(t, in.Request, ueMedia))
+			answered(t, out, 200)
+			if n := len(pcrf.mediaRequests()); n != 1 {
+				t.Errorf("%d requests to authorise media, want 1", n)
+			}
+			if err := in.Bye(); err != nil {
+				t.Fatal(err)
+			}
+			pcrf.waitReleased(t, tc.released...)
+		})
+	}
 }
 
 // TestRefusedMediaEndsTheINVITE is TS 24.229 5.2.7.2: when the network

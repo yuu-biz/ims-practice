@@ -339,7 +339,11 @@ var mediaEvents = []policy.EventKind{policy.LossOfBearer, policy.ReleaseOfBearer
 // not sent again.
 //
 // A UE whose registration has no policy session does not come through
-// the EPC, and its calls get no policy control.
+// the EPC, and its calls get no policy control. While the subscription
+// of the registration is pending, the P-CSCF cannot tell that yet, and
+// asks the PCRF: the PCRF binds the session to the UE's IP-CAN session,
+// or finds none for a UE that did not come through the EPC, whose call
+// then goes on without policy control.
 //
 // Of the choices that A.1 and A.2.0 leave to the P-CSCF, it sends no
 // service information for an offer alone, and it enables the flows as
@@ -350,15 +354,16 @@ func (s *setup) authorize(answer []byte) error {
 		return nil
 	}
 	// The P-CSCF subscribes to the signalling path after its 200 to the
-	// REGISTER (watchSignallingPath), so a UE that calls at once can send
-	// its INVITE before the policy session is in the association. The
-	// answer comes back through the callee, so the registration is read
-	// as it is now, not as it was when the INVITE came.
+	// REGISTER (watchSignallingPath), so the INVITE of a UE that calls at
+	// once, and even the answer of a call to a UE that has just
+	// registered, can come before the PCRF has answered. The answer comes
+	// back through the callee, so the registration is read as it is now,
+	// not as it was when the INVITE came.
 	a, ok, err := s.p.store.Association(context.Background(), s.ue.Source)
 	if err != nil {
 		return storeError(err)
 	}
-	if !ok || a.SignallingSession == "" {
+	if !ok || (a.SignallingSession == "" && !a.SignallingPathPending) {
 		return nil
 	}
 	session, err := s.p.policy.AuthorizeMedia(context.Background(), policy.MediaRequest{
@@ -368,6 +373,10 @@ func (s *setup) authorize(answer []byte) error {
 		ApplicationID: s.communicationService(),
 		Subscribe:     mediaEvents,
 	})
+	if errors.Is(err, policy.ErrIPCANSessionNotAvailable) && a.SignallingSession == "" {
+		s.log.Info("the PCRF knows no IP-CAN session for the UE, the call goes on without policy control")
+		return nil
+	}
 	if err != nil {
 		s.log.Warn("the network has no resources for the media", "error", err.Error())
 		return fmt.Errorf("%w: %w", errResources, err)

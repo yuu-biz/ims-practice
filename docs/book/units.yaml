@@ -979,6 +979,8 @@ units:
       - internal/ue/volte_epc_test.go:TestNetworkEndsTheCallWhenItTakesTheBearer
       - internal/pcscf/policy_test.go:TestUEWithoutIPCANSessionRegistersWithoutPolicyControl
       - internal/pcscf/policy_test.go:TestTerminatingCallHasItsMediaAuthorised
+      - internal/pcscf/policy_test.go:TestCallToAUEWhoseSubscriptionIsPendingHasItsMediaAuthorised
+      - internal/ue/volte_epc_test.go:TestCallReachesAUEWhoseSubscriptionIsUnanswered
       - internal/epc/epc_test.go:TestTheMediaOfACallGetAVoiceBearer
       - internal/precondition/precondition_test.go:TestVoLTEFlow
       - internal/pcscf/release_test.go:TestReleasedBearerEndsTheCallWithBYEs
