@@ -31,7 +31,7 @@ Issue、ブランチ、コミット、PR のルールです。人間の開発者
   - `docs/guide/` の `capture.md` と `README.md`（`en` と `ja`）が変わったときは、それを Compose の定義と突き合わせる試験（`compose-docs` のジョブ）も流します。
   - 表示フィルタの表を e2e のスクリプトが読む手順書（`docs/guide/en/` の `capture.md`、`interconnect.md`、`mmtel.md`、`mrf.md`、`oss.md`、`sms.md`、`volte.md`）が変わったときは、そのスクリプトを流す e2e のジョブも流します。読むのは英語版だけで、日本語版のフィルタが同じであることは `docs` のジョブが確かめます。どのジョブが手順書の変更で動くかは、`scripts/guide_filters.py --check` が確かめます。
   - 文書の検査（`docs` のジョブ）は、どの変更でも流します。
-- `kind` と `slides` のワークフローは、関わるファイルが変わったときだけ動きます。`kind` は、Kubernetes の定義と、イメージの材料（`cmd/`、`internal/`、`web/`、`go.mod`、`go.sum`、`Dockerfile` など）が変わったときに動きます。コードを変えると Kubernetes の上の動きも変わるためです。マージの条件には入っていませんが、動いたときは通してからマージします。
+- `kind` と `slides` のワークフローは、関わるファイルが変わったときだけ動きます。`kind` は、Kubernetes の定義と、イメージの材料（`cmd/`、`internal/`、`web/`、`go.mod`、`go.sum`、`Dockerfile` など）が変わったときに動きます。コードを変えると Kubernetes の上の動きも変わるためです。`_test.go` と Markdown のファイルは、バイナリにもイメージにも入らないので除きます。マージの条件には入っていませんが、動いたときは通してからマージします。
 - ワークフローが使う action とツールは、中身が変わらないように指します。
   - GitHub の action（`actions/` で始まるもの）は、メジャー版のタグ（`actions/checkout@v7` など）で指します。runner と同じく GitHub が出しているもので、タグを SHA に替えても、信頼する相手は変わらないためです。メジャー版のタグなら、修正も自動で入ります。
   - ほかの action は、コミットの SHA の全体で指し、`# v1.2.3` のように版をコメントで添えます。タグは付け替えられるので、同じタグでも、あとから別のコードが動くことがあるためです。
