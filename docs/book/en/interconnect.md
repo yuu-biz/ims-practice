@@ -1,6 +1,6 @@
 # Interconnection between networks
 
-The IMS networks of two operators meet only at the nodes of the border. In each network the IBCF carries the SIP and the TrGW the media. The S-CSCF sends a request for a number that ENUM finds in the other network to the IBCF of its own network. The IBCF ends the request there, and builds it again as a request of its own to the other network. While it builds it, it applies the agreement between the two operators to the methods, header fields, form of the numbers and codecs that may cross, and leaves out the Via, Contact and addresses of the nodes inside its own network.
+The IMS networks of two operators meet only at the nodes of the border. In each network the IBCF carries the SIP, the TrGW the media, and the Diameter Edge Agent (DEA) the Diameter of the short messages between the networks. The S-CSCF sends a request for a number that ENUM finds in the other network to the IBCF of its own network. The IBCF ends the request there, and builds it again as a request of its own to the other network. While it builds it, it applies the agreement between the two operators to the methods, header fields, form of the numbers and codecs that may cross, and leaves out the Via, Contact and addresses of the nodes inside its own network.
 
 So what the other network sees is the numbers and the domain of the users, and the outer names and addresses of the border nodes. When the two agreements do not match, an IBCF refuses with a response. A sender outside every agreement gets no answer at all.
 
@@ -16,11 +16,12 @@ The example is the network of `compose.yaml` with a second network and the link 
 | Phone | UE A1, 172.28.0.100, `+1-202-555-0101` | UE B1, 172.28.1.100, `+1-202-555-0151` |
 | IBCF | 172.28.0.90 inside, 172.28.2.10 on the link | 172.28.1.90 inside, 172.28.2.20 on the link |
 | TrGW | 172.28.0.91 inside, 172.28.2.11 on the link | 172.28.1.91 inside, 172.28.2.21 on the link |
-| SC of the short messages | `+12025550100` | `+12025550150` |
+| SC of the short messages | `+12025550100`, 172.28.0.71 | `+12025550150`, 172.28.1.71 |
+| DEA | 172.28.0.92 inside, 172.28.2.12 on the link | 172.28.1.92 inside, 172.28.2.22 on the link |
 
-Only the two IBCFs and the two TrGWs are on the bridge of the link (172.28.2.0/24). A node inside network A cannot reach a node inside network B at all. There is one capture per bridge: network A, the link, and network B. The numbers are from the range that the North American Numbering Plan keeps for fictional use.
+Only the two IBCFs, the two TrGWs and the two DEAs are on the bridge of the link (172.28.2.0/24). A node inside network A cannot reach a node inside network B at all. There is one capture per bridge: network A, the link, and network B. The numbers are from the range that the North American Numbering Plan keeps for fictional use.
 
-The specifications are those of the guide: TS 24.229 V20.1.0, TS 29.165 V20.0.0, TS 23.204 V19.1.0, TS 23.040 V20.0.0, TS 24.147 V19.0.0 and RFC 3261.
+The specifications are those of the guide: TS 24.229 V20.1.0, TS 29.165 V20.0.0, TS 23.204 V19.1.0, TS 23.040 V20.0.0, TS 29.338 V19.3.0, TS 23.003 V20.1.0, GSMA IR.88 v28.0, TS 24.147 V19.0.0, RFC 3261 and RFC 6733.
 
 ## The nodes of the border and the four reference points
 
@@ -242,11 +243,10 @@ What makes the call fail is not a phone but an IBCF that follows its agreement. 
 
 | Mismatch | The IBCF that refuses, and its response | The agreement that matches |
 | --- | --- | --- |
-| Network A's agreement has no MESSAGE (`network-b-no-message.yaml`) | IBCF-A with 405 (Method Not Allowed). The SC of network A reports TP-ST 98 (no response from the SME) | `network-b.yaml`, which gives TP-ST 1 |
 | Network B takes AMR-WB only (`network-a-amr-wb-only.yaml`) | IBCF-B with 488 (Not Acceptable Here). UE A1 offers PCMU | `network-a.yaml`, which lists PCMU |
 | Network A's agreement passes local numbers as they are (`network-b-local-numbers.yaml`) | IBCF-B with 404 (Not Found). Network B allows global numbers only | `network-b-global-numbers.yaml`, with which IBCF-A turns the number into `+12025550151` before it sends |
 
-The check of the method refuses a method that the agreement does not list with 405.
+The check of the method refuses a method that the agreement does not list with 405 (Method Not Allowed), as TS 29.165 Table 6.1 has an optional method need an agreement. None of the scenarios sends one; the test of the IBCF shows it for a MESSAGE.
 
 [internal/interconnect/screen.go](../../../internal/interconnect/screen.go)
 
@@ -322,19 +322,99 @@ A peer network, inside the agreement, gets its refusals as responses, such as th
 
 ## Short messages across
 
-When UE A1 sends a short message to UE B1, the MESSAGE crosses the border too.
+A short message for a user of the other network does not cross in SIP. The SC of the sender's network works as the SMS-GMSC of TS 23.204 6.4: it asks the HSS of the recipient's network over S6c where to deliver, and hands the short message over SGd to the IP-SM-GW that this HSS names. Both go through the Diameter Edge Agents (DEAs) of the two networks, the one point of each network where Diameter enters and leaves it (GSMA IR.88 3.1.3.2). Two questions decide the way: how the SC finds the network of the recipient and names it, and how a DEA, which reads no application, finds the next hop.
 
-![The SC of network A's IP-SM-GW looks up UE B1's number with ENUM and gets a SIP URI of network B's domain](figures/10-interconnect.sms.enum.svg)
+UE A1 submits the short message to its own SC as in the chapter on short messages, through its IP-SM-GW in an OFR. The SC then has to find the HSS of `+12025550151`, which is not in its own network.
 
-The MESSAGE of UE A1 reaches the IP-SM-GW by the originating filter criteria, as in the chapter on short messages. The SC stub first asks the HSS of network A for the number and is told that there is no such user. It has the setting `ibcf`, so it then looks the number up with ENUM and finds it in network B's domain. The SC accepts the message, and UE A1 gets its submit report.
+![SC-A finds that +12025550151 is in the range +1202555015 of network B, MCC 001 and MNC 02, and makes the realm epc.mnc002.mcc001.3gppnetwork.org with no Destination-Host](figures/10-interconnect.sms.range.svg)
 
-The IP-SM-GW puts an SMS-DELIVER into a MESSAGE to the SIP URI of network B's domain, and sends it with IBCF-A in Route. The sender is the SC as a number (`tel:+12025550100`), so that no host name of network A leaves it. Both agreements allow MESSAGE, so it crosses the border. In network B the I-CSCF turns the Request-URI into a tel URI, and the S-CSCF gives the MESSAGE to network B's IP-SM-GW by the terminating filter criteria. TS 23.204 6.4a step 2 has a short message from another IMS network reach the IP-SM-GW that serves the user. The criteria match a MESSAGE whose P-Asserted-Identity is not the network's own IP-SM-GW, so the MESSAGE that the IP-SM-GW sends on to UE B1 does not loop between the S-CSCF and the IP-SM-GW.
+TS 29.338 5.3.1.1.2 gives an SMS-GMSC that can obtain only the MCC and the MNC of the user's network from the MSISDN one way: it builds the realm of TS 23.003 19.2 from them, puts it in Destination-Realm, and leaves out Destination-Host. The SC of this project gets the MCC and the MNC from the `number_ranges` of its settings, and takes the range whose prefix matches the most leading digits of the number. The numbers of network B, `+1202555015x`, lie inside the range `+120255501` of network A, and the longer prefix wins.
 
-![The 202 of network B's IP-SM-GW goes back to network A, and the SC of network A sends UE A1 a status report with TP-ST 1](figures/10-interconnect.sms-b.report.svg)
+[internal/smsc/networks.go](../../../internal/smsc/networks.go)
 
-Network B's IP-SM-GW answers 202, which goes back to network A along the way it came. No delivery report crosses back, so the work of network A's SC ends here. The status report to UE A1 has TP-ST 1: the SC passed the message on to the SME but cannot confirm that it arrived (TS 23.040 9.2.3.15). Network B's IP-SM-GW delivers the SMS-DELIVER to UE B1 in a MESSAGE of its own, with the SC of network A still in RP-OA.
+```go
+	network, ok := o.NetworkOf(msisdn)
+	switch {
+	case !ok:
+		return route{}, false
+	// Two ways of writing one MNC, with two digits or with three, make
+	// the same realm.
+	case network.Realm() == o.Home.Realm():
+		return home, true
+	}
+	// TS 29.338 5.3.1.1.2: the SMS-GMSC knows the MCC and the MNC of the
+	// network of the user, and not the name of its HSS, so the request
+	// carries the realm of TS 23.003 19.2 without a Destination-Host.
+	return route{s6c: o.S6c, header: diameter.Header{DestinationRealm: network.Realm()}, throughDEA: o.SGd}, true
+```
 
-This is not the standard way. For a user with an MSISDN, the standard way goes from the SC to an SMS-GMSC, which asks the HSS of network B and passes the message to network B's IP-SM-GW over MAP or SGd (TS 23.204 6.4). This setup has no SMS-GMSC and no MAP, so it follows the way that TS 23.204 6.3a and 6.4a use between IMS networks for users without an MSISDN, and carries the message over the II-NNI in SIP. That is one of the simplifications.
+`routeTo` decides the way of one attempt. For a number of no range it gives none, and the SC refuses the short message. For a range of its own network the SRR goes to its own HSS. For any other range the SRR goes to the DEA of its own network with `epc.mnc002.mcc001.3gppnetwork.org`, and a TFR that the SC cannot send to the serving node directly goes through that DEA too (`throughDEA`). `Realm` writes the MNC with three digits, so `02` becomes `mnc002`.
+
+![DEA-A relays the SRR of SC-A by its realm to DEA-B, adding a Route-Record of SC-A, and DEA-B relays it to HSS-B](figures/10-interconnect.sms.relay.svg)
+
+A DEA is a relay agent (RFC 6733 2.8.1): it reads the routing AVPs of a request and nothing of its application. A Destination-Host that is a peer connected to the DEA is the next hop first (6.1.5). Otherwise the DEA takes its routing table by the Destination-Realm and the Application Id (6.1.6).
+
+[internal/diameter/relay.go](../../../internal/diameter/relay.go)
+
+```go
+func (t RoutingTable) Lookup(realm string, application uint32) (route Route, ok bool) {
+	var everyApplication *Route
+	for i := range t.Routes {
+		r := &t.Routes[i]
+		if !strings.EqualFold(r.Realm, realm) {
+			continue
+		}
+		if len(r.Applications) == 0 {
+			everyApplication = cmp.Or(everyApplication, r)
+			continue
+		}
+		if slices.Contains(r.Applications, application) {
+			return *r, true
+		}
+	}
+	if everyApplication != nil {
+		return *everyApplication, true
+	}
+	if len(t.Default) > 0 {
+		return Route{Realm: realm, Peers: t.Default}, true
+	}
+	return Route{}, false
+}
+```
+
+The route of a realm for the application comes first, then the route of the realm for every application, then the default entry. DEA-A has a route of `epc.mnc002.mcc001.3gppnetwork.org` for every application to DEA-B, and DEA-B a route of that realm for S6c to the HSS of network B. Each DEA adds a Route-Record of the peer the request came from and gives it a Hop-by-Hop Identifier of its own connection; the Origin-Host and the Session-Id of the SC go on as the SC wrote them (6.1.9, 6.3). The HSS of network B processes the realm `epc.mnc002.mcc001.3gppnetwork.org` beside its own domain, so the SRR is for it.
+
+![HSS-B finds an IP-SM-GW registered for UE B1 and forwards the SRR to it, with Route-Records of the SC and DEA-B](figures/10-interconnect.sms.forward.svg)
+
+TS 29.338 5.3.1.1.3 has the HSS act as a Diameter proxy and forward the SRR to the IP-SM-GW registered for the user. The HSS answers itself only a query that came from that IP-SM-GW (TS 23.204 6.4 NOTE 1).
+
+[internal/hss/s6c.go](../../../internal/hss/s6c.go)
+
+```go
+	if !h.fromIPSMGW(cmp.Or(h.node.ReceivedFrom(request), r.OriginHost), u) {
+		return h.forwardToIPSMGW(ctx, request, r.OriginHost, u, log)
+	}
+```
+
+Who sent the query is the peer it came from, by the Origin-Host of its CER. Here that is DEA-B, not an IP-SM-GW, so the HSS forwards the query. The IP-SM-GW knows UE B1 from its registration, and answers with its own name as the serving node and an MT Correlation ID in User-Name in place of the IMSI (TS 23.204 6.4 step 3c). TS 23.040 3.2.7a notes that the IMSI is then not shared with the network of the sender. The answer goes back along the Route-Records to the SC.
+
+![SC-A sends the TFR to DEA-A, DEA-A to DEA-B, and DEA-B to IP-SM-GW-B, which is connected to it and named in Destination-Host](figures/10-interconnect.sms-b.host.svg)
+
+The TFR names the IP-SM-GW of the answer in Destination-Host and its realm in Destination-Realm, with the MT Correlation ID in User-Name (TS 29.338 6.3.1.2). The SC has no connection to that node, so the TFR goes to DEA-A, which has the realm of network B in its table towards DEA-B. The IP-SM-GW of network B is connected to DEA-B, so DEA-B sends the TFR to it by the Destination-Host alone. The IP-SM-GW finds UE B1 by the MT Correlation ID and delivers the SMS-DELIVER to it, with the SC of network A in the RP-OA.
+
+![The TFA of IP-SM-GW-B comes back through the DEAs after the delivery report of UE B1, and the status report to UE A1 has TP-ST 0](figures/10-interconnect.sms-b.report.svg)
+
+The IP-SM-GW answers the TFR once UE B1 has sent its delivery report, and the TFA comes back through the DEAs. So the SC of network A learns that the short message arrived, and the status report to UE A1 has TP-ST 0, "short message received by the SME" (TS 23.040 9.2.3.15). The other way, from UE B1 to UE A1, is the same with the networks swapped.
+
+### When the recipient takes none
+
+When UE B1 answers the short message with 480, the IP-SM-GW of network B answers the TFR with DIAMETER_ERROR_ABSENT_USER. It also reports the absent user to its own HSS with an RDR, and the HSS keeps the address of the SC of network A in the message waiting data of UE B1 (TS 23.204 6.5a step 17). The SC of network A reports the same failure as an SMS-GMSC, through the DEAs to the realm of network B, and the HSS answers that report and ignores what it says (step 19).
+
+![When UE B1 is back, HSS-B sends the ALR to DEA-B with the name and the realm of SC-A in Destination-Host and Destination-Realm, and the DEAs bring it to SC-A](figures/10-interconnect.sms-absent.alert.svg)
+
+When UE B1 registers again, the HSS of network B alerts the SC whose address it kept (TS 23.204 6.5b). TS 29.338 5.3.1.2 has the alert carry the Destination-Host and the Destination-Realm of the SC. The HSS takes them from its `service_centres`, where the SC of network A has its name and the realm `ims.mnc001.mcc001.3gppnetwork.org`. That realm is not of network B, so the HSS sends the ALR to its DEA, the peer of a realm of network B that advertised the Relay Application Id, over the connection that the DEA opened. DEA-A brings the ALR to the SC over the connection that the SC opened to DEA-A, and the SC delivers again.
+
+The DEA hides no topology. A relay must not change the Origin-Host (RFC 6733 6.3), and no 3GPP clause says which AVPs an agent that hides the topology rewrites, so the Diameter names of the SC, the HSS and the IP-SM-GW reach the other network. Their addresses do not, since only the DEAs are on the link. The IBCFs still hide the names of the nodes in SIP.
 
 ## A conference across the border
 
@@ -396,7 +476,8 @@ The main simplifications that touch this chapter. Each of them has a `SIMPLIFIED
 | The border | No transcoding | It needs codecs in the TrGW, and the nodes neither encode nor decode AMR |
 | The border | IPv4 only, and only the first audio stream goes through the TrGW | Both networks are IPv4 only, and a UE offers one audio stream |
 | Ix | The TrGW is driven over the HTTP control API of the media relay, not over H.248 | It is the relay that the P-CSCF drives with the same API |
-| SC | A user of another network is found by ENUM, not by asking that network through an SMS-GMSC | There is no SMS-GMSC, MAP or S6c |
+| DEA | The DEA hides no topology: the Diameter names of the nodes behind it reach the other network | A relay must not change the Origin-Host, and no 3GPP clause says how an agent hides the topology |
+| SC | The network of a number comes from the number ranges of the SC alone, with no number portability | The numbers of the two networks do not overlap, and none moves |
 | IBCF | The records of an instance that never comes back stay in the `Store`, with their TrGW contexts | Instances come back under the same name |
 
 ## What this explanation rests on
@@ -410,6 +491,9 @@ The explanation in this chapter was checked against the following code and tests
 - `TestMismatchedProfiles` in `internal/ibcf/network_test.go`. With mismatched agreements, the MESSAGE is refused with 405, the codecs with 488 and the number with 404; with the adjusted agreements they get through.
 - `TestRequestFromNoPeerIsDiscarded` in `internal/ibcf/network_test.go`. An INVITE from a host outside every agreement, its retransmission, a CANCEL, an ACK and a MESSAGE get nothing back, and nothing enters network A.
 - `TestMessageAcrossTheBorder` in `internal/ibcf/network_test.go`. A MESSAGE that the agreement allows crosses the border, with no TrGW.
+- `TestShortMessageFromAnotherNetworkThroughTheDEAs` in `internal/ipsmgw/othernetwork_test.go`. It joins the HSS and the IP-SM-GW of the recipient's network to the SC of the sender's network over two DEAs, in one process. The SRR reaches the HSS with the realm of TS 23.003 19.2 and the Route-Records of the SC and the DEA of the sender's network, the HSS forwards it to the IP-SM-GW, and the TFR comes through the DEA with an MT Correlation ID in place of the IMSI. After a 480 both reports of the absent user reach the HSS, the alert reaches the SC through the DEAs, and the second delivery ends with a status report of TP-ST 0.
+- `TestTheSCReachesAnotherNetworkThroughTheDEAs` in `cmd/ims/sc_interconnect_test.go`. The SC of the sc role sends both SRRs to its DEA with the realm of the other network and no Destination-Host, and the TFR through the DEAs to the IP-SM-GW by its name.
+- `TestRoutingTableLookup` and `TestARelaySendsARequestToTheConnectedDestinationHost` in `internal/diameter/relay_test.go`, and `TestRealm` and `TestNetworkOf` in `internal/smsc/networks_test.go`. The order of the routes of a DEA, the Destination-Host before the table, the realm of an MCC and an MNC, and the longest number range.
 - `TestConferenceFocusAcrossTheBorder` in `internal/ibcf/focus_test.go`. The IBCF of network B answers a SUBSCRIBE to the conference URI outside the dialog with 403.
 - `TestRestartedInstanceEndsTheCallsItLeft` in `internal/ibcf/network_test.go`. An instance that starts again under the same name releases the TrGW contexts of the calls that its earlier process left, and sends a BYE in their two dialogs, with a `Store` in the process and with a `Store` on a shared store.
 - `TestScreenMethod`, `TestFilterCodecs` and `TestNormalizeNumber` in `internal/interconnect`. The checks of the method, the codecs and the numbers, one by one.
@@ -418,4 +502,4 @@ The figures are diagrams drawn from the guide's account of this setup, not captu
 
 ## If you want to run it yourself
 
-You need not run anything to read this chapter. To see the same flow in real captures, the guide has the steps in ["Run it"](../../guide/en/interconnect.md#run-it) and ["What each capture shows"](../../guide/en/interconnect.md#what-each-capture-shows). How to change the agreements and make them disagree is in ["When the profiles do not match"](../../guide/en/interconnect.md#when-the-profiles-do-not-match). In the slides, the scenes of [the deck on interconnection](../../../slides/decks/en/10-interconnect.md) from "A call from network A to network B" to "A conference across the border" go one step at a time, in nearly the same order as this chapter.
+You need not run anything to read this chapter. To see the same flow in real captures, the guide has the steps in ["Run it"](../../guide/en/interconnect.md#run-it) and ["What each capture shows"](../../guide/en/interconnect.md#what-each-capture-shows). How to change the agreements and make them disagree is in ["When the profiles do not match"](../../guide/en/interconnect.md#when-the-profiles-do-not-match). In the slides, the scenes of [the deck on interconnection](../../../slides/decks/en/10-interconnect.md) from "A call from network A to network B" to "A conference across the border" go one step at a time, in nearly the same order as this chapter. The short message for a recipient who takes none is in ["When the recipient takes no short message"](../../guide/en/interconnect.md#when-the-recipient-takes-no-short-message).

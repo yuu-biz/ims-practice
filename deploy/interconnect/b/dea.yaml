@@ -1,0 +1,35 @@
+# DEA-B, the Diameter Edge Agent of network B, as DEA-A is of network A
+# (deploy/interconnect/a/dea.yaml): on ims1 for the nodes of network B
+# and on nni0 for DEA-A.
+node: dea-b
+roles: [dea]
+home_domain: ims.mnc002.mcc001.3gppnetwork.org
+diameter:
+  origin_host: dea.epc.mnc002.mcc001.3gppnetwork.org
+  origin_realm: epc.mnc002.mcc001.3gppnetwork.org
+  listen: 0.0.0.0:3868
+  peers:
+    - address: dea.nni.mnc001.example.net:3868
+      origin_host: dea.epc.mnc001.mcc001.3gppnetwork.org
+      kind: dea
+    - address: hss.ims.mnc002.mcc001.3gppnetwork.org:3868
+      origin_host: hss.ims.mnc002.mcc001.3gppnetwork.org
+      kind: hss
+  # The RFC defaults, written out where an operator can change them:
+  # Tw is the watchdog timer (RFC 3539 3.4.1 [1]), and Tc the time
+  # between attempts to connect again (RFC 6733 2.1 and 12).
+  timers:
+    tw: 30s
+    tc: 30s
+dea:
+  # The routes of DEA-A with the networks swapped.
+  routes:
+    - realm: epc.mnc001.mcc001.3gppnetwork.org
+      peers: [dea.epc.mnc001.mcc001.3gppnetwork.org]
+    - realm: ims.mnc001.mcc001.3gppnetwork.org
+      peers: [dea.epc.mnc001.mcc001.3gppnetwork.org]
+    - realm: epc.mnc002.mcc001.3gppnetwork.org
+      applications: [s6c]
+      peers: [hss.ims.mnc002.mcc001.3gppnetwork.org]
+    - realm: ims.mnc002.mcc001.3gppnetwork.org
+      applications: [s6c, sgd]

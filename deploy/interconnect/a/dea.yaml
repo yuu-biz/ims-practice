@@ -1,0 +1,71 @@
+# DEA-A, the Diameter Edge Agent of network A: a relay agent at its
+# edge, the one point where Diameter enters and leaves the network
+# (GSMA IR.88 3.1.3.2, RFC 6733 2.8.1). It is on two networks, as the
+# IBCF is: ims0, where the SC and the IP-SM-GW of network A connect to
+# it and it connects to the HSS, and nni0, where it and DEA-B connect to
+# each other (IR.88 3.1.3.3, "Bilateral Transport only"). A relay reads
+# the routing AVPs of a request and nothing else, so it carries S6c and
+# SGd alike, and the Diameter names of the nodes behind it reach network
+# B as they are (RFC 6733 6.3); their addresses do not, since only the
+# DEA is on nni0.
+node: dea-a
+roles: [dea]
+home_domain: ims.mnc001.mcc001.3gppnetwork.org
+diameter:
+  # The DEA is named in the realm of TS 23.003 19.2 of network A, one of
+  # the realms that the HSS of network A processes. The HSS takes a peer
+  # of its realms that advertises the Relay Application Id for its DEA,
+  # and alerts the SC of network B through it.
+  origin_host: dea.epc.mnc001.mcc001.3gppnetwork.org
+  origin_realm: epc.mnc001.mcc001.3gppnetwork.org
+  listen: 0.0.0.0:3868
+  # DEA-B by its name on the link, and the HSS of network A. The routes
+  # below name them by their origin_host.
+  peers:
+    - address: dea.nni.mnc002.example.net:3868
+      origin_host: dea.epc.mnc002.mcc001.3gppnetwork.org
+      kind: dea
+    - address: hss.ims.mnc001.mcc001.3gppnetwork.org:3868
+      origin_host: hss.ims.mnc001.mcc001.3gppnetwork.org
+      kind: hss
+  # The RFC defaults, written out where an operator can change them:
+  # Tw is the watchdog timer (RFC 3539 3.4.1 [1]), and Tc the time
+  # between attempts to connect again (RFC 6733 2.1 and 12).
+  timers:
+    tw: 30s
+    tc: 30s
+dea:
+  # The routing table, by the Destination-Realm and the application of
+  # each request (RFC 6733 2.7, 6.1.6). A Destination-Host that is
+  # connected to the DEA comes first (6.1.5).
+  routes:
+    # The SC of network A asks the HSS of network B by the realm of TS
+    # 23.003 19.2 of network B, which it makes from the number of the
+    # recipient (TS 29.338 5.3.1.1.2).
+    - realm: epc.mnc002.mcc001.3gppnetwork.org
+      peers: [dea.epc.mnc002.mcc001.3gppnetwork.org]
+    # The TFR to the IP-SM-GW of network B, and the alert to the SC of
+    # network B, name a node in network B's own realm.
+    - realm: ims.mnc002.mcc001.3gppnetwork.org
+      peers: [dea.epc.mnc002.mcc001.3gppnetwork.org]
+    # The SRR and the RDR of the SC of network B for a user of network A.
+    - realm: epc.mnc001.mcc001.3gppnetwork.org
+      applications: [s6c]
+      peers: [hss.ims.mnc001.mcc001.3gppnetwork.org]
+    # The TFR of the SC of network B to the IP-SM-GW of network A, and the
+    # alert of the HSS of network B to the SC of network A: both name
+    # their node in Destination-Host, and the node is connected to the
+    # DEA.
+    - realm: ims.mnc001.mcc001.3gppnetwork.org
+      applications: [s6c, sgd]
+# Copies of every Diameter message for the Lab.
+# The address is fixed so that the node starts even when the Lab
+# is down; the Lab is not on the path of any message.
+hep:
+  collector: 172.28.0.60:9060
+# The maintenance listener: the metrics of the DEA at /metrics for
+# Prometheus to scrape, which are the requests it relays and their
+# answers. No specification gives a port for it; 8085 is this project's
+# choice. It is not published outside the network of the IMS nodes.
+maintenance:
+  listen: 0.0.0.0:8085

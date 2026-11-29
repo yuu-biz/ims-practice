@@ -1,0 +1,4 @@
+# The realm of TS 23.003 19.2 of network A, in which the Diameter Edge
+# Agent of network A has its name (a/dea.yaml). The SC and the IP-SM-GW
+# of network A connect to it here, on ims0.
+172.28.0.92 dea.epc.mnc001.mcc001.3gppnetwork.org

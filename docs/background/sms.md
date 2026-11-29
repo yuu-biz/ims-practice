@@ -283,6 +283,8 @@ TTC の文書は、今回も読めませんでした。ttc.or.jp は 503 を返�
 
 決めた作りは [docs/design/sms-interconnect.md](../design/sms-interconnect.md) にあります。
 
+上の差は、この調べのときのものです。いまは、`internal/diameter` に DEA のリレー（`relay.go`）があり、SC は番号の範囲でほかの網の受信者を見つけて DEA を通して S6c と SGd を送り、HSS は自網の `epc.` の realm を処理してほかの網の SC に DEA を通して ALR を送ります。網間接続の構成（`deploy/interconnect`）は、各網に DEA と SC を置き、この標準の道でショートメッセージを運びます。SC のスタブの ENUM と IBCF を通る MESSAGE の道は、どの構成も使っていません。
+
 ## 確かめられなかったこと
 
 - TS 29.002（MAP）は、7.6.8、12.4、ReadyForSM-Arg の ASN.1 だけを読みました。RFC 3840 と TS 24.229 5.7.1.3A は読んでいません。RFC 3428 と RFC 3841 は、上の「実装で決めたこと」に書いた章だけを読みました。

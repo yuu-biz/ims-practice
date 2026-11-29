@@ -1,0 +1,43 @@
+# The Service Centre of network B, as the one of network A
+# (deploy/compose/sc.yaml and its copy deploy/interconnect/a/sc.yaml):
+# the SMS-SC, SMS-IWMSC and SMS-GMSC of the network (TS 23.040 4.1). The
+# IP-SM-GW of network B hands it the short messages of its UEs over SGd.
+node: sc-b
+roles: [sc]
+home_domain: ims.mnc002.mcc001.3gppnetwork.org
+sc:
+  # The service_centre of b/ipsmgw.yaml, and the RP-DA of the short
+  # messages of network B's UEs (the -sc flag of "ue sms").
+  address: "+12025550150"
+  # One hour, as in network A: what delivers a short message held for an
+  # absent user is the alert of the HSS of that user's network.
+  retry_delays: [1h]
+  # The ranges of network A's numbers, with network B's inside them, as
+  # in deploy/interconnect/a/sc.yaml. The MCC and the MNC of network B are
+  # those of home_domain.
+  number_ranges:
+    - prefix: "+120255501"
+      mcc: "001"
+      mnc: "01"
+    - prefix: "+1202555015"
+      mcc: "001"
+      mnc: "02"
+diameter:
+  origin_host: sc.ims.mnc002.mcc001.3gppnetwork.org
+  origin_realm: ims.mnc002.mcc001.3gppnetwork.org
+  listen: 0.0.0.0:3868
+  # The HSS of network B, and DEA-B, which the requests for the
+  # recipients of network A go through.
+  peers:
+    - address: hss.ims.mnc002.mcc001.3gppnetwork.org:3868
+      origin_host: hss.ims.mnc002.mcc001.3gppnetwork.org
+      kind: hss
+    - address: dea.epc.mnc002.mcc001.3gppnetwork.org:3868
+      origin_host: dea.epc.mnc002.mcc001.3gppnetwork.org
+      kind: dea
+  # The RFC defaults, written out where an operator can change them:
+  # Tw is the watchdog timer (RFC 3539 3.4.1 [1]), and Tc the time
+  # between attempts to connect again (RFC 6733 2.1 and 12).
+  timers:
+    tw: 30s
+    tc: 30s

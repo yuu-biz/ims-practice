@@ -13,9 +13,11 @@ nodes:
   - {id: ue-a1, label: UE A1, role: 発信する端末, at: [0, 1]}
   - {id: scscf-a, label: S-CSCF-A, role: 発信を受け持つ, at: [0.9, 1]}
   - {id: ibcf-a, label: IBCF-A, role: 網 A の境界, at: [1.8, 1]}
-  - {id: ipsmgw-a, label: IP-SM-GW-A, role: SC も同じノード, at: [0, 2]}
+  - {id: ipsmgw-a, label: IP-SM-GW-A, role: 網 A の SMS の AS, at: [0, 2]}
   - {id: agw-a, label: IMS-AGW, role: 網 A の中継ノード, at: [0.9, 2]}
   - {id: trgw-a, label: TrGW-A, role: 網 A のメディア, at: [1.8, 2]}
+  - {id: sc-a, label: SC-A, role: 網 A の SC, at: [0.9, 3]}
+  - {id: dea-a, label: DEA-A, role: 網 A の Diameter, at: [1.8, 3]}
   # 網のあいだ（nni0、172.28.2.0/24）にいて、どちらの網にも属さないホスト
   - {id: host99, label: 172.28.2.99, role: 取り決めの外, at: [2.25, 0]}
   # 網 B（ims1、172.28.1.0/24）
@@ -26,9 +28,10 @@ nodes:
   - {id: ue-b1, label: UE B1, role: 着信する端末, at: [4.5, 1]}
   - {id: trgw-b, label: TrGW-B, role: 網 B のメディア, at: [2.7, 2]}
   - {id: ipsmgw-b, label: IP-SM-GW-B, role: 網 B の SMS の AS, at: [4.5, 2]}
+  - {id: dea-b, label: DEA-B, role: 網 B の Diameter, at: [2.7, 3]}
 groups:
-  - {id: net-a, label: 網 A（ims0）, nodes: [mmtel-a, dns-a, ue-a1, scscf-a, ibcf-a, ipsmgw-a, agw-a, trgw-a]}
-  - {id: net-b, label: 網 B（ims1）, nodes: [icscf-b, hss-b, ibcf-b, scscf-b, ue-b1, trgw-b, ipsmgw-b]}
+  - {id: net-a, label: 網 A（ims0）, nodes: [mmtel-a, dns-a, ue-a1, scscf-a, ibcf-a, ipsmgw-a, agw-a, trgw-a, sc-a, dea-a]}
+  - {id: net-b, label: 網 B（ims1）, nodes: [icscf-b, hss-b, ibcf-b, scscf-b, ue-b1, trgw-b, ipsmgw-b, dea-b]}
 events:
   # 境界の 4 つの参照点
   - id: mx
@@ -284,19 +287,6 @@ events:
       - 受け止める側: 網のあいだのダイアログ
       - 新しく送る側: 網 B のダイアログ
   # 取り決めが食い違うとき
-  - id: ibcfa-no-message
-    do: 取り決めに無いメソッドを断る
-    at: ibcf-a
-    fields:
-      - 取り決め: "`network-b-no-message.yaml` の `methods` に MESSAGE が無い"
-      - 返す応答: 405（Method Not Allowed）
-      - 網 A の SC: TP-ST 98。SME から応答が無い
-  - id: r405
-    msg: "405"
-    from: ibcf-a
-    to: ipsmgw-a
-    proto: SIP
-    note: (Method Not Allowed)
   - id: ibcfb-codec
     do: 相手網が受けないコーデックを外す
     at: ibcf-b
@@ -351,122 +341,296 @@ events:
       - 尋ねるもの: SIP のスタックが `IBCF.Screen` を呼ぶ
       - 送信元のアドレス: どの相手網の `sources` にも無い
       - スタックの動き: トランザクションも応答も作らずに捨てる
-  # 網をまたぐショートメッセージ
-  - id: sms-ue-s
+  # 網をまたぐショートメッセージ。2 つの DEA を通る S6c と SGd
+  - id: sms-ue-ip
     msg: MESSAGE
     from: ue-a1
-    to: scscf-a
+    to: ipsmgw-a
     proto: SIP
-    note: (P-CSCF 経由)
+    note: (CSCF 経由)
     fields:
       - Request-URI: "`tel:+12025550100`。SC の PSI"
-      - 本文: SMS-SUBMIT。TP-DA は `+12025550151`
-  - id: sms-s-ip
-    msg: MESSAGE
-    from: scscf-a
-    to: ipsmgw-a
-    proto: SIP
-    note: (発信側の iFC)
-  - id: sms-enum-q
-    msg: NAPTR
+      - 本文: TP-DA が `+12025550151` の SMS-SUBMIT
+  - id: sms-ofr
+    msg: OFR
     from: ipsmgw-a
-    to: dns-a
-    proto: DNS
-    note: (問い合わせ)
+    to: sc-a
+    proto: Diameter
+    note: (SGd)
+  - id: sc-range
+    do: 番号の網を引く
+    at: sc-a
     fields:
-      - 名前: "`1.5.1.0.5.5.5.2.0.2.1.e164.arpa`"
-  - id: sms-enum-a
-    msg: NAPTR
-    from: dns-a
-    to: ipsmgw-a
-    proto: DNS
-    note: (答え)
+      - 番号: "`+12025550151`"
+      - 番号の先頭に一致する最も長い範囲: "`+1202555015`。MCC 001、MNC 02 で、SC の網ではない"
+      - Destination-Realm: "`epc.mnc002.mcc001.3gppnetwork.org`（TS 23.003 19.2）"
+      - Destination-Host: 入れない。SC はその HSS の名前を知らない
+  - id: sms-srr-sc
+    msg: SRR
+    from: sc-a
+    to: dea-a
+    proto: Diameter
+    note: (S6c)
+  - id: dea-a-route
+    do: realm で中継する
+    at: dea-a
     fields:
-      - 書き換えの結果: 網 B のドメインの SIP URI に `user=phone`
-  - id: sms-ip-ia
-    msg: MESSAGE
-    from: ipsmgw-a
-    to: ibcf-a
-    proto: SIP
-    note: (SMS-DELIVER)
-    fields:
-      - Request-URI: 網 B のドメインの番号の SIP URI
-      - From と P-Asserted-Identity: "`tel:+12025550100`。番号で表した SC"
-      - Route: 自網の IBCF
-  - id: sms-nni
-    msg: MESSAGE
-    from: ibcf-a
-    to: ibcf-b
-    proto: SIP
+      - その realm の経路: DEA-B
+      - 足すもの: 要求が来た相手である SC の Route-Record
+      - そのまま渡すもの: SC の Origin-Host と Session-Id
+  - id: sms-srr-nni
+    msg: SRR
+    from: dea-a
+    to: dea-b
+    proto: Diameter
     note: (網のあいだ)
+  - id: sms-srr-hss
+    msg: SRR
+    from: dea-b
+    to: hss-b
+    proto: Diameter
     fields:
-      - 取り決め: どちらの `methods` にも MESSAGE がある
-      - 差出人: 番号の SC。網 A のホスト名は越えない
-  - id: sms-ib-i
-    msg: MESSAGE
-    from: ibcf-b
-    to: icscf-b
-    proto: SIP
-  - id: sms-i-sb
-    msg: MESSAGE
-    from: icscf-b
-    to: scscf-b
-    proto: SIP
+      - DEA-B の経路: "`epc.mnc002.mcc001.3gppnetwork.org` の S6c は HSS へ"
+      - HSS から見た realm: 自網のドメインに加えて自分で処理するもの
+  - id: hss-b-forward
+    do: 利用者の IP-SM-GW に回す
+    at: hss-b
     fields:
-      - Request-URI: "`tel:+12025550151`"
-  - id: sms-sb-ip
-    msg: MESSAGE
-    from: scscf-b
+      - UE B1: IP-SM-GW が登録されている
+      - 問い合わせが来た相手: DEA-B で、その IP-SM-GW ではない
+  - id: sms-srr-fwd
+    msg: SRR
+    from: hss-b
     to: ipsmgw-b
-    proto: SIP
-    note: (着信側の iFC)
+    proto: Diameter
+    note: (回したもの)
     fields:
-      - 当たる条件: P-Asserted-Identity が自網の IP-SM-GW でない MESSAGE
-  - id: sms-202-nni
-    msg: "202"
-    from: ibcf-b
-    to: ibcf-a
-    proto: SIP
-    note: (網のあいだ)
-  - id: sms-202-ip
-    msg: "202"
-    from: ibcf-a
-    to: ipsmgw-a
-    proto: SIP
-  - id: sms-report
-    msg: MESSAGE
-    from: ipsmgw-a
-    to: scscf-a
-    proto: SIP
-    note: (status report)
-    fields:
-      - TP-ST: 1。転送はしたが配送を確かめられない
-  - id: sms-report-ue
-    msg: MESSAGE
-    from: scscf-a
-    to: ue-a1
-    proto: SIP
-    note: (P-CSCF 経由)
-  - id: sms-deliver-i
-    msg: MESSAGE
+      - Destination-Host: "`ipsmgw.ims.mnc002.mcc001.3gppnetwork.org`"
+      - Route-Record: SC と DEA-B
+  - id: sms-sra-ip
+    msg: SRA
     from: ipsmgw-b
-    to: icscf-b
-    proto: SIP
-    note: (SMS-DELIVER)
-  - id: sms-deliver-sb
-    msg: MESSAGE
-    from: icscf-b
-    to: scscf-b
-    proto: SIP
+    to: hss-b
+    proto: Diameter
+    fields:
+      - IP-SM-GW-Name: サービングノードとしての自分の名前
+      - User-Name: UE B1 の IMSI の代わりの MT Correlation ID
+  - id: sms-sra-hss
+    msg: SRA
+    from: hss-b
+    to: dea-b
+    proto: Diameter
+  - id: sms-sra-nni
+    msg: SRA
+    from: dea-b
+    to: dea-a
+    proto: Diameter
+    note: (網のあいだ)
+  - id: sms-sra-sc
+    msg: SRA
+    from: dea-a
+    to: sc-a
+    proto: Diameter
+  - id: sms-tfr-sc
+    msg: TFR
+    from: sc-a
+    to: dea-a
+    proto: Diameter
+    note: (SGd)
+    fields:
+      - Destination-Host: "`ipsmgw.ims.mnc002.mcc001.3gppnetwork.org`。SRA が示したノード"
+      - Destination-Realm: "`ims.mnc002.mcc001.3gppnetwork.org`"
+      - User-Name: MT Correlation ID
+  - id: sms-tfr-nni
+    msg: TFR
+    from: dea-a
+    to: dea-b
+    proto: Diameter
+    note: (網のあいだ)
+    fields:
+      - SM-RP-UI: SMS-DELIVER。Wireshark がデコードする
+  - id: dea-b-host
+    do: Destination-Host に送る
+    at: dea-b
+    fields:
+      - Destination-Host: "`ipsmgw.ims.mnc002.mcc001.3gppnetwork.org`。DEA-B に接続している相手（RFC 6733 6.1.5）"
+  - id: sms-tfr-ip
+    msg: TFR
+    from: dea-b
+    to: ipsmgw-b
+    proto: Diameter
   - id: sms-deliver-ue
     msg: MESSAGE
-    from: scscf-b
+    from: ipsmgw-b
     to: ue-b1
     proto: SIP
-    note: (P-CSCF 経由)
+    note: (SMS-DELIVER、CSCF 経由)
     fields:
-      - RP-OA: 網 A の SC の `12025550100`
-      - UE B1 のログ: 差出人は `+12025550101`
+      - 利用者: MT Correlation ID で引く
+      - RP-OA: 網 A の SC、`12025550100`
+      - UE B1 のログ: 送信者は `+12025550101`
+  - id: sms-dr
+    msg: MESSAGE
+    from: ue-b1
+    to: ipsmgw-b
+    proto: SIP
+    note: (delivery report)
+  - id: sms-tfa-ip
+    msg: TFA
+    from: ipsmgw-b
+    to: dea-b
+    proto: Diameter
+    fields:
+      - Result-Code: 2001。ショートメッセージは届いた
+  - id: sms-tfa-nni
+    msg: TFA
+    from: dea-b
+    to: dea-a
+    proto: Diameter
+    note: (網のあいだ)
+  - id: sms-tfa-sc
+    msg: TFA
+    from: dea-a
+    to: sc-a
+    proto: Diameter
+  - id: sms-report-tfr
+    msg: TFR
+    from: sc-a
+    to: ipsmgw-a
+    proto: Diameter
+    note: (status report)
+  - id: sms-report-ue
+    msg: MESSAGE
+    from: ipsmgw-a
+    to: ue-a1
+    proto: SIP
+    note: (status report、CSCF 経由)
+    fields:
+      - TP-ST: 0。SME がショートメッセージを受け取った
+  # UE B1 が受けないショートメッセージ
+  - id: abs-msg
+    msg: MESSAGE
+    from: ipsmgw-b
+    to: ue-b1
+    proto: SIP
+    note: (SMS-DELIVER、CSCF 経由)
+  - id: abs-480
+    msg: "480"
+    from: ue-b1
+    to: ipsmgw-b
+    proto: SIP
+    note: (Temporarily Unavailable)
+  - id: abs-tfa-ip
+    msg: TFA
+    from: ipsmgw-b
+    to: dea-b
+    proto: Diameter
+    fields:
+      - Experimental-Result-Code: DIAMETER_ERROR_ABSENT_USER（5550）
+  - id: abs-tfa-nni
+    msg: TFA
+    from: dea-b
+    to: dea-a
+    proto: Diameter
+    note: (網のあいだ)
+  - id: abs-tfa-sc
+    msg: TFA
+    from: dea-a
+    to: sc-a
+    proto: Diameter
+  - id: abs-rdr-ip
+    msg: RDR
+    from: ipsmgw-b
+    to: hss-b
+    proto: Diameter
+    fields:
+      - SM-Delivery-Cause: ABSENT_USER
+      - SC-Address: "`12025550100`。網 A の SC"
+  - id: hss-b-keep
+    do: SC のアドレスを残す
+    at: hss-b
+    fields:
+      - UE B1 の message waiting data: "`12025550100`"
+      - UNRI: 立てる
+  - id: abs-rdr-sc
+    msg: RDR
+    from: sc-a
+    to: dea-a
+    proto: Diameter
+    note: (SMS-GMSC の報告)
+    fields:
+      - Destination-Realm: "`epc.mnc002.mcc001.3gppnetwork.org`。SRR と同じ"
+  - id: abs-rdr-nni
+    msg: RDR
+    from: dea-a
+    to: dea-b
+    proto: Diameter
+    note: (網のあいだ)
+  - id: abs-rdr-hss
+    msg: RDR
+    from: dea-b
+    to: hss-b
+    proto: Diameter
+  - id: hss-b-ignore
+    do: 答えるが、中身は使わない
+    at: hss-b
+    fields:
+      - 使う報告: IP-SM-GW のもの（TS 23.204 6.5a の手順 19）
+  - id: abs-register
+    msg: REGISTER
+    from: ue-b1
+    to: ipsmgw-b
+    proto: SIP
+    note: (第三者、S-CSCF 経由)
+  - id: abs-ready
+    msg: Ready-For-SM
+    from: ipsmgw-b
+    to: hss-b
+    proto: Diameter
+  - id: abs-alr-hss
+    msg: ALR
+    from: hss-b
+    to: dea-b
+    proto: Diameter
+    fields:
+      - Destination-Host: "`sc.ims.mnc001.mcc001.3gppnetwork.org`。`service_centres` から"
+      - Destination-Realm: "`ims.mnc001.mcc001.3gppnetwork.org`。網 B の realm ではない"
+      - DEA-B に送る理由: 網 A の SC はこの HSS に接続していない
+  - id: abs-alr-nni
+    msg: ALR
+    from: dea-b
+    to: dea-a
+    proto: Diameter
+    note: (網のあいだ)
+  - id: abs-alr-sc
+    msg: ALR
+    from: dea-a
+    to: sc-a
+    proto: Diameter
+    note: (SC が開いた接続)
+  - id: abs-tfr2-sc
+    msg: TFR
+    from: sc-a
+    to: dea-a
+    proto: Diameter
+    note: (新しい SRR のあと)
+  - id: abs-tfr2-nni
+    msg: TFR
+    from: dea-a
+    to: dea-b
+    proto: Diameter
+    note: (網のあいだ)
+  - id: abs-tfr2-ip
+    msg: TFR
+    from: dea-b
+    to: ipsmgw-b
+    proto: Diameter
+  - id: abs-msg2
+    msg: MESSAGE
+    from: ipsmgw-b
+    to: ue-b1
+    proto: SIP
+    note: (待っていたショートメッセージ)
   # 境界を越える会議
   - id: conf-inv-m-s
     msg: INVITE
@@ -563,14 +727,14 @@ events:
 
 最初の問い。通話がほかの事業者の網へ出ていきます。相手の事業者には、こちらの網の何が見えるのでしょうか。答えは、利用者の番号とドメインと、境界のノードの外側の名前とアドレスだけです。網の中のノードのアドレスと名前は見えません。
 
-- 境界に立つノード。SIP を受け持つ IBCF と、メディアを受け持つ TrGW。
+- 境界に立つノード。SIP を受け持つ IBCF、メディアを受け持つ TrGW、ショートメッセージの Diameter を受け持つ DEA。
 - 2 つの網をつなぐ参照点と、IBCF を自網につなぐ参照点。
 - 境界が B2BUA である理由と、それによって隠れるもの。
 - 事業者どうしの取り決めが決めることと、2 つの取り決めが食い違うと何が失敗するか。
 - 通話、ショートメッセージ、どの相手網でもない送信元からの要求が、3 つのキャプチャのどこに写るか。
 
 > 手順書 [IMS 網どうしを相互接続する](../../../docs/guide/ja/interconnect.md)（`docs/guide/ja/interconnect.md`）
-> 仕様の版は手順書の冒頭にあります。TS 24.229 V20.1.0、TS 29.165 V20.0.0、TS 23.204 V19.1.0、TS 24.341 V19.0.0、TS 23.040 V20.0.0、TS 32.409 V19.0.0、TS 24.147 V19.0.0、RFC 3261、RFC 3312、RFC 3966 などです。
+> 仕様の版は手順書の冒頭にあります。TS 24.229 V20.1.0、TS 29.165 V20.0.0、TS 23.204 V19.1.0、TS 24.341 V19.0.0、TS 23.040 V20.0.0、TS 29.338 V19.3.0、TS 23.003 V20.1.0、GSMA IR.88 v28.0、TS 32.409 V19.0.0、TS 24.147 V19.0.0、RFC 3261、RFC 3312、RFC 3966、RFC 6733 などです。
 > 本 [網間接続](../../../docs/book/ja/interconnect.md)、[携帯のアクセスと、別の事業者の網](../../../docs/book/ja/access-and-borders.md)
 
 ---
@@ -579,33 +743,33 @@ events:
 
 ```ims-scene
 id: networks
-nodes: [mmtel-a, dns-a, ue-a1, scscf-a, ibcf-a, ipsmgw-a, agw-a, trgw-a, icscf-b, hss-b, ibcf-b, scscf-b, ue-b1, trgw-b, ipsmgw-b]
+nodes: [mmtel-a, dns-a, ue-a1, scscf-a, ibcf-a, ipsmgw-a, agw-a, trgw-a, sc-a, dea-a, icscf-b, hss-b, ibcf-b, scscf-b, ue-b1, trgw-b, ipsmgw-b, dea-b]
 lead: 2 つの網をつなぐのは境界のノードだけです。網の中のノードは、相手網のノードに直接は届きません。
 steps:
   - id: net-a
     title: 網 A はほかのデッキで使ってきた網
-    focus: [mmtel-a, dns-a, ue-a1, scscf-a, ibcf-a, ipsmgw-a, agw-a, trgw-a]
-    zoom: [mmtel-a, dns-a, ue-a1, scscf-a, ibcf-a, ipsmgw-a, agw-a, trgw-a]
+    focus: [mmtel-a, dns-a, ue-a1, scscf-a, ibcf-a, ipsmgw-a, agw-a, trgw-a, sc-a, dea-a]
+    zoom: [mmtel-a, dns-a, ue-a1, scscf-a, ibcf-a, ipsmgw-a, agw-a, trgw-a, sc-a, dea-a]
     checkpoint: true
     text: |
       ドメインは `ims.mnc001.mcc001.3gppnetwork.org`、UE A1 の番号は `+1-202-555-0101` です。
       このデッキに出てくるノードだけを描いています。P-CSCF と HSS もこれまでどおりいます。
   - id: net-b
     title: 網 B は相手の事業者の網
-    focus: [icscf-b, hss-b, ibcf-b, scscf-b, ue-b1, trgw-b, ipsmgw-b]
-    zoom: [icscf-b, hss-b, ibcf-b, scscf-b, ue-b1, trgw-b, ipsmgw-b]
+    focus: [icscf-b, hss-b, ibcf-b, scscf-b, ue-b1, trgw-b, ipsmgw-b, dea-b]
+    zoom: [icscf-b, hss-b, ibcf-b, scscf-b, ue-b1, trgw-b, ipsmgw-b, dea-b]
     checkpoint: true
     text: |
       同じイメージを別のドメイン、別の番号、別の加入者で動かします。
       シナリオに要る最小限のノードだけです。MMTel AS、EPC と PCRF、P-CSCF のメディア中継ノード、ラボはありません。
   - id: border
     title: 網のあいだにつながるのは境界のノードだけ
-    focus: [ibcf-a, trgw-a, ibcf-b, trgw-b]
-    zoom: [ibcf-a, trgw-a, ibcf-b, trgw-b]
+    focus: [ibcf-a, trgw-a, dea-a, ibcf-b, trgw-b, dea-b]
+    zoom: [ibcf-a, trgw-a, dea-a, ibcf-b, trgw-b, dea-b]
     checkpoint: true
     text: |
-      ブリッジ `nni0` にいるのは、両方の網の IBCF と TrGW です。
-      IBCF は SIP を、TrGW はメディアを運びます。
+      ブリッジ `nni0` にいるのは、両方の網の IBCF、TrGW、DEA です。
+      IBCF は SIP を、TrGW はメディアを、DEA はショートメッセージの Diameter を運びます。
   - id: both
     title: どの信号も境界を通る
     focus: [ibcf-a, ibcf-b]
@@ -621,10 +785,11 @@ steps:
 
   S-CSCF --- IBCF-A (.90) --- .10 -- Ici -- .20 --- IBCF-B (.90) --- I-CSCF
      agw --- TrGW-A (.91) --- .11 -- Izi -- .21 --- TrGW-B (.91) --- UE B1
+      SC --- DEA-A  (.92) --- .12 - Diameter - .22 --- DEA-B  (.92) --- HSS
 ```
 
 - 網 A は `compose.yaml` の網で、ほかのデッキで使ってきた網です。網 B は別の事業者の 2 つ目の IMS で、同じイメージを別のドメイン、別の番号、別の加入者で動かします。
-- 網のあいだのブリッジには IBCF と TrGW しかつながっていません。網 A の中のノードは、網 B の中のノードに直接は届きません。
+- 網のあいだのブリッジには IBCF、TrGW、DEA しかつながっていません。網 A の中のノードは、網 B の中のノードに直接は届きません。
 - 網 B は、シナリオに要る最小限のノードだけです。MMTel AS、EPC と PCRF、P-CSCF のメディア中継ノード、ラボはありません。
 - キャプチャはブリッジごとに 1 つです。網 A は `captures/`、網 B は `captures/b/`、網のあいだは `captures/nni/` にあります。
 
@@ -640,7 +805,8 @@ steps:
 | 発信する UE | UE A1、172.28.0.100、`+1-202-555-0101` | UE B1、172.28.1.100、`+1-202-555-0151` |
 | IBCF | 網の中は 172.28.0.90、網のあいだは 172.28.2.10 | 網の中は 172.28.1.90、網のあいだは 172.28.2.20 |
 | TrGW | 網の中は 172.28.0.91、網のあいだは 172.28.2.11 | 網の中は 172.28.1.91、網のあいだは 172.28.2.21 |
-| ショートメッセージの SC | `+12025550100` | `+12025550150` |
+| ショートメッセージの SC | `+12025550100`、172.28.0.71 | `+12025550150`、172.28.1.71 |
+| DEA | 網の中は 172.28.0.92、網のあいだは 172.28.2.12 | 網の中は 172.28.1.92、網のあいだは 172.28.2.22 |
 
 - `deploy/interconnect/compose.yaml` が、網 B と網のあいだを `compose.yaml` に重ねて足します。`compose.yaml` は変わりません。網 B のサービスの名前は `-b` で終わり、`scscf-b` は網 B の、`scscf` は網 A の S-CSCF です。
 - ノードの設定ファイルは `deploy/interconnect/a` と `deploy/interconnect/b` にあります。どちらの網の番号も、北米番号計画が架空の番号に取ってある範囲のもので、鍵も試験用の値です。
@@ -765,9 +931,9 @@ steps:
 
 | キャプチャ | 入っているもの |
 | --- | --- |
-| `captures/ims-*.pcap` | 網 A。ENUM、S-CSCF から IBCF-A への INVITE、IBCF-A が渡してくる網 B のメッセージ。 |
-| `captures/nni/ims-*.pcap` | 網のあいだ。2 つの IBCF と 2 つの TrGW だけです。 |
-| `captures/b/ims-*.pcap` | 網 B。IBCF-B から I-CSCF へ渡ったあとの INVITE と、TrGW-B の RTP。 |
+| `captures/ims-*.pcap` | 網 A。ENUM、S-CSCF から IBCF-A への INVITE、IBCF-A が渡してくる網 B のメッセージ。SC と DEA-A のあいだの S6c と SGd。 |
+| `captures/nni/ims-*.pcap` | 網のあいだ。2 つの IBCF、2 つの TrGW、2 つの DEA だけです。 |
+| `captures/b/ims-*.pcap` | 網 B。IBCF-B から I-CSCF へ渡ったあとの INVITE と、TrGW-B の RTP。DEA-B が運んでくる網 A の SC の要求と、HSS が IP-SM-GW に回す SRR。 |
 
 - キャプチャ用のコンテナはブリッジごとに 1 つです。同じ通話が、どのファイルにも別々の Call-ID で入っています。
 - ほかのデッキのフィルタは、どのファイルでもそのまま使えます。`sip.Method == "INVITE" && count(sip.Via) == 1` は、網のあいだから IBCF の INVITE を選び出します。
@@ -1211,11 +1377,12 @@ steps:
 
 | キャプチャ | 出てはいけないもの |
 | --- | --- |
-| 網 A | 172.28.1.0/24 のアドレスと、網 B のノードのホスト名。 |
-| 網のあいだ | どちらの網の内側のアドレスも、そのノードのホスト名も、網 A の IMSI から作った識別子も、Record-Route も。 |
-| 網 B | 172.28.0.0/24 のアドレス、網 A のノードのホスト名、網 A の IMSI から作った識別子。 |
+| 網 A | 172.28.1.0/24 のアドレスと、SIP と SDP の中の網 B のノードのホスト名。 |
+| 網のあいだ | どちらの網の内側のアドレスも（Diameter の中も含めて）、SIP と SDP の中のそのノードのホスト名も、網 A の IMSI から作った識別子も、Record-Route も。 |
+| 網 B | 172.28.0.0/24 のアドレス、SIP と SDP の中の網 A のノードのホスト名、網 A の IMSI から作った識別子。 |
 
-- スクリプトは、アドレスを IP ヘッダとフレームの中身の両方で探し、ノードの名前を相手網のドメインの手前で探します。どれも見つかりません。
+- スクリプトは、アドレスを IP ヘッダとフレームの中身の両方で探し、ノードの名前を SIP と SDP の中で相手網のドメインの手前で探します。どれも見つかりません。
+- DEA はどの名前も置き換えません。SC、HSS、IP-SM-GW の Diameter の名前は、Origin-Host、Route-Record、SRA に入って相手網に届きます。アドレスは届きません。網のあいだにつながるのは DEA だけだからです。
 - 自網の名前のうち、相手網に出てよいものもあります。ドメインそのものです。From と P-Asserted-Identity の識別子に入っています。相手網は、折り返し電話をかけるために利用者の番号が要ります。
 - 番号とドメインからは、中のノードのことも IMSI のことも分かりません。
 
@@ -1246,26 +1413,9 @@ steps:
 
 ```ims-scene
 id: mismatch
-nodes: [ipsmgw-a, scscf-a, ibcf-a, ibcf-b]
+nodes: [scscf-a, ibcf-a, ibcf-b]
 lead: 失敗させているのは UE ではなく、取り決めに従った IBCF です。断ったノードは応答を運ぶ最初のパケットの送信元で分かります。
 steps:
-  - id: message
-    title: 網 A の取り決めに MESSAGE が無い
-    only: [sms-ip-ia, ibcfa-no-message]
-    focus: [ibcf-a]
-    zoom: [ipsmgw-a, scscf-a, ibcf-a]
-    text: |
-      MESSAGE は任意のメソッドなので、境界を越えるには取り決めが要ります。
-      取り決めに無いメソッドなので、IBCF-A はこの要求を先へ送りません。
-  - id: m405
-    title: IBCF-A が 405 を返す
-    show: [r405]
-    detail: [ibcfa-no-message]
-    zoom: [ipsmgw-a, scscf-a, ibcf-a]
-    checkpoint: true
-    text: |
-      網 A の SC は転送できなかったと UE A1 に報告します。
-      取り決めを `network-b.yaml` に戻すと、同じショートメッセージが越えて TP-ST 1 になります。
   - id: codec
     title: 網 B が AMR-WB しか受けない
     only: [inv-nni, ibcfb-codec]
@@ -1307,11 +1457,10 @@ steps:
 
 | 食い違い | 起きること | 合わせた取り決め |
 | --- | --- | --- |
-| 網 A の取り決めに MESSAGE が無い | IBCF-A がショートメッセージに 405（Method Not Allowed）を返します。網 A の SC は TP-ST 98、「SME から応答が無い」を報告します。 | `network-b.yaml`。TP-ST 1 になります |
 | 網 B が AMR-WB しか受けない | IBCF-B が UE A1 の PCMU の offer から音声のコーデックを全部外し、488（Not Acceptable Here）を返します。 | PCMU を挙げた `network-a.yaml` |
 | ローカル番号がそのまま越える | 網 B の取り決めはグローバル番号しか認めないので、IBCF-B がローカルポリシーで INVITE を 404（Not Found）で断ります。 | `network-b-global-numbers.yaml`。IBCF-A が出す前にグローバル番号にします |
 
-- 失敗させているのは UE ではなく、取り決めに従った IBCF です。断った IBCF は、応答を運ぶ最初のパケットの送信元で分かります。IBCF は断った要求を先へ送らないので、488 と 404 になった INVITE は網 B の中に届きません。
+- 失敗させているのは UE ではなく、取り決めに従った IBCF です。断った IBCF は、応答を運ぶ最初のパケットの送信元で分かります。取り決めに無いメソッドも、同じように 405（Method Not Allowed）で断られます（TS 29.165 Table 6.1）。IBCF は断った要求を先へ送らないので、488 と 404 になった INVITE は網 B の中に届きません。
 - スクリプトは食い違いを 1 つずつ試し、そのあとで合う取り決めに替えます。キャプチャには、失敗した通話と通った通話が続けて残ります。
 
 > 手順書 [「プロファイルが食い違うとき」](../../../docs/guide/ja/interconnect.md#プロファイルが食い違うとき)。TS 29.165 7.1、Table 6.1。TS 24.229 5.10.1。
@@ -1381,123 +1530,205 @@ steps:
 
 ```ims-scene
 id: sms
-nodes: [dns-a, ue-a1, scscf-a, ibcf-a, ipsmgw-a, ibcf-b, icscf-b, scscf-b, ue-b1, ipsmgw-b]
-lead: 境界を越える MESSAGE の差出人は、番号で表した SC です。網 A のホスト名は越えません。
+view: ladder
+nodes: [ue-a1, ipsmgw-a, sc-a, dea-a, dea-b, hss-b, ipsmgw-b]
+lead: 送信者の網の SC は、受信者の網の realm で、2 つの DEA を通してその網の HSS に問い合わせます。HSS は問い合わせを受信者の IP-SM-GW に回します。
 steps:
   - id: submit
-    title: UE A1 が自分の SC にショートメッセージを送る
-    show: [sms-ue-s, sms-s-ip]
-    active: sms-s-ip
-    detail: [sms-ue-s]
-    zoom: [ue-a1, scscf-a, ipsmgw-a, ibcf-a]
+    title: UE A1 が自網の SC にショートメッセージを送る
+    show: [sms-ue-ip, sms-ofr]
+    active: sms-ofr
+    detail: [sms-ue-ip]
+    text: |
+      SMS のデッキと同じ MESSAGE です。網 A の IP-SM-GW が SMS-SUBMIT を OFR で SC に渡します。
+      SC は、このあとの手順と同じ問い合わせで番号を確かめてから、メッセージを受け取ります。
+  - id: range
+    title: SC が番号の範囲で網 B を見つける
+    show: [sc-range]
+    detail: [sc-range]
     checkpoint: true
     text: |
-      SMS のデッキと同じ MESSAGE です。発信側のフィルタ条件がこれを IP-SM-GW に渡します。
-      SC のスタブはまず網 A の HSS に番号を尋ね、利用者がいないと返されます。この問い合わせは図に出していません。
-  - id: enum
-    title: SC が ENUM で相手網を見つける
-    show: [sms-enum-q, sms-enum-a]
-    active: sms-enum-a
-    detail: [sms-enum-a]
-    zoom: [dns-a, scscf-a, ipsmgw-a, ibcf-a]
+      SC が知っているのは番号の網の MCC と MNC で、その網の HSS の名前ではありません。
+      そこで、問い合わせにはその網の realm を入れ、Destination-Host は入れません（TS 29.338 5.3.1.1.2）。
+  - id: relay
+    title: DEA が SRR を realm で中継する
+    show: [sms-srr-sc, dea-a-route, sms-srr-nni, sms-srr-hss]
+    active: dea-a-route
+    detail: [dea-a-route]
     checkpoint: true
     text: |
-      設定に `ibcf` があるので、SC は自網で見つからない番号を ENUM で引きます。
-      SC はここでメッセージを受け付け、UE A1 には submit report が届きます。
-  - id: deliver
-    title: IP-SM-GW が IBCF-A へ MESSAGE を送る
-    only: [sms-ip-ia]
-    detail: [sms-ip-ia]
-    zoom: [ipsmgw-a, ibcf-a, ibcf-b]
+      DEA-A は網 B の realm を DEA-B に、DEA-B は自網の realm の S6c を自網の HSS に送ります。
+      リレーが読むのは経路の AVP だけで、ほかは来たまま渡します（RFC 6733 6.1.9）。
+  - id: forward
+    title: 網 B の HSS が SRR を IP-SM-GW に回す
+    show: [hss-b-forward, sms-srr-fwd]
+    active: hss-b-forward
+    detail: [hss-b-forward, sms-srr-fwd]
     checkpoint: true
     text: |
-      本文は SMS-DELIVER です。宛先は、ENUM が返した網 B のドメインの SIP URI です。
-      差出人を番号の SC にするのは網 A のホスト名を境界の外に出さないためです。
-  - id: cross
-    title: MESSAGE が境界を越える
-    show: [sms-nni, sms-ib-i, sms-i-sb]
-    active: sms-nni
-    detail: [sms-nni]
+      UE B1 には IP-SM-GW が登録されているので、HSS はプロキシとして働き、自分では答えません。
+      Route-Record には、問い合わせが通ったノードが並びます。
+  - id: answer
+    title: IP-SM-GW が MT Correlation ID で答える
+    show: [sms-sra-ip, sms-sra-hss, sms-sra-nni, sms-sra-sc]
+    active: sms-sra-ip
+    detail: [sms-sra-ip]
     checkpoint: true
     text: |
-      どちらのプロファイルも MESSAGE を認めています。
-      網 B では、I-CSCF が Request-URI を tel URI に直し、S-CSCF に渡します。図はそのあいだの LIR と LIA を省いています。
+      答えは、問い合わせの道を SC まで戻ります。
+      UE B1 の IMSI は網 B にとどまり、SC にはその代わりの MT Correlation ID が届きます（TS 23.040 3.2.7a）。
 ```
 
 ```ladder
-UE A1, IP-SM-GW-A, IBCF-A, IBCF-B, IP-SM-GW-B, UE B1
+UE A1, IP-SM-GW-A, SC-A, DEA-A, DEA-B, HSS-B, IP-SM-GW-B
 UE A1 -> IP-SM-GW-A: SMS-SUBMIT を載せた MESSAGE // 1
-IP-SM-GW-A -> IBCF-A: SMS-DELIVER を載せた MESSAGE。差出人は SC の番号 // 3
-IBCF-A -> IBCF-B: 網のあいだの MESSAGE
-IBCF-B -> IP-SM-GW-B: MESSAGE。I-CSCF と S-CSCF を通る // 4
-IP-SM-GW-A <-- IBCF-A <-- IBCF-B <-- IP-SM-GW-B: 202 // 5
-UE A1 <-- IP-SM-GW-A: MESSAGE。TP-ST 1 の status report
-IP-SM-GW-B -> UE B1: SMS-DELIVER を載せた MESSAGE // 6
+IP-SM-GW-A -> SC-A: OFR
+SC-A -> DEA-A -> DEA-B -> HSS-B: epc.mnc002.mcc001.3gppnetwork.org への SRR // 2 から 4
+HSS-B -> IP-SM-GW-B: 回した SRR // 5
+SC-A <-- DEA-A <-- DEA-B <-- HSS-B <-- IP-SM-GW-B: SRA。MT Correlation ID // 6
 ```
 
-- SC のスタブは網 A の HSS に番号を尋ねて「利用者が分からない」と返され、設定に `ibcf` があると、次は ENUM で網 B のドメインに番号を見つけます。どちらのプロファイルも MESSAGE を認めています。
-- 境界を越える MESSAGE の差出人は、番号で表した SC です。網 A のホスト名は越えません。配送報告は戻らず、網 A の SC は網 B が受け取った時点で役目を終えます。TP-ST 1 は、転送はしたが配送を確かめられないという意味です（TS 23.040 9.2.3.15）。
-- 網 B では、着信側のフィルタ条件がその利用者の IP-SM-GW に MESSAGE を渡し（TS 23.204 6.4a step 2）、IP-SM-GW が RP-OA に網 A の SC を残したまま配送します。
+- SC は、`number_ranges` のうち、番号の先頭に一致する最も長い範囲を選びます。`+1202555015` は網 B（MCC 001、MNC 02）なので、realm は `epc.mnc002.mcc001.3gppnetwork.org` です（TS 23.003 19.2）。
+- DEA-A の経路表では、この realm は DEA-B へ向かいます。DEA-B の経路表では、この realm の S6c は HSS へ向かいます。HSS は自網のドメインに加えてこの realm も自分で処理します。
+- HSS は問い合わせを UE B1 の IP-SM-GW に回し（TS 29.338 5.3.1.1.3）、IP-SM-GW は自分の名前と、IMSI の代わりの MT Correlation ID で答えます。
 
 > 手順書 [「網をまたぐショートメッセージ」](../../../docs/guide/ja/interconnect.md#網をまたぐショートメッセージ)
 
 ---
 
-## 網 B が受け取り、網 A に 202 が戻る
+## TFR は名前で IP-SM-GW に届く
 
 ```ims-scene
 id: sms-b
-nodes: [ue-a1, scscf-a, ipsmgw-a, ibcf-a, ibcf-b, icscf-b, scscf-b, ue-b1, ipsmgw-b]
-lead: 配送報告は境界を越えて戻りません。網 A の SC の仕事は、網 B が MESSAGE を受け取った時点で終わります。
+view: ladder
+nodes: [ue-a1, ipsmgw-a, sc-a, dea-a, dea-b, ipsmgw-b, ue-b1]
+lead: TFR は答えた IP-SM-GW を指し、その TFA は UE B1 の delivery report のあとに戻ります。そのため、status report はショートメッセージが届いたと伝えます。
 steps:
-  - id: ifc
-    title: 着信側のフィルタ条件が相手網からの MESSAGE を選ぶ
-    only: [sms-sb-ip]
-    detail: [sms-sb-ip]
-    zoom: [scscf-b, ue-b1, ipsmgw-b]
+  - id: tfr
+    title: SC が自網の DEA に TFR を送る
+    show: [sms-tfr-sc, sms-tfr-nni]
+    active: sms-tfr-sc
+    detail: [sms-tfr-sc, sms-tfr-nni]
     checkpoint: true
     text: |
-      別の IMS 網からのショートメッセージは、利用者を担当する IP-SM-GW に届きます（TS 23.204 6.4a の手順 2）。
-      自網の IP-SM-GW が送ったものを除く条件なので、MESSAGE が S-CSCF と IP-SM-GW のあいだを回り続けることはありません。
-  - id: accepted
-    title: 網 B の IP-SM-GW が 202 を返す
-    only: [sms-202-nni, sms-202-ip]
-    active: sms-202-ip
-    zoom: [ipsmgw-a, ibcf-a, ibcf-b]
-    checkpoint: true
+      SC は網 B の IP-SM-GW と接続していないので、TFR は DEA-A に行き、DEA-A は網 B の realm を DEA-B に送ります。
+      網のあいだでは、SM-RP-UI に TPDU が入っています。
+  - id: host
+    title: DEA-B が Destination-Host に送る
+    show: [dea-b-host, sms-tfr-ip]
+    active: dea-b-host
+    detail: [dea-b-host]
     text: |
-      202 は網 B の IP-SM-GW から、来た道を戻ります。
-      網 A の SC はここで配送を終えたものとして扱います。配送報告は越えてきません。
-  - id: report
-    title: 網 A の status report は TP-ST 1 になる
-    show: [sms-report, sms-report-ue]
-    active: sms-report
-    detail: [sms-report]
-    checkpoint: true
-    text: |
-      TP-ST 1 は、転送はしたが配送を確かめられないという意味です（TS 23.040 9.2.3.15）。
-      status report は SMS のデッキと同じように MESSAGE で UE A1 に届きます。
-  - id: b-deliver
-    title: 網 B の IP-SM-GW が自分の MESSAGE で届ける
-    only: [sms-deliver-i, sms-deliver-sb]
-    active: sms-deliver-i
-    checkpoint: true
-    text: |
-      網 B の中のショートメッセージと同じ道です。I-CSCF が利用者の S-CSCF を探し、S-CSCF が UE B1 の経路に沿って送ります。
-      本文は SMS-DELIVER です。
-  - id: b-ue
-    title: UE B1 に SMS-DELIVER が届く
-    only: [sms-deliver-ue]
+      IP-SM-GW は DEA-B に接続しているので、Destination-Host そのものが次の送り先です。
+      IP-SM-GW は、MT Correlation ID で UE B1 を引きます。
+  - id: deliver
+    title: 網 B の IP-SM-GW が SMS-DELIVER を届ける
+    show: [sms-deliver-ue, sms-dr]
+    active: sms-deliver-ue
     detail: [sms-deliver-ue]
     checkpoint: true
-    text: RP-OA には網 A の SC が残り、UE B1 の画面に出る差出人は UE A1 の番号です。
+    text: |
+      自網のショートメッセージと同じです。RP-OA には網 A の SC が残ります。
+      UE B1 は delivery report を IP-SM-GW に送ります。
+  - id: tfa
+    title: TFA が DEA を通って戻る
+    show: [sms-tfa-ip, sms-tfa-nni, sms-tfa-sc]
+    active: sms-tfa-ip
+    detail: [sms-tfa-ip]
+    text: |
+      IP-SM-GW は、UE B1 がショートメッセージを受け取ったと伝えてから TFR に答えます。
+      これで、網 A の SC は届いたことを知ります。
+  - id: report
+    title: 網 A の status report が TP-ST 0 になる
+    show: [sms-report-tfr, sms-report-ue]
+    active: sms-report-ue
+    detail: [sms-report-ue]
+    checkpoint: true
+    text: |
+      TP-ST 0 は、SME がショートメッセージを受け取ったという意味です（TS 23.040 9.2.3.15）。
+      status report は、SMS のデッキと同じく、網 A の中で UE A1 に届きます。
 ```
 
-- 網 B の IP-SM-GW は 202 を返します。配送報告は境界を越えて戻ってこないので、網 A の SC の仕事はここで終わります。
-- 網 B では、着信側のフィルタ条件がその利用者の IP-SM-GW に MESSAGE を渡し、IP-SM-GW が RP-OA に網 A の SC を残したまま配送します。
-- 逆の向き、UE B1 から UE A1 へのショートメッセージも、網を入れ替えた同じ手順で届きます。網 B の SC が ENUM で網 A のドメインを見つけ、IBCF-B から出ていきます。
+```ladder
+UE A1, IP-SM-GW-A, SC-A, DEA-A, DEA-B, IP-SM-GW-B, UE B1
+SC-A -> DEA-A -> DEA-B -> IP-SM-GW-B: ipsmgw.ims.mnc002.mcc001.3gppnetwork.org への TFR // 7、8
+IP-SM-GW-B -> UE B1: SMS-DELIVER を載せた MESSAGE
+IP-SM-GW-B <- UE B1: delivery report を載せた MESSAGE
+SC-A <-- DEA-A <-- DEA-B <-- IP-SM-GW-B: TFA。2001 // 9
+IP-SM-GW-A <- SC-A: status report を載せた TFR
+UE A1 <- IP-SM-GW-A: TP-ST 0 の status report を載せた MESSAGE
+```
+
+- TFR は、Destination-Host に SRA の IP-SM-GW を、Destination-Realm にその realm を、User-Name に MT Correlation ID を入れます（TS 29.338 6.3.1.2）。
+- DEA-B は、Destination-Host が自分に接続している要求を、そのままその相手に送ります（RFC 6733 6.1.5）。
+- 逆の向き、UE B1 から UE A1 へのショートメッセージも、網を入れ替えた同じ手順で届きます。網 B の SC は、DEA-B と DEA-A を通して、網 A の realm に SRR を送ります。
 
 > 手順書 [「網をまたぐショートメッセージ」](../../../docs/guide/ja/interconnect.md#網をまたぐショートメッセージ)と [「逆の向き（網 B から網 A へ）」](../../../docs/guide/ja/interconnect.md#逆の向き網-b-から網-a-へ)
+
+---
+
+## UE B1 がショートメッセージを受けないとき
+
+```ims-scene
+id: sms-absent
+view: ladder
+nodes: [sc-a, dea-a, dea-b, hss-b, ipsmgw-b, ue-b1]
+lead: 網 B の IP-SM-GW が不在を自網の HSS に報告し、その HSS の ALR が、SC の名前と realm で、DEA を通って網 A の SC に届きます。
+steps:
+  - id: refused
+    title: UE B1 が 480 を返し、TFA が不在を伝える
+    show: [abs-msg, abs-480, abs-tfa-ip, abs-tfa-nni, abs-tfa-sc]
+    active: abs-tfa-ip
+    detail: [abs-tfa-ip]
+    checkpoint: true
+    text: |
+      SRR と TFR は、前のシーンと同じように届きました。UE B1 は登録していますが、ショートメッセージを受けません。
+      網 A の SC はショートメッセージを預かったままにします。
+  - id: reported
+    title: IP-SM-GW が不在を自網の HSS に報告する
+    show: [abs-rdr-ip, hss-b-keep]
+    active: hss-b-keep
+    detail: [abs-rdr-ip, hss-b-keep]
+    checkpoint: true
+    text: |
+      HSS は、UE B1 の message waiting data に網 A の SC のアドレスを残します（TS 23.204 6.5a の手順 17）。
+  - id: ignored
+    title: SC の報告も境界を越え、HSS はそれを使わない
+    show: [abs-rdr-sc, abs-rdr-nni, abs-rdr-hss, hss-b-ignore]
+    active: hss-b-ignore
+    detail: [abs-rdr-sc, hss-b-ignore]
+    checkpoint: true
+    text: |
+      SC は SMS-GMSC として、SRR と同じく網 B の realm に報告します。
+      HSS はそれに答え、IP-SM-GW の報告の中身を残します。
+  - id: back
+    title: UE B1 が登録し直す
+    show: [abs-register, abs-ready]
+    active: abs-ready
+    text: |
+      第三者 REGISTER で IP-SM-GW は UE B1 が戻ったことを知り、HSS に伝えます（TS 23.204 6.5b）。
+  - id: alert
+    title: HSS が DEA を通して網 A の SC に知らせる
+    show: [abs-alr-hss, abs-alr-nni, abs-alr-sc]
+    active: abs-alr-hss
+    detail: [abs-alr-hss]
+    checkpoint: true
+    text: |
+      `service_centres` が、その SC のアドレスに名前と realm を与えます。realm が網 B のものでないので、ALR は DEA-B に送られます（TS 29.338 5.3.1.2）。
+  - id: again
+    title: SC が届け直す
+    show: [abs-tfr2-sc, abs-tfr2-nni, abs-tfr2-ip, abs-msg2]
+    active: abs-msg2
+    checkpoint: true
+    text: |
+      新しい SRR を HSS がまた回し、新しい TFR が届きます。今度は UE B1 がショートメッセージを受け取ります。
+```
+
+- 480 のあと、IP-SM-GW は TFR に DIAMETER_ERROR_ABSENT_USER で答え、自網の HSS に報告します。HSS は UNRI を立て、アドレス `12025550100` を残します。
+- 網 A の SC も同じ失敗を DEA を通して報告します。HSS はそれに答えますが、中身は使いません（TS 23.204 6.5a の手順 19）。
+- UE B1 が登録し直すと、HSS は DEA-B が開いた接続で DEA-B に ALR を送り、DEA-A は SC が開いた接続でそれを SC に届けます。
+
+> 手順書 [「受信者がショートメッセージを受けないとき」](../../../docs/guide/ja/interconnect.md#受信者がショートメッセージを受けないとき)
 
 ---
 
@@ -1587,9 +1818,10 @@ steps:
 | `sdp.connection_info.address == 172.28.2.11` | 網のあいだの TrGW-A のアドレスが入った SDP。 |
 | `rtp && ip.addr == 172.28.2.0/24` | TrGW どうしの RTP。RTP のヒューリスティックを有効にして使います。 |
 | `dns.qry.name contains "5.1.0.5.5.5.2.0.2.1.e164.arpa"` | 網 B の番号の ENUM。 |
-| `sip.Status-Code in {404, 405, 420, 488}` | シナリオで断られたときの応答。 |
+| `sip.Status-Code in {404, 488}` | 食い違いのシナリオで断られたときの応答。 |
+| `diameter && ip.addr == 172.28.2.0/24` | 網のあいだで、2 つの DEA のあいだの Diameter。 |
 
-- 手順書にはこのほかに 5 つあります。復号したショートメッセージや、ほかの 2 つのキャプチャで網 A の内側のものを探すフィルタなどです。後者は、1 つも見つからないのが正しい結果です。
+- 手順書にはこのほかに 8 つあります。復号したショートメッセージ、相手網の realm への SRR、ほかの 2 つのキャプチャで網 A の内側のものを探すフィルタなどです。後者は、1 つも見つからないのが正しい結果です。
 - フィルタは、3 つのキャプチャのどれか 1 つに当てます。スクリプトは、キャプチャごとにシナリオの順でフレームを確かめ、あってはならないフレームも確かめます。
 
 > 手順書 [「Wireshark の表示フィルタ」](../../../docs/guide/ja/interconnect.md#wireshark-の表示フィルタ)
@@ -1603,7 +1835,7 @@ steps:
 | IBCF | ローミングなしの II-NNI だけ。REGISTER は越えず（405）、Path も `iotl` も無い。ダイアログの外の要求は INVITE と MESSAGE だけが越える。課金の情報も、IBCF 自身のセッションタイマーも無い。 |
 | 境界 | トランスコードをしない。相手網が受けないコーデックは外すだけ。IPv4 だけで、TrGW を通るのは最初の音声ストリームだけ。 |
 | Ix | IBCF は TrGW を、H.248 ではなくメディア中継ノードの HTTP の制御 API で動かす。 |
-| SMS | SC は相手網の利用者を、SMS-GMSC で相手網に尋ねるのではなく ENUM で見つける。配送報告は境界を越えて戻らない。 |
+| 網をまたぐ SMS | DEA はトポロジーを秘匿しない。後ろのノードの Diameter の名前は相手網に届く。プロキシのエージェントの働きはせず、経路は設定だけで決める。番号の網は SC の番号の範囲だけで決め、番号ポータビリティは扱わない。 |
 
 - どの項目にも、コードに `SIMPLIFIED:` で始まるコメントがあります。
 - トランスコードをしないのはなぜか。TrGW にコーデックが要り、このプロジェクトのノードは AMR を符号化も復号もしないからです。
@@ -1621,7 +1853,7 @@ steps:
 | 役割 `ibcf`。2 つの UA、呼、ショートメッセージ、TrGW | `internal/ibcf` | `IBCF.prepare`、`IBCF.Screen`、`IBCF.ReleaseLeftovers` |
 | 網から出ていく要求 | `internal/scscf/session.go` の `exitIBCF` | `exitIBCF` |
 | SIP URI の番号が tel URI になるところ | `internal/icscf/session.go` の `telURIOf` | `telURIOf` |
-| 網をまたぐショートメッセージ | `internal/sc/sc.go`、`internal/ipsmgw` の `deliver.go` と `message.go` | |
+| ショートメッセージの SC、DEA、HSS | `internal/smsc`、`internal/diameter`、`internal/hss` | `SMSC.routeTo`、`RoutingTable.Lookup` |
 | 2 つの網、そのノード、取り決め | `deploy/interconnect/` | |
 
 - `internal/ibcf` の試験は、2 つの網を 1 つのプロセスで動かします。境界の向こうでの分岐、境界を越える会議、起動し直して残した呼を終える台も含みます。
@@ -1634,7 +1866,7 @@ steps:
 
 このデッキを読むのに、構成を動かす必要はありません。同じ通話とショートメッセージを自分のキャプチャで見たいときは、手順書に手順があります。
 
-- [「動かす」](../../../docs/guide/ja/interconnect.md#動かす)。2 つの網を起動し、UE B1 に着信を待たせ、UE A1 から番号でかけます。UE シミュレータには網 B の設定をフラグで渡し、網 B の `ue sms` には網 B の SC の番号を渡す `-sc` も要ります。`scripts/e2e-interconnect.sh` は、このデッキのすべてを実行して 3 つのキャプチャで確かめます。
+- [「動かす」](../../../docs/guide/ja/interconnect.md#動かす)。2 つの網を起動し、UE B1 に着信を待たせ、UE A1 から番号でかけます。UE シミュレータには網 B の設定をフラグで渡し、網 B の `ue sms` には網 B の SC の番号を渡す `-sc` も要ります。`ue ctl sms-availability off` で、不在の場面のために UE B1 がショートメッセージを受けないようにします。`scripts/e2e-interconnect.sh` は、このデッキのすべてを実行して 3 つのキャプチャで確かめます。
 - [「プロファイルが食い違うとき」](../../../docs/guide/ja/interconnect.md#プロファイルが食い違うとき)。取り決めを替えて IBCF を起動し直すコマンドです。
 - [「後片付け」](../../../docs/guide/ja/interconnect.md#後片付け)。両方の網と網のあいだのノードと UE を止めます。
 

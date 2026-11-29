@@ -15,7 +15,7 @@ These guides run the IMS on your machine and follow its messages in a capture, o
 5. [Supplementary services with the MMTel AS](mmtel.md). Identity presentation, call forwarding and barring, set up over Ut. The industry also calls the MMTel AS the TAS (Telephony Application Server) or the T-AS.
 6. [Announcements, alerting tones and conferences with the MRF](mrf.md). An announcement before a barred call, the customized alerting tone, call waiting and a conference of three.
 7. [The VoLTE call flow](volte.md). The EPC stub, IMS AKA, policy control over Rx, and a call in AMR-WB with preconditions.
-8. [Connect two IMS networks](interconnect.md). The IBCF and the TrGW at the border, topology hiding, and the interconnect profiles.
+8. [Connect two IMS networks](interconnect.md). The IBCF and the TrGW at the border, topology hiding, the interconnect profiles, and the short messages between the networks through the Diameter Edge Agents.
 9. [Watch the IMS in the Lab](lab.md). The ladder diagrams of the HEP copies, the subscribers, UE simulators driven from the browser, the bearers of the access network, and faults on purpose.
 10. [Hand the alarms to an OSS](oss.md). The OAM towards the operator's network management: the alarm list of the whole network, its acknowledgement, and the notifications of each alarm, as 3GPP defines them.
 

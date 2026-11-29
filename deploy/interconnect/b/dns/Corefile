@@ -6,6 +6,13 @@ ims.mnc002.mcc001.3gppnetwork.org {
     log
 }
 
+# The Diameter Edge Agent of network B (b/dea.yaml), in the realm of TS
+# 23.003 19.2 of network B.
+epc.mnc002.mcc001.3gppnetwork.org {
+    hosts /etc/coredns/epc.mnc002.mcc001.3gppnetwork.org.hosts
+    log
+}
+
 # ENUM for the numbers of both networks (RFC 6116).
 e164.arpa {
     file /etc/coredns/e164.arpa.zone

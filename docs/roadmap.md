@@ -167,6 +167,7 @@
 
 - 相手網として、2 つ目の IMS ドメインを Compose に用意する。自網とはレルム、番号、加入者を分ける。2 つ目の網は `deploy/interconnect/` の上書きのファイルで足す。
 - ENUM で相手網の番号を相手網の SIP URI に変換し、S-CSCF から出口の IBCF へ送る。相手網の入口の IBCF は、受けた要求を相手網の I-CSCF へ送る。
+- 網をまたぐショートメッセージは、各網の Diameter Edge Agent（DEA）を通して運ぶ。SC が番号の範囲で相手網を見つけ、相手網の HSS に S6c で問い合わせ、HSS が回した先の IP-SM-GW に SGd で届ける（[sms-interconnect.md](design/sms-interconnect.md)）。
 - IBCF を作る。接続先ごとのプロファイルで、ヘッダとパラメータの許可と書き換え、番号の形式の正規化、トランスポートを設定する。
 - 信頼ドメインの境界を扱う。P-Asserted-Identity などのヘッダを、信頼できない相手との間で削除する。
 - トポロジーを秘匿する。Via、Record-Route などに現れる自網のアドレスを隠す。

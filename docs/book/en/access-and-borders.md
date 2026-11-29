@@ -58,11 +58,11 @@ A softphone's call ended only with a BYE of a phone. In VoLTE, when the network 
 
 Say the other party is a user of another operator. The two networks meet only at the nodes of their borders.
 
-![The map of the nodes of networks A and B: only the IBCFs and TrGWs of the two networks are on the link between them](figures/10-interconnect.networks.border.svg)
+![The map of the nodes of networks A and B: only the IBCFs, TrGWs and DEAs of the two networks are on the link between them](figures/10-interconnect.networks.border.svg)
 
 ### The IBCF and the TrGW at the border
 
-The IBCF takes care of the SIP and the TrGW of the media. A node inside one network cannot reach a node inside the other at all; calls and short messages always go through the border. That a number belongs to the other network shows when the S-CSCF looks the number up with ENUM. If the answer is a SIP URI of the other network's domain, the S-CSCF sends the request to the IBCF of its own network.
+The IBCF takes care of the SIP and the TrGW of the media. The Diameter Edge Agent (DEA) relays the Diameter with which the SC of one network asks the HSS of the other where a short message goes, and hands it to the IP-SM-GW there. A node inside one network cannot reach a node inside the other at all; calls and short messages always go through the border. That a number belongs to the other network shows when the S-CSCF looks the number up with ENUM. If the answer is a SIP URI of the other network's domain, the S-CSCF sends the request to the IBCF of its own network.
 
 ### The border builds requests again
 
@@ -74,7 +74,7 @@ So the INVITE on the link carries no Via, Route, Record-Route or Contact of the 
 
 ### The agreement between the operators
 
-What an IBCF lets through is decided by the agreement between the operators (the interconnect profile): whether the peer is in the trust domain, which optional methods are allowed (such as MESSAGE, which carries short messages), in which form numbers go, and which codecs the peer takes. When the agreements of the two operators do not match, an IBCF refuses with a response such as 405, 488 or 404. What makes the call fail is not a phone but an IBCF that follows its agreement. A sender with no agreement gets no answer from the IBCF at all.
+What an IBCF lets through is decided by the agreement between the operators (the interconnect profile): whether the peer is in the trust domain, which optional methods are allowed (such as MESSAGE), in which form numbers go, and which codecs the peer takes. When the agreements of the two operators do not match, an IBCF refuses with a response such as 405, 488 or 404. What makes the call fail is not a phone but an IBCF that follows its agreement. A sender with no agreement gets no answer from the IBCF at all.
 
 ### Hiding how the network is built
 
