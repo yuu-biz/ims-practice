@@ -351,6 +351,8 @@ UE が期限までに再登録しないと、登録の期限が切れます。S-
 
 知らせることと消すことの順は、SAR に答えが来なかったときに効きます。そのとき S-CSCF には、SAR が HSS に届かなかったのか、SAA だけが失われたのかが分かりません。登録が終わったことを HSS に知らせるものも、ほかにありません。そのときは、`tellTimeoutDeregistration` が HSS は答えなかったと返し、登録は保存先に残り、この処理は誤りを返します。誤りで終わった期限は、借りが切れる 15 秒ほどあとに、次にその期限を借りた台がもう一度処理し、同じ SAR を送り直します。HSS は、この SAR を 1 回受け取っても 2 回受け取っても、利用者を Not Registered にします（TS 29.228 6.1.2.1）。残った登録は、`Expires` が過ぎているので、そのあいだもバインディングではありません。送り直しは、`Expires` から reg-await-auth の後の `KeepUntil` で終わります。保存先がその時刻に登録を忘れるからです。その前の最後の試みが登録を消し、HSS に知らせられなかったことをログに出します。そのため、HSS に届かないときも、SAR の数には上限があります。NOTIFY は多くて 1 回しか送りません。`endRegistration` は、購読ごとに最後の NOTIFY を送る前に、その購読を保存先から消します。期限をもう一度処理しても、知らせる購読は残っていません。`internal/scscf/scscf_test.go` の `TestTheSAROfATimeoutDeregistrationIsSentAgain` は、最初の SAR を、HSS へ届く前に失う場合と、HSS が受け取ったあとで失う場合を試します。どちらの場合も SAR は送り直され、購読者には `expired` の NOTIFY が 1 つだけ届き、HSS では利用者が Not Registered になり、登録は保存先から消えます。
 
+そのあいだに登録状態の購読の更新が来たときは、200 OK を返し、続く NOTIFY でその時点の状態を伝えます（RFC 6665 4.2.1.2）。期限はまだ処理されていませんが、contact はもう `terminated` で、`event` は再登録されなかった登録先の `expired` です（RFC 3680 4.7.1）。registration がすべて `terminated` なので、この NOTIFY は購読を `noresource` で終わらせます（TS 24.229 5.4.2.1.2）。あとから送る期限切れの NOTIFY は残っている購読にだけ届くので、どの購読者も期限切れの NOTIFY を 2 度は受けません。
+
 NOTIFY を受けた P-CSCF は、解除のときと同じく UE の IP の対応付けを終えます。UE も、自分の購読への NOTIFY で、登録が無くなったことを知ります。
 
 ## 網が登録を取り消す
@@ -472,6 +474,7 @@ UE は自分を登録するので、REGISTER の From と To は同じ識別子�
 - `internal/scscf/regevent_test.go` の `TestRegEventFollowsTheRegistration`。P-CSCF の購読への NOTIFY が、登録で `registered`、再登録で `refreshed`、解除で `terminated` の `unregistered` になり、最後の Subscription-State が `terminated` の `noresource` であることを確かめています。
 - 同じファイルの `TestRegEventSubscriptionsThatAreRefused`。登録の無い利用者の購読が 480、利用者でも Path の P-CSCF でもない購読者と、別の P-CSCF が 403、reginfo を受け付けない購読が 406 で断られ、利用者自身の購読は受け付けられることを確かめています。
 - 同じファイルの `TestRegEventReportsAnExpiredContact`、`internal/scscf/scscf_test.go` の `TestRegistrationExpires`。期限が切れると `expired` の NOTIFY が届くこと、HSS に届く SAR が `REGISTRATION` と TIMEOUT_DEREGISTRATION であることを確かめています。
+- `internal/scscf/regevent_test.go` の `TestRegEventRefreshReportsTheBindingAsItIsThen`。見回りを 1 時間に 1 回にして、購読の更新のあとの NOTIFY が、期限の前は contact を `active` とし、期限のあとは `terminated` の `expired` とし、Subscription-State を `terminated` と `noresource` にすることを確かめています。
 - `internal/ue/regevent_test.go` の `TestRegEventReportsTheExpiryThroughTheWholeIMS`。IMS 全体を 1 つのプロセスで動かし、期限切れの NOTIFY が UE と P-CSCF に届き、P-CSCF が IP の対応付けを終えることを確かめています。
 - `internal/scscf/registration_deadline_test.go` の `TestRegisterAfterTheBindingExpiredStartsAfresh`、`TestDeregisterAfterTheBindingExpiredGets481`、`TestProtectedRegisterAfterTheBindingExpiredIsRefused`、`TestTheExpiryOfAReplacedBindingLeavesTheNewRegistration`。見回りを 1 時間に 1 回にして、期限が切れたあとの REGISTER が `REGISTRATION` の SAR と新しい id の contact で 200 OK を受けること、解除が 481 を受けること、IMS-AKA の保護された REGISTER が 500 を受けることを確かめています。新しい登録のあとで処理した期限は、その登録を残し、SAR を送りません。
 - `internal/pcscf/regevent_test.go` の `TestPCSCFSubscribesToTheRegEventAndEndsTheAssociation`。P-CSCF の SUBSCRIBE のヘッダ、再登録で購読し直さないこと、最後の NOTIFY のあと対応付けをしばらく残して UE あての要求を通し、UE からの要求は捨てることを確かめています。同じファイルの `TestRemovedByTheNetwork` は、上に引いた関数の場合分けの試験です。
