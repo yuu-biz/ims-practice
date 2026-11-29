@@ -1,7 +1,6 @@
 package agw
 
 import (
-	"bytes"
 	"fmt"
 	"net"
 	"net/netip"
@@ -11,8 +10,10 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/yuu-biz/ims-practice/internal/g711"
 	"github.com/yuu-biz/ims-practice/internal/mixer"
 	"github.com/yuu-biz/ims-practice/internal/rtp"
+	"github.com/yuu-biz/ims-practice/internal/sdp"
 )
 
 // relayContext is a context and its terminations. mu guards terms,
@@ -72,9 +73,12 @@ type relayTermination struct {
 	// 5.1, 6.1). Until a descriptor says otherwise, PCMU has its static
 	// payload type 0 (RFC 3551 6).
 	receivePT, sendPT uint8
-	// heard holds the PCMU payloads that arrived since the last tick of
-	// a conference, oldest first.
-	heard [][]byte
+	// heard holds the PCMU samples of a conference that arrived and are
+	// not mixed yet, oldest first, one byte a sample. last is the number
+	// of samples in the packet that came last, and quiet the samples of
+	// the ticks that have gone by since it came.
+	heard       []byte
+	last, quiet int
 }
 
 // channel is one socket of a termination, with the address it sends to.
@@ -336,11 +340,20 @@ func (t *relayTermination) read(kind string, in *channel) {
 // terminations (TS 23.333 6.2.9.1). rc.mu is held.
 func (rc *relayContext) conference() bool { return len(rc.terms) >= 3 }
 
-// heardFrames is how many payloads a termination of a conference keeps
-// for the next ticks: enough for packets that come in a burst after a
-// short delay, and few enough that a party heard late is not heard much
-// later than it spoke.
-const heardFrames = 3
+// maxHeard is the most samples of PCMU that a packet to a termination
+// of a conference may carry: as much as the a=maxptime of the SDP of
+// the network allows (sdp.MaxPtime), at one byte a sample. A party
+// may put any number of samples in a packet up to that (RFC 8866 6.5).
+// Without such a bound, a receiver is to take packets of up to 200 ms
+// (RFC 3551 4.2).
+const maxHeard = mixer.SampleRate * sdp.MaxPtime / 1000
+
+// heardJitter is how much audio a termination of a conference keeps
+// besides the packet that came last: enough for packets that come in a
+// burst after a short delay, and little enough that a party heard late
+// is not heard much later than it spoke. For packets of 20 ms it is two
+// of them.
+const heardJitter = 2 * mixer.FrameSize
 
 // receive takes a packet that arrived on channel in of termination
 // from, and sends it on as it is where it goes: the same channel of the
@@ -356,10 +369,12 @@ const heardFrames = 3
 // wire, as a capture shows them, with none still on its way.
 //
 // SIMPLIFIED: TS 23.333 5.10 and RFC 3550 6 and 7.1. The mixer takes
-// PCMU only and drops other payloads, telephone-event among
-// them. It keeps no more than heardFrames for jitter, writes no CSRC
-// list of the parties it mixed, and sends no RTCP of its own. That is
-// enough for a conference of a few UEs on one bridge.
+// PCMU only and drops other payloads, telephone-event among them. For
+// jitter it keeps no more than 40 ms of a party besides its last packet
+// (heardJitter), and mixes a frame as soon as it is whole, with no delay
+// that would let a late packet catch up. It writes no CSRC list of the
+// parties it mixed, and sends no RTCP of its own. That is enough for a
+// conference of a few UEs on one bridge.
 func (rc *relayContext) receive(from *relayTermination, kind string, in *channel, packet []byte) {
 	rc.mu.Lock()
 	defer rc.mu.Unlock()
@@ -409,17 +424,42 @@ func (rc *relayContext) forwardTo(from *relayTermination, kind string, packet []
 // while it needs one.
 const tick = mixer.Ptime * time.Millisecond
 
-// hear keeps the payload of an RTP packet of PCMU for the mixer.
+// hear keeps the samples of an RTP packet of PCMU for the mixer, after
+// those that came before. The length of the packet is the sender's
+// choice, and the mixer takes them 20 ms at a time (nextFrame). Of what
+// came before, no more than heardJitter is kept.
 // ctx.mu is held.
 func (t *relayTermination) hear(packet []byte) {
 	p, err := rtp.Unmarshal(packet)
-	if err != nil || p.PayloadType != t.receivePT || len(p.Payload) != mixer.FrameSize {
+	if err != nil || p.PayloadType != t.receivePT || len(p.Payload) == 0 || len(p.Payload) > maxHeard {
 		return
 	}
-	if len(t.heard) == heardFrames {
-		t.heard = t.heard[1:]
+	t.heard = append(t.heard, p.Payload...)
+	if keep := len(p.Payload) + heardJitter; len(t.heard) > keep {
+		t.heard = t.heard[len(t.heard)-keep:]
 	}
-	t.heard = append(t.heard, bytes.Clone(p.Payload))
+	t.last, t.quiet = len(p.Payload), 0
+}
+
+// nextFrame takes the next 20 ms that the termination heard, for one
+// tick of a conference, or nil when it has none for this tick. A frame
+// waits until all its samples are there, since a packet of 10 or 30 ms
+// fills only a part of one and the next packet the rest. Once no packet
+// has come for as long as the last one lasted, the party has stopped
+// sending, and the samples left go out with silence after them.
+// ctx.mu is held.
+func (t *relayTermination) nextFrame() []byte {
+	var frame []byte
+	switch {
+	case len(t.heard) >= mixer.FrameSize:
+		frame, t.heard = t.heard[:mixer.FrameSize], t.heard[mixer.FrameSize:]
+	case len(t.heard) > 0 && t.quiet >= t.last:
+		frame = g711.Encode(make([]int16, mixer.FrameSize))
+		copy(frame, t.heard)
+		t.heard = nil
+	}
+	t.quiet += mixer.FrameSize
+	return frame
 }
 
 // needsClock tells whether the context mixes, or a termination of it
@@ -604,8 +644,8 @@ func (rc *relayContext) mixTick(now uint64) []outgoing {
 	}
 	in := make(map[string][]byte, len(rc.terms))
 	for id, t := range rc.terms {
-		if len(t.heard) > 0 {
-			in[string(id)], t.heard = t.heard[0], t.heard[1:]
+		if frame := t.nextFrame(); frame != nil {
+			in[string(id)] = frame
 		}
 	}
 	mixed, err := rc.mix.Mix(in)
