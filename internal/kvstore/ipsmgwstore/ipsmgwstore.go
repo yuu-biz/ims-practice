@@ -283,6 +283,13 @@ func (s *Store) TakeNotReachable(ctx context.Context, publicID string) (bool, er
 	return ok, err
 }
 
+func (s *Store) NotReachable(ctx context.Context, publicID string) (bool, error) {
+	var n notReachable
+	_, err := kvjson.Read(ctx, s.c, s.notReachableKey(publicID), &n)
+	_, ok, err := live(n, n.Expires, s.c.Now(), err)
+	return ok, err
+}
+
 func (s *Store) notReachableKey(publicID string) string {
 	return s.c.Key("not-reachable", ims.PublicIdentityKey(publicID))
 }

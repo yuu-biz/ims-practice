@@ -328,7 +328,9 @@ func (g *IPSMGW) afterDelivery(ctx context.Context, message *diam.Message, sub R
 }
 
 // reportDeliveryOf reports the outcome of a delivery to the user of
-// sub, whom it names by MSISDN (numberOf), with cause.
+// sub, whom it names by MSISDN (numberOf), with cause. After the report
+// of an absent UE, it checks that the UE did not come back while the
+// report was on its way (reachableMeanwhile).
 func (g *IPSMGW) reportDeliveryOf(ctx context.Context, sub RegSubscription, scAddress string, cause sgd.SMDeliveryCause, log *slog.Logger) {
 	msisdn, err := g.numberOf(ctx, &sub, nil)
 	switch {
@@ -339,7 +341,51 @@ func (g *IPSMGW) reportDeliveryOf(ctx context.Context, sub RegSubscription, scAd
 		log.Info("the delivery is not reported to the HSS: the user has no MSISDN")
 		return
 	}
-	g.reportDeliveryStatus(ctx, msisdn, scAddress, cause, log)
+	if g.reportDeliveryStatus(ctx, msisdn, scAddress, cause, log) && cause == sgd.SMDeliveryCauseAbsentUser {
+		g.reachableMeanwhile(ctx, sub.PublicIdentity, msisdn, log)
+	}
+}
+
+// reachableMeanwhile tells the HSS that the user of publicID can take
+// short messages, where the UE came back between the TFA and the answer
+// to the report of its absence. The IP-SM-GW raised its own UNRI before
+// the TFA, and a request of the UE, or a reregistration, in that time
+// took the flag and sent a Ready-For-SM (regevent.go) that found no
+// service centre in the message waiting data of the HSS. The report
+// then set UNRI in the HSS, which would stay set while the UE only
+// went on registering again. So the IP-SM-GW looks at its flag once the
+// report is in: a flag that is gone means that the UE has shown itself
+// since, and the HSS hears again, in a Ready-For-SM with UE_PRESENT, that
+// the user is there (TS 23.204 6.5b step 2, TS 23.040 3.2.6 item 2c).
+//
+// A request of the UE whose Ready-For-SM comes after the report alerts
+// the service centre itself; the notice of this function then adds a
+// second alert, which only has the service centre try once more. As in
+// tellReachable, a user who is no longer registered with the SMS over IP
+// capability gets no notice (6.5b step 2d).
+func (g *IPSMGW) reachableMeanwhile(ctx context.Context, publicID, msisdn string, log *slog.Logger) {
+	set, err := g.store.NotReachable(ctx, publicID)
+	switch {
+	case err != nil:
+		log.Warn("the unreachable flag was not read after the report of the absent user: the store failed", "error", err.Error())
+		return
+	case set:
+		return
+	}
+	sub, ok, err := g.store.RegSubscriptionOf(ctx, publicID)
+	switch {
+	case err != nil:
+		log.Warn("the registration state of the user was not read after the report of the absent user: the store failed", "error", err.Error())
+		return
+	case !ok || !sub.Available:
+		return
+	}
+	result, err := g.readyForSM(ctx, msisdn, sgd.AlertReasonUEPresent)
+	if err != nil || !result.Success() {
+		log.Warn("the return of the user during the report was not passed to the HSS", "result", result.String(), "error", errorText(err))
+		return
+	}
+	log.Info("the user came back while its absence was reported; the HSS is told that it can take short messages")
 }
 
 // reportedCauses is the SM-Delivery-Cause with which the IP-SM-GW

@@ -448,6 +448,8 @@ func (g *IPSMGW) afterDelivery(ctx context.Context, message *diam.Message, sub R
 
 IP-SM-GW が経路の問い合わせに答えたあと、TFR が来る前に、UE 2 の登録が終わることもあります。TFR の MT Correlation ID は IP-SM-GW が知っている利用者に払い出したもので、保存先には問い合わせの MSISDN も一緒に置いてあります。そこで IP-SM-GW は、知っている IMSI の UE に届かないときの serving node と同じく DIAMETER_ERROR_ABSENT_USER で答え（TS 29.338 6.2.2.2）、その MSISDN で不在を報告します。この報告が無ければ、SC の報告を無視する HSS は、知らせる SC を持ちません。IP-SM-GW が ID を払い出したことのない IMSI には、今までどおり DIAMETER_ERROR_USER_UNKNOWN で答えます。`internal/ipsmgw/routing_test.go` の `TestAnMTCorrelationIDOfAUserWhoDeregisteredSince` が両方を確かめています。
 
+TFA と報告への答えのあいだに、UE 2 が戻ってくることもあります。その要求は IP-SM-GW の UNRI を取って Ready-For-SM を送りますが、HSS の MWD にはまだ SC がありません。そのあとに着いた報告が、HSS の UNRI を立てます。そこで IP-SM-GW は、報告に答えが返ったら自分の UNRI を見ます（`internal/ipsmgw/sgd.go` の `reachableMeanwhile`）。印が無くなっていれば、UE_PRESENT の Ready-For-SM をもう一度 HSS に送り、HSS は UNRI を落として SC に知らせます（TS 23.204 6.5b の手順 2）。`internal/ipsmgw/sgd_test.go` の `TestTheUEComesBackWhileItsAbsenceIsReported` が、報告の途中で印を取り、この知らせが出ること、印が残っていれば何も出ないことを確かめています。
+
 SC も、SMS-GMSC として同じ失敗を自分の RDR で報告します（TS 29.338 5.2.3.2）。HSS は SMS-GMSC の代わりに IP-SM-GW から報告を受け、SMS-GMSC の報告の中身は無視します（TS 23.204 6.5 の手順 8、6.5a の手順 19、5.3.2）。それでも報告には答えます。知っている利用者なら成功、知らない利用者なら DIAMETER_ERROR_USER_UNKNOWN です（TS 29.338 5.2.3.4）。どのノードの報告かは、報告に書かれた Origin-Host ではなく、報告を送ってきた相手で見分けます。
 
 [internal/hss/s6c.go](../../../internal/hss/s6c.go)

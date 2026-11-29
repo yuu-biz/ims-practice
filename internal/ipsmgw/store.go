@@ -199,6 +199,11 @@ type Store interface {
 	// clears it, in one step, so that of several instances which find
 	// the user reachable again only one tells the HSS (regevent.go).
 	TakeNotReachable(ctx context.Context, publicID string) (bool, error)
+	// NotReachable reports whether the flag is set for the user, and
+	// leaves it as it is. After its report of an absent UE, the IP-SM-GW
+	// reads it to learn whether the UE came back while the report was on
+	// its way (sgd.go).
+	NotReachable(ctx context.Context, publicID string) (bool, error)
 
 	// PutRegSubscription keeps sub until its Expires, in place of the
 	// one with the same Call-ID and of any other one to the same public
@@ -500,6 +505,13 @@ func (s *MemoryStore) TakeNotReachable(_ context.Context, publicID string) (bool
 	defer s.mu.Unlock()
 	expires, ok := s.notReachable[key]
 	delete(s.notReachable, key)
+	return ok && time.Now().Before(expires), nil
+}
+
+func (s *MemoryStore) NotReachable(_ context.Context, publicID string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	expires, ok := s.notReachable[ims.PublicIdentityKey(publicID)]
 	return ok && time.Now().Before(expires), nil
 }
 

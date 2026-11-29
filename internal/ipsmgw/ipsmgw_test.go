@@ -122,10 +122,16 @@ type fakeHSS struct {
 	routingQueries atomic.Int64
 	// deliveryReports are the Report SM Delivery Status requests of the
 	// IP-SM-GW (TS 23.204 6.5 step 7), each answered DIAMETER_SUCCESS.
+	// onReport, where set, runs as each of them reaches the HSS, before
+	// it is answered.
 	deliveryReports chan sgd.ReportSMDeliveryStatusRequest
+	onReport        atomic.Pointer[func()]
 }
 
 func (f *fakeHSS) ReportSMDeliveryStatus(_ context.Context, r sgd.ReportSMDeliveryStatusRequest) (sgd.ReportSMDeliveryStatusAnswer, error) {
+	if hook := f.onReport.Load(); hook != nil {
+		(*hook)()
+	}
 	select {
 	case f.deliveryReports <- r:
 	default:
