@@ -275,6 +275,8 @@ TTC の文書は、今回も読めませんでした。ttc.or.jp は 503 を返�
 
 ### 今の作りとの差
 
+この節は、網をまたぐ SMS を標準の道に切り替える前の作りとの差です。切り替えのあとで、1 つ目の項目の SIP の道は外しました（[網をまたぐ SMS](../design/sms-interconnect.md)）。
+
 - 今の網間接続の構成（`deploy/interconnect`）では、どちらの網の IP-SM-GW も SC のスタブ（`internal/sc`）を使います。スタブは自網の HSS に利用者がいない番号を ENUM で引き、IP-SM-GW が RP-DATA を入れた MESSAGE を、受信者の番号の SIP URI に宛てて IBCF から送ります。受信側の網では、着信側の iFC が MESSAGE を IP-SM-GW に渡します。MSISDN のある利用者について、標準に無い道で運んでいます。
 - SC（`internal/smsc`）は、S6c の要求を自網の HSS の組にだけ送り、TFR を IP-SM-GW が SC に開いた接続でだけ送ります。網の外の HSS と IP-SM-GW には届きません。
 - HSS は、利用者に IP-SM-GW が登録されていれば SRR をその IP-SM-GW に回し、IP-SM-GW が自分のアドレスと MT Correlation ID で答えます（`internal/hss/s6c.go` の `forwardToIPSMGW`、`internal/ipsmgw/routing.go`）。受信者の IMSI は SC に渡りません。

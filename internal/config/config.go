@@ -424,13 +424,6 @@ func (raw rawConfig) validate(dir string) (Config, error) {
 		if err != nil {
 			return Config{}, fmt.Errorf("ipsmgw: %w", err)
 		}
-		// With a Service Centre over SGd, a short message for a user of
-		// another network is the Service Centre's to deliver, so the
-		// IP-SM-GW would send nothing to its IBCF: only the stub of the
-		// SC hands the IP-SM-GW such deliveries.
-		if c.IBCF.Host != "" && slices.ContainsFunc(cfg.Diameter.Peers, func(p Peer) bool { return p.Kind == PeerSC }) {
-			return Config{}, errors.New("ipsmgw: ibcf: an IP-SM-GW with a Diameter peer of kind sc sends nothing through an IBCF")
-		}
 		cfg.IPSMGW = &c
 	}
 

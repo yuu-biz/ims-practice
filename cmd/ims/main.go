@@ -453,7 +453,6 @@ func run(configPath string, log *slog.Logger, level *slog.LevelVar) error {
 			HomeDomain:    cfg.HomeDomain,
 			Number:        c.Number,
 			ServiceCentre: c.ServiceCentre,
-			IBCF:          c.IBCF,
 			UserLocks:     stores.locks(config.RoleIPSMGW, roleLog),
 			Diameter:      diameterIdentity(node),
 			// The ipsmgw role needs the diameter section, so the node is
@@ -467,11 +466,6 @@ func run(configPath string, log *slog.Logger, level *slog.LevelVar) error {
 		managed = append(managed, managedRole{function: g.Function(hss.Available), manage: g.Manage, diameterPeers: hss.Peers()})
 		if stub != nil {
 			stub.SetIPSMGW(g)
-			if c.IBCF.Host != "" {
-				// A short message for a user of another network leaves
-				// through the IBCF.
-				stub.SetPeerNetworks(resolver, cfg.HomeDomain)
-			}
 		}
 		stack, err := startSIP(config.RoleIPSMGW, c.SIP, g.OnRequest, nil)
 		if err != nil {
@@ -1403,9 +1397,6 @@ type ipsmgwView struct {
 	// for each user it serves, and ServiceCentre the address of the SC.
 	Number        string `json:"number"`
 	ServiceCentre string `json:"service_centre"`
-	// IBCF is the IBCF through which a short message for a user of
-	// another IMS network leaves.
-	IBCF string `json:"ibcf,omitempty"`
 }
 
 // scView is the Service Centre of the sc role: its own number and how
@@ -1532,9 +1523,6 @@ func newConfigurationView(cfg config.Config) configurationView {
 	}
 	if c := cfg.IPSMGW; c != nil {
 		v.IPSMGW = &ipsmgwView{SIP: newSIPView(c.SIP), Number: c.Number, ServiceCentre: c.ServiceCentre.String()}
-		if c.IBCF.Host != "" {
-			v.IPSMGW.IBCF = c.IBCF.String()
-		}
 	}
 	if c := cfg.SC; c != nil {
 		v.SC = &scView{Address: c.Address}

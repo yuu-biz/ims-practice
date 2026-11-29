@@ -937,7 +937,7 @@ IBCF の先で INVITE がフォークすると、向こう側に early dialog �
 
 ### 網をまたぐ SMS
 
-10 章の案 A（SIP で網のあいだを通す）で作りました。
+10 章の案 A（SIP で網のあいだを通す）で作りました。この道は、標準の道に切り替えたあとで外しました（[網をまたぐ SMS](../design/sms-interconnect.md)）。下はその時点の記録です。
 
 - `internal/sc`。`SetPeerNetworks` で ENUM と自網のドメインを渡すと、Sh で利用者が見つからない番号を ENUM で引き、自網の外のドメインの SIP URI が返れば、その URI に届けます。status report は、配送の結果が `Forwarded` のとき TP-ST 1（SC は転送したが、届いたかは確かめられない。TS 23.040 9.2.3.15）にします。
 - `internal/ipsmgw`。設定 `IBCF` があり、宛先が自網の外の SIP URI なら、IBCF を Route の先頭に入れて送ります。送信者は IP-SM-GW の URI ではなく、番号で表した SC にします。自網のホスト名を外に出さないためです。相手網が 2xx を返した時点で配送を終え、SC に `Forwarded` を伝えます。受ける側では、着信側（P-Served-User の `sescase=term`）で届いた RP-DATA（網から MS の向き、SMS-DELIVER）を相手網からのショートメッセージとして受け、202 を返して利用者に届けます。RP-OA には相手網の SC を残します。UE からの RP-DATA（発信側）は、cause 98 で断ります。

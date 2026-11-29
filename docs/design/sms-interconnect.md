@@ -6,13 +6,13 @@
 
 ## 今の作りと、変える理由
 
-今の網間接続の構成（`deploy/interconnect`）では、どちらの網も SC のノードを使いません。IP-SM-GW の中の SC のスタブ（`internal/sc`）が、自網の HSS にいない番号を ENUM で引き、IP-SM-GW が RP-DATA を入れた MESSAGE を、受信者の番号の SIP URI に宛てて IBCF から送ります。受信側の網では、着信側の iFC が MESSAGE を IP-SM-GW に渡します。
+この設計の前の網間接続の構成（`deploy/interconnect`）では、どちらの網も SC のノードを使いませんでした。IP-SM-GW の中の SC のスタブ（`internal/sc`）が、自網の HSS にいない番号を ENUM で引き、IP-SM-GW が RP-DATA を入れた MESSAGE を、受信者の番号の SIP URI に宛てて IBCF から送っていました。受信側の網では、着信側の iFC が MESSAGE を IP-SM-GW に渡していました。
 
 この道は、MSISDN を持つ受信者について標準に無い動きです。
 
 - TS 23.204 6.4 では、送信者の網の SMS-GMSC が受信者の HSS に S6c で問い合わせ、受信者の網の IP-SM-GW に SGd で届けます。
 - SIP で IMS 網のあいだを運ぶのは、MSISDN の無い利用者のための手順です（TS 23.204 6.0a、6.3a、6.4a）。TS 24.341 5.3.3.5.2 の手順 d は、IP-SM-GW がこの手順に進むのを、TP-DA が dummy MSISDN のときに限ります。
-- 今の作りは、受信者の網から delivery report が戻らないので、送信者の status report が TP-ST 1（転送したが届いたかは分からない）になります。標準の道では TFA が配達の結果を運ぶので、送信者は届いたかどうかを知ります。
+- その作りでは、受信者の網から delivery report が戻らないので、送信者の status report が TP-ST 1（転送したが届いたかは分からない）になっていました。標準の道では TFA が配達の結果を運ぶので、送信者は届いたかどうかを知ります。
 
 このプロジェクトは、学びやすさを理由に、実際の網で起きない動きを選びません。そこで、標準の道を作り、今の SIP の道を外します。
 
@@ -26,7 +26,7 @@
 - 受信者の網の HSS は SRR を IP-SM-GW に回し、IP-SM-GW が自分のアドレスと MT Correlation ID で答えます（TS 29.338 5.3.1.1.3、TS 24.341 5.3.3.3）。網の中の SMS の流れも変えるので、網間接続より先に、別の作業として作ります（「決めたこと」の「HSS が SRR を IP-SM-GW に回す」）。
 - SC は SRA の Serving-Node に TFR を送ります。宛先の台に直接つながっていなければ DEA へ送ります。DEA は Destination-Realm で相手網の DEA へ、相手網の DEA は Destination-Host で IP-SM-GW へ送ります。
 - 配達に失敗したら、受信者の網の IP-SM-GW が、自網の HSS に RDR を送って MWD に SC のアドレスを書かせ、自分の UNRI を立て、UE にまた届くようになったときの通知を HSS に申し込みます（TS 23.204 6.5a step 17、18）。送信者の網の SC も、DEA を通して受信者の網の HSS に RDR を送りますが、HSS はその中身を無視します（6.5a step 19）。受信者が戻ると、その HSS は、設定にある送信者の網の SC の名前と realm で ALR を送ります（DEA を通ります）。IP-SM-GW が報告する作りも網の中の SMS の流れを変えるので、網間接続より先に作ります（「決めたこと」の「配達の結果を HSS に報告するノード」）。
-- 今の SIP の道（スタブの ENUM、IP-SM-GW から IBCF への MESSAGE、相手網からの MESSAGE を受ける処理、着信側の iFC）は外します。IBCF は変えません。
+- SIP の道（スタブの ENUM、IP-SM-GW から IBCF への MESSAGE、相手網からの MESSAGE を受ける処理、着信側の iFC）は外しました。IBCF は変えません。
 
 ## 信号の流れ
 
@@ -100,12 +100,12 @@ DEA の経路表（網 A の例）です。網 B は網を入れ替えたもの�
 | DEA の待ち時間 | DEA が送った要求を答えまで覚えておく時間を、SC が TFA を待つ時間（`cmd/ims` の `scAnswerTimeout`）より長くします。TFA は UE の delivery report のあとに返るので、Diameter の普通の Answer timer では足りません。SC の待ち時間と同じく、IP-SM-GW の待ち時間の定数から作ります。 | RFC 6733 5.5.4、6.1.9（エージェントが送った要求を、答えまで覚えておくこと） |
 | SC（`internal/smsc`、`cmd/ims/sc.go`） | 番号の範囲から受信者の網の MCC と MNC を引く設定を足し、自網でなければ realm を作って DEA の組に S6c を送ります。TFR は、宛先の台に直接の接続があればそれで、無ければ DEA の組で送ります。ほかの網の IP-SM-GW には、同じ realm のほかの台を試す切り替えを行いません（SC はほかの網の台を知らないため）。SC は DEA に接続を開く側で、網の外の HSS からの ALR も、その接続で受けます。TFA を待つ時間は今までどおり、IP-SM-GW が配達の結果を待つ時間より長くします。 | TS 29.338 5.3.1.1.2、6.3.1.2、TS 23.003 19.2。待つ時間は TS 23.204 6.5a NOTE 1（SMS-GMSC のタイマーが短いと IP-SM-GW の配達に足りない） |
 | HSS（`internal/hss`） | 自分で処理する realm に `epc.mnc<MNC>.mcc<MCC>.3gppnetwork.org` を加えます。設定の `service_centres` に、ほかの網の SC（番号、`hosts`、`realm`）を書けるようにし、自網の外の realm の SC への ALR を、DEA が開いた接続で送ります。SRR を IP-SM-GW に回す作りと、SMS-GMSC の RDR の中身を無視する作りは、これより先に入れる別の作業です（「決めたこと」の「HSS が SRR を IP-SM-GW に回す」と「配達の結果を HSS に報告するノード」）。 | RFC 6733 6.1.4、TS 29.338 5.3.1.1.3、5.3.1.2、IR.88 v28.0 3.1.3.4 |
-| IP-SM-GW（`internal/ipsmgw`） | SRR に答える役割（MT Correlation ID の払い出し、IMSI との対応を保存先に置くこと、利用者を知らないときだけ HSS に問い合わせること）、TFR の User-Name の MT Correlation ID から IMSI を引くこと、配達に失敗したときの RDR は、先に入れる別の作業で作ります（「決めたこと」の「HSS が SRR を IP-SM-GW に回す」と「配達の結果を HSS に報告するノード」）。この作業では、DEA にも接続を開き、DEA から来る TFR を受けます。外すもの: IBCF へ送る `exitIBCF` と `leaveThroughIBCF`、相手網からの MESSAGE を受ける `shortMessageFromPeer`、結果の `Forwarded`、設定の `ipsmgw.ibcf`。 | TS 24.341 5.3.3.3、TS 23.204 6.4 step 3b、3c と 5、6.5a step 17 と 18、TS 23.040 3.2.7a |
-| SC のスタブ（`internal/sc`） | `SetPeerNetworks`、`peerUserOf`、TP-ST 1 の `statusForwardedUnconfirmed` を外します。 | 「今の作りと、変える理由」 |
+| IP-SM-GW（`internal/ipsmgw`） | SRR に答える役割（MT Correlation ID の払い出し、IMSI との対応を保存先に置くこと、利用者を知らないときだけ HSS に問い合わせること）、TFR の User-Name の MT Correlation ID から IMSI を引くこと、配達に失敗したときの RDR は、先に入れる別の作業で作ります（「決めたこと」の「HSS が SRR を IP-SM-GW に回す」と「配達の結果を HSS に報告するノード」）。この作業では、DEA にも接続を開き、DEA から来る TFR を受けます。IBCF へ送る `exitIBCF` と `leaveThroughIBCF`、相手網からの MESSAGE を受ける `shortMessageFromPeer`、結果の `Forwarded`、設定の `ipsmgw.ibcf` は、SIP の道を外す作業で外しました。 | TS 24.341 5.3.3.3、TS 23.204 6.4 step 3b、3c と 5、6.5a step 17 と 18、TS 23.040 3.2.7a |
+| SC のスタブ（`internal/sc`） | `SetPeerNetworks`、`peerUserOf`、TP-ST 1 の `statusForwardedUnconfirmed` を、SIP の道を外す作業で外しました。 | 「今の作りと、変える理由」 |
 | IBCF（`internal/ibcf`）と取り決め | コードは変えません。MESSAGE は II-NNI の任意のメソッドとして残ります（TS 29.165 Table 6.1）。取り決めの `methods.message` も残します。 | － |
-| iFC（`deploy/compose/hss.yaml`、`deploy/interconnect/b/hss.yaml`） | 着信側の MESSAGE を IP-SM-GW に渡す優先度 2 の条件を外します。相手網から SIP でショートメッセージが来なくなるためです。 | TS 23.204 6.4a は MSISDN の無い利用者の手順 |
+| iFC（`deploy/compose/hss.yaml`、`deploy/interconnect/b/hss.yaml`） | 着信側の MESSAGE を IP-SM-GW に渡す優先度 2 の条件を、SIP の道を外す作業で外しました。相手網から SIP でショートメッセージが来なくなるためです。写し（`deploy/interconnect/a`、`deploy/k8s/base/config`）と冗長構成の `deploy/redundancy/hss.yaml` からも外しました。 | TS 23.204 6.4a は MSISDN の無い利用者の手順 |
 | 設定の検査（`internal/config`） | 役割 `dea` の節、SC の番号の範囲、HSS の自分で処理する realm を読み、重なった番号の範囲と、経路表が指す相手の無い設定を断ります。 | － |
-| `deploy/interconnect` | `dea-a`、`dea-b`、`sc-b` のサービスと設定、両方の網の DNS（DEA の名前）、IP-SM-GW の設定（スタブをやめて SC と DEA を相手にする）、HSS の設定（ほかの網の SC）、`copies.go` の生成元を変えます。プロファイル `network-b-no-message.yaml` は外します（「決めたこと」の「取り決めに MESSAGE が無い場面」）。 | － |
+| `deploy/interconnect` | `dea-a`、`dea-b`、`sc-b` のサービスと設定、両方の網の DNS（DEA の名前）、IP-SM-GW の設定（スタブをやめて SC と DEA を相手にする）、HSS の設定（ほかの網の SC）、`copies.go` の生成元を変えます。プロファイル `network-b-no-message.yaml` は、網間接続の切り替えの作業で外しました（「決めたこと」の「取り決めに MESSAGE が無い場面」）。 | － |
 | Kubernetes（`deploy/k8s`） | 網間接続の構成は無いので、`deploy/compose` の設定を写した `base/config` を作り直すだけです（iFC の条件と、SC の新しい設定の項目）。 | － |
 | 試験 | `internal/diameter` に中継の試験（経路表、ループ、Hop-by-Hop の復元、Route-Record、届かない宛先）を足します。2 つの網を 1 つのプロセスの中で動かす試験を、`internal/ipsmgw` の `interconnect_test.go` と `internal/sc` の `interconnect_test.go` から、SC、2 つの DEA、HSS、IP-SM-GW をつないだ形に作り直します。網 B の UE が登録していないときの ABSENT_USER、IP-SM-GW-B から HSS-B への RDR、SC-A から HSS-B への RDR（HSS-B が中身を無視すること）、登録のあとの ALR と送り直しも、この試験で確かめます。 | － |
 | `scripts/e2e-interconnect.sh` | ショートメッセージの場面の確認を、TP-ST 0 の status report と、各キャプチャの Diameter に替えます。網 A のキャプチャでは SC-A から DEA-A への SRR（Destination-Realm が `epc.mnc002`）と TFR、網のあいだのキャプチャでは DEA どうしの SRR、SRA、TFR、TFA と、SM-RP-UI の中の TPDU、網 B のキャプチャでは HSS-B から IP-SM-GW-B へ回した SRR です。受信者が登録していないときの場面も足します。網 B のキャプチャで IP-SM-GW-B から HSS-B への RDR、網のあいだのキャプチャで SC-A から HSS-B への RDR と、受信者が登録したあとの HSS-B から SC-A への ALR、続く SRR と TFR を確かめます。網のあいだと相手網のキャプチャに、網の中の IP アドレスが無いことは、Diameter を含めて確かめます。相手網のホスト名が無いことの確認は、SIP に限ります（「決めたこと」の「DEA はトポロジーを秘匿しない」）。 | － |
@@ -202,7 +202,7 @@ SC の設定に、番号の範囲と、その範囲の網の MCC と MNC を書�
 
 ### 今の SIP の道を外す
 
-MSISDN のある利用者のショートメッセージを、SIP の MESSAGE で IBCF から相手網に送る道を外します。MSISDN の無い利用者の手順（TS 24.341 5.3.3.5）は、作るなら別の Issue にします。
+MSISDN のある利用者のショートメッセージを、SIP の MESSAGE で IBCF から相手網に送る道を外しました。MSISDN の無い利用者の手順（TS 24.341 5.3.3.5）は、作るなら別の Issue にします。
 
 理由です。
 
@@ -238,7 +238,7 @@ Compose の場面と `network-b-no-message.yaml` を外し、手順書と Book �
 
 ### SC のスタブ（`internal/sc`）
 
-網をまたぐ部分（`SetPeerNetworks`、`peerUserOf`、`statusForwardedUnconfirmed`）だけを外し、スタブは残します。
+網をまたぐ部分（`SetPeerNetworks`、`peerUserOf`、`statusForwardedUnconfirmed`）だけを外し、スタブは残しました。
 
 網間接続の構成がスタブを使わなくなると、Compose と Kubernetes のどの構成もスタブを使わず、使うのは `internal/ipsmgw` などの、IMS 全体を 1 つのプロセスで動かす試験だけになります。スタブを外して試験も `internal/smsc` で組む案は、使う場所の無い境界を残さずに済みますが、試験の作り直しが大きく、網をまたぐ SMS とは別の主題なので、この作業には入れません。
 
@@ -286,10 +286,14 @@ DEA には指標（中継した要求と答えの数）だけを付け、保守�
 6. **網間接続の構成を標準の道に切り替える。** `deploy/interconnect` の DEA と `sc-b`、設定、DNS、`scripts/e2e-interconnect.sh`（TP-ST 0、Diameter のキャプチャ、IP-SM-GW-B と SC-A の RDR と HSS-B の ALR の場面、ホスト名の確認を SIP に限ること）、網間接続の手順書と Book とデッキ、用語集、この記録と調査の記録の直しです。信号の流れが変わるので、手順書とシーケンス図を同じ PR に入れます。入りました。作る中で、次のことを決めました。
    - IP-SM-GW も種類 `dea` の相手を持てるようにしました。DEA が Destination-Host で TFR を届けるには、IP-SM-GW が DEA に接続を開いている必要があるためです。IP-SM-GW はこの接続で何も送りません。
    - e2e の「受信者が登録していないとき」の場面は、UE B1 が登録したまま 480 を返す形にしました。登録を解いた UE には、IP-SM-GW が HSS から登録を外すので、HSS が SRR を回さずに自分で DIAMETER_ERROR_ABSENT_USER を答えます。そのときは TFR が出ず、IP-SM-GW の RDR も SC の RDR も出ません。この場面で見せたい 2 つの RDR と、登録し直したあとの ALR が出るのは、IP-SM-GW が配達に失敗するときです（TS 23.204 6.5a）。UE B1 の 480 は、ショートメッセージが届かない UE について網が返す 480 の代わりです。S-CSCF は、利用者の contact に送れるものが残っていないときに 480 を返し（TS 24.229 5.4.3.3 の手順 10、`internal/scscf/session.go`）、P-CSCF は、contact に登録が無いときに 480 を返します（`internal/pcscf/session.go`）。IP-SM-GW には、どれも同じ 480 として届き、不在の加入者になります（`internal/ipsmgw/servicecentre.go` の `failedMessageOutcomes`）。MESSAGE を受け取ったうえでショートメッセージを断る UE は、delivery report の RP-ERROR で答えます。RP-Cause 22 ならメモリが一杯で、UE のメモリの通知で終わる別の場面になり（`scripts/e2e-sms.sh` の c）、ほかの原因なら不在ではない誤りで、ALR で終わりません。どちらでもこの場面にならないので、UE の 480 を使いました。UE B1 の受信の止め方と登録し直しは、`ue ctl` に足した `sms-availability` と `register` で行います。
-   - 2 つの網を 1 つのプロセスで動かす試験は、`internal/ipsmgw/othernetwork_test.go` に新しく置きました。`internal/ipsmgw` と `internal/sc` の `interconnect_test.go` は今の SIP の道の部品を試すもので、7 でその部品と一緒に外します。設定の組み合わせは、`internal/config/interconnect_test.go` の `TestInterconnectShortMessagesGoThroughTheDEAs` が 2 つの網のファイルを読んで確かめます。
+   - 2 つの網を 1 つのプロセスで動かす試験は、`internal/ipsmgw/othernetwork_test.go` に新しく置きました。`internal/ipsmgw` と `internal/sc` の `interconnect_test.go` は SIP の道の部品を試すもので、SIP の道を外す作業で、その部品と一緒に外しました。設定の組み合わせは、`internal/config/interconnect_test.go` の `TestInterconnectShortMessagesGoThroughTheDEAs` が 2 つの網のファイルを読んで確かめます。
    - プロファイル `network-b-no-message.yaml` とその場面は、この作業で外しました。ショートメッセージが IBCF を通らなくなると、場面を作る MESSAGE が無くなるためです。
    - 「簡略化すること」の表のうち、番号ポータビリティ、DEA のトポロジーの秘匿、DEA のプロキシの働き、DEA の静的な経路、ほかの網の IP-SM-GW の台の切り替えは、コードの `SIMPLIFIED:` と手順書の表にあります。MAP への切り替えは番号ポータビリティと同じ `SIMPLIFIED:` に入っています。SLF にあたる仕組み、Diameter の SCTP、SM-RP-OA の照合、MSISDN の無い利用者の SIP の道の 4 つは、コードに `SIMPLIFIED:` が無く、手順書の表にもありません。
-7. **今の SIP の道を外す。** スタブの ENUM、IP-SM-GW の IBCF への送信と相手網からの MESSAGE を受ける処理、`ipsmgw.ibcf` の設定、着信側の iFC（Compose と Kubernetes の写し）、`network-b-no-message.yaml` の場面と、その手順書と Book の記述です。網間接続の切り替えで使われなくなったものだけを外します。
+7. **今の SIP の道を外す。** スタブの ENUM、IP-SM-GW の IBCF への送信と相手網からの MESSAGE を受ける処理、`ipsmgw.ibcf` の設定、着信側の iFC（Compose と Kubernetes の写し）、`network-b-no-message.yaml` の場面と、その手順書と Book の記述です。網間接続の切り替えで使われなくなったものだけを外します。入りました。外す前に、どの部品もほかに呼ぶところが無いことを確かめました。作る中で、次のことを決めました。
+   - 着信側の iFC を先に外し、続けて相手網からの MESSAGE を受ける処理を外しました。条件が無ければ、相手網からの MESSAGE は IP-SM-GW に届かないためです。IP-SM-GW は、網から MS の向きの RP-DATA を、着信側で届いたものも、UE からのものと同じく cause 98 の RP-ERROR で断ります。冗長構成の `deploy/redundancy/hss.yaml` にも同じ条件があったので、一緒に外しました。手順書、Book、デッキは、利用者に宛てた MESSAGE に一致する条件が無いことと、その理由（IP-SM-GW の MESSAGE が戻るループと、相手網からは SGd で届くこと。TS 23.218 5.2.3 NOTE 5）を説明する形にしました。
+   - 送る側の部品（スタブの ENUM、IP-SM-GW の `exitIBCF` と `leaveThroughIBCF`、`Forwarded` と TP-ST 1、`ipsmgw.ibcf`）は、1 つの作業で外しました。スタブが相手網の利用者を見つけるのは `ipsmgw.ibcf` があるときだけで、`Forwarded` を TP-ST 1 にするのもスタブなので、別々に外すと、途中の段階に使われない部品が残るためです。設定は知らない項目を断るので、`ipsmgw.ibcf` を書いた設定は、読み込みで断られます。
+   - ENUM のゾーン（網 A の `5.1.0.5.5.5.2.0.2.1.e164.arpa.zone`、網 B の `e164.arpa.zone`）は残しました。S-CSCF が相手網の番号への通話を IBCF に送るのに使うためです。外したのは、スタブが ENUM を引く処理だけです。
+   - IBCF の MESSAGE の扱いと、取り決めの `methods.message` は残しました。MESSAGE は II-NNI の任意のメソッドです（TS 29.165 Table 6.1）。`internal/ibcf` の `TestMismatchedProfiles` の 405 も残しました。
 
 この順に積みます。SC と HSS の作業は、中継のエージェントのあとで並べて進められます。
 

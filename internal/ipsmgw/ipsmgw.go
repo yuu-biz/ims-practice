@@ -85,10 +85,6 @@ type Config struct {
 	// ims.ExpiryLease. It is longer than ending one takes, the report to
 	// the SC included. Tests shorten it.
 	ExpiryLease time.Duration
-	// IBCF is the IBCF of the home network, through which a short
-	// message for a user of another IMS network leaves (deliver.go). The
-	// zero value has no host: every recipient is in the home network.
-	IBCF sip.URI
 	// AfterAnswer runs f once the answer to request, a Diameter request
 	// that the IP-SM-GW answers, is on its way: it is the AfterAnswer of
 	// the Diameter node that hands the IP-SM-GW its requests
