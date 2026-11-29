@@ -282,6 +282,15 @@ func (s *SCSCF) notifyRegistration(ctx context.Context, reg Registration, replac
 // registration terminated, and with it the subscription. Its reason is
 // noresource: the UE subscribes anew after its next initial
 // registration (5.1.1.3), not before (RFC 6665 4.1.3).
+//
+// SIMPLIFIED: TS 24.229 5.4.2.1.2. Each subscription leaves the Store
+// before its last NOTIFY is sent (notify), so a NOTIFY that does not go
+// out is not sent again: an instance that stops between the two, or a
+// NOTIFY that cannot be sent, leaves that subscriber with no NOTIFY of
+// the end of the registration. Each subscriber gets at most one.
+// Removing the subscription only once the NOTIFY is out would send the
+// same NOTIFY again whenever an expiry whose SAR got no answer is
+// handled again (registrationExpired).
 func (s *SCSCF) endRegistration(ctx context.Context, reg Registration, event reginfo.Event, log *slog.Logger) {
 	doc := regInfo(reg, reginfo.Terminated, event, time.Now())
 	subs, err := s.store.SubscriptionsOf(ctx, reg.PrivateIdentity)
