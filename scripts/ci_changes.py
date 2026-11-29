@@ -151,20 +151,21 @@ def cited(root):
 
 
 def classify(path, root, selection):
-    """Add what one path runs to the selection, and say why."""
+    """Add what one path runs to the selection, and say what kind of
+    change the path is and why it runs that."""
     if path.startswith("slides/"):
         selection.flags.add("slides")
-        return "the slide generator"
+        return "slides", "the slide generator"
     package = test_package(path)
     if package is not None:
         directory, testdata = package
         if testdata and may_embed_testdata(root, directory):
             selection.everything()
-            return f"testdata that a file of {directory} may embed: every job"
+            return "code", f"testdata that a file of {directory} may embed: every job"
         if not go_files(root, directory):
-            return f"{directory} holds no Go package any more: nothing to test"
+            return "test", f"{directory} holds no Go package any more: nothing to test"
         selection.packages.add("./" + directory)
-        return f"a test of ./{directory}: its tests and vet"
+        return "test", f"a test of ./{directory}: its tests and vet"
     if DOCUMENTS.search(path):
         selection.flags.add("slides")
         reason = "a document: the tests of the slide generator"
@@ -176,44 +177,122 @@ def classify(path, root, selection):
             if stem not in selection.guides:
                 selection.guides.append(stem)
             reason += f", and the end-to-end jobs that run the filters of {stem}"
-        return reason
+        return "document", reason
     if path.startswith("web/lab/"):
         selection.flags.add("web_lab")
-        return "the Lab's web UI: web-lab and e2e-lab"
+        return "web", "the Lab's web UI: web-lab and e2e-lab"
     if path.startswith("web/oam/"):
         selection.flags.add("web_oam")
-        return "the OAM screen: web-oam and e2e-oam"
+        return "web", "the OAM screen: web-oam and e2e-oam"
     if path.startswith("deploy/cloud/"):
         selection.flags.add("cloud")
         selection.all_packages = True
-        return "OpenTofu: the cloud job and every Go package"
+        return "cloud", "OpenTofu: the cloud job and every Go package"
     if path.startswith("deploy/k8s/"):
         selection.flags.add("kustomize")
         selection.all_packages = True
-        return "Kubernetes: the kustomize job and every Go package"
+        return "kubernetes", "Kubernetes: the kustomize job and every Go package"
     selection.everything()
-    return "every job"
+    return "code", "every job"
 
 
-def select(paths, root=Path("."), log=None):
+def decide(paths, root=Path(".")):
     """The outputs for a list of changed paths, read against the tree at
-    root. An empty list tells nothing about what changed, so it runs
-    every job, as a base that the clone does not hold does."""
+    root, with the kind of each path and the reason for what it runs. An
+    empty list tells nothing about what changed, so it runs every job,
+    as a base that the clone does not hold does."""
     selection = Selection()
     if not paths:
         selection.everything()
-        if log:
-            print("no changed path: every job", file=log)
-        return selection.outputs()
+        return selection.outputs(), []
     text = cited(root)
+    decisions = []
     for path in paths:
-        reason = classify(path, root, selection)
+        kind, reason = classify(path, root, selection)
         if path in text:
             selection.flags.add("slides")
             reason += "; the book or a deck names it: the tests of the slide generator"
-        if log:
+        decisions.append((path, kind, reason))
+    return selection.outputs(), decisions
+
+
+def select(paths, root=Path("."), log=None):
+    """The outputs for a list of changed paths, as decide gives them."""
+    outputs, decisions = decide(paths, root)
+    if log:
+        if not decisions:
+            print("no changed path: every job", file=log)
+        for path, _, reason in decisions:
             print(f"{path}: {reason}", file=log)
-    return selection.outputs()
+    return outputs
+
+
+# The workflow, read as the tests of the rules read it: which jobs
+# start for the outputs.
+
+REPOSITORY = Path(__file__).resolve().parent.parent
+CI = REPOSITORY / ".github/workflows/ci.yml"
+
+
+def jobs(text):
+    """The jobs of a workflow: each name with its needs, its if and its
+    text."""
+    body = text[text.index("\njobs:\n"):]
+    found = {}
+    for name, job in re.findall(r"^  ([\w-]+):\n(.*?)(?=^  [\w-]+:\n|\Z)", body, re.M | re.S):
+        needs = re.search(r"^    needs: (.*)$", job, re.M)
+        needs = re.findall(r"[\w-]+", needs.group(1)) if needs else []
+        condition = re.search(r"^    if: (.*)$", job, re.M)
+        found[name] = (needs, condition.group(1) if condition else None, job)
+    return found
+
+
+ATOMS = [
+    (re.compile(r"^needs\.changes\.outputs\.(\w+) == '([^']*)'$"), lambda o, m: o[m[1]] == m[2]),
+    (re.compile(r"^needs\.changes\.outputs\.(\w+) != '([^']*)'$"), lambda o, m: o[m[1]] != m[2]),
+    (re.compile(r"^contains\(needs\.changes\.outputs\.(\w+), '([^']*)'\)$"), lambda o, m: m[2] in o[m[1]]),
+]
+
+
+def holds(condition, outputs):
+    """Whether the if of a job holds for the outputs of the changes job.
+    It reads the forms that ci.yml uses, || of && of comparisons, and
+    fails on any other, so that a condition it cannot read is never
+    taken as true or false in silence."""
+    if condition is None or condition == "always()":
+        return True
+    alternatives = []
+    for alternative in condition.split(" || "):
+        terms = []
+        for atom in alternative.split(" && "):
+            for pattern, value in ATOMS:
+                m = pattern.match(atom.strip())
+                if m:
+                    terms.append(value(outputs, m))
+                    break
+            else:
+                raise ValueError(f"a condition that cannot be read: {atom!r}")
+        alternatives.append(all(terms))
+    return any(alternatives)
+
+
+def started(outputs, workflow=None):
+    """The jobs of ci.yml that start for the outputs: a job starts when
+    its if holds and each job it needs started, as on GitHub, where a job
+    whose need was skipped is skipped too unless its if says otherwise."""
+    all_jobs = jobs((workflow or CI).read_text(encoding="utf-8"))
+    runs = {}
+
+    def run(name):
+        if name not in runs:
+            needs, condition, _ = all_jobs[name]
+            if condition == "always()":
+                runs[name] = True
+            else:
+                runs[name] = all(run(n) for n in needs) and holds(condition, outputs)
+        return runs[name]
+
+    return {name for name in all_jobs if run(name)}
 
 
 def changed(base):
