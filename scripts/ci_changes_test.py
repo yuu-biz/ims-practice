@@ -249,6 +249,50 @@ class TheWorkflow(unittest.TestCase):
         self.assertEqual(set(ci_changes.LOCAL) - set(self.jobs), set())
         self.assertEqual(set(ci_changes.LOCAL) & set(scenarios.jobs), set())
 
+    def test_the_variables_and_services_of_a_job_are_set_up_here(self):
+        # A job of LOCAL whose variables or services were left out here
+        # would give commands that skip what the job tests.
+        for name in ci_changes.LOCAL:
+            _, _, body = self.jobs[name]
+            env = {n: v for n, v in re.findall(r"^      (\w+): (.*)$", re.search(r"^    env:\n((?:      .*\n)+)", body, re.M).group(1), re.M)
+                   if "${{" not in v} if "\n    env:\n" in body else {}
+            before, after = ci_changes.set_up(name, body)
+            with self.subTest(job=name):
+                self.assertEqual(set(env) - set(ci_changes.JOB_ENV), set())
+                for variable, value in env.items():
+                    value = value.strip('"')
+                    if ci_changes.JOB_ENV[variable][0]:
+                        self.assertIn(f"{variable}={value}", next(l for l in before if l.startswith("export ")))
+                    self.assertIn(f"# {variable}={value}: {ci_changes.JOB_ENV[variable][1]}", before)
+                for image in re.findall(r"^        image: (\S+)$", body, re.M):
+                    self.assertTrue(any(l.startswith("docker run ") and f" {image}" in l for l in before), image)
+                    self.assertTrue(after)
+
+    def test_the_go_job_has_its_valkey_and_xmllint_here(self):
+        plan = explained("internal/kvstore/valkey_test.go")
+        _, _, go = self.jobs["go"]
+        image = re.search(r"^        image: (\S+)$", go, re.M).group(1)
+        here = plan["here"]
+        start = next(i for i, l in enumerate(here) if l.startswith("docker run "))
+        self.assertIn(f"-p 6379:6379 {image}", here[start])
+        self.assertIn("export KVSTORE_VALKEY_ADDR=127.0.0.1:6379 PPTX_XMLLINT=xmllint", here)
+        test = here.index("CGO_ENABLED=1 GOTOOLCHAIN=auto go test -race -timeout 500s ./internal/kvstore")
+        self.assertLess(start, test)
+        self.assertTrue(here[test + 1].startswith("docker rm -f "))
+
+    def test_the_end_to_end_jobs_run_no_script_of_their_own(self):
+        # A check written into ci.yml between the scenarios would run in
+        # the CI alone; it belongs in a script under scripts/.
+        for name, (_, _, body) in self.jobs.items():
+            steps = [(n, r) for n, r, always in ci_changes.job_steps(body) if r is not None and not always]
+            if not any(r.startswith("scripts/e2e-") for _, r in steps):
+                continue
+            with self.subTest(job=name):
+                self.assertEqual([n for n, r in steps if "\n" in r], [])
+                for _, r in steps:
+                    for script in re.findall(r"^(scripts/\S+\.sh)\b", r):
+                        self.assertTrue(os.access(REPOSITORY / script, os.X_OK), script)
+
     def test_the_commands_of_the_docs_job_run_here(self):
         _, _, docs = self.jobs["docs"]
         commands = ci_changes.docs_commands(docs, "origin/main")
@@ -377,11 +421,18 @@ class ExplainsAChange(unittest.TestCase):
         plan = explained("docs/guide/en/sms.md")
         self.assertSameDecision(plan, "docs/guide/en/sms.md")
         self.assertEqual(set(plan["start"]) - ALWAYS, {"slide-tests", "e2e-sms", "e2e-redundancy-registration-sms"})
+        redundancy = "COMPOSE_FILE=compose.yaml:deploy/redundancy/redundancy.yaml COMPOSE_PATH_SEPARATOR=: "
         self.assertEqual(plan["docker"], [
             "scripts/e2e-sms.sh",
-            "COMPOSE_FILE=compose.yaml:deploy/redundancy/redundancy.yaml COMPOSE_PATH_SEPARATOR=: scripts/e2e-registration.sh",
-            "COMPOSE_FILE=compose.yaml:deploy/redundancy/redundancy.yaml COMPOSE_PATH_SEPARATOR=: scripts/e2e-sms.sh",
+            redundancy + "scripts/e2e-registration.sh",
+            # The check that the S-CSCF keeps its registrations in the
+            # store, without which a role on its own memory would pass.
+            redundancy + "scripts/redundancy-scscf-store.sh",
+            redundancy + "scripts/redundancy-built-once.sh",
+            redundancy + "docker compose --profile ue down -v --remove-orphans",
+            redundancy + "scripts/e2e-sms.sh",
         ])
+        self.assertEqual(plan["ci_only"], [])
         self.assertEqual({capture for capture, _ in plan["captures"].values()},
                          {"sms-capture", "redundancy-registration-sms-capture"})
 
