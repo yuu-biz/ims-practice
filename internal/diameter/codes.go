@@ -29,14 +29,21 @@ const (
 	// DiameterUnableToDeliver says that the request got no further, not
 	// that the node that answered it is gone (7.1.3).
 	DiameterUnableToDeliver uint32 = 3002 // 7.1.3
+	// DiameterRealmNotServed is the answer of an agent that has no
+	// route for the Destination-Realm of a request (6.1.6).
+	DiameterRealmNotServed uint32 = 3003 // 7.1.3
 	// DiameterLoopDetected is the answer of an agent that finds its own
 	// identity in the Route-Record of a request (6.1.3).
-	DiameterLoopDetected          uint32 = 3005 // 7.1.3
-	DiameterUnknownSessionID      uint32 = 5002 // 7.1.5
-	DiameterAuthorizationRejected uint32 = 5003 // 7.1.5
-	DiameterAVPOccursTooManyTimes uint32 = 5009 // 7.1.5
-	DiameterNoCommonApplication   uint32 = 5010 // 7.1.5
-	DiameterUnableToComply        uint32 = 5012 // 7.1.5
+	DiameterLoopDetected uint32 = 3005 // 7.1.3
+	// DiameterApplicationUnsupported is the answer to a request for an
+	// application that the node does not support, such as one for a
+	// relay agent itself, which supports none of its own (6.1.4).
+	DiameterApplicationUnsupported uint32 = 3007 // 7.1.3
+	DiameterUnknownSessionID       uint32 = 5002 // 7.1.5
+	DiameterAuthorizationRejected  uint32 = 5003 // 7.1.5
+	DiameterAVPOccursTooManyTimes  uint32 = 5009 // 7.1.5
+	DiameterNoCommonApplication    uint32 = 5010 // 7.1.5
+	DiameterUnableToComply         uint32 = 5012 // 7.1.5
 )
 
 // DisconnectCause is the Disconnect-Cause AVP of a DPR (RFC 6733 5.4.3).

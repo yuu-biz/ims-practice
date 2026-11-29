@@ -64,7 +64,7 @@ var (
 	// name in the configuration file: those that send requests through a
 	// peer group of their own, and the two that answer the requests that
 	// reach them, the HSS and the S-CSCF (Answering).
-	countingRoles = metrics.Label{Name: "role", Values: []string{"pcscf", "icscf", "scscf", "mmtel", "ipsmgw", "sc", "hss"}}
+	countingRoles = metrics.Label{Name: "role", Values: []string{"pcscf", "icscf", "scscf", "mmtel", "ipsmgw", "sc", "hss", relayRole}}
 	directions    = metrics.Label{Name: "direction", Values: []string{receivedDirection, sentDirection}}
 	// commandLabel holds the short name of the request (CommandShortName
 	// with R after it), or the full name of a command that has none
@@ -86,6 +86,10 @@ var (
 		// SGd (package sgd): the short message of a UE, which the
 		// IP-SM-GW sends the SC.
 		"OFR",
+		// The short message for a UE (SGd) and the alert of the HSS
+		// (S6c), which the SC and the HSS of one network send to the
+		// nodes of another through the relays of both.
+		"TFR", "ALR",
 		// Ready-For-SM (package sgd), the command of this project's own
 		// on S6c with which the IP-SM-GW tells the HSS that a user can
 		// take short messages again, in place of MAP-READY-FOR-SM. No
@@ -118,6 +122,9 @@ var resultNames = []struct {
 	{Base(DiameterSuccess), "DIAMETER_SUCCESS"},
 	{Base(DiameterTooBusy), "DIAMETER_TOO_BUSY"},
 	{Base(DiameterUnableToDeliver), "DIAMETER_UNABLE_TO_DELIVER"},
+	{Base(DiameterRealmNotServed), "DIAMETER_REALM_NOT_SERVED"},
+	{Base(DiameterLoopDetected), "DIAMETER_LOOP_DETECTED"},
+	{Base(DiameterApplicationUnsupported), "DIAMETER_APPLICATION_UNSUPPORTED"},
 	{Base(DiameterUnableToComply), "DIAMETER_UNABLE_TO_COMPLY"},
 	// TS 29.229 6.2.1 and 6.2.2.
 	{Experimental(2001), "DIAMETER_FIRST_REGISTRATION"},
@@ -267,8 +274,8 @@ func resultOrExperimental(answer *diam.Message) Result {
 		return Experimental(uint32(code))
 	}
 	if a, err := answer.FindAVP(avp.ResultCode, 0); err == nil {
-		code, _ := a.Data.(datatype.Unsigned32)
-		return Base(uint32(code))
+		code, _ := unsigned32Of(a)
+		return Base(code)
 	}
 	// No result at all: Result{} is the result of no name, so it counts
 	// under "other".

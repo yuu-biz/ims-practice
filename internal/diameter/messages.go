@@ -1,6 +1,7 @@
 package diameter
 
 import (
+	"encoding/binary"
 	"fmt"
 	"net"
 
@@ -261,8 +262,24 @@ func resultCode(m *diam.Message) uint32 {
 	if err != nil {
 		return 0
 	}
-	code, _ := a.Data.(datatype.Unsigned32)
-	return uint32(code)
+	code, _ := unsigned32Of(a)
+	return code
+}
+
+// unsigned32Of is the Unsigned32 that a holds: decoded, or, in a message
+// of an application that the dictionary lacks, as the four octets that
+// came (RFC 6733 4.2), which is how a relay reads the Result-Code of
+// the answers it passes back.
+func unsigned32Of(a *diam.AVP) (uint32, bool) {
+	switch data := a.Data.(type) {
+	case datatype.Unsigned32:
+		return uint32(data), true
+	case datatype.Unknown:
+		if len(data) == 4 {
+			return binary.BigEndian.Uint32(data), true
+		}
+	}
+	return 0, false
 }
 
 // disconnectCause defaults to BUSY when the AVP is missing, so that a

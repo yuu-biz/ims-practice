@@ -35,6 +35,17 @@ func (s *Server) Forward(ctx context.Context, originHost string, request *diam.M
 	return c.peer.Forward(ctx, request)
 }
 
+// peer is the peer that connected with host in its CER, or nil when
+// none is connected now.
+func (s *Server) peer(host string) *Peer {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if c, ok := s.peers[strings.ToLower(host)]; ok {
+		return c.peer
+	}
+	return nil
+}
+
 // Hosts are the Origin-Hosts of the peers connected to the server whose
 // CER named realm in Origin-Realm and advertised application: the peers
 // of that realm that a request of the application can be sent to, as a
