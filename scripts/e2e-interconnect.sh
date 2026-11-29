@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
-# End-to-end check: two IMS networks joined by their IBCFs and
-# TrGWs (deploy/interconnect). Network A is compose.yaml, network B the
-# peer network of deploy/interconnect/compose.yaml. A UE of each network
-# registers; UE A1 calls UE B1 by number, and UE B1 calls UE A2; UE A1
-# sends UE B1 a short message, and UE B1 answers UE A1 with one. Then
-# the mismatch scenarios switch the interconnect profiles: a mismatch
+# End-to-end check: two IMS networks joined by their IBCFs and TrGWs,
+# and by their Diameter Edge Agents (DEAs) (deploy/interconnect).
+# Network A is compose.yaml, network B the peer network of
+# deploy/interconnect/compose.yaml. A UE of each network registers; UE
+# A1 calls UE B1 by number, and UE B1 calls UE A2. UE A1 sends UE B1 a
+# short message, and UE B1 answers UE A1 with one, each with a status
+# report that says it arrived: the SC of the sender's network asks the
+# HSS of the recipient's network over S6c and hands the short message to
+# its IP-SM-GW over SGd, both through the two DEAs. Then UE B1 takes no
+# short message for a while: the one that UE A1 sends waits at the SC
+# of network A, and reaches UE B1 once it registers again. Then the
+# mismatch scenarios switch the interconnect profiles: a mismatch
 # fails with the status it should, and the adjusted profile passes. UE
 # A1 merges its calls with UE B1 and UE A2 into a conference, which
 # brings UE B1 in with a Replaces that each IBCF maps to the dialog of
@@ -13,11 +19,15 @@
 # IBCF-A requests, which get no answer and do not get into network A.
 # Last, the captures of
 # the three bridges are read: each IBCF is a B2BUA, so the INVITEs on
-# either side of it have Call-IDs of their own; the conference URI that
-# reaches network B names no node; network B's capture
-# and the link's hold no address, no node name and no identity made
-# from an IMSI of network A, and network A's capture holds no address
-# and no node name of network B. Every node of both networks and of the
+# either side of it have Call-IDs of their own; the Diameter of the
+# short messages crosses between the two DEAs alone; the conference URI
+# that reaches network B names no node; network B's capture and the
+# link's hold no address of network A, in Diameter too, and no node name
+# and no identity made from an IMSI of network A in SIP; and network A's
+# capture holds no address of network B, and no node name of network B
+# in SIP. The DEAs pass the Diameter names of the nodes behind them on as
+# they are, so the node names are looked for in SIP and SDP alone. Every
+# node of both networks and of the
 # link must keep its container, apart from the IBCF that a mismatch
 # scenario starts again with another agreement: that IBCF gets a new
 # container each time, and no other node changes with it.
@@ -79,21 +89,33 @@ trap cleanup EXIT
 
 c up -d "${build[@]}"
 
+# wait_for_open waits for service to open its Diameter connection to
+# peer, a Diameter identity.
 wait_for_open() {
-	local service="$1" i
-	# Up to two minutes: a node that tried before the HSS listened
+	local service="$1" peer="$2" i
+	# Up to two minutes: a node that tried before its peer listened
 	# tries again after Tc, 30 s (RFC 6733 2.1).
 	for i in $(seq 1 120); do
-		if grep -q '"to":"I-Open (OKAY)"' <<<"$(c logs --no-color "$service" 2>/dev/null)"; then
+		if grep -q "\"peer\":\"$peer\".*\"to\":\"I-Open (OKAY)\"" <<<"$(c logs --no-color "$service" 2>/dev/null)"; then
 			return 0
 		fi
 		sleep 1
 	done
-	echo "FAIL $service never opened its Diameter connection" >&2
+	echo "FAIL $service never opened its Diameter connection to $peer" >&2
 	exit 1
 }
-for service in icscf scscf ipsmgw icscf-b scscf-b ipsmgw-b; do
-	wait_for_open "$service"
+hss_a_host=hss.ims.mnc001.mcc001.3gppnetwork.org
+hss_b_host=hss.ims.mnc002.mcc001.3gppnetwork.org
+sc_a_host=sc.ims.mnc001.mcc001.3gppnetwork.org
+sc_b_host=sc.ims.mnc002.mcc001.3gppnetwork.org
+dea_a_host=dea.epc.mnc001.mcc001.3gppnetwork.org
+dea_b_host=dea.epc.mnc002.mcc001.3gppnetwork.org
+for pair in "icscf $hss_a_host" "scscf $hss_a_host" "sc $hss_a_host" "sc $dea_a_host" \
+	"ipsmgw $hss_a_host" "ipsmgw $sc_a_host" "ipsmgw $dea_a_host" "dea-a $hss_a_host" "dea-a $dea_b_host" \
+	"icscf-b $hss_b_host" "scscf-b $hss_b_host" "sc-b $hss_b_host" "sc-b $dea_b_host" \
+	"ipsmgw-b $hss_b_host" "ipsmgw-b $sc_b_host" "ipsmgw-b $dea_b_host" "dea-b $hss_b_host" "dea-b $dea_a_host"; do
+	read -r service peer <<<"$pair"
+	wait_for_open "$service" "$peer"
 done
 # wait_ibcf waits for the IBCF of service to log that it is ready, since
 # the time since.
@@ -123,6 +145,7 @@ ue_a2=(--impi 001010000000002@ims.mnc001.mcc001.3gppnetwork.org
 	--impu sip:+12025550102@ims.mnc001.mcc001.3gppnetwork.org --password test-password-2)
 gsm_text='Hello UE-B1, this is UE-A1 in another network.'
 gsm_text_back='Hello UE-A1, this is UE-B1 answering.'
+away_text='Are you back yet, UE-B1?'
 local_number='sip:2025550151;phone-context=+1@ims.mnc002.mcc001.3gppnetwork.org;user=phone'
 rm -f captures/interconnect-a1-sent.raw captures/interconnect-b1-received.raw
 mkdir -p e2e-out
@@ -215,11 +238,12 @@ echo "short message from network A to network B"
 docker rm -f "${project}-ue-b1" >/dev/null 2>&1 || true
 c run --no-deps -d --name "${project}-ue-b1" ue-b1 register "${ue_b1[@]}" >/dev/null
 wait_log "${project}-ue-b1" '"msg":"registered"' || fail=1
-# TP-ST 1: the SC forwarded the short message to network B but cannot
-# confirm the delivery (TS 23.040 9.2.3.15).
+# TP-ST 0: the short message reached UE B1 (TS 23.040 9.2.3.15). The TFA
+# of the IP-SM-GW of network B comes back through the DEAs once UE B1
+# has sent its delivery report.
 if out="$(c run --no-deps --rm ue sms --status-report +12025550151 "$gsm_text" 2>&1)" &&
-	grep -q '"msg":"status report".*"status":1,' <<<"$out"; then
-	echo "ok   UE A1 sent UE B1 a short message, and the status report says network B took it"
+	grep -q '"msg":"status report".*"status":0,' <<<"$out"; then
+	echo "ok   UE A1 sent UE B1 a short message, and the status report says UE B1 received it"
 else
 	echo "FAIL UE A1 to UE B1"
 	# grep finds nothing when the UE logged none of these lines.
@@ -242,10 +266,10 @@ docker stop "${project}-ue-b1" >/dev/null 2>&1 || true
 docker rm -f "${project}-ue-b1" "${project}-ue-a1" >/dev/null 2>&1 || true
 c run --no-deps -d --name "${project}-ue-a1" ue register >/dev/null
 wait_log "${project}-ue-a1" '"msg":"registered"' || fail=1
-# TP-ST 1 again: the SC of network B forwarded it to network A.
+# TP-ST 0 again: the SC of network B delivered it to network A.
 if out="$(c run --no-deps --rm ue-b1 sms "${ue_b1[@]}" "${sc_b[@]}" --status-report +12025550101 "$gsm_text_back" 2>&1)" &&
-	grep -q '"msg":"status report".*"status":1,' <<<"$out"; then
-	echo "ok   UE B1 sent UE A1 a short message, and the status report says network A took it"
+	grep -q '"msg":"status report".*"status":0,' <<<"$out"; then
+	echo "ok   UE B1 sent UE A1 a short message, and the status report says UE A1 received it"
 else
 	echo "FAIL UE B1 to UE A1"
 	# grep finds nothing when the UE logged none of these lines.
@@ -263,88 +287,6 @@ fi
 docker stop "${project}-ue-a1" >/dev/null 2>&1 || true
 docker rm -f "${project}-ue-a1" >/dev/null 2>&1 || true
 
-echo "mismatched profiles"
-# UE B1 stays registered for the short messages of the first scenario.
-c run --no-deps -d --name "${project}-ue-b1" ue-b1 register "${ue_b1[@]}" >/dev/null
-wait_log "${project}-ue-b1" '"msg":"registered"' || fail=1
-# 1. MESSAGE: without the agreement on MESSAGE, IBCF-A answers 405 and
-# the SC of network A reports TP-ST 98, no response from the SME. "ue
-# sms" ends with an error when no status report comes in time; the
-# checks read its log, hence "|| true".
-use_profile ibcf-a network-b-no-message.yaml
-out="$(c run --no-deps --rm ue sms --status-report +12025550151 'Is MESSAGE agreed?' 2>&1 || true)"
-if grep -q '"msg":"status report".*"status":98,' <<<"$out"; then
-	echo "ok   without MESSAGE in the agreement the short message was not delivered"
-else
-	echo "FAIL short message without MESSAGE in the agreement: $(tail -n 1 <<<"$out")"
-	fail=1
-fi
-use_profile ibcf-a network-b.yaml
-out="$(c run --no-deps --rm ue sms --status-report +12025550151 'MESSAGE is agreed.' 2>&1 || true)"
-if grep -q '"msg":"status report".*"status":1,' <<<"$out"; then
-	echo "ok   with MESSAGE in the agreement it went through"
-else
-	echo "FAIL short message with MESSAGE in the agreement: $(tail -n 1 <<<"$out")"
-	fail=1
-fi
-docker stop "${project}-ue-b1" >/dev/null 2>&1 || true
-docker rm -f "${project}-ue-b1" >/dev/null 2>&1 || true
-
-# 2. Codecs: network B takes AMR-WB alone, UE A1 offers PCMU: 488 from
-# IBCF-B. The UE B1 that waits is still waiting afterwards.
-answer_b1
-use_profile ibcf-b network-a-amr-wb-only.yaml
-status="$(call_status tel:+12025550151)"
-if [ "$status" = 488 ]; then
-	echo "ok   with no common codec the call failed with 488"
-else
-	echo "FAIL no common codec: $status, want 488"
-	fail=1
-fi
-use_profile ibcf-b network-a.yaml
-status="$(call_status tel:+12025550151)"
-if [ "$status" = 200 ]; then
-	echo "ok   with PCMU in the agreement the call went through"
-else
-	echo "FAIL with PCMU in the agreement: $status"
-	fail=1
-fi
-
-# 3. Number format: a local number crosses as it is, and IBCF-B, whose
-# agreement has no local numbers, answers 404; made global at IBCF-A,
-# the number is found.
-answer_b1
-use_profile ibcf-a network-b-local-numbers.yaml
-status="$(call_status "$local_number")"
-if [ "$status" = 404 ]; then
-	echo "ok   a local number that crossed as it is failed with 404"
-else
-	echo "FAIL local number: $status, want 404"
-	fail=1
-fi
-use_profile ibcf-a network-b-global-numbers.yaml
-status="$(call_status "$local_number")"
-if [ "$status" = 200 ]; then
-	echo "ok   the local number made global at IBCF-A went through"
-else
-	echo "FAIL local number made global: $status"
-	fail=1
-fi
-use_profile ibcf-a network-b.yaml
-
-docker rm -f "${project}-ue-b1" >/dev/null 2>&1 || true
-
-echo "a conference of network A with UE B1 of network B"
-# UE A1 calls UE B1, holds the call, calls UE A2 and merges the two
-# calls into a conference (GSMA IR.92 2.3.3). The focus's INVITE to UE
-# B1 carries a Replaces of UE B1's call with UE A1 (TS 24.147
-# 5.3.2.5.4), which each IBCF passes on naming the dialog of its other
-# side (TS 24.229 5.10.5), so UE B1 takes it in the place of that call.
-# UE B1 then leaves and comes back with an INVITE to the conference URI
-# (TS 24.147 5.3.1.4.1): a request outside a dialog, which crosses
-# IBCF-B and IBCF-A and goes from the I-CSCF of network A to the focus
-# by DNS. Each UE runs "ue serve" and takes each step from "ue ctl" in
-# its container.
 a1="${project}-ue-a1" a2="${project}-ue-a2" b1="${project}-ue-b1"
 # serve NAME SERVICE FLAGS... starts the UE of SERVICE as a phone that
 # stays up, with its control API on port 8090 of its container.
@@ -385,6 +327,130 @@ wait_phone() {
 	echo "FAIL ${1#"$project"-} is \"$(phone "$1")\" after 30 s, want \"$2\""
 	return 1
 }
+
+echo "a short message for UE B1 while it takes none"
+# UE B1 stays registered and answers each short message with 480
+# (Temporarily Unavailable, RFC 3261 21.4.18). The IP-SM-GW of network B answers the TFR with
+# DIAMETER_ERROR_ABSENT_USER and reports the absent user to the HSS of
+# network B, which keeps the address of the SC of network A; the SC of
+# network A reports the same failure through the DEAs, and that HSS
+# ignores what it says (TS 23.204 6.5a steps 17 to 19). UE B1 then takes
+# short messages again and only registers again: the HSS of network B
+# alerts the SC of network A through the DEAs, and the SC delivers (TS
+# 23.204 6.5b, TS 23.040 3.2.6 item 2c).
+serve "$b1" ue-b1 "${ue_b1[@]}"
+wait_phone "$b1" "registered idle 0" || fail=1
+if ctl "$b1" sms-availability off >/dev/null; then
+	echo "ok   UE B1 takes no short message"
+else
+	echo "FAIL UE B1 did not take sms-availability off"
+	fail=1
+fi
+# No status report is asked for: UE A1 deregisters when "ue sms" ends,
+# before the short message is delivered.
+if c run --no-deps --rm ue sms +12025550151 "$away_text" >/dev/null 2>&1; then
+	echo "ok   the SC of network A took the short message for UE B1"
+else
+	echo "FAIL the SC of network A did not take the short message for UE B1"
+	fail=1
+fi
+hss_b_logs() { c logs --no-color hss-b 2>/dev/null; }
+# The HSS of network B logs the message waiting data of a user each time
+# it changes. The change comes from the report of the IP-SM-GW of
+# network B; the report of the SC of network A it logs as one whose
+# content it ignores.
+waits_for_sc_a() {
+	grep -q '"msg":"message waiting data".*"service_centres":\["12025550100"\].*"unri":true' <<<"$(hss_b_logs)"
+}
+ignored_sc_a() {
+	grep -q '"msg":"delivery status report of an SMS-GMSC: the HSS ignores what it says, since the IP-SM-GW reports itself".*"origin_host":"sc.ims.mnc001.mcc001.3gppnetwork.org"' <<<"$(hss_b_logs)"
+}
+if wait_for 60 waits_for_sc_a; then
+	echo "ok   the HSS of network B keeps the address of the SC of network A for UE B1, with the unreachable flag"
+else
+	echo "FAIL the HSS of network B did not keep the address of the SC of network A"
+	fail=1
+fi
+if wait_for 30 ignored_sc_a; then
+	echo "ok   the HSS of network B ignored what the SC of network A reported of the same failure"
+else
+	echo "FAIL the HSS of network B did not log the report of the SC of network A as one it ignores"
+	fail=1
+fi
+# A re-registration and nothing else tells the IP-SM-GW of network B that
+# UE B1 is back (TS 23.204 6.5b step 2a).
+if ctl "$b1" sms-availability on >/dev/null && ctl "$b1" register >/dev/null; then
+	echo "ok   UE B1 takes short messages again, and registered again"
+else
+	echo "FAIL UE B1 did not take sms-availability on and register"
+	fail=1
+fi
+if wait_log "$b1" "\"msg\":\"sms received\",.*\"from\":\"+12025550101\",\"text\":\"$away_text\""; then
+	echo "ok   the alert of the HSS of network B delivered the short message that the SC of network A held"
+else
+	echo "FAIL the short message held for UE B1 was not delivered after its re-registration"
+	fail=1
+fi
+docker stop "$b1" >/dev/null 2>&1 || true
+docker logs "$b1" >"e2e-out/ue-b1-absent.log" 2>&1 || true
+docker rm -f "$b1" >/dev/null 2>&1 || true
+
+echo "mismatched profiles"
+# 1. Codecs: network B takes AMR-WB alone, UE A1 offers PCMU: 488 from
+# IBCF-B. The UE B1 that waits is still waiting afterwards.
+answer_b1
+use_profile ibcf-b network-a-amr-wb-only.yaml
+status="$(call_status tel:+12025550151)"
+if [ "$status" = 488 ]; then
+	echo "ok   with no common codec the call failed with 488"
+else
+	echo "FAIL no common codec: $status, want 488"
+	fail=1
+fi
+use_profile ibcf-b network-a.yaml
+status="$(call_status tel:+12025550151)"
+if [ "$status" = 200 ]; then
+	echo "ok   with PCMU in the agreement the call went through"
+else
+	echo "FAIL with PCMU in the agreement: $status"
+	fail=1
+fi
+
+# 2. Number format: a local number crosses as it is, and IBCF-B, whose
+# agreement has no local numbers, answers 404; made global at IBCF-A,
+# the number is found.
+answer_b1
+use_profile ibcf-a network-b-local-numbers.yaml
+status="$(call_status "$local_number")"
+if [ "$status" = 404 ]; then
+	echo "ok   a local number that crossed as it is failed with 404"
+else
+	echo "FAIL local number: $status, want 404"
+	fail=1
+fi
+use_profile ibcf-a network-b-global-numbers.yaml
+status="$(call_status "$local_number")"
+if [ "$status" = 200 ]; then
+	echo "ok   the local number made global at IBCF-A went through"
+else
+	echo "FAIL local number made global: $status"
+	fail=1
+fi
+use_profile ibcf-a network-b.yaml
+
+docker rm -f "${project}-ue-b1" >/dev/null 2>&1 || true
+
+echo "a conference of network A with UE B1 of network B"
+# UE A1 calls UE B1, holds the call, calls UE A2 and merges the two
+# calls into a conference (GSMA IR.92 2.3.3). The focus's INVITE to UE
+# B1 carries a Replaces of UE B1's call with UE A1 (TS 24.147
+# 5.3.2.5.4), which each IBCF passes on naming the dialog of its other
+# side (TS 24.229 5.10.5), so UE B1 takes it in the place of that call.
+# UE B1 then leaves and comes back with an INVITE to the conference URI
+# (TS 24.147 5.3.1.4.1): a request outside a dialog, which crosses
+# IBCF-B and IBCF-A and goes from the I-CSCF of network A to the focus
+# by DNS. Each UE runs "ue serve" and takes each step from "ue ctl" in
+# its container.
 # json_field FIELD... prints a field of the JSON on its input, such as
 # "uri", or "call" "call_id"; nothing when it has none.
 json_field() {
@@ -579,26 +645,65 @@ pcap="$pcap_nni" await "the MESSAGE from the host of no peer network" \
 # its ports.
 tshark_options=(-o rtp.heuristic_rtp:TRUE)
 
+hss=172.28.0.10
 icscf=172.28.0.20
 scscf=172.28.0.30
 ipsmgw=172.28.0.70
+sc=172.28.0.71
 mmtel=172.28.0.75
 ibcf_a=172.28.0.90
+dea_a=172.28.0.92
 ibcf_a_nni=172.28.2.10
 ibcf_b_nni=172.28.2.20
 trgw_a_nni=172.28.2.11
 trgw_b_nni=172.28.2.21
+dea_a_nni=172.28.2.12
+dea_b_nni=172.28.2.22
+hss_b=172.28.1.10
 ibcf_b=172.28.1.90
 icscf_b=172.28.1.20
 scscf_b=172.28.1.30
 ipsmgw_b=172.28.1.70
+sc_b=172.28.1.71
 trgw_b=172.28.1.91
+dea_b=172.28.1.92
 ue_b1_ip=172.28.1.100
 ue_a1_ip=172.28.0.100
 invite='sip.Method == "INVITE"'
 ok200='sip.Status-Code == 200 && sip.CSeq.method == "INVITE"'
 home_domain=ims.mnc001.mcc001.3gppnetwork.org
 domain_b=ims.mnc002.mcc001.3gppnetwork.org
+ipsmgw_a_host=ipsmgw.ims.mnc001.mcc001.3gppnetwork.org
+ipsmgw_b_host=ipsmgw.ims.mnc002.mcc001.3gppnetwork.org
+epc_a=epc.mnc001.mcc001.3gppnetwork.org
+epc_b=epc.mnc002.mcc001.3gppnetwork.org
+# The commands of S6c and SGd (TS 29.338 Table 5.3.2.2/1, Table
+# 6.3.2.2/1), and Ready-For-SM, the command of this project's own on S6c
+# with which the IP-SM-GW tells the HSS that a user can take short
+# messages again (scripts/e2e-sms.sh).
+req='diameter.flags.request == 1'
+ans='diameter.flags.request == 0'
+ofr="diameter.cmd.code == 8388645 && $req"
+tfr="diameter.cmd.code == 8388646 && $req"
+tfa="diameter.cmd.code == 8388646 && $ans"
+srr="diameter.cmd.code == 8388647 && $req"
+sra="diameter.cmd.code == 8388647 && $ans"
+alr="diameter.cmd.code == 8388648 && $req"
+rdr="diameter.cmd.code == 8388649 && $req"
+ready="diameter.cmd.code == 16777214 && diameter.applicationId == 16777312 && $req"
+# mt_id_of IMSI is a filter for a User-Name that is an MT Correlation ID
+# for the user of IMSI: the MCC and the MNC of the IMSI as six digits,
+# nine digits more, and not the IMSI itself (TS 23.040 3.2.7a).
+mt_id_of() { echo "diameter.User-Name matches \"^${1:0:6}[0-9]{9}\$\" && diameter.User-Name != \"$1\""; }
+# decoded_text TEXT checks that Wireshark decodes the TPDU in the
+# SM-RP-UI of the frame that the last expect found, with TEXT in it.
+decoded_text() {
+	local frame="$last"
+	last=$((frame - 1))
+	expect "the SM-RP-UI of that TFR holds the SMS-DELIVER, decoded with \"$1\"" \
+		"frame.number == $frame && gsm_sms.sms_text contains \"$1\""
+	last="$frame"
+}
 # The nodes of each network, as host names in SIP and SDP. A name counts
 # only after a character that cannot be part of a host name, so that a
 # longer name that ends the same does not count.
@@ -616,21 +721,50 @@ expect "INVITE S-CSCF -> IBCF-A with the IBCF on top of Route" \
 # UE B1 calls UE A2.
 expect "INVITE IBCF-A -> I-CSCF from network B" \
 	"$invite && ip.src == $ibcf_a && ip.dst == $icscf && sip.r-uri.user == \"+12025550102\""
-# UE A1 sends UE B1 a short message.
-expect "MESSAGE IP-SM-GW -> IBCF-A from the SC's number" \
-	"sip.Method == \"MESSAGE\" && ip.dst == $ibcf_a && sip.P-Asserted-Identity contains \"tel:+12025550100\""
-# UE B1 answers with one. IBCF-B put the SC's tel URI into a SIP URI of
-# network B's domain, since numbers cross in SIP URIs by the agreement
-# (TS 29.165 8.1).
-expect "MESSAGE IBCF-A -> I-CSCF from network B's SC" \
-	"sip.Method == \"MESSAGE\" && ip.src == $ibcf_a && ip.dst == $icscf && sip.r-uri.user == \"+12025550101\" && sip.P-Asserted-Identity contains \"sip:+12025550150@ims.mnc002\""
-expect "MESSAGE from network B reaches network A's IP-SM-GW" \
-	"sip.Method == \"MESSAGE\" && ip.src == $scscf && ip.dst == $ipsmgw && sip.P-Served-User contains \"sescase=term\" && gsm_sms.sms_text contains \"UE-A1\""
+# UE A1 sends UE B1 a short message. The SC of network A takes it over
+# SGd, and asks for the routing of UE B1 twice: once when it takes the
+# short message, to know that the recipient exists, and once when it
+# delivers it. Each query goes to DEA-A, to the realm of TS 23.003 19.2
+# of network B and with no Destination-Host (TS 29.338 5.3.1.1.2).
+expect "OFR IP-SM-GW -> SC with UE A1's short message" "$ofr && ip.src == $ipsmgw && ip.dst == $sc && e164.msisdn == \"12025550101\""
+expect "SRR SC -> DEA-A for UE B1, to the realm of network B with no Destination-Host" \
+	"$srr && ip.src == $sc && ip.dst == $dea_a && e164.msisdn == \"12025550151\" && diameter.Destination-Realm == \"$epc_b\" && !diameter.Destination-Host"
+expect "SRA 2001 DEA-A -> SC: the IP-SM-GW of network B as the serving node, an MT Correlation ID in place of the IMSI" \
+	"$sra && ip.src == $dea_a && ip.dst == $sc && diameter.Result-Code == 2001 && diameter.IP-SM-GW-Name == \"$ipsmgw_b_host\" && $(mt_id_of 001020000000001)"
+expect "TFR SC -> DEA-A to the IP-SM-GW of network B by its name" \
+	"$tfr && ip.src == $sc && ip.dst == $dea_a && diameter.Destination-Host == \"$ipsmgw_b_host\" && diameter.Destination-Realm == \"$domain_b\""
+expect "TFA 2001 DEA-A -> SC: UE B1 received it" "$tfa && ip.src == $dea_a && ip.dst == $sc && diameter.Result-Code == 2001"
+expect "status report IP-SM-GW -> I-CSCF for UE A1: TP-ST 0, received by the SME" \
+	"sip.Method == \"MESSAGE\" && ip.src == $ipsmgw && sip.r-uri == \"tel:+12025550101\" && gsm_sms.tp-mti == 2 && gsm_sms.tp-ra == \"12025550151\" && gsm_sms.dis_field.st_error == 0 && gsm_sms.dis.field_st_reason == 0"
+# UE B1 answers with one. The SC of network B asks the HSS of network A
+# through both DEAs, and the HSS forwards the query to the IP-SM-GW
+# (TS 29.338 5.3.1.1.3).
+expect "SRR DEA-A -> HSS from the SC of network B, for UE A1 in the realm of network A" \
+	"$srr && ip.src == $dea_a && ip.dst == $hss && e164.msisdn == \"12025550101\" && diameter.Origin-Host == \"$sc_b_host\" && diameter.Destination-Realm == \"$epc_a\""
+expect "SRR HSS -> IP-SM-GW: that query forwarded, with a Route-Record of DEA-A" \
+	"$srr && ip.src == $hss && ip.dst == $ipsmgw && diameter.Origin-Host == \"$sc_b_host\" && diameter.Route-Record == \"$dea_a_host\" && diameter.Destination-Host == \"$ipsmgw_a_host\""
+expect "TFR DEA-A -> IP-SM-GW from the SC of network B" \
+	"$tfr && ip.src == $dea_a && ip.dst == $ipsmgw && diameter.Origin-Host == \"$sc_b_host\" && $(mt_id_of 001010000000001)"
 expect "MESSAGE IP-SM-GW of network A -> UE A1 path, network B's SC in the RP-OA" \
 	"sip.Method == \"MESSAGE\" && ip.dst == $ue_a1_ip && gsm_sms.sms_text contains \"UE-A1\" && sip.P-Asserted-Identity contains \"ipsmgw.ims.mnc001\" && gsm_a.dtap.clg_party_bcd_num == \"12025550150\""
-# The first mismatch: IBCF-A's agreement leaves MESSAGE out.
-expect "405 from IBCF-A for MESSAGE without the agreement" \
-	"sip.Status-Code == 405 && ip.src == $ibcf_a && sip.CSeq.method == \"MESSAGE\""
+expect "TFA 2001 IP-SM-GW -> DEA-A" "$tfa && ip.src == $ipsmgw && ip.dst == $dea_a && diameter.Result-Code == 2001"
+# The short message for UE B1 while it takes none: the TFA says that
+# UE B1 is absent, the SC reports it to the HSS of network B, and the
+# alert of that HSS comes back through DEA-A.
+expect "TFA DIAMETER_ERROR_ABSENT_USER DEA-A -> SC for the short message that UE B1 does not take" \
+	"$tfa && ip.src == $dea_a && ip.dst == $sc && diameter.Experimental-Result-Code == 5550"
+expect "RDR SC -> DEA-A for UE B1, to the realm of network B" \
+	"$rdr && ip.src == $sc && ip.dst == $dea_a && e164.msisdn == \"12025550151\" && diameter.Destination-Realm == \"$epc_b\" && diameter.SM-Delivery-Cause == 1"
+expect "ALR DEA-A -> SC from the HSS of network B, for UE B1" \
+	"$alr && ip.src == $dea_a && ip.dst == $sc && diameter.Origin-Host == \"$hss_b_host\" && diameter.Destination-Host == \"$sc_a_host\" && e164.msisdn == \"12025550151\""
+alerted="$last"
+expect "ALA 2001 SC -> DEA-A" "$(answer_to) && ip.src == $sc && diameter.Result-Code == 2001"
+# The SC starts the delivery as soon as it has the alert, so its query
+# may come before that answer.
+last="$alerted"
+expect "SRR SC -> DEA-A for UE B1 after the alert" "$srr && ip.src == $sc && ip.dst == $dea_a && e164.msisdn == \"12025550151\""
+expect "TFR SC -> DEA-A: the short message it held" "$tfr && ip.src == $sc && ip.dst == $dea_a && diameter.Destination-Host == \"$ipsmgw_b_host\""
+expect "TFA 2001 DEA-A -> SC: UE B1 took it this time" "$tfa && ip.src == $dea_a && ip.dst == $sc && diameter.Result-Code == 2001"
 
 echo "the link between the networks (nni0)"
 pcap="$pcap_nni"
@@ -656,11 +790,39 @@ expect "RTP TrGW-A -> TrGW-B" "rtp && ip.src == $trgw_a_nni && ip.dst == $trgw_b
 back
 expect "RTP TrGW-B -> TrGW-A" "rtp && ip.src == $trgw_b_nni && ip.dst == $trgw_a_nni"
 # The short messages, from network A and back, come after the call.
+# Their Diameter crosses between the two DEAs alone: each DEA puts a
+# Route-Record of the peer that a request came from, and passes the
+# Origin-Host and the Session-Id on as the sender wrote them (RFC 6733
+# 6.1.9, 6.3).
 back
-expect "MESSAGE IBCF-A -> IBCF-B with the short message, RP and TP decoded" \
-	"sip.Method == \"MESSAGE\" && ip.src == $ibcf_a_nni && gsm_sms.sms_text contains \"UE-B1\""
-expect "MESSAGE IBCF-B -> IBCF-A with the short message" \
-	"sip.Method == \"MESSAGE\" && ip.src == $ibcf_b_nni && gsm_sms.sms_text contains \"UE-A1\""
+expect "SRR DEA-A -> DEA-B from the SC of network A, for UE B1 in the realm of network B" \
+	"$srr && ip.src == $dea_a_nni && ip.dst == $dea_b_nni && e164.msisdn == \"12025550151\" && diameter.Destination-Realm == \"$epc_b\" && diameter.Origin-Host == \"$sc_a_host\" && diameter.Route-Record == \"$sc_a_host\""
+expect "SRA 2001 DEA-B -> DEA-A, the answer of the IP-SM-GW of network B" \
+	"$sra && ip.src == $dea_b_nni && ip.dst == $dea_a_nni && diameter.Result-Code == 2001 && diameter.Origin-Host == \"$ipsmgw_b_host\""
+expect "TFR DEA-A -> DEA-B with the SMS-DELIVER in SM-RP-UI" \
+	"$tfr && ip.src == $dea_a_nni && ip.dst == $dea_b_nni && diameter.Destination-Host == \"$ipsmgw_b_host\" && diameter.SM-RP-UI"
+decoded_text "UE-B1"
+expect "TFA 2001 DEA-B -> DEA-A" "$tfa && ip.src == $dea_b_nni && ip.dst == $dea_a_nni && diameter.Result-Code == 2001"
+expect "SRR DEA-B -> DEA-A from the SC of network B, for UE A1 in the realm of network A" \
+	"$srr && ip.src == $dea_b_nni && ip.dst == $dea_a_nni && e164.msisdn == \"12025550101\" && diameter.Destination-Realm == \"$epc_a\" && diameter.Origin-Host == \"$sc_b_host\""
+expect "TFR DEA-B -> DEA-A with the SMS-DELIVER for UE A1" \
+	"$tfr && ip.src == $dea_b_nni && ip.dst == $dea_a_nni && diameter.Destination-Host == \"$ipsmgw_a_host\" && diameter.SM-RP-UI"
+decoded_text "UE-A1"
+expect "TFA 2001 DEA-A -> DEA-B" "$tfa && ip.src == $dea_a_nni && ip.dst == $dea_b_nni && diameter.Result-Code == 2001"
+# The short message that UE B1 did not take, its reports and the alert.
+expect "TFA DIAMETER_ERROR_ABSENT_USER DEA-B -> DEA-A" "$tfa && ip.src == $dea_b_nni && ip.dst == $dea_a_nni && diameter.Experimental-Result-Code == 5550"
+expect "RDR DEA-A -> DEA-B of the SC of network A, for UE B1" \
+	"$rdr && ip.src == $dea_a_nni && ip.dst == $dea_b_nni && diameter.Origin-Host == \"$sc_a_host\" && diameter.Destination-Realm == \"$epc_b\" && e164.msisdn == \"12025550151\""
+expect "ALR DEA-B -> DEA-A of the HSS of network B, to the SC of network A by its name" \
+	"$alr && ip.src == $dea_b_nni && ip.dst == $dea_a_nni && diameter.Origin-Host == \"$hss_b_host\" && diameter.Destination-Host == \"$sc_a_host\" && diameter.Destination-Realm == \"$home_domain\""
+alerted="$last"
+expect "SRR DEA-A -> DEA-B after the alert" "$srr && ip.src == $dea_a_nni && ip.dst == $dea_b_nni && e164.msisdn == \"12025550151\""
+expect "TFR DEA-A -> DEA-B with the short message that waited" \
+	"$tfr && ip.src == $dea_a_nni && ip.dst == $dea_b_nni && diameter.Destination-Host == \"$ipsmgw_b_host\" && diameter.SM-RP-UI"
+decoded_text "$away_text"
+# The mismatches come after the short messages; their INVITEs crossed
+# the link once UE B1 had the one that waited.
+last="$alerted"
 # The mismatches on the link: no common codec, then the local number.
 expect "488 from IBCF-B when no codec is left" \
 	"sip.Status-Code == 488 && ip.src == $ibcf_b_nni && sip.CSeq.method == \"INVITE\""
@@ -687,17 +849,53 @@ expect "INVITE I-CSCF -> S-CSCF with the tel URI" \
 expect "INVITE to UE B1 with TrGW-B in the SDP" \
 	"$invite && ip.dst == $ue_b1_ip && sdp.connection_info.address == $trgw_b"
 expect "RTP TrGW-B -> UE B1" "rtp && ip.src == $trgw_b && ip.dst == $ue_b1_ip"
-# UE A1 sends UE B1 a short message.
-expect "MESSAGE from network A reaches network B's IP-SM-GW" \
-	"sip.Method == \"MESSAGE\" && ip.dst == $ipsmgw_b && sip.P-Served-User contains \"sescase=term\""
-expect "MESSAGE IP-SM-GW of network B -> UE B1 path" \
-	"sip.Method == \"MESSAGE\" && ip.dst == $ue_b1_ip && gsm_sms.sms_text contains \"UE-B1\""
-# UE B1 answers with one: the IP-SM-GW of network B finds network A by
-# ENUM and sends the short message to IBCF-B.
-expect "ENUM gives network A's domain for +1 202 555 0101" \
-	'dns.qry.name == "1.0.1.0.5.5.5.2.0.2.1.e164.arpa" && dns.naptr.regex contains "ims.mnc001"'
-expect "MESSAGE IP-SM-GW -> IBCF-B from the SC's number" \
-	"sip.Method == \"MESSAGE\" && ip.src == $ipsmgw_b && ip.dst == $ibcf_b && sip.Route contains \"ibcf.ims.mnc002\" && sip.P-Asserted-Identity contains \"tel:+12025550150\""
+# UE A1 sends UE B1 a short message. DEA-B brings the queries of the SC
+# of network A to the HSS of network B, which forwards each one to the
+# IP-SM-GW of UE B1 as a proxy (TS 29.338 5.3.1.1.3).
+expect "SRR DEA-B -> HSS-B from the SC of network A, for UE B1 in the realm of network B" \
+	"$srr && ip.src == $dea_b && ip.dst == $hss_b && e164.msisdn == \"12025550151\" && diameter.Origin-Host == \"$sc_a_host\" && diameter.Destination-Realm == \"$epc_b\""
+expect "SRR HSS-B -> IP-SM-GW-B: the query forwarded, with a Route-Record of DEA-B" \
+	"$srr && ip.src == $hss_b && ip.dst == $ipsmgw_b && diameter.Origin-Host == \"$sc_a_host\" && diameter.Route-Record == \"$dea_b_host\" && diameter.Destination-Host == \"$ipsmgw_b_host\""
+expect "SRA 2001 IP-SM-GW-B -> HSS-B with an MT Correlation ID in place of the IMSI of UE B1" \
+	"$sra && ip.src == $ipsmgw_b && ip.dst == $hss_b && diameter.Result-Code == 2001 && $(mt_id_of 001020000000001)"
+expect "TFR DEA-B -> IP-SM-GW-B from the SC of network A, by the Destination-Host" \
+	"$tfr && ip.src == $dea_b && ip.dst == $ipsmgw_b && diameter.Origin-Host == \"$sc_a_host\" && $(mt_id_of 001020000000001)"
+expect "MESSAGE IP-SM-GW of network B -> UE B1 path, network A's SC in the RP-OA" \
+	"sip.Method == \"MESSAGE\" && ip.dst == $ue_b1_ip && gsm_sms.sms_text contains \"UE-B1\" && gsm_a.dtap.clg_party_bcd_num == \"12025550100\""
+expect "TFA 2001 IP-SM-GW-B -> DEA-B, after the delivery report of UE B1" "$tfa && ip.src == $ipsmgw_b && ip.dst == $dea_b && diameter.Result-Code == 2001"
+# UE B1 answers with one, through the SC of network B, which asks the HSS
+# of network A through DEA-B.
+expect "OFR IP-SM-GW-B -> SC-B with UE B1's short message" "$ofr && ip.src == $ipsmgw_b && ip.dst == $sc_b && e164.msisdn == \"12025550151\""
+expect "SRR SC-B -> DEA-B for UE A1, to the realm of network A with no Destination-Host" \
+	"$srr && ip.src == $sc_b && ip.dst == $dea_b && e164.msisdn == \"12025550101\" && diameter.Destination-Realm == \"$epc_a\" && !diameter.Destination-Host"
+expect "TFR SC-B -> DEA-B to the IP-SM-GW of network A by its name" \
+	"$tfr && ip.src == $sc_b && ip.dst == $dea_b && diameter.Destination-Host == \"$ipsmgw_a_host\""
+expect "TFA 2001 DEA-B -> SC-B: UE A1 received it" "$tfa && ip.src == $dea_b && ip.dst == $sc_b && diameter.Result-Code == 2001"
+# The short message that UE B1 does not take (TS 23.204 6.5a): its 480,
+# the TFA, and the two reports of the absent user to the HSS of network
+# B, that of the IP-SM-GW and that of the SC of network A, which come
+# in either order once the TFA is on its way.
+expect "MESSAGE to UE B1 with the short message it does not take" "sip.Method == \"MESSAGE\" && ip.dst == $ue_b1_ip && gsm_sms.sms_text == \"$away_text\""
+expect "480 Temporarily Unavailable from UE B1" "sip.Status-Code == 480 && ip.src == $ue_b1_ip && sip.CSeq.method == \"MESSAGE\""
+expect "TFA DIAMETER_ERROR_ABSENT_USER IP-SM-GW-B -> DEA-B" "$tfa && ip.src == $ipsmgw_b && ip.dst == $dea_b && diameter.Experimental-Result-Code == 5550"
+mark
+expect "RDR IP-SM-GW-B -> HSS-B with SM-Delivery-Cause ABSENT_USER for UE B1: the report that keeps the SC's address" \
+	"$rdr && ip.src == $ipsmgw_b && ip.dst == $hss_b && e164.msisdn == \"12025550151\" && diameter.SM-Delivery-Cause == 1"
+reported="$last"
+back
+expect "RDR DEA-B -> HSS-B of the SC of network A with ABSENT_USER, which the HSS ignores" \
+	"$rdr && ip.src == $dea_b && ip.dst == $hss_b && diameter.Origin-Host == \"$sc_a_host\" && e164.msisdn == \"12025550151\" && diameter.SM-Delivery-Cause == 1"
+expect "RDA 2001 HSS-B -> DEA-B" "$(answer_to) && ip.src == $hss_b && diameter.Result-Code == 2001"
+[ "$last" -gt "$reported" ] || last="$reported"
+# UE B1 registers again, which is all it does to show that it is back
+# (TS 23.204 6.5b step 2a).
+expect "Ready-For-SM IP-SM-GW-B -> HSS-B for UE B1, set off by the re-registration" \
+	"$ready && ip.src == $ipsmgw_b && ip.dst == $hss_b && e164.msisdn == \"12025550151\""
+expect "ALR HSS-B -> DEA-B to the SC of network A, by the name and the realm in its service_centres" \
+	"$alr && ip.src == $hss_b && ip.dst == $dea_b && diameter.Destination-Host == \"$sc_a_host\" && diameter.Destination-Realm == \"$home_domain\" && e164.msisdn == \"12025550151\""
+expect "SRR HSS-B -> IP-SM-GW-B: the query of the resend, forwarded" \
+	"$srr && ip.src == $hss_b && ip.dst == $ipsmgw_b && diameter.Origin-Host == \"$sc_a_host\" && e164.msisdn == \"12025550151\""
+expect "MESSAGE reaches UE B1 with the short message that waited" "sip.Method == \"MESSAGE\" && ip.dst == $ue_b1_ip && gsm_sms.sms_text == \"$away_text\""
 
 echo "one icid-value in both networks, with the IOIs of each (TS 24.229 5.4.3.2 step 7, 5.4.3.3 step 7)"
 # The first call is UE A1's to UE B1. Network A's P-CSCF wrote its
@@ -888,18 +1086,31 @@ none "LIRs for the conference URI" "diameter.cmd.code == 302 && diameter.Public-
 
 echo "topology hiding"
 # Over the whole captures, so for the short messages of both directions
-# and the conference as much as for the calls.
+# and the conference as much as for the calls. An address is looked for
+# in the IP headers, as text anywhere in a frame, and in the Diameter
+# frames as the four octets of an Address AVP too, such as the
+# Host-IP-Address of a CER: 172.28.0 is ac:1c:00 and 172.28.1 ac:1c:01.
 pcap="$pcap_b" none "addresses of network A in network B's capture" 'ip.addr == 172.28.0.0/24 || frame contains "172.28.0."'
 pcap="$pcap_nni" none "addresses of network A on the link" 'ip.addr == 172.28.0.0/24 || frame contains "172.28.0."'
-pcap="$pcap_b" none "node names of network A in network B's capture" \
-	"(sip || sdp) && frame matches \"[@/: <]$node_names\\\\.ims\\\\.mnc001\""
-pcap="$pcap_nni" none "node names of network A on the link" \
-	"(sip || sdp) && frame matches \"[@/: <]$node_names\\\\.ims\\\\.mnc001\""
+pcap="$pcap_b" none "addresses of network A in the Diameter of network B's capture" 'diameter && frame contains ac:1c:00'
+pcap="$pcap_nni" none "addresses of network A in the Diameter of the link" 'diameter && frame contains ac:1c:00'
 pcap="$pcap_a" none "addresses of network B in network A's capture" 'ip.addr == 172.28.1.0/24 || frame contains "172.28.1."'
 pcap="$pcap_nni" none "addresses of network B on the link" 'ip.addr == 172.28.1.0/24 || frame contains "172.28.1."'
-pcap="$pcap_a" none "node names of network B in network A's capture" \
+pcap="$pcap_a" none "addresses of network B in the Diameter of network A's capture" 'diameter && frame contains ac:1c:01'
+pcap="$pcap_nni" none "addresses of network B in the Diameter of the link" 'diameter && frame contains ac:1c:01'
+pcap="$pcap_nni" none "Diameter on the link between other nodes than the two DEAs" \
+	"diameter && !(ip.addr == $dea_a_nni && ip.addr == $dea_b_nni)"
+# The DEAs pass the Diameter names of the nodes behind them on as they
+# came: a relay does not change Origin-Host (RFC 6733 6.3), and the SRA
+# names the IP-SM-GW of the recipient's network. So the names of the
+# nodes are looked for in SIP and SDP, where the IBCFs hide them.
+pcap="$pcap_b" none "node names of network A in the SIP and SDP of network B's capture" \
+	"(sip || sdp) && frame matches \"[@/: <]$node_names\\\\.ims\\\\.mnc001\""
+pcap="$pcap_nni" none "node names of network A in the SIP and SDP of the link" \
+	"(sip || sdp) && frame matches \"[@/: <]$node_names\\\\.ims\\\\.mnc001\""
+pcap="$pcap_a" none "node names of network B in the SIP and SDP of network A's capture" \
 	"(sip || sdp) && frame matches \"[@/: <]$node_names\\\\.ims\\\\.mnc002\""
-pcap="$pcap_nni" none "node names of network B on the link" \
+pcap="$pcap_nni" none "node names of network B in the SIP and SDP of the link" \
 	"(sip || sdp) && frame matches \"[@/: <]$node_names\\\\.ims\\\\.mnc002\""
 
 # The public identities of network A hold its users' numbers, so no
@@ -926,9 +1137,13 @@ pcap="$pcap_nni" no_imsi_identity "the link"
 # captures of network B and of the link must find nothing there.
 none_in="$pcap_b $pcap_nni" guide_filters docs/guide/en/interconnect.md "$pcap_a" "$pcap_b" "$pcap_nni"
 
+# Wireshark warns of a command that its dictionary does not have, which
+# Ready-For-SM is (scripts/e2e-sms.sh). A frame passes only where that
+# warning is all that Wireshark says of it.
+unknown_command='Unknown command, if you know what this is you can add it to dictionary.xml'
 for pcap in "$pcap_a" "$pcap_b" "$pcap_nni"; do
-	none "malformed SIP, SDP, DNS or SMS packets in $pcap" \
-		'(sip || sdp || dns || gsm_sms) && (_ws.malformed || _ws.expert.severity >= warning)'
+	none "malformed SIP, SDP, DNS, Diameter or SMS packets in $pcap" \
+		"(sip || sdp || dns || diameter || gsm_sms) && (_ws.malformed || (_ws.expert.severity >= warning && !(all _ws.expert.message == \"$unknown_command\")))"
 done
 
 if [ "$fail" -ne 0 ]; then

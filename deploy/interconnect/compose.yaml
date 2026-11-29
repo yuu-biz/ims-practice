@@ -1,19 +1,22 @@
-# Two IMS networks joined by their IBCFs and TrGWs, for calls and short
-# messages between operators. This file goes on top of compose.yaml,
-# which is network A, the home network:
+# Two IMS networks joined at their borders, for calls and short messages
+# between operators. This file goes on top of compose.yaml, which is
+# network A, the home network:
 #
 #   docker compose -f compose.yaml -f deploy/interconnect/compose.yaml up -d
 #
 # It adds network B, the peer network, on a bridge of its own,
 # ims1, and the link between the two networks, nni0, on which only the
-# IBCFs and the TrGWs are (the II-NNI, TS 29.165 5.1). Each bridge has a
-# capture of its own: captures/ims-*.pcap for network A,
-# captures/b/ims-*.pcap for network B and captures/nni/ims-*.pcap for
+# nodes of the borders are: the IBCFs and the TrGWs, for the SIP and
+# the media (the II-NNI, TS 29.165 5.1), and the Diameter Edge Agents
+# (DEAs), for the Diameter of the short messages (GSMA IR.88 3.1.3.2).
+# Each bridge has a capture of its own: captures/ims-*.pcap for network
+# A, captures/b/ims-*.pcap for network B and captures/nni/ims-*.pcap for
 # the link.
 #
 # Network B is kept as small as the scenarios allow: an HSS, the three
-# CSCFs, an IP-SM-GW, a DNS and two UEs. It has no MMTel AS, no EPC
-# with its PCRF, no media relay at the P-CSCF, no Lab and no OAM.
+# CSCFs, an IP-SM-GW, an SC, a DEA, a DNS and two UEs. It has no MMTel
+# AS, no EPC with its PCRF, no media relay at the P-CSCF, no Lab and no
+# OAM.
 # Every service of network B ends in -b, and its node files are in b/,
 # as network A's are in a/; a name without the suffix, such as scscf,
 # is network A's.
@@ -64,13 +67,22 @@ services:
     command: ["-conf", "/etc/coredns-interconnect/Corefile"]
     volumes:
       - ./deploy/interconnect/a/dns:/etc/coredns-interconnect:ro
-  # The S-CSCF and the IP-SM-GW of network A know their IBCF.
+  # The S-CSCF of network A knows its IBCF. The SC, the IP-SM-GW and
+  # the HSS of network A know its DEA: the SC sends the short messages
+  # for network B through it, the IP-SM-GW takes those of network B
+  # from it, and the HSS alerts the SC of network B through it.
   scscf:
     volumes:
       - ./deploy/interconnect/a/scscf.yaml:/etc/ims/node.yaml:ro
   ipsmgw:
     volumes:
       - ./deploy/interconnect/a/ipsmgw.yaml:/etc/ims/node.yaml:ro
+  sc:
+    volumes:
+      - ./deploy/interconnect/a/sc.yaml:/etc/ims/node.yaml:ro
+  hss:
+    volumes:
+      - ./deploy/interconnect/a/hss.yaml:/etc/ims/node.yaml:ro
   # The Lab knows the address of IBCF-A on the link.
   lab:
     volumes:
@@ -112,6 +124,31 @@ services:
         ipv4_address: 172.28.0.91
       nni:
         ipv4_address: 172.28.2.11
+
+  # DEA-A, the one node of network A through which Diameter leaves it
+  # (a/dea.yaml). It connects to the HSS of network A and to DEA-B on
+  # the link, and the SC and the IP-SM-GW of network A connect to it.
+  dea-a:
+    image: ims-practice/ims:dev
+    pull_policy: never
+    hostname: dea-a
+    restart: unless-stopped
+    stop_grace_period: 5s
+    dns: [172.28.0.2]
+    depends_on:
+      dns:
+        condition: service_started
+      hss:
+        condition: service_started
+      capture-nni:
+        condition: service_healthy
+    volumes:
+      - ./deploy/interconnect/a/dea.yaml:/etc/ims/node.yaml:ro
+    networks:
+      ims:
+        ipv4_address: 172.28.0.92
+      nni:
+        ipv4_address: 172.28.2.12
 
   ibcf-b:
     <<: *node-b
@@ -198,12 +235,43 @@ services:
   ipsmgw-b:
     <<: *node-b
     hostname: ipsmgw-b
-    depends_on: [dns-b, hss-b]
+    depends_on: [dns-b, hss-b, sc-b]
     volumes:
       - ./deploy/interconnect/b/ipsmgw.yaml:/etc/ims/node.yaml:ro
     networks:
       ims-b:
         ipv4_address: 172.28.1.70
+
+  # The Service Centre of network B, which the IP-SM-GW of network B
+  # hands the short messages of its UEs to.
+  sc-b:
+    <<: *node-b
+    hostname: sc-b
+    depends_on: [dns-b, hss-b]
+    volumes:
+      - ./deploy/interconnect/b/sc.yaml:/etc/ims/node.yaml:ro
+    networks:
+      ims-b:
+        ipv4_address: 172.28.1.71
+
+  # DEA-B, as DEA-A is for network A (b/dea.yaml).
+  dea-b:
+    <<: *node-b
+    hostname: dea-b
+    depends_on:
+      dns-b:
+        condition: service_started
+      hss-b:
+        condition: service_started
+      capture-nni:
+        condition: service_healthy
+    volumes:
+      - ./deploy/interconnect/b/dea.yaml:/etc/ims/node.yaml:ro
+    networks:
+      ims-b:
+        ipv4_address: 172.28.1.92
+      nni:
+        ipv4_address: 172.28.2.22
 
   # The UE simulators of network B, subscribers 1 and 2 of hss.yaml. Run
   # them like ue and ue2, with the flags of network B: -domain, -impi,

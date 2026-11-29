@@ -35,9 +35,12 @@ lab:
       control: http://172.28.0.121:8090
     - name: phone3
       control: http://172.28.0.112:8090
-  # IBCF-A sends its HEP copies from its address on ims0. Its address
-  # on nni0 is its own end of the messages with network B, which tells
-  # the Lab whether IBCF-A sent or received each of them (a/ibcf.yaml).
+  # IBCF-A and DEA-A send their HEP copies from their addresses on
+  # ims0. Their addresses on nni0 are their own ends of the messages
+  # with network B, which tells the Lab whether each of them sent or
+  # received each of those (a/ibcf.yaml, a/dea.yaml).
   node_addresses:
+    dea-a:
+        - 172.28.2.12
     ibcf-a:
         - 172.28.2.10

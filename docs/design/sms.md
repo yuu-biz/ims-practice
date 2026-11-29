@@ -11,7 +11,7 @@
 | 主題 | 作り |
 | --- | --- |
 | IP-SM-GW の置き場所 | `ims` コマンドの役割 `ipsmgw` にします。AS の URI は DNS で引くので、複数台で動かせます。 |
-| SC | `ims` コマンドの役割 `sc` にします。`internal/smsc` を動かし、S6c で HSS と、SGd で IP-SM-GW とやり取りします。TS 23.040 4.1 が SMS-SC、SMS-IWMSC、SMS-GMSC を 1 つのノードにまとめてよいとするので、この役割はその 3 つを兼ねます。プロセスの中のスタブ（`internal/sc`）は、サービスセンタのノードを置かない構成（`deploy/interconnect`）だけで使います。 |
+| SC | `ims` コマンドの役割 `sc` にします。`internal/smsc` を動かし、S6c で HSS と、SGd で IP-SM-GW とやり取りします。TS 23.040 4.1 が SMS-SC、SMS-IWMSC、SMS-GMSC を 1 つのノードにまとめてよいとするので、この役割はその 3 つを兼ねます。プロセスの中のスタブ（`internal/sc`）は、どの構成も使わず、IMS を 1 つのプロセスで動かす試験だけが使います。網間接続の構成（`deploy/interconnect`）では、各網の SC が番号の範囲で相手網を見つけ、DEA を通して相手網の HSS と IP-SM-GW に S6c と SGd で届けます（[網をまたぐ SMS](sms-interconnect.md)）。 |
 | SC との境界 | IP-SM-GW は Go のインタフェースを通して SC を呼びます。この境界の後ろに、SGd の Diameter のクライアント（`internal/ipsmgw/smsiwmsc.go`）か、プロセスの中のスタブ（`internal/sc`）を置きます。どちらにするかは、Diameter の相手に種別 `sc` があるかどうかで決めます。設定の項目を増やさず、相手が無ければスタブという形にしました。 |
 | MT の送り先 | IP-SM-GW は MESSAGE を網の入口の I-CSCF へ送ります。I-CSCF が LIR で S-CSCF を探すので、通話の着信と同じ流れになります。 |
 | 受信者の決め方 | SC は TP-DA の番号について HSS に SRR を送ります。スタブは代わりに Sh の UDR で IMPU を引き、SRI-for-SM の代わりであることを `SIMPLIFIED:` に書きます。 |
@@ -21,7 +21,7 @@
 | 着信側の iFC | ほかの網から届いた短メッセージを、利用者を担当する IP-SM-GW に渡すため、着信側（SessionCase が 1）の MESSAGE を拾う iFC を 1 つ入れます（TS 23.204 6.4a）。P-Asserted-Identity が自網の IP-SM-GW の URI である MESSAGE は、否定の条件で除きます。この条件が無いと、IP-SM-GW が出した MESSAGE が IP-SM-GW に戻るためです（TS 23.218 5.2.3 NOTE 5）。 |
 | HSS への登録 | IP-SM-GW は第三者 REGISTER を受けると、Sh の PUR で HSS に自分のアドレスを登録します。MAP は使いません。 |
 | また受け取れるという知らせ | IP-SM-GW は、UE にまた届くようになったこととメモリに空きができたことを、S6c の Ready-For-SM で HSS に知らせます。MAP-READY-FOR-SM の代わりにこのプロジェクトが決めたコマンドで、作りは「IP-SM-GW から HSS への Ready-For-SM」にあります。 |
-| HSS の S6c | HSS は SMS の中心の機能（SMS-GMSC と SMS-IWMSC）と S6c で話します。利用者に IP-SM-GW が登録されていれば SRR をその IP-SM-GW に回し、いなければ自分で答えます。IP-SM-GW の RDR で message waiting data を書き換え、利用者が受け取れるようになったら ALR で知らせます。SMS-GMSC の RDR には答えますが、中身は無視します。 |
+| HSS の S6c | HSS は SMS の中心の機能（SMS-GMSC と SMS-IWMSC）と S6c で話します。利用者に IP-SM-GW が登録されていれば SRR をその IP-SM-GW に回し、いなければ自分で答えます。IP-SM-GW の RDR で message waiting data を書き換え、利用者が受け取れるようになったら ALR で知らせます。SMS-GMSC の RDR には答えますが、中身は無視します。自網の realm（`epc.` の realm を含む）の要求だけを処理し、ほかの網の SC には、設定の `service_centres` の名前と realm で、DEA が開いた接続を通して ALR を送ります。 |
 | 文字の符号化 | GSM 7 ビットの既定アルファベットと UCS2 に対応します。連結 SMS（UDH）は作らず、`SIMPLIFIED:` に書きます。 |
 | 有効期間 | SMS-SUBMIT の TP-VPF は「なし」と相対形式を読み書きします（TS 23.040 9.2.3.3、9.2.3.12.1）。SC は、相対形式の TP-VP があればその期間、無ければ既定の 72 時間（`internal/smsc` の `defaultValidityPeriod`）だけショートメッセージを預かります。絶対形式と拡張形式は断り、`SIMPLIFIED:` に書きます。 |
 

@@ -88,6 +88,16 @@ hss:
             - {group: [2], session_case: TERMINATING_REGISTERED}
             - {group: [3], condition_negated: true, sip_header: {header: ^P-Asserted-Identity$, content: 'sip:ipsmgw\.ims\.mnc002\.mcc001\.3gppnetwork\.org'}}
         application_server: {server_name: sip:ipsmgw.ims.mnc002.mcc001.3gppnetwork.org:5060}
+  # The Service Centres this HSS can alert (TS 29.338 5.3.1.2), as in
+  # network A (deploy/interconnect/a/hss.yaml): that of network B over
+  # the connection it opened, and that of network A, whose realm is not
+  # of network B, through DEA-B over the connection that DEA-B opened.
+  service_centres:
+    - address: "12025550150"
+      hosts: [sc.ims.mnc002.mcc001.3gppnetwork.org]
+    - address: "12025550100"
+      hosts: [sc.ims.mnc001.mcc001.3gppnetwork.org]
+      realm: ims.mnc001.mcc001.3gppnetwork.org
 diameter:
   origin_host: hss.ims.mnc002.mcc001.3gppnetwork.org
   origin_realm: ims.mnc002.mcc001.3gppnetwork.org

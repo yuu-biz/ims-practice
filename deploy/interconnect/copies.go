@@ -1,9 +1,11 @@
 // Package interconnect holds the files of the two joined networks
-// (compose.yaml). The S-CSCF and the IP-SM-GW of network A, the home
-// network, are copies of those in deploy/compose, made by go generate,
-// that name the IBCF through which a request for network B leaves; the
-// Lab is a copy that knows the address of that IBCF on the link. A
-// copy differs from its original only by the table in changes.go.
+// (compose.yaml). The S-CSCF, the IP-SM-GW, the SC and the HSS of
+// network A, the home network, are copies of those in deploy/compose,
+// made by go generate: the S-CSCF names the IBCF through which a
+// request for network B leaves, and the others the Diameter Edge Agent
+// through which the short messages for and from network B go. The Lab
+// is a copy that knows the address of that IBCF on the link. A copy
+// differs from its original only by the table in changes.go.
 package interconnect
 
 //go:generate go run ./gencopies

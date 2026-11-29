@@ -283,7 +283,12 @@ DEA には指標（中継した要求と答えの数）だけを付け、保守�
 3. **Diameter の中継のエージェント。** `internal/diameter` のリレーの部品、役割 `dea`、設定、試験、指標です。どの構成もまだ使わないので、e2e は変わりません。
 4. **SC の網の外への送り方。** 番号の範囲の設定、realm の作り方、DEA の組への S6c と TFR、DEA に開いた接続での ALR の受け取りです。設定に範囲が無ければ今までどおりなので、Compose の構成は変わりません。
 5. **HSS の realm と、網の外の SC への ALR。** `epc.` の realm、`service_centres` のほかの網の SC、DEA が開いた接続での ALR です。
-6. **網間接続の構成を標準の道に切り替える。** `deploy/interconnect` の DEA と `sc-b`、設定、DNS、`scripts/e2e-interconnect.sh`（TP-ST 0、Diameter のキャプチャ、IP-SM-GW-B と SC-A の RDR と HSS-B の ALR の場面、ホスト名の確認を SIP に限ること）、網間接続の手順書と Book とデッキ、用語集、この記録と調査の記録の直しです。信号の流れが変わるので、手順書とシーケンス図を同じ PR に入れます。
+6. **網間接続の構成を標準の道に切り替える。** `deploy/interconnect` の DEA と `sc-b`、設定、DNS、`scripts/e2e-interconnect.sh`（TP-ST 0、Diameter のキャプチャ、IP-SM-GW-B と SC-A の RDR と HSS-B の ALR の場面、ホスト名の確認を SIP に限ること）、網間接続の手順書と Book とデッキ、用語集、この記録と調査の記録の直しです。信号の流れが変わるので、手順書とシーケンス図を同じ PR に入れます。入りました。作る中で、次のことを決めました。
+   - IP-SM-GW も種類 `dea` の相手を持てるようにしました。DEA が Destination-Host で TFR を届けるには、IP-SM-GW が DEA に接続を開いている必要があるためです。IP-SM-GW はこの接続で何も送りません。
+   - e2e の「受信者が登録していないとき」の場面は、UE B1 が登録したまま 480 を返す形にしました。登録を解いた UE には、IP-SM-GW が HSS から登録を外すので、HSS が SRR を回さずに自分で DIAMETER_ERROR_ABSENT_USER を答えます。そのときは TFR が出ず、IP-SM-GW の RDR も SC の RDR も出ません。この場面で見せたい 2 つの RDR と、登録し直したあとの ALR が出るのは、IP-SM-GW が配達に失敗するときです（TS 23.204 6.5a）。UE B1 の受信の止め方と登録し直しは、`ue ctl` に足した `sms-availability` と `register` で行います。
+   - 2 つの網を 1 つのプロセスで動かす試験は、`internal/ipsmgw/othernetwork_test.go` に新しく置きました。`internal/ipsmgw` と `internal/sc` の `interconnect_test.go` は今の SIP の道の部品を試すもので、7 でその部品と一緒に外します。設定の組み合わせは、`internal/config/interconnect_test.go` の `TestInterconnectShortMessagesGoThroughTheDEAs` が 2 つの網のファイルを読んで確かめます。
+   - プロファイル `network-b-no-message.yaml` とその場面は、この作業で外しました。ショートメッセージが IBCF を通らなくなると、場面を作る MESSAGE が無くなるためです。
+   - 「簡略化すること」の表のうち、番号ポータビリティ、DEA のトポロジーの秘匿、DEA のプロキシの働き、DEA の静的な経路、ほかの網の IP-SM-GW の台の切り替えは、コードの `SIMPLIFIED:` と手順書の表にあります。MAP への切り替えは番号ポータビリティと同じ `SIMPLIFIED:` に入っています。SLF にあたる仕組み、Diameter の SCTP、SM-RP-OA の照合、MSISDN の無い利用者の SIP の道の 4 つは、コードに `SIMPLIFIED:` が無く、手順書の表にもありません。
 7. **今の SIP の道を外す。** スタブの ENUM、IP-SM-GW の IBCF への送信と相手網からの MESSAGE を受ける処理、`ipsmgw.ibcf` の設定、着信側の iFC（Compose と Kubernetes の写し）、`network-b-no-message.yaml` の場面と、その手順書と Book の記述です。網間接続の切り替えで使われなくなったものだけを外します。
 
 この順に積みます。SC と HSS の作業は、中継のエージェントのあとで並べて進められます。
