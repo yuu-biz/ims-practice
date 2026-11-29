@@ -1076,10 +1076,11 @@ func (h *HSS) removeSubscription(ctx context.Context, peers Peers, privateID str
 // Peers is how the HSS reaches a node that connected to it, by the
 // Origin-Host of that node: an S-CSCF for a Registration-Termination-
 // Request or a Push-Profile-Request, an SMS-IWMSC for an
-// Alert-Service-Centre-Request, and an IP-SM-GW for the routing info
-// query of an SMS-GMSC, which the HSS forwards (s6c.go). Hosts names the
-// connected nodes of a realm that announced an application in their CER.
-// *diameter.Server is one.
+// Alert-Service-Centre-Request, the DEA for the
+// Alert-Service-Centre-Request to an SMS-IWMSC of another network, and
+// an IP-SM-GW for the routing info query of an SMS-GMSC, which the HSS
+// forwards (s6c.go). Hosts names the connected nodes of a realm that
+// announced an application in their CER. *diameter.Server is one.
 type Peers interface {
 	Request(ctx context.Context, originHost string, request *diam.Message) (*diam.Message, error)
 	Forward(ctx context.Context, originHost string, request *diam.Message) (*diam.Message, error)
