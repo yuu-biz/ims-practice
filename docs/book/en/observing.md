@@ -1,8 +1,8 @@
 # Watching the signalling
 
-A registration capture shows a REGISTER arriving at the S-CSCF and a MAR leaving for the HSS. The REGISTER has a Call-ID and the MAR has a Diameter Session-Id. Comparing these identifiers cannot tell you which REGISTER triggered the MAR.
+A capture on the bridge in this setup shows a REGISTER arriving at the S-CSCF and a MAR leaving for the HSS. The REGISTER has a Call-ID and the MAR has a Diameter Session-Id. Comparing these identifiers cannot tell you which REGISTER triggered the MAR.
 
-The Lab reads copies supplied by the nodes. It associates the MAR with a REGISTER for the same subscriber that the sending node received within the preceding two seconds. When requests for one subscriber overlap, the inferred association can be wrong.
+The Lab reads copies supplied by the nodes. It associates that MAR with a REGISTER for the same subscriber that the sending node received within the preceding two seconds. When requests for one subscriber overlap, the inferred association can be wrong.
 
 ## Observed and inferred
 
