@@ -342,7 +342,7 @@ The SRA gives the name of the IP-SM-GW and the MT Correlation ID. The SC sends a
 
 ![The SC asks the HSS with the SRR of the delivery, the HSS forwards it to the IP-SM-GW, which gives an MT Correlation ID, and the SC sends the TFR with that ID to the IP-SM-GW that the SRA named](figures/06-sms.sc-deliver.tfr.svg)
 
-The IP-SM-GW turns the MT Correlation ID back into the IMSI in its store (`imsiOfUserName` in `internal/ipsmgw/routing.go`), finds UE 2 by the IMSI it read with the UDR at registration, and sends the third MESSAGE to UE 2's tel URI. The MESSAGE carries `Accept-Contact: *;+g.3gpp.smsip;require;explicit`. UE 2's S-CSCF matches it against the parameters of the contacts that UE 2 registered (RFC 3841 7.2.4), and for a UE that did not register the feature tag it sends nothing and answers 480. `TestShortMessageToAUEWithoutSMSOverIP` in `internal/ue/sms_ims_test.go` checks that a MESSAGE to a UE that registered only MMTel gets a 480, and that the UE gets nothing.
+The IP-SM-GW turns the MT Correlation ID back into the IMSI in its store (`recipientOfUserName` in `internal/ipsmgw/routing.go`), finds UE 2 by the IMSI it read with the UDR at registration, and sends the third MESSAGE to UE 2's tel URI. The MESSAGE carries `Accept-Contact: *;+g.3gpp.smsip;require;explicit`. UE 2's S-CSCF matches it against the parameters of the contacts that UE 2 registered (RFC 3841 7.2.4), and for a UE that did not register the feature tag it sends nothing and answers 480. `TestShortMessageToAUEWithoutSMSOverIP` in `internal/ue/sms_ims_test.go` checks that a MESSAGE to a UE that registered only MMTel gets a 480, and that the UE gets nothing.
 
 UE 2 answers 200, then sends the fourth MESSAGE, the delivery report. The IP-SM-GW finds the delivery by the Call-ID in In-Reply-To and answers 202. Only now does the answer to the TFR, the TFA, go back to the SC. After it, the IP-SM-GW reports the delivery to the HSS, as the last section of this chapter shows.
 
@@ -440,11 +440,13 @@ func (g *IPSMGW) afterDelivery(ctx context.Context, message *diam.Message, sub R
 	if cause == sgd.SMDeliveryCauseAbsentUser {
 		g.setNotReachable(ctx, sub, log)
 	}
-	g.afterAnswer(message, func() { g.reportDeliveryStatus(context.Background(), sub, scAddress, cause, log) })
+	g.afterAnswer(message, func() { g.reportDeliveryOf(context.Background(), sub, scAddress, cause, log) })
 }
 ```
 
 For an absent user the IP-SM-GW raises its own UNRI first, before the TFA. The report waits until the TFA has been written (`afterAnswer`), so the capture shows the TFA and then the RDR.
+
+The registration of UE 2 may also end after the IP-SM-GW answered the routing info query and before the TFR arrives. The MT Correlation ID of the TFR was given out for a user the IP-SM-GW knew, and the store keeps the MSISDN of the query with it. The IP-SM-GW therefore answers DIAMETER_ERROR_ABSENT_USER, as a serving node does for an IMSI it knows and a UE it cannot reach (TS 29.338 6.2.2.2), and reports the absent user by that MSISDN. Without the report, the HSS, which ignores the SC's, would keep no SC to alert. An IMSI that the IP-SM-GW never gave an ID for still gets DIAMETER_ERROR_USER_UNKNOWN. `TestAnMTCorrelationIDOfAUserWhoDeregisteredSince` in `internal/ipsmgw/routing_test.go` checks both.
 
 The SC reports the same failure with an RDR of its own, as an SMS-GMSC does (TS 29.338 5.2.3.2). The HSS takes the reports of the IP-SM-GW instead of the ones of the SMS-GMSC, and ignores what the SMS-GMSC says (TS 23.204 6.5 step 8, 6.5a step 19, 5.3.2). It still answers that report: success for a user it knows, DIAMETER_ERROR_USER_UNKNOWN for one it does not (TS 29.338 5.2.3.4). Which node a report came from, the HSS tells by the peer that sent it, not by the Origin-Host that the report writes.
 

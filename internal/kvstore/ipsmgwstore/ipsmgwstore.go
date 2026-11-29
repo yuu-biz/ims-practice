@@ -212,9 +212,11 @@ func (s *Store) TFR(ctx context.Context, request string, now time.Time) (string,
 }
 
 // mtCorrelation is the item of one MT Correlation ID: the IMSI that the
-// ID stands for in the TFRs of an SMS-GMSC.
+// ID stands for in the TFRs of an SMS-GMSC, and the MSISDN of the query
+// that the ID answered.
 type mtCorrelation struct {
-	IMSI string
+	IMSI   string
+	MSISDN string
 	// Expires is when the ID goes, as PutMTCorrelation gave it.
 	Expires time.Time
 }
@@ -223,11 +225,11 @@ type mtCorrelation struct {
 // that has expired by now but that its time to live has not taken away
 // yet, as BeginTFR does, so that of several instances that put one ID
 // one wins.
-func (s *Store) PutMTCorrelation(ctx context.Context, id, imsi string, now, expires time.Time) (bool, error) {
+func (s *Store) PutMTCorrelation(ctx context.Context, id string, user ipsmgw.MTCorrelation, now, expires time.Time) (bool, error) {
 	key := s.c.Key("mt-correlation", id)
 	version := ""
 	for range beginRounds {
-		_, err := kvjson.CompareAndSwap(ctx, s.c, key, version, mtCorrelation{IMSI: imsi, Expires: expires}, s.c.TTLUntil(expires))
+		_, err := kvjson.CompareAndSwap(ctx, s.c, key, version, mtCorrelation{IMSI: user.IMSI, MSISDN: user.MSISDN, Expires: expires}, s.c.TTLUntil(expires))
 		switch {
 		case err == nil:
 			return true, nil
@@ -250,11 +252,11 @@ func (s *Store) PutMTCorrelation(ctx context.Context, id, imsi string, now, expi
 	return false, errors.New("ipsmgwstore: the item of the MT Correlation ID kept changing while it was put")
 }
 
-func (s *Store) MTCorrelation(ctx context.Context, id string, now time.Time) (string, bool, error) {
+func (s *Store) MTCorrelation(ctx context.Context, id string, now time.Time) (ipsmgw.MTCorrelation, bool, error) {
 	var kept mtCorrelation
 	_, err := kvjson.Read(ctx, s.c, s.c.Key("mt-correlation", id), &kept)
 	got, ok, err := live(kept, kept.Expires, now, err)
-	return got.IMSI, ok, err
+	return ipsmgw.MTCorrelation{IMSI: got.IMSI, MSISDN: got.MSISDN}, ok, err
 }
 
 // notReachable is the item of the IP-SM-GW's own UNRI for one user. It

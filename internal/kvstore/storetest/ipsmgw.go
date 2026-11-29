@@ -582,23 +582,34 @@ func ipsmgwTFR(t *testing.T, a, b ipsmgw.Store) {
 	}
 }
 
+// putMTCorrelation keeps the user of imsi under id, with the MSISDN
+// that msisdnOfIMSI gives it.
 func putMTCorrelation(t *testing.T, s ipsmgw.Store, id, imsi string, now, expires time.Time) bool {
 	t.Helper()
-	kept, err := s.PutMTCorrelation(context.Background(), id, imsi, now, expires)
+	kept, err := s.PutMTCorrelation(context.Background(), id, ipsmgw.MTCorrelation{IMSI: imsi, MSISDN: msisdnOfIMSI(imsi)}, now, expires)
 	if err != nil {
 		t.Errorf("PutMTCorrelation(%s): %v", id, err)
 	}
 	return kept
 }
 
+// mtCorrelationOf is the IMSI that id stands for, whose MSISDN has to
+// be the one that putMTCorrelation kept with it.
 func mtCorrelationOf(t *testing.T, s ipsmgw.Store, id string, now time.Time) (string, bool) {
 	t.Helper()
-	imsi, ok, err := s.MTCorrelation(context.Background(), id, now)
+	user, ok, err := s.MTCorrelation(context.Background(), id, now)
 	if err != nil {
 		t.Errorf("MTCorrelation(%s): %v", id, err)
 	}
-	return imsi, ok
+	if ok && user.MSISDN != msisdnOfIMSI(user.IMSI) {
+		t.Errorf("MTCorrelation(%s) = %+v, want the MSISDN %s kept with the IMSI", id, user, msisdnOfIMSI(user.IMSI))
+	}
+	return user.IMSI, ok
 }
+
+// msisdnOfIMSI is a test number for the user of imsi, made of its last
+// four digits.
+func msisdnOfIMSI(imsi string) string { return "1202555" + imsi[len(imsi)-4:] }
 
 // ipsmgwMTCorrelation: an MT Correlation ID that one instance gave out
 // names the same IMSI on every instance until it expires. Of the
