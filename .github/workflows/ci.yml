@@ -14,7 +14,10 @@ jobs:
   # Each kind of change runs the jobs that it can break, and a skipped
   # job counts as passed. scripts/ci_changes.py holds the rules and says
   # what each output means; its tests (scripts/ci_changes_test.py) run
-  # them on changes of each kind. In short:
+  # them on changes of each kind. "python3 scripts/ci_changes.py
+  # --explain" prints the same decision for a change made in a clone:
+  # the jobs, the commands that run them there, and the captures to
+  # read. In short:
   # - A change of code runs every job, and so does a path that no rule
   #   names.
   # - A change of Go tests alone (_test.go files, testdata) runs the go
