@@ -442,11 +442,29 @@ func (p *PCSCF) subsequent(st *sip.ServerTransaction, out *sip.Message, log *slo
 // too. When the relay does not take the change back, the termination
 // keeps sending where the party no longer takes
 // the media, and the P-CSCF releases the dialog once the response has
-// gone, as for an answer that the relay did not take. An answer that the
-// relay took in a reliable provisional response counts though the
-// re-INVITE then fails: that offer and answer are done, and the UAC is to
-// bring both parties to one view of the session with a new offer (RFC
-// 6141 3.3, 3.4), which goes through the relay as any other.
+// gone, as for an answer that the relay did not take. An answer without
+// preconditions that the relay took in a reliable provisional response
+// counts though the re-INVITE then fails: that offer and answer are
+// done, the change counts as carried out, and the UAC is to bring both
+// parties to one view of the session with a new offer (RFC 6141 3.3,
+// 3.4), which goes through the relay as any other. An answer with
+// preconditions does not count so: that offer and answer only make the
+// new media ready (RFC 6141 3.3), and a UAS that then sends an error
+// response has carried nothing out. So after it both terminations go
+// back where the offer and answer before the request said, and
+// takeBack has the Dialog keep those again and the PCRF get their
+// service information again.
+//
+// SIMPLIFIED: RFC 6141 3.3. With preconditions, the change also counts
+// as carried out once a party has sent or received media with the new
+// parameters, or once an offer and answer without preconditions are done
+// in another request within the re-INVITE, such as an UPDATE. The
+// P-CSCF does not ask the relay whether such media has passed, and does
+// not look at the other requests within the re-INVITE: it takes the
+// error response as saying that nothing was carried out. Nor does it
+// take back the offer that a re-INVITE without one gets in a reliable
+// provisional response, and the answer in its PRACK, when they came with
+// preconditions (offerInResponse).
 //
 // When the SDP is not pointed at the relay, renegotiate returns the
 // error, and the request goes no further: the P-CSCF, as an IMS-ALG, is
@@ -501,6 +519,17 @@ func (p *PCSCF) renegotiate(out *sip.Message, d Dialog, toUE bool, ue netip.Addr
 	// after a response other than 2xx.
 	authorized, refused, settled, stuck := false, false, false, false
 	var previewed netip.AddrPort
+	// ready is true once the answer that settled the request came in a
+	// reliable provisional response with preconditions, and prepared is
+	// where the relay then sends to the party that answered. Such an
+	// offer and answer only make the new media ready: the change counts
+	// as carried out once media with them is sent or received, or once
+	// an offer and answer without preconditions are done (RFC 6141 3.3).
+	// Until then a final response other than 2xx leaves the session as it
+	// was before the request (RFC 3261 14.1), and takeBack puts the
+	// Dialog and the PCRF back there.
+	ready := false
+	var prepared netip.AddrPort
 	// told is the relay context as the responses of this request have
 	// left it: where each termination was last told to send. A response
 	// that tells it the same again, such as the 2xx after a 183 with the
@@ -516,13 +545,21 @@ func (p *PCSCF) renegotiate(out *sip.Message, d Dialog, toUE bool, ue netip.Addr
 		// A 2xx comes as final, or, for a re-INVITE, goes through Proxy,
 		// which then returns neither a final response nor an error.
 		answeredWith2xx := err == nil && (final == nil || final.StatusCode < 300)
-		if settled || refused || answeredWith2xx {
+		if (settled && !ready) || refused || answeredWith2xx {
 			return
 		}
 		// The session is as it was before the request (RFC 3261 14.1), on
-		// both sides when an answer showed in a provisional response only.
+		// both sides when an answer showed in a provisional response only,
+		// or came with preconditions.
+		moved := previewed
+		if ready {
+			moved = prepared
+		}
 		stuck = !p.goBack(d.Relay, facingSender(toUE), offered, log) ||
-			!p.goBack(d.Relay, facingSender(!toUE), previewed, log)
+			!p.goBack(d.Relay, facingSender(!toUE), moved, log)
+		if ready && !stuck {
+			p.takeBack(d, log)
+		}
 	}
 	answered = func(final *sip.Message, err error) {
 		switch {
@@ -583,16 +620,20 @@ func (p *PCSCF) renegotiate(out *sip.Message, d Dialog, toUE bool, ue netip.Addr
 				log.Warn("the dialog keeps the offer and answer before this one: the store failed", "error", err.Error())
 			}
 		}
+		if !settled && resp.StatusCode < 200 && withPreconditions(received) {
+			ready, prepared = true, sent
+		}
 		settled = true
 		// A 2xx to a re-INVITE comes again until its ACK arrives.
 		if authorized || d.PolicySession == "" || p.policy == nil {
 			return
 		}
 		authorized = true
+		media := AuthorizedMedia{UE: ue, SDP: policy.OfferAnswer{Offer: offer, Answer: ueSide(received, resp.Body, !toUE), UEOffered: !toUE}}
 		_, err = p.policy.AuthorizeMedia(context.Background(), policy.MediaRequest{
 			Session:   d.PolicySession,
-			UE:        ue,
-			SDP:       policy.OfferAnswer{Offer: offer, Answer: ueSide(received, resp.Body, !toUE), UEOffered: !toUE},
+			UE:        media.UE,
+			SDP:       media.SDP,
 			Subscribe: mediaEvents,
 		})
 		if err != nil {
@@ -600,6 +641,7 @@ func (p *PCSCF) renegotiate(out *sip.Message, d Dialog, toUE bool, ue netip.Addr
 			return
 		}
 		log.Info("changed media authorised", "policy_session", string(d.PolicySession))
+		p.noteAuthorized(d.Key, media, log)
 	}
 	return answer, unanswered, answered, nil
 }
@@ -779,10 +821,11 @@ func (p *PCSCF) answerInRequest(out *sip.Message, d Dialog, offered ResponseOffe
 	if !first || d.PolicySession == "" || p.policy == nil {
 		return nil
 	}
+	media := AuthorizedMedia{UE: offered.UE, SDP: policy.OfferAnswer{Offer: offered.SDP, Answer: ueSide(received, out.Body, toUE), UEOffered: toUE}}
 	_, err = p.policy.AuthorizeMedia(context.Background(), policy.MediaRequest{
 		Session:   d.PolicySession,
-		UE:        offered.UE,
-		SDP:       policy.OfferAnswer{Offer: offered.SDP, Answer: ueSide(received, out.Body, toUE), UEOffered: toUE},
+		UE:        media.UE,
+		SDP:       media.SDP,
 		Subscribe: mediaEvents,
 	})
 	if err != nil {
@@ -790,7 +833,77 @@ func (p *PCSCF) answerInRequest(out *sip.Message, d Dialog, offered ResponseOffe
 		return nil
 	}
 	log.Info("changed media authorised", "policy_session", string(d.PolicySession))
+	p.noteAuthorized(d.Key, media, log)
 	return nil
+}
+
+// noteAuthorized keeps media in the Dialog of key as the offer and
+// answer whose service information the PCRF got last
+// (Dialog.Authorized). When the Store fails, the Dialog keeps the media
+// before them, which the PCRF gets again only after a re-INVITE whose
+// answer came with preconditions and that then fails (takeBack).
+func (p *PCSCF) noteAuthorized(key DialogKey, media AuthorizedMedia, log *slog.Logger) {
+	_, _, err := p.store.UpdateDialog(context.Background(), key, func(d *Dialog) { d.Authorized = &media })
+	if err != nil {
+		log.Warn("the dialog keeps the media authorised before these: the store failed", "error", err.Error())
+	}
+}
+
+// takeBack puts the Dialog and the PCRF back to d, the Dialog as it was
+// before a re-INVITE whose answer came in a reliable provisional
+// response with preconditions and that then got no 2xx (renegotiate).
+// That offer and answer only made the new media ready (RFC 6141 3.3),
+// and the session is as it was before the request (RFC 3261 14.1), so
+// the last offer and answer are again those before it. The relay sends
+// there already (goBack).
+//
+// The PCRF got the service information of that answer, as the P-CSCF
+// sends it for every SIP message with an SDP answer (TS 29.214 A.1).
+// With preconditions that is when it is needed: the UE reserves the
+// resources of the new media before it can use them, and gives the
+// change up when it cannot (TS 24.229 6.1.4.2 item b, 6.1.4.3). After the
+// error the bearer would carry the media of a change that the session
+// never made, so the PCRF gets the service information of the offer and
+// answer before it again, as the P-CSCF may change the service
+// information of the session at any time (TS 29.214 4.4.2). When the PCRF
+// refuses it, the P-CSCF only logs it, as for any changed service
+// information, and the Dialog keeps the media that the PCRF still has.
+func (p *PCSCF) takeBack(d Dialog, log *slog.Logger) {
+	authorized := d.Authorized
+	if d.Authorized != nil && d.PolicySession != "" && p.policy != nil {
+		_, err := p.policy.AuthorizeMedia(context.Background(), policy.MediaRequest{
+			Session:   d.PolicySession,
+			UE:        d.Authorized.UE,
+			SDP:       d.Authorized.SDP,
+			Subscribe: mediaEvents,
+		})
+		if err != nil {
+			log.Warn("the PCRF refused the media before the re-INVITE", "policy_session", string(d.PolicySession), "error", err.Error())
+			authorized = nil
+		} else {
+			log.Info("the media before the re-INVITE authorised again", "policy_session", string(d.PolicySession))
+		}
+	}
+	_, _, err := p.store.UpdateDialog(context.Background(), d.Key, func(now *Dialog) {
+		if now.Relay != nil && d.Relay != nil {
+			now.Relay = now.Relay.agreeing(agw.Access, d.Relay.AccessRemote).agreeing(agw.Core, d.Relay.CoreRemote)
+		}
+		if authorized != nil {
+			now.Authorized = authorized
+		}
+	})
+	if err != nil {
+		// A later offer that gets no 2xx puts the relay back where the
+		// offer and answer of the failed re-INVITE said.
+		log.Warn("the dialog keeps the offer and answer of the failed re-INVITE: the store failed", "error", err.Error())
+	}
+}
+
+// withPreconditions reports whether body, the SDP answer of a response,
+// sets a precondition on its audio stream (sdp.Session.AudioConditional).
+func withPreconditions(body []byte) bool {
+	s, err := sdp.Parse(body)
+	return err == nil && s.AudioConditional()
 }
 
 // goBack has side, the termination of rc that faces the party of an

@@ -70,6 +70,14 @@ type Dialog struct {
 	// PolicySession is the policy session in which the PCRF authorised
 	// the media of the dialog (TS 29.214 4.4.1), or empty.
 	PolicySession policy.SessionID
+	// Authorized is the offer and answer whose service information the
+	// PCRF got last in PolicySession, or nil before it has any. After a
+	// re-INVITE whose answer came with preconditions and that then gets
+	// no 2xx, the PCRF gets them again, as the session is the one before
+	// the re-INVITE (renegotiate). That re-INVITE may pass another
+	// P-CSCF instance than the request that agreed on them, so the
+	// Dialog keeps them.
+	Authorized *AuthorizedMedia
 	// PendingOffer is the offer that a response to a re-INVITE without
 	// one carried: the 2xx, which the ACK of that 2xx answers (RFC 3261
 	// 14.1), or a reliable provisional response, which the PRACK of that
@@ -87,6 +95,13 @@ type Dialog struct {
 	// 9). The later requests of the dialog and their responses carry it
 	// (chargeRequest, chargeResponse). Empty when the INVITE had none.
 	ICID string
+}
+
+// AuthorizedMedia is an offer and answer as the PCRF got them, with the
+// address of the UE as the P-CSCF saw it (policy.MediaRequest).
+type AuthorizedMedia struct {
+	UE  netip.Addr
+	SDP policy.OfferAnswer
 }
 
 // ResponseOffer is the SDP offer that a response to a re-INVITE without
@@ -198,10 +213,15 @@ type RelayContext struct {
 	// the UE, and the party on the network side, take their media. A
 	// request whose offer gets no 2xx leaves the session as it was before
 	// the request (RFC 3261 14.1, RFC 3311 5.3), and the termination that
-	// the offer moved goes back there (goBack). The relay cannot be asked,
-	// and the next request of the dialog may pass another P-CSCF
-	// instance, so the Dialog keeps them. Not valid in a Dialog of a
-	// P-CSCF that kept neither.
+	// the offer moved goes back there (goBack). An answer without
+	// preconditions in a reliable provisional response carries the change
+	// out, and stays though the re-INVITE then fails; one with
+	// preconditions only makes the new media ready (RFC 6141 3.3), and
+	// after such a failure both terminations go back, and the Dialog
+	// keeps the addresses before the re-INVITE again (takeBack). The relay
+	// cannot be asked, and the next request of the dialog may pass another
+	// P-CSCF instance, so the Dialog keeps them. Not valid in a Dialog of
+	// a P-CSCF that kept neither.
 	AccessRemote netip.AddrPort
 	CoreRemote   netip.AddrPort
 }
