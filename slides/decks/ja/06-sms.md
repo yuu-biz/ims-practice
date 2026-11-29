@@ -474,7 +474,7 @@ events:
     do: 着信側の条件と連絡先を調べる
     at: scscf
     fields:
-      - 優先度 2: 一致しない。P-Asserted-Identity が IP-SM-GW
+      - 着信側の iFC: UE 2 宛ての MESSAGE に一致するものは無い
       - Accept-Contact: UE 2 の連絡先は `+g.3gpp.smsip` を持つので残る
       - Request-Disposition: "`no-fork` 連絡先を 1 つだけ選ぶ"
   - id: m3a-ue2-p
@@ -1812,15 +1812,15 @@ steps:
     checkpoint: true
     text: Request-URI の SC へは送りません。Route の先頭に IP-SM-GW を入れて送ります。
   - id: deliver
-    title: IP-SM-GW の MESSAGE は優先度 2 に一致しない
+    title: IP-SM-GW の MESSAGE はどの条件にも一致しない
     only: [m3-i-s, scscf-mt]
     focus: [scscf]
-    text: 優先度 2 は利用者に宛てた MESSAGE の条件です。P-Asserted-Identity が IP-SM-GW のものは除きます。
+    text: UE 2 の条件に、利用者に宛てた MESSAGE のものはありません。S-CSCF は AS を呼びません。
   - id: deliver-on
     title: MESSAGE はそのまま UE 2 へ
     detail: [scscf-mt]
     show: [m3-s-p]
-    text: 否定の条件があるので、IP-SM-GW が送った MESSAGE は IP-SM-GW に戻りません。
+    text: これに一致する条件があると、IP-SM-GW が送った MESSAGE が IP-SM-GW に戻ってしまいます。
 ```
 
 S-CSCF は SMS を知りません。どの要求をどの AS へ送るかは、HSS が渡す iFC で決まります。
@@ -1829,7 +1829,6 @@ S-CSCF は SMS を知りません。どの要求をどの AS へ送るかは、H
 | --- | --- | --- |
 | 0 | REGISTER のすべて | IP-SM-GW。利用者の MSISDN を付ける。 |
 | 1 | 登録済みの利用者が送る MESSAGE で、Content-Type が `application/vnd.3gpp.sms` のもの | IP-SM-GW |
-| 2 | 登録済みの利用者に宛てた同じ MESSAGE。IP-SM-GW が送ったものは除く | IP-SM-GW |
 
 - iFC は `deploy/compose/hss.yaml` にあり、登録のときの SAA の User-Data で S-CSCF に届きます。手順書に YAML と XML を並べてあります。
 - XML の ConditionTypeCNF が条件の組み合わせ方を決めます。同じ Group の SPT は OR、Group どうしは AND です。
@@ -1838,21 +1837,20 @@ S-CSCF は SMS を知りません。どの要求をどの AS へ送るかは、H
 
 ---
 
-## 利用者宛てを否定の条件で見分ける
+## 利用者宛てのショートメッセージに一致する条件は無い
 
-`deploy/compose/hss.yaml` の優先度 2 の条件には、4 つの組があります。
+`deploy/compose/hss.yaml` の優先度 1 の条件には、3 つの組があります。
 
 ```text
      メソッドが MESSAGE
  かつ Content-Type が application/vnd.3gpp.sms
- かつ セッションケースが TERMINATING_REGISTERED
- かつ P-Asserted-Identity が sip:ipsmgw.ims.mnc001.mcc001.3gppnetwork.org ではない
+ かつ セッションケースが ORIGINATING_REGISTERED
 ```
 
-- IP-SM-GW は、利用者に送る MESSAGE の P-Asserted-Identity に自分の URI を入れます。否定の条件があるので、その MESSAGE は IP-SM-GW に戻らず、ループになりません。
-- この条件に一致するのは、ほかの網から届いたショートメッセージです。そのあと、利用者の IP-SM-GW が届けます。
+- IP-SM-GW が利用者に送る MESSAGE は着信側なので、一致しません。着信側の条件はありません。あると、IP-SM-GW が送った MESSAGE がすべて IP-SM-GW に戻り、ループになります。
+- ほかの網からのショートメッセージも、MESSAGE では来ません。その網の SC が SGd で IP-SM-GW に渡します。
 
-> 手順書 [「フィルタ条件」](../../../docs/guide/ja/sms.md#フィルタ条件) と [IMS 網どうしを相互接続する「網をまたぐショートメッセージ」](../../../docs/guide/ja/interconnect.md#網をまたぐショートメッセージ)。TS 23.218 5.2.3 NOTE 5。TS 23.204 6.4a。
+> 手順書 [「フィルタ条件」](../../../docs/guide/ja/sms.md#フィルタ条件) と [IMS 網どうしを相互接続する「網をまたぐショートメッセージ」](../../../docs/guide/ja/interconnect.md#網をまたぐショートメッセージ)。TS 23.218 5.2.3 NOTE 5。TS 23.204 6.4。
 
 ---
 
@@ -2265,7 +2263,7 @@ steps:
 | Request-URI | `tel:+12025550102`。その IMSI に結び付いた tel URI。 |
 | Request-Disposition | `no-fork`。 |
 | ボディ | 網からの RP-DATA。中に SMS-DELIVER。TP-OA に送信者の番号。 |
-| 優先度 2 の条件 | 一致しない。P-Asserted-Identity が IP-SM-GW。 |
+| 着信側の iFC | 一致するものは無く、S-CSCF は AS を呼ばない。 |
 | S-CSCF の動き | Accept-Contact を、UE 2 が登録した Contact のパラメータと照らし合わせる。 |
 | UE 2 の応答 | 200。MESSAGE が届いたことだけを示す。 |
 

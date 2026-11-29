@@ -286,14 +286,13 @@ IP-SM-GW が 1 つの SIP トランザクションより長く持つものは、
 
 - 配達の報告を運ぶ MESSAGE。In-Reply-To がほかの MESSAGE と見分けます（TS 24.341 5.3.2.4 の項目 d）。この網がすでに UE へ送った RP-DATA に対する RP-ACK か RP-ERROR で、始まっている配達の終わりです。503 を返すと配達は待ち続け、TR1N が切れたあとで SC は system failure を聞きます。UE は受け取っていたのに、です。
 - reg event の購読の NOTIFY。この網が送った SUBSCRIBE のダイアログの中にあり、その SUBSCRIBE の続きです。最初の NOTIFY がダイアログを完成させ、どの NOTIFY も、利用者が短いメッセージを受け取る contact を持っているかを伝えます（TS 24.341 5.3.3.2）。503 を返すと、その内容は次の NOTIFY まで失われ、HSS には合わなくなった SMSRegistrationInfo が残ります。
-- SC から渡された配達（`Deliver`）。このノードの SC は始めた台にだけ頼みます。UE から受けた短いメッセージの SMS-DELIVER、自分が終わらせた配達の SMS-STATUS-REPORT、MESSAGE で受けたほかの IMS 網からの短いメッセージの 3 つです。
+- SC から渡された配達（`Deliver`）。このノードの SC は始めた台にだけ頼みます。UE から受けた短いメッセージの SMS-DELIVER と、自分が終わらせた配達の SMS-STATUS-REPORT の 2 つです。
 - 自分の sweep が claim した TR1N の期限（`reportTimedOut`）。SC はすべての配達の結果を聞きます。報告が来なかった配達は、どこかの sweep が終わらせるまで結果を持ちません。claim はすでにこの台のものです。
 
 503 と Retry-After を返すものは次のとおりです。
 
 - 第三者 REGISTER。登録、再登録、登録解除のどれもです（TS 24.341 5.3.3.2）。登録と再登録は、この台に、利用者の登録状態への購読を始めさせるか、購読を更新させます。その購読は Store にあり、どの台からも見えます。登録解除を断っても失うものはありません。`register` は 200 を返すだけで、ほかに何もしないためです。購読は、S-CSCF が Subscription-State を terminated にした NOTIFY で終わらせます（TS 24.229 5.4.2.1.2）。この NOTIFY はダイアログの中にあるので、ドレイン中のこの台も受け取ります。`receiveRegEvent` が購読を消し、利用者が短いメッセージを受け取らなくなったことを HSS に伝えます（`regevent.go`）。
 - UE が送った短いメッセージの MESSAGE と、UE にメモリが戻ったことを知らせる MESSAGE（TS 24.341 5.3.3.4.1）。どちらも短いメッセージの転送を始めます。
-- ほかの IMS 網の IP-SM-GW が、この網の利用者へ送る短いメッセージの MESSAGE（TS 23.204 6.4a の手順 2）。向こうの網では始まっていますが、この台の手元には何も来ていないので、別の台がまるごと引き取れます。
 
 IP-SM-GW が受けないメソッドは、administrative state に関わらず 405 を返します（`ipsmgw.go` の `OnRequest`）。運用から外しても、そのメソッドを扱えるようになるわけではなく、次の台も同じ答えを返すためです。OPTIONS もここに入ります。この IP-SM-GW は REGISTER、MESSAGE、NOTIFY だけを受け、UA に OPTIONS を答えさせていません。
 

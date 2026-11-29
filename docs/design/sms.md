@@ -18,7 +18,7 @@
 | iFC の範囲 | Priority、CNF と DNF、ConditionNegated、SPT の Method、SIPHeader、SessionCase、RequestURI、DefaultHandling、ServiceInfo、第三者 REGISTER に対応します。SessionCase は、未登録の利用者の場合を含めて扱います。SessionDescription と RegistrationType は作らず、`SIMPLIFIED:` に書きます。 |
 | ODI の状態 | ODI はランダムな ID にし、続きの評価に要る状態を S-CSCF の `Store` に期限付きで置きます。 |
 | IP-SM-GW の状態 | 配達の途中の状態を `Store` の後ろに置きます。どの台が delivery report を受けても処理できます。外部の保存先は [state-redundancy.md](state-redundancy.md) にあります。 |
-| 着信側の iFC | ほかの網から届いた短メッセージを、利用者を担当する IP-SM-GW に渡すため、着信側（SessionCase が 1）の MESSAGE を拾う iFC を 1 つ入れます（TS 23.204 6.4a）。P-Asserted-Identity が自網の IP-SM-GW の URI である MESSAGE は、否定の条件で除きます。この条件が無いと、IP-SM-GW が出した MESSAGE が IP-SM-GW に戻るためです（TS 23.218 5.2.3 NOTE 5）。 |
+| 着信側の iFC | 着信側（SessionCase が 1）の MESSAGE を拾う iFC は入れません。IP-SM-GW が出した MESSAGE が IP-SM-GW に戻るためです（TS 23.218 5.2.3 NOTE 5）。ほかの網からの短メッセージは、SGd で IP-SM-GW に届きます（[網をまたぐ SMS](sms-interconnect.md)）。 |
 | HSS への登録 | IP-SM-GW は第三者 REGISTER を受けると、Sh の PUR で HSS に自分のアドレスを登録します。MAP は使いません。 |
 | また受け取れるという知らせ | IP-SM-GW は、UE にまた届くようになったこととメモリに空きができたことを、S6c の Ready-For-SM で HSS に知らせます。MAP-READY-FOR-SM の代わりにこのプロジェクトが決めたコマンドで、作りは「IP-SM-GW から HSS への Ready-For-SM」にあります。 |
 | HSS の S6c | HSS は SMS の中心の機能（SMS-GMSC と SMS-IWMSC）と S6c で話します。利用者に IP-SM-GW が登録されていれば SRR をその IP-SM-GW に回し、いなければ自分で答えます。IP-SM-GW の RDR で message waiting data を書き換え、利用者が受け取れるようになったら ALR で知らせます。SMS-GMSC の RDR には答えますが、中身は無視します。自網の realm（`epc.` の realm を含む）の要求だけを処理し、ほかの網の SC には、設定の `service_centres` の名前と realm で、DEA が開いた接続を通して ALR を送ります。 |

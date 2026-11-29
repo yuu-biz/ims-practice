@@ -233,39 +233,6 @@ func TestAShutDownIPSMGWRefusesTheThirdPartyRegister(t *testing.T) {
 	h.noUpdate()
 }
 
-// A shut down IP-SM-GW refuses the MESSAGE of a short message that the
-// IP-SM-GW of another IMS network sends to a user of this one (TS
-// 23.204 6.4a step 2). Nothing of it has reached this instance, so
-// another instance can take it whole.
-func TestAShutDownIPSMGWRefusesAShortMessageFromAnotherNetwork(t *testing.T) {
-	h := newHarness(t, ipsmgw.NewMemoryStore(), time.Minute, answerOK)
-	node := h.manage()
-	setState(t, node, maintenance.ShuttingDown)
-
-	refusal(t, h.send(fromPeerNetwork(t)))
-	select {
-	case m := <-h.received:
-		t.Errorf("the entry point got %s %s, want no delivery of a refused short message", m.Method, m.RequestURI)
-	case <-time.After(50 * time.Millisecond):
-	}
-}
-
-// fromPeerNetwork is the MESSAGE with which the IP-SM-GW of another IMS
-// network delivers a short message to Bob, as the S-CSCF of this
-// network passes it on by the filter criterion of the terminating case.
-// It is the request of TestShortMessageFromAnotherNetworkIsDelivered,
-// which an IP-SM-GW in service delivers.
-func fromPeerNetwork(t *testing.T) *sip.Message {
-	t.Helper()
-	m := message(marshal(t, sms.RPDataNetworkToMS{MessageReference: 7,
-		OriginatorAddress: sms.InternationalNumber("+12025550150"), UserData: marshal(t, deliver)}))
-	m.RequestURI = bobTel
-	m.Set("To", "<"+bobTel+">")
-	m.Set("P-Asserted-Identity", "<sip:+12025550150@ims.mnc002.mcc001.3gppnetwork.org;user=phone>")
-	m.Set("P-Served-User", "<"+bobTel+">;sescase=term;regstate=reg")
-	return m
-}
-
 // A method that the IP-SM-GW does not take at all keeps its 405 while
 // the IP-SM-GW is locked: the method is no more supported out of
 // service than in it, and the next instance would answer the same.
@@ -284,8 +251,8 @@ func TestALockedIPSMGWAnswers405ToAMethodItDoesNotTake(t *testing.T) {
 
 // A shut down IP-SM-GW goes on delivering what the SC hands it: the SC
 // of this node asks only the instance that began the work, so a
-// delivery continues a short message this instance took from a UE, a
-// delivery it ended, or a short message of another network it took.
+// delivery continues a short message this instance took from a UE, or a
+// delivery it ended.
 func TestAShutDownIPSMGWDeliversWhatTheSCHandsIt(t *testing.T) {
 	h := newHarness(t, ipsmgw.NewMemoryStore(), time.Minute, answerOK)
 	node := h.manage()

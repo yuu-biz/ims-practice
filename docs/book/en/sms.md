@@ -104,34 +104,35 @@ The table is in the order in which the IP-SM-GW sends, but each MESSAGE stands a
 
 ## The iFCs that bring in the IP-SM-GW
 
-The S-CSCF decides which request goes to which AS by the iFCs that came in the User-Data of the SAA at registration (TS 29.228 B.2.2). The iFCs of this setup are in `deploy/compose/hss.yaml`, and three of them concern SMS over IP.
+The S-CSCF decides which request goes to which AS by the iFCs that came in the User-Data of the SAA at registration (TS 29.228 B.2.2). The iFCs of this setup are in `deploy/compose/hss.yaml`, and two of them concern SMS over IP.
 
 | Priority | Requests it matches | Where they go, and DefaultHandling |
 | --- | --- | --- |
 | 0 | Every REGISTER | A third-party REGISTER to the IP-SM-GW, with the user's MSISDN in ServiceInfo. SESSION_CONTINUED |
 | 1 | A MESSAGE that a registered user sends, with Content-Type `application/vnd.3gpp.sms` | The IP-SM-GW. SESSION_TERMINATED |
-| 2 | The same MESSAGE to a registered user, except one that the IP-SM-GW itself sent | The IP-SM-GW |
 
 The first MESSAGE comes from UE 1, so it matches priority 1. Its Request-URI is the SC's `tel:+12025550100`, but the S-CSCF does not send it there: it puts the IP-SM-GW at the top of Route and sends it on (TS 24.229 5.4.3.2). The delivery reports, the fourth and the sixth MESSAGE, are MESSAGEs with an SMS body that UE 2 and UE 1 send, so each matches priority 1 of the UE that sent it and reaches the IP-SM-GW.
 
-The second, third and fifth MESSAGE, from the IP-SM-GW to a UE, are new requests that the IP-SM-GW starts as a UA. The IP-SM-GW sends them to the entry point of the home network, the I-CSCF, which finds the user's S-CSCF with an LIR (TS 24.229 5.7.3). For the S-CSCF, each is a MESSAGE to the user. Here the condition of priority 2 comes in.
+The criterion of priority 1 is this.
 
 [deploy/compose/hss.yaml](../../../deploy/compose/hss.yaml)
 
 ```yaml
-      - priority: 2
+      - priority: 1
         feature: sms
         trigger_point:
           condition_type_cnf: true
           spt:
             - {group: [0], method: MESSAGE}
+            # The media type in any case (RFC 2045 5.1), with or without
+            # parameters. Annex F of TS 29.228 matches the content with
+            # case, and its regular expressions have no flag to fold it.
             - {group: [1], sip_header: {header: ^Content-Type$, content: '^[Aa][Pp][Pp][Ll][Ii][Cc][Aa][Tt][Ii][Oo][Nn]/[Vv][Nn][Dd]\.3[Gg][Pp][Pp]\.[Ss][Mm][Ss]([[:space:]]*;.*)?$'}}
-            - {group: [2], session_case: TERMINATING_REGISTERED}
-            - {group: [3], condition_negated: true, sip_header: {header: ^P-Asserted-Identity$, content: 'sip:ipsmgw\.ims\.mnc001\.mcc001\.3gppnetwork\.org'}}
-        application_server: {server_name: sip:ipsmgw.ims.mnc001.mcc001.3gppnetwork.org:5060}
+            - {group: [2], session_case: ORIGINATING_REGISTERED}
+        application_server: {server_name: sip:ipsmgw.ims.mnc001.mcc001.3gppnetwork.org:5060, default_handling: SESSION_TERMINATED}
 ```
 
-The four SPTs are in four groups, and `condition_type_cnf: true` makes the criterion match only when all four hold. The last SPT has `condition_negated: true`: it is the negation of "P-Asserted-Identity is the URI of the IP-SM-GW". The IP-SM-GW puts its own URI in the P-Asserted-Identity of every MESSAGE it sends, so the second, third and fifth MESSAGE do not match. Without the negation, a MESSAGE that the IP-SM-GW sent to a UE would come back to the IP-SM-GW (TS 23.218 5.2.3 NOTE 5). What the criterion matches is a short message for the user from another network, which is the subject of [Interconnection between networks](interconnect.md).
+The three SPTs are in three groups, and `condition_type_cnf: true` makes the criterion match only when all three hold: the method is MESSAGE, the Content-Type is the media type of SMS over IP, and the session case is that of a request that a registered user sends. A MESSAGE with another body, such as a text chat, does not go to the IP-SM-GW.
 
 The S-CSCF evaluates the combination like this.
 
@@ -165,9 +166,11 @@ func (t TriggerPoint) matches(req *sip.Message, sc SessionCase) bool {
 }
 ```
 
-The result of each SPT is inverted by `ConditionNegated` first, then gathered by group. In conjunctive normal form, every group needs one SPT that holds: the SPTs of one group are joined by OR, and the groups by AND (TS 29.228 B.2.3). Priority 2 has one SPT in each group, so it is the AND of four.
+The result of each SPT is inverted by `ConditionNegated` first, so that a negated SPT holds when its condition does not, then gathered by group. In conjunctive normal form, every group needs one SPT that holds: the SPTs of one group are joined by OR, and the groups by AND (TS 29.228 B.2.3). Priority 1 has one SPT in each group, so it is the AND of three.
 
-![The third MESSAGE, which the IP-SM-GW sends to UE 2, has the IP-SM-GW in P-Asserted-Identity, so it does not match priority 2 and goes from the S-CSCF on to the P-CSCF](figures/06-sms.ifc.deliver-on.svg)
+The second, third and fifth MESSAGE, from the IP-SM-GW to a UE, are new requests that the IP-SM-GW starts as a UA. The IP-SM-GW sends them to the entry point of the home network, the I-CSCF, which finds the user's S-CSCF with an LIR (TS 24.229 5.7.3). For the S-CSCF, each is a MESSAGE to the user, of the terminating case. No criterion of the user is for that case, so the S-CSCF calls no AS and goes on to the contacts of the user (TS 24.229 5.4.3.3 step 4). A criterion that matched a MESSAGE with an SMS body to the user would bring each of these MESSAGEs back to the IP-SM-GW that sent it (TS 23.218 5.2.3 NOTE 5). A short message for the user from another network does not come in a MESSAGE either: the SC of that network hands it to the IP-SM-GW over SGd, which is the subject of [Interconnection between networks](interconnect.md).
+
+![The third MESSAGE, which the IP-SM-GW sends to UE 2, matches no criterion of UE 2 and goes from the S-CSCF on to the P-CSCF](figures/06-sms.ifc.deliver-on.svg)
 
 DefaultHandling says what happens when the AS does not answer. The operator chooses it, not the specification. In this setup the criterion of the registration is SESSION_CONTINUED: the registration stays when the IP-SM-GW does not answer. The criterion of a MESSAGE that a UE sends is SESSION_TERMINATED. No other node can take a short message, so when the IP-SM-GW does not answer, the S-CSCF ends the MESSAGE there, and the UE gets a failure response. With SESSION_CONTINUED, the S-CSCF would try to send the MESSAGE to the SC's number in the Request-URI and answer 404, for a number that ENUM does not have.
 

@@ -244,7 +244,6 @@ const (
 | --- | --- | --- | --- | --- |
 | 0 | REGISTER | IP-SM-GW | SESSION_CONTINUED | 登録は残り、発信も着信もできる。IP-SM-GW が戻っても、次の再登録までその利用者は SMS を受け取れない |
 | 1 | 利用者が送る SMS の MESSAGE | IP-SM-GW | SESSION_TERMINATED | ショートメッセージは失敗の応答で終わる（503 なら 500、応答が無ければ 504） |
-| 2 | 利用者への SMS の MESSAGE（ほかの網から） | IP-SM-GW | 書いていない（続ける扱い） | IP-SM-GW を通らずに、着信者の連絡先へ進む |
 | 10 | 利用者がかける INVITE | MMTel AS | SESSION_TERMINATED | 発信は失敗する |
 | 11 | 登録している利用者への INVITE | MMTel AS | SESSION_CONTINUED | 着信者に届く。着信の規制と転送は働かない |
 | 12 | 登録していない利用者への INVITE | MMTel AS | SESSION_CONTINUED | S-CSCF が 480 を返す。CFNL の転送は働かない |
