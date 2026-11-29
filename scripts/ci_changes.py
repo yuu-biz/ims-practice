@@ -95,6 +95,7 @@ missed by the rules.
 
 import os
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path, PurePosixPath
@@ -363,6 +364,51 @@ def triggered(workflow, paths):
     return False
 
 
+def job_env(body):
+    """The variables that a job sets for all its steps, with the values
+    that ci.yml writes. A value that GitHub works out (${{ ... }}) is left
+    out: the commands here take its place."""
+    block = re.search(r"^    env:\n((?:      .*\n)+)", body, re.M)
+    env = {}
+    for name, value in re.findall(r"^      (\w+): (.*)$", block.group(1), re.M) if block else []:
+        value = value.strip().strip('"')
+        if "${{" not in value:
+            env[name] = value
+    return env
+
+
+def job_services(body):
+    """The service containers of a job: each name with its image and the
+    ports that it publishes."""
+    block = re.search(r"^    services:\n((?:      .*\n)+)", body, re.M)
+    services = {}
+    for name, service in re.findall(r"^      (\w[\w-]*):\n((?:        .*\n)+)", block.group(1), re.M) if block else []:
+        image = re.search(r"^\s+image: (\S+)$", service, re.M).group(1)
+        services[name] = (image, re.findall(r"^\s+- (\d+:\d+)$", service, re.M))
+    return services
+
+
+def job_steps(body):
+    """The steps of a job: each with its name, what it runs (None for an
+    action; more than one line for a script written into ci.yml) and
+    whether it runs after a failure too."""
+    steps = []
+    for chunk in re.split(r"^      - ", body[body.index("    steps:\n"):], flags=re.M)[1:]:
+        lines = chunk.split("\n")
+        name = re.search(r"(?:^|\n)(?:        )?name: (.*)", chunk)
+        run = None
+        for i, line in enumerate(lines):
+            m = re.match(r"^(?:        )?run: (.*)$", line)
+            if m:
+                run = m.group(1)
+                if run in ("|", ">-", ">"):
+                    run = "\n".join(l.strip() for l in lines[i + 1:] if l.startswith("          "))
+                break
+        always = re.search(r"(?:^|\n)(?:        )?if: always\(\)", chunk) is not None
+        steps.append((name.group(1) if name and run is not None else None, run, always))
+    return steps
+
+
 # The end-to-end scenarios and what their captures show.
 #
 # The nodes of the deployments, each with the packages that it runs as
@@ -425,13 +471,15 @@ SCENARIOS = {
     "maintenance-sms": {"ue", "pcscf", "icscf", "scscf", "hss", "ipsmgw", "sc"},
     "maintenance-hss": {"ue", "hss", "icscf", "scscf", "ipsmgw", "mmtel", "sc"},
 }
-SCRIPT = re.compile(r"^\s*(?:\.\s+)?(scripts/e2e-[\w-]+\.sh)\b", re.M)
+SCRIPT = re.compile(r"^\s*(?:\.\s+)?(scripts/[\w-]+\.sh)\b", re.M)
 DEPLOYMENT = re.compile(r"\bdeploy/(\w+)")
 
 
 def scenario(script):
-    """The name of the scenario of scripts/e2e-<name>.sh."""
-    return PurePosixPath(script).stem[len("e2e-"):]
+    """The name of the scenario of scripts/e2e-<name>.sh, or None for
+    another script."""
+    stem = PurePosixPath(script).stem
+    return stem[len("e2e-"):] if stem.startswith("e2e-") else None
 
 
 def scripts_of(root, first):
@@ -490,13 +538,16 @@ class Scenarios:
         self.ims = closure(self.graph, [IMS])
         self.jobs = {}
         for name, (_, _, body) in jobs((workflow or CI).read_text(encoding="utf-8")).items():
-            run = re.findall(r"^\s+- run: (scripts/e2e-[\w-]+\.sh)\s*$", body, re.M)
-            if not run:
+            steps = [(n, r) for n, r, always in job_steps(body) if r is not None and not always]
+            if not any(re.fullmatch(r"scripts/e2e-[\w-]+\.sh", r) for _, r in steps):
                 continue
-            compose = re.search(r"^\s+COMPOSE_FILE: (\S+)$", body, re.M)
-            compose = compose.group(1).split(":") if compose else []
+            # What the job runs, in order, but for what it does after a
+            # failure too: the upload of the capture and the clean-up.
+            run = [r for _, r in steps if "\n" not in r]
+            env = job_env(body)
+            compose = env["COMPOSE_FILE"].split(env.get("COMPOSE_PATH_SEPARATOR", ":")) if "COMPOSE_FILE" in env else []
             scripts = []
-            for script in run:
+            for script in (s for r in run for s in re.findall(r"^(scripts/[\w-]+\.sh)\b", r)):
                 scripts += [s for s in scripts_of(root, script) if s not in scripts]
             names = set().union(*(SCENARIOS.get(scenario(s), set()) for s in scripts))
             text = " ".join(compose + [(root / s).read_text(encoding="utf-8") for s in scripts if (root / s).is_file()])
@@ -504,8 +555,9 @@ class Scenarios:
             upload = re.search(r"uses: actions/upload-artifact@\S+\n\s+with:\n\s+name: (\S+)\n(.*?)(?=\n      - |\Z)", body, re.S)
             capture = upload.group(1) if upload and "captures/" in upload.group(2) else None
             self.jobs[name] = {
-                "run": run, "compose": compose, "scripts": scripts, "names": names,
+                "run": run, "env": env, "compose": compose, "scripts": scripts, "names": names,
                 "deployments": deployments, "capture": capture,
+                "ci_only": [n or r.split("\n")[0] for n, r in steps if "\n" in r],
             }
 
     def every(self):
@@ -598,6 +650,47 @@ LOCAL = {
 }
 # The jobs that run nothing of their own.
 BOOKKEEPING = {"changes", "all-passed"}
+# Each variable that a job of LOCAL sets with a value of its own: whether
+# the commands here need it too, and what it does for them. A variable
+# that only the step installing a tool reads is printed, not exported.
+JOB_ENV = {
+    "KVSTORE_VALKEY_ADDR": (True, "without it, the tests of the stores against a Valkey server are skipped; "
+                                  "with it, they fail when no server answers there"),
+    "PPTX_XMLLINT": (True, "without it, the slide tests skip the check of the pptx against the schemas of "
+                           "ECMA-376; with it, they fail when that command (libxml2-utils) is missing"),
+    "TF_IN_AUTOMATION": (True, "tofu leaves out the hints meant for a person at a terminal"),
+    "KUBERNETES_VERSION": (True, "the version of the schemas that check-overlays.sh checks against"),
+    "TOFU_VERSION": (False, "the version of OpenTofu that the job installs"),
+    "TOFU_SHA256": (False, "the checksum of that OpenTofu"),
+    "KUBECTL_VERSION": (False, "the version of kubectl that the job installs"),
+    "KUBECTL_SHA256": (False, "the checksum of that kubectl"),
+    "KUBECONFORM_VERSION": (False, "the version of kubeconform that the job installs"),
+    "KUBECONFORM_SHA256": (False, "the checksum of that kubeconform"),
+}
+
+
+def assignments(env):
+    return " ".join(f"{name}={shlex.quote(value)}" for name, value in env.items())
+
+
+def set_up(name, job):
+    """What a job of LOCAL starts and sets before its commands, as
+    commands here, with what each variable is for, and what stops the
+    services again after them."""
+    before, after = [], []
+    for service, (image, ports) in job_services(job).items():
+        container = f"ims-practice-ci-{name}-{service}"
+        published = "".join(f" -p {p}" for p in ports)
+        before.append(f"docker run -d --rm --name {container}{published} {image}"
+                      f"  # the service {service} of the job; without Docker, the tests that need it are skipped")
+        after.append(f"docker rm -f {container}")
+    env = job_env(job)
+    exported = {n: v for n, v in env.items() if JOB_ENV.get(n, (True,))[0]}
+    if exported:
+        before.append(f"export {assignments(exported)}")
+    for variable, value in env.items():
+        before.append(f"# {variable}={value}: {JOB_ENV.get(variable, (True, 'not described'))[1]}")
+    return before, after
 
 
 def explain(paths, base, root=Path("."), workflow=None):
@@ -616,15 +709,17 @@ def explain(paths, base, root=Path("."), workflow=None):
         "start": [j for j in all_jobs if j in run],
         "skip": [j for j in all_jobs if j not in run],
         "workflows": {w: triggered(w, paths) if paths else True for w in PATH_WORKFLOWS},
-        "here": [], "docker": [], "captures": {}, "missed": [],
+        "here": [], "docker": [], "ci_only": [], "captures": {}, "missed": [],
     }
     for name in plan["start"]:
         if name in LOCAL:
-            plan["here"] += LOCAL[name](outputs, all_jobs[name][2], base)
+            before, after = set_up(name, all_jobs[name][2])
+            plan["here"] += before + LOCAL[name](outputs, all_jobs[name][2], base) + after
         elif name in scenarios.jobs:
             s = scenarios.jobs[name]
-            env = f"COMPOSE_FILE={':'.join(s['compose'])} COMPOSE_PATH_SEPARATOR=: " if s["compose"] else ""
-            plan["docker"] += [env + script for script in s["run"]]
+            env = assignments(s["env"]) + " " if s["env"] else ""
+            plan["docker"] += [env + command for command in s["run"]]
+            plan["ci_only"] += [f"{name}: {step}" for step in s["ci_only"]]
     if outputs["slides"] == "true":
         plan["here"].append(f"(cd slides && {GO} run ./cmd/slides check)")
 
@@ -670,6 +765,8 @@ def render(plan, out):
             [f"{w}: {'starts' if on else 'does not start'}" for w, on in plan["workflows"].items()])
     section("Run here (what the jobs that start run):", plan["here"])
     section("Run with Docker; without it, read the result of the job in the CI:", plan["docker"])
+    if plan["ci_only"]:
+        section("Steps written into ci.yml, which only the CI runs:", plan["ci_only"])
     lines = []
     for job, (capture, why) in plan["captures"].items():
         lines.append(f"{capture or '(no capture)'} of {job}:")

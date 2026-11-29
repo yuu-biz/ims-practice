@@ -659,7 +659,9 @@ jobs:
   # The four scenarios run in two jobs that do not depend on one another,
   # so that they run side by side: registration and SMS, and call and
   # MRF. Each job builds the images once, for its first scenario, and
-  # checks what its own scenarios leave in the store.
+  # checks what its own scenarios leave in the store. The checks between
+  # the scenarios are scripts of their own (scripts/redundancy-*.sh), so
+  # that they run in a clone as they run here.
   e2e-redundancy-registration-sms:
     runs-on: ubuntu-latest
     needs: changes
@@ -670,56 +672,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-registration.sh
-      # Without this step the scenarios would also pass with every role
-      # on the memory of its own process, which is what a node does when
-      # it reads no store section.
       - name: the S-CSCF keeps its registrations in the store
-        run: |
-          # A UE that stays registered, so that the registration is in
-          # the store while valkey-cli looks for it: the scenario above
-          # leaves its own UE deregistered.
-          docker compose run --no-deps -d --name ims-practice-ue-store ue register >/dev/null
-          registered=
-          for i in $(seq 1 30); do
-            if grep -q '"msg":"registered"' <<<"$(docker logs ims-practice-ue-store 2>/dev/null)"; then
-              registered=yes
-              break
-            fi
-            sleep 1
-          done
-          if [ -z "$registered" ]; then
-            echo "the UE did not register within 30 s"
-            docker logs ims-practice-ue-store
-            docker rm -f ims-practice-ue-store >/dev/null
-            exit 1
-          fi
-          keys="$(docker compose exec -T valkey valkey-cli --scan --pattern 'ims:*' | tr -d '\r' | sort)"
-          docker rm -f ims-practice-ue-store >/dev/null
-          echo "$keys"
-          impi=001010000000001@ims.mnc001.mcc001.3gppnetwork.org
-          grep -Fqx "ims:scscf:registration:$impi" <<<"$keys" ||
-            { echo "no registration of $impi in the store"; exit 1; }
-      # Each scenario builds with "up --build", so that it also runs on
-      # its own. Here the image of the first one stays, and a build of
-      # the same commit must take every step from the cache. Without
-      # this step a file that a scenario writes into the build context
-      # would make the next scenario compile the Go code again, and
-      # the job would only take longer.
+        run: scripts/redundancy-scscf-store.sh
       - name: the next scenario builds nothing
-        run: |
-          out="$(docker compose --progress plain build 2>&1)"
-          step="$(grep -E '^#[0-9]+ \[[^]]* build [0-9]+/[0-9]+\] RUN .* go build ' <<<"$out" | head -n 1 | cut -d ' ' -f 1 || true)"
-          if [ -z "$step" ]; then
-            echo "the build printed no step of go build"
-            echo "$out"
-            exit 1
-          fi
-          if ! grep -qx "$step CACHED" <<<"$out"; then
-            echo "go build ran again on the same commit:"
-            echo "$out"
-            exit 1
-          fi
-          echo "go build came from the cache ($step)"
+        run: scripts/redundancy-built-once.sh
       # Each scenario starts from an empty store, as it starts from
       # nodes that hold nothing: down -v deletes the volume of the
       # store. The images stay, so the next scenario builds nothing.
@@ -752,43 +708,14 @@ jobs:
       # As in e2e-redundancy-registration-sms: the image of the call
       # stays, and the MRF must build nothing.
       - name: the next scenario builds nothing
-        run: |
-          out="$(docker compose --progress plain build 2>&1)"
-          step="$(grep -E '^#[0-9]+ \[[^]]* build [0-9]+/[0-9]+\] RUN .* go build ' <<<"$out" | head -n 1 | cut -d ' ' -f 1 || true)"
-          if [ -z "$step" ]; then
-            echo "the build printed no step of go build"
-            echo "$out"
-            exit 1
-          fi
-          if ! grep -qx "$step CACHED" <<<"$out"; then
-            echo "go build ran again on the same commit:"
-            echo "$out"
-            exit 1
-          fi
-          echo "go build came from the cache ($step)"
+        run: scripts/redundancy-built-once.sh
       - name: down between the scenarios
         run: docker compose --profile ue down -v --remove-orphans
       # The announcement, the CAT and the conference, through the MRFC
       # and the MRFP of deploy/redundancy.
       - run: scripts/e2e-mrf.sh
-      # Without this step e2e-mrf would also pass with the MRFC and the
-      # MRFP on the memory of their own processes. The capture holds what
-      # the nodes ask of the store (172.28.0.5): the MRFC writes the media
-      # of each conference under ims:mrfc:conference:, and the MRFP each
-      # context of an announcement or a conference under
-      # ims:agw:<relay>:context:.
       - name: the MRFC and the MRFP keep their state in the store
-        run: |
-          pcap="$(docker compose exec -T capture sh -c 'ls -t /captures/ims-*.pcap | head -n 1' | tr -d '\r')"
-          asked() {
-            docker compose exec -T capture tshark -r "$pcap" \
-              -Y "ip.src == $1 && ip.dst == 172.28.0.5 && tcp.dstport == 6379 && frame contains \"$2\"" | tr -d '\r' | grep -c . || true
-          }
-          mrfc="$(asked 172.28.0.85 ims:mrfc:conference:)"
-          mrfp="$(asked 172.28.0.86 :context:)"
-          echo "segments to the store about a conference from the MRFC: $mrfc, about a context from the MRFP: $mrfp"
-          [ "$mrfc" -gt 0 ] || { echo "the MRFC never asked the store about a conference"; exit 1; }
-          [ "$mrfp" -gt 0 ] || { echo "the MRFP never asked the store about a context"; exit 1; }
+        run: scripts/redundancy-mrf-store.sh
       - name: upload the captures, the recordings and the ladder
         if: always()
         uses: actions/upload-artifact@v7
