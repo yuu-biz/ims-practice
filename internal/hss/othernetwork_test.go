@@ -40,8 +40,9 @@ var testTimers = diameter.Timers{Watchdog: time.Minute, Reconnect: 50 * time.Mil
 // home network, the home network domain and the realm of TS 23.003 19.2
 // that a node of another network names (TS 29.338 5.3.1.1.2). A request
 // for a realm of another network, or for another host, is not for the
-// HSS, which is no agent and answers DIAMETER_UNABLE_TO_DELIVER (RFC
-// 6733 6.1).
+// HSS, which is no agent. It answers the first DIAMETER_REALM_NOT_SERVED,
+// for a realm it does not recognize, and the second
+// DIAMETER_UNABLE_TO_DELIVER (RFC 6733 6.1, 7.1.3).
 func TestRequestsForTheRealmsOfTheHomeNetwork(t *testing.T) {
 	n := newS6cNetwork(t)
 	srr := func(host, destinationRealm string) *diam.Message {
@@ -63,16 +64,19 @@ func TestRequestsForTheRealmsOfTheHomeNetwork(t *testing.T) {
 		t.Errorf("message waiting data = %v, want the SC address", u.MessageWaitingData)
 	}
 
-	for _, c := range []struct{ what, host, realm string }{
-		{"a realm of another network", "", otherEPC},
-		{"another HSS", "hss-2." + realm, realm},
+	for _, c := range []struct {
+		what, host, realm string
+		want              uint32
+	}{
+		{"a realm of another network", "", otherEPC, diameter.DiameterRealmNotServed},
+		{"another HSS", "hss-2." + realm, realm, diameter.DiameterUnableToDeliver},
+		{"another HSS in a realm of another network", "hss." + otherEPC, otherEPC, diameter.DiameterUnableToDeliver},
 	} {
 		answer := srr(c.host, c.realm)
 		a, err := sgd.ParseSendRoutingInfoForSMAnswer(answer)
-		if err != nil || a.Result != diameter.Base(diameter.DiameterUnableToDeliver) ||
-			answer.Header.CommandFlags&diam.ErrorFlag == 0 {
-			t.Errorf("SRR for %s: SRA = %v, %v with flags %#x, want DIAMETER_UNABLE_TO_DELIVER with the E bit",
-				c.what, a.Result, err, answer.Header.CommandFlags)
+		if err != nil || a.Result != diameter.Base(c.want) || answer.Header.CommandFlags&diam.ErrorFlag == 0 {
+			t.Errorf("SRR for %s: SRA = %v, %v with flags %#x, want %v with the E bit",
+				c.what, a.Result, err, answer.Header.CommandFlags, diameter.Base(c.want))
 		}
 	}
 }
