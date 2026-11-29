@@ -234,17 +234,34 @@ type endpoint struct {
 }
 
 func newEndpoint(host, ownRealm string) endpoint {
+	return newAnsweringEndpoint(host, ownRealm, DiameterSuccess, applicationIDS6c)
+}
+
+// newAnsweringEndpoint is an endpoint that serves applications and
+// answers every request with result.
+func newAnsweringEndpoint(host, ownRealm string, result uint32, applications ...uint32) endpoint {
 	node, _ := newTestNode(host, testTimers)
-	e := endpoint{node: NewNode(Identity{OriginHost: host, OriginRealm: ownRealm}, []uint32{applicationIDS6c}, testTimers, node.log),
+	e := endpoint{node: NewNode(Identity{OriginHost: host, OriginRealm: ownRealm}, applications, testTimers, node.log),
 		seen: make(chan *diam.Message, 8)}
 	e.node.Handle(func(req *diam.Message) *diam.Message {
 		e.seen <- req
 		ans := NewAnswer(req)
-		ans.NewAVP(avp.ResultCode, avp.Mbit, 0, datatype.Unsigned32(DiameterSuccess))
+		ans.NewAVP(avp.ResultCode, avp.Mbit, 0, datatype.Unsigned32(result))
 		e.node.Identity().AddOrigin(ans)
 		return ans
 	})
 	return e
+}
+
+// listen has e take connections, until the test ends.
+func (e endpoint) listen(t *testing.T) string {
+	t.Helper()
+	server, err := e.node.Listen("127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(server.Stop)
+	return server.Addr()
 }
 
 func (e endpoint) request(t *testing.T) *diam.Message {
@@ -710,4 +727,31 @@ func TestARelayAnswersARequestWhoseAVPDoesNotFitTheMessage(t *testing.T) {
 			}
 		})
 	}
+}
+
+// scBehind connects an SC to the relay of server, and returns the
+// connections of both as relayNetworks.
+func scBehind(t *testing.T, server *Server) relayNetworks {
+	t.Helper()
+	scNode, scLogs := newTestNode(scHost, testTimers)
+	sc := scNode.Connect(PeerConfig{Address: server.Addr(), OriginHost: relayA})
+	t.Cleanup(sc.Stop)
+	waitForLog(t, scLogs, fields{"msg": "peer state", "to": "I-Open (OKAY)"})
+	return relayNetworks{sc: sc, scNode: scNode}
+}
+
+// One host may have several connections to the relay: two addresses in
+// the configuration, of which the first does not answer. The request
+// goes over the one that is open (RFC 6733 6.1.5, 6.1.6).
+func TestARelayUsesTheOpenConnectionOfAHost(t *testing.T) {
+	hssB := newEndpoint(otherHSS, otherIMS)
+	server, _ := startRelay(t, relayA, RoutingTable{Routes: []Route{{Realm: otherRealm, Peers: []string{otherHSS}}}}, nil,
+		PeerConfig{Address: "127.0.0.1:1", OriginHost: otherHSS},
+		PeerConfig{Address: hssB.listen(t), OriginHost: otherHSS})
+	n := scBehind(t, server)
+	answer := n.send(t, n.scRequest(applicationIDS6c, "", otherRealm))
+	if resultCode(answer) != DiameterSuccess || identityOf(answer, avp.OriginHost) != otherHSS {
+		t.Errorf("answer from %q with Result-Code %d, want the success of the HSS", identityOf(answer, avp.OriginHost), resultCode(answer))
+	}
+	hssB.request(t)
 }
