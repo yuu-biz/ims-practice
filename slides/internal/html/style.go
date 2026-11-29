@@ -235,7 +235,7 @@ body.narrow .legend { justify-content: flex-start; }
 body.narrow .panel, body.narrow .scene.wide .panel { display: block; height: auto; overflow: visible; margin-top: 14px; }
 body.narrow .detail { margin-top: 10px; }
 body.narrow .minimap { display: none; }
-body.narrow #bar { position: sticky; bottom: 0; }
+body.narrow #bar { position: relative; }
 body.narrow #bar select { max-width: 100%; flex: 1 1 100%; order: -1; }
 
 /* Less motion: every change shows at once. */
