@@ -89,7 +89,9 @@ func checkpointPages(d *deck.Deck, s deck.Slide, diagram *Diagram, from, k int) 
 		width := SlideWidth - 2*MarginX
 		paragraphs := (builder{scale: 1}).stepParagraphs(scene, from, k, scene.FirstActive())
 		textHeight := paragraphsHeight(paragraphs, width) + 12
-		figureWidth := min(560.0, width)
+		natural := StateFigure(step.State, 0, 0, 420)
+		available := bottom - top - paneGap - textHeight
+		figureWidth := min(560.0, width, max(420.0, available*420/natural.H))
 		state := StateFigure(step.State, (SlideWidth-figureWidth)/2, top, figureWidth)
 		if state.H+paneGap+textHeight <= bottom-top {
 			page.Elements = append(page.Elements, state.Elements...)
