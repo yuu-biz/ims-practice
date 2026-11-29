@@ -22,6 +22,19 @@ func (s *Server) Request(ctx context.Context, originHost string, request *diam.M
 	return c.peer.Request(ctx, request)
 }
 
+// Forward sends a request that this node has received to the peer that
+// connected with originHost in its CER, as Peer.Forward does. Without
+// such a peer it returns ErrPeerUnavailable.
+func (s *Server) Forward(ctx context.Context, originHost string, request *diam.Message) (*diam.Message, error) {
+	s.mu.Lock()
+	c, ok := s.peers[strings.ToLower(originHost)]
+	s.mu.Unlock()
+	if !ok {
+		return nil, ErrPeerUnavailable
+	}
+	return c.peer.Forward(ctx, request)
+}
+
 // Hosts are the Origin-Hosts of the peers connected to the server whose
 // CER named realm in Origin-Realm and advertised application: the peers
 // of that realm that a request of the application can be sent to, as a

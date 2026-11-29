@@ -99,12 +99,21 @@ func disconnectPeerAnswer(local Identity, request MessageIDs) *diam.Message {
 // for a request this node has no handler for: the E bit is set and the
 // Result-Code is DIAMETER_COMMAND_UNSUPPORTED (7.1.3).
 func CommandUnsupportedAnswer(local Identity, request *diam.Message) *diam.Message {
+	return ProtocolErrorAnswer(local, request, DiameterCommandUnsupported)
+}
+
+// ProtocolErrorAnswer is the answer of RFC 6733 7.2 that local gives a
+// request with a protocol error, one of the Result-Codes of 7.1.3: the E
+// bit is set, and the Result-Code is code. An agent that cannot send a
+// request on answers DIAMETER_UNABLE_TO_DELIVER this way (6.1), and one
+// that finds a loop DIAMETER_LOOP_DETECTED (6.1.3).
+func ProtocolErrorAnswer(local Identity, request *diam.Message, code uint32) *diam.Message {
 	m := NewAnswer(request)
 	// Where the answer of an application carries the P bit of its
 	// request, this one carries the E bit alone.
 	m.Header.CommandFlags = diam.ErrorFlag
 	local.AddOrigin(m)
-	m.NewAVP(avp.ResultCode, avp.Mbit, 0, datatype.Unsigned32(DiameterCommandUnsupported))
+	m.NewAVP(avp.ResultCode, avp.Mbit, 0, datatype.Unsigned32(code))
 	return m
 }
 
