@@ -224,11 +224,13 @@ class ChoosesTheJobsOfAChange(Tree):
 
     def test_a_guide_whose_filters_scenarios_run(self):
         self.assertEqual(self.select("docs/guide/en/sms.md")["guides"], " sms ")
-        self.assertEqual(self.jobs("docs/guide/en/sms.md"), {"slide-tests", "e2e-sms", "e2e-redundancy"})
+        self.assertEqual(self.jobs("docs/guide/en/sms.md"), {"slide-tests", "e2e-sms", "e2e-redundancy-registration-sms"})
+        # The redundant deployment runs the MRF in the other job.
+        self.assertEqual(self.jobs("docs/guide/en/mrf.md"), {"slide-tests", "e2e-mrf", "e2e-redundancy-call-mrf"})
 
     def test_tests_and_documents(self):
         self.assertEqual(self.jobs("internal/oam/nodes_test.go", "docs/guide/en/capture.md"),
-                         {"go", "slide-tests", "compose-docs", "e2e-sms", "e2e-redundancy"})
+                         {"go", "slide-tests", "compose-docs", "e2e-sms", "e2e-redundancy-registration-sms"})
 
     def test_code_and_anything_else(self):
         self.assertEqual(self.jobs("internal/oam/oam.go", "internal/oam/nodes_test.go", "web/lab/src/main.ts"), EVERY_JOB)
