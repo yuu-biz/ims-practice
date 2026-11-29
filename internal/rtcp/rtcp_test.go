@@ -231,6 +231,35 @@ func TestLastSR(t *testing.T) {
 	}
 }
 
+// TestHasShare is RFC 3556 2 and IR.92 3.2.4: who gets RTCP bandwidth
+// from b=RS and b=RR.
+func TestHasShare(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		rs, rr int
+		weSent bool
+		want   bool
+	}{
+		{"a sender, RS and RR above 0", 1000, 4000, true, true},
+		{"a receiver, RS and RR above 0", 1000, 4000, false, true},
+		{"a sender, RR 0", 4000, 0, true, true},
+		{"a receiver, RR 0", 4000, 0, false, false},
+		{"a sender, RS 0", 0, 4000, true, true},
+		{"a receiver, RS 0", 0, 4000, false, true},
+		{"a sender, both 0", 0, 0, true, false},
+		{"a receiver, both 0", 0, 0, false, false},
+	} {
+		senders := 1
+		if c.weSent {
+			senders = 2
+		}
+		p := IntervalParams{Members: 2, Senders: senders, WeSent: c.weSent, RS: c.rs, RR: c.rr, AvgSize: 120}
+		if got := p.HasShare(); got != c.want {
+			t.Errorf("%s: HasShare = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
 func TestInterval(t *testing.T) {
 	call := IntervalParams{Members: 2, Senders: 2, WeSent: true, RS: 0, RR: 4000, AvgSize: 120}
 	if td := call.Deterministic(); td != MinInterval {
@@ -260,8 +289,10 @@ func TestInterval(t *testing.T) {
 	if td := group.Deterministic(); td < 46600*time.Millisecond || td > 46700*time.Millisecond {
 		t.Errorf("receiver Td = %v, want 46.7 s", td)
 	}
-	if !(IntervalParams{}).Disabled() || call.Disabled() {
-		t.Error("Disabled is wrong")
+	// With RR at 0 the one sender of a call has RS to itself.
+	sending := IntervalParams{Members: 2, Senders: 1, WeSent: true, RS: 4000, AvgSize: 120}
+	if td := sending.Deterministic(); td != MinInterval {
+		t.Errorf("sender Td with RR 0 = %v, want the 5 s minimum", td)
 	}
 	if got := UpdateAvgSize(100, 260); got != 110 {
 		t.Errorf("UpdateAvgSize = %v, want 110", got)

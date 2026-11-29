@@ -23,6 +23,14 @@ func SetRTCPInterval(t testing.TB, d time.Duration) {
 	t.Cleanup(func() { rtcpInterval = old })
 }
 
+// SetSenderTimeout has the UE stop counting itself and the far end as
+// senders d after their last RTP, for one test.
+func SetSenderTimeout(t testing.TB, d time.Duration) {
+	old := senderTimeout
+	senderTimeout = d
+	t.Cleanup(func() { senderTimeout = old })
+}
+
 // SetBearerLossGrace shortens the wait of a UE that lost its media
 // bearer for one test.
 func SetBearerLossGrace(t testing.TB, d time.Duration) {
