@@ -1106,6 +1106,7 @@ units:
       - internal/hss/s6c_test.go:TestSendRoutingInfoLeavesAnIPSMGWThatIsTooBusy
       - internal/hss/s6c_test.go:TestSendRoutingInfoWithNoIPSMGWConnected
       - internal/hss/s6c_test.go:TestSendRoutingInfoThatLoops
+      - internal/hss/s6c_test.go:TestSendRoutingInfoThatNamesTheIPSMGWFromAnotherPeerIsForwarded
       - internal/ipsmgw/routing_test.go:TestARoutingInfoQueryIsAnsweredWithAnMTCorrelationID
       - internal/ipsmgw/routing_test.go:TestARoutingInfoQueryForAUserTheIPSMGWDoesNotKnow
       - internal/diameter/forward_test.go:TestAnAgentForwardsARequestAndPassesTheAnswerBack

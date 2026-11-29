@@ -295,7 +295,13 @@ func (h *HSS) sendRoutingInfoForSM(ctx context.Context, request *diam.Message, r
 // serving node it has (5.3.2).
 func (h *HSS) routeToServingNode(ctx context.Context, request *diam.Message, r sgd.SendRoutingInfoForSMRequest, u Subscriber, log *slog.Logger) *diam.Message {
 	node := servingNode(u)
-	if !h.fromIPSMGW(r.OriginHost, u) {
+	// Who sent the query is the peer it came from, by the Origin-Host of
+	// its CER (RFC 6733 6.7.1), not the Origin-Host the query writes: an
+	// SMS-GMSC that wrote the name of the IP-SM-GW there would get the
+	// IMSI, which the MT Correlation ID keeps from it (TS 23.040 3.2.7a).
+	// A query handed to the HSS on no connection of its node has no such
+	// peer, and its Origin-Host stands in for it.
+	if !h.fromIPSMGW(cmp.Or(h.node.ReceivedFrom(request), r.OriginHost), u) {
 		return h.forwardToIPSMGW(ctx, request, r.OriginHost, u, log)
 	}
 	log.Info("routing info for a short message, for the IP-SM-GW itself", "serving_node", node.IPSMGWName)
@@ -307,16 +313,16 @@ func (h *HSS) routeToServingNode(ctx context.Context, request *diam.Message, r s
 	}.Message(request, h.node.Identity())
 }
 
-// fromIPSMGW reports whether originHost, the Origin-Host of a query for
-// u, is an IP-SM-GW: the one registered for the user, or another
+// fromIPSMGW reports whether sender, the node that a query for u came
+// from, is an IP-SM-GW: the one registered for the user, or another
 // instance of it (ipsmgwInstances). A Diameter identity is an FQDN,
 // which compares without case.
-func (h *HSS) fromIPSMGW(originHost string, u Subscriber) bool {
-	if strings.EqualFold(originHost, u.IPSMGW.OriginHost) {
+func (h *HSS) fromIPSMGW(sender string, u Subscriber) bool {
+	if strings.EqualFold(sender, u.IPSMGW.OriginHost) {
 		return true
 	}
 	return slices.ContainsFunc(h.ipsmgwInstances(u.IPSMGW.OriginRealm), func(host string) bool {
-		return strings.EqualFold(host, originHost)
+		return strings.EqualFold(host, sender)
 	})
 }
 
