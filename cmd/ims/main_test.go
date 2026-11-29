@@ -276,8 +276,10 @@ func TestDiameterHandlerSendsRxToTheEPCRole(t *testing.T) {
 // Each command of SGd and S6c reaches the role that owns its end of the
 // reference point: the short message of a UE (OFR) and the alert (ALR)
 // the Service Centre, the short message for a UE (TFR) the IP-SM-GW, and
-// the routing info query (SRR) the HSS. A node without the role that a
-// command belongs to says that it does not serve it.
+// the routing info query (SRR) the HSS, or the IP-SM-GW on a node
+// without the HSS, where only a query that the HSS forwarded arrives. A
+// node without the role that a command belongs to says that it does not
+// serve it.
 func TestDiameterHandlerSendsTheSMSCommandsToTheirRole(t *testing.T) {
 	if err := diameter.LoadDictionary(); err != nil {
 		t.Fatal(err)
@@ -310,34 +312,46 @@ func TestDiameterHandlerSendsTheSMSCommandsToTheirRole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The IP-SM-GW holds no user, so it asks the HSS, which does not
+	// answer here.
+	gateway := ipsmgw.New(ipsmgw.Config{HomeDomain: domain, Number: "12025550199"}, &untouchedSC{},
+		ipsmgw.NewMemoryStore(), noSMSRegistration{}, noNames{}, quiet())
+	t.Cleanup(gateway.Close)
 	var noSCSCF atomic.Pointer[scscf.SCSCF]
 	for _, tt := range []struct {
 		name    string
 		sc      *smsc.SMSC
 		hss     *hss.HSS
+		ipsmgw  *ipsmgw.IPSMGW
 		request *diam.Message
 		want    uint32
 	}{
 		// The HSS does not answer, so the SC cannot take the message.
-		{"OFR on an sc node", centre, nil, ofr, sgd.DiameterErrorSMDeliveryFailure},
-		{"OFR on a node without sc", nil, hssRole, ofr, diameter.DiameterCommandUnsupported},
-		{"ALR on an sc node", centre, nil, alr, diameter.DiameterSuccess},
-		{"ALR on a node without sc", nil, hssRole, alr, diameter.DiameterCommandUnsupported},
+		{"OFR on an sc node", centre, nil, nil, ofr, sgd.DiameterErrorSMDeliveryFailure},
+		{"OFR on a node without sc", nil, hssRole, nil, ofr, diameter.DiameterCommandUnsupported},
+		{"ALR on an sc node", centre, nil, nil, alr, diameter.DiameterSuccess},
+		{"ALR on a node without sc", nil, hssRole, nil, alr, diameter.DiameterCommandUnsupported},
 		// The TFR is the IP-SM-GW's end, which this node does not have
 		// even with the sc role.
-		{"TFR on an sc node", centre, nil, tfr, diameter.DiameterCommandUnsupported},
+		{"TFR on an sc node", centre, nil, nil, tfr, diameter.DiameterCommandUnsupported},
 		// The SRR is for the HSS, also on a node that has both roles.
-		{"SRR on an hss node", nil, hssRole, srr, sgd.DiameterErrorUserUnknown},
-		{"SRR on a node with hss and sc", centre, hssRole, srr, sgd.DiameterErrorUserUnknown},
+		{"SRR on an hss node", nil, hssRole, nil, srr, sgd.DiameterErrorUserUnknown},
+		{"SRR on a node with hss and sc", centre, hssRole, nil, srr, sgd.DiameterErrorUserUnknown},
+		{"SRR on a node with hss and ipsmgw", nil, hssRole, gateway, srr, sgd.DiameterErrorUserUnknown},
+		{"SRR on an ipsmgw node", nil, nil, gateway, srr, diameter.DiameterUnableToComply},
+		{"SRR on an sc node", centre, nil, nil, srr, diameter.DiameterCommandUnsupported},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var scRole atomic.Pointer[smsc.SMSC]
 			if tt.sc != nil {
 				scRole.Store(tt.sc)
 			}
-			var noIPSMGW atomic.Pointer[ipsmgw.IPSMGW]
+			var ipsmgwRole atomic.Pointer[ipsmgw.IPSMGW]
+			if tt.ipsmgw != nil {
+				ipsmgwRole.Store(tt.ipsmgw)
+			}
 			var noPolicy atomic.Pointer[rx.Client]
-			answer := diameterHandler(node, tt.hss, &noSCSCF, nil, &noIPSMGW, &scRole, &noPolicy, quiet())(wire(t, tt.request))
+			answer := diameterHandler(node, tt.hss, &noSCSCF, nil, &ipsmgwRole, &scRole, &noPolicy, quiet())(wire(t, tt.request))
 			if got := result(t, wire(t, answer)); got != tt.want {
 				t.Errorf("result %d, want %d", got, tt.want)
 			}
@@ -1990,6 +2004,10 @@ func (noSMSRegistration) UpdateSMSRegistrationInfo(context.Context, sh.UserIdent
 
 func (noSMSRegistration) ReadyForSM(context.Context, sgd.ReadyForSMRequest) (sgd.ReadyForSMAnswer, error) {
 	return sgd.ReadyForSMAnswer{}, errors.New("no HSS in this test")
+}
+
+func (noSMSRegistration) SendRoutingInfoForSM(context.Context, sgd.SendRoutingInfoForSMRequest) (sgd.SendRoutingInfoForSMAnswer, error) {
+	return sgd.SendRoutingInfoForSMAnswer{}, errors.New("no HSS in this test")
 }
 
 // The Service Centre ends when the node tells it to, even when no
