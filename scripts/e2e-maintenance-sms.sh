@@ -44,6 +44,22 @@ echo "drain of the IP-SM-GW"
 # those first.
 gwAccepts='sip.CSeq.method == "MESSAGE" && sip.Status-Code == 202 && ip.src == 172.28.0.70'
 gwAccepted="$(count "$gwAccepts")"
+# The third-party REGISTERs of UE 1's registrations, which carry its
+# MSISDN as the service-info; that of a deregistration carries no body.
+ue1ThirdParty='sip.Method == "REGISTER" && ip.src == 172.28.0.30 && ip.dst == 172.28.0.70 && sip.msg_body contains "<service-info>12025550101</service-info>"'
+ue1ThirdPartySent="$(count "$ue1ThirdParty")"
+# refused_third_party N: the capture holds the Nth of those REGISTERs
+# and the 503 with which the IP-SM-GW answered it. The Call-ID tells
+# which REGISTER a 503 answers: the REGISTER of a deregistration gets a
+# 503 too, and each third-party REGISTER has a Call-ID of its own. tshark
+# may fail on a frame that tcpdump is still writing, which only means
+# "not yet".
+refused_third_party() {
+	local callID
+	callID="$(tshark_fields "$ue1ThirdParty" sip.Call-ID 2>/dev/null | sed -n "${1}p" | cut -d, -f1)" || return 1
+	[ -n "$callID" ] &&
+		holds 1 "sip.CSeq.method == \"REGISTER\" && sip.Call-ID == \"$callID\" && sip.Status-Code == 503 && ip.src == 172.28.0.70 && ip.dst == 172.28.0.30"
+}
 # No UE is registered and no short message has been sent, so the
 # IP-SM-GW has nothing to finish: no delivery waits for a delivery
 # report either. Wait until it says so, so that
@@ -75,6 +91,18 @@ if grep -q '"msg":"registered"' <<<"$out" &&
 	echo "ok   UE 1 registered but could not send a short message while the IP-SM-GW is shut down"
 else
 	echo "FAIL the short message while the IP-SM-GW is shut down: $(tail -n 2 <<<"$out")"
+	fail=1
+fi
+# The S-CSCF sends the third-party REGISTER once it has answered the
+# UE, and the UE does not wait for it, so UE 1 can be through with its
+# short message before that REGISTER reaches the IP-SM-GW. One that
+# came after the unlock would be taken, and the IP-SM-GW would
+# subscribe to UE 1's registration state. Wait for the 503 that refuses
+# it, so that the unlock comes after it.
+if wait_for 30 refused_third_party $((ue1ThirdPartySent + 1)); then
+	echo "ok   the IP-SM-GW refused the third-party REGISTER of UE 1's registration before the unlock"
+else
+	echo "FAIL gave up waiting 30 s for the 503 of the IP-SM-GW to the third-party REGISTER of UE 1's registration in $pcap"
 	fail=1
 fi
 answer="$(administrative_state ipsmgw UNLOCKED || true)"
