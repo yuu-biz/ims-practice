@@ -692,6 +692,8 @@ dea:
       applications: [s6c, sgd]
 ```
 
+The route of `epc.mnc001.mcc001.3gppnetwork.org` brings the HSS the requests of another network for its users. A node of another network that knows only the MCC and MNC of a user, from the number, names that realm in Destination-Realm (TS 29.338 5.3.1.1.2, TS 23.003 19.2), and GSMA IR.88 3.1.3.4 has the HSS handle every such realm of its subscribers. The HSS therefore processes that realm itself, beside the home network domain and its own Origin-Realm, and makes it from the MCC and MNC of `home_domain`, as TS 23.003 13.2 writes them there (`homeNetworkRealm` in `internal/config/roles.go`); a `home_domain` without them gives no such realm. A request for any other realm, or one whose Destination-Host names another node, is not for the HSS (RFC 6733 6.1.4). The HSS is no agent, so it can neither forward nor route such a request, and answers it with DIAMETER_UNABLE_TO_DELIVER (RFC 6733 6.1; `LocalConsumption` in `internal/diameter/messages.go`).
+
 A node of the `dea` role has no other Diameter role. The DEA counts the requests it gets and sends, and their answers, in `ims_diameter_requests_total` and `ims_diameter_answers_total` with `role="dea"`, at `/metrics` of the maintenance listener.
 
 ## Wireshark display filters

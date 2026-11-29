@@ -19,11 +19,14 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/fiorix/go-diameter/v4/diam"
+	"github.com/fiorix/go-diameter/v4/diam/avp"
+	"github.com/fiorix/go-diameter/v4/diam/datatype"
 
 	"github.com/yuu-biz/ims-practice/internal/aka"
 	"github.com/yuu-biz/ims-practice/internal/cx"
@@ -39,7 +42,18 @@ import (
 // Config is what the HSS stub knows about the network and its users.
 type Config struct {
 	// Realm is the home network domain, used as the SIP Digest realm.
+	// The nodes of the network name it in the Destination-Realm of their
+	// requests to the HSS, so it is a realm that the HSS processes
+	// locally (RFC 6733 6.1.4), as is the Origin-Realm of its node.
 	Realm string
+	// HomeNetworkRealm is the realm of TS 23.003 19.2,
+	// epc.mnc<MNC>.mcc<MCC>.3gppnetwork.org, which the HSS processes
+	// locally as well. A node of another network that knows only the
+	// MCC and MNC of the user names it in the Destination-Realm of a
+	// request (TS 29.338 5.3.1.1.2), and GSMA IR.88 3.1.3.4 has the HSS
+	// handle every such realm of its subscribers. Empty when the home
+	// network domain does not carry the MCC and MNC.
+	HomeNetworkRealm string
 	// VisitedNetworks are the Visited-Network-Identifier values whose
 	// users may register (the roaming check of TS 29.228 6.1.1.1).
 	VisitedNetworks []string
@@ -523,6 +537,10 @@ type HSS struct {
 	// serviceCentres are the ServiceCentres of the configuration by
 	// their Address, so that an alert finds one without a walk.
 	serviceCentres map[string]ServiceCentre
+	// localRealms are the realms that the HSS processes locally (RFC 6733
+	// 6.1.4): the Origin-Realm of its node, Config.Realm and
+	// Config.HomeNetworkRealm. They are the realms of the home network.
+	localRealms []string
 	// peers reaches the nodes that connected to the HSS. SetPeers gives
 	// it the server once the node listens, which is after New.
 	peers atomic.Pointer[Peers]
@@ -610,6 +628,11 @@ func New(config Config, store Store, node *diameter.Node, log *slog.Logger) (*HS
 	for _, c := range config.ServiceCentres {
 		h.serviceCentres[c.Address] = c
 	}
+	for _, realm := range []string{node.Identity().OriginRealm, config.Realm, config.HomeNetworkRealm} {
+		if realm != "" && !h.localRealm(realm) {
+			h.localRealms = append(h.localRealms, realm)
+		}
+	}
 	// A store that keeps none of the numbers of TS 32.409 4.2.1 gets no
 	// gauge at all: a gauge without labels stands in the output from
 	// the moment it is registered, so registering it would publish a
@@ -678,6 +701,16 @@ func (h *HSS) Handle(request *diam.Message) *diam.Message {
 // answer is the answer that Handle gives request.
 func (h *HSS) answer(request *diam.Message) *diam.Message {
 	identity := h.node.Identity()
+	if !diameter.LocalConsumption(request, identity.OriginHost, h.localRealms) {
+		// A request for another node or for a realm of another network.
+		// The HSS is no agent, so it can neither forward nor route it, and
+		// RFC 6733 6.1 answers such a request with
+		// DIAMETER_UNABLE_TO_DELIVER.
+		destinationHost, destinationRealm := destinationOf(request)
+		h.log.Warn("request not for this HSS", "command_code", request.Header.CommandCode,
+			"destination_host", destinationHost, "destination_realm", destinationRealm)
+		return diameter.ProtocolErrorAnswer(identity, request, diameter.DiameterUnableToDeliver)
+	}
 	// diameter.Handler carries no context to bound the work for the
 	// request. The Store bounds each of its operations itself: an
 	// adapter on a store outside the process gives each one a time
@@ -1176,6 +1209,26 @@ func (h *HSS) setServer(ctx context.Context, u Subscriber, serverName string, sc
 			"from", from.String(), "to", state.String(), "server_name", serverName)
 	}
 	return nil
+}
+
+// localRealm reports whether realm is one that the HSS processes
+// locally. A realm is an FQDN, which compares without case.
+func (h *HSS) localRealm(realm string) bool {
+	return slices.ContainsFunc(h.localRealms, func(r string) bool { return strings.EqualFold(r, realm) })
+}
+
+// destinationOf is the Destination-Host and the Destination-Realm of
+// request, for the log, each "" when request names none.
+func destinationOf(request *diam.Message) (host, realm string) {
+	identity := func(code uint32) string {
+		a, err := request.FindAVP(code, 0)
+		if err != nil {
+			return ""
+		}
+		id, _ := a.Data.(datatype.DiameterIdentity)
+		return string(id)
+	}
+	return identity(avp.DestinationHost), identity(avp.DestinationRealm)
 }
 
 // origin is the Diameter identity of the node that sent a request.

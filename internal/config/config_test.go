@@ -371,6 +371,11 @@ func TestParseCombinedRoles(t *testing.T) {
 			Realm: "ims.mnc001.mcc001.3gppnetwork.org"}}) {
 		t.Errorf("service_centres: %v, %+v", err, cfg.HSS.ServiceCentres)
 	}
+	// TS 23.003 19.2: the HSS processes the realm of the MCC and MNC of
+	// the home domain as well, which a node of another network names.
+	if got := cfg.HSS.HomeNetworkRealm; got != "epc.mnc001.mcc001.3gppnetwork.org" {
+		t.Errorf("HomeNetworkRealm = %q, want epc.mnc001.mcc001.3gppnetwork.org", got)
+	}
 	if got := cfg.SCSCF.SIP.URI(); got != "sip:scscf.ims.mnc001.mcc001.3gppnetwork.org:5062" {
 		t.Errorf("S-CSCF URI = %s", got)
 	}
@@ -1072,5 +1077,26 @@ maintenance: {listen: 0.0.0.0:8085}
 				t.Errorf("error = %v, want it to mention %q", err, tt.wantErr)
 			}
 		})
+	}
+}
+
+// TS 23.003 13.2 and 19.2: the home network domain
+// ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org gives the realm
+// epc.mnc<MNC>.mcc<MCC>.3gppnetwork.org of the same MCC and MNC; a
+// domain without them gives none.
+func TestHomeNetworkRealm(t *testing.T) {
+	for domain, want := range map[string]string{
+		"ims.mnc001.mcc001.3gppnetwork.org":   "epc.mnc001.mcc001.3gppnetwork.org",
+		"IMS.MNC015.MCC234.3GPPNETWORK.ORG":   "epc.mnc015.mcc234.3gppnetwork.org",
+		"operator.com":                        "",
+		"ims.mnc01.mcc001.3gppnetwork.org":    "",
+		"ims.mncabc.mcc001.3gppnetwork.org":   "",
+		"ims.001.mcc001.3gppnetwork.org":      "",
+		"epc.mnc001.mcc001.3gppnetwork.org":   "",
+		"ims.mnc001.mcc001.3gppnetwork.org.x": "",
+	} {
+		if got := homeNetworkRealm(domain); got != want {
+			t.Errorf("homeNetworkRealm(%q) = %q, want %q", domain, got, want)
+		}
 	}
 }

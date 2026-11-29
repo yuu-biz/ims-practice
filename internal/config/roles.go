@@ -662,8 +662,9 @@ func (raw *rawSCSCF) validate() (SCSCF, error) {
 
 func (raw *rawHSS) validate(homeDomain string) (hss.Config, error) {
 	c := hss.Config{
-		Realm:           homeDomain,
-		VisitedNetworks: raw.VisitedNetworks,
+		Realm:            homeDomain,
+		HomeNetworkRealm: homeNetworkRealm(homeDomain),
+		VisitedNetworks:  raw.VisitedNetworks,
 		ServerCapabilities: cx.ServerCapabilities{
 			MandatoryCapabilities: raw.ServerCapabilities.Mandatory,
 			OptionalCapabilities:  raw.ServerCapabilities.Optional,
@@ -1055,6 +1056,23 @@ func (raw *rawEPC) validate() (EPC, error) {
 		CellIdentity:         cell.ECI,
 	}
 	return c, nil
+}
+
+// homeNetworkRealm is the realm of TS 23.003 19.2 of the network whose
+// home network domain is homeDomain: epc.mnc<MNC>.mcc<MCC>.3gppnetwork.org
+// for the domain ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org of TS 23.003 13.2,
+// whose MNC has three digits as well. A home network domain of another
+// form, such as operator.com, carries no MCC and MNC, and gives "".
+func homeNetworkRealm(homeDomain string) string {
+	labels := strings.Split(strings.ToLower(homeDomain), ".")
+	if len(labels) != 5 || labels[0] != "ims" || labels[3] != "3gppnetwork" || labels[4] != "org" {
+		return ""
+	}
+	mnc, mcc := strings.TrimPrefix(labels[1], "mnc"), strings.TrimPrefix(labels[2], "mcc")
+	if labels[1] == mnc || labels[2] == mcc || !isDigits(mnc, 3, 3) || !isDigits(mcc, 3, 3) {
+		return ""
+	}
+	return "epc.mnc" + mnc + ".mcc" + mcc + ".3gppnetwork.org"
 }
 
 func isDigits(s string, min, max int) bool {

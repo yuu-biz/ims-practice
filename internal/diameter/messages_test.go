@@ -100,3 +100,38 @@ func TestCapabilitiesAdvertiseEveryApplicationOfTheNode(t *testing.T) {
 		t.Errorf("advertised %v, want %v", got, apps)
 	}
 }
+
+// RFC 6733 6.1.4: a request is for local consumption when its
+// Destination-Host names the node, when it names no Destination-Host
+// and a realm that the node processes locally, or when it names
+// neither. One that names another host is not, whatever its realm.
+func TestLocalConsumption(t *testing.T) {
+	const host = "hss.ims.mnc001.mcc001.3gppnetwork.org"
+	realms := []string{"ims.mnc001.mcc001.3gppnetwork.org", "epc.mnc001.mcc001.3gppnetwork.org"}
+	request := func(destinationHost, destinationRealm string) *diam.Message {
+		m := diam.NewRequest(8388647, 16777312, dict.Default)
+		if destinationHost != "" {
+			m.NewAVP(avp.DestinationHost, avp.Mbit, 0, datatype.DiameterIdentity(destinationHost))
+		}
+		if destinationRealm != "" {
+			m.NewAVP(avp.DestinationRealm, avp.Mbit, 0, datatype.DiameterIdentity(destinationRealm))
+		}
+		return roundTrip(t, m)
+	}
+	for _, c := range []struct {
+		name        string
+		host, realm string
+		local       bool
+	}{
+		{"the own realm", "", "ims.mnc001.mcc001.3gppnetwork.org", true},
+		{"another realm processed locally, in other case", "", "EPC.mnc001.mcc001.3gppnetwork.org", true},
+		{"a realm of another network", "", "epc.mnc002.mcc001.3gppnetwork.org", false},
+		{"the node itself, in another realm", host, "epc.mnc002.mcc001.3gppnetwork.org", true},
+		{"another host of the own realm", "hss-2.ims.mnc001.mcc001.3gppnetwork.org", "ims.mnc001.mcc001.3gppnetwork.org", false},
+		{"neither", "", "", true},
+	} {
+		if got := LocalConsumption(request(c.host, c.realm), host, realms); got != c.local {
+			t.Errorf("%s: LocalConsumption = %v, want %v", c.name, got, c.local)
+		}
+	}
+}
