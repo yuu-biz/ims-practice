@@ -124,7 +124,8 @@ type Diameter struct {
 	// Peers is set for the icscf, scscf, ipsmgw, sc and mmtel roles,
 	// which connect to the HSS, for a pcscf, which connects to the PCRF,
 	// for an ipsmgw that reaches the SC over SGd, for an sc that reaches
-	// other networks through the DEA, and for the dea role, which
+	// other networks through the DEA, for an ipsmgw that takes the short
+	// messages of other networks from the DEA, and for the dea role, which
 	// reaches the next hops of its routes. Each peer says
 	// which of the kinds it is, so a node with several such roles has no
 	// doubt about it. Several peers of the HSS are its instances, which
@@ -153,8 +154,11 @@ const (
 	// Edge Agent of another network, which it sends the requests for that
 	// network to (GSMA IR.88 3.1.3.3); for the sc role, the DEA of its
 	// own network, which it sends the requests for the recipients of
-	// other networks through. Several peers of kind dea are instances of
-	// the DEA.
+	// other networks through; for the ipsmgw role, the DEA of its own
+	// network, over whose connection the TFRs of the Service Centres of
+	// other networks arrive, since the DEA relays a request to a node of
+	// its network by the Destination-Host alone (RFC 6733 6.1.5). Several
+	// peers of kind dea are instances of the DEA.
 	PeerDEA PeerKind = "dea"
 )
 
@@ -786,8 +790,8 @@ func (raw rawDiameter) validate(cfg Config) (Diameter, error) {
 			return Diameter{}, fmt.Errorf("peers[%d].kind: %q is not %s", i, p.Kind, kinds)
 		case kind == PeerHSS && !needsHSS && !relay:
 			return Diameter{}, fmt.Errorf("peers[%d].kind: only the icscf, scscf, ipsmgw, sc, mmtel and dea roles reach the HSS", i)
-		case kind == PeerDEA && !relay && !cfg.HasRole(RoleSC):
-			return Diameter{}, fmt.Errorf("peers[%d].kind: only the dea role reaches the DEA of another network, and the sc role the DEA of its own", i)
+		case kind == PeerDEA && !relay && !cfg.HasRole(RoleSC) && !cfg.HasRole(RoleIPSMGW):
+			return Diameter{}, fmt.Errorf("peers[%d].kind: only the dea role reaches the DEA of another network, and the sc and ipsmgw roles the DEA of their own", i)
 		case relay && kind != PeerHSS && kind != PeerDEA:
 			return Diameter{}, fmt.Errorf("peers[%d].kind: the dea role reaches the HSS and the DEA of another network, not %q", i, p.Kind)
 		case kind == PeerPCRF && !cfg.HasRole(RolePCSCF):

@@ -819,6 +819,17 @@ diameter:
 	if _, err := Parse(strings.NewReader(notGateway)); err == nil || !strings.Contains(err.Error(), "only the ipsmgw role reaches the SC") {
 		t.Errorf("error = %v, want it to mention that only the ipsmgw role reaches the SC", err)
 	}
+	// The DEA of its own network brings the IP-SM-GW the TFRs of the
+	// Service Centres of other networks, over the connection that the
+	// IP-SM-GW opens to it.
+	withDEA := yaml + "    - {address: dea.epc.mnc001.mcc001.3gppnetwork.org:3868, origin_host: dea.epc.mnc001.mcc001.3gppnetwork.org, kind: dea}\n"
+	cfg, err = Parse(strings.NewReader(withDEA))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Diameter.Peers) != 3 || cfg.Diameter.Peers[2].Kind != PeerDEA {
+		t.Errorf("peers = %+v, want the DEA third", cfg.Diameter.Peers)
+	}
 }
 
 func TestParseMMTel(t *testing.T) {
