@@ -33,14 +33,27 @@ type IntervalParams struct {
 	Initial bool
 }
 
-// Disabled tells that the SDP turned RTCP off with RS and RR both 0:
-// no RTCP is sent (IR.92 3.2.4).
-func (p IntervalParams) Disabled() bool { return p.RS+p.RR == 0 }
+// HasShare tells that this participant gets some of the RTCP
+// bandwidth, and so may send RTCP at all. None does when the SDP turned
+// RTCP off with RS and RR both 0 (IR.92 3.2.4). With RR at 0 and RS
+// above it, a participant that is not sending RTP gets none either: the
+// senders can then never be more than RS/(RS+RR) of the members, so the
+// non-senders always share RR alone (RFC 3556 2, RFC 3550 6.3.1 step
+// 1). A sender with RS at 0 still has a share: it is treated as a
+// non-sender and shares RR (RFC 3556 2).
+func (p IntervalParams) HasShare() bool {
+	if p.WeSent {
+		return p.RS+p.RR > 0
+	}
+	return p.RR > 0
+}
 
 // Deterministic is the interval Td of RFC 3550 6.3.1: the share of the
 // RTCP bandwidth this participant may use, but never below the fixed
 // minimum. When the senders are few, they share RS and the others RR;
-// otherwise everybody shares both alike (RFC 3556 2).
+// otherwise everybody shares both alike (RFC 3556 2). It is defined only
+// when HasShare is true: otherwise the share is 0 and no interval would
+// let the participant send.
 //
 // SIMPLIFIED: RFC 3550 6.2. The reduced minimum interval (360 s divided
 // by the session bandwidth in kbit/s) is not used: it is above 5 s for

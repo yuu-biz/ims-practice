@@ -427,7 +427,10 @@ func (m *Media) Stop() {
 	default:
 	}
 	close(m.stopped)
-	if m.started && !m.rtcpDisabled() {
+	// The BYE takes its share of the RTCP bandwidth too (RFC 3556 2). A
+	// UE without a share has never sent RTCP, and so sends no BYE
+	// either (RFC 3550 6.3.7).
+	if m.started && m.rtcpParams(time.Now(), false).HasShare() {
 		m.writeRTCP(true)
 	}
 	m.mu.Unlock()
@@ -720,9 +723,20 @@ func (m *Media) Stream() (Stream, bool) {
 	return *m.stream, true
 }
 
-// rtcpDisabled is IR.92 3.2.4: b=RS and b=RR of 0 turn RTCP off. m.mu
-// is held.
-func (m *Media) rtcpDisabled() bool { return m.stream.RS+m.stream.RR == 0 }
+// rtcpParams are the inputs of the RTCP interval at now. m.mu is held.
+func (m *Media) rtcpParams(now time.Time, initial bool) rtcp.IntervalParams {
+	p := rtcp.IntervalParams{
+		Members: 2, Senders: m.activeSenders(now), WeSent: m.weSent(now),
+		RS: m.stream.RS, RR: m.stream.RR, AvgSize: m.avgRTCPSize, Initial: initial,
+	}
+	if p.AvgSize == 0 {
+		// RFC 3550 6.3.2: the probable size of the first packet, with
+		// the UDP and IP headers: an SR with one report block and an
+		// SDES with the CNAME.
+		p.AvgSize = 28 + 52 + 12 + float64(len(m.cname))
+	}
+	return p
+}
 
 // sendRTCP sends a compound packet at the interval of RFC 3550 6.3.1.
 //
@@ -733,25 +747,21 @@ func (m *Media) rtcpDisabled() bool { return m.stream.RS+m.stream.RR == 0 }
 // e-3/2: between 2.05 and 6.16 s, so that some intervals would break
 // that rule. The cap keeps the spread below 5 s and costs a few more
 // packets than RFC 3550 alone.
+//
+// A UE without a share of the RTCP bandwidth sends nothing, and looks
+// again every second: the share can come when the stream changes, or
+// when the UE starts to send RTP with b=RR:0. The share is looked at
+// again when the interval ends, as the UE may have stopped sending in
+// the meantime.
 func (m *Media) sendRTCP() {
 	defer m.senders.Done()
 	initial := true
 	for {
 		m.mu.Lock()
-		disabled := m.rtcpDisabled()
-		params := rtcp.IntervalParams{
-			Members: 2, Senders: m.activeSenders(time.Now()), WeSent: m.weSent(time.Now()),
-			RS: m.stream.RS, RR: m.stream.RR, AvgSize: m.avgRTCPSize, Initial: initial,
-		}
-		if params.AvgSize == 0 {
-			// RFC 3550 6.3.2: the probable size of the first packet, with
-			// the UDP and IP headers: an SR with one report block and an
-			// SDES with the CNAME.
-			params.AvgSize = 28 + 52 + 12 + float64(len(m.cname))
-		}
+		params := m.rtcpParams(time.Now(), initial)
 		m.mu.Unlock()
 		wait := time.Second
-		if !disabled {
+		if params.HasShare() {
 			wait = rtcpInterval(params)
 		}
 		select {
@@ -759,15 +769,16 @@ func (m *Media) sendRTCP() {
 		case <-m.stopped:
 			return
 		}
-		if disabled {
-			continue
-		}
 		m.mu.Lock()
 		select {
 		case <-m.stopped:
 			m.mu.Unlock()
 			return
 		default:
+		}
+		if !m.rtcpParams(time.Now(), initial).HasShare() {
+			m.mu.Unlock()
+			continue
 		}
 		m.writeRTCP(false)
 		m.mu.Unlock()
@@ -781,21 +792,27 @@ var rtcpInterval = func(p rtcp.IntervalParams) time.Duration {
 	return min(p.Interval(mathrand.Float64()), rtcp.MinInterval)
 }
 
+// senderTimeout is how long a participant counts as a sender after its
+// last RTP packet: two intervals, taking an interval to be the 5 s
+// minimum (RFC 3550 6.3.3, 6.3.8). A test shortens it.
+var senderTimeout = 2 * rtcp.MinInterval
+
 // activeSenders counts the participants that sent RTP in the last two
-// intervals (RFC 3550 6.3.3), taking an interval to be the 5 s minimum.
-// m.mu is held.
+// intervals (RFC 3550 6.3.3). m.mu is held.
 func (m *Media) activeSenders(now time.Time) int {
 	n := 0
 	if m.weSent(now) {
 		n++
 	}
-	if now.Sub(m.lastRTPArrival) < 2*rtcp.MinInterval {
+	if now.Sub(m.lastRTPArrival) < senderTimeout {
 		n++
 	}
 	return n
 }
 
-func (m *Media) weSent(now time.Time) bool { return now.Sub(m.lastRTPSent) < 2*rtcp.MinInterval }
+// weSent is we_sent of RFC 3550 6.3.8: this side sent RTP lately. m.mu
+// is held.
+func (m *Media) weSent(now time.Time) bool { return now.Sub(m.lastRTPSent) < senderTimeout }
 
 // writeRTCP sends one compound packet: an SR when this side has sent
 // RTP lately, an RR otherwise, then the SDES with the CNAME (IR.92

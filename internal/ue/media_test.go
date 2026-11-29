@@ -496,6 +496,79 @@ func TestRTCPGoesBothWaysAndEndsWithBYE(t *testing.T) {
 	}
 }
 
+// TestRTCPTakesTheShareOfSendersOrOfReceivers is RFC 3556 2: b=RS is
+// the RTCP bandwidth of the UE while it sends RTP, and b=RR while it
+// does not. With b=RR:0 a UE that only receives has none, and sends no
+// RTCP and no BYE (RFC 3550 6.3.7).
+func TestRTCPTakesTheShareOfSendersOrOfReceivers(t *testing.T) {
+	ue.SetRTCPInterval(t, 20*time.Millisecond)
+	for _, c := range []struct {
+		name   string
+		rs, rr int
+		send   bool
+		want   bool
+	}{
+		{"a sender with b=RS:4000 and b=RR:0", 4000, 0, true, true},
+		{"a receiver with b=RS:0 and b=RR:4000", 0, 4000, false, true},
+		{"a receiver with b=RS:4000 and b=RR:0", 4000, 0, false, false},
+		{"a receiver with b=RS:0 and b=RR:0", 0, 0, false, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m, other := between(t, pcmu, nil)
+			if err := m.SetStream(ue.Stream{Remote: loopback(other.Port()), Codec: pcmu, RS: c.rs, RR: c.rr}); err != nil {
+				t.Fatal(err)
+			}
+			m.SetFlow(ue.Flow{Send: c.send, Receive: true})
+			m.Start(ue.Speech{PCM: ue.Tone(440, 10*time.Second)})
+			// A sender has its share once its first RTP has gone out, and
+			// the UE looks for a share every second until then.
+			if c.want {
+				waitFor(t, "RTCP", func() bool { return m.Stats().RTCPSent != 0 })
+			} else if came(watch, func() bool { return m.Stats().RTCPSent != 0 }) {
+				t.Errorf("%d RTCP packets, want none (%d RTP packets sent)", m.Stats().RTCPSent, m.Stats().PacketsSent)
+			}
+			m.Stop()
+			if !c.want && m.Stats().RTCPSent != 0 {
+				t.Errorf("%d RTCP packets after the end of the call, want no BYE", m.Stats().RTCPSent)
+			}
+		})
+	}
+}
+
+// TestRTCPFollowsTheUEFromReceiverToSender is RFC 3550 6.3.8 with
+// b=RR:0: the UE has a share of the RTCP bandwidth only while it counts
+// as a sender, and loses it once it has sent no RTP for the sender
+// timeout.
+func TestRTCPFollowsTheUEFromReceiverToSender(t *testing.T) {
+	ue.SetRTCPInterval(t, 20*time.Millisecond)
+	const timeout = 200 * time.Millisecond
+	ue.SetSenderTimeout(t, timeout)
+	m, other := between(t, pcmu, nil)
+	if err := m.SetStream(ue.Stream{Remote: loopback(other.Port()), Codec: pcmu, RS: 4000, RR: 0}); err != nil {
+		t.Fatal(err)
+	}
+	m.SetFlow(ue.Flow{Send: false, Receive: true})
+	m.Start(ue.Speech{PCM: ue.Tone(440, 30*time.Second)})
+	if came(watch, func() bool { return m.Stats().RTCPSent != 0 }) {
+		t.Fatalf("%d RTCP packets while receiving only with b=RR:0, want none", m.Stats().RTCPSent)
+	}
+
+	m.SetFlow(ue.Flow{Send: true, Receive: true})
+	waitFor(t, "RTCP once the UE sends RTP", func() bool { return m.Stats().RTCPSent != 0 })
+
+	m.SetFlow(ue.Flow{Send: false, Receive: true})
+	held := time.Now()
+	// Past the sender timeout, and past an interval that started before it.
+	waitFor(t, "the sender timeout to pass", func() bool { return time.Since(held) > 2*timeout })
+	before := m.Stats().RTCPSent
+	if came(watch, func() bool { return m.Stats().RTCPSent != before }) {
+		t.Errorf("%d RTCP packets after the UE stopped sending RTP, want none", m.Stats().RTCPSent-before)
+	}
+
+	m.SetFlow(ue.Flow{Send: true, Receive: true})
+	waitFor(t, "RTCP once the UE sends RTP again", func() bool { return m.Stats().RTCPSent != before })
+}
+
 // dtmfPeer is a socket that stands for the far end of a call, to read the
 // RTP that a Media sends.
 func dtmfPeer(t *testing.T) *net.UDPConn {
