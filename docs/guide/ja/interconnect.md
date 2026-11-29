@@ -714,7 +714,7 @@ Alert-Service-Centre は、ホーム網のサービスセンタのときと同�
 
 この手順書の 2 つの網は、これも使いません。役割 `sc` のノードは、ほかの網の加入者に標準の道で届けられます。TS 23.204 6.4 の SMS-GMSC として、受信者の網の HSS に S6c で問い合わせ、その HSS が指すサービングノードに SGd でショートメッセージを渡します。どちらも自網の DEA を通ります。
 
-SC は、受信者の網を番号から知ります。`sc` の節の `number_ranges` は、各接頭辞で始まる番号の網の MCC と MNC を、`network` は SC 自身の網の MCC と MNC を示します。SC は受信者ごとに、番号の先頭に一致する接頭辞のうち最も長い範囲を選びます（`internal/smsc/networks.go` の `routeTo`）。
+SC は、受信者の網を番号から知ります。`sc` の節の `number_ranges` は、各接頭辞で始まる番号の網の MCC と MNC を示します。SC 自身の網の MCC と MNC は、HSS と同じく、`home_domain` に入っているもの（TS 23.003 13.2）です。SC は受信者ごとに、番号の先頭に一致する接頭辞のうち最も長い範囲を選びます（`internal/smsc/networks.go` の `routeTo`）。
 
 1. 自網の範囲なら、SRR と RDR を自網の HSS に送ります。範囲を設定しないときと同じです。
 2. ほかの網の範囲なら、その網の realm `epc.mnc<MNC>.mcc<MCC>.3gppnetwork.org` を作ります。MCC も MNC も 3 桁で書くので、2 桁の MNC には先頭に 0 を付けます（TS 23.003 19.2）。SRR と RDR は、Destination-Realm にこの realm を入れ、Destination-Host を入れません。SC が知っているのは受信者の MCC と MNC で、HSS の名前ではないからです（TS 29.338 5.3.1.1.2）。送り先は種類 `dea` の相手、つまり SC の網の DEA で、DEA がこの realm で中継します。
@@ -725,9 +725,9 @@ SC は、受信者の網を番号から知ります。`sc` の節の `number_ran
 `number_ranges` が無ければ、受信者はすべて SC の網の加入者です。このプロジェクトの構成はどれもこの形です。網 A の SC は、たとえば次のように書けます。網 B の番号 `+1202555015x` は網 A の範囲の内側にあり、長いほうの接頭辞が選ばれます。
 
 ```yaml
+home_domain: ims.mnc001.mcc001.3gppnetwork.org
 sc:
   address: "+12025550100"
-  network: {mcc: "001", mnc: "01"}
   number_ranges:
     - {prefix: "+120255501", mcc: "001", mnc: "01"}
     - {prefix: "+1202555015", mcc: "001", mnc: "02"}
@@ -740,7 +740,7 @@ diameter:
     - {address: dea.epc.mnc001.mcc001.3gppnetwork.org:3868, origin_host: dea.epc.mnc001.mcc001.3gppnetwork.org, kind: dea}
 ```
 
-設定は、同じ接頭辞を 2 回書いたもの、SC の網の範囲が 1 つも無いもの、ほかの網の範囲があるのに種類 `dea` の相手が無いもの、そうした範囲が無いのに種類 `dea` の相手があるものを断ります。`cmd/ims/sc_interconnect_test.go` の `TestTheSCReachesAnotherNetworkThroughTheDEAs` は、SC、2 つの DEA、それぞれの網の HSS と IP-SM-GW の代わりを 1 つのプロセスで動かし、網 B の不在の加入者へのショートメッセージを追います。DEA を通る SRR、TFR、RDR、戻ってくる知らせ、2 回目の TFR が届いたあとの status report です。
+設定は、`home_domain` が `ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org` の形でなく SC の網の MCC と MNC が分からないのに範囲を書いたもの、同じ接頭辞を 2 回書いたもの、SC の網の範囲が 1 つも無いもの、ほかの網の範囲があるのに種類 `dea` の相手が無いもの、そうした範囲が無いのに種類 `dea` の相手があるものを断ります。`cmd/ims/sc_interconnect_test.go` の `TestTheSCReachesAnotherNetworkThroughTheDEAs` は、SC、2 つの DEA、それぞれの網の HSS と IP-SM-GW の代わりを 1 つのプロセスで動かし、網 B の不在の加入者へのショートメッセージを追います。DEA を通る SRR、TFR、RDR、戻ってくる知らせ、2 回目の TFR が届いたあとの status report です。
 
 ## Wireshark の表示フィルタ
 

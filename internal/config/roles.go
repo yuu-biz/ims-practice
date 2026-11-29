@@ -949,8 +949,9 @@ type SC struct {
 	// autonomous retries to the operator. Nil takes the schedule of
 	// smsc.DefaultRetrySchedule.
 	RetryDelays []time.Duration
-	// Numbering is the network of the SC and the number ranges that give
-	// the network of each recipient, so that the SC sends the S6c
+	// Numbering is the network of the SC, which the MCC and the MNC of
+	// home_domain give, and the number ranges that give the network of
+	// each recipient, so that the SC sends the S6c
 	// requests for a recipient of another network to the realm of that
 	// network through the DEA (TS 29.338 5.3.1.1.2). Nil, without
 	// number_ranges, has every recipient in the network of the SC.
@@ -960,15 +961,9 @@ type SC struct {
 type rawSC struct {
 	Address     string          `yaml:"address"`
 	RetryDelays []time.Duration `yaml:"retry_delays"`
-	// Network is the PLMN of the SC, which number_ranges needs to tell
-	// the ranges of its own network from those of the others.
-	Network      *rawPLMN         `yaml:"network"`
+	// NumberRanges tell the ranges of the network of the SC from those of
+	// the others by the MCC and the MNC of home_domain.
 	NumberRanges []rawNumberRange `yaml:"number_ranges"`
-}
-
-type rawPLMN struct {
-	MCC string `yaml:"mcc"`
-	MNC string `yaml:"mnc"`
 }
 
 // rawNumberRange is one number range: the numbers that begin with
@@ -980,32 +975,25 @@ type rawNumberRange struct {
 	MNC    string `yaml:"mnc"`
 }
 
-// validate reads a PLMN. TS 23.003 2.2: the MCC has three digits and the
-// MNC two or three.
-func (raw rawPLMN) validate() (smsc.PLMN, error) {
-	if !isDigits(raw.MCC, 3, 3) || !isDigits(raw.MNC, 2, 3) {
-		return smsc.PLMN{}, fmt.Errorf("MCC %q and MNC %q must be three digits and two or three digits", raw.MCC, raw.MNC)
-	}
-	return smsc.PLMN{MCC: raw.MCC, MNC: raw.MNC}, nil
-}
-
-// validateNumbering reads network and number_ranges. It refuses a
+// validateNumbering reads number_ranges, with the network of the SC
+// from homeDomain, the home network domain of TS 23.003 13.2, as the HSS
+// makes its realm of 19.2 from it (homeNetworkRealm). It refuses a
 // prefix listed twice, which would give one number two networks. A
 // range inside a longer one is allowed: the longest prefix that
 // matches a number gives its network.
-func (raw *rawSC) validateNumbering() (*smsc.Numbering, error) {
+func (raw *rawSC) validateNumbering(homeDomain string) (*smsc.Numbering, error) {
 	switch {
-	case raw.Network == nil && raw.NumberRanges == nil:
+	case raw.NumberRanges == nil:
 		return nil, nil
-	case raw.Network == nil:
-		return nil, errors.New("network: required with number_ranges, to tell the ranges of the network of the SC")
 	case len(raw.NumberRanges) == 0:
-		return nil, errors.New("number_ranges: required with network, and not empty")
+		return nil, errors.New("number_ranges: empty; leave it out for an SC whose recipients are all of its own network")
 	}
-	home, err := raw.Network.validate()
-	if err != nil {
-		return nil, fmt.Errorf("network: %w", err)
+	mcc, mnc, ok := homeNetworkPLMN(homeDomain)
+	if !ok {
+		return nil, fmt.Errorf("number_ranges: home_domain %q is not of the form ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org (TS 23.003 13.2), "+
+			"so it gives no MCC and MNC to tell the ranges of the network of the SC", homeDomain)
 	}
+	home := smsc.PLMN{MCC: mcc, MNC: mnc}
 	n := &smsc.Numbering{Home: home}
 	ownRange := false
 	for i, r := range raw.NumberRanges {
@@ -1016,10 +1004,11 @@ func (raw *rawSC) validateNumbering() (*smsc.Numbering, error) {
 		if slices.ContainsFunc(n.Ranges, func(o smsc.NumberRange) bool { return o.Prefix == prefix }) {
 			return nil, fmt.Errorf("number_ranges[%d].prefix: %q listed twice", i, r.Prefix)
 		}
-		network, err := rawPLMN{MCC: r.MCC, MNC: r.MNC}.validate()
-		if err != nil {
-			return nil, fmt.Errorf("number_ranges[%d]: %w", i, err)
+		// TS 23.003 2.2: the MCC has three digits and the MNC two or three.
+		if !isDigits(r.MCC, 3, 3) || !isDigits(r.MNC, 2, 3) {
+			return nil, fmt.Errorf("number_ranges[%d]: MCC %q and MNC %q must be three digits and two or three digits", i, r.MCC, r.MNC)
 		}
+		network := smsc.PLMN{MCC: r.MCC, MNC: r.MNC}
 		ownRange = ownRange || network.Realm() == home.Realm()
 		n.Ranges = append(n.Ranges, smsc.NumberRange{Prefix: prefix, Network: network})
 	}
@@ -1039,7 +1028,7 @@ func (c SC) OtherNetworks() bool {
 	})
 }
 
-func (raw *rawSC) validate() (SC, error) {
+func (raw *rawSC) validate(homeDomain string) (SC, error) {
 	address, err := e164Digits(raw.Address)
 	if err != nil {
 		return SC{}, fmt.Errorf("address: %w", err)
@@ -1052,7 +1041,7 @@ func (raw *rawSC) validate() (SC, error) {
 			return SC{}, fmt.Errorf("retry_delays[%d]: %v is not a positive duration", i, d)
 		}
 	}
-	numbering, err := raw.validateNumbering()
+	numbering, err := raw.validateNumbering(homeDomain)
 	if err != nil {
 		return SC{}, err
 	}
@@ -1152,15 +1141,26 @@ func (raw *rawEPC) validate() (EPC, error) {
 // whose MNC has three digits as well. A home network domain of another
 // form, such as operator.com, carries no MCC and MNC, and gives "".
 func homeNetworkRealm(homeDomain string) string {
-	labels := strings.Split(strings.ToLower(homeDomain), ".")
-	if len(labels) != 5 || labels[0] != "ims" || labels[3] != "3gppnetwork" || labels[4] != "org" {
-		return ""
-	}
-	mnc, mcc := strings.TrimPrefix(labels[1], "mnc"), strings.TrimPrefix(labels[2], "mcc")
-	if labels[1] == mnc || labels[2] == mcc || !isDigits(mnc, 3, 3) || !isDigits(mcc, 3, 3) {
+	mcc, mnc, ok := homeNetworkPLMN(homeDomain)
+	if !ok {
 		return ""
 	}
 	return "epc.mnc" + mnc + ".mcc" + mcc + ".3gppnetwork.org"
+}
+
+// homeNetworkPLMN is the MCC and the MNC that the home network domain
+// ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org of TS 23.003 13.2 carries, each
+// of three digits. ok is false for a domain of another form.
+func homeNetworkPLMN(homeDomain string) (mcc, mnc string, ok bool) {
+	labels := strings.Split(strings.ToLower(homeDomain), ".")
+	if len(labels) != 5 || labels[0] != "ims" || labels[3] != "3gppnetwork" || labels[4] != "org" {
+		return "", "", false
+	}
+	mnc, mcc = strings.TrimPrefix(labels[1], "mnc"), strings.TrimPrefix(labels[2], "mcc")
+	if labels[1] == mnc || labels[2] == mcc || !isDigits(mnc, 3, 3) || !isDigits(mcc, 3, 3) {
+		return "", "", false
+	}
+	return mcc, mnc, true
 }
 
 func isDigits(s string, min, max int) bool {

@@ -434,7 +434,7 @@ func (raw rawConfig) validate(dir string) (Config, error) {
 		return Config{}, err
 	}
 	if raw.SC != nil {
-		c, err := raw.SC.validate()
+		c, err := raw.SC.validate(cfg.HomeDomain)
 		if err != nil {
 			return Config{}, fmt.Errorf("sc: %w", err)
 		}

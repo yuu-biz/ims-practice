@@ -714,7 +714,7 @@ A node of the `dea` role has no other Diameter role. The DEA counts the requests
 
 The two networks of this guide do not use this either. A node of the `sc` role can reach the subscribers of another network the standard way, as the SMS-GMSC of TS 23.204 6.4: it asks the HSS of the network of the recipient over S6c, and hands the short message over SGd to the serving node that this HSS names, both through the DEA of its own network.
 
-The SC learns the network of the recipient from the number. The `number_ranges` of its `sc` section give the MCC and the MNC of the network of the numbers that begin with each prefix, and `network` gives those of the network of the SC. For each recipient, the SC takes the range with the longest prefix that the number begins with (`routeTo` in `internal/smsc/networks.go`):
+The SC learns the network of the recipient from the number. The `number_ranges` of its `sc` section give the MCC and the MNC of the network of the numbers that begin with each prefix, and the MCC and the MNC in `home_domain` (TS 23.003 13.2) are those of the network of the SC, as for the HSS. For each recipient, the SC takes the range with the longest prefix that the number begins with (`routeTo` in `internal/smsc/networks.go`):
 
 1. A range of its own network: the SRR and the RDR go to the HSS of its network, as they do without ranges.
 2. A range of another network: the SC builds the realm of that network, `epc.mnc<MNC>.mcc<MCC>.3gppnetwork.org`, in which both codes have three digits, so an MNC of two digits gets a zero in front (TS 23.003 19.2). The SRR and the RDR carry that realm in Destination-Realm and no Destination-Host, since the SC knows the MCC and the MNC of the recipient and not the name of its HSS (TS 29.338 5.3.1.1.2). They go to a peer of kind `dea`, the DEA of the network of the SC, which relays them by that realm.
@@ -725,9 +725,9 @@ The SRA of the other network names the serving node, such as the IP-SM-GW that a
 Without `number_ranges`, every recipient is a subscriber of the network of the SC, as in the configurations of this project. The SC of network A could read as below. The numbers of network B, `+1202555015x`, lie inside the range of network A, and the longer prefix wins.
 
 ```yaml
+home_domain: ims.mnc001.mcc001.3gppnetwork.org
 sc:
   address: "+12025550100"
-  network: {mcc: "001", mnc: "01"}
   number_ranges:
     - {prefix: "+120255501", mcc: "001", mnc: "01"}
     - {prefix: "+1202555015", mcc: "001", mnc: "02"}
@@ -740,7 +740,7 @@ diameter:
     - {address: dea.epc.mnc001.mcc001.3gppnetwork.org:3868, origin_host: dea.epc.mnc001.mcc001.3gppnetwork.org, kind: dea}
 ```
 
-The configuration refuses a prefix listed twice, ranges with none of the network of the SC, a range of another network without a peer of kind `dea`, and a peer of kind `dea` without such a range. `TestTheSCReachesAnotherNetworkThroughTheDEAs` in `cmd/ims/sc_interconnect_test.go` runs an SC, two DEAs and stand-ins for the HSS and the IP-SM-GW of each network in one process, and follows a short message for an absent subscriber of network B: the SRRs, the TFR and the RDR through the DEAs, the alert back, and the status report once the second TFR is delivered.
+The configuration refuses ranges with a `home_domain` that is not of the form `ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org`, which gives no MCC and MNC for the network of the SC, a prefix listed twice, ranges with none of the network of the SC, a range of another network without a peer of kind `dea`, and a peer of kind `dea` without such a range. `TestTheSCReachesAnotherNetworkThroughTheDEAs` in `cmd/ims/sc_interconnect_test.go` runs an SC, two DEAs and stand-ins for the HSS and the IP-SM-GW of each network in one process, and follows a short message for an absent subscriber of network B: the SRRs, the TFR and the RDR through the DEAs, the alert back, and the status report once the second TFR is delivered.
 
 ## Wireshark display filters
 
