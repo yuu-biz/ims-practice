@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/yuu-biz/ims-practice/internal/interconnect"
 	"github.com/yuu-biz/ims-practice/internal/sdp"
@@ -105,20 +106,58 @@ func TestRemovedOptionTagsStayOffTheMessagesOfACallThatLeaves(t *testing.T) {
 			p := newPair(t, profileOfB(policy, tags...))
 			call := p.a.invite(t, p.b.sipURI(), p.a.offer(t, sdp.VoLTECodecs(), 1, ""), nil)
 			in := p.b.nextCall(t)
-			in.Handle(p.b.answerInDialog(nil))
+			// The callee's Accept of the caller's re-INVITE returns once
+			// the ACK of its 2xx has come.
+			reinviteAccepted := make(chan error, 1)
+			inDialog := p.b.answerInDialog(nil)
+			in.Handle(func(r *sip.InDialogRequest) {
+				if r.Request.Method != sip.INVITE {
+					inDialog(r)
+					return
+				}
+				answer, err := answerTo(p.b, r.Request)
+				if err == nil {
+					_, err = r.Accept(answer)
+				}
+				reinviteAccepted <- err
+			})
 			// Reliable, so that network A's IBCF sends a PRACK across.
 			if err := in.Progress(183, p.b.answer(t, in.Request)); err != nil {
 				t.Fatalf("183: %v", err)
 			}
-			go in.Accept(sip.Body{})
+			accepted := make(chan error, 1)
+			go func() {
+				_, err := in.Accept(sip.Body{})
+				accepted <- err
+			}()
 			if ok := final(t, call); ok.StatusCode != 200 {
 				t.Fatalf("the INVITE got %d, want 200", ok.StatusCode)
 			}
+			p.waitAnswerAcknowledged(t, accepted)
+
+			if resp, err := call.ReInvite(p.a.offer(t, sdp.VoLTECodecs(), 2, "")); err != nil || resp.StatusCode != 200 {
+				t.Fatalf("the caller's re-INVITE got %v %v, want 200", resp, err)
+			}
+			// The callee's re-INVITE below goes the other way, so it waits
+			// until the callee and each IBCF have the ACK of their 2xx to
+			// the caller's (RFC 3261 14.1).
+			select {
+			case err := <-reinviteAccepted:
+				if err != nil {
+					t.Fatalf("the callee's 2xx to the caller's re-INVITE: %v", err)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("the callee got no ACK for its 2xx to the caller's re-INVITE")
+			}
+			inA, _ := planA.instanceHosts(0)
+			inB, _ := planB.instanceHosts(0)
+			p.a.waitReInviteAcknowledged(t, inA, "ibcf1-internal")
+			p.b.waitReInviteAcknowledged(t, inB, "ibcf1-external")
+
 			for _, step := range []struct {
 				what string
 				send func() (*sip.Message, error)
 			}{
-				{"the caller's re-INVITE", func() (*sip.Message, error) { return call.ReInvite(p.a.offer(t, sdp.VoLTECodecs(), 2, "")) }},
 				{"the caller's UPDATE", func() (*sip.Message, error) { return call.Update(p.a.offer(t, sdp.VoLTECodecs(), 3, "")) }},
 				{"the callee's re-INVITE", func() (*sip.Message, error) { return in.ReInvite(p.b.offer(t, sdp.VoLTECodecs(), 4, "")) }},
 				{"the callee's UPDATE", func() (*sip.Message, error) { return in.Update(p.b.offer(t, sdp.VoLTECodecs(), 5, "")) }},
@@ -177,10 +216,18 @@ func TestRemovedOptionTagsStayOffTheMessagesOfACallThatComesIn(t *testing.T) {
 			if err := in.Progress(183, sip.Body{}); err != nil {
 				t.Fatalf("183: %v", err)
 			}
-			go in.Accept(p.a.answer(t, in.Request))
+			answer := p.a.answer(t, in.Request)
+			accepted := make(chan error, 1)
+			go func() {
+				_, err := in.Accept(answer)
+				accepted <- err
+			}()
 			if ok := final(t, call); ok.StatusCode != 200 {
 				t.Fatalf("the INVITE got %d, want 200", ok.StatusCode)
 			}
+			// The callee's re-INVITE goes once each UA has the ACK of its
+			// 2xx, as a UA waits for it before it sends one (RFC 3261 14.1).
+			p.waitAnswerAcknowledged(t, accepted)
 			if resp, err := in.ReInvite(p.a.offer(t, sdp.VoLTECodecs(), 2, "")); err != nil || resp.StatusCode != 200 {
 				t.Fatalf("the callee's re-INVITE got %v %v, want 200", resp, err)
 			}
