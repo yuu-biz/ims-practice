@@ -104,34 +104,35 @@ UE 1 は、自分が送った MESSAGE の Call-ID を覚えておき、submit re
 
 ## S-CSCF が IP-SM-GW を呼び込む iFC
 
-S-CSCF は、どの要求をどの AS へ送るかを、登録のときに SAA の User-Data で受け取った iFC で決めます（TS 29.228 B.2.2）。この構成の iFC は `deploy/compose/hss.yaml` にあり、SMS over IP に関わるものは 3 つです。
+S-CSCF は、どの要求をどの AS へ送るかを、登録のときに SAA の User-Data で受け取った iFC で決めます（TS 29.228 B.2.2）。この構成の iFC は `deploy/compose/hss.yaml` にあり、SMS over IP に関わるものは 2 つです。
 
 | 優先度 | 一致する要求 | 送り先と DefaultHandling |
 | --- | --- | --- |
 | 0 | REGISTER のすべて | IP-SM-GW に第三者 REGISTER を送る。ServiceInfo に利用者の MSISDN。SESSION_CONTINUED |
 | 1 | 登録済みの利用者が送る MESSAGE で、Content-Type が `application/vnd.3gpp.sms` のもの | IP-SM-GW。SESSION_TERMINATED |
-| 2 | 登録済みの利用者に宛てた同じ MESSAGE。ただし IP-SM-GW 自身が送ったものは除く | IP-SM-GW |
 
 1 通目の MESSAGE は、UE 1 が送るので優先度 1 に一致します。Request-URI は SC の `tel:+12025550100` ですが、S-CSCF はそこへは送らず、Route の先頭に IP-SM-GW を入れて送ります（TS 24.229 5.4.3.2）。4 通目と 6 通目の delivery report も、それぞれ UE 2 と UE 1 が送る SMS のボディの MESSAGE なので、送った UE 自身の優先度 1 に一致して IP-SM-GW に届きます。
 
-IP-SM-GW から UE へ向かう 2、3、5 通目は、IP-SM-GW が UA として新しく始める要求です。IP-SM-GW はこれをホーム網の入口の I-CSCF へ送り、I-CSCF が LIR で利用者の S-CSCF を探します（TS 24.229 5.7.3）。S-CSCF にとっては、利用者に宛てた MESSAGE です。ここで優先度 2 の条件を見ます。
+優先度 1 の条件は次のとおりです。
 
 [deploy/compose/hss.yaml](../../../deploy/compose/hss.yaml)
 
 ```yaml
-      - priority: 2
+      - priority: 1
         feature: sms
         trigger_point:
           condition_type_cnf: true
           spt:
             - {group: [0], method: MESSAGE}
+            # The media type in any case (RFC 2045 5.1), with or without
+            # parameters. Annex F of TS 29.228 matches the content with
+            # case, and its regular expressions have no flag to fold it.
             - {group: [1], sip_header: {header: ^Content-Type$, content: '^[Aa][Pp][Pp][Ll][Ii][Cc][Aa][Tt][Ii][Oo][Nn]/[Vv][Nn][Dd]\.3[Gg][Pp][Pp]\.[Ss][Mm][Ss]([[:space:]]*;.*)?$'}}
-            - {group: [2], session_case: TERMINATING_REGISTERED}
-            - {group: [3], condition_negated: true, sip_header: {header: ^P-Asserted-Identity$, content: 'sip:ipsmgw\.ims\.mnc001\.mcc001\.3gppnetwork\.org'}}
-        application_server: {server_name: sip:ipsmgw.ims.mnc001.mcc001.3gppnetwork.org:5060}
+            - {group: [2], session_case: ORIGINATING_REGISTERED}
+        application_server: {server_name: sip:ipsmgw.ims.mnc001.mcc001.3gppnetwork.org:5060, default_handling: SESSION_TERMINATED}
 ```
 
-4 つの SPT は別々の Group にあり、`condition_type_cnf: true` なので、4 つすべてが成り立つときだけ一致します。最後の SPT は `condition_negated: true` で、「P-Asserted-Identity が IP-SM-GW の URI である」の否定です。IP-SM-GW は自分が送る MESSAGE の P-Asserted-Identity に自分の URI を入れるので、2、3、5 通目はこの条件に一致しません。否定が無ければ、IP-SM-GW が UE へ送った MESSAGE が、また IP-SM-GW に戻ってしまいます（TS 23.218 5.2.3 NOTE 5）。この条件に一致するのは、ほかの網から利用者に届いたショートメッセージで、それは [網間接続](interconnect.md) の主題です。
+3 つの SPT は別々の Group にあり、`condition_type_cnf: true` なので、3 つすべてが成り立つときだけ一致します。メソッドが MESSAGE であること、Content-Type が SMS over IP のメディアタイプであること、登録済みの利用者が送る要求のセッションケースであることです。テキストのチャットなど、ほかのボディの MESSAGE は IP-SM-GW へ行きません。
 
 S-CSCF は、この組み合わせを次のように評価します。
 
@@ -165,9 +166,11 @@ func (t TriggerPoint) matches(req *sip.Message, sc SessionCase) bool {
 }
 ```
 
-各 SPT の結果を `ConditionNegated` で反転してから、Group ごとに集めます。連言標準形では、どの Group にも成り立つ SPT が 1 つは要ります。同じ Group の SPT は OR、Group どうしは AND になる、ということです（TS 29.228 B.2.3）。優先度 2 では各 Group に SPT が 1 つずつなので、4 つの AND です。
+各 SPT の結果を `ConditionNegated` で反転してから（否定の SPT は、その条件が成り立たないときに成り立ちます）、Group ごとに集めます。連言標準形では、どの Group にも成り立つ SPT が 1 つは要ります。同じ Group の SPT は OR、Group どうしは AND になる、ということです（TS 29.228 B.2.3）。優先度 1 では各 Group に SPT が 1 つずつなので、3 つの AND です。
 
-![IP-SM-GW が UE 2 へ送る 3 通目の MESSAGE は、P-Asserted-Identity が IP-SM-GW なので優先度 2 に一致せず、S-CSCF から P-CSCF へ進む](figures/06-sms.ifc.deliver-on.svg)
+IP-SM-GW から UE へ向かう 2、3、5 通目は、IP-SM-GW が UA として新しく始める要求です。IP-SM-GW はこれをホーム網の入口の I-CSCF へ送り、I-CSCF が LIR で利用者の S-CSCF を探します（TS 24.229 5.7.3）。S-CSCF にとっては、利用者に宛てた着信側の MESSAGE です。利用者の条件に着信側のものは無いので、S-CSCF は AS を呼ばず、利用者の連絡先へ進みます（TS 24.229 5.4.3.3 の手順 4）。利用者に宛てた SMS のボディの MESSAGE に一致する条件があると、これらの MESSAGE は、送った IP-SM-GW にまた戻ってしまいます（TS 23.218 5.2.3 NOTE 5）。ほかの網から利用者に届くショートメッセージも、MESSAGE では来ません。その網の SC が SGd で IP-SM-GW に渡します。それは [網間接続](interconnect.md) の主題です。
+
+![IP-SM-GW が UE 2 へ送る 3 通目の MESSAGE は、UE 2 のどの条件にも一致せず、S-CSCF から P-CSCF へ進む](figures/06-sms.ifc.deliver-on.svg)
 
 DefaultHandling は、AS が応答しないときの扱いです。どちらにするかは仕様ではなく運用者が選びます。この構成では、登録の条件を SESSION_CONTINUED にしています。IP-SM-GW が答えなくても登録は残ります。UE が送る MESSAGE の条件は SESSION_TERMINATED です。ショートメッセージを扱えるノードはほかに無いので、IP-SM-GW が答えなければ、S-CSCF は MESSAGE をそこで終わらせ、UE は失敗の応答を受けます。SESSION_CONTINUED にすると、S-CSCF は MESSAGE を Request-URI の SC の番号へ送ろうとし、ENUM に無い番号として 404 を返すことになります。
 

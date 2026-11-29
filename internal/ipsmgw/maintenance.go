@@ -39,10 +39,8 @@ import (
 //     longer holds;
 //   - every delivery that the stub of the SC in this node hands it
 //     (Deliver, servicecentre.go). The stub asks this instance only for
-//     what this instance began: the
-//     SMS-DELIVER of a short message it took from a UE, the
-//     SMS-STATUS-REPORT of a delivery it ended, and the short message of
-//     another IMS network that it took in a MESSAGE;
+//     what this instance began: the SMS-DELIVER of a short message it
+//     took from a UE, and the SMS-STATUS-REPORT of a delivery it ended;
 //   - the expiries of TR1N that its sweep claims (claimDue). The SC
 //     hears the outcome of every delivery, and a delivery whose report
 //     never came has none until a sweep ends it; the claim is this
@@ -65,11 +63,7 @@ import (
 //     (regevent.go);
 //   - the MESSAGE of a short message from a UE, and of a notification
 //     that the UE has memory again (TS 24.341 5.3.3.4.1). Each starts
-//     the transfer of a short message;
-//   - the MESSAGE of a short message that the IP-SM-GW of another IMS
-//     network sends to a user of this one (TS 23.204 6.4a step 2). It
-//     has begun in that network, but nothing of it has reached this
-//     instance's hands, so another instance can take it whole.
+//     the transfer of a short message.
 //
 // A method that the IP-SM-GW does not take at all keeps its 405 (Method
 // Not Allowed) whatever the administrative state (OnRequest): the
@@ -91,9 +85,9 @@ import (
 // sends the request on to the next instance that DNS gave for the
 // server name (RFC 3263 4.3), and with none left applies the default
 // handling of the criterion: TS 24.229 5.4.1.7 for the third-party
-// REGISTER, 5.4.3.2 and 5.4.3.3 for the rest. In
-// deploy/compose/hss.yaml the criterion of the MESSAGE that a user
-// sends says SESSION_TERMINATED, and the others SESSION_CONTINUED, so:
+// REGISTER, 5.4.3.2 for a MESSAGE. In deploy/compose/hss.yaml the
+// criterion of the MESSAGE that a user sends says SESSION_TERMINATED,
+// and that of the REGISTER SESSION_CONTINUED, so:
 //
 //   - a third-party REGISTER that no instance answers leaves the
 //     registration as it is (5.4.1.7). For a registration or a
@@ -116,11 +110,7 @@ import (
 //     short message. TS 24.341 5.3.1.2 gives the SM-over-IP sender no
 //     handling of a failure response to that MESSAGE: it takes the
 //     submit report that comes in a MESSAGE of its own, and nothing
-//     else;
-//   - a MESSAGE of the terminating case, the short message of another
-//     IMS network, goes on to the recipient's registered contact
-//     (5.4.3.3, then 5.4.3.2 step 10 onwards), so the UE gets the
-//     RP-DATA of that network with no IP-SM-GW of this one in between.
+//     else.
 
 // role is the name of the IP-SM-GW in the configuration file, and the
 // path segment of the maintenance API.

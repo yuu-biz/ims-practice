@@ -244,7 +244,6 @@ The iFCs of `deploy/compose/hss.yaml` have these values. The results are for thi
 | --- | --- | --- | --- | --- |
 | 0 | REGISTER | IP-SM-GW | SESSION_CONTINUED | The registration stays, and calls go both ways. Even after the IP-SM-GW is back, the user cannot receive SMS until the next re-registration |
 | 1 | A MESSAGE with SMS that the user sends | IP-SM-GW | SESSION_TERMINATED | The short message ends with a failure response (500 for a 503, 504 when no response came) |
-| 2 | A MESSAGE with SMS for the user, from another network | IP-SM-GW | None (handled as continued) | Goes on to the callee's contact without the IP-SM-GW |
 | 10 | An INVITE the user makes | MMTel AS | SESSION_TERMINATED | The call fails |
 | 11 | An INVITE to a registered user | MMTel AS | SESSION_CONTINUED | Reaches the callee. Incoming barring and forwarding do not work |
 | 12 | An INVITE to an unregistered user | MMTel AS | SESSION_CONTINUED | The S-CSCF returns 480. CFNL forwarding does not work |

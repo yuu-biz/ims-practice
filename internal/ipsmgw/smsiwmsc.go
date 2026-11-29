@@ -90,10 +90,8 @@ func (c *SMSIWMSC) Submit(ctx context.Context, originator sms.Address, submit sm
 }
 
 // Report has nothing to carry over SGd: the IP-SM-GW answers each short
-// message that the SC brought it in the TFA of that TFR (sgd.go), so the
-// only delivery whose outcome reaches here is one that another IMS
-// network sent straight to this network, which the SC of this network
-// knows nothing of (shortMessageFromPeer in message.go).
+// message that the SC brought it in the TFA of that TFR (sgd.go), and
+// takes no other delivery whose outcome would come here.
 func (c *SMSIWMSC) Report(_ context.Context, reference string, outcome Outcome) {
 	c.log.Info("delivery ended; the SC of this network has nothing waiting for it",
 		"reference", reference, "outcome", outcome.String())

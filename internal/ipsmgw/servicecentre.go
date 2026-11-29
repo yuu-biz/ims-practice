@@ -65,8 +65,8 @@ type Delivery struct {
 	TPDU sms.TPDU
 	// ServiceCentre is the RP-Originator Address of the RP-DATA: the SC
 	// that took the short message (TS 24.011 8.2.5.1). The zero value is
-	// the SC of this IP-SM-GW; a short message from another network
-	// keeps the SC of that network.
+	// the SC of this IP-SM-GW; a short message that a TFR brought keeps
+	// the SC-Address of that TFR (sgd.go).
 	ServiceCentre sms.Address
 	// OverSGd marks a short message that came in a TFR (sgd.go), whose
 	// Reference names that one TFR. Its outcome goes into the

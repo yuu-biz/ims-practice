@@ -9,9 +9,8 @@ import (
 	"github.com/yuu-biz/ims-practice/internal/sms"
 )
 
-// This file holds the short messages between IMS networks:
-// one that the SC hands over for a user of another network, and one
-// that another network hands over for a user of this one.
+// This file holds the short message that the SC hands over for a user
+// of another IMS network.
 
 const peerUser = "sip:+12025550151@ims.mnc002.mcc001.3gppnetwork.org;user=phone"
 
@@ -61,37 +60,4 @@ func TestDeliveryInTheHomeNetworkWithAnIBCF(t *testing.T) {
 	h := newHarnessWith(t, ipsmgw.NewMemoryStore(), time.Minute, answerOK, withIBCF(t))
 	h.g.Deliver(ipsmgw.Delivery{Reference: "ref", Recipient: bobTel, TPDU: deliver})
 	checkHeaders(t, h.next(), map[string]string{"Route": "<sip:" + domain + ";lr>", "P-Asserted-Identity": "<" + ownURI + ">"})
-}
-
-// TestShortMessageFromAnotherNetworkIsDelivered is TS 23.204 6.4a: the
-// S-CSCF brings a short message from another network for Bob, in the
-// terminating case. The IP-SM-GW answers 202 and delivers the
-// SMS-DELIVER to Bob with the SC of the other network in the RP-OA,
-// and the outcome goes to the SC under the Call-ID of that MESSAGE.
-func TestShortMessageFromAnotherNetworkIsDelivered(t *testing.T) {
-	h := newHarness(t, ipsmgw.NewMemoryStore(), time.Minute, answerOK)
-	peerSC := sms.InternationalNumber("+12025550150")
-	m := message(marshal(t, sms.RPDataNetworkToMS{MessageReference: 7, OriginatorAddress: peerSC, UserData: marshal(t, deliver)}))
-	m.RequestURI = bobTel
-	m.Set("To", "<"+bobTel+">")
-	m.Set("P-Asserted-Identity", "<sip:+12025550150@ims.mnc002.mcc001.3gppnetwork.org;user=phone>")
-	m.Set("P-Served-User", "<"+bobTel+">;sescase=term;regstate=reg")
-	if resp := h.send(m); resp.StatusCode != 202 {
-		t.Fatalf("got %d, want 202", resp.StatusCode)
-	}
-	mt := h.next()
-	if mt.RequestURI != bobTel || mt.Get("P-Asserted-Identity") != "<"+ownURI+">" || mt.Get("In-Reply-To") != "" {
-		t.Errorf("delivery to %s from %s, In-Reply-To %q", mt.RequestURI, mt.Get("P-Asserted-Identity"), mt.Get("In-Reply-To"))
-	}
-	data, ok := parseRP(t, mt).(sms.RPDataNetworkToMS)
-	if !ok || data.OriginatorAddress != peerSC {
-		t.Fatalf("RP = %+v, want RP-DATA with the other network's SC", parseRP(t, mt))
-	}
-	if tpdu, err := sms.ParseTPDU(data); err != nil || tpdu.(sms.Deliver).OriginatingAddress != deliver.OriginatingAddress {
-		t.Errorf("TPDU = %+v, %v", tpdu, err)
-	}
-	h.send(deliveryReport(t, mt, sms.RPAck{Direction: sms.MSToNetwork, MessageReference: data.MessageReference}))
-	if got := h.nextReport(); got != (reported{m.Get("Call-ID"), ipsmgw.Delivered}) {
-		t.Errorf("SC heard %+v", got)
-	}
 }

@@ -42,11 +42,11 @@ func (g *IPSMGW) message(st *sip.ServerTransaction) {
 	log = log.With("sender", sender)
 	// TS 23.204 6.5b step 2: a request from a user this IP-SM-GW serves
 	// is a sign that the UE is there again, whatever the request
-	// carries. An asserted identity that belongs to no such user, as the
-	// short message of another IMS network carries, has no subscription
-	// to find and leaves everything as it is. It runs beside the answer,
-	// so that the Sh exchange it may need does not hold the answer up,
-	// and counts as work in hand until it is done (maintenance.go).
+	// carries. An asserted identity that belongs to no such user has no
+	// subscription to find and leaves everything as it is. It runs
+	// beside the answer, so that the Sh exchange it may need does not
+	// hold the answer up, and counts as work in hand until it is done
+	// (maintenance.go).
 	g.userArrived()
 	go func() {
 		defer g.userQuit()
@@ -77,62 +77,11 @@ func (g *IPSMGW) message(st *sip.ServerTransaction) {
 		// rule.
 		log.Info("delivery report without In-Reply-To dropped", "rp_mti", int(rp.MTI()))
 	case sms.RPDataNetworkToMS:
-		if user, ok := terminatingUser(req); ok {
-			g.shortMessageFromPeer(req, user, m, log)
-			return
-		}
 		// TS 24.011 9.3.3, which the network may follow: RP-DATA for the
 		// MS is not a message the network expects from a UE (cause 98).
 		g.answer(req, sender, sms.RPError{Direction: sms.NetworkToMS, MessageReference: m.MessageReference,
 			Cause: sms.RPCauseMessageNotCompatibleWithState}, log)
 	}
-}
-
-// terminatingUser is the user that req is for, when the S-CSCF sent req
-// here for the terminating case: P-Served-User has sescase term (RFC
-// 8498 6.2). A short message for a user that comes from another IMS
-// network reaches the IP-SM-GW so, by a filter criterion of that case
-// (TS 23.204 6.4a step 2); one from a UE is of the originating case.
-func terminatingUser(req *sip.Message) (string, bool) {
-	served, err := sip.ParsePServedUser(req.Get("P-Served-User"))
-	if err != nil || served.SessionCase != sip.SessionCaseTerm {
-		return "", false
-	}
-	user, err := ims.CanonicalURI(served.URI)
-	return user, err == nil
-}
-
-// shortMessageFromPeer delivers to user, a user that this IP-SM-GW
-// serves, the short message of rp, which the IP-SM-GW of another IMS
-// network sent (TS 23.204 6.4a steps 2 and 3, TS 24.341 5.3.3.5.6 and
-// 5.3.3.5.3): an SMS-DELIVER in RP-DATA, with the SC of that network in
-// the RP-OA. The IP-SM-GW has answered 202 already; the delivery to the
-// UE is the one of a short message from the SC (deliver.go).
-//
-// SIMPLIFIED: TS 24.341 5.3.3.5.6 and 5.3.3.5.4. The outcome of the
-// delivery goes to the SC of this network, which knows nothing of the
-// short message and ends there; no delivery report, and no RP-ERROR for
-// a short message that cannot be delivered, goes back to the other
-// network. The SC of that network took the acceptance of the MESSAGE as
-// the end of its part (exitIBCF in deliver.go).
-func (g *IPSMGW) shortMessageFromPeer(req *sip.Message, user string, rp sms.RPDataNetworkToMS, log *slog.Logger) {
-	log = log.With("recipient", user, "rp_oa", rp.OriginatorAddress.String())
-	tpdu, err := sms.ParseTPDU(rp)
-	if err != nil {
-		log.Info("short message from another network does not decode, dropped", "error", err.Error())
-		return
-	}
-	if _, ok := tpdu.(sms.Deliver); !ok {
-		log.Info("RP-DATA from another network without an SMS-DELIVER, dropped")
-		return
-	}
-	log.Info("short message from another network, delivering it to the user")
-	g.Deliver(Delivery{
-		Reference:     req.Get("Call-ID"),
-		Recipient:     user,
-		TPDU:          tpdu,
-		ServiceCentre: rp.OriginatorAddress,
-	})
 }
 
 // reservedMTI is the one value of the RP-MTI that TS 24.011 table 8.3

@@ -474,7 +474,7 @@ events:
     do: checks the terminating iFC and the contacts
     at: scscf
     fields:
-      - Priority 2: "No match: P-Asserted-Identity is the IP-SM-GW"
+      - Terminating iFC: none matches a MESSAGE to UE 2
       - Accept-Contact: UE 2's contact has `+g.3gpp.smsip` and stays
       - Request-Disposition: "`no-fork`: one contact only"
   - id: m3a-ue2-p
@@ -1812,15 +1812,15 @@ steps:
     checkpoint: true
     text: "It does not go to the SC of the Request-URI: the IP-SM-GW is put on top of Route."
   - id: deliver
-    title: The IP-SM-GW's MESSAGE does not match priority 2
+    title: The IP-SM-GW's MESSAGE matches no criterion
     only: [m3-i-s, scscf-mt]
     focus: [scscf]
-    text: Priority 2 is for a MESSAGE to the user, unless P-Asserted-Identity is the IP-SM-GW.
+    text: No criterion of UE 2 is for a MESSAGE to the user, so the S-CSCF calls no AS.
   - id: deliver-on
     title: The MESSAGE goes on to UE 2
     detail: [scscf-mt]
     show: [m3-s-p]
-    text: The negated condition keeps the IP-SM-GW's own MESSAGE from coming back to it.
+    text: A criterion for it would bring the IP-SM-GW's own MESSAGE back to the IP-SM-GW.
 ```
 
 The S-CSCF knows nothing of SMS. The iFCs from the HSS say which request goes to which AS.
@@ -1829,7 +1829,6 @@ The S-CSCF knows nothing of SMS. The iFCs from the HSS say which request goes to
 | --- | --- | --- |
 | 0 | Every REGISTER | The IP-SM-GW, with the MSISDN of the user. |
 | 1 | A MESSAGE from a registered user whose Content-Type is `application/vnd.3gpp.sms` | The IP-SM-GW |
-| 2 | The same MESSAGE to a registered user, unless the IP-SM-GW sent it | The IP-SM-GW |
 
 - The iFCs are in `deploy/compose/hss.yaml` and reach the S-CSCF in the User-Data of the SAA at registration. The guide shows the YAML and the XML side by side.
 - In the XML, ConditionTypeCNF says how the conditions combine: the SPTs of one Group are ORed, the Groups are ANDed.
@@ -1838,21 +1837,20 @@ The S-CSCF knows nothing of SMS. The iFCs from the HSS say which request goes to
 
 ---
 
-## A short message to a user: a negated condition
+## A short message to a user matches no criterion
 
-The criterion of priority 2 in `deploy/compose/hss.yaml` has four groups of conditions:
+The criterion of priority 1 in `deploy/compose/hss.yaml` has three groups of conditions:
 
 ```text
      method is MESSAGE
  AND Content-Type is application/vnd.3gpp.sms
- AND session case is TERMINATING_REGISTERED
- AND NOT  P-Asserted-Identity is sip:ipsmgw.ims.mnc001.mcc001.3gppnetwork.org
+ AND session case is ORIGINATING_REGISTERED
 ```
 
-- The IP-SM-GW puts its own URI in P-Asserted-Identity of every MESSAGE it sends to a user. The negated condition keeps those from coming back to it in a loop.
-- What the criterion catches is a short message that arrives from another network. The IP-SM-GW of the user then delivers it.
+- A MESSAGE that the IP-SM-GW sends to a user is of the terminating case, so it does not match. No criterion is for that case: one would bring each MESSAGE of the IP-SM-GW back to it in a loop.
+- A short message from another network does not come in a MESSAGE either. The SC of that network hands it to the IP-SM-GW over SGd.
 
-> Guide: ["The filter criteria"](../../../docs/guide/en/sms.md#the-filter-criteria) and [Connect two IMS networks, "Short messages across"](../../../docs/guide/en/interconnect.md#short-messages-across). TS 23.218 5.2.3 NOTE 5. TS 23.204 6.4a.
+> Guide: ["The filter criteria"](../../../docs/guide/en/sms.md#the-filter-criteria) and [Connect two IMS networks, "Short messages across"](../../../docs/guide/en/interconnect.md#short-messages-across). TS 23.218 5.2.3 NOTE 5. TS 23.204 6.4.
 
 ---
 
@@ -2265,7 +2263,7 @@ steps:
 | Request-URI | `tel:+12025550102`, the tel URI of that IMSI. |
 | Request-Disposition | `no-fork`. |
 | Body | RP-DATA from the network, with an SMS-DELIVER. TP-OA is the sender. |
-| iFC of priority 2 | No match: P-Asserted-Identity is the IP-SM-GW. |
+| Terminating iFC | None matches, so the S-CSCF calls no AS. |
 | What the S-CSCF does | Matches Accept-Contact against the Contact that UE 2 registered. |
 | Answer of UE 2 | 200. It only says that the MESSAGE arrived. |
 
