@@ -1092,6 +1092,62 @@ func (n *network) waitAcknowledged(t *testing.T, instance string) {
 	})
 }
 
+// waitAnswerAcknowledged waits until each UA that sent a 2xx to the
+// INVITE of the call has its ACK: the callee, whose Accept sends its
+// result to accepted, and the IBCF of each network. The caller's 200
+// does not tell that: each IBCF sends its own ACK as the 2xx reaches
+// it, and the caller's goes to the IBCF of its own network. Until the
+// ACK of its 2xx has come, the UA counts the INVITE transaction as in
+// progress and sends no re-INVITE in the dialog (RFC 3261 14.1): the
+// callee refuses to send one, and an IBCF answers one 491 (Request
+// Pending).
+func (p *pair) waitAnswerAcknowledged(t *testing.T, accepted <-chan error) {
+	t.Helper()
+	select {
+	case err := <-accepted:
+		if err != nil {
+			t.Fatalf("the callee's 2xx: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the callee got no ACK for its 2xx")
+	}
+	inA, _ := planA.instanceHosts(0)
+	inB, _ := planB.instanceHosts(0)
+	p.a.waitAcknowledged(t, inA)
+	p.b.waitAcknowledged(t, inB)
+}
+
+// waitReInviteAcknowledged waits until the last re-INVITE that node, a
+// transport of the IBCF instance on the caller's side, received has the
+// ACK of its 2xx. The IBCF writes the dialogs into the record of the call
+// again once a request of the caller within it is over, which for a
+// re-INVITE is when the ACK has come; the CSeq number of the caller's
+// dialog in the record then is that of the re-INVITE. That holds only
+// while no other request of the caller is on its way.
+func (n *network) waitReInviteAcknowledged(t *testing.T, instance, node string) {
+	t.Helper()
+	var seq uint32
+	for _, req := range n.rec.requests(node, sip.INVITE) {
+		if cseq, _ := sip.ParseCSeq(req.Get("CSeq")); hasToTag(req) && cseq.Number > seq {
+			seq = cseq.Number
+		}
+	}
+	if seq == 0 {
+		t.Fatalf("network %s's %s received no re-INVITE", n.name, node)
+	}
+	waitFor(t, fmt.Sprintf("the ACK of the 2xx to re-INVITE %d at network %s's IBCF %s", seq, n.name, instance), func() bool {
+		records := n.callsOf(t, instance)
+		if len(records) != 1 {
+			return false
+		}
+		callers := records[0].PeerSide
+		if records[0].Direction == interconnect.Exit {
+			callers = records[0].Home
+		}
+		return callers != nil && callers.RemoteSeq >= seq
+	})
+}
+
 // waitReleased waits until the TrGWs of both networks have released
 // every context, and reports how many each one reserved.
 func (p *pair) waitReleased(t *testing.T) (reservedA, reservedB int) {
