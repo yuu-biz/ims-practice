@@ -101,7 +101,11 @@ func diagramSVG(b *strings.Builder, d *deck.Deck, s deck.Slide, diagram *layout.
 			if e.Undirected {
 				marker = ""
 			}
-			fmt.Fprintf(b, `<line x1="%s" y1="%s" x2="%s" y2="%s" pathLength="%s"%s/>`,
+			motion := ""
+			if e.Kind == deck.EventMessage {
+				motion = ` class="signal"`
+			}
+			fmt.Fprintf(b, `<line%s x1="%s" y1="%s" x2="%s" y2="%s" pathLength="%s"%s/>`, motion,
 				num(e.X1), num(e.Y1), num(e.X2), num(e.Y2), num(math.Round(length)), marker)
 			box := e.LabelBox()
 			fmt.Fprintf(b, `<rect class="pill" x="%s" y="%s" width="%s" height="%s" rx="9"/>`,
