@@ -193,16 +193,19 @@ func (r *Relay) relay(request *diam.Message) *diam.Message {
 	from := cmp.Or(r.node.ReceivedFrom(request), origin)
 	forwarded := Forwarded(request, from)
 	var candidates []*Peer
-	if hasHost {
-		if p := r.peer(host); p != nil {
-			candidates = append(candidates, p)
+	add := func(host string) {
+		for _, p := range r.connections(host) {
+			if !slices.Contains(candidates, p) {
+				candidates = append(candidates, p)
+			}
 		}
+	}
+	if hasHost {
+		add(host)
 	}
 	route, routed := r.table.Lookup(realm, application)
 	for _, h := range route.Peers {
-		if p := r.peer(h); p != nil && !slices.Contains(candidates, p) {
-			candidates = append(candidates, p)
-		}
+		add(h)
 	}
 	if len(candidates) == 0 {
 		if !routed && !r.table.serves(realm) {
@@ -256,17 +259,33 @@ func (r *Relay) relay(request *diam.Message) *diam.Message {
 	return refuse(DiameterUnableToDeliver, "no next hop took it")
 }
 
-// peer is the peer of the relay whose Origin-Host is host: one that the
-// node connects to, or one connected to its server. A Diameter identity
-// is an FQDN, which compares without case.
-func (r *Relay) peer(host string) *Peer {
+// connections are the connections of the relay to the peer whose
+// Origin-Host is host, those that take requests first: the ones the node
+// opened, in the order of the configuration, and the one that the peer
+// opened to its server. A configuration may name one host at several
+// addresses, and a peer that the node connects to may connect to its
+// server as well. A Diameter identity is an FQDN, which compares without
+// case.
+func (r *Relay) connections(host string) []*Peer {
+	var found []*Peer
 	for _, p := range r.peers {
 		if strings.EqualFold(p.Host(), host) {
-			return p
+			found = append(found, p)
 		}
 	}
-	if r.server == nil {
-		return nil
+	if r.server != nil {
+		if p := r.server.peer(host); p != nil {
+			found = append(found, p)
+		}
 	}
-	return r.server.peer(host)
+	slices.SortStableFunc(found, func(a, b *Peer) int {
+		switch {
+		case a.Available() == b.Available():
+			return 0
+		case a.Available():
+			return -1
+		}
+		return 1
+	})
+	return found
 }
