@@ -1,8 +1,15 @@
 # When a media renegotiation fails
 
-A re-INVITE or an UPDATE in a call carries a new offer that moves the media. The P-CSCF tells the media relay to send where the offer says before it passes the offer on. But when the offer ends with a final response other than 2xx, the SIP session stays as it was before the request (RFC 3261 14.1, RFC 3311 5.3). Only the relay sends to the new address.
+Suppose a UE moves its audio receive port from A to B during a call. Before forwarding the re-INVITE offer, the P-CSCF sets the media relay to send to B. If the peer rejects the offer with 488 before answering it, the agreed port is still A, but the relay sends to B (RFC 3261 14.1, RFC 3311 5.3 for UPDATE).
 
-This implementation answers as follows. Before the P-CSCF passes the non-2xx response on to the party that offered, it puts the relay back where the last offer and answer that were done said. When it cannot put the relay back, or cannot tell whether the relay carried out its change, the SIP agreement and the media path stay apart. The P-CSCF then ends the call with a BYE to each party.
+```mermaid
+flowchart TD
+    A["Before the offer · Agreed A · Relay A"] --> B["Offer B · Agreed A · Relay B"]
+    B -->|"488 before an answer"| C["Relay B → A"]
+    C --> D["Restore the relay, then forward 488 · Agreed A · Offered none"]
+```
+
+Before the P-CSCF passes the non-2xx response on to the party that offered, it puts the relay back where the last offer and answer that were done said. When it cannot put the relay back, or cannot tell whether the relay carried out its change, the SIP agreement and the media path stay apart. The P-CSCF then ends the call with a BYE to each party. If a reliable 183 already carried the answer, this implementation keeps the new settings even if a 488 follows. That 488 comes from a test peer. A UAS that has executed the change normally returns 2xx (RFC 6141 3.3).
 
 This chapter splits the failures into four: the offer is turned down, no response comes, the relay may or may not have made the change, and the change back itself fails. A re-INVITE without an offer, whose 2xx carries the offer and whose ACK carries the answer, gets a section of its own. The chapter then compares three ways: put the relay back first, end the call, and keep the new setting.
 
@@ -32,7 +39,7 @@ To reason about this, three things must be kept apart.
 | The offer in progress | The address of an offer that has gone out and has no answer yet | `offered` in the handling of that request; the SDP of a provisional response that is not reliable in `previewed`. The offer that a re-INVITE without an offer gets in its 2xx or in a reliable provisional response in `PendingOffer` of the record of the dialog, until the ACK or the PRACK that answers it | The request itself, and `previews` |
 | The current setting of the relay | Where each termination really sends | Only inside the relay; the P-CSCF cannot ask | Inside the TrGW; the IBCF keeps a copy in `sends` |
 
-Take a call in which the UE takes its media at port A. The UE sends a re-INVITE that moves it to port B, and the far end turns it down with 488. In time order, for the access termination only:
+Take a call in which the UE takes its media at port A. The UE sends a re-INVITE that moves it to port B, and the far end sends 488 before answering the offer. In time order, for the access termination only:
 
 | Moment | Last done | In progress | Setting of the relay |
 | --- | --- | --- | --- |
@@ -432,7 +439,8 @@ The table lists the four failures and the cases close to them.
 
 | Failure | Setting of the relay | Where it goes back to | The call |
 | --- | --- | --- | --- |
-| The far end turned the offer down (488, the 487 of a cancel, ...) | Moved to the address of the offer | The last that is done, before the response goes on | Goes on |
+| The far end rejected the offer before answering it (488, the 487 of a cancel, ...) | Moved to the address of the offer | The last that is done, before the response goes on | Goes on |
+| Test peer returns 488 after answering in a reliable 183 | Matches the new agreement | Keep the new relay settings and PCRF authorization | Continues |
 | The relay refused the `Modify` of the offer (not a PRACK) | Unchanged | Nothing; the P-CSCF answers 500 and the request goes no further | Goes on |
 | No final response | Moved to the address of the offer | The last that is done; then 504 | Goes on after a 504; the UAC ends it after its own timeout, a 408 or a 481 |
 | The relay did not answer in time, or its answer cannot be read | Not known | Cannot be decided | The P-CSCF answers 500 and sends a BYE to each party |
@@ -466,7 +474,7 @@ The controller could also ask the relay for its setting before it decides, which
 
 ## The choice of this implementation and its limits
 
-**The P-CSCF.** It moves the relay when the offer passes, and puts it back before a non-2xx response goes on. It tells the PCRF of the changed media only once the answer is done, in a 2xx, in a reliable provisional response, or in the ACK or the PRACK of a re-INVITE without an offer, so a failed renegotiation leaves the PCRF with the media of the last offer and answer that are done. It keeps the addresses that are done with the record of the dialog, in the store that the instances share. When a re-INVITE passes the first instance and the next UPDATE the second, the second can put the relay back. The limits are these.
+**The P-CSCF.** It moves the relay when the offer passes, and, if the offer is still unanswered, puts it back before a non-2xx response goes on. It tells the PCRF of the changed media only once the answer is done, in a 2xx, in a reliable provisional response, or in the ACK or the PRACK of a re-INVITE without an offer, so a failed renegotiation leaves the PCRF with the media of the last offer and answer that are done. It keeps the addresses that are done with the record of the dialog, in the store that the instances share. When a re-INVITE passes the first instance and the next UPDATE the second, the second can put the relay back. The limits are these.
 
 - When the addresses that are done cannot be written to the store, a later offer that is turned down puts the relay back where the offer and answer before them said.
 - When the offer in the 2xx or the reliable provisional response of a re-INVITE without an offer cannot be written to the store, the P-CSCF releases the dialog, since the ACK or the PRACK could not bring the answer to the relay.
@@ -474,7 +482,7 @@ The controller could also ask the relay for its setting before it decides, which
 - The BYEs that end a call for a failure of the relay follow 5.2.8.1.2, but that clause does not name this trigger. It is the choice of this implementation. The Reason of the BYE is `SIP;cause=503;text="Service Unavailable"`.
 - When the PCRF refuses the changed media, the P-CSCF only logs it, and the call stays authorised as before (a `SIMPLIFIED:` in the code; TS 29.214 4.4.2).
 
-**The IBCF.** The rules are those of the P-CSCF: it puts the TrGW back before a non-2xx response goes on, and releases the call when it cannot. What differs is where the addresses that are done are kept. The IBCF is a B2BUA, and the two dialogs of a call are in the process of the instance that took its INVITE. The requests within the call always come back to that instance, so its memory is enough for those addresses too. When the instance stops, the call stops with it, and as long as the store remains, the instance that starts again under the same name ends the call from its record there ([Interconnection between networks](interconnect.md) and [Taking a node out for maintenance, and losing it](design-maintenance.md)).
+**The IBCF.** The rules are those of the P-CSCF: if the offer is still unanswered, it puts the TrGW back before a non-2xx response goes on, and releases the call when it cannot. What differs is where the addresses that are done are kept. The IBCF is a B2BUA, and the two dialogs of a call are in the process of the instance that took its INVITE. The requests within the call always come back to that instance, so its memory is enough for those addresses too. When the instance stops, the call stops with it, and as long as the store remains, the instance that starts again under the same name ends the call from its record there ([Interconnection between networks](interconnect.md) and [Taking a node out for maintenance, and losing it](design-maintenance.md)).
 
 **Offers at the same time.** The two parties may each send an offer, in two requests. When one request fails, the IBCF puts back only the terminations that this request moved (`movedFor`). A termination that the other request moved waits for the outcome of that request.
 
