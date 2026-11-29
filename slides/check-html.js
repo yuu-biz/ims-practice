@@ -34,7 +34,7 @@ const { chromium } = require('playwright');
 // The elements whose fonts are read: every text box, table cell and
 // piece of code, and the text of the scenes: their headings, the text
 // of the steps, the fields and the labels of the diagrams.
-const textElements = '.box p, td, th, code, .mono, .scene h2, .scene .lead, .step h3, .step p, .fields h4, .fields dt, .fields dd, .diagram text';
+const textElements = '.box p, td, th, code, .mono, .scene h2, .scene .lead, .step h3, .step p, .fields h4, .fields dt, .fields dd, .diagram text, .state-figure text';
 
 async function fontsOf(page, client) {
   const { root } = await client.send('DOM.getDocument', { depth: -1 });
@@ -73,6 +73,7 @@ function stateOf() {
     location.hash,
     Array.from(s.querySelectorAll('.event')).map((g) => g.dataset.id + ':' + g.dataset.state).join(','),
     Array.from(s.querySelectorAll('.world .node')).map((g) => g.dataset.id + ':' + g.dataset.state).join(','),
+    Array.from(s.querySelectorAll('.state-figure:not([hidden])'), e => e.dataset.step + ':' + box(e)).join(','),
     shown(s.querySelectorAll('.panel .step')),
     shown(s.querySelectorAll('.panel .detail .fields')),
     svg ? svg.getAttribute('viewBox') : '',
@@ -109,6 +110,18 @@ async function checkMotion(browser, url) {
     await page.goto(url + '#routes/path');
     await page.clock.runFor(700);
     if (await dot.count()) throw new Error('old signal survived navigation');
+
+    await page.goto(url + '#routes/register');
+    await page.keyboard.press('ArrowRight');
+    await page.clock.runFor(180);
+    const position = () => dot.evaluate(e => Number(e.getAttribute('cx')));
+    const firstHop = await position();
+    await page.clock.runFor(550);
+    if ((await position()) >= firstHop) throw new Error('Path did not advance from S-CSCF through P-CSCF toward UE');
+    await page.goto(url + '#challenge/maa');
+    await page.keyboard.press('ArrowRight');
+    await page.clock.runFor(80);
+    if (await dot.count()) throw new Error('internal nonce storage drew a signal traveller');
   } finally {
     await page.close();
   }
