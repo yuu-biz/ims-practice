@@ -694,7 +694,7 @@ The script then has UE B1 stay registered and answer each short message with 480
   |----->|==========>|------------------->|--------->|
 ```
 
-1. The IP-SM-GW of network B delivers the MESSAGE, and UE B1 answers 480.
+1. The IP-SM-GW of network B delivers the MESSAGE, and UE B1 answers 480. That 480 stands in for the one that the network answers for a UE that a short message cannot reach: the S-CSCF answers 480 when no contact of the user is left to route to (TS 24.229 5.4.3.3 step 10). The IP-SM-GW sees the same 480 on the wire, and takes it for an absent subscriber. A UE that takes the MESSAGE and refuses the short message itself answers with an RP-ERROR in its delivery report instead: RP-Cause 22 is a full memory, which the UE's notification of memory ends ([SMS guide](sms.md)), and another cause is an error that no alert ends.
 2. The IP-SM-GW answers the TFR with DIAMETER_ERROR_ABSENT_USER, which goes back through the DEAs. The SC of network A keeps the short message.
 3. The IP-SM-GW of network B reports the absent user to its HSS with an RDR, SM-Delivery-Cause ABSENT_USER, and the SC address of the short message, `12025550100` (TS 23.204 6.5a step 17). The HSS writes that address in the message waiting data of UE B1 and sets UNRI.
 4. The SC of network A reports the same failure, as an SMS-GMSC does (TS 29.338 5.2.3.2). Its RDR goes through the DEAs to the HSS of network B, in the realm `epc.mnc002.mcc001.3gppnetwork.org` as its SRR did. The HSS answers it and ignores what it says, since the IP-SM-GW has reported (TS 23.204 6.5a step 19).

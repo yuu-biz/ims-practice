@@ -694,7 +694,7 @@ UE B1 から UE A1 へのショートメッセージも、網を入れ替えて�
   |----->|==========>|------------------->|--------->|
 ```
 
-1. 網 B の IP-SM-GW は MESSAGE を届け、UE B1 は 480 を返します。
+1. 網 B の IP-SM-GW は MESSAGE を届け、UE B1 は 480 を返します。この 480 は、ショートメッセージが届かない UE について網が返す 480 の代わりです。S-CSCF は、利用者の contact に送れるものが残っていないときに 480 を返します（TS 24.229 5.4.3.3 の手順 10）。IP-SM-GW には同じ 480 が届き、不在の加入者として扱います。MESSAGE を受け取ったうえでショートメッセージを断る UE は、480 ではなく、delivery report の RP-ERROR で答えます。RP-Cause 22 はメモリが一杯であることで、UE のメモリの通知で終わります（[SMS の手順書](sms.md)）。ほかの原因は、知らせで終わらない誤りです。
 2. IP-SM-GW は TFR に DIAMETER_ERROR_ABSENT_USER で答え、答えは DEA を通って戻ります。網 A の SC はショートメッセージを預かったままにします。
 3. 網 B の IP-SM-GW は、SM-Delivery-Cause を ABSENT_USER にし、ショートメッセージの SC のアドレス `12025550100` を入れた RDR で、不在を自網の HSS に報告します（TS 23.204 6.5a の手順 17）。HSS は、そのアドレスを UE B1 の message waiting data に書き、UNRI を立てます。
 4. 網 A の SC も、SMS-GMSC として同じ失敗を報告します（TS 29.338 5.2.3.2）。その RDR は、SRR と同じく realm `epc.mnc002.mcc001.3gppnetwork.org` で、DEA を通って網 B の HSS に届きます。HSS はこれに答えますが、IP-SM-GW が報告しているので、中身は使いません（TS 23.204 6.5a の手順 19）。
