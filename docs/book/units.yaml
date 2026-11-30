@@ -539,6 +539,7 @@ units:
       - internal/pcscf/session.go:forwardACK
       - internal/pcscf/session.go:answerInRequest
       - internal/pcscf/release.go:release
+      - internal/pcscf/release.go:finishRelease
       - internal/pcscf/session.go:goBack
       - internal/pcscf/session.go:takeBack
       - internal/pcscf/session.go:noteAuthorized
@@ -582,6 +583,8 @@ units:
       - internal/pcscf/offerless_test.go:TestFailedReINVITEWithoutAnOfferEndsTheCallWhenTheRelayDoesNotGoBack
       - internal/pcscf/offerless_test.go:TestRefusedOfferInThe2xxReleasesTheDialog
       - internal/pcscf/offerless_test.go:TestRefusedOfferInThe2xxAfterAPreviewReleasesTheDialog
+      - internal/pcscf/offerless_test.go:TestRefusedOfferOfA183ToAReINVITEWithoutAnOfferThatFailsIsReleasedAtOnce
+      - internal/pcscf/offerless_test.go:TestRefusedOfferOfA183ToAReINVITEWithoutAnOfferThatSucceedsIsReleasedAfterTheACK
       - internal/pcscf/offerless_test.go:TestRefusedAnswerInTheACKReleasesTheDialog
       - internal/pcscf/offerless_test.go:TestOfferInAReliable183AndTheAnswerInThePRACKAreRelayedAndAuthorised
       - internal/pcscf/offerless_test.go:TestPRACKWithTheAnswerSentAgainReachesThePCRFOnce
@@ -598,7 +601,7 @@ units:
       - internal/sip/indialog_test.go:TestA481WithinTheDialogEndsTheCall
       - internal/sip/reinviteprack_test.go:TestPRACKOfAReINVITEThatGets481EndsTheCall
     standards:
-      - RFC 3261 12.2.1.1, 12.2.1.2, 13.2.1, 13.2.2.4, 13.3.1.4, 14.1, 21.5.1
+      - RFC 3261 12.2.1.1, 12.2.1.2, 13.2.1, 13.2.2.4, 13.3.1.4, 14.1, 17.1.1.3, 17.2.1, 21.5.1
       - RFC 3262 4, 5, 7.2
       - RFC 3264 8.3.1
       - RFC 3311 5.3
