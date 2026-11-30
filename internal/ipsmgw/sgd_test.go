@@ -664,6 +664,92 @@ func TestMTForwardShortMessageForAUserWhoTakesNone(t *testing.T) {
 	}
 }
 
+// A copy of a TFR whose delivery has ended keeps its answer while the
+// IP-SM-GW is out of service: answering it begins no delivery, and a
+// DIAMETER_TOO_BUSY would tell the SC that the delivery had not begun
+// (RFC 6733 3, 7.1.3). A new TFR is still refused.
+func TestACopyOfADeliveredTFRKeepsItsAnswerWhileNotUnlocked(t *testing.T) {
+	for _, state := range []maintenance.AdministrativeState{maintenance.ShuttingDown, maintenance.Locked} {
+		t.Run(string(state), func(t *testing.T) {
+			h := newHarness(t, ipsmgw.NewMemoryStore(), time.Minute, answerOK)
+			h.registered()
+			node := h.manage()
+			tfr, again := sentTwice(t)
+			first := handling(h.g, tfr)
+			mt := h.next()
+			data := parseRP(t, mt).(sms.RPDataNetworkToMS)
+			h.send(deliveryReport(t, mt, sms.RPAck{Direction: sms.MSToNetwork, MessageReference: data.MessageReference,
+				UserData: marshal(t, sms.DeliverReport{})}))
+			if got := tfaOf(t, first); got.Result != success {
+				t.Fatalf("TFA = %v, want DIAMETER_SUCCESS", got.Result)
+			}
+
+			// Another delivery in hand keeps a shut down in SHUTTINGDOWN.
+			var another <-chan *diam.Message
+			var anotherMT *sip.Message
+			if state == maintenance.ShuttingDown {
+				request := overTheWire(t, tfr)
+				request.Header.EndToEndID++
+				another = handling(h.g, request)
+				anotherMT = h.next()
+			}
+			if got := setState(t, node, state); got.AdministrativeState != state {
+				t.Fatalf("administrative state = %v, want %v", got.AdministrativeState, state)
+			}
+
+			if got := tfaOf(t, handling(h.g, again)); got.Result != success {
+				t.Errorf("TFA to the copy = %v, want the DIAMETER_SUCCESS of the first", got.Result)
+			}
+			select {
+			case m := <-h.received:
+				t.Errorf("the copy had the IP-SM-GW send %s", m.Method)
+			case <-time.After(50 * time.Millisecond):
+			}
+			fresh := overTheWire(t, tfr)
+			fresh.Header.EndToEndID += 2
+			fresh.Header.CommandFlags &^= diam.RetransmittedFlag
+			if got := tfaOf(t, handling(h.g, fresh)); got.Result != diameter.Base(diameter.DiameterTooBusy) {
+				t.Errorf("TFA to a new TFR = %v, want DIAMETER_TOO_BUSY", got.Result)
+			}
+			if another != nil {
+				data := parseRP(t, anotherMT).(sms.RPDataNetworkToMS)
+				h.send(deliveryReport(t, anotherMT, sms.RPAck{Direction: sms.MSToNetwork, MessageReference: data.MessageReference,
+					UserData: marshal(t, sms.DeliverReport{})}))
+				if got := tfaOf(t, another); got.Result != success {
+					t.Errorf("TFA of the delivery in hand = %v, want DIAMETER_SUCCESS", got.Result)
+				}
+			}
+		})
+	}
+}
+
+// A copy of a TFR whose delivery is still going on when the IP-SM-GW
+// shuts down waits for that delivery, as it would in service, and the
+// shut down waits for the copy's answer.
+func TestACopyOfATFRInHandWaitsForItsDeliveryWhileShuttingDown(t *testing.T) {
+	h := newHarness(t, ipsmgw.NewMemoryStore(), time.Minute, answerOK)
+	h.registered()
+	node := h.manage()
+	tfr, again := sentTwice(t)
+	first := handling(h.g, tfr)
+	mt := h.next()
+	setState(t, node, maintenance.ShuttingDown)
+	copied := handling(h.g, again)
+	select {
+	case m := <-copied:
+		t.Fatalf("the copy was answered before the delivery ended: %v", m)
+	case <-time.After(50 * time.Millisecond):
+	}
+	data := parseRP(t, mt).(sms.RPDataNetworkToMS)
+	h.send(deliveryReport(t, mt, sms.RPAck{Direction: sms.MSToNetwork, MessageReference: data.MessageReference,
+		UserData: marshal(t, sms.DeliverReport{})}))
+	for name, answered := range map[string]<-chan *diam.Message{"first": first, "copy": copied} {
+		if got := tfaOf(t, answered); got.Result != success {
+			t.Errorf("TFA to the %s = %v, want DIAMETER_SUCCESS", name, got.Result)
+		}
+	}
+}
+
 // TestMTForwardShortMessageWhileNotUnlocked: an IP-SM-GW that the
 // operator has out of service refuses a TFR with DIAMETER_TOO_BUSY, so
 // that the SMS-GMSC takes the short message to another instance (RFC
