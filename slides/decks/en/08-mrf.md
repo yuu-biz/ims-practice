@@ -17,7 +17,13 @@ nodes:
   - {id: pcscf, label: P-CSCF, role: its first hop, at: [1, 2]}
   - {id: ue2, label: UE 2, role: is called, at: [0, 3]}
   - {id: agw, label: IMS-AGW, role: media relay, at: [1, 3]}
-  - {id: mrfp, label: MRFP, role: makes the audio, at: [3, 3]}
+  - id: mrfp
+    label: MRFP
+    role: makes the audio
+    at: [3, 3]
+    parts:
+      - {id: in, label: 20 ms received, at: [0, 0]}
+      - {id: out, label: 20 ms sent back, at: [1, 0]}
   - {id: phone1, label: phone1, role: makes the conference, at: [0, 2]}
   - {id: phone2, label: phone2, role: is invited, at: [0, 3]}
   - {id: phone3, label: phone3, role: is invited, at: [0, 4]}
@@ -239,10 +245,18 @@ events:
   - {id: mix-up-1, msg: RTP, from: phone1, to: agw, proto: RTP}
   - {id: mix-up-2, msg: RTP, from: phone2, to: agw, proto: RTP}
   - {id: mix-up-3, msg: RTP, from: phone3, to: agw, proto: RTP}
-  - {id: mix-up-agw, msg: RTP, from: agw, to: mrfp, proto: RTP, note: (3 streams)}
+  - {id: mix-up-agw, msg: RTP, from: agw, to: mrfp.in, proto: RTP, note: (3 streams)}
+  - {id: mix-in-1, val: A, note: from phone1, at: mrfp.in}
+  - {id: mix-in-2, val: B, note: from phone2, at: mrfp.in}
+  - {id: mix-in-3, val: C, note: from phone3, at: mrfp.in}
+  - {id: mix-out-1, val: B + C, note: to phone1, at: mrfp.out}
+  - {id: mix-out-2, val: A + C, note: to phone2, at: mrfp.out}
+  - {id: mix-out-3, val: A + B, note: to phone3, at: mrfp.out}
   - id: mix-sum
-    do: makes a sum for each participant
-    at: mrfp
+    flow: Mix
+    note: a sum without one's own audio
+    from: mrfp.in
+    to: mrfp.out
     fields:
       - To phone1: the sum of the audio of phone2 and phone3
       - To phone2: the sum of the audio of phone1 and phone3
@@ -759,15 +773,19 @@ steps:
     active: mix-up-agw
     detail: []
     text: The RTP reaches the MRFP through the IMS-AGW.
+  - id: frames
+    title: The MRFP lines up 20 ms of each of the three
+    open: mrfp
+    show: [mix-in-1, mix-in-2, mix-in-3]
+    active: mix-in-3
+    focus: [mrfp]
+    text: It cuts the RTP that arrived into frames of 20 ms and lines them up by participant. Here the audio of phone1, phone2 and phone3 is called A, B and C.
   - id: sum
-    state:
-      owner: MRFP · mix
-      rows:
-        - {"label": "To A", "value": "B + C"}
-        - {"label": "To B", "value": "A + C"}
-        - {"label": "To C", "value": "A + B"}
     title: The MRFP makes a sum for each participant
-    show: [mix-sum]
+    open: mrfp
+    show: [mix-sum, mix-out-1, mix-out-2, mix-out-3]
+    active: mix-sum
+    focus: [mrfp]
     checkpoint: true
     text: It does not send a participant its own audio back (TS 23.333 6.2.9).
   - id: back

@@ -40,9 +40,6 @@ func Figure(m *deck.Model, s *deck.Scene, stepID string) (*FigureShapes, error) 
 		}
 	}
 	step := s.Steps[k]
-	if step.State != nil {
-		return StateFigure(step.State, 0, 0, 420), nil
-	}
 	camera := diagram.Whole(k)
 	if diagram.View == deck.ViewLadder {
 		// The rows from the first that the step draws to the last: a

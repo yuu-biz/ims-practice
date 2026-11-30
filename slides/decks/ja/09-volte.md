@@ -7,9 +7,20 @@ format: visual
 
 ```ims-model
 nodes:
-  - {id: volte10, label: volte10, role: 発信側の端末, at: [0, 0]}
+  - id: volte10
+    label: volte10
+    role: 発信側の端末
+    at: [0, 0]
+    parts:
+      - {id: table, label: QoS の状態, at: [0, 0]}
   - {id: epc, label: EPC + PCRF, role: アクセス網のスタブ, at: [1, 2]}
-  - {id: volte12, label: volte12, role: 着信側の端末, at: [0, 2]}
+  - id: volte12
+    label: volte12
+    role: 着信側の端末
+    at: [0, 2]
+    parts:
+      - {id: table, label: QoS の状態, at: [0, 0]}
+      - {id: alert, label: 呼び出し, at: [1, 0]}
   - {id: pcscf, label: P-CSCF, role: 最初の中継点, at: [1, 1]}
   - {id: ue2, label: ue2, role: ソフトフォン, at: [2, 2]}
   - {id: icscf, label: I-CSCF, role: ホーム網の入口, at: [2, 0]}
@@ -421,6 +432,48 @@ events:
     from: pcscf
     to: volte10
     proto: SIP
+  - id: q12-local-none
+    val: none
+    note: local
+    at: volte12.table
+    slot: local
+  - id: q12-remote-none
+    val: none
+    note: remote
+    at: volte12.table
+    slot: remote
+  - id: q12-alert-wait
+    val: 待機
+    at: volte12.alert
+    slot: state
+  - id: q10-local-sr
+    val: sendrecv
+    note: local
+    at: volte10.table
+    slot: local
+  - id: q10-remote-none
+    val: none
+    note: remote
+    at: volte10.table
+    slot: remote
+  - id: q12-local-sr
+    val: sendrecv
+    note: local
+    at: volte12.table
+    slot: local
+  - id: q12-remote-sr
+    val: sendrecv
+    note: remote
+    at: volte12.table
+    slot: remote
+  - id: q12-alert-met
+    val: 条件成立
+    at: volte12.alert
+    slot: state
+  - id: q12-alert-180
+    val: 180 Ringing
+    at: volte12.alert
+    slot: state
   - id: pre-met
     do: local + remote = sendrecv
     at: volte12
@@ -1237,14 +1290,9 @@ steps:
       `curr:qos local` が `none` です。発信側はまだ音声の bearer を持っていません。
       このしくみは Supported で申し出るだけで、Require には入れません。
   - id: answer
-    state:
-      owner: 着信側 UE · QoS
-      rows:
-        - {"label": "local", "value": "none"}
-        - {"label": "remote", "value": "none"}
-        - {"label": "呼び出し", "value": "待機"}
     title: 183 が answer を返し、知らせを求める
-    show: [r183-12-p]
+    open: volte12
+    show: [q12-local-none, q12-remote-none, q12-alert-wait, r183-12-p]
     checkpoint: true
     text: |
       着信側は発信側の区間も mandatory に上げ、資源がそろったら知らせてほしいと求めます。
@@ -1262,13 +1310,9 @@ steps:
     detail: [prack]
     text: 183 は信頼性のある暫定応答なので、確認が要ります。UPDATE はこの 200 を待ちます。
   - id: update
-    state:
-      owner: 発信側 UE · UPDATE
-      rows:
-        - {label: "curr:qos local", value: sendrecv}
-        - {label: "curr:qos remote", value: none}
     title: UPDATE が自分の区間を伝える
-    show: [update-10-p, update-p-12]
+    open: volte10
+    show: [q10-local-sr, q10-remote-none, update-10-p, update-p-12]
     active: update-10-p
     detail: [update-10-p]
     checkpoint: true
@@ -1276,32 +1320,24 @@ steps:
       発信側は dedicated bearer を受け取ったので、`curr:qos local` が `sendrecv` になります。
       状態の更新に使うのは UPDATE です。
   - id: both
-    state:
-      owner: 着信側 UE · QoS
-      rows:
-        - {"label": "local", "value": "sendrecv"}
-        - {"label": "remote", "value": "sendrecv"}
-        - {"label": "呼び出し", "value": "条件成立"}
     title: 着信側の 200 が両区間の状態を伝える
-    show: [update-ok-12]
+    open: volte12
+    show: [q12-local-sr, q12-remote-sr, update-ok-12]
     detail: [update-ok-12]
     focus: [volte12]
     checkpoint: true
     text: 着信側から見た local と remote が、どちらも `sendrecv` になりました。
   - id: ready
     title: 着信側が必須の行を照合する
-    show: [pre-met]
+    open: volte12
+    show: [pre-met, q12-alert-met]
+    active: pre-met
     focus: [volte12]
     text: 着信側から見て local は自分、remote は発信側です。必須の向きが両方の区間でそろうと、呼び出せます。
   - id: alert
-    state:
-      owner: 着信側 UE · QoS
-      rows:
-        - {"label": "local", "value": "sendrecv"}
-        - {"label": "remote", "value": "sendrecv"}
-        - {"label": "呼び出し", "value": "180 Ringing"}
     title: ここで初めて呼び出しが始まる
-    show: [r180-12-p]
+    open: volte12
+    show: [q12-alert-180, r180-12-p]
     active: r180-12-p
     detail: [pre-met, r180-12-p]
     checkpoint: true

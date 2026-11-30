@@ -12,7 +12,13 @@ nodes:
   - {id: pcscf, label: P-CSCF, role: 最初の中継点, at: [1, 1]}
   - {id: icscf, label: I-CSCF, role: ホーム網の入口, at: [2, 0]}
   - {id: scscf, label: S-CSCF, role: iFC を評価する, at: [2, 1]}
-  - {id: hss, label: HSS, role: 加入者のデータ, at: [3, 0]}
+  - id: hss
+    label: HSS
+    role: 加入者のデータ
+    at: [3, 0]
+    parts:
+      - {id: report, label: 報告を受ける, at: [0, 0]}
+      - {id: record, label: UE 2 のデータ, at: [1, 0]}
   - {id: ipsmgw, label: IP-SM-GW, role: SMS の AS, at: [3, 1]}
   - {id: sc, label: SC, role: 預かって配達する, at: [4, 1]}
 events:
@@ -832,12 +838,31 @@ events:
   - id: a4-rdr
     msg: RDR
     from: ipsmgw
-    to: hss
+    to: hss.report
     proto: S6c
     note: (A4)
     fields:
       - SM-Delivery-Cause: IP-SM-GW-SM-Delivery-Outcome の中に ABSENT_USER
       - いつ: TFA のあと
+  - id: hss-write-mwd
+    flow: MWD に SC を入れる
+    from: hss.report
+    to: hss.record
+    fields:
+      - MWD: SC のアドレスを入れる
+      - UNRI: 立てる。そのあいだ SRA に serving node を入れない
+  - id: hss-unri
+    val: "true"
+    note: UNRI
+    at: hss.record
+  - id: hss-mwd
+    val: SC のアドレス
+    note: MWD
+    at: hss.record
+  - id: hss-sra
+    val: なし
+    note: SRA の serving node
+    at: hss.record
   - id: hss-absent
     do: MWD に SC を入れる
     at: hss
@@ -846,7 +871,7 @@ events:
       - UNRI: 立てる。そのあいだ SRA に serving node を入れない
   - id: a4-rda
     msg: RDA
-    from: hss
+    from: hss.report
     to: ipsmgw
     proto: S6c
     note: (A4)
@@ -2450,22 +2475,22 @@ steps:
     text: S6c のコマンド 8388649、Report-SM-Delivery-Status です。TFA を返したあとで送ります。IMS での配達がどう終わったかを知っているのは IP-SM-GW です。
   - id: hold
     checkpoint: true
-    state:
-      owner: HSS · MWD
-      rows:
-        - {"label": "UE", "value": "UNRI = true"}
-        - {"label": "MWD", "value": "SC のアドレス"}
-        - {"label": "SRA", "value": "担当ノードなし"}
     title: HSS が SC を MWD に入れる
-    detail: [a4-rdr, hss-absent]
-    show: [hss-absent, a4-rda]
-    active: hss-absent
+    open: hss
+    detail: [a4-rdr, hss-write-mwd]
+    show: [hss-write-mwd, hss-unri, hss-mwd, hss-sra]
+    active: hss-write-mwd
     focus: [hss]
-    zoom: [ipsmgw, sc, hss]
     text: HSS も UNRI を立てます。そのあいだ SRA に serving node を入れません。SC をまた失敗する IP-SM-GW へ向かわせないためです。
+  - id: answer
+    title: HSS が IP-SM-GW に答える（A4、RDA）
+    open: hss
+    show: [a4-rda]
+    focus: [hss]
+    text: MWD に SC を入れてから、RDA を返します。
   - id: ignored
     title: SC も報告するが、HSS は無視する（A4）
-    show: [a4-rdr-sc, hss-ignores-a4, a4-rda-sc]
+    show: [hss-absent, a4-rdr-sc, hss-ignores-a4, a4-rda-sc]
     active: hss-ignores-a4
     focus: [hss]
     zoom: [ipsmgw, sc, hss]

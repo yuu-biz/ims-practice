@@ -34,7 +34,7 @@ const { chromium } = require('playwright');
 // The elements whose fonts are read: every text box, table cell and
 // piece of code, and the text of the scenes: their headings, the text
 // of the steps, the fields and the labels of the diagrams.
-const textElements = '.box p, td, th, code, .mono, .scene h2, .scene .lead, .step h3, .step p, .fields h4, .fields dt, .fields dd, .diagram text, .state-figure text';
+const textElements = '.box p, td, th, code, .mono, .scene h2, .scene .lead, .step h3, .step p, .fields h4, .fields dt, .fields dd, .diagram text';
 
 async function fontsOf(page, client) {
   const { root } = await client.send('DOM.getDocument', { depth: -1 });
@@ -73,7 +73,6 @@ function stateOf() {
     location.hash,
     Array.from(s.querySelectorAll('.event')).map((g) => g.dataset.id + ':' + g.dataset.state).join(','),
     Array.from(s.querySelectorAll('.world .node')).map((g) => g.dataset.id + ':' + g.dataset.state).join(','),
-    Array.from(s.querySelectorAll('.state-figure:not([hidden])'), e => e.dataset.step + ':' + box(e)).join(','),
     // The inside of the open node: where its frame is and how large, so
     // that a frame cut short in its growing or its moving shows.
     Array.from(s.querySelectorAll('.interior'), (i) => {
@@ -94,11 +93,22 @@ function stateOf() {
   ].join('|');
 }
 
-// steps walks a deck forward, back and by address, and returns its
-// problems.
-// Freeze the browser clock between a delivered signal and the next frame.
+// checkMotion steps through the registration deck with the clock of
+// the browser in hand, and fails when the motion is out of the order of
+// cause and effect or leaves anything behind: a signal travels before
+// its label appears; a node opens after the view has moved, grows out of
+// its box and only then shows what it holds; it closes before the view
+// moves away; stepping faster than the motion, or stopping it, ends in
+// the state that the address of the step opens.
 async function checkMotion(browser, url) {
   const page = await browser.newPage({ reducedMotion: 'no-preference' });
+  const inside = () => page.evaluate(() => {
+    const i = document.querySelector('#stage > .slide:not([hidden]) .interior[data-id="scscf"]');
+    const f = i.querySelector('.frame');
+    return { state: i.dataset.state, opening: i.classList.contains('opening'), emptying: i.classList.contains('emptying'),
+      grown: Number(f.getAttribute('width')) >= Number(i.dataset.w) - 0.5,
+      waiting: document.querySelectorAll('#stage > .slide:not([hidden]) .pending').length };
+  });
   try {
     await page.clock.install();
     await page.goto(url + '#challenge/assign');
@@ -122,15 +132,68 @@ async function checkMotion(browser, url) {
     await page.clock.runFor(700);
     if (await dot.count()) throw new Error('old signal survived navigation');
 
+    // The S-CSCF opens: the view moves first, then the frame grows out
+    // of the box, then the values come.
     await page.goto(url + '#challenge/maa');
     await page.keyboard.press('ArrowRight');
-    await page.clock.runFor(80);
-    if (await dot.count()) throw new Error('internal nonce storage drew a signal traveller');
+    await page.clock.runFor(100);
+    let s = await inside();
+    if (s.state !== 'closed') throw new Error('the S-CSCF opened before the view moved to it');
+    await page.clock.runFor(600);
+    s = await inside();
+    if (s.state !== 'open' || !s.opening || s.grown) throw new Error('the S-CSCF did not grow out of its box after the view moved: ' + JSON.stringify(s));
+    if (s.waiting === 0) throw new Error('the values of the S-CSCF came before it had opened');
+    await page.clock.runFor(3000);
+    s = await inside();
+    if (s.opening || !s.grown || s.waiting) throw new Error('the S-CSCF did not end open: ' + JSON.stringify(s));
+
+    // Stepping faster than the motion ends where the address opens.
+    await page.goto(url + '#challenge/maa');
+    for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+    await page.clock.runFor(4000);
+    const fast = await page.evaluate(stateOf);
+    await page.reload();
+    if (await page.evaluate(stateOf) !== fast) throw new Error('fast stepping left another state than the address of the step opens:\n' + fast);
+
+    // The S-CSCF closes before the view moves away from it.
+    await page.goto(url + '#challenge/challenge-401');
+    await page.keyboard.press('ArrowRight');
+    await page.clock.runFor(100);
+    s = await inside();
+    if (s.state !== 'open' || !s.emptying) throw new Error('the S-CSCF did not close in place first: ' + JSON.stringify(s));
+    await page.clock.runFor(3000);
+    if ((await inside()).state !== 'closed') throw new Error('the S-CSCF did not end closed');
   } finally {
     await page.close();
   }
 }
 
+// checkReplacement steps to a value that takes the place of another in
+// the VoLTE deck: the old value shows first and is struck through as the
+// new one comes, and nothing of either is left over.
+async function checkReplacement(browser, url) {
+  const page = await browser.newPage({ reducedMotion: 'no-preference' });
+  const ghosts = () => page.evaluate(() => Array.from(document.querySelectorAll('#stage > .slide:not([hidden]) .ghost'), (g) => g.classList.contains('struck')));
+  try {
+    await page.clock.install();
+    await page.goto(url + '#precondition/update');
+    await page.clock.pauseAt(new Date(Date.now() + 1000));
+    await page.keyboard.press('ArrowRight');
+    await page.clock.runFor(1900);
+    let g = await ghosts();
+    if (g.length !== 2 || g.some(Boolean)) throw new Error('the old values of volte12 do not show before they change: ' + JSON.stringify(g));
+    await page.clock.runFor(500);
+    g = await ghosts();
+    if (g.length !== 2 || !g.every(Boolean)) throw new Error('the old values of volte12 are not struck through as the new ones come: ' + JSON.stringify(g));
+    await page.clock.runFor(4000);
+    if ((await ghosts()).length) throw new Error('replaced values were left behind');
+  } finally {
+    await page.close();
+  }
+}
+
+// steps walks a deck forward, back and by address, and returns its
+// problems.
 async function steps(browser, file, viewport) {
   const context = await browser.newContext({ viewport, reducedMotion: 'reduce' });
   const problems = [];
@@ -200,7 +263,8 @@ async function main() {
   let failed = false;
   try {
     for (const file of decks) {
-      if (path.basename(file) === "04-registration.html") await checkMotion(browser, "file://" + file);
+      if (path.basename(file) === '04-registration.html') await checkMotion(browser, 'file://' + file);
+      if (path.basename(file) === '09-volte.html') await checkReplacement(browser, 'file://' + file);
       const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
       await page.goto('file://' + file + '?check');
       await page.evaluate(() => document.fonts.ready);

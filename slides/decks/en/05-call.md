@@ -13,7 +13,13 @@ nodes:
   - {id: pcscf, label: P-CSCF, role: serves both UEs, at: [1, 1]}
   - {id: icscf, label: I-CSCF, role: entry of the home network, at: [2, 0]}
   - {id: hss, label: HSS, role: subscriber data, at: [4, 0]}
-  - {id: scscf, label: S-CSCF, role: serves both sides, at: [3, 1]}
+  - id: scscf
+    label: S-CSCF
+    role: serves both sides
+    at: [3, 1]
+    parts:
+      - {id: enum, label: ENUM translation, at: [0, 0]}
+      - {id: route, label: Picks the next hop, at: [1, 0]}
   - {id: mmtel, label: MMTel AS, role: supplementary services, at: [4, 1]}
   - {id: dns, label: DNS, role: ENUM records, at: [3, 2]}
 events:
@@ -890,19 +896,34 @@ events:
   - id: enum-a-x
     msg: NAPTR
     from: dns
-    to: scscf
+    to: scscf.enum
     proto: DNS
     note: (ENUM answer)
     fields:
       - Answer: No record
-  - id: s-404
-    do: cannot make a SIP URI
-    at: scscf
+  - id: sc-number
+    val: "+12025550198"
+    note: the tel URI of the Request-URI
+    at: scscf.enum
+  - id: sc-norecord
+    val: no record
+    note: the answer of ENUM
+    at: scscf.enum
+  - id: sc-nouri
+    flow: no SIP URI
+    from: scscf.enum
+    to: scscf.route
+    fields:
+      - Request-URI: still the tel URI
+  - id: sc-nobgcf
+    val: no BGCF
+    note: the way out to the phone network
+    at: scscf.route
     fields:
       - Result: There is no BGCF, so the S-CSCF answers 404
   - id: r404-s-as
     msg: "404"
-    from: scscf
+    from: scscf.route
     to: mmtel
     proto: SIP
     fields:
@@ -1998,21 +2019,23 @@ steps:
     text: Call `tel:+12025550198`. ENUM has no record for this number.
   - id: no-uri
     title: The S-CSCF cannot make a SIP URI
-    only: [enum-a-x, s-404]
+    open: scscf
+    only: [enum-a-x, sc-number, sc-norecord]
+    active: sc-norecord
     focus: [scscf]
-    zoom: [scscf, dns, mmtel]
+    text: ENUM has no record, so the Request-URI stays the tel URI.
+  - id: no-bgcf
+    title: No way out to the phone network either
+    open: scscf
+    show: [sc-nouri, sc-nobgcf]
+    active: sc-nobgcf
+    focus: [scscf]
     text: This project has no BGCF, so the call cannot go to the telephone network either.
   - id: r404
     checkpoint: true
-    state:
-      owner: S-CSCF · ENUM
-      rows:
-        - {"label": "ENUM", "value": "no matching record"}
-        - {"label": "BGCF", "value": "absent in this setup"}
-        - {"label": "INVITE", "value": "404 Not Found"}
     title: The S-CSCF answers 404
-    only: [r404-s-as]
-    zoom: [scscf, dns, mmtel]
+    open: scscf
+    show: [r404-s-as]
     text: The 404 answers the new INVITE of the AS. Here too the first packet comes from the S-CSCF.
 ```
 

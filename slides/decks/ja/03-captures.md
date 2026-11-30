@@ -15,7 +15,13 @@ nodes:
   - {id: bridge, label: ims0, role: Docker のブリッジ, at: [1, 2]}
   - {id: capture, label: capture, role: tcpdump, at: [0, 2]}
   - {id: pcap, label: pcap, role: captures/ のファイル, at: [0, 3]}
-  - {id: lab, label: Lab, role: ラボ。HEP を受ける, at: [2, 2]}
+  - id: lab
+    label: Lab
+    role: ラボ。HEP を受ける
+    at: [2, 2]
+    parts:
+      - {id: sip, label: SIP の要求, at: [0, 0]}
+      - {id: cx, label: Cx の要求, at: [1, 0]}
   - {id: ue-a, label: UE 1, role: 発信側, at: [0, 3]}
   - {id: as-o, label: MMTel AS, role: 発信側の AS, at: [1, 3]}
   - {id: as-t, label: MMTel AS, role: 着信側の AS, at: [2, 3]}
@@ -65,9 +71,22 @@ events:
     proto: Cx
     fields:
       - Session-Id: SIP の Call-ID とは無関係
+  - id: lab-register
+    val: REGISTER
+    note: S-CSCF が受けた
+    at: lab.sip
+  - id: lab-mar
+    val: MAR
+    note: S-CSCF が送った
+    at: lab.cx
+  - id: lab-cause
+    val: REGISTER
+    note: 原因（推定）
+    at: lab.cx
   - id: link
-    do: Cx を SIP に結び付ける
-    at: lab
+    flow: 原因を探す
+    from: lab.sip
+    to: lab.cx
     fields:
       - Cx: 同じノードが 2 秒以内に最後に受け取った、同じ利用者を指す SIP のリクエスト
       - Rx: P-CSCF がそのアドレスから最後に受け取った SDP 付きのメッセージか REGISTER
@@ -382,20 +401,21 @@ steps:
     title: S-CSCF が MAR を送る
     show: [mar]
     text: Diameter の Session-Id は、SIP の Call-ID と無関係です。
+  - id: copies
+    title: ラボは両方のコピーを受け取る
+    open: lab
+    show: [lab-register, lab-mar]
+    focus: [lab]
+    text: S-CSCF が受けた REGISTER のコピーと、送った MAR のコピーが、HEP でラボに届きます。2 つを結ぶ値は、どちらにもありません。
   - id: link
     checkpoint: true
-    state:
-      owner: Lab · REGISTER / MAR
-      rows:
-        - {"label": "観測", "value": "REGISTER, MAR"}
-        - {"label": "相関の条件", "value": "同じノードと利用者"}
-        - {"label": "時間窓", "value": "2 秒"}
-        - {"label": "対応関係", "value": "推定"}
     title: ラボが結び付ける
-    show: [link]
+    open: lab
+    show: [link, lab-cause]
+    active: link
     focus: [lab]
     text: |
-      結び付きはメッセージには書かれていません。ラボが推定したものです。
+      同じノードが 2 秒以内に最後に受けた、同じ利用者の SIP の要求を、MAR の原因とします。結び付きはメッセージには書かれていません。ラボが推定したものです。
       矢印を選ぶと、詳細の **Link to this ladder** に出ます。
 ```
 

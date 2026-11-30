@@ -7,9 +7,20 @@ format: visual
 
 ```ims-model
 nodes:
-  - {id: volte10, label: volte10, role: the caller's phone, at: [0, 0]}
+  - id: volte10
+    label: volte10
+    role: the caller's phone
+    at: [0, 0]
+    parts:
+      - {id: table, label: QoS status, at: [0, 0]}
   - {id: epc, label: EPC + PCRF, role: the access network stub, at: [1, 2]}
-  - {id: volte12, label: volte12, role: the callee's phone, at: [0, 2]}
+  - id: volte12
+    label: volte12
+    role: the callee's phone
+    at: [0, 2]
+    parts:
+      - {id: table, label: QoS status, at: [0, 0]}
+      - {id: alert, label: Alerting, at: [1, 0]}
   - {id: pcscf, label: P-CSCF, role: its first hop, at: [1, 1]}
   - {id: ue2, label: ue2, role: a softphone, at: [2, 2]}
   - {id: icscf, label: I-CSCF, role: entry of the home network, at: [2, 0]}
@@ -421,6 +432,48 @@ events:
     from: pcscf
     to: volte10
     proto: SIP
+  - id: q12-local-none
+    val: none
+    note: local
+    at: volte12.table
+    slot: local
+  - id: q12-remote-none
+    val: none
+    note: remote
+    at: volte12.table
+    slot: remote
+  - id: q12-alert-wait
+    val: waiting
+    at: volte12.alert
+    slot: state
+  - id: q10-local-sr
+    val: sendrecv
+    note: local
+    at: volte10.table
+    slot: local
+  - id: q10-remote-none
+    val: none
+    note: remote
+    at: volte10.table
+    slot: remote
+  - id: q12-local-sr
+    val: sendrecv
+    note: local
+    at: volte12.table
+    slot: local
+  - id: q12-remote-sr
+    val: sendrecv
+    note: remote
+    at: volte12.table
+    slot: remote
+  - id: q12-alert-met
+    val: may ring
+    at: volte12.alert
+    slot: state
+  - id: q12-alert-180
+    val: 180 Ringing
+    at: volte12.alert
+    slot: state
   - id: pre-met
     do: local + remote = sendrecv
     at: volte12
@@ -1237,14 +1290,9 @@ steps:
       `curr:qos local` is `none`: the caller has no voice bearer yet.
       The mechanism is offered in Supported only, never in Require.
   - id: answer
-    state:
-      owner: Terminating UE · QoS
-      rows:
-        - {"label": "local", "value": "none"}
-        - {"label": "remote", "value": "none"}
-        - {"label": "Alerting", "value": "waiting"}
     title: The 183 returns the answer and asks to be told
-    show: [r183-12-p]
+    open: volte12
+    show: [q12-local-none, q12-remote-none, q12-alert-wait, r183-12-p]
     checkpoint: true
     text: |
       The callee raises the caller's segment to mandatory and asks to be told once those resources are there.
@@ -1262,13 +1310,9 @@ steps:
     detail: [prack]
     text: The 183 is a reliable provisional response, so it needs an acknowledgement. The UPDATE waits for this 200.
   - id: update
-    state:
-      owner: Calling UE · UPDATE
-      rows:
-        - {label: "curr:qos local", value: sendrecv}
-        - {label: "curr:qos remote", value: none}
     title: The UPDATE tells of its own segment
-    show: [update-10-p, update-p-12]
+    open: volte10
+    show: [q10-local-sr, q10-remote-none, update-10-p, update-p-12]
     active: update-10-p
     detail: [update-10-p]
     checkpoint: true
@@ -1276,32 +1320,24 @@ steps:
       The caller has its dedicated bearer, so its `curr:qos local` becomes `sendrecv`.
       The status is updated with an UPDATE.
   - id: both
-    state:
-      owner: Terminating UE · QoS
-      rows:
-        - {"label": "local", "value": "sendrecv"}
-        - {"label": "remote", "value": "sendrecv"}
-        - {"label": "Alerting", "value": "conditions met"}
     title: The 200 completes both segments
-    show: [update-ok-12]
+    open: volte12
+    show: [q12-local-sr, q12-remote-sr, update-ok-12]
     detail: [update-ok-12]
     focus: [volte12]
     checkpoint: true
     text: Local and remote, as the callee sees them, are both `sendrecv` now.
   - id: ready
     title: The callee checks the mandatory rows
-    show: [pre-met]
+    open: volte12
+    show: [pre-met, q12-alert-met]
+    active: pre-met
     focus: [volte12]
     text: At the callee, local means its own segment and remote means the caller’s. Alerting can start once every mandatory direction is current.
   - id: alert
-    state:
-      owner: Terminating UE · QoS
-      rows:
-        - {"label": "local", "value": "sendrecv"}
-        - {"label": "remote", "value": "sendrecv"}
-        - {"label": "Alerting", "value": "180 Ringing"}
     title: Only now does the ringing start
-    show: [r180-12-p]
+    open: volte12
+    show: [q12-alert-180, r180-12-p]
     active: r180-12-p
     detail: [pre-met, r180-12-p]
     checkpoint: true

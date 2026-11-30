@@ -12,7 +12,13 @@ nodes:
   - {id: dns-a, label: DNS-A, role: ENUM を返す, at: [0.9, 0]}
   - {id: ue-a1, label: UE A1, role: 発信する端末, at: [0, 1]}
   - {id: scscf-a, label: S-CSCF-A, role: 発信を受け持つ, at: [0.9, 1]}
-  - {id: ibcf-a, label: IBCF-A, role: 網 A の境界, at: [1.8, 1]}
+  - id: ibcf-a
+    label: IBCF-A
+    role: 網 A の境界
+    at: [1.8, 1]
+    parts:
+      - {id: inner, label: 内側の UA, at: [0, 0]}
+      - {id: outer, label: 外側の UA, at: [1, 0]}
   - {id: ipsmgw-a, label: IP-SM-GW-A, role: 網 A の SMS の AS, at: [0, 2]}
   - {id: agw-a, label: IMS-AGW, role: 網 A の中継ノード, at: [0.9, 2]}
   - {id: trgw-a, label: TrGW-A, role: 網 A のメディア, at: [1.8, 2]}
@@ -91,7 +97,7 @@ events:
   - id: inv-s-ia
     msg: INVITE
     from: scscf-a
-    to: ibcf-a
+    to: ibcf-a.inner
     proto: SIP
     fields:
       - Request-URI: 番号の SIP URI に `user=phone`
@@ -126,7 +132,7 @@ events:
       - 網のあいだの SDP に書くアドレス: 172.28.2.11
   - id: inv-nni
     msg: INVITE
-    from: ibcf-a
+    from: ibcf-a.outer
     to: ibcf-b
     proto: SIP
     note: (網のあいだ)
@@ -273,6 +279,25 @@ events:
     to: ue-b1
     proto: RTP
   # IBCF の 2 つの側
+  - id: ia-inner
+    val: 網 A の値
+    note: Call-ID、Via、Contact
+    at: ibcf-a.inner
+  - id: ia-dialog
+    val: 別のダイアログ
+    note: Call-ID、tag、CSeq
+    at: ibcf-a.outer
+  - id: ia-name
+    val: 外側の名前
+    note: Via、Contact
+    at: ibcf-a.outer
+  - id: ia-new-request
+    flow: 新しい要求
+    from: ibcf-a.inner
+    to: ibcf-a.outer
+    fields:
+      - 移るもの: Request-URI の相手の番号
+      - 側ごとに別のもの: Call-ID、tag、CSeq、Via、Contact
   - id: ibcfa-legs
     do: 受け止めて、新しい要求を送る
     at: ibcf-a
@@ -831,14 +856,18 @@ steps:
       どちらも標準のポート 5060 です。
   - id: exit
     title: 内側に届いた要求は出口を通って出ていく
-    show: [inv-s-ia]
+    open: ibcf-a
+    show: [inv-s-ia, ia-inner]
+    active: inv-s-ia
     checkpoint: true
     text: |
       網から出ていく要求なので、IBCF-A はこの要求の出口です（TS 24.229 5.10.2）。
       S-CSCF は `orig` の側の扱いを終えて、自網の IBCF へ送っています。
   - id: b2bua
     title: 届いた側で受け止め、もう一方の側で送り直す
-    show: [ibcfa-legs]
+    open: ibcf-a
+    show: [ia-new-request, ia-dialog, ia-name]
+    active: ia-new-request
     focus: [ibcf-a]
     text: |
       IBCF-A は届いた要求を網 A とのダイアログで受け止めます。
@@ -852,14 +881,10 @@ steps:
       網のあいだの要求は IBCF-B の外側に届きます。網に入ってくる要求なので、IBCF-B はその入口です（5.10.3）。
       網 A のノードの Via、Route、Record-Route、Contact は、この要求に 1 つも入っていません。
   - id: hidden
-    state:
-      owner: IBCF · B2BUA
-      rows:
-        - {"label": "網内", "value": "Via / Route / Contact"}
-        - {"label": "網間", "value": "別のダイアログ"}
-        - {"label": "相手網へ", "value": "境界のアドレス"}
     title: 網のあいだの要求が持つもの
-    only: [inv-nni]
+    open: ibcf-a
+    only: [inv-s-ia, inv-nni, ia-inner, ia-dialog, ia-name]
+    active: inv-nni
     detail: [inv-nni]
     checkpoint: true
     text: |

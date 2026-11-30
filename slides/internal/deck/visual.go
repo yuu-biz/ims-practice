@@ -182,26 +182,11 @@ type Scene struct {
 	Steps []Step
 }
 
-type StatePanel struct {
-	Source  *StateRow  `yaml:"source"`
-	Hops    []string   `yaml:"hops"`
-	Reverse bool       `yaml:"reverse"`
-	Stops   []string   `yaml:"-"`
-	Owner   string     `yaml:"owner"`
-	Rows    []StateRow `yaml:"rows"`
-}
-
-type StateRow struct {
-	Label string `yaml:"label"`
-	Value string `yaml:"value"`
-}
-
 // Step is one state of a scene. It is complete: it lists every event
 // that is drawn, so that opening a step directly shows what stepping to
 // it shows. The source may write a step as a change of the one before;
 // the parser resolves it.
 type Step struct {
-	State *StatePanel
 	ID    string
 	Title []Span
 	Text  [][]Span

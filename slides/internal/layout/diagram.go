@@ -194,16 +194,6 @@ func Draw(m *deck.Model, s *deck.Scene) *Diagram {
 	} else {
 		diagram = drawMap(m, s)
 	}
-	for _, step := range s.Steps {
-		if step.State == nil {
-			continue
-		}
-		for _, element := range StateFigure(step.State, 0, 0, 420).Elements {
-			if box, ok := element.(*TextBox); ok && paragraphsHeight(box.Paragraphs, box.W-2*box.Inset) > box.H-2*box.Inset {
-				diagram.Problems = append(diagram.Problems, fmt.Sprintf("step %s: %q does not fit its state cell", step.ID, box.Name))
-			}
-		}
-	}
 	return diagram
 }
 

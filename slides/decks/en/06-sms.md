@@ -12,7 +12,13 @@ nodes:
   - {id: pcscf, label: P-CSCF, role: the first hop, at: [1, 1]}
   - {id: icscf, label: I-CSCF, role: entry of the home network, at: [2, 0]}
   - {id: scscf, label: S-CSCF, role: evaluates the iFCs, at: [2, 1]}
-  - {id: hss, label: HSS, role: subscriber data, at: [3, 0]}
+  - id: hss
+    label: HSS
+    role: subscriber data
+    at: [3, 0]
+    parts:
+      - {id: report, label: Takes the report, at: [0, 0]}
+      - {id: record, label: Data of UE 2, at: [1, 0]}
   - {id: ipsmgw, label: IP-SM-GW, role: the AS for SMS, at: [3, 1]}
   - {id: sc, label: SC, role: holds and delivers, at: [4, 1]}
 events:
@@ -832,12 +838,31 @@ events:
   - id: a4-rdr
     msg: RDR
     from: ipsmgw
-    to: hss
+    to: hss.report
     proto: S6c
     note: (A4)
     fields:
       - SM-Delivery-Cause: ABSENT_USER, in IP-SM-GW-SM-Delivery-Outcome
       - When: After the TFA
+  - id: hss-write-mwd
+    flow: puts the SC in the MWD
+    from: hss.report
+    to: hss.record
+    fields:
+      - MWD: The SC's address goes in
+      - UNRI: "Set: no serving node in an SRA while it is"
+  - id: hss-unri
+    val: "true"
+    note: UNRI
+    at: hss.record
+  - id: hss-mwd
+    val: SC address
+    note: MWD
+    at: hss.record
+  - id: hss-sra
+    val: none
+    note: serving node in an SRA
+    at: hss.record
   - id: hss-absent
     do: puts the SC in the MWD
     at: hss
@@ -846,7 +871,7 @@ events:
       - UNRI: "Set: no serving node in an SRA while it is"
   - id: a4-rda
     msg: RDA
-    from: hss
+    from: hss.report
     to: ipsmgw
     proto: S6c
     note: (A4)
@@ -2450,22 +2475,22 @@ steps:
     text: S6c command 8388649, Report-SM-Delivery-Status, once the TFA is on its way. The IP-SM-GW knows how the delivery in the IMS ended.
   - id: hold
     checkpoint: true
-    state:
-      owner: HSS · MWD
-      rows:
-        - {"label": "UE", "value": "UNRI = true"}
-        - {"label": "MWD", "value": "SC address"}
-        - {"label": "SRA", "value": "no serving node"}
     title: The HSS puts the SC in the MWD
-    detail: [a4-rdr, hss-absent]
-    show: [hss-absent, a4-rda]
-    active: hss-absent
+    open: hss
+    detail: [a4-rdr, hss-write-mwd]
+    show: [hss-write-mwd, hss-unri, hss-mwd, hss-sra]
+    active: hss-write-mwd
     focus: [hss]
-    zoom: [ipsmgw, sc, hss]
     text: The HSS sets its UNRI too, and names no serving node in an SRA while it is set, so as not to send the SC to an IP-SM-GW that fails again.
+  - id: answer
+    title: "The HSS answers the IP-SM-GW (A4: RDA)"
+    open: hss
+    show: [a4-rda]
+    focus: [hss]
+    text: It sends the RDA once the MWD holds the SC.
   - id: ignored
     title: The SC reports too, and the HSS ignores it (A4)
-    show: [a4-rdr-sc, hss-ignores-a4, a4-rda-sc]
+    show: [hss-absent, a4-rdr-sc, hss-ignores-a4, a4-rda-sc]
     active: hss-ignores-a4
     focus: [hss]
     zoom: [ipsmgw, sc, hss]

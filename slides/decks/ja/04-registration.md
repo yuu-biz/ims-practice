@@ -7,12 +7,24 @@ format: visual
 
 ```ims-model
 nodes:
-  - {id: ue, label: UE, role: 登録する端末, at: [0, 1]}
+  - id: ue
+    label: UE
+    role: 登録する端末
+    at: [0, 1]
+    parts:
+      - {id: auth, label: 答えを作る, at: [0, 0]}
+      - {id: register, label: REGISTER を作る, at: [1, 0]}
   - {id: pcscf, label: P-CSCF, role: 最初の中継点, at: [1, 1]}
   - {id: dns, label: DNS, role: 名前を引く, at: [1, 0]}
   - {id: icscf, label: I-CSCF, role: ホーム網の入口, at: [2, 0]}
   - {id: hss, label: HSS, role: 加入者のデータ, at: [3, 0]}
-  - {id: scscf, label: S-CSCF, role: 認証と登録, at: [3, 1]}
+  - id: scscf
+    label: S-CSCF
+    role: 認証と登録
+    at: [3, 1]
+    parts:
+      - {id: digest, label: 認証の問いを作る, at: [0, 0]}
+      - {id: store, label: 認証待ちの記録, at: [1, 0]}
   - {id: ipsmgw, label: IP-SM-GW, role: SMS の AS, at: [4, 1]}
 events:
   # 1 回目の REGISTER（手順 1 から 4）
@@ -136,7 +148,7 @@ events:
   - id: maa
     msg: MAA
     from: hss
-    to: scscf
+    to: scscf.digest
     proto: Cx
     fields:
       - 3GPP-SIP-Authentication-Scheme: "`SIP Digest`"
@@ -150,16 +162,37 @@ events:
     fields:
       - 記録すること: この S-CSCF が担当。認証中の印を付ける
       - 使われるとき: 2 回目の UAR への答え
-  - id: scscf-challenge
-    do: nonce N1 → 認証待ち
-    at: scscf
+  - id: digest-ha1
+    val: H(A1)
+    note: MAA から
+    at: scscf.digest
+  - id: digest-nonce
+    val: N1
+    note: nonce（rand.Text()）
+    at: scscf.digest
     fields:
-      - nonce: S-CSCF が作る
-      - reg-await-auth: 4 分
+      - nonce: "`rand.Text()` が作る値。ここでは N1 と表す"
+  - id: put-challenge
+    flow: PutChallenge
+    from: scscf.digest
+    to: scscf.store
+    fields:
+      - nonce: N1
+      - Digest-HA1: H(A1)
+      - Call-ID: 1 回目の REGISTER の Call-ID
+      - 期限: 4 分（reg-await-auth）
+  - id: stored-nonce
+    val: N1
+    note: nonce
+    at: scscf.store
+  - id: stored-ha1
+    val: H(A1)
+    note: Digest-HA1
+    at: scscf.store
   - id: r401-s-i
     msg: "401"
     note: nonce=N1
-    from: scscf
+    from: scscf.digest
     to: icscf
     proto: SIP
     fields:
@@ -179,9 +212,34 @@ events:
     fields:
       - Via: UE 自身の Via だけが残る
   # 2 回目の REGISTER（手順 7 と 8）
+  - id: ue-nonce
+    val: N1
+    note: 401 の nonce
+    at: ue.auth
+  - id: ue-response
+    val: response
+    note: H(A1) と N1 から計算
+    at: ue.auth
+    fields:
+      - H(A1): ユーザー名、レルム、パスワードから UE が自分で計算する
+      - response: "H(A1)、`nonce`、`nc`、`cnonce`、`qop`、メソッド、URI から計算する"
+  - id: ue-authorization
+    flow: Authorization
+    from: ue.auth
+    to: ue.register
+    fields:
+      - Authorization: "`nonce`、`cnonce`、`nc`、`qop`、`response` が入る"
+  - id: ue-callid
+    val: 1 回目と同じ
+    note: Call-ID
+    at: ue.register
+  - id: ue-cseq
+    val: +1
+    note: CSeq
+    at: ue.register
   - id: reg2-ue-p
     msg: REGISTER
-    from: ue
+    from: ue.register
     to: pcscf
     proto: SIP
     note: (2 回目)
@@ -994,29 +1052,36 @@ steps:
     checkpoint: true
     text: H(A1) はユーザー名、レルム、パスワードのハッシュです。S-CSCF はこれだけで UE の答えを確かめられます。
   - id: nonce
-    state:
-      owner: S-CSCF · SIP Digest
-      source: {label: rand.Text(), value: N1}
-      rows:
-        - {label: "認証待ち（4 分）", value: "nonce = N1"}
-        - {label: "保存後の 401", value: "nonce = N1"}
-    title: S-CSCF が nonce を作って保存する
-    only: [scscf-challenge]
-    focus: [scscf]
-    zoom: [scscf]
+    title: S-CSCF の中で nonce を作る
+    open: scscf
+    only: [maa, digest-ha1, digest-nonce]
+    active: digest-nonce
+    text: |
+      MAA の H(A1) を受け取り、`rand.Text()` で新しい nonce を作ります。
+      この SIP Digest の例では、生成した値を N1 と表します。
+  - id: store
+    title: N1 を認証待ちの記録に保存する
+    open: scscf
+    show: [put-challenge, stored-nonce, stored-ha1]
+    active: put-challenge
     checkpoint: true
-    text: この SIP Digest の例では、生成した値を N1 と表します。認証待ちの期限は既定で 4 分です。
+    text: |
+      nonce、H(A1)、1 回目の REGISTER の Call-ID を一緒に保存します。2 回目の REGISTER はこの記録で確かめます。
+      認証待ちの期限は既定で 4 分です。
   - id: challenge-401
     title: 401 のヘッダに N1 が入る
+    open: scscf
     show: [r401-s-i]
-    text: 認証待ちの保存に成功すると、同じ nonce を WWW-Authenticate に入れます。
+    text: 認証待ちの保存に成功すると、同じ N1 を WWW-Authenticate に入れます。
   - id: relay-401
     title: I-CSCF が 401 を P-CSCF に返す
     show: [r401-i-p]
     text: I-CSCF は自分の Via を外し、nonce をそのまま渡します。
   - id: back
     title: 401 が UE まで戻る
-    show: [r401-p-ue]
+    only: [reg1-ue-p, reg1-p-i, reg1-i-s, mar, maa, r401-s-i, r401-i-p, r401-p-ue]
+    active: r401-p-ue
+    zoom: [ue, pcscf, dns, icscf, hss, scscf]
     text: |
       I-CSCF と P-CSCF を通って戻ります。各ノードは自分の Via を取り除きます。
       401 は失敗ではありません。UE への認証の問いです。
@@ -1046,16 +1111,21 @@ nodes: [ue, pcscf, dns, icscf, hss, scscf]
 lead: 2 回目の REGISTER が同じ S-CSCF に届くのは、HSS が覚えているからです。
 steps:
   - id: answer
-    state:
-      owner: UE · REGISTER
-      rows:
-        - {"label": "Call-ID", "value": "同じ値"}
-        - {"label": "CSeq", "value": "+1"}
-        - {"label": "Authorization", "value": "nonce=N1, response"}
     title: UE が問いに答える
-    only: [reg2-ue-p]
+    open: ue
+    only: [ue-nonce, ue-response]
+    text: 401 で届いた nonce の N1 と、パスワードから計算した H(A1) で、response を計算します。
+  - id: build
+    title: 答えを 2 回目の REGISTER に入れる
+    open: ue
+    show: [ue-authorization, ue-callid, ue-cseq]
+    text: Authorization に N1 と response を入れます。Call-ID は 1 回目と同じで、CSeq は 1 つ増えます。
+  - id: send
+    title: 2 回目の REGISTER が出る
+    open: ue
+    show: [reg2-ue-p]
     checkpoint: true
-    text: パスワードと nonce から response を計算し、2 回目の REGISTER に入れます。Call-ID は 1 回目と同じです。
+    text: 1 回目と同じ P-CSCF へ送ります。
   - id: pending
     title: P-CSCF が ip-assoc-pending を付ける
     show: [pcscf-pending]
@@ -1183,33 +1253,20 @@ steps:
       S-CSCF は、P-CSCF が REGISTER に付けた Path を、登録先と一緒に保存します。
       S-CSCF が 200 OK に付けた Service-Route は、UE が保存します。
   - id: path
-    state:
-      owner: S-CSCF · Path
-      hops: [mt-s-p, mt-p-ue]
-      reverse: true
-      rows:
-        - {label: "Request-URI", value: "Contact"}
-        - {label: "Route", value: "Path → P-CSCF"}
     title: Path は UE に届く要求の経路
     only: [route-path-store, mt-s-p, mt-p-ue]
     active: mt-p-ue
+    detail: [mt-s-p]
     focus: [scscf, pcscf, ue]
     checkpoint: true
     text: |
       S-CSCF は UE あての要求の Request-URI を Contact にし、保存した Path を Route に入れます。
       着信の INVITE は、UE が登録に使った P-CSCF を通って届きます。
   - id: service-route
-    state:
-      owner: UE · Service-Route
-      hops: [mo-ue-p, mo-p-s]
-      reverse: false
-      rows:
-        - {label: "Route [1]", value: "P-CSCF"}
-        - {label: "Route [2]", value: "Service-Route"}
-        - {label: "Service-Route", value: "S-CSCF URI"}
     title: Service-Route は UE から出ていく要求の経路
     only: [route-sr-store, mo-ue-p, mo-p-s]
     active: mo-p-s
+    detail: [mo-ue-p]
     focus: [ue, pcscf, scscf]
     checkpoint: true
     text: |

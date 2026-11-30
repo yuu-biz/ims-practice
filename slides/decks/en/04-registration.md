@@ -7,12 +7,24 @@ format: visual
 
 ```ims-model
 nodes:
-  - {id: ue, label: UE, role: the phone that registers, at: [0, 1]}
+  - id: ue
+    label: UE
+    role: the phone that registers
+    at: [0, 1]
+    parts:
+      - {id: auth, label: Makes the answer, at: [0, 0]}
+      - {id: register, label: Builds the REGISTER, at: [1, 0]}
   - {id: pcscf, label: P-CSCF, role: its first hop, at: [1, 1]}
   - {id: dns, label: DNS, role: resolves names, at: [1, 0]}
   - {id: icscf, label: I-CSCF, role: entry of the home network, at: [2, 0]}
   - {id: hss, label: HSS, role: subscriber data, at: [3, 0]}
-  - {id: scscf, label: S-CSCF, role: authenticates and registers, at: [3, 1]}
+  - id: scscf
+    label: S-CSCF
+    role: authenticates and registers
+    at: [3, 1]
+    parts:
+      - {id: digest, label: Makes the challenge, at: [0, 0]}
+      - {id: store, label: Pending challenge, at: [1, 0]}
   - {id: ipsmgw, label: IP-SM-GW, role: the AS for SMS, at: [4, 1]}
 events:
   # The first REGISTER (steps 1 to 4)
@@ -136,7 +148,7 @@ events:
   - id: maa
     msg: MAA
     from: hss
-    to: scscf
+    to: scscf.digest
     proto: Cx
     fields:
       - 3GPP-SIP-Authentication-Scheme: "`SIP Digest`"
@@ -150,16 +162,37 @@ events:
     fields:
       - what it stores: this S-CSCF serves the user; authentication pending
       - used: in the answer to the second UAR
-  - id: scscf-challenge
-    do: nonce N1 → pending
-    at: scscf
+  - id: digest-ha1
+    val: H(A1)
+    note: from the MAA
+    at: scscf.digest
+  - id: digest-nonce
+    val: N1
+    note: nonce (rand.Text())
+    at: scscf.digest
     fields:
-      - nonce: made by the S-CSCF
-      - reg-await-auth: 4 minutes
+      - nonce: "a value that `rand.Text()` makes; here it is called N1"
+  - id: put-challenge
+    flow: PutChallenge
+    from: scscf.digest
+    to: scscf.store
+    fields:
+      - nonce: N1
+      - Digest-HA1: H(A1)
+      - Call-ID: the Call-ID of the first REGISTER
+      - expiry: 4 minutes (reg-await-auth)
+  - id: stored-nonce
+    val: N1
+    note: nonce
+    at: scscf.store
+  - id: stored-ha1
+    val: H(A1)
+    note: Digest-HA1
+    at: scscf.store
   - id: r401-s-i
     msg: "401"
     note: nonce=N1
-    from: scscf
+    from: scscf.digest
     to: icscf
     proto: SIP
     fields:
@@ -179,9 +212,34 @@ events:
     fields:
       - Via: only the Via of the UE is left
   # The second REGISTER (steps 7 and 8)
+  - id: ue-nonce
+    val: N1
+    note: the nonce of the 401
+    at: ue.auth
+  - id: ue-response
+    val: response
+    note: from H(A1) and N1
+    at: ue.auth
+    fields:
+      - H(A1): the UE computes it itself from the user name, the realm and the password
+      - response: "computed from H(A1), the `nonce`, `nc`, `cnonce`, `qop`, the method and the URI"
+  - id: ue-authorization
+    flow: Authorization
+    from: ue.auth
+    to: ue.register
+    fields:
+      - Authorization: "with `nonce`, `cnonce`, `nc`, `qop` and `response`"
+  - id: ue-callid
+    val: as before
+    note: Call-ID
+    at: ue.register
+  - id: ue-cseq
+    val: +1
+    note: CSeq
+    at: ue.register
   - id: reg2-ue-p
     msg: REGISTER
-    from: ue
+    from: ue.register
     to: pcscf
     proto: SIP
     note: (2nd)
@@ -995,29 +1053,36 @@ steps:
     checkpoint: true
     text: H(A1) is a hash of the user name, the realm and the password. With it alone the S-CSCF can check the answer of the UE.
   - id: nonce
-    state:
-      owner: S-CSCF · SIP Digest
-      source: {label: rand.Text(), value: N1}
-      rows:
-        - {label: "Pending (4 minutes)", value: "nonce = N1"}
-        - {label: "401 after storage", value: "nonce = N1"}
-    title: The S-CSCF creates and stores the nonce
-    only: [scscf-challenge]
-    focus: [scscf]
-    zoom: [scscf]
+    title: Inside the S-CSCF, a nonce is made
+    open: scscf
+    only: [maa, digest-ha1, digest-nonce]
+    active: digest-nonce
+    text: |
+      It takes H(A1) from the MAA and makes a new nonce with `rand.Text()`.
+      N1 represents the generated value in this SIP Digest example.
+  - id: store
+    title: N1 goes into the pending challenge
+    open: scscf
+    show: [put-challenge, stored-nonce, stored-ha1]
+    active: put-challenge
     checkpoint: true
-    text: N1 represents the generated value in this SIP Digest example. The pending challenge expires after four minutes by default.
+    text: |
+      The nonce, H(A1) and the Call-ID of the first REGISTER are stored together. The second REGISTER is checked against this record.
+      The pending challenge expires after four minutes by default.
   - id: challenge-401
     title: The 401 carries N1
+    open: scscf
     show: [r401-s-i]
-    text: After storing the challenge, the S-CSCF puts the same nonce in WWW-Authenticate.
+    text: After storing the challenge, the S-CSCF puts the same N1 in WWW-Authenticate.
   - id: relay-401
     title: The I-CSCF relays the 401
     show: [r401-i-p]
     text: The I-CSCF removes its own Via and forwards the nonce unchanged.
   - id: back
     title: The 401 goes back to the UE
-    show: [r401-p-ue]
+    only: [reg1-ue-p, reg1-p-i, reg1-i-s, mar, maa, r401-s-i, r401-i-p, r401-p-ue]
+    active: r401-p-ue
+    zoom: [ue, pcscf, dns, icscf, hss, scscf]
     text: |
       It goes back through the I-CSCF and the P-CSCF. Each removes its own Via.
       The 401 is not a failure. It is the question the UE has to answer.
@@ -1047,16 +1112,21 @@ nodes: [ue, pcscf, dns, icscf, hss, scscf]
 lead: The second REGISTER reaches the same S-CSCF because the HSS remembers it.
 steps:
   - id: answer
-    state:
-      owner: UE · REGISTER
-      rows:
-        - {"label": "Call-ID", "value": "same value"}
-        - {"label": "CSeq", "value": "+1"}
-        - {"label": "Authorization", "value": "nonce=N1, response"}
     title: The UE answers the question
-    only: [reg2-ue-p]
+    open: ue
+    only: [ue-nonce, ue-response]
+    text: It computes the response from N1, the nonce of the 401, and H(A1), which it computes from the password.
+  - id: build
+    title: The answer goes into a second REGISTER
+    open: ue
+    show: [ue-authorization, ue-callid, ue-cseq]
+    text: N1 and the response go into Authorization. The Call-ID is that of the first REGISTER, and the CSeq is one higher.
+  - id: send
+    title: The second REGISTER leaves
+    open: ue
+    show: [reg2-ue-p]
     checkpoint: true
-    text: It computes the response from the password and the nonce and puts it in a second REGISTER. The Call-ID is that of the first.
+    text: It goes to the same P-CSCF as the first.
   - id: pending
     title: The P-CSCF adds ip-assoc-pending
     show: [pcscf-pending]
@@ -1184,33 +1254,20 @@ steps:
       The S-CSCF stores the Path that the P-CSCF put in the REGISTER, with the binding.
       The UE stores the Service-Route that the S-CSCF put in the 200 OK.
   - id: path
-    state:
-      owner: S-CSCF · Path
-      hops: [mt-s-p, mt-p-ue]
-      reverse: true
-      rows:
-        - {label: "Request-URI", value: "Contact"}
-        - {label: "Route", value: "Path → P-CSCF"}
     title: Path is the route of requests to the UE
     only: [route-path-store, mt-s-p, mt-p-ue]
     active: mt-p-ue
+    detail: [mt-s-p]
     focus: [scscf, pcscf, ue]
     checkpoint: true
     text: |
       The S-CSCF makes the Request-URI of a request for the UE the Contact, and puts the stored Path in its Route.
       An incoming INVITE reaches the UE through the P-CSCF that the UE registered through.
   - id: service-route
-    state:
-      owner: UE · Service-Route
-      hops: [mo-ue-p, mo-p-s]
-      reverse: false
-      rows:
-        - {label: "Route [1]", value: "P-CSCF"}
-        - {label: "Route [2]", value: "Service-Route"}
-        - {label: "Service-Route", value: "S-CSCF URI"}
     title: Service-Route is the route of requests from the UE
     only: [route-sr-store, mo-ue-p, mo-p-s]
     active: mo-p-s
+    detail: [mo-ue-p]
     focus: [ue, pcscf, scscf]
     checkpoint: true
     text: |
