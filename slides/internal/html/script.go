@@ -419,7 +419,7 @@ const script = `(function () {
       b.title = st.title;
       b.setAttribute('aria-label', words.step + ' ' + (i + 1) + ': ' + st.title);
       if (i === k) b.setAttribute('aria-current', 'step');
-      b.addEventListener('click', () => show({ slide: current.slide, step: i }, true));
+      b.addEventListener('click', () => { setPlaying(false); show({ slide: current.slide, step: i }, true); });
       li.appendChild(b);
       list.appendChild(li);
     });
@@ -448,6 +448,40 @@ const script = `(function () {
     let k = scenes[slide].steps.findIndex((s) => s.id === step);
     return { slide, step: Math.max(0, k) };
   }
+
+  // ---- playing ---------------------------------------------------------
+  // Play steps through the deck by itself, as a video would: each state
+  // stays long enough for its motion to end and for its text to be read
+  // at an unhurried pace (the text of a step stands where the narration
+  // and its subtitles would). Any move of the reader stops it.
+  let playTimer = 0;
+
+  function dwell() {
+    const slide = slides[current.slide];
+    const step = slide.querySelector('.panel .step:not([hidden])');
+    const text = (step || slide).textContent.replace(/\s+/g, ' ').trim();
+    const perChar = root.lang === 'ja' ? 125 : 60;
+    const motion = root.classList.contains('still') ? 0 : 1600;
+    return motion + Math.min(14000, Math.max(2600, text.length * perChar));
+  }
+
+  function setPlaying(on) {
+    clearTimeout(playTimer);
+    playTimer = 0;
+    const button = document.getElementById('play');
+    button.setAttribute('aria-pressed', String(on));
+    button.textContent = on ? words.pause : words.play;
+    if (!on) return;
+    const tick = () => {
+      const last = current.slide === scenes.length - 1 && current.step === scenes[current.slide].steps.length - 1;
+      if (last) { setPlaying(false); return; }
+      next();
+      playTimer = setTimeout(tick, dwell());
+    };
+    playTimer = setTimeout(tick, dwell());
+  }
+
+  function playing() { return playTimer !== 0; }
 
   // ---- the drawer, the reading view, motion -----------------------------
   function openDrawer() {
@@ -502,6 +536,11 @@ const script = `(function () {
     return a.x < b.x + b.width - 1 && b.x < a.x + a.width - 1 && a.y < b.y + b.height - 1 && b.y < a.y + a.height - 1;
   }
 
+  // The smallest sizes, in pixels of the stage, of the label of the
+  // active event and of the name of a node in focus: on a video of 1920
+  // by 1080 they are 1.5 times as large.
+  const minLabel = 13, minName = 15;
+
   function check() {
     document.body.classList.add('check');
     const report = [];
@@ -542,6 +581,15 @@ const script = `(function () {
         const where = 'scene ' + scene.id + ' step ' + st.id + ': ';
         const panel = slide.querySelector('.panel');
         if (panel.scrollHeight > panel.clientHeight + 1) report.push(where + 'the text of the step needs ' + panel.scrollHeight + ' of ' + panel.clientHeight + ' in the band at the bottom');
+        // Legibility: what a step is about must be large enough for a
+        // video on a phone. The sizes are those on the 1280 by 720 stage.
+        const size = (t) => parseFloat(getComputedStyle(t).fontSize) * t.getScreenCTM().a;
+        const active = st.whole ? null : svg.querySelector('.event[data-state=active]:not(.process) .label');
+        if (active && size(active) < minLabel) report.push(where + 'the label of the active event is ' + size(active).toFixed(1) + 'px; frame fewer nodes or zoom');
+        for (const t of st.whole ? [] : svg.querySelectorAll('.node[data-state=focus] .name')) {
+          if (t.closest('[hidden]') || getComputedStyle(t).visibility === 'hidden') continue;
+          if (size(t) < minName) report.push(where + 'the name of node ' + t.parentNode.dataset.id + ' is ' + size(t).toFixed(1) + 'px; frame fewer nodes or zoom');
+        }
         const head = slide.querySelector('.head');
         const figure = slide.querySelector('.figure');
         if (head.getBoundingClientRect().bottom > figure.getBoundingClientRect().top + 1) report.push(where + 'the title and the answer of the scene need more than two lines');
@@ -606,9 +654,10 @@ const script = `(function () {
   const saved = store('ims-slides-still');
   setStill(saved === null ? reduced.matches : saved === '1', false);
   reduced.addEventListener('change', e => setStill(e.matches, false));
-  document.getElementById('prev').addEventListener('click', prev);
-  document.getElementById('next').addEventListener('click', next);
-  document.getElementById('jump').addEventListener('change', (e) => show({ slide: +e.target.value, step: 0 }, false));
+  document.getElementById('prev').addEventListener('click', () => { setPlaying(false); prev(); });
+  document.getElementById('next').addEventListener('click', () => { setPlaying(false); next(); });
+  document.getElementById('play').addEventListener('click', () => setPlaying(!playing()));
+  document.getElementById('jump').addEventListener('change', (e) => { setPlaying(false); show({ slide: +e.target.value, step: 0 }, false); });
   document.getElementById('motion').addEventListener('click', () => setStill(!root.classList.contains('still')));
   document.getElementById('read').addEventListener('click', () => setReading(true));
   document.getElementById('read-close').addEventListener('click', () => setReading(false));
@@ -636,8 +685,9 @@ const script = `(function () {
       d: toggleDrawer, m: () => setStill(!root.classList.contains('still')), r: () => setReading(true),
       f: () => { if (document.fullscreenElement) document.exitFullscreen(); else if (root.requestFullscreen) root.requestFullscreen(); },
     };
+    if (event.key === 'p') { event.preventDefault(); setPlaying(!playing()); return; }
     const action = actions[event.key];
-    if (action) { event.preventDefault(); action(); }
+    if (action) { event.preventDefault(); setPlaying(false); action(); }
   });
   fit();
   show(fromHash(), false);

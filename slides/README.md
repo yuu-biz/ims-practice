@@ -125,6 +125,7 @@ One file per deck, which opens from disk and loads nothing from the network. One
 | Left, Up, Page Up, Backspace | Back one step; from the first step of a slide, the last step of the slide before |
 | Home, End | First slide, last step of the last slide |
 | `d` | Open or close the longer explanation of a scene ("Read more"); Escape closes it |
+| `p` | Play or pause: the steps go on by themselves, each held until its motion has ended and its text can be read. Any other key or button that moves stops it |
 | `m` | Less motion: every change shows at once |
 | `r` | The reading view; Escape goes back |
 | `f` | Full screen |
@@ -137,7 +138,7 @@ A step moves in the order of cause and effect. A node that the step before had o
 
 The reading view shows every slide one after the other: a page of text as flowing text, and a scene at each of its checkpoints, as the pptx does, followed by its longer explanation. Printing prints the reading view; "Save as PDF" in the print dialog makes a PDF of it.
 
-With `?check` at the end of the address (`04-registration.html?check`), the page shows every slide, draws every step of every scene, and lists at its bottom each box whose text the browser drew larger than the box, each scene panel whose text does not fit, each node whose name is wider than its box, and each label of a message that covers a node or another label. Inside an open node it lists a name or a value wider than its part or its chip, a label of a flow over a part or another label, and a label of a message on the frame. It confirms the measure of the build with the fonts of a real browser.
+With `?check` at the end of the address (`04-registration.html?check`), the page shows every slide, draws every step of every scene, and lists at its bottom each box whose text the browser drew larger than the box, each scene panel whose text does not fit, each node whose name is wider than its box, and each label of a message that covers a node or another label. Inside an open node it lists a name or a value wider than its part or its chip, a label of a flow over a part or another label, and a label of a message on the frame. For each step that is not `whole`, it also measures the label of the active event and the name of each node in focus, which must be at least 13 px and 15 px on the stage of 1280 by 720, 1.5 times that on a video of 1920 by 1080; a smaller one asks for fewer nodes in the view or a step that zooms. It confirms the measure of the build with the fonts of a real browser.
 
 [check-html.js](check-html.js) does this for every deck in a headless Chromium. Run it here after `build`:
 
@@ -369,6 +370,7 @@ The name of a message is the name of the signal (`REGISTER`, `UAA`, `200 OK`) an
 | `zoom` | The nodes that the HTML closes in on, with the events between them. Without it the view frames the nodes that the step is about, and a step about every node shows the whole diagram. |
 | `detail` | The events whose fields the step shows; by default the active event, if it has fields. Two events side by side, such as the first and the second UAA, compare them. |
 | `checkpoint` | `true` keeps the state as a page of the pptx and of the reading view. The last step is always a checkpoint. |
+| `whole` | `true` makes the step show the whole diagram: the shape and the order of a flow before the steps close in on part of it, or the return to the whole after them. A map shows all of itself, a ladder its rows from the first to those of the step. It goes with neither `zoom` nor `open`. Its labels may be small, and `?check` does not measure their size. |
 | `open` | A node with parts that the step shows open: its parts in place of its box, the values they hold and the flows between them. A step that adds a value or a flow opens its node. What a node holds stays drawn while it is closed, so a later step that opens it again shows the same values. Without `zoom`, the view frames the inside and the labels of the messages that run to or from it. |
 
 The parser turns each step into its complete state, so a step means the same whether the learner steps to it or opens it from its address. A scene in one language has the same ids, nodes, events and states as in the other; only the words differ.

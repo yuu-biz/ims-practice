@@ -58,6 +58,9 @@ type stepData struct {
 	Focus  []string   `json:"focus"`
 	Detail []string   `json:"detail"`
 	Camera [4]float64 `json:"camera"`
+	// Whole is a step that shows the whole on purpose, which the check
+	// of legibility leaves out.
+	Whole bool `json:"whole,omitempty"`
 	// Open is the node that the step opens, if any: its frame has its
 	// top left corner at At and grows out of From, which is placed from
 	// At as well.
@@ -127,7 +130,7 @@ func (w *writer) sceneData(s deck.Slide, diagram *layout.Diagram) sceneData {
 	for k, st := range s.Scene.Steps {
 		c := diagram.Cameras[k]
 		step := stepData{ID: st.ID, Title: deck.PlainText(st.Title), Events: nonNil(st.Events), Active: st.Active,
-			Focus: nonNil(st.Focus), Detail: nonNil(st.Detail), Camera: [4]float64{round2(c.X), round2(c.Y), round2(c.W), round2(c.H)}}
+			Focus: nonNil(st.Focus), Detail: nonNil(st.Detail), Camera: [4]float64{round2(c.X), round2(c.Y), round2(c.W), round2(c.H)}, Whole: st.Whole}
 		if o := diagram.Opens[k]; o != nil {
 			step.Open, step.At = o.Node, [2]float64{round2(o.X), round2(o.Y)}
 			step.From = [4]float64{round2(o.From.X - o.X), round2(o.From.Y - o.Y), round2(o.From.W), round2(o.From.H)}
@@ -326,6 +329,7 @@ func (w *writer) bar() {
 	fmt.Fprintf(b, `<ol id="steps" aria-label="%s"></ol>`, w.words["steps"])
 	fmt.Fprintf(b, `<button type="button" id="next" aria-label="%s" title="%s (→)">▶</button>`, w.words["next"], w.words["next"])
 	b.WriteString(`<span class="spacer"></span>`)
+	fmt.Fprintf(b, `<button type="button" id="play" aria-pressed="false" title="P">%s</button>`, w.words["play"])
 	fmt.Fprintf(b, `<button type="button" id="motion" aria-pressed="false" title="M">%s</button>`, w.words["motion"])
 	fmt.Fprintf(b, `<button type="button" id="read" title="R">%s</button>`, w.words["read"])
 	if w.o.Translation != "" {
