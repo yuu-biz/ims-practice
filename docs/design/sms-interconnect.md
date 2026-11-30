@@ -286,7 +286,7 @@ CER の段階で相手を選ぶことは、基本のプロトコルの能力の�
 作る前か、作る作業の中で確かめることです。
 
 - **TTC の国内の標準。** 網どうしの SMS について、TTC に国内の標準があるかを確かめられませんでした。ttc.or.jp は 503 を返し、Internet Archive への接続も切られました。[profiles.md](../background/profiles.md) にある JJ-90.30 の記録には、ショートメッセージの項目がありません。読めるようになったら、国内の違いを接続先ごとの設定として加えられるかを見ます。
-- **知らない利用者の SRR に HSS が何を答えるか。** IP-SM-GW が利用者を知らずに自分の SRR を送ったとき、CS と PS の serving node の無いこの構成の HSS は DIAMETER_ERROR_ABSENT_USER で答えます（TS 29.338 5.2.1.3、Table 5.2.1.1-2 は、その答えにも UNRI が立っていなければ IMSI を入れるとします）。IP-SM-GW はこの誤りを SC に返します。この場合の MWD の書き方は、「HSS が SRR を IP-SM-GW に回す」の作業で、試験とともに確かめます。
+- **知らない利用者の SRR に HSS が何を答えるか。** IP-SM-GW が利用者を知らずに自分の SRR を送ったとき、CS と PS の serving node の無いこの構成の HSS は DIAMETER_ERROR_ABSENT_USER で答えます（TS 29.338 5.2.1.3）。問い合わせが届いた時点で UNRI が立っていなければ、その答えにも IMSI を入れます（Table 5.2.1.1-2。[sms.md](sms.md) の「不在の SRA の User-Name」）。IP-SM-GW はこの誤りを SC に返します。この場合の MWD の書き方は、「HSS が SRR を IP-SM-GW に回す」の作業で、試験とともに確かめます。
 - **1 回限りの通知の申し込み。** 「配達の結果を HSS に報告するノード」の作業で調べ、次のとおり決めました。
   - TS 23.204 V19.1.0 6.5a step 18 は、IP-SM-GW が UE にまた届くようになったときの 1 回限りの通知を HSS に申し込み、HSS が転送の層に、UE に届くようになったら知らせるよう指示するとします。6.5b step 2 は、HSS が MME などから UE に届くようになったと知らされたら（2b）、申し込んだ IP-SM-GW に知らせ（2c）、UE が IMS に登録していれば IP-SM-GW が Ready for SM を送る（2d）とします。5.3.2 は、配達の失敗のあとで UE に転送の層で届くようになったことを IP-SM-GW に知らせる機能を HSS に求めます。どれも、どのインタフェースのどの手順かは書いていません。
   - TS 29.328 V20.0.0 には、これに当たる手順があります。AS が Sh-Subs-Notif で UE reachability for IP（Data-Reference 25）を申し込むもので、Table 6.1.3.1 はこの申し込みに One-Time-Notification を必須とします。7.6.17 は、この情報が URRP-MME と URRP-SGSN の変化、つまり MME と SGSN からの UE の活動の知らせと、AMF で UE に届くようになったことを表すとします。変更履歴には「IP-SM-GW UE reachability handling over Sh」（CP-100033）があります。ただし、6.5a step 18 をこの手順で運ぶと書いた条項は見つけていないので、[確かめられなかった条項](../unverified-clauses.md)に記録しました。
