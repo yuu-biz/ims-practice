@@ -397,6 +397,46 @@ func TestSendRoutingInfoGivesTheIPSMGWTheIMSIOfAnAbsentUser(t *testing.T) {
 	}
 }
 
+// An SMS-GMSC that writes the name of the IP-SM-GW in Origin-Host of a
+// query for an absent user gets no IMSI: the HSS tells the IP-SM-GW by
+// the peer the query came from (TS 29.338 Table 5.2.1.1-2).
+func TestAbsentUserQueryThatNamesTheIPSMGWFromAnotherPeerGetsNoIMSI(t *testing.T) {
+	n := newS6cNetwork(t)
+	header := diameter.NewHeader(n.scNode, "", realm)
+	header.OriginHost = ipsmgwHost
+	a, err := sgd.ParseSendRoutingInfoForSMAnswer(n.requestFromSC(t,
+		sgd.SendRoutingInfoForSMRequest{Header: header, MSISDN: msisdnA, SCAddress: scAddress}.Message()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Result != diameter.Experimental(sgd.DiameterErrorAbsentUser) || a.UserName != "" {
+		t.Errorf("SRA = %v with User-Name %q, want DIAMETER_ERROR_ABSENT_USER without one", a.Result, a.UserName)
+	}
+}
+
+// This HSS sets UNRI for the absent user of a query, in place of MNRF and
+// MNRG (the SIMPLIFIED note of sendRoutingInfoForSM). A second query of
+// the IP-SM-GW for the same absent user then finds UNRI set and gets no
+// IMSI, where an HSS that keeps the flags apart would send it again.
+func TestASecondAbsentUserQueryOfTheIPSMGWGetsNoIMSI(t *testing.T) {
+	n := newS6cNetwork(t)
+	var names []string
+	for range 2 {
+		a, err := sgd.ParseSendRoutingInfoForSMAnswer(n.request(t, sgd.SendRoutingInfoForSMRequest{
+			Header: diameter.NewHeader(n.node, "", realm), MSISDN: msisdnA, SCAddress: scAddress}.Message()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a.Result != diameter.Experimental(sgd.DiameterErrorAbsentUser) {
+			t.Fatalf("SRA = %v, want DIAMETER_ERROR_ABSENT_USER", a.Result)
+		}
+		names = append(names, a.UserName)
+	}
+	if names[0] != "001010000000001" || names[1] != "" {
+		t.Errorf("User-Name of the two answers = %q, want the IMSI and then none", names)
+	}
+}
+
 // TS 23.040 3.2.7a and RFC 6733 6.7.1: the HSS tells the query of an
 // IP-SM-GW by the peer it came from. A query of the SMS-GMSC that writes
 // the IP-SM-GW's name in Origin-Host is still forwarded, and the SMS-GMSC
