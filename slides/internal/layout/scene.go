@@ -27,9 +27,10 @@ const (
 	sizeCaption   = 10.0
 	sideWidth     = 300.0
 	paneGap       = 18.0
-	// The diagram is scaled down to fit its room, but not below this:
-	// smaller, the labels of the events would be too small to read.
-	minDiagramScale = 0.5
+	// The diagram is scaled down to fit its room, but not below the scale
+	// at which the label of an event is 7.5 points: smaller, it would be
+	// too small to read on a page.
+	minDiagramScale = 7.5 / DiagramLabelSize
 )
 
 // scenePages lays out the pages of a slide with a scene.

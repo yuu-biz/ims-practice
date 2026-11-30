@@ -2779,6 +2779,7 @@ steps:
     text: HSS が印を立てているかを知らないので、配達できるたびに報告します。
   - id: rdr
     title: SUCCESSFUL_TRANSFER の RDR（D3）
+    hide: [d2-tfr, d2-tfa]
     show: [d3-rdr]
     zoom: [ipsmgw, sc, hss]
     checkpoint: true

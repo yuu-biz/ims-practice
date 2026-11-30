@@ -113,28 +113,28 @@ type EventShape struct {
 // grid; a ladder has a column for each node and a row for each event.
 const (
 	diagramMargin = 36.0
-	mapCellW      = 300.0
-	mapCellH      = 160.0
-	mapNodeW      = 168.0
-	mapNodeH      = 64.0
+	mapCellW      = 360.0
+	mapCellH      = 180.0
+	mapNodeW      = 200.0
+	mapNodeH      = 76.0
 	mapLane       = 8.0
 	mapLaneStep   = 14.0
-	ladderColW    = 168.0
-	ladderHeadW   = 156.0
-	ladderHeadH   = 54.0
-	ladderRowH    = 42.0
+	ladderColW    = 196.0
+	ladderHeadW   = 184.0
+	ladderHeadH   = 62.0
+	ladderRowH    = 50.0
 	ladderTop     = 30.0
 
 	// DiagramLabelSize is the size of the label of an event; the role
 	// of a node is a little smaller than its name.
-	DiagramLabelSize = 15.0
-	DiagramSubSize   = 11.5
-	DiagramNodeSize  = 19.0
-	DiagramRoleSize  = 12.5
-	DiagramGroupSize = 13.0
-	processPadX      = 12.0
-	processH         = 30.0
-	processMaxW      = 220.0
+	DiagramLabelSize = 18.0
+	DiagramSubSize   = 13.5
+	DiagramNodeSize  = 23.0
+	DiagramRoleSize  = 15.0
+	DiagramGroupSize = 15.0
+	processPadX      = 14.0
+	processH         = 36.0
+	processMaxW      = 270.0
 
 	// LadderRows is the number of rows that a view of a ladder shows at
 	// most; a longer ladder scrolls with its steps.
@@ -467,8 +467,12 @@ func drawMap(m *deck.Model, s *deck.Scene) *Diagram {
 		}
 	}
 	d.Bounds = d.Bounds.grow(diagramMargin/2, diagramMargin/2)
-	for _, step := range s.Steps {
-		d.Cameras = append(d.Cameras, d.camera(step, boxes))
+	for i, step := range s.Steps {
+		var before []string
+		if i > 0 {
+			before = s.Steps[i-1].Events
+		}
+		d.Cameras = append(d.Cameras, d.camera(step, before, boxes))
 	}
 	return d
 }
@@ -510,12 +514,22 @@ func clipToBox(x1, y1, x2, y2 float64, b Box) (float64, float64) {
 
 // camera is the part of a map that a step shows: the whole diagram, or
 // the nodes it zooms to with the events between them.
-func (d *Diagram) camera(step deck.Step, boxes map[string]Box) Box {
-	if len(step.Zoom) == 0 {
-		return d.Bounds
+//
+// A step that names no nodes to zoom to is framed on what it is about:
+// the nodes of its active event, of the events it adds and of those it
+// draws strongest. A frame of a video shows what it talks about large,
+// and follows a signal from hop to hop; the small map in the corner
+// shows where that is. A step about every node shows the whole.
+func (d *Diagram) camera(step deck.Step, before []string, boxes map[string]Box) Box {
+	zoom := step.Zoom
+	if len(zoom) == 0 {
+		zoom = d.storyNodes(step, before)
+		if len(zoom) == 0 || len(zoom) == len(boxes) {
+			return d.Bounds
+		}
 	}
 	var view Box
-	for _, id := range step.Zoom {
+	for _, id := range zoom {
 		view = view.union(boxes[id])
 	}
 	for _, e := range d.Events {
@@ -533,6 +547,13 @@ func (d *Diagram) camera(step deck.Step, boxes map[string]Box) Box {
 		}
 	}
 	view = view.grow(70, 56)
+	// A view of one node is no nearer than about two cells of the grid:
+	// closer, the node fills the frame and its neighbours, the places
+	// that its signals come from, leave it.
+	if minW := 2.2 * mapCellW; view.W < minW {
+		view.X -= (minW - view.W) / 2
+		view.W = minW
+	}
 	// A view that is much taller than wide, or the other way round,
 	// wastes the room of a 16:9 screen; it is widened around its
 	// middle.
@@ -547,6 +568,30 @@ func (d *Diagram) camera(step deck.Step, boxes map[string]Box) Box {
 		view.Y = cy - view.H/2
 	}
 	return view
+}
+
+// storyNodes are the nodes that a step is about, in the order of the
+// diagram: those it draws strongest, and those of its active event and
+// of the events it adds to the ones the step before drew.
+func (d *Diagram) storyNodes(step deck.Step, before []string) []string {
+	in := map[string]bool{}
+	for _, id := range step.Focus {
+		in[id] = true
+	}
+	for _, e := range d.Events {
+		if e.ID == step.Active || (slices.Contains(step.Events, e.ID) && !slices.Contains(before, e.ID)) {
+			for _, n := range e.Nodes {
+				in[n] = true
+			}
+		}
+	}
+	var out []string
+	for _, n := range d.Nodes {
+		if in[n.ID] {
+			out = append(out, n.ID)
+		}
+	}
+	return out
 }
 
 func (b Box) overlaps(o Box) bool {
