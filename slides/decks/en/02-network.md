@@ -67,6 +67,8 @@ events:
 - Where SIP ends and Diameter, HTTP, H.248 and RTP begin.
 - Which chapter of the book and which guide opens each part of the map.
 
+The tables of the nodes and their addresses, what this map leaves out and where the map is in the repository are in the reference part at the end.
+
 > This deck reads no capture. It draws the map that the other decks and the chapters of the book follow.
 > Book: [What IMS does](../../../docs/book/en/overview.md)
 > The guides are in [docs/guide/en/](../../../docs/guide/en/), the abbreviations in the [glossary](../../../docs/glossary.md).
@@ -84,7 +86,7 @@ steps:
     title: The first SIP hop from the phone
     focus: [pcscf]
     zoom: [ue, pcscf, icscf]
-    text: The P-CSCF. Every request of the UE enters here.
+    text: The P-CSCF. Every request of the UE enters here, and its address is the only one that the UE has to know.
   - id: icscf
     title: Find the node that serves this user
     focus: [icscf]
@@ -94,7 +96,9 @@ steps:
     title: Keep the registration and call the services
     focus: [scscf]
     zoom: [icscf, scscf, hss]
-    text: The S-CSCF. It authenticates, keeps the registration and evaluates the iFCs.
+    text: |
+      The S-CSCF. It authenticates, keeps the registration and evaluates the iFCs.
+      The S-CSCF and the HSS are in the user's own network. The P-CSCF is the one that can be in a visited network.
   - id: hss
     title: Hold the subscriber data
     focus: [hss]
@@ -105,7 +109,9 @@ steps:
     focus: [mmtel, ipsmgw]
     zoom: [scscf, mmtel, ipsmgw]
     checkpoint: true
-    text: The application servers. The MMTel AS handles forwarding and barring, the IP-SM-GW short messages.
+    text: |
+      The application servers. The MMTel AS handles forwarding and barring, the IP-SM-GW short messages.
+      A CSCF only routes; it is an AS that changes a call.
   - id: media
     title: Relay, play and mix the media
     focus: [agw, mrfc, mrfp]
@@ -175,72 +181,6 @@ steps:
 - An AS sits in the path, not at its end: the MMTel AS sends the request back to the S-CSCF, which goes on with the next criterion. The IP-SM-GW answers it instead, because the short message ends there.
 
 > Guide: [Follow a UE registering with the IMS, "The nodes"](../../../docs/guide/en/registration.md#the-nodes)
-
----
-
-## The nodes at the edge
-
-| Node | Address | What it is for |
-| --- | --- | --- |
-| UE | 172.28.0.100, 101, 103 | The phone. A softphone without a SIM, or a VoLTE UE on the EPC stub. |
-| P-CSCF | 172.28.0.40 | The first SIP hop. It adds Path, asserts the identity, and keeps the IP association of each UE. |
-| Media relay | 172.28.0.50 | Relays the RTP of every call. The P-CSCF controls it, in the IMS-AGW role. |
-| EPC stub, with a PCRF | 172.28.0.80 | Gives a VoLTE UE its address and its P-CSCF, and authorises the media of each call. |
-
-- The P-CSCF is the one address a UE has to know. A softphone has it in its configuration; a VoLTE UE is given it by the access network when it attaches.
-- The P-CSCF stays in the path of everything a UE it serves sends and receives, registration included. Path, which it adds to the REGISTER, is what keeps it there for the calls that come in.
-
-> Guide: [The VoLTE call flow, "The access network: the EPC stub"](../../../docs/guide/en/volte.md#the-access-network-the-epc-stub)
-
----
-
-## The nodes of the home network
-
-| Node | Address | What it is for |
-| --- | --- | --- |
-| I-CSCF | 172.28.0.20 | The entry point. It asks the HSS which S-CSCF serves the user, and keeps no state of its own. |
-| S-CSCF | 172.28.0.30 | The registrar. It authenticates, holds the registration, and evaluates the iFCs. |
-| HSS | 172.28.0.10 | The subscriber data: the identities, the keys, the iFCs and the service settings. |
-| DNS | 172.28.0.2 | NAPTR, SRV and A to find a node (RFC 3263), ENUM to turn a number into a SIP URI (RFC 6116). |
-
-- The S-CSCF and the HSS are nodes of the user's own network. The P-CSCF is the node that can be in a visited one, which is why the REGISTER carries P-Visited-Network-ID.
-- The last number of each address names the node in a capture: the HSS is 10, the I-CSCF 20, the S-CSCF 30, the P-CSCF 40.
-
-> Guide: [Capture signaling and open it in Wireshark, "What you see when the nodes start"](../../../docs/guide/en/capture.md#what-you-see-when-the-nodes-start)
-
----
-
-## The application servers, the SC and the MRF
-
-| Node | Address | What it is for |
-| --- | --- | --- |
-| IP-SM-GW | 172.28.0.70 | SMS over IP. It speaks SIP on one side and the language of the SMS network on the other. |
-| SC | 172.28.0.71 | The Service Centre of SMS. It holds each short message until it is delivered or its validity period ends, and delivers it. |
-| MMTel AS | 172.28.0.75 | The supplementary services, and the settings that a UE makes itself over Ut. |
-| MRFC | 172.28.0.85 | The SIP side of the MRF. An AS asks it for an announcement, a tone or a conference. |
-| MRFP | 172.28.0.86 | The media side of the MRF. It plays and it mixes, and the MRFC drives it. |
-
-- The CSCFs only route. What changes a call is an application server, and what makes media of its own is the MRF (TS 23.228 4.7).
-- The SC is not part of the IMS but of the SMS network. The IP-SM-GW reaches it over Diameter.
-
-> Guides: [Follow a short message through the IMS, "Why an application server, and what the SC is"](../../../docs/guide/en/sms.md#why-an-application-server-and-what-the-sc-is) and [Announcements, alerting tones and conferences with the MRF, "What an MRF is"](../../../docs/guide/en/mrf.md#what-an-mrf-is)
-
----
-
-## The border, and what watches from outside
-
-| Node | Address | What it is for |
-| --- | --- | --- |
-| IBCF | 172.28.0.90 | The exit point of a request that leaves the network and the entry point of one that comes in. It hides the topology. |
-| TrGW | 172.28.0.91 | The media relay at the border. The IBCF controls it. |
-| Lab | 172.28.0.60 | Draws each registration and call as a ladder, from copies that the nodes send it (HEP). Not part of the IMS. |
-| OAM server | 172.28.0.65 | Operates every node through its maintenance API, and serves the OAM screen. Not part of the IMS, and it sends no signaling. |
-| capture | host network | tcpdump on the bridge. It writes the files that every deck reads. |
-
-- The IBCF and the TrGW come with the second network, which `deploy/interconnect/compose.yaml` adds on top of `compose.yaml`. The deck on interconnection reads the border in the captures of both networks and of the link between them.
-- The Lab, the OAM server and the capture are outside the IMS. No call waits for an answer from any of them: the copies go to the Lab over UDP, and tcpdump only listens.
-
-> Guides: [Connect two IMS networks, "The two networks"](../../../docs/guide/en/interconnect.md#the-two-networks) and [Watch the IMS in the Lab, "These APIs are this project's own"](../../../docs/guide/en/lab.md#these-apis-are-this-projects-own)
 
 ---
 
@@ -389,21 +329,65 @@ steps:
 
 ---
 
-## What this map leaves out
-
-| Not here | What it would be for |
-| --- | --- |
-| The telephone network | A number with no ENUM record cannot be reached. The S-CSCF answers 404 where a larger network would send the call out towards a BGCF. |
-| Gx | The PCRF and the gateway of the bearer share their state inside the EPC stub, so there is nothing between them to see. |
-| Mr | The S-CSCF asking the MRFC itself. Here every request for media comes from the AS, over Mr'. |
-| Cr | The AS fetching prompts and media control commands. The MRFP plays the files it already has. |
-| GBA | A key for Ut derived from AKA. The UE uses a password that the AS reads over Sh. |
-
-- Each guide ends with "What this project simplifies", which says what was left out of that flow and why.
-
----
-
 ## Where to read each part of the map
+
+```ims-scene
+id: reading-map
+nodes: [ue, pcscf, icscf, scscf, hss, ipsmgw, sc, mmtel, mrfc, mrfp, agw, epc, ibcf, trgw, peer-ibcf, peer-trgw]
+lead: The other decks and the chapters of the book each open one part of this map, and read it in a capture.
+steps:
+  - id: registration
+    title: Registration goes over Gm, Mw and Cx
+    only: [gm, mw-p-i, mw-i-s, cx-i, cx-s]
+    active: ''
+    focus: [ue, pcscf, icscf, scscf, hss]
+    text: Read it in the deck on registration, and in the book in "Three things that registration settles".
+  - id: call
+    title: The media of a call goes through the media relay
+    only: [gm, mw-p-i, mw-i-s, iq]
+    active: ''
+    focus: [ue, pcscf, scscf, agw]
+    text: ENUM, the media relay and both sides of one call are in the deck on the call, and in the book in "From a number to the other phone".
+  - id: sms
+    title: SMS goes over ISC, Sh, SGd and S6c
+    only: [isc-ipsmgw, sh-ipsmgw, sgd, s6c]
+    active: ''
+    focus: [scscf, ipsmgw, sc, hss]
+    text: Read it in the deck on SMS, and in the book in "Delivering SMS and reporting on it".
+  - id: services
+    title: The supplementary services are Ut and the MMTel AS
+    only: [ut, isc-mmtel, sh-mmtel]
+    active: ''
+    focus: [ue, scscf, mmtel, hss]
+    text: Read them in the deck on the supplementary services, and in the book in "iFC and the supplementary services of the MMTel AS".
+  - id: volte
+    title: VoLTE is Rx and the EPC stub
+    only: [rx, gm]
+    active: ''
+    focus: [ue, pcscf, epc]
+    text: With IMS AKA, read it in the deck on VoLTE, and in the book in "Registration and calls over VoLTE".
+  - id: mrf
+    title: The MRF is Mr' and Mp
+    only: [mr, mp]
+    active: ''
+    focus: [mmtel, mrfc, mrfp]
+    text: Read it in the deck on the MRF, and in the book in "Announcements, ringback tones and conferences of the MRF".
+  - id: border
+    title: The border is Mx, Ici and Izi
+    only: [mx, ici, izi]
+    active: ''
+    focus: [scscf, ibcf, trgw, peer-ibcf, peer-trgw]
+    checkpoint: true
+    text: Read it in the deck on interconnection, and in the book in "Interconnection between networks".
+  - id: whole
+    title: The introduction goes through the whole map first
+    only: [gm, mw-p-i, mw-i-s, isc-mmtel, isc-ipsmgw, mr, mx, ici, cx-i, cx-s, sh-ipsmgw, sh-mmtel, sgd, s6c, rx, ut, mp, iq, izi]
+    active: ''
+    whole: true
+    text: |
+      The introduction of the book first goes through the whole of this map with one registration and one call.
+      HEP and the Lab are off the map; read them in the deck on captures and the Lab, and in the book in "Watching the signalling".
+```
 
 | Part of the map | Where to read it |
 | --- | --- |
@@ -419,6 +403,92 @@ steps:
 - The introduction of the book ([contents](../../../docs/book/en/README.md)) first goes through the whole map with one registration and one call.
 
 > Guide: [Guides, "The order to read them in"](../../../docs/guide/en/README.md#the-order-to-read-them-in)
+
+---
+
+# Reference
+
+The nodes and their addresses, what the map leaves out, where the map is
+
+---
+
+## The nodes at the edge
+
+| Node | Address | What it is for |
+| --- | --- | --- |
+| UE | 172.28.0.100, 101, 103 | The phone. A softphone without a SIM, or a VoLTE UE on the EPC stub. |
+| P-CSCF | 172.28.0.40 | The first SIP hop. It adds Path, asserts the identity, and keeps the IP association of each UE. |
+| Media relay | 172.28.0.50 | Relays the RTP of every call. The P-CSCF controls it, in the IMS-AGW role. |
+| EPC stub, with a PCRF | 172.28.0.80 | Gives a VoLTE UE its address and its P-CSCF, and authorises the media of each call. |
+
+- The P-CSCF is the one address a UE has to know. A softphone has it in its configuration; a VoLTE UE is given it by the access network when it attaches.
+- The P-CSCF stays in the path of everything a UE it serves sends and receives, registration included. Path, which it adds to the REGISTER, is what keeps it there for the calls that come in.
+
+> Guide: [The VoLTE call flow, "The access network: the EPC stub"](../../../docs/guide/en/volte.md#the-access-network-the-epc-stub)
+
+---
+
+## The nodes of the home network
+
+| Node | Address | What it is for |
+| --- | --- | --- |
+| I-CSCF | 172.28.0.20 | The entry point. It asks the HSS which S-CSCF serves the user, and keeps no state of its own. |
+| S-CSCF | 172.28.0.30 | The registrar. It authenticates, holds the registration, and evaluates the iFCs. |
+| HSS | 172.28.0.10 | The subscriber data: the identities, the keys, the iFCs and the service settings. |
+| DNS | 172.28.0.2 | NAPTR, SRV and A to find a node (RFC 3263), ENUM to turn a number into a SIP URI (RFC 6116). |
+
+- The S-CSCF and the HSS are nodes of the user's own network. The P-CSCF is the node that can be in a visited one, which is why the REGISTER carries P-Visited-Network-ID.
+- The last number of each address names the node in a capture: the HSS is 10, the I-CSCF 20, the S-CSCF 30, the P-CSCF 40.
+
+> Guide: [Capture signaling and open it in Wireshark, "What you see when the nodes start"](../../../docs/guide/en/capture.md#what-you-see-when-the-nodes-start)
+
+---
+
+## The application servers, the SC and the MRF
+
+| Node | Address | What it is for |
+| --- | --- | --- |
+| IP-SM-GW | 172.28.0.70 | SMS over IP. It speaks SIP on one side and the language of the SMS network on the other. |
+| SC | 172.28.0.71 | The Service Centre of SMS. It holds each short message until it is delivered or its validity period ends, and delivers it. |
+| MMTel AS | 172.28.0.75 | The supplementary services, and the settings that a UE makes itself over Ut. |
+| MRFC | 172.28.0.85 | The SIP side of the MRF. An AS asks it for an announcement, a tone or a conference. |
+| MRFP | 172.28.0.86 | The media side of the MRF. It plays and it mixes, and the MRFC drives it. |
+
+- The CSCFs only route. What changes a call is an application server, and what makes media of its own is the MRF (TS 23.228 4.7).
+- The SC is not part of the IMS but of the SMS network. The IP-SM-GW reaches it over Diameter.
+
+> Guides: [Follow a short message through the IMS, "Why an application server, and what the SC is"](../../../docs/guide/en/sms.md#why-an-application-server-and-what-the-sc-is) and [Announcements, alerting tones and conferences with the MRF, "What an MRF is"](../../../docs/guide/en/mrf.md#what-an-mrf-is)
+
+---
+
+## The border, and what watches from outside
+
+| Node | Address | What it is for |
+| --- | --- | --- |
+| IBCF | 172.28.0.90 | The exit point of a request that leaves the network and the entry point of one that comes in. It hides the topology. |
+| TrGW | 172.28.0.91 | The media relay at the border. The IBCF controls it. |
+| Lab | 172.28.0.60 | Draws each registration and call as a ladder, from copies that the nodes send it (HEP). Not part of the IMS. |
+| OAM server | 172.28.0.65 | Operates every node through its maintenance API, and serves the OAM screen. Not part of the IMS, and it sends no signaling. |
+| capture | host network | tcpdump on the bridge. It writes the files that every deck reads. |
+
+- The IBCF and the TrGW come with the second network, which `deploy/interconnect/compose.yaml` adds on top of `compose.yaml`. The deck on interconnection reads the border in the captures of both networks and of the link between them.
+- The Lab, the OAM server and the capture are outside the IMS. No call waits for an answer from any of them: the copies go to the Lab over UDP, and tcpdump only listens.
+
+> Guides: [Connect two IMS networks, "The two networks"](../../../docs/guide/en/interconnect.md#the-two-networks) and [Watch the IMS in the Lab, "These APIs are this project's own"](../../../docs/guide/en/lab.md#these-apis-are-this-projects-own)
+
+---
+
+## What this map leaves out
+
+| Not here | What it would be for |
+| --- | --- |
+| The telephone network | A number with no ENUM record cannot be reached. The S-CSCF answers 404 where a larger network would send the call out towards a BGCF. |
+| Gx | The PCRF and the gateway of the bearer share their state inside the EPC stub, so there is nothing between them to see. |
+| Mr | The S-CSCF asking the MRFC itself. Here every request for media comes from the AS, over Mr'. |
+| Cr | The AS fetching prompts and media control commands. The MRFP plays the files it already has. |
+| GBA | A key for Ut derived from AKA. The UE uses a password that the AS reads over Sh. |
+
+- Each guide ends with "What this project simplifies", which says what was left out of that flow and why.
 
 ---
 

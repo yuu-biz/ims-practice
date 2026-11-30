@@ -241,6 +241,13 @@
 | 振り返り | 5 つの問いの答えを、説明のスライドと本の章に書いた | 課題から解説へ | `slides/decks/ja/02-network.md#backbone`、`slides/decks/ja/02-network.md#ue-の近くのノード`、`slides/decks/ja/02-network.md#ホーム網のノード`、`slides/decks/ja/02-network.md#この地図に無いもの`、`docs/book/ja/overview.md#1-回の登録で決まること`、`docs/book/ja/overview.md#参照点とプロトコル` | `Gm で P-CSCF に入り`、`自分では状態を持たない`、`404`、`UE が知っていなければならないアドレスは、P-CSCF だけ` |
 | 振り返りの答え | REGISTER の経路、Cx、Ut、Mp のプロトコル、I-CSCF が状態を持たないこと、ENUM のレコードが無い番号への 404、UE が知るアドレスを、説明のスライドと本の章に書いた | 課題から解説へ | `slides/decks/ja/02-network.md#backbone`、`slides/decks/ja/02-network.md#ue-の近くのノード`、`slides/decks/ja/02-network.md#ホーム網のノード`、`slides/decks/ja/02-network.md#この地図に無いもの`、`docs/book/ja/overview.md#1-回の登録で決まること`、`docs/book/ja/overview.md#参照点とプロトコル` | `Mp`、`XCAP`、`自分では状態を持たない`、`404` |
 | 次回 | 次の回の案内を外した。システムを起動して Diameter の接続を見るコマンドは手順書にある | 移動 | `docs/guide/ja/README.md#最初のコマンド`、`docs/book/ja/overview.md#自分で動かす場合` | `I-Open`、`docker compose up -d --build` |
+| UE の近くのノード | 参照の部に移した。アドレスの表は読む人が自分で引くもので、映像の場面にしないため。UE が知るアドレスは P-CSCF だけであることは、ノードを巡るシーンの段階の文にも書いた | 移動 | `slides/decks/ja/02-network.md#ue-の近くのノード`、`slides/decks/ja/02-network.md#jobs` | `UE が知っていなければならないアドレス` |
+| ホーム網のノード | 参照の部に移した。S-CSCF と HSS が利用者自身の網にあり、訪問先の網に置けるのが P-CSCF であることは、ノードを巡るシーンの段階の文にも書いた | 移動 | `slides/decks/ja/02-network.md#ホーム網のノード`、`slides/decks/ja/02-network.md#jobs` | `訪問先の網に置けるのは P-CSCF` |
+| アプリケーションサーバー、SC、MRF | 参照の部に移した。CSCF は経路を決めるだけで通話を変えるのは AS であることは、ノードを巡るシーンの段階の文にも書いた | 移動 | `slides/decks/ja/02-network.md#アプリケーションサーバーscmrf`、`slides/decks/ja/02-network.md#jobs` | `通話を変えるのは` |
+| 網の境界と、網を外から見る道具 | 参照の部に移した。読む人が自分で開いて引く表と案内で、映像の場面にしないため | 移動 | `slides/decks/ja/02-network.md#網の境界と網を外から見る道具` | `deploy/interconnect/compose.yaml` |
+| この地図に無いもの | 参照の部に移した。この構成で省いたものの一覧で、映像の場面にしないため | 移動 | `slides/decks/ja/02-network.md#この地図に無いもの` | `BGCF` |
+| どの回で地図のどこを扱うか | 表を、地図の上で部分ごとに参照点を描き、読むデッキと本の章を挙げるシーンにした。表はシーンの詳しい説明に残した | 再編集 | `slides/decks/ja/02-network.md#reading-map` | `登録のデッキ`、`網間接続のデッキ`、`信号を観測する` |
+| 地図はリポジトリのどこにあるか | 参照の部に移した。読む人が自分で開いて引く表と案内で、映像の場面にしないため | 移動 | `slides/decks/ja/02-network.md#地図はリポジトリのどこにあるか` | `deploy/compose/hss.yaml` |
 
 ## en/02-network.md
 
@@ -254,6 +261,13 @@
 | Looking back | 5 つの問いの答えを、説明のスライドと本の章に書いた | 課題から解説へ | `slides/decks/en/02-network.md#backbone`、`slides/decks/en/02-network.md#the-nodes-at-the-edge`、`slides/decks/en/02-network.md#the-nodes-of-the-home-network`、`slides/decks/en/02-network.md#what-this-map-leaves-out`、`docs/book/en/overview.md#what-one-registration-settles`、`docs/book/en/overview.md#reference-points-and-protocols` | `enters at the P-CSCF over Gm`、`404`、`The only network address that the UE knows` |
 | Looking back: answers | REGISTER の経路、Cx、Ut、Mp のプロトコル、I-CSCF が状態を持たないこと、ENUM のレコードが無い番号への 404、UE が知るアドレスを、説明のスライドと本の章に書いた | 課題から解説へ | `slides/decks/en/02-network.md#backbone`、`slides/decks/en/02-network.md#the-nodes-at-the-edge`、`slides/decks/en/02-network.md#the-nodes-of-the-home-network`、`slides/decks/en/02-network.md#what-this-map-leaves-out`、`docs/book/en/overview.md#what-one-registration-settles`、`docs/book/en/overview.md#reference-points-and-protocols` | `Mp`、`XCAP`、`asks the HSS`、`404` |
 | Next session | 次の回の案内を外した。システムを起動して Diameter の接続を見るコマンドは手順書にある | 移動 | `docs/guide/en/README.md#the-first-commands`、`docs/book/en/overview.md#running-it-yourself` | `I-Open`、`docker compose up -d --build` |
+| The nodes at the edge | 参照の部に移した。アドレスの表は読む人が自分で引くもので、映像の場面にしないため。UE が知るアドレスは P-CSCF だけであることは、ノードを巡るシーンの段階の文にも書いた | 移動 | `slides/decks/en/02-network.md#the-nodes-at-the-edge`、`slides/decks/en/02-network.md#jobs` | `the only one that the UE has to know` |
+| The nodes of the home network | 参照の部に移した。S-CSCF と HSS が利用者自身の網にあり、訪問先の網に置けるのが P-CSCF であることは、ノードを巡るシーンの段階の文にも書いた | 移動 | `slides/decks/en/02-network.md#the-nodes-of-the-home-network`、`slides/decks/en/02-network.md#jobs` | `can be in a visited network` |
+| The application servers, the SC and the MRF | 参照の部に移した。CSCF は経路を決めるだけで通話を変えるのは AS であることは、ノードを巡るシーンの段階の文にも書いた | 移動 | `slides/decks/en/02-network.md#the-application-servers-the-sc-and-the-mrf`、`slides/decks/en/02-network.md#jobs` | `changes a call` |
+| The border, and what watches from outside | 参照の部に移した。読む人が自分で開いて引く表と案内で、映像の場面にしないため | 移動 | `slides/decks/en/02-network.md#the-border-and-what-watches-from-outside` | `deploy/interconnect/compose.yaml` |
+| What this map leaves out | 参照の部に移した。この構成で省いたものの一覧で、映像の場面にしないため | 移動 | `slides/decks/en/02-network.md#what-this-map-leaves-out` | `BGCF` |
+| Which session opens which part of the map | 表を、地図の上で部分ごとに参照点を描き、読むデッキと本の章を挙げるシーンにした。表はシーンの詳しい説明に残した | 再編集 | `slides/decks/en/02-network.md#reading-map` | `the deck on registration`、`the deck on interconnection`、`Watching the signalling` |
+| Where the map is in the repository | 参照の部に移した。読む人が自分で開いて引く表と案内で、映像の場面にしないため | 移動 | `slides/decks/en/02-network.md#where-the-map-is-in-the-repository` | `deploy/compose/hss.yaml` |
 
 ## ja/03-captures.md
 
