@@ -1,8 +1,18 @@
 # Watching the signalling
 
-A capture on the bridge in this setup shows a REGISTER arriving at the S-CSCF and a MAR leaving for the HSS. The REGISTER has a Call-ID and the MAR has a Diameter Session-Id. Comparing these identifiers cannot tell you which REGISTER triggered the MAR.
+In the registration ladder below, a REGISTER arrives at the S-CSCF. The next arrow leaves that same column: the S-CSCF sends a MAR to the HSS.
 
-The Lab reads copies supplied by the nodes. It associates that MAR with a REGISTER for the same subscriber that the sending node received within the preceding two seconds. When requests for one subscriber overlap, the inferred association can be wrong.
+```text
+I-CSCF          S-CSCF          HSS
+   |  REGISTER     |             |
+   |-------------->|             |
+   |               |     MAR     |
+   |               |------------>|
+```
+
+Both messages appear in a capture on the bridge. But the MAR contains no copy of the REGISTER’s Call-ID. The MAR carries a Diameter Session-Id and has no field that identifies the REGISTER that prompted it.
+
+How does the Lab decide which REGISTER belongs on the same ladder as the MAR? Among the message copies it receives, it looks for a REGISTER for the same subscriber that the S-CSCF received in the two seconds before sending the MAR. If requests for that subscriber overlap within those two seconds, the Lab can associate the MAR with the wrong REGISTER.
 
 ## Observed and inferred
 
