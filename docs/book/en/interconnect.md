@@ -396,7 +396,9 @@ TS 29.338 5.3.1.1.3 has the HSS act as a Diameter proxy and forward the SRR to t
 	}
 ```
 
-Who sent the query is the peer it came from, by the Origin-Host of its CER. Here that is DEA-B, not an IP-SM-GW, so the HSS forwards the query. The IP-SM-GW knows UE B1 from its registration, and answers with its own name as the serving node and an MT Correlation ID in User-Name in place of the IMSI (TS 23.204 6.4 step 3c). TS 23.040 3.2.7a notes that the IMSI is then not shared with the network of the sender. The answer goes back along the Route-Records to the SC.
+Who sent the query is the peer it came from, by the Origin-Host of its CER. Here that is DEA-B, not an IP-SM-GW, so the HSS forwards the query. The IP-SM-GW knows UE B1 from its registration, and answers with its own name as the serving node and an MT Correlation ID in User-Name in place of the IMSI (TS 23.204 6.4 step 3c). TS 23.040 3.2.7a notes that the IMSI is then not shared with the network of the sender.
+
+The answer goes back to the SC through the HSS, DEA-B and DEA-A, the way the request came. The Route-Records do not choose that way. Each node that relayed the request keeps it as a pending request, under the Hop-by-Hop Identifier that it gave the request towards the next hop. When the answer arrives, the node finds the pending request by the Hop-by-Hop Identifier of the answer, puts back the Hop-by-Hop Identifier that the request came with, and returns the answer to the peer that sent the request (RFC 6733 6.2.1, 6.2.2). The Route-Records record the nodes that the request passed, which is how a node finds a loop (6.1.3, 6.1.9). So a node on the way that lost its pending request cannot pass the answer back, Route-Records or not.
 
 ![SC-A sends the TFR to DEA-A, DEA-A to DEA-B, and DEA-B to IP-SM-GW-B, which is connected to it and named in Destination-Host](figures/10-interconnect.sms-b.host.svg)
 
