@@ -176,6 +176,9 @@ func (g *IPSMGW) mtForwardShortMessage(ctx context.Context, message *diam.Messag
 		// and the Service Centre tries the other instances of the
 		// IP-SM-GW in the realm. No delivery of this request has begun,
 		// so nothing is lost by refusing it.
+		if err != nil {
+			log = log.With("store_error", err.Error())
+		}
 		log.Info("short message refused while not unlocked")
 		return answer(diameter.Base(diameter.DiameterTooBusy))
 	}
