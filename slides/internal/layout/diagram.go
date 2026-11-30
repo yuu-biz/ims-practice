@@ -714,12 +714,21 @@ func drawLadder(m *deck.Model, s *deck.Scene) *Diagram {
 // Under the inside of an open node, a ladder shows the rows from the
 // first one that those steps add, so that the page tells of no message
 // that it does not draw.
+//
+// A step that shows the whole ladder on the stage shows on a page the
+// rows that any other step shows: the stage shows the shape of a long
+// ladder at once, small, while a page is read beside the text of its
+// steps, which leaves no room for every row.
 func (d *Diagram) StillCamera(k int, step deck.Step, s *deck.Scene, before int) Box {
 	if d.View != deck.ViewLadder {
 		return d.Whole(k)
 	}
 	o := d.Opens[k]
 	if o == nil {
+		if step.Whole {
+			step.Whole = false
+			return d.ladderCamera(k, step)
+		}
 		return d.Cameras[k]
 	}
 	var drawn []string
