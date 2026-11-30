@@ -13,7 +13,13 @@ nodes:
     at: [0, 0]
     parts:
       - {id: table, label: QoS の状態, at: [0, 0]}
-  - {id: epc, label: EPC + PCRF, role: アクセス網のスタブ, at: [1, 2]}
+  - id: epc
+    label: EPC + PCRF
+    role: アクセス網のスタブ
+    at: [1, 2]
+    parts:
+      - {id: rule, label: PCRF の許可, at: [0, 0]}
+      - {id: bearer, label: volte12 の bearer, at: [1, 0]}
   - id: volte12
     label: volte12
     role: 着信側の端末
@@ -21,11 +27,29 @@ nodes:
     parts:
       - {id: table, label: QoS の状態, at: [0, 0]}
       - {id: alert, label: 呼び出し, at: [1, 0]}
-  - {id: pcscf, label: P-CSCF, role: 最初の中継点, at: [1, 1]}
+  - id: pcscf
+    label: P-CSCF
+    role: 最初の中継点
+    at: [1, 1]
+    parts:
+      - {id: sdp, label: SDP の帯域, at: [0, 0]}
+      - {id: aar, label: AAR の帯域, at: [1, 0]}
   - {id: ue2, label: ue2, role: ソフトフォン, at: [2, 2]}
   - {id: icscf, label: I-CSCF, role: ホーム網の入口, at: [2, 0]}
-  - {id: hss, label: HSS, role: 認証ベクトル, at: [3, 0]}
-  - {id: scscf, label: S-CSCF, role: 認証と登録, at: [3, 1]}
+  - id: hss
+    label: HSS
+    role: 認証ベクトル
+    at: [3, 0]
+    parts:
+      - {id: secret, label: 加入者 10 の鍵と SQN, at: [0, 0]}
+      - {id: vector, label: 認証ベクトル, at: [1, 0]}
+  - id: scscf
+    label: S-CSCF
+    role: 認証と登録
+    at: [3, 1]
+    parts:
+      - {id: nonce, label: 401 の問い, at: [0, 0]}
+      - {id: store, label: 認証待ちの記録, at: [1, 0]}
   - {id: mmtel, label: MMTel AS, role: 通話の AS, at: [4, 1]}
 events:
   # attach と P-CSCF の発見
@@ -117,15 +141,47 @@ events:
     fields:
       - 見たもの: '`integrity-protected="no"`。IMS-AKA の最初の登録'
       - SIP-Auth-Data-Item: "方式 `Digest-AKAv1-MD5` の項目を 1 つ"
-  - id: hss-vector
-    do: 認証ベクトルを作る
-    at: hss
+  - id: hss-key
+    val: K・OPc
+    note: USIM と同じ鍵
+    at: hss.secret
+    slot: key
     fields:
-      - 進めるもの: SQN_HE
-      - 計算するもの: RAND から MILENAGE で XRES、CK、IK、AUTN
+      - 書いてある場所: "加入者 10 の `aka:`。AMF と SQN_HE もここにある"
+  - id: hss-sqn
+    val: SEQ
+    note: SQN_HE。前のベクトルの番号
+    at: hss.secret
+    slot: sqn
+  - id: hss-sqn-next
+    val: SEQ+1
+    note: SQN_HE。IND も 1 つ進める
+    at: hss.secret
+    slot: sqn
+    fields:
+      - 進めるもの: SQN_HE の SEQ と IND（TS 33.102 C.3.4）
+      - 置き場所: HSS の Store。比べて置き換えるので、HSS が何台でも同じ値は 2 回使わない
+  - id: hss-milenage
+    flow: MILENAGE
+    from: hss.secret
+    to: hss.vector
+    fields:
+      - 選ぶもの: 新しい RAND（16 オクテットの乱数）
+      - 計算するもの: K と OPc から f1〜f5 で MAC、XRES、CK、IK、AK
+      - AUTN: SQN を AK で隠したもの、AMF、MAC-A
+  - id: hss-question
+    val: RAND・AUTN
+    note: 端末への問い
+    at: hss.vector
+    slot: question
+  - id: hss-answer
+    val: XRES・CK・IK
+    note: 答え合わせの元と鍵
+    at: hss.vector
+    slot: answer
   - id: maa
     msg: MAA
-    from: hss
+    from: hss.vector
     to: scscf
     proto: Cx
     fields:
@@ -133,16 +189,23 @@ events:
       - SIP-Authorization: XRES
       - Confidentiality-Key: CK
       - Integrity-Key: IK
-  - id: scscf-challenge
-    do: 問いを組み立てる
-    at: scscf
+  - id: scscf-kept
+    val: XRES・IK・CK
+    note: RAND と一緒に取っておく
+    at: scscf.store
     fields:
-      - nonce: RAND と AUTN の base64
+      - 取っておくもの: RAND、XRES、IK、CK。認証待ちの記録に入れる
+      - 使うとき: 2 回目の REGISTER の response を確かめるとき
+  - id: scscf-nonce
+    val: RAND‖AUTN
+    note: base64 にして nonce に
+    at: scscf.nonce
+    fields:
+      - nonce: RAND と AUTN を並べた 32 オクテットを base64 にしたもの
       - P-CSCF 向けのもの: "`ik` と `ck` のパラメータ"
-      - 取っておくもの: RAND、XRES、IK、CK
   - id: r401-s-i
     msg: "401"
-    from: scscf
+    from: scscf.nonce
     to: icscf
     proto: SIP
     fields:
@@ -309,42 +372,97 @@ events:
   - id: r183-12-p
     msg: "183"
     from: volte12
-    to: pcscf
+    to: pcscf.sdp
     proto: SIP
     fields:
       - Require: "`100rel`、`precondition`"
       - SDP: "answer。`m=audio 60734 RTP/AVP 96 100` と `b=AS:41`"
       - "conf:qos": "`remote sendrecv`。発信側の資源がそろったら知らせてほしい"
       - "des:qos": 発信側の区間も mandatory に上げる
+  - id: pc-offer-as
+    val: b=AS:80
+    note: offer。volte10 が受ける帯域
+    at: pcscf.sdp
+    slot: offer
+  - id: pc-answer-as
+    val: b=AS:41
+    note: answer。volte12 が受ける帯域
+    at: pcscf.sdp
+    slot: answer
+    fields:
+      - offer の b=AS: 80。PCMU に合わせた値
+      - answer の b=AS: 41。volte12 が選んだ AMR-WB
+      - フローの両端: 上りは answer の c= から、offer の c= と m= のポートへ。offer が指すのは中継ノード
+  - id: pc-map
+    flow: TS 29.213
+    from: pcscf.sdp
+    to: pcscf.aar
+    fields:
+      - 上りの帯域: 下りの SDP（相手が送った offer）の b=AS から。相手が受けられる量
+      - 下りの帯域: 上りの SDP（volte12 が送った answer）の b=AS から
+      - 単位: kbit/s の b=AS を 1000 倍して bit/s にする
+  - id: pc-ul
+    val: UL 80000
+    note: Max-Requested-Bandwidth-UL
+    at: pcscf.aar
+    slot: ul
+  - id: pc-dl
+    val: DL 41000
+    note: Max-Requested-Bandwidth-DL
+    at: pcscf.aar
+    slot: dl
   - id: aar-12
     msg: AAR
-    from: pcscf
-    to: epc
+    from: pcscf.aar
+    to: epc.rule
     proto: Rx
     note: (着信側のメディア)
     fields:
       - AF-Application-Identifier: "`urn:urn-7:3gpp-service.ims.icsi.mmtel`"
       - Media-Sub-Component: フロー 1 と 2。RTP と RTCP
       - Flow-Description: "`permit in 17 from 172.28.0.121 to 172.28.0.50 40004`"
-      - Max-Requested-Bandwidth-UL: "80000。`b=AS` から。単位は bit/s"
       - Rx-Request-Type: INITIAL_REQUEST
-  - id: pcrf-grant
-    do: 音声を許可する
-    at: epc
+  - id: ep-qci
+    val: QCI 1
+    note: 帯域を保証する会話音声
+    at: epc.rule
+    slot: qci
     fields:
-      - QCI: 1。帯域を保証する会話音声
+      - 許可するもの: 音声だけ。種類は QCI 1
       - 速度: P-CSCF が求めた帯域から。単位は kbit/s
+  - id: ep-rate
+    val: 80 / 41
+    note: 上り / 下り kbit/s
+    at: epc.rule
+    slot: rate
+  - id: ep-default
+    val: "5"
+    note: default。QCI 5、信号
+    at: epc.bearer
+    slot: default
   - id: aaa-12
     msg: AAA
-    from: epc
+    from: epc.rule
     to: pcscf
     proto: Rx
     note: (着信側のメディア)
     fields:
       - Result-Code: DIAMETER_SUCCESS (2001)
+  - id: ep-make
+    flow: dedicated bearer
+    from: epc.rule
+    to: epc.bearer
+    fields:
+      - 作るもの: 同じ PDN 接続に、音声のための bearer をもう 1 本
+      - default bearer: 5 のまま残る
+  - id: ep-dedicated
+    val: "6"
+    note: dedicated。QCI 1、linked 5
+    at: epc.bearer
+    slot: dedicated
   - id: bearer-12
     msg: ACTIVATE DEDICATED EPS BEARER CONTEXT REQUEST
-    from: epc
+    from: epc.bearer
     to: volte12
     proto: HTTP
     fields:
@@ -381,11 +499,6 @@ events:
     proto: HTTP
     fields:
       - tft: 相手のアドレスは中継ノードの 172.28.0.50
-  - id: ue10-reserved
-    do: 資源を確保したとみなす
-    at: volte10
-    fields:
-      - 次に送るもの: UPDATE。新しい offer で知らせる
   - id: r183-p-10
     msg: "183"
     from: pcscf
@@ -430,8 +543,19 @@ events:
   - id: update-ok-10
     msg: 200 (UPDATE)
     from: pcscf
-    to: volte10
+    to: volte10.table
     proto: SIP
+    fields:
+      - "curr:qos local": "`sendrecv`。volte12 から見た値"
+      - "curr:qos remote": "`sendrecv`"
+  - id: q10-remote-sr
+    val: sendrecv
+    note: remote
+    at: volte10.table
+    slot: remote
+    fields:
+      - 読み替え: 相手の local は自分の remote
+      - 発信側の表: 両方の区間が current になる
   - id: q12-local-none
     val: none
     note: local
@@ -471,12 +595,13 @@ events:
     at: volte12.alert
     slot: state
   - id: q12-alert-180
-    val: 180 Ringing
+    val: 鳴動中
     at: volte12.alert
     slot: state
   - id: pre-met
-    do: local + remote = sendrecv
-    at: volte12
+    flow: 照合
+    from: volte12.table
+    to: volte12.alert
     fields:
       - 表の行: 区間（local と remote）と向き（send と recv）の組
       - 鳴らす条件: mandatory の行がすべて current
@@ -583,6 +708,71 @@ events:
     note: (イベントストリーム)
     fields:
       - その前に: volte12 の側の P-CSCF が STR でセッションを終える
+  # ISIM の無い端末の識別子
+  - id: id-derive
+    do: IMSI から識別子を作る
+    at: volte10
+    fields:
+      - カード: USIM だけで、ISIM が無い。USIM には IMSI と鍵がある
+      - 秘密の識別子: "`001010000000010@ims.mnc001.mcc001.3gppnetwork.org`"
+      - 一時的な公開の識別子: "`sip:001010000000010@ims.mnc001.mcc001.3gppnetwork.org`"
+  - id: id-reg
+    msg: REGISTER
+    from: volte10
+    to: pcscf
+    proto: SIP
+    fields:
+      - From と To: 一時的な公開の識別子
+      - Authorization の username: 秘密の識別子
+  - id: id-saa
+    msg: SAA
+    from: hss
+    to: scscf
+    proto: Cx
+    fields:
+      - 一時的な識別子: "`<BarringIndication>` が付く。規制されている"
+      - 規制されない識別子: "`sip:+12025550110@…` と `tel:+12025550110`。同じ暗黙の登録セット"
+  - id: id-scscf
+    do: P-Associated-URI を並べる
+    at: scscf
+    fields:
+      - 並べるもの: 規制されていない識別子だけ
+      - 先頭: 既定の公開の識別子。プロファイルの規制されていない最初のもの
+  - id: id-ok
+    msg: 200 OK
+    from: pcscf
+    to: volte10
+    proto: SIP
+    note: (REGISTER への答え)
+    fields:
+      - P-Associated-URI: "`<sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>`"
+      - P-Associated-URI: "`<tel:+12025550110>`"
+  - id: id-ue
+    do: 最初の URI を既定にする
+    at: volte10
+    fields:
+      - 既定の公開の識別子: P-Associated-URI の最初の URI
+      - 登録した識別子: 一覧に無いので、規制されたものとして扱う
+  - id: id-inv
+    msg: INVITE
+    from: volte10
+    to: pcscf
+    proto: SIP
+    fields:
+      - From: "`<sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>`"
+      - P-Preferred-Identity: 付けない
+  - id: id-pcscf
+    do: 網が保証する識別子を入れる
+    at: pcscf
+    fields:
+      - P-Preferred-Identity が無いとき: 既定の識別子を P-Asserted-Identity に入れる
+  - id: id-inv-p-s
+    msg: INVITE
+    from: pcscf
+    to: scscf
+    proto: SIP
+    fields:
+      - P-Asserted-Identity: "`<sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>`"
 ```
 
 ---
@@ -700,25 +890,6 @@ steps:
 
 ---
 
-## EPC スタブが残すものと省くもの
-
-```text
- UE ==(HTTP + JSON: ATTACH REQUEST, ...)==> EPC stub: PDN GW and PCRF (epc role)
- |                                           ^
- |                                           |  Rx (Diameter)
- +------------ SIP ------------> P-CSCF -----+
-```
-
-- メッセージの名前と項目は TS 24.301（8.2、8.3）の ESM と EMM のとおりです。URL では小文字です。例は `POST /ues/001010000000010/attach-request` です。
-- 網から送るものは、UE のイベントストリーム `GET /ues/<IMSI>/events` に Server-Sent Events で届きます。
-- アドレスは加入者ごとに静的です（TS 23.401 5.3.1.1）。トンネルは無く、パケットはそのまま届きます。
-- 無線、S1、NAS の符号化とセキュリティ、Gx はありません。PCRF と PDN GW は、`epc` の役割の中で状態を共有します。bearer は記録だけで、QoS の制御もパケットのフィルタもしません。
-- 本物の Diameter は Rx だけです。学習者が Wireshark で読むのは IMS の側なので、そこを残しました。NAS のメッセージの名前を使うので、無線も NAS のデコーダも無しに attach を読めます。
-
-> 手順書 [「スタブが省くこと」](../../../docs/guide/ja/volte.md#スタブが省くこと)
-
----
-
 ## attach と P-CSCF の発見
 
 ```ims-scene
@@ -787,90 +958,6 @@ volte10 -> EPC スタブ: POST /ues/001010000000010/attach-complete
 
 ---
 
-## attach のほかの見どころ
-
-- キャプチャでは、`http && ip.addr == 172.28.0.80` で EPC スタブとのやり取りが見つかります。メッセージは HTTP のボディの JSON です。
-- PCO で P-CSCF を伝えるのは TS 24.229 L.2.2.1 の方法 II で、IR.92 4.5 が求める方法です。一覧の最初のアドレスが優先です。
-- ポートは標準の 5060 です。Wireshark が Decode As なしで SIP をデコードできるようにするためです。
-- UE は、PDN のアドレスが P-CSCF に届くアドレスと同じかを確かめ、違えば止まります。
-- UE はセルを P-Access-Network-Info に書きます。`3GPP-E-UTRAN-FDD;utran-cell-id-3gpp=0010100010000101` には、MCC 001、MNC 01、16 進 4 桁の TAC、7 桁の ECI が並んでいます。
-
----
-
-## UE とアクセス網の境界をコードで見る
-
-[internal/ue/access.go](../../../internal/ue/access.go)
-
-```go
-type AccessNetwork interface {
-	// Attach connects the UE to the IMS APN and returns what the network
-	// gave it (TS 24.229 L.2.2.1).
-	Attach(ctx context.Context) (Attachment, error)
-	// Events delivers what the network tells the UE after the attach. It
-	// is closed once the UE has detached or the network has detached it.
-	Events() <-chan AccessEvent
-	// Detach disconnects the UE from the network.
-	Detach(ctx context.Context) error
-}
-```
-
-- 実装は 1 つで、EPC スタブへの HTTP のクライアントです（`access_epc.go`）。
-- イベントは bearer の活性化、解放、網からの detach の 3 つです。
-- UE はこの 3 つのメソッドを通してしかアクセス網を見ません。だから UE のほかの部分を変えずに、同じインタフェースの後ろに NAS の実装を置けます。
-- P-CSCF の側の境界は `PolicyControl`（`internal/policy`）です。その後ろには、Rx の代わりに 5GC の N5 を置けます。5GC のスタブと N5 の部品（`internal/fivegc`、`internal/n5`）はありますが、どのノードも動かしません。5GC でも、SIP の信号は 5QI 5 の QoS フローを、音声は 5QI 1 を使います。EPS の QCI 5 と QCI 1 と同じ考え方です。
-
----
-
-## IMS-AKA の鍵
-
-| 持つもの | 持っている値 | 書いてある場所 |
-| --- | --- | --- |
-| volte10 の USIM | K、OPc、SQN_MS | `ue` の `-k`、`-opc`、`-sqn`（`compose.yaml`） |
-| HSS | 同じ加入者の K、OPc、AMF、SQN_HE | `deploy/compose/hss.yaml` の加入者 10 の `aka:` |
-
-- K と OPc は MILENAGE の試験データ 1 の値です（TS 35.208 4.3.1）。
-- OPc は事業者の OP と K から作ります（TS 35.206 4.1）。SIPp のように OP を渡すときは `-op` を使います。
-- 共有するのはこれだけです。ほかの値は、網と UE がそれぞれ、この鍵とランダムな challenge から計算します。SIP Digest で登録する加入者と違い、パスワードはどこにもありません。
-- volte12 は試験データ 3（4.3.3）の K と OPc を持ちます。SIPp 3.7 は K と OP を文字列のバイトとして読むので、SIPp 用の加入者 11 の鍵は印字できる文字です。手順書の「SIPp」の節にあります。
-
-> 手順書 [「鍵」](../../../docs/guide/ja/volte.md#鍵)
-
----
-
-## ISIM の無い端末の識別子
-
-| 識別子 | 値 | 現れる場所 |
-| --- | --- | --- |
-| 秘密の識別子（private user identity） | `001010000000010@ims.mnc001.mcc001.3gppnetwork.org` | Authorization の `username` と、Cx の User-Name。 |
-| 一時的な公開の識別子（temporary public user identity） | `sip:001010000000010@ims.mnc001.mcc001.3gppnetwork.org` | REGISTER の From と To、Cx の Public-Identity。ほかには現れない。 |
-| 既定の公開の識別子（default public user identity） | `sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org` | 200 OK の最初の P-Associated-URI。そのあとの From と P-Asserted-Identity。 |
-| 番号の tel URI | `tel:+12025550110` | 2 つ目の P-Associated-URI。 |
-
-- volte10 と volte12 のカードには USIM があり、ISIM はありません。USIM には IMSI と鍵があっても、IMS の識別子はありません。そこで端末は IMSI（ここでは 001010000000010）から識別子を作ります。
-- 一時的な識別子には IMSI が入っているので、HSS はこれを規制します。登録にだけ使われ、見えるのは CSCF と HSS だけです。`deploy/compose/hss.yaml` では `barred_identities` に挙げてあり、SAA のユーザープロファイルでは `<BarringIndication>` が付きます。
-
-> 手順書 [「ISIM の無い端末の識別子」](../../../docs/guide/ja/volte.md#isim-の無い端末の識別子)。TS 24.229 5.1.1.1A。TS 23.003 13.2、13.3、13.4B。TS 23.228 E.3.1。TS 29.228 B.2.1。
-
----
-
-## 識別子をキャプチャで見る
-
-```text
-REGISTER  volte10 -> P-CSCF  To: <sip:001010000000010@ims.mnc001.mcc001.3gppnetwork.org>
-200 OK    P-CSCF -> volte10  P-Associated-URI: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>
-                             P-Associated-URI: <tel:+12025550110>
-INVITE    volte10 -> P-CSCF  From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=...
-INVITE    P-CSCF -> S-CSCF   P-Asserted-Identity: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>
-```
-
-- S-CSCF は、P-Associated-URI に規制されていない識別子だけを、既定の識別子を先頭にして並べます。UE は最初のものを既定の公開の識別子として覚えます。登録した識別子は一覧に無いので、規制されたものとして扱います。
-- UE は P-Preferred-Identity を送らないので、P-CSCF は既定の識別子を P-Asserted-Identity に入れます。規制された識別子からのリクエストには 403、その識別子あてには 404 が返ります。
-- `sip && !(sip.CSeq.method == "REGISTER") && frame contains "sip:001010000000010@ims"` に合うパケットはありません。Contact にも IMSI は入らず、ユーザー部は UUID です。ソフトフォンには SIM がありません。識別子は IMC に入っているのと同じように設定で与えられ、登録したものをそのまま使います。
-
-> 手順書 [「ISIM の無い端末の識別子」](../../../docs/guide/ja/volte.md#isim-の無い端末の識別子)。TS 24.229 5.4.1.2.2F、5.1.1.2.1、5.2.6.3.1、5.4.3.2、5.4.3.3、5.1.1.1B.1。
-
----
-
 ## IMS-AKA の最初の REGISTER と 401（1〜6）
 
 ```ims-scene
@@ -908,32 +995,62 @@ steps:
     text: |
       方式を `Unknown` のままにせず、IMS-AKA を名指しします。
       そう決められるのは、P-CSCF が付けた `integrity-protected="no"` を見たからです。
+  - id: keys
+    title: HSS が持つのは鍵と SQN だけ
+    open: hss
+    show: [hss-key, hss-sqn]
+    active: hss-key
+    checkpoint: true
+    text: |
+      K と OPc は端末の USIM にも同じ値があります。共有する秘密はこれだけです。
+      SQN_HE は前のベクトルに使った番号です。
+  - id: sqn
+    title: HSS が SQN_HE を 1 つ進める
+    open: hss
+    show: [hss-sqn-next]
+    checkpoint: true
+    text: |
+      端末は、前に受けたものより新しい SQN だけを受け入れます。古い問いを使い回されないようにするためです。
+      進めた値は HSS の Store に置くので、HSS が何台あっても同じ番号を 2 回使いません。
   - id: vector
-    title: HSS がベクトルを計算する
-    show: [hss-vector]
-    zoom: [icscf, hss, scscf]
-    text: SQN_HE を 1 つ進め、新しい RAND を選び、USIM と同じ鍵から 5 つの値を作ります。
+    title: HSS が鍵から認証ベクトルを計算する
+    open: hss
+    show: [hss-milenage, hss-question, hss-answer]
+    active: hss-milenage
+    checkpoint: true
+    text: |
+      新しい RAND を選び、K と OPc から MILENAGE の関数で残りの値を作ります。
+      RAND と AUTN は端末への問いで、XRES は答え合わせの元、CK と IK はアソシエーションの鍵です。
   - id: maa
-    title: HSS が問いと答えを返す（MAA）
+    title: 認証ベクトルが MAA で S-CSCF へ
+    open: hss
     show: [maa]
-    zoom: [icscf, hss, scscf]
     checkpoint: true
+    text: MAA はベクトルを作った部分から出て、S-CSCF に届きます。答え合わせをするのは、HSS ではなく S-CSCF です。
+  - id: store
+    title: S-CSCF が答え合わせの元と鍵を取っておく
+    open: scscf
+    show: [scscf-kept]
     text: |
-      RAND と AUTN は端末への問い、XRES は答え合わせの元、CK と IK はアソシエーションの鍵です。
-      パスワードはどこにもありません。
+      MAA が届けたもののうち、XRES、IK、CK は、2 回目の REGISTER を確かめるまで認証待ちの記録に置きます。
+      このうち、端末に送るものは 1 つもありません。
   - id: nonce
-    title: S-CSCF が問いを組み立てる
-    show: [scscf-challenge]
-    zoom: [icscf, hss, scscf]
+    title: RAND と AUTN が nonce になる
+    open: scscf
+    show: [scscf-nonce]
     checkpoint: true
     text: |
-      RAND と AUTN をそのまま base64 にして nonce にします。鍵は P-CSCF 向けの別のパラメータに入れます。
-      WWW-Authenticate は示す algorithm ごとに 1 つで、優先する順に並べます。先が AKAv2-SHA-256、後が後方互換のための AKAv1-MD5 です。
+      端末に送るのは RAND と AUTN だけです。そのまま並べて base64 にし、nonce にします。鍵は P-CSCF 向けの別のパラメータに入れます。
+      WWW-Authenticate は示す algorithm ごとに 1 つで、先が AKAv2-SHA-256、後が後方互換のための AKAv1-MD5 です。
+  - id: challenge-401
+    title: 401 が問いを運び出す
+    open: scscf
+    only: [scscf-kept, scscf-nonce, r401-s-i]
+    text: 401 は失敗ではなく、決まった手順の一部です。nonce を作った部分から、I-CSCF に向けて出ていきます。
   - id: back
     title: 401 が P-CSCF まで戻る
-    only: [r401-s-i, r401-i-p]
-    active: r401-i-p
-    text: 401 は失敗ではなく、決まった手順の一部です。各ノードは自分の Via を取り除きます。
+    show: [r401-i-p]
+    text: 各ノードは自分の Via を取り除きます。nonce と鍵のパラメータはそのまま P-CSCF に届きます。
   - id: strip
     title: P-CSCF が鍵を外し、自分の申し出を足す
     show: [pcscf-sa]
@@ -1012,6 +1129,7 @@ steps:
     title: 200 OK が端末まで戻る
     only: [ok-s-i, ok-i-p, ok-p-ue]
     active: ok-p-ue
+    whole: true
     checkpoint: true
     text: |
       200 OK は保護ポートの組を通って戻り、アソシエーションはこれで確立します。
@@ -1043,59 +1161,87 @@ steps:
 
 ---
 
-## IMS-AKA の前半と後半で見えること
+## ISIM の無い端末の識別子
 
-- 保護されていない 5060 番に UE が送る REGISTER は、最初の 1 回だけです。200 OK のあと、UE はすべての要求を P-CSCF の保護ポート 5064 に送り、P-CSCF は UE の 5062 に送ります。
-- P-CSCF は 401 から `ik` と `ck` を取り除くので、鍵は UE まで届きません。UE は自分の K と RAND から同じ鍵を計算します。
-- AUTN の MAC が合えば、網が K を知っていることが分かります。網の側も認証されるわけで、SIP Digest には無かった向きです。UE は SQN が新しいことも確かめます。
-- Security-Verify で、P-CSCF は、途中の誰かが強い方式の申し出を消していないかを確かめます。200 OK と #786 の AAR は、どちらが先に P-CSCF を出ることもあります。
-- 再登録と登録の解除は、アソシエーションの上で、新しい challenge なしに行います（TS 24.229 5.1.1.4.2、5.1.1.6.2）。
-- フィルタ。`sip.Security-Client || sip.Security-Server || sip.Security-Verify`、`sip.WWW-Authenticate contains "AKAv2-SHA-256" || sip.WWW-Authenticate contains "AKAv1-MD5"`（`contains "ck="` にすると、S-CSCF からの 401 だけが残ります）、保護ポートは `udp.port == 5064 || tcp.port == 5064` です。
-
----
-
-## 認証ベクトルをコードで見る
-
-[internal/aka/aka.go](../../../internal/aka/aka.go)
-
-```go
-func NewAuthenticationVector(secret Secret, rand RAND, sqn SQN, amf AMF) AuthenticationVector {
-	m := secret.milenage()
-	mac := m.F1(rand, sqn.octets(), amf)
-	res := m.F2(rand)
-	return AuthenticationVector{
-		RAND: rand,
-		XRES: res[:],
-		CK:   m.F3(rand),
-		IK:   m.F4(rand),
-		AUTN: newAUTN(conceal(sqn, m.F5(rand)), amf, mac),
-	}
-}
+```ims-scene
+id: identity
+nodes: [volte10, pcscf, icscf, scscf, hss]
+lead: 端末は IMSI から登録のための識別子を作り、通話には網が返した別の識別子を使います。
+steps:
+  - id: derive
+    title: 端末が IMSI から識別子を作る
+    only: [id-derive]
+    focus: [volte10]
+    checkpoint: true
+    text: |
+      カードには USIM だけがあり、ISIM がありません。USIM にあるのは IMSI と鍵で、IMS の識別子はありません。
+      そこで IMSI 001010000000010 から、秘密の識別子と一時的な公開の識別子を作ります。
+  - id: register
+    title: 一時的な識別子で登録する
+    show: [id-reg]
+    text: |
+      登録の手順はここまでの 2 つのシーンのとおりです。From と To には、IMSI を含む一時的な識別子を書きます。
+      この識別子が現れるのは REGISTER と Cx だけです。
+  - id: barred
+    title: HSS は一時的な識別子を規制している
+    only: [id-saa]
+    zoom: [icscf, hss, scscf]
+    checkpoint: true
+    text: |
+      IMSI を含むので、この識別子は網の外に出しません。HSS の加入では `barred_identities` に挙げてあります。
+      同じ暗黙の登録セットにある番号の識別子は、規制されていません。
+  - id: associated
+    title: S-CSCF が規制されていない識別子だけを並べる
+    show: [id-scscf]
+    focus: [scscf]
+    zoom: [icscf, hss, scscf]
+    text: プロファイルの識別子のうち、規制されていない最初のものが既定の公開の識別子です。それを先頭にして P-Associated-URI に並べます。
+  - id: ok
+    title: 200 OK が使える識別子を伝える
+    only: [id-ok]
+    checkpoint: true
+    text: 200 OK は I-CSCF と P-CSCF を通って端末に戻ります。図は最後の区間だけを描いています。
+  - id: default
+    title: 端末が最初の URI を既定の識別子にする
+    show: [id-ue]
+    focus: [volte10]
+    text: |
+      最初の URI が既定の公開の識別子です。登録した識別子は一覧に無いので、規制されたものとして扱います。
+      端末の画面にも、登録を終えるまでは識別子を何も表示しません。
+  - id: invite
+    title: 通話の From は既定の識別子
+    only: [id-inv]
+    checkpoint: true
+    text: INVITE と MESSAGE の From に既定の識別子を書きます。P-Preferred-Identity は送りません。
+  - id: assert
+    title: P-CSCF が網の保証する識別子を入れる
+    show: [id-pcscf, id-inv-p-s]
+    active: id-inv-p-s
+    detail: [id-pcscf, id-inv-p-s]
+    checkpoint: true
+    text: |
+      P-Preferred-Identity が無いので、既定の識別子を P-Asserted-Identity に入れて S-CSCF へ送ります。
+      規制された識別子からの要求には 403、その識別子あての要求には 404 が返ります。
 ```
 
-- f1 から f5 は MILENAGE の関数です（TS 35.206）。AUTN は SQN ⊕ AK（6 オクテット）、AMF（2 オクテット）、MAC-A（8 オクテット）です。
-- 401 の nonce を base64 で戻すと、MAA の SIP-Authenticate と同じ 32 オクテットになります。最初の 16 オクテットが RAND、残りが AUTN で、AUTN の 7 と 8 オクテット目が AMF の 0000 です。
-- キャプチャの RAND はランダムなので、出力は TS 35.208 の値になりません。試験データは計算そのものを確かめるものです。試験 `TestAuthenticationVectorFromTestSet1` が 4.3.1 の組を、`TestConformanceTestSets` が 4.3 の 20 組をすべて確かめます。
+| 識別子 | 値 | 現れる場所 |
+| --- | --- | --- |
+| 秘密の識別子（private user identity） | `001010000000010@ims.mnc001.mcc001.3gppnetwork.org` | Authorization の `username` と、Cx の User-Name。 |
+| 一時的な公開の識別子（temporary public user identity） | `sip:001010000000010@ims.mnc001.mcc001.3gppnetwork.org` | REGISTER の From と To、Cx の Public-Identity。ほかには現れない。 |
+| 既定の公開の識別子（default public user identity） | `sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org` | 200 OK の最初の P-Associated-URI。そのあとの From と P-Asserted-Identity。 |
+| 番号の tel URI | `tel:+12025550110` | 2 つ目の P-Associated-URI。 |
 
-> 手順書 [「認証ベクトルを手で確かめる」](../../../docs/guide/ja/volte.md#認証ベクトルを手で確かめる)。TS 33.102 6.3.2。TS 35.208 4.3.1。
+```text
+REGISTER  volte10 -> P-CSCF  To: <sip:001010000000010@ims.mnc001.mcc001.3gppnetwork.org>
+200 OK    P-CSCF -> volte10  P-Associated-URI: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>
+                             P-Associated-URI: <tel:+12025550110>
+INVITE    volte10 -> P-CSCF  From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=...
+INVITE    P-CSCF -> S-CSCF   P-Asserted-Identity: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>
+```
 
----
+- `sip && !(sip.CSeq.method == "REGISTER") && frame contains "sip:001010000000010@ims"` に合うパケットはありません。Contact にも IMSI は入らず、ユーザー部は UUID です。ソフトフォンには SIM がありません。識別子は IMC に入っているのと同じように設定で与えられ、登録したものをそのまま使います。
 
-## ESP を使わない sec-agree
-
-- 標準では、401 のあとのメッセージをすべて IPsec の ESP で保護します（TS 33.203 7.1）。
-- このプロジェクトは既定では、アソシエーションを取り決めて保存し、保護ポートも使いますが、ESP はかけません。キャプチャを読めるようにするためです。保護しない IMS-AKA は標準に無い、独自の簡略化です。IPsec を使わない形は、TLS の上の AKAv2-SHA-256 だけです（TS 24.229 4.2B.1）。
-- `deploy/esp` の構成では ESP をかけ、完全性を保護します。暗号化は null なので中身は読めます（[「ESP をかけた sec-agree」](../../../docs/guide/ja/volte.md#esp-をかけた-sec-agree)）。`deploy/esp/encryption.yaml` を重ねると AES-CBC で暗号化し、P-CSCF が書き出す鍵で読みます（[「秘匿までかけた ESP」](../../../docs/guide/ja/volte.md#秘匿までかけた-esp)）。
-
-| 既定の構成で本物の網と違う点 | 理由 |
-| --- | --- |
-| 保護クライアントポート（`port-c`）を使わない（ESP をかける構成では使う） | どちらも保護サーバーポートから送る |
-| TCP の要求は Via の sent-by で UE を見分ける | INVITE と、1300 バイトを超える REGISTER は TCP になる（RFC 3261 18.1.1） |
-
-- 既定の構成では、鍵を読み込まなくても SIP を Wireshark で読め、コンテナに NET_ADMIN も要りません。アソシエーションは IK と CK と一緒に P-CSCF の SA の表に入ります。
-- 電話機は AKAv2-SHA-256 で答えます。この版のパスワードは RES と IK と CK を結び付けた値です（RFC 4169 2.1）。S-CSCF を確かめる独立した相手の SIPp は、最初の REGISTER で AKAv1-MD5 を指定するので、challenge もその 1 つになります。SIPp は RES と Digest を別の人が書いたコードで計算します。
-
-> 手順書 [「ESP を使わない sec-agree」](../../../docs/guide/ja/volte.md#esp-を使わない-sec-agree)
+> 手順書 [「ISIM の無い端末の識別子」](../../../docs/guide/ja/volte.md#isim-の無い端末の識別子)。TS 24.229 5.1.1.1A、5.4.1.2.2F、5.1.1.2.1、5.2.6.3.1、5.4.3.2、5.4.3.3、5.1.1.1B.1。TS 23.003 13.2、13.3、13.4B。TS 23.228 E.3.1。TS 29.228 B.2.1。
 
 ---
 
@@ -1165,7 +1311,7 @@ steps:
 id: media
 view: ladder
 nodes: [volte10, volte12, pcscf, epc]
-lead: 音声の通り道は SDP の answer を見た P-CSCF が頼んで作られます。
+lead: 音声の通り道は、SDP の answer を見た P-CSCF が頼んで作られます。
 steps:
   - id: answer
     title: 183 が answer を運ぶ
@@ -1176,29 +1322,59 @@ steps:
     text: |
       INVITE は通話のデッキと同じ経路で届きます。図は両側の S-CSCF と MMTel AS を省いています。
       183 の answer で、どのコーデックをどのポートで使うかが決まります。
+  - id: sdp
+    title: P-CSCF が offer と answer の帯域を読む
+    open: pcscf
+    show: [pc-offer-as, pc-answer-as]
+    active: pc-answer-as
+    text: |
+      offer には volte10 が、answer には volte12 が、自分の受けられる帯域を b=AS で書いています。
+      フローの両端のアドレスとポートも、同じ 2 つの SDP から読みます。
+  - id: derive
+    title: 上りの帯域は相手が受けられる量から決まる
+    open: pcscf
+    show: [pc-map, pc-ul, pc-dl]
+    active: pc-map
+    checkpoint: true
+    text: |
+      volte12 が送る上りは、volte10 が受けられる 80 kbit/s までです。下りはその逆です。
+      AAR には bit/s に直して入れます。
   - id: aar
     title: 着信側の P-CSCF が資源を求める（AAR）
+    open: pcscf
     show: [aar-12]
     checkpoint: true
     text: |
-      どの 2 つのアドレスの間にどれだけの帯域が要るかを SDP から組み立てて渡します。
+      帯域を組み立てた部分から AAR が出ます。RTP と RTCP のフローはそれぞれの両端のアドレスで書きます。
       offer と answer の m= の行は `Codec-Data` にそのまま入ります。
   - id: grant
     title: PCRF が音声を許可する
-    show: [pcrf-grant]
-    text: 許可するのは音声だけで、種類は QCI 1 です。帯域は P-CSCF が求めた値から決まります。
+    open: epc
+    show: [ep-default, ep-qci, ep-rate]
+    active: ep-qci
+    text: |
+      許可するのは音声だけで、種類は QCI 1 です。速度は P-CSCF が求めた帯域から決まります。
+      volte12 には、信号のための default bearer 5 がすでにあります。
   - id: aaa
     title: AAA は bearer より先に返る
     show: [aaa-12]
     checkpoint: true
     text: 規則を入れる前か、入れるのと並行して答えます（TS 29.214 4.4.1）。
-  - id: bearer
+  - id: make
     title: スタブが dedicated bearer を作る
+    open: epc
+    show: [ep-make, ep-dedicated]
+    active: ep-make
+    text: |
+      default bearer 5 は残り、音声の bearer 6 がもう 1 本増えます。どちらも同じ PDN 接続に属します。
+      TFT の 4 つのフィルタは端末と中継ノードのあいだの RTP と RTCP の上りと下りです。
+  - id: bearer
+    title: bearer がイベントストリームで端末に届く
+    open: epc
     show: [bearer-12]
     checkpoint: true
     text: |
-      イベントストリームに届きます。TFT の 4 つのフィルタは端末と中継ノードの間の RTP と RTCP です。
-      default bearer は残り、音声の bearer がもう 1 本増えます。
+      bearer を作った部分から、ACTIVATE DEDICATED EPS BEARER CONTEXT REQUEST が出ます。
       スタブは AAA を返してから bearer を作るので、P-CSCF が 183 を先へ送るのと前後します。
   - id: reserved
     title: 端末が資源を確保したとみなす
@@ -1215,14 +1391,18 @@ steps:
       1 回の通話で、メディアの Rx のセッションが 2 つできます。信号の経路のセッションとは別です。
   - id: caller-bearer
     title: 発信側にも音声の bearer ができる
-    show: [bearer-10, ue10-reserved]
-    active: ue10-reserved
+    show: [bearer-10]
     checkpoint: true
-    text: フィルタの相手のアドレスはもう一方の端末ではなく中継ノードです。この bearer と次の 183 は、どちらが先に端末に届くこともあります。
+    text: |
+      フィルタの相手のアドレスはもう一方の端末ではなく中継ノードです。volte10 はこれで資源を確保したとみなし、UPDATE で伝えます。
+      この bearer と次の 183 は、どちらが先に端末に届くこともあります。
   - id: forward
     title: AAA が返ると 183 が発信側に届く
     show: [r183-p-10]
-    text: P-CSCF は AAR に答えが返るまで 183 を渡しません。待つのは AAA だけで、bearer ができるのは待ちません。許可されなければ、通話をここで終わらせます。
+    whole: true
+    text: |
+      P-CSCF は AAR に答えが返るまで 183 を渡しません。待つのは AAA だけで、bearer ができるのは待ちません。
+      許可されなければ、通話をここで終わらせます。
 ```
 
 両側の P-CSCF は、SDP の answer がそろうと AAR を送ります。着信側は volte12 からの 183、発信側は volte10 に向かう 183 がきっかけです。
@@ -1238,37 +1418,6 @@ steps:
 | `Rx-Request-Type` | INITIAL_REQUEST。以後の offer と answer は UPDATE_REQUEST |
 
 > 手順書 [「通話のメディア」](../../../docs/guide/ja/volte.md#通話のメディア)。TS 29.214 A.1。TS 29.213 6.2 Table 6.2.1、6.3。
-
----
-
-## 通話のメディアの AAR を読む
-
-- 通話の AAR は、キャプチャでは `diameter.Codec-Data` で見つかります。Media-Component-Description の番号 1 が最初の m= の行です。
-- Flow-Description の 1 つは `permit in 17 from 172.28.0.121 to 172.28.0.50 40004` です。メディアの相手は、もう一方の UE ではなく中継ノードです。
-- AF-Application-Identifier を送るのは着信側の P-CSCF だけです。発信側は Feature-Caps から取るはずですが、それを書くノードがありません。簡略化の一覧に入っています。
-- Service-Info-Status は FINAL_SERVICE_INFORMATION です。情報が offer だけでなく answer に基づいているからです。
-- 保留すると、発信側の Flow-Status は `ENABLED-UPLINK`（0）、着信側は `ENABLED-DOWNLINK`（1）になります。
-
----
-
-## 音声を運ぶ dedicated bearer
-
-PCRF が音声を許可すると、スタブがイベントストリームで送ります。
-
-```text
-event: ACTIVATE DEDICATED EPS BEARER CONTEXT REQUEST
-data: {"eps_bearer_identity":6,"linked_eps_bearer_identity":5,
-       "eps_qos":{"qci":1,"maximum_bit_rate_for_uplink":80, ... },
-       "tft":{"tft_operation_code":"create new TFT","packet_filters":[ ... ]}}
-```
-
-- QCI 1 は、帯域を保証する会話音声の種類です。速度は kbit/s で、P-CSCF が求めた帯域から決まります。
-- TFT のフィルタは 4 つです。UE と中継ノードの間の RTP と RTCP の上りと下りです。
-- UE は `activate-dedicated-eps-bearer-context-accept` で答え、通話の資源とみなします。通話が終わると DEACTIVATE EPS BEARER CONTEXT REQUEST が来ます。
-- default bearer は 5、音声の bearer は 6 です。どちらも同じ PDN 接続に属するので、`linked_eps_bearer_identity` は 5 です。中継ノードが無ければ、フィルタの相手のアドレスはもう一方の UE になります。
-- フィルタは `frame contains "EPS BEARER CONTEXT"` です。イベントは 1 つの HTTP の応答の中で少しずつ届きます。
-
-> 手順書 [「bearer」](../../../docs/guide/ja/volte.md#bearer)。TS 24.229 L.2.2.5.1。TS 29.213 6.3。IR.92 4.4.2、2.4.3.1。
 
 ---
 
@@ -1344,17 +1493,20 @@ steps:
     text: 必須の行がすべて current になったので、着信側は 180 を返します。
   - id: caller
     title: 発信側では 2 つの応答が行き違う
-    show: [update-ok-10, r180-p-10]
+    open: volte10
+    show: [r180-p-10, update-ok-10, q10-remote-sr]
     active: r180-p-10
+    detail: [r180-p-10, update-ok-10]
     checkpoint: true
     text: |
-      P-CSCF は新しい answer の AAR のあいだ 200 を止めるので、180 が先に届くことがあります。
-      着信側から見ると、180 はいつも UPDATE への 200 のあとです。
+      P-CSCF は新しい answer の AAR のあいだ 200 を止めるので、180 が先に届くことがあります。着信側から見ると、180 はいつも UPDATE への 200 のあとです。
+      200 が届くと、発信側の表でも remote が sendrecv になります。
   - id: answered
     title: 応答と ACK で通話が確定する
     show: [ok-inv-12, ok-inv-10, ack]
     active: ack
     detail: [ok-inv-12]
+    whole: true
     text: 200 (INVITE) に SDP はありません。answer は信頼性のある 183 で届いています。
 ```
 
@@ -1375,6 +1527,244 @@ volte10 <-- P-CSCF <-- volte12: 200 (INVITE)。続いて ACK
 - 発信側では、UPDATE への 200 より先に 180 が来ることがあります。P-CSCF が新しい answer の AAR のために、その 200 を止めておくからです。フィルタは `sip.Require contains "precondition"`、プリコンディションの行をすべて探すなら `sdp.media_attr contains "qos"` です。
 
 > 手順書 [「プリコンディション」](../../../docs/guide/ja/volte.md#プリコンディション)。RFC 3312。IR.92 2.4.1。TS 24.229 5.1.3.1。シーケンス図の全体とフレームの番号は手順書にあります。
+
+---
+
+## 網が bearer を落とす
+
+```ims-scene
+id: release
+view: ladder
+nodes: [volte10, volte12, pcscf, scscf, epc]
+lead: 端末が切らなくても、資源を取り上げた網が通話を終わらせます。
+steps:
+  - id: deactivate
+    title: 網が音声の bearer を落とす
+    only: [epc-deact]
+    checkpoint: true
+    text: |
+      無線が切れたときと同じ、網が始める非活性化です。
+      きっかけはラボのボタンか、スタブの bearer のリソースへの `curl` の DELETE です。図は網の中だけを描いています。
+  - id: tell
+    title: 端末に非活性化を知らせる
+    show: [deact-10]
+    text: イベントストリームに届きます。volte10 は自分では BYE を送りません。
+  - id: asr
+    title: PCRF が Rx のセッションを中止する（ASR）
+    show: [asr, asa]
+    active: asr
+    detail: [asr]
+    checkpoint: true
+    text: |
+      失ったフローを RAR で知らせるのではなく、セッションごと終わらせます。
+      P-CSCF は ASA で答えます。
+  - id: str
+    title: P-CSCF も STR でセッションを終える
+    show: [str]
+    text: 普通の BYE で終わる通話でも、両側の P-CSCF が STR を送ります。Termination-Cause は別の値です。
+  - id: build
+    title: 保存したダイアログから BYE を作る
+    show: [pcscf-bye]
+    checkpoint: true
+    text: 端末が送るはずだった BYE を P-CSCF が代わりに組み立てます。
+  - id: remote
+    title: 相手の側へ、サービスを受ける端末の名前で
+    show: [bye-core]
+    checkpoint: true
+    text: Reason で理由が分かります。`cause=503` は、サービスが使えなくなったことを表します。
+  - id: ue
+    title: サービスを受ける端末にも BYE
+    show: [bye-10]
+    checkpoint: true
+    text: |
+      この BYE は、このプロジェクトが足したものです。
+      音声の bearer だけを失った端末は信号の経路を持ったままなので、知らせないと通話に残り続けます。
+  - id: far
+    title: BYE が着信側に届く
+    show: [bye-12]
+    text: 相手側へは S-CSCF と MMTel AS を通ってから届きます。Reason は同じです。
+  - id: release12
+    title: 着信側の bearer も解放される
+    show: [deact-12]
+    whole: true
+    text: volte12 の通話が終わると、その側の Rx のセッションも終わり、スタブが bearer を解放します。
+```
+
+```ladder
+volte10, P-CSCF, S-CSCF, volte12, EPC と PCRF, ラボ
+EPC と PCRF <- ラボ: DELETE .../bearers/6
+volte10 <- EPC と PCRF: DEACTIVATE EPS BEARER CONTEXT REQUEST（イベントストリーム）
+P-CSCF <- EPC と PCRF: ASR、Abort-Cause BEARER_RELEASED（0） // 続いて ASA
+P-CSCF -> EPC と PCRF: STR // 続いて STA
+P-CSCF -> S-CSCF: volte10 の名前の BYE // cause=503
+volte10 <- P-CSCF: BYE // cause=503
+P-CSCF -> volte12: BYE。S-CSCF と MMTel AS を通ったあと
+volte12 <- EPC と PCRF: DEACTIVATE EPS BEARER CONTEXT REQUEST
+```
+
+> 手順書 [「網が bearer を落とす」](../../../docs/guide/ja/volte.md#網が-bearer-を落とす)。TS 29.214 4.4.6.1、4.4.6.2。TS 24.229 5.2.8.1.2。IR.92 2.4.2.3。
+
+---
+
+# 参照
+
+キャプチャの読み方、コード、簡略化したこと、動かし方
+
+---
+
+## EPC スタブが残すものと省くもの
+
+```text
+ UE ==(HTTP + JSON: ATTACH REQUEST, ...)==> EPC stub: PDN GW and PCRF (epc role)
+ |                                           ^
+ |                                           |  Rx (Diameter)
+ +------------ SIP ------------> P-CSCF -----+
+```
+
+- メッセージの名前と項目は TS 24.301（8.2、8.3）の ESM と EMM のとおりです。URL では小文字です。例は `POST /ues/001010000000010/attach-request` です。
+- 網から送るものは、UE のイベントストリーム `GET /ues/<IMSI>/events` に Server-Sent Events で届きます。
+- アドレスは加入者ごとに静的です（TS 23.401 5.3.1.1）。トンネルは無く、パケットはそのまま届きます。
+- 無線、S1、NAS の符号化とセキュリティ、Gx はありません。PCRF と PDN GW は、`epc` の役割の中で状態を共有します。bearer は記録だけで、QoS の制御もパケットのフィルタもしません。
+- 本物の Diameter は Rx だけです。学習者が Wireshark で読むのは IMS の側なので、そこを残しました。NAS のメッセージの名前を使うので、無線も NAS のデコーダも無しに attach を読めます。
+
+> 手順書 [「スタブが省くこと」](../../../docs/guide/ja/volte.md#スタブが省くこと)
+
+---
+
+## attach のほかの見どころ
+
+- キャプチャでは、`http && ip.addr == 172.28.0.80` で EPC スタブとのやり取りが見つかります。メッセージは HTTP のボディの JSON です。
+- PCO で P-CSCF を伝えるのは TS 24.229 L.2.2.1 の方法 II で、IR.92 4.5 が求める方法です。一覧の最初のアドレスが優先です。
+- ポートは標準の 5060 です。Wireshark が Decode As なしで SIP をデコードできるようにするためです。
+- UE は、PDN のアドレスが P-CSCF に届くアドレスと同じかを確かめ、違えば止まります。
+- UE はセルを P-Access-Network-Info に書きます。`3GPP-E-UTRAN-FDD;utran-cell-id-3gpp=0010100010000101` には、MCC 001、MNC 01、16 進 4 桁の TAC、7 桁の ECI が並んでいます。
+
+---
+
+## UE とアクセス網の境界をコードで見る
+
+[internal/ue/access.go](../../../internal/ue/access.go)
+
+```go
+type AccessNetwork interface {
+	// Attach connects the UE to the IMS APN and returns what the network
+	// gave it (TS 24.229 L.2.2.1).
+	Attach(ctx context.Context) (Attachment, error)
+	// Events delivers what the network tells the UE after the attach. It
+	// is closed once the UE has detached or the network has detached it.
+	Events() <-chan AccessEvent
+	// Detach disconnects the UE from the network.
+	Detach(ctx context.Context) error
+}
+```
+
+- 実装は 1 つで、EPC スタブへの HTTP のクライアントです（`access_epc.go`）。
+- イベントは bearer の活性化、解放、網からの detach の 3 つです。
+- UE はこの 3 つのメソッドを通してしかアクセス網を見ません。だから UE のほかの部分を変えずに、同じインタフェースの後ろに NAS の実装を置けます。
+- P-CSCF の側の境界は `PolicyControl`（`internal/policy`）です。その後ろには、Rx の代わりに 5GC の N5 を置けます。5GC のスタブと N5 の部品（`internal/fivegc`、`internal/n5`）はありますが、どのノードも動かしません。5GC でも、SIP の信号は 5QI 5 の QoS フローを、音声は 5QI 1 を使います。EPS の QCI 5 と QCI 1 と同じ考え方です。
+
+---
+
+## IMS-AKA の鍵
+
+| 持つもの | 持っている値 | 書いてある場所 |
+| --- | --- | --- |
+| volte10 の USIM | K、OPc、SQN_MS | `ue` の `-k`、`-opc`、`-sqn`（`compose.yaml`） |
+| HSS | 同じ加入者の K、OPc、AMF、SQN_HE | `deploy/compose/hss.yaml` の加入者 10 の `aka:` |
+
+- K と OPc は MILENAGE の試験データ 1 の値です（TS 35.208 4.3.1）。
+- OPc は事業者の OP と K から作ります（TS 35.206 4.1）。SIPp のように OP を渡すときは `-op` を使います。
+- 共有するのはこれだけです。ほかの値は、網と UE がそれぞれ、この鍵とランダムな challenge から計算します。SIP Digest で登録する加入者と違い、パスワードはどこにもありません。
+- volte12 は試験データ 3（4.3.3）の K と OPc を持ちます。SIPp 3.7 は K と OP を文字列のバイトとして読むので、SIPp 用の加入者 11 の鍵は印字できる文字です。手順書の「SIPp」の節にあります。
+
+> 手順書 [「鍵」](../../../docs/guide/ja/volte.md#鍵)
+
+---
+
+## IMS-AKA の前半と後半で見えること
+
+- 保護されていない 5060 番に UE が送る REGISTER は、最初の 1 回だけです。200 OK のあと、UE はすべての要求を P-CSCF の保護ポート 5064 に送り、P-CSCF は UE の 5062 に送ります。
+- P-CSCF は 401 から `ik` と `ck` を取り除くので、鍵は UE まで届きません。UE は自分の K と RAND から同じ鍵を計算します。
+- AUTN の MAC が合えば、網が K を知っていることが分かります。網の側も認証されるわけで、SIP Digest には無かった向きです。UE は SQN が新しいことも確かめます。
+- Security-Verify で、P-CSCF は、途中の誰かが強い方式の申し出を消していないかを確かめます。200 OK と #786 の AAR は、どちらが先に P-CSCF を出ることもあります。
+- 再登録と登録の解除は、アソシエーションの上で、新しい challenge なしに行います（TS 24.229 5.1.1.4.2、5.1.1.6.2）。
+- フィルタ。`sip.Security-Client || sip.Security-Server || sip.Security-Verify`、`sip.WWW-Authenticate contains "AKAv2-SHA-256" || sip.WWW-Authenticate contains "AKAv1-MD5"`（`contains "ck="` にすると、S-CSCF からの 401 だけが残ります）、保護ポートは `udp.port == 5064 || tcp.port == 5064` です。
+
+---
+
+## 認証ベクトルをコードで見る
+
+[internal/aka/aka.go](../../../internal/aka/aka.go)
+
+```go
+func NewAuthenticationVector(secret Secret, rand RAND, sqn SQN, amf AMF) AuthenticationVector {
+	m := secret.milenage()
+	mac := m.F1(rand, sqn.octets(), amf)
+	res := m.F2(rand)
+	return AuthenticationVector{
+		RAND: rand,
+		XRES: res[:],
+		CK:   m.F3(rand),
+		IK:   m.F4(rand),
+		AUTN: newAUTN(conceal(sqn, m.F5(rand)), amf, mac),
+	}
+}
+```
+
+- f1 から f5 は MILENAGE の関数です（TS 35.206）。AUTN は SQN ⊕ AK（6 オクテット）、AMF（2 オクテット）、MAC-A（8 オクテット）です。
+- 401 の nonce を base64 で戻すと、MAA の SIP-Authenticate と同じ 32 オクテットになります。最初の 16 オクテットが RAND、残りが AUTN で、AUTN の 7 と 8 オクテット目が AMF の 0000 です。
+- キャプチャの RAND はランダムなので、出力は TS 35.208 の値になりません。試験データは計算そのものを確かめるものです。試験 `TestAuthenticationVectorFromTestSet1` が 4.3.1 の組を、`TestConformanceTestSets` が 4.3 の 20 組をすべて確かめます。
+
+> 手順書 [「認証ベクトルを手で確かめる」](../../../docs/guide/ja/volte.md#認証ベクトルを手で確かめる)。TS 33.102 6.3.2。TS 35.208 4.3.1。
+
+---
+
+## ESP を使わない sec-agree
+
+- 標準では、401 のあとのメッセージをすべて IPsec の ESP で保護します（TS 33.203 7.1）。
+- このプロジェクトは既定では、アソシエーションを取り決めて保存し、保護ポートも使いますが、ESP はかけません。キャプチャを読めるようにするためです。保護しない IMS-AKA は標準に無い、独自の簡略化です。IPsec を使わない形は、TLS の上の AKAv2-SHA-256 だけです（TS 24.229 4.2B.1）。
+- `deploy/esp` の構成では ESP をかけ、完全性を保護します。暗号化は null なので中身は読めます（[「ESP をかけた sec-agree」](../../../docs/guide/ja/volte.md#esp-をかけた-sec-agree)）。`deploy/esp/encryption.yaml` を重ねると AES-CBC で暗号化し、P-CSCF が書き出す鍵で読みます（[「秘匿までかけた ESP」](../../../docs/guide/ja/volte.md#秘匿までかけた-esp)）。
+
+| 既定の構成で本物の網と違う点 | 理由 |
+| --- | --- |
+| 保護クライアントポート（`port-c`）を使わない（ESP をかける構成では使う） | どちらも保護サーバーポートから送る |
+| TCP の要求は Via の sent-by で UE を見分ける | INVITE と、1300 バイトを超える REGISTER は TCP になる（RFC 3261 18.1.1） |
+
+- 既定の構成では、鍵を読み込まなくても SIP を Wireshark で読め、コンテナに NET_ADMIN も要りません。アソシエーションは IK と CK と一緒に P-CSCF の SA の表に入ります。
+- 電話機は AKAv2-SHA-256 で答えます。この版のパスワードは RES と IK と CK を結び付けた値です（RFC 4169 2.1）。S-CSCF を確かめる独立した相手の SIPp は、最初の REGISTER で AKAv1-MD5 を指定するので、challenge もその 1 つになります。SIPp は RES と Digest を別の人が書いたコードで計算します。
+
+> 手順書 [「ESP を使わない sec-agree」](../../../docs/guide/ja/volte.md#esp-を使わない-sec-agree)
+
+---
+
+## 通話のメディアの AAR を読む
+
+- 通話の AAR は、キャプチャでは `diameter.Codec-Data` で見つかります。Media-Component-Description の番号 1 が最初の m= の行です。
+- Flow-Description の 1 つは `permit in 17 from 172.28.0.121 to 172.28.0.50 40004` です。メディアの相手は、もう一方の UE ではなく中継ノードです。
+- AF-Application-Identifier を送るのは着信側の P-CSCF だけです。発信側は Feature-Caps から取るはずですが、それを書くノードがありません。簡略化の一覧に入っています。
+- Service-Info-Status は FINAL_SERVICE_INFORMATION です。情報が offer だけでなく answer に基づいているからです。
+- 保留すると、発信側の Flow-Status は `ENABLED-UPLINK`（0）、着信側は `ENABLED-DOWNLINK`（1）になります。
+
+---
+
+## 音声を運ぶ dedicated bearer
+
+PCRF が音声を許可すると、スタブがイベントストリームで送ります。
+
+```text
+event: ACTIVATE DEDICATED EPS BEARER CONTEXT REQUEST
+data: {"eps_bearer_identity":6,"linked_eps_bearer_identity":5,
+       "eps_qos":{"qci":1,"maximum_bit_rate_for_uplink":80, ... },
+       "tft":{"tft_operation_code":"create new TFT","packet_filters":[ ... ]}}
+```
+
+- QCI 1 は、帯域を保証する会話音声の種類です。速度は kbit/s で、P-CSCF が求めた帯域から決まります。
+- TFT のフィルタは 4 つです。UE と中継ノードの間の RTP と RTCP の上りと下りです。
+- UE は `activate-dedicated-eps-bearer-context-accept` で答え、通話の資源とみなします。通話が終わると DEACTIVATE EPS BEARER CONTEXT REQUEST が来ます。
+- default bearer は 5、音声の bearer は 6 です。どちらも同じ PDN 接続に属するので、`linked_eps_bearer_identity` は 5 です。中継ノードが無ければ、フィルタの相手のアドレスはもう一方の UE になります。
+- フィルタは `frame contains "EPS BEARER CONTEXT"` です。イベントは 1 つの HTTP の応答の中で少しずつ届きます。
+
+> 手順書 [「bearer」](../../../docs/guide/ja/volte.md#bearer)。TS 24.229 L.2.2.5.1。TS 29.213 6.3。IR.92 4.4.2、2.4.3.1。
 
 ---
 
@@ -1478,81 +1868,6 @@ Adaptive Multi-Rate
 
 ---
 
-## 網が bearer を落とす
-
-```ims-scene
-id: release
-view: ladder
-nodes: [volte10, volte12, pcscf, scscf, epc]
-lead: 端末が切らなくても、資源を取り上げた網が通話を終わらせます。
-steps:
-  - id: deactivate
-    title: 網が音声の bearer を落とす
-    only: [epc-deact]
-    checkpoint: true
-    text: |
-      無線が切れたときと同じ、網が始める非活性化です。
-      きっかけはラボのボタンか、スタブの bearer のリソースへの `curl` の DELETE です。図は網の中だけを描いています。
-  - id: tell
-    title: 端末に非活性化を知らせる
-    show: [deact-10]
-    text: イベントストリームに届きます。volte10 は自分では BYE を送りません。
-  - id: asr
-    title: PCRF が Rx のセッションを中止する（ASR）
-    show: [asr, asa]
-    active: asr
-    detail: [asr]
-    checkpoint: true
-    text: |
-      失ったフローを RAR で知らせるのではなく、セッションごと終わらせます。
-      P-CSCF は ASA で答えます。
-  - id: str
-    title: P-CSCF も STR でセッションを終える
-    show: [str]
-    text: 普通の BYE で終わる通話でも、両側の P-CSCF が STR を送ります。Termination-Cause は別の値です。
-  - id: build
-    title: 保存したダイアログから BYE を作る
-    show: [pcscf-bye]
-    checkpoint: true
-    text: 端末が送るはずだった BYE を P-CSCF が代わりに組み立てます。
-  - id: remote
-    title: 相手の側へ、サービスを受ける端末の名前で
-    show: [bye-core]
-    checkpoint: true
-    text: Reason で理由が分かります。`cause=503` は、サービスが使えなくなったことを表します。
-  - id: ue
-    title: サービスを受ける端末にも BYE
-    show: [bye-10]
-    checkpoint: true
-    text: |
-      この BYE は、このプロジェクトが足したものです。
-      音声の bearer だけを失った端末は信号の経路を持ったままなので、知らせないと通話に残り続けます。
-  - id: far
-    title: BYE が着信側に届く
-    show: [bye-12]
-    text: 相手側へは S-CSCF と MMTel AS を通ってから届きます。Reason は同じです。
-  - id: release12
-    title: 着信側の bearer も解放される
-    show: [deact-12]
-    text: volte12 の通話が終わると、その側の Rx のセッションも終わり、スタブが bearer を解放します。
-```
-
-```ladder
-volte10, P-CSCF, S-CSCF, volte12, EPC と PCRF, ラボ
-EPC と PCRF <- ラボ: DELETE .../bearers/6
-volte10 <- EPC と PCRF: DEACTIVATE EPS BEARER CONTEXT REQUEST（イベントストリーム）
-P-CSCF <- EPC と PCRF: ASR、Abort-Cause BEARER_RELEASED（0） // 続いて ASA
-P-CSCF -> EPC と PCRF: STR // 続いて STA
-P-CSCF -> S-CSCF: volte10 の名前の BYE // cause=503
-volte10 <- P-CSCF: BYE // cause=503
-P-CSCF -> volte12: BYE。S-CSCF と MMTel AS を通ったあと
-volte12 <- EPC と PCRF: DEACTIVATE EPS BEARER CONTEXT REQUEST
-```
-
-> 手順書 [「網が bearer を落とす」](../../../docs/guide/ja/volte.md#網が-bearer-を落とす)。TS 29.214 4.4.6.1、4.4.6.2。TS 24.229 5.2.8.1.2。IR.92 2.4.2.3。
-
----
-
 ## bearer が落ちたときの見え方
 
 - 音声の bearer がメディアをすべて運んでいたので、PCRF は RAR ではなく ASR で Rx のセッションを終えます。volte10 は自分では BYE を送りません。
@@ -1602,17 +1917,6 @@ volte12 <- EPC と PCRF: DEACTIVATE EPS BEARER CONTEXT REQUEST
 - どの項目にも、コードに `SIMPLIFIED:` で始まるコメントがあります。
 
 > 手順書 [「このプロジェクトで簡略化していること」](../../../docs/guide/ja/volte.md#このプロジェクトで簡略化していること)。項目ごとの仕様の条項と理由は手順書の表にあります。
-
----
-
-## 自分で動かす場合
-
-このデッキを読むのに、構成を動かす必要はありません。同じ信号を自分のキャプチャで見たいときは、手順書に手順があります。手順書とこのデッキのフレームの番号は、VoLTE の通話の e2e のスクリプトを 1 回動かしたときのものです。
-
-- [「動かしてみる」](../../../docs/guide/ja/volte.md#動かしてみる)。スクリプトが、SIPp の登録、VoLTE の通話と ue2 への通話、ラボからの DTMF と保留、網による bearer の解放を行い、キャプチャのメッセージを 1 つずつ確かめます。
-- [「キャプチャを開く」](../../../docs/guide/ja/volte.md#キャプチャを開く)。このデッキの全体を残す表示フィルタと、Wireshark で AMR-WB のフレームを読む設定があります。
-- [「ラボで」](../../../docs/guide/ja/volte.md#ラボで) と [「コマンドラインで」](../../../docs/guide/ja/volte.md#コマンドラインで)。volte10 と volte12 を起動して発信し、`curl` で音声の bearer を解放する方法と、VoLTE の UE のフラグの表です。
-- [「後片付け」](../../../docs/guide/ja/volte.md#後片付け)。手順書の一覧は [docs/guide/](../../../docs/guide/) にあります。
 
 ---
 
@@ -1688,3 +1992,13 @@ steps:
 
 > 手順書 [「コードの場所」](../../../docs/guide/ja/volte.md#コードの場所)
 
+---
+
+## 自分で動かす場合
+
+このデッキを読むのに、構成を動かす必要はありません。同じ信号を自分のキャプチャで見たいときは、手順書に手順があります。手順書とこのデッキのフレームの番号は、VoLTE の通話の e2e のスクリプトを 1 回動かしたときのものです。
+
+- [「動かしてみる」](../../../docs/guide/ja/volte.md#動かしてみる)。スクリプトが、SIPp の登録、VoLTE の通話と ue2 への通話、ラボからの DTMF と保留、網による bearer の解放を行い、キャプチャのメッセージを 1 つずつ確かめます。
+- [「キャプチャを開く」](../../../docs/guide/ja/volte.md#キャプチャを開く)。このデッキの全体を残す表示フィルタと、Wireshark で AMR-WB のフレームを読む設定があります。
+- [「ラボで」](../../../docs/guide/ja/volte.md#ラボで) と [「コマンドラインで」](../../../docs/guide/ja/volte.md#コマンドラインで)。volte10 と volte12 を起動して発信し、`curl` で音声の bearer を解放する方法と、VoLTE の UE のフラグの表です。
+- [「後片付け」](../../../docs/guide/ja/volte.md#後片付け)。手順書の一覧は [docs/guide/](../../../docs/guide/) にあります。
