@@ -61,6 +61,46 @@ events:
   - {id: reg-i-s, msg: REGISTER, from: icscf, to: scscf, proto: SIP}
   - {id: mar, msg: MAR, from: scscf, to: hss, proto: Cx}
   - {id: maa, msg: MAA, from: hss, to: scscf, proto: Cx}
+  # REGISTER を送るコード
+  - id: code-ue
+    do: newREGISTER
+    at: ue
+    fields:
+      - ファイル: "`internal/ue/ue.go`"
+      - 作るもの: 1 回目の REGISTER
+  - id: code-pcscf
+    do: register、pathURI
+    at: pcscf
+    fields:
+      - ファイル: "`internal/pcscf/pcscf.go`"
+      - 足すもの: Path
+      - I-CSCF を探す: "`Locate`（`internal/sipdns/locate.go`）"
+  - id: code-icscf
+    do: register
+    at: icscf
+    fields:
+      - ファイル: "`internal/icscf/icscf.go`"
+      - UAR の形: "`cx.UserAuthorizationRequest`（`internal/cx/messages.go`）"
+  - id: code-hss
+    do: userAuthorization
+    at: hss
+    fields:
+      - ファイル: "`internal/hss/hss.go`"
+      - 答えるもの: UAR
+  - id: code-hss-mar
+    do: multimediaAuth
+    at: hss
+    fields:
+      - ファイル: "`internal/hss/hss.go`"
+      - 答えるもの: MAR
+      - SAR に答える関数: "`serverAssignment`"
+  - id: code-scscf
+    do: challenge
+    at: scscf
+    fields:
+      - ファイル: "`internal/scscf/scscf.go`"
+      - 送るもの: MAR と 401
+      - 2 回目の REGISTER: "`accept` が SAR と 200 OK を送る"
 ```
 
 ---
@@ -80,24 +120,11 @@ events:
 - どの仕様が、どのパッケージに書いてあるか。
 - コードをどこから読み始めればよいか。
 
+パッケージの一覧、ノードのアドレス、コードを読む手がかりは、最後の参照の部にあります。
+
 > 信号の流れは、登録や通話のデッキと本の章で読みます。このデッキは、そのときに開くファイルの場所を示します。
 > 本 [IMS が受け持つ仕事](../../../docs/book/ja/overview.md)
 > 全体の説明は [README.ja.md](../../../README.ja.md) に、略語は [用語集](../../../docs/glossary.md) にあります。
-
----
-
-## リポジトリの一番上
-
-| 場所 | 中身 |
-| --- | --- |
-| `cmd/` | 実行ファイルの入口。`ims`、`ue`、`oss` の 3 つ。 |
-| `internal/` | 実装のすべて。このデッキの主題。 |
-| `deploy/compose/` | ノードごとの設定ファイルと、DNS のゾーン。 |
-| `compose.yaml` | ノードを 1 つの Docker のネットワークに並べる。 |
-| `docs/` | 手順書（`docs/guide/`）と用語集。 |
-| `scripts/` | シナリオごとの e2e の試験と、ライブのキャプチャ。 |
-| `web/` | ラボ（`lab/`）と OAM のサーバー（`oam/`）の画面。 |
-| `images/` | キャプチャ用のコンテナなど、補助のイメージ。 |
 
 ---
 
@@ -145,28 +172,6 @@ home_domain: ims.mnc001.mcc001.3gppnetwork.org
 
 ---
 
-## Compose のノードと役割
-
-| ノード | アドレス | 役割 | 設定 |
-| --- | --- | --- | --- |
-| `dns` | 172.28.0.2 | CoreDNS | `deploy/compose/dns/` |
-| `hss` | 172.28.0.10 | `hss` | `hss.yaml` |
-| `icscf` | 172.28.0.20 | `icscf` | `icscf.yaml` |
-| `scscf` | 172.28.0.30 | `scscf` | `scscf.yaml` |
-| `pcscf` | 172.28.0.40 | `pcscf` | `pcscf.yaml` |
-| `agw` | 172.28.0.50 | `agw` | `agw.yaml` |
-| `lab`、`oam` | 172.28.0.60、65 | `lab`、`oam` | `lab.yaml`、`oam.yaml` |
-| `ipsmgw`、`sc`、`mmtel` | 172.28.0.70、71、75 | `ipsmgw`、`sc`、`mmtel` | `ipsmgw.yaml`、`sc.yaml`、`mmtel.yaml` |
-| `epc`、`mrfc`、`mrfp` | 172.28.0.80、85、86 | `epc`、`mrfc`、`mrfp` | `epc.yaml`、`mrfc.yaml`、`mrfp.yaml` |
-| `ue`、`ue2`、`ue3` | 172.28.0.100、101、103 | `cmd/ue` | コマンドの引数 |
-
-- 表に無いものは、ラボと VoLTE の UE（`phone1` から `phone3`、`volte10`、`volte12`）、`softphone`、`oss`、`capture` です。障害注入のエージェントは、`deploy/chaos/` に自分の Compose のファイルがあります。
-- IBCF ともう 1 つの網は、別の Compose のプロジェクト `deploy/interconnect/compose.yaml` にあります。
-
-> 手順書 [信号をキャプチャして Wireshark で開く「ノードを起動すると見えるもの」](../../../docs/guide/ja/capture.md#ノードを起動すると見えるもの)
-
----
-
 ## internal/ を層で見る
 
 ```ims-scene
@@ -188,12 +193,12 @@ steps:
     checkpoint: true
     text: '`cx` は Cx のメッセージを仕様の AVP の順に並べ、`diameter` は基本プロトコルを受け持ちます。'
   - id: down
-    title: 下の層は上の層を知らない
-    only: []
+    title: 矢印はどれも下の層を向く
+    only: [pcscf-sip, icscf-sip, scscf-sip, icscf-cx, scscf-cx, hss-cx, cx-diameter]
     active: ''
-    focus: [sip, diameter]
+    whole: true
     text: |
-      `sip` は `internal/` のどのパッケージも import しません。IMS のことを何も知らない SIP です。
+      `sip` が import する `internal/` のパッケージは、`sdp` と、`sdp` が使う `amr`、`evs`、`precondition` だけです。役割も IMS の決まりも知らない SIP です。
       `pcscf` が `sip` を使い、逆はありません。
 ```
 
@@ -210,77 +215,6 @@ steps:
 - 役割のパッケージが、下の層を組み合わせて使います。役割 `mrfp` はパッケージ `agw` で、音声ガイダンスと会議に `mixer` を使います。役割 `sc` はパッケージ `smsc` です。
 - 層は仕様の文書で分かれます。RFC 3261 はパッケージ `sip`、TS 24.229 は役割のパッケージです。
 - プロトコルの層は役割を知りません。`sip` は IMS のことを何も知らない SIP です。
-
----
-
-## 役割のパッケージ（CSCF と HSS）
-
-| パッケージ | ノード | 主な仕様 |
-| --- | --- | --- |
-| `pcscf` | P-CSCF。UE から見て最初の SIP の中継点。 | TS 24.229 |
-| `icscf` | I-CSCF。ホーム網の入口。 | TS 24.229、TS 29.228 |
-| `scscf` | S-CSCF。レジストラ。iFC の評価もここ。 | TS 24.229、TS 29.228 |
-| `hss` | HSS のスタブ。Cx、Sh、S6c に答える。 | TS 29.228、TS 29.328、TS 29.338 |
-
-- 1 つの役割の中は、手順ごとにファイルが分かれています。
-  - `scscf.go` は登録、`session.go` は通話、`services.go` は iFC、`regevent.go` は reg イベントです。
-
-> 手順書 [UE が IMS に登録する流れを追う「登場するノード」](../../../docs/guide/ja/registration.md#登場するノード)
-
----
-
-## 役割のパッケージ（AS、メディア、UE、観測）
-
-| パッケージ | ノード | 主な仕様 |
-| --- | --- | --- |
-| `ipsmgw` | IP-SM-GW。SMS over IP のアプリケーションサーバー。 | TS 24.341、TS 23.204 |
-| `smsc` | SMS のサービスセンタ。役割 `sc`。ショートメッセージを預かり、送り直す。 | TS 23.040、TS 29.338 |
-| `sc` | SC のスタブ。設定にサービスセンタが無い IP-SM-GW が使う。 | TS 23.204 |
-| `mmtel` | MMTel AS。付加サービス。 | TS 24.173、TS 24.604 から 24.611、TS 24.623 |
-| `agw` | メディア中継ノード。IMS-AGW の役割。 | RFC 3550。制御の API はこのプロジェクト独自 |
-| `ue` | UE シミュレータ。 | TS 24.229、TS 24.341 |
-| `lab` | HEP の写しから登録と通話を組み立てる。 | このプロジェクト独自 |
-| `oam` | OAM のサーバー。保守の API でノードを操作する。 | OSS に向けては TS 28.111 |
-
-- スタブは、仕様のインタフェースだけを本物にして、中身を簡単にしたものです。HSS と `sc` がスタブです。
-- ラボは IMS の一部ではありません。ノードが送るものを見せるだけです。
-
-> 手順書 [ラボで IMS を見る「このプロジェクト独自の API」](../../../docs/guide/ja/lab.md#このプロジェクト独自の-api)
-
----
-
-## プロトコルのパッケージ
-
-| パッケージ | 中身 | 仕様 |
-| --- | --- | --- |
-| `sip` | メッセージ、トランスポート、トランザクション、ダイアログ、UA | RFC 3261 |
-| `sipdns` | NAPTR、SRV、A で SIP のサーバーを探す | RFC 3263、RFC 6116 |
-| `diameter` | 基本プロトコル、ピアの状態、辞書 | RFC 6733 |
-| `cx`、`sh` | Cx と Sh のメッセージ | TS 29.228、29.229、29.328、29.329 |
-| `sdp` | SDP と、オファーとアンサー | RFC 3264 |
-| `rtp` | RTP のパケット | RFC 3550 |
-| `sms` | RP 層、TP 層、文字の符号化 | TS 24.011、23.040、23.038 |
-| `reginfo`、`ifc` | reg イベントの XML と、初期フィルタ条件 | RFC 3680、TS 29.228 |
-
-- 識別子は仕様の用語のままです。たとえば `cx.ServerAssignmentRequest` です。`cx` と `sh` では、AVP が仕様の順に Go の構造体のフィールドになります。
-- 1 つのメッセージでも、形と送る判断は別のパッケージです。UAR の AVP を仕様の順に並べるのは `cx`、UAR を送ると決めるのは `icscf` です。
-
----
-
-## そのほかのパッケージ
-
-| パッケージ | 中身 |
-| --- | --- |
-| `ims` | 複数の役割が共有する IMS の決まり。 |
-| `config` | YAML の設定を、検証済みの値にする。誤った設定は起動のときに断る。 |
-| `hep`、`hepagent` | 信号の写しをラボへ送る（HEP3）。 |
-| `g711`、`wav` | G.711 μ-law と WAV。UE シミュレータの音声。 |
-| `epc`、`policy`、`rx`、`milenage`、`aka`、`amr`、`rtcp`、`precondition` | VoLTE の通話で使う部品。このデッキでは扱わない。 |
-| `nas`、`fivegc`、`n5`、`nhss`、`sbi` など | どの役割も起動しない部品。使うのはそれぞれの試験だけ。 |
-
-- どの役割も起動しない部品は、`cmd/` のどのコマンドからも import されていません。`go list -deps ./cmd/...` に出てこないことで確かめられます。
-
-> 手順書 [信号をキャプチャして Wireshark で開く「ラボに送るコピー（HEP）」](../../../docs/guide/ja/capture.md#ラボに送るコピーhep)
 
 ---
 
@@ -375,55 +309,35 @@ steps:
 
 ---
 
-## コードを読むときの手がかり
-
-1. **パッケージのコメント。** 何のノードで、どの仕様に沿っているかが、最初に書いてあります。
-2. **条項番号。** 手順に対応する箇所のコメントに、仕様の条項があります。コードの横に仕様を開いて読めます。
-3. **`SIMPLIFIED:`。** 仕様を簡略化した箇所の印です。何を省いたかと、その理由が書いてあります。
-
-```sh
-grep -rn "SIMPLIFIED:" internal cmd
-```
-
-- `internal/scscf/scscf.go` では 3 つとも見つかります。パッケージのコメントは先頭に、条項番号と `SIMPLIFIED:` は関数のコメントにあります。
-- `SIMPLIFIED:` の数はコードが変わるたびに変わるので、このデッキには書きません。上の `grep` が今の一覧を出します。
-
-> 手順書 [UE が IMS に登録する流れを追う「このプロジェクトで簡略化していること」](../../../docs/guide/ja/registration.md#このプロジェクトで簡略化していること)
-
----
-
 ## REGISTER をコードで追う
 
 ```ims-scene
 id: trace
 view: ladder
-nodes: [ue, pcscf, icscf, scscf, hss]
+nodes: [ue, pcscf, icscf, hss]
 lead: キャプチャの 1 本の矢印ごとに、それを送るコードがあります。
 steps:
   - id: ue
-    title: UE が REGISTER を組み立てる
-    show: [reg-ue-p]
-    text: "`internal/ue/ue.go`"
+    title: UE が newREGISTER で REGISTER を組み立てる
+    show: [code-ue, reg-ue-p]
+    active: code-ue
+    text: "`internal/ue/ue.go` の `newREGISTER` です。"
   - id: pcscf
     title: P-CSCF が Path を付け、I-CSCF を DNS で探す
-    show: [reg-p-i]
-    text: "`internal/pcscf/pcscf.go`、`internal/sipdns/locate.go`"
+    show: [code-pcscf, reg-p-i]
+    active: code-pcscf
+    text: "`internal/pcscf/pcscf.go` の `register` が `pathURI` の Path を足し、`internal/sipdns/locate.go` の `Locate` で I-CSCF を探します。"
   - id: icscf
     title: I-CSCF が UAR を送る
-    show: [uar, uaa, reg-i-s]
-    active: uar
+    show: [code-icscf, uar]
+    active: code-icscf
     checkpoint: true
-    text: "`internal/icscf/icscf.go`。メッセージの形は `internal/cx/messages.go` にあります。"
-  - id: scscf
-    title: S-CSCF が MAR と SAR を送り、401 と 200 を返す
-    show: [mar, maa]
-    active: mar
-    text: "`internal/scscf/scscf.go`。SAR と 200 OK は、2 回目の REGISTER のあとです。"
+    text: "`internal/icscf/icscf.go` の `register` が UAR を送ると決めます。UAR の AVP を仕様の順に並べるのは `internal/cx/messages.go` です。"
   - id: hss
-    title: HSS が UAR、MAR、SAR に答える
-    focus: [hss]
-    active: ''
-    text: "`internal/hss/hss.go`"
+    title: HSS が UAR に答える
+    show: [code-hss, uaa]
+    active: code-hss
+    text: "`internal/hss/hss.go` の `userAuthorization` です。I-CSCF は、答えにある能力で S-CSCF を選びます。"
 ```
 
 
@@ -439,6 +353,170 @@ steps:
 - どの関数の近くのコメントにも、その手順の条項番号があります。
 
 > 登録のデッキで、同じ流れをキャプチャで読みます。手順書は [UE が IMS に登録する流れを追う](../../../docs/guide/ja/registration.md) です。
+
+---
+
+## S-CSCF が認証を求めるコード
+
+```ims-scene
+id: trace-scscf
+view: ladder
+nodes: [icscf, scscf, hss]
+lead: 同じ REGISTER の続きです。S-CSCF の 1 つの関数が HSS への MAR と UE への 401 を送ります。
+steps:
+  - id: forward
+    title: I-CSCF が S-CSCF に REGISTER を渡す
+    show: [reg-i-s]
+    text: 選んだ S-CSCF に渡すのも I-CSCF の `register` です。
+  - id: scscf
+    title: S-CSCF が challenge で MAR を送る
+    show: [code-scscf, mar]
+    active: code-scscf
+    checkpoint: true
+    text: "`internal/scscf/scscf.go` の `challenge` が MAR を送り、答えを受けて 401 を返します。"
+  - id: hss
+    title: HSS が multimediaAuth で答える
+    show: [code-hss-mar, maa]
+    active: code-hss-mar
+    text: |
+      SAR と 200 OK は 2 回目の REGISTER のあとです。S-CSCF の `accept` が SAR と 200 OK を送り、HSS の `serverAssignment` が SAA を返します。
+      どの関数の近くのコメントにも、その手順の条項番号があります。
+```
+
+- 401 の中身と、2 回目の REGISTER からあとの流れは、登録のデッキでキャプチャとともに読みます。
+
+> 手順書 [UE が IMS に登録する流れを追う](../../../docs/guide/ja/registration.md)
+
+---
+
+# 参照
+
+ディレクトリ、ノードとアドレス、パッケージの一覧、コードを読む手がかり、試験の動かし方
+
+---
+
+## リポジトリの一番上
+
+| 場所 | 中身 |
+| --- | --- |
+| `cmd/` | 実行ファイルの入口。`ims`、`ue`、`oss` の 3 つ。 |
+| `internal/` | 実装のすべて。このデッキの主題。 |
+| `deploy/compose/` | ノードごとの設定ファイルと、DNS のゾーン。 |
+| `compose.yaml` | ノードを 1 つの Docker のネットワークに並べる。 |
+| `docs/` | 手順書（`docs/guide/`）と用語集。 |
+| `scripts/` | シナリオごとの e2e の試験と、ライブのキャプチャ。 |
+| `web/` | ラボ（`lab/`）と OAM のサーバー（`oam/`）の画面。 |
+| `images/` | キャプチャ用のコンテナなど、補助のイメージ。 |
+
+---
+
+## Compose のノードと役割
+
+| ノード | アドレス | 役割 | 設定 |
+| --- | --- | --- | --- |
+| `dns` | 172.28.0.2 | CoreDNS | `deploy/compose/dns/` |
+| `hss` | 172.28.0.10 | `hss` | `hss.yaml` |
+| `icscf` | 172.28.0.20 | `icscf` | `icscf.yaml` |
+| `scscf` | 172.28.0.30 | `scscf` | `scscf.yaml` |
+| `pcscf` | 172.28.0.40 | `pcscf` | `pcscf.yaml` |
+| `agw` | 172.28.0.50 | `agw` | `agw.yaml` |
+| `lab`、`oam` | 172.28.0.60、65 | `lab`、`oam` | `lab.yaml`、`oam.yaml` |
+| `ipsmgw`、`sc`、`mmtel` | 172.28.0.70、71、75 | `ipsmgw`、`sc`、`mmtel` | `ipsmgw.yaml`、`sc.yaml`、`mmtel.yaml` |
+| `epc`、`mrfc`、`mrfp` | 172.28.0.80、85、86 | `epc`、`mrfc`、`mrfp` | `epc.yaml`、`mrfc.yaml`、`mrfp.yaml` |
+| `ue`、`ue2`、`ue3` | 172.28.0.100、101、103 | `cmd/ue` | コマンドの引数 |
+
+- 表に無いものは、ラボと VoLTE の UE（`phone1` から `phone3`、`volte10`、`volte12`）、`softphone`、`oss`、`capture` です。障害注入のエージェントは、`deploy/chaos/` に自分の Compose のファイルがあります。
+- IBCF ともう 1 つの網は、別の Compose のプロジェクト `deploy/interconnect/compose.yaml` にあります。
+
+> 手順書 [信号をキャプチャして Wireshark で開く「ノードを起動すると見えるもの」](../../../docs/guide/ja/capture.md#ノードを起動すると見えるもの)
+
+---
+
+## 役割のパッケージ（CSCF と HSS）
+
+| パッケージ | ノード | 主な仕様 |
+| --- | --- | --- |
+| `pcscf` | P-CSCF。UE から見て最初の SIP の中継点。 | TS 24.229 |
+| `icscf` | I-CSCF。ホーム網の入口。 | TS 24.229、TS 29.228 |
+| `scscf` | S-CSCF。レジストラ。iFC の評価もここ。 | TS 24.229、TS 29.228 |
+| `hss` | HSS のスタブ。Cx、Sh、S6c に答える。 | TS 29.228、TS 29.328、TS 29.338 |
+
+- 1 つの役割の中は、手順ごとにファイルが分かれています。
+  - `scscf.go` は登録、`session.go` は通話、`services.go` は iFC、`regevent.go` は reg イベントです。
+
+> 手順書 [UE が IMS に登録する流れを追う「登場するノード」](../../../docs/guide/ja/registration.md#登場するノード)
+
+---
+
+## 役割のパッケージ（AS、メディア、UE、観測）
+
+| パッケージ | ノード | 主な仕様 |
+| --- | --- | --- |
+| `ipsmgw` | IP-SM-GW。SMS over IP のアプリケーションサーバー。 | TS 24.341、TS 23.204 |
+| `smsc` | SMS のサービスセンタ。役割 `sc`。ショートメッセージを預かり、送り直す。 | TS 23.040、TS 29.338 |
+| `sc` | SC のスタブ。設定にサービスセンタが無い IP-SM-GW が使う。 | TS 23.204 |
+| `mmtel` | MMTel AS。付加サービス。 | TS 24.173、TS 24.604 から 24.611、TS 24.623 |
+| `agw` | メディア中継ノード。IMS-AGW の役割。 | RFC 3550。制御の API はこのプロジェクト独自 |
+| `ue` | UE シミュレータ。 | TS 24.229、TS 24.341 |
+| `lab` | HEP の写しから登録と通話を組み立てる。 | このプロジェクト独自 |
+| `oam` | OAM のサーバー。保守の API でノードを操作する。 | OSS に向けては TS 28.111 |
+
+- スタブは、仕様のインタフェースだけを本物にして、中身を簡単にしたものです。HSS と `sc` がスタブです。
+- ラボは IMS の一部ではありません。ノードが送るものを見せるだけです。
+
+> 手順書 [ラボで IMS を見る「このプロジェクト独自の API」](../../../docs/guide/ja/lab.md#このプロジェクト独自の-api)
+
+---
+
+## プロトコルのパッケージ
+
+| パッケージ | 中身 | 仕様 |
+| --- | --- | --- |
+| `sip` | メッセージ、トランスポート、トランザクション、ダイアログ、UA | RFC 3261 |
+| `sipdns` | NAPTR、SRV、A で SIP のサーバーを探す | RFC 3263、RFC 6116 |
+| `diameter` | 基本プロトコル、ピアの状態、辞書 | RFC 6733 |
+| `cx`、`sh` | Cx と Sh のメッセージ | TS 29.228、29.229、29.328、29.329 |
+| `sdp` | SDP と、オファーとアンサー | RFC 3264 |
+| `rtp` | RTP のパケット | RFC 3550 |
+| `sms` | RP 層、TP 層、文字の符号化 | TS 24.011、23.040、23.038 |
+| `reginfo`、`ifc` | reg イベントの XML と、初期フィルタ条件 | RFC 3680、TS 29.228 |
+
+- 識別子は仕様の用語のままです。たとえば `cx.ServerAssignmentRequest` です。`cx` と `sh` では、AVP が仕様の順に Go の構造体のフィールドになります。
+- 1 つのメッセージでも、形と送る判断は別のパッケージです。UAR の AVP を仕様の順に並べるのは `cx`、UAR を送ると決めるのは `icscf` です。
+
+---
+
+## そのほかのパッケージ
+
+| パッケージ | 中身 |
+| --- | --- |
+| `ims` | 複数の役割が共有する IMS の決まり。 |
+| `config` | YAML の設定を、検証済みの値にする。誤った設定は起動のときに断る。 |
+| `hep`、`hepagent` | 信号の写しをラボへ送る（HEP3）。 |
+| `g711`、`wav` | G.711 μ-law と WAV。UE シミュレータの音声。 |
+| `epc`、`policy`、`rx`、`milenage`、`aka`、`amr`、`rtcp`、`precondition` | VoLTE の通話で使う部品。このデッキでは扱わない。 |
+| `nas`、`fivegc`、`n5`、`nhss`、`sbi` など | どの役割も起動しない部品。使うのはそれぞれの試験だけ。 |
+
+- どの役割も起動しない部品は、`cmd/` のどのコマンドからも import されていません。`go list -deps ./cmd/...` に出てこないことで確かめられます。
+
+> 手順書 [信号をキャプチャして Wireshark で開く「ラボに送るコピー（HEP）」](../../../docs/guide/ja/capture.md#ラボに送るコピーhep)
+
+---
+
+## コードを読むときの手がかり
+
+1. **パッケージのコメント。** 何のノードで、どの仕様に沿っているかが、最初に書いてあります。
+2. **条項番号。** 手順に対応する箇所のコメントに、仕様の条項があります。コードの横に仕様を開いて読めます。
+3. **`SIMPLIFIED:`。** 仕様を簡略化した箇所の印です。何を省いたかと、その理由が書いてあります。
+
+```sh
+grep -rn "SIMPLIFIED:" internal cmd
+```
+
+- `internal/scscf/scscf.go` では 3 つとも見つかります。パッケージのコメントは先頭に、条項番号と `SIMPLIFIED:` は関数のコメントにあります。
+- `SIMPLIFIED:` の数はコードが変わるたびに変わるので、このデッキには書きません。上の `grep` が今の一覧を出します。
+
+> 手順書 [UE が IMS に登録する流れを追う「このプロジェクトで簡略化していること」](../../../docs/guide/ja/registration.md#このプロジェクトで簡略化していること)
 
 ---
 
