@@ -23,7 +23,7 @@ nodes:
     role: 認証と登録
     at: [3, 1]
     parts:
-      - {id: digest, label: 認証の問いを作る, at: [0, 0]}
+      - {id: digest, label: 認証の問いと照合, at: [0, 0]}
       - {id: store, label: 認証待ちの記録, at: [1, 0]}
   - {id: ipsmgw, label: IP-SM-GW, role: SMS の AS, at: [4, 1]}
 events:
@@ -185,10 +185,12 @@ events:
     val: N1
     note: nonce
     at: scscf.store
+    slot: nonce
   - id: stored-ha1
     val: H(A1)
     note: Digest-HA1
     at: scscf.store
+    slot: ha1
   - id: r401-s-i
     msg: "401"
     note: nonce=N1
@@ -279,7 +281,7 @@ events:
   - id: reg2-i-s
     msg: REGISTER
     from: icscf
-    to: scscf
+    to: scscf.digest
     proto: SIP
     note: (2 回目)
     fields:
@@ -293,6 +295,43 @@ events:
       - Call-ID: 認証を求めた REGISTER と同じか
       - レルムと nonce: 自分が出したものか
       - response: H(A1) から計算した値と一致するか
+  - id: reg2-response
+    val: response
+    note: 2 回目の REGISTER から
+    at: scscf.digest
+    slot: answer
+    fields:
+      - response: UE が H(A1)、`nonce`、`cnonce`、`nc` などから計算した値
+  - id: take-challenge
+    flow: Challenge
+    from: scscf.store
+    to: scscf.digest
+    fields:
+      - 読むもの: 認証待ちの記録。N1、H(A1)、Call-ID
+      - 関数: "`s.store.Challenge`"
+  - id: verify-match
+    val: 一致
+    note: H(A1) と N1 から計算した値
+    at: scscf.digest
+    slot: answer
+    fields:
+      - Call-ID: 認証を求めた REGISTER と同じ
+      - レルムと nonce: 自分が出した N1
+      - response: 保存した H(A1) で計算した値と同じ
+      - 結果: "`valid`"
+  - id: cleared-nonce
+    val: なし
+    note: nonce
+    at: scscf.store
+    slot: nonce
+    fields:
+      - 消すもの: 使い終えた認証待ちの記録（`DeleteChallenge`）
+      - そのあと: 同じ答えを載せた新しい REGISTER には、改めて 401 で問う
+  - id: cleared-ha1
+    val: なし
+    note: Digest-HA1
+    at: scscf.store
+    slot: ha1
   - id: sar
     msg: SAR
     from: scscf
@@ -785,6 +824,13 @@ id: nodes
 nodes: [ue, pcscf, dns, icscf, hss, scscf]
 lead: アドレスの最後の数で、どのノードかが分かります。
 steps:
+  - id: all
+    title: 登録に関わる 6 つのノード
+    whole: true
+    focus: [ue, pcscf, dns, icscf, hss, scscf]
+    text: |
+      UE から S-CSCF までの道に P-CSCF と I-CSCF があり、DNS と HSS は問い合わせに答えます。
+      HSS は 10、I-CSCF は 20、S-CSCF は 30、P-CSCF は 40 です。
   - id: ue
     title: UE（172.28.0.100）
     focus: [ue]
@@ -811,9 +857,7 @@ steps:
   - id: scscf
     title: S-CSCF（172.28.0.30）
     focus: [scscf]
-    text: |
-      レジストラです。利用者を認証し、登録を記録します。
-      HSS は 10、I-CSCF は 20、S-CSCF は 30、P-CSCF は 40 です。
+    text: レジストラです。利用者を認証し、登録を記録します。
 ```
 
 - UE は SIM カードの無いソフトフォンです。識別子は IMC に入っているのと同じように設定で与えられるので（TS 24.229 5.1.1.1B.1）、登録した公開の識別子をほかのリクエストでも使います。この識別子は利用者の番号の SIP URI で、規制されていません。VoLTE の端末は、代わりに規制された一時的な識別子で登録します。VoLTE のデッキで見ます。
@@ -843,18 +887,21 @@ steps:
     title: 1 回目の REGISTER が I-CSCF まで届く（1、2）
     show: [reg1-ue-p, reg1-p-i]
     detail: []
+    whole: true
     text: UE は REGISTER を P-CSCF に送り、P-CSCF はホーム網の入口の I-CSCF へ中継します。
   - id: ask
     title: I-CSCF が HSS に尋ね、S-CSCF へ送る（3、4）
     show: [uar1, uaa1, reg1-i-s]
     active: uar1
     detail: []
+    whole: true
     text: HSS への 1 回目の問い合わせです。I-CSCF は答えをもとに S-CSCF を選びます。
   - id: challenge
     title: S-CSCF が認証を求める（5、6）
     show: [mar, maa, r401-s-i, r401-i-p, r401-p-ue]
     active: r401-p-ue
     detail: []
+    whole: true
     checkpoint: true
     text: |
       S-CSCF は HSS から認証の情報を受け取り、401 で UE に問いを出します。
@@ -864,18 +911,22 @@ steps:
     show: [reg2-ue-p, reg2-p-i, uar2, uaa2, reg2-i-s]
     active: reg2-i-s
     detail: []
+    whole: true
+    checkpoint: true
     text: UE が問いに答えます。I-CSCF はもう一度 HSS に尋ねます。
   - id: done
     title: 登録が決まる（9、10）
     show: [sar, saa, ok-s-i, ok-i-p, ok-p-ue]
     active: ok-p-ue
     detail: []
+    whole: true
     checkpoint: true
     text: |
       HSS には 4 回尋ねます。UAR が 2 回、MAR と SAR が 1 回ずつです。
       手順書のシーケンス図の全体には DNS もあります。
   - id: settled
     title: 登録で決まった 3 つのこと
+    whole: true
     active: ok-s-i
     detail: [ok-s-i]
     text: 場所は Contact、本人であることは 2 回目の答え、経路は Path と Service-Route で決まります。P-Associated-URI は一緒に登録された識別子です。
@@ -1081,7 +1132,7 @@ steps:
     title: 401 が UE まで戻る
     only: [reg1-ue-p, reg1-p-i, reg1-i-s, mar, maa, r401-s-i, r401-i-p, r401-p-ue]
     active: r401-p-ue
-    zoom: [ue, pcscf, dns, icscf, hss, scscf]
+    whole: true
     text: |
       I-CSCF と P-CSCF を通って戻ります。各ノードは自分の Via を取り除きます。
       401 は失敗ではありません。UE への認証の問いです。
@@ -1189,14 +1240,39 @@ steps:
     title: S-CSCF が答えを確かめる
     checkpoint: true
     zoom: [scscf]
-    only: [reg2-i-s, scscf-verify]
+    only: [reg2-i-s]
     focus: [scscf]
     text: Call-ID、レルムと nonce、response の 3 つを確かめます。
+  - id: inside
+    title: 届いた response と、保存しておいた N1
+    open: scscf
+    show: [stored-nonce, stored-ha1, reg2-response]
+    active: reg2-response
+    text: |
+      認証待ちの記録には、401 を出したときの N1 と H(A1) が残っています。
+      2 回目の REGISTER の response は、UE がその N1 とパスワードから計算した値です。
+  - id: compare
+    title: 記録を読み、同じ計算をして比べる
+    open: scscf
+    show: [take-challenge, verify-match]
+    active: verify-match
+    detail: [take-challenge, verify-match]
+    checkpoint: true
+    text: |
+      S-CSCF は保存した H(A1) と N1 で response を計算し直し、UE の値と比べます。
+      パスワードを知らなくても、H(A1) があれば確かめられます。
+  - id: consume
+    title: 使い終えた記録を消す
+    open: scscf
+    show: [cleared-nonce, cleared-ha1]
+    active: cleared-nonce
+    text: 一致したので、認証待ちの記録を消してから SAR に進みます。N1 はもう答えに使えません。
   - id: sar
     title: HSS に登録を知らせる（SAR）
-    show: [sar]
+    show: [scscf-verify, sar]
+    active: sar
     zoom: [icscf, hss, scscf]
-    text: Server-Assignment-Type は REGISTRATION（1）です。HSS は、利用者がこの S-CSCF に登録されたと記録します。
+    text: 照合を終えた S-CSCF は、Server-Assignment-Type を REGISTRATION（1）にした SAR を送ります。HSS は、利用者がこの S-CSCF に登録されたと記録します。
   - id: saa
     title: プロファイルを受け取る（SAA）
     show: [saa]
@@ -1248,30 +1324,48 @@ steps:
     only: [route-path-store, route-sr-store]
     focus: [scscf, ue]
     detail: [route-path-store, route-sr-store]
+    whole: true
     checkpoint: true
     text: |
       S-CSCF は、P-CSCF が REGISTER に付けた Path を、登録先と一緒に保存します。
       S-CSCF が 200 OK に付けた Service-Route は、UE が保存します。
+  - id: path-route
+    title: S-CSCF が保存した Path を Route に入れる
+    only: [route-path-store, mt-s-p]
+    active: mt-s-p
+    detail: [mt-s-p]
+    text: |
+      UE あての INVITE が S-CSCF に届くと、Request-URI を登録した Contact にし、保存した Path を Route に入れます。
+      次の行き先は、UE が登録に使った P-CSCF です。
   - id: path
     title: Path は UE に届く要求の経路
-    only: [route-path-store, mt-s-p, mt-p-ue]
+    show: [mt-p-ue]
     active: mt-p-ue
     detail: [mt-s-p]
-    focus: [scscf, pcscf, ue]
     checkpoint: true
-    text: |
-      S-CSCF は UE あての要求の Request-URI を Contact にし、保存した Path を Route に入れます。
-      着信の INVITE は、UE が登録に使った P-CSCF を通って届きます。
+    text: P-CSCF は Route から自分の値を取り除き、UE に届けます。着信の INVITE は登録のときの P-CSCF を通ります。
+  - id: sr-route
+    title: UE が Service-Route を Route に並べる
+    only: [route-sr-store, mo-ue-p]
+    active: mo-ue-p
+    detail: [mo-ue-p]
+    text: UE は Route の先頭に P-CSCF、その後に Service-Route（担当 S-CSCF の URI）を並べます。
   - id: service-route
     title: Service-Route は UE から出ていく要求の経路
-    only: [route-sr-store, mo-ue-p, mo-p-s]
+    show: [mo-p-s]
     active: mo-p-s
     detail: [mo-ue-p]
-    focus: [ue, pcscf, scscf]
     checkpoint: true
     text: |
-      UE は Route の先頭に P-CSCF、その後に Service-Route（担当 S-CSCF の URI）を並べます。P-CSCF も Service-Route を保存し、照合します。
+      P-CSCF も Service-Route を保存していて、残りの Route と照合します。I-CSCF は通りません。
       発信の INVITE と、このあとの UE の SUBSCRIBE がこの経路を通ります。
+  - id: both
+    title: 2 つの経路は向きが逆
+    only: [route-path-store, route-sr-store, mt-s-p, mt-p-ue, mo-ue-p, mo-p-s]
+    active: ''
+    detail: []
+    whole: true
+    text: 着信は S-CSCF が持つ Path で、発信は UE が持つ Service-Route で決まります。どちらも登録のときの P-CSCF と S-CSCF を結びます。
 ```
 
 - UE は発信するときに Service-Route を使います。Path は着信のときに使います。どちらも、登録への応答が戻る Via の一覧とは別のものです。Via はいま送った要求の応答の戻り道で、Path と Service-Route はこのあとの新しい要求の経路です。
@@ -1355,13 +1449,19 @@ steps:
     focus: [pcscf, scscf]
     checkpoint: true
     text: P-CSCF は識別子を P-Asserted-Identity に入れ、Record-Route を付けて、Service-Route の S-CSCF に送ります。
+  - id: notify-pcscf
+    title: NOTIFY が P-CSCF に届く
+    show: [unotify-s-p]
+    active: unotify-s-p
+    detail: [unotify-s-p]
+    text: S-CSCF からの NOTIFY の Route には、SUBSCRIBE の Record-Route から作った P-CSCF が入っています。
   - id: notify
     title: NOTIFY が P-CSCF を通って UE に届く
-    show: [unotify-s-p, unotify-p-ue]
+    show: [unotify-p-ue]
     active: unotify-p-ue
     detail: [unotify-s-p, unotify-p-ue]
     text: |
-      S-CSCF からの NOTIFY の Route には P-CSCF が入っています。P-CSCF は NOTIFY に自分の Record-Route を付けます。
+      P-CSCF は NOTIFY に自分の Record-Route を付けます。
       UE は購読の経路をこの NOTIFY から作るので、後の SUBSCRIBE も P-CSCF を通ります。
 ```
 
@@ -1459,11 +1559,13 @@ steps:
     title: expires=0 の 200 OK
     show: [dok-s-i, dok-i-p, dok-p-ue]
     active: dok-p-ue
-    text: 200 OK は I-CSCF と P-CSCF を通って UE に戻ります。
+    whole: true
+    text: 200 OK は登録のときと同じく I-CSCF と P-CSCF を通って UE に戻ります。解除は 401 の無い 1 往復で終わります。
   - id: notify
     title: 最後の NOTIFY
     show: [dnotify-s-p, dnotify-p-ue]
     active: dnotify-s-p
+    whole: true
     text: |
       registration と contact は `terminated`、contact は `event="unregistered"` です。この NOTIFY で購読が終わります。
       IP-SM-GW にも届き、IP-SM-GW は HSS から自分の登録を消します。
@@ -1548,15 +1650,22 @@ steps:
     only: [reg2-i-s, wp-verify]
     focus: [scscf]
     text: 手順 8 までは同じです。手順 9 で、S-CSCF が計算した値と response が一致しません。
-  - id: forbidden
-    title: 403 と AUTHENTICATION_FAILURE の SAR
-    show: [wp-403-s-i, wp-403-i-p, wp-403-p-ue, wp-sar, wp-clear]
+  - id: failed-sar
+    title: AUTHENTICATION_FAILURE の SAR
+    show: [wp-sar, wp-clear]
     active: wp-sar
     detail: [wp-sar, wp-clear]
-    checkpoint: true
     text: |
-      S-CSCF は 403 で答え、AUTHENTICATION_FAILURE（9）の SAR を送ります。
+      S-CSCF は認証待ちの記録を消し、AUTHENTICATION_FAILURE（9）の SAR を送ります。
       HSS は記録した S-CSCF を消すので、次の試行はまた最初から始まります。
+  - id: forbidden
+    title: 403 が UE に戻る
+    show: [wp-403-s-i, wp-403-i-p, wp-403-p-ue]
+    active: wp-403-p-ue
+    detail: [wp-sar, wp-clear]
+    whole: true
+    checkpoint: true
+    text: SAA を受けてから、S-CSCF は 403 で答えます。403 は 401 と同じ道で UE に戻ります。
   - id: rtr
     title: HSS から加入を削除する
     only: [rtr]
@@ -1564,14 +1673,18 @@ steps:
     text: |
       今度は HSS から始まります。ここまでの Cx の要求は I-CSCF か S-CSCF が送りましたが、RTR は HSS が送ります。
       Reason-Code は PERMANENT_TERMINATION（0）です。
+  - id: notify-rta
+    title: S-CSCF が登録を消し、NOTIFY と RTA を送る
+    show: [rej-s-p, rta]
+    active: rej-s-p
+    detail: [rej-s-p, rta]
+    text: S-CSCF は登録を消し、`event="rejected"` の NOTIFY を送り、RTA で答えます。
   - id: rejected
     title: UE に rejected の NOTIFY が届く
-    show: [rej-s-p, rej-p-ue, rta]
+    show: [rej-p-ue]
     active: rej-p-ue
     detail: [rej-s-p, rta]
-    text: |
-      S-CSCF は登録を消し、`event="rejected"` の NOTIFY を送り、RTA で答えます。
-      UE は rejected を受けると、登録し直しません。
+    text: UE は rejected を受けると、登録し直しません。
 ```
 
 | 場合 | 起こすもの | 見どころ |
@@ -1585,6 +1698,12 @@ steps:
 
 > 本 [登録の更新、解除、購読、網からの取り消し](../../../docs/book/ja/registration-lifecycle.md)、[REGISTER が 2 回送られる理由](../../../docs/book/ja/registration-two-registers.md)
 > 手順書 [「パスワードが誤っているとき」](../../../docs/guide/ja/registration.md#パスワードが誤っているとき) と [「加入を削除する（HSS からの登録解除）」](../../../docs/guide/ja/registration.md#加入を削除するhss-からの登録解除)、ラボの手順書 [「網が登録を取り消す」](../../../docs/guide/ja/lab.md#網が登録を取り消す)。TS 24.229 5.4.1.2.3B。TS 29.228 6.1.2.1、6.1.3。
+
+---
+
+# 参照
+
+ラボでの見え方、手順を書いたコード、自分で動かす手順をまとめます。
 
 ---
 
@@ -1610,37 +1729,6 @@ steps:
 ---
 
 ## 手順を書いたコード
-
-```ims-scene
-id: code
-nodes: [ue, pcscf, dns, icscf, hss, scscf]
-lead: ノードごとに、手順を書いたファイルと、判断する関数があります。
-steps:
-  - id: ue
-    title: UE の REGISTER と応答の計算（1、7）
-    focus: [ue]
-    text: "`internal/ue/ue.go` の `Register` です。"
-  - id: pcscf
-    title: Path と DNS（2）
-    focus: [pcscf, dns]
-    text: "`internal/pcscf/pcscf.go` の `register` と `pathURI`、`internal/sipdns/locate.go` の `Locate` です。"
-  - id: icscf
-    title: UAR（3、8）
-    focus: [icscf]
-    text: "`internal/icscf/icscf.go` の `register` と `choose` です。"
-  - id: scscf
-    title: MAR、401、SAR、200 OK（5、6、9、10）
-    focus: [scscf]
-    text: "`internal/scscf/scscf.go` の `register`、`challenge`、`check`、`accept`、`deregister` です。"
-  - id: hss
-    title: HSS の答え
-    focus: [hss]
-    text: "`internal/hss/hss.go` の `userAuthorization`、`multimediaAuth`、`serverAssignment` です。"
-  - id: regevent
-    title: reg イベント（11 から 14）
-    focus: [scscf, pcscf, ue]
-    text: "`internal/scscf/regevent.go`、`internal/pcscf/regevent.go`、`internal/ue/regevent.go` です。"
-```
 
 | 手順 | 開くファイル | 判断する関数 |
 | --- | --- | --- |
