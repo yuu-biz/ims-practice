@@ -83,6 +83,7 @@ func TestVisualMistakesFail(t *testing.T) {
 		"same id":              {"{id: work,", "{id: req,"},
 		"scene outside":        {"format: visual\n", ""},
 		"scene in the body":    {"\nThe longer explanation", "\n```ims-scene\nid: x\n```\n\nThe longer explanation"},
+		"whole and zoom":       {"zoom: [b], text: B thinks.", "zoom: [b], whole: true, text: B thinks."},
 	}
 	for name, c := range cases {
 		source := strings.Replace(visualSample, c[0], c[1], 1)

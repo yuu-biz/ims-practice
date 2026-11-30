@@ -88,6 +88,7 @@ type rawStep struct {
 	Zoom       []string  `yaml:"zoom"`
 	Detail     *[]string `yaml:"detail"`
 	Checkpoint bool      `yaml:"checkpoint"`
+	Whole      bool      `yaml:"whole"`
 }
 
 // decodeYAML reads a fenced block as YAML into out. line is the number
@@ -487,7 +488,10 @@ func (p *parser) step(m *Model, s *Scene, r rawStep, before []string) (Step, []s
 	if !idPattern.MatchString(r.ID) {
 		return Step{}, nil, errors.New("a step has an id of lowercase letters, digits and single hyphens")
 	}
-	step := Step{ID: r.ID, Checkpoint: r.Checkpoint}
+	step := Step{ID: r.ID, Checkpoint: r.Checkpoint, Whole: r.Whole}
+	if r.Whole && (len(r.Zoom) > 0 || r.Open != "") {
+		return Step{}, nil, errors.New("a step that shows the whole neither zooms nor opens a node")
+	}
 	var err error
 	if r.Title == "" {
 		return Step{}, nil, errors.New("a step has a title")

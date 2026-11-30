@@ -203,6 +203,11 @@ type Step struct {
 	// Checkpoint marks the states that the pptx and the printed page
 	// keep. The last step of a scene is always one.
 	Checkpoint bool
+	// Whole marks a step that shows the whole diagram on purpose: the
+	// shape and the order of a flow before the steps close in on part of
+	// it, or after them, to place what they showed. Its view is the whole,
+	// and its labels may be small; the steps around it are read up close.
+	Whole bool
 	// Open, if set, is the node that the step shows open: its parts in
 	// place of its box, the values that they hold and the flows between
 	// them.

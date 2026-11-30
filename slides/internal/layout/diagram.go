@@ -572,6 +572,9 @@ func clipToBox(x1, y1, x2, y2 float64, b Box) (float64, float64) {
 // and follows a signal from hop to hop; the small map in the corner
 // shows where that is. A step about every node shows the whole.
 func (d *Diagram) camera(step deck.Step, before []string, boxes map[string]Box) Box {
+	if step.Whole {
+		return d.Bounds
+	}
 	zoom := step.Zoom
 	if len(zoom) == 0 {
 		zoom = d.storyNodes(step, before)
@@ -758,6 +761,11 @@ func (d *Diagram) ladderCamera(k int, step deck.Step) Box {
 		}
 	}
 	head := ladderTop + ladderHeadH + ladderRowH*0.9
+	if step.Whole {
+		// The whole ladder down to the last row that the step draws, so
+		// that the shape of the flow so far is in one view.
+		return Box{d.Bounds.X, 0, d.Bounds.W, min(head+float64(max(last+1, 6))*ladderRowH, d.Bounds.Y+d.Bounds.H)}
+	}
 	if o := d.Opens[k]; o != nil {
 		frame := o.Frame(d.Interior(o.Node))
 		first := max(0, last-openLadderRows+1)
