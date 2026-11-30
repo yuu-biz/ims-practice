@@ -23,7 +23,7 @@ nodes:
     role: authenticates and registers
     at: [3, 1]
     parts:
-      - {id: digest, label: Makes the challenge, at: [0, 0]}
+      - {id: digest, label: Challenge and check, at: [0, 0]}
       - {id: store, label: Pending challenge, at: [1, 0]}
   - {id: ipsmgw, label: IP-SM-GW, role: the AS for SMS, at: [4, 1]}
 events:
@@ -185,10 +185,12 @@ events:
     val: N1
     note: nonce
     at: scscf.store
+    slot: nonce
   - id: stored-ha1
     val: H(A1)
     note: Digest-HA1
     at: scscf.store
+    slot: ha1
   - id: r401-s-i
     msg: "401"
     note: nonce=N1
@@ -279,7 +281,7 @@ events:
   - id: reg2-i-s
     msg: REGISTER
     from: icscf
-    to: scscf
+    to: scscf.digest
     proto: SIP
     note: (2nd)
     fields:
@@ -293,6 +295,43 @@ events:
       - Call-ID: that of the challenged REGISTER?
       - realm and nonce: its own?
       - response: equal to the value computed from H(A1)?
+  - id: reg2-response
+    val: response
+    note: from the second REGISTER
+    at: scscf.digest
+    slot: answer
+    fields:
+      - response: the value the UE computed from H(A1), `nonce`, `cnonce`, `nc` and more
+  - id: take-challenge
+    flow: Challenge
+    from: scscf.store
+    to: scscf.digest
+    fields:
+      - reads: the pending challenge. N1, H(A1), Call-ID
+      - function: "`s.store.Challenge`"
+  - id: verify-match
+    val: match
+    note: the value computed from H(A1) and N1
+    at: scscf.digest
+    slot: answer
+    fields:
+      - Call-ID: that of the challenged REGISTER
+      - realm and nonce: its own, N1
+      - response: equal to the value from the stored H(A1)
+      - result: "`valid`"
+  - id: cleared-nonce
+    val: none
+    note: nonce
+    at: scscf.store
+    slot: nonce
+    fields:
+      - removes: the pending challenge it has used (`DeleteChallenge`)
+      - afterwards: a new REGISTER with the same answer is challenged again with a 401
+  - id: cleared-ha1
+    val: none
+    note: Digest-HA1
+    at: scscf.store
+    slot: ha1
   - id: sar
     msg: SAR
     from: scscf
@@ -786,6 +825,13 @@ id: nodes
 nodes: [ue, pcscf, dns, icscf, hss, scscf]
 lead: The last number of an address tells you the node.
 steps:
+  - id: all
+    title: The six nodes of registration
+    whole: true
+    focus: [ue, pcscf, dns, icscf, hss, scscf]
+    text: |
+      The P-CSCF and the I-CSCF are on the way from the UE to the S-CSCF; the DNS and the HSS answer questions.
+      The HSS is 10, the I-CSCF 20, the S-CSCF 30, the P-CSCF 40.
   - id: ue
     title: The UE (172.28.0.100)
     focus: [ue]
@@ -812,9 +858,7 @@ steps:
   - id: scscf
     title: The S-CSCF (172.28.0.30)
     focus: [scscf]
-    text: |
-      The registrar. It authenticates the user and stores the registration.
-      The HSS is 10, the I-CSCF 20, the S-CSCF 30, the P-CSCF 40.
+    text: The registrar. It authenticates the user and stores the registration.
 ```
 
 - The UE is a softphone without a SIM. Its identities are configured in it, as an IMC holds them (TS 24.229 5.1.1.1B.1), so it uses the public identity it registers in its other requests too. That identity is the SIP URI of the user's number, and it is not barred. A VoLTE phone registers a barred temporary identity instead; the VoLTE deck shows it.
@@ -844,39 +888,46 @@ steps:
     title: The first REGISTER reaches the I-CSCF (1, 2)
     show: [reg1-ue-p, reg1-p-i]
     detail: []
+    whole: true
     text: The UE sends REGISTER to the P-CSCF, which relays it to the I-CSCF, the entry of the home network.
   - id: ask
     title: The I-CSCF asks the HSS and sends it on to the S-CSCF (3, 4)
     show: [uar1, uaa1, reg1-i-s]
     active: uar1
     detail: []
+    whole: true
     text: The first question to the HSS. The I-CSCF chooses the S-CSCF from the answer.
   - id: challenge
     title: The S-CSCF challenges (5, 6)
     show: [mar, maa, r401-s-i, r401-i-p, r401-p-ue]
     active: r401-p-ue
     detail: []
+    whole: true
     checkpoint: true
     text: |
       The S-CSCF gets the authentication data from the HSS and puts a question to the UE in a 401.
       The 401 is not a failure; it is a step of the procedure.
   - id: answer
     title: The second REGISTER (7, 8)
+    checkpoint: true
     show: [reg2-ue-p, reg2-p-i, uar2, uaa2, reg2-i-s]
     active: reg2-i-s
     detail: []
+    whole: true
     text: The UE answers the question. The I-CSCF asks the HSS once more.
   - id: done
     title: The registration is settled (9, 10)
     show: [sar, saa, ok-s-i, ok-i-p, ok-p-ue]
     active: ok-p-ue
     detail: []
+    whole: true
     checkpoint: true
     text: |
       The HSS is asked four times: two UARs, one MAR, one SAR.
       The full ladder of the guide has DNS as well.
   - id: settled
     title: The three things registration settles
+    whole: true
     active: ok-s-i
     detail: [ok-s-i]
     text: The Contact says where the UE is, the second answer proves who it is, and Path and Service-Route are the routes. P-Associated-URI lists the identities registered with it.
@@ -1082,7 +1133,7 @@ steps:
     title: The 401 goes back to the UE
     only: [reg1-ue-p, reg1-p-i, reg1-i-s, mar, maa, r401-s-i, r401-i-p, r401-p-ue]
     active: r401-p-ue
-    zoom: [ue, pcscf, dns, icscf, hss, scscf]
+    whole: true
     text: |
       It goes back through the I-CSCF and the P-CSCF. Each removes its own Via.
       The 401 is not a failure. It is the question the UE has to answer.
@@ -1190,14 +1241,39 @@ steps:
     title: The S-CSCF checks the answer
     checkpoint: true
     zoom: [scscf]
-    only: [reg2-i-s, scscf-verify]
+    only: [reg2-i-s]
     focus: [scscf]
     text: It checks three things. The Call-ID, the realm and the nonce, and the response.
+  - id: inside
+    title: The response that came, and the N1 it kept
+    open: scscf
+    show: [stored-nonce, stored-ha1, reg2-response]
+    active: reg2-response
+    text: |
+      The pending challenge still holds the N1 and the H(A1) of the 401.
+      The response in the second REGISTER is what the UE computed from that N1 and its password.
+  - id: compare
+    title: It reads the challenge, computes the same and compares
+    open: scscf
+    show: [take-challenge, verify-match]
+    active: verify-match
+    detail: [take-challenge, verify-match]
+    checkpoint: true
+    text: |
+      The S-CSCF computes the response again from the stored H(A1) and N1, and compares it with the value of the UE.
+      It can check the answer without the password; the H(A1) is enough.
+  - id: consume
+    title: It removes the challenge it has used
+    open: scscf
+    show: [cleared-nonce, cleared-ha1]
+    active: cleared-nonce
+    text: The answer matches, so it removes the pending challenge before the SAR. N1 cannot be used for an answer again.
   - id: sar
     title: It tells the HSS (SAR)
-    show: [sar]
+    show: [scscf-verify, sar]
+    active: sar
     zoom: [icscf, hss, scscf]
-    text: Server-Assignment-Type is REGISTRATION (1). The HSS records that the user is registered at this S-CSCF.
+    text: Done with the check, the S-CSCF sends a SAR whose Server-Assignment-Type is REGISTRATION (1). The HSS records that the user is registered at this S-CSCF.
   - id: saa
     title: It receives the profile (SAA)
     show: [saa]
@@ -1249,30 +1325,48 @@ steps:
     only: [route-path-store, route-sr-store]
     focus: [scscf, ue]
     detail: [route-path-store, route-sr-store]
+    whole: true
     checkpoint: true
     text: |
       The S-CSCF stores the Path that the P-CSCF put in the REGISTER, with the binding.
       The UE stores the Service-Route that the S-CSCF put in the 200 OK.
+  - id: path-route
+    title: The S-CSCF puts the stored Path in the Route
+    only: [route-path-store, mt-s-p]
+    active: mt-s-p
+    detail: [mt-s-p]
+    text: |
+      When an INVITE for the UE reaches the S-CSCF, it makes the Request-URI the registered Contact and puts the stored Path in the Route.
+      The next hop is the P-CSCF that the UE registered through.
   - id: path
     title: Path is the route of requests to the UE
-    only: [route-path-store, mt-s-p, mt-p-ue]
+    show: [mt-p-ue]
     active: mt-p-ue
     detail: [mt-s-p]
-    focus: [scscf, pcscf, ue]
     checkpoint: true
-    text: |
-      The S-CSCF makes the Request-URI of a request for the UE the Contact, and puts the stored Path in its Route.
-      An incoming INVITE reaches the UE through the P-CSCF that the UE registered through.
+    text: The P-CSCF removes its own entry from the Route and delivers to the UE. An incoming INVITE passes the P-CSCF of the registration.
+  - id: sr-route
+    title: The UE puts the Service-Route in the Route
+    only: [route-sr-store, mo-ue-p]
+    active: mo-ue-p
+    detail: [mo-ue-p]
+    text: The UE puts the P-CSCF first in Route, followed by the Service-Route (the serving S-CSCF URI).
   - id: service-route
     title: Service-Route is the route of requests from the UE
-    only: [route-sr-store, mo-ue-p, mo-p-s]
+    show: [mo-p-s]
     active: mo-p-s
     detail: [mo-ue-p]
-    focus: [ue, pcscf, scscf]
     checkpoint: true
     text: |
-      The UE puts the P-CSCF first in Route, followed by the Service-Route (the serving S-CSCF URI). The P-CSCF also stores and checks the Service-Route.
+      The P-CSCF stores the Service-Route too, and checks the rest of the Route against it. The I-CSCF is not on the way.
       An outgoing INVITE takes this route, and so does the SUBSCRIBE of the UE later in this deck.
+  - id: both
+    title: The two routes run in opposite directions
+    only: [route-path-store, route-sr-store, mt-s-p, mt-p-ue, mo-ue-p, mo-p-s]
+    active: ''
+    detail: []
+    whole: true
+    text: The Path that the S-CSCF keeps routes the requests that come in; the Service-Route that the UE keeps routes the requests that go out. Both join the P-CSCF and the S-CSCF of the registration.
 ```
 
 - The UE uses Service-Route when it calls. Path is used when it is called. Neither is the list of Via that the answer to the REGISTER goes back along: Via is the way back of the answer to the request just sent, and Path and Service-Route are the routes of the new requests that come after it.
@@ -1356,13 +1450,19 @@ steps:
     focus: [pcscf, scscf]
     checkpoint: true
     text: The P-CSCF puts the identity in P-Asserted-Identity, adds a Record-Route and sends it to the S-CSCF of the Service-Route.
+  - id: notify-pcscf
+    title: The NOTIFY reaches the P-CSCF
+    show: [unotify-s-p]
+    active: unotify-s-p
+    detail: [unotify-s-p]
+    text: The Route of the NOTIFY from the S-CSCF holds the P-CSCF, taken from the Record-Route of the SUBSCRIBE.
   - id: notify
     title: The NOTIFY reaches the UE through the P-CSCF
-    show: [unotify-s-p, unotify-p-ue]
+    show: [unotify-p-ue]
     active: unotify-p-ue
     detail: [unotify-s-p, unotify-p-ue]
     text: |
-      The Route of the NOTIFY from the S-CSCF holds the P-CSCF. The P-CSCF adds its own Record-Route to the NOTIFY.
+      The P-CSCF adds its own Record-Route to the NOTIFY.
       The UE takes the route of the subscription from this NOTIFY, so its later SUBSCRIBEs pass the P-CSCF too.
 ```
 
@@ -1460,11 +1560,13 @@ steps:
     title: A 200 OK with expires=0
     show: [dok-s-i, dok-i-p, dok-p-ue]
     active: dok-p-ue
-    text: The 200 OK goes back to the UE through the I-CSCF and the P-CSCF.
+    whole: true
+    text: As in registration, the 200 OK goes back to the UE through the I-CSCF and the P-CSCF. Deregistering takes one round trip with no 401.
   - id: notify
     title: The last NOTIFY
     show: [dnotify-s-p, dnotify-p-ue]
     active: dnotify-s-p
+    whole: true
     text: |
       The registration and the contact are `terminated`, the contact has `event="unregistered"`. This NOTIFY ends the subscription.
       It reaches the IP-SM-GW too, which then removes its own registration from the HSS.
@@ -1549,15 +1651,22 @@ steps:
     only: [reg2-i-s, wp-verify]
     focus: [scscf]
     text: Everything up to step 8 is the same. At step 9 the response does not match the value the S-CSCF computes.
-  - id: forbidden
-    title: A 403, and a SAR with AUTHENTICATION_FAILURE
-    show: [wp-403-s-i, wp-403-i-p, wp-403-p-ue, wp-sar, wp-clear]
+  - id: failed-sar
+    title: A SAR with AUTHENTICATION_FAILURE
+    show: [wp-sar, wp-clear]
     active: wp-sar
     detail: [wp-sar, wp-clear]
-    checkpoint: true
     text: |
-      The S-CSCF answers 403 and sends a SAR with AUTHENTICATION_FAILURE (9).
+      The S-CSCF removes the pending challenge and sends a SAR with AUTHENTICATION_FAILURE (9).
       The HSS forgets the S-CSCF it stored, so the next attempt starts from the beginning.
+  - id: forbidden
+    title: The 403 goes back to the UE
+    show: [wp-403-s-i, wp-403-i-p, wp-403-p-ue]
+    active: wp-403-p-ue
+    detail: [wp-sar, wp-clear]
+    whole: true
+    checkpoint: true
+    text: Once the SAA is in, the S-CSCF answers 403. The 403 goes back to the UE the way the 401 did.
   - id: rtr
     title: The HSS removes the subscription
     only: [rtr]
@@ -1565,14 +1674,18 @@ steps:
     text: |
       This one starts at the HSS. The Cx requests so far came from the I-CSCF or the S-CSCF; the HSS sends the RTR.
       The Reason-Code is PERMANENT_TERMINATION (0).
+  - id: notify-rta
+    title: The S-CSCF removes the registration and sends the NOTIFY and the RTA
+    show: [rej-s-p, rta]
+    active: rej-s-p
+    detail: [rej-s-p, rta]
+    text: The S-CSCF removes the registration, sends a NOTIFY with `event="rejected"` and answers with an RTA.
   - id: rejected
     title: The UE gets a NOTIFY with rejected
-    show: [rej-s-p, rej-p-ue, rta]
+    show: [rej-p-ue]
     active: rej-p-ue
     detail: [rej-s-p, rta]
-    text: |
-      The S-CSCF removes the registration, sends a NOTIFY with `event="rejected"` and answers with an RTA.
-      A UE that gets rejected does not register again.
+    text: A UE that gets rejected does not register again.
 ```
 
 | Case | What sets it off | What to see |
@@ -1586,6 +1699,12 @@ steps:
 
 > Book: [Refresh, deregistration, subscription and removal by the network](../../../docs/book/en/registration-lifecycle.md), [Why a UE sends REGISTER twice](../../../docs/book/en/registration-two-registers.md)
 > Guide: ["A wrong password"](../../../docs/guide/en/registration.md#a-wrong-password) and ["Remove a subscription (deregistration by the HSS)"](../../../docs/guide/en/registration.md#remove-a-subscription-deregistration-by-the-hss), and in the Lab guide ["The network cancels a registration"](../../../docs/guide/en/lab.md#the-network-cancels-a-registration). TS 24.229 5.4.1.2.3B. TS 29.228 6.1.2.1, 6.1.3.
+
+---
+
+# Reference
+
+How the Lab shows it, the code of the steps, and how to run it yourself.
 
 ---
 
@@ -1611,37 +1730,6 @@ steps:
 ---
 
 ## The code of the steps
-
-```ims-scene
-id: code
-nodes: [ue, pcscf, dns, icscf, hss, scscf]
-lead: Each node has a file with its steps, and functions that decide.
-steps:
-  - id: ue
-    title: The REGISTER of the UE and its digest response (1, 7)
-    focus: [ue]
-    text: "`Register` in `internal/ue/ue.go`."
-  - id: pcscf
-    title: Path and DNS (2)
-    focus: [pcscf, dns]
-    text: "`register` and `pathURI` in `internal/pcscf/pcscf.go`, `Locate` in `internal/sipdns/locate.go`."
-  - id: icscf
-    title: UAR (3, 8)
-    focus: [icscf]
-    text: "`register` and `choose` in `internal/icscf/icscf.go`."
-  - id: scscf
-    title: MAR, 401, SAR, 200 OK (5, 6, 9, 10)
-    focus: [scscf]
-    text: "`register`, `challenge`, `check`, `accept` and `deregister` in `internal/scscf/scscf.go`."
-  - id: hss
-    title: The answers of the HSS
-    focus: [hss]
-    text: "`userAuthorization`, `multimediaAuth` and `serverAssignment` in `internal/hss/hss.go`."
-  - id: regevent
-    title: The reg event (11 to 14)
-    focus: [scscf, pcscf, ue]
-    text: "`internal/scscf/regevent.go`, `internal/pcscf/regevent.go`, `internal/ue/regevent.go`."
-```
 
 | Step | File to open | Functions that decide |
 | --- | --- | --- |
