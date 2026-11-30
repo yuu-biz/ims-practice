@@ -2,7 +2,7 @@
 
 The S-CSCF sends a request that matches an iFC to an application server (AS). When that AS does not answer, or answers with a 408 or a 5xx, the S-CSCF applies default handling: it follows the DefaultHandling of the iFC. With SESSION_CONTINUED, it skips the AS and goes on matching the iFCs of lower priority. With SESSION_TERMINATED, it ends the request there and returns a failure to the user.
 
-Default handling applies only while the S-CSCF can tell that the AS has not taken the request on yet. A 408 or a 5xx that comes after a provisional response from the AS, or after the AS has sent the request back to the S-CSCF, is not a failure of the AS. It is the answer of the session, and it goes to the user as it is. When the AS refuses with a 4xx or a 6xx, that too is the answer of the AS. DefaultHandling has no part in it.
+Default handling applies only while the S-CSCF can tell that the AS has not taken the request on yet. A 408 or a 5xx that comes after a provisional response from the AS, or after the AS has sent the request back to the S-CSCF, is not a failure of the AS. It is the answer of the session, and it goes to the user as it is. When the AS refuses with a 4xx other than 408, or with a 6xx, that too is the answer of the AS. DefaultHandling has no part in it.
 
 The standard does not say which value to use. The operator writes one per iFC. Continuing keeps calls and registrations going, and loses the barring and the forwarding that the AS takes care of. Terminating keeps the barring, and turns a failure of the AS into failed calls of the users. This setup uses SESSION_TERMINATED for the calls users make and the short messages they send, and SESSION_CONTINUED for calls to users and for the third-party REGISTER that tells an AS of a registration.
 
@@ -55,7 +55,7 @@ What the standard leaves to the operator and the implementation:
 | A 408 or a 5xx comes before any provisional response | Applies | The response received; 500 for a 503 | `TestDefaultHandling` |
 | A 408 or a 5xx comes after a provisional response | Does not apply | The response received; 500 for a 503 | Behavior read from the code |
 | A 408 or a 5xx comes after the AS sent the request back | Does not apply | The response received; 500 for a 503 | `TestFailureAfterTheRequestCameBack` |
-| The AS answers with a 4xx, 6xx, 3xx or 2xx | Has no part | The response received | The barring example below |
+| The AS answers with a 4xx other than 408, or a 6xx, 3xx or 2xx | Has no part | The response received | The barring example below |
 
 With a SESSION_CONTINUED iFC, the request goes on to the next iFC in the rows where default handling applies. The other rows are the same whatever the value.
 
@@ -75,7 +75,7 @@ An INVITE needs care. While the SIP stack of the AS runs, the stack sends 100 (T
 
 Once a provisional response has been relayed, a 408 or a 5xx no longer leads to default handling. The conditions of the standard leave out the case after a 1xx too. A provisional response is a sign that the AS has taken the request on and is moving it forward. The user may already be getting ringing or early media. Switching to another AS or destination then would start the same call a second time.
 
-This implementation does not count a 100 (Trying) as that 1xx. It simplifies the condition of the standard there. A proxy stops a 100 at the hop it came over and does not send it on (RFC 3261 16.7 step 5), so the S-CSCF does not relay it either. In the excerpt above, the function that sets `provisional` is called only when `ProxyWith` relays a provisional response other than 100. A 503 that comes after a 100 therefore leads to default handling.
+This implementation does not count a 100 (Trying) as that 1xx. It simplifies the condition of the standard there. A proxy stops a 100 at the hop it came over and does not send it on (RFC 3261 16.7 step 5), so the S-CSCF does not relay it either. In the excerpt of [Where this implementation tells the cases apart](#where-this-implementation-tells-the-cases-apart), the function that sets `provisional` is called only when `ProxyWith` relays a provisional response other than 100. A 503 that comes after a 100 therefore leads to default handling.
 
 ### After the request came back
 
@@ -101,7 +101,7 @@ The records of the ODIs are in the store that every S-CSCF instance shares, beca
 
 ### The answer of the AS
 
-When the AS answers with a 4xx or a 6xx, that is the result of the AS handling the request. For outgoing barring, for example, the MMTel AS returns 603 (Decline) (`TestOutgoingCommunicationBarring` in `internal/mmtel/barring_test.go`). The S-CSCF returns this 603 to the user and does not match the iFCs of lower priority. The value of DefaultHandling plays no part.
+When the AS answers with a 4xx other than 408, or with a 6xx, that is the result of the AS handling the request. A 408 leads to default handling before a provisional response, as the cases above say. For outgoing barring, for example, the MMTel AS returns 603 (Decline) (`TestOutgoingCommunicationBarring` in `internal/mmtel/barring_test.go`). The S-CSCF returns this 603 to the user and does not match the iFCs of lower priority. The value of DefaultHandling plays no part.
 
 ## Where this implementation tells the cases apart
 
