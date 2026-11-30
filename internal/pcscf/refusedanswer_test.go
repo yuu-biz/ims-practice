@@ -202,6 +202,13 @@ func newRawINVITE(t *testing.T) *rawINVITE {
 // so the media of its call are authorised.
 func newRawINVITEWith(t *testing.T, pcrf *fakePolicy) *rawINVITE {
 	t.Helper()
+	return newRawINVITEWithTimers(t, pcrf, sip.DefaultTimers())
+}
+
+// newRawINVITEWithTimers is newRawINVITEWith whose P-CSCF runs its
+// transactions on timers.
+func newRawINVITEWithTimers(t *testing.T, pcrf *fakePolicy, timers sip.Timers) *rawINVITE {
+	t.Helper()
 	c := &rawINVITE{relay: newFakeRelay(), store: NewMemoryStore(), pcrf: pcrf,
 		farGot: make(chan *sip.Message, 4), ueGot: make(chan *sip.Message, 4),
 		ueTransactions: make(chan *sip.ServerTransaction, 4)}
@@ -246,7 +253,7 @@ func newRawINVITEWith(t *testing.T, pcrf *fakePolicy) *rawINVITE {
 		a.SignallingSession = "signalling"
 	}
 	c.store.PutAssociation(context.Background(), a)
-	pcscf := newPCSCFStack(t, c.p)
+	pcscf := newStackConfig(t, sip.Config{Timers: timers, Admit: c.p.AdmitUnprotected, OnRequest: c.p.OnRequest})
 	c.p.SetStack(pcscf)
 	c.ue, c.pcscf = ue, pcscf
 

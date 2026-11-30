@@ -302,6 +302,120 @@ func TestRefusedOfferInThe2xxAfterAPreviewReleasesTheDialog(t *testing.T) {
 	}
 }
 
+// TestRefusedOfferOfA183ToAReINVITEWithoutAnOfferThatFailsIsReleasedAtOnce:
+// the far end answers a re-INVITE without an offer first with a 183
+// whose offer the relay does not take, and the re-INVITE then ends
+// without a 2xx. The release would wait for the ACK of a 2xx (RFC 3261
+// 15), but a final response other than 2xx gets its ACK hop by hop (RFC
+// 3261 17.1.1.2, 17.2.1), and none passes the P-CSCF; nor does one when
+// no final response comes. So the BYEs go out, and the relay context and
+// the policy session go, once the re-INVITE has ended, not after the
+// wait for the ACK. The 183 may be reliable or not (RFC 3262 5, RFC 3261
+// 13.2.1), and the re-INVITE may end with a failure of the far end or
+// after the UE cancelled it (RFC 3261 9.1), with the 487 of the far end
+// or, when that never comes, the 504 of the P-CSCF.
+func TestRefusedOfferOfA183ToAReINVITEWithoutAnOfferThatFailsIsReleasedAtOnce(t *testing.T) {
+	farMoved := netip.MustParseAddrPort("192.0.2.99:6008")
+	unreliable := func(c *rawINVITE, ct *sip.ClientTransaction, st *sip.ServerTransaction) {
+		c.offerIn183(t, ct, st, "3", farMoved)
+	}
+	reliable := func(c *rawINVITE, ct *sip.ClientTransaction, st *sip.ServerTransaction) {
+		c.offerInReliable183(t, ct, st, "1", "3", farMoved)
+	}
+	busy := func(ct *sip.ClientTransaction, st *sip.ServerTransaction) {
+		st.Respond(sip.NewResponse(st.Request, 486, ""))
+	}
+	cancelled := func(answer bool) func(*sip.ClientTransaction, *sip.ServerTransaction) {
+		return func(ct *sip.ClientTransaction, st *sip.ServerTransaction) {
+			if err := ct.Cancel(); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-st.Cancelled():
+			case <-time.After(3 * time.Second):
+				t.Fatal("the far end got no CANCEL")
+			}
+			if answer {
+				st.Respond(sip.NewResponse(st.Request, 487, ""))
+			}
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		// timers are those of the P-CSCF. With fast ones, it gives up a
+		// cancelled re-INVITE whose final response never comes after 64*T1
+		// (RFC 3261 9.1), rather than after 32 s.
+		timers sip.Timers
+		offer  func(*rawINVITE, *sip.ClientTransaction, *sip.ServerTransaction)
+		end    func(*sip.ClientTransaction, *sip.ServerTransaction)
+		want   int
+	}{
+		{"183 that is not reliable, then 486", sip.DefaultTimers(), unreliable, busy, 486},
+		{"reliable 183, then 486", sip.DefaultTimers(), reliable, busy, 486},
+		{"cancelled, then 487", sip.DefaultTimers(), unreliable, cancelled(true), 487},
+		{"cancelled, then no final response", fast, unreliable, cancelled(false), 504},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pcrf := &fakePolicy{}
+			c := newRawINVITEWithTimers(t, pcrf, tc.timers)
+			c.p.ackWait = time.Minute
+			c.upCall(t)
+
+			ct, st := c.reinviteWithoutOffer(t, "2")
+			c.relay.refuseModify(agw.Core)
+			tc.offer(c, ct, st)
+			tc.end(ct, st)
+			if r := final(t, ct.Responses(), 3*time.Second); r.StatusCode != tc.want {
+				t.Fatalf("the re-INVITE got %d, want %d", r.StatusCode, tc.want)
+			}
+			if m := nextRequest(t, "the far end", c.farGot); m.Method != sip.BYE {
+				t.Errorf("the far end got %s, want the BYE of the release", m.Method)
+			}
+			if m := nextRequest(t, "the UE", c.ueGot); m.Method != sip.BYE {
+				t.Errorf("the UE got %s, want the BYE of the release", m.Method)
+			}
+			c.relay.waitHeld(t, 0, time.Second)
+			pcrf.waitReleased(t, "session-1")
+		})
+	}
+}
+
+// TestRefusedOfferOfA183ToAReINVITEWithoutAnOfferThatSucceedsIsReleasedAfterTheACK:
+// as above, but the re-INVITE then gets its 2xx, which the relay does
+// not see, as the release is under way. That 2xx gets its ACK end to end
+// (RFC 3261 13.2.2.4), and the BYE of the far end must not overtake it
+// (RFC 3261 15), so the release waits for the ACK to pass the P-CSCF,
+// even once the client transaction of the P-CSCF has stopped waiting for
+// more 2xx responses (Timer M, RFC 6026 7.2).
+func TestRefusedOfferOfA183ToAReINVITEWithoutAnOfferThatSucceedsIsReleasedAfterTheACK(t *testing.T) {
+	pcrf := &fakePolicy{}
+	c := newRawINVITEWithTimers(t, pcrf, fast)
+	c.p.ackWait = time.Minute
+	c.upCall(t)
+
+	ct, st := c.reinviteWithoutOffer(t, "2")
+	farMoved := netip.MustParseAddrPort("192.0.2.99:6008")
+	c.relay.refuseModify(agw.Core)
+	c.offerIn183(t, ct, st, "3", farMoved)
+	c.offerIn2xx(t, ct, st, "3", farMoved)
+	select {
+	case m := <-c.farGot:
+		t.Errorf("the far end got a %s before the ACK", m.Method)
+	case m := <-c.ueGot:
+		t.Errorf("the UE got a %s before the ACK", m.Method)
+	case <-time.After(64*fast.T1 + watch):
+	}
+	c.relay.waitHeld(t, 1, 0)
+
+	c.ackWithAnswer("2", "4", netip.MustParseAddrPort("192.0.2.10:4006"))
+	wantACKAndBYE(t, c.farGot)
+	if m := nextRequest(t, "the UE", c.ueGot); m.Method != sip.BYE {
+		t.Errorf("the UE got %s, want the BYE of the release", m.Method)
+	}
+	c.relay.waitHeld(t, 0, time.Second)
+	pcrf.waitReleased(t, "session-1")
+}
+
 // TestFailedReINVITEWithoutAnOfferAfterAPreviewGoesBack: the far end
 // shows its offer in a 183 that is not reliable, which moves the core
 // termination, and then turns the re-INVITE down with 488. The 183

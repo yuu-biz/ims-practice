@@ -173,6 +173,51 @@ func (p *PCSCF) releaseNow(key DialogKey, log *slog.Logger) {
 	p.releaseMarked(d, log)
 }
 
+// sdpRelease is the release of the dialog that the SDP of a request
+// within it, or of a response to that request, has called for, as far
+// as it is left to do once the request has ended (renegotiate,
+// offerInResponse). finishRelease does it.
+type sdpRelease int
+
+const (
+	// noRelease: the call goes on.
+	noRelease sdpRelease = iota
+	// releaseWhenEnded: the release starts once the final response has
+	// gone. The relay did not go back after a final response other than
+	// 2xx, or did not take the answer of a request that has no ACK, such
+	// as an UPDATE or a PRACK.
+	releaseWhenEnded
+	// releaseAfterACK: the relay did not take the SDP of a response to a
+	// re-INVITE, and release has marked the dialog ReleasePending before
+	// that response went on. After a 2xx the BYEs wait for its ACK
+	// (forwardACK), at most ackWait. A final response other than 2xx gets
+	// its ACK hop by hop instead (RFC 3261 17.1.1.2, 17.2.1), and no ACK
+	// passes the P-CSCF; nor does one when the request got no final
+	// response. Then the BYEs go out at once.
+	releaseAfterACK
+)
+
+// finishRelease does what is left of r once its request has ended with
+// final or err, as ProxyWith returned them.
+func (p *PCSCF) finishRelease(r sdpRelease, key DialogKey, final *sip.Message, err error, log *slog.Logger) {
+	switch r {
+	case releaseWhenEnded:
+		p.release(key, SDPNotRelayed, false, log)
+	case releaseAfterACK:
+		if !answeredWith2xx(final, err) {
+			p.releaseNow(key, log)
+		}
+	}
+}
+
+// answeredWith2xx reports whether a request ended with a 2xx, from what
+// ProxyWith returned: a 2xx comes as final, or, for an INVITE, goes
+// through ProxyWith, which then returns neither a final response nor an
+// error.
+func answeredWith2xx(final *sip.Message, err error) bool {
+	return err == nil && (final == nil || final.StatusCode < 300)
+}
+
 // releaseMarked releases d, which this call has just marked Released,
 // and frees what it holds. The dialog stays in the Store until the
 // release is over, so that the P-CSCF answers a request within it 481

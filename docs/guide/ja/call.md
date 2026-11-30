@@ -416,6 +416,7 @@ re-INVITE はふつうオファーを運び、その 2xx がアンサーを運�
 - **中継ノードが 2xx のオファーを受け取らなかったとき**、P-CSCF は先へ渡す自分の SDP を作れません。2xx は要求の最終応答なので、届いたまま先へ渡し、ACK が通ったところでダイアログを解放します。中継ノードがアンサーを受け取らなかったときと同じです。その ACK のアンサーは中継ノードにも PCRF にも届きません。
 - **中継ノードが ACK のアンサーを受け取らなかったとき**、ACK はそこから先へ進みません。ACK には応答を返せません。UE 1 のアドレスが入った ACK を渡すと、相手のメディアが中継ノードを通らなくなります。P-CSCF はダイアログを解放し、相手は BYE が届くまで、あるいは 64*T1 で ACK を待つのをやめるまで、200 を送り直します（RFC 3261 13.3.1.4）。
 - **信頼性のない 183 はオファーを先に見せるだけです。** その SDP はオファーではありません（RFC 3261 13.2.1）。それでも、変わるセッションの early media を通すために、中継ノードはそれに従います。そのあと re-INVITE が 2xx を得なければ、セッションは要求の前のままです（RFC 3261 14.1）。183 が動かしたターミネーションは最後のオファーとアンサーの宛先へ戻り、中継ノードが戻らなければ P-CSCF はダイアログを解放します。183 の SDP を受け取ったあとで 2xx のオファーを受け取らなかった中継ノードも、オファーを受け取らなかったものとして扱います。
+- **中継ノードが 183 のオファーを受け取らなかったとき**は、183 に信頼性があってもなくても、P-CSCF は 183 を届いたまま先へ渡し、2xx のオファーを受け取らなかったときと同じようにダイアログを解放します。そのあと re-INVITE が 2xx を得れば、ACK が通ったところで解放します。2xx 以外の最終応答で終わるか、最終応答の来ないまま終わったときは、ACK は P-CSCF を通りません。2xx 以外の応答への ACK は、1 区間ごとに返るためです（RFC 3261 17.1.1.3）。そのときは、その応答を先へ渡したところで BYE を送ります。
 
 相手がこの re-INVITE に、信頼性のある 183 でオファーを返すこともあります。このときアンサーは PRACK に入ります（RFC 3262 5）。
 
@@ -455,7 +456,7 @@ re-INVITE はふつうオファーを運び、その 2xx がアンサーを運�
 - **PCRF に変更を渡すのは 1 回です。** UE 1 が同じ 183 に PRACK を送り直すと、そのアンサーはまた中継ノードを通りますが、何も動かさず、PCRF へは届きません。re-INVITE の 2xx はオファーを繰り返すことがあります。それでも、オファーとアンサーは 183 と PRACK で済んでいるので（RFC 3262 5）、その ACK にはアンサーが入りません。どちらもメディアを変えず、PCRF へは届きません。
 - **中継ノードが PRACK のアンサーを受け取らなかったとき**、PRACK はそこから先へ進みません。P-CSCF には、代わりに送る、中継ノードのアドレスを書いた自分のアンサーもありません。PRACK に 200 を返すと、UE 1 はオファーとアンサーが終わったと受け取りますが、アンサーは相手に届いていません。そのため P-CSCF は PRACK に 500 で答え、ダイアログを解放します。中継ノードが PRACK の SDP を受け取らなかったほかの場合と同じです（[中継ノードがオファーを受け取らないとき](#中継ノードがオファーを受け取らないとき)）。
 
-`internal/pcscf` の試験 `TestOfferInThe2xxOfAReINVITEWithoutAnOfferIsRelayedAndAuthorised`、`TestOfferInThe2xxOfTheUEIsRelayedAndAuthorised`、`TestACKWithTheAnswerSentAgainReachesThePCRFOnce`、`TestACKOfAnotherRequestLeavesTheOfferOfThe2xxWaiting`、`TestOfferOfTheNextUPDATEThatFailsGoesBackToTheOfferOfThe2xx`、`TestRefusedOfferInThe2xxReleasesTheDialog`、`TestRefusedAnswerInTheACKReleasesTheDialog`、`TestOfferInAReliable183AndTheAnswerInThePRACKAreRelayedAndAuthorised`、`TestPRACKWithTheAnswerSentAgainReachesThePCRFOnce`、`TestRefusedAnswerInThePRACKReleasesTheDialog` が、これらの流れを 1 つのプロセスの中で動かします。
+`internal/pcscf` の試験 `TestOfferInThe2xxOfAReINVITEWithoutAnOfferIsRelayedAndAuthorised`、`TestOfferInThe2xxOfTheUEIsRelayedAndAuthorised`、`TestACKWithTheAnswerSentAgainReachesThePCRFOnce`、`TestACKOfAnotherRequestLeavesTheOfferOfThe2xxWaiting`、`TestOfferOfTheNextUPDATEThatFailsGoesBackToTheOfferOfThe2xx`、`TestRefusedOfferInThe2xxReleasesTheDialog`、`TestRefusedOfferOfA183ToAReINVITEWithoutAnOfferThatFailsIsReleasedAtOnce`、`TestRefusedOfferOfA183ToAReINVITEWithoutAnOfferThatSucceedsIsReleasedAfterTheACK`、`TestRefusedAnswerInTheACKReleasesTheDialog`、`TestOfferInAReliable183AndTheAnswerInThePRACKAreRelayedAndAuthorised`、`TestPRACKWithTheAnswerSentAgainReachesThePCRFOnce`、`TestRefusedAnswerInThePRACKReleasesTheDialog` が、これらの流れを 1 つのプロセスの中で動かします。
 
 ## 中継ノードがアンサーを受け取らないとき
 
