@@ -153,6 +153,13 @@
 | 演習の答え | `*mediactl.Controller` を controller_mp.go の型としていた。型の宣言は controller.go にあり、メソッドは controller_mp.go と controller_relay.go に分かれている | 訂正 | `docs/book/ja/go-reading.md#小さなインタフェース` | `internal/h248/mediactl/controller_mp.go` |
 | 演習の答え | 読者の作業ツリーのファイルを戻すコマンド。本の付録は、見たあとで元に戻すことだけを書く | 削除 | | `git checkout internal/rtp/rtp.go` |
 | 次の回と参考資料 | 次の回の案内を外し、参考資料の表と Go の公式の入口を残した | 再編集 | `slides/decks/ja/00-go.md#参考資料` | `A Tour of Go`、`Effective Go` |
+| インタフェースと型の switch | IP-SM-GW が RP の型ごとに渡す関数を選ぶ流れを、型の switch のシーンにした。抜き出しと型アサーションの説明はシーンの詳しい説明に残した | 再編集 | `slides/decks/ja/00-go.md#switch` | `switch m := rp.(type)`、`s, ok := tpdu.(Submit)` |
+| エラーは値 | `%w` で包んだエラーを errors.Is が見つけ、次の台への MAR が再送にならない流れを、PeerGroup を開くシーンにした。抜き出しと errors.As の説明は詳しい説明に残した | 再編集 | `slides/decks/ja/00-go.md#errors` | `ErrPeerUnavailable`、`errors.As`、`AUTS` |
+| context.Context で待つのをやめる | select が 3 つの case を待ち、先に準備ができた case で戻り値が決まるシーンにした。抜き出しと signal.NotifyContext の説明は詳しい説明に残した | 再編集 | `slides/decks/ja/00-go.md#select` | `defer cancel()`、`signal.NotifyContext` |
+| goroutine と channel | channel の段階を、入れる段階と取り出す段階に分けた | 再編集 | `slides/decks/ja/00-go.md#goroutines` | `outbox` |
+| バイト列を組み立てる | Marshal がヘッダの 12 バイトを順に埋め、版の行を壊すと試験が 2 か所で失敗するまでを、Marshal を開くシーンにした。値は著者が試験の Packet で流して確かめた | 再編集 | `slides/decks/ja/00-go.md#bytes` | `version << 6`、`first bytes 0x40 0x80, want V=2 and M set` |
+| Marshal と ParseRP を試験で確かめる | 試験の 1 行の RPAck を Marshal が 6 バイトに書き、ParseRP が読み戻すシーンにした | 再編集 | `slides/decks/ja/00-go.md#rp-bytes` | `02 06 41 02 00 00`、`reflect.DeepEqual` |
+| 読む順番 | 参照の部に移した。読む人が自分で開いて引く表と案内で、映像の場面にしないため | 移動 | `slides/decks/ja/00-go.md#読む順番` | `TestRegisterRefreshAndDeregisterThroughTheWholeIMS` |
 
 ## en/00-go.md
 
@@ -168,6 +175,13 @@
 | Exercises: answers | `*mediactl.Controller` を controller_mp.go の型としていた。型の宣言は controller.go にあり、メソッドは controller_mp.go と controller_relay.go に分かれている | 訂正 | `docs/book/en/go-reading.md#small-interfaces` | `internal/h248/mediactl/controller_mp.go` |
 | Exercises: answers | 読者の作業ツリーのファイルを戻すコマンド。本の付録は、見たあとで元に戻すことだけを書く | 削除 | | `git checkout internal/rtp/rtp.go` |
 | Next session, and where to read more | 次の回の案内を外し、参考資料の表と Go の公式の入口を残した | 再編集 | `slides/decks/en/00-go.md#where-to-read-more` | `A Tour of Go`、`Effective Go` |
+| Interfaces and the type switch | IP-SM-GW が RP の型ごとに渡す関数を選ぶ流れを、型の switch のシーンにした。抜き出しと型アサーションの説明はシーンの詳しい説明に残した | 再編集 | `slides/decks/en/00-go.md#switch` | `switch m := rp.(type)`、`s, ok := tpdu.(Submit)` |
+| Errors are values | `%w` で包んだエラーを errors.Is が見つけ、次の台への MAR が再送にならない流れを、PeerGroup を開くシーンにした。抜き出しと errors.As の説明は詳しい説明に残した | 再編集 | `slides/decks/en/00-go.md#errors` | `ErrPeerUnavailable`、`errors.As`、`AUTS` |
+| context.Context: when to stop waiting | select が 3 つの case を待ち、先に準備ができた case で戻り値が決まるシーンにした。抜き出しと signal.NotifyContext の説明は詳しい説明に残した | 再編集 | `slides/decks/en/00-go.md#select` | `defer cancel()`、`signal.NotifyContext` |
+| Goroutines and channels | channel の段階を、入れる段階と取り出す段階に分けた | 再編集 | `slides/decks/en/00-go.md#goroutines` | `outbox` |
+| Building bytes | Marshal がヘッダの 12 バイトを順に埋め、版の行を壊すと試験が 2 か所で失敗するまでを、Marshal を開くシーンにした。値は著者が試験の Packet で流して確かめた | 再編集 | `slides/decks/en/00-go.md#bytes` | `version << 6`、`first bytes 0x40 0x80, want V=2 and M set` |
+| Marshal, ParseRP, and one row of the test | 試験の 1 行の RPAck を Marshal が 6 バイトに書き、ParseRP が読み戻すシーンにした | 再編集 | `slides/decks/en/00-go.md#rp-bytes` | `02 06 41 02 00 00`、`reflect.DeepEqual` |
+| Reading order | 参照の部に移した。読む人が自分で開いて引く表と案内で、映像の場面にしないため | 移動 | `slides/decks/en/00-go.md#reading-order` | `TestRegisterRefreshAndDeregisterThroughTheWholeIMS` |
 
 ## ja/01-packages.md
 
