@@ -74,6 +74,8 @@ For requests in the other direction, the UE builds the route. When the UE sends 
 
 ![An originating INVITE goes from the UE through the P-CSCF to the caller's S-CSCF, without passing the I-CSCF](figures/04-registration.routes.service-route.svg)
 
+The first Route entry is the P-CSCF. The next is the S-CSCF URI the UE received in Service-Route. Following those entries gets the originating request to the serving node without a new lookup through the I-CSCF.
+
 [internal/ue/call.go](../../../internal/ue/call.go)
 
 ```go

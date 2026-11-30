@@ -74,6 +74,8 @@ INVITE はまず Route の P-CSCF に届きます。P-CSCF は、一番上の Ro
 
 ![発信の INVITE は、UE から P-CSCF を通り、I-CSCF を通らずに発信者の S-CSCF に届く](figures/04-registration.routes.service-route.svg)
 
+図の Route の先頭は P-CSCF、その次が Service-Route に入っていた S-CSCF の URI です。この二つを順に使うので、発信の INVITE は I-CSCF を経由せずに担当の S-CSCF に届きます。
+
 [internal/ue/call.go](../../../internal/ue/call.go)
 
 ```go

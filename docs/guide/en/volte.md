@@ -2,7 +2,7 @@
 
 [日本語](../ja/volte.md)
 
-> This guide has the steps to run the setup and see it for yourself. The explanation that is understood by reading alone, of how it works and why, is in the book: [Registration and calls over VoLTE](../../book/en/volte.md).
+> In this call the terminating UE returns 180 once both ends have their voice bearers. For how the states in SDP determine when the phone starts ringing, see [Registration and calls over VoLTE](../../book/en/volte.md).
 
 This guide follows what a VoLTE phone adds to the softphone of [Follow a UE registering with the IMS](registration.md) and [Follow a voice call through the IMS](call.md): the access network, IMS AKA with the security agreement, policy control over Rx, and a voice call the way a VoLTE phone makes it. Two UE simulators attach to a stub of the EPC, register with IMS AKA, and call each other in AMR-WB with preconditions; the PCRF sets up a voice bearer for each of them. Then the network takes one of the bearers away and the P-CSCF ends the call.
 
@@ -97,6 +97,8 @@ data: {"eps_bearer_identity":6,"linked_eps_bearer_identity":5,
                   "guaranteed_bit_rate_for_uplink":80,"guaranteed_bit_rate_for_downlink":41},
        "tft":{"tft_operation_code":"create new TFT","packet_filters":[ ... RTP and RTCP to and from the relay ... ]}}
 ```
+
+Here 6 identifies the new voice bearer. Its `linked_eps_bearer_identity` points back to bearer 5. The path used for SIP remains in place alongside the new voice path.
 
 QCI 1 is the guaranteed bit rate class of conversational voice (IR.92 4.4.2). The rates are in kbit/s and come from the bandwidth that the P-CSCF asked for. The traffic flow template (TFT) has four packet filters: RTP and RTCP, each way, between the UE and its termination on the relay. The UE answers with `POST .../activate-dedicated-eps-bearer-context-accept` and takes the bearer as the resources of its call (IR.92 2.4.3.1). When the call ends, `DEACTIVATE EPS BEARER CONTEXT REQUEST` comes on the stream, and the UE answers `deactivate-eps-bearer-context-accept`.
 

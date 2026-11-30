@@ -2,7 +2,7 @@
 
 [English](../en/capture.md)
 
-> この手順書は、構成を動かして確かめるための手順です。仕組みと判断の理由を読むだけで分かるように説明した本文は、本の [信号を観測する](../../book/ja/observing.md) にあります。
+> ブリッジ上の SIP と、ノードがラボに送る HEP の中に、同じ INVITE が現れます。後者はラボ向けのコピーです。キャプチャとラボの図の対応は、[信号を観測する](../../book/ja/observing.md)にあります。
 
 このプロジェクトのノードはすべて 1 つの Docker のネットワークで通信します。キャプチャ用のコンテナがこのネットワークの通信をすべて記録するので、ノード間のやり取りの全体が 1 つのファイルに入ります。
 
@@ -92,13 +92,15 @@ PCRF スタブは `epc` ノードの中にあります。P-CSCF の Rx の接続
 | Device-Watchdog Request と Answer（DWR、DWA） | どちらの側も | 約 30 秒間なにも受け取らなかった側が、相手が動いているかを確かめる。30 秒は監視タイマーの既定値で（RFC 3539 3.4.1 [1]）、タイマーごとに最大 2 秒早まったり遅れたりする。 |
 | Disconnect-Peer Request と Answer（DPR、DPA） | 止まるノード | 接続を閉じる前に、切断することを相手に伝える。 |
 
-DPR と DPA を見るには、ノードを 1 つ止めます。
+S-CSCF の停止時には S-CSCF が Disconnect-Cause `REBOOTING` を付けた DPR を送り、HSS が DPA で応えます。再起動後、最初に見えるのは新しい接続の CER と CEA です。
+
+同じやり取りを採取する場合は、キャプチャ中に S-CSCF を止めます。
 
 ```sh
 docker compose stop scscf
 ```
 
-S-CSCF が Disconnect-Cause `REBOOTING` を付けた DPR を送り、HSS が DPA で応えます。`docker compose start scscf` でノードを起動し直すと、新しい CER と CEA が続きます。
+続いて `docker compose start scscf` で S-CSCF を起動し直します。
 
 これらのメッセージは RFC 6733（Diameter の基本プロトコル）で規定されています。ウォッチドッグは RFC 3539 に従っています。
 

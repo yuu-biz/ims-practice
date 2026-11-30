@@ -75,7 +75,7 @@ S-CSCF のコードでは、この分かれ道が次の数行です。
 
 ![S-CSCF が MAR を送り、HSS が認証ベクトルを計算して、MAA で RAND と AUTN、XRES、CK、IK を返す](figures/09-volte.challenge.maa.svg)
 
-HSS が返すのはパスワードではなく、1 回だけ使う認証ベクトルです。HSS は SQN_HE を 1 つ進め、新しい RAND を選び、加入者の K と OPc から MILENAGE で残りの値を計算します（TS 33.102 6.3.2、TS 35.206）。
+図の MAA には RAND、AUTN、XRES、CK、IK が並びます。この 1 回の認証に使う値がここでそろい、加入者の秘密鍵 K 自体は HSS から送り出されません。HSS は SQN_HE を 1 つ進め、新しい RAND を選び、加入者の K と OPc から MILENAGE で残りの値を計算します（TS 33.102 6.3.2、TS 35.206）。
 
 [internal/aka/aka.go](../../../internal/aka/aka.go)
 

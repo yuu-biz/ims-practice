@@ -1,6 +1,8 @@
 # What several nodes and failures hand over
 
-Once the state is in a shared store, another instance can read the same records. That alone does not hand the work over. To hand the work over, more has to be settled besides the records: which instance the next request reaches, what becomes of the transactions and timers in progress, and whether an instance that stopped can write back later. Sharing the data and taking over the work are separate conditions.
+One S-CSCF instance sends a 401, but the REGISTER carrying the answer reaches another instance. With a shared record of the pending challenge, the second instance can check that answer. Could another MMTel AS instance take over just as easily if the first stopped in the middle of a call?
+
+In this implementation it cannot. Relaying an in-dialog request requires state for both legs, including transactions and timers still in flight. A handover also depends on which instance gets the next request and whether the old instance can write to the store after losing its turn.
 
 This chapter keeps four cases apart:
 

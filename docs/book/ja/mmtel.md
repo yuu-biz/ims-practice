@@ -84,7 +84,7 @@ P-Served-User: <sip:+12025550102@…>;orig-cdiv;regstate=reg
 
 ![着信側の S-CSCF が sescase=term の INVITE を送り、AS は served user を UE 2、場合を term と決めて、着信側のサービスを動かす](figures/07-mmtel.sescase.term.svg)
 
-AS は INVITE を受けると、まず P-Served-User を読みます。
+図の INVITE は UE 1 から始まった通話のものですが、ここで AS が読む設定は UE 2 のものです。P-Served-User の URI が利用者を、同じヘッダの `sescase=term` が着信側の処理を指定しています。
 
 [internal/mmtel/call.go](../../../internal/mmtel/call.go)
 

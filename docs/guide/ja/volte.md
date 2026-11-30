@@ -2,7 +2,7 @@
 
 [English](../en/volte.md)
 
-> この手順書は、構成を動かして確かめるための手順です。仕組みと判断の理由を読むだけで分かるように説明した本文は、本の [VoLTE の登録と通話](../../book/ja/volte.md) にあります。
+> この通話で着信側が 180 を返すのは、両端の音声用 bearer がそろってからです。SDP に載る各区間の状態と、端末が鳴り始める時点の関係は、[VoLTE の登録と通話](../../book/ja/volte.md)にあります。
 
 この手順書では、[UE が IMS に登録する流れを追う](registration.md) と [音声通話の流れを追う](call.md) のソフトフォンに、VoLTE の端末が加えるものを追います。アクセス網、sec-agree を伴う IMS-AKA、Rx でのポリシー制御と、VoLTE の端末がかける通話です。2 台の UE シミュレータが EPC のスタブに attach し、IMS-AKA で登録し、プリコンディションを使って AMR-WB で互いに通話します。PCRF はそれぞれの UE に音声用の bearer を作ります。最後に網が片方の bearer を取り上げ、P-CSCF が通話を終わらせます。
 
@@ -97,6 +97,8 @@ data: {"eps_bearer_identity":6,"linked_eps_bearer_identity":5,
                   "guaranteed_bit_rate_for_uplink":80,"guaranteed_bit_rate_for_downlink":41},
        "tft":{"tft_operation_code":"create new TFT","packet_filters":[ ... RTP and RTCP to and from the relay ... ]}}
 ```
+
+この例では音声用に割り当てられた番号が 6、`linked_eps_bearer_identity` が指す既存の bearer が 5 です。5 が 6 に変わったわけではなく、SIP に使う経路を残したまま音声用の経路が加わります。
 
 QCI 1 は帯域を保証する会話音声の種類です（IR.92 4.4.2）。速度の単位は kbit/s で、P-CSCF が求めた帯域から決まります。トラフィックフローテンプレート（TFT）には 4 つのパケットフィルタがあります。UE と、中継ノードの UE 側の終端との間の RTP と RTCP を、それぞれ上りと下りで指定します。UE は `POST .../activate-dedicated-eps-bearer-context-accept` で答え、この bearer を通話の資源として扱います（IR.92 2.4.3.1）。通話が終わると、ストリームに `DEACTIVATE EPS BEARER CONTEXT REQUEST` が届き、UE は `deactivate-eps-bearer-context-accept` で答えます。
 

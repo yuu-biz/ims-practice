@@ -1,6 +1,8 @@
 # Retransmitted and duplicated SMS
 
-While a short message crosses the network, four things happen separately: the SC accepts the short message, the answer to that goes back to the sender, the short message is delivered to the recipient, and the report of that goes back to the SC. The four happen between different nodes, at different times. When only an answer or a report is lost, the sender sends again without knowing whether the other end has done the work. If that retransmission is handled as a new request, the same short message is stored twice and delivered twice.
+Suppose the SC stores a short message and only its answer is lost. To the IP-SM-GW this looks just like a request lost on the way to the SC. If the SC treats the retry as a new submission, it stores the message twice and delivers it twice.
+
+There is a similar gap on the delivery side: the message can reach the recipient before the report makes it back to the SC. To read a retry trace, distinguish acceptance from its answer, and delivery from its report.
 
 This implementation has three mechanisms that keep the same work from being done twice. The first applies when the IP-SM-GW sends an OFR that got no answer to another SC instance. The SC tells the retransmission by the pair of Origin-Host and End-to-End Identifier, and returns the answer that the first instance left in the store. The second applies when several SC instances try to deliver to the same recipient. A lease per recipient lets only one instance at a time deliver. The third is that the IP-SM-GW ends one delivery only once. Whichever comes first, the delivery report or the end of the wait for it, the SC hears the outcome once.
 

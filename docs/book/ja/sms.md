@@ -49,7 +49,7 @@ SIP はこの 2 つの層を運ぶ部分を置き換えているだけです。�
 
 ![UE 1 と UE 2 のあいだに MESSAGE が 6 通ある。202 と 200 は各 MESSAGE への答え、OFA と submit report が SC の受け付け、delivery report と TFA が配達の結果、最後の status report が受信者に届いたことを伝える](figures/06-sms.overview.status.svg)
 
-図は CSCF を省き、UE、IP-SM-GW、SC、HSS のあいだのやり取りだけを描いています。MESSAGE は 6 通あり、どれも別の Call-ID を持つ独立した要求です。
+図は CSCF を省き、UE、IP-SM-GW、SC、HSS のあいだのやり取りだけを描いています。UE 1 が送った SMS は 1 通でも、図には MESSAGE が 6 通あります。それぞれが自分の Call-ID を持つので、最初の MESSAGE だけを追うと、UE 1 が後から受け取る配達結果を見落とします。
 
 | 通 | 向き | ボディ | 答えの SIP 応答 |
 | --- | --- | --- | --- |

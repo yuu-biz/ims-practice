@@ -2,7 +2,7 @@
 
 [日本語](../ja/mrf.md)
 
-> This guide has the steps to run the setup and see it for yourself. The explanation that is understood by reading alone, of how it works and why, is in the book: [Announcements, ringback tones and conferences of the MRF](../../book/en/mrf.md).
+> In the barred-call example the caller hears the announcement before the rejection arrives. The signalling trace shows the AS requesting the announcement and the MRFC controlling playback. For the MRFP that sends the audio, see [Announcements, ringback tones and conferences of the MRF](../../book/en/mrf.md).
 
 This guide follows the media that the network itself plays and mixes: an announcement before a barred call is rejected, the customized alerting tone (CAT) that a called user chooses for its callers, a call that waits while the user is on another one, and a conference of three. The MMTel AS decides what is played; the MRF, a controller (MRFC) and a media processor (MRFP), plays it. Every step shows up in the capture.
 
@@ -130,6 +130,8 @@ The operator provisions the CAT of a user in the HSS (TS 24.182 4.5.2); here the
 #2175 15.573 P-CSCF -> UE 1   C1 UPDATE   SDP of UE 2: UE 1's media moves to UE 2
 #2221 15.580 P-CSCF -> UE 1   C1 200 OK   (INVITE)
 ```
+
+The BYE near the bottom ends the ringback dialog with the MRFC. The following UPDATE carries UE 2’s SDP: UE 1 switches from the tone to the party that answered.
 
 - **UE 1 uses preconditions**, so UE 2's 183 goes to UE 1 as it came, and the tone comes in an UPDATE once UE 2 alerts (TS 24.182 4.5.5.3.7 b 1). A caller without preconditions gets the tone in the 18x itself.
 - **`a=content:g.3gpp.cat`** (RFC 4796) marks the SDP of the tone, and `P-Early-Media: sendonly` authorizes it (TS 24.182 4.5.5.3.7 b 2).

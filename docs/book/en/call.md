@@ -155,7 +155,7 @@ The I-CSCF does not know the S-CSCF that serves the callee. So it sends the HSS 
 
 ![The I-CSCF asks for the callee's S-CSCF with an LIR, and the HSS gives the Server-Name in the LIA](figures/05-call.entry.lia.svg)
 
-The HSS answers with the serving S-CSCF that it recorded at UE 2's registration. The I-CSCF puts that S-CSCF on top of the Route and forwards the INVITE. The I-CSCF adds no Record-Route. So the later requests within the dialog (PRACK, ACK, BYE) do not pass the I-CSCF. The I-CSCF joins only the way of the first INVITE, to find the callee's S-CSCF.
+Server-Name in the LIA names the S-CSCF recorded when UE 2 registered. At this point the I-CSCF has the next hop it needs, even though it still has no IP address for UE 2. The I-CSCF puts that S-CSCF on top of the Route and forwards the INVITE. The I-CSCF adds no Record-Route. So the later requests within the dialog (PRACK, ACK, BYE) do not pass the I-CSCF. The I-CSCF joins only the way of the first INVITE, to find the callee's S-CSCF.
 
 In this setup the INVITE goes back to the same S-CSCF. A capture shows the INVITE leave the S-CSCF for the I-CSCF and come back to the same S-CSCF.
 
