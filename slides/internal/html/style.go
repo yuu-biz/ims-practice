@@ -100,9 +100,6 @@ code, .mono, kbd { font-family: $MONO; }
 .lead { margin: 3px 0 0; font-size: 19px; line-height: 1.4; font-weight: 600; color: $INK; }
 .figure { position: absolute; left: 24px; right: 24px; top: $FIGTOP; bottom: $BAND; display: flex; flex-direction: column; min-height: 0; }
 .scene.has-detail .figure { right: $CARDROOM; }
-.state-figure { flex: 1; width: 100%; min-height: 0; }
-.state-figure[hidden], .has-state .diagram, .has-state .minimap, .has-state .legend { display: none; }
-body.narrow .state-figure { flex: none; height: auto; }
 .diagram { flex: 1; width: 100%; min-height: 0; display: block; }
 .under { position: absolute; left: 16px; right: 16px; bottom: 0; display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; pointer-events: none; }
 .caption { margin: 0; font-size: 12.5px; line-height: 1.4; color: $MUTED; }
@@ -157,6 +154,8 @@ body.narrow .state-figure { flex: none; height: auto; }
 .node .role { font-size: $ROLESIZE; text-anchor: middle; fill: $MUTED; }
 .node[data-state=focus] rect { fill: $FOCUSFILL; stroke: $FOCUSLINE; stroke-width: 2.5; }
 .node[data-state=dim] { opacity: .45; }
+/* A node that the inside of an open node covers in part is left out. */
+.node[data-state=under] { visibility: hidden; }
 .heads .node rect { fill: #fff; }
 .heads .band { fill: $STAGEFILL; }
 .event.clipped .pill, .event.clipped text { visibility: hidden; }

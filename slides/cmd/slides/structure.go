@@ -52,9 +52,6 @@ func structureOf(d *deck.Deck) []string {
 		for _, st := range sc.Steps {
 			out = append(out, fmt.Sprintf("scene %s step %s: events %s, active %s, focus %s, zoom %s, detail %s, open %s, checkpoint %v",
 				sc.ID, st.ID, strings.Join(st.Events, " "), st.Active, strings.Join(st.Focus, " "), strings.Join(st.Zoom, " "), strings.Join(st.Detail, " "), st.Open, st.Checkpoint))
-			if st.State != nil {
-				out = append(out, fmt.Sprintf("scene %s step %s: source %v, %d state rows, hops %s, reverse %v", sc.ID, st.ID, st.State.Source != nil, len(st.State.Rows), strings.Join(st.State.Hops, " "), st.State.Reverse))
-			}
 		}
 	}
 	return out

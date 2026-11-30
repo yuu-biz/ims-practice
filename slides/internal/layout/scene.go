@@ -86,20 +86,6 @@ func checkpointPages(d *deck.Deck, s deck.Slide, diagram *Diagram, from, k int) 
 	captionY := BodyBottom - lineHeight(sizeCaption, lineHeightText)
 	page.Elements = append(page.Elements, &TextBox{X: MarginX, Y: captionY, W: SlideWidth - 2*MarginX, H: lineHeight(sizeCaption, lineHeightText), Paragraphs: caption})
 	bottom := captionY - 6
-	if step.State != nil {
-		width := SlideWidth - 2*MarginX
-		paragraphs := (builder{scale: 1}).stepParagraphs(scene, from, k, scene.FirstActive())
-		textHeight := paragraphsHeight(paragraphs, width) + 12
-		natural := StateFigure(step.State, 0, 0, 420)
-		available := bottom - top - paneGap - textHeight
-		figureWidth := min(560.0, width, max(420.0, available*420/natural.H))
-		state := StateFigure(step.State, (SlideWidth-figureWidth)/2, top, figureWidth)
-		if state.H+paneGap+textHeight <= bottom-top {
-			page.Elements = append(page.Elements, state.Elements...)
-			page.Elements = append(page.Elements, &TextBox{X: MarginX, Y: top + state.H + paneGap, W: width, H: textHeight, Paragraphs: paragraphs})
-			return []Page{page}, nil
-		}
-	}
 	camera := diagram.StillCamera(k, step, scene, from-1)
 
 	// A still page of a ladder shows LadderRows rows. Every row that the

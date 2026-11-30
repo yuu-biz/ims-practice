@@ -306,12 +306,6 @@ steps:
     text: 状態はプロセスの中にあります。
   - id: shared
     checkpoint: true
-    state:
-      owner: S-CSCF · Store
-      rows:
-        - {"label": "Compose", "value": "MemoryStore"}
-        - {"label": "deploy/redundancy", "value": "Valkey"}
-        - {"label": "読み書き", "value": "Store interface"}
     title: 冗長の構成では共有の保存先
     show: [shared-is-store, shared-valkey]
     active: ''
@@ -319,6 +313,11 @@ steps:
     text: |
       `deploy/redundancy/` の構成では、`scscfstore` が同じ Store を Valkey の上に作ります。
       S-CSCF のコードは変わりません。
+  - id: whole
+    title: どちらの構成でも読み書きは Store を通る
+    active: ''
+    zoom: [scscf, store, memory, shared, valkey]
+    text: Compose では MemoryStore、`deploy/redundancy/` では Valkey が状態を持ちます。S-CSCF が読み書きするのは、どちらでも Store というインタフェースです。
 ```
 
 

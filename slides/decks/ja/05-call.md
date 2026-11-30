@@ -13,7 +13,13 @@ nodes:
   - {id: pcscf, label: P-CSCF, role: 両方の UE を担当, at: [1, 1]}
   - {id: icscf, label: I-CSCF, role: ホーム網の入口, at: [2, 0]}
   - {id: hss, label: HSS, role: 加入者のデータ, at: [4, 0]}
-  - {id: scscf, label: S-CSCF, role: 発信側と着信側を兼ねる, at: [3, 1]}
+  - id: scscf
+    label: S-CSCF
+    role: 発信側と着信側を兼ねる
+    at: [3, 1]
+    parts:
+      - {id: enum, label: ENUM で番号を変える, at: [0, 0]}
+      - {id: route, label: 次の送り先を決める, at: [1, 0]}
   - {id: mmtel, label: MMTel AS, role: 付加サービス, at: [4, 1]}
   - {id: dns, label: DNS, role: ENUM のレコード, at: [3, 2]}
 events:
@@ -890,19 +896,34 @@ events:
   - id: enum-a-x
     msg: NAPTR
     from: dns
-    to: scscf
+    to: scscf.enum
     proto: DNS
     note: (ENUM の答え)
     fields:
       - 答え: レコードが無い
-  - id: s-404
-    do: SIP URI に変えられない
-    at: scscf
+  - id: sc-number
+    val: "+12025550198"
+    note: Request-URI の tel URI
+    at: scscf.enum
+  - id: sc-norecord
+    val: レコードなし
+    note: ENUM の答え
+    at: scscf.enum
+  - id: sc-nouri
+    flow: SIP URI なし
+    from: scscf.enum
+    to: scscf.route
+    fields:
+      - Request-URI: tel URI のまま
+  - id: sc-nobgcf
+    val: BGCF なし
+    note: 電話網への出口
+    at: scscf.route
     fields:
       - 結果: BGCF が無いので、S-CSCF が 404 で答える
   - id: r404-s-as
     msg: "404"
-    from: scscf
+    from: scscf.route
     to: mmtel
     proto: SIP
     fields:
@@ -1998,21 +2019,23 @@ steps:
     text: '`tel:+12025550198` に発信します。この番号の ENUM のレコードはありません。'
   - id: no-uri
     title: S-CSCF は SIP URI に変えられない
-    only: [enum-a-x, s-404]
+    open: scscf
+    only: [enum-a-x, sc-number, sc-norecord]
+    active: sc-norecord
     focus: [scscf]
-    zoom: [scscf, dns, mmtel]
+    text: ENUM の答えにレコードが無いので、Request-URI は tel URI のままです。
+  - id: no-bgcf
+    title: 電話網への出口も無い
+    open: scscf
+    show: [sc-nouri, sc-nobgcf]
+    active: sc-nobgcf
+    focus: [scscf]
     text: このプロジェクトには BGCF が無いので、電話網へ送ることもできません。
   - id: r404
     checkpoint: true
-    state:
-      owner: S-CSCF · ENUM
-      rows:
-        - {"label": "ENUM", "value": "該当レコードなし"}
-        - {"label": "BGCF", "value": "この構成にはない"}
-        - {"label": "INVITE", "value": "404 Not Found"}
     title: S-CSCF が 404 で答える
-    only: [r404-s-as]
-    zoom: [scscf, dns, mmtel]
+    open: scscf
+    show: [r404-s-as]
     text: 404 は AS の新しい INVITE への応答です。ここでも最初のパケットの送信元が S-CSCF です。
 ```
 

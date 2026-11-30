@@ -104,14 +104,7 @@ const script = `(function () {
     const st = scene.steps[k];
     if (!slide.classList.contains('scene')) return;
     const svg = slide.querySelector('svg.diagram');
-    let hasState = false;
-    for (const state of slide.querySelectorAll('.state-figure')) {
-      const visible = state.dataset.step === st.id;
-      state.toggleAttribute('hidden', !visible);
-      hasState ||= visible;
-    }
-    slide.classList.toggle('has-state', hasState);
-    const moving = animated && !still() && !hasState;
+    const moving = animated && !still();
     const shown = svg.querySelector('.interior[data-state=open]');
     const target = st.open ? svg.querySelector('.interior[data-id="' + st.open + '"]') : null;
     const touched = new Set(st.open ? [st.open] : []);

@@ -17,7 +17,13 @@ nodes:
   - {id: pcscf, label: P-CSCF, role: 最初の中継点, at: [1, 2]}
   - {id: ue2, label: UE 2, role: 着信者, at: [0, 3]}
   - {id: agw, label: IMS-AGW, role: メディア中継ノード, at: [1, 3]}
-  - {id: mrfp, label: MRFP, role: 音声を作る, at: [3, 3]}
+  - id: mrfp
+    label: MRFP
+    role: 音声を作る
+    at: [3, 3]
+    parts:
+      - {id: in, label: 届いた 20 ms, at: [0, 0]}
+      - {id: out, label: 返す 20 ms, at: [1, 0]}
   - {id: phone1, label: phone1, role: 会議を作る, at: [0, 2]}
   - {id: phone2, label: phone2, role: 招かれる, at: [0, 3]}
   - {id: phone3, label: phone3, role: 招かれる, at: [0, 4]}
@@ -239,10 +245,18 @@ events:
   - {id: mix-up-1, msg: RTP, from: phone1, to: agw, proto: RTP}
   - {id: mix-up-2, msg: RTP, from: phone2, to: agw, proto: RTP}
   - {id: mix-up-3, msg: RTP, from: phone3, to: agw, proto: RTP}
-  - {id: mix-up-agw, msg: RTP, from: agw, to: mrfp, proto: RTP, note: (3 本)}
+  - {id: mix-up-agw, msg: RTP, from: agw, to: mrfp.in, proto: RTP, note: (3 本)}
+  - {id: mix-in-1, val: A, note: phone1 から, at: mrfp.in}
+  - {id: mix-in-2, val: B, note: phone2 から, at: mrfp.in}
+  - {id: mix-in-3, val: C, note: phone3 から, at: mrfp.in}
+  - {id: mix-out-1, val: B + C, note: phone1 へ, at: mrfp.out}
+  - {id: mix-out-2, val: A + C, note: phone2 へ, at: mrfp.out}
+  - {id: mix-out-3, val: A + B, note: phone3 へ, at: mrfp.out}
   - id: mix-sum
-    do: 参加者ごとに和を作る
-    at: mrfp
+    flow: Mix
+    note: 自分の音声を除く和
+    from: mrfp.in
+    to: mrfp.out
     fields:
       - phone1 へ: phone2 と phone3 の音声の和
       - phone2 へ: phone1 と phone3 の音声の和
@@ -759,15 +773,19 @@ steps:
     active: mix-up-agw
     detail: []
     text: RTP は IMS-AGW を通って MRFP に届きます。
+  - id: frames
+    title: MRFP が 3 人の 20 ms をそろえる
+    open: mrfp
+    show: [mix-in-1, mix-in-2, mix-in-3]
+    active: mix-in-3
+    focus: [mrfp]
+    text: 届いた RTP を 20 ms ずつに切り、参加者ごとに並べます。ここでは phone1、phone2、phone3 の音声を A、B、C と表します。
   - id: sum
-    state:
-      owner: MRFP · mix
-      rows:
-        - {"label": "A へ", "value": "B + C"}
-        - {"label": "B へ", "value": "A + C"}
-        - {"label": "C へ", "value": "A + B"}
     title: MRFP が参加者ごとに和を作る
-    show: [mix-sum]
+    open: mrfp
+    show: [mix-sum, mix-out-1, mix-out-2, mix-out-3]
+    active: mix-sum
+    focus: [mrfp]
     checkpoint: true
     text: 自分の音声は自分に返しません（TS 23.333 6.2.9）。
   - id: back

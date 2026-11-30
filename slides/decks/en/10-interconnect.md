@@ -12,7 +12,13 @@ nodes:
   - {id: dns-a, label: DNS-A, role: answers the ENUM, at: [0.9, 0]}
   - {id: ue-a1, label: UE A1, role: the UE that calls, at: [0, 1]}
   - {id: scscf-a, label: S-CSCF-A, role: the originating side, at: [0.9, 1]}
-  - {id: ibcf-a, label: IBCF-A, role: the border of network A, at: [1.8, 1]}
+  - id: ibcf-a
+    label: IBCF-A
+    role: the border of network A
+    at: [1.8, 1]
+    parts:
+      - {id: inner, label: Internal UA, at: [0, 0]}
+      - {id: outer, label: External UA, at: [1, 0]}
   - {id: ipsmgw-a, label: IP-SM-GW-A, role: the SMS AS of network A, at: [0, 2]}
   - {id: agw-a, label: IMS-AGW, role: the relay of network A, at: [0.9, 2]}
   - {id: trgw-a, label: TrGW-A, role: the media of network A, at: [1.8, 2]}
@@ -91,7 +97,7 @@ events:
   - id: inv-s-ia
     msg: INVITE
     from: scscf-a
-    to: ibcf-a
+    to: ibcf-a.inner
     proto: SIP
     fields:
       - Request-URI: the number in a SIP URI with `user=phone`
@@ -126,7 +132,7 @@ events:
       - the address in the SDP on the link: 172.28.2.11
   - id: inv-nni
     msg: INVITE
-    from: ibcf-a
+    from: ibcf-a.outer
     to: ibcf-b
     proto: SIP
     note: (on the link)
@@ -273,6 +279,25 @@ events:
     to: ue-b1
     proto: RTP
   # The two sides of an IBCF
+  - id: ia-inner
+    val: network A's
+    note: Call-ID, Via, Contact
+    at: ibcf-a.inner
+  - id: ia-dialog
+    val: a new dialog
+    note: Call-ID, tags, CSeq
+    at: ibcf-a.outer
+  - id: ia-name
+    val: external name
+    note: Via, Contact
+    at: ibcf-a.outer
+  - id: ia-new-request
+    flow: a new request
+    from: ibcf-a.inner
+    to: ibcf-a.outer
+    fields:
+      - what goes over: the number of the callee in the Request-URI
+      - what each side has of its own: Call-ID, tags, CSeq, Via, Contact
   - id: ibcfa-legs
     do: end it, and send a new request
     at: ibcf-a
@@ -831,14 +856,18 @@ steps:
       Both take the standard port 5060.
   - id: exit
     title: A request on the internal side leaves through the exit point
-    show: [inv-s-ia]
+    open: ibcf-a
+    show: [inv-s-ia, ia-inner]
+    active: inv-s-ia
     checkpoint: true
     text: |
       The request leaves the network, so IBCF-A is its exit point (TS 24.229 5.10.2).
       The S-CSCF has finished the originating side and sends it to an IBCF of its own network.
   - id: b2bua
     title: It ends the request on one side and sends it again on the other
-    show: [ibcfa-legs]
+    open: ibcf-a
+    show: [ia-new-request, ia-dialog, ia-name]
+    active: ia-new-request
     focus: [ibcf-a]
     text: |
       IBCF-A ends the request it received in its dialog with network A.
@@ -852,14 +881,10 @@ steps:
       The request on the link arrives on the external side of IBCF-B. It enters that network, so IBCF-B is its entry point (5.10.3).
       Not one Via, Route, Record-Route or Contact of a node of network A is in it.
   - id: hidden
-    state:
-      owner: IBCF · B2BUA
-      rows:
-        - {"label": "Inside network", "value": "Via / Route / Contact"}
-        - {"label": "Between networks", "value": "separate dialog"}
-        - {"label": "Exposed to peer", "value": "border address"}
     title: What the request on the link carries
-    only: [inv-nni]
+    open: ibcf-a
+    only: [inv-s-ia, inv-nni, ia-inner, ia-dialog, ia-name]
+    active: inv-nni
     detail: [inv-nni]
     checkpoint: true
     text: |

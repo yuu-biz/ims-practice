@@ -76,19 +76,18 @@ type rawScene struct {
 }
 
 type rawStep struct {
-	State      *StatePanel `yaml:"state"`
-	ID         string      `yaml:"id"`
-	Open       string      `yaml:"open"`
-	Title      string      `yaml:"title"`
-	Text       string      `yaml:"text"`
-	Show       []string    `yaml:"show"`
-	Hide       []string    `yaml:"hide"`
-	Only       *[]string   `yaml:"only"`
-	Active     *string     `yaml:"active"`
-	Focus      *[]string   `yaml:"focus"`
-	Zoom       []string    `yaml:"zoom"`
-	Detail     *[]string   `yaml:"detail"`
-	Checkpoint bool        `yaml:"checkpoint"`
+	ID         string    `yaml:"id"`
+	Open       string    `yaml:"open"`
+	Title      string    `yaml:"title"`
+	Text       string    `yaml:"text"`
+	Show       []string  `yaml:"show"`
+	Hide       []string  `yaml:"hide"`
+	Only       *[]string `yaml:"only"`
+	Active     *string   `yaml:"active"`
+	Focus      *[]string `yaml:"focus"`
+	Zoom       []string  `yaml:"zoom"`
+	Detail     *[]string `yaml:"detail"`
+	Checkpoint bool      `yaml:"checkpoint"`
 }
 
 // decodeYAML reads a fenced block as YAML into out. line is the number
@@ -605,37 +604,6 @@ func (p *parser) step(m *Model, s *Scene, r rawStep, before []string) (Step, []s
 	if e, _ := m.Event(step.Active); step.Active != "" && e.Kind.Inside() && e.Actor != step.Open {
 		return Step{}, nil, fmt.Errorf("is about %s inside %s, which it does not open", step.Active, e.Actor)
 	}
-	if r.State != nil {
-		if r.State.Owner == "" || len(r.State.Rows) == 0 {
-			return Step{}, nil, fmt.Errorf("state requires an owner and rows")
-		}
-		if source := r.State.Source; source != nil && (source.Label == "" || source.Value == "" || len(r.State.Hops) != 0) {
-			return Step{}, nil, fmt.Errorf("a value source requires a label, a value and no signal hops")
-		}
-		var last string
-		for i, hop := range r.State.Hops {
-			e, ok := m.Event(hop)
-			if !ok || e.Kind != EventMessage || !slices.Contains(drawn, hop) || (i > 0 && last != e.From) {
-				return Step{}, nil, fmt.Errorf("state hop %s is not a consecutive visible signal", hop)
-			}
-			if i == 0 {
-				n, _ := m.Node(e.From)
-				r.State.Stops = append(r.State.Stops, n.Label)
-			}
-			n, _ := m.Node(e.To)
-			r.State.Stops = append(r.State.Stops, n.Label)
-			last = e.To
-		}
-		if len(r.State.Stops) > 4 {
-			return Step{}, nil, fmt.Errorf("state route has room for four nodes")
-		}
-		for _, row := range r.State.Rows {
-			if row.Label == "" || row.Value == "" {
-				return Step{}, nil, fmt.Errorf("state row requires a label and a value")
-			}
-		}
-	}
-	step.State = r.State
 	step.Zoom = r.Zoom
 	if r.Detail != nil {
 		step.Detail = *r.Detail

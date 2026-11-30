@@ -15,7 +15,13 @@ nodes:
   - {id: bridge, label: ims0, role: the Docker bridge, at: [1, 2]}
   - {id: capture, label: capture, role: tcpdump, at: [0, 2]}
   - {id: pcap, label: pcap, role: a file in captures/, at: [0, 3]}
-  - {id: lab, label: Lab, role: takes the HEP copies, at: [2, 2]}
+  - id: lab
+    label: Lab
+    role: takes the HEP copies
+    at: [2, 2]
+    parts:
+      - {id: sip, label: SIP requests, at: [0, 0]}
+      - {id: cx, label: Cx requests, at: [1, 0]}
   - {id: ue-a, label: UE 1, role: the caller, at: [0, 3]}
   - {id: as-o, label: MMTel AS, role: AS of the caller, at: [1, 3]}
   - {id: as-t, label: MMTel AS, role: AS of the callee, at: [2, 3]}
@@ -65,9 +71,22 @@ events:
     proto: Cx
     fields:
       - Session-Id: unrelated to the Call-ID of SIP
+  - id: lab-register
+    val: REGISTER
+    note: the S-CSCF received
+    at: lab.sip
+  - id: lab-mar
+    val: MAR
+    note: the S-CSCF sent
+    at: lab.cx
+  - id: lab-cause
+    val: REGISTER
+    note: its cause (inferred)
+    at: lab.cx
   - id: link
-    do: links Cx to SIP
-    at: lab
+    flow: finds the cause
+    from: lab.sip
+    to: lab.cx
     fields:
       - Cx: the last SIP request for the same user that the same node received within 2 seconds
       - Rx: the last message with SDP, or REGISTER, that the P-CSCF received from that address
@@ -382,20 +401,21 @@ steps:
     title: The S-CSCF sends a MAR
     show: [mar]
     text: The Session-Id of Diameter is unrelated to the Call-ID of SIP.
+  - id: copies
+    title: The Lab gets a copy of both
+    open: lab
+    show: [lab-register, lab-mar]
+    focus: [lab]
+    text: Copies of the REGISTER that the S-CSCF received and of the MAR that it sent come over HEP. Neither carries a value that ties it to the other.
   - id: link
     checkpoint: true
-    state:
-      owner: Lab · REGISTER / MAR
-      rows:
-        - {"label": "Observed", "value": "REGISTER, MAR"}
-        - {"label": "Match", "value": "same node and user"}
-        - {"label": "Time window", "value": "2 seconds"}
-        - {"label": "Association", "value": "inferred"}
     title: The Lab links them
-    show: [link]
+    open: lab
+    show: [link, lab-cause]
+    active: link
     focus: [lab]
     text: |
-      The link is not written in the messages; the Lab infers it.
+      The cause of the MAR is the last SIP request for the same user that the same node received within 2 seconds. The link is not written in the messages; the Lab infers it.
       Pick the arrow and the details show it under **Link to this ladder**.
 ```
 

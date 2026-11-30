@@ -306,12 +306,6 @@ steps:
     text: The state is in the process.
   - id: shared
     checkpoint: true
-    state:
-      owner: S-CSCF · Store
-      rows:
-        - {"label": "Compose", "value": "MemoryStore"}
-        - {"label": "deploy/redundancy", "value": "Valkey"}
-        - {"label": "Access", "value": "Store interface"}
     title: A shared store in the redundant setup
     show: [shared-is-store, shared-valkey]
     active: ''
@@ -319,6 +313,11 @@ steps:
     text: |
       In the setup of `deploy/redundancy/`, `scscfstore` makes the same Store on top of Valkey.
       The code of the S-CSCF does not change.
+  - id: whole
+    title: Either way, reading and writing go through the Store
+    active: ''
+    zoom: [scscf, store, memory, shared, valkey]
+    text: In Compose a MemoryStore holds the state, in `deploy/redundancy/` Valkey does. Either way, the S-CSCF reads and writes through the Store interface.
 ```
 
 
