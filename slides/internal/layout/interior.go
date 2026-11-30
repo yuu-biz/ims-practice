@@ -38,7 +38,7 @@ const (
 	partPad        = 14.0
 	partHeadH      = 44.0
 	partMinW       = 220.0
-	partMaxW       = 440.0
+	partMaxW       = 480.0
 	partEmptyH     = 54.0
 	chipPadX       = 10.0
 	chipH          = 84.0
