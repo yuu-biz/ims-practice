@@ -316,6 +316,87 @@ func TestSendRoutingInfoOfTheIPSMGWIsNotForwarded(t *testing.T) {
 	n.ipsmgw.none(t)
 }
 
+// TS 29.338 Table 5.2.1.1-2: the HSS puts the IMSI in User-Name of a
+// successful SRA, and of a DIAMETER_ERROR_ABSENT_USER answer to an
+// IP-SM-GW while UNRI is not set. The IMSI tells the IP-SM-GW that the
+// user is absent in the CS and PS domains but not marked unreachable in
+// the IMS (TS 29.002 17.7.7). An HSS that serves those domains sets MNRF
+// or MNRG for the absent user of the query itself, not UNRI (TS 29.338
+// 5.2.1.3), so the IMSI goes by UNRI as the query found it. The SMS-GMSC
+// gets the MT Correlation ID of the IP-SM-GW in place of the IMSI, and
+// no User-Name with an absent user.
+func TestSendRoutingInfoGivesTheIPSMGWTheIMSIOfAnAbsentUser(t *testing.T) {
+	const imsiA = "001010000000001"
+	absent := diameter.Experimental(sgd.DiameterErrorAbsentUser)
+	for _, tc := range []struct {
+		name       string
+		fromIPSMGW bool
+		// registered has the IP-SM-GW registered for the user when the
+		// query comes, and unri has it report before that a delivery found
+		// the user absent.
+		registered, unri bool
+		flags            sgd.SRRFlags
+		result           diameter.Result
+		userName         string
+		// waiting is whether the address of the SC is in the message
+		// waiting data after the query.
+		waiting bool
+	}{
+		{"IP-SM-GW, success", true, true, false, 0, success, imsiA, false},
+		{"IP-SM-GW, absent user, UNRI clear", true, false, false, 0, absent, imsiA, true},
+		{"IP-SM-GW, absent user, UNRI clear, single attempt", true, false, false, sgd.SRRSingleAttemptDelivery, absent, imsiA, false},
+		{"IP-SM-GW, absent user, UNRI set", true, true, true, 0, absent, "", true},
+		{"IP-SM-GW, absent user, UNRI set, no registration", true, false, true, 0, absent, "", true},
+		{"SMS-GMSC, success", false, true, false, 0, success, mtCorrelationID, false},
+		{"SMS-GMSC, absent user, UNRI clear", false, false, false, 0, absent, "", true},
+		{"SMS-GMSC, absent user, UNRI clear, single attempt", false, false, false, sgd.SRRSingleAttemptDelivery, absent, "", false},
+		{"SMS-GMSC, absent user, UNRI set", false, true, true, 0, absent, "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			n := newS6cNetwork(t)
+			if tc.registered || tc.unri {
+				n.register(t)
+			}
+			if tc.unri {
+				if a := n.rdr(t, msisdnA, sgd.SMDeliveryCauseAbsentUser); a.Result != success {
+					t.Fatalf("RDA = %v", a.Result)
+				}
+			}
+			if !tc.registered && tc.unri {
+				// The UE deregistered, and the IP-SM-GW took its
+				// registration out of the HSS.
+				if r := n.pur(t, sh.UserIdentity{PublicIdentity: impu}, []sh.DataReference{sh.SMSRegistrationInfo},
+					smsRegistrationOverS6c("")); r != success {
+					t.Fatalf("PUR = %v", r)
+				}
+			}
+			if u := n.subscriber(t); u.UNRI != tc.unri {
+				t.Fatalf("before the query, UNRI = %v", u.UNRI)
+			}
+
+			query := sgd.SendRoutingInfoForSMRequest{MSISDN: msisdnA, SCAddress: scAddress, SRRFlags: tc.flags}
+			var answer *diam.Message
+			if tc.fromIPSMGW {
+				query.Header = diameter.NewHeader(n.node, "", realm)
+				answer = n.request(t, query.Message())
+			} else {
+				query.Header = diameter.NewHeader(n.scNode, "", realm)
+				answer = n.requestFromSC(t, query.Message())
+			}
+			a, err := sgd.ParseSendRoutingInfoForSMAnswer(answer)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if a.Result != tc.result || a.UserName != tc.userName {
+				t.Errorf("SRA = %v with User-Name %q, want %v with %q", a.Result, a.UserName, tc.result, tc.userName)
+			}
+			if waiting := slices.Contains(n.subscriber(t).MessageWaitingData, scAddress); waiting != tc.waiting {
+				t.Errorf("the address of the SC in the message waiting data = %v, want %v", waiting, tc.waiting)
+			}
+		})
+	}
+}
+
 // TS 23.040 3.2.7a and RFC 6733 6.7.1: the HSS tells the query of an
 // IP-SM-GW by the peer it came from. A query of the SMS-GMSC that writes
 // the IP-SM-GW's name in Origin-Host is still forwarded, and the SMS-GMSC
