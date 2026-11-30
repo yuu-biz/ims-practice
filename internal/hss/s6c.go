@@ -444,16 +444,14 @@ func (h *HSS) forwardToIPSMGW(ctx context.Context, request *diam.Message, origin
 		}
 	}
 	var last *diam.Message
-	sent := false
 	for _, host := range instances {
+		// Each instance gets the query as it came, with the T flag only
+		// when the SMS-GMSC set it (RFC 6733 3). The HSS sets none of its
+		// own: it goes on to the next instance only after one that never
+		// took the query or answered DIAMETER_TOO_BUSY, an error answer,
+		// after which the T flag must not be set.
 		forwarded := diameter.Forwarded(request, from)
 		diameter.SetDestination(forwarded, host, realm)
-		if sent {
-			// The query went out to an instance before, which answered it:
-			// this is the same request again, as the T flag says (RFC 6733
-			// 5.5.4).
-			forwarded.Header.CommandFlags |= diam.RetransmittedFlag
-		}
 		answer, err := (*peers).Forward(ctx, host, forwarded)
 		switch {
 		case errors.Is(err, diameter.ErrPeerUnavailable):
@@ -463,7 +461,6 @@ func (h *HSS) forwardToIPSMGW(ctx context.Context, request *diam.Message, origin
 			log.Warn("the IP-SM-GW did not answer the forwarded routing info query", "ip_sm_gw", host, "error", err.Error())
 			return diameter.ProtocolErrorAnswer(identity, request, diameter.DiameterUnableToDeliver)
 		}
-		sent = true
 		last = diameter.ForwardedAnswer(answer, request)
 		sra, err := sgd.ParseSendRoutingInfoForSMAnswer(answer)
 		if err == nil && sra.Result == diameter.Base(diameter.DiameterTooBusy) {

@@ -73,8 +73,10 @@ func (g *PeerGroup) Available() bool { return slices.ContainsFunc(g.peers, (*Pee
 // request goes out on the first open connection. When that peer does
 // not answer in time, when its connection closes before the answer
 // arrives, or when it answers DIAMETER_TOO_BUSY, which RFC 6733 7.1.3
-// says to send to an alternate peer, the request goes again to the next
-// peer, as the failover of RFC 6733 5.5.4 asks.
+// says to send to an alternate peer, the request goes to the next peer.
+// Only a request that went out and got no answer goes on with the T
+// flag, as the failover of RFC 6733 5.5.4 asks; DIAMETER_TOO_BUSY, an
+// error answer, sets none (RFC 6733 3; nextAttempt).
 //
 // Any other answer is the group's answer, DIAMETER_UNABLE_TO_DELIVER
 // among them: that peer did deliver its answer, and it says that the
@@ -107,17 +109,18 @@ func (g *PeerGroup) Request(ctx context.Context, request *diam.Message) (*diam.M
 	ctx, cancel := context.WithTimeout(ctx, answerTimeout(ctx, peers[0].node.timers))
 	defer cancel()
 	deadline, _ := ctx.Deadline()
-	sent := false
+	// unanswered is the latest attempt that went out and got no answer,
+	// nil while there is none.
+	var unanswered *diam.Message
 	for i, p := range peers {
 		message := request
-		if sent {
-			message = retransmission(request)
+		if i > 0 {
+			message = nextAttempt(request, unanswered)
 		}
 		answer, err = attempt(ctx, p, message, time.Until(deadline)/time.Duration(len(peers)-i))
 		// A request that never reached the connection, because the peer
 		// refused it or never took it, has nothing transmitted to count,
-		// and the next peer gets a first attempt rather than a
-		// retransmission (errNotSent).
+		// and changes nothing of what the next peer gets (errNotSent).
 		transmitted := !errors.Is(err, errNotSent)
 		if transmitted {
 			g.measured.sent(g.role, message)
@@ -128,7 +131,9 @@ func (g *PeerGroup) Request(ctx context.Context, request *diam.Message) (*diam.M
 		if err == nil && resultCode(answer) != DiameterTooBusy {
 			return answer, nil
 		}
-		sent = sent || transmitted
+		if transmitted && err != nil {
+			unanswered = message
+		}
 		reason := "DIAMETER_TOO_BUSY"
 		if err != nil {
 			reason = err.Error()
@@ -224,13 +229,38 @@ func (g *PeerGroup) serving(host string) []*Peer {
 	return append(named, relays...)
 }
 
+// nextAttempt is what goes to the next peer after an attempt that did
+// not end request: a copy, so that the Hop-by-Hop Identifier of the
+// next attempt does not change the message that the peer before may
+// still be writing, or that the capture of that attempt holds.
+// unanswered is the latest attempt that went out and got no answer, nil
+// while there is none.
+//
+// The T flag marks a request that may be a duplicate: it is set only
+// when no answer came to a request that went out and the request is
+// sent again, and never after an error answer (RFC 6733 3). So while
+// unanswered is nil, the copy has the T flag as request has it: no peer
+// has taken the request, since the attempts before either never went
+// out or got DIAMETER_TOO_BUSY, which says the peer did not serve it
+// (7.1.3). A request that this node originates then goes as for the
+// first time, and its connection gives it a new End-to-End Identifier.
+// A request that a relay forwards keeps the End-to-End Identifier of its
+// originator, and the T flag it came with (3).
+//
+// Once an attempt went out and got no answer, its peer may have taken
+// the request, and every attempt after it is a retransmission of that
+// one, a DIAMETER_TOO_BUSY in between or not.
+func nextAttempt(request, unanswered *diam.Message) *diam.Message {
+	if unanswered != nil {
+		return retransmission(unanswered)
+	}
+	return copyMessage(request)
+}
+
 // retransmission is request again for another peer: a copy with the T
-// flag set, so that the flag and the Hop-by-Hop Identifier of this
-// attempt do not change the message that the peer before may still be
-// writing, or that the capture of the first attempt holds. Its
-// End-to-End Identifier stays, since that and the Origin-Host are how
-// the receiver tells a duplicate of a failover from a new request (RFC
-// 6733 5.5.4).
+// flag set. Its End-to-End Identifier stays, since that and the
+// Origin-Host are how the receiver tells a duplicate of a failover from
+// a new request (RFC 6733 5.5.4).
 func retransmission(request *diam.Message) *diam.Message {
 	m := copyMessage(request)
 	m.Header.CommandFlags |= diam.RetransmittedFlag

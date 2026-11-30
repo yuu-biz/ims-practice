@@ -226,9 +226,11 @@ func (r *Relay) relay(request *diam.Message) *diam.Message {
 	ctx, cancel := context.WithTimeout(context.Background(), r.wait)
 	defer cancel()
 	ctx = WithAnswerTimeout(ctx, r.wait)
-	sent := false
-	var busy *diam.Message
-	for _, p := range candidates {
+	// unanswered is the latest attempt that went out on a connection that
+	// closed before its answer came, nil while there is none. A request
+	// that came with the T flag keeps it on every attempt (RFC 6733 3).
+	var unanswered, busy *diam.Message
+	for i, p := range candidates {
 		// A peer may take only a request of an application that it
 		// advertised, or every one when it relays (2.7). The check is
 		// made here, just before the request goes out, so that a peer
@@ -240,12 +242,8 @@ func (r *Relay) relay(request *diam.Message) *diam.Message {
 			continue
 		}
 		message := forwarded
-		if sent {
-			// The request went out to a peer before: on a connection that
-			// closed before its answer came, or to a peer that answered
-			// DIAMETER_TOO_BUSY. The next peer gets it again, with the T
-			// flag (RFC 6733 5.5.4).
-			message = retransmission(forwarded)
+		if i > 0 {
+			message = nextAttempt(forwarded, unanswered)
 		}
 		answer, err := p.Forward(ctx, message)
 		if !errors.Is(err, errNotSent) {
@@ -255,9 +253,11 @@ func (r *Relay) relay(request *diam.Message) *diam.Message {
 		case err == nil && resultCode(answer) == DiameterTooBusy:
 			// RFC 6733 7.1.3 has the node that gets DIAMETER_TOO_BUSY send
 			// the request to an alternate peer, which a relay does as any
-			// sender. When no peer is left, the answer goes back as it came.
+			// sender. That answer is an error answer, so the relay does not
+			// set the T flag for it (3; nextAttempt). When no peer is left,
+			// the answer goes back as it came.
 			r.measured.received(relayRole, message, answer)
-			sent, busy = true, answer
+			busy = answer
 			log.Info("next hop too busy", "next_hop", p.Host())
 		case err == nil:
 			r.measured.received(relayRole, message, answer)
@@ -266,7 +266,7 @@ func (r *Relay) relay(request *diam.Message) *diam.Message {
 		case errors.Is(err, errNotSent):
 			log.Info("next hop not available", "next_hop", p.Host(), "error", err.Error())
 		case errors.Is(err, errConnectionClosed):
-			sent = true
+			unanswered = message
 			log.Info("next hop went away before its answer", "next_hop", p.Host())
 		default:
 			return refuse(DiameterUnableToDeliver, "the next hop did not answer in time: "+err.Error())

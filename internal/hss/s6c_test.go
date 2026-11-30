@@ -1347,22 +1347,44 @@ func TestSendRoutingInfoGoesToAnotherInstanceOfTheIPSMGW(t *testing.T) {
 }
 
 // RFC 6733 7.1.3: an IP-SM-GW that answers DIAMETER_TOO_BUSY has the HSS
-// try an alternate peer, the next instance, which gets the same query
-// with the T flag (5.5.4).
+// try an alternate peer, the next instance. That answer is an error
+// answer, after which the T flag must not be set (RFC 6733 3), so each
+// instance gets the query as the SMS-GMSC sent it: with its End-to-End
+// Identifier, and with the T flag only when the SMS-GMSC set it, which
+// an agent keeps.
 func TestSendRoutingInfoLeavesAnIPSMGWThatIsTooBusy(t *testing.T) {
 	n := newS6cNetwork(t)
 	n.register(t)
 	second := n.anotherIPSMGW(t)
 	n.ipsmgw.busy.Store(true)
 
-	a := n.srr(t, msisdnA)
-	if a.Result != success || a.ServingNode == nil || a.ServingNode.IPSMGWName != "ipsmgw-2."+realm {
-		t.Fatalf("SRA = %v with %+v, want the answer of the second instance", a.Result, a.ServingNode)
-	}
-	first, again := n.ipsmgw.next(t), second.next(t)
-	if first.Header.EndToEndID != again.Header.EndToEndID || again.Header.CommandFlags&diam.RetransmittedFlag == 0 {
-		t.Errorf("second query: End-to-End Identifier %#x, flags %#x; want %#x with the T flag",
-			again.Header.EndToEndID, again.Header.CommandFlags, first.Header.EndToEndID)
+	for _, sentAgain := range []bool{false, true} {
+		query := sgd.SendRoutingInfoForSMRequest{
+			Header:            diameter.NewHeader(n.scNode, "", realm),
+			MSISDN:            msisdnA,
+			SupportedFeatures: sgd.SMSFSupport,
+			SCAddress:         scAddress,
+		}.Message()
+		if sentAgain {
+			// The SMS-GMSC sends again a query that got no answer before,
+			// with the End-to-End Identifier of the first.
+			query.Header.CommandFlags |= diam.RetransmittedFlag
+			query.Header.EndToEndID = 0x5c0ffee5
+		}
+		a, err := sgd.ParseSendRoutingInfoForSMAnswer(n.requestFromSC(t, query))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a.Result != success || a.ServingNode == nil || a.ServingNode.IPSMGWName != "ipsmgw-2."+realm {
+			t.Fatalf("SRA = %v with %+v, want the answer of the second instance", a.Result, a.ServingNode)
+		}
+		for _, got := range []*diam.Message{n.ipsmgw.next(t), second.next(t)} {
+			retransmitted := got.Header.CommandFlags&diam.RetransmittedFlag != 0
+			if got.Header.EndToEndID != query.Header.EndToEndID || retransmitted != sentAgain {
+				t.Errorf("query to %s: End-to-End Identifier %#x, T flag %v; want %#x of the SMS-GMSC, and the T flag %v",
+					identityOf(got, avp.DestinationHost), got.Header.EndToEndID, retransmitted, query.Header.EndToEndID, sentAgain)
+			}
+		}
 	}
 
 	// With no instance left that takes it, the answer of the last one
