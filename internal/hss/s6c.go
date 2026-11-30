@@ -157,7 +157,7 @@ func (h *HSS) reportSMDeliveryStatus(ctx context.Context, request *diam.Message,
 	// be the peer, and hide the sender. The IP-SM-GW and its HSS are in
 	// one network, with no agent between them.
 	if r.SMDeliveryOutcome.IPSMGWSMDeliveryOutcome != nil &&
-		!h.reportFromIPSMGW(cmp.Or(h.node.ReceivedFrom(request), r.OriginHost), r.OriginRealm, u) {
+		!h.fromIPSMGWOfRealm(cmp.Or(h.node.ReceivedFrom(request), r.OriginHost), r.OriginRealm, u) {
 		log.Info("delivery status report of an SMS-GMSC: the HSS ignores what it says, since the IP-SM-GW reports itself")
 		return sgd.ReportSMDeliveryStatusAnswer{Result: diameter.Base(diameter.DiameterSuccess)}
 	}
@@ -342,14 +342,14 @@ func (h *HSS) fromIPSMGW(sender string, u Subscriber) bool {
 	})
 }
 
-// reportFromIPSMGW reports whether sender, the node that a delivery
+// fromIPSMGWOfRealm reports whether sender, the node that a delivery
 // status report for u came from, is an IP-SM-GW: one that fromIPSMGW
 // knows for the user, or another IP-SM-GW of realm, the realm of the
 // report. The report of an IP-SM-GW may come after the user's
 // registration with it has gone, as for a UE that registered without
 // the SMS over IP capability: the IP-SM-GW then takes its registration
 // out of the HSS, and still answers a short message that reaches it.
-func (h *HSS) reportFromIPSMGW(sender, realm string, u Subscriber) bool {
+func (h *HSS) fromIPSMGWOfRealm(sender, realm string, u Subscriber) bool {
 	if h.fromIPSMGW(sender, u) {
 		return true
 	}

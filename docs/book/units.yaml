@@ -1189,7 +1189,7 @@ units:
       - internal/ipsmgw/sgd.go:reportDeliveryOf
       - internal/ipsmgw/sgd.go:reachableMeanwhile
       - internal/hss/s6c.go:reportSMDeliveryStatus
-      - internal/hss/s6c.go:reportFromIPSMGW
+      - internal/hss/s6c.go:fromIPSMGWOfRealm
       - internal/smsc/deliver.go:attemptHead
     tests:
       - internal/ipsmgw/chain_test.go:TestAbsentUserIsAlertedThroughTheServiceCentre
