@@ -398,7 +398,7 @@ TS 29.338 5.3.1.1.3 は、HSS が Diameter のプロキシとして、利用者�
 
 問い合わせを送ったのは、それが届いた相手で、CER の Origin-Host で分かります。ここでは IP-SM-GW ではなく DEA-B なので、HSS は問い合わせを回します。IP-SM-GW は登録で UE B1 を知っているので、サービングノードとして自分の名前を、User-Name に IMSI の代わりの MT Correlation ID を入れて答えます（TS 23.204 6.4 の手順 3c）。TS 23.040 3.2.7a は、これで IMSI が送信者の網に渡らないと述べています。
 
-答えは、要求が通った HSS、DEA-B、DEA-A を逆にたどって SC まで戻ります。戻り道を決めるのは Route-Record ではありません。要求を中継したノードは、次の相手へ送るときに付けた Hop-by-Hop Identifier で、その要求を待ち受けの記録に残しています。答えが届くと、そのノードは答えの Hop-by-Hop Identifier で記録を引き、要求を受け取ったときの Hop-by-Hop Identifier に戻して、要求を送ってきた相手に返します（RFC 6733 6.2.1、6.2.2）。Route-Record は、要求が通ったノードの記録で、ループを見つけるのに使います（6.1.3、6.1.9）。そのため、途中のノードが待ち受けの記録を失えば、答えに Route-Record があっても、そのノードから先へは戻れません。
+答えは、要求が通った HSS、DEA-B、DEA-A を逆にたどって SC まで戻ります。戻り道を決めるのは Route-Record ではありません。要求を中継したノードは、次の相手へ送るときに付けた Hop-by-Hop Identifier で、その要求を待ち受けの記録に残しています。答えが届くと、そのノードは答えの Hop-by-Hop Identifier で記録を引き、要求を受け取ったときの Hop-by-Hop Identifier に戻して、要求を送ってきた相手に返します（RFC 6733 6.2.1、6.2.2）。Route-Record は、各ノードが要求を受け取った相手の名前を 1 ホップごとに足したもので、ループを見つけるのに使います（6.1.3、6.1.9）。そのため、途中のノードが待ち受けの記録を失えば、答えに Route-Record があっても、そのノードから先へは戻れません。
 
 ![SC-A が TFR を DEA-A に送り、DEA-A が DEA-B に、DEA-B が、自分に接続していて Destination-Host が指す IP-SM-GW-B に送る](figures/10-interconnect.sms-b.host.svg)
 
