@@ -11,7 +11,13 @@ nodes:
   - {id: ue2, label: UE 2, role: the recipient, at: [0, 1]}
   - {id: pcscf, label: P-CSCF, role: the first hop, at: [1, 1]}
   - {id: icscf, label: I-CSCF, role: entry of the home network, at: [2, 0]}
-  - {id: scscf, label: S-CSCF, role: evaluates the iFCs, at: [2, 1]}
+  - id: scscf
+    label: S-CSCF
+    role: evaluates the iFCs
+    at: [2, 1]
+    parts:
+      - {id: ifc, label: iFCs in order, at: [0, 0]}
+      - {id: next, label: Next hop, at: [1, 0]}
   - id: hss
     label: HSS
     role: subscriber data
@@ -19,7 +25,14 @@ nodes:
     parts:
       - {id: report, label: Takes the report, at: [0, 0]}
       - {id: record, label: Data of UE 2, at: [1, 0]}
-  - {id: ipsmgw, label: IP-SM-GW, role: the AS for SMS, at: [3, 1]}
+  - id: ipsmgw
+    label: IP-SM-GW
+    role: the AS for SMS
+    at: [3, 1]
+    parts:
+      - {id: rp, label: RP and TP, at: [0, 0]}
+      - {id: sgd, label: SGd, at: [1, 0]}
+      - {id: store, label: Shared Store, at: [1, 1]}
   - {id: sc, label: SC, role: holds and delivers, at: [4, 1]}
 events:
   - id: r1-ue2-p
@@ -39,7 +52,7 @@ events:
   - id: r1-i-s
     msg: REGISTER
     from: icscf
-    to: scscf
+    to: scscf.ifc
     proto: SIP
     note: (2nd)
   - id: r1ok-s-i
@@ -57,16 +70,23 @@ events:
     from: pcscf
     to: ue2
     proto: SIP
-  - id: scscf-ifc0
-    do: matches the iFC of priority 0
-    at: scscf
+  - id: ifc-hit0
+    val: priority 0
+    note: the iFC that matches
+    at: scscf.ifc
+    slot: hit
     fields:
       - Condition: Every REGISTER
       - Goes to: The IP-SM-GW, with the MSISDN as ServiceInfo
       - DefaultHandling: "SESSION_CONTINUED: the registration stays if the IP-SM-GW does not answer"
+  - id: ifc-to0
+    val: IP-SM-GW
+    note: the third-party REGISTER goes to
+    at: scscf.next
+    slot: to
   - id: tp-register
     msg: REGISTER
-    from: scscf
+    from: scscf.next
     to: ipsmgw
     proto: SIP
     note: (third-party)
@@ -185,7 +205,7 @@ events:
   - id: m1-p-s
     msg: MESSAGE
     from: pcscf
-    to: scscf
+    to: scscf.ifc
     proto: SIP
     note: (1st)
     fields:
@@ -193,13 +213,27 @@ events:
       - Record-Route: "None: no dialog follows"
   - id: m1-s-ip
     msg: MESSAGE
-    from: scscf
-    to: ipsmgw
+    from: scscf.next
+    to: ipsmgw.rp
     proto: SIP
     note: (1st)
     fields:
       - Route: The IP-SM-GW on top, then the S-CSCF with `odi`
       - P-Asserted-Identity: UE 1's SIP URI and tel URI
+  - id: ifc-hit1
+    val: priority 1
+    note: the iFC that matches
+    at: scscf.ifc
+    slot: hit
+    fields:
+      - Method: MESSAGE
+      - Content-Type: "`application/vnd.3gpp.sms`"
+      - Session case: "ORIGINATING_REGISTERED: a registered user sends it"
+  - id: ifc-to1
+    val: IP-SM-GW
+    note: on top of Route
+    at: scscf.next
+    slot: to
   - id: scscf-ifc1
     do: matches the iFC of priority 1
     at: scscf
@@ -228,16 +262,21 @@ events:
     proto: SIP
     note: (1st)
   - id: ipsmgw-rp
-    do: checks the RP-DATA
-    at: ipsmgw
+    val: RP-DATA
+    note: checks the body of the MESSAGE
+    at: ipsmgw.rp
     fields:
       - Decoding: Does it decode?
       - RP-DA: Is it the SC's number, `12025550100`?
       - P-Asserted-Identity: Is there a tel URI?
       - If not: The submit report is an RP-ERROR
+  - id: ip-submit
+    flow: SMS-SUBMIT
+    from: ipsmgw.rp
+    to: ipsmgw.sgd
   - id: ofr
     msg: OFR
-    from: ipsmgw
+    from: ipsmgw.sgd
     to: sc
     proto: SGd
     fields:
@@ -385,12 +424,21 @@ events:
   - id: srr2-fwd
     msg: SRR
     from: hss
-    to: ipsmgw
+    to: ipsmgw.sgd
     proto: S6c
     note: (to deliver)
     fields:
       - Destination-Host: The IP-SM-GW registered for the user, which the HSS writes in
       - Origin-Host: Still the SC. The HSS adds a Route-Record of the SC
+  - id: ip-corr
+    val: MT Correlation ID
+    note: kept with UE 2's IMSI
+    at: ipsmgw.store
+    slot: corr
+    fields:
+      - The user: Known from R5, with the IMSI that the UDA gave, so it asks the HSS nothing
+      - MT Correlation ID: The first six digits of the IMSI, then nine random digits
+      - The Store: Keeps the ID with the IMSI for five minutes, for every instance
   - id: ipsmgw-corr
     do: answers in place of the HSS
     at: ipsmgw
@@ -400,7 +448,7 @@ events:
       - The Store: Keeps the ID with the IMSI for five minutes, for every instance
   - id: sra2-ip
     msg: SRA
-    from: ipsmgw
+    from: ipsmgw.sgd
     to: hss
     proto: S6c
     note: (to deliver)
@@ -419,7 +467,7 @@ events:
   - id: tfr
     msg: TFR
     from: sc
-    to: ipsmgw
+    to: ipsmgw.sgd
     proto: SGd
     fields:
       - Destination-Host: The IP-SM-GW of the SRA. A TFR always names its node
@@ -427,8 +475,10 @@ events:
       - SC-Address: "`12025550100`, which becomes the RP-OA"
       - SM-RP-UI: SMS-DELIVER
   - id: ipsmgw-find
-    do: finds the user by the MT Correlation ID
-    at: ipsmgw
+    val: UE 2
+    note: the recipient, by the IMSI of the ID
+    at: ipsmgw.store
+    slot: corr
     fields:
       - User-Name: Turned back into the IMSI in the Store, and matched against the IMSI read in the UDA of R5
       - Recipient: "`tel:+12025550102`, the tel URI of the IMSI"
@@ -447,12 +497,12 @@ events:
   - id: m3-i-s
     msg: MESSAGE
     from: icscf
-    to: scscf
+    to: scscf.ifc
     proto: SIP
     note: (3rd)
   - id: m3-s-p
     msg: MESSAGE
-    from: scscf
+    from: scscf.next
     to: pcscf
     proto: SIP
     note: (3rd)
@@ -476,6 +526,14 @@ events:
     note: (UE 2)
     fields:
       - Server-Name: UE 2's S-CSCF
+  - id: ifc-none
+    val: none
+    note: the iFC that matches
+    at: scscf.ifc
+    slot: hit
+    fields:
+      - Terminating criteria: "None: a MESSAGE to UE 2 does not have the session case of priority 1"
+      - With one: Each MESSAGE of the IP-SM-GW would come back to it in a loop
   - id: scscf-mt
     do: checks the terminating iFC and the contacts
     at: scscf
@@ -855,14 +913,17 @@ events:
     val: "true"
     note: UNRI
     at: hss.record
+    slot: unri
   - id: hss-mwd
     val: SC address
     note: MWD
     at: hss.record
+    slot: mwd
   - id: hss-sra
     val: none
     note: serving node in an SRA
     at: hss.record
+    slot: sra
   - id: hss-absent
     do: puts the SC in the MWD
     at: hss
@@ -944,7 +1005,7 @@ events:
   - id: a6-rfsm
     msg: Ready-For-SM
     from: ipsmgw
-    to: hss
+    to: hss.report
     proto: S6c
     note: (A6)
     fields:
@@ -953,8 +1014,10 @@ events:
       - User-Identifier: UE 2's MSISDN
       - IP-SM-GW-Number: The IP-SM-GW that tells
   - id: hss-present
-    do: clears UNRI
-    at: hss
+    val: none
+    note: UNRI
+    at: hss.record
+    slot: unri
     fields:
       - Checks: Is it the number of UE 2's IP-SM-GW?
       - UNRI: Cleared
@@ -1245,22 +1308,29 @@ events:
   - id: b4-rdr
     msg: RDR
     from: ipsmgw
-    to: hss
+    to: hss.report
     proto: S6c
     note: (B4)
     fields:
       - SM-Delivery-Cause: UE_MEMORY_CAPACITY_EXCEEDED, in IP-SM-GW-SM-Delivery-Outcome
       - When: After the TFA
+  - id: hss-mwd-b
+    val: SC address
+    note: MWD
+    at: hss.record
+    slot: mwd
   - id: hss-mcef
-    do: sets MCEF
-    at: hss
+    val: "true"
+    note: MCEF
+    at: hss.record
+    slot: mcef
     fields:
       - MWD: The SC's address goes in
       - MCEF: Set
       - UNRI: "Not set: the UE is reachable and has no room"
   - id: b4-rda
     msg: RDA
-    from: hss
+    from: hss.report
     to: ipsmgw
     proto: S6c
     note: (B4)
@@ -1329,15 +1399,17 @@ events:
   - id: b6-rfsm
     msg: Ready-For-SM
     from: ipsmgw
-    to: hss
+    to: hss.report
     proto: S6c
     note: (B6)
     fields:
       - Alert-Reason: UE_MEMORY_AVAILABLE
       - In MAP: READY_FOR_SM with the alert reason memoryAvailable
   - id: hss-mem
-    do: clears MCEF and UNRI
-    at: hss
+    val: none
+    note: MCEF
+    at: hss.record
+    slot: mcef
     fields:
       - MCEF, UNRI: Cleared
       - Alerts: The SCs in the MWD
@@ -1762,6 +1834,13 @@ However it travels, a short message is made of the same two layers.
 id: nodes
 lead: "Besides the CSCFs, which route SIP, two nodes speak to the SMS network: the IP-SM-GW and the SC."
 steps:
+  - id: all
+    title: The eight nodes of SMS
+    whole: true
+    focus: [ue1, ue2, pcscf, icscf, scscf, hss, ipsmgw, sc]
+    text: |
+      One way is SIP, from the UEs on the left through the CSCFs; the other is Diameter, between the IP-SM-GW, the SC and the HSS on the right.
+      The IP-SM-GW joins the two.
   - id: ues
     title: UE 1 and UE 2 (172.28.0.100, 101)
     focus: [ue1, ue2]
@@ -1818,53 +1897,55 @@ lead: The S-CSCF knows nothing of SMS. It sends to the IP-SM-GW the requests tha
 steps:
   - id: register
     title: A REGISTER matches priority 0
-    only: [r1-i-s, scscf-ifc0]
-    focus: [scscf]
+    open: scscf
+    only: [ifc-hit0]
+    active: ifc-hit0
     text: Once a registration succeeds, the S-CSCF looks for the criteria that a REGISTER matches. Priority 0 matches every REGISTER.
   - id: third-party
     title: A third-party REGISTER goes to the IP-SM-GW
-    show: [tp-register]
+    open: scscf
+    show: [ifc-to0, tp-register]
+    active: tp-register
     checkpoint: true
     text: The body holds the MSISDN of the user, the ServiceInfo of the iFC.
   - id: submit
     title: The UE's MESSAGE matches priority 1
-    only: [m1-p-s, scscf-ifc1]
-    focus: [scscf]
-    text: A MESSAGE from a registered user whose Content-Type is `application/vnd.3gpp.sms`.
+    open: scscf
+    hide: [tp-register]
+    show: [ifc-hit1]
+    active: ifc-hit1
+    text: A MESSAGE from a registered user whose Content-Type is `application/vnd.3gpp.sms`. It matches when all three conditions hold.
   - id: submit-on
     title: The MESSAGE goes to the IP-SM-GW
-    show: [m1-s-ip]
+    open: scscf
+    show: [ifc-to1, m1-s-ip]
+    active: m1-s-ip
     checkpoint: true
     text: "It does not go to the SC of the Request-URI: the IP-SM-GW is put on top of Route."
   - id: deliver
     title: The IP-SM-GW's MESSAGE matches no criterion
-    only: [m3-i-s, scscf-mt]
-    focus: [scscf]
+    open: scscf
+    hide: [m1-s-ip]
+    show: [ifc-none]
+    active: ifc-none
     text: No criterion of UE 2 is for a MESSAGE to the user, so the S-CSCF calls no AS.
   - id: deliver-on
     title: The MESSAGE goes on to UE 2
     detail: [scscf-mt]
-    show: [m3-s-p]
+    show: [m3-i-s, scscf-mt, m3-s-p]
+    active: m3-s-p
     text: A criterion for it would bring the IP-SM-GW's own MESSAGE back to the IP-SM-GW.
-```
 
-The S-CSCF knows nothing of SMS. The iFCs from the HSS say which request goes to which AS.
+```
 
 | Priority | Requests that match | Where they go |
 | --- | --- | --- |
 | 0 | Every REGISTER | The IP-SM-GW, with the MSISDN of the user. |
 | 1 | A MESSAGE from a registered user whose Content-Type is `application/vnd.3gpp.sms` | The IP-SM-GW |
 
-- The iFCs are in `deploy/compose/hss.yaml` and reach the S-CSCF in the User-Data of the SAA at registration. The guide shows the YAML and the XML side by side.
-- In the XML, ConditionTypeCNF says how the conditions combine: the SPTs of one Group are ORed, the Groups are ANDed.
+- The iFCs are in `deploy/compose/hss.yaml` and reach the S-CSCF in the User-Data of the SAA at registration. The guide shows the YAML and the XML side by side. In the XML, ConditionTypeCNF says how the conditions combine: the SPTs of one Group are ORed, the Groups are ANDed.
 
-> Guide: ["The filter criteria"](../../../docs/guide/en/sms.md#the-filter-criteria). TS 29.228 B.2.2, B.2.3, Annex E.
-
----
-
-## A short message to a user matches no criterion
-
-The criterion of priority 1 in `deploy/compose/hss.yaml` has three groups of conditions:
+The criterion of priority 1 has these three groups of conditions:
 
 ```text
      method is MESSAGE
@@ -1872,12 +1953,12 @@ The criterion of priority 1 in `deploy/compose/hss.yaml` has three groups of con
  AND session case is ORIGINATING_REGISTERED
 ```
 
-- A MESSAGE that the IP-SM-GW sends to a user is of the terminating case, so it does not match. No criterion is for that case: one would bring each MESSAGE of the IP-SM-GW back to it in a loop.
-- A short message from another network does not come in a MESSAGE either. The SC of that network hands it to the IP-SM-GW over SGd.
+- A MESSAGE that the IP-SM-GW sends to a user is of the terminating case, so it does not match. No criterion is for that case: one would bring each MESSAGE of the IP-SM-GW back to it in a loop. A short message from another network does not come in a MESSAGE either: the SC of that network hands it to the IP-SM-GW over SGd.
 
-> Guide: ["The filter criteria"](../../../docs/guide/en/sms.md#the-filter-criteria) and [Connect two IMS networks, "Short messages across"](../../../docs/guide/en/interconnect.md#short-messages-across). TS 23.218 5.2.3 NOTE 5. TS 23.204 6.4.
+> Guide: ["The filter criteria"](../../../docs/guide/en/sms.md#the-filter-criteria) and [Connect two IMS networks, "Short messages across"](../../../docs/guide/en/interconnect.md#short-messages-across). TS 29.228 B.2.2, B.2.3, Annex E. TS 23.218 5.2.3 NOTE 5. TS 23.204 6.4.
 
 ---
+
 
 ## The shape of the whole: six MESSAGEs
 
@@ -1889,6 +1970,7 @@ lead: The SIP 202 and 200 say that a MESSAGE arrived, an RP-ACK that the short m
 steps:
   - id: submit
     title: UE 1 sends, and the IP-SM-GW answers 202 (1 to 4)
+    whole: true
     show: [ov-m1, ov-m1a]
     active: ov-m1a
     detail: []
@@ -1897,6 +1979,7 @@ steps:
       The 202 only says that the IP-SM-GW got the MESSAGE.
   - id: accept
     title: The SC takes it on, and the submit report comes back (5 to 7)
+    whole: true
     show: [ov-ofr, ov-srr1, ov-srr1-fwd, ov-sra1-ip, ov-sra1, ov-ofa, ov-m2, ov-m2a]
     active: ov-m2
     detail: []
@@ -1906,6 +1989,7 @@ steps:
       The RP-ACK of the submit report tells UE 1 that the SC took it on.
   - id: deliver
     title: The SC delivers, and UE 2 sends the delivery report (8 to 12)
+    whole: true
     show: [ov-srr2, ov-srr2-fwd, ov-sra2-ip, ov-sra2, ov-tfr, ov-m3, ov-m3a, ov-m4, ov-m4a, ov-tfa]
     active: ov-tfa
     detail: []
@@ -1915,6 +1999,7 @@ steps:
       The TFA goes back to the SC after the delivery report. The report of the IP-SM-GW to the HSS that follows it is left out.
   - id: status
     title: The status report reaches UE 1 (13 to 15)
+    whole: true
     show: [ov-srr3, ov-srr3-fwd, ov-sra3-ip, ov-sra3, ov-tfr3, ov-m5, ov-m5a, ov-m6, ov-m6a, ov-tfa3]
     active: ov-m5
     detail: []
@@ -2048,11 +2133,13 @@ steps:
     text: The second Route is the S-CSCF itself with `odi`. An AS that sent the request back would let the S-CSCF go on with the next iFC. The IP-SM-GW does not.
   - id: accepted
     title: The IP-SM-GW accepts with 202 (4)
+    whole: true
     show: [m1a-ip-s, m1a-s-p, m1a-p-ue1]
     active: m1a-ip-s
     text: |
       202, not 200: nothing has been delivered yet.
       What becomes of the short message is told by the submit report, not by the 202.
+
 ```
 
 | Look at | What to see |
@@ -2079,19 +2166,23 @@ lead: The IP-SM-GW hands the short message to the SC over SGd. The SC checks the
 steps:
   - id: check
     title: The IP-SM-GW checks the RP-DATA
+    open: ipsmgw
     only: [m1-s-ip, ipsmgw-rp]
-    focus: [ipsmgw]
+    active: ipsmgw-rp
     checkpoint: true
     text: It checks after the 202. If any check fails, the submit report is an RP-ERROR.
   - id: ofr
-    title: It hands it to the SC (OFR)
-    only: [ofr]
-    zoom: [ipsmgw, sc, hss]
+    title: It takes out the SMS-SUBMIT and hands it to the SC (OFR)
+    open: ipsmgw
+    hide: [m1-s-ip]
+    show: [ip-submit, ofr]
+    active: ofr
     checkpoint: true
-    text: SGd command 8388645. SM-RP-UI holds UE 1's SMS-SUBMIT as it is.
+    text: It takes off the RP layer of the SIP body and puts the TPDU inside into SGd command 8388645. SM-RP-UI holds UE 1's SMS-SUBMIT as it is.
   - id: srr
     title: The SC asks the HSS about the recipient's number (SRR)
-    show: [srr1]
+    only: [ofr, srr1]
+    active: srr1
     zoom: [ipsmgw, sc, hss]
     checkpoint: true
     text: S6c command 8388647. It checks that a user has the number.
@@ -2165,10 +2256,12 @@ steps:
     text: UE 1 kept the Call-ID of step 1. It compares In-Reply-To with it and records the message as accepted.
   - id: ok
     title: UE 1 answers 200 (7)
+    whole: true
     show: [m2a-ue1-p, m2a-p-s, m2a-s-i, m2a-i-ip]
     active: m2a-ue1-p
     detail: []
     text: "The 200 goes back to the IP-SM-GW through the I-CSCF: a response follows the Via."
+
 ```
 
 | Look at | What to see |
@@ -2210,14 +2303,14 @@ steps:
     text: As for the first query. The query keeps the Origin-Host of the SC.
   - id: correlate
     title: The IP-SM-GW gives an MT Correlation ID
-    show: [ipsmgw-corr]
-    focus: [ipsmgw]
-    zoom: [ipsmgw, sc, hss]
+    open: ipsmgw
+    show: [ip-corr]
+    active: ip-corr
     checkpoint: true
     text: It keeps the ID with UE 2's IMSI in the shared `Store`, so that whichever instance gets the TFR finds UE 2.
   - id: sra
     title: The IP-SM-GW again (SRA)
-    show: [sra2-ip, sra2]
+    show: [ipsmgw-corr, sra2-ip, sra2]
     active: sra2
     zoom: [ipsmgw, sc, hss]
     checkpoint: true
@@ -2230,9 +2323,12 @@ steps:
     text: SGd command 8388646. This TFR gets no answer until the delivery is over.
   - id: find
     title: The IP-SM-GW finds UE 2 by the MT Correlation ID
+    open: ipsmgw
+    hide: [ipsmgw-corr]
     show: [ipsmgw-find]
-    focus: [ipsmgw]
+    active: ipsmgw-find
     text: It turns the ID back into the IMSI, and finds UE 2 by the IMSI read in the UDA of R5. It puts the delivery in the shared `Store` before the MESSAGE goes.
+
 ```
 
 | Look at | What to see |
@@ -2277,10 +2373,12 @@ steps:
     text: The S-CSCF adds P-Called-Party-ID and follows UE 2's Path.
   - id: ok
     title: UE 2 answers 200 (10)
+    whole: true
     show: [m3a-ue2-p, m3a-p-s, m3a-s-i, m3a-i-ip]
     active: m3a-ue2-p
     checkpoint: true
     text: The 200 only says that the MESSAGE arrived. Whether UE 2 took the short message, the delivery report says.
+
 ```
 
 | Look at | What to see |
@@ -2322,6 +2420,7 @@ steps:
     text: Route is the IP-SM-GW, then the S-CSCF with `odi`.
   - id: accepted
     title: The IP-SM-GW answers 202
+    whole: true
     show: [m4a-ip-s, m4a-s-p, m4a-p-ue2]
     active: m4a-ip-s
     detail: []
@@ -2390,6 +2489,7 @@ steps:
     text: SM-RP-UI is the SMS-STATUS-REPORT. The recipient is the MT Correlation ID of that answer.
   - id: send
     title: The status report reaches UE 1 (14)
+    whole: true
     only: [m5-ip-i, lir-m5, lia-m5, m5-i-s, m5-s-p, m5-p-ue1]
     active: m5-ip-i
     checkpoint: true
@@ -2398,6 +2498,7 @@ steps:
       TP-MR is the one of the SMS-SUBMIT, so UE 1 knows which message the report is about.
   - id: ok
     title: UE 1 answers 200
+    whole: true
     hide: [lir-m5, lia-m5]
     show: [m5a-ue1-p, m5a-p-s, m5a-s-i, m5a-i-ip]
     active: m5a-ue1-p
@@ -2405,14 +2506,17 @@ steps:
     text: Here too, the 200 only says that the MESSAGE arrived.
   - id: report
     title: UE 1 sends a delivery report (15)
+    whole: true
     only: [m6-ue1-p, m6-p-s, m6-s-ip]
     active: m6-ue1-p
     text: Like UE 2 in step 11, it says that the status report arrived. UE 1's own iFC takes it to the IP-SM-GW.
   - id: end
     title: The 202 and the TFA end the delivery
+    whole: true
     show: [m6a-ip-s, m6a-s-p, m6a-p-ue1, tfa3, rdr3, rda3]
     active: tfa3
     text: The IP-SM-GW answers 202, tells the SC in a TFA that the status report was delivered, and reports that delivery to the HSS in an RDR.
+
 ```
 
 - UE 1 asked for a status report with TP-SRR in the SMS-SUBMIT.
@@ -2446,12 +2550,14 @@ steps:
     text: "UE 2 is set to `{\"available\": false}` on its control API, and UE 1 sends a short message."
   - id: message
     title: The MESSAGE reaches UE 2
+    whole: true
     show: [a1-ip-i, a1-i-s, a1-s-p, a1-p-ue2]
     active: a1-p-ue2
     detail: []
     text: By the way of step 8. The LIR of the I-CSCF is left out.
   - id: "480"
     title: UE 2 answers 480 (A2)
+    whole: true
     show: [a2-ue2-p, a2-p-s, a2-s-i, a2-i-ip]
     active: a2-ue2-p
     checkpoint: true
@@ -2527,11 +2633,13 @@ lead: A request of UE 2 that reaches the IP-SM-GW says that UE 2 is back. The ne
 steps:
   - id: message
     title: UE 2 sends a request (A5)
+    whole: true
     only: [a5-ue2-p, a5-p-s, a5-s-ip]
     active: a5-ue2-p
     text: "After `{\"available\": true}`. Any request does; here it is a short message of UE 2's own. Its OFR is left out."
   - id: accepted
     title: The IP-SM-GW answers 202
+    whole: true
     show: [a5a-ip-s, a5a-s-p, a5a-p-ue2]
     active: a5a-ip-s
     detail: []
@@ -2547,20 +2655,27 @@ steps:
     only: [a6-rfsm]
     zoom: [ipsmgw, sc, hss]
     text: This project's own command. A network sends this news in READY_FOR_SM of MAP, which this project does not speak.
+  - id: record
+    title: The HSS still holds UNRI and the SC in the MWD
+    open: hss
+    hide: [a6-rfsm]
+    show: [hss-unri, hss-mwd]
+    active: hss-unri
+    text: The UNRI it set in A4, and the address of the SC that it put in the MWD.
   - id: hss
     title: The HSS clears UNRI
+    open: hss
     show: [hss-present]
-    focus: [hss]
-    zoom: [ipsmgw, sc, hss]
-    text: It acts only if the number is that of the IP-SM-GW UE 2 registered at.
+    active: hss-present
+    text: It acts only if the number is that of the IP-SM-GW UE 2 registered at. The address of the SC stays in the MWD, to be alerted next.
   - id: alert
     title: "The HSS answers and alerts the SC (A7: ALR)"
     detail: [a6-rfsm]
-    hide: [hss-present]
-    show: [a6-ans, a7-alr]
+    show: [a6-rfsm, a6-ans, a7-alr]
     active: a7-alr
     zoom: [ipsmgw, sc, hss]
     text: The HSS answers without waiting for the ALR to finish, so the answer and the ALR come in either order.
+
 ```
 
 ```ladder
@@ -2616,12 +2731,14 @@ steps:
     text: From here on, as in steps 8 to 12.
   - id: deliver
     title: UE 2 takes it and answers 200
+    whole: true
     only: [a8-tfr, a8-ip-i, a8-i-s, a8-s-p, a8-p-ue2, a8a-ue2-p, a8a-p-s, a8a-s-i, a8a-i-ip]
     active: a8a-ue2-p
     detail: []
     text: The MESSAGE comes in through the I-CSCF and reaches UE 2. The LIR is left out.
   - id: report
     title: The delivery report ends the delivery (A9)
+    whole: true
     only: [a8-tfr, a9-ue2-p, a9-p-s, a9-s-ip, a9a-ip-s, a9a-s-p, a9a-p-ue2, a9-tfa]
     active: a9-tfa
     text: UE 2's delivery report reaches the IP-SM-GW, and the TFA says 2001.
@@ -2659,11 +2776,13 @@ steps:
     text: "UE 2 is set to `{\"full\": true}` with `PUT /sms-memory`, and UE 1 sends a short message."
   - id: message
     title: UE 2 answers the MESSAGE with 200
+    whole: true
     show: [b1-ip-i, b1-i-s, b1-s-p, b1-p-ue2, b1a-ue2-p, b1a-p-s, b1a-s-i, b1a-i-ip]
     active: b1a-ue2-p
     text: The short message gets as far as UE 2. The LIR is left out.
   - id: error
     title: The delivery report is an RP-ERROR (B2)
+    whole: true
     only: [b1-tfr, b2-ue2-p, b2-p-s, b2-s-ip, b2a-ip-s, b2a-s-p, b2a-p-ue2]
     active: b2-ue2-p
     checkpoint: true
@@ -2682,11 +2801,10 @@ steps:
     text: The cause is UE_MEMORY_CAPACITY_EXCEEDED.
   - id: hold
     title: The HSS sets MCEF
-    show: [hss-mcef, b4-rda]
+    open: hss
+    show: [hss-mwd-b, hss-mcef, b4-rda]
     active: hss-mcef
-    focus: [hss]
-    zoom: [ipsmgw, sc, hss]
-    text: The UE is reachable and only has no room, so UNRI is not set.
+    text: The UE is reachable and only has no room, so UNRI is not set. The address of the SC goes into the MWD before the RDA.
   - id: ignored
     title: The SC's report changes nothing (B4)
     show: [b4-rdr-sc, hss-ignores-b4, b4-rda-sc]
@@ -2716,11 +2834,13 @@ lead: When UE 2 has room again, it says so itself. The RP-ACK comes back to UE 2
 steps:
   - id: smma
     title: UE 2 sends an RP-SMMA (B5)
+    whole: true
     only: [b5-ue2-p, b5-p-s, b5-s-ip]
     active: b5-ue2-p
     text: "With `{\"full\": false}`, UE 2 sends the notification it owes, in a MESSAGE."
   - id: accepted
     title: The IP-SM-GW answers 202 at once
+    whole: true
     show: [b5a-ip-s, b5a-s-p, b5a-p-ue2]
     active: b5a-ip-s
     checkpoint: true
@@ -2731,26 +2851,34 @@ steps:
     zoom: [ipsmgw, sc, hss]
     checkpoint: true
     text: The same command of this project's own as in A6, with Alert-Reason UE_MEMORY_AVAILABLE.
+  - id: record
+    title: The HSS still holds MCEF and the SC in the MWD
+    open: hss
+    hide: [b6-rfsm]
+    show: [hss-mwd-b, hss-mcef]
+    active: hss-mcef
+    text: The MCEF it set in B4, and the address of the SC that it put in the MWD.
   - id: hss
     title: The HSS clears MCEF and UNRI
+    open: hss
     show: [hss-mem]
-    focus: [hss]
-    zoom: [ipsmgw, sc, hss]
+    active: hss-mem
     text: It then alerts the SCs in the MWD.
   - id: alert
     title: The HSS answers and alerts the SC (B7)
-    hide: [hss-mem]
-    show: [b6-ans, b7-alr, b7-ala]
+    show: [b6-rfsm, b6-ans, b7-alr, b7-ala]
     active: b7-alr
     zoom: [ipsmgw, sc, hss]
     text: As in A7, the answer and the ALR come in either order.
   - id: ack
     title: The RP-ACK reaches UE 2 (B8)
+    whole: true
     only: [b6-ans, b8-ip-i, b8-i-s, b8-s-p, b8-p-ue2]
     active: b8-ip-i
     text: |
       The HSS has taken it, so the IP-SM-GW sends the RP-ACK. The UE is never told that news arrived which did not.
       The resend is the one of A8 and A9.
+
 ```
 
 | Step | What to see |
@@ -2864,6 +2992,7 @@ steps:
     text: The OFA refuses the short message. No delivery is tried.
   - id: report
     title: The submit report is an RP-ERROR
+    whole: true
     only: [f-ofa, frep-ip-i, frep-i-s, frep-s-p, frep-p-ue1]
     active: frep-ip-i
     checkpoint: true
@@ -2895,6 +3024,24 @@ steps:
 The filter is `gsm_a.rp.cause || gsm_sms.tp-fcs || diameter.cmd.code == 8388647`.
 
 > Guide: ["When it fails"](../../../docs/guide/en/sms.md#when-it-fails). TS 24.011 Table 8.4. TS 23.040 9.2.3.22. TS 29.338 5.2.1.3.
+
+---
+
+## Summing up
+
+- A UE sends a short message to the SC, not to the recipient. The iFC of the S-CSCF takes it to the IP-SM-GW, and the IP-SM-GW hands it to the SC over SGd.
+- The SC asks the HSS over S6c which node serves the recipient. The HSS forwards the query to the IP-SM-GW of the recipient, which answers with its own address and an MT Correlation ID, and the SC has it deliver with a TFR. The IP-SM-GW registers itself in the HSS once the reg event of the registration shows `+g.3gpp.smsip`.
+- The 202 and the 200 say that a MESSAGE arrived, an RP-ACK that the short message was taken on, and the status report that it reached the recipient.
+- When the recipient cannot take it, the SC holds it, and the HSS writes the SC into the MWD and sets UNRI or MCEF. The news that the UE is back has it sent again, or the retry of the SC when no news comes, and the end of the validity period drops it.
+
+> Book: [Delivering SMS and reporting on it](../../../docs/book/en/sms.md)
+> The supplementary services are in the guide [Supplementary services with the MMTel AS](../../../docs/guide/en/mmtel.md), and the VoLTE call, which builds on them, in [The VoLTE call flow](../../../docs/guide/en/volte.md).
+
+---
+
+# Reference
+
+How to read the body, the display filters, where the code is, and how to run it yourself.
 
 ---
 
@@ -2988,15 +3135,3 @@ The flow of this deck reads without running anything. To see it in a capture of 
 - Open the capture. ["Open the capture"](../../../docs/guide/en/sms.md#open-the-capture). Wireshark decodes the body of each MESSAGE by itself. The whole ladder is under ["Sending and delivering"](../../../docs/guide/en/sms.md#sending-and-delivering-hello-ue-b-this-is-ue-a).
 - Send from the Lab. [Watch the IMS in the Lab, "Drive the UE simulators"](../../../docs/guide/en/lab.md#drive-the-ue-simulators). The Lab draws one ladder per Call-ID, so the six MESSAGEs are six ladders.
 - Clean up. ["Clean up"](../../../docs/guide/en/sms.md#clean-up).
-
----
-
-## Summing up
-
-- A UE sends a short message to the SC, not to the recipient. The iFC of the S-CSCF takes it to the IP-SM-GW, and the IP-SM-GW hands it to the SC over SGd.
-- The SC asks the HSS over S6c which node serves the recipient. The HSS forwards the query to the IP-SM-GW of the recipient, which answers with its own address and an MT Correlation ID, and the SC has it deliver with a TFR. The IP-SM-GW registers itself in the HSS once the reg event of the registration shows `+g.3gpp.smsip`.
-- The 202 and the 200 say that a MESSAGE arrived, an RP-ACK that the short message was taken on, and the status report that it reached the recipient.
-- When the recipient cannot take it, the SC holds it, and the HSS writes the SC into the MWD and sets UNRI or MCEF. The news that the UE is back has it sent again, or the retry of the SC when no news comes, and the end of the validity period drops it.
-
-> Book: [Delivering SMS and reporting on it](../../../docs/book/en/sms.md)
-> The supplementary services are in the guide [Supplementary services with the MMTel AS](../../../docs/guide/en/mmtel.md), and the VoLTE call, which builds on them, in [The VoLTE call flow](../../../docs/guide/en/volte.md).

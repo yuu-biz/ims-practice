@@ -11,7 +11,13 @@ nodes:
   - {id: ue2, label: UE 2, role: 受信者, at: [0, 1]}
   - {id: pcscf, label: P-CSCF, role: 最初の中継点, at: [1, 1]}
   - {id: icscf, label: I-CSCF, role: ホーム網の入口, at: [2, 0]}
-  - {id: scscf, label: S-CSCF, role: iFC を評価する, at: [2, 1]}
+  - id: scscf
+    label: S-CSCF
+    role: iFC を評価する
+    at: [2, 1]
+    parts:
+      - {id: ifc, label: iFC を順に調べる, at: [0, 0]}
+      - {id: next, label: 次の送り先, at: [1, 0]}
   - id: hss
     label: HSS
     role: 加入者のデータ
@@ -19,7 +25,14 @@ nodes:
     parts:
       - {id: report, label: 報告を受ける, at: [0, 0]}
       - {id: record, label: UE 2 のデータ, at: [1, 0]}
-  - {id: ipsmgw, label: IP-SM-GW, role: SMS の AS, at: [3, 1]}
+  - id: ipsmgw
+    label: IP-SM-GW
+    role: SMS の AS
+    at: [3, 1]
+    parts:
+      - {id: rp, label: RP と TP, at: [0, 0]}
+      - {id: sgd, label: SGd, at: [1, 0]}
+      - {id: store, label: 共有の Store, at: [1, 1]}
   - {id: sc, label: SC, role: 預かって配達する, at: [4, 1]}
 events:
   - id: r1-ue2-p
@@ -39,7 +52,7 @@ events:
   - id: r1-i-s
     msg: REGISTER
     from: icscf
-    to: scscf
+    to: scscf.ifc
     proto: SIP
     note: (2 回目)
   - id: r1ok-s-i
@@ -57,16 +70,23 @@ events:
     from: pcscf
     to: ue2
     proto: SIP
-  - id: scscf-ifc0
-    do: 優先度 0 の iFC に一致する
-    at: scscf
+  - id: ifc-hit0
+    val: 優先度 0
+    note: 一致した iFC
+    at: scscf.ifc
+    slot: hit
     fields:
       - 条件: REGISTER のすべて
       - 送り先: IP-SM-GW。ServiceInfo に利用者の MSISDN
       - DefaultHandling: SESSION_CONTINUED。IP-SM-GW が答えなくても登録は残る
+  - id: ifc-to0
+    val: IP-SM-GW
+    note: 第三者 REGISTER の宛先
+    at: scscf.next
+    slot: to
   - id: tp-register
     msg: REGISTER
-    from: scscf
+    from: scscf.next
     to: ipsmgw
     proto: SIP
     note: (第三者)
@@ -185,7 +205,7 @@ events:
   - id: m1-p-s
     msg: MESSAGE
     from: pcscf
-    to: scscf
+    to: scscf.ifc
     proto: SIP
     note: (1 通目)
     fields:
@@ -193,13 +213,27 @@ events:
       - Record-Route: 付けない。あとにダイアログが続かない
   - id: m1-s-ip
     msg: MESSAGE
-    from: scscf
-    to: ipsmgw
+    from: scscf.next
+    to: ipsmgw.rp
     proto: SIP
     note: (1 通目)
     fields:
       - Route: 先頭に IP-SM-GW、次に `odi` の付いた S-CSCF
       - P-Asserted-Identity: UE 1 の SIP URI と tel URI
+  - id: ifc-hit1
+    val: 優先度 1
+    note: 一致した iFC
+    at: scscf.ifc
+    slot: hit
+    fields:
+      - メソッド: MESSAGE
+      - Content-Type: "`application/vnd.3gpp.sms`"
+      - セッションケース: ORIGINATING_REGISTERED。登録済みの利用者が送る
+  - id: ifc-to1
+    val: IP-SM-GW
+    note: Route の先頭
+    at: scscf.next
+    slot: to
   - id: scscf-ifc1
     do: 優先度 1 の iFC に一致する
     at: scscf
@@ -228,16 +262,21 @@ events:
     proto: SIP
     note: (1 通目)
   - id: ipsmgw-rp
-    do: RP-DATA を確かめる
-    at: ipsmgw
+    val: RP-DATA
+    note: MESSAGE の本文を確かめる
+    at: ipsmgw.rp
     fields:
       - デコード: できるか
       - RP-DA: SC の番号 `12025550100` か
       - P-Asserted-Identity: tel URI があるか
       - 満たさないとき: submit report を RP-ERROR にする
+  - id: ip-submit
+    flow: SMS-SUBMIT
+    from: ipsmgw.rp
+    to: ipsmgw.sgd
   - id: ofr
     msg: OFR
-    from: ipsmgw
+    from: ipsmgw.sgd
     to: sc
     proto: SGd
     fields:
@@ -385,12 +424,21 @@ events:
   - id: srr2-fwd
     msg: SRR
     from: hss
-    to: ipsmgw
+    to: ipsmgw.sgd
     proto: S6c
     note: (配達)
     fields:
       - Destination-Host: 利用者に登録された IP-SM-GW。HSS が書き入れる
       - Origin-Host: SC のまま。HSS は SC の Route-Record を足す
+  - id: ip-corr
+    val: MT Correlation ID
+    note: UE 2 の IMSI と組にして置く
+    at: ipsmgw.store
+    slot: corr
+    fields:
+      - 利用者: R5 で知っている。UDA の IMSI もあるので、HSS には尋ねない
+      - MT Correlation ID: IMSI の先頭 6 桁に、乱数の 9 桁を続ける
+      - Store: ID と IMSI を 5 分間置く。どの台からも引ける
   - id: ipsmgw-corr
     do: HSS に代わって答える
     at: ipsmgw
@@ -400,7 +448,7 @@ events:
       - Store: ID と IMSI を 5 分間置く。どの台からも引ける
   - id: sra2-ip
     msg: SRA
-    from: ipsmgw
+    from: ipsmgw.sgd
     to: hss
     proto: S6c
     note: (配達)
@@ -419,7 +467,7 @@ events:
   - id: tfr
     msg: TFR
     from: sc
-    to: ipsmgw
+    to: ipsmgw.sgd
     proto: SGd
     fields:
       - Destination-Host: SRA が返した IP-SM-GW。TFR は必ず宛先を書く
@@ -427,8 +475,10 @@ events:
       - SC-Address: "`12025550100`。RP-OA になる"
       - SM-RP-UI: SMS-DELIVER
   - id: ipsmgw-find
-    do: MT Correlation ID から利用者を見つける
-    at: ipsmgw
+    val: UE 2
+    note: ID を IMSI に戻して見つけた受信者
+    at: ipsmgw.store
+    slot: corr
     fields:
       - User-Name: Store で IMSI に戻し、R5 の UDA で読んだ IMSI と照らし合わせる
       - 宛先: "`tel:+12025550102`。IMSI に結び付いた tel URI"
@@ -447,12 +497,12 @@ events:
   - id: m3-i-s
     msg: MESSAGE
     from: icscf
-    to: scscf
+    to: scscf.ifc
     proto: SIP
     note: (3 通目)
   - id: m3-s-p
     msg: MESSAGE
-    from: scscf
+    from: scscf.next
     to: pcscf
     proto: SIP
     note: (3 通目)
@@ -476,6 +526,14 @@ events:
     note: (UE 2)
     fields:
       - Server-Name: UE 2 の S-CSCF
+  - id: ifc-none
+    val: なし
+    note: 一致した iFC
+    at: scscf.ifc
+    slot: hit
+    fields:
+      - 着信側の条件: 無い。UE 2 宛ての MESSAGE は優先度 1 のセッションケースに当たらない
+      - あると: IP-SM-GW が送った MESSAGE が IP-SM-GW に戻り、ループになる
   - id: scscf-mt
     do: 着信側の条件と連絡先を調べる
     at: scscf
@@ -855,14 +913,17 @@ events:
     val: "true"
     note: UNRI
     at: hss.record
+    slot: unri
   - id: hss-mwd
     val: SC のアドレス
     note: MWD
     at: hss.record
+    slot: mwd
   - id: hss-sra
     val: なし
     note: SRA の serving node
     at: hss.record
+    slot: sra
   - id: hss-absent
     do: MWD に SC を入れる
     at: hss
@@ -944,7 +1005,7 @@ events:
   - id: a6-rfsm
     msg: Ready-For-SM
     from: ipsmgw
-    to: hss
+    to: hss.report
     proto: S6c
     note: (A6)
     fields:
@@ -953,8 +1014,10 @@ events:
       - User-Identifier: UE 2 の MSISDN
       - IP-SM-GW-Number: 知らせる IP-SM-GW
   - id: hss-present
-    do: UNRI を落とす
-    at: hss
+    val: なし
+    note: UNRI
+    at: hss.record
+    slot: unri
     fields:
       - 確かめること: UE 2 が登録している IP-SM-GW の番号か
       - UNRI: 落とす
@@ -1245,22 +1308,29 @@ events:
   - id: b4-rdr
     msg: RDR
     from: ipsmgw
-    to: hss
+    to: hss.report
     proto: S6c
     note: (B4)
     fields:
       - SM-Delivery-Cause: IP-SM-GW-SM-Delivery-Outcome の中に UE_MEMORY_CAPACITY_EXCEEDED
       - いつ: TFA のあと
+  - id: hss-mwd-b
+    val: SC のアドレス
+    note: MWD
+    at: hss.record
+    slot: mwd
   - id: hss-mcef
-    do: MCEF を立てる
-    at: hss
+    val: "true"
+    note: MCEF
+    at: hss.record
+    slot: mcef
     fields:
       - MWD: SC のアドレスを入れる
       - MCEF: 立てる
       - UNRI: 立てない。UE には届いており、入れる場所が無いだけ
   - id: b4-rda
     msg: RDA
-    from: hss
+    from: hss.report
     to: ipsmgw
     proto: S6c
     note: (B4)
@@ -1329,15 +1399,17 @@ events:
   - id: b6-rfsm
     msg: Ready-For-SM
     from: ipsmgw
-    to: hss
+    to: hss.report
     proto: S6c
     note: (B6)
     fields:
       - Alert-Reason: UE_MEMORY_AVAILABLE
       - MAP なら: alert reason が memoryAvailable の READY_FOR_SM
   - id: hss-mem
-    do: MCEF と UNRI を落とす
-    at: hss
+    val: なし
+    note: MCEF
+    at: hss.record
+    slot: mcef
     fields:
       - MCEF, UNRI: 落とす
       - 知らせる先: MWD のサービスセンタ
@@ -1762,6 +1834,13 @@ events:
 id: nodes
 lead: SIP を中継する CSCF のほかに、SMS の網と話すノードが 2 つあります。IP-SM-GW と SC です。
 steps:
+  - id: all
+    title: SMS に関わる 8 つのノード
+    whole: true
+    focus: [ue1, ue2, pcscf, icscf, scscf, hss, ipsmgw, sc]
+    text: |
+      左の UE から CSCF を通る SIP の道と、右の IP-SM-GW、SC、HSS が Diameter で話す道があります。
+      IP-SM-GW が 2 つの道をつなぎます。
   - id: ues
     title: UE 1 と UE 2（172.28.0.100、101）
     focus: [ue1, ue2]
@@ -1818,53 +1897,55 @@ lead: S-CSCF は SMS を知りません。HSS が渡した iFC に一致した�
 steps:
   - id: register
     title: REGISTER が優先度 0 に一致する
-    only: [r1-i-s, scscf-ifc0]
-    focus: [scscf]
+    open: scscf
+    only: [ifc-hit0]
+    active: ifc-hit0
     text: 登録が成功すると、S-CSCF は REGISTER に一致する条件を調べます。優先度 0 はすべての REGISTER に一致します。
   - id: third-party
     title: IP-SM-GW に第三者 REGISTER を送る
-    show: [tp-register]
+    open: scscf
+    show: [ifc-to0, tp-register]
+    active: tp-register
     checkpoint: true
     text: 本文に利用者の MSISDN が入ります。iFC の ServiceInfo の値です。
   - id: submit
     title: UE の MESSAGE が優先度 1 に一致する
-    only: [m1-p-s, scscf-ifc1]
-    focus: [scscf]
-    text: 登録済みの利用者が送り、Content-Type が `application/vnd.3gpp.sms` の MESSAGE です。
+    open: scscf
+    hide: [tp-register]
+    show: [ifc-hit1]
+    active: ifc-hit1
+    text: 登録済みの利用者が送り、Content-Type が `application/vnd.3gpp.sms` の MESSAGE です。3 つの条件がそろうと一致します。
   - id: submit-on
     title: MESSAGE が IP-SM-GW へ行く
-    show: [m1-s-ip]
+    open: scscf
+    show: [ifc-to1, m1-s-ip]
+    active: m1-s-ip
     checkpoint: true
     text: Request-URI の SC へは送りません。Route の先頭に IP-SM-GW を入れて送ります。
   - id: deliver
     title: IP-SM-GW の MESSAGE はどの条件にも一致しない
-    only: [m3-i-s, scscf-mt]
-    focus: [scscf]
+    open: scscf
+    hide: [m1-s-ip]
+    show: [ifc-none]
+    active: ifc-none
     text: UE 2 の条件に、利用者に宛てた MESSAGE のものはありません。S-CSCF は AS を呼びません。
   - id: deliver-on
     title: MESSAGE はそのまま UE 2 へ
     detail: [scscf-mt]
-    show: [m3-s-p]
+    show: [m3-i-s, scscf-mt, m3-s-p]
+    active: m3-s-p
     text: これに一致する条件があると、IP-SM-GW が送った MESSAGE が IP-SM-GW に戻ってしまいます。
-```
 
-S-CSCF は SMS を知りません。どの要求をどの AS へ送るかは、HSS が渡す iFC で決まります。
+```
 
 | 優先度 | 一致する要求 | 送り先 |
 | --- | --- | --- |
 | 0 | REGISTER のすべて | IP-SM-GW。利用者の MSISDN を付ける。 |
 | 1 | 登録済みの利用者が送る MESSAGE で、Content-Type が `application/vnd.3gpp.sms` のもの | IP-SM-GW |
 
-- iFC は `deploy/compose/hss.yaml` にあり、登録のときの SAA の User-Data で S-CSCF に届きます。手順書に YAML と XML を並べてあります。
-- XML の ConditionTypeCNF が条件の組み合わせ方を決めます。同じ Group の SPT は OR、Group どうしは AND です。
+- iFC は `deploy/compose/hss.yaml` にあり、登録のときの SAA の User-Data で S-CSCF に届きます。手順書に YAML と XML を並べてあります。XML の ConditionTypeCNF が条件の組み合わせ方を決め、同じ Group の SPT は OR、Group どうしは AND です。
 
-> 手順書 [「フィルタ条件」](../../../docs/guide/ja/sms.md#フィルタ条件)。TS 29.228 B.2.2、B.2.3、Annex E。
-
----
-
-## 利用者宛てのショートメッセージに一致する条件は無い
-
-`deploy/compose/hss.yaml` の優先度 1 の条件には、3 つの組があります。
+優先度 1 の条件は次の 3 つの組です。
 
 ```text
      メソッドが MESSAGE
@@ -1872,10 +1953,9 @@ S-CSCF は SMS を知りません。どの要求をどの AS へ送るかは、H
  かつ セッションケースが ORIGINATING_REGISTERED
 ```
 
-- IP-SM-GW が利用者に送る MESSAGE は着信側なので、一致しません。着信側の条件はありません。あると、IP-SM-GW が送った MESSAGE がすべて IP-SM-GW に戻り、ループになります。
-- ほかの網からのショートメッセージも、MESSAGE では来ません。その網の SC が SGd で IP-SM-GW に渡します。
+- IP-SM-GW が利用者に送る MESSAGE は着信側なので、一致しません。着信側の条件はありません。あると、IP-SM-GW が送った MESSAGE がすべて IP-SM-GW に戻り、ループになります。ほかの網からのショートメッセージも MESSAGE では来ず、その網の SC が SGd で IP-SM-GW に渡します。
 
-> 手順書 [「フィルタ条件」](../../../docs/guide/ja/sms.md#フィルタ条件) と [IMS 網どうしを相互接続する「網をまたぐショートメッセージ」](../../../docs/guide/ja/interconnect.md#網をまたぐショートメッセージ)。TS 23.218 5.2.3 NOTE 5。TS 23.204 6.4。
+> 手順書 [「フィルタ条件」](../../../docs/guide/ja/sms.md#フィルタ条件) と [IMS 網どうしを相互接続する「網をまたぐショートメッセージ」](../../../docs/guide/ja/interconnect.md#網をまたぐショートメッセージ)。TS 29.228 B.2.2、B.2.3、Annex E。TS 23.218 5.2.3 NOTE 5。TS 23.204 6.4。
 
 ---
 
@@ -1889,6 +1969,7 @@ lead: SIP の 202 と 200 は MESSAGE が届いたことを、RP-ACK はショ�
 steps:
   - id: submit
     title: UE 1 が送り、IP-SM-GW が 202 で答える（1〜4）
+    whole: true
     show: [ov-m1, ov-m1a]
     active: ov-m1a
     detail: []
@@ -1897,6 +1978,7 @@ steps:
       202 は IP-SM-GW が MESSAGE を受け取ったことだけを伝えます。
   - id: accept
     title: SC が引き受け、submit report が戻る（5〜7）
+    whole: true
     show: [ov-ofr, ov-srr1, ov-srr1-fwd, ov-sra1-ip, ov-sra1, ov-ofa, ov-m2, ov-m2a]
     active: ov-m2
     detail: []
@@ -1906,6 +1988,7 @@ steps:
       submit report の RP-ACK が、SC が引き受けたことを UE 1 に伝えます。
   - id: deliver
     title: SC が配達し、UE 2 が delivery report を返す（8〜12）
+    whole: true
     show: [ov-srr2, ov-srr2-fwd, ov-sra2-ip, ov-sra2, ov-tfr, ov-m3, ov-m3a, ov-m4, ov-m4a, ov-tfa]
     active: ov-tfa
     detail: []
@@ -1915,6 +1998,7 @@ steps:
       TFA は delivery report のあとで SC に返ります。そのあとの IP-SM-GW から HSS への報告は省きます。
   - id: status
     title: status report が UE 1 に届く（13〜15）
+    whole: true
     show: [ov-srr3, ov-srr3-fwd, ov-sra3-ip, ov-sra3, ov-tfr3, ov-m5, ov-m5a, ov-m6, ov-m6a, ov-tfa3]
     active: ov-m5
     detail: []
@@ -2048,11 +2132,13 @@ steps:
     text: Route の 2 つ目は `odi` の付いた S-CSCF 自身です。AS が要求を送り返せば、S-CSCF は次の iFC から続けます。IP-SM-GW は送り返しません。
   - id: accepted
     title: IP-SM-GW が 202 で受け付ける（4）
+    whole: true
     show: [m1a-ip-s, m1a-s-p, m1a-p-ue1]
     active: m1a-ip-s
     text: |
       200 ではなく 202 です。まだ何も届けていないからです。
       ショートメッセージがどうなったかは、202 ではなく submit report が伝えます。
+
 ```
 
 | 見るもの | 見どころ |
@@ -2079,19 +2165,23 @@ lead: IP-SM-GW はショートメッセージを SGd で SC に渡します。SC
 steps:
   - id: check
     title: IP-SM-GW が RP-DATA を確かめる
+    open: ipsmgw
     only: [m1-s-ip, ipsmgw-rp]
-    focus: [ipsmgw]
+    active: ipsmgw-rp
     checkpoint: true
     text: 202 を返したあとで確かめます。どれかが満たされないと、submit report は RP-ERROR になります。
   - id: ofr
-    title: SC に渡す（OFR）
-    only: [ofr]
-    zoom: [ipsmgw, sc, hss]
+    title: SMS-SUBMIT を取り出して SC に渡す（OFR）
+    open: ipsmgw
+    hide: [m1-s-ip]
+    show: [ip-submit, ofr]
+    active: ofr
     checkpoint: true
-    text: SGd のコマンド 8388645 です。SM-RP-UI には UE 1 の SMS-SUBMIT がそのまま入ります。
+    text: SIP の本文の RP 層を外し、中の TPDU を SGd のコマンド 8388645 に入れます。SM-RP-UI には UE 1 の SMS-SUBMIT がそのまま入ります。
   - id: srr
     title: SC が受信者の番号を HSS に尋ねる（SRR）
-    show: [srr1]
+    only: [ofr, srr1]
+    active: srr1
     zoom: [ipsmgw, sc, hss]
     checkpoint: true
     text: S6c のコマンド 8388647 です。その番号を持つ利用者がいるかを確かめます。
@@ -2165,10 +2255,12 @@ steps:
     text: UE 1 は手順 1 で Call-ID を覚えていました。In-Reply-To と比べ、受け付けられたものとして記録します。
   - id: ok
     title: UE 1 が 200 を返す（7）
+    whole: true
     show: [m2a-ue1-p, m2a-p-s, m2a-s-i, m2a-i-ip]
     active: m2a-ue1-p
     detail: []
     text: 200 は I-CSCF を通って IP-SM-GW に戻ります。応答は Via をたどるからです。
+
 ```
 
 | 見るもの | 見どころ |
@@ -2210,14 +2302,14 @@ steps:
     text: 1 回目の問い合わせと同じです。問い合わせの Origin-Host は SC のままです。
   - id: correlate
     title: IP-SM-GW が MT Correlation ID を払い出す
-    show: [ipsmgw-corr]
-    focus: [ipsmgw]
-    zoom: [ipsmgw, sc, hss]
+    open: ipsmgw
+    show: [ip-corr]
+    active: ip-corr
     checkpoint: true
     text: ID を UE 2 の IMSI と一緒に共有の `Store` に置きます。TFR をどの台が受けても、UE 2 が見つかります。
   - id: sra
     title: また IP-SM-GW が返る（SRA）
-    show: [sra2-ip, sra2]
+    show: [ipsmgw-corr, sra2-ip, sra2]
     active: sra2
     zoom: [ipsmgw, sc, hss]
     checkpoint: true
@@ -2230,9 +2322,12 @@ steps:
     text: SGd のコマンド 8388646 です。この TFR への答えは配達が終わるまで返りません。
   - id: find
     title: IP-SM-GW が MT Correlation ID から UE 2 を見つける
+    open: ipsmgw
+    hide: [ipsmgw-corr]
     show: [ipsmgw-find]
-    focus: [ipsmgw]
+    active: ipsmgw-find
     text: ID を IMSI に戻し、R5 の UDA で読んだ IMSI で UE 2 を見つけます。配達の状態を共有の `Store` に置いてから、MESSAGE を送ります。
+
 ```
 
 | 見るもの | 見どころ |
@@ -2277,10 +2372,12 @@ steps:
     text: S-CSCF は P-Called-Party-ID を入れ、UE 2 の Path に沿って送ります。
   - id: ok
     title: UE 2 が 200 を返す（10）
+    whole: true
     show: [m3a-ue2-p, m3a-p-s, m3a-s-i, m3a-i-ip]
     active: m3a-ue2-p
     checkpoint: true
     text: 200 は MESSAGE が届いたことだけを示します。UE 2 が受け取ったかは delivery report が伝えます。
+
 ```
 
 | 見るもの | 見どころ |
@@ -2322,6 +2419,7 @@ steps:
     text: Route は IP-SM-GW と `odi` の付いた S-CSCF です。
   - id: accepted
     title: IP-SM-GW が 202 を返す
+    whole: true
     show: [m4a-ip-s, m4a-s-p, m4a-p-ue2]
     active: m4a-ip-s
     detail: []
@@ -2390,6 +2488,7 @@ steps:
     text: SM-RP-UI は SMS-STATUS-REPORT です。受信者は、その答えの MT Correlation ID で示します。
   - id: send
     title: status report が UE 1 に届く（14）
+    whole: true
     only: [m5-ip-i, lir-m5, lia-m5, m5-i-s, m5-s-p, m5-p-ue1]
     active: m5-ip-i
     checkpoint: true
@@ -2398,6 +2497,7 @@ steps:
       TP-MR が SMS-SUBMIT と同じなので、UE 1 はどのメッセージの報告かが分かります。
   - id: ok
     title: UE 1 が 200 を返す
+    whole: true
     hide: [lir-m5, lia-m5]
     show: [m5a-ue1-p, m5a-p-s, m5a-s-i, m5a-i-ip]
     active: m5a-ue1-p
@@ -2405,14 +2505,17 @@ steps:
     text: ここでも 200 は MESSAGE が届いたことだけを示します。
   - id: report
     title: UE 1 が delivery report を送る（15）
+    whole: true
     only: [m6-ue1-p, m6-p-s, m6-s-ip]
     active: m6-ue1-p
     text: 手順 11 の UE 2 と同じく、status report を受け取ったことを伝えます。UE 1 自身の iFC が IP-SM-GW へ運びます。
   - id: end
     title: 202 と TFA で配達が終わる
+    whole: true
     show: [m6a-ip-s, m6a-s-p, m6a-p-ue1, tfa3, rdr3, rda3]
     active: tfa3
     text: IP-SM-GW は 202 で答え、TFA で status report の配達が終わったことを SC に伝え、RDR でその配達を HSS に報告します。
+
 ```
 
 - UE 1 は SMS-SUBMIT の TP-SRR で、status report を頼みました。
@@ -2446,12 +2549,14 @@ steps:
     text: "UE 2 の制御 API で `{\"available\": false}` にしてから、UE 1 がショートメッセージを送ります。"
   - id: message
     title: MESSAGE が UE 2 まで届く
+    whole: true
     show: [a1-ip-i, a1-i-s, a1-s-p, a1-p-ue2]
     active: a1-p-ue2
     detail: []
     text: 経路は手順 8 と同じです。I-CSCF の LIR は省きます。
   - id: "480"
     title: UE 2 が 480 で答える（A2）
+    whole: true
     show: [a2-ue2-p, a2-p-s, a2-s-i, a2-i-ip]
     active: a2-ue2-p
     checkpoint: true
@@ -2527,11 +2632,13 @@ lead: UE 2 の要求が IP-SM-GW に届けば、UE 2 が戻ったと分かりま
 steps:
   - id: message
     title: UE 2 が要求を送る（A5）
+    whole: true
     only: [a5-ue2-p, a5-p-s, a5-s-ip]
     active: a5-ue2-p
     text: "`{\"available\": true}` のあとです。中身は何でもよく、ここでは UE 2 自身のショートメッセージです。その OFR は省きます。"
   - id: accepted
     title: IP-SM-GW が 202 を返す
+    whole: true
     show: [a5a-ip-s, a5a-s-p, a5a-p-ue2]
     active: a5a-ip-s
     detail: []
@@ -2547,20 +2654,27 @@ steps:
     only: [a6-rfsm]
     zoom: [ipsmgw, sc, hss]
     text: このプロジェクト独自のコマンドです。実際の網はこの知らせを MAP の READY_FOR_SM で送りますが、このプロジェクトは MAP を話しません。
+  - id: record
+    title: HSS はまだ UNRI と MWD の SC を持っている
+    open: hss
+    hide: [a6-rfsm]
+    show: [hss-unri, hss-mwd]
+    active: hss-unri
+    text: A4 で立てた UNRI と、MWD に入れた SC のアドレスです。
   - id: hss
     title: HSS が UNRI を落とす
+    open: hss
     show: [hss-present]
-    focus: [hss]
-    zoom: [ipsmgw, sc, hss]
-    text: 番号が UE 2 の登録している IP-SM-GW のものかを確かめてから動きます。
+    active: hss-present
+    text: 番号が UE 2 の登録している IP-SM-GW のものかを確かめてから動きます。MWD の SC のアドレスは残し、このあと知らせる先にします。
   - id: alert
     title: HSS が答え、SC に知らせる（A7、ALR）
     detail: [a6-rfsm]
-    hide: [hss-present]
-    show: [a6-ans, a7-alr]
+    show: [a6-rfsm, a6-ans, a7-alr]
     active: a7-alr
     zoom: [ipsmgw, sc, hss]
     text: HSS は ALR を送り終えるのを待たずに答えます。答えと ALR の順は決まっていません。
+
 ```
 
 ```ladder
@@ -2616,12 +2730,14 @@ steps:
     text: ここから先は手順 8 から 12 と同じです。
   - id: deliver
     title: UE 2 が受け取り、200 を返す
+    whole: true
     only: [a8-tfr, a8-ip-i, a8-i-s, a8-s-p, a8-p-ue2, a8a-ue2-p, a8a-p-s, a8a-s-i, a8a-i-ip]
     active: a8a-ue2-p
     detail: []
     text: MESSAGE は I-CSCF から入り、UE 2 に届きます。LIR は省きます。
   - id: report
     title: delivery report で配達が終わる（A9）
+    whole: true
     only: [a8-tfr, a9-ue2-p, a9-p-s, a9-s-ip, a9a-ip-s, a9a-s-p, a9a-p-ue2, a9-tfa]
     active: a9-tfa
     text: UE 2 の delivery report が IP-SM-GW に届き、TFA は 2001 になります。
@@ -2659,11 +2775,13 @@ steps:
     text: "`PUT /sms-memory` で `{\"full\": true}` にしてから、UE 1 がショートメッセージを送ります。"
   - id: message
     title: UE 2 が MESSAGE に 200 で答える
+    whole: true
     show: [b1-ip-i, b1-i-s, b1-s-p, b1-p-ue2, b1a-ue2-p, b1a-p-s, b1a-s-i, b1a-i-ip]
     active: b1a-ue2-p
     text: ショートメッセージは UE 2 まで届いています。LIR は省きます。
   - id: error
     title: delivery report が RP-ERROR になる（B2）
+    whole: true
     only: [b1-tfr, b2-ue2-p, b2-p-s, b2-s-ip, b2a-ip-s, b2a-s-p, b2a-p-ue2]
     active: b2-ue2-p
     checkpoint: true
@@ -2682,11 +2800,10 @@ steps:
     text: 理由は UE_MEMORY_CAPACITY_EXCEEDED です。
   - id: hold
     title: HSS が MCEF を立てる
-    show: [hss-mcef, b4-rda]
+    open: hss
+    show: [hss-mwd-b, hss-mcef, b4-rda]
     active: hss-mcef
-    focus: [hss]
-    zoom: [ipsmgw, sc, hss]
-    text: UE には届いており、入れる場所が無いだけなので、UNRI は立てません。
+    text: UE には届いており、入れる場所が無いだけなので、UNRI は立てません。MWD に SC のアドレスを入れてから RDA を返します。
   - id: ignored
     title: SC の報告は何も変えない（B4）
     show: [b4-rdr-sc, hss-ignores-b4, b4-rda-sc]
@@ -2716,11 +2833,13 @@ lead: メモリに空きができると、UE 2 が自分から知らせます。
 steps:
   - id: smma
     title: UE 2 が RP-SMMA を送る（B5）
+    whole: true
     only: [b5-ue2-p, b5-p-s, b5-s-ip]
     active: b5-ue2-p
     text: "`{\"full\": false}` で、UE 2 は送るべき知らせを MESSAGE に入れて送ります。"
   - id: accepted
     title: IP-SM-GW がすぐ 202 で答える
+    whole: true
     show: [b5a-ip-s, b5a-s-p, b5a-p-ue2]
     active: b5a-ip-s
     checkpoint: true
@@ -2731,26 +2850,34 @@ steps:
     zoom: [ipsmgw, sc, hss]
     checkpoint: true
     text: A6 と同じ独自のコマンドです。Alert-Reason が UE_MEMORY_AVAILABLE になります。
+  - id: record
+    title: HSS はまだ MCEF と MWD の SC を持っている
+    open: hss
+    hide: [b6-rfsm]
+    show: [hss-mwd-b, hss-mcef]
+    active: hss-mcef
+    text: B4 で立てた MCEF と、MWD に入れた SC のアドレスです。
   - id: hss
     title: HSS が MCEF と UNRI を落とす
+    open: hss
     show: [hss-mem]
-    focus: [hss]
-    zoom: [ipsmgw, sc, hss]
+    active: hss-mem
     text: そのあとで、MWD のサービスセンタに知らせます。
   - id: alert
     title: HSS が答え、SC に知らせる（B7）
-    hide: [hss-mem]
-    show: [b6-ans, b7-alr, b7-ala]
+    show: [b6-rfsm, b6-ans, b7-alr, b7-ala]
     active: b7-alr
     zoom: [ipsmgw, sc, hss]
     text: A7 と同じく、答えと ALR の順は決まっていません。
   - id: ack
     title: UE 2 に RP-ACK が返る（B8）
+    whole: true
     only: [b6-ans, b8-ip-i, b8-i-s, b8-s-p, b8-p-ue2]
     active: b8-ip-i
     text: |
       HSS が受け取ったので、IP-SM-GW は RP-ACK を送ります。届いていない知らせを、届いたと UE に伝えることはありません。
       送り直しは A8 と A9 と同じです。
+
 ```
 
 | 手順 | 見どころ |
@@ -2864,6 +2991,7 @@ steps:
     text: OFA がショートメッセージを断ります。配達は試みません。
   - id: report
     title: submit report が RP-ERROR になる
+    whole: true
     only: [f-ofa, frep-ip-i, frep-i-s, frep-s-p, frep-p-ue1]
     active: frep-ip-i
     checkpoint: true
@@ -2895,6 +3023,24 @@ steps:
 フィルタは `gsm_a.rp.cause || gsm_sms.tp-fcs || diameter.cmd.code == 8388647` です。
 
 > 手順書 [「失敗するとき」](../../../docs/guide/ja/sms.md#失敗するとき)。TS 24.011 Table 8.4。TS 23.040 9.2.3.22。TS 29.338 5.2.1.3。
+
+---
+
+## まとめ
+
+- UE はショートメッセージを受信者ではなく SC に宛てます。S-CSCF の iFC が IP-SM-GW へ運び、IP-SM-GW が SGd で SC に渡します。
+- SC は S6c で HSS に受信者を担当するノードを尋ねます。HSS はその問い合わせを受信者の IP-SM-GW に回し、IP-SM-GW が自分のアドレスと MT Correlation ID で答えます。SC は TFR で配達を頼みます。IP-SM-GW が HSS に自分を書くのは、登録の reg イベントで `+g.3gpp.smsip` を見たときです。
+- 202 と 200 は MESSAGE が届いたこと、RP-ACK はショートメッセージを引き受けたこと、status report は受信者に届いたことを伝えます。
+- 受け取れないとき、SC は預かり、HSS は MWD に SC を書いて UNRI か MCEF を立てます。UE が戻ったという知らせで、知らせが無ければ SC の再送で送り直し、有効期間が切れれば捨てます。
+
+> 本 [SMS の配達と報告](../../../docs/book/ja/sms.md)
+> 付加サービスは手順書の [MMTel AS の付加サービス](../../../docs/guide/ja/mmtel.md) に、付加サービスの上に立つ VoLTE の通話は [VoLTE の呼の流れ](../../../docs/guide/ja/volte.md) にあります。
+
+---
+
+# 参照
+
+ボディの読み方、表示フィルタ、コードの場所、自分で動かす手順をまとめます。
 
 ---
 
@@ -2988,15 +3134,3 @@ steps:
 - キャプチャを開く。[「キャプチャを開く」](../../../docs/guide/ja/sms.md#キャプチャを開く)。Wireshark は MESSAGE のボディを自分でデコードします。シーケンス図の全体は [「送信と配達」](../../../docs/guide/ja/sms.md#送信と配達hello-ue-b-this-is-ue-a) にあります。
 - ラボで送る。[ラボで IMS を見る「UE シミュレータを操作する」](../../../docs/guide/ja/lab.md#ue-シミュレータを操作する)。ラボは Call-ID ごとにシーケンス図を描くので、6 通の MESSAGE は 6 つのシーケンス図になります。
 - 後片付け。[「後片付け」](../../../docs/guide/ja/sms.md#後片付け)。
-
----
-
-## まとめ
-
-- UE はショートメッセージを受信者ではなく SC に宛てます。S-CSCF の iFC が IP-SM-GW へ運び、IP-SM-GW が SGd で SC に渡します。
-- SC は S6c で HSS に受信者を担当するノードを尋ねます。HSS はその問い合わせを受信者の IP-SM-GW に回し、IP-SM-GW が自分のアドレスと MT Correlation ID で答えます。SC は TFR で配達を頼みます。IP-SM-GW が HSS に自分を書くのは、登録の reg イベントで `+g.3gpp.smsip` を見たときです。
-- 202 と 200 は MESSAGE が届いたこと、RP-ACK はショートメッセージを引き受けたこと、status report は受信者に届いたことを伝えます。
-- 受け取れないとき、SC は預かり、HSS は MWD に SC を書いて UNRI か MCEF を立てます。UE が戻ったという知らせで、知らせが無ければ SC の再送で送り直し、有効期間が切れれば捨てます。
-
-> 本 [SMS の配達と報告](../../../docs/book/ja/sms.md)
-> 付加サービスは手順書の [MMTel AS の付加サービス](../../../docs/guide/ja/mmtel.md) に、付加サービスの上に立つ VoLTE の通話は [VoLTE の呼の流れ](../../../docs/guide/ja/volte.md) にあります。
