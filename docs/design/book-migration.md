@@ -195,6 +195,16 @@
 | 振り返り | 4 つの問いの答えを、説明のスライドと本の章に書いた | 課題から解説へ | `slides/decks/ja/01-packages.md#one-binary`、`slides/decks/ja/01-packages.md#プロトコルのパッケージ`、`slides/decks/ja/01-packages.md#コードを読むときの手がかり`、`slides/decks/ja/01-packages.md#layers`、`docs/book/ja/overview.md#役割は設定で選ぶ` | `roles`、`UAR を送ると決めるのは`、`SIMPLIFIED:`、`逆はありません` |
 | 振り返りの答え | 2 つの役割は roles に書くだけでコードは変わらない、AVP を並べるのは cx で送るのは icscf、SIMPLIFIED: の数はコードとともに変わる、pcscf が sip を使い逆は無い、を説明のスライドと本の章に書いた | 課題から解説へ | `slides/decks/ja/01-packages.md#one-binary`、`slides/decks/ja/01-packages.md#プロトコルのパッケージ`、`slides/decks/ja/01-packages.md#コードを読むときの手がかり`、`slides/decks/ja/01-packages.md#layers`、`docs/book/ja/overview.md#役割は設定で選ぶ` | `コードは変えません`、`icscf`、`数はコードが変わるたびに変わる`、`pcscf` |
 | 次の回と参考資料 | 次の回と、手順を試しておく指示を外し、参考資料の表を残した。手順書は表と各スライドの案内に残っている | 再編集 | `slides/decks/ja/01-packages.md#参考資料` | `README.ja.md`、`docs/guide/ja/` |
+| リポジトリの一番上 | 参照の部に移した。読む人が自分で開いて引く表と案内で、映像の場面にしないため | 移動 | `slides/decks/ja/01-packages.md#リポジトリの一番上` | `deploy/compose/` |
+| Compose のノードと役割 | 参照の部に移した。読む人が自分で開いて引く表と案内で、映像の場面にしないため | 移動 | `slides/decks/ja/01-packages.md#compose-のノードと役割` | `deploy/interconnect/compose.yaml` |
+| 役割のパッケージ（CSCF と HSS） | 参照の部に移した。読む人が自分で開いて引く表と案内で、映像の場面にしないため | 移動 | `slides/decks/ja/01-packages.md#役割のパッケージcscf-と-hss` | `scscf.go` |
+| 役割のパッケージ（AS、メディア、UE、観測） | 参照の部に移した。読む人が自分で開いて引く表と案内で、映像の場面にしないため | 移動 | `slides/decks/ja/01-packages.md#役割のパッケージasメディアue観測` | `ipsmgw` |
+| プロトコルのパッケージ | 参照の部に移した。読む人が自分で開いて引く表と案内で、映像の場面にしないため | 移動 | `slides/decks/ja/01-packages.md#プロトコルのパッケージ` | `cx.ServerAssignmentRequest` |
+| そのほかのパッケージ | 参照の部に移した。読む人が自分で開いて引く表と案内で、映像の場面にしないため | 移動 | `slides/decks/ja/01-packages.md#そのほかのパッケージ` | `go list -deps ./cmd/...` |
+| コードを読むときの手がかり | 参照の部に移した。読む人が自分で開いて引く表と案内で、映像の場面にしないため | 移動 | `slides/decks/ja/01-packages.md#コードを読むときの手がかり` | `grep -rn "SIMPLIFIED:" internal cmd` |
+| 試験で全体を動かす | 参照の部に移した。読む人が自分で開いて引く表と案内で、映像の場面にしないため | 移動 | `slides/decks/ja/01-packages.md#試験で全体を動かす` | `scripts/e2e-*.sh` |
+| internal/ を層で見る | 最後の段階を、すべての import を見せる全体の段階にした。sip は internal/ のどのパッケージも import しないとしていたが、sdp と、sdp が使う amr、evs、precondition を import する（go list -deps ./internal/sip で確かめた） | 訂正 | `slides/decks/ja/01-packages.md#layers` |  |
+| REGISTER をコードで追う | 各段階で、矢印を送る関数を処理の箱で示した。S-CSCF と HSS の部分は、ノードの名前を読める大きさに保つため、別のシーケンス図のシーンにした | 再編集 | `slides/decks/ja/01-packages.md#trace`、`slides/decks/ja/01-packages.md#trace-scscf` | `newREGISTER`、`multimediaAuth` |
 
 ## en/01-packages.md
 
@@ -208,6 +218,16 @@
 | Looking back | 4 つの問いの答えを、説明のスライドと本の章に書いた | 課題から解説へ | `slides/decks/en/01-packages.md#one-binary`、`slides/decks/en/01-packages.md#the-protocol-packages`、`slides/decks/en/01-packages.md#three-handles-for-reading-the-code`、`slides/decks/en/01-packages.md#layers`、`docs/book/en/overview.md#a-role-is-chosen-by-configuration` | `roles`、`decides to send the UAR`、`SIMPLIFIED:`、`never the other way` |
 | Looking back: answers | 2 つの役割は roles に書くだけでコードは変わらない、AVP を並べるのは cx で送るのは icscf、SIMPLIFIED: の数はコードとともに変わる、pcscf が sip を使い逆は無い、を説明のスライドと本の章に書いた | 課題から解説へ | `slides/decks/en/01-packages.md#one-binary`、`slides/decks/en/01-packages.md#the-protocol-packages`、`slides/decks/en/01-packages.md#three-handles-for-reading-the-code`、`slides/decks/en/01-packages.md#layers`、`docs/book/en/overview.md#a-role-is-chosen-by-configuration` | `The code does not change`、`icscf`、`changes whenever the code changes`、`pcscf` |
 | Next session, and where to read more | 次の回と、手順を試しておく指示を外し、参考資料の表を残した。手順書は表と各スライドの案内に残っている | 再編集 | `slides/decks/en/01-packages.md#where-to-read-more` | `README.md`、`docs/guide/en/` |
+| The top of the repository | 参照の部に移した。読む人が自分で開いて引く表と案内で、映像の場面にしないため | 移動 | `slides/decks/en/01-packages.md#the-top-of-the-repository` | `deploy/compose/` |
+| The nodes of the Compose setup and their roles | 参照の部に移した。読む人が自分で開いて引く表と案内で、映像の場面にしないため | 移動 | `slides/decks/en/01-packages.md#the-nodes-of-the-compose-setup-and-their-roles` | `deploy/interconnect/compose.yaml` |
+| The role packages: CSCFs and HSS | 参照の部に移した。読む人が自分で開いて引く表と案内で、映像の場面にしないため | 移動 | `slides/decks/en/01-packages.md#the-role-packages-cscfs-and-hss` | `scscf.go` |
+| The role packages: AS, media, UE, observation | 参照の部に移した。読む人が自分で開いて引く表と案内で、映像の場面にしないため | 移動 | `slides/decks/en/01-packages.md#the-role-packages-as-media-ue-observation` | `ipsmgw` |
+| The protocol packages | 参照の部に移した。読む人が自分で開いて引く表と案内で、映像の場面にしないため | 移動 | `slides/decks/en/01-packages.md#the-protocol-packages` | `cx.ServerAssignmentRequest` |
+| The other packages | 参照の部に移した。読む人が自分で開いて引く表と案内で、映像の場面にしないため | 移動 | `slides/decks/en/01-packages.md#the-other-packages` | `go list -deps ./cmd/...` |
+| Three handles for reading the code | 参照の部に移した。読む人が自分で開いて引く表と案内で、映像の場面にしないため | 移動 | `slides/decks/en/01-packages.md#three-handles-for-reading-the-code` | `grep -rn "SIMPLIFIED:" internal cmd` |
+| Tests that run the whole system | 参照の部に移した。読む人が自分で開いて引く表と案内で、映像の場面にしないため | 移動 | `slides/decks/en/01-packages.md#tests-that-run-the-whole-system` | `scripts/e2e-*.sh` |
+| internal/ in layers | 最後の段階を、すべての import を見せる全体の段階にした。sip は internal/ のどのパッケージも import しないとしていたが、sdp と、sdp が使う amr、evs、precondition を import する（go list -deps ./internal/sip で確かめた） | 訂正 | `slides/decks/en/01-packages.md#layers` |  |
+| Follow one REGISTER through the code | 各段階で、矢印を送る関数を処理の箱で示した。S-CSCF と HSS の部分は、ノードの名前を読める大きさに保つため、別のシーケンス図のシーンにした | 再編集 | `slides/decks/en/01-packages.md#trace`、`slides/decks/en/01-packages.md#trace-scscf` | `newREGISTER`、`multimediaAuth` |
 
 ## ja/02-network.md
 

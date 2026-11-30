@@ -61,6 +61,46 @@ events:
   - {id: reg-i-s, msg: REGISTER, from: icscf, to: scscf, proto: SIP}
   - {id: mar, msg: MAR, from: scscf, to: hss, proto: Cx}
   - {id: maa, msg: MAA, from: hss, to: scscf, proto: Cx}
+  # The code that sends the REGISTER
+  - id: code-ue
+    do: newREGISTER
+    at: ue
+    fields:
+      - File: "`internal/ue/ue.go`"
+      - Builds: the first REGISTER
+  - id: code-pcscf
+    do: "register, pathURI"
+    at: pcscf
+    fields:
+      - File: "`internal/pcscf/pcscf.go`"
+      - Adds: Path
+      - Finds the I-CSCF: "`Locate` (`internal/sipdns/locate.go`)"
+  - id: code-icscf
+    do: register
+    at: icscf
+    fields:
+      - File: "`internal/icscf/icscf.go`"
+      - The shape of the UAR: "`cx.UserAuthorizationRequest` (`internal/cx/messages.go`)"
+  - id: code-hss
+    do: userAuthorization
+    at: hss
+    fields:
+      - File: "`internal/hss/hss.go`"
+      - Answers: the UAR
+  - id: code-hss-mar
+    do: multimediaAuth
+    at: hss
+    fields:
+      - File: "`internal/hss/hss.go`"
+      - Answers: the MAR
+      - What answers the SAR: "`serverAssignment`"
+  - id: code-scscf
+    do: challenge
+    at: scscf
+    fields:
+      - File: "`internal/scscf/scscf.go`"
+      - Sends: MAR and 401
+      - The second REGISTER: "`accept` sends SAR and 200 OK"
 ```
 
 ---
@@ -80,24 +120,11 @@ events:
 - Which package holds which specification.
 - Where to start reading the code.
 
+The lists of packages, the addresses of the nodes and the handles for reading the code are in the reference part at the end.
+
 > The signaling is read in the decks on registration and calls and in the chapters of the book. This deck shows where the files to open then are.
 > Book: [What IMS does](../../../docs/book/en/overview.md)
 > The overview is in [README.md](../../../README.md), the abbreviations in the [glossary](../../../docs/glossary.md).
-
----
-
-## The top of the repository
-
-| Place | What is there |
-| --- | --- |
-| `cmd/` | The entry points of the executables: `ims`, `ue` and `oss`. |
-| `internal/` | All of the implementation. The subject of this deck. |
-| `deploy/compose/` | One configuration file per node, and the DNS zones. |
-| `compose.yaml` | Puts the nodes on one Docker network. |
-| `docs/` | The guides (`docs/guide/`) and the glossary. |
-| `scripts/` | The e2e tests, one per scenario, and live capture. |
-| `web/` | The web UIs of the Lab (`lab/`) and of the OAM server (`oam/`). |
-| `images/` | Helper images, such as the capture container. |
 
 ---
 
@@ -145,28 +172,6 @@ home_domain: ims.mnc001.mcc001.3gppnetwork.org
 
 ---
 
-## The nodes of the Compose setup and their roles
-
-| Node | Address | Role | Configuration |
-| --- | --- | --- | --- |
-| `dns` | 172.28.0.2 | CoreDNS | `deploy/compose/dns/` |
-| `hss` | 172.28.0.10 | `hss` | `hss.yaml` |
-| `icscf` | 172.28.0.20 | `icscf` | `icscf.yaml` |
-| `scscf` | 172.28.0.30 | `scscf` | `scscf.yaml` |
-| `pcscf` | 172.28.0.40 | `pcscf` | `pcscf.yaml` |
-| `agw` | 172.28.0.50 | `agw` | `agw.yaml` |
-| `lab`, `oam` | 172.28.0.60, 65 | `lab`, `oam` | `lab.yaml`, `oam.yaml` |
-| `ipsmgw`, `sc`, `mmtel` | 172.28.0.70, 71, 75 | `ipsmgw`, `sc`, `mmtel` | `ipsmgw.yaml`, `sc.yaml`, `mmtel.yaml` |
-| `epc`, `mrfc`, `mrfp` | 172.28.0.80, 85, 86 | `epc`, `mrfc`, `mrfp` | `epc.yaml`, `mrfc.yaml`, `mrfp.yaml` |
-| `ue`, `ue2`, `ue3` | 172.28.0.100, 101, 103 | `cmd/ue` | command line |
-
-- Not in the table: the UEs of the Lab and of VoLTE (`phone1` to `phone3`, `volte10`, `volte12`), `softphone`, `oss` and `capture`. The fault agent has a Compose file of its own in `deploy/chaos/`.
-- The IBCF and a second network are in another Compose project, `deploy/interconnect/compose.yaml`.
-
-> Guide: [Capture signaling and open it in Wireshark, "What you see when the nodes start"](../../../docs/guide/en/capture.md#what-you-see-when-the-nodes-start)
-
----
-
 ## internal/ in layers
 
 ```ims-scene
@@ -188,12 +193,12 @@ steps:
     checkpoint: true
     text: '`cx` lays out the messages of Cx with their AVPs in the order of the specification; `diameter` is the base protocol.'
   - id: down
-    title: A layer below knows nothing of those above
-    only: []
+    title: Every arrow points to a layer below
+    only: [pcscf-sip, icscf-sip, scscf-sip, icscf-cx, scscf-cx, hss-cx, cx-diameter]
     active: ''
-    focus: [sip, diameter]
+    whole: true
     text: |
-      `sip` imports no package of `internal/`. It is SIP that knows nothing of the IMS.
+      The only packages of `internal/` that `sip` imports are `sdp` and those that `sdp` uses: `amr`, `evs` and `precondition`. It is SIP that knows no role and no rule of the IMS.
       `pcscf` uses `sip`, never the other way round.
 ```
 
@@ -210,77 +215,6 @@ steps:
 - The role packages combine the layers below them. The role `mrfp` is the package `agw`, with `mixer` for the announcements and conferences, and the role `sc` is the package `smsc`.
 - The layers follow the documents: RFC 3261 is the package `sip`, TS 24.229 the role packages.
 - The protocol layer knows no role. `sip` is SIP that knows nothing about the IMS.
-
----
-
-## The role packages: CSCFs and HSS
-
-| Package | Node | Main specifications |
-| --- | --- | --- |
-| `pcscf` | P-CSCF, the first SIP hop of the UE. | TS 24.229 |
-| `icscf` | I-CSCF, the entry point of the home network. | TS 24.229, TS 29.228 |
-| `scscf` | S-CSCF, the registrar. It also evaluates the iFCs. | TS 24.229, TS 29.228 |
-| `hss` | The HSS stub. It answers Cx, Sh and S6c. | TS 29.228, TS 29.328, TS 29.338 |
-
-- Inside a role, there is one file per procedure.
-  - `scscf.go` is registration, `session.go` is calls, `services.go` is the iFCs, `regevent.go` is the reg event.
-
-> Guide: [Follow a UE registering with the IMS, "The nodes"](../../../docs/guide/en/registration.md#the-nodes)
-
----
-
-## The role packages: AS, media, UE, observation
-
-| Package | Node | Main specifications |
-| --- | --- | --- |
-| `ipsmgw` | IP-SM-GW, the application server of SMS over IP. | TS 24.341, TS 23.204 |
-| `smsc` | The Service Centre of SMS, the role `sc`. It holds each short message and retries. | TS 23.040, TS 29.338 |
-| `sc` | The SC stub, for an IP-SM-GW whose configuration names no Service Centre. | TS 23.204 |
-| `mmtel` | The MMTel AS: supplementary services. | TS 24.173, TS 24.604 to 24.611, TS 24.623 |
-| `agw` | The media relay, in the role of the IMS-AGW. | RFC 3550. The control API is this project's own |
-| `ue` | The UE simulator. | TS 24.229, TS 24.341 |
-| `lab` | Builds registrations and calls from HEP copies. | this project's own |
-| `oam` | The OAM server: operates the nodes through their maintenance API. | TS 28.111 towards the OSS |
-
-- A stub keeps the interface of the specification real and makes the inside simple. The HSS is a stub, and so is `sc`.
-- The Lab is not part of the IMS. It only shows what the nodes send it.
-
-> Guide: [Watch the IMS in the Lab, "These APIs are this project's own"](../../../docs/guide/en/lab.md#these-apis-are-this-projects-own)
-
----
-
-## The protocol packages
-
-| Package | What it holds | Specification |
-| --- | --- | --- |
-| `sip` | Messages, transport, transactions, dialogs, the UA | RFC 3261 |
-| `sipdns` | Finds SIP servers with NAPTR, SRV and A | RFC 3263, RFC 6116 |
-| `diameter` | The base protocol, the peer state, the dictionary | RFC 6733 |
-| `cx`, `sh` | The Cx and Sh messages | TS 29.228, 29.229, 29.328, 29.329 |
-| `sdp` | SDP, offer and answer | RFC 3264 |
-| `rtp` | RTP packets | RFC 3550 |
-| `sms` | The RP layer, the TP layer, the text encodings | TS 24.011, 23.040, 23.038 |
-| `reginfo`, `ifc` | The XML of the reg event, the initial filter criteria | RFC 3680, TS 29.228 |
-
-- The identifiers are the terms of the specifications, such as `cx.ServerAssignmentRequest`. In `cx` and `sh` each AVP is a field of a Go struct, in the order of the specification.
-- The shape of a message and the decision to send it are in different packages: `cx` lists the AVPs of the UAR in the order of the specification, and `icscf` decides to send the UAR.
-
----
-
-## The other packages
-
-| Package | What it holds |
-| --- | --- |
-| `ims` | The IMS rules that more than one role applies. |
-| `config` | Turns the YAML configuration into validated values, and refuses a wrong one at start-up. |
-| `hep`, `hepagent` | Send copies of the signaling to the Lab (HEP3). |
-| `g711`, `wav` | G.711 μ-law and WAV: the audio of the UE simulator. |
-| `epc`, `policy`, `rx`, `milenage`, `aka`, `amr`, `rtcp`, `precondition` | Parts of the VoLTE call. Not covered in this deck. |
-| `nas`, `fivegc`, `n5`, `nhss`, `sbi` and more | Parts that no role starts. Only their own tests use them. |
-
-- No command of `cmd/` imports the parts that no role starts: `go list -deps ./cmd/...` does not list them.
-
-> Guide: [Capture signaling and open it in Wireshark, "Copies for the Lab (HEP)"](../../../docs/guide/en/capture.md#copies-for-the-lab-hep)
 
 ---
 
@@ -375,55 +309,35 @@ Only the places where a stub stands for a real node, or where one part has two w
 
 ---
 
-## Three handles for reading the code
-
-1. **The package comment.** It says first which node the package is and which specifications it follows.
-2. **Clause numbers.** The comment at each step of a procedure gives the clause of the specification, so that you can open it next to the code.
-3. **`SIMPLIFIED:`** marks a place that simplifies the specification, and says what was left out and why.
-
-```sh
-grep -rn "SIMPLIFIED:" internal cmd
-```
-
-- `internal/scscf/scscf.go` has all three. The package comment is at the top; the clause numbers and `SIMPLIFIED:` are in the comments of the functions.
-- The number of `SIMPLIFIED:` comments changes whenever the code changes, so this deck does not give it. The `grep` above lists them as they are now.
-
-> Guide: [Follow a UE registering with the IMS, "What this project simplifies"](../../../docs/guide/en/registration.md#what-this-project-simplifies)
-
----
-
 ## Follow one REGISTER through the code
 
 ```ims-scene
 id: trace
 view: ladder
-nodes: [ue, pcscf, icscf, scscf, hss]
+nodes: [ue, pcscf, icscf, hss]
 lead: Each arrow of a capture is sent by some code.
 steps:
   - id: ue
-    title: The UE builds the REGISTER
-    show: [reg-ue-p]
-    text: "`internal/ue/ue.go`"
+    title: The UE builds the REGISTER in newREGISTER
+    show: [code-ue, reg-ue-p]
+    active: code-ue
+    text: "`newREGISTER` in `internal/ue/ue.go`."
   - id: pcscf
     title: The P-CSCF adds Path and finds the I-CSCF in DNS
-    show: [reg-p-i]
-    text: "`internal/pcscf/pcscf.go`, `internal/sipdns/locate.go`"
+    show: [code-pcscf, reg-p-i]
+    active: code-pcscf
+    text: "`register` in `internal/pcscf/pcscf.go` adds the Path of `pathURI`, and finds the I-CSCF with `Locate` in `internal/sipdns/locate.go`."
   - id: icscf
     title: The I-CSCF sends the UAR
-    show: [uar, uaa, reg-i-s]
-    active: uar
+    show: [code-icscf, uar]
+    active: code-icscf
     checkpoint: true
-    text: "`internal/icscf/icscf.go`. The shape of the message is in `internal/cx/messages.go`."
-  - id: scscf
-    title: The S-CSCF sends MAR and SAR, and returns 401 and 200
-    show: [mar, maa]
-    active: mar
-    text: "`internal/scscf/scscf.go`. The SAR and the 200 OK come after the second REGISTER."
+    text: "`register` in `internal/icscf/icscf.go` decides to send the UAR. `internal/cx/messages.go` lays out its AVPs in the order of the specification."
   - id: hss
-    title: The HSS answers UAR, MAR and SAR
-    focus: [hss]
-    active: ''
-    text: "`internal/hss/hss.go`"
+    title: The HSS answers the UAR
+    show: [code-hss, uaa]
+    active: code-hss
+    text: "`userAuthorization` in `internal/hss/hss.go`. The I-CSCF chooses the S-CSCF by the capabilities in the answer."
 ```
 
 
@@ -439,6 +353,170 @@ steps:
 - The comment next to each of these functions gives the clause of its step.
 
 > The deck on registration reads the same flow in a capture. Its guide is [Follow a UE registering with the IMS](../../../docs/guide/en/registration.md).
+
+---
+
+## The code where the S-CSCF asks for authentication
+
+```ims-scene
+id: trace-scscf
+view: ladder
+nodes: [icscf, scscf, hss]
+lead: The same REGISTER goes on. One function of the S-CSCF sends the MAR to the HSS and the 401 to the UE.
+steps:
+  - id: forward
+    title: The I-CSCF hands the REGISTER to the S-CSCF
+    show: [reg-i-s]
+    text: Handing it to the S-CSCF it chose is also the work of `register` of the I-CSCF.
+  - id: scscf
+    title: The S-CSCF sends the MAR in challenge
+    show: [code-scscf, mar]
+    active: code-scscf
+    checkpoint: true
+    text: "`challenge` in `internal/scscf/scscf.go` sends the MAR, and returns the 401 on the answer."
+  - id: hss
+    title: The HSS answers in multimediaAuth
+    show: [code-hss-mar, maa]
+    active: code-hss-mar
+    text: |
+      The SAR and the 200 OK come after the second REGISTER: `accept` of the S-CSCF sends the SAR and the 200 OK, and `serverAssignment` of the HSS returns the SAA.
+      A comment near each of these functions gives the clause of its procedure.
+```
+
+- What the 401 holds, and the flow from the second REGISTER on, are read with a capture in the deck on registration.
+
+> Guide: [Follow a UE registering with the IMS](../../../docs/guide/en/registration.md)
+
+---
+
+# Reference
+
+The directories, the nodes and their addresses, the lists of packages, the handles for reading the code, running the tests
+
+---
+
+## The top of the repository
+
+| Place | What is there |
+| --- | --- |
+| `cmd/` | The entry points of the executables: `ims`, `ue` and `oss`. |
+| `internal/` | All of the implementation. The subject of this deck. |
+| `deploy/compose/` | One configuration file per node, and the DNS zones. |
+| `compose.yaml` | Puts the nodes on one Docker network. |
+| `docs/` | The guides (`docs/guide/`) and the glossary. |
+| `scripts/` | The e2e tests, one per scenario, and live capture. |
+| `web/` | The web UIs of the Lab (`lab/`) and of the OAM server (`oam/`). |
+| `images/` | Helper images, such as the capture container. |
+
+---
+
+## The nodes of the Compose setup and their roles
+
+| Node | Address | Role | Configuration |
+| --- | --- | --- | --- |
+| `dns` | 172.28.0.2 | CoreDNS | `deploy/compose/dns/` |
+| `hss` | 172.28.0.10 | `hss` | `hss.yaml` |
+| `icscf` | 172.28.0.20 | `icscf` | `icscf.yaml` |
+| `scscf` | 172.28.0.30 | `scscf` | `scscf.yaml` |
+| `pcscf` | 172.28.0.40 | `pcscf` | `pcscf.yaml` |
+| `agw` | 172.28.0.50 | `agw` | `agw.yaml` |
+| `lab`, `oam` | 172.28.0.60, 65 | `lab`, `oam` | `lab.yaml`, `oam.yaml` |
+| `ipsmgw`, `sc`, `mmtel` | 172.28.0.70, 71, 75 | `ipsmgw`, `sc`, `mmtel` | `ipsmgw.yaml`, `sc.yaml`, `mmtel.yaml` |
+| `epc`, `mrfc`, `mrfp` | 172.28.0.80, 85, 86 | `epc`, `mrfc`, `mrfp` | `epc.yaml`, `mrfc.yaml`, `mrfp.yaml` |
+| `ue`, `ue2`, `ue3` | 172.28.0.100, 101, 103 | `cmd/ue` | command line |
+
+- Not in the table: the UEs of the Lab and of VoLTE (`phone1` to `phone3`, `volte10`, `volte12`), `softphone`, `oss` and `capture`. The fault agent has a Compose file of its own in `deploy/chaos/`.
+- The IBCF and a second network are in another Compose project, `deploy/interconnect/compose.yaml`.
+
+> Guide: [Capture signaling and open it in Wireshark, "What you see when the nodes start"](../../../docs/guide/en/capture.md#what-you-see-when-the-nodes-start)
+
+---
+
+## The role packages: CSCFs and HSS
+
+| Package | Node | Main specifications |
+| --- | --- | --- |
+| `pcscf` | P-CSCF, the first SIP hop of the UE. | TS 24.229 |
+| `icscf` | I-CSCF, the entry point of the home network. | TS 24.229, TS 29.228 |
+| `scscf` | S-CSCF, the registrar. It also evaluates the iFCs. | TS 24.229, TS 29.228 |
+| `hss` | The HSS stub. It answers Cx, Sh and S6c. | TS 29.228, TS 29.328, TS 29.338 |
+
+- Inside a role, there is one file per procedure.
+  - `scscf.go` is registration, `session.go` is calls, `services.go` is the iFCs, `regevent.go` is the reg event.
+
+> Guide: [Follow a UE registering with the IMS, "The nodes"](../../../docs/guide/en/registration.md#the-nodes)
+
+---
+
+## The role packages: AS, media, UE, observation
+
+| Package | Node | Main specifications |
+| --- | --- | --- |
+| `ipsmgw` | IP-SM-GW, the application server of SMS over IP. | TS 24.341, TS 23.204 |
+| `smsc` | The Service Centre of SMS, the role `sc`. It holds each short message and retries. | TS 23.040, TS 29.338 |
+| `sc` | The SC stub, for an IP-SM-GW whose configuration names no Service Centre. | TS 23.204 |
+| `mmtel` | The MMTel AS: supplementary services. | TS 24.173, TS 24.604 to 24.611, TS 24.623 |
+| `agw` | The media relay, in the role of the IMS-AGW. | RFC 3550. The control API is this project's own |
+| `ue` | The UE simulator. | TS 24.229, TS 24.341 |
+| `lab` | Builds registrations and calls from HEP copies. | this project's own |
+| `oam` | The OAM server: operates the nodes through their maintenance API. | TS 28.111 towards the OSS |
+
+- A stub keeps the interface of the specification real and makes the inside simple. The HSS is a stub, and so is `sc`.
+- The Lab is not part of the IMS. It only shows what the nodes send it.
+
+> Guide: [Watch the IMS in the Lab, "These APIs are this project's own"](../../../docs/guide/en/lab.md#these-apis-are-this-projects-own)
+
+---
+
+## The protocol packages
+
+| Package | What it holds | Specification |
+| --- | --- | --- |
+| `sip` | Messages, transport, transactions, dialogs, the UA | RFC 3261 |
+| `sipdns` | Finds SIP servers with NAPTR, SRV and A | RFC 3263, RFC 6116 |
+| `diameter` | The base protocol, the peer state, the dictionary | RFC 6733 |
+| `cx`, `sh` | The Cx and Sh messages | TS 29.228, 29.229, 29.328, 29.329 |
+| `sdp` | SDP, offer and answer | RFC 3264 |
+| `rtp` | RTP packets | RFC 3550 |
+| `sms` | The RP layer, the TP layer, the text encodings | TS 24.011, 23.040, 23.038 |
+| `reginfo`, `ifc` | The XML of the reg event, the initial filter criteria | RFC 3680, TS 29.228 |
+
+- The identifiers are the terms of the specifications, such as `cx.ServerAssignmentRequest`. In `cx` and `sh` each AVP is a field of a Go struct, in the order of the specification.
+- The shape of a message and the decision to send it are in different packages: `cx` lists the AVPs of the UAR in the order of the specification, and `icscf` decides to send the UAR.
+
+---
+
+## The other packages
+
+| Package | What it holds |
+| --- | --- |
+| `ims` | The IMS rules that more than one role applies. |
+| `config` | Turns the YAML configuration into validated values, and refuses a wrong one at start-up. |
+| `hep`, `hepagent` | Send copies of the signaling to the Lab (HEP3). |
+| `g711`, `wav` | G.711 μ-law and WAV: the audio of the UE simulator. |
+| `epc`, `policy`, `rx`, `milenage`, `aka`, `amr`, `rtcp`, `precondition` | Parts of the VoLTE call. Not covered in this deck. |
+| `nas`, `fivegc`, `n5`, `nhss`, `sbi` and more | Parts that no role starts. Only their own tests use them. |
+
+- No command of `cmd/` imports the parts that no role starts: `go list -deps ./cmd/...` does not list them.
+
+> Guide: [Capture signaling and open it in Wireshark, "Copies for the Lab (HEP)"](../../../docs/guide/en/capture.md#copies-for-the-lab-hep)
+
+---
+
+## Three handles for reading the code
+
+1. **The package comment.** It says first which node the package is and which specifications it follows.
+2. **Clause numbers.** The comment at each step of a procedure gives the clause of the specification, so that you can open it next to the code.
+3. **`SIMPLIFIED:`** marks a place that simplifies the specification, and says what was left out and why.
+
+```sh
+grep -rn "SIMPLIFIED:" internal cmd
+```
+
+- `internal/scscf/scscf.go` has all three. The package comment is at the top; the clause numbers and `SIMPLIFIED:` are in the comments of the functions.
+- The number of `SIMPLIFIED:` comments changes whenever the code changes, so this deck does not give it. The `grep` above lists them as they are now.
+
+> Guide: [Follow a UE registering with the IMS, "What this project simplifies"](../../../docs/guide/en/registration.md#what-this-project-simplifies)
 
 ---
 
