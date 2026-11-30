@@ -26,6 +26,11 @@ type Diagram struct {
 	Events  []EventShape
 	Lines   []LifelineShape
 	Cameras []Box
+	// Interiors are the insides of the nodes that steps open, and Opens,
+	// for each step, where the node that it opens shows: nil for a step
+	// that opens none.
+	Interiors []*InteriorShape
+	Opens     []*Opening
 	// Problems are the texts that do not fit in their shapes, such as
 	// a role wider than the box of its node.
 	Problems []string
@@ -107,6 +112,13 @@ type EventShape struct {
 	// Undirected is a reference point: a relation with a protocol, the
 	// interface between two nodes, which has no arrowhead.
 	Undirected bool
+	// Slot is the row of a value in its part; Part is that part, or
+	// the part of an open node that a message comes from or goes to.
+	Slot string
+	Part string
+	// lane is the lane of a message among those of its direction
+	// between its two nodes.
+	lane int
 }
 
 // Sizes of the diagrams, in diagram units. A map node is a box on a
@@ -148,6 +160,10 @@ func Family(e deck.Event) string {
 	switch {
 	case e.Kind == deck.EventProcess:
 		return "process"
+	case e.Kind == deck.EventValue:
+		return "value"
+	case e.Kind == deck.EventFlow:
+		return "flow"
 	case e.Kind == deck.EventRelation && e.Protocol == "":
 		return "relation"
 	}
@@ -168,7 +184,7 @@ func Family(e deck.Event) string {
 }
 
 // Families lists the families in the order of a legend.
-var Families = []string{"sip", "diameter", "dns", "http", "media", "other", "relation", "process"}
+var Families = []string{"sip", "diameter", "dns", "http", "media", "other", "relation", "process", "flow"}
 
 // Draw places a scene.
 func Draw(m *deck.Model, s *deck.Scene) *Diagram {
@@ -341,6 +357,9 @@ func drawMap(m *deck.Model, s *deck.Scene) *Diagram {
 		if e.Kind != deck.EventProcess {
 			continue
 		}
+		if slices.Contains(openNodes(s), e.Actor) && openTogether(s, e.Actor, id, id) {
+			d.Problems = append(d.Problems, fmt.Sprintf("the process %s is at %s, which a step opens while it draws it; show what the node does with a value or a flow inside it", id, e.Actor))
+		}
 		b := boxes[e.Actor]
 		w := min(processMaxW, textWidth(shape.LabelText(), DiagramLabelSize, false, false)+2*processPadX)
 		cx, cy := b.Center()
@@ -370,31 +389,16 @@ func drawMap(m *deck.Model, s *deck.Scene) *Diagram {
 	lanes := map[[2]string]map[string]int{}
 	for _, id := range s.Events() {
 		e, shape := eventShape(m, id, numbers)
+		if e.Kind.Inside() {
+			continue
+		}
 		if e.Kind == deck.EventProcess {
 			shape = shapes[id]
 			d.Events = append(d.Events, shape)
 			d.Bounds = d.Bounds.union(shape.Box)
 			continue
 		}
-		a, b := boxes[e.From], boxes[e.To]
-		ax, ay := a.Center()
-		bx, by := b.Center()
-		// Both directions of a pair of nodes get a lane of their own, on
-		// either side of the line between the centers: a request and
-		// its answer never share a line.
-		forward := ax < bx || (ax == bx && ay < by)
-		ux, uy := bx-ax, by-ay
-		if !forward {
-			ux, uy = -ux, -uy
-		}
-		n := math.Hypot(ux, uy)
-		ux, uy = ux/n, uy/n
-		nx, ny := uy, -ux // the side of the forward lane
-		side := 1.0
 		key := [2]string{e.From, e.To}
-		if !forward {
-			side = -1
-		}
 		if lanes[key] == nil {
 			lanes[key] = map[string]int{}
 		}
@@ -408,44 +412,11 @@ func drawMap(m *deck.Model, s *deck.Scene) *Diagram {
 			}
 		}
 		lanes[key][id] = k
-		offset := side * (mapLane + float64(k)*mapLaneStep)
-		if shape.Undirected {
-			// A reference point is one line between the two nodes.
-			offset = side * float64(k) * mapLaneStep
-		}
-		ox, oy := nx*offset, ny*offset
-		x1, y1 := clipToBox(ax+ox, ay+oy, bx+ox, by+oy, a.grow(3, 3))
-		x2, y2 := clipToBox(bx+ox, by+oy, ax+ox, ay+oy, b.grow(5, 5))
+		shape.lane = k
+		x1, y1, x2, y2, sx, sy := laneLine(boxes[e.From], boxes[e.To], k, shape.Undirected)
 		shape.X1, shape.Y1, shape.X2, shape.Y2 = x1, y1, x2, y2
 		sizeLabel(&shape, false)
-		// The label sits beside its lane, on the outer side, far enough
-		// that it does not cover the line; the labels of more lanes in
-		// one direction stack outwards.
-		reach := labelReach(shape.LabelW, shape.LabelH, nx, ny)
-		lift := mapLane + 4 + reach + float64(k)*(2*reach+4)
-		place := func(t, extra, toward float64) {
-			px, py := x1+(x2-x1)*t, y1+(y2-y1)*t
-			shape.LabelX, shape.LabelY = px+nx*toward*(lift+extra), py+ny*toward*(lift+extra)
-		}
-		// The outer side first; where a node is in the way there, the
-		// other side of the line.
-		// Where no place is free, the one that covers least.
-		best, bestCover := [3]float64{0.5, 0, side}, math.Inf(1)
-	search:
-		for _, toward := range []float64{side, -side} {
-			for _, extra := range []float64{0, 14, 28, 42, 56, 70} {
-				for _, t := range []float64{0.5, 0.42, 0.58, 0.35, 0.65, 0.28, 0.72, 0.22, 0.78} {
-					place(t, extra, toward)
-					if c := cover(shape.LabelBox(), id); c < bestCover {
-						best, bestCover = [3]float64{t, extra, toward}, c
-						if c == 0 {
-							break search
-						}
-					}
-				}
-			}
-		}
-		place(best[0], best[1], best[2])
+		placeLabel(&shape, x1, y1, x2, y2, sx, sy, labelLift(shape, sx, sy), labelSpots, func(b Box) float64 { return cover(b, id) })
 		taken = append(taken, claim{shape.LabelBox().grow(2, 2), id})
 		d.Events = append(d.Events, shape)
 		d.Bounds = d.Bounds.union(Box{min(x1, x2), min(y1, y2), math.Abs(x2 - x1), math.Abs(y2 - y1)})
@@ -466,15 +437,105 @@ func drawMap(m *deck.Model, s *deck.Scene) *Diagram {
 			}
 		}
 	}
+	d.openOnMap(m, s, boxes)
 	d.Bounds = d.Bounds.grow(diagramMargin/2, diagramMargin/2)
 	for i, step := range s.Steps {
 		var before []string
 		if i > 0 {
 			before = s.Steps[i-1].Events
 		}
+		if o := d.Opens[i]; o != nil {
+			var zoom Box
+			if len(step.Zoom) > 0 {
+				zoom = d.camera(step, before, boxes)
+			}
+			d.Cameras = append(d.Cameras, d.openCamera(step, o, zoom, boxes))
+			continue
+		}
 		d.Cameras = append(d.Cameras, d.camera(step, before, boxes))
 	}
 	return d
+}
+
+// openNodes are the nodes that some step of the scene opens.
+func openNodes(s *deck.Scene) []string {
+	var out []string
+	for _, st := range s.Steps {
+		if st.Open != "" && !slices.Contains(out, st.Open) {
+			out = append(out, st.Open)
+		}
+	}
+	return out
+}
+
+// laneLine is the line of a message in lane k from the box a to the box
+// b, and the side (sx, sy) of its lane. Both directions of a pair of
+// boxes get lanes of their own, on either side of the line between their
+// centers: a request and its answer never share a line.
+func laneLine(a, b Box, k int, undirected bool) (x1, y1, x2, y2, sx, sy float64) {
+	ax, ay := a.Center()
+	bx, by := b.Center()
+	forward := ax < bx || (ax == bx && ay < by)
+	ux, uy := bx-ax, by-ay
+	if !forward {
+		ux, uy = -ux, -uy
+	}
+	n := math.Hypot(ux, uy)
+	ux, uy = ux/n, uy/n
+	nx, ny := uy, -ux // the side of the forward lane
+	side := 1.0
+	if !forward {
+		side = -1
+	}
+	offset := side * (mapLane + float64(k)*mapLaneStep)
+	if undirected {
+		// A reference point is one line between the two nodes.
+		offset = side * float64(k) * mapLaneStep
+	}
+	ox, oy := nx*offset, ny*offset
+	x1, y1 = clipToBox(ax+ox, ay+oy, bx+ox, by+oy, a.grow(3, 3))
+	x2, y2 = clipToBox(bx+ox, by+oy, ax+ox, ay+oy, b.grow(5, 5))
+	return x1, y1, x2, y2, nx * side, ny * side
+}
+
+// labelLift is how far the label of a message sits from its line, on
+// the outer side of its lane, far enough that it does not cover the
+// line; the labels of more lanes in one direction stack outwards.
+func labelLift(e EventShape, sx, sy float64) float64 {
+	reach := labelReach(e.LabelW, e.LabelH, sx, sy)
+	return mapLane + 4 + reach + float64(e.lane)*(2*reach+4)
+}
+
+// labelSpots are the places along a line, from its start, that a label
+// tries in turn: the middle first.
+var labelSpots = []float64{0.5, 0.42, 0.58, 0.35, 0.65, 0.28, 0.72, 0.22, 0.78}
+
+// placeLabel puts the label of a line from (x1, y1) to (x2, y2) beside
+// it, lift away from it on the side (nx, ny) first, at the first of the
+// spots along the line where cover is 0. Where a node is in the way on
+// that side, it tries further out, then the other side of the line; where
+// no place is free, it takes the one that covers least.
+func placeLabel(shape *EventShape, x1, y1, x2, y2, nx, ny, lift float64, spots []float64, cover func(Box) float64) {
+	place := func(t, extra, toward float64) {
+		px, py := x1+(x2-x1)*t, y1+(y2-y1)*t
+		shape.LabelX, shape.LabelY = px+nx*toward*(lift+extra), py+ny*toward*(lift+extra)
+	}
+	best, bestCover := [3]float64{spots[0], 0, 1}, math.Inf(1)
+search:
+	for _, toward := range []float64{1, -1} {
+		for _, extra := range []float64{0, 14, 28, 42, 56, 70} {
+			for _, t := range spots {
+				place(t, extra, toward)
+				if c := cover(shape.LabelBox()); c < bestCover {
+					best, bestCover = [3]float64{t, extra, toward}, c
+					if c == 0 {
+						break search
+					}
+				}
+			}
+		}
+	}
+	place(best[0], best[1], best[2])
 }
 
 // drawnTogether reports whether a step of the scene draws both events.
@@ -554,20 +615,7 @@ func (d *Diagram) camera(step deck.Step, before []string, boxes map[string]Box) 
 		view.X -= (minW - view.W) / 2
 		view.W = minW
 	}
-	// A view that is much taller than wide, or the other way round,
-	// wastes the room of a 16:9 screen; it is widened around its
-	// middle.
-	const aspect = 1.6
-	if view.W < view.H*aspect {
-		cx := view.X + view.W/2
-		view.W = view.H * aspect
-		view.X = cx - view.W/2
-	} else if view.H < view.W/aspect*0.6 {
-		cy := view.Y + view.H/2
-		view.H = view.W / aspect * 0.6
-		view.Y = cy - view.H/2
-	}
-	return view
+	return fitAspect(view)
 }
 
 // storyNodes are the nodes that a step is about, in the order of the
@@ -627,8 +675,13 @@ func drawLadder(m *deck.Model, s *deck.Scene) *Diagram {
 	}
 	numbers := s.FirstActive()
 	y := ladderTop + ladderHeadH + ladderRowH*0.9
+	var rowY []float64
 	for _, id := range s.Events() {
 		e, shape := eventShape(m, id, numbers)
+		if e.Kind.Inside() {
+			continue
+		}
+		rowY = append(rowY, y)
 		if e.Kind == deck.EventProcess {
 			x := xs[e.Actor]
 			w := min(processMaxW, textWidth(shape.LabelText(), DiagramLabelSize, false, false)+2*processPadX)
@@ -655,10 +708,48 @@ func drawLadder(m *deck.Model, s *deck.Scene) *Diagram {
 			d.Problems = append(d.Problems, fmt.Sprintf("the label of %s is wider than the room of the ladder; put its two nodes nearer the middle, or say it in fewer words", e.ID))
 		}
 	}
-	for _, step := range s.Steps {
-		d.Cameras = append(d.Cameras, d.ladderCamera(step))
+	d.openOnLadder(m, s, xs, rowY, width)
+	for k, step := range s.Steps {
+		d.Cameras = append(d.Cameras, d.ladderCamera(k, step))
 	}
 	return d
+}
+
+// StillCamera is the part of a diagram that a still page of step k shows,
+// for the steps since the step before (a checkpoint before it, or -1):
+// the whole map, or the rows of a ladder that the view of the step shows.
+// Under the inside of an open node, a ladder shows the rows from the
+// first one that those steps add, so that the page tells of no message
+// that it does not draw.
+func (d *Diagram) StillCamera(k int, step deck.Step, s *deck.Scene, before int) Box {
+	if d.View != deck.ViewLadder {
+		return d.Whole(k)
+	}
+	o := d.Opens[k]
+	if o == nil {
+		return d.Cameras[k]
+	}
+	var drawn []string
+	if before >= 0 {
+		drawn = s.Steps[before].Events
+	}
+	first, last := -1, 0
+	for i, e := range d.Events {
+		if !slices.Contains(step.Events, e.ID) {
+			continue
+		}
+		last = i
+		if first < 0 && !slices.Contains(drawn, e.ID) {
+			first = i
+		}
+	}
+	first = max(0, min(first, last-openLadderRows+1))
+	if first < 0 {
+		first = max(0, last-openLadderRows+1)
+	}
+	frame := o.Frame(d.Interior(o.Node))
+	top := float64(first) * ladderRowH
+	return Box{d.Bounds.X, top, d.Bounds.W, frame.Y + frame.H + diagramMargin/2 - top}
 }
 
 // ladderCamera shows the heads of the lifelines and the rows of a ladder
@@ -666,17 +757,30 @@ func drawLadder(m *deck.Model, s *deck.Scene) *Diagram {
 // the ladder grows as the steps add rows, and scrolls when it is long.
 // The writers draw the heads at the top of the view, wherever it is, so
 // that a scrolled ladder still names its lifelines.
-func (d *Diagram) ladderCamera(step deck.Step) Box {
+//
+// A step that opens a node shows the last rows that it draws, the frame
+// under them, and no more: the inside of the node is what it is about.
+func (d *Diagram) ladderCamera(k int, step deck.Step) Box {
 	last := 0
 	for i, e := range d.Events {
 		if slices.Contains(step.Events, e.ID) {
 			last = i
 		}
 	}
+	head := ladderTop + ladderHeadH + ladderRowH*0.9
+	if o := d.Opens[k]; o != nil {
+		frame := o.Frame(d.Interior(o.Node))
+		first := max(0, last-openLadderRows+1)
+		top := float64(first) * ladderRowH
+		return Box{d.Bounds.X, top, d.Bounds.W, frame.Y + frame.H + diagramMargin/2 + legendRoom - top}
+	}
 	first := max(0, last-LadderRows+1)
 	rows := max(last-first+1, 6)
-	head := ladderTop + ladderHeadH + ladderRowH*0.9
 	top := float64(first) * ladderRowH
 	height := head + float64(rows)*ladderRowH
 	return Box{d.Bounds.X, top, d.Bounds.W, min(height, d.Bounds.Y+d.Bounds.H-top)}
 }
+
+// openLadderRows is the number of rows that a view of a ladder shows
+// over the inside of an open node.
+const openLadderRows = 3

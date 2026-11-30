@@ -40,6 +40,8 @@ func style() string {
 		"$CODESCALE", fmt.Sprintf("%gem", layout.CodeScale),
 		"$NODESIZE", px(layout.DiagramNodeSize), "$LADDERNAME", px(layout.DiagramNodeSize*0.85), "$ROLESIZE", px(layout.DiagramRoleSize),
 		"$LABELSIZE", px(layout.DiagramLabelSize), "$SUBSIZE", px(layout.DiagramSubSize), "$GROUPSIZE", px(layout.DiagramGroupSize),
+		"$INAME", px(layout.InteriorNameSize), "$IROLE", px(layout.InteriorRoleSize), "$PARTSIZE", px(layout.PartLabelSize),
+		"$VALUESIZE", px(layout.ValueSize), "$VNOTESIZE", px(layout.ValueNoteSize),
 		"$FIGTOP", "104px", "$BAND", "150px", "$PANELTOP", "570px", "$CARDW", "360px", "$CARDROOM", "400px",
 		"$FAMILIES", families,
 	)
@@ -129,7 +131,7 @@ body.narrow .state-figure { flex: none; height: auto; }
 .minimap { position: absolute; left: 4px; top: 4px; width: 190px; height: auto; background: #fff; border: 1px solid $RULE;
   border-radius: 8px; box-shadow: 0 2px 8px rgba(0, 0, 0, .08); }
 .minimap .cam { fill: rgba(31, 78, 121, .08); stroke: $ACCENT; stroke-width: 6; }
-.minimap .label, .minimap .sub, .minimap .pill, .minimap .role, .minimap .group text { display: none; }
+.minimap .label, .minimap .sub, .minimap .pill, .minimap .role, .minimap .group text, .minimap .interior text { display: none; }
 .more { position: absolute; right: 0; bottom: 16px; font: inherit; font-size: 14px; padding: 6px 12px; border-radius: 8px;
   border: 1px solid $ACCENT; background: #fff; color: $ACCENT; cursor: pointer; }
 .more kbd { font-size: 12px; color: $MUTED; }
@@ -177,6 +179,34 @@ $FAMILIES.event .pill { fill: $STAGEFILL; opacity: .94; }
 .event.process rect { fill: $PROCFILL; stroke: $PROCLINE; stroke-width: 1.3; }
 .event.process[data-state=active] rect { stroke-width: 2.6; }
 .traveller { fill: $INK; }
+
+/* The inside of a node: a frame that grows out of the box of the node,
+   its parts, a chip for each value, the flows between the parts. A value
+   is the largest text of the frame. */
+.interior[data-state=closed] { display: none; }
+.interior .frame { fill: #fff; stroke: $INK; stroke-width: 2.5; filter: drop-shadow(0 6px 16px rgba(30, 40, 50, .16)); }
+.interior .inside { transition: opacity .25s ease; }
+.interior.opening .inside { opacity: 0; transition: none; }
+.interior.emptying .inside { opacity: 0; transition-duration: .15s; }
+.interior .name { font-size: $INAME; font-weight: 700; fill: $INK; }
+.interior .role { font-size: $IROLE; fill: $MUTED; }
+.part rect { fill: $STAGEFILL; stroke: $NODELINE; stroke-width: 1.5; }
+.part text { font-size: $PARTSIZE; font-weight: 700; fill: $MUTED; }
+.part.arrived rect { animation: arrive .5s ease; }
+.event.value, .ghost { transform-box: fill-box; transform-origin: center; }
+.event.value rect, .ghost rect { fill: #fff; stroke: $NODELINE; stroke-width: 1.5; }
+.event.value[data-state=active] rect { fill: $FOCUSFILL; stroke: $FOCUSLINE; stroke-width: 2.5; }
+/* A value that a node holds is its state now, not a message passed. */
+.event.value[data-state=done] { opacity: 1; }
+.event.value .note, .ghost .note { font-size: $VNOTESIZE; text-anchor: middle; fill: $MUTED; }
+.event.value .value, .ghost .value { font-size: $VALUESIZE; font-weight: 700; text-anchor: middle; fill: $INK; }
+.event.pending.value, .event.veiled, .event.unsent { opacity: 0; }
+.event.popped { animation: pop .42s ease-out; }
+@keyframes pop { 0% { transform: scale(.7); opacity: 0; } 60% { transform: scale(1.06); opacity: 1; } 100% { transform: scale(1); } }
+.ghost.struck { opacity: 0; transition: opacity .42s ease .12s; }
+.ghost.struck .value { text-decoration: line-through; }
+.event.flow line { stroke-width: 3; }
+.event.flow[data-state=active] line { stroke-width: 4; }
 
 /* The bar of controls. */
 #bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #1b1f22; color: #e8eaec; flex: none;

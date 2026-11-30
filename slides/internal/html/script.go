@@ -29,24 +29,63 @@ const script = `(function () {
   const root = document.documentElement;
   let current = { slide: 0, step: 0 };
   let cameras = new WeakMap();
+  // The events that each diagram drew in the step before: what a step
+  // adds is what it draws and that one did not. A value of a closed node
+  // is drawn but not seen; opening the node again shows it, not adds it.
+  const drawn = new WeakMap();
 
-  // Only the visible slide can own an active transition.
-  let cameraFrame = 0;
-  let travelFrame = 0;
+  // The motion under way: its animation frames, its timers, the dot of a
+  // travelling signal, and the function that puts the slide in the end
+  // state of its step. Stopping the motion calls that function, so no
+  // step is ever left half drawn, whatever cut the motion short.
+  const frames = new Set();
+  const timers = new Set();
   let traveller = null;
-
-  // What waits for a travelling signal: its label, the work that the
-  // receiver does with it, the card of its fields. Stopping the motion
-  // shows them at once, so no step is ever left half drawn.
-  let arrival = null;
+  let settle = null;
 
   function stopMotion() {
-    cancelAnimationFrame(cameraFrame);
-    cancelAnimationFrame(travelFrame);
+    frames.forEach(cancelAnimationFrame);
+    frames.clear();
+    timers.forEach(clearTimeout);
+    timers.clear();
     if (traveller) traveller.remove();
     traveller = null;
-    if (arrival) arrival();
-    arrival = null;
+    const end = settle;
+    settle = null;
+    if (end) end();
+  }
+
+  const still = () => root.classList.contains('still');
+
+  // animate calls draw with the eased share of a change that takes ms
+  // milliseconds, then done.
+  function animate(ms, draw, done) {
+    const start = performance.now();
+    const tick = (now) => {
+      const t = Math.min(1, (now - start) / ms);
+      draw(t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+      if (t < 1) frames.add(requestAnimationFrame(tick)); else done();
+    };
+    frames.add(requestAnimationFrame(tick));
+  }
+
+  function wait(ms, done) {
+    const id = setTimeout(() => { timers.delete(id); done(); }, ms);
+    timers.add(id);
+  }
+
+  // run calls the phases of a change one after the other: each gets the
+  // function that starts the next.
+  function run(phases) {
+    let i = 0;
+    const next = () => { if (i < phases.length) phases[i++](next); };
+    next();
+  }
+
+  const lerp = (a, b, e) => a.map((v, i) => v + (b[i] - v) * e);
+
+  function setRect(rect, box) {
+    ['x', 'y', 'width', 'height'].forEach((key, i) => rect.setAttribute(key, box[i].toFixed(2)));
   }
 
   function store(key, value) {
@@ -54,33 +93,51 @@ const script = `(function () {
   }
 
   // ---- drawing one state ----------------------------------------------
-  function applyStep(slide, scene, k, animate) {
+  // A step is drawn in the order of cause and effect: an open node that
+  // the step leaves closes back into its box; the view glides to what the
+  // step is about; a node that the step opens grows out of its box into
+  // its parts; a signal travels; and only when it has arrived do its
+  // label, the work of the receiver, the values that change and the card
+  // of the fields appear. A value that a node changes before it sends a
+  // message changes first, and then the message leaves.
+  function applyStep(slide, scene, k, animated) {
     const st = scene.steps[k];
     if (!slide.classList.contains('scene')) return;
     const svg = slide.querySelector('svg.diagram');
     let hasState = false;
-    let signal = null;
     for (const state of slide.querySelectorAll('.state-figure')) {
       const visible = state.dataset.step === st.id;
       state.toggleAttribute('hidden', !visible);
       hasState ||= visible;
-      if (visible && animate && state.hasAttribute("data-signal-route")) travel(state, Array.from(state.querySelectorAll('line')));
     }
     slide.classList.toggle('has-state', hasState);
-    const touched = new Set();
+    const moving = animated && !still() && !hasState;
+    const shown = svg.querySelector('.interior[data-state=open]');
+    const target = st.open ? svg.querySelector('.interior[data-id="' + st.open + '"]') : null;
+    const touched = new Set(st.open ? [st.open] : []);
+    const before = drawn.get(svg) || [];
+    drawn.set(svg, st.events.slice());
+    const fresh = (id) => st.events.includes(id) && !before.includes(id);
     const added = [];
+    const gone = [];
+    const visible = [];
+    let signal = null;
     for (const g of svg.querySelectorAll('.event')) {
       const id = g.dataset.id;
       const was = g.dataset.state;
+      // A message to an open node is drawn to its part; the same message
+      // to the closed node, to its box. A value and a flow show only in
+      // their open node.
+      const owner = g.dataset.open || (g.classList.contains('inner') ? g.closest('.interior').dataset.id : '');
+      const here = owner ? owner === st.open : !(st.open && (g.dataset.alts || '').split(' ').includes(st.open));
       let state = 'off';
-      if (st.events.includes(id)) state = id === st.active ? 'active' : 'done';
+      if (here && st.events.includes(id)) state = id === st.active ? 'active' : 'done';
       g.dataset.state = state;
-      if (state !== 'off' && was === 'off') added.push(g);
-      if (animate && !hasState && state === 'active' && was === 'off' && g.querySelector('line.signal')) signal = g;
-    }
-    for (const id of st.events) {
-      const g = svg.querySelector('.event[data-id="' + id + '"]');
-      if (g && g.dataset.nodes) g.dataset.nodes.split(' ').forEach((n) => touched.add(n));
+      if (state !== 'off' && was === 'off') visible.push(g);
+      if (state !== 'off' && fresh(id)) added.push(g);
+      if (state === 'off' && before.includes(id) && !st.events.includes(id)) gone.push(g);
+      if (state === 'active' && fresh(id) && g.querySelector('line.signal')) signal = g;
+      if (state !== 'off' && g.dataset.nodes) g.dataset.nodes.split(' ').forEach((n) => touched.add(n));
     }
     for (const n of svg.querySelectorAll('.node')) {
       const id = n.dataset.id;
@@ -90,52 +147,164 @@ const script = `(function () {
     for (const div of slide.querySelectorAll('.panel .detail .fields')) div.hidden = !st.detail.includes(div.dataset.id);
     const count = slide.querySelector('.panel .count');
     if (count) count.textContent = words.step + ' ' + (k + 1) + ' ' + words.of + ' ' + scene.steps.length;
-    // The label of the signal, the boxes of the processes that this step
-    // adds, the card of the fields and the receiving node wait until the
-    // signal has arrived.
-    const waiting = signal && !root.classList.contains('still') ? added.filter((g) => g === signal || g.classList.contains('process')) : [];
-    waiting.forEach((g) => g.classList.add('pending'));
-    slide.classList.toggle('pending', waiting.length > 0);
-    const receiver = signal ? svg.querySelector('.node[data-id="' + signal.dataset.nodes.split(' ').pop() + '"]') : null;
-    arrival = () => {
-      waiting.forEach((g) => g.classList.remove('pending'));
-      slide.classList.remove('pending');
-      arrival = null;
-    };
-    moveCamera(slide, svg, st.camera, animate && !hasState, () => {
-      if (!signal || root.classList.contains('still')) { if (arrival) arrival(); return; }
-      travel(signal, Array.from(signal.querySelectorAll('line.signal')), () => {
-        if (arrival) arrival();
-        if (receiver) {
-          receiver.classList.remove('arrived');
-          void receiver.getBBox();
-          receiver.classList.add('arrived');
+
+    // The end state of the step: every change below is on the way to it.
+    const end = () => {
+      for (const inner of svg.querySelectorAll('.interior')) {
+        const open = inner === target;
+        inner.dataset.state = open ? 'open' : 'closed';
+        inner.classList.remove('opening', 'emptying');
+        if (open) {
+          inner.setAttribute('transform', 'translate(' + st.at[0] + ' ' + st.at[1] + ')');
+          inner.dataset.from = st.from.join(' ');
         }
-      });
+        setRect(inner.querySelector('.frame'), [0, 0, +inner.dataset.w, +inner.dataset.h]);
+      }
+      for (const g of svg.querySelectorAll('.pending, .popped, .arrived, .veiled, .unsent')) g.classList.remove('pending', 'popped', 'arrived', 'veiled', 'unsent');
+      for (const g of svg.querySelectorAll('.ghost')) g.remove();
+      slide.classList.remove('pending');
+      setCamera(slide, svg, st.camera, st);
+    };
+    if (!moving || !svg.closest('.slide:not([hidden])')) { end(); return; }
+
+    // What waits: the label of the signal, the processes and the values
+    // that the step adds, the messages through the frame of a node that
+    // opens, and the card of the fields.
+    const opening = target && target !== shown ? target : null;
+    const closing = shown && shown !== target ? shown : null;
+    const values = added.filter((g) => g.classList.contains('value'));
+    const waiting = added.filter((g) => g === signal || g.classList.contains('process') || g.classList.contains('value'));
+    waiting.forEach((g) => g.classList.add('pending'));
+    // A message is drawn when it leaves: its line comes with its dot.
+    if (signal) signal.classList.add('unsent');
+    // The messages through the frame of a node that opens come with it.
+    const veiled = opening ? visible.filter((g) => g.classList.contains('through')) : [];
+    veiled.forEach((g) => g.classList.add('veiled'));
+    slide.classList.toggle('pending', waiting.length > 0);
+    // A value that takes the place of another in its slot replaces it in
+    // sight: the old one stays until the new one comes, then fades out.
+    const ghosts = [];
+    for (const g of gone) {
+      if (!g.classList.contains('value') || !values.some((v) => v.dataset.slot === g.dataset.slot)) continue;
+      const ghost = g.cloneNode(true);
+      ghost.removeAttribute('data-id');
+      ghost.setAttribute('class', 'ghost value');
+      g.parentNode.insertBefore(ghost, g);
+      ghosts.push(ghost);
+    }
+    const outgoing = signal && st.open && !signal.classList.contains('inner') && signal.dataset.nodes.split(' ')[0] === st.open;
+    // The values that change show as they were for a moment first, so
+    // that the change is seen.
+    const change = (next) => {
+      const swap = () => {
+        ghosts.forEach((g) => g.classList.add('struck'));
+        values.forEach((g) => { g.classList.remove('pending'); g.classList.add('popped'); });
+        if (values.length || ghosts.length) wait(420, next); else next();
+      };
+      if (ghosts.length) wait(600, swap); else swap();
+    };
+    const phases = [];
+    if (closing) phases.push((next) => closeInterior(closing, next));
+    phases.push((next) => {
+      if (target && !opening) moveInterior(target, st.at);
+      moveCamera(slide, svg, st.camera, st, next);
+    });
+    if (opening) phases.push((next) => openInterior(opening, st, next));
+    phases.push((next) => { veiled.forEach((g) => g.classList.remove('veiled')); next(); });
+    if (outgoing) phases.push(change);
+    if (signal) phases.push((next) => { signal.classList.remove('unsent'); travel(signal, Array.from(signal.querySelectorAll('line.signal')), next); });
+    phases.push((next) => {
+      waiting.filter((g) => !g.classList.contains('value')).forEach((g) => g.classList.remove('pending'));
+      slide.classList.remove('pending');
+      if (signal) arrive(svg, signal);
+      if (outgoing) next(); else change(next);
+    });
+    phases.push(() => wait(450, () => { settle = null; end(); }));
+    settle = end;
+    run(phases);
+  }
+
+  // arrive marks the end of a signal: the node, or the part of an open
+  // node, that takes it.
+  function arrive(svg, signal) {
+    let at = null;
+    if (signal.dataset.part && signal.dataset.nodes.split(' ').pop() === signal.dataset.open) {
+      at = svg.querySelector('.interior[data-id="' + signal.dataset.open + '"] .part[data-id="' + signal.dataset.part + '"]');
+    } else if (!signal.classList.contains('inner')) {
+      at = svg.querySelector('.node[data-id="' + signal.dataset.nodes.split(' ').pop() + '"]');
+    }
+    if (!at) return;
+    at.classList.remove('arrived');
+    void at.getBBox();
+    at.classList.add('arrived');
+  }
+
+  // openInterior grows the frame of a node out of its box, and then shows
+  // its parts and what they hold.
+  function openInterior(inner, st, next) {
+    const frame = inner.querySelector('.frame');
+    const whole = [0, 0, +inner.dataset.w, +inner.dataset.h];
+    inner.setAttribute('transform', 'translate(' + st.at[0] + ' ' + st.at[1] + ')');
+    inner.dataset.from = st.from.join(' ');
+    inner.classList.add('opening');
+    inner.dataset.state = 'open';
+    setRect(frame, st.from);
+    animate(420, (e) => setRect(frame, lerp(st.from, whole, e)), () => {
+      inner.classList.remove('opening');
+      wait(260, next);
     });
   }
 
-  function moveCamera(slide, svg, target, animate, settled) {
-    const from = cameras.get(svg) || svg.viewBox.baseVal && [svg.viewBox.baseVal.x, svg.viewBox.baseVal.y, svg.viewBox.baseVal.width, svg.viewBox.baseVal.height];
+  // closeInterior hides what a node holds and shrinks its frame back into
+  // its box.
+  function closeInterior(inner, next) {
+    const frame = inner.querySelector('.frame');
+    const whole = [0, 0, +inner.dataset.w, +inner.dataset.h];
+    const from = (inner.dataset.from || '0 0 0 0').split(' ').map(Number);
+    inner.classList.add('emptying');
+    wait(180, () => animate(380, (e) => setRect(frame, lerp(whole, from, e)), () => {
+      inner.dataset.state = 'closed';
+      inner.classList.remove('emptying');
+      setRect(frame, whole);
+      next();
+    }));
+  }
+
+  // moveInterior moves an open frame that hangs under the rows of a
+  // ladder down to the rows of the step, with the view.
+  function moveInterior(inner, at) {
+    const m = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(inner.getAttribute('transform') || '');
+    const from = m ? [+m[1], +m[2]] : at;
+    if (from[0] === at[0] && from[1] === at[1]) return;
+    animate(450, (e) => {
+      const p = lerp(from, at, e);
+      inner.setAttribute('transform', 'translate(' + p[0].toFixed(2) + ' ' + p[1].toFixed(2) + ')');
+    }, () => inner.setAttribute('transform', 'translate(' + at[0] + ' ' + at[1] + ')'));
+  }
+
+  // setCamera shows the part of the diagram that a step shows. A label
+  // that the view cuts is hidden; its line still shows where the message
+  // comes from. The small map shows where a close-up is.
+  function setCamera(slide, svg, c, st) {
+    viewCamera(slide, svg, c, st);
+    svg.setAttribute('viewBox', c.map((v) => Number(v).toFixed(2)).join(' '));
     const heads = svg.querySelector('.heads');
-    const mini = slide.querySelector('.minimap');
-    const set = (c) => {
-      svg.setAttribute('viewBox', c.map((v) => v.toFixed(2)).join(' '));
-      if (heads) heads.setAttribute('transform', 'translate(0 ' + c[1].toFixed(2) + ')');
-      cameras.set(svg, c);
-    };
-    // A label that the view cuts is hidden; its line still shows where
-    // the message comes from.
-    for (const g of svg.querySelectorAll('.world .event')) {
+    if (heads) heads.setAttribute('transform', 'translate(0 ' + Number(c[1]).toFixed(2) + ')');
+    cameras.set(svg, c.slice());
+  }
+
+  function viewCamera(slide, svg, target, st) {
+    for (const g of svg.querySelectorAll('.world .event:not(.inner)')) {
       const pill = g.querySelector('.pill');
       if (!pill) continue;
       const b = pill.getBBox();
       g.classList.toggle('clipped', b.x < target[0] || b.y < target[1] || b.x + b.width > target[0] + target[2] || b.y + b.height > target[1] + target[3]);
     }
+    const mini = slide.querySelector('.minimap');
     if (mini) {
       const whole = mini.viewBox.baseVal;
       const zoomed = target[2] < whole.width * 0.98 || target[3] < whole.height * 0.98;
-      mini.toggleAttribute('hidden', !zoomed);
+      mini.toggleAttribute('hidden', !zoomed || !cornerIsFree(svg, mini, target, st));
       const r = mini.querySelector('.cam');
       r.setAttribute('x', target[0]); r.setAttribute('y', target[1]);
       r.setAttribute('width', target[2]); r.setAttribute('height', target[3]);
@@ -146,39 +315,68 @@ const script = `(function () {
     // box changes once, when the move starts, and the same stage has the
     // same box however it was reached.
     svg.style.setProperty('--aspect', (target[2] / target[3]).toFixed(3));
-    if (!animate || root.classList.contains('still') || !from || from.every((v,i) => v === target[i])) { set(target); settled(); return; }
-    const start = performance.now();
-    const duration = 450;
-    const step = (now) => {
-      const t = Math.min(1, (now - start) / duration);
-      const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-      set(from.map((v, i) => v + (target[i] - v) * e));
-      if (t < 1) cameraFrame = requestAnimationFrame(step); else settled();
-    };
-    cameraFrame = requestAnimationFrame(step);
   }
 
-  // A dot runs along a message that a step adds, from its sender to its
-  // receiver.
+  // cornerIsFree reports whether the small map, in its corner of the
+  // diagram, would cover nothing that the step draws: a node, a label or
+  // the inside of an open node. Where it would, it is left out; the
+  // picture comes first.
+  function cornerIsFree(svg, mini, target, st) {
+    // Where the small map is, from its place in the style sheet: it may
+    // be hidden now, and then the browser has no box for it.
+    const s = svg.getBoundingClientRect();
+    if (!s.width || !svg.clientWidth) return true;
+    const scale = s.width / svg.clientWidth;
+    const whole = mini.viewBox.baseVal;
+    const m = { left: s.left + 4 * scale, top: s.top + 4 * scale, width: 190 * scale, height: 190 * scale * whole.height / whole.width };
+    const k = Math.min(s.width / target[2], s.height / target[3]);
+    const corner = {
+      x: target[0] + (m.left - s.left - (s.width - target[2] * k) / 2) / k,
+      y: target[1] + (m.top - s.top - (s.height - target[3] * k) / 2) / k,
+      width: m.width / k, height: m.height / k,
+    };
+    const boxes = Array.from(svg.querySelectorAll('.world .node rect, .world .event:not(.inner):not([data-state=off]) .pill, .world .event.process:not([data-state=off]) rect'), (e) => e.getBBox());
+    if (st && st.open) {
+      const inner = svg.querySelector('.interior[data-id="' + st.open + '"]');
+      boxes.push({ x: st.at[0], y: st.at[1], width: +inner.dataset.w, height: +inner.dataset.h });
+    }
+    return !boxes.some((b) => b.x < corner.x + corner.width && corner.x < b.x + b.width && b.y < corner.y + corner.height && corner.y < b.y + b.height);
+  }
+
+  function moveCamera(slide, svg, target, st, done) {
+    const from = cameras.get(svg);
+    viewCamera(slide, svg, target, st);
+    if (!from || from.every((v, i) => v === target[i])) { setCamera(slide, svg, target, st); done(); return; }
+    const heads = svg.querySelector('.heads');
+    animate(450, (e) => {
+      const c = lerp(from, target, e);
+      svg.setAttribute('viewBox', c.map((v) => v.toFixed(2)).join(' '));
+      if (heads) heads.setAttribute('transform', 'translate(0 ' + c[1].toFixed(2) + ')');
+      cameras.set(svg, c);
+    }, () => { setCamera(slide, svg, target, st); done(); });
+  }
+
+  // A dot runs along a message or a flow that a step adds, from its
+  // sender to its receiver.
   function travel(group, lines, done) {
-    if (!lines.length || root.classList.contains('still')) { if (done) done(); return; }
-    const segments = lines.map(line => ['x1','y1','x2','y2'].map(key => +line.getAttribute(key)));
+    if (!lines.length) { done(); return; }
+    const segments = lines.map((line) => ['x1', 'y1', 'x2', 'y2'].map((key) => +line.getAttribute(key)));
     const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    dot.setAttribute('r', group.classList.contains('state-figure') ? 4 : 6);
+    dot.setAttribute('r', 6);
     dot.setAttribute('class', 'traveller');
     group.appendChild(dot);
     traveller = dot;
     const start = performance.now();
-    const run = now => {
+    const step = (now) => {
       const position = (now - start) / 550;
-      if (position >= segments.length) { dot.remove(); traveller = null; if (done) done(); return; }
+      if (position >= segments.length) { dot.remove(); traveller = null; done(); return; }
       const i = Math.floor(position);
-      const [x1,y1,x2,y2] = segments[i];
-      dot.setAttribute('cx', x1 + (x2-x1)*(position-i));
-      dot.setAttribute('cy', y1 + (y2-y1)*(position-i));
-      travelFrame = requestAnimationFrame(run);
+      const [x1, y1, x2, y2] = segments[i];
+      dot.setAttribute('cx', x1 + (x2 - x1) * (position - i));
+      dot.setAttribute('cy', y1 + (y2 - y1) * (position - i));
+      frames.add(requestAnimationFrame(step));
     };
-    run(start);
+    step(start);
   }
 
   // ---- moving between states ------------------------------------------
@@ -356,8 +554,37 @@ const script = `(function () {
         if (head.getBoundingClientRect().bottom > figure.getBoundingClientRect().top + 1) report.push(where + 'the title and the answer of the scene need more than two lines');
         const card = slide.querySelector('.detail');
         if (card && card.scrollHeight > card.clientHeight + 1) report.push(where + 'the card of the fields needs ' + card.scrollHeight + ' of ' + card.clientHeight);
-        const nodes = Array.from(svg.querySelectorAll('.world .node rect')).map((r) => ({ id: r.parentNode.dataset.id, box: r.getBBox() }));
-        const labels = Array.from(svg.querySelectorAll('.event:not([data-state=off])')).map((g) => ({ id: g.dataset.id, box: (g.querySelector('.pill') || g.querySelector('rect')).getBBox(), process: g.classList.contains('process') }));
+        const open = svg.querySelector('.interior[data-state=open]');
+        const nodes = Array.from(svg.querySelectorAll('.world .node rect')).filter((r) => !open || r.parentNode.dataset.id !== open.dataset.id)
+          .map((r) => ({ id: r.parentNode.dataset.id, box: r.getBBox() }));
+        const labels = Array.from(svg.querySelectorAll('.event:not(.inner):not([data-state=off])')).map((g) => ({ id: g.dataset.id, box: (g.querySelector('.pill') || g.querySelector('rect')).getBBox(), process: g.classList.contains('process') }));
+        if (open) {
+          // Inside an open node: every text in its box, and no label of
+          // a flow or of a message over a part, a value or another label.
+          const rect = (e) => e.getBoundingClientRect();
+          const frame = rect(open.querySelector('.frame'));
+          const inside = (a, b) => a.left >= b.left - 1 && a.right <= b.right + 1 && a.top >= b.top - 1 && a.bottom <= b.bottom + 1;
+          const name = 'the inside of ' + open.dataset.id;
+          for (const t of open.querySelectorAll('.inside > text')) if (!inside(rect(t), frame)) report.push(where + 'the name of ' + open.dataset.id + ' is wider than its inside');
+          const parts = Array.from(open.querySelectorAll('.part')).map((p) => ({ id: p.dataset.id, box: rect(p.querySelector('rect')) }));
+          for (const p of open.querySelectorAll('.part')) {
+            if (!inside(rect(p.querySelector('text')), rect(p.querySelector('rect')))) report.push(where + 'the name of the part ' + p.dataset.id + ' of ' + open.dataset.id + ' is wider than the part');
+          }
+          for (const v of open.querySelectorAll('.event.value:not([data-state=off])')) {
+            for (const t of v.querySelectorAll('text')) if (!inside(rect(t), rect(v.querySelector('rect')))) report.push(where + 'the value ' + v.dataset.id + ' is wider than its chip in ' + name);
+          }
+          const near = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+          const flows = Array.from(open.querySelectorAll('.event.flow:not([data-state=off])')).map((g) => ({ id: g.dataset.id, box: rect(g.querySelector('.pill')) }));
+          const through = Array.from(svg.querySelectorAll('.event.through:not([data-state=off])')).map((g) => ({ id: g.dataset.id, box: rect(g.querySelector('.pill')) }));
+          for (const f of flows) {
+            for (const p of parts) if (near(f.box, p.box)) report.push(where + 'the label of the flow ' + f.id + ' covers the part ' + p.id + ' in ' + name);
+            for (const o of flows) if (o.id < f.id && near(f.box, o.box)) report.push(where + 'the labels of ' + o.id + ' and ' + f.id + ' overlap in ' + name);
+          }
+          for (const t of through) if (near(t.box, frame)) report.push(where + 'the label of ' + t.id + ' covers ' + name);
+          for (const l of svg.querySelectorAll('.world > .event:not(.through):not([data-state=off]) .pill')) {
+            if (near(rect(l), frame)) report.push(where + name + ' covers the label of ' + l.parentNode.dataset.id);
+          }
+        }
         for (let a = 0; a < labels.length; a++) {
           for (const n of nodes) {
             if (overlap(labels[a].box, n.box) && !labels[a].process) report.push(where + 'the label of ' + labels[a].id + ' covers node ' + n.id);

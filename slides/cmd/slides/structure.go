@@ -20,6 +20,9 @@ func structureOf(d *deck.Deck) []string {
 	if d.Model != nil {
 		for _, n := range d.Model.Nodes {
 			out = append(out, fmt.Sprintf("node %s %q at %g,%g", n.ID, n.Label, n.Col, n.Row))
+			for _, p := range n.Parts {
+				out = append(out, fmt.Sprintf("part %s.%s at %g,%g", n.ID, p.ID, p.Col, p.Row))
+			}
 		}
 		for _, g := range d.Model.Groups {
 			out = append(out, fmt.Sprintf("group %s of %s", g.ID, strings.Join(g.Nodes, " ")))
@@ -28,7 +31,11 @@ func structureOf(d *deck.Deck) []string {
 			fields := fieldsOf(e)
 			switch e.Kind {
 			case deck.EventMessage:
-				out = append(out, fmt.Sprintf("message %s %q (%s) %s -> %s, fields %s", e.ID, deck.PlainText(e.Label), e.Protocol, e.From, e.To, fields))
+				out = append(out, fmt.Sprintf("message %s %q (%s) %s -> %s, fields %s", e.ID, deck.PlainText(e.Label), e.Protocol, end(e.From, e.FromPart), end(e.To, e.ToPart), fields))
+			case deck.EventValue:
+				out = append(out, fmt.Sprintf("value %s at %s slot %s, fields %s", e.ID, end(e.Actor, e.AtPart), e.Slot, fields))
+			case deck.EventFlow:
+				out = append(out, fmt.Sprintf("flow %s %s -> %s, fields %s", e.ID, end(e.Actor, e.FromPart), end(e.Actor, e.ToPart), fields))
 			case deck.EventProcess:
 				out = append(out, fmt.Sprintf("process %s at %s, fields %s", e.ID, e.Actor, fields))
 			case deck.EventRelation:
@@ -43,14 +50,22 @@ func structureOf(d *deck.Deck) []string {
 		sc := s.Scene
 		out = append(out, fmt.Sprintf("slide %d: scene %s, %s of %s, %s", s.Number, sc.ID, sc.View, strings.Join(sc.Nodes, " "), sc.Basis))
 		for _, st := range sc.Steps {
-			out = append(out, fmt.Sprintf("scene %s step %s: events %s, active %s, focus %s, zoom %s, detail %s, checkpoint %v",
-				sc.ID, st.ID, strings.Join(st.Events, " "), st.Active, strings.Join(st.Focus, " "), strings.Join(st.Zoom, " "), strings.Join(st.Detail, " "), st.Checkpoint))
+			out = append(out, fmt.Sprintf("scene %s step %s: events %s, active %s, focus %s, zoom %s, detail %s, open %s, checkpoint %v",
+				sc.ID, st.ID, strings.Join(st.Events, " "), st.Active, strings.Join(st.Focus, " "), strings.Join(st.Zoom, " "), strings.Join(st.Detail, " "), st.Open, st.Checkpoint))
 			if st.State != nil {
 				out = append(out, fmt.Sprintf("scene %s step %s: source %v, %d state rows, hops %s, reverse %v", sc.ID, st.ID, st.State.Source != nil, len(st.State.Rows), strings.Join(st.State.Hops, " "), st.State.Reverse))
 			}
 		}
 	}
 	return out
+}
+
+// end names an end of an event: a node, or a part of it.
+func end(node, part string) string {
+	if part == "" {
+		return node
+	}
+	return node + "." + part
 }
 
 // compareStructure returns the lines that differ, in the order of the

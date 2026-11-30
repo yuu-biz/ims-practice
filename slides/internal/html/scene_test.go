@@ -15,7 +15,7 @@ const sceneSource = "---\ntitle: T\nfooter: F\nlang: en\nformat: visual\n---\n\n
 	"```ims-model\n" +
 	"nodes:\n" +
 	"  - {id: a, label: A, at: [0, 0]}\n" +
-	"  - {id: b, label: B, at: [1, 0]}\n" +
+	"  - {id: b, label: B, at: [3, 0]}\n" +
 	"events:\n" +
 	"  - {id: req, msg: REQ, from: a, to: b, proto: SIP, fields: [{Request-URI: \"`sip:b` </script>\"}]}\n" +
 	"  - {id: ans, msg: 200 OK, from: b, to: a, proto: SIP}\n" +
@@ -121,5 +121,79 @@ func TestLadderBandCoversTheRoomAboveTheHeads(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), `<text class="role"`) || !strings.Contains(out.String(), ">sends</text>") {
 		t.Error("the head of a has no role")
+	}
+}
+
+// insideSource opens node b: the request enters its part in, where a
+// value appears, and the answer leaves from that part.
+const insideSource = "---\ntitle: T\nfooter: F\nlang: en\nformat: visual\n---\n\n" +
+	"```ims-model\n" +
+	"nodes:\n" +
+	"  - {id: a, label: A, at: [0, 0]}\n" +
+	"  - id: b\n" +
+	"    label: B\n" +
+	"    at: [1, 1]\n" +
+	"    parts:\n" +
+	"      - {id: in, label: takes it, at: [0, 0]}\n" +
+	"      - {id: store, label: keeps it, at: [1, 0]}\n" +
+	"events:\n" +
+	"  - {id: req, msg: REQ, from: a, to: b.in, proto: SIP}\n" +
+	"  - {id: made, val: N1, note: nonce, at: b.in}\n" +
+	"  - {id: put, flow: put, from: b.in, to: b.store}\n" +
+	"  - {id: ans, msg: '401', from: b.in, to: a, proto: SIP}\n" +
+	"```\n\n---\n\n# T\n\n---\n\n## A scene\n\n" +
+	"```ims-scene\n" +
+	"id: inside\n" +
+	"steps:\n" +
+	"  - {id: send, title: Send, show: [req], text: A sends.}\n" +
+	"  - {id: open, title: Open, open: b, show: [made], checkpoint: true, text: B makes N1.}\n" +
+	"  - {id: keep, title: Keep, open: b, show: [put], text: B keeps N1.}\n" +
+	"  - {id: answer, title: Answer, show: [ans], text: B answers.}\n" +
+	"```\n"
+
+// TestInsideMarkup makes sure that the page holds the inside of the node
+// that a step opens, its parts, its values in their slots and its flows,
+// the messages to it drawn twice, to the node and to its part, and the
+// place of the frame in the data of each step that opens it.
+func TestInsideMarkup(t *testing.T) {
+	d, err := deck.Parse("inside.md", insideSource)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages, problems := layout.Deck(d)
+	if len(problems) > 0 {
+		t.Fatal(problems)
+	}
+	var out bytes.Buffer
+	if err := WriteWith(&out, d, pages, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	page := out.String()
+	for _, want := range []string{
+		`<g class="interior" data-id="b" data-state="closed"`,
+		`<g class="interior" data-id="b" data-state="open"`,
+		`<g class="part" data-id="in">`,
+		`<g class="event value inner" data-id="made" data-nodes="b" data-slot="b/in/made"`,
+		`<g class="event flow inner" data-id="put" data-nodes="b" data-state="off"><line class="signal"`,
+		`<g class="event sip" data-id="req" data-nodes="a b" data-alts="b" data-state="active">`,
+		`<g class="event sip through" data-id="req" data-nodes="a b" data-open="b" data-part="in" data-state="off">`,
+		`>N1</text>`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page has no %s", want)
+		}
+	}
+	m := regexp.MustCompile(`(?s)<script type="application/json" id="data">(.*?)</script>`).FindStringSubmatch(page)
+	var data struct{ Scenes []sceneData }
+	if err := json.Unmarshal([]byte(strings.ReplaceAll(m[1], `<\/`, "</")), &data); err != nil {
+		t.Fatal(err)
+	}
+	steps := data.Scenes[1].Steps
+	if steps[0].Open != "" || steps[1].Open != "b" || steps[2].At != steps[1].At || steps[3].Open != "" {
+		t.Errorf("steps = %+v", steps)
+	}
+	// The frame grows out of the box of b, which is inside it.
+	if f := steps[1].From; f[0] <= 0 || f[1] <= 0 || f[2] != 200 {
+		t.Errorf("the frame grows out of %v, not out of the box of b", f)
 	}
 }
