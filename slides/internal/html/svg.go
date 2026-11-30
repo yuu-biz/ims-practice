@@ -78,7 +78,7 @@ func diagramSVG(b *strings.Builder, d *deck.Deck, s deck.Slide, diagram *layout.
 		fmt.Fprintf(b, `<g class="node" data-id="%s" data-state="%s"><rect x="%s" y="%s" width="%s" height="%s" rx="10"/><text class="name" x="%s" y="%s"%s>%s</text>`,
 			n.ID, nodeState(n.ID), num(n.Box.X), num(n.Box.Y), num(n.Box.W), num(n.Box.H), num(cx), num(labelY), size, html.EscapeString(n.Label))
 		if len(n.Role) > 0 {
-			fmt.Fprintf(b, `<text class="role" x="%s" y="%s">%s</text>`, num(cx), num(cy+18), spansText(n.Role))
+			fmt.Fprintf(b, `<text class="role" x="%s" y="%s">%s</text>`, num(cx), num(cy+21), spansText(n.Role))
 		}
 		b.WriteString("</g>")
 	}
@@ -148,7 +148,7 @@ func diagramSVG(b *strings.Builder, d *deck.Deck, s deck.Slide, diagram *layout.
 				if l.RoleSize < layout.DiagramRoleSize {
 					size = fmt.Sprintf(` style="font-size:%spx"`, num(l.RoleSize))
 				}
-				fmt.Fprintf(b, `<text class="role" x="%s" y="%s"%s>%s</text>`, num(cx), num(cy+16), size, spansText(l.Role))
+				fmt.Fprintf(b, `<text class="role" x="%s" y="%s"%s>%s</text>`, num(cx), num(cy+19), size, spansText(l.Role))
 			}
 			b.WriteString("</g>")
 		}

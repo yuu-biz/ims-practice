@@ -7,10 +7,13 @@ package html
 // address holds the scene and the step (#select/uaa) or the number of a
 // slide of blocks (#12), and is replaced, not pushed, at every step.
 //
-// Motion is short and only joins two states: the view glides to the
-// part of the diagram that a step shows, and a dot travels along the
-// message that the step adds. With less motion, from the button or the
-// setting of the system, both are left out and nothing is lost.
+// Motion is short and follows cause and effect: the view glides to the
+// part of the diagram that a step shows, then a dot travels along the
+// message that the step adds, and only when it arrives do the label of
+// the message, the work of the receiver and the card of its fields
+// appear. With less motion, from the button or the setting of the
+// system, all of it is left out: the step shows its end state at once,
+// and nothing is lost.
 //
 // With "?check" in the address the page shows every slide, draws every
 // step of every scene, and lists each box whose text the browser drew
@@ -32,11 +35,18 @@ const script = `(function () {
   let travelFrame = 0;
   let traveller = null;
 
+  // What waits for a travelling signal: its label, the work that the
+  // receiver does with it, the card of its fields. Stopping the motion
+  // shows them at once, so no step is ever left half drawn.
+  let arrival = null;
+
   function stopMotion() {
     cancelAnimationFrame(cameraFrame);
     cancelAnimationFrame(travelFrame);
     if (traveller) traveller.remove();
     traveller = null;
+    if (arrival) arrival();
+    arrival = null;
   }
 
   function store(key, value) {
@@ -58,13 +68,15 @@ const script = `(function () {
     }
     slide.classList.toggle('has-state', hasState);
     const touched = new Set();
+    const added = [];
     for (const g of svg.querySelectorAll('.event')) {
       const id = g.dataset.id;
       const was = g.dataset.state;
       let state = 'off';
       if (st.events.includes(id)) state = id === st.active ? 'active' : 'done';
       g.dataset.state = state;
-      if (animate && !hasState && state === 'active' && was === 'off') signal = g;
+      if (state !== 'off' && was === 'off') added.push(g);
+      if (animate && !hasState && state === 'active' && was === 'off' && g.querySelector('line.signal')) signal = g;
     }
     for (const id of st.events) {
       const g = svg.querySelector('.event[data-id="' + id + '"]');
@@ -78,8 +90,28 @@ const script = `(function () {
     for (const div of slide.querySelectorAll('.panel .detail .fields')) div.hidden = !st.detail.includes(div.dataset.id);
     const count = slide.querySelector('.panel .count');
     if (count) count.textContent = words.step + ' ' + (k + 1) + ' ' + words.of + ' ' + scene.steps.length;
+    // The label of the signal, the boxes of the processes that this step
+    // adds, the card of the fields and the receiving node wait until the
+    // signal has arrived.
+    const waiting = signal && !root.classList.contains('still') ? added.filter((g) => g === signal || g.classList.contains('process')) : [];
+    waiting.forEach((g) => g.classList.add('pending'));
+    slide.classList.toggle('pending', waiting.length > 0);
+    const receiver = signal ? svg.querySelector('.node[data-id="' + signal.dataset.nodes.split(' ').pop() + '"]') : null;
+    arrival = () => {
+      waiting.forEach((g) => g.classList.remove('pending'));
+      slide.classList.remove('pending');
+      arrival = null;
+    };
     moveCamera(slide, svg, st.camera, animate && !hasState, () => {
-      if (signal) travel(signal, Array.from(signal.querySelectorAll('line.signal')));
+      if (!signal || root.classList.contains('still')) { if (arrival) arrival(); return; }
+      travel(signal, Array.from(signal.querySelectorAll('line.signal')), () => {
+        if (arrival) arrival();
+        if (receiver) {
+          receiver.classList.remove('arrived');
+          void receiver.getBBox();
+          receiver.classList.add('arrived');
+        }
+      });
     });
   }
 
@@ -128,8 +160,8 @@ const script = `(function () {
 
   // A dot runs along a message that a step adds, from its sender to its
   // receiver.
-  function travel(group, lines) {
-    if (!lines.length || root.classList.contains('still')) return;
+  function travel(group, lines, done) {
+    if (!lines.length || root.classList.contains('still')) { if (done) done(); return; }
     const segments = lines.map(line => ['x1','y1','x2','y2'].map(key => +line.getAttribute(key)));
     const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
     dot.setAttribute('r', group.classList.contains('state-figure') ? 4 : 6);
@@ -139,7 +171,7 @@ const script = `(function () {
     const start = performance.now();
     const run = now => {
       const position = (now - start) / 550;
-      if (position >= segments.length) { dot.remove(); traveller = null; return; }
+      if (position >= segments.length) { dot.remove(); traveller = null; if (done) done(); return; }
       const i = Math.floor(position);
       const [x1,y1,x2,y2] = segments[i];
       dot.setAttribute('cx', x1 + (x2-x1)*(position-i));
@@ -318,7 +350,12 @@ const script = `(function () {
         applyStep(slide, scene, k, false);
         const where = 'scene ' + scene.id + ' step ' + st.id + ': ';
         const panel = slide.querySelector('.panel');
-        if (panel.scrollHeight > panel.clientHeight + 1) report.push(where + 'the panel needs ' + panel.scrollHeight + ' of ' + panel.clientHeight);
+        if (panel.scrollHeight > panel.clientHeight + 1) report.push(where + 'the text of the step needs ' + panel.scrollHeight + ' of ' + panel.clientHeight + ' in the band at the bottom');
+        const head = slide.querySelector('.head');
+        const figure = slide.querySelector('.figure');
+        if (head.getBoundingClientRect().bottom > figure.getBoundingClientRect().top + 1) report.push(where + 'the title and the answer of the scene need more than two lines');
+        const card = slide.querySelector('.detail');
+        if (card && card.scrollHeight > card.clientHeight + 1) report.push(where + 'the card of the fields needs ' + card.scrollHeight + ' of ' + card.clientHeight);
         const nodes = Array.from(svg.querySelectorAll('.world .node rect')).map((r) => ({ id: r.parentNode.dataset.id, box: r.getBBox() }));
         const labels = Array.from(svg.querySelectorAll('.event:not([data-state=off])')).map((g) => ({ id: g.dataset.id, box: (g.querySelector('.pill') || g.querySelector('rect')).getBBox(), process: g.classList.contains('process') }));
         for (let a = 0; a < labels.length; a++) {

@@ -3,7 +3,6 @@ package html
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -78,7 +77,7 @@ func TestStepsAreInTheData(t *testing.T) {
 func TestSceneMarkup(t *testing.T) {
 	page := buildScene(t, Options{Repository: "https://example.org/tree", Translation: "../ja/scene.html", TranslationLang: "ja"})
 	for _, want := range []string{
-		`<section class="slide scene wide" id="slide-flow"`,
+		`<section class="slide scene has-detail has-more" id="slide-flow"`,
 		`<g class="event sip" data-id="req" data-nodes="a b" data-state="active">`,
 		`<g class="event sip" data-id="ans" data-nodes="b a" data-state="off">`,
 		`<div class="step" data-step="answer" hidden>`,
@@ -122,37 +121,5 @@ func TestLadderBandCoversTheRoomAboveTheHeads(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), `<text class="role"`) || !strings.Contains(out.String(), ">sends</text>") {
 		t.Error("the head of a has no role")
-	}
-}
-
-// TestWideLadderGoesAcross makes sure that a ladder of many lifelines
-// takes the whole width of the stage, with its text below, and that a
-// ladder of a few stays beside its text.
-func TestWideLadderGoesAcross(t *testing.T) {
-	ladder := func(n int) *layout.Diagram {
-		var nodes, ids []string
-		for i := range n {
-			id := fmt.Sprintf("n%d", i)
-			ids = append(ids, id)
-			nodes = append(nodes, fmt.Sprintf("  - {id: %s, label: N%d, at: [%d, 0]}\n", id, i, i))
-		}
-		source := "---\ntitle: T\nfooter: F\nlang: en\nformat: visual\n---\n\n```ims-model\nnodes:\n" + strings.Join(nodes, "") +
-			"events:\n  - {id: m, msg: REQ, from: n0, to: n1, proto: SIP}\n```\n\n---\n\n# T\n\n---\n\n## S\n\n" +
-			"```ims-scene\nid: l\nview: ladder\nnodes: [" + strings.Join(ids, ", ") + "]\nsteps:\n  - {id: x, title: X, show: [m], text: Y}\n```\n"
-		d, err := deck.Parse("wide.md", source)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return layout.Draw(d.Model, d.Slides[1].Scene)
-	}
-	// Up to 6 lifelines a ladder is drawn larger beside its text, where
-	// its ten rows have the height of the stage.
-	for _, n := range []int{3, 6} {
-		if Wide(ladder(n)) {
-			t.Errorf("a ladder of %d lifelines goes across", n)
-		}
-	}
-	if !Wide(ladder(8)) {
-		t.Error("a ladder of 8 lifelines stays beside its text")
 	}
 }

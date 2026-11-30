@@ -38,6 +38,9 @@ func style() string {
 		"$PAGEW", px(layout.SlideWidth), "$PAGEH", px(layout.SlideHeight),
 		"$PAGESCALE", fmt.Sprintf("%.6f", stageWidth/layout.SlideWidth),
 		"$CODESCALE", fmt.Sprintf("%gem", layout.CodeScale),
+		"$NODESIZE", px(layout.DiagramNodeSize), "$LADDERNAME", px(layout.DiagramNodeSize*0.85), "$ROLESIZE", px(layout.DiagramRoleSize),
+		"$LABELSIZE", px(layout.DiagramLabelSize), "$SUBSIZE", px(layout.DiagramSubSize), "$GROUPSIZE", px(layout.DiagramGroupSize),
+		"$FIGTOP", "104px", "$BAND", "150px", "$PANELTOP", "570px", "$CARDW", "360px", "$CARDROOM", "400px",
 		"$FAMILIES", families,
 	)
 	return r.Replace(css)
@@ -80,19 +83,26 @@ code, .mono, kbd { font-family: $MONO; }
 .fixed th, .fixed td { vertical-align: top; overflow-wrap: anywhere; border-bottom: 1px solid $RULE; }
 .fixed th { background: $HEADFILL; border-bottom: 1.5px solid $ACCENT; text-align: left; }
 
-/* A scene: the question, the diagram and the panel of the step. */
-.scene { display: grid; grid-template-columns: minmax(0, 1fr) 372px; grid-template-rows: auto minmax(0, 1fr);
-  column-gap: 30px; padding: 26px 44px 18px; box-sizing: border-box; }
-.scene .head { grid-column: 1 / -1; margin-bottom: 14px; }
+/* A scene is a frame of an explainer: the picture is the subject. The
+   title of the scene and its answer sit small in the band at the top; the
+   diagram takes the middle; the step speaks in the band at the bottom,
+   where the narration and its subtitles would go, so that nothing of the
+   picture is ever under them. A scene that shows fields keeps a column
+   for their card on the right in every step, so that the diagram does not
+   change its size when a card comes or goes. */
+.scene { background: $STAGEFILL; }
+.scene .head { position: absolute; left: 40px; right: 40px; top: 18px; margin: 0; }
 .kicker { margin: 0 0 4px; font: 13px/1.2 $MONO; letter-spacing: .08em; color: $MUTED; }
-.scene h2 { margin: 0; font-size: 33px; line-height: 1.22; color: $INK; }
-.lead { margin: 6px 0 0; font-size: 18px; line-height: 1.45; color: $MUTED; }
-.figure { display: flex; flex-direction: column; min-height: 0; position: relative; }
+.scene .head .kicker { display: none; }
+.scene h2 { margin: 0; font-size: 17px; line-height: 1.3; font-weight: 600; color: $MUTED; letter-spacing: .01em; }
+.lead { margin: 3px 0 0; font-size: 19px; line-height: 1.4; font-weight: 600; color: $INK; }
+.figure { position: absolute; left: 24px; right: 24px; top: $FIGTOP; bottom: $BAND; display: flex; flex-direction: column; min-height: 0; }
+.scene.has-detail .figure { right: $CARDROOM; }
 .state-figure { flex: 1; width: 100%; min-height: 0; }
 .state-figure[hidden], .has-state .diagram, .has-state .minimap, .has-state .legend { display: none; }
 body.narrow .state-figure { flex: none; height: auto; }
-.diagram { flex: 1; width: 100%; min-height: 0; background: $STAGEFILL; border-radius: 14px; display: block; }
-.under { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding-top: 8px; }
+.diagram { flex: 1; width: 100%; min-height: 0; display: block; }
+.under { position: absolute; left: 16px; right: 16px; bottom: 0; display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; pointer-events: none; }
 .caption { margin: 0; font-size: 12.5px; line-height: 1.4; color: $MUTED; }
 .legend { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 14px; margin: 0; padding: 0; list-style: none;
   font-size: 12.5px; color: $MUTED; white-space: nowrap; }
@@ -102,46 +112,47 @@ body.narrow .state-figure { flex: none; height: auto; }
 .legend .dns line, .legend .relation line { stroke-dasharray: 2 3; }
 .legend .process line { stroke-width: 8; stroke: $PROCFILL !important; }
 
-.panel { display: flex; flex-direction: column; min-height: 0; overflow: auto; padding-right: 4px; }
-.where { margin: 0 0 10px; font: 13px/1.2 $MONO; letter-spacing: .06em; color: $MUTED; }
-.step h3 { margin: 0 0 8px; font-size: 21px; line-height: 1.35; color: $INK; }
+.panel { position: absolute; left: 40px; right: 40px; bottom: 0; height: $BAND; box-sizing: border-box; padding: 14px 0 16px;
+  border-top: 1px solid rgba(31, 42, 53, .1); }
+.where { display: none; }
+.step h3 { margin: 0 0 6px; font-size: 24px; line-height: 1.3; color: $INK; }
 .step .mark { color: $ACCENT; }
-.step p { margin: 0 0 10px; font-size: 17px; line-height: 1.6; }
-.fields { margin-top: 6px; padding: 10px 12px; border-radius: 10px; background: #f7f8fa; border: 1px solid $RULE; }
-.fields h4 { margin: 0 0 6px; font-size: 14px; line-height: 1.3; color: $INK; }
-.fields dl { display: grid; grid-template-columns: fit-content(46%) minmax(0, 1fr); gap: 4px 12px; margin: 0; }
-.fields dt { font: 12.5px/1.45 $MONO; color: $MUTED; overflow-wrap: anywhere; }
-.fields dd { margin: 0; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
-.fields + .fields { margin-top: 8px; }
-.minimap { position: absolute; right: 10px; top: 10px; width: 200px; height: auto; background: #fff; border: 1px solid $RULE;
+.step p { margin: 0 0 4px; font-size: 20px; line-height: 1.5; }
+.detail { position: absolute; right: -16px; top: calc($FIGTOP - $PANELTOP); width: $CARDW; max-height: calc($PANELTOP - $FIGTOP - 12px);
+  display: flex; flex-direction: column; gap: 10px; }
+.fields { padding: 14px 16px; border-radius: 14px; background: #fff; box-shadow: 0 6px 22px rgba(30, 40, 50, .13); }
+.fields h4 { margin: 0 0 8px; font-size: 16px; line-height: 1.3; color: $INK; }
+.fields dl { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 0; }
+.fields dt { font: 13.5px/1.4 $MONO; color: $MUTED; overflow-wrap: anywhere; }
+.fields dd { margin: 0 0 6px; font-size: 18px; line-height: 1.4; font-weight: 600; color: $INK; overflow-wrap: anywhere; }
+.fields dd:last-child { margin-bottom: 0; }
+.minimap { position: absolute; left: 4px; top: 4px; width: 190px; height: auto; background: #fff; border: 1px solid $RULE;
   border-radius: 8px; box-shadow: 0 2px 8px rgba(0, 0, 0, .08); }
 .minimap .cam { fill: rgba(31, 78, 121, .08); stroke: $ACCENT; stroke-width: 6; }
 .minimap .label, .minimap .sub, .minimap .pill, .minimap .role, .minimap .group text { display: none; }
-/* A wide map: the diagram across the stage, the step below it. */
-.scene.wide { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
-.scene.wide .panel { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); column-gap: 30px; align-content: start;
-  max-height: 216px; margin-top: 12px; overflow: auto; }
-.scene.wide .panel > * { grid-column: 1; }
-.scene.wide .panel > .detail { grid-column: 2; grid-row: 1 / span 20; }
-.scene.wide .detail .fields:first-child { margin-top: 0; }
-.scene.wide .step h3 { font-size: 20px; margin-bottom: 4px; }
-.scene.wide .step p { font-size: 16.5px; margin-bottom: 6px; }
-/* A wide map keeps the whole map in sight around a close-up. */
-.scene.wide .minimap { display: none; }
-.scene.wide .more { margin-top: 4px; justify-self: start; }
-.more { margin-top: auto; align-self: flex-start; font: inherit; font-size: 15px; padding: 8px 14px; border-radius: 8px;
+.more { position: absolute; right: 0; bottom: 16px; font: inherit; font-size: 14px; padding: 6px 12px; border-radius: 8px;
   border: 1px solid $ACCENT; background: #fff; color: $ACCENT; cursor: pointer; }
 .more kbd { font-size: 12px; color: $MUTED; }
-.panel > .more:first-child { margin-top: 0; }
+.scene.has-more .step { padding-right: 150px; }
+
+/* Motion is in the order of cause and effect: the view moves, the signal
+   travels, and only when it has arrived do its label, the work of the
+   node and the card of its fields appear. */
+.event.pending .pill, .event.pending text, .event.pending.process { opacity: 0; }
+.event .pill, .event text { transition: opacity .25s ease; }
+.scene.pending .detail { opacity: 0; transform: translateY(6px); }
+.detail { transition: opacity .3s ease, transform .3s ease; }
+.node.arrived rect { animation: arrive .5s ease; }
+@keyframes arrive { 40% { stroke-width: 5; } }
 
 /* The shapes of the diagrams. */
 .group rect { fill: #efeee8; stroke: $GROUPLINE; stroke-width: 1.5; stroke-dasharray: 7 5; }
-.group text { font-size: 13px; fill: $MUTED; }
+.group text { font-size: $GROUPSIZE; fill: $MUTED; }
 .lifeline { stroke: #c9d0d6; stroke-width: 1.5; }
 .node rect { fill: $NODEFILL; stroke: $NODELINE; stroke-width: 1.5; }
-.node .name { font-size: 19px; font-weight: 700; text-anchor: middle; fill: $INK; }
-.view-ladder .node .name { font-size: 16px; }
-.node .role { font-size: 12.5px; text-anchor: middle; fill: $MUTED; }
+.node .name { font-size: $NODESIZE; font-weight: 700; text-anchor: middle; fill: $INK; }
+.view-ladder .node .name { font-size: $LADDERNAME; }
+.node .role { font-size: $ROLESIZE; text-anchor: middle; fill: $MUTED; }
 .node[data-state=focus] rect { fill: $FOCUSFILL; stroke: $FOCUSLINE; stroke-width: 2.5; }
 .node[data-state=dim] { opacity: .45; }
 .heads .node rect { fill: #fff; }
@@ -160,9 +171,9 @@ body.narrow .state-figure { flex: none; height: auto; }
 .event.relation line { stroke-dasharray: 6 6; }
 $FAMILIES.event .pill { fill: $STAGEFILL; opacity: .94; }
 .event[data-state=active] .pill { fill: #fff; stroke: #d5dadf; }
-.event .label { font-size: 15px; text-anchor: middle; fill: $INK; }
+.event .label { font-size: $LABELSIZE; text-anchor: middle; fill: $INK; }
 .event[data-state=active] .label { font-weight: 700; }
-.event .sub { font-size: 11.5px; font-weight: 400; fill: $MUTED; text-anchor: middle; }
+.event .sub { font-size: $SUBSIZE; font-weight: 400; fill: $MUTED; text-anchor: middle; }
 .event.process rect { fill: $PROCFILL; stroke: $PROCLINE; stroke-width: 1.3; }
 .event.process[data-state=active] rect { stroke-width: 2.6; }
 .traveller { fill: $INK; }
@@ -227,12 +238,22 @@ body.narrow .slide { position: static; }
 body.narrow .page .fixed { display: none; }
 body.narrow .page .flow { display: block; padding: 16px; }
 body.narrow .flow h2 { font-size: 24px; line-height: 1.3; margin: 0 0 8px; }
-body.narrow .scene { display: block; padding: 16px; }
+body.narrow .scene { display: block; padding: 16px; background: #fff; }
+body.narrow .scene .head, body.narrow .figure, body.narrow .panel, body.narrow .detail, body.narrow .under, body.narrow .more { position: static; }
+body.narrow .scene h2 { color: $INK; }
+body.narrow .lead { font-size: 17px; font-weight: 400; color: $MUTED; }
+body.narrow .figure { display: block; }
+body.narrow .detail { width: auto; max-height: none; overflow: visible; }
+body.narrow .panel { height: auto; border-top: 0; padding: 0; }
+body.narrow .scene.has-more .step { padding-right: 0; }
+body.narrow .step h3 { font-size: 21px; }
+body.narrow .step p { font-size: 17px; }
+body.narrow .more { margin-top: 10px; }
 body.narrow .scene h2 { font-size: 24px; }
 body.narrow .diagram { height: auto; aspect-ratio: var(--aspect, 1.6); }
 body.narrow .under { flex-direction: column; }
 body.narrow .legend { justify-content: flex-start; }
-body.narrow .panel, body.narrow .scene.wide .panel { display: block; height: auto; overflow: visible; margin-top: 14px; }
+body.narrow .panel { display: block; margin-top: 14px; }
 body.narrow .detail { margin-top: 10px; }
 body.narrow .minimap { display: none; }
 body.narrow #bar { position: relative; }
@@ -245,7 +266,7 @@ html.still *, html.still *::before, html.still *::after { transition: none !impo
 body.check #app { position: static; display: block; }
 body.check #viewport { overflow: visible; }
 body.check #stage { position: static; transform: none; background: none; height: auto; }
-body.check .slide { position: relative; display: grid; height: 720px; margin-bottom: 8px; }
+body.check .slide { position: relative; height: 720px; margin-bottom: 8px; }
 body.check .page { display: block; }
 body.check #bar { display: none; }
 #check { white-space: pre-wrap; background: #fff; padding: 8px; }

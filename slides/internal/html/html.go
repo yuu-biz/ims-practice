@@ -134,23 +134,6 @@ func nonNil(s []string) []string {
 
 func round2(v float64) float64 { return math.Round(v*100) / 100 }
 
-// wideLadder is the number of lifelines from which a ladder goes across.
-const wideLadder = 7
-
-// Wide reports a diagram that is much wider than tall: a map of nodes in
-// a row or two, or a ladder of many lifelines. The stage then draws it
-// across the whole width, with the text of the step below it, instead of
-// beside it.
-func Wide(d *layout.Diagram) bool {
-	if d.View == deck.ViewLadder {
-		// A ladder scrolls down its rows, so its height says little; what
-		// makes its names too small beside the text is the number of its
-		// lifelines.
-		return len(d.Lines) >= wideLadder
-	}
-	return d.Bounds.W > 2.1*d.Bounds.H
-}
-
 // counter is the place of a slide in the deck, such as "03 / 18".
 func counter(i, n int) string { return fmt.Sprintf("%02d / %02d", i+1, n) }
 
@@ -215,8 +198,11 @@ func (w *writer) stageScene(s deck.Slide, diagram *layout.Diagram, i, n int) {
 	b := &w.b
 	scene := s.Scene
 	class := "scene"
-	if Wide(diagram) {
-		class += " wide"
+	if sceneShowsFields(w.d.Model, scene) {
+		class += " has-detail"
+	}
+	if len(s.Columns) > 0 && len(s.Columns[0]) > 0 {
+		class += " has-more"
 	}
 	fmt.Fprintf(b, `<section class="slide %s" id="slide-%s" data-index="%d" aria-label="%s" hidden>`+"\n", class, scene.ID, i, html.EscapeString(deck.PlainText(s.Title)))
 	fmt.Fprintf(b, `<header class="head"><p class="kicker">%s</p><h2>`, counter(i, n))
@@ -283,6 +269,20 @@ func (w *writer) stageScene(s deck.Slide, diagram *layout.Diagram, i, n int) {
 		b.WriteString("</div>\n")
 	}
 	b.WriteString("</section>\n")
+}
+
+// sceneShowsFields reports whether a step of the scene shows the fields
+// of an event: the stage then keeps the room of their card in every step
+// of the scene, so that the diagram keeps its size from step to step.
+func sceneShowsFields(m *deck.Model, s *deck.Scene) bool {
+	for _, st := range s.Steps {
+		for _, id := range st.Detail {
+			if e, ok := m.Event(id); ok && len(e.Fields) > 0 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (w *writer) stepText(st deck.Step) {

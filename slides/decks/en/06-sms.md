@@ -2779,6 +2779,7 @@ steps:
     text: It does not know whether the HSS has a flag set, so it reports every delivery that got through.
   - id: rdr
     title: An RDR with SUCCESSFUL_TRANSFER (D3)
+    hide: [d2-tfr, d2-tfa]
     show: [d3-rdr]
     zoom: [ipsmgw, sc, hss]
     checkpoint: true
