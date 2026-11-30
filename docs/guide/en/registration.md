@@ -96,6 +96,8 @@ It shows the SIP messages, the Cx messages, and the NAPTR and SRV lookups, and h
  |<-------------|<---------------------------|               |              |
 ```
 
+Halfway down the diagram, the 401 that comes back to the UE is the S-CSCF’s authentication challenge (6). On the next line the UE sends a second REGISTER, this time with its digest response (7). The 200 OK that reaches the UE at the bottom (10) is the response to that second REGISTER: registration succeeded.
+
 ### 1. The UE sends the first REGISTER
 
 TS 24.229 5.1.1.2.1 and 5.1.1.2.3. Look at these headers:
