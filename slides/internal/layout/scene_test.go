@@ -291,3 +291,37 @@ func TestLadderLabelWiderThanTheLadderFails(t *testing.T) {
 		}
 	}
 }
+
+// TestWholeLongLadderFitsAPage makes sure that a step which shows the
+// whole of a long ladder on the stage still gets a page: the page shows
+// the last rows, as for any other step, and the stage the whole.
+func TestWholeLongLadderFitsAPage(t *testing.T) {
+	var events, first, second strings.Builder
+	for i := range 18 {
+		fmt.Fprintf(&events, "  - {id: m%d, msg: M%d, from: a, to: e, proto: SIP}\n", i, i)
+		shown := &first
+		if i >= 9 {
+			shown = &second
+		}
+		fmt.Fprintf(shown, "m%d, ", i)
+	}
+	source := "---\ntitle: T\nfooter: F\nlang: en\nformat: visual\n---\n\n```ims-model\nnodes:\n" +
+		"  - {id: a, label: A, at: [0, 0]}\n  - {id: b, label: B, at: [1, 0]}\n  - {id: c, label: C, at: [2, 0]}\n" +
+		"  - {id: d, label: D, at: [3, 0]}\n  - {id: e, label: E, at: [4, 0]}\nevents:\n" + events.String() +
+		"```\n\n---\n\n# T\n\n---\n\n## S\n\n```ims-scene\nid: l\nview: ladder\nnodes: [a, b, c, d, e]\nsteps:\n" +
+		"  - {id: half, title: Half, show: [" + strings.TrimSuffix(first.String(), ", ") + "], checkpoint: true, text: Half of it.}\n" +
+		"  - {id: all, title: All, show: [" + strings.TrimSuffix(second.String(), ", ") + "], whole: true, text: The whole flow.}\n```\n"
+	d, err := deck.Parse("whole.md", source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	diagram := Draw(d.Model, d.Slides[1].Scene)
+	step := d.Slides[1].Scene.Steps[1]
+	still := diagram.StillCamera(1, step, d.Slides[1].Scene, 0)
+	if stage := diagram.Cameras[1]; still.H >= stage.H || still.Y+still.H < stage.Y+stage.H-0.01 {
+		t.Errorf("the page shows %v of the whole %v, not its last rows", still, stage)
+	}
+	if _, problems := Deck(d); len(problems) > 0 {
+		t.Fatal(problems)
+	}
+}
