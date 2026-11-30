@@ -177,23 +177,39 @@ func TestInsideIsNativeShapes(t *testing.T) {
 	}
 }
 
-// TestInsideProblems makes sure that the check reports an inside that
-// cannot open without covering a node it talks to, and a part that a
-// message has to cross to reach its own.
-func TestInsideProblems(t *testing.T) {
+// TestInsideOpensBeside makes sure that a node whose neighbours leave no
+// room for its frame over it opens beside it, tied to it, covering none
+// of them and leaving the node itself in sight.
+func TestInsideOpensBeside(t *testing.T) {
 	wide := strings.Replace(insideSource, "  - {id: a, label: A, role: asks, at: [0, 0]}\n",
 		"  - {id: a, label: A, role: asks, at: [0, 1]}\n  - {id: c, label: C, at: [2, 1]}\n", 1)
 	wide = strings.Replace(wide, "  - {id: ans,", "  - {id: tell, msg: TELL, from: b, to: c, proto: SIP}\n  - {id: ans,", 1)
 	wide = strings.Replace(wide, "show: [ans]", "show: [ans, tell]", 1)
 	wide = strings.Replace(wide, "{id: store, label: keeps it, at: [1, 0]}", "{id: store, label: keeps it, at: [1, 0]}\n      - {id: more, label: and more, at: [2, 0]}", 1)
 	_, diagram := drawInside(t, wide)
-	if !strings.Contains(strings.Join(diagram.Problems, "\n"), "covers") {
-		t.Errorf("problems = %v, want the inside of b covering a or c", diagram.Problems)
+	if len(diagram.Problems) > 0 {
+		t.Fatal(diagram.Problems)
 	}
+	o := diagram.Opens[1]
+	in := diagram.Interior("b")
+	frame := o.Frame(in)
+	if !o.Aside || in.Tether == [4]float64{} || len(o.Under) > 0 {
+		t.Fatalf("opening %+v, tether %v: want b open beside its box", o, in.Tether)
+	}
+	for _, n := range diagram.Nodes {
+		if frame.overlaps(n.Box) {
+			t.Errorf("the frame %v covers node %s", frame, n.ID)
+		}
+	}
+}
+
+// TestInsideProblems makes sure that the check reports a part that a
+// message has to cross to reach its own.
+func TestInsideProblems(t *testing.T) {
 	crossing := strings.Replace(insideSource, "{id: in, label: takes it, at: [0, 0]}", "{id: in, label: takes it, at: [1, 0]}", 1)
 	crossing = strings.Replace(crossing, "{id: store, label: keeps it, at: [1, 0]}", "{id: store, label: keeps it, at: [0, 0]}", 1)
 	crossing = strings.Replace(crossing, "role: asks, at: [0, 0]", "role: asks, at: [0, 1]", 1)
-	_, diagram = drawInside(t, crossing)
+	_, diagram := drawInside(t, crossing)
 	if !strings.Contains(strings.Join(diagram.Problems, "\n"), "crosses the part b.store") {
 		t.Errorf("problems = %v, want req crossing the part store", diagram.Problems)
 	}

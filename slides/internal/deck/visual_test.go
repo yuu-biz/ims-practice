@@ -224,7 +224,7 @@ func TestInteriorMistakesFail(t *testing.T) {
 		"adds a value while shut":  {"{id: keep, title: Keep, open: b,", "{id: keep, title: Keep,"},
 		"opens a node of no parts": {"{id: send, title: Send,", "{id: send, title: Send, open: a,"},
 		"two values of one slot":   {"show: [put, kept]", "only: [old, kept]"},
-		"a relation to a part":     {"  - {id: req, msg: REQ, from: a, to: b.in, proto: SIP}\n", "  - {id: req, msg: REQ, from: a, to: b.in, proto: SIP}\n  - {id: uses, rel: uses, from: a, to: b.in}\n"},
+		"a message within a node":  {"from: a, to: b.in, proto", "from: b.store, to: b.in, proto"},
 	}
 	for name, c := range cases {
 		source := strings.Replace(interiorSample, c[0], c[1], 1)

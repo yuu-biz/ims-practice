@@ -141,7 +141,7 @@ const script = `(function () {
     }
     for (const n of svg.querySelectorAll('.node')) {
       const id = n.dataset.id;
-      n.dataset.state = st.focus.includes(id) ? 'focus' : (st.focus.length && !touched.has(id) ? 'dim' : 'plain');
+      n.dataset.state = (st.under || []).includes(id) ? 'under' : st.focus.includes(id) ? 'focus' : (st.focus.length && !touched.has(id) ? 'dim' : 'plain');
     }
     for (const div of slide.querySelectorAll('.panel .step')) div.hidden = div.dataset.step !== st.id;
     for (const div of slide.querySelectorAll('.panel .detail .fields')) div.hidden = !st.detail.includes(div.dataset.id);
@@ -571,7 +571,7 @@ const script = `(function () {
             if (!inside(rect(p.querySelector('text')), rect(p.querySelector('rect')))) report.push(where + 'the name of the part ' + p.dataset.id + ' of ' + open.dataset.id + ' is wider than the part');
           }
           for (const v of open.querySelectorAll('.event.value:not([data-state=off])')) {
-            for (const t of v.querySelectorAll('text')) if (!inside(rect(t), rect(v.querySelector('rect')))) report.push(where + 'the value ' + v.dataset.id + ' is wider than its chip in ' + name);
+            for (const t of v.querySelectorAll('text')) if (t.textContent && !inside(rect(t), rect(v.querySelector('rect')))) report.push(where + 'the value ' + v.dataset.id + ' is wider than its chip in ' + name);
           }
           const near = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
           const flows = Array.from(open.querySelectorAll('.event.flow:not([data-state=off])')).map((g) => ({ id: g.dataset.id, box: rect(g.querySelector('.pill')) }));

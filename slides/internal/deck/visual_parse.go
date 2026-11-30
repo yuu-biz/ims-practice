@@ -336,8 +336,6 @@ func (p *parser) event(at int, r rawEvent, m *Model) (Event, error) {
 			e.Actor, e.FromPart, e.ToPart = from, fromPart, toPart
 		case from == to:
 			return fail("from and to are the same node")
-		case e.Kind == EventRelation && (fromPart != "" || toPart != ""):
-			return fail("a relation is between nodes, not parts")
 		default:
 			e.From, e.To, e.FromPart, e.ToPart = from, to, fromPart, toPart
 		}

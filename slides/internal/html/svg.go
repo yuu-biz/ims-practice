@@ -55,6 +55,8 @@ func diagramSVG(b *strings.Builder, d *deck.Deck, s deck.Slide, diagram *layout.
 	}
 	nodeState := func(id string) string {
 		switch {
+		case diagram.Opens[k] != nil && slices.Contains(diagram.Opens[k].Under, id):
+			return "under"
 		case slices.Contains(step.Focus, id):
 			return "focus"
 		case len(step.Focus) > 0 && !touched[id]:
@@ -163,7 +165,9 @@ func eventSVG(b *strings.Builder, e layout.EventShape, prefix string, view deck.
 	case deck.EventValue:
 		cx, _ := e.Box.Center()
 		fmt.Fprintf(b, `<rect x="%s" y="%s" width="%s" height="%s" rx="10"/>`, num(e.Box.X), num(e.Box.Y), num(e.Box.W), num(e.Box.H))
-		fmt.Fprintf(b, `<text class="note" x="%s" y="%s">%s</text>`, num(cx), num(e.Box.Y+6+layout.ValueNoteSize), html.EscapeString(e.ValueCaption()))
+		if caption := e.ValueCaption(); caption != "" {
+			fmt.Fprintf(b, `<text class="note" x="%s" y="%s">%s</text>`, num(cx), num(e.Box.Y+6+layout.ValueNoteSize), html.EscapeString(caption))
+		}
 		fmt.Fprintf(b, `<text class="value" x="%s" y="%s">%s</text>`, num(cx), num(e.Box.Y+e.Box.H-14), html.EscapeString(e.Label))
 	default:
 		length := math.Hypot(e.X2-e.X1, e.Y2-e.Y1)
@@ -210,6 +214,9 @@ func interiorSVG(b *strings.Builder, diagram *layout.Diagram, in *layout.Interio
 	}
 	fmt.Fprintf(b, `<g class="interior" data-id="%s" data-state="%s" data-w="%s" data-h="%s" transform="translate(%s %s)">`,
 		in.Node, state, num(in.W), num(in.H), num(at.X), num(at.Y))
+	if t := in.Tether; t != [4]float64{} {
+		fmt.Fprintf(b, `<line class="tether" x1="%s" y1="%s" x2="%s" y2="%s"/>`, num(t[0]), num(t[1]), num(t[2]), num(t[3]))
+	}
 	fmt.Fprintf(b, `<rect class="frame" x="0" y="0" width="%s" height="%s" rx="16"/>`, num(in.W), num(in.H))
 	b.WriteString(`<g class="inside">`)
 	baseline := in.Head.Y + in.Head.H*0.72
