@@ -238,13 +238,18 @@ func newEndpoint(host, ownRealm string) endpoint {
 }
 
 // newAnsweringEndpoint is an endpoint that serves applications and
-// answers every request with result.
+// answers every request with result. A protocol error, such as
+// DIAMETER_TOO_BUSY, goes in an answer with the E bit, as RFC 6733 7.1.3
+// has it.
 func newAnsweringEndpoint(host, ownRealm string, result uint32, applications ...uint32) endpoint {
 	node, _ := newTestNode(host, testTimers)
 	e := endpoint{node: NewNode(Identity{OriginHost: host, OriginRealm: ownRealm}, applications, testTimers, node.log),
 		seen: make(chan *diam.Message, 8)}
 	e.node.Handle(func(req *diam.Message) *diam.Message {
 		e.seen <- req
+		if result/1000 == 3 {
+			return ProtocolErrorAnswer(e.node.Identity(), req, result)
+		}
 		ans := NewAnswer(req)
 		ans.NewAVP(avp.ResultCode, avp.Mbit, 0, datatype.Unsigned32(result))
 		e.node.Identity().AddOrigin(ans)
@@ -746,9 +751,12 @@ func scBehind(t *testing.T, server *Server) relayNetworks {
 }
 
 // A next hop that answers DIAMETER_TOO_BUSY leaves the request to the
-// next peer of the route, which gets it with the T flag, as RFC 6733
-// 7.1.3 has a node that gets that answer try an alternate peer. When
-// every peer of the route is too busy, the answer goes back as it came.
+// next peer of the route, as RFC 6733 7.1.3 has a node that gets that
+// answer try an alternate peer. It is an error answer, after which the
+// relay sets no T flag (RFC 6733 3): each peer gets the request with the
+// End-to-End Identifier of the SC, and with the T flag only when the SC
+// sent it with one, which a relay keeps. When every peer of the route is
+// too busy, the answer goes back as it came.
 func TestARelaySendsTheRequestAgainWhenItsNextHopIsTooBusy(t *testing.T) {
 	const busyHost = "hss-busy." + otherIMS
 	busy := newAnsweringEndpoint(busyHost, otherIMS, DiameterTooBusy, applicationIDS6c)
@@ -761,18 +769,27 @@ func TestARelaySendsTheRequestAgainWhenItsNextHopIsTooBusy(t *testing.T) {
 		PeerConfig{Address: hssB.listen(t), OriginHost: otherHSS})
 	n := scBehind(t, server)
 
-	answer := n.send(t, n.scRequest(applicationIDS6c, "", otherRealm))
-	if resultCode(answer) != DiameterSuccess || identityOf(answer, avp.OriginHost) != otherHSS {
-		t.Errorf("answer from %q with Result-Code %d, want the success of the second peer", identityOf(answer, avp.OriginHost), resultCode(answer))
-	}
-	if retransmitted(busy.request(t)) {
-		t.Error("the first peer got the request with the T flag")
-	}
-	if !retransmitted(hssB.request(t)) {
-		t.Error("the second peer got the request without the T flag")
+	for _, sentAgain := range []bool{false, true} {
+		request := n.scRequest(applicationIDS6c, "", otherRealm)
+		if sentAgain {
+			// The SC sends a request again that got no answer before, with
+			// the End-to-End Identifier of the first.
+			request.Header.CommandFlags |= diam.RetransmittedFlag
+			request.Header.EndToEndID = 0x5c0ffee5
+		}
+		answer := n.send(t, request)
+		if resultCode(answer) != DiameterSuccess || identityOf(answer, avp.OriginHost) != otherHSS {
+			t.Errorf("answer from %q with Result-Code %d, want the success of the second peer", identityOf(answer, avp.OriginHost), resultCode(answer))
+		}
+		for i, got := range []*diam.Message{busy.request(t), hssB.request(t)} {
+			if retransmitted(got) != sentAgain || got.Header.EndToEndID != request.Header.EndToEndID {
+				t.Errorf("peer %d of the route: T flag %v, End-to-End Identifier 0x%08x; want the T flag %v and 0x%08x of the SC",
+					i+1, retransmitted(got), got.Header.EndToEndID, sentAgain, request.Header.EndToEndID)
+			}
+		}
 	}
 
-	answer = n.send(t, n.scRequest(applicationIDS6c, "", "busy.example"))
+	answer := n.send(t, n.scRequest(applicationIDS6c, "", "busy.example"))
 	if resultCode(answer) != DiameterTooBusy || identityOf(answer, avp.OriginHost) != busyHost {
 		t.Errorf("answer from %q with Result-Code %d, want the DIAMETER_TOO_BUSY of the one peer", identityOf(answer, avp.OriginHost), resultCode(answer))
 	}
@@ -792,6 +809,35 @@ func TestARelayUsesTheOpenConnectionOfAHost(t *testing.T) {
 		t.Errorf("answer from %q with Result-Code %d, want the success of the HSS", identityOf(answer, avp.OriginHost), resultCode(answer))
 	}
 	hssB.request(t)
+}
+
+// A next hop whose connection has closed takes no request, so nothing
+// of the request went out to it, and the next peer of the route gets
+// the request as the relay got it, without the T flag (RFC 6733 3).
+func TestARelayPassesOverANextHopWhoseConnectionClosed(t *testing.T) {
+	const goneHost = "hss-gone." + otherIMS
+	gone := newEndpoint(goneHost, otherIMS)
+	goneServer, err := gone.node.Listen("127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hssB := newEndpoint(otherHSS, otherIMS)
+	server, logs := startRelay(t, relayA, RoutingTable{Routes: []Route{{Realm: otherRealm, Peers: []string{goneHost, otherHSS}}}}, nil,
+		PeerConfig{Address: goneServer.Addr(), OriginHost: goneHost},
+		PeerConfig{Address: hssB.listen(t), OriginHost: otherHSS})
+	goneServer.Stop()
+	waitForLog(t, logs, fields{"msg": "peer state", "peer": goneHost, "to": "Closed"})
+
+	n := scBehind(t, server)
+	answer := n.send(t, n.scRequest(applicationIDS6c, "", otherRealm))
+	if resultCode(answer) != DiameterSuccess || identityOf(answer, avp.OriginHost) != otherHSS {
+		t.Errorf("answer from %q with Result-Code %d, want the success of the HSS", identityOf(answer, avp.OriginHost), resultCode(answer))
+	}
+	if retransmitted(hssB.request(t)) {
+		t.Error("the second peer got the request with the T flag, although the first never took it")
+	}
+	waitForLog(t, logs, fields{"msg": "next hop not available", "next_hop": goneHost})
+	gone.nothingSeen(t)
 }
 
 // A next hop that advertised other applications, and not the Relay

@@ -123,7 +123,7 @@ This applies to new requests outside a dialog. A request within a dialog goes wh
 
 ### Diameter requests
 
-Requests to the HSS go through the group of HSS instances in the configuration (`diameter.PeerGroup`). The instances appear as one HSS, a server farm (TS 29.228 6.4), and each of them serves every subscriber. A request with no fixed destination therefore goes to the first instance in the configuration whose connection is open. When it does not answer, when its connection closes, or when it answers DIAMETER_TOO_BUSY, the same request goes again to the next instance (RFC 6733 5.5.4, 7.1.3). A request with a fixed destination is different.
+Requests to the HSS go through the group of HSS instances in the configuration (`diameter.PeerGroup`). The instances appear as one HSS, a server farm (TS 29.228 6.4), and each of them serves every subscriber. A request with no fixed destination therefore goes to the first instance in the configuration whose connection is open. When it does not answer, when its connection closes, or when it answers DIAMETER_TOO_BUSY, the request goes to the next instance (RFC 6733 5.5.4, 7.1.3). Only a request that got no answer goes there with the T flag, which says that it may be a duplicate: the instance before may have taken it. DIAMETER_TOO_BUSY says that the instance did not serve the request, and RFC 6733 3 forbids the T flag after such an error answer, so the next instance gets the request as a new one. A request with a fixed destination is different.
 
 [internal/diameter/peergroup.go](../../../internal/diameter/peergroup.go)
 
