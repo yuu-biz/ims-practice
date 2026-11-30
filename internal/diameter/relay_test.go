@@ -645,6 +645,46 @@ func TestARelaySendsTheRequestAgainWhenItsNextHopGoesAway(t *testing.T) {
 	}
 }
 
+// A peer whose connection closes after the request went out on it may
+// have taken it, so every attempt after it carries the T flag, also the
+// one after a peer that answered DIAMETER_TOO_BUSY in between: that
+// error answer does not undo the attempt before it (RFC 6733 3, 5.5.4).
+func TestARelayKeepsTheTFlagOfAnUnansweredAttemptPastABusyPeer(t *testing.T) {
+	const dropping = "dea-1." + otherRealm
+	const busyHost = "hss-busy." + otherIMS
+	busy := newAnsweringEndpoint(busyHost, otherIMS, DiameterTooBusy, applicationIDS6c)
+	hssB := newEndpoint(otherHSS, otherIMS)
+	hssServer, err := hssB.node.Listen("127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(hssServer.Stop)
+	server, _ := startRelay(t, relayA, RoutingTable{Routes: []Route{{Realm: otherRealm, Peers: []string{dropping, busyHost, otherHSS}}}}, nil,
+		PeerConfig{Address: droppingRelay(t, dropping), OriginHost: dropping},
+		PeerConfig{Address: busy.listen(t), OriginHost: busyHost},
+		PeerConfig{Address: hssServer.Addr(), OriginHost: otherHSS})
+	scNode, scLogs := newTestNode(scHost, testTimers)
+	sc := scNode.Connect(PeerConfig{Address: server.Addr(), OriginHost: relayA})
+	t.Cleanup(sc.Stop)
+	waitForLog(t, scLogs, fields{"msg": "peer state", "to": "I-Open (OKAY)"})
+
+	n := relayNetworks{sc: sc, scNode: scNode}
+	request := n.scRequest(applicationIDS6c, "", otherRealm)
+	answer := n.send(t, request)
+	if resultCode(answer) != DiameterSuccess || identityOf(answer, avp.OriginHost) != otherHSS {
+		t.Errorf("answer from %q with Result-Code %d, want the HSS's success", identityOf(answer, avp.OriginHost), resultCode(answer))
+	}
+	for _, hop := range []struct {
+		name string
+		got  *diam.Message
+	}{{"the busy peer", busy.request(t)}, {"the HSS", hssB.request(t)}} {
+		if !retransmitted(hop.got) || hop.got.Header.EndToEndID != request.Header.EndToEndID {
+			t.Errorf("%s: T flag %v, End-to-End Identifier 0x%08x; want the T flag and 0x%08x of the SC",
+				hop.name, retransmitted(hop.got), hop.got.Header.EndToEndID, request.Header.EndToEndID)
+		}
+	}
+}
+
 // readAnswerFrame reads from conn, within five seconds, the first
 // message other than a DWR, answering each DWR on the way, and returns
 // it as go-diameter reads it, with the error of the reading, if any.
