@@ -76,9 +76,12 @@ import (
 // has the sender try an alternate peer. Nothing of the delivery has
 // begun, and the Service Centre sends the TFR to another instance of
 // the IP-SM-GW in the realm (internal/smsc), which finds the user in
-// the store that the instances share. A command that the IP-SM-GW does
-// not take at all keeps its DIAMETER_COMMAND_UNSUPPORTED, as a method
-// does its 405.
+// the store that the instances share. A copy of a TFR that the IP-SM-GW
+// has taken before, sent again with the T flag after its TFA was lost,
+// is no new delivery: it gets the answer of the first copy, or waits for
+// it, whatever the administrative state (sgd.go). A command that the
+// IP-SM-GW does not take at all keeps its DIAMETER_COMMAND_UNSUPPORTED,
+// as a method does its 405.
 //
 // The S-CSCF brings the IP-SM-GW its requests by the initial filter
 // criteria of the served user, so each 503 goes back to the S-CSCF. It
