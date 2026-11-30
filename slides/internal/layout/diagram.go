@@ -780,5 +780,8 @@ func (d *Diagram) ladderCamera(k int, step deck.Step) Box {
 }
 
 // openLadderRows is the number of rows that a view of a ladder shows
-// over the inside of an open node.
-const openLadderRows = 3
+// over the inside of an open node: the message that the node takes and
+// the one before it. With a third row the heads, the rows and a frame
+// with two values in a part are taller than the stage can show with
+// the names of the nodes at 15 px.
+const openLadderRows = 2
