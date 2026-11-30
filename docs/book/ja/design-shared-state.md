@@ -129,10 +129,13 @@ HSS への要求は、設定に並べた HSS の台の組（`diameter.PeerGroup`
 
 ```go
 // serving are the peers of the group that may take a request for host:
-// when the request names one, the first peer of that host and then the
-// peers that advertised the Relay Application Id in their latest
-// capabilities exchange, and all of the peers when it does not. A
-// Diameter identity is an FQDN, which compares without case.
+// when the request names one, the peers of that host and then the peers
+// that advertised the Relay Application Id in their latest capabilities
+// exchange, and all of the peers when it does not. A configuration may
+// name one host at several addresses, since a peer may have more than
+// one (RFC 6733 6.3) and may have a connection to each of its processes
+// (2.1), and every connection of the host the request names reaches it.
+// A Diameter identity is an FQDN, which compares without case.
 //
 // SIMPLIFIED: RFC 6733 5.5.4 and TS 29.228 Table 6.1.2.1. Each instance
 // of the HSS names itself, so the S-CSCF addresses the requests of a
@@ -151,8 +154,8 @@ func (g *PeerGroup) serving(host string) []*Peer {
 	var named, relays []*Peer
 	for _, p := range g.peers {
 		switch {
-		case named == nil && strings.EqualFold(p.host, host):
-			named = []*Peer{p}
+		case strings.EqualFold(p.host, host):
+			named = append(named, p)
 		case p.relays():
 			relays = append(relays, p)
 		}

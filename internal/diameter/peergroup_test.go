@@ -1,6 +1,7 @@
 package diameter
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"testing"
@@ -234,6 +235,71 @@ func TestPeerGroupKeepsToTheDestinationHost(t *testing.T) {
 	_, err = group.Request(t.Context(), addressedTo(testRequest(node), farmHost(3)))
 	if !errors.Is(err, ErrPeerUnavailable) {
 		t.Errorf("a request for a host the group does not hold: %v, want ErrPeerUnavailable", err)
+	}
+}
+
+// A configuration may name one host at several addresses: RFC 6733 2.1
+// allows a connection to each process of a peer that runs several, and
+// 6.3 lets one Origin-Host resolve to several addresses. A request whose
+// Destination-Host names that host goes over a connection of it that is
+// open, and to no other host while none is. RequestOnce chooses its
+// peer the way Request does.
+func TestPeerGroupSendsToAnOpenConnectionOfTheDestinationHost(t *testing.T) {
+	for _, send := range []struct {
+		name    string
+		request func(*PeerGroup, context.Context, *diam.Message) (*diam.Message, error)
+	}{
+		{"Request", (*PeerGroup).Request},
+		{"RequestOnce", (*PeerGroup).RequestOnce},
+	} {
+		t.Run(send.name, func(t *testing.T) {
+			node, logs := newTestNode(scscf, testTimers)
+			named, namedSeen := answering(farmHost(1), DiameterSuccess)
+			other, otherSeen := answering(farmHost(2), DiameterSuccess)
+			namedOpen := openFarmPeer(t, node, logs, farmHost(1), named)
+			group, _ := countingGroup(t,
+				deadFarmPeer(t, node, farmHost(1)),
+				openFarmPeer(t, node, logs, farmHost(2), other),
+				namedOpen,
+			)
+
+			// Without a Destination-Host any host may take the request, and
+			// the first open connection, of the second host, does.
+			answer, err := send.request(group, t.Context(), testRequest(node))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if originHost(answer) != farmHost(2) {
+				t.Errorf("a request without a Destination-Host was answered by %q, want the first open connection", originHost(answer))
+			}
+			requestSeen(t, otherSeen)
+
+			// With one, it passes over the open connection of the other host
+			// for the open connection of the host it names.
+			answer, err = send.request(group, t.Context(), addressedTo(testRequest(node), farmHost(1)))
+			if err != nil {
+				t.Fatalf("a request for a host with an open connection: %v", err)
+			}
+			if originHost(answer) != farmHost(1) {
+				t.Errorf("the request for %q was answered by %q", farmHost(1), originHost(answer))
+			}
+			if retransmitted(requestSeen(t, namedSeen)) {
+				t.Error("T flag set on a request that the closed connection never took")
+			}
+
+			// With no connection of that host open, there is nowhere to send
+			// it: the other host does not take it over.
+			namedOpen.Stop()
+			_, err = send.request(group, t.Context(), addressedTo(testRequest(node), farmHost(1)))
+			if !errors.Is(err, ErrPeerUnavailable) {
+				t.Errorf("a request for a host with no open connection: %v, want ErrPeerUnavailable", err)
+			}
+			select {
+			case m := <-otherSeen:
+				t.Errorf("a host that the request did not name got it: %v", m.Header)
+			default:
+			}
+		})
 	}
 }
 
