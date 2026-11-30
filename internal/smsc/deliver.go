@@ -421,8 +421,9 @@ func waitingFor(c sgd.SMDeliveryCause) *sgd.SMDeliveryCause { return &c }
 // connection to, has not begun the delivery. The SC then sends the TFR
 // to the other IP-SM-GWs of the same realm that are connected to it,
 // one after another, until one of them has begun it: the instances of
-// the IP-SM-GW share the state of their users, so any of them finds the
-// recipient by the IMSI. The TFR names its node in Destination-Host (TS
+// the IP-SM-GW share the state of their users and the MT Correlation IDs
+// they gave out, so any of them finds the recipient by the User-Name of
+// the TFR. The TFR names its node in Destination-Host (TS
 // 29.338 6.3.1.2), so no Diameter agent could take it to another node
 // in place of the SC: the destination of such a request is fixed, and
 // an agent answers DIAMETER_UNABLE_TO_DELIVER when that node is gone

@@ -149,7 +149,7 @@ events:
     to: ipsmgw
     proto: Sh
     fields:
-      - User-Data: "UE 2's IMSI: SGd names a recipient by IMSI"
+      - User-Data: "UE 2's IMSI: the key that finds the user inside the IP-SM-GW, and what an MT Correlation ID stands for"
   - id: pur
     msg: PUR
     from: ipsmgw
@@ -1967,7 +1967,7 @@ steps:
     active: uda
     detail: [udr, uda]
     checkpoint: true
-    text: A short message over SGd names its recipient by IMSI. The IMSI finds the user then.
+    text: This IMSI is a key inside the IP-SM-GW. The TFR later carries an MT Correlation ID that the IP-SM-GW gives out, and the IP-SM-GW turns it back into this IMSI to find the user.
   - id: pur
     title: "It registers itself in the HSS (R5: PUR and PUA)"
     only: [pur, pua]
