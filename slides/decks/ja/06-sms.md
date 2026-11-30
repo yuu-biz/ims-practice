@@ -149,7 +149,7 @@ events:
     to: ipsmgw
     proto: Sh
     fields:
-      - User-Data: UE 2 の IMSI。SGd は受信者を IMSI で示す
+      - User-Data: UE 2 の IMSI。IP-SM-GW の中で利用者を引く索引で、MT Correlation ID の対応先になる
   - id: pur
     msg: PUR
     from: ipsmgw
@@ -1967,7 +1967,7 @@ steps:
     active: uda
     detail: [udr, uda]
     checkpoint: true
-    text: SGd で届くショートメッセージは受信者を IMSI で示します。IMSI は、そのときに利用者を見つける手がかりです。
+    text: この IMSI は IP-SM-GW の中の索引です。あとで TFR が運ぶのは、IP-SM-GW が払い出す MT Correlation ID で、IP-SM-GW はそれをこの IMSI に戻して利用者を見つけます。
   - id: pur
     title: HSS に自分を登録する（R5、PUR と PUA）
     only: [pur, pua]
