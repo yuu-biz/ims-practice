@@ -740,6 +740,9 @@ func TestACopyOfATFRInHandWaitsForItsDeliveryWhileShuttingDown(t *testing.T) {
 		t.Fatalf("the copy was answered before the delivery ended: %v", m)
 	case <-time.After(50 * time.Millisecond):
 	}
+	if got := administrativeState(node); got != maintenance.ShuttingDown {
+		t.Errorf("with the delivery and its copy in hand, the state is %v, want SHUTTINGDOWN", got)
+	}
 	data := parseRP(t, mt).(sms.RPDataNetworkToMS)
 	h.send(deliveryReport(t, mt, sms.RPAck{Direction: sms.MSToNetwork, MessageReference: data.MessageReference,
 		UserData: marshal(t, sms.DeliverReport{})}))
@@ -748,6 +751,25 @@ func TestACopyOfATFRInHandWaitsForItsDeliveryWhileShuttingDown(t *testing.T) {
 			t.Errorf("TFA to the %s = %v, want DIAMETER_SUCCESS", name, got.Result)
 		}
 	}
+	// The shut down ends once both have been answered.
+	deadline := time.Now().Add(5 * time.Second)
+	for administrativeState(node) != maintenance.Locked {
+		if time.Now().After(deadline) {
+			t.Fatalf("the state stayed %v after both TFAs, want LOCKED", administrativeState(node))
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// administrativeState is the administrative state of the IP-SM-GW of
+// node.
+func administrativeState(node *maintenance.Node) maintenance.AdministrativeState {
+	for _, f := range node.State().Functions {
+		if f.Role == gwRole {
+			return f.AdministrativeState
+		}
+	}
+	return ""
 }
 
 // TestMTForwardShortMessageWhileNotUnlocked: an IP-SM-GW that the
