@@ -282,6 +282,12 @@
 | 振り返り | 5 つの問いの答えを、説明のスライドと本の章に書いた | 課題から解説へ | `slides/decks/ja/03-captures.md#one-file`、`slides/decks/ja/03-captures.md#表示フィルタ`、`slides/decks/ja/03-captures.md#infer`、`slides/decks/ja/03-captures.md#dialogs`、`slides/decks/ja/03-captures.md#キャプチャに写らないメッセージ`、`docs/book/ja/observing.md#cx-と-rx-の結び付きはラボの推定` | `キャプチャ用のコンテナが最初に起動`、`ip.addr == 172.28.0.70`、`2 秒`、`icid-value`、`自分自身` |
 | 振り返りの答え | 同上。答えのそれぞれを、その仕組みを説明するスライドと本の章の節に置いた | 課題から解説へ | `slides/decks/ja/03-captures.md#one-file`、`slides/decks/ja/03-captures.md#表示フィルタ`、`slides/decks/ja/03-captures.md#infer`、`slides/decks/ja/03-captures.md#dialogs`、`slides/decks/ja/03-captures.md#キャプチャに写らないメッセージ`、`slides/decks/ja/03-captures.md#copies`、`docs/book/ja/observing.md#cx-と-rx-の結び付きはラボの推定` | `not udp.port == 9060`、`推定`、`コンテナの外に出ない` |
 | 次回 | 次の回の案内を外した。起動のコマンドと止め方は手順書にあり、7 本の CER は登録の前から写っているもののスライドと本の章に書いた | 移動 | `docs/guide/ja/capture.md#システムを起動する`、`slides/decks/ja/03-captures.md#登録の前から記録されているもの`、`docs/book/ja/observing.md#登録の前から写っているもの` | `7 本の接続`、`docker compose up -d --build` |
+| 表示フィルタ | 参照の部に移した。Wireshark の書き方の参照で、映像の場面にしないため | 移動 | `slides/decks/ja/03-captures.md#表示フィルタ` | `diameter.cmd.code in {302, 306, 307}` |
+| 登録の前から記録されているもの | 表を、7 本の接続が開く全体から S-CSCF を開き、CER、CEA、DWR、DWA、DPR、DPA で接続の状態と監視の値が変わるシーンにした。状態の名前は internal/diameter/fsm.go の名前。表は詳しい説明に残した | 再編集 | `slides/decks/ja/03-captures.md#peers` | `REBOOTING`、`Wait-I-CEA`、`DIAMETER_SUCCESS` |
+| シーケンス図と音声 | 参照の部に移した。Wireshark の操作の案内で、映像の場面にしないため | 移動 | `slides/decks/ja/03-captures.md#シーケンス図と音声` | `rtp_udp` |
+| 各パネルの内容 | 参照の部に移した。ラボの画面の一覧で、映像の場面にしないため | 移動 | `slides/decks/ja/03-captures.md#各パネルの内容` | `Copy as text` |
+| 1 つの通話に複数のダイアログ | 最後の段階を、3 つのダイアログを 1 つの通話にまとめる全体の段階にした | 再編集 | `slides/decks/ja/03-captures.md#dialogs` | `icid-value` |
+| キャプチャに写らないメッセージ | 文字の図を、S-CSCF が自分自身に送る INVITE と HSS の RTR を比べるシーンにした。文字の図と説明は詳しい説明に残した | 再編集 | `slides/decks/ja/03-captures.md#not-captured` | `RTR`、`コンテナの外に出ない` |
 
 ## en/03-captures.md
 
@@ -296,6 +302,12 @@
 | Looking back | 5 つの問いの答えを、説明のスライドと本の章に書いた | 課題から解説へ | `slides/decks/en/03-captures.md#one-file`、`slides/decks/en/03-captures.md#the-display-filter`、`slides/decks/en/03-captures.md#infer`、`slides/decks/en/03-captures.md#dialogs`、`slides/decks/en/03-captures.md#the-one-message-the-capture-does-not-have`、`docs/book/en/observing.md#the-link-of-cx-and-rx-is-the-labs-inference` | `The capture container starts first`、`ip.addr == 172.28.0.70`、`2 seconds`、`icid-value`、`to itself` |
 | Looking back: answers | 同上。答えのそれぞれを、その仕組みを説明するスライドと本の章の節に置いた | 課題から解説へ | `slides/decks/en/03-captures.md#one-file`、`slides/decks/en/03-captures.md#the-display-filter`、`slides/decks/en/03-captures.md#infer`、`slides/decks/en/03-captures.md#dialogs`、`slides/decks/en/03-captures.md#the-one-message-the-capture-does-not-have`、`slides/decks/en/03-captures.md#copies`、`docs/book/en/observing.md#the-link-of-cx-and-rx-is-the-labs-inference` | `not udp.port == 9060`、`infer`、`never leaves the container` |
 | Next session | 次の回の案内を外した。起動のコマンドと止め方は手順書にあり、7 本の CER は登録の前から写っているもののスライドと本の章に書いた | 移動 | `docs/guide/en/capture.md#start-the-system`、`slides/decks/en/03-captures.md#what-is-in-the-file-before-any-ue-registers`、`docs/book/en/observing.md#what-is-in-the-file-before-any-registration` | `seven connections`、`docker compose up -d --build` |
+| The display filter | 参照の部に移した。Wireshark の書き方の参照で、映像の場面にしないため | 移動 | `slides/decks/en/03-captures.md#the-display-filter` | `diameter.cmd.code in {302, 306, 307}` |
+| What is in the file before any UE registers | 表を、7 本の接続が開く全体から S-CSCF を開き、CER、CEA、DWR、DWA、DPR、DPA で接続の状態と監視の値が変わるシーンにした。状態の名前は internal/diameter/fsm.go の名前。表は詳しい説明に残した | 再編集 | `slides/decks/en/03-captures.md#peers` | `REBOOTING`、`Wait-I-CEA`、`DIAMETER_SUCCESS` |
+| The ladder, and the audio | 参照の部に移した。Wireshark の操作の案内で、映像の場面にしないため | 移動 | `slides/decks/en/03-captures.md#the-ladder-and-the-audio` | `rtp_udp` |
+| What each panel shows | 参照の部に移した。ラボの画面の一覧で、映像の場面にしないため | 移動 | `slides/decks/en/03-captures.md#what-each-panel-shows` | `Copy as text` |
+| One call, several dialogs | 最後の段階を、3 つのダイアログを 1 つの通話にまとめる全体の段階にした | 再編集 | `slides/decks/en/03-captures.md#dialogs` | `icid-value` |
+| The one message the capture does not have | 文字の図を、S-CSCF が自分自身に送る INVITE と HSS の RTR を比べるシーンにした。文字の図と説明は詳しい説明に残した | 再編集 | `slides/decks/en/03-captures.md#not-captured` | `RTR`、`never leaves the container` |
 
 ## ja/05-call.md
 

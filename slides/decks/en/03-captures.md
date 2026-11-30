@@ -10,7 +10,17 @@ nodes:
   - {id: ue, label: UE, role: the phone, at: [0, 1]}
   - {id: pcscf, label: P-CSCF, role: its first hop, at: [1, 1]}
   - {id: icscf, label: I-CSCF, role: entry of the network, at: [1, 0]}
-  - {id: scscf, label: S-CSCF, role: "registers, starts services", at: [2, 1]}
+  - id: scscf
+    label: S-CSCF
+    role: "registers, starts services"
+    at: [2, 1]
+    parts:
+      - {id: phase, label: The connection to the HSS, at: [0, 0]}
+      - {id: watchdog, label: The watchdog (RFC 3539), at: [1, 0]}
+  - {id: epc, label: EPC, role: the PCRF stub, at: [0, 0]}
+  - {id: ipsmgw, label: IP-SM-GW, role: the AS of SMS, at: [3, 0]}
+  - {id: sc, label: SC, role: the SMS service centre, at: [3, -1]}
+  - {id: mmtel, label: MMTel AS, role: the AS of the services, at: [3, 1]}
   - {id: hss, label: HSS, role: subscriber data, at: [2, 0]}
   - {id: bridge, label: ims0, role: the Docker bridge, at: [1, 2]}
   - {id: capture, label: capture, role: tcpdump, at: [0, 2]}
@@ -27,6 +37,87 @@ nodes:
   - {id: as-t, label: MMTel AS, role: AS of the callee, at: [2, 3]}
   - {id: ue-b, label: UE 2, role: the callee, at: [3, 3]}
 events:
+  # The Diameter connections in the file before any registration
+  - {id: cer-icscf, msg: CER, from: icscf, to: hss, proto: Diameter}
+  - id: cer-scscf
+    msg: CER
+    from: scscf.phase
+    to: hss
+    proto: Diameter
+    fields:
+      - Says: who it is (Origin-Host) and the applications it supports
+      - Application: Cx
+  - {id: cer-ipsmgw-hss, msg: CER, from: ipsmgw, to: hss, proto: Diameter}
+  - {id: cer-ipsmgw-sc, msg: CER, from: ipsmgw, to: sc, proto: Diameter}
+  - {id: cer-sc, msg: CER, from: sc, to: hss, proto: Diameter}
+  - {id: cer-mmtel, msg: CER, from: mmtel, to: hss, proto: Diameter}
+  - {id: cer-pcscf, msg: CER, from: pcscf, to: epc, proto: Diameter}
+  - id: cea-scscf
+    msg: CEA
+    from: hss
+    to: scscf.phase
+    proto: Diameter
+    fields:
+      - Result-Code: 2001 (DIAMETER_SUCCESS)
+      - The applications of the HSS: "Cx, Sh, S6c"
+  - id: dwr
+    msg: DWR
+    from: scscf.phase
+    to: hss
+    proto: Diameter
+    fields:
+      - Sent when: nothing came for about 30 seconds
+      - 30 seconds: the default of the watchdog timer, each timer up to 2 seconds off
+  - {id: dwa, msg: DWA, from: hss, to: scscf.phase, proto: Diameter}
+  - id: dpr
+    msg: DPR
+    from: scscf.phase
+    to: hss
+    proto: Diameter
+    fields:
+      - Disconnect-Cause: "`REBOOTING`"
+      - Sent when: a node stops, before it closes the connection
+  - {id: dpa, msg: DPA, from: hss, to: scscf.phase, proto: Diameter}
+  - {id: st-wait, val: Wait-I-CEA, note: waits for the CEA, at: scscf.phase, slot: phase}
+  - {id: st-open, val: I-Open, note: the connection is open, at: scscf.phase, slot: phase}
+  - {id: st-closing, val: Closing, note: waits for the DPA, at: scscf.phase, slot: phase}
+  - {id: st-closed, val: Closed, note: the connection is closed, at: scscf.phase, slot: phase}
+  - {id: wd-okay, val: OKAY, note: starts the watchdog timer, at: scscf.watchdog, slot: wd}
+  - {id: wd-pending, val: OKAY/Pending, note: waits for the answer to the DWR, at: scscf.watchdog, slot: wd}
+  - {id: wd-back, val: OKAY, note: the peer is alive, at: scscf.watchdog, slot: wd}
+  # What the capture misses, and what the ladder leaves out
+  - id: self-invite
+    do: sends an INVITE to itself
+    at: scscf
+    fields:
+      - When: the S-CSCF serves both the caller and the callee
+      - Where it goes: only inside the container of the S-CSCF
+  - {id: self-copy, msg: HEP, from: scscf, to: lab, proto: UDP 9060, note: (the INVITE to itself)}
+  - {id: lab-self, do: draws an arrow back to the same line, at: lab}
+  - id: capture-none
+    do: does not have that INVITE
+    at: capture
+    fields:
+      - Why: the message never leaves the container
+  - id: rtr
+    msg: RTR
+    from: hss
+    to: scscf
+    proto: Cx
+    fields:
+      - Sent when: a subscription is deleted while the user is registered
+      - Answer: the S-CSCF answers with an RTA
+  - id: capture-rtr
+    do: records the RTR and the RTA
+    at: capture
+    fields:
+      - Why: the bridge carries them between two containers
+  - id: lab-none
+    do: draws it in no ladder
+    at: lab
+    fields:
+      - Why: the HSS does not send the RTR for a SIP request
+      - So: there is no call or registration to tie it to
   # One network, one file
   - {id: ue-on, rel: attached, from: ue, to: bridge}
   - {id: pcscf-on, rel: attached, from: pcscf, to: bridge}
@@ -195,6 +286,8 @@ The answer: the capture is the packets that crossed the bridge. The Lab builds i
 - What the Lab builds, and what it only infers.
 - The one message the Lab shows that the capture does not have.
 
+How to write a display filter, what to do in Wireshark and the list of the panels of the Lab are in the reference part at the end.
+
 > Book: [Watching the signalling](../../../docs/book/en/observing.md)
 > Guides: [Capture signaling and open it in Wireshark](../../../docs/guide/en/capture.md) (`docs/guide/en/capture.md`) and [Watch the IMS in the Lab](../../../docs/guide/en/lab.md) (`docs/guide/en/lab.md`)
 > No part of the IMS is explained here. The other decks and the chapters of the book all read a capture, and most of them use the ladder of the Lab as well.
@@ -246,30 +339,65 @@ steps:
 
 ---
 
-## The display filter
-
-This is the filter of the guide on registration.
-
-```text
-sip || diameter.cmd.code >= 300 || dns.qry.type == 35 || dns.qry.type == 33
-```
-
-| A term | What it keeps |
-| --- | --- |
-| `sip`, `diameter`, `rtp` | Every packet of that protocol. |
-| `diameter.cmd.code == 302` | A field compared with a value. |
-| `diameter.cmd.code in {302, 306, 307}` | Several values of one field. |
-| `ip.addr == 172.28.0.70` | Both directions of one node. `ip.src` and `ip.dst` take one of them. |
-| `gsm_sms.sms_text contains "Hello"` | A field that holds those bytes. |
-
-- `&&` and `||` join the terms, and `not` or `!` turns one around. The filter above keeps the SIP, the Cx and the DNS lookups of the registration, and hides the Diameter watchdogs.
-- Each guide gives the filter of its scenario under "Open the capture". Several guides also end with a table of narrower filters, each with what it finds.
-
-> Guide: [the registration guide, "Open the capture"](../../../docs/guide/en/registration.md#open-the-capture) and [the capture guide, "Display filters for SMS over IP"](../../../docs/guide/en/capture.md#display-filters-for-sms-over-ip)
-
----
-
 ## What is in the file before any UE registers
+
+```ims-scene
+id: peers
+nodes: [epc, icscf, pcscf, hss, scscf, sc, ipsmgw, mmtel]
+lead: A Diameter connection opens before any UE does anything, checks the peer when nothing comes for a while, and closes before its node stops.
+steps:
+  - id: startup
+    title: Seven connections open right after the start
+    show: [cer-icscf, cer-scscf, cer-ipsmgw-hss, cer-ipsmgw-sc, cer-sc, cer-mmtel, cer-pcscf]
+    active: ''
+    whole: true
+    checkpoint: true
+    text: |
+      The six nodes that ask over Diameter connect to port 3868 and send a CER. The IP-SM-GW opens one to the HSS and one to the SC.
+      Every CER is in the file before any UE does anything.
+  - id: cer
+    title: The S-CSCF says who it is and its applications in a CER
+    open: scscf
+    only: [cer-scscf, st-wait]
+    active: cer-scscf
+    text: The application of the S-CSCF is Cx. While it waits for the answer, its connection to the HSS is in Wait-I-CEA.
+  - id: cea
+    title: The HSS answers with a CEA, and the connection opens
+    open: scscf
+    show: [cea-scscf, st-open, wd-okay]
+    active: cea-scscf
+    checkpoint: true
+    text: 2001 is DIAMETER_SUCCESS. The connection is I-Open, and the S-CSCF starts its watchdog timer.
+  - id: dwr
+    title: After about 30 seconds with nothing, a DWR
+    open: scscf
+    hide: [cer-scscf, cea-scscf]
+    show: [dwr, wd-pending]
+    active: dwr
+    text: |
+      It checks that the peer is alive. 30 seconds is the default of the watchdog timer, and each timer is up to 2 seconds off.
+      The side that has received nothing for about 30 seconds sends it, so a DWR may come from the HSS as well.
+  - id: dwa
+    title: The DWA comes back, and the watchdog is OKAY again
+    open: scscf
+    show: [dwa, wd-back]
+    active: dwa
+    text: Any message that arrives tells the watchdog that the peer is alive.
+  - id: dpr
+    title: The S-CSCF sends a DPR as it stops
+    open: scscf
+    hide: [dwr, dwa]
+    show: [dpr, st-closing]
+    active: dpr
+    text: It says it will disconnect before it closes the connection. A Disconnect-Cause of `REBOOTING` tells the peer that it may connect again.
+  - id: dpa
+    title: The HSS answers with a DPA, and the connection closes
+    open: scscf
+    show: [dpa, st-closed]
+    active: dpa
+    checkpoint: true
+    text: When the S-CSCF starts again, a new CER and CEA follow.
+```
 
 The filter is `diameter`.
 
@@ -284,17 +412,6 @@ The filter is `diameter`.
 - When the S-CSCF stops, it sends a DPR with Disconnect-Cause `REBOOTING`, and the HSS answers with a DPA. A new start brings a new CER and CEA.
 
 > Guide: ["What you see when the nodes start"](../../../docs/guide/en/capture.md#what-you-see-when-the-nodes-start), with the table of all seven connections. RFC 6733. RFC 3539 3.4.1.
-
----
-
-## The ladder, and the audio
-
-- **Statistics > Flow Graph** with **Limit to display filter** draws a ladder of the messages that the filter left.
-- **Telephony > VoIP Calls** lists each SIP dialog as a call. **Flow Sequence** draws the ladder of that dialog, **Play Streams** plays both directions of its audio.
-- **Telephony > RTP > RTP Streams** lists the streams themselves, such as those of the MRFP.
-- RTP runs on ports that only the SDP announces. Wireshark finds them when the SIP of the call is in the same capture, which it is here. For a stream that shows up as plain UDP, switch on **Analyze > Enabled Protocols > RTP > rtp_udp**, the RTP heuristic.
-
-> Guide: [the call guide, "Open the capture"](../../../docs/guide/en/call.md#open-the-capture) and [the MRF guide, "Open the capture"](../../../docs/guide/en/mrf.md#open-the-capture)
 
 ---
 
@@ -328,27 +445,6 @@ steps:
 - The HTTP API of the Lab and the control API of the UE simulator follow no specification and are this project's own. What the ladder draws is the signaling of the IMS.
 
 > Guide: ["Copies for the Lab (HEP)"](../../../docs/guide/en/capture.md#copies-for-the-lab-hep) and ["These APIs are this project's own"](../../../docs/guide/en/lab.md#these-apis-are-this-projects-own)
-
----
-
-## What each panel shows
-
-| Panel | What it shows |
-| --- | --- |
-| UE simulators | One card per UE simulator: its identity, whether it is registered, its call, its short messages and its supplementary services. The buttons and forms drive the UE. |
-| Calls | One row per call, with its caller, callee, state, final status code and number of dialogs. |
-| Ladder diagram | The SIP and Cx messages of the selected call or registration, one column per node. |
-| Registrations | One row per public identity that registered, with its contact, its expiry and its S-CSCF. |
-| Subscribers (HSS) | The subscriptions the HSS holds. The panel changes none of them: an operator provisions a subscription from the OAM. |
-| Access network (EPC) | One row per UE attached to the EPC stub, with its address, its bearers and the Rx sessions of its calls. |
-| Faults | The faults the fault agent holds, and a form that injects one. The panel is off until that agent runs. |
-
-- Select an arrow of a ladder to see the whole message and the clauses of the specifications that describe it.
-- **Copy as text** under a ladder writes it out as monospace text, in the form of the ladder diagrams of the guides.
-
-- The Lab is published on the host's loopback address only. It asks for no password, and anyone who reaches it can read what the HSS holds and drive the UEs.
-
-> Guide: ["Open the Lab"](../../../docs/guide/en/lab.md#open-the-lab), ["What each panel shows"](../../../docs/guide/en/lab.md#what-each-panel-shows), ["Copy the ladder as text"](../../../docs/guide/en/lab.md#copy-the-ladder-as-text) and ["Drive the UE simulators"](../../../docs/guide/en/lab.md#drive-the-ue-simulators)
 
 ---
 
@@ -495,7 +591,7 @@ steps:
   - id: icid
     title: The Lab makes one call of them by icid-value
     show: [one-call]
-    focus: [lab]
+    whole: true
     text: |
       In the network every dialog has the same icid-value, which the P-CSCF of the caller put in.
       The Lab shows the count in the column Dialogs and draws them all in one ladder.
@@ -517,6 +613,51 @@ steps:
 
 ## The one message the capture does not have
 
+```ims-scene
+id: not-captured
+nodes: [hss, scscf, lab, capture]
+lead: Only the Lab has a message that a node sends to itself. The other way round, an RTR, which no SIP request is behind, is in the capture but in no ladder of the Lab.
+steps:
+  - id: self
+    title: The S-CSCF sends an INVITE to itself
+    show: [self-invite]
+    focus: [scscf]
+    zoom: [scscf, lab]
+    text: That happens when it serves both the caller and the callee. The message never leaves the container of the S-CSCF.
+  - id: copy
+    title: Its copy reaches the Lab
+    hide: [self-invite]
+    show: [self-copy]
+    active: self-copy
+    text: The S-CSCF sends a copy of this message, too, to the Lab over HEP.
+  - id: drawn
+    title: The Lab draws an arrow back to the S-CSCF
+    show: [lab-self]
+    focus: [lab]
+    zoom: [scscf, lab]
+    text: The S-CSCF both sent and received it, so it is an arrow back to the same line. Every other message of a ladder is in the capture as well.
+  - id: missing
+    title: The capture does not have that INVITE
+    show: [capture-none]
+    focus: [capture]
+    zoom: [scscf, lab, capture]
+    checkpoint: true
+    text: A message that does not cross the bridge is not seen by tcpdump. It is the only message the Lab shows that the capture does not have.
+  - id: rtr
+    title: The HSS sends an RTR
+    only: [rtr, capture-rtr]
+    active: rtr
+    focus: [hss, scscf, capture]
+    zoom: [hss, scscf, capture]
+    text: That happens when a subscription is deleted while its user is registered. It crosses the bridge from the HSS to the S-CSCF, so the capture has it.
+  - id: unlinked
+    title: The Lab draws the RTR in no ladder
+    show: [lab-none]
+    focus: [lab]
+    zoom: [hss, scscf, lab]
+    text: The HSS does not send the RTR for a SIP request, so there is no call or registration to tie it to.
+```
+
 ```text
   S-CSCF            drawn by the Lab            in the pcap
     |
@@ -530,3 +671,64 @@ steps:
 - The other way round, the capture has what no ladder draws, such as the RTR the HSS sends when a registered subscriber is deleted. The HSS sends it on its own, not for a SIP request, so the Lab ties it to nothing.
 
 > Guide: ["How the ladder is built"](../../../docs/guide/en/lab.md#how-the-ladder-is-built) and ["The network cancels a registration"](../../../docs/guide/en/lab.md#the-network-cancels-a-registration)
+
+---
+
+# Reference
+
+The display filter, Wireshark, the panels of the Lab
+
+---
+
+## The display filter
+
+This is the filter of the guide on registration.
+
+```text
+sip || diameter.cmd.code >= 300 || dns.qry.type == 35 || dns.qry.type == 33
+```
+
+| A term | What it keeps |
+| --- | --- |
+| `sip`, `diameter`, `rtp` | Every packet of that protocol. |
+| `diameter.cmd.code == 302` | A field compared with a value. |
+| `diameter.cmd.code in {302, 306, 307}` | Several values of one field. |
+| `ip.addr == 172.28.0.70` | Both directions of one node. `ip.src` and `ip.dst` take one of them. |
+| `gsm_sms.sms_text contains "Hello"` | A field that holds those bytes. |
+
+- `&&` and `||` join the terms, and `not` or `!` turns one around. The filter above keeps the SIP, the Cx and the DNS lookups of the registration, and hides the Diameter watchdogs.
+- Each guide gives the filter of its scenario under "Open the capture". Several guides also end with a table of narrower filters, each with what it finds.
+
+> Guide: [the registration guide, "Open the capture"](../../../docs/guide/en/registration.md#open-the-capture) and [the capture guide, "Display filters for SMS over IP"](../../../docs/guide/en/capture.md#display-filters-for-sms-over-ip)
+
+---
+
+## The ladder, and the audio
+
+- **Statistics > Flow Graph** with **Limit to display filter** draws a ladder of the messages that the filter left.
+- **Telephony > VoIP Calls** lists each SIP dialog as a call. **Flow Sequence** draws the ladder of that dialog, **Play Streams** plays both directions of its audio.
+- **Telephony > RTP > RTP Streams** lists the streams themselves, such as those of the MRFP.
+- RTP runs on ports that only the SDP announces. Wireshark finds them when the SIP of the call is in the same capture, which it is here. For a stream that shows up as plain UDP, switch on **Analyze > Enabled Protocols > RTP > rtp_udp**, the RTP heuristic.
+
+> Guide: [the call guide, "Open the capture"](../../../docs/guide/en/call.md#open-the-capture) and [the MRF guide, "Open the capture"](../../../docs/guide/en/mrf.md#open-the-capture)
+
+---
+
+## What each panel shows
+
+| Panel | What it shows |
+| --- | --- |
+| UE simulators | One card per UE simulator: its identity, whether it is registered, its call, its short messages and its supplementary services. The buttons and forms drive the UE. |
+| Calls | One row per call, with its caller, callee, state, final status code and number of dialogs. |
+| Ladder diagram | The SIP and Cx messages of the selected call or registration, one column per node. |
+| Registrations | One row per public identity that registered, with its contact, its expiry and its S-CSCF. |
+| Subscribers (HSS) | The subscriptions the HSS holds. The panel changes none of them: an operator provisions a subscription from the OAM. |
+| Access network (EPC) | One row per UE attached to the EPC stub, with its address, its bearers and the Rx sessions of its calls. |
+| Faults | The faults the fault agent holds, and a form that injects one. The panel is off until that agent runs. |
+
+- Select an arrow of a ladder to see the whole message and the clauses of the specifications that describe it.
+- **Copy as text** under a ladder writes it out as monospace text, in the form of the ladder diagrams of the guides.
+
+- The Lab is published on the host's loopback address only. It asks for no password, and anyone who reaches it can read what the HSS holds and drive the UEs.
+
+> Guide: ["Open the Lab"](../../../docs/guide/en/lab.md#open-the-lab), ["What each panel shows"](../../../docs/guide/en/lab.md#what-each-panel-shows), ["Copy the ladder as text"](../../../docs/guide/en/lab.md#copy-the-ladder-as-text) and ["Drive the UE simulators"](../../../docs/guide/en/lab.md#drive-the-ue-simulators)
