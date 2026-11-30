@@ -96,9 +96,9 @@ func (k EventKind) Inside() bool { return k == EventValue || k == EventFlow }
 // keeps the name of the signal in Label, the same in every language; the
 // other kinds describe themselves in the language of the deck.
 //
-// From, To and Actor are nodes. A message may start or end at a part of
-// its node, FromPart or ToPart: it is drawn from or to that part while
-// the node is open, and from or to the node otherwise. A value sits in
+// From, To and Actor are nodes. A message or a relation may start or
+// end at a part of its node, FromPart or ToPart: it is drawn from or to
+// that part while the node is open, and from or to the node otherwise. A value sits in
 // the part AtPart of its node Actor, in the row Slot: a later value of
 // the same slot takes its place. A flow goes from the part FromPart of
 // its node Actor to the part ToPart.
@@ -132,11 +132,11 @@ func (e Event) Nodes() []string {
 	return []string{e.From, e.To}
 }
 
-// PartAt returns the part of node that a message starts or ends at, ""
-// for the node itself.
+// PartAt returns the part of node that a message or a relation starts
+// or ends at, "" for the node itself.
 func (e Event) PartAt(node string) string {
 	switch {
-	case e.Kind != EventMessage:
+	case e.Kind != EventMessage && e.Kind != EventRelation:
 		return ""
 	case e.From == node:
 		return e.FromPart

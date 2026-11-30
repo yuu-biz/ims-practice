@@ -185,7 +185,9 @@ $FAMILIES.event .pill { fill: $STAGEFILL; opacity: .94; }
    is the largest text of the frame. */
 .interior[data-state=closed] { display: none; }
 .interior .frame { fill: #fff; stroke: $INK; stroke-width: 2.5; filter: drop-shadow(0 6px 16px rgba(30, 40, 50, .16)); }
-.interior .inside { transition: opacity .25s ease; }
+.interior .inside, .interior .tether { transition: opacity .25s ease; }
+.interior .tether { stroke: $INK; stroke-width: 2; stroke-dasharray: 5 5; }
+.interior.opening .tether { opacity: 0; transition: none; }
 .interior.opening .inside { opacity: 0; transition: none; }
 .interior.emptying .inside { opacity: 0; transition-duration: .15s; }
 .interior .name { font-size: $INAME; font-weight: 700; fill: $INK; }

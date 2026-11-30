@@ -75,6 +75,9 @@ type InteriorShape struct {
 	// their labels outside it. They are placed on the diagram, not in
 	// the frame.
 	Through []EventShape
+	// Tether, for a frame beside its node, is the line from the node to
+	// the frame, placed from the top left corner of the frame.
+	Tether [4]float64
 }
 
 // PartShape is the box of one part of a node, with its name at its top.
@@ -85,11 +88,16 @@ type PartShape struct {
 }
 
 // Opening is where a step shows the inside of the node it opens: the
-// frame with its top left corner at (X, Y), grown out of From.
+// frame with its top left corner at (X, Y), grown out of From. Under are
+// the other nodes that the frame covers in part: they are left out while
+// it is open, rather than peek out from under it. Aside tells a frame
+// beside its node, where the nodes around leave no room over it.
 type Opening struct {
-	Node string
-	X, Y float64
-	From Box
+	Node  string
+	X, Y  float64
+	From  Box
+	Under []string
+	Aside bool
 }
 
 // Frame is the box of the frame of the opening.
@@ -465,6 +473,14 @@ func (d *Diagram) openOnMap(m *deck.Model, s *deck.Scene, boxes map[string]Box) 
 		}
 		nb := boxes[node.ID]
 		frame := placeFrame(nb, in.W, in.H, hard, soft, lines)
+		// Where the nodes around are too near for the frame to cover its
+		// node, it opens beside it, above or below, tied to it.
+		aside := false
+		if blocked(frame, hard, lines) {
+			if f, ok := placeAside(nb, in.W, in.H, hard, soft, lines); ok {
+				frame, aside = f, true
+			}
+		}
 		for _, b := range hard {
 			if frame.overlaps(b) {
 				d.Problems = append(d.Problems, fmt.Sprintf("the inside of %s covers a node, a label or a process that a step draws while it is open; place the nodes further apart, or hide it in those steps", node.ID))
@@ -477,10 +493,19 @@ func (d *Diagram) openOnMap(m *deck.Model, s *deck.Scene, boxes map[string]Box) 
 				break
 			}
 		}
-		for _, k := range steps {
-			d.Opens[k] = &Opening{Node: node.ID, X: frame.X, Y: frame.Y, From: nb}
+		var under []string
+		for _, id := range s.Nodes {
+			if id != node.ID && frame.overlaps(boxes[id]) {
+				under = append(under, id)
+			}
 		}
-		d.through(m, s, in, frame, touching, boxes, base)
+		if aside {
+			in.Tether = tether(nb, frame)
+		}
+		for _, k := range steps {
+			d.Opens[k] = &Opening{Node: node.ID, X: frame.X, Y: frame.Y, From: nb, Under: under, Aside: aside}
+		}
+		d.through(m, s, in, frame, aside, touching, boxes, base)
 		d.Interiors = append(d.Interiors, in)
 	}
 }
@@ -499,6 +524,67 @@ func (d *Diagram) Whole(k int) Box {
 	}
 	return view
 }
+
+// blocked reports whether a frame covers a box or a line that it must
+// leave in sight.
+func blocked(frame Box, hard []Box, lines [][4]float64) bool {
+	for _, b := range hard {
+		if frame.overlaps(b) {
+			return true
+		}
+	}
+	for _, l := range lines {
+		if crosses(l[0], l[1], l[2], l[3], frame) {
+			return true
+		}
+	}
+	return false
+}
+
+// placeAside puts a frame of w by h above or below the box of its node,
+// across its middle, where it covers nothing in hard and as little of
+// soft as it can, nearest to the node first.
+func placeAside(node Box, w, h float64, hard, soft []Box, lines [][4]float64) (Box, bool) {
+	cx, _ := node.Center()
+	best, bestScore := Box{}, math.Inf(1)
+	const step = 10.0
+	for gap := asideGap; gap <= asideGap+3*mapCellH; gap += step {
+		for _, y := range []float64{node.Y + node.H + gap, node.Y - gap - h} {
+			for x := cx - w + 60; x <= cx-60+0.01; x += step {
+				b := Box{x, y, w, h}
+				if blocked(b, hard, lines) {
+					continue
+				}
+				score := gap + math.Abs(x+w/2-cx)
+				for _, o := range soft {
+					score += 1e2 * overlapArea(b, o)
+				}
+				if score < bestScore {
+					best, bestScore = b, score
+				}
+			}
+		}
+		if bestScore < math.Inf(1) {
+			return best, true
+		}
+	}
+	return Box{}, false
+}
+
+// tether is the line from the box of a node to the frame beside it, in
+// the frame's own place: from the middle of the side of the node that
+// faces the frame.
+func tether(node, frame Box) [4]float64 {
+	cx, _ := node.Center()
+	x := min(max(cx, frame.X+24), frame.X+frame.W-24)
+	if frame.Y > node.Y {
+		return [4]float64{cx - frame.X, node.Y + node.H - frame.Y, x - frame.X, 0}
+	}
+	return [4]float64{cx - frame.X, node.Y - frame.Y, x - frame.X, frame.H}
+}
+
+// asideGap is how far a frame beside its node keeps from it.
+const asideGap = 40.0
 
 // placeFrame puts a frame of w by h over the box of its node, as near
 // to centred on it as the room allows: where it covers no box in hard,
@@ -534,7 +620,7 @@ func placeFrame(node Box, w, h float64, hard, soft []Box, lines [][4]float64) Bo
 // through places the messages that the steps draw to or from an open
 // node: from the part that sends them, or to the part that takes them,
 // with their labels outside the frame.
-func (d *Diagram) through(m *deck.Model, s *deck.Scene, in *InteriorShape, frame Box, ids []string, boxes map[string]Box, base map[string]EventShape) {
+func (d *Diagram) through(m *deck.Model, s *deck.Scene, in *InteriorShape, frame Box, aside bool, ids []string, boxes map[string]Box, base map[string]EventShape) {
 	partAt := func(id string) (Box, bool) {
 		for _, p := range in.Parts {
 			if p.ID == id {
@@ -587,10 +673,30 @@ func (d *Diagram) through(m *deck.Model, s *deck.Scene, in *InteriorShape, frame
 			}
 		}
 		lines = append(lines, inside)
-		cover := func(b Box) float64 {
+		// Outside the frame the line passes no node but its ends; beside
+		// its node, the frame leaves the node in sight, and the line has
+		// to go round it as well.
+		for _, n := range s.Nodes {
+			if (n != in.Node || aside) && n != e.From && n != e.To && crosses(sx1, sy1, sx2, sy2, boxes[n]) ||
+				aside && n == in.Node && crosses(sx1, sy1, sx2, sy2, boxes[n].grow(-1, -1)) {
+				d.Problems = append(d.Problems, fmt.Sprintf("the line of %s crosses node %s while %s is open; place its part elsewhere", id, n, in.Node))
+			}
+		}
+		// A label keeps clear of the nodes, the frame and the other labels;
+		// the name of a group it covers only where it finds no other place.
+		var cover func(Box) float64
+		groups := func(b Box) float64 {
+			area := 0.0
+			for _, g := range d.Groups {
+				w := textWidth(deck.PlainText(g.Label), DiagramGroupSize, false, false)
+				area += overlapArea(b, Box{g.LabelX, g.LabelY - DiagramGroupSize, w, DiagramGroupSize * 1.4})
+			}
+			return area
+		}
+		blocks := func(b Box) float64 {
 			area := overlapArea(b, frame.grow(4, 4))
 			for _, n := range s.Nodes {
-				if n != in.Node {
+				if n != in.Node || aside {
 					area += overlapArea(b, boxes[n].grow(4, 4))
 				}
 			}
@@ -606,15 +712,17 @@ func (d *Diagram) through(m *deck.Model, s *deck.Scene, in *InteriorShape, frame
 			}
 			return area
 		}
+		cover = func(b Box) float64 { return 1e3*blocks(b) + groups(b) }
 		placeLabel(&shape, sx1, sy1, sx2, sy2, sideX, sideY, labelLift(shape, sideX, sideY), spots, cover)
-		if cover(shape.LabelBox()) > 0 {
+		if blocks(shape.LabelBox()) > 0 {
 			d.Problems = append(d.Problems, fmt.Sprintf("the label of %s covers a node, the inside of %s or another label while %s is open", id, in.Node, in.Node))
 		}
 		placed = append(placed, shape)
 		in.Through = append(in.Through, shape)
 	}
-	// The name of the node sits in the top left corner of the frame, or
-	// in the top right one where a line comes in through the left one.
+	// The name of the node sits at the top of the frame, on the left, or
+	// where the lines into the frame leave it room: on the right, or in
+	// the middle.
 	crossed := func() bool {
 		head := Box{frame.X + in.Head.X, frame.Y + in.Head.Y, in.Head.W, in.Head.H}
 		for _, l := range lines {
@@ -624,14 +732,14 @@ func (d *Diagram) through(m *deck.Model, s *deck.Scene, in *InteriorShape, frame
 		}
 		return false
 	}
-	if crossed() {
-		shift := in.W - 2*interiorPad - in.Head.W
-		in.Head.X += shift
-		in.RoleX += shift
-		if crossed() {
-			d.Problems = append(d.Problems, fmt.Sprintf("lines into %s cross its name in either top corner; place the parts that they reach elsewhere", in.Node))
+	nameW := in.RoleX - in.Head.X
+	for _, x := range []float64{interiorPad, in.W - interiorPad - in.Head.W, (in.W - in.Head.W) / 2} {
+		in.Head.X, in.RoleX = x, x+nameW
+		if !crossed() {
+			return
 		}
 	}
+	d.Problems = append(d.Problems, fmt.Sprintf("lines into %s cross its name wherever it is at the top; place the parts that they reach elsewhere", in.Node))
 }
 
 // openTogether reports whether a step that opens the node draws both
@@ -647,38 +755,44 @@ func openTogether(s *deck.Scene, node, a, b string) bool {
 
 // openCamera is the view of a step of a map that opens a node: the frame,
 // and the labels of the messages that the step draws to or from it, with
-// their lines up to the frame and the nodes at their other ends when they
-// are near; the minimap shows where the others are. Under the frame it
-// leaves the room of the legend.
+// their lines up to the frame; the minimap shows where they come from.
+// A node that the view would cut in two is taken in whole where that
+// widens the view a little, as the node at the near end of a message
+// often is. Under the frame the view leaves the room of the legend.
 func (d *Diagram) openCamera(step deck.Step, o *Opening, zoom Box, boxes map[string]Box) Box {
 	in := d.Interior(o.Node)
 	frame := o.Frame(in)
 	view := frame
 	for _, e := range in.Through {
-		if !slices.Contains(step.Events, e.ID) {
-			continue
-		}
-		view = view.union(e.LabelBox().grow(30, 16))
-		for _, n := range e.Nodes {
-			if b := boxes[n]; n != o.Node && frame.grow(nearNode, nearNode).overlaps(b) {
-				view = view.union(b)
-			}
+		if slices.Contains(step.Events, e.ID) {
+			view = view.union(e.LabelBox().grow(30, 16))
 		}
 	}
 	if zoom.W > 0 {
 		view = view.union(zoom)
 	}
+	if o.Aside {
+		view = view.union(o.From)
+	}
 	view = view.grow(40, 30)
+	for _, n := range d.Nodes {
+		if n.ID == o.Node || slices.Contains(o.Under, n.ID) || !view.overlaps(n.Box) {
+			continue
+		}
+		if wider := view.union(n.Box.grow(12, 12)); wider.W*wider.H <= view.W*view.H*cutNodeGrowth {
+			view = wider
+		}
+	}
 	view.H += legendRoom
 	return fitAspect(view)
 }
 
-// A node at the other end of a message through an open frame is in the
-// view of the step when it is this near the frame; the view under a frame
-// leaves room for the legend under the diagram.
+// A view under an open frame takes in a node that it would cut where that
+// adds no more than this share to its area; it leaves room for the legend
+// under the diagram.
 const (
-	nearNode   = 240.0
-	legendRoom = 36.0
+	cutNodeGrowth = 1.3
+	legendRoom    = 36.0
 )
 
 // fitAspect widens a view that is much taller than wide, or the other way

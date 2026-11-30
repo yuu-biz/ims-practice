@@ -339,8 +339,9 @@ const (
 )
 
 // The sizes of the text of the inside of a node on a page, in points, at
-// the least.
+// the least, and the room around the name of a part, in diagram units.
 const (
+	partNameInset    = 6.0
 	minPartLabelSize = 8.0
 	minValueSize     = 11.0
 	minValueNoteSize = 7.0
@@ -353,7 +354,7 @@ const (
 // over the rest, each part, value and flow a shape of its own, and the
 // messages to and from it over that.
 func drawDiagram(diagram *Diagram, scene *deck.Scene, n int, camera Box, k, x, y float64) []Element {
-	step := scene.Steps[n]
+	step, n0 := scene.Steps[n], n
 	at := func(px, py float64) (float64, float64) { return x + (px-camera.X)*k, y + (py-camera.Y)*k }
 	box := func(b Box) (float64, float64, float64, float64) {
 		bx, by := at(b.X, b.Y)
@@ -396,6 +397,9 @@ func drawDiagram(diagram *Diagram, scene *deck.Scene, n int, camera Box, k, x, y
 		}
 	}
 	for _, n := range diagram.Nodes {
+		if o := diagram.Opens[n0]; o != nil && slices.Contains(o.Under, n.ID) {
+			continue
+		}
 		bx, by, bw, bh := box(n.Box)
 		fill, line, color, width := ColorNodeFill, ColorNodeLine, ColorInk, 0.75
 		switch {
@@ -502,7 +506,13 @@ func drawInterior(in *InteriorShape, o *Opening, step deck.Step, at func(float64
 		return bx, by, b.W * k, b.H * k
 	}
 	fx, fy, fw, fh := local(Box{0, 0, in.W, in.H})
-	out := []Element{&Rect{Name: "inside " + in.Node, X: fx, Y: fy, W: fw, H: fh, Fill: ColorWhite, Line: ColorFocusLine, Round: true}}
+	var out []Element
+	if t := in.Tether; t != [4]float64{} {
+		x1, y1 := at(o.X+t[0], o.Y+t[1])
+		x2, y2 := at(o.X+t[2], o.Y+t[3])
+		out = append(out, &Line{Name: "tether " + in.Node, X1: x1, Y1: y1, X2: x2, Y2: y2, Color: ColorFocusLine, Width: 1.25, Dash: true})
+	}
+	out = append(out, &Rect{Name: "inside " + in.Node, X: fx, Y: fy, W: fw, H: fh, Fill: ColorWhite, Line: ColorFocusLine, Round: true})
 	nameSize, roleSize := max(InteriorNameSize*k, minNodeSize), max(InteriorRoleSize*k, minRoleSize)
 	hx, hy, _, hh := local(in.Head)
 	nameW := textWidth(in.Label, nameSize, false, true) + 4
@@ -516,7 +526,8 @@ func drawInterior(in *InteriorShape, o *Opening, step deck.Step, at func(float64
 	partSize := max(PartLabelSize*k, minPartLabelSize)
 	for _, p := range in.Parts {
 		px, py, pw, ph := local(p.Box)
-		out = append(out, &TextBox{Name: "part " + in.Node + "." + p.ID, X: px, Y: py, W: pw, H: ph, Inset: partPad * k, Fill: ColorStage, Line: ColorNodeLine, Round: true,
+		// The name sits in the room above the first chip, as on the stage.
+		out = append(out, &TextBox{Name: "part " + in.Node + "." + p.ID, X: px, Y: py, W: pw, H: ph, Inset: partNameInset * k, Fill: ColorStage, Line: ColorNodeLine, Round: true,
 			Paragraphs: []Paragraph{{Runs: runsOf([][]deck.Span{p.Label}), Size: partSize, LineHeight: lineHeight(partSize, lineHeightTitle), Color: ColorMuted, Bold: true}}})
 	}
 	valueSize, noteSize := max(ValueSize*k, minValueSize), max(ValueNoteSize*k, minValueNoteSize)
@@ -531,8 +542,11 @@ func drawInterior(in *InteriorShape, o *Opening, step deck.Step, at func(float64
 			if active {
 				fill, line, width = ColorFocusFill, ColorFocusLine, 1.75
 			}
-			paragraphs := []Paragraph{{Runs: []Run{{Text: e.ValueCaption()}}, Size: noteSize, LineHeight: lineHeight(noteSize, lineHeightText), Color: ColorMuted, Align: AlignCenter},
-				{Runs: []Run{{Text: e.Label}}, Size: valueSize, LineHeight: lineHeight(valueSize, 1.15), Color: ColorInk, Bold: true, Align: AlignCenter}}
+			var paragraphs []Paragraph
+			if caption := e.ValueCaption(); caption != "" {
+				paragraphs = append(paragraphs, Paragraph{Runs: []Run{{Text: caption}}, Size: noteSize, LineHeight: lineHeight(noteSize, lineHeightText), Color: ColorMuted, Align: AlignCenter})
+			}
+			paragraphs = append(paragraphs, Paragraph{Runs: []Run{{Text: e.Label}}, Size: valueSize, LineHeight: lineHeight(valueSize, 1.15), Color: ColorInk, Bold: true, Align: AlignCenter})
 			out = append(out, &TextBox{Name: "value " + e.ID, X: vx, Y: vy, W: vw, H: vh, Inset: 2, Fill: fill, Line: line, LineWidth: width, Round: true, Anchor: AnchorMiddle, NoWrap: true, Paragraphs: paragraphs})
 			continue
 		}
