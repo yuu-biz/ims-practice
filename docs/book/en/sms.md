@@ -459,7 +459,7 @@ The SC reports the same failure with an RDR of its own, as an SMS-GMSC does (TS 
 
 ```go
 	if r.SMDeliveryOutcome.IPSMGWSMDeliveryOutcome != nil &&
-		!h.reportFromIPSMGW(cmp.Or(h.node.ReceivedFrom(request), r.OriginHost), r.OriginRealm, u) {
+		!h.fromIPSMGWOfRealm(cmp.Or(h.node.ReceivedFrom(request), r.OriginHost), r.OriginRealm, u) {
 		log.Info("delivery status report of an SMS-GMSC: the HSS ignores what it says, since the IP-SM-GW reports itself")
 		return sgd.ReportSMDeliveryStatusAnswer{Result: diameter.Base(diameter.DiameterSuccess)}
 	}
@@ -467,7 +467,7 @@ The SC reports the same failure with an RDR of its own, as an SMS-GMSC does (TS 
 
 ![After the TFA of the absent user, the IP-SM-GW's RDR with ABSENT_USER has the HSS put the SC in the MWD; the SC's RDR of the same failure gets an RDA and changes nothing](figures/06-sms.absent.ignored.svg)
 
-`reportFromIPSMGW` takes the report of the IP-SM-GW that the user is registered with, and of any other IP-SM-GW of the realm that is connected to this HSS: an IP-SM-GW may report about a user whose registration with it has gone, such as a UE registered without SMS over IP. The HSS records the report of the IP-SM-GW with this function.
+`fromIPSMGWOfRealm` takes the report of the IP-SM-GW that the user is registered with, and of any other IP-SM-GW of the realm that is connected to this HSS: an IP-SM-GW may report about a user whose registration with it has gone, such as a UE registered without SMS over IP. The HSS records the report of the IP-SM-GW with this function.
 
 [internal/hss/store.go](../../../internal/hss/store.go)
 

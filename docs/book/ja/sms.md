@@ -459,7 +459,7 @@ SC も、SMS-GMSC として同じ失敗を自分の RDR で報告します（TS 
 
 ```go
 	if r.SMDeliveryOutcome.IPSMGWSMDeliveryOutcome != nil &&
-		!h.reportFromIPSMGW(cmp.Or(h.node.ReceivedFrom(request), r.OriginHost), r.OriginRealm, u) {
+		!h.fromIPSMGWOfRealm(cmp.Or(h.node.ReceivedFrom(request), r.OriginHost), r.OriginRealm, u) {
 		log.Info("delivery status report of an SMS-GMSC: the HSS ignores what it says, since the IP-SM-GW reports itself")
 		return sgd.ReportSMDeliveryStatusAnswer{Result: diameter.Base(diameter.DiameterSuccess)}
 	}
@@ -467,7 +467,7 @@ SC も、SMS-GMSC として同じ失敗を自分の RDR で報告します（TS 
 
 ![不在の TFA のあと、IP-SM-GW の ABSENT_USER の RDR で HSS が SC を MWD に入れる。同じ失敗の SC の RDR は RDA を受け、何も変えない](figures/06-sms.absent.ignored.svg)
 
-`reportFromIPSMGW` は、利用者が登録している IP-SM-GW の報告と、この HSS につながっている同じ realm のほかの IP-SM-GW の報告を受けます。SMS over IP を持たずに登録した UE のように、IP-SM-GW との登録が外れた利用者について、IP-SM-GW が報告することがあるからです。HSS は、IP-SM-GW の報告を次の関数で記録します。
+`fromIPSMGWOfRealm` は、利用者が登録している IP-SM-GW の報告と、この HSS につながっている同じ realm のほかの IP-SM-GW の報告を受けます。SMS over IP を持たずに登録した UE のように、IP-SM-GW との登録が外れた利用者について、IP-SM-GW が報告することがあるからです。HSS は、IP-SM-GW の報告を次の関数で記録します。
 
 [internal/hss/store.go](../../../internal/hss/store.go)
 
