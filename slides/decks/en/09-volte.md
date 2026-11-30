@@ -13,7 +13,13 @@ nodes:
     at: [0, 0]
     parts:
       - {id: table, label: QoS status, at: [0, 0]}
-  - {id: epc, label: EPC + PCRF, role: the access network stub, at: [1, 2]}
+  - id: epc
+    label: EPC + PCRF
+    role: the access network stub
+    at: [1, 2]
+    parts:
+      - {id: rule, label: PCRF allows, at: [0, 0]}
+      - {id: bearer, label: volte12's bearers, at: [1, 0]}
   - id: volte12
     label: volte12
     role: the callee's phone
@@ -21,11 +27,29 @@ nodes:
     parts:
       - {id: table, label: QoS status, at: [0, 0]}
       - {id: alert, label: Alerting, at: [1, 0]}
-  - {id: pcscf, label: P-CSCF, role: its first hop, at: [1, 1]}
+  - id: pcscf
+    label: P-CSCF
+    role: its first hop
+    at: [1, 1]
+    parts:
+      - {id: sdp, label: Bandwidth in the SDP, at: [0, 0]}
+      - {id: aar, label: Bandwidth in the AAR, at: [1, 0]}
   - {id: ue2, label: ue2, role: a softphone, at: [2, 2]}
   - {id: icscf, label: I-CSCF, role: entry of the home network, at: [2, 0]}
-  - {id: hss, label: HSS, role: makes the vectors, at: [3, 0]}
-  - {id: scscf, label: S-CSCF, role: authenticates and registers, at: [3, 1]}
+  - id: hss
+    label: HSS
+    role: makes the vectors
+    at: [3, 0]
+    parts:
+      - {id: secret, label: Keys and SQN, at: [0, 0]}
+      - {id: vector, label: Authentication vector, at: [1, 0]}
+  - id: scscf
+    label: S-CSCF
+    role: authenticates and registers
+    at: [3, 1]
+    parts:
+      - {id: nonce, label: Challenge of the 401, at: [0, 0]}
+      - {id: store, label: Pending authentication, at: [1, 0]}
   - {id: mmtel, label: MMTel AS, role: the AS of every call, at: [4, 1]}
 events:
   # The attach, and finding the P-CSCF
@@ -117,15 +141,47 @@ events:
     fields:
       - what it saw: '`integrity-protected="no"`: an initial IMS AKA registration'
       - SIP-Auth-Data-Item: "one item of the scheme `Digest-AKAv1-MD5`"
-  - id: hss-vector
-    do: makes an authentication vector
-    at: hss
+  - id: hss-key
+    val: K · OPc
+    note: the same keys as the USIM
+    at: hss.secret
+    slot: key
     fields:
-      - what it steps: SQN_HE
-      - what it computes: XRES, CK, IK and AUTN, from a RAND with MILENAGE
+      - where they are written: "the `aka:` of subscriber 10, with the AMF and SQN_HE"
+  - id: hss-sqn
+    val: SEQ
+    note: SQN_HE, of the last vector
+    at: hss.secret
+    slot: sqn
+  - id: hss-sqn-next
+    val: SEQ+1
+    note: SQN_HE; IND steps too
+    at: hss.secret
+    slot: sqn
+    fields:
+      - what it steps: the SEQ and the IND of SQN_HE (TS 33.102 C.3.4)
+      - where it keeps it: in the Store of the HSS, compared and swapped, so that no two HSS instances use one number twice
+  - id: hss-milenage
+    flow: MILENAGE
+    from: hss.secret
+    to: hss.vector
+    fields:
+      - what it picks: a new RAND (16 random octets)
+      - what it computes: MAC, XRES, CK, IK and AK, with f1 to f5 from K and OPc
+      - AUTN: the SQN concealed with AK, the AMF and MAC-A
+  - id: hss-question
+    val: RAND · AUTN
+    note: the challenge for the phone
+    at: hss.vector
+    slot: question
+  - id: hss-answer
+    val: XRES · CK · IK
+    note: what to check against, and keys
+    at: hss.vector
+    slot: answer
   - id: maa
     msg: MAA
-    from: hss
+    from: hss.vector
     to: scscf
     proto: Cx
     fields:
@@ -133,16 +189,23 @@ events:
       - SIP-Authorization: XRES
       - Confidentiality-Key: CK
       - Integrity-Key: IK
-  - id: scscf-challenge
-    do: builds the challenge
-    at: scscf
+  - id: scscf-kept
+    val: XRES · IK · CK
+    note: kept with the RAND
+    at: scscf.store
     fields:
-      - nonce: RAND and AUTN in base64
+      - what it keeps: RAND, XRES, IK and CK, in the record of the pending authentication
+      - when it uses them: to check the response of the second REGISTER
+  - id: scscf-nonce
+    val: RAND‖AUTN
+    note: in base64, the nonce
+    at: scscf.nonce
+    fields:
+      - nonce: the 32 octets of RAND and AUTN side by side, in base64
       - for the P-CSCF: "the parameters `ik` and `ck`"
-      - what it keeps: RAND, XRES, IK and CK
   - id: r401-s-i
     msg: "401"
-    from: scscf
+    from: scscf.nonce
     to: icscf
     proto: SIP
     fields:
@@ -309,42 +372,97 @@ events:
   - id: r183-12-p
     msg: "183"
     from: volte12
-    to: pcscf
+    to: pcscf.sdp
     proto: SIP
     fields:
       - Require: "`100rel`, `precondition`"
       - SDP: "the answer: `m=audio 60734 RTP/AVP 96 100` and `b=AS:41`"
       - "conf:qos": "`remote sendrecv`: tell me when the caller has its resources"
       - "des:qos": raises the caller's segment to mandatory too
+  - id: pc-offer-as
+    val: b=AS:80
+    note: "offer: what volte10 receives"
+    at: pcscf.sdp
+    slot: offer
+  - id: pc-answer-as
+    val: b=AS:41
+    note: "answer: what volte12 receives"
+    at: pcscf.sdp
+    slot: answer
+    fields:
+      - b=AS of the offer: 80, which suits PCMU
+      - b=AS of the answer: 41, for the AMR-WB that volte12 chose
+      - the ends of a flow: "uplink: from the c= of the answer to the c= and the m= port of the offer, which point at the relay"
+  - id: pc-map
+    flow: TS 29.213
+    from: pcscf.sdp
+    to: pcscf.aar
+    fields:
+      - uplink bandwidth: "from the b=AS of the downlink SDP (the offer from the far end): what the far end can receive"
+      - downlink bandwidth: from the b=AS of the uplink SDP (the answer volte12 sent)
+      - unit: the b=AS in kbit/s, times 1000, in bit/s
+  - id: pc-ul
+    val: UL 80000
+    note: Max-Requested-Bandwidth-UL
+    at: pcscf.aar
+    slot: ul
+  - id: pc-dl
+    val: DL 41000
+    note: Max-Requested-Bandwidth-DL
+    at: pcscf.aar
+    slot: dl
   - id: aar-12
     msg: AAR
-    from: pcscf
-    to: epc
+    from: pcscf.aar
+    to: epc.rule
     proto: Rx
     note: (the callee's media)
     fields:
       - AF-Application-Identifier: "`urn:urn-7:3gpp-service.ims.icsi.mmtel`"
       - Media-Sub-Component: "flows 1 and 2: RTP and RTCP"
       - Flow-Description: "`permit in 17 from 172.28.0.121 to 172.28.0.50 40004`"
-      - Max-Requested-Bandwidth-UL: "80000, from `b=AS`, in bit/s"
       - Rx-Request-Type: INITIAL_REQUEST
-  - id: pcrf-grant
-    do: authorises the audio
-    at: epc
+  - id: ep-qci
+    val: QCI 1
+    note: voice, guaranteed bit rate
+    at: epc.rule
+    slot: qci
     fields:
-      - QCI: 1, the guaranteed bit rate class of conversational voice
+      - what it allows: audio only, in class QCI 1
       - the rates: from the bandwidth the P-CSCF asked for, in kbit/s
+  - id: ep-rate
+    val: 80 / 41
+    note: up / down, kbit/s
+    at: epc.rule
+    slot: rate
+  - id: ep-default
+    val: "5"
+    note: "default: QCI 5, signalling"
+    at: epc.bearer
+    slot: default
   - id: aaa-12
     msg: AAA
-    from: epc
+    from: epc.rule
     to: pcscf
     proto: Rx
     note: (the callee's media)
     fields:
       - Result-Code: DIAMETER_SUCCESS (2001)
+  - id: ep-make
+    flow: dedicated bearer
+    from: epc.rule
+    to: epc.bearer
+    fields:
+      - what it makes: one more bearer, for the voice, on the same PDN connection
+      - the default bearer: 5 stays
+  - id: ep-dedicated
+    val: "6"
+    note: "dedicated: QCI 1, linked to 5"
+    at: epc.bearer
+    slot: dedicated
   - id: bearer-12
     msg: ACTIVATE DEDICATED EPS BEARER CONTEXT REQUEST
-    from: epc
+    from: epc.bearer
     to: volte12
     proto: HTTP
     fields:
@@ -381,11 +499,6 @@ events:
     proto: HTTP
     fields:
       - tft: the far address is the relay, 172.28.0.50
-  - id: ue10-reserved
-    do: takes its resources as reserved
-    at: volte10
-    fields:
-      - what it sends next: an UPDATE, a new offer that says so
   - id: r183-p-10
     msg: "183"
     from: pcscf
@@ -430,8 +543,19 @@ events:
   - id: update-ok-10
     msg: 200 (UPDATE)
     from: pcscf
-    to: volte10
+    to: volte10.table
     proto: SIP
+    fields:
+      - "curr:qos local": "`sendrecv`, as volte12 sees it"
+      - "curr:qos remote": "`sendrecv`"
+  - id: q10-remote-sr
+    val: sendrecv
+    note: remote
+    at: volte10.table
+    slot: remote
+    fields:
+      - reading it: the peer's local is this side's remote
+      - the caller's table: both segments are current
   - id: q12-local-none
     val: none
     note: local
@@ -467,16 +591,17 @@ events:
     at: volte12.table
     slot: remote
   - id: q12-alert-met
-    val: may ring
+    val: met
     at: volte12.alert
     slot: state
   - id: q12-alert-180
-    val: 180 Ringing
+    val: ringing
     at: volte12.alert
     slot: state
   - id: pre-met
-    do: local + remote = sendrecv
-    at: volte12
+    flow: met?
+    from: volte12.table
+    to: volte12.alert
     fields:
       - a row of the table: a segment (local or remote) and a direction (send or recv)
       - when it may alert: every mandatory row is current
@@ -583,6 +708,71 @@ events:
     note: (on the event stream)
     fields:
       - before it: the P-CSCF of volte12's side ends its session with an STR
+  # The identities of a phone without an ISIM
+  - id: id-derive
+    do: makes identities from the IMSI
+    at: volte10
+    fields:
+      - the card: a USIM and no ISIM; the USIM holds the IMSI and the keys
+      - private user identity: "`001010000000010@ims.mnc001.mcc001.3gppnetwork.org`"
+      - temporary public user identity: "`sip:001010000000010@ims.mnc001.mcc001.3gppnetwork.org`"
+  - id: id-reg
+    msg: REGISTER
+    from: volte10
+    to: pcscf
+    proto: SIP
+    fields:
+      - From and To: the temporary public identity
+      - username of Authorization: the private identity
+  - id: id-saa
+    msg: SAA
+    from: hss
+    to: scscf
+    proto: Cx
+    fields:
+      - the temporary identity: "marked with `<BarringIndication>`: barred"
+      - the identities not barred: "`sip:+12025550110@…` and `tel:+12025550110`, in the same implicit registration set"
+  - id: id-scscf
+    do: lists P-Associated-URI
+    at: scscf
+    fields:
+      - what it lists: the identities that are not barred, only
+      - first: the default public identity, the first not barred in the profile
+  - id: id-ok
+    msg: 200 OK
+    from: pcscf
+    to: volte10
+    proto: SIP
+    note: (to the REGISTER)
+    fields:
+      - P-Associated-URI: "`<sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>`"
+      - P-Associated-URI: "`<tel:+12025550110>`"
+  - id: id-ue
+    do: takes the first URI as default
+    at: volte10
+    fields:
+      - default public identity: the first URI of P-Associated-URI
+      - the identity it registered: missing from the list, so taken as barred
+  - id: id-inv
+    msg: INVITE
+    from: volte10
+    to: pcscf
+    proto: SIP
+    fields:
+      - From: "`<sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>`"
+      - P-Preferred-Identity: none
+  - id: id-pcscf
+    do: asserts the identity for the network
+    at: pcscf
+    fields:
+      - without P-Preferred-Identity: it puts the default identity in P-Asserted-Identity
+  - id: id-inv-p-s
+    msg: INVITE
+    from: pcscf
+    to: scscf
+    proto: SIP
+    fields:
+      - P-Asserted-Identity: "`<sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>`"
 ```
 
 ---
@@ -700,25 +890,6 @@ steps:
 
 ---
 
-## What the EPC stub keeps, and what it leaves out
-
-```text
- UE ==(HTTP + JSON: ATTACH REQUEST, ...)==> EPC stub: PDN GW and PCRF (epc role)
- |                                           ^
- |                                           |  Rx (Diameter)
- +------------ SIP ------------> P-CSCF -----+
-```
-
-- The messages and their fields are the ESM and EMM messages of TS 24.301 (8.2, 8.3), in lower case in the URL, such as `POST /ues/001010000000010/attach-request`.
-- What the network sends comes on the UE's event stream, `GET /ues/<IMSI>/events`, as server-sent events.
-- Each subscriber has a static address (TS 23.401 5.3.1.1). Nothing is tunnelled; the packets go straight on.
-- No radio, no S1, no NAS encoding or security, no Gx: the PCRF and the PDN GW share the state inside the `epc` role. A bearer is a record; no QoS is enforced and no packet filtered.
-- Only Rx is real Diameter, because the IMS side is what a learner reads in Wireshark. The names of the NAS messages let the attach be read without a radio or a NAS decoder.
-
-> Guide: ["What the stub leaves out"](../../../docs/guide/en/volte.md#what-the-stub-leaves-out)
-
----
-
 ## Attach, and finding the P-CSCF
 
 ```ims-scene
@@ -787,90 +958,6 @@ volte10 -> EPC stub: POST /ues/001010000000010/attach-complete
 
 ---
 
-## Attach: what else to see
-
-- In the capture, `http && ip.addr == 172.28.0.80` finds the exchanges with the EPC stub. The messages are the JSON of the HTTP bodies.
-- The P-CSCF in the PCO is method II of TS 24.229 L.2.2.1, which IR.92 4.5 asks for. The first address of the list is the preferred one.
-- The port is the standard 5060, so that Wireshark decodes SIP without a Decode As.
-- The UE checks that the PDN address is the address it reaches the P-CSCF from, and stops if not.
-- The UE writes the cell into P-Access-Network-Info: in `3GPP-E-UTRAN-FDD;utran-cell-id-3gpp=0010100010000101` come MCC 001, MNC 01, the TAC in 4 hexadecimal digits and the ECI in 7.
-
----
-
-## The boundary between the UE and the access network, in the code
-
-[internal/ue/access.go](../../../internal/ue/access.go)
-
-```go
-type AccessNetwork interface {
-	// Attach connects the UE to the IMS APN and returns what the network
-	// gave it (TS 24.229 L.2.2.1).
-	Attach(ctx context.Context) (Attachment, error)
-	// Events delivers what the network tells the UE after the attach. It
-	// is closed once the UE has detached or the network has detached it.
-	Events() <-chan AccessEvent
-	// Detach disconnects the UE from the network.
-	Detach(ctx context.Context) error
-}
-```
-
-- The one implementation is a client of the EPC stub's HTTP API (`access_epc.go`).
-- The events are three: a bearer set up, a bearer released, a detach by the network.
-- The UE sees the access network only through these three methods, so a NAS implementation could stand behind the same interface without a change to the rest of the UE.
-- The boundary on the P-CSCF's side is `PolicyControl` (`internal/policy`). The N5 of a 5GC can stand behind it in place of Rx. A 5GC stub and the N5 parts (`internal/fivegc`, `internal/n5`) exist, but no node runs them. In 5GC, SIP signalling uses a QoS flow of 5QI 5 and voice one of 5QI 1, the same idea as QCI 5 and QCI 1 in EPS.
-
----
-
-## The keys of IMS AKA
-
-| Who | Holds | Where |
-| --- | --- | --- |
-| The USIM of volte10 | K, OPc and SQN_MS | `-k`, `-opc`, `-sqn` of `ue` (`compose.yaml`) |
-| The HSS | K, OPc, AMF and SQN_HE of the same subscriber | `aka:` of subscriber 10 in `deploy/compose/hss.yaml` |
-
-- K and OPc are those of MILENAGE test set 1 (TS 35.208 4.3.1).
-- OPc is derived from the operator's OP and K (TS 35.206 4.1). `-op` takes the OP instead, as SIPp does.
-- Nothing else is shared. The network and the UE each compute the rest from these and the random challenge. There is no password anywhere, unlike the subscribers that register with SIP Digest.
-- volte12 has the K and OPc of test set 3 (4.3.3). SIPp 3.7 takes K and OP as the bytes of their text, so subscriber 11, for SIPp, has printable keys; the guide's section "SIPp" has them.
-
-> Guide: ["The keys"](../../../docs/guide/en/volte.md#the-keys)
-
----
-
-## The identities of a phone without an ISIM
-
-| Identity | Value | Where it appears |
-| --- | --- | --- |
-| Private user identity | `001010000000010@ims.mnc001.mcc001.3gppnetwork.org` | `username` of Authorization, User-Name on Cx. |
-| Temporary public user identity | `sip:001010000000010@ims.mnc001.mcc001.3gppnetwork.org` | From and To of REGISTER, Public-Identity on Cx. Nowhere else. |
-| Default public user identity | `sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org` | The first P-Associated-URI of the 200 OK. Then From and P-Asserted-Identity. |
-| The tel URI of the number | `tel:+12025550110` | The second P-Associated-URI. |
-
-- The card of volte10 and volte12 has a USIM and no ISIM. A USIM holds the IMSI and the keys but no IMS identity, so the phone makes its identities from the IMSI, here 001010000000010.
-- The temporary identity carries the IMSI, so the HSS bars it: it serves registration only, and only the CSCFs and the HSS see it. It is under `barred_identities` in `deploy/compose/hss.yaml`, and the user profile in the SAA marks it with `<BarringIndication>`.
-
-> Guide: ["The identities of a phone without an ISIM"](../../../docs/guide/en/volte.md#the-identities-of-a-phone-without-an-isim). TS 24.229 5.1.1.1A. TS 23.003 13.2, 13.3, 13.4B. TS 23.228 E.3.1. TS 29.228 B.2.1.
-
----
-
-## The identities in the capture
-
-```text
-REGISTER  volte10 -> P-CSCF  To: <sip:001010000000010@ims.mnc001.mcc001.3gppnetwork.org>
-200 OK    P-CSCF -> volte10  P-Associated-URI: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>
-                             P-Associated-URI: <tel:+12025550110>
-INVITE    volte10 -> P-CSCF  From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=...
-INVITE    P-CSCF -> S-CSCF   P-Asserted-Identity: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>
-```
-
-- The S-CSCF lists in P-Associated-URI only the identities that are not barred, the default first. The UE keeps the first as its default public identity; the one it registered is missing, so it takes that one as barred.
-- The UE sends no P-Preferred-Identity, so the P-CSCF asserts the default identity. A request from a barred identity gets 403, and one to it 404.
-- `sip && !(sip.CSeq.method == "REGISTER") && frame contains "sip:001010000000010@ims"` finds no packet. No Contact carries the IMSI either: its user part is a UUID. A softphone has no SIM: its identity is configured, as an IMC holds it, and it uses the identity it registered.
-
-> Guide: ["The identities of a phone without an ISIM"](../../../docs/guide/en/volte.md#the-identities-of-a-phone-without-an-isim). TS 24.229 5.4.1.2.2F, 5.1.1.2.1, 5.2.6.3.1, 5.4.3.2, 5.4.3.3, 5.1.1.1B.1.
-
----
-
 ## The first REGISTER of IMS AKA, and the 401 (1 to 6)
 
 ```ims-scene
@@ -908,32 +995,62 @@ steps:
     text: |
       It does not leave the scheme `Unknown`: it names IMS AKA.
       It can, because it saw the `integrity-protected="no"` that the P-CSCF added.
+  - id: keys
+    title: The HSS holds keys and an SQN, nothing more
+    open: hss
+    show: [hss-key, hss-sqn]
+    active: hss-key
+    checkpoint: true
+    text: |
+      The USIM of the phone holds the same K and OPc. They are the only secret the two share.
+      SQN_HE is the number of the last vector.
+  - id: sqn
+    title: The HSS steps SQN_HE once
+    open: hss
+    show: [hss-sqn-next]
+    checkpoint: true
+    text: |
+      The phone takes only an SQN newer than the last it took, so that an old challenge cannot be played again.
+      The HSS keeps the number in its Store, so that no two HSS instances use the same number twice.
   - id: vector
-    title: The HSS computes the vector
-    show: [hss-vector]
-    zoom: [icscf, hss, scscf]
-    text: It steps SQN_HE once, picks a new RAND, and makes five values from the same keys as the USIM.
-  - id: maa
-    title: The HSS returns the challenge and the answer (MAA)
-    show: [maa]
-    zoom: [icscf, hss, scscf]
+    title: The HSS computes the vector from the keys
+    open: hss
+    show: [hss-milenage, hss-question, hss-answer]
+    active: hss-milenage
     checkpoint: true
     text: |
+      It picks a new RAND and makes the other values from K and OPc with the functions of MILENAGE.
       RAND and AUTN are the challenge for the phone, XRES is what the answer is checked against, CK and IK are the keys of the associations.
-      There is no password anywhere.
+  - id: maa
+    title: The MAA carries the vector to the S-CSCF
+    open: hss
+    show: [maa]
+    checkpoint: true
+    text: The MAA leaves from the part that made the vector and reaches the S-CSCF. The S-CSCF, not the HSS, checks the answer.
+  - id: store
+    title: The S-CSCF keeps what to check against, and the keys
+    open: scscf
+    show: [scscf-kept]
+    text: |
+      Of what the MAA brought, it keeps XRES, IK and CK in the record of the pending authentication until it checks the second REGISTER.
+      None of these goes to the phone.
   - id: nonce
-    title: The S-CSCF builds the challenge
-    show: [scscf-challenge]
-    zoom: [icscf, hss, scscf]
+    title: RAND and AUTN become the nonce
+    open: scscf
+    show: [scscf-nonce]
     checkpoint: true
     text: |
-      RAND and AUTN go into the nonce in base64, as they are. The keys go into separate parameters, for the P-CSCF.
-      One WWW-Authenticate per algorithm offered, the preferred one first: AKAv2-SHA-256, then AKAv1-MD5 for backward compatibility.
+      Only RAND and AUTN go to the phone: side by side, in base64, as the nonce. The keys go into separate parameters, for the P-CSCF.
+      One WWW-Authenticate per algorithm offered: AKAv2-SHA-256 first, then AKAv1-MD5 for backward compatibility.
+  - id: challenge-401
+    title: The 401 carries the challenge out
+    open: scscf
+    only: [scscf-kept, scscf-nonce, r401-s-i]
+    text: The 401 is no failure but a step of the procedure. It leaves from the part that made the nonce, towards the I-CSCF.
   - id: back
     title: The 401 comes back to the P-CSCF
-    only: [r401-s-i, r401-i-p]
-    active: r401-i-p
-    text: The 401 is no failure but a step of the procedure. Each node takes its own Via out.
+    show: [r401-i-p]
+    text: Each node takes its own Via out. The nonce and the parameters of the keys reach the P-CSCF as they are.
   - id: strip
     title: The P-CSCF takes the keys out and adds its own offer
     show: [pcscf-sa]
@@ -1012,6 +1129,7 @@ steps:
     title: The 200 OK comes back to the phone
     only: [ok-s-i, ok-i-p, ok-p-ue]
     active: ok-p-ue
+    whole: true
     checkpoint: true
     text: |
       The 200 OK comes back over the pair of protected ports, and the associations are established.
@@ -1043,59 +1161,87 @@ steps:
 
 ---
 
-## IMS AKA: what the two parts show
+## The identities of a phone without an ISIM
 
-- The first REGISTER is the only one the UE sends to the unprotected port 5060. After the 200 OK the UE sends every request to the protected port 5064 of the P-CSCF, and the P-CSCF sends to the UE at 5062.
-- The P-CSCF takes `ik` and `ck` out of the 401, so the keys never travel to the UE. The UE computes the same keys from its K and the RAND.
-- A matching MAC in AUTN shows that the network knows K: the network is authenticated too, a direction that SIP Digest did not have. The UE also checks that the SQN is fresh.
-- Security-Verify lets the P-CSCF check that no man in the middle removed a stronger offer. The 200 OK and the AAR #786 leave the P-CSCF in either order.
-- A refresh and the deregistration go over the associations without a new challenge (TS 24.229 5.1.1.4.2, 5.1.1.6.2).
-- Filters: `sip.Security-Client || sip.Security-Server || sip.Security-Verify`; `sip.WWW-Authenticate contains "AKAv2-SHA-256" || sip.WWW-Authenticate contains "AKAv1-MD5"` (with `contains "ck="`, only the 401 from the S-CSCF stays); `udp.port == 5064 || tcp.port == 5064` for the protected port.
-
----
-
-## The authentication vector, in the code
-
-[internal/aka/aka.go](../../../internal/aka/aka.go)
-
-```go
-func NewAuthenticationVector(secret Secret, rand RAND, sqn SQN, amf AMF) AuthenticationVector {
-	m := secret.milenage()
-	mac := m.F1(rand, sqn.octets(), amf)
-	res := m.F2(rand)
-	return AuthenticationVector{
-		RAND: rand,
-		XRES: res[:],
-		CK:   m.F3(rand),
-		IK:   m.F4(rand),
-		AUTN: newAUTN(conceal(sqn, m.F5(rand)), amf, mac),
-	}
-}
+```ims-scene
+id: identity
+nodes: [volte10, pcscf, icscf, scscf, hss]
+lead: The phone makes the identity it registers from the IMSI, and calls with another one that the network gives back.
+steps:
+  - id: derive
+    title: The phone makes identities from the IMSI
+    only: [id-derive]
+    focus: [volte10]
+    checkpoint: true
+    text: |
+      The card has a USIM and no ISIM. The USIM holds the IMSI and the keys, but no IMS identity.
+      So the phone makes a private identity and a temporary public identity from the IMSI 001010000000010.
+  - id: register
+    title: It registers with the temporary identity
+    show: [id-reg]
+    text: |
+      The registration goes as the two scenes before show. From and To carry the temporary identity, which contains the IMSI.
+      This identity appears in REGISTER and on Cx, nowhere else.
+  - id: barred
+    title: The HSS bars the temporary identity
+    only: [id-saa]
+    zoom: [icscf, hss, scscf]
+    checkpoint: true
+    text: |
+      It contains the IMSI, so this identity never leaves the network. The subscription in the HSS lists it under `barred_identities`.
+      The identities of the number, in the same implicit registration set, are not barred.
+  - id: associated
+    title: The S-CSCF lists only the identities that are not barred
+    show: [id-scscf]
+    focus: [scscf]
+    zoom: [icscf, hss, scscf]
+    text: The first identity of the profile that is not barred is the default public identity. It goes first in P-Associated-URI.
+  - id: ok
+    title: The 200 OK says which identities the phone may use
+    only: [id-ok]
+    checkpoint: true
+    text: The 200 OK comes back through the I-CSCF and the P-CSCF. The diagram draws the last hop only.
+  - id: default
+    title: The phone takes the first URI as its default identity
+    show: [id-ue]
+    focus: [volte10]
+    text: |
+      The first URI is the default public identity. The identity it registered is not in the list, so the phone takes it as barred.
+      The phone shows no identity on its screen until the registration is over.
+  - id: invite
+    title: The From of a call is the default identity
+    only: [id-inv]
+    checkpoint: true
+    text: The phone writes the default identity in the From of INVITE and MESSAGE. It sends no P-Preferred-Identity.
+  - id: assert
+    title: The P-CSCF asserts the identity for the network
+    show: [id-pcscf, id-inv-p-s]
+    active: id-inv-p-s
+    detail: [id-pcscf, id-inv-p-s]
+    checkpoint: true
+    text: |
+      With no P-Preferred-Identity, it puts the default identity in P-Asserted-Identity and sends the INVITE to the S-CSCF.
+      A request from a barred identity gets 403, and one to it 404.
 ```
 
-- f1 to f5 are the MILENAGE functions (TS 35.206). AUTN is SQN ⊕ AK (6 octets), AMF (2 octets) and MAC-A (8 octets).
-- The nonce of the 401, decoded from base64, is the same 32 octets as the SIP-Authenticate of the MAA. The first 16 octets are RAND and the rest AUTN, whose octets 7 and 8 are the AMF, 0000.
-- The RAND of a capture is random, so its outputs are not those of TS 35.208. The test sets check the computation itself: the test `TestAuthenticationVectorFromTestSet1` checks the set of 4.3.1, and `TestConformanceTestSets` all 20 sets of 4.3.
+| Identity | Value | Where it appears |
+| --- | --- | --- |
+| Private user identity | `001010000000010@ims.mnc001.mcc001.3gppnetwork.org` | `username` of Authorization, User-Name on Cx. |
+| Temporary public user identity | `sip:001010000000010@ims.mnc001.mcc001.3gppnetwork.org` | From and To of REGISTER, Public-Identity on Cx. Nowhere else. |
+| Default public user identity | `sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org` | The first P-Associated-URI of the 200 OK. Then From and P-Asserted-Identity. |
+| The tel URI of the number | `tel:+12025550110` | The second P-Associated-URI. |
 
-> Guide: ["Check the vector by hand"](../../../docs/guide/en/volte.md#check-the-vector-by-hand). TS 33.102 6.3.2. TS 35.208 4.3.1.
+```text
+REGISTER  volte10 -> P-CSCF  To: <sip:001010000000010@ims.mnc001.mcc001.3gppnetwork.org>
+200 OK    P-CSCF -> volte10  P-Associated-URI: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>
+                             P-Associated-URI: <tel:+12025550110>
+INVITE    volte10 -> P-CSCF  From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=...
+INVITE    P-CSCF -> S-CSCF   P-Asserted-Identity: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>
+```
 
----
+- `sip && !(sip.CSeq.method == "REGISTER") && frame contains "sip:001010000000010@ims"` finds no packet. No Contact carries the IMSI either: its user part is a UUID. A softphone has no SIM: its identity is configured, as an IMC holds it, and it uses the identity it registered.
 
-## The security agreement without ESP
-
-- The standard protects everything after the 401 with IPsec ESP (TS 33.203 7.1).
-- By default this project agrees on the associations, keeps them, and uses the protected ports, but sets up no ESP, so that the captures stay readable. The standard has no IMS AKA without protection: this is a simplification of this project's own. Without IPsec the standard has only AKAv2-SHA-256 over TLS (TS 24.229 4.2B.1).
-- The setup in `deploy/esp` puts ESP between the UE and the P-CSCF, with integrity and null encryption, so the content still reads (["The same agreement with ESP"](../../../docs/guide/en/volte.md#the-same-agreement-with-esp)). `deploy/esp/encryption.yaml` on top adds AES-CBC, read with the keys the P-CSCF writes out (["The signalling encrypted"](../../../docs/guide/en/volte.md#the-signalling-encrypted)).
-
-| Unlike a real network, by default | Why |
-| --- | --- |
-| The protected client ports (`port-c`) are never used (the setup with ESP uses them) | Both sides send from their protected server port |
-| For a TCP request, the UE is known by the sent-by of its Via | The INVITE, and a REGISTER over 1300 bytes, go over TCP (RFC 3261 18.1.1) |
-
-- By default the SIP reads in Wireshark with no keys to load, and the containers need no NET_ADMIN. The associations go into the SA table of the P-CSCF with IK and CK.
-- The phones answer with AKAv2-SHA-256, whose password binds RES, IK and CK (RFC 4169 2.1). SIPp, the independent peer that checks the S-CSCF, names AKAv1-MD5 in its first REGISTER and is challenged with that one alone; it computes the RES and the Digest with code written by others.
-
-> Guide: ["The security agreement without ESP"](../../../docs/guide/en/volte.md#the-security-agreement-without-esp)
+> Guide: ["The identities of a phone without an ISIM"](../../../docs/guide/en/volte.md#the-identities-of-a-phone-without-an-isim). TS 24.229 5.1.1.1A, 5.4.1.2.2F, 5.1.1.2.1, 5.2.6.3.1, 5.4.3.2, 5.4.3.3, 5.1.1.1B.1. TS 23.003 13.2, 13.3, 13.4B. TS 23.228 E.3.1. TS 29.228 B.2.1.
 
 ---
 
@@ -1176,29 +1322,59 @@ steps:
     text: |
       The INVITE arrives along the path of the deck on calls. The diagram leaves out both S-CSCFs and the MMTel AS.
       The answer in the 183 settles which codec goes to which port.
+  - id: sdp
+    title: The P-CSCF reads the bandwidth of the offer and the answer
+    open: pcscf
+    show: [pc-offer-as, pc-answer-as]
+    active: pc-answer-as
+    text: |
+      In b=AS, the offer says what volte10 can receive, and the answer what volte12 can receive.
+      The addresses and ports of the ends of the flows come from the same two SDPs.
+  - id: derive
+    title: The uplink gets what the far end can receive
+    open: pcscf
+    show: [pc-map, pc-ul, pc-dl]
+    active: pc-map
+    checkpoint: true
+    text: |
+      What volte12 sends up is held to the 80 kbit/s that volte10 can receive. The downlink is the other way round.
+      The AAR carries them in bit/s.
   - id: aar
     title: The callee's P-CSCF asks for the resources (AAR)
+    open: pcscf
     show: [aar-12]
     checkpoint: true
     text: |
-      It builds from the SDP which two addresses need how much bandwidth, and hands that over.
+      The AAR leaves from the part that built the bandwidth. The RTP and the RTCP flows are each written with the addresses of their ends.
       The m= lines of the offer and the answer go into `Codec-Data` as they are.
   - id: grant
     title: The PCRF authorises the audio
-    show: [pcrf-grant]
-    text: It authorises the audio only, in class QCI 1. The rates come from what the P-CSCF asked for.
+    open: epc
+    show: [ep-default, ep-qci, ep-rate]
+    active: ep-qci
+    text: |
+      It authorises the audio only, in class QCI 1. The rates come from what the P-CSCF asked for.
+      volte12 already has the default bearer 5, for signalling.
   - id: aaa
     title: The AAA comes before the bearer
     show: [aaa-12]
     checkpoint: true
     text: It answers before, or in parallel with, the provisioning of the rules (TS 29.214 4.4.1).
-  - id: bearer
+  - id: make
     title: The stub sets up the dedicated bearer
+    open: epc
+    show: [ep-make, ep-dedicated]
+    active: ep-make
+    text: |
+      The default bearer 5 stays, and a voice bearer 6 comes up beside it, on the same PDN connection.
+      The four filters of the TFT are the RTP and the RTCP between the phone and the relay, up and down.
+  - id: bearer
+    title: The bearer reaches the phone on the event stream
+    open: epc
     show: [bearer-12]
     checkpoint: true
     text: |
-      It arrives on the event stream. The four filters of the TFT are the RTP and the RTCP between the phone and the relay.
-      The default bearer stays: one more bearer, for the voice, comes up beside it.
+      ACTIVATE DEDICATED EPS BEARER CONTEXT REQUEST leaves from the part that made the bearer.
       The stub sets up the bearer after it sends the AAA, so it may come before or after the P-CSCF sends the 183 on.
   - id: reserved
     title: The phone takes its resources as reserved
@@ -1215,14 +1391,18 @@ steps:
       One call opens two Rx sessions for media, apart from those of the signalling paths.
   - id: caller-bearer
     title: The caller gets a voice bearer as well
-    show: [bearer-10, ue10-reserved]
-    active: ue10-reserved
+    show: [bearer-10]
     checkpoint: true
-    text: The far address of the filters is the relay, not the other phone. This bearer and the next 183 may reach the phone in either order.
+    text: |
+      The far address of the filters is the relay, not the other phone. volte10 now takes its resources as reserved and says so in an UPDATE.
+      This bearer and the next 183 may reach the phone in either order.
   - id: forward
     title: Once the AAA is back, the 183 reaches the caller
     show: [r183-p-10]
-    text: The P-CSCF holds the 183 until the AAR has its answer. It waits for the AAA only, not for the bearer. If the AAR is refused, it ends the call here.
+    whole: true
+    text: |
+      The P-CSCF holds the 183 until the AAR has its answer. It waits for the AAA only, not for the bearer.
+      If the AAR is refused, it ends the call here.
 ```
 
 The P-CSCF of each side sends an AAR once it has the SDP answer: the callee's side on the 183 from volte12, the caller's side on the 183 on its way to volte10.
@@ -1238,37 +1418,6 @@ The P-CSCF of each side sends an AAR once it has the SDP answer: the callee's si
 | `Rx-Request-Type` | INITIAL_REQUEST; each later offer and answer, UPDATE_REQUEST |
 
 > Guide: ["The media of a call"](../../../docs/guide/en/volte.md#the-media-of-a-call). TS 29.214 A.1. TS 29.213 6.2 Table 6.2.1, 6.3.
-
----
-
-## Reading the AAR for the media of a call
-
-- In the capture, `diameter.Codec-Data` finds the AARs of a call. Number 1 of the Media-Component-Description is the first m= line.
-- One Flow-Description is `permit in 17 from 172.28.0.121 to 172.28.0.50 40004`. The other end of the media is the relay, not the other UE.
-- Only the callee's P-CSCF sends AF-Application-Identifier. The caller's would take it from Feature-Caps, which no node writes; it is in the list of simplifications.
-- Service-Info-Status is FINAL_SERVICE_INFORMATION, because the information is based on the answer, not on the offer only.
-- On hold, the caller's side has Flow-Status `ENABLED-UPLINK` (0), the callee's `ENABLED-DOWNLINK` (1).
-
----
-
-## The dedicated bearer that carries the voice
-
-Once the PCRF authorises the audio, the stub sends it on the event stream:
-
-```text
-event: ACTIVATE DEDICATED EPS BEARER CONTEXT REQUEST
-data: {"eps_bearer_identity":6,"linked_eps_bearer_identity":5,
-       "eps_qos":{"qci":1,"maximum_bit_rate_for_uplink":80, ... },
-       "tft":{"tft_operation_code":"create new TFT","packet_filters":[ ... ]}}
-```
-
-- QCI 1 is the guaranteed bit rate class of conversational voice. The rates, in kbit/s, come from what the P-CSCF asked for.
-- The TFT has four filters: RTP and RTCP, each way, between the UE and the relay.
-- The UE answers `activate-dedicated-eps-bearer-context-accept` and takes it as the resources of its call. When the call ends, a DEACTIVATE EPS BEARER CONTEXT REQUEST comes.
-- The default bearer is 5, the voice bearer 6; both belong to one PDN connection, so `linked_eps_bearer_identity` is 5. Without a relay, the far address of the filters would be the other UE's.
-- The filter is `frame contains "EPS BEARER CONTEXT"`. The events arrive bit by bit within one HTTP response.
-
-> Guide: ["Bearers"](../../../docs/guide/en/volte.md#bearers). TS 24.229 L.2.2.5.1. TS 29.213 6.3. IR.92 4.4.2, 2.4.3.1.
 
 ---
 
@@ -1344,17 +1493,20 @@ steps:
     text: Every mandatory row is current, so the callee sends the 180.
   - id: caller
     title: At the caller the two responses cross
-    show: [update-ok-10, r180-p-10]
+    open: volte10
+    show: [r180-p-10, update-ok-10, q10-remote-sr]
     active: r180-p-10
+    detail: [r180-p-10, update-ok-10]
     checkpoint: true
     text: |
-      The P-CSCF holds the 200 for the AAR of the new answer, so the 180 may arrive first.
-      Seen from the callee, the 180 always comes after the 200 to the UPDATE.
+      The P-CSCF holds the 200 for the AAR of the new answer, so the 180 may arrive first. Seen from the callee, the 180 always comes after the 200 to the UPDATE.
+      When the 200 arrives, remote turns sendrecv in the caller's table too.
   - id: answered
     title: The answer and the ACK confirm the call
     show: [ok-inv-12, ok-inv-10, ack]
     active: ack
     detail: [ok-inv-12]
+    whole: true
     text: The 200 (INVITE) has no SDP. The answer came in the reliable 183.
 ```
 
@@ -1375,6 +1527,244 @@ volte10 <-- P-CSCF <-- volte12: 200 (INVITE), then the ACK
 - At the caller the 180 may come before the 200 to the UPDATE: the P-CSCF holds that 200 for the AAR of the new answer. Filters: `sip.Require contains "precondition"`, and `sdp.media_attr contains "qos"` for every precondition line.
 
 > Guide: ["Preconditions"](../../../docs/guide/en/volte.md#preconditions). RFC 3312. IR.92 2.4.1. TS 24.229 5.1.3.1. The full ladder and the frame numbers are in the guide.
+
+---
+
+## The network takes the bearer
+
+```ims-scene
+id: release
+view: ladder
+nodes: [volte10, volte12, pcscf, scscf, epc]
+lead: "No phone hangs up: the network that took the resources away ends the call."
+steps:
+  - id: deactivate
+    title: The network takes the voice bearer down
+    only: [epc-deact]
+    checkpoint: true
+    text: |
+      It is the deactivation by the network, the same as when the radio is lost.
+      It starts from the Lab's button, or from a DELETE by `curl` on the stub's resource of the bearer. The diagram draws the network only.
+  - id: tell
+    title: It tells the phone of the deactivation
+    show: [deact-10]
+    text: It arrives on the event stream. volte10 sends no BYE of its own.
+  - id: asr
+    title: The PCRF aborts the Rx session (ASR)
+    show: [asr, asa]
+    active: asr
+    detail: [asr]
+    checkpoint: true
+    text: |
+      Rather than report the lost flow with an RAR, it ends the whole session.
+      The P-CSCF answers with an ASA.
+  - id: str
+    title: The P-CSCF ends its session too, with an STR
+    show: [str]
+    text: A call that ends with an ordinary BYE has an STR from each side's P-CSCF as well, with another Termination-Cause.
+  - id: build
+    title: It builds the BYEs from the dialog it kept
+    show: [pcscf-bye]
+    checkpoint: true
+    text: The P-CSCF puts together the BYE that a phone was to have sent.
+  - id: remote
+    title: To the other party, in the served user's name
+    show: [bye-core]
+    checkpoint: true
+    text: The Reason gives the cause. `cause=503` says that the service became unavailable.
+  - id: ue
+    title: A BYE for the served phone too
+    show: [bye-10]
+    checkpoint: true
+    text: |
+      This BYE is this project's addition.
+      A phone that lost only its voice bearer still has its signalling, and without the BYE it would stay in the call.
+  - id: far
+    title: The BYE reaches the callee
+    show: [bye-12]
+    text: To the other side it goes through the S-CSCF and the MMTel AS. The Reason is the same.
+  - id: release12
+    title: The callee's bearer is released too
+    show: [deact-12]
+    whole: true
+    text: Once volte12's call is over, the Rx session of that side ends and the stub releases its bearer.
+```
+
+```ladder
+volte10, P-CSCF, S-CSCF, volte12, EPC and PCRF, Lab
+EPC and PCRF <- Lab: DELETE .../bearers/6
+volte10 <- EPC and PCRF: DEACTIVATE EPS BEARER CONTEXT REQUEST, on the event stream
+P-CSCF <- EPC and PCRF: ASR, Abort-Cause BEARER_RELEASED (0) // then the ASA
+P-CSCF -> EPC and PCRF: STR // then the STA
+P-CSCF -> S-CSCF: BYE in volte10's name // cause=503
+volte10 <- P-CSCF: BYE // cause=503
+P-CSCF -> volte12: BYE, after the S-CSCF and the MMTel AS
+volte12 <- EPC and PCRF: DEACTIVATE EPS BEARER CONTEXT REQUEST
+```
+
+> Guide: ["The network takes the bearer"](../../../docs/guide/en/volte.md#the-network-takes-the-bearer). TS 29.214 4.4.6.1, 4.4.6.2. TS 24.229 5.2.8.1.2. IR.92 2.4.2.3.
+
+---
+
+# Reference
+
+Reading the captures, the code, what is simplified, how to run it
+
+---
+
+## What the EPC stub keeps, and what it leaves out
+
+```text
+ UE ==(HTTP + JSON: ATTACH REQUEST, ...)==> EPC stub: PDN GW and PCRF (epc role)
+ |                                           ^
+ |                                           |  Rx (Diameter)
+ +------------ SIP ------------> P-CSCF -----+
+```
+
+- The messages and their fields are the ESM and EMM messages of TS 24.301 (8.2, 8.3), in lower case in the URL, such as `POST /ues/001010000000010/attach-request`.
+- What the network sends comes on the UE's event stream, `GET /ues/<IMSI>/events`, as server-sent events.
+- Each subscriber has a static address (TS 23.401 5.3.1.1). Nothing is tunnelled; the packets go straight on.
+- No radio, no S1, no NAS encoding or security, no Gx: the PCRF and the PDN GW share the state inside the `epc` role. A bearer is a record; no QoS is enforced and no packet filtered.
+- Only Rx is real Diameter, because the IMS side is what a learner reads in Wireshark. The names of the NAS messages let the attach be read without a radio or a NAS decoder.
+
+> Guide: ["What the stub leaves out"](../../../docs/guide/en/volte.md#what-the-stub-leaves-out)
+
+---
+
+## Attach: what else to see
+
+- In the capture, `http && ip.addr == 172.28.0.80` finds the exchanges with the EPC stub. The messages are the JSON of the HTTP bodies.
+- The P-CSCF in the PCO is method II of TS 24.229 L.2.2.1, which IR.92 4.5 asks for. The first address of the list is the preferred one.
+- The port is the standard 5060, so that Wireshark decodes SIP without a Decode As.
+- The UE checks that the PDN address is the address it reaches the P-CSCF from, and stops if not.
+- The UE writes the cell into P-Access-Network-Info: in `3GPP-E-UTRAN-FDD;utran-cell-id-3gpp=0010100010000101` come MCC 001, MNC 01, the TAC in 4 hexadecimal digits and the ECI in 7.
+
+---
+
+## The boundary between the UE and the access network, in the code
+
+[internal/ue/access.go](../../../internal/ue/access.go)
+
+```go
+type AccessNetwork interface {
+	// Attach connects the UE to the IMS APN and returns what the network
+	// gave it (TS 24.229 L.2.2.1).
+	Attach(ctx context.Context) (Attachment, error)
+	// Events delivers what the network tells the UE after the attach. It
+	// is closed once the UE has detached or the network has detached it.
+	Events() <-chan AccessEvent
+	// Detach disconnects the UE from the network.
+	Detach(ctx context.Context) error
+}
+```
+
+- The one implementation is a client of the EPC stub's HTTP API (`access_epc.go`).
+- The events are three: a bearer set up, a bearer released, a detach by the network.
+- The UE sees the access network only through these three methods, so a NAS implementation could stand behind the same interface without a change to the rest of the UE.
+- The boundary on the P-CSCF's side is `PolicyControl` (`internal/policy`). The N5 of a 5GC can stand behind it in place of Rx. A 5GC stub and the N5 parts (`internal/fivegc`, `internal/n5`) exist, but no node runs them. In 5GC, SIP signalling uses a QoS flow of 5QI 5 and voice one of 5QI 1, the same idea as QCI 5 and QCI 1 in EPS.
+
+---
+
+## The keys of IMS AKA
+
+| Who | Holds | Where |
+| --- | --- | --- |
+| The USIM of volte10 | K, OPc and SQN_MS | `-k`, `-opc`, `-sqn` of `ue` (`compose.yaml`) |
+| The HSS | K, OPc, AMF and SQN_HE of the same subscriber | `aka:` of subscriber 10 in `deploy/compose/hss.yaml` |
+
+- K and OPc are those of MILENAGE test set 1 (TS 35.208 4.3.1).
+- OPc is derived from the operator's OP and K (TS 35.206 4.1). `-op` takes the OP instead, as SIPp does.
+- Nothing else is shared. The network and the UE each compute the rest from these and the random challenge. There is no password anywhere, unlike the subscribers that register with SIP Digest.
+- volte12 has the K and OPc of test set 3 (4.3.3). SIPp 3.7 takes K and OP as the bytes of their text, so subscriber 11, for SIPp, has printable keys; the guide's section "SIPp" has them.
+
+> Guide: ["The keys"](../../../docs/guide/en/volte.md#the-keys)
+
+---
+
+## IMS AKA: what the two parts show
+
+- The first REGISTER is the only one the UE sends to the unprotected port 5060. After the 200 OK the UE sends every request to the protected port 5064 of the P-CSCF, and the P-CSCF sends to the UE at 5062.
+- The P-CSCF takes `ik` and `ck` out of the 401, so the keys never travel to the UE. The UE computes the same keys from its K and the RAND.
+- A matching MAC in AUTN shows that the network knows K: the network is authenticated too, a direction that SIP Digest did not have. The UE also checks that the SQN is fresh.
+- Security-Verify lets the P-CSCF check that no man in the middle removed a stronger offer. The 200 OK and the AAR #786 leave the P-CSCF in either order.
+- A refresh and the deregistration go over the associations without a new challenge (TS 24.229 5.1.1.4.2, 5.1.1.6.2).
+- Filters: `sip.Security-Client || sip.Security-Server || sip.Security-Verify`; `sip.WWW-Authenticate contains "AKAv2-SHA-256" || sip.WWW-Authenticate contains "AKAv1-MD5"` (with `contains "ck="`, only the 401 from the S-CSCF stays); `udp.port == 5064 || tcp.port == 5064` for the protected port.
+
+---
+
+## The authentication vector, in the code
+
+[internal/aka/aka.go](../../../internal/aka/aka.go)
+
+```go
+func NewAuthenticationVector(secret Secret, rand RAND, sqn SQN, amf AMF) AuthenticationVector {
+	m := secret.milenage()
+	mac := m.F1(rand, sqn.octets(), amf)
+	res := m.F2(rand)
+	return AuthenticationVector{
+		RAND: rand,
+		XRES: res[:],
+		CK:   m.F3(rand),
+		IK:   m.F4(rand),
+		AUTN: newAUTN(conceal(sqn, m.F5(rand)), amf, mac),
+	}
+}
+```
+
+- f1 to f5 are the MILENAGE functions (TS 35.206). AUTN is SQN ⊕ AK (6 octets), AMF (2 octets) and MAC-A (8 octets).
+- The nonce of the 401, decoded from base64, is the same 32 octets as the SIP-Authenticate of the MAA. The first 16 octets are RAND and the rest AUTN, whose octets 7 and 8 are the AMF, 0000.
+- The RAND of a capture is random, so its outputs are not those of TS 35.208. The test sets check the computation itself: the test `TestAuthenticationVectorFromTestSet1` checks the set of 4.3.1, and `TestConformanceTestSets` all 20 sets of 4.3.
+
+> Guide: ["Check the vector by hand"](../../../docs/guide/en/volte.md#check-the-vector-by-hand). TS 33.102 6.3.2. TS 35.208 4.3.1.
+
+---
+
+## The security agreement without ESP
+
+- The standard protects everything after the 401 with IPsec ESP (TS 33.203 7.1).
+- By default this project agrees on the associations, keeps them, and uses the protected ports, but sets up no ESP, so that the captures stay readable. The standard has no IMS AKA without protection: this is a simplification of this project's own. Without IPsec the standard has only AKAv2-SHA-256 over TLS (TS 24.229 4.2B.1).
+- The setup in `deploy/esp` puts ESP between the UE and the P-CSCF, with integrity and null encryption, so the content still reads (["The same agreement with ESP"](../../../docs/guide/en/volte.md#the-same-agreement-with-esp)). `deploy/esp/encryption.yaml` on top adds AES-CBC, read with the keys the P-CSCF writes out (["The signalling encrypted"](../../../docs/guide/en/volte.md#the-signalling-encrypted)).
+
+| Unlike a real network, by default | Why |
+| --- | --- |
+| The protected client ports (`port-c`) are never used (the setup with ESP uses them) | Both sides send from their protected server port |
+| For a TCP request, the UE is known by the sent-by of its Via | The INVITE, and a REGISTER over 1300 bytes, go over TCP (RFC 3261 18.1.1) |
+
+- By default the SIP reads in Wireshark with no keys to load, and the containers need no NET_ADMIN. The associations go into the SA table of the P-CSCF with IK and CK.
+- The phones answer with AKAv2-SHA-256, whose password binds RES, IK and CK (RFC 4169 2.1). SIPp, the independent peer that checks the S-CSCF, names AKAv1-MD5 in its first REGISTER and is challenged with that one alone; it computes the RES and the Digest with code written by others.
+
+> Guide: ["The security agreement without ESP"](../../../docs/guide/en/volte.md#the-security-agreement-without-esp)
+
+---
+
+## Reading the AAR for the media of a call
+
+- In the capture, `diameter.Codec-Data` finds the AARs of a call. Number 1 of the Media-Component-Description is the first m= line.
+- One Flow-Description is `permit in 17 from 172.28.0.121 to 172.28.0.50 40004`. The other end of the media is the relay, not the other UE.
+- Only the callee's P-CSCF sends AF-Application-Identifier. The caller's would take it from Feature-Caps, which no node writes; it is in the list of simplifications.
+- Service-Info-Status is FINAL_SERVICE_INFORMATION, because the information is based on the answer, not on the offer only.
+- On hold, the caller's side has Flow-Status `ENABLED-UPLINK` (0), the callee's `ENABLED-DOWNLINK` (1).
+
+---
+
+## The dedicated bearer that carries the voice
+
+Once the PCRF authorises the audio, the stub sends it on the event stream:
+
+```text
+event: ACTIVATE DEDICATED EPS BEARER CONTEXT REQUEST
+data: {"eps_bearer_identity":6,"linked_eps_bearer_identity":5,
+       "eps_qos":{"qci":1,"maximum_bit_rate_for_uplink":80, ... },
+       "tft":{"tft_operation_code":"create new TFT","packet_filters":[ ... ]}}
+```
+
+- QCI 1 is the guaranteed bit rate class of conversational voice. The rates, in kbit/s, come from what the P-CSCF asked for.
+- The TFT has four filters: RTP and RTCP, each way, between the UE and the relay.
+- The UE answers `activate-dedicated-eps-bearer-context-accept` and takes it as the resources of its call. When the call ends, a DEACTIVATE EPS BEARER CONTEXT REQUEST comes.
+- The default bearer is 5, the voice bearer 6; both belong to one PDN connection, so `linked_eps_bearer_identity` is 5. Without a relay, the far address of the filters would be the other UE's.
+- The filter is `frame contains "EPS BEARER CONTEXT"`. The events arrive bit by bit within one HTTP response.
+
+> Guide: ["Bearers"](../../../docs/guide/en/volte.md#bearers). TS 24.229 L.2.2.5.1. TS 29.213 6.3. IR.92 4.4.2, 2.4.3.1.
 
 ---
 
@@ -1478,81 +1868,6 @@ The filters are `sip.Session-Expires` and `sip.Reason`.
 
 ---
 
-## The network takes the bearer
-
-```ims-scene
-id: release
-view: ladder
-nodes: [volte10, volte12, pcscf, scscf, epc]
-lead: "No phone hangs up: the network that took the resources away ends the call."
-steps:
-  - id: deactivate
-    title: The network takes the voice bearer down
-    only: [epc-deact]
-    checkpoint: true
-    text: |
-      It is the deactivation by the network, the same as when the radio is lost.
-      It starts from the Lab's button, or from a DELETE by `curl` on the stub's resource of the bearer. The diagram draws the network only.
-  - id: tell
-    title: It tells the phone of the deactivation
-    show: [deact-10]
-    text: It arrives on the event stream. volte10 sends no BYE of its own.
-  - id: asr
-    title: The PCRF aborts the Rx session (ASR)
-    show: [asr, asa]
-    active: asr
-    detail: [asr]
-    checkpoint: true
-    text: |
-      Rather than report the lost flow with an RAR, it ends the whole session.
-      The P-CSCF answers with an ASA.
-  - id: str
-    title: The P-CSCF ends its session too, with an STR
-    show: [str]
-    text: A call that ends with an ordinary BYE has an STR from each side's P-CSCF as well, with another Termination-Cause.
-  - id: build
-    title: It builds the BYEs from the dialog it kept
-    show: [pcscf-bye]
-    checkpoint: true
-    text: The P-CSCF puts together the BYE that a phone was to have sent.
-  - id: remote
-    title: To the other party, in the served user's name
-    show: [bye-core]
-    checkpoint: true
-    text: The Reason gives the cause. `cause=503` says that the service became unavailable.
-  - id: ue
-    title: A BYE for the served phone too
-    show: [bye-10]
-    checkpoint: true
-    text: |
-      This BYE is this project's addition.
-      A phone that lost only its voice bearer still has its signalling, and without the BYE it would stay in the call.
-  - id: far
-    title: The BYE reaches the callee
-    show: [bye-12]
-    text: To the other side it goes through the S-CSCF and the MMTel AS. The Reason is the same.
-  - id: release12
-    title: The callee's bearer is released too
-    show: [deact-12]
-    text: Once volte12's call is over, the Rx session of that side ends and the stub releases its bearer.
-```
-
-```ladder
-volte10, P-CSCF, S-CSCF, volte12, EPC and PCRF, Lab
-EPC and PCRF <- Lab: DELETE .../bearers/6
-volte10 <- EPC and PCRF: DEACTIVATE EPS BEARER CONTEXT REQUEST, on the event stream
-P-CSCF <- EPC and PCRF: ASR, Abort-Cause BEARER_RELEASED (0) // then the ASA
-P-CSCF -> EPC and PCRF: STR // then the STA
-P-CSCF -> S-CSCF: BYE in volte10's name // cause=503
-volte10 <- P-CSCF: BYE // cause=503
-P-CSCF -> volte12: BYE, after the S-CSCF and the MMTel AS
-volte12 <- EPC and PCRF: DEACTIVATE EPS BEARER CONTEXT REQUEST
-```
-
-> Guide: ["The network takes the bearer"](../../../docs/guide/en/volte.md#the-network-takes-the-bearer). TS 29.214 4.4.6.1, 4.4.6.2. TS 24.229 5.2.8.1.2. IR.92 2.4.2.3.
-
----
-
 ## How it looks when the bearer is lost
 
 - The voice bearer carried all the media, so the PCRF ends the Rx session with an ASR, not an RAR. volte10 sends no BYE of its own.
@@ -1602,17 +1917,6 @@ volte12 <- EPC and PCRF: DEACTIVATE EPS BEARER CONTEXT REQUEST
 - Each item has a comment in the code that starts with `SIMPLIFIED:`.
 
 > Guide: ["What this project simplifies"](../../../docs/guide/en/volte.md#what-this-project-simplifies). The table there gives the clause and the reason of each item.
-
----
-
-## If you want to run it yourself
-
-You need not run anything to read this deck. To see the same signals in a capture of your own, the guide has the steps. The frame numbers of the guide and of this deck are from one run of the e2e script of the VoLTE call.
-
-- ["Run it"](../../../docs/guide/en/volte.md#run-it). The script registers SIPp, makes the VoLTE call and the call to ue2, drives DTMF and hold through the Lab, has the network release the bearer, and checks each message in the capture.
-- ["Open the capture"](../../../docs/guide/en/volte.md#open-the-capture). The display filter that keeps all of this deck, and the settings with which Wireshark reads the AMR-WB frames.
-- ["With the Lab"](../../../docs/guide/en/volte.md#with-the-lab) and ["From the command line"](../../../docs/guide/en/volte.md#from-the-command-line). How to start volte10 and volte12, call, and release the voice bearer with `curl`, and the table of the flags of a VoLTE UE.
-- ["Clean up"](../../../docs/guide/en/volte.md#clean-up). The list of the guides is in [docs/guide/](../../../docs/guide/).
 
 ---
 
@@ -1688,3 +1992,13 @@ steps:
 
 > Guide: ["Where the code is"](../../../docs/guide/en/volte.md#where-the-code-is)
 
+---
+
+## If you want to run it yourself
+
+You need not run anything to read this deck. To see the same signals in a capture of your own, the guide has the steps. The frame numbers of the guide and of this deck are from one run of the e2e script of the VoLTE call.
+
+- ["Run it"](../../../docs/guide/en/volte.md#run-it). The script registers SIPp, makes the VoLTE call and the call to ue2, drives DTMF and hold through the Lab, has the network release the bearer, and checks each message in the capture.
+- ["Open the capture"](../../../docs/guide/en/volte.md#open-the-capture). The display filter that keeps all of this deck, and the settings with which Wireshark reads the AMR-WB frames.
+- ["With the Lab"](../../../docs/guide/en/volte.md#with-the-lab) and ["From the command line"](../../../docs/guide/en/volte.md#from-the-command-line). How to start volte10 and volte12, call, and release the voice bearer with `curl`, and the table of the flags of a VoLTE UE.
+- ["Clean up"](../../../docs/guide/en/volte.md#clean-up). The list of the guides is in [docs/guide/](../../../docs/guide/).

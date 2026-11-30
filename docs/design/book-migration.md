@@ -318,6 +318,7 @@
 | 振り返りの答え | 答えを、同じ節の文として置いた | 課題から解説へ | `docs/book/ja/volte.md#attach-で-p-cscf-のアドレスを受け取る`、`docs/book/ja/volte.md#p-cscf-が鍵を外して保護を申し出る`、`docs/book/ja/volte.md#端末が網を確かめて答える`、`docs/book/ja/volte.md#網が-bearer-を落とすと-p-cscf-が通話を終える`、`docs/book/ja/volte.md#信号の経路を見張る-rx-のセッション` | `L.2.2.1 の方法 II`、`自分の K と RAND から計算できる`、`SQN が新しいかを確かめ`、`ASR で Rx のセッションごと終えます`、`ポリシー制御なしで扱います` |
 | 次の回 | 2 つの境界と 5GC の 5QI の話は、アクセス網の境界のスライドと、本の 5GC の節に移した。網間接続の手順書へのリンクは作っていないもののスライドに残した | 移動 | `slides/decks/ja/09-volte.md#ue-とアクセス網の境界をコードで見る`、`slides/decks/ja/09-volte.md#作っていないもの`、`docs/book/ja/access-and-borders.md#5gc-の部品について`、`docs/guide/ja/volte.md#後片付け` | `5QI 5`、`PolicyControl`、`網間接続の手順書`、`--profile phones` |
 | 次の回 | 後片付けのコマンドは、手順書の「後片付け」のものに任せた。手順書のものは `phones` のプロファイルも止め、イメージは残す | 訂正 | `docs/guide/ja/volte.md#後片付け` | `docker compose --profile ue --profile volte down --rmi all -v --remove-orphans` |
+| 識別子をキャプチャで見る | キャプチャの 4 行と、IMSI がどの要求にも現れないことを確かめるフィルタは、識別子のシーンの詳しい説明に移した。S-CSCF が P-Associated-URI を並べること、端末が最初の URI を既定の識別子として覚えること、P-CSCF が P-Asserted-Identity を入れることは、シーンの段階とフィールドで見せる | 統合 | `slides/decks/ja/09-volte.md#identity` | `P-Associated-URI`、`P-Preferred-Identity`、`frame contains "sip:001010000000010@ims"` |
 
 ## en/09-volte.md
 
@@ -345,6 +346,7 @@
 | Looking back: answers | 答えを、同じ節の文として置いた | 課題から解説へ | `docs/book/en/volte.md#the-attach-gives-the-address-of-the-p-cscf`、`docs/book/en/volte.md#the-p-cscf-takes-the-keys-out-and-offers-protection`、`docs/book/en/volte.md#the-phone-checks-the-network-and-answers`、`docs/book/en/volte.md#when-the-network-takes-the-bearer-the-p-cscf-ends-the-call`、`docs/book/en/volte.md#the-rx-session-that-watches-the-signalling-path` | `method II of TS 24.229 L.2.2.1`、`from its own K and RAND`、`checks that the SQN is fresh`、`ends the whole Rx session with an ASR`、`without policy control` |
 | Next session | 2 つの境界と 5GC の 5QI の話は、アクセス網の境界のスライドと、本の 5GC の節に移した。網間接続の手順書へのリンクは作っていないもののスライドに残した | 移動 | `slides/decks/en/09-volte.md#the-boundary-between-the-ue-and-the-access-network-in-the-code`、`slides/decks/en/09-volte.md#what-is-not-built`、`docs/book/en/access-and-borders.md#about-the-parts-of-a-5gc`、`docs/guide/en/volte.md#clean-up` | `5QI 5`、`PolicyControl`、`the interconnect guide`、`--profile phones` |
 | Next session | 後片付けのコマンドは、手順書の「後片付け」のものに任せた。手順書のものは `phones` のプロファイルも止め、イメージは残す | 訂正 | `docs/guide/en/volte.md#clean-up` | `docker compose --profile ue --profile volte down --rmi all -v --remove-orphans` |
+| The identities in the capture | キャプチャの 4 行と、IMSI がどの要求にも現れないことを確かめるフィルタは、識別子のシーンの詳しい説明に移した。S-CSCF が P-Associated-URI を並べること、端末が最初の URI を既定の識別子として覚えること、P-CSCF が P-Asserted-Identity を入れることは、シーンの段階とフィールドで見せる | 統合 | `slides/decks/en/09-volte.md#identity` | `P-Associated-URI`、`P-Preferred-Identity`、`frame contains "sip:001010000000010@ims"` |
 
 ## ja/10-interconnect.md
 
