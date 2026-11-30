@@ -330,6 +330,7 @@
 | 振り返りの答え | 6 の答え。アンサーが信頼性のある 183 で届いているので、200 OK に SDP が無い。RFC 3262 5 は 183 にアンサーを入れることを認めるだけで、200 に SDP を入れないのはこの UE の動き | 課題から解説へ | `slides/decks/ja/05-call.md#confirm`、`docs/book/ja/call-signaling.md#sdp-のオファーとアンサー` | `この UE は 200 OK に SDP を入れません` |
 | 次の回 | 次に読むものの案内。SMS も登録と、I-CSCF が S-CSCF を探すしくみを使い、iFC がショートメッセージを IP-SM-GW に届けること | 移動 | `docs/book/ja/call.md#自分で動かす場合` | `IP-SM-GW`、`I-CSCF が S-CSCF を探すしくみ`、`services.md` |
 | 次の回 | 勉強会の次の回の手順書へのリンクと、後片付けのコマンド。読む順は本の目次が示し、止めるコマンドは手順書の「後片付け」がすべてのプロファイルについて示す（イメージの削除は「システムを止める」） | 削除 |  | `docker compose --profile ue --profile phones down --rmi all -v --remove-orphans`、`../../../docs/guide/ja/sms.md` |
+| 2 つのコンテキストとラッチング（12） | 2 つのコンテキスト、RTP が中継ノードを 2 回通ること、ラッチングの理由、RTCP の中身を箇条書きで説明していたページ。中継ノードを開き、4 つのターミネーションのあいだの RTP の流れ、それぞれの送り先、ラッチングで変わる UE 側の送り先を段階で見せ、説明の文はシーンの詳しい説明に移した | 統合 | `slides/decks/ja/05-call.md#media` | `自分の側のコンテキストだけ`、`NAT の後ろの UE のため`、`CNAME` |
 
 ## en/05-call.md
 
@@ -351,6 +352,7 @@
 | Looking back: answers | The answer to 6. The answer came in the reliable 183, so UE 2's 200 OK carries no SDP. RFC 3262 5 only lets the 183 carry the answer; leaving the 200 without SDP is what this UE does | 課題から解説へ | `slides/decks/en/05-call.md#confirm`、`docs/book/en/call-signaling.md#the-sdp-offer-and-answer` | `this UE sends the 200 OK without SDP` |
 | Next session | What to read next: SMS too uses registration and the way the I-CSCF finds the S-CSCF, and an iFC brings the short message to the IP-SM-GW | 移動 | `docs/book/en/call.md#run-it-yourself` | `IP-SM-GW`、`the way the I-CSCF finds the S-CSCF`、`services.md` |
 | Next session | The link to the guide of the next session of the study course, and the command that cleans up. The table of contents of the book gives the order of reading, and "Clean up" of the guide gives the command for every profile (removing the images is in "Stop the system") | 削除 |  | `docker compose --profile ue --profile phones down --rmi all -v --remove-orphans`、`../../../docs/guide/en/sms.md` |
+| Two contexts, and latching (12) | The page that explained in bullets the two contexts, the RTP crossing the relay twice, why latching is there, and what RTCP holds. The scene opens the relay and shows step by step the RTP between its four terminations, where each sends, and how latching changes where the side of the UE sends; the bullets moved to the longer explanation of the scene | 統合 | `slides/decks/en/05-call.md#media` | `handles the context of its own side only`、`Latching is for UEs behind NAT`、`CNAME` |
 
 ## ja/09-volte.md
 

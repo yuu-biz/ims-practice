@@ -8,9 +8,23 @@ format: visual
 ```ims-model
 nodes:
   - {id: ue1, label: UE 1, role: the caller, at: [0, 0]}
-  - {id: agw, label: IMS-AGW, role: the media relay, at: [0, 1]}
+  - id: agw
+    label: IMS-AGW
+    role: the media relay
+    at: [0, 1]
+    parts:
+      - {id: a1, label: Access 1, at: [0, 0]}
+      - {id: c1, label: Core 1, at: [1, 0]}
+      - {id: a2, label: Access 2, at: [0, 1]}
+      - {id: c2, label: Core 2, at: [1, 1]}
   - {id: ue2, label: UE 2, role: the callee, at: [0, 2]}
-  - {id: pcscf, label: P-CSCF, role: serves both UEs, at: [1, 1]}
+  - id: pcscf
+    label: P-CSCF
+    role: serves both UEs
+    at: [1, 1]
+    parts:
+      - {id: route, label: Tells the side, at: [0, 0]}
+      - {id: sdp, label: Headers and SDP, at: [1, 0]}
   - {id: icscf, label: I-CSCF, role: entry of the home network, at: [2, 0]}
   - {id: hss, label: HSS, role: subscriber data, at: [4, 0]}
   - id: scscf
@@ -27,18 +41,22 @@ events:
   - id: inv-ue1-p
     msg: INVITE
     from: ue1
-    to: pcscf
+    to: pcscf.route
     proto: SIP
     fields:
       - Request-URI: "`tel:+1-202-555-0102` a number, not a place"
       - Route: "The P-CSCF, and the Service-Route (`sip:orig@scscf...`)"
       - Supported: "`100rel`, `timer`, `199`, `precondition`"
-      - Session-Expires: 1800. UE 1 refreshes the session with an UPDATE
       - The SDP offer: UE 1's address and port. PCMU and telephone-event
-      - "`a=curr` and `a=des`": Preconditions. UE 1's resources are there already
+  - id: p-sdp-ue1
+    val: 172.28.0.100
+    note: c= of the SDP (UE 1)
+    at: pcscf.sdp
+    slot: c
   - id: p-orig
-    do: tells it is the caller's side
-    at: pcscf
+    val: caller's side
+    note: reads the top Route
+    at: pcscf.route
     fields:
       - The top Route: "Lacks the user part `term` of its Path"
       - The rest of Route: Checked against the Service-Route
@@ -72,16 +90,18 @@ events:
     to: pcscf
     proto: HTTP
     note: (context 1)
-  - id: p-rewrite
-    do: adds headers, rewrites the SDP
-    at: pcscf
+  - id: p-sdp-core
+    val: 172.28.0.50
+    note: c= of the SDP (core 1)
+    at: pcscf.sdp
+    slot: c
     fields:
       - P-Asserted-Identity: UE 1's default public identity
       - Record-Route: The P-CSCF. Later requests pass it
       - "`c=` and `m=` of the SDP": The core termination of context 1
   - id: inv-p-s
     msg: INVITE
-    from: pcscf
+    from: pcscf.sdp
     to: scscf
     proto: SIP
     fields:
@@ -647,6 +667,21 @@ events:
       - Interval and size: Every 20 ms, 160 bytes of G.711 μ-law
       - Destination: The access termination of context 1
       - Port: Sent from the port it receives on. Symmetric RTP
+  - id: relay-a1-c1
+    flow: RTP
+    from: agw.a1
+    to: agw.c1
+  - id: relay-c1-c2
+    flow: RTP
+    from: agw.c1
+    to: agw.c2
+    fields:
+      - The way: "Access (1), core (1), core (2), access (2)"
+      - Where core 1 sends: The address of core 2, which the SDP of the answer gave
+  - id: relay-c2-a2
+    flow: RTP
+    from: agw.c2
+    to: agw.a2
   - id: agw-relay
     do: passes two contexts
     at: agw
@@ -666,9 +701,35 @@ events:
     from: ue2
     to: agw
     proto: RTP
-  - id: agw-latch
-    do: picks where to send (latching)
-    at: agw
+  - id: dst-a1
+    val: UE 1
+    note: sends to
+    at: agw.a1
+    slot: dst
+  - id: dst-c1
+    val: core 2
+    note: sends to (SDP)
+    at: agw.c1
+    slot: dst
+  - id: dst-c2
+    val: core 1
+    note: sends to (SDP)
+    at: agw.c2
+    slot: dst
+    fields:
+      - Towards the network: Where the latest SDP says. It does not latch
+  - id: dst-a2
+    val: UE 2
+    note: sends to (SDP)
+    at: agw.a2
+    slot: dst
+    fields:
+      - Set by: The PUT of the P-CSCF. The address in UE 2's SDP
+  - id: latch-a2-first
+    val: first source
+    note: sends to UE 2 (latching)
+    at: agw.a2
+    slot: dst
     fields:
       - Towards the UE: Where the first packet came from
       - Towards the network: Where the latest SDP says
@@ -978,6 +1039,13 @@ A call uses three things that registration set up.
 id: nodes
 lead: One node acts in two positions, for the caller and for the callee. That is the key to reading the capture of this deck.
 steps:
+  - id: all
+    title: The nine nodes of a call
+    whole: true
+    focus: [ue1, agw, ue2, pcscf, icscf, hss, scscf, mmtel, dns]
+    text: |
+      Signalling goes from a UE through the P-CSCF, the S-CSCF, the MMTel AS and the I-CSCF; the HSS and the DNS answer questions.
+      Only the voice flows in the left column, between the UEs and the IMS-AGW.
   - id: ues
     title: UE 1 (172.28.0.100) and UE 2 (172.28.0.101)
     focus: [ue1, ue2]
@@ -1045,17 +1113,20 @@ lead: The INVITE passes the S-CSCF twice, and visits the MMTel AS each time.
 steps:
   - id: orig
     title: The INVITE reaches the caller's S-CSCF (1, 2)
+    whole: true
     show: [inv-ue1-p, inv-p-s]
     detail: []
     text: UE 1 sends the INVITE to the P-CSCF, which sends it to the S-CSCF of the Service-Route.
   - id: as-orig
     title: The AS on the caller's side sends a new INVITE back (3)
+    whole: true
     show: [inv-s-as1, inv-as-s1]
     active: inv-s-as1
     detail: []
     text: An iFC has the S-CSCF send the INVITE to the AS. The AS sends a new INVITE back, with a Call-ID of its own.
   - id: entry
     title: The entry point asks where the callee is (4, 5)
+    whole: true
     show: [inv-s-i, lir, lia, inv-i-s]
     active: lir
     detail: []
@@ -1065,12 +1136,14 @@ steps:
       The I-CSCF asks the HSS for the callee's S-CSCF, and the INVITE comes back to the same S-CSCF.
   - id: as-term
     title: The AS on the callee's side sends it back again (6)
+    whole: true
     show: [inv-s-as2, inv-as-s2]
     active: inv-s-as2
     detail: []
     text: This time the S-CSCF serves the callee, and visits the same AS.
   - id: term
     title: The INVITE follows the Path to UE 2 (6, 7)
+    whole: true
     show: [inv-s-p, inv-p-ue2]
     active: inv-p-ue2
     detail: []
@@ -1129,38 +1202,44 @@ steps:
       Route names the P-CSCF and the Service-Route.
   - id: orig
     title: The P-CSCF tells it is the caller's side
-    show: [p-orig]
-    focus: [pcscf]
-    text: The top Route lacks the `term` of its Path, so this pass is the caller's side.
+    open: pcscf
+    show: [p-sdp-ue1, p-orig]
+    active: p-orig
+    text: |
+      The top Route lacks the `term` of its Path, so this pass is the caller's side.
+      The `c=` of the SDP that came is still UE 1's address.
   - id: context
     title: It asks the media relay for a context
-    show: [ctx1-post]
     zoom: [ue1, agw, ue2, pcscf]
+    show: [ctx1-post]
     checkpoint: true
     text: |
       It asks for an access termination towards UE 1 and a core termination towards the network.
       This is not SIP: it is a small HTTP API of this project.
   - id: context-ok
     title: The media relay returns the context
-    show: [ctx1-ok]
     zoom: [ue1, agw, ue2, pcscf]
-    text: The relay answers with the addresses of the two terminations.
+    show: [ctx1-ok]
+    active: ctx1-ok
+    text: The relay answers with the addresses of the two terminations. The P-CSCF keeps the context as the one of its side.
   - id: set
     title: It tells the access termination where to send
+    zoom: [ue1, agw, ue2, pcscf]
     show: [set1-put, set1-ok]
     hide: [ctx1-post, ctx1-ok]
     active: set1-put
     detail: [set1-put]
-    zoom: [ue1, agw, ue2, pcscf]
     text: The POST that makes the context says nowhere to send. The address in UE 1's SDP comes in the PUT after it.
   - id: rewrite
-    title: The P-CSCF adds headers and rewrites the SDP
-    show: [p-rewrite]
-    focus: [pcscf]
+    title: The c= of the SDP becomes the core side of the relay
+    hide: [set1-put, set1-ok]
+    open: pcscf
+    show: [p-sdp-core]
+    active: p-sdp-core
     checkpoint: true
     text: |
-      The network trusts P-Asserted-Identity, not From. Whatever the UE writes in From does not matter.
       The SDP names the core termination. The network beyond sees no UE 1.
+      The P-CSCF also adds P-Asserted-Identity and Record-Route. The network trusts P-Asserted-Identity, not From.
   - id: forward
     title: The INVITE reaches the S-CSCF
     show: [inv-p-s]
@@ -1423,6 +1502,7 @@ lead: The 183 retraces the INVITE and passes the I-CSCF; the PRACK follows the r
 steps:
   - id: answer
     title: The 183 retraces the way of the INVITE (8)
+    whole: true
     only: [r183-ue2-p, r183-p-s3, r183-s-as3, r183-as-s2, r183-s-i, r183-i-s, r183-s-as2, r183-as-s1, r183-s-p1, r183-p-ue1]
     active: r183-ue2-p
     detail: []
@@ -1432,6 +1512,7 @@ steps:
       Each of the two MMTel ASs copies the 183 it gets onto its next dialog.
   - id: prack
     title: UE 1's PRACK ends at the caller's AS (9)
+    whole: true
     show: [prack-ue1-p, prack-p-s1, prack-s-as1, pok-as-s1, pok-s-p1, pok-p-ue1]
     active: prack-ue1-p
     detail: []
@@ -1441,6 +1522,7 @@ steps:
       The far end of dialog 1 is the caller's AS, which answers 200 at once.
   - id: prack-next
     title: The AS sends a PRACK of its own in the next dialog (9)
+    whole: true
     show: [prack-as-s2, prack-s-as2, pok-as-s2, pok-s-as2, prack-as-s3, prack-s-p3, prack-p-ue2, pok-ue2-p, pok-p-s3, pok-s-as3]
     active: prack-p-ue2
     detail: []
@@ -1478,11 +1560,17 @@ steps:
     zoom: [ue1, agw, ue2, pcscf]
     text: It tells the termination that faces the answering side, the access one here, where UE 2 receives.
   - id: up
-    title: The 183 reaches the callee's AS
-    show: [r183-p-s3, r183-s-as3]
+    title: The 183 reaches the S-CSCF
+    show: [r183-p-s3]
     active: r183-p-s3
     checkpoint: true
-    text: The P-CSCF rewrites the SDP to name the core termination of context 2. The far end of dialog 3 is the callee's AS.
+    text: The P-CSCF rewrites the SDP to name the core termination of context 2.
+  - id: to-as
+    title: The 183 reaches the callee's AS
+    show: [r183-s-as3]
+    active: r183-s-as3
+    detail: []
+    text: The far end of dialog 3 is the callee's AS.
   - id: dialog2
     title: The AS copies the 183 onto the next dialog
     only: [r183-as-s2, r183-s-i]
@@ -1498,11 +1586,17 @@ steps:
     detail: []
     text: From the I-CSCF it goes back to the S-CSCF, its second pass there, and on to the caller's AS.
   - id: dialog1
+    title: The caller's AS copies the 183 onto dialog 1
+    only: [r183-as-s1]
+    active: r183-as-s1
+    detail: []
+    text: The caller's AS copies the 183 onto dialog 1 and sends it to the S-CSCF.
+  - id: to-pcscf
     title: The 183 reaches the caller's P-CSCF
-    only: [r183-as-s1, r183-s-p1]
+    show: [r183-s-p1]
     active: r183-s-p1
     detail: []
-    text: The caller's AS copies the 183 onto dialog 1.
+    text: The S-CSCF follows the Via back to the caller's P-CSCF.
   - id: relay1
     title: The caller's P-CSCF tells the relay of the answer too
     show: [mod1-put, mod1-ok]
@@ -1545,6 +1639,7 @@ lead: A PRACK is a request within a dialog. Each of the three dialogs has one PR
 steps:
   - id: dialog1
     title: UE 1's PRACK ends at the caller's AS
+    whole: true
     only: [prack-ue1-p, prack-p-s1, prack-s-as1, pok-as-s1, pok-s-p1, pok-p-ue1]
     active: prack-ue1-p
     checkpoint: true
@@ -1568,12 +1663,14 @@ steps:
     text: The 200 goes back the same way to the caller's AS.
   - id: dialog3
     title: The PRACK reaches UE 2, which answers 200
+    whole: true
     only: [prack-as-s3, prack-s-p3, prack-p-ue2, pok-ue2-p, pok-p-s3, pok-s-as3]
     active: prack-p-ue2
     detail: []
     text: |
       The callee's AS sends a PRACK on dialog 3.
       With the PRACK in, UE 2 stops sending the 183 again and answers 200.
+
 ```
 
 | Look at | What to see |
@@ -1598,6 +1695,7 @@ lead: The 200 OK retraces the INVITE; the ACK follows the route set of each dial
 steps:
   - id: confirm
     title: The callee's AS acknowledges UE 2's 200 OK (10, 11)
+    whole: true
     only: [ok-ue2-p, ok-p-s3, ok-s-as3, ack-as-s3, ack-s-p3, ack-p-ue2]
     active: ok-ue2-p
     detail: []
@@ -1607,6 +1705,7 @@ steps:
       The callee's AS sends the ACK for UE 2's 200 at once.
   - id: confirm-next
     title: The 200 OK of dialog 2 passes the I-CSCF (10, 11)
+    whole: true
     show: [ok-as-s2, ok-s-i, ok-i-s, ok-s-as2, ack-as-s2, ack-s-as2]
     active: ok-s-i
     detail: []
@@ -1615,6 +1714,7 @@ steps:
       The 200 OK retraces the INVITE, so it passes the I-CSCF; the ACK follows the route set, so it does not.
   - id: confirm-last
     title: The 200 OK reaches UE 1, and UE 1 sends the ACK (10, 11)
+    whole: true
     show: [ok-as-s1, ok-s-p1, ok-p-ue1, ack-ue1-p, ack-p-s1, ack-s-as1]
     active: ok-p-ue1
     detail: []
@@ -1644,13 +1744,21 @@ steps:
       The 180 reaches UE 1 over the nodes of the 183, and gets a PRACK.
       A callee whose resources are not there yet sends no 180 until they are.
   - id: answer
-    title: UE 2 answers, and the 200 OK reaches the callee's AS
-    only: [ok-ue2-p, ok-p-s3, ok-s-as3]
+    title: UE 2 answers with a 200 OK
+    only: [ok-ue2-p]
     active: ok-ue2-p
     checkpoint: true
     text: The 200 OK carries no SDP. The answer came in the reliable 183.
+  - id: to-as
+    title: The 200 OK reaches the callee's AS
+    show: [ok-p-s3, ok-s-as3]
+    active: ok-s-as3
+    detail: []
+    whole: true
+    text: The 200 OK takes the way of the 183, through the P-CSCF and the S-CSCF, to the callee's AS.
   - id: ack3
     title: The callee's AS acknowledges at once
+    whole: true
     show: [ack-as-s3, ack-s-p3, ack-p-ue2]
     active: ack-p-ue2
     detail: []
@@ -1682,14 +1790,17 @@ steps:
     text: The ACK follows the route set, so it skips the I-CSCF.
   - id: dialog1
     title: The 200 OK reaches UE 1
+    whole: true
     only: [ok-as-s1, ok-s-p1, ok-p-ue1]
     active: ok-p-ue1
     text: Dialog 1 is confirmed now.
   - id: ack1
     title: UE 1 sends the ACK
+    whole: true
     show: [ack-ue1-p, ack-p-s1, ack-s-as1]
     active: ack-ue1-p
     text: The ACK follows the route set to the AS at the far end of dialog 1.
+
 ```
 
 | Look at | What to see |
@@ -1721,27 +1832,43 @@ steps:
     text: It sends to the address it got in the 183, the access termination of context 1.
   - id: inside
     title: Inside the relay it passes two contexts
-    show: [agw-relay]
-    focus: [agw]
-    zoom: [ue1, agw, ue2, pcscf]
-    checkpoint: true
+    hide: [rtp-ue1-agw]
+    open: agw
+    show: [relay-a1-c1, relay-c1-c2, relay-c2-a2]
+    active: relay-c1-c2
     text: |
-      One call has two contexts in the relay.
+      One call has two contexts in the relay. The P-CSCF made one on the caller's pass and one on the callee's.
       The RTP crosses the relay twice, as it would cross the IMS-AGWs of two networks.
+  - id: targets
+    title: Where each termination sends
+    open: agw
+    show: [dst-a1, dst-c1, dst-c2, dst-a2]
+    active: dst-c1
+    detail: [dst-c2, dst-a2]
+    text: The PUT of the P-CSCF set where the sides of the UEs send; the SDP set the sides of the network. The two core terminations send to each other, so the RTP passes the two contexts in turn.
   - id: deliver
     title: The RTP reaches UE 2
-    show: [rtp-agw-ue2]
+    show: [rtp-ue1-agw, agw-relay, rtp-agw-ue2]
+    active: rtp-agw-ue2
     zoom: [ue1, agw, ue2, pcscf]
     detail: [agw-relay, rtp-agw-ue2]
     checkpoint: true
     text: The UEs never talk to each other directly. With the UEs behind two P-CSCFs, the call would look the same.
-  - id: latch
-    title: The relay picks where to send (latching)
-    only: [rtp-ue2-agw, agw-latch]
-    focus: [agw]
+
+  - id: first-packet
+    title: The first packet from UE 2 comes in
+    show: [rtp-ue2-agw]
+    active: rtp-ue2-agw
+    detail: []
     zoom: [ue1, agw, ue2, pcscf]
+    text: UE 2 starts to talk too. The source of this packet decides where the side of UE 2 sends.
+  - id: latch
+    title: Towards the UE it now sends to the first source (latching)
+    open: agw
+    only: [dst-a1, dst-c1, dst-c2, latch-a2-first]
+    active: latch-a2-first
     text: |
-      Towards the UE, it sends to where the first packet came from.
+      Towards the UE, it sends to where the first packet came from. Towards the network it keeps the SDP address.
       A UE behind NAT, such as a softphone on the host, sends from an address its SDP cannot know.
   - id: back
     title: UE 2's voice reaches UE 1
@@ -1767,20 +1894,13 @@ UE 1 -> relay access (context 1) -> relay core (context 1)
 | Ports for sending and receiving | The same port: symmetric RTP. |
 | RTCP | The port above the RTP port. At least every 5 seconds. |
 
-- Towards the UE, the relay sends to where the first packet came from. This is called latching. Towards the network, it sends where the latest SDP says.
+- Each pass of the P-CSCF, on the caller's side and on the callee's, handles the context of its own side only. So the RTP crosses the relay twice, as it would cross the IMS-AGWs of two networks, and the capture tells the two sides apart. With the UEs behind two P-CSCFs, the call would look the same.
+- Latching is for UEs behind NAT: a softphone on the host sends from an address that its SDP cannot know. The P-CSCF and the IMS-AGW of a real network do the same.
+- An RTCP compound packet holds a sender report (a receiver report while the UE sends nothing) and an SDES with the CNAME. An RTCP BYE ends the stream.
 
 The filter is `rtp || rtcp`. **Play Streams** plays the voice.
 
 > Guide: [12](../../../docs/guide/en/call.md#12-the-voice-flows-through-the-relay). RFC 3550 5.1, 6. RFC 3551 4.5.14. RFC 4961. IR.92 3.2.4.
-
----
-
-## Two contexts, and latching (12)
-
-- One call has two contexts in the relay: one from the pass of the P-CSCF on the caller's side, one from the pass on the callee's side. Each pass handles its own side only.
-- So the RTP crosses the relay twice, as it would cross the IMS-AGWs of two networks, and the capture tells the two sides apart. With the UEs behind two P-CSCFs, the call would look the same.
-- Latching is for UEs behind NAT: a softphone on the host sends from an address that its SDP cannot know. The P-CSCF and the IMS-AGW of a real network do the same.
-- An RTCP compound packet holds a sender report (a receiver report while the UE sends nothing) and an SDES with the CNAME. An RTCP BYE ends the stream.
 
 ---
 
@@ -1794,6 +1914,7 @@ lead: The BYE is a request within a dialog too, and the far end of each dialog a
 steps:
   - id: bye
     title: The caller's AS answers UE 1's BYE (13)
+    whole: true
     only: [bye-ue1-p, bye-p-s1, bye-s-as1, bok-as-s1, bok-s-p1, bok-p-ue1, del1, del1-ok]
     active: bye-ue1-p
     detail: []
@@ -1803,6 +1924,7 @@ steps:
       The P-CSCF sends the 200 on to UE 1, then deletes context 1.
   - id: bye-next
     title: The AS sends a BYE of its own in the next dialog (13)
+    whole: true
     show: [bye-as-s2, bye-s-as2, bok-as-s2, bok-s-as2]
     active: bye-as-s2
     detail: []
@@ -1810,6 +1932,7 @@ steps:
     text: The BYE of dialog 2 goes between the two ASs through the S-CSCF.
   - id: bye-last
     title: The BYE reaches UE 2, and the last 200 comes back (13)
+    whole: true
     show: [bye-as-s3, bye-s-p3, bye-p-ue2, bok-ue2-p, bok-p-s3, bok-s-as3, del2, del2-ok]
     active: bye-p-ue2
     detail: []
@@ -1831,12 +1954,14 @@ lead: The BYE goes dialog by dialog too, and the P-CSCF removes the context of i
 steps:
   - id: bye1
     title: UE 1 sends the BYE
+    whole: true
     only: [bye-ue1-p, bye-p-s1, bye-s-as1]
     active: bye-ue1-p
     checkpoint: true
     text: The BYE is a request within the dialog, and follows the route set to the caller's AS.
   - id: ok1
     title: The caller's AS answers 200
+    whole: true
     show: [bok-as-s1, bok-s-p1, bok-p-ue1]
     active: bok-s-p1
     detail: []
@@ -1866,6 +1991,7 @@ steps:
     text: The 200 goes back the same way to the caller's AS.
   - id: dialog3
     title: The BYE reaches UE 2
+    whole: true
     only: [bye-as-s3, bye-s-p3, bye-p-ue2]
     active: bye-p-ue2
     detail: []
@@ -1873,6 +1999,7 @@ steps:
     text: The callee's AS sends a BYE on dialog 3.
   - id: ok3
     title: UE 2 sends the last 200
+    whole: true
     only: [bok-ue2-p, bok-p-s3, bok-s-as3]
     active: bok-ue2-p
     detail: []
@@ -2034,14 +2161,20 @@ steps:
   - id: r404
     checkpoint: true
     title: The S-CSCF answers 404
-    open: scscf
     show: [r404-s-as]
     text: The 404 answers the new INVITE of the AS. Here too the first packet comes from the S-CSCF.
+
 ```
 
 - An unknown number has no ENUM record. This project has no BGCF, so the S-CSCF answers 404.
 
 > Guide: [3](../../../docs/guide/en/call.md#3-the-s-cscf-turns-the-number-into-a-sip-uri). TS 24.229 5.4.3.2.
+
+---
+
+# Reference
+
+Where the code is, and how to run it yourself.
 
 ---
 

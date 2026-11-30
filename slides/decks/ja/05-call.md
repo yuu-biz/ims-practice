@@ -8,9 +8,23 @@ format: visual
 ```ims-model
 nodes:
   - {id: ue1, label: UE 1, role: 発信者, at: [0, 0]}
-  - {id: agw, label: IMS-AGW, role: メディア中継ノード, at: [0, 1]}
+  - id: agw
+    label: IMS-AGW
+    role: メディア中継ノード
+    at: [0, 1]
+    parts:
+      - {id: a1, label: アクセス側 1, at: [0, 0]}
+      - {id: c1, label: コア側 1, at: [1, 0]}
+      - {id: a2, label: アクセス側 2, at: [0, 1]}
+      - {id: c2, label: コア側 2, at: [1, 1]}
   - {id: ue2, label: UE 2, role: 着信者, at: [0, 2]}
-  - {id: pcscf, label: P-CSCF, role: 両方の UE を担当, at: [1, 1]}
+  - id: pcscf
+    label: P-CSCF
+    role: 両方の UE を担当
+    at: [1, 1]
+    parts:
+      - {id: route, label: 向きを見分ける, at: [0, 0]}
+      - {id: sdp, label: ヘッダと SDP, at: [1, 0]}
   - {id: icscf, label: I-CSCF, role: ホーム網の入口, at: [2, 0]}
   - {id: hss, label: HSS, role: 加入者のデータ, at: [4, 0]}
   - id: scscf
@@ -27,18 +41,22 @@ events:
   - id: inv-ue1-p
     msg: INVITE
     from: ue1
-    to: pcscf
+    to: pcscf.route
     proto: SIP
     fields:
       - Request-URI: "`tel:+1-202-555-0102` 番号だけで、居場所は知らない"
       - Route: "P-CSCF と、登録で受け取った Service-Route（`sip:orig@scscf...`）"
       - Supported: "`100rel`、`timer`、`199`、`precondition`"
-      - Session-Expires: 1800。UE 1 が UPDATE でセッションを更新する
       - SDP のオファー: UE 1 のアドレスとポート。PCMU と telephone-event
-      - "`a=curr` と `a=des`": プリコンディション。UE 1 の資源はもうある
+  - id: p-sdp-ue1
+    val: 172.28.0.100
+    note: SDP の c=（UE 1）
+    at: pcscf.sdp
+    slot: c
   - id: p-orig
-    do: 発信側だと判断する
-    at: pcscf
+    val: 発信側
+    note: 一番上の Route を読む
+    at: pcscf.route
     fields:
       - 一番上の Route: "Path のユーザー部 `term` が無い"
       - 残りの Route: Service-Route と一致するかを確かめる
@@ -72,16 +90,18 @@ events:
     to: pcscf
     proto: HTTP
     note: (コンテキスト 1)
-  - id: p-rewrite
-    do: ヘッダを足し、SDP を書き換える
-    at: pcscf
+  - id: p-sdp-core
+    val: 172.28.0.50
+    note: SDP の c=（コア側 1）
+    at: pcscf.sdp
+    slot: c
     fields:
       - P-Asserted-Identity: UE 1 の既定の公開の識別子
       - Record-Route: P-CSCF。あとの要求がここを通る
       - "SDP の `c=` と `m=`": コンテキスト 1 のコア側のターミネーション
   - id: inv-p-s
     msg: INVITE
-    from: pcscf
+    from: pcscf.sdp
     to: scscf
     proto: SIP
     fields:
@@ -647,6 +667,21 @@ events:
       - 間隔と大きさ: 20 ms ごと。G.711 μ-law が 160 バイト
       - 宛先: コンテキスト 1 のアクセス側のターミネーション
       - ポート: 受信と同じポートから送る。対称 RTP
+  - id: relay-a1-c1
+    flow: RTP
+    from: agw.a1
+    to: agw.c1
+  - id: relay-c1-c2
+    flow: RTP
+    from: agw.c1
+    to: agw.c2
+    fields:
+      - 経路: "アクセス（1）、コア（1）、コア（2）、アクセス（2）"
+      - コア側 1 の送り先: アンサーの SDP で知ったコア側 2 のアドレス
+  - id: relay-c2-a2
+    flow: RTP
+    from: agw.c2
+    to: agw.a2
   - id: agw-relay
     do: 2 つのコンテキストを通す
     at: agw
@@ -666,9 +701,35 @@ events:
     from: ue2
     to: agw
     proto: RTP
-  - id: agw-latch
-    do: 送り先を決める（ラッチング）
-    at: agw
+  - id: dst-a1
+    val: UE 1
+    note: 送り先
+    at: agw.a1
+    slot: dst
+  - id: dst-c1
+    val: コア側 2
+    note: 送り先（SDP）
+    at: agw.c1
+    slot: dst
+  - id: dst-c2
+    val: コア側 1
+    note: 送り先（SDP）
+    at: agw.c2
+    slot: dst
+    fields:
+      - 網の側: 最新の SDP のアドレスへ送る。ラッチングしない
+  - id: dst-a2
+    val: UE 2
+    note: 送り先（SDP）
+    at: agw.a2
+    slot: dst
+    fields:
+      - 決めたもの: P-CSCF の PUT。UE 2 の SDP のアドレス
+  - id: latch-a2-first
+    val: 最初の送信元
+    note: UE 2 への送り先（ラッチング）
+    at: agw.a2
+    slot: dst
     fields:
       - UE 側: 最初に受け取ったパケットの送信元へ送る
       - 網の側: 最新の SDP のアドレスへ送る
@@ -978,6 +1039,13 @@ events:
 id: nodes
 lead: 1 台のノードが発信側と着信側の 2 つの立場で動きます。これがこのデッキのキャプチャを読む鍵です。
 steps:
+  - id: all
+    title: 通話に関わる 9 つのノード
+    whole: true
+    focus: [ue1, agw, ue2, pcscf, icscf, hss, scscf, mmtel, dns]
+    text: |
+      信号は UE から P-CSCF、S-CSCF、MMTel AS、I-CSCF を通り、HSS と DNS は問い合わせに答えます。
+      音声だけは左の列の UE と IMS-AGW のあいだを流れます。
   - id: ues
     title: UE 1（172.28.0.100）と UE 2（172.28.0.101）
     focus: [ue1, ue2]
@@ -1045,17 +1113,20 @@ lead: INVITE は S-CSCF を 2 回通り、そのたびに MMTel AS へ寄りま�
 steps:
   - id: orig
     title: INVITE が発信者の S-CSCF に届く（1、2）
+    whole: true
     show: [inv-ue1-p, inv-p-s]
     detail: []
     text: UE 1 は P-CSCF に INVITE を送り、P-CSCF は Service-Route の S-CSCF へ送ります。
   - id: as-orig
     title: 発信側の AS が新しい INVITE を送り返す（3）
+    whole: true
     show: [inv-s-as1, inv-as-s1]
     active: inv-s-as1
     detail: []
     text: S-CSCF は iFC に従って INVITE を AS に送ります。AS は自分の Call-ID で新しい INVITE を送り返します。
   - id: entry
     title: ホーム網の入口で所在を尋ねる（4、5）
+    whole: true
     show: [inv-s-i, lir, lia, inv-i-s]
     active: lir
     detail: []
@@ -1065,12 +1136,14 @@ steps:
       I-CSCF は HSS に着信者の S-CSCF を尋ね、INVITE は同じ S-CSCF に戻ります。
   - id: as-term
     title: 着信側の AS がもう一度送り返す（6）
+    whole: true
     show: [inv-s-as2, inv-as-s2]
     active: inv-s-as2
     detail: []
     text: 今度は着信者を担当する立場で、同じ AS に寄ります。
   - id: term
     title: Path に沿って UE 2 に届く（6、7）
+    whole: true
     show: [inv-s-p, inv-p-ue2]
     active: inv-p-ue2
     detail: []
@@ -1129,38 +1202,44 @@ steps:
       Route は 2 つで、P-CSCF と、登録で受け取った Service-Route です。
   - id: orig
     title: P-CSCF が発信側だと判断する
-    show: [p-orig]
-    focus: [pcscf]
-    text: 一番上の Route に、自分の Path にある `term` が無いので、発信側の通過です。
+    open: pcscf
+    show: [p-sdp-ue1, p-orig]
+    active: p-orig
+    text: |
+      一番上の Route に、自分の Path にある `term` が無いので、発信側の通過です。
+      届いた SDP の `c=` はまだ UE 1 のアドレスです。
   - id: context
     title: 中継ノードにコンテキストを作らせる
+    zoom: [ue1, agw, ue2, pcscf]
     checkpoint: true
     show: [ctx1-post]
-    zoom: [ue1, agw, ue2, pcscf]
     text: |
       UE 1 に向いたアクセス側と、網に向いたコア側のターミネーションを求めます。
       これは SIP ではなく、このプロジェクトの小さな HTTP の API です。
   - id: context-ok
     title: 中継ノードがコンテキストを返す
-    show: [ctx1-ok]
     zoom: [ue1, agw, ue2, pcscf]
-    text: 中継ノードは 2 つのターミネーションのアドレスを答えます。
+    show: [ctx1-ok]
+    active: ctx1-ok
+    text: 中継ノードは 2 つのターミネーションのアドレスを答えます。P-CSCF はこのコンテキストを自分の側のものとして持ちます。
   - id: set
     title: アクセス側の送り先を教える
+    zoom: [ue1, agw, ue2, pcscf]
     show: [set1-put, set1-ok]
     hide: [ctx1-post, ctx1-ok]
     active: set1-put
     detail: [set1-put]
-    zoom: [ue1, agw, ue2, pcscf]
     text: コンテキストを作る POST には送り先が入りません。UE 1 の SDP のアドレスは、そのあとの PUT で教えます。
   - id: rewrite
-    title: P-CSCF がヘッダを足し、SDP を書き換える
+    title: SDP の c= が中継ノードのコア側に変わる
+    hide: [set1-put, set1-ok]
+    open: pcscf
     checkpoint: true
-    show: [p-rewrite]
-    focus: [pcscf]
+    show: [p-sdp-core]
+    active: p-sdp-core
     text: |
-      網が信じるのは From ではなく P-Asserted-Identity です。UE が From に何を書いても関係ありません。
       SDP はコア側のターミネーションを指します。この先の網に UE 1 は見えません。
+      P-CSCF は P-Asserted-Identity と Record-Route も足します。網が信じるのは From ではなく P-Asserted-Identity です。
   - id: forward
     title: INVITE が S-CSCF に届く
     show: [inv-p-s]
@@ -1423,6 +1502,7 @@ lead: 183 は INVITE の道を逆にたどって I-CSCF を通り、PRACK はル
 steps:
   - id: answer
     title: 183 が INVITE の道を逆にたどる（8）
+    whole: true
     only: [r183-ue2-p, r183-p-s3, r183-s-as3, r183-as-s2, r183-s-i, r183-i-s, r183-s-as2, r183-as-s1, r183-s-p1, r183-p-ue1]
     active: r183-ue2-p
     detail: []
@@ -1432,6 +1512,7 @@ steps:
       2 つの MMTel AS は、受けた 183 をそれぞれ次のダイアログに写します。
   - id: prack
     title: UE 1 の PRACK が発信側の AS で終わる（9）
+    whole: true
     show: [prack-ue1-p, prack-p-s1, prack-s-as1, pok-as-s1, pok-s-p1, pok-p-ue1]
     active: prack-ue1-p
     detail: []
@@ -1441,6 +1522,7 @@ steps:
       ダイアログ 1 の相手は発信側の AS で、AS がすぐ 200 で答えます。
   - id: prack-next
     title: AS が次のダイアログで自分の PRACK を送る（9）
+    whole: true
     show: [prack-as-s2, prack-s-as2, pok-as-s2, pok-s-as2, prack-as-s3, prack-s-p3, prack-p-ue2, pok-ue2-p, pok-p-s3, pok-s-as3]
     active: prack-p-ue2
     detail: []
@@ -1478,11 +1560,17 @@ steps:
     zoom: [ue1, agw, ue2, pcscf]
     text: 答えた側に向いたターミネーション、ここではアクセス側に、UE 2 がどこで受けるかを伝えます。
   - id: up
-    title: 183 が着信側の AS に届く
-    show: [r183-p-s3, r183-s-as3]
+    title: 183 が S-CSCF に届く
+    show: [r183-p-s3]
     active: r183-p-s3
     checkpoint: true
-    text: P-CSCF は SDP を、コンテキスト 2 のコア側を指すように書き換えます。ダイアログ 3 の相手は着信側の AS です。
+    text: P-CSCF は SDP を、コンテキスト 2 のコア側を指すように書き換えます。
+  - id: to-as
+    title: 183 が着信側の AS に届く
+    show: [r183-s-as3]
+    active: r183-s-as3
+    detail: []
+    text: ダイアログ 3 の相手は着信側の AS です。
   - id: dialog2
     title: AS が 183 を次のダイアログに写す
     only: [r183-as-s2, r183-s-i]
@@ -1498,11 +1586,17 @@ steps:
     detail: []
     text: I-CSCF から S-CSCF に戻り、発信側の AS に届きます。S-CSCF はこれで 2 回目です。
   - id: dialog1
+    title: 発信側の AS が 183 をダイアログ 1 に写す
+    only: [r183-as-s1]
+    active: r183-as-s1
+    detail: []
+    text: 発信側の AS が 183 をダイアログ 1 に写し、S-CSCF に送ります。
+  - id: to-pcscf
     title: 183 が発信側の P-CSCF に届く
-    only: [r183-as-s1, r183-s-p1]
+    show: [r183-s-p1]
     active: r183-s-p1
     detail: []
-    text: 発信側の AS が 183 をダイアログ 1 に写します。
+    text: S-CSCF は Via をたどり、発信側の P-CSCF に返します。
   - id: relay1
     title: 発信側の P-CSCF もアンサーを伝える
     show: [mod1-put, mod1-ok]
@@ -1547,6 +1641,7 @@ steps:
     title: UE 1 の PRACK が発信側の AS で終わる
     only: [prack-ue1-p, prack-p-s1, prack-s-as1, pok-as-s1, pok-s-p1, pok-p-ue1]
     active: prack-ue1-p
+    whole: true
     checkpoint: true
     text: |
       PRACK はルートセットに沿って、P-CSCF と S-CSCF を通ります。
@@ -1571,6 +1666,7 @@ steps:
     only: [prack-as-s3, prack-s-p3, prack-p-ue2, pok-ue2-p, pok-p-s3, pok-s-as3]
     active: prack-p-ue2
     detail: []
+    whole: true
     text: |
       着信側の AS がダイアログ 3 で PRACK を送ります。
       PRACK が届いたので、UE 2 は 183 を送り直すのをやめ、200 で答えます。
@@ -1598,6 +1694,7 @@ lead: 200 OK は INVITE の道を逆にたどり、ACK はダイアログごと�
 steps:
   - id: confirm
     title: UE 2 の 200 OK に着信側の AS が ACK を返す（10、11）
+    whole: true
     only: [ok-ue2-p, ok-p-s3, ok-s-as3, ack-as-s3, ack-s-p3, ack-p-ue2]
     active: ok-ue2-p
     detail: []
@@ -1607,6 +1704,7 @@ steps:
       着信側の AS は UE 2 の 200 にすぐ ACK を返します。
   - id: confirm-next
     title: ダイアログ 2 の 200 OK が I-CSCF を通る（10、11）
+    whole: true
     show: [ok-as-s2, ok-s-i, ok-i-s, ok-s-as2, ack-as-s2, ack-s-as2]
     active: ok-s-i
     detail: []
@@ -1615,6 +1713,7 @@ steps:
       200 OK は INVITE の道を逆にたどるので I-CSCF を通り、ACK はルートセットに沿うので通りません。
   - id: confirm-last
     title: 200 OK が UE 1 に届き、UE 1 が ACK を送る（10、11）
+    whole: true
     show: [ok-as-s1, ok-s-p1, ok-p-ue1, ack-ue1-p, ack-p-s1, ack-s-as1]
     active: ok-p-ue1
     detail: []
@@ -1644,17 +1743,25 @@ steps:
       180 も 183 と同じノードを通って UE 1 に届き、PRACK が返ります。
       資源がまだ無い着信側は、資源がそろうまで 180 を送りません。
   - id: answer
-    title: UE 2 が応答し、200 OK が着信側の AS に届く
+    title: UE 2 が応答して 200 OK を返す
     checkpoint: true
-    only: [ok-ue2-p, ok-p-s3, ok-s-as3]
+    only: [ok-ue2-p]
     active: ok-ue2-p
     text: 200 OK に SDP はありません。アンサーは信頼性のある 183 で届いています。
+  - id: to-as
+    title: 200 OK が着信側の AS に届く
+    show: [ok-p-s3, ok-s-as3]
+    active: ok-s-as3
+    detail: []
+    whole: true
+    text: 200 OK は 183 と同じ道で、P-CSCF と S-CSCF を通って着信側の AS に届きます。
   - id: ack3
     title: 着信側の AS がすぐ ACK を返す
     checkpoint: true
     show: [ack-as-s3, ack-s-p3, ack-p-ue2]
     active: ack-p-ue2
     detail: []
+    whole: true
     text: |
       AS は UE 2 の 200 に、自分のダイアログですぐ ACK を返します。
       だから UE 2 への ACK が UE 1 への 200 より先に来ることがあります。
@@ -1684,11 +1791,13 @@ steps:
     title: 200 OK が UE 1 に届く
     only: [ok-as-s1, ok-s-p1, ok-p-ue1]
     active: ok-p-ue1
+    whole: true
     text: これでダイアログ 1 が確定します。
   - id: ack1
     title: UE 1 が ACK を送る
     show: [ack-ue1-p, ack-p-s1, ack-s-as1]
     active: ack-ue1-p
+    whole: true
     text: ACK はルートセットに沿って、ダイアログ 1 の相手の AS に届きます。
 ```
 
@@ -1721,27 +1830,43 @@ steps:
     text: 宛先は、UE 1 が 183 で受け取ったアドレスです。コンテキスト 1 のアクセス側のターミネーションです。
   - id: inside
     title: 中継ノードの中で 2 つのコンテキストを通る
-    checkpoint: true
-    show: [agw-relay]
-    focus: [agw]
-    zoom: [ue1, agw, ue2, pcscf]
+    hide: [rtp-ue1-agw]
+    open: agw
+    show: [relay-a1-c1, relay-c1-c2, relay-c2-a2]
+    active: relay-c1-c2
     text: |
-      1 つの通話に、中継ノードのコンテキストが 2 つあります。
+      1 つの通話に、中継ノードのコンテキストが 2 つあります。発信側と着信側を通る P-CSCF が、1 つずつ作りました。
       2 つの網の IMS-AGW を通るのと同じように、RTP は中継ノードを 2 回通ります。
+  - id: targets
+    title: それぞれのターミネーションの送り先
+    open: agw
+    show: [dst-a1, dst-c1, dst-c2, dst-a2]
+    active: dst-c1
+    detail: [dst-c2, dst-a2]
+    text: UE 側の送り先は P-CSCF の PUT で、網の側の送り先は SDP で決まりました。コア側どうしが互いを送り先にしているので、RTP は 2 つのコンテキストを続けて通ります。
   - id: deliver
     title: RTP が UE 2 に届く
     checkpoint: true
-    show: [rtp-agw-ue2]
+    show: [rtp-ue1-agw, agw-relay, rtp-agw-ue2]
+    active: rtp-agw-ue2
     detail: [agw-relay, rtp-agw-ue2]
     zoom: [ue1, agw, ue2, pcscf]
     text: UE どうしは直接やり取りしません。2 台の UE が別々の P-CSCF の後ろにいても、通話は同じに見えます。
-  - id: latch
-    title: 中継ノードが送り先を決める（ラッチング）
-    only: [rtp-ue2-agw, agw-latch]
-    focus: [agw]
+
+  - id: first-packet
+    title: UE 2 から最初のパケットが届く
+    show: [rtp-ue2-agw]
+    active: rtp-ue2-agw
+    detail: []
     zoom: [ue1, agw, ue2, pcscf]
+    text: UE 2 も話し始めます。このパケットの送信元が UE 2 側の送り先を決めます。
+  - id: latch
+    title: UE 側の送り先が最初の送信元に変わる（ラッチング）
+    open: agw
+    only: [dst-a1, dst-c1, dst-c2, latch-a2-first]
+    active: latch-a2-first
     text: |
-      UE 側では最初に受け取ったパケットの送信元を送り先にします。
+      UE 側では最初に受け取ったパケットの送信元を送り先にします。網の側は SDP のアドレスのままです。
       ホストのソフトフォンのように NAT の後ろの UE は、SDP に書けないアドレスから送ってきます。
   - id: back
     title: UE 2 の音声が UE 1 に届く
@@ -1767,20 +1892,13 @@ UE 1 -> relay access (context 1) -> relay core (context 1)
 | 送信と受信のポート | 同じポート。対称 RTP。 |
 | RTCP | RTP の 1 つ上のポート。5 秒に 1 回以上。 |
 
-- 中継ノードは、UE 側では、最初に受け取ったパケットの送信元を送り先にします。ラッチングと呼びます。網の側では、最新の SDP のアドレスへ送ります。
+- 発信側と着信側を通る P-CSCF は、どちらの通過でも自分の側のコンテキストだけを扱います。だから RTP は 2 つの網の IMS-AGW を通るのと同じように中継ノードを 2 回通り、キャプチャでも 2 つの側を見分けられます。2 台の UE が別々の P-CSCF の後ろにいても、通話は同じに見えます。
+- ラッチングは NAT の後ろの UE のためです。ホストのソフトフォンは、SDP には書けないアドレスから送ってきます。実際の網の P-CSCF と IMS-AGW も同じことをします。
+- RTCP の複合パケットには、送信の報告（UE が何も送っていない間は受信の報告）と、CNAME の入った SDES があります。RTCP の BYE で流れが終わります。
 
 フィルタは `rtp || rtcp` です。**Play Streams** で音声を聞きます。
 
 > 手順書 [12](../../../docs/guide/ja/call.md#12-音声が中継ノードを通って流れる)。RFC 3550 5.1、6。RFC 3551 4.5.14。RFC 4961。IR.92 3.2.4。
-
----
-
-## 2 つのコンテキストとラッチング（12）
-
-- 1 つの通話に、中継ノードのコンテキストが 2 つあります。発信側を通る P-CSCF が 1 つ、着信側を通る P-CSCF がもう 1 つを作ります。P-CSCF はどちらの通過でも、自分の側だけを扱います。
-- だから RTP は、2 つの網の IMS-AGW を通るのと同じように、中継ノードを 2 回通ります。キャプチャでも 2 つの側を見分けられます。2 台の UE が別々の P-CSCF の後ろにいても、通話は同じに見えます。
-- ラッチングは NAT の後ろの UE のためです。ホストのソフトフォンは、SDP には書けないアドレスから送ってきます。実際の網の P-CSCF と IMS-AGW も同じことをします。
-- RTCP の複合パケットには、送信の報告（UE が何も送っていない間は受信の報告）と、CNAME の入った SDES があります。RTCP の BYE で流れが終わります。
 
 ---
 
@@ -1794,6 +1912,7 @@ lead: BYE もダイアログの中の要求で、ダイアログごとに相手�
 steps:
   - id: bye
     title: UE 1 の BYE に発信側の AS が答える（13）
+    whole: true
     only: [bye-ue1-p, bye-p-s1, bye-s-as1, bok-as-s1, bok-s-p1, bok-p-ue1, del1, del1-ok]
     active: bye-ue1-p
     detail: []
@@ -1803,6 +1922,7 @@ steps:
       P-CSCF は、200 を UE 1 に送ってから、コンテキスト 1 を削除します。
   - id: bye-next
     title: AS が次のダイアログで自分の BYE を送る（13）
+    whole: true
     show: [bye-as-s2, bye-s-as2, bok-as-s2, bok-s-as2]
     active: bye-as-s2
     detail: []
@@ -1810,6 +1930,7 @@ steps:
     text: ダイアログ 2 の BYE は、2 つの AS のあいだを S-CSCF を通って進みます。
   - id: bye-last
     title: BYE が UE 2 に届き、最後の 200 が返る（13）
+    whole: true
     show: [bye-as-s3, bye-s-p3, bye-p-ue2, bok-ue2-p, bok-p-s3, bok-s-as3, del2, del2-ok]
     active: bye-p-ue2
     detail: []
@@ -1834,12 +1955,14 @@ steps:
     checkpoint: true
     only: [bye-ue1-p, bye-p-s1, bye-s-as1]
     active: bye-ue1-p
+    whole: true
     text: BYE はダイアログの中の要求で、ルートセットに沿って発信側の AS まで進みます。
   - id: ok1
     title: 発信側の AS が 200 で答える
     show: [bok-as-s1, bok-s-p1, bok-p-ue1]
     active: bok-s-p1
     detail: []
+    whole: true
     text: AS は UE 1 の BYE に、自分のダイアログで答えます。
   - id: delete1
     title: P-CSCF がコンテキスト 1 を削除する
@@ -1870,12 +1993,14 @@ steps:
     only: [bye-as-s3, bye-s-p3, bye-p-ue2]
     active: bye-p-ue2
     detail: []
+    whole: true
     text: 着信側の AS がダイアログ 3 で BYE を送ります。
   - id: ok3
     title: UE 2 が最後の 200 を返す
     only: [bok-ue2-p, bok-p-s3, bok-s-as3]
     active: bok-ue2-p
     detail: []
+    whole: true
     text: 最後の 200 は UE 2 から返ります。
   - id: delete2
     title: P-CSCF がコンテキスト 2 を削除する
@@ -2034,7 +2159,6 @@ steps:
   - id: r404
     checkpoint: true
     title: S-CSCF が 404 で答える
-    open: scscf
     show: [r404-s-as]
     text: 404 は AS の新しい INVITE への応答です。ここでも最初のパケットの送信元が S-CSCF です。
 ```
@@ -2042,6 +2166,12 @@ steps:
 - 存在しない番号には ENUM のレコードがありません。このプロジェクトには BGCF が無いので、S-CSCF が 404 で答えます。
 
 > 手順書 [3](../../../docs/guide/ja/call.md#3-s-cscf-が番号を-sip-uri-に変える)。TS 24.229 5.4.3.2。
+
+---
+
+# 参照
+
+コードの場所と、自分で動かす手順をまとめます。
 
 ---
 
