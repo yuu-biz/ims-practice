@@ -2,7 +2,7 @@
 
 [日本語](../ja/call.md)
 
-> This guide has the steps to run the setup and see it for yourself. The explanation that is understood by reading alone, of how it works and why, is in the book: [From a number to the other phone](../../book/en/call.md), [Transactions, dialogs and media negotiation in a call](../../book/en/call-signaling.md).
+> Both the 180 while the phone rings and the 200 OK when it is answered travel back to the caller. In this call the audio destination is agreed earlier, in the 183. For the route and SDP negotiation, see [From a number to the other phone](../../book/en/call.md), [Transactions, dialogs and media negotiation in a call](../../book/en/call-signaling.md).
 
 This guide makes one call from UE 1 to UE 2 by telephone number and walks through every message in the capture: how the number becomes a SIP address, how each CSCF finds the next one, how the two UEs agree on the media, and how the voice flows through the media relay.
 
@@ -102,7 +102,7 @@ RTP runs on ports that only the SDP announces. Wireshark finds them when the cap
     | BYE, 200 (BYE) (13) |          |          |          |          |          |          |          |
 ```
 
-The I-CSCF is not in the route set. It does not record-route, so the PRACK, the ACK and the BYE skip it.
+The I-CSCF column carries the initial INVITE and its responses, then stays empty for the PRACK, ACK and BYE. The I-CSCF did not add Record-Route to the INVITE, so it is absent from the route set for those later requests.
 
 The MMTel AS takes part twice, once for each user (steps 3 and 6). It is a routeing B2BUA (TS 24.229 5.7.5): it answers the INVITE that it gets and sends a new one, with a Call-ID of its own. The call therefore has three dialogs: UE 1 with the caller's AS, that AS with the callee's AS, and that AS with UE 2. A request within a dialog ends at the far end of its dialog, and the AS sends it on in the next one.
 

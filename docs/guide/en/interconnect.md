@@ -2,7 +2,7 @@
 
 [日本語](../ja/interconnect.md)
 
-> This guide has the steps to run the setup and see it for yourself. The explanation that is understood by reading alone, of how it works and why, is in the book: [Interconnection between networks](../../book/en/interconnect.md).
+> In the example call from network A to network B, the INVITE on the interconnect runs from one IBCF to the other. The audio from the same call crosses between the two TrGWs. To follow the call inside each network, see [Interconnection between networks](../../book/en/interconnect.md).
 
 This guide joins two IMS networks of two operators and follows a call, a call back and short messages in both directions between them. On the border of each network sit an IBCF, which handles the SIP, a TrGW, which relays the media, and a Diameter Edge Agent (DEA), which relays the Diameter that the short messages take between the networks. The guide shows what each of them changes in the messages, what each network sees of the other in its capture, and what happens when the agreements of the two operators do not match.
 
@@ -152,7 +152,7 @@ UE A1  P-CSCF  S-CSCF  MMTel  DNS-A  IBCF-A ║ IBCF-B  I-CSCF  HSS-B  S-CSCF  P
   |<=================== RTP: AGW, TrGW-A, TrGW-B (9) ===================================>|
 ```
 
-The double line is the link between the networks, `nni0`. The messages over it belong to the dialog between IBCF-A and IBCF-B, which neither UE sees.
+The double line marks the interconnect, `nni0`. The Call-ID of the INVITE crossing it does not appear in a capture at either UE. It belongs to the dialog between IBCF-A and IBCF-B.
 
 The call has four dialogs: UE A1 and the MMTel AS, the MMTel AS and IBCF-A, IBCF-A and IBCF-B, and IBCF-B and UE B1. The MMTel AS and each IBCF are B2BUAs: each ends one dialog and starts the next with a Call-ID of its own. The P-CSCF, the S-CSCF and the I-CSCF are proxies and keep the dialog they pass on. Network B has no AS in the path of this call, so its side adds no dialog.
 

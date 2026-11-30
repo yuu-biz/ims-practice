@@ -1,6 +1,6 @@
 # What application servers add
 
-Forwarding a call, barring outgoing calls, withholding a number, a short message, an announcement before a call is rejected: none of these is decided by a CSCF. A CSCF only routes requests and knows nothing of a user's settings. The services belong to application servers (ASs), which sit beside the route.
+To forward a call, someone has to know which subscriber enabled forwarding and which number they chose. The CSCFs routing the INVITE do not hold that setting. The S-CSCF passes the request to an application server (AS) that can look it up and decide where the call should go. Application servers also handle outgoing call barring, number withholding, short messages and announcements played before rejecting a call.
 
 The S-CSCF matches each request against the initial filter criteria (iFCs) in the user's profile, and hands the request to the AS of the criterion that matched. It puts the AS first in Route and itself second, with an original dialog identifier (ODI) on its own URI. When the AS sends the request back, the request comes to the S-CSCF with the ODI, and the S-CSCF goes on matching after the criterion that matched. This chapter shows how that works, and what the three servers of this repository add.
 

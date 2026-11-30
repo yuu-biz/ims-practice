@@ -1,6 +1,6 @@
 # Go for reading the code
 
-This appendix is optional. The chapters of the book are written so that their figures and text carry them without any Go. For those who want to read the excerpts of code themselves, it explains the Go that this repository uses, one excerpt at a time.
+Two requests can reach the same S-CSCF and only one has to wait for a lock. The reason is in the argument the code passes when it takes the lock: `privateID`. This appendix explains the Go idioms in excerpts like that one. Each chapter’s figures and text cover the signalling and the outcome on their own.
 
 It is not an introduction to Go. It explains only what is needed to follow the excerpts. To learn Go itself, the official [A Tour of Go](https://go.dev/tour/) and [Effective Go](https://go.dev/doc/effective_go) are the way in.
 

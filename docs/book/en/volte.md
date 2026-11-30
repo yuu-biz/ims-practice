@@ -75,7 +75,7 @@ In the code of the S-CSCF, this fork is these lines.
 
 ![The S-CSCF sends a MAR, the HSS computes an authentication vector and returns RAND and AUTN, XRES, CK and IK in the MAA](figures/09-volte.challenge.maa.svg)
 
-What the HSS returns is no password but an authentication vector that is good for one use. The HSS steps SQN_HE once, picks a new RAND, and computes the other values from the subscriber's K and OPc with MILENAGE (TS 33.102 6.3.2, TS 35.206).
+The MAA in the figure carries RAND, AUTN, XRES, CK and IK. Together they form the vector for this one authentication. The HSS does not send the subscriber’s secret key K in the MAA. The HSS steps SQN_HE once, picks a new RAND, and computes the other values from the subscriber's K and OPc with MILENAGE (TS 33.102 6.3.2, TS 35.206).
 
 [internal/aka/aka.go](../../../internal/aka/aka.go)
 

@@ -1,6 +1,8 @@
 # Refresh, deregistration, subscription and removal by the network
 
-The 200 OK settles the registration, but that is not the end of it. A registration has an expiry, and the UE registers again before it. A registration ends in one of three ways: the UE deregisters, the expiry passes without a refresh, or the network cancels it. Whichever way it ends, the S-CSCF tells the nodes that subscribe to the registration state with a NOTIFY, and the HSS with a SAR. Only when the HSS cancels the registration does the S-CSCF send no SAR, since the HSS started that procedure.
+The 200 OK to the initial registration tells the UE how long its binding will last. A UE that wants to keep it registers again before it expires. Who finds out when the binding goes away?
+
+If the UE deregisters or the binding expires without a refresh, the S-CSCF sends a NOTIFY to the subscribers and a SAR to the HSS. Subscribers also get a NOTIFY when the HSS cancels the registration. In that case the HSS started the procedure, so the S-CSCF sends it no SAR.
 
 The subscribers are the P-CSCF, the UE and the application server IP-SM-GW. A NOTIFY says what became of a binding in the value of its `event`. Each subscriber decides what to do next from that value. The P-CSCF ends the IP association, the UE decides whether to register again, and the IP-SM-GW writes into the HSS that it handles the user's short messages, or takes that back.
 

@@ -26,7 +26,7 @@ For the party that offered, this lead does no harm. RFC 3264 8.3.1 has a party t
 
 ## Three states kept apart
 
-To reason about this, three things must be kept apart.
+Just after port B is offered, A is still the last port agreed in SIP. The relay may already be sending to B. The table shows which values the controller can consult to tell these states apart.
 
 | State | What it is | Where the P-CSCF keeps it | Where the IBCF keeps it |
 | --- | --- | --- | --- |

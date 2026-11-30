@@ -1,6 +1,6 @@
 # What IMS does
 
-IMS divides the work that a network must do for a phone call between nodes that each have one job. The work is registration, where a phone tells the network where it is and proves who it is; the signalling of a call, which finds the callee from a number and alerts them; the services that change a call, such as forwarding and barring; and the media, which carries the voice itself. SIP carries the signalling of registrations and calls, Diameter carries the questions to the subscriber data, and RTP carries the voice.
+Dial a number and the other phone rings. When someone answers, you hear their voice. The network knows where to send the call because the phone registered earlier, proving its identity and giving its current contact address. SIP carries the registration and the call signalling, Diameter carries queries about the subscriber, and RTP carries the voice. Forwarding can change which phone rings, and barring can stop the call altogether. IMS gives these jobs to different nodes.
 
 A single SIP proxy can already connect two phones. IMS splits that work and gives each interface between two nodes a name, a reference point (TS 23.228). At a named interface, nodes from different vendors can meet, and so can the networks of different operators. Because each job is a node of its own, each job can run on as many nodes as it needs. A capture also shows which node did what.
 

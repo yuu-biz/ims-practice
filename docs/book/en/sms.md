@@ -49,7 +49,7 @@ SIP only takes the place of what carries these two layers. The Content-Type of t
 
 ![Between UE 1 and UE 2 there are six MESSAGEs. The 202 and 200 answer each MESSAGE; the OFA and the submit report are the SC's acceptance; the delivery report and the TFA are the outcome of the delivery; the last status report says that the message reached the recipient](figures/06-sms.overview.status.svg)
 
-The figure leaves out the CSCFs and draws only what passes between the UEs, the IP-SM-GW, the SC and the HSS. There are six MESSAGEs, each an independent request with a Call-ID of its own.
+The figure leaves out the CSCFs and draws only what passes between the UEs, the IP-SM-GW, the SC and the HSS. UE 1 sent one short message, but there are six independent MESSAGE requests in the figure. Each has its own Call-ID. Following just the first one would miss the delivery status that reaches UE 1 later.
 
 | No. | Direction | Body | SIP response to it |
 | --- | --- | --- | --- |

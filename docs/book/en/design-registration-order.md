@@ -1,8 +1,8 @@
 # Registration order and expiry
 
-Every REGISTER that reaches the S-CSCF has the same form. Still, an initial registration, a refresh, a deregistration, an old request that arrives late and an answer to an authentication that has run out cannot be handled alike, because each may change something different. The S-CSCF tells them apart by the values of the request together with two records that it keeps for each user. The values are the Call-ID, the CSeq, the Contact, the expiry interval and the nonce of the answer. The records are the registration and the authentication in progress.
+A deregistration with CSeq 3 arrives after the S-CSCF accepted CSeq 5 for the same Contact and Call-ID. Processing the requests in arrival order would erase the newer binding. The S-CSCF compares the incoming CSeq with the stored value, returns 500 and keeps the binding.
 
-The answer first:
+CSeq alone cannot distinguish an initial registration from a refresh, or tell whether a challenge was answered in time. The S-CSCF checks the REGISTER’s Call-ID, CSeq, Contact, expiry interval and challenge nonce against the subscriber’s binding and pending authentication record.
 
 - Order is compared by the CSeq within one Call-ID only, and only for a request that changes the registration of the stored Contact. Another Call-ID, another Contact and a retransmission that the transaction layer absorbs are outside the comparison.
 - An expiry is decided by the time written in the record, not by whether the record is still there. The time until which an answer to a challenge is accepted (reg-await-auth) and the time until which the record stays in the store are two different times. When the handling of expiries runs late, the code that handles the request checks the time itself, so a late answer is not accepted, and a REGISTER after the expiry of a registration finds no binding.

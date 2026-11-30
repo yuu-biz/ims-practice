@@ -2,7 +2,7 @@
 
 [日本語](../ja/sms.md)
 
-> This guide has the steps to run the setup and see it for yourself. The explanation that is understood by reading alone, of how it works and why, is in the book: [Delivering SMS and reporting on it](../../book/en/sms.md).
+> When the sending UE receives the first 202, it still has no evidence that the SMS reached the other UE. Acceptance and delivery have separate reports. For who sends and receives each report, see [Delivering SMS and reporting on it](../../book/en/sms.md).
 
 This guide sends one short message (SMS) from UE 1 to UE 2 over the IMS and walks through every message in the capture: how the IP-SM-GW learns that a user can take short messages, how the S-CSCF hands a short message to it, how the message reaches the other UE and how each side learns what became of it. It ends by reading the body of one MESSAGE octet by octet.
 
@@ -375,7 +375,7 @@ The S-CSCF serves the sender (the top Route carries `orig`). It adds UE 1's tel 
 
 ### 4. The IP-SM-GW accepts: 202
 
-The IP-SM-GW answers **202 Accepted** (TS 24.341 5.3.3.4.1), with the P-Charging-Vector of the request and a term-ioi (TS 24.229 5.7.2). A UA that relays a MESSAGE answers 202 rather than 200, because it has not delivered it yet (RFC 3428 7). The 202 tells UE 1 nothing about the short message itself; the submit report does.
+The IP-SM-GW answers **202 Accepted** (TS 24.341 5.3.3.4.1), with the P-Charging-Vector of the request and a term-ioi (TS 24.229 5.7.2). A UA that relays a MESSAGE answers 202 rather than 200, because it has not delivered it yet (RFC 3428 7). UE 1 learns whether the SC accepted the message from the submit report in step 6. UE 2 sends its own delivery report in step 11.
 
 The IP-SM-GW then checks the RP-DATA: that it decodes, that the RP-DA is the SC's number, and that P-Asserted-Identity has a tel URI. If one of these fails, the submit report is an RP-ERROR (see "When it fails").
 

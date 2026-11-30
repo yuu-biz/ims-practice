@@ -2,7 +2,7 @@
 
 [日本語](../ja/capture.md)
 
-> This guide has the steps to run the setup and see it for yourself. The explanation that is understood by reading alone, of how it works and why, is in the book: [Watching the signalling](../../book/en/observing.md).
+> An INVITE appears both as SIP on the bridge and inside a HEP message addressed to the Lab. The latter is a copy for the Lab. For how the capture relates to the ladder, see [Watching the signalling](../../book/en/observing.md).
 
 Every node in this project talks over one Docker network. A capture container records all traffic on that network, so one file holds the whole conversation between the nodes.
 
@@ -92,13 +92,15 @@ The `epc` node holds the PCRF stub, so the P-CSCF's Rx connection goes there and
 | Device-Watchdog Request and Answer (DWR, DWA) | either side | A side that has heard nothing for about 30 seconds checks that its peer is alive. 30 seconds is the default of the watchdog timer (RFC 3539 3.4.1 [1]), and each timer is set up to 2 seconds early or late. |
 | Disconnect-Peer Request and Answer (DPR, DPA) | the node that stops | The node says goodbye before it closes the connection. |
 
-To see a DPR and a DPA, stop one node:
+When the S-CSCF stops, it sends a DPR with Disconnect-Cause `REBOOTING` and the HSS responds with a DPA. After the restart, a new CER and CEA open the next connection.
+
+To capture that exchange, stop the S-CSCF while the capture is running:
 
 ```sh
 docker compose stop scscf
 ```
 
-The S-CSCF sends a DPR with Disconnect-Cause `REBOOTING`, and the HSS answers with a DPA. Start the node again with `docker compose start scscf`, and a new CER and CEA follow.
+Then start the S-CSCF again with `docker compose start scscf`.
 
 The specification for these messages is RFC 6733 (Diameter base protocol). The watchdog follows RFC 3539.
 

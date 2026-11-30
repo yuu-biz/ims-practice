@@ -155,7 +155,7 @@ I-CSCF は、着信者を担当する S-CSCF を知りません。そこで、�
 
 ![I-CSCF は LIR で着信者の S-CSCF を尋ね、HSS は LIA で Server-Name を返す](figures/05-call.entry.lia.svg)
 
-HSS は、UE 2 の登録のときに記録した、担当の S-CSCF を答えます。I-CSCF は答えの S-CSCF を Route の一番上に入れて、INVITE を転送します。I-CSCF は Record-Route を付けません。そのため、このあとのダイアログの中の要求（PRACK、ACK、BYE）は I-CSCF を通りません。I-CSCF は、着信者の S-CSCF を探すためだけに、最初の INVITE の道に入ります。
+LIA の Server-Name に入っているのは、UE 2 の登録を担当した S-CSCF の名前です。この時点で I-CSCF が知りたいのは、端末の IP アドレスより一つ手前の、この INVITE をどの S-CSCF に渡せばよいかです。I-CSCF は答えの S-CSCF を Route の一番上に入れて、INVITE を転送します。I-CSCF は Record-Route を付けません。そのため、このあとのダイアログの中の要求（PRACK、ACK、BYE）は I-CSCF を通りません。I-CSCF は、着信者の S-CSCF を探すためだけに、最初の INVITE の道に入ります。
 
 この構成では、届く先は同じ S-CSCF です。キャプチャでは、INVITE が S-CSCF から I-CSCF へ出て、また同じ S-CSCF に戻ってくるように見えます。
 

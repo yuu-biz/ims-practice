@@ -84,7 +84,7 @@ P-Served-User: <sip:+12025550102@…>;orig-cdiv;regstate=reg
 
 ![The callee's S-CSCF sends an INVITE with sescase=term; the AS takes UE 2 as the served user and term as the case, and runs the terminating services](figures/07-mmtel.sescase.term.svg)
 
-The first thing the AS reads in an INVITE is P-Served-User.
+UE 1 placed this call, yet the AS needs UE 2’s settings here. The URI in P-Served-User names that subscriber, and `sescase=term` in the same header selects terminating services.
 
 [internal/mmtel/call.go](../../../internal/mmtel/call.go)
 

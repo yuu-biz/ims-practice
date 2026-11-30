@@ -285,6 +285,8 @@ OSS                                OAM                       S-CSCF             
  |<---------------------------------|                           |                     |
 ```
 
+Near the bottom, acknowledgement and recovery arrive as separate notifications. The fault is still present after `notifyAckStateChanged`. The S-CSCF clears the alarm once its connection to the HSS recovers, producing `notifyClearedAlarm`.
+
 - The ladder has the S-CSCF; the I-CSCF, the IP-SM-GW, the MMTel AS and the Service Centre do the same, and each of their alarms gets its own notifications.
 - Between the OAM and the S-CSCF is the maintenance API on port 8085, which Wireshark does not decode as HTTP by itself. Between the OSS and the OAM, both on port 8080, it decodes HTTP and the JSON bodies: `http && ip.addr == 172.28.0.66` shows the exchange, and `json.member_with_value == "notificationType:notifyNewAlarm"` the notifications of new alarms.
 - The `GET` of the list asks every node of the inventory for its list before it answers; an acknowledgement goes to the one node that the key names.

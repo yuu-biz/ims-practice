@@ -1,6 +1,8 @@
 # Transactions, dialogs and media negotiation in a call
 
-The signalling of one call reads best in two units. One is the transaction: a request with its responses. A response goes back hop by hop over the nodes that the request passed, along the Via. The other is the dialog: a relation between two UAs that lasts. The requests within a dialog (PRACK, ACK, BYE and others) pass only the nodes that added Record-Route to the first INVITE.
+The 183 comes back through the I-CSCF. The PRACK that acknowledges it skips that node. Why? The 183 is a response to the initial INVITE. A request and its responses form a transaction, and each response retraces the request’s path using Via.
+
+The PRACK is a new request within the dialog between two UAs. Of the proxies along the way, those that added Record-Route to the initial INVITE stay on the route for subsequent requests. The ACK that confirms an accepted call and the BYE that ends it also use that route.
 
 A call of this implementation has three dialogs, because the MMTel AS is a B2BUA: it answers the INVITE it gets itself, and sends a new INVITE with a Call-ID of its own. The P-CSCF and the S-CSCF are proxies, which stay on the way of the dialogs by adding Record-Route. The I-CSCF adds no Record-Route, so it carries only the first INVITE and its responses.
 
