@@ -26,11 +26,36 @@ type Model struct {
 // Node is a node of the network, a package of the code, a state: a box
 // of the diagrams. Col and Row place it on the grid of the map; the
 // writers turn them into positions of their own.
+//
+// A node may have parts: what it is made of inside, such as the code
+// that answers a REGISTER and the store that keeps the challenge. A step
+// that opens the node shows them in place of its box, with the values
+// that they hold and the flows between them.
 type Node struct {
 	ID       string
 	Label    string
 	Role     []Span
 	Col, Row float64
+	Parts    []Part
+}
+
+// Part is one part of the inside of a node. Col and Row place it on a
+// small grid of its own, inside the node. An event names it as
+// "node.part".
+type Part struct {
+	ID       string
+	Label    []Span
+	Col, Row float64
+}
+
+// Part returns the part of the node with the id, if any.
+func (n Node) Part(id string) (Part, bool) {
+	for _, p := range n.Parts {
+		if p.ID == id {
+			return p, true
+		}
+	}
+	return Part{}, false
 }
 
 // Group is a frame drawn around nodes that belong together, such as the
@@ -55,20 +80,40 @@ const (
 	// EventRelation is a lasting relation from one node to another, such
 	// as "imports" or "reads". It has no direction in time.
 	EventRelation
+	// EventValue is a value that a part of a node holds, such as the
+	// nonce that the S-CSCF made. It shows only while its node is open.
+	EventValue
+	// EventFlow is a value going from one part of a node to another
+	// part of the same node, such as a challenge put in the store.
+	EventFlow
 )
 
-// Event is one message, process or relation. A message keeps the name of
-// the signal in Label, the same in every language; a process and a
-// relation describe themselves in the language of the deck.
+// Inside reports whether events of the kind happen inside a node: a
+// value and a flow, which show only while the node is open.
+func (k EventKind) Inside() bool { return k == EventValue || k == EventFlow }
+
+// Event is one message, process, relation, value or flow. A message
+// keeps the name of the signal in Label, the same in every language; the
+// other kinds describe themselves in the language of the deck.
+//
+// From, To and Actor are nodes. A message may start or end at a part of
+// its node, FromPart or ToPart: it is drawn from or to that part while
+// the node is open, and from or to the node otherwise. A value sits in
+// the part AtPart of its node Actor, in the row Slot: a later value of
+// the same slot takes its place. A flow goes from the part FromPart of
+// its node Actor to the part ToPart.
 type Event struct {
-	ID       string
-	Kind     EventKind
-	Label    []Span
-	From, To string
-	Actor    string
-	Protocol string
-	Note     []Span
-	Fields   []Field
+	ID               string
+	Kind             EventKind
+	Label            []Span
+	From, To         string
+	Actor            string
+	FromPart, ToPart string
+	AtPart           string
+	Slot             string
+	Protocol         string
+	Note             []Span
+	Fields           []Field
 }
 
 // Field is one header, AVP or value of a message, or one input or result
@@ -79,12 +124,26 @@ type Field struct {
 }
 
 // Nodes returns the nodes that an event touches: both ends of a message
-// and of a relation, the node of a process.
+// and of a relation, the node of a process, a value or a flow.
 func (e Event) Nodes() []string {
-	if e.Kind == EventProcess {
+	if e.Kind == EventProcess || e.Kind.Inside() {
 		return []string{e.Actor}
 	}
 	return []string{e.From, e.To}
+}
+
+// PartAt returns the part of node that a message starts or ends at, ""
+// for the node itself.
+func (e Event) PartAt(node string) string {
+	switch {
+	case e.Kind != EventMessage:
+		return ""
+	case e.From == node:
+		return e.FromPart
+	case e.To == node:
+		return e.ToPart
+	}
+	return ""
 }
 
 // View is the kind of diagram of a scene.
@@ -159,6 +218,10 @@ type Step struct {
 	// Checkpoint marks the states that the pptx and the printed page
 	// keep. The last step of a scene is always one.
 	Checkpoint bool
+	// Open, if set, is the node that the step shows open: its parts in
+	// place of its box, the values that they hold and the flows between
+	// them.
+	Open string
 }
 
 // Event returns the event of the model with the id, if any.
@@ -210,6 +273,11 @@ func (d *Deck) Sections(s Slide) [][]Block {
 		var lines [][]Span
 		for _, n := range d.Model.Nodes {
 			lines = append(lines, n.Role)
+		}
+		for _, n := range d.Model.Nodes {
+			for _, p := range n.Parts {
+				lines = append(lines, p.Label)
+			}
 		}
 		for _, g := range d.Model.Groups {
 			lines = append(lines, g.Label)

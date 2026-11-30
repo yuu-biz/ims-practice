@@ -31,11 +31,19 @@ func Figure(m *deck.Model, s *deck.Scene, stepID string) (*FigureShapes, error) 
 	for i := range diagram.Events {
 		diagram.Events[i].Number = 0
 	}
+	for _, in := range diagram.Interiors {
+		for i := range in.Events {
+			in.Events[i].Number = 0
+		}
+		for i := range in.Through {
+			in.Through[i].Number = 0
+		}
+	}
 	step := s.Steps[k]
 	if step.State != nil {
 		return StateFigure(step.State, 0, 0, 420), nil
 	}
-	camera := diagram.Bounds
+	camera := diagram.Whole(k)
 	if diagram.View == deck.ViewLadder {
 		// The rows from the first that the step draws to the last: a
 		// step that starts again with "only" leaves no empty rows above
@@ -53,15 +61,28 @@ func Figure(m *deck.Model, s *deck.Scene, stepID string) (*FigureShapes, error) 
 		head := ladderTop + ladderHeadH + ladderRowH*0.9
 		camera.Y = float64(first) * ladderRowH
 		camera.H = min(head+float64(last-first+1)*ladderRowH, diagram.Bounds.Y+diagram.Bounds.H-camera.Y)
+		// The inside of an open node hangs under the last row.
+		if o := diagram.Opens[k]; o != nil {
+			frame := o.Frame(diagram.Interior(o.Node))
+			camera.H = frame.Y + frame.H + diagramMargin/2 - camera.Y
+		}
 	}
-	f := &FigureShapes{Elements: drawDiagram(diagram, s, step, camera, 1, 0, 0), W: camera.W, H: camera.H}
+	f := &FigureShapes{Elements: drawDiagram(diagram, s, k, camera, 1, 0, 0), W: camera.W, H: camera.H}
 	if fields := (builder{scale: figureFieldScale}).fields(m, step.Detail); len(fields) > 0 {
 		top := camera.H + figureFieldGap
 		f.Elements = append(f.Elements, placeFields(fields, 0, top, camera.W)...)
 		f.H = top + fieldsHeight(fields, camera.W)
 	}
-	for _, e := range diagram.Events {
-		if e.Kind != deck.EventProcess && slices.Contains(step.Events, e.ID) && !slices.Contains(f.Families, e.Family) {
+	shown := diagram.Shown(k, step)
+	if o := diagram.Opens[k]; o != nil {
+		for _, e := range diagram.Interior(o.Node).Events {
+			if e.Kind == deck.EventFlow && slices.Contains(step.Events, e.ID) {
+				shown = append(shown, e)
+			}
+		}
+	}
+	for _, e := range shown {
+		if e.Kind != deck.EventProcess && !slices.Contains(f.Families, e.Family) {
 			f.Families = append(f.Families, e.Family)
 		}
 	}

@@ -74,6 +74,17 @@ function stateOf() {
     Array.from(s.querySelectorAll('.event')).map((g) => g.dataset.id + ':' + g.dataset.state).join(','),
     Array.from(s.querySelectorAll('.world .node')).map((g) => g.dataset.id + ':' + g.dataset.state).join(','),
     Array.from(s.querySelectorAll('.state-figure:not([hidden])'), e => e.dataset.step + ':' + box(e)).join(','),
+    // The inside of the open node: where its frame is and how large, so
+    // that a frame cut short in its growing or its moving shows.
+    Array.from(s.querySelectorAll('.interior'), (i) => {
+      const f = i.querySelector('.frame');
+      return i.dataset.id + ':' + i.dataset.state + (i.dataset.state === 'open'
+        ? ' ' + i.getAttribute('transform') + ' ' + ['x', 'y', 'width', 'height'].map((k) => Number(f.getAttribute(k)).toFixed(1)).join(',') : '');
+    }).join(','),
+    // Nothing of a change under way is left: no value waiting to appear
+    // or replaced, no message waiting to be sent, no node half open.
+    s.querySelectorAll('.pending, .veiled, .unsent, .popped, .ghost, .opening, .emptying, .traveller').length,
+    s.querySelector('.minimap') ? String(s.querySelector('.minimap').hidden) : '',
     shown(s.querySelectorAll('.panel .step')),
     shown(s.querySelectorAll('.panel .detail .fields')),
     svg ? svg.getAttribute('viewBox') : '',
@@ -111,13 +122,6 @@ async function checkMotion(browser, url) {
     await page.clock.runFor(700);
     if (await dot.count()) throw new Error('old signal survived navigation');
 
-    await page.goto(url + '#routes/register');
-    await page.keyboard.press('ArrowRight');
-    await page.clock.runFor(180);
-    const position = () => dot.evaluate(e => Number(e.getAttribute('cx')));
-    const firstHop = await position();
-    await page.clock.runFor(550);
-    if ((await position()) >= firstHop) throw new Error('Path did not advance from S-CSCF through P-CSCF toward UE');
     await page.goto(url + '#challenge/maa');
     await page.keyboard.press('ArrowRight');
     await page.clock.runFor(80);

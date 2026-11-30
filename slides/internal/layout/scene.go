@@ -100,10 +100,7 @@ func checkpointPages(d *deck.Deck, s deck.Slide, diagram *Diagram, from, k int) 
 			return []Page{page}, nil
 		}
 	}
-	camera := diagram.Bounds
-	if diagram.View == deck.ViewLadder {
-		camera = diagram.Cameras[k]
-	}
+	camera := diagram.StillCamera(k, step, scene, from-1)
 
 	// A still page of a ladder shows LadderRows rows. Every row that the
 	// steps of the page add has to be among them, or the page would tell
@@ -152,7 +149,7 @@ func checkpointPages(d *deck.Deck, s deck.Slide, diagram *Diagram, from, k int) 
 			if room > 0 && scaleD >= minDiagramScale && scaleD > bestScale {
 				bestScale = scaleD
 				x := MarginX + (width-camera.W*scaleD)/2
-				best = drawDiagram(diagram, scene, step, camera, scaleD, x, top)
+				best = drawDiagram(diagram, scene, k, camera, scaleD, x, top)
 				y := top + camera.H*scaleD + paneGap
 				best = append(best, &TextBox{X: MarginX, Y: y, W: stepsW, H: stepsH, Paragraphs: steps})
 				best = append(best, placeFields(fields, MarginX+stepsW+paneGap, y, fieldsW)...)
@@ -171,7 +168,7 @@ func checkpointPages(d *deck.Deck, s deck.Slide, diagram *Diagram, from, k int) 
 			if textH <= height && scaleD >= minDiagramScale && scaleD > bestScale {
 				bestScale = scaleD
 				y := top + (height-camera.H*scaleD)/2
-				best = drawDiagram(diagram, scene, step, camera, scaleD, MarginX, y)
+				best = drawDiagram(diagram, scene, k, camera, scaleD, MarginX, y)
 				textX := MarginX + roomW + paneGap
 				stepsH := paragraphsHeight(steps, textW)
 				best = append(best, &TextBox{X: textX, Y: top, W: textW, H: stepsH, Paragraphs: steps})
@@ -188,7 +185,7 @@ func checkpointPages(d *deck.Deck, s deck.Slide, diagram *Diagram, from, k int) 
 		figure, text := page, page
 		figure.Elements = slices.Clone(page.Elements)
 		text.Elements = slices.Clone(page.Elements)
-		figure.Elements = append(figure.Elements, drawDiagram(diagram, scene, step, camera, scaleD, MarginX+(width-camera.W*scaleD)/2, top)...)
+		figure.Elements = append(figure.Elements, drawDiagram(diagram, scene, k, camera, scaleD, MarginX+(width-camera.W*scaleD)/2, top)...)
 		for _, scale := range scales {
 			b := builder{scale: scale}
 			steps := b.stepParagraphs(scene, from, k, numbers)
@@ -264,9 +261,19 @@ func (b builder) fields(m *deck.Model, ids []string) []eventFields {
 // heads its fields: "UAA (Cx) HSS → I-CSCF".
 func EventHeading(m *deck.Model, e deck.Event) string {
 	label := deck.PlainText(e.Label)
-	if e.Kind == deck.EventProcess {
-		n, _ := m.Node(e.Actor)
+	n, _ := m.Node(e.Actor)
+	part := func(id string) string {
+		p, _ := n.Part(id)
+		return deck.PlainText(p.Label)
+	}
+	switch e.Kind {
+	case deck.EventProcess:
 		return n.Label + ": " + label
+	case deck.EventValue:
+		// "S-CSCF, 認証待ちの記録: N1"
+		return n.Label + ", " + part(e.AtPart) + ": " + label
+	case deck.EventFlow:
+		return label + "  " + n.Label + ": " + part(e.FromPart) + " → " + part(e.ToPart)
 	}
 	if e.Protocol != "" && e.Protocol != label {
 		label += " (" + e.Protocol + ")"
@@ -331,11 +338,22 @@ const (
 	minLabelSize = 9.0
 )
 
-// drawDiagram draws a diagram as a step of it leaves it: the part of it
-// in camera, scaled by k, with its top left corner at (x, y). Everything
-// is a native shape; a node is one box with its text, so that it moves
-// as one and its text can be edited.
-func drawDiagram(diagram *Diagram, scene *deck.Scene, step deck.Step, camera Box, k, x, y float64) []Element {
+// The sizes of the text of the inside of a node on a page, in points, at
+// the least.
+const (
+	minPartLabelSize = 8.0
+	minValueSize     = 11.0
+	minValueNoteSize = 7.0
+)
+
+// drawDiagram draws a diagram as its step n leaves it: the part of it in
+// camera, scaled by k, with its top left corner at (x, y). Everything is
+// a native shape; a node is one box with its text, so that it moves as
+// one and its text can be edited. The inside of an open node is drawn
+// over the rest, each part, value and flow a shape of its own, and the
+// messages to and from it over that.
+func drawDiagram(diagram *Diagram, scene *deck.Scene, n int, camera Box, k, x, y float64) []Element {
+	step := scene.Steps[n]
 	at := func(px, py float64) (float64, float64) { return x + (px-camera.X)*k, y + (py-camera.Y)*k }
 	box := func(b Box) (float64, float64, float64, float64) {
 		bx, by := at(b.X, b.Y)
@@ -344,14 +362,11 @@ func drawDiagram(diagram *Diagram, scene *deck.Scene, step deck.Step, camera Box
 	g := &Group{Name: "diagram " + scene.ID, X: x, Y: y, W: camera.W * k, H: camera.H * k}
 	nodeSize, roleSize, labelSize := max(DiagramNodeSize*k, minNodeSize), max(DiagramRoleSize*k, minRoleSize), max(DiagramLabelSize*k, minLabelSize)
 	focused := func(id string) bool { return slices.Contains(step.Focus, id) }
-	touched := map[string]bool{}
-	for _, id := range step.Events {
-		for _, e := range diagram.Events {
-			if e.ID == id {
-				for _, n := range e.Nodes {
-					touched[n] = true
-				}
-			}
+	shown := diagram.Shown(n, step)
+	touched := map[string]bool{step.Open: true}
+	for _, e := range shown {
+		for _, id := range e.Nodes {
+			touched[id] = true
 		}
 	}
 	for _, gr := range diagram.Groups {
@@ -399,10 +414,28 @@ func drawDiagram(diagram *Diagram, scene *deck.Scene, step deck.Step, camera Box
 		}
 		g.Elements = append(g.Elements, &TextBox{Name: "node " + n.ID, X: bx, Y: by, W: bw, H: bh, Inset: 2, Fill: fill, Line: line, LineWidth: width, Round: true, Anchor: AnchorMiddle, Paragraphs: paragraphs})
 	}
-	for _, e := range diagram.Events {
-		if !slices.Contains(step.Events, e.ID) {
+	open := diagram.Opens[n]
+	var later []EventShape
+	for _, e := range shown {
+		if open != nil && e.Part != "" || open != nil && slices.ContainsFunc(diagram.Interior(open.Node).Through, func(t EventShape) bool { return t.ID == e.ID }) {
+			later = append(later, e)
 			continue
 		}
+		g.Elements = append(g.Elements, drawEvent(diagram.View, e, step, at, box, labelSize, k, camera)...)
+	}
+	if open != nil {
+		g.Elements = append(g.Elements, drawInterior(diagram.Interior(open.Node), open, step, at, k)...)
+		for _, e := range later {
+			g.Elements = append(g.Elements, drawEvent(diagram.View, e, step, at, box, labelSize, k, camera)...)
+		}
+	}
+	return []Element{g}
+}
+
+// drawEvent draws one message, relation, process or flow of a diagram.
+func drawEvent(view deck.View, e EventShape, step deck.Step, at func(float64, float64) (float64, float64), box func(Box) (float64, float64, float64, float64), labelSize, k float64, camera Box) []Element {
+	var out []Element
+	{
 		active := e.ID == step.Active
 		color := FamilyColors[e.Family]
 		labelColor := ColorInk
@@ -414,8 +447,8 @@ func drawDiagram(diagram *Diagram, scene *deck.Scene, step deck.Step, camera Box
 		}
 		// On a scrolled ladder the rows above the view, and those under
 		// the heads at its top, are not drawn, as in the HTML.
-		if diagram.View == deck.ViewLadder && hiddenRow(e, camera) {
-			continue
+		if view == deck.ViewLadder && hiddenRow(e, camera) {
+			return nil
 		}
 		if e.Kind == deck.EventProcess {
 			bx, by, bw, bh := box(e.Box)
@@ -423,9 +456,9 @@ func drawDiagram(diagram *Diagram, scene *deck.Scene, step deck.Step, camera Box
 			if active {
 				lineW = 1.75
 			}
-			g.Elements = append(g.Elements, &TextBox{Name: "event " + e.ID, X: bx, Y: by, W: bw, H: bh, Inset: 2, Fill: ColorProcessFill, Line: ColorProcessLine, LineWidth: lineW, Round: true, Anchor: AnchorMiddle,
+			out = append(out, &TextBox{Name: "event " + e.ID, X: bx, Y: by, W: bw, H: bh, Inset: 2, Fill: ColorProcessFill, Line: ColorProcessLine, LineWidth: lineW, Round: true, Anchor: AnchorMiddle,
 				Paragraphs: []Paragraph{{Runs: []Run{{Text: e.LabelText()}}, Size: labelSize * 0.9, LineHeight: lineHeight(labelSize*0.9, lineHeightText), Color: labelColor, Bold: active, Align: AlignCenter}}})
-			continue
+			return out
 		}
 		x1, y1 := at(e.X1, e.Y1)
 		x2, y2 := at(e.X2, e.Y2)
@@ -435,11 +468,11 @@ func drawDiagram(diagram *Diagram, scene *deck.Scene, step deck.Step, camera Box
 		}
 		l := &Line{Name: "event " + e.ID, X1: x1, Y1: y1, X2: x2, Y2: y2, Color: color, Width: width, HeadEnd: !e.Undirected,
 			Dash: e.Family == "diameter" || e.Family == "relation", Dot: e.Family == "dns"}
-		g.Elements = append(g.Elements, l)
+		out = append(out, l)
 		subSize := labelSize * DiagramSubSize / DiagramLabelSize
 		paragraphs := []Paragraph{{Runs: []Run{{Text: e.LabelText()}}, Size: labelSize, LineHeight: lineHeight(labelSize, 1.2), Color: labelColor, Bold: active, Align: AlignCenter}}
 		if sub := e.SubText(); sub != "" {
-			if diagram.View == deck.ViewMap {
+			if view == deck.ViewMap {
 				paragraphs = append(paragraphs, Paragraph{Runs: []Run{{Text: sub}}, Size: subSize, LineHeight: lineHeight(subSize, 1.2), Color: ColorMuted, Align: AlignCenter})
 			} else {
 				paragraphs[0].Runs = append(paragraphs[0].Runs, Run{Text: " " + sub})
@@ -454,10 +487,67 @@ func drawDiagram(diagram *Diagram, scene *deck.Scene, step deck.Step, camera Box
 		// A label is one line, two on a map, as the layout sized it: the
 		// writers do not break it again, or a protocol would fall onto
 		// the line that it names.
-		g.Elements = append(g.Elements, &TextBox{Name: "label " + e.ID, X: cx - w/2, Y: cy - h/2, W: w, H: h, Anchor: AnchorMiddle, NoWrap: true,
+		out = append(out, &TextBox{Name: "label " + e.ID, X: cx - w/2, Y: cy - h/2, W: w, H: h, Anchor: AnchorMiddle, NoWrap: true,
 			Paragraphs: paragraphs})
 	}
-	return []Element{g}
+	return out
+}
+
+// drawInterior draws the inside of an open node at its place: the frame,
+// the name of the node, a box for each part with its name, a chip for
+// each value that the step draws and the flows between the parts.
+func drawInterior(in *InteriorShape, o *Opening, step deck.Step, at func(float64, float64) (float64, float64), k float64) []Element {
+	local := func(b Box) (float64, float64, float64, float64) {
+		bx, by := at(o.X+b.X, o.Y+b.Y)
+		return bx, by, b.W * k, b.H * k
+	}
+	fx, fy, fw, fh := local(Box{0, 0, in.W, in.H})
+	out := []Element{&Rect{Name: "inside " + in.Node, X: fx, Y: fy, W: fw, H: fh, Fill: ColorWhite, Line: ColorFocusLine, Round: true}}
+	nameSize, roleSize := max(InteriorNameSize*k, minNodeSize), max(InteriorRoleSize*k, minRoleSize)
+	hx, hy, _, hh := local(in.Head)
+	nameW := textWidth(in.Label, nameSize, false, true) + 4
+	out = append(out, &TextBox{Name: "inside name " + in.Node, X: hx, Y: hy, W: nameW, H: hh, Anchor: AnchorMiddle, NoWrap: true,
+		Paragraphs: []Paragraph{{Runs: []Run{{Text: in.Label}}, Size: nameSize, LineHeight: lineHeight(nameSize, lineHeightTitle), Color: ColorInk, Bold: true}}})
+	if len(in.Role) > 0 {
+		rx := hx + nameW + 10*k
+		out = append(out, &TextBox{Name: "inside role " + in.Node, X: rx, Y: hy, W: fx + fw - rx, H: hh, Anchor: AnchorMiddle, NoWrap: true,
+			Paragraphs: []Paragraph{{Runs: runsOf([][]deck.Span{in.Role}), Size: roleSize, LineHeight: lineHeight(roleSize, lineHeightTitle), Color: ColorMuted}}})
+	}
+	partSize := max(PartLabelSize*k, minPartLabelSize)
+	for _, p := range in.Parts {
+		px, py, pw, ph := local(p.Box)
+		out = append(out, &TextBox{Name: "part " + in.Node + "." + p.ID, X: px, Y: py, W: pw, H: ph, Inset: partPad * k, Fill: ColorStage, Line: ColorNodeLine, Round: true,
+			Paragraphs: []Paragraph{{Runs: runsOf([][]deck.Span{p.Label}), Size: partSize, LineHeight: lineHeight(partSize, lineHeightTitle), Color: ColorMuted, Bold: true}}})
+	}
+	valueSize, noteSize := max(ValueSize*k, minValueSize), max(ValueNoteSize*k, minValueNoteSize)
+	for _, e := range in.Events {
+		if !slices.Contains(step.Events, e.ID) {
+			continue
+		}
+		active := e.ID == step.Active
+		if e.Kind == deck.EventValue {
+			vx, vy, vw, vh := local(e.Box)
+			fill, line, width := ColorWhite, ColorNodeLine, 0.75
+			if active {
+				fill, line, width = ColorFocusFill, ColorFocusLine, 1.75
+			}
+			paragraphs := []Paragraph{{Runs: []Run{{Text: e.ValueCaption()}}, Size: noteSize, LineHeight: lineHeight(noteSize, lineHeightText), Color: ColorMuted, Align: AlignCenter},
+				{Runs: []Run{{Text: e.Label}}, Size: valueSize, LineHeight: lineHeight(valueSize, 1.15), Color: ColorInk, Bold: true, Align: AlignCenter}}
+			out = append(out, &TextBox{Name: "value " + e.ID, X: vx, Y: vy, W: vw, H: vh, Inset: 2, Fill: fill, Line: line, LineWidth: width, Round: true, Anchor: AnchorMiddle, NoWrap: true, Paragraphs: paragraphs})
+			continue
+		}
+		moved := e
+		moved.X1, moved.Y1, moved.X2, moved.Y2 = o.X+e.X1, o.Y+e.Y1, o.X+e.X2, o.Y+e.Y2
+		moved.LabelX, moved.LabelY = o.X+e.LabelX, o.Y+e.LabelY
+		box := func(b Box) (float64, float64, float64, float64) {
+			bx, by := at(b.X, b.Y)
+			return bx, by, b.W * k, b.H * k
+		}
+		// A flow is drawn as a message of a map is, with its label on
+		// two lines.
+		out = append(out, drawEvent(deck.ViewMap, moved, step, at, box, max(DiagramLabelSize*k, minLabelSize), k, Box{})...)
+	}
+	return out
 }
 
 // hiddenRow reports a row of a ladder that a view does not show: above

@@ -27,6 +27,7 @@ var words = map[string]map[string]string{
 		"family-other":    "Other",
 		"family-relation": "Dependency",
 		"family-process":  "Processing in a node",
+		"family-flow":     "A value moving inside a node",
 		"zoomed":          "Close-up; the small map shows where",
 	},
 	"ja": {
@@ -53,6 +54,7 @@ var words = map[string]map[string]string{
 		"family-other":    "その他",
 		"family-relation": "依存",
 		"family-process":  "ノードの中の処理",
+		"family-flow":     "ノードの中で値が移る",
 		"zoomed":          "拡大中。小さな地図が全体の中の位置",
 	},
 }

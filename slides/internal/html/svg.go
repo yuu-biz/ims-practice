@@ -82,47 +82,41 @@ func diagramSVG(b *strings.Builder, d *deck.Deck, s deck.Slide, diagram *layout.
 		}
 		b.WriteString("</g>")
 	}
+	open := diagram.Opens[k]
+	stateOf := func(id, node string) string {
+		if !slices.Contains(step.Events, id) || (open == nil && node != "") || (open != nil && open.Node != node && node != "") {
+			return "off"
+		}
+		if node == "" && open != nil {
+			if _, ok := throughOf(diagram, open.Node, id); ok {
+				return "off"
+			}
+		}
+		if id == step.Active {
+			return "active"
+		}
+		return "done"
+	}
 	for _, e := range diagram.Events {
-		state := "off"
-		if slices.Contains(step.Events, e.ID) {
-			state = "done"
-			if e.ID == step.Active {
-				state = "active"
-			}
+		attrs := ""
+		if alts := alternatives(diagram, e.ID); len(alts) > 0 {
+			attrs = fmt.Sprintf(` data-alts="%s"`, strings.Join(alts, " "))
 		}
-		fmt.Fprintf(b, `<g class="event %s" data-id="%s" data-nodes="%s" data-state="%s">`, e.Family, e.ID, strings.Join(e.Nodes, " "), state)
-		if e.Kind == deck.EventProcess {
-			cx, cy := e.Box.Center()
-			fmt.Fprintf(b, `<rect x="%s" y="%s" width="%s" height="%s" rx="8"/><text class="label" x="%s" y="%s">%s</text>`,
-				num(e.Box.X), num(e.Box.Y), num(e.Box.W), num(e.Box.H), num(cx), num(cy+5), html.EscapeString(e.LabelText()))
-		} else {
-			length := math.Hypot(e.X2-e.X1, e.Y2-e.Y1)
-			marker := fmt.Sprintf(` marker-end="url(#%s-arrow-%s)"`, prefix, e.Family)
-			if e.Undirected {
-				marker = ""
+		eventSVG(b, e, prefix, diagram.View, "", attrs, stateOf(e.ID, ""))
+	}
+	// The insides of the nodes that steps open, over the rest, and the
+	// messages to and from an open node over them.
+	for _, in := range diagram.Interiors {
+		interiorSVG(b, diagram, in, k, prefix, stateOf)
+	}
+	for _, in := range diagram.Interiors {
+		for _, e := range in.Through {
+			attrs := fmt.Sprintf(` data-open="%s"`, in.Node)
+			if e.Part != "" {
+				attrs += fmt.Sprintf(` data-part="%s"`, e.Part)
 			}
-			motion := ""
-			if e.Kind == deck.EventMessage {
-				motion = ` class="signal"`
-			}
-			fmt.Fprintf(b, `<line%s x1="%s" y1="%s" x2="%s" y2="%s" pathLength="%s"%s/>`, motion,
-				num(e.X1), num(e.Y1), num(e.X2), num(e.Y2), num(math.Round(length)), marker)
-			box := e.LabelBox()
-			fmt.Fprintf(b, `<rect class="pill" x="%s" y="%s" width="%s" height="%s" rx="9"/>`,
-				num(box.X), num(box.Y), num(box.W), num(box.H))
-			if e.LabelLines() == 2 && diagram.View == deck.ViewMap {
-				fmt.Fprintf(b, `<text class="label" x="%s" y="%s">%s</text><text class="sub" x="%s" y="%s">%s</text>`,
-					num(e.LabelX), num(box.Y+2+layout.DiagramLabelSize), html.EscapeString(e.LabelText()),
-					num(e.LabelX), num(box.Y+box.H-5), html.EscapeString(e.SubText()))
-			} else {
-				fmt.Fprintf(b, `<text class="label" x="%s" y="%s">%s`, num(e.LabelX), num(e.LabelY+5), html.EscapeString(e.LabelText()))
-				if sub := e.SubText(); sub != "" {
-					fmt.Fprintf(b, `<tspan class="sub"> %s</tspan>`, html.EscapeString(sub))
-				}
-				b.WriteString("</text>")
-			}
+			eventSVG(b, e, prefix, diagram.View, " through", attrs, stateOf(e.ID, in.Node))
 		}
-		b.WriteString("</g>")
 	}
 	b.WriteString("</g>")
 	if diagram.View == deck.ViewLadder {
@@ -157,6 +151,109 @@ func diagramSVG(b *strings.Builder, d *deck.Deck, s deck.Slide, diagram *layout.
 	b.WriteString("</svg>")
 }
 
+// eventSVG writes the group of one event: the box of a process, or the
+// line of a message, a relation or a flow with its label.
+func eventSVG(b *strings.Builder, e layout.EventShape, prefix string, view deck.View, class, attrs, state string) {
+	fmt.Fprintf(b, `<g class="event %s%s" data-id="%s" data-nodes="%s"%s data-state="%s">`, e.Family, class, e.ID, strings.Join(e.Nodes, " "), attrs, state)
+	switch e.Kind {
+	case deck.EventProcess:
+		cx, cy := e.Box.Center()
+		fmt.Fprintf(b, `<rect x="%s" y="%s" width="%s" height="%s" rx="8"/><text class="label" x="%s" y="%s">%s</text>`,
+			num(e.Box.X), num(e.Box.Y), num(e.Box.W), num(e.Box.H), num(cx), num(cy+5), html.EscapeString(e.LabelText()))
+	case deck.EventValue:
+		cx, _ := e.Box.Center()
+		fmt.Fprintf(b, `<rect x="%s" y="%s" width="%s" height="%s" rx="10"/>`, num(e.Box.X), num(e.Box.Y), num(e.Box.W), num(e.Box.H))
+		fmt.Fprintf(b, `<text class="note" x="%s" y="%s">%s</text>`, num(cx), num(e.Box.Y+6+layout.ValueNoteSize), html.EscapeString(e.ValueCaption()))
+		fmt.Fprintf(b, `<text class="value" x="%s" y="%s">%s</text>`, num(cx), num(e.Box.Y+e.Box.H-14), html.EscapeString(e.Label))
+	default:
+		length := math.Hypot(e.X2-e.X1, e.Y2-e.Y1)
+		marker := fmt.Sprintf(` marker-end="url(#%s-arrow-%s)"`, prefix, e.Family)
+		if e.Undirected {
+			marker = ""
+		}
+		motion := ""
+		if e.Kind == deck.EventMessage || e.Kind == deck.EventFlow {
+			motion = ` class="signal"`
+		}
+		fmt.Fprintf(b, `<line%s x1="%s" y1="%s" x2="%s" y2="%s" pathLength="%s"%s/>`, motion,
+			num(e.X1), num(e.Y1), num(e.X2), num(e.Y2), num(math.Round(length)), marker)
+		box := e.LabelBox()
+		fmt.Fprintf(b, `<rect class="pill" x="%s" y="%s" width="%s" height="%s" rx="9"/>`,
+			num(box.X), num(box.Y), num(box.W), num(box.H))
+		if e.LabelLines() == 2 && (view == deck.ViewMap || e.Kind == deck.EventFlow) {
+			fmt.Fprintf(b, `<text class="label" x="%s" y="%s">%s</text><text class="sub" x="%s" y="%s">%s</text>`,
+				num(e.LabelX), num(box.Y+2+layout.DiagramLabelSize), html.EscapeString(e.LabelText()),
+				num(e.LabelX), num(box.Y+box.H-5), html.EscapeString(e.SubText()))
+		} else {
+			fmt.Fprintf(b, `<text class="label" x="%s" y="%s">%s`, num(e.LabelX), num(e.LabelY+5), html.EscapeString(e.LabelText()))
+			if sub := e.SubText(); sub != "" {
+				fmt.Fprintf(b, `<tspan class="sub"> %s</tspan>`, html.EscapeString(sub))
+			}
+			b.WriteString("</text>")
+		}
+	}
+	b.WriteString("</g>")
+}
+
+// interiorSVG writes the inside of a node: a group that the script moves
+// to the place of the step that opens it, with the frame, the name of the
+// node, its parts, and the values and the flows that the scene draws.
+func interiorSVG(b *strings.Builder, diagram *layout.Diagram, in *layout.InteriorShape, k int, prefix string, stateOf func(id, node string) string) {
+	state, at := "closed", (*layout.Opening)(nil)
+	for _, o := range diagram.Opens {
+		if o != nil && o.Node == in.Node && at == nil {
+			at = o
+		}
+	}
+	if o := diagram.Opens[k]; o != nil && o.Node == in.Node {
+		state, at = "open", o
+	}
+	fmt.Fprintf(b, `<g class="interior" data-id="%s" data-state="%s" data-w="%s" data-h="%s" transform="translate(%s %s)">`,
+		in.Node, state, num(in.W), num(in.H), num(at.X), num(at.Y))
+	fmt.Fprintf(b, `<rect class="frame" x="0" y="0" width="%s" height="%s" rx="16"/>`, num(in.W), num(in.H))
+	b.WriteString(`<g class="inside">`)
+	baseline := in.Head.Y + in.Head.H*0.72
+	fmt.Fprintf(b, `<text class="name" x="%s" y="%s">%s</text>`, num(in.Head.X), num(baseline), html.EscapeString(in.Label))
+	if len(in.Role) > 0 {
+		fmt.Fprintf(b, `<text class="role" x="%s" y="%s">%s</text>`, num(in.RoleX), num(baseline), spansText(in.Role))
+	}
+	for _, p := range in.Parts {
+		fmt.Fprintf(b, `<g class="part" data-id="%s"><rect x="%s" y="%s" width="%s" height="%s" rx="12"/><text x="%s" y="%s">%s</text></g>`,
+			p.ID, num(p.Box.X), num(p.Box.Y), num(p.Box.W), num(p.Box.H), num(p.Box.X+16), num(p.Box.Y+32), spansText(p.Label))
+	}
+	for _, e := range in.Events {
+		attrs := ""
+		if e.Kind == deck.EventValue {
+			attrs = fmt.Sprintf(` data-slot="%s/%s/%s"`, in.Node, e.Part, e.Slot)
+		}
+		eventSVG(b, e, prefix, deck.ViewMap, " inner", attrs, stateOf(e.ID, in.Node))
+	}
+	b.WriteString("</g></g>")
+}
+
+// throughOf returns the shape of a message drawn while the node is open.
+func throughOf(diagram *layout.Diagram, node, id string) (layout.EventShape, bool) {
+	if in := diagram.Interior(node); in != nil {
+		for _, e := range in.Through {
+			if e.ID == id {
+				return e, true
+			}
+		}
+	}
+	return layout.EventShape{}, false
+}
+
+// alternatives are the nodes that, open, draw the event in another way.
+func alternatives(diagram *layout.Diagram, id string) []string {
+	var out []string
+	for _, in := range diagram.Interiors {
+		if _, ok := throughOf(diagram, in.Node, id); ok {
+			out = append(out, in.Node)
+		}
+	}
+	return out
+}
+
 // spansText is the text of spans, escaped, without their styles: the
 // text of an SVG has no links.
 func spansText(spans []deck.Span) string {
@@ -169,6 +266,13 @@ func legend(b *strings.Builder, lang string, diagram *layout.Diagram) {
 	for _, e := range diagram.Events {
 		if !slices.Contains(families, e.Family) {
 			families = append(families, e.Family)
+		}
+	}
+	for _, in := range diagram.Interiors {
+		for _, e := range in.Events {
+			if e.Kind == deck.EventFlow && !slices.Contains(families, e.Family) {
+				families = append(families, e.Family)
+			}
 		}
 	}
 	slices.SortFunc(families, func(a, c string) int { return slices.Index(layout.Families, a) - slices.Index(layout.Families, c) })

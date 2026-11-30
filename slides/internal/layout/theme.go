@@ -64,6 +64,9 @@ var FamilyColors = map[string]string{
 	"other":    "3D4A57",
 	"relation": "6B7580",
 	"process":  "8A6A12",
+	// A flow inside a node has the colour of the work of a node.
+	"flow":  "8A6A12",
+	"value": "8A6A12",
 }
 
 // Fonts. A run of text names a Latin and an East Asian font, and the
