@@ -1008,6 +1008,71 @@ events:
     proto: SIP
     fields:
       - 送信元: S-CSCF。AS の新しい INVITE への応答
+  - id: rb-agreed
+    do: Aへ中継中
+    at: agw
+    fields:
+      - 合意済みのポート: "A"
+      - 新しい提案: "—"
+      - 中継先: "A"
+  - id: rb-offer
+    msg: "re-INVITE"
+    from: ue1
+    to: pcscf
+    proto: SIP
+    note: Bを提案
+    fields:
+      - 合意済みのポート: "A"
+      - 新しい提案: "B"
+      - 中継先: "A"
+  - id: rb-modify-b
+    msg: "PUT"
+    from: pcscf
+    to: agw
+    proto: HTTP
+    note: 送り先をBへ
+  - id: rb-set-b
+    msg: "200 OK"
+    from: agw
+    to: pcscf
+    proto: HTTP
+    note: 送り先はB
+    fields:
+      - 合意済みのポート: "A"
+      - 新しい提案: "B"
+      - 中継先: "B"
+  - id: rb-rejected
+    do: アンサーの前に488
+    at: pcscf
+    fields:
+      - 合意済みのポート: "A"
+      - 新しい提案: "Bを拒否"
+      - 中継先: "B"
+  - id: rb-modify-a
+    msg: "PUT"
+    from: pcscf
+    to: agw
+    proto: HTTP
+    note: 送り先をAへ
+  - id: rb-set-a
+    msg: "200 OK"
+    from: agw
+    to: pcscf
+    proto: HTTP
+    note: 送り先はA
+    fields:
+      - 合意済みのポート: "A"
+      - 新しい提案: "Bを拒否"
+      - 中継先: "B → A"
+  - id: rb-forward
+    msg: "488"
+    from: pcscf
+    to: ue1
+    proto: SIP
+    fields:
+      - 合意済みのポート: "A"
+      - 新しい提案: "—"
+      - 中継先: "A"
 ```
 
 ---
@@ -2102,11 +2167,74 @@ steps:
 
 ---
 
+## UE 1へ488が届く前に中継先を戻す
+
+```ims-scene
+id: rollback
+view: ladder
+nodes: [ue1, pcscf, agw]
+basis: illustration
+lead: re-INVITEのアンサーが成立する前に相手が488を返す。ここでは中継先を復旧できたので、P-CSCFはそのあとで488を渡す。
+steps:
+  - id: agreed
+    title: 合意と中継先がAでそろう
+    show: [rb-agreed]
+    active: rb-agreed
+    checkpoint: true
+    text: 通話中のUE 1の受信ポートを、例としてA、Bと呼ぶ。
+  - id: proposal
+    title: UE 1が新しい受信ポートを提案する
+    show: [rb-offer]
+    text: Bはオファーの値で、合意も中継先もまだAのまま。
+  - id: advance
+    title: P-CSCFが送り先の変更を求める
+    show: [rb-modify-b]
+    text: この構成ではaccess側のターミネーションへのHTTP PUTがModifyに当たる。
+  - id: offered
+    title: 合意に先んじて中継先がBへ移る
+    show: [rb-set-b]
+    active: rb-set-b
+    checkpoint: true
+    text: UE 1がBを提案する。この実装のP-CSCFは、オファーを先へ送る前に中継先をBへ変える。
+  - id: rejected
+    title: アンサーの成立前に488がP-CSCFへ届く
+    show: [rb-rejected]
+    active: rb-rejected
+    checkpoint: true
+    text: 相手がBを断る。SIPの合意はAのままでも、access側のターミネーションはまだBへ送っている。
+  - id: restore
+    title: P-CSCFが元のポートへの復旧を求める
+    show: [rb-modify-a]
+    text: P-CSCFはダイアログの記録から合意済みのAを取り出し、Modifyで中継ノードへ指定する。
+  - id: restored
+    title: 中継ノードがAへの復旧を返す
+    show: [rb-set-a]
+    active: rb-set-a
+    checkpoint: true
+    text: HTTPの200応答で、access側のターミネーションの送り先がAへ戻ったことが分かる。
+  - id: forwarded
+    title: 復旧してからUE 1へ488を渡す
+    show: [rb-forward]
+    active: rb-forward
+    checkpoint: true
+    text: UE 1はBでの受信を終えられる。届く音声はすでにAへ戻っている。
+```
+
+図はP-CSCFのaccess側を追い、相手までの区間を省いている。信頼性のある暫定応答でプリコンディションのないアンサーが成立すれば、変更が実行済みの場合がある。復旧に失敗すれば呼を解放する場合もある。Bookではプリコンディション、408、481、時間切れも扱う。
+
+> Book: [メディアの再交渉が失敗したとき](../../../docs/book/ja/design-media-rollback.md). RFC 3261 14.1, RFC 6141 3.3.
+
+---
+
+[page-id: 20]
+
 # 参照
 
 コードの場所と、自分で動かす手順をまとめます。
 
 ---
+
+[page-id: 21]
 
 ## コードの場所
 
@@ -2125,6 +2253,8 @@ steps:
 > 本 [番号から相手の電話へ](../../../docs/book/ja/call.md) と [通話のトランザクション、ダイアログ、メディアの交渉](../../../docs/book/ja/call-signaling.md) が、これらの関数を抜き出して説明します。手順書 [「このプロジェクトで簡略化していること」](../../../docs/guide/ja/call.md#このプロジェクトで簡略化していること)
 
 ---
+
+[page-id: 22]
 
 ## 自分で動かす場合
 
