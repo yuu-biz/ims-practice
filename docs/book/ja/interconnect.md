@@ -217,7 +217,7 @@ UE A1 の相手は 172.28.0.50、UE B1 の相手は 172.28.1.91 で、どちら�
 
 3 つのキャプチャを並べて比べるのは、境界のまわりの 2、3、4 の 3 つです。網 A のキャプチャの S-CSCF から IBCF-A への INVITE、網のあいだの INVITE、網 B のキャプチャの IBCF-B から I-CSCF への INVITE で、3 つとも別の Call-ID を持ちます。ダイアログ 1 も網 A のキャプチャにありますが、境界を越えないので、この比較には入りません。「3 つのキャプチャに 3 つの Call-ID」は境界のまわりの区間の数で、通話全体のダイアログの数ではありません。
 
-![境界のまわりの 3 つの INVITE の Via と Call-ID を並べると、どれも別のノードが作ったもので、網 A の値は網のあいだにも網 B にも入っていない](figures/10-interconnect.dialogs.compare.svg)
+![境界のまわりの 3 つの INVITE。S-CSCF-A から IBCF-A へ、IBCF-A から IBCF-B へ、IBCF-B から I-CSCF-B へ送られ、それぞれ別のダイアログに属する](figures/10-interconnect.dialogs.compare.svg)
 
 `internal/ibcf` の試験 `TestCallAcrossTheBorder` の網には MMTel AS が無いので、試験の通話のダイアログは 3 つです。試験の名前の説明にある「3 つのダイアログ」は、その網での数です。
 
@@ -384,7 +384,7 @@ func (t RoutingTable) Lookup(realm string, application uint32) (route Route, ok 
 
 そのアプリケーションの realm の経路が先で、次にすべてのアプリケーションの realm の経路、最後に既定の項目です。DEA-A には、`epc.mnc002.mcc001.3gppnetwork.org` のすべてのアプリケーションの経路があり、DEA-B へ向かいます。DEA-B には、その realm の S6c の経路があり、網 B の HSS へ向かいます。どちらの DEA も、要求が来た相手の Route-Record を足し、自分の接続の Hop-by-Hop Identifier に付け替えます。SC の Origin-Host と Session-Id は、SC が書いたまま先へ行きます（6.1.9、6.3）。網 B の HSS は、自網のドメインに加えて realm `epc.mnc002.mcc001.3gppnetwork.org` も自分で処理するので、この SRR は HSS に宛てたものです。
 
-![HSS-B が、UE B1 に IP-SM-GW が登録されているのを見て、SC と DEA-B の Route-Record を付けた SRR をその IP-SM-GW に回す](figures/10-interconnect.sms.forward.svg)
+![HSS-B が、UE B1 に IP-SM-GW が登録されているのを見て、SC、DEA-A、DEA-B の Route-Record を付けた SRR をその IP-SM-GW に回す](figures/10-interconnect.sms.forward.svg)
 
 TS 29.338 5.3.1.1.3 は、HSS が Diameter のプロキシとして、利用者に登録された IP-SM-GW に SRR を回すとしています。HSS が自分で答えるのは、その IP-SM-GW から来た問い合わせだけです（TS 23.204 6.4 の NOTE 1）。
 
