@@ -3071,7 +3071,7 @@ steps:
     only: [f-ofa, frep-ip-i, frep-i-s, frep-s-p, frep-p-ue1, g-srr, g-sra, hss-keep]
     active: ''
     detail: []
-    text: A number that nobody has comes back to UE 1 as an RP-ERROR; a message to an unregistered recipient is held by the SC.
+    text: A message to a number that no subscriber has gets an RP-ERROR in its submit report; a message to an unregistered recipient is held by the SC.
 ```
 
 | Case | Example with the UE simulator | What UE 1 gets |
@@ -3097,7 +3097,7 @@ id: summary
 lead: A short message travels a SIP side and a Diameter side, and the IP-SM-GW joins them.
 steps:
   - id: route
-    title: Sent to the SC, through the IP-SM-GW
+    title: The UE sends to the SC, and the IP-SM-GW hands it over
     whole: true
     only: [m1-ue1-p, m1-p-s, m1-s-ip, ofr]
     active: ''
