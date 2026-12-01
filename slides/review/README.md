@@ -68,6 +68,6 @@ Playwright の通常の Chromium を使う検査はローカル HTML を直接�
 
 ## 残る確認
 
-Microsoft PowerPoint 実機、Safari、Firefox、スクリーンリーダーによる通読は未確認。検証時のラテン文字は主に Liberation Sans、日本語は Noto Sans CJK JP で描画した。別のフォント環境で折返しが変わる場合は、同じ検査と代表ページの描画で確認する。
+Microsoft PowerPoint 実機、Safari、Firefox、スクリーンリーダーによる通読は今回の試験範囲外。検証時のラテン文字は主に Liberation Sans、日本語は Noto Sans CJK JP で描画した。別のフォント環境で折返しが変わる場合は、同じ検査と代表ページの描画で確認する。
 
 既存の学習単位29件について、`slides check` は記録したコミットから実装または試験が変わっていることを通知する。元の版にもある再読候補で、章全体を再検証した記録は更新していない。
