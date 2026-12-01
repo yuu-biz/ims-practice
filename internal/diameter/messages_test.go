@@ -135,3 +135,25 @@ func TestLocalConsumption(t *testing.T) {
 		}
 	}
 }
+
+// TestProtocolErrorAnswerKeepsTheProxiableBit: the answer-message of RFC
+// 6733 7.2 sets the E bit, and the P bit as the request had it (6.2). A
+// request of an application that agents may forward, such as a UAR of
+// Cx (command 300, TS 29.229 6.1.1), has the P bit; a CER, which goes to
+// the peer alone, does not.
+func TestProtocolErrorAnswerKeepsTheProxiableBit(t *testing.T) {
+	local := Identity{OriginHost: "dea.example.net", OriginRealm: "example.net"}
+	for _, c := range []struct {
+		name    string
+		request *diam.Message
+		want    uint8
+	}{
+		{"a UAR", NewRequest(ApplicationIDCx, 300), diam.ErrorFlag | diam.ProxiableFlag},
+		{"a CER", diam.NewRequest(diam.CapabilitiesExchange, 0, dict.Default), diam.ErrorFlag},
+	} {
+		answer := ProtocolErrorAnswer(local, c.request, DiameterUnableToDeliver)
+		if got := answer.Header.CommandFlags; got != c.want {
+			t.Errorf("%s: flags %#x, want %#x", c.name, got, c.want)
+		}
+	}
+}
