@@ -968,12 +968,14 @@ steps:
       Authorization already tells which private identity is to be authenticated.
   - id: naptr
     title: The P-CSCF looks up the NAPTR of the domain
+    zoom: [ue, pcscf, dns, icscf]
     show: [dns-naptr, dns-naptr-ans]
     active: dns-naptr-ans
     detail: [dns-naptr, dns-naptr-ans]
     text: As RFC 3263 describes. The answer tells under which name SIP over UDP is offered.
   - id: srv
     title: It looks up the SRV of that name
+    zoom: [ue, pcscf, dns, icscf]
     hide: [dns-naptr, dns-naptr-ans]
     show: [dns-srv, dns-srv-ans]
     active: dns-srv-ans
@@ -982,6 +984,7 @@ steps:
     text: The answer before decides the name to look up. This answer is the name of the I-CSCF and port 5060.
   - id: answer
     title: It looks up the A of that name, and the address of the I-CSCF is found
+    zoom: [ue, pcscf, dns, icscf]
     hide: [dns-srv, dns-srv-ans]
     show: [dns-a, dns-a-ans]
     active: dns-a-ans
@@ -990,6 +993,7 @@ steps:
     text: The entry of the home network is port 5060 at 172.28.0.20. Each answer decides the name of the next query.
   - id: add
     title: The P-CSCF adds headers
+    zoom: [ue, pcscf, dns, icscf]
     show: [pcscf-path]
     focus: [pcscf]
     text: |
@@ -997,6 +1001,7 @@ steps:
       These four headers are what differs between the REGISTER before and after the P-CSCF.
   - id: forward
     title: The REGISTER reaches the I-CSCF
+    whole: true
     show: [reg1-p-i]
     text: From here on it is inside the home network. No S-CSCF serves the user yet.
 ```
@@ -1051,6 +1056,7 @@ steps:
       This network configures one.
   - id: forward
     title: It forwards to the S-CSCF it chose
+    whole: true
     show: [reg1-i-s]
     text: |
       The Request-URI becomes the S-CSCF, and there are three Vias.
