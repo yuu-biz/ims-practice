@@ -1173,6 +1173,7 @@ steps:
 
 ```ims-scene
 id: orig-pcscf
+nodes: [ue1, agw, ue2, pcscf, scscf]
 lead: P-CSCF を出た INVITE には、UE 1 ではなく中継ノードのアドレスが書いてあります。
 steps:
   - id: send
@@ -1543,7 +1544,7 @@ steps:
     title: 着信側の P-CSCF がアンサーを中継ノードに伝える
     show: [mod2-put, mod2-ok]
     active: mod2-put
-    zoom: [ue1, agw, ue2, pcscf]
+    zoom: [ue1, agw, ue2, pcscf, icscf]
     text: 答えた側に向いたターミネーション、ここではアクセス側に、UE 2 がどこで受けるかを伝えます。
   - id: up
     title: 183 が S-CSCF に届く
@@ -1570,14 +1571,14 @@ steps:
     title: 発信側の P-CSCF もアンサーを伝える
     show: [mod1-put, mod1-ok]
     active: mod1-put
-    zoom: [ue1, agw, ue2, pcscf]
+    zoom: [ue1, agw, ue2, pcscf, icscf]
     checkpoint: true
     text: 今度は網の側から来たアンサーなので、コア側のターミネーションに送り先を伝えます。
   - id: ue1-sdp
     title: 183 が UE 1 に届く
     show: [r183-p-ue1]
     hide: [mod1-put, mod1-ok, r183-s-p1, r183-as-s1]
-    zoom: [ue1, agw, ue2, pcscf]
+    zoom: [ue1, agw, ue2, pcscf, icscf]
     detail: [r183-p-ue1]
     text: |
       UE 1 の 183 の SDP は、UE 2 ではなく、コンテキスト 1 のアクセス側のターミネーションを指しています。
@@ -1767,6 +1768,7 @@ steps:
 
 ```ims-scene
 id: media
+nodes: [ue1, agw, ue2, pcscf]
 lead: RTP は UE と中継ノードの間だけを流れ、中継ノードの中で 2 つのコンテキストを通ります。
 steps:
   - id: send
