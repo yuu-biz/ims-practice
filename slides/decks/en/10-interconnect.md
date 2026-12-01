@@ -28,12 +28,17 @@ nodes:
   - {id: host99, label: 172.28.2.99, role: in no agreement, at: [2.25, 0]}
   # Network B (ims1, 172.28.1.0/24)
   - {id: icscf-b, label: I-CSCF-B, role: the entry of network B, at: [3.6, 0]}
-  - {id: hss-b, label: HSS-B, role: the subscriber data, at: [4.5, 0]}
+  - id: hss-b
+    label: HSS-B
+    role: the subscriber data
+    at: [4.5, 0]
+    parts:
+      - {id: sender, label: Sender and IP-SM-GW, at: [0, 0]}
   - {id: ibcf-b, label: IBCF-B, role: the border of network B, at: [2.7, 1]}
   - {id: scscf-b, label: S-CSCF-B, role: the terminating side, at: [3.6, 1]}
   - {id: ue-b1, label: UE B1, role: the UE that is called, at: [4.5, 1]}
   - {id: trgw-b, label: TrGW-B, role: the media of network B, at: [2.7, 2]}
-  - {id: ipsmgw-b, label: IP-SM-GW-B, role: the SMS AS of network B, at: [4.5, 2]}
+  - {id: ipsmgw-b, label: IP-SM-GW-B, role: the SMS AS of network B, at: [3.7, 2]}
   - {id: dea-b, label: DEA-B, role: the Diameter of network B, at: [2.7, 3]}
 groups:
   - {id: net-a, label: network A (ims0), nodes: [mmtel-a, dns-a, ue-a1, scscf-a, ibcf-a, ipsmgw-a, agw-a, trgw-a, sc-a, dea-a]}
@@ -396,11 +401,16 @@ events:
     to: dea-a
     proto: Diameter
     note: (S6c)
+  - id: dea-a-from
+    do: remembers where the request came from
+    at: dea-a
+    fields:
+      - what it remembers: the Hop-by-Hop Identifier of the request, and the peer it came from
   - id: dea-a-route
     do: relay by the realm
     at: dea-a
     fields:
-      - the route of that realm: DEA-B
+      - the route of that realm: DEA-B, for every application
       - what it adds: a Route-Record of the SC, the peer it came from
       - what it keeps: the Origin-Host and the Session-Id of the SC
   - id: sms-srr-nni
@@ -412,14 +422,22 @@ events:
   - id: sms-srr-hss
     msg: SRR
     from: dea-b
-    to: hss-b
+    to: hss-b.sender
     proto: Diameter
     fields:
       - the route of DEA-B: "`epc.mnc002.mcc001.3gppnetwork.org` and S6c to the HSS"
+      - Route-Record: the SC, and DEA-A
+  - id: hss-b-from
+    val: DEA-B
+    note: sent the request
+    at: hss-b.sender
+    fields:
+      - the sender: known by the Origin-Host of its CER
       - the realm at the HSS: one that it processes beside its own domain
-  - id: hss-b-forward
-    do: forward to the IP-SM-GW of the user
-    at: hss-b
+  - id: hss-b-reg
+    val: IP-SM-GW
+    note: registered for UE B1
+    at: hss-b.sender
     fields:
       - UE B1: an IP-SM-GW is registered for it
       - where the query came from: DEA-B, not that IP-SM-GW
@@ -430,12 +448,13 @@ events:
     proto: Diameter
     note: (forwarded)
     fields:
+      - what the HSS does: forwards the query, as a proxy
       - Destination-Host: "`ipsmgw.ims.mnc002.mcc001.3gppnetwork.org`"
-      - Route-Record: the SC, and DEA-B
+      - Route-Record: the SC, DEA-A and DEA-B, one for each peer it came from
   - id: sms-sra-ip
     msg: SRA
     from: ipsmgw-b
-    to: hss-b
+    to: hss-b.sender
     proto: Diameter
     fields:
       - IP-SM-GW-Name: its own name, as the serving node
@@ -445,17 +464,31 @@ events:
     from: hss-b
     to: dea-b
     proto: Diameter
+    fields:
+      - where it goes: DEA-B, which the HSS took the query from
   - id: sms-sra-nni
     msg: SRA
     from: dea-b
     to: dea-a
     proto: Diameter
     note: (on the link)
+    fields:
+      - where it goes: DEA-A, which DEA-B took the request from
+  - id: dea-a-back
+    do: matches the answer to its pending request
+    at: dea-a
+    fields:
+      - by what: the Hop-by-Hop Identifier that DEA-A gave the request on its connection to DEA-B
+      - the routing table: not looked up; the answer goes back by the request
   - id: sms-sra-sc
     msg: SRA
     from: dea-a
     to: sc-a
     proto: Diameter
+    fields:
+      - Hop-by-Hop Identifier: back to the value of the request from SC-A
+      - where it goes: SC-A, which the pending request came from
+      - Result-Code and the rest: as the answering node wrote them
   - id: sms-tfr-sc
     msg: TFR
     from: sc-a
@@ -479,6 +512,7 @@ events:
     at: dea-b
     fields:
       - Destination-Host: "`ipsmgw.ims.mnc002.mcc001.3gppnetwork.org`, a peer connected to DEA-B (RFC 6733 6.1.5)"
+      - the peers of the routing table: tried after the peer of Destination-Host
   - id: sms-tfr-ip
     msg: TFR
     from: dea-b
@@ -728,6 +762,14 @@ events:
     note: (dialog 2, network A)
     fields:
       - Call-ID: made by the MMTel AS
+  - id: dlg3-inv
+    msg: INVITE
+    from: ibcf-a
+    to: ibcf-b
+    proto: SIP
+    note: (dialog 3, on the link)
+    fields:
+      - Call-ID: made by IBCF-A
   - id: dlg4-inv
     msg: INVITE
     from: ibcf-b
@@ -774,7 +816,7 @@ steps:
   - id: net-a
     title: Network A is the one the other decks used
     focus: [mmtel-a, dns-a, ue-a1, scscf-a, ibcf-a, ipsmgw-a, agw-a, trgw-a, sc-a, dea-a]
-    zoom: [mmtel-a, dns-a, ue-a1, scscf-a, ibcf-a, ipsmgw-a, agw-a, trgw-a, sc-a, dea-a]
+    whole: true
     checkpoint: true
     text: |
       Its domain is `ims.mnc001.mcc001.3gppnetwork.org` and the number of UE A1 is `+1-202-555-0101`.
@@ -782,7 +824,7 @@ steps:
   - id: net-b
     title: Network B is the network of another operator
     focus: [icscf-b, hss-b, ibcf-b, scscf-b, ue-b1, trgw-b, ipsmgw-b, dea-b]
-    zoom: [icscf-b, hss-b, ibcf-b, scscf-b, ue-b1, trgw-b, ipsmgw-b, dea-b]
+    whole: true
     checkpoint: true
     text: |
       The same image runs with another domain, other numbers and other subscribers.
@@ -817,24 +859,6 @@ steps:
 - Only the IBCFs, the TrGWs and the DEAs are on the link. A node inside network A cannot reach a node inside network B at all.
 - Network B is as small as the scenarios allow: no MMTel AS, no EPC with its PCRF, no media relay at its P-CSCF and no Lab.
 - Each bridge has a capture of its own: `captures/` for network A, `captures/b/` for network B and `captures/nni/` for the link.
-
-> Guide: ["The two networks"](../../../docs/guide/en/interconnect.md#the-two-networks)
-
----
-
-## The nodes of both networks
-
-| | Network A | Network B |
-| --- | --- | --- |
-| Domain | `ims.mnc001.mcc001.3gppnetwork.org` | `ims.mnc002.mcc001.3gppnetwork.org` |
-| The UE that calls | UE A1, 172.28.0.100, `+1-202-555-0101` | UE B1, 172.28.1.100, `+1-202-555-0151` |
-| IBCF | 172.28.0.90 inside, 172.28.2.10 on the link | 172.28.1.90 inside, 172.28.2.20 on the link |
-| TrGW | 172.28.0.91 inside, 172.28.2.11 on the link | 172.28.1.91 inside, 172.28.2.21 on the link |
-| SC of the short messages | `+12025550100`, 172.28.0.71 | `+12025550150`, 172.28.1.71 |
-| DEA | 172.28.0.92 inside, 172.28.2.12 on the link | 172.28.1.92 inside, 172.28.2.22 on the link |
-
-- `deploy/interconnect/compose.yaml` adds network B and the link on top of `compose.yaml`, which stays as it is. Every service of network B ends in `-b`, so `scscf-b` is its S-CSCF and `scscf` network A's.
-- The node files of the two networks are in `deploy/interconnect/a` and `deploy/interconnect/b`. The numbers of both networks are in the range that the North American Numbering Plan keeps for fiction, and the keys are test values.
 
 > Guide: ["The two networks"](../../../docs/guide/en/interconnect.md#the-two-networks)
 
@@ -952,22 +976,6 @@ steps:
 
 ---
 
-## What the three captures hold
-
-| Capture | What is in it |
-| --- | --- |
-| `captures/ims-*.pcap` | Network A: the ENUM, the INVITE from the S-CSCF to IBCF-A, and the messages of network B as IBCF-A passes them on; the S6c and SGd between the SC and DEA-A. |
-| `captures/nni/ims-*.pcap` | The link: the two IBCFs, the two TrGWs and the two DEAs, and nothing else. |
-| `captures/b/ims-*.pcap` | Network B: the INVITE from IBCF-B to the I-CSCF and on, and the RTP of TrGW-B; the requests of the SC of network A from DEA-B, and the SRR that the HSS forwards to the IP-SM-GW. |
-
-- Three capture containers, one per bridge. The same call is in each of them, under a Call-ID of its own.
-- The filters of the other decks work in each file. `sip.Method == "INVITE" && count(sip.Via) == 1` picks the INVITEs of the IBCFs out of the link.
-- **Statistics > Flow Graph** on the capture of the link draws the sequence diagram between the two IBCFs.
-
-> Guide: ["What each capture shows"](../../../docs/guide/en/interconnect.md#what-each-capture-shows)
-
----
-
 ## A call from network A to network B
 
 ```ims-scene
@@ -980,6 +988,7 @@ steps:
     title: Through network A, up to the border (1 to 3)
     show: [inv-ue-s, inv-s-ia]
     detail: []
+    whole: true
     checkpoint: true
     text: |
       UE A1 sends an INVITE to a number, as in any other call. The P-CSCF and the MMTel AS are not drawn here.
@@ -988,6 +997,7 @@ steps:
     title: Across the border, to the entry of network B (4, 5)
     show: [inv-nni, inv-ib-i]
     detail: []
+    whole: true
     checkpoint: true
     text: |
       The INVITE on the link is IBCF-A's own, and the one that enters network B is IBCF-B's own.
@@ -997,6 +1007,7 @@ steps:
     show: [lir, lia, inv-i-sb, inv-sb-ue]
     active: lir
     detail: []
+    whole: true
     checkpoint: true
     text: |
       The I-CSCF turns the number into a tel URI before it asks the HSS, which names the S-CSCF of UE B1.
@@ -1006,6 +1017,7 @@ steps:
     only: [r183-ue-sb, r183-sb-i, r183-i-ib, r183-ib-ia, r183-ia-s, r183-s-ue]
     active: r183-s-ue
     detail: []
+    whole: true
     checkpoint: true
     text: |
       The 183 goes back along the Via, so it passes the I-CSCF, which put nothing in Record-Route.
@@ -1015,6 +1027,7 @@ steps:
     only: [inv-s-ia, inv-nni, inv-ib-i]
     active: inv-nni
     detail: []
+    whole: true
     checkpoint: true
     text: |
       Each of the four dialogs of the call has its own PRACKs, ACK and BYE (8). The ladder marks the three around the border. The fourth is between UE A1 and the MMTel AS.
@@ -1232,7 +1245,7 @@ steps:
       The S-CSCF sends the number, which ENUM found in network B, to the IBCF of its own network.
   - id: d3
     title: The dialog on the link
-    show: [inv-nni]
+    show: [dlg3-inv]
     checkpoint: true
     text: Only the capture of the link shows it. Its Call-ID is the one IBCF-A made.
   - id: d4
@@ -1245,7 +1258,8 @@ steps:
   - id: all
     title: The four Call-IDs side by side
     active: ''
-    detail: [dlg1-inv, dlg2-inv, inv-nni, dlg4-inv]
+    detail: [dlg1-inv, dlg2-inv, dlg3-inv, dlg4-inv]
+    whole: true
     checkpoint: true
     text: Each dialog has a Call-ID of its own. To follow the call in the captures, take the Call-ID again for each dialog.
 ```
@@ -1299,11 +1313,14 @@ steps:
     checkpoint: true
     text: Via and Call-ID are IBCF-B's. Not one value of network A is in it.
   - id: compare
-    title: The three Call-IDs side by side
+    title: The three INVITEs side by side
     active: ''
-    detail: [inv-s-ia, inv-nni, inv-ib-i]
+    detail: []
+    whole: true
     checkpoint: true
-    text: Each dialog has its own Call-ID, so take the Call-ID again in each file you follow the call in.
+    text: |
+      The Via and the Call-ID are those of the nodes of network A in network A, of IBCF-A on the link, and of IBCF-B in network B.
+      To follow the call, take the Call-ID again in each capture.
 ```
 
 The INVITE on the link, shortened.
@@ -1369,6 +1386,7 @@ steps:
     title: The RTP runs over four hops
     only: [rtp-ue-agw, rtp-agw-trgw, rtp-nni, rtp-trgw-ue]
     active: rtp-nni
+    whole: true
     checkpoint: true
     text: |
       This is the direction from UE A1 to UE B1. The other direction takes the same hops back.
@@ -1376,6 +1394,7 @@ steps:
   - id: ends
     title: Neither UE learns anything of the other network
     focus: [ue-a1, ue-b1]
+    whole: true
     checkpoint: true
     text: |
       The far end of UE A1 is 172.28.0.50, that of UE B1 is 172.28.1.91: an address of its own network in both cases.
@@ -1395,42 +1414,6 @@ The filters are `sdp.connection_info.address == 172.28.2.11` and `rtp && ip.addr
 - When that fails, the IBCF does not pass the SDP across the border. If it crossed, the far side would send its RTP to that address directly, past the TrGW, and the peer network would learn an address of this one. "When the TrGW does not take an SDP" in the guide has it.
 
 > Guide: [7](../../../docs/guide/en/interconnect.md#7-the-answer-comes-back) and [9](../../../docs/guide/en/interconnect.md#9-the-media)
-
----
-
-## Topology hiding
-
-| Capture | What must not be there |
-| --- | --- |
-| Network A | Any address of 172.28.1.0/24, and any host name of a node of network B in SIP and SDP. |
-| The link | Any address of either network's inside, in Diameter too, any host name of their nodes in SIP and SDP, any identity made from an IMSI of network A, and any Record-Route. |
-| Network B | Any address of 172.28.0.0/24, any host name of a node of network A in SIP and SDP, and any identity made from an IMSI of network A. |
-
-- The script looks for the addresses in the IP headers and anywhere in the frames, and for the names of the nodes in front of the other network's domain in SIP and SDP. It finds none.
-- The DEAs replace no name: the Diameter names of the SC, the HSS and the IP-SM-GW reach the other network, in Origin-Host, Route-Record and the SRA. Their addresses do not, since only the DEAs are on the link.
-- Some names of the home network do show in the peer network, and should: the domain itself, in From and P-Asserted-Identity. The peer network needs the users' numbers in order to call back.
-- A number and a domain tell nothing of the nodes inside, and nothing of the IMSI.
-
-> Guide: ["What each capture shows"](../../../docs/guide/en/interconnect.md#what-each-capture-shows)
-
----
-
-## The agreement of two operators
-
-| Field | What it decides |
-| --- | --- |
-| `name`, `domain` | The peer network, and the host of a number that leaves as a SIP URI (TS 29.165 8.1). |
-| `trusted` | Whether the peer is in the trust domain (TS 24.229 4.4). |
-| `transports`, `methods` | The transports to send with, and the optional methods that the agreement allows, such as MESSAGE (TS 29.165 6.2, Table 6.1). |
-| `option_tags` | `pass`, `remove` or `reject` for each option tag. With `reject` the IBCF answers 420 to a request that requires the extension. |
-| `headers` | The operator's rules to remove or rewrite header fields (TS 24.229 5.10.6.2). |
-| `number_format`, `local_numbers` | The form of the numbers, and how a local number becomes global (TS 29.165 8.1). |
-| `codecs` | The payload formats that the peer takes (TS 29.165 7.1). |
-
-- `profiles/network-b.yaml` is network A's agreement with network B, `network-a.yaml` network B's with network A. TS 29.165 Annex C lists such choices as option items that two operators fill in.
-- `IBCF_A_PROFILE` and `IBCF_B_PROFILE` pick another file for an IBCF, which Compose then starts again with it.
-
-> Guide: ["The profiles"](../../../docs/guide/en/interconnect.md#the-profiles)
 
 ---
 
@@ -1555,10 +1538,16 @@ host 172.28.2.99            IBCF-A ║ network A
 
 ```ims-scene
 id: sms
-view: ladder
 nodes: [ue-a1, ipsmgw-a, sc-a, dea-a, dea-b, hss-b, ipsmgw-b]
-lead: The SC of the sender's network asks the HSS of the recipient's network by the realm of that network, through the two DEAs, and the HSS forwards the query to the IP-SM-GW of the recipient.
+lead: The SC asks the other network's HSS by its realm, through the DEAs. The HSS forwards it to the recipient's IP-SM-GW.
 steps:
+  - id: path
+    title: The query goes through two DEAs to the HSS of network B
+    focus: [sc-a, dea-a, dea-b, hss-b, ipsmgw-b]
+    whole: true
+    text: |
+      A short message does not cross the border in SIP. The SC of network A asks the HSS of network B over S6c where to deliver it.
+      Diameter enters and leaves a network only between the two DEAs.
   - id: submit
     title: UE A1 sends a short message to its own SC
     show: [sms-ue-ip, sms-ofr]
@@ -1575,33 +1564,83 @@ steps:
     text: |
       The SC knows the MCC and the MNC of the network of the number, and not the name of its HSS.
       So the routing query carries the realm of that network and no Destination-Host (TS 29.338 5.3.1.1.2).
-  - id: relay
-    title: The DEAs relay the SRR by its realm
-    show: [sms-srr-sc, dea-a-route, sms-srr-nni, sms-srr-hss]
-    active: dea-a-route
-    detail: [dea-a-route]
+  - id: srr
+    title: DEA-A remembers where the request came from
+    show: [sms-srr-sc, dea-a-from]
+    active: dea-a-from
     checkpoint: true
     text: |
-      DEA-A sends the realm of network B to DEA-B, and DEA-B the S6c of its own realm to its HSS.
+      The SC has no connection to the nodes of network B, so the SRR goes to DEA-A of its own network.
+      DEA-A keeps SC-A, the peer to answer, and the Hop-by-Hop Identifier of the request until the answer comes.
+  - id: dea-a
+    title: DEA-A sends it to DEA-B by the route of the realm
+    show: [dea-a-route, sms-srr-nni]
+    active: dea-a-route
+    detail: [dea-a-route, dea-a-from]
+    checkpoint: true
+    text: |
       A relay reads the routing AVPs alone, and passes everything else on as it came (RFC 6733 6.1.9).
+      The route of the Destination-Realm is DEA-B. The SRR crosses the link.
+  - id: relay
+    title: DEA-B sends it to the HSS of its network
+    open: hss-b
+    show: [sms-srr-hss, hss-b-from]
+    active: sms-srr-hss
+    checkpoint: true
+    text: |
+      DEA-B routes the S6c of this realm to the HSS, adding a Route-Record.
+      HSS-B keeps DEA-B as the sender.
+  - id: hss
+    title: HSS-B compares the sender with the IP-SM-GW of UE B1
+    open: hss-b
+    show: [hss-b-reg]
+    text: The registration of UE B1 recorded IP-SM-GW-B. The sender of the query is not that IP-SM-GW.
   - id: forward
     title: The HSS of network B forwards the SRR to the IP-SM-GW
-    show: [hss-b-forward, sms-srr-fwd]
-    active: hss-b-forward
-    detail: [hss-b-forward, sms-srr-fwd]
+    show: [sms-srr-fwd]
+    detail: [hss-b-reg, sms-srr-fwd]
     checkpoint: true
     text: |
-      An IP-SM-GW is registered for UE B1, so the HSS acts as a proxy and does not answer itself.
+      The sender is not the IP-SM-GW of UE B1, so the HSS acts as a proxy and does not answer itself.
       The Route-Records show each node that the query has passed.
   - id: answer
     title: The IP-SM-GW answers with an MT Correlation ID
-    show: [sms-sra-ip, sms-sra-hss, sms-sra-nni, sms-sra-sc]
-    active: sms-sra-ip
+    hide: [sms-ue-ip, sms-ofr, sc-range, sms-srr-sc, dea-a-from, dea-a-route, sms-srr-nni, sms-srr-hss, sms-srr-fwd]
+    show: [sms-sra-ip]
     detail: [sms-sra-ip]
     checkpoint: true
     text: |
-      The answer takes the way of the query back to the SC.
       The IMSI of UE B1 stays in network B: the SC gets an MT Correlation ID in its place (TS 23.040 3.2.7a).
+  - id: back
+    title: The SRA goes back hop by hop, to the peer each request came from
+    show: [sms-sra-hss, sms-sra-nni]
+    active: sms-sra-nni
+    detail: [sms-sra-hss, sms-sra-nni]
+    whole: true
+    text: |
+      HSS-B answers DEA-B, which it took the query from, and DEA-B answers DEA-A, which it took the request from.
+      The way back is set by the request each node waits on, not by a name in the answer.
+  - id: match
+    title: DEA-A matches the answer to its pending request
+    show: [dea-a-back]
+    detail: [dea-a-back]
+    text: The answer matches by the Hop-by-Hop Identifier that DEA-A gave the request on its connection to DEA-B. No routing table is looked up.
+  - id: back-sc
+    title: DEA-A answers SC-A, where the request came from
+    show: [sms-sra-sc]
+    checkpoint: true
+    text: |
+      It restores the Hop-by-Hop Identifier that SC-A gave, and answers SC-A, the peer it took the request from (RFC 6733 6.2.2).
+      The Result-Code and the rest stay as the answering IP-SM-GW wrote them.
+  - id: whole
+    title: The way of the query and of its answer
+    only: [sms-ue-ip, sms-ofr, sms-srr-sc, sms-srr-nni, sms-srr-hss, sms-srr-fwd, sms-sra-ip, sms-sra-hss, sms-sra-nni, sms-sra-sc]
+    active: ''
+    whole: true
+    checkpoint: true
+    text: |
+      The request went on by the route of the realm and by the registration; the answer came back hop by hop, by the requests each node kept.
+      The TFR of the next scene names the IP-SM-GW that the SRA gave.
 ```
 
 ```ladder
@@ -1616,6 +1655,7 @@ SC-A <-- DEA-A <-- DEA-B <-- HSS-B <-- IP-SM-GW-B: SRA, an MT Correlation ID // 
 - The SC takes the longest of its `number_ranges` that the number begins with. `+1202555015` is network B, MCC 001 and MNC 02, so the realm is `epc.mnc002.mcc001.3gppnetwork.org` (TS 23.003 19.2).
 - DEA-A has that realm in its routing table towards DEA-B. DEA-B has it, for S6c, towards its HSS, which processes it beside its own domain.
 - The HSS forwards the query to the IP-SM-GW of UE B1 (TS 29.338 5.3.1.1.3), which answers with its own name and an MT Correlation ID in place of the IMSI.
+- The answer does not follow the Route-Records. Each node that sent the request on returns the answer to the peer it took the request from, with the Hop-by-Hop Identifier of that pending request restored (RFC 6733 6.2.2).
 
 > Guide: ["Short messages across"](../../../docs/guide/en/interconnect.md#short-messages-across)
 
@@ -1625,7 +1665,6 @@ SC-A <-- DEA-A <-- DEA-B <-- HSS-B <-- IP-SM-GW-B: SRA, an MT Correlation ID // 
 
 ```ims-scene
 id: sms-b
-view: ladder
 nodes: [ue-a1, ipsmgw-a, sc-a, dea-a, dea-b, ipsmgw-b, ue-b1]
 lead: The TFR names the IP-SM-GW that answered, and its TFA comes back after the delivery report of UE B1, so the status report says that the short message arrived.
 steps:
@@ -1643,8 +1682,9 @@ steps:
     show: [dea-b-host, sms-tfr-ip]
     active: dea-b-host
     detail: [dea-b-host]
+    checkpoint: true
     text: |
-      The IP-SM-GW is connected to DEA-B, so the Destination-Host itself is the next hop.
+      The IP-SM-GW is connected to DEA-B, so the Destination-Host itself is the first next hop.
       The IP-SM-GW finds UE B1 by the MT Correlation ID.
   - id: deliver
     title: The IP-SM-GW of network B delivers the SMS-DELIVER
@@ -1660,9 +1700,10 @@ steps:
     show: [sms-tfa-ip, sms-tfa-nni, sms-tfa-sc]
     active: sms-tfa-ip
     detail: [sms-tfa-ip]
+    whole: true
     text: |
-      The IP-SM-GW answers the TFR once UE B1 has acknowledged the short message.
-      So the SC of network A learns that it arrived.
+      The IP-SM-GW answers the TFR once it knows that UE B1 took the short message.
+      Like the SRA, the TFA goes to the peer each node took the request from, and reaches the SC of network A.
   - id: report
     title: The status report in network A gets TP-ST 0
     show: [sms-report-tfr, sms-report-ue]
@@ -1696,22 +1737,29 @@ UE A1 <- IP-SM-GW-A: MESSAGE with the status report, TP-ST 0
 
 ```ims-scene
 id: sms-absent
-view: ladder
 nodes: [sc-a, dea-a, dea-b, hss-b, ipsmgw-b, ue-b1]
 lead: The IP-SM-GW of network B reports the absent user to its HSS, and the alert of that HSS reaches the SC of network A through the DEAs, by the name and the realm of the SC.
 steps:
   - id: refused
-    title: UE B1 answers 480, and the TFA says the user is absent
-    show: [abs-msg, abs-480, abs-tfa-ip, abs-tfa-nni, abs-tfa-sc]
-    active: abs-tfa-ip
-    detail: [abs-tfa-ip]
+    title: UE B1 answers 480
+    show: [abs-msg, abs-480]
+    active: abs-480
     checkpoint: true
     text: |
       The SRR and the TFR came as in the scenes before. UE B1 is registered, but takes no short message.
+  - id: absent
+    title: The TFA goes back and says the user is absent
+    show: [abs-tfa-ip, abs-tfa-nni, abs-tfa-sc]
+    active: abs-tfa-ip
+    detail: [abs-tfa-ip]
+    whole: true
+    checkpoint: true
+    text: |
+      The TFA goes back to the SC of network A through the DEAs.
       The SC of network A keeps the short message.
   - id: reported
     title: The IP-SM-GW reports the absent user to its HSS
-    show: [abs-rdr-ip, hss-b-keep]
+    only: [abs-rdr-ip, hss-b-keep]
     active: hss-b-keep
     detail: [abs-rdr-ip, hss-b-keep]
     checkpoint: true
@@ -1719,31 +1767,34 @@ steps:
       The HSS keeps the address of the SC of network A in the message waiting data of UE B1 (TS 23.204 6.5a step 17).
   - id: ignored
     title: The report of the SC crosses too, and the HSS ignores it
-    show: [abs-rdr-sc, abs-rdr-nni, abs-rdr-hss, hss-b-ignore]
+    only: [abs-rdr-sc, abs-rdr-nni, abs-rdr-hss, hss-b-ignore]
     active: hss-b-ignore
     detail: [abs-rdr-sc, hss-b-ignore]
+    whole: true
     checkpoint: true
     text: |
       The SC reports as an SMS-GMSC does, to the realm of network B as its SRR did.
       The HSS answers it, and keeps what the IP-SM-GW reported.
   - id: back
     title: UE B1 registers again
-    show: [abs-register, abs-ready]
+    only: [abs-register, abs-ready]
     active: abs-ready
     text: |
       The third-party REGISTER tells the IP-SM-GW that UE B1 is back, and the IP-SM-GW tells the HSS (TS 23.204 6.5b).
   - id: alert
     title: The HSS alerts the SC of network A through the DEAs
-    show: [abs-alr-hss, abs-alr-nni, abs-alr-sc]
+    only: [abs-alr-hss, abs-alr-nni, abs-alr-sc]
     active: abs-alr-hss
     detail: [abs-alr-hss]
+    whole: true
     checkpoint: true
     text: |
       `service_centres` gives the address of that SC its name and its realm. The realm is not of network B, so the alert goes to DEA-B (TS 29.338 5.3.1.2).
   - id: again
     title: The SC delivers again
-    show: [abs-tfr2-sc, abs-tfr2-nni, abs-tfr2-ip, abs-msg2]
+    only: [abs-tfr2-sc, abs-tfr2-nni, abs-tfr2-ip, abs-msg2]
     active: abs-msg2
+    whole: true
     checkpoint: true
     text: |
       A new SRR, which the HSS forwards again, and a new TFR. UE B1 takes the short message this time.
@@ -1803,7 +1854,6 @@ steps:
     title: IBCF-B answers 403 itself
     show: [conf-403]
     detail: [ibcfb-sub]
-    zoom: [ibcf-a, ibcf-b, scscf-b, ue-b1]
     checkpoint: true
     text: |
       The participant that gets the 403 subscribes again within the dialog of its conference session.
@@ -1817,6 +1867,82 @@ steps:
 - The focus of this project names each endpoint of the conference state by a `urn:uuid:` URI, so network B sees no address and no node name of network A in the NOTIFYs.
 
 > Guide: ["A conference across the border"](../../../docs/guide/en/interconnect.md#a-conference-across-the-border). No scenario of the script holds such a conference; the tests of `internal/ibcf` run it in one process.
+
+---
+
+# Reference
+
+Reading the captures, the items of the agreements, the code, what is simplified, how to run it
+
+---
+
+## The nodes of both networks
+
+| | Network A | Network B |
+| --- | --- | --- |
+| Domain | `ims.mnc001.mcc001.3gppnetwork.org` | `ims.mnc002.mcc001.3gppnetwork.org` |
+| The UE that calls | UE A1, 172.28.0.100, `+1-202-555-0101` | UE B1, 172.28.1.100, `+1-202-555-0151` |
+| IBCF | 172.28.0.90 inside, 172.28.2.10 on the link | 172.28.1.90 inside, 172.28.2.20 on the link |
+| TrGW | 172.28.0.91 inside, 172.28.2.11 on the link | 172.28.1.91 inside, 172.28.2.21 on the link |
+| SC of the short messages | `+12025550100`, 172.28.0.71 | `+12025550150`, 172.28.1.71 |
+| DEA | 172.28.0.92 inside, 172.28.2.12 on the link | 172.28.1.92 inside, 172.28.2.22 on the link |
+
+- `deploy/interconnect/compose.yaml` adds network B and the link on top of `compose.yaml`, which stays as it is. Every service of network B ends in `-b`, so `scscf-b` is its S-CSCF and `scscf` network A's.
+- The node files of the two networks are in `deploy/interconnect/a` and `deploy/interconnect/b`. The numbers of both networks are in the range that the North American Numbering Plan keeps for fiction, and the keys are test values.
+
+> Guide: ["The two networks"](../../../docs/guide/en/interconnect.md#the-two-networks)
+
+---
+
+## What the three captures hold
+
+| Capture | What is in it |
+| --- | --- |
+| `captures/ims-*.pcap` | Network A: the ENUM, the INVITE from the S-CSCF to IBCF-A, and the messages of network B as IBCF-A passes them on; the S6c and SGd between the SC and DEA-A. |
+| `captures/nni/ims-*.pcap` | The link: the two IBCFs, the two TrGWs and the two DEAs, and nothing else. |
+| `captures/b/ims-*.pcap` | Network B: the INVITE from IBCF-B to the I-CSCF and on, and the RTP of TrGW-B; the requests of the SC of network A from DEA-B, and the SRR that the HSS forwards to the IP-SM-GW. |
+
+- Three capture containers, one per bridge. The same call is in each of them, under a Call-ID of its own.
+- The filters of the other decks work in each file. `sip.Method == "INVITE" && count(sip.Via) == 1` picks the INVITEs of the IBCFs out of the link.
+- **Statistics > Flow Graph** on the capture of the link draws the sequence diagram between the two IBCFs.
+
+> Guide: ["What each capture shows"](../../../docs/guide/en/interconnect.md#what-each-capture-shows)
+
+---
+
+## Topology hiding
+
+| Capture | What must not be there |
+| --- | --- |
+| Network A | Any address of 172.28.1.0/24, and any host name of a node of network B in SIP and SDP. |
+| The link | Any address of either network's inside, in Diameter too, any host name of their nodes in SIP and SDP, any identity made from an IMSI of network A, and any Record-Route. |
+| Network B | Any address of 172.28.0.0/24, any host name of a node of network A in SIP and SDP, and any identity made from an IMSI of network A. |
+
+- The script looks for the addresses in the IP headers and anywhere in the frames, and for the names of the nodes in front of the other network's domain in SIP and SDP. It finds none.
+- The DEAs replace no name: the Diameter names of the SC, the HSS and the IP-SM-GW reach the other network, in Origin-Host, Route-Record and the SRA. Their addresses do not, since only the DEAs are on the link.
+- Some names of the home network do show in the peer network, and should: the domain itself, in From and P-Asserted-Identity. The peer network needs the users' numbers in order to call back.
+- A number and a domain tell nothing of the nodes inside, and nothing of the IMSI.
+
+> Guide: ["What each capture shows"](../../../docs/guide/en/interconnect.md#what-each-capture-shows)
+
+---
+
+## The agreement of two operators
+
+| Field | What it decides |
+| --- | --- |
+| `name`, `domain` | The peer network, and the host of a number that leaves as a SIP URI (TS 29.165 8.1). |
+| `trusted` | Whether the peer is in the trust domain (TS 24.229 4.4). |
+| `transports`, `methods` | The transports to send with, and the optional methods that the agreement allows, such as MESSAGE (TS 29.165 6.2, Table 6.1). |
+| `option_tags` | `pass`, `remove` or `reject` for each option tag. With `reject` the IBCF answers 420 to a request that requires the extension. |
+| `headers` | The operator's rules to remove or rewrite header fields (TS 24.229 5.10.6.2). |
+| `number_format`, `local_numbers` | The form of the numbers, and how a local number becomes global (TS 29.165 8.1). |
+| `codecs` | The payload formats that the peer takes (TS 29.165 7.1). |
+
+- `profiles/network-b.yaml` is network A's agreement with network B, `network-a.yaml` network B's with network A. TS 29.165 Annex C lists such choices as option items that two operators fill in.
+- `IBCF_A_PROFILE` and `IBCF_B_PROFILE` pick another file for an IBCF, which Compose then starts again with it.
+
+> Guide: ["The profiles"](../../../docs/guide/en/interconnect.md#the-profiles)
 
 ---
 

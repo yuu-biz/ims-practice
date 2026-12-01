@@ -217,7 +217,7 @@ The call has four dialogs. A B2BUA ends the dialog of the side it got the reques
 
 What the three captures put side by side are the three around the border, 2, 3 and 4: the INVITE from the S-CSCF to IBCF-A in network A's capture, the INVITE on the link, and the INVITE from IBCF-B to the I-CSCF in network B's capture, each with a Call-ID of its own. Dialog 1 is in network A's capture too, but it does not cross the border, so it is not in that comparison. "Three captures, three Call-IDs" counts the legs around the border, not the dialogs of the whole call.
 
-![Side by side, the Via and the Call-ID of the three INVITEs around the border are each made by another node, and no value of network A is on the link or in network B](figures/10-interconnect.dialogs.compare.svg)
+![The three INVITEs around the border, from S-CSCF-A to IBCF-A, from IBCF-A to IBCF-B and from IBCF-B to I-CSCF-B, each in a dialog of its own](figures/10-interconnect.dialogs.compare.svg)
 
 The network of the test `TestCallAcrossTheBorder` in `internal/ibcf` has no MMTel AS, so the call of that test has three dialogs. The "three dialogs" in the description of that test are the number in that network.
 
@@ -384,7 +384,7 @@ func (t RoutingTable) Lookup(realm string, application uint32) (route Route, ok 
 
 The route of a realm for the application comes first, then the route of the realm for every application, then the default entry. DEA-A has a route of `epc.mnc002.mcc001.3gppnetwork.org` for every application to DEA-B, and DEA-B a route of that realm for S6c to the HSS of network B. Each DEA adds a Route-Record of the peer the request came from and gives it a Hop-by-Hop Identifier of its own connection; the Origin-Host and the Session-Id of the SC go on as the SC wrote them (6.1.9, 6.3). The HSS of network B processes the realm `epc.mnc002.mcc001.3gppnetwork.org` beside its own domain, so the SRR is for it.
 
-![HSS-B finds an IP-SM-GW registered for UE B1 and forwards the SRR to it, with Route-Records of the SC and DEA-B](figures/10-interconnect.sms.forward.svg)
+![HSS-B finds an IP-SM-GW registered for UE B1 and forwards the SRR to it, with Route-Records of the SC, DEA-A and DEA-B](figures/10-interconnect.sms.forward.svg)
 
 TS 29.338 5.3.1.1.3 has the HSS act as a Diameter proxy and forward the SRR to the IP-SM-GW registered for the user. The HSS answers itself only a query that came from that IP-SM-GW (TS 23.204 6.4 NOTE 1).
 
