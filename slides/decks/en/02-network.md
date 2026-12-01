@@ -82,6 +82,11 @@ id: jobs
 nodes: [ue, pcscf, icscf, scscf, hss, ipsmgw, sc, mmtel, mrfc, mrfp, agw, epc]
 lead: The IMS split the work of a SIP proxy into nodes with one job each.
 steps:
+  - id: map
+    title: Nodes with one job each make the network
+    focus: [ue, pcscf, icscf, scscf, hss, ipsmgw, sc, mmtel, mrfc, mrfp, agw, epc]
+    whole: true
+    text: Each box of the map is one job. Starting from the node nearest the phone, we see what each one is for.
   - id: pcscf
     title: The first SIP hop from the phone
     focus: [pcscf]
@@ -112,15 +117,22 @@ steps:
     text: |
       The application servers. The MMTel AS handles forwarding and barring, the IP-SM-GW short messages.
       A CSCF only routes; it is an AS that changes a call.
-  - id: media
-    title: Relay, play and mix the media
-    focus: [agw, mrfc, mrfp]
+  - id: agw
+    title: Relay the media of a call
+    focus: [agw]
+    zoom: [ue, pcscf, epc, agw]
+    text: The media relay (IMS-AGW). The P-CSCF drives it over Iq.
+  - id: mrf
+    title: Play and mix the audio
+    focus: [mrfc, mrfp]
+    zoom: [mmtel, mrfc, mrfp]
     text: |
-      The media relay (IMS-AGW) and the MRF.
+      The MRF, split into the MRFC on the SIP side and the MRFP on the media side.
       With a node for each job, each job can get as many instances as it needs.
   - id: core
     title: The four in every registration and every call inside the network
     focus: [pcscf, icscf, scscf, hss]
+    whole: true
     text: |
       The P-CSCF, the I-CSCF, the S-CSCF and the HSS take part in every registration and every call inside this network.
       The other nodes join for a service, an access or the border.
