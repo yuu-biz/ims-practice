@@ -234,7 +234,7 @@ When a copy of the INVITE that starts a dialog (one with no tag in To) has an ic
 
 The `capture` container does not join the network of the nodes; it uses the network of the host as it is. From there it runs tcpdump on the bridge `ims0` and writes every packet to `captures/ims-<start time in UTC>.pcap`. The nodes start only after tcpdump runs in this container, so the first message of each node is in the file too. Each start makes a new file, and a file stays until it is deleted. In the setup that joins two networks, each of the three bridges, those of the two networks and that of the link between them, gets a capture container and a file of its own.
 
-Some things are not in a capture. One is a message that a node sends to itself. When the S-CSCF serves both the caller and the callee, it sends an INVITE to itself. That message never leaves the container, so the bridge never shows it. The other is a packet that tcpdump missed. The capture script explains how that happens, and what it sets to make it rarer.
+Some things are not in a capture. One is a message that a node sends to itself. This network has one S-CSCF, so it serves both the caller and the callee. The first INVITE goes through the I-CSCF, but the S-CSCF adds itself to Record-Route on both sides. So the PRACK, ACK and BYE of the dialog, and their responses, go from the S-CSCF to the same S-CSCF. Those messages never leave the container, so the bridge never shows them. The other is a packet that tcpdump missed. The capture script explains how that happens, and what it sets to make it rarer.
 
 [images/capture/capture.sh](../../../images/capture/capture.sh)
 
