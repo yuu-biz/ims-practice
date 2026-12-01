@@ -71,6 +71,8 @@ Here the two nodes each record something different.
 
 The MAA carries H(A1), not the password itself. H(A1) is a hash computed from the user name, the realm and the password (RFC 7616 3.4.2). With it alone, the S-CSCF can check the UE's answer. But anyone who knows H(A1) can compute a correct answer in the same realm. It is not the password, yet it is a secret used for the authentication and is handled as one.
 
+![The S-CSCF copies its nonce into the pending challenge. N1 denotes the generated value in this example](figures/04-registration.challenge.store.svg)
+
 The S-CSCF answers 401 Unauthorized. TS 24.229 5.4.1.2.1B asks for one WWW-Authenticate for each digest algorithm the S-CSCF supports, the most preferred first. Each carries the realm, the nonce, the algorithm and the qop. The digest rules are those of RFC 7616 and RFC 8760 (5.4.1.2.2A), where MD5 is kept only for backward compatibility. This S-CSCF offers MD5 alone. The HSS stub hands out only the MD5 H(A1), so this is a simplification. Its one WWW-Authenticate carries the realm, the nonce, `algorithm=MD5` and `qop="auth"`. In this procedure, the 401 means that things go as planned. The response code 401 does not always mean success, but a 401 to the first REGISTER is a fixed step: it asks the user for an answer before the registration is accepted.
 
 ## Why the second REGISTER reaches the same S-CSCF

@@ -928,9 +928,10 @@ steps:
     open: mrfp
     show: [mix-sum, mix-out-1, mix-out-2, mix-out-3]
     active: mix-sum
+    trace: [mix-in-2, mix-in-3, mix-out-1]
     focus: [mrfp]
     checkpoint: true
-    text: It does not send a participant its own audio back (TS 23.333 6.2.9).
+    text: For phone1, input B from phone2 and input C from phone3 give B + C. Each participant hears only the others (TS 23.333 6.2.9).
   - id: back
     title: The sums go back to the IMS-AGW
     show: [mix-down-agw]

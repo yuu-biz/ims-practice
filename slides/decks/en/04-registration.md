@@ -311,12 +311,12 @@ events:
       - function: "`s.store.Challenge`"
   - id: verify-match
     val: match
-    note: the value computed from H(A1) and N1
+    note: received response verified
     at: scscf.digest
     slot: answer
     fields:
       - Call-ID: that of the challenged REGISTER
-      - realm and nonce: its own, N1
+      - realm and nonce: its realm and stored N1
       - response: equal to the value from the stored H(A1)
       - result: "`valid`"
   - id: cleared-nonce
@@ -1084,7 +1084,7 @@ The filter is `diameter.cmd.code == 300`.
 ```ims-scene
 id: challenge
 nodes: [ue, pcscf, dns, icscf, hss, scscf]
-lead: The HSS never hands over the password. It hands over H(A1).
+lead: The S-CSCF stores the H(A1) from the HSS with a nonce of its own, then sends that nonce in the 401.
 steps:
   - id: mar
     title: The S-CSCF asks for authentication data (MAR)
@@ -1118,7 +1118,9 @@ steps:
     title: N1 goes into the pending challenge
     open: scscf
     show: [put-challenge, stored-nonce, stored-ha1]
+    hide: [maa]
     active: put-challenge
+    trace: [digest-nonce, stored-nonce]
     checkpoint: true
     detail: []
     text: |
@@ -1128,6 +1130,8 @@ steps:
     title: The 401 carries N1
     open: scscf
     show: [r401-s-i]
+    trace: [digest-nonce, stored-nonce]
+    checkpoint: true
     text: After storing the challenge, the S-CSCF puts the same N1 in WWW-Authenticate.
   - id: relay-401
     title: The I-CSCF relays the 401
@@ -1170,11 +1174,13 @@ steps:
     title: The UE answers the question
     open: ue
     only: [ue-nonce, ue-response]
+    trace: [ue-nonce]
     text: It computes the response from N1, the nonce of the 401, and H(A1), which it computes from the password.
   - id: build
     title: The answer goes into a second REGISTER
     open: ue
     show: [ue-authorization, ue-callid, ue-cseq]
+    trace: [ue-nonce]
     text: N1 and the response go into Authorization. The Call-ID is that of the first REGISTER, and the CSeq is one higher.
   - id: send
     title: The second REGISTER leaves
@@ -1245,7 +1251,7 @@ steps:
     zoom: [scscf]
     only: [reg2-i-s]
     focus: [scscf]
-    text: It checks three things. The Call-ID, the realm and the nonce, and the response.
+    text: It checks the Call-ID, realm and algorithm, among other conditions, then verifies the response and the nonce.
   - id: inside
     title: The response that came, and the N1 it kept
     open: scscf
@@ -1255,16 +1261,24 @@ steps:
     text: |
       The pending challenge still holds the N1 and the H(A1) of the 401.
       The response in the second REGISTER is what the UE computed from that N1 and its password.
-  - id: compare
-    title: It reads the challenge, computes the same and compares
+  - id: read
+    title: Read the pending challenge
     open: scscf
-    show: [take-challenge, verify-match]
+    show: [take-challenge]
+    trace: [stored-nonce]
+    checkpoint: true
+    text: The S-CSCF reads N1, H(A1) and the Call-ID from the pending record to check the incoming Authorization.
+  - id: compare
+    title: Compare the response, then check the nonce
+    open: scscf
+    show: [verify-match]
     active: verify-match
-    detail: [take-challenge, verify-match]
+    trace: [stored-nonce]
+    detail: [verify-match]
     checkpoint: true
     text: |
-      The S-CSCF computes the response again from the stored H(A1) and N1, and compares it with the value of the UE.
-      It can check the answer without the password; the H(A1) is enough.
+      The stored H(A1) and received credentials give the same response as the UE sent.
+      The S-CSCF then checks that the received nonce equals N1 and that nc is `00000001`.
   - id: consume
     title: It removes the challenge it has used
     open: scscf
@@ -1320,6 +1334,7 @@ The filter is `diameter.cmd.code == 301`. Wireshark names User-Data `Cx-User-Dat
 
 ```ims-scene
 id: routes
+compact: true
 nodes: [ue, pcscf, scscf]
 lead: Registration sets up both routes, but a different node keeps each, and they are used in opposite directions.
 steps:
@@ -1337,6 +1352,7 @@ steps:
     title: The S-CSCF puts the stored Path in the Route
     only: [route-path-store, mt-s-p]
     active: mt-s-p
+    zoom: [ue, pcscf, scscf]
     detail: [mt-s-p]
     text: |
       When an INVITE for the UE reaches the S-CSCF, it makes the Request-URI the registered Contact and puts the stored Path in the Route.
@@ -1345,20 +1361,23 @@ steps:
     title: Path is the route of requests to the UE
     show: [mt-p-ue]
     active: mt-p-ue
-    detail: [mt-s-p]
+    zoom: [ue, pcscf, scscf]
+    detail: [mt-s-p, mt-p-ue]
     checkpoint: true
     text: The P-CSCF removes its own entry from the Route and delivers to the UE. An incoming INVITE passes the P-CSCF of the registration.
   - id: sr-route
     title: The UE puts the Service-Route in the Route
     only: [route-sr-store, mo-ue-p]
     active: mo-ue-p
+    zoom: [ue, pcscf, scscf]
     detail: [mo-ue-p]
     text: The UE puts the P-CSCF first in Route, followed by the Service-Route (the serving S-CSCF URI).
   - id: service-route
     title: Service-Route is the route of requests from the UE
     show: [mo-p-s]
     active: mo-p-s
-    detail: [mo-ue-p]
+    zoom: [ue, pcscf, scscf]
+    detail: [mo-ue-p, mo-p-s]
     checkpoint: true
     text: |
       The P-CSCF stores the Service-Route too, and checks the rest of the Route against it. The I-CSCF is not on the way.

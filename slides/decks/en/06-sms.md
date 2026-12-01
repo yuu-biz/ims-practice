@@ -1863,6 +1863,7 @@ steps:
     open: ue1
     show: [ly-text-tp, ly-tp]
     active: ly-tp
+    trace: [ly-text]
     text: |
       It adds the recipient's number and the coding of the text (TP-DCS).
       From the SC to the recipient it is an SMS-DELIVER; a report of the delivery is an SMS-STATUS-REPORT.
@@ -1872,12 +1873,14 @@ steps:
     open: ue1
     show: [ly-tp-rp, ly-rp]
     active: ly-rp
+    trace: [ly-tp]
     text: The RP-DATA goes to the number of the SC, not of the recipient. The answer is an RP-ACK or an RP-ERROR.
   - id: sip
     title: A SIP MESSAGE carries it as its body
     open: ue1
     show: [ly-rp-sip, ly-sip]
     active: ly-sip
+    trace: [ly-rp]
     checkpoint: true
     text: |
       The IMS carries it in the body of a SIP MESSAGE.

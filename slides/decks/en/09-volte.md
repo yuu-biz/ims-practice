@@ -1462,6 +1462,7 @@ steps:
     title: The UPDATE tells of its own segment
     open: volte10
     show: [q10-local-sr, q10-remote-none, update-10-p, update-p-12]
+    trace: [q10-local-sr]
     active: update-10-p
     detail: [update-10-p]
     checkpoint: true
@@ -1469,9 +1470,10 @@ steps:
       The caller has its dedicated bearer, so its `curr:qos local` becomes `sendrecv`.
       The status is updated with an UPDATE.
   - id: both
-    title: The 200 completes both segments
+    title: The callee reports both segments in the 200
     open: volte12
     show: [q12-local-sr, q12-remote-sr, update-ok-12]
+    trace: [q12-local-sr, q12-remote-sr]
     detail: [update-ok-12]
     focus: [volte12]
     checkpoint: true
@@ -1481,6 +1483,7 @@ steps:
     open: volte12
     show: [pre-met, q12-alert-met]
     active: pre-met
+    trace: [q12-local-sr, q12-remote-sr]
     focus: [volte12]
     text: At the callee, local means its own segment and remote means the caller’s. Alerting can start once every mandatory direction is current.
   - id: alert
@@ -1488,6 +1491,7 @@ steps:
     open: volte12
     show: [q12-alert-180, r180-12-p]
     active: r180-12-p
+    trace: [q12-alert-180]
     detail: [pre-met, r180-12-p]
     checkpoint: true
     text: Every mandatory row is current, so the callee sends the 180.
