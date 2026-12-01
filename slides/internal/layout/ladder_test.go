@@ -63,3 +63,48 @@ func TestLadderLabelTooWideFails(t *testing.T) {
 		t.Errorf("problems = %v", problems)
 	}
 }
+
+// TestLadderStepZoomsToItsLifelines makes sure that a step of a ladder
+// that names nodes to zoom to is viewed with those lifelines and the rows
+// it draws, not the whole width and an empty ladder below.
+func TestLadderStepZoomsToItsLifelines(t *testing.T) {
+	source := "---\ntitle: T\nfooter: F\nlang: en\nformat: visual\n---\n\n" +
+		"```ims-model\n" +
+		"nodes:\n" +
+		"  - {id: a, label: A, role: asks, at: [0, 0]}\n" +
+		"  - {id: b, label: B, role: passes, at: [1, 0]}\n" +
+		"  - {id: c, label: C, role: answers, at: [2, 0]}\n" +
+		"events:\n" +
+		"  - {id: one, msg: REQ, from: a, to: b, proto: SIP}\n" +
+		"  - {id: two, msg: REQ, from: b, to: c, proto: SIP}\n" +
+		"  - {id: three, msg: '200', from: c, to: b, proto: SIP}\n" +
+		"  - {id: four, msg: '200', from: b, to: a, proto: SIP}\n" +
+		"  - {id: five, msg: ACK, from: a, to: b, proto: SIP}\n" +
+		"  - {id: six, msg: ACK, from: b, to: c, proto: SIP}\n" +
+		"```\n\n---\n\n# T\n\n---\n\n## A scene\n\n" +
+		"```ims-scene\n" +
+		"id: ladder\n" +
+		"view: ladder\n" +
+		"steps:\n" +
+		"  - {id: first, title: First, show: [one], zoom: [a, b], text: A sends.}\n" +
+		"  - {id: second, title: Second, show: [two, three, four, five, six], text: The rest.}\n" +
+		"```\n"
+	_, diagram := drawInside(t, source)
+	if len(diagram.Problems) > 0 {
+		t.Fatal(diagram.Problems)
+	}
+	head := map[string]Box{}
+	for _, l := range diagram.Lines {
+		head[l.ID] = l.Head
+	}
+	first, second := diagram.Cameras[0], diagram.Cameras[1]
+	if cx, cy := head["c"].Center(); !first.holds(head["a"]) || !first.holds(head["b"]) || first.contains(cx, cy) {
+		t.Errorf("camera %v of the zoomed step does not show just the lifelines of a and b", first)
+	}
+	if first.H >= second.H {
+		t.Errorf("camera %v of the zoomed step is as tall as the one of the whole ladder %v", first, second)
+	}
+	if !second.holds(head["c"]) {
+		t.Errorf("camera %v of the step without zoom leaves out a lifeline", second)
+	}
+}
