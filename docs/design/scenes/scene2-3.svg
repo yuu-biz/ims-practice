@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" role="img" font-family="Calibri, Carlito, Noto Sans CJK JP, sans-serif">
+  <title>シーン 2 3 つの層と分かれ目（3/4）</title>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#203447" /></marker><marker id="v" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b0601a" /></marker><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c9d2d9" /></marker></defs>
+  <rect x="0" y="0" width="640" height="360" fill="#f7f8f8" />
+  <rect x="20" y="40" width="90" height="250" fill="#ffffff" rx="5" stroke="#e5ebef" stroke-width="1.5" />
+  <text x="65.0" y="60" fill="#203447" font-size="15" font-weight="700" text-anchor="middle">端末</text>
+  <rect x="116" y="40" width="96" height="250" fill="#ffffff" rx="5" stroke="#e5ebef" stroke-width="1.5" />
+  <text x="164.0" y="60" fill="#203447" font-size="15" font-weight="700" text-anchor="middle">無線</text>
+  <rect x="218" y="40" width="170" height="250" fill="#ffffff" rx="5" stroke="#e5ebef" stroke-width="1.5" />
+  <text x="303.0" y="60" fill="#203447" font-size="15" font-weight="700" text-anchor="middle">パケットコア</text>
+  <rect x="394" y="40" width="160" height="250" fill="#ffffff" rx="5" stroke="#e5ebef" stroke-width="1.5" />
+  <text x="474.0" y="60" fill="#203447" font-size="15" font-weight="700" text-anchor="middle">IMS</text>
+  <rect x="560" y="40" width="64" height="250" fill="#ffffff" rx="5" stroke="#e5ebef" stroke-width="1.5" />
+  <text x="592.0" y="60" fill="#203447" font-size="15" font-weight="700" text-anchor="middle">相手</text>
+  <rect x="30" y="150" width="70" height="44" fill="#e5ebef" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="65.0" y="176.55" fill="#203447" font-size="13" font-weight="700" text-anchor="middle">UE</text>
+  <rect x="124" y="150" width="80" height="44" fill="#e5ebef" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="164.0" y="176.55" fill="#203447" font-size="13" font-weight="700" text-anchor="middle">基地局</text>
+  <rect x="226" y="150" width="70" height="44" fill="#e5ebef" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="261.0" y="176.55" fill="#203447" font-size="13" font-weight="700" text-anchor="middle">S-GW</text>
+  <rect x="310" y="150" width="70" height="44" fill="#e5ebef" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="345.0" y="176.55" fill="#203447" font-size="13" font-weight="700" text-anchor="middle">PDN GW</text>
+  <rect x="402" y="150" width="70" height="44" fill="#f3e4bb" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="437.0" y="176.55" fill="#203447" font-size="13" font-weight="700" text-anchor="middle">P-CSCF</text>
+  <rect x="480" y="150" width="70" height="44" fill="#f3e4bb" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="515.0" y="176.55" fill="#203447" font-size="13" font-weight="700" text-anchor="middle">S-CSCF</text>
+  <rect x="566" y="150" width="54" height="44" fill="#e5ebef" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="593.0" y="176.55" fill="#203447" font-size="13" font-weight="700" text-anchor="middle">相手</text>
+  <line x1="100" y1="162" x2="124" y2="162" stroke="#203447" stroke-width="2.5" marker-end="url(#a)" />
+  <line x1="204" y1="162" x2="226" y2="162" stroke="#203447" stroke-width="2.5" marker-end="url(#a)" />
+  <line x1="296" y1="162" x2="310" y2="162" stroke="#203447" stroke-width="2.5" marker-end="url(#a)" />
+  <line x1="380" y1="162" x2="402" y2="162" stroke="#203447" stroke-width="2.5" marker-end="url(#a)" />
+  <line x1="472" y1="162" x2="480" y2="162" stroke="#203447" stroke-width="2.5" marker-end="url(#a)" />
+  <line x1="550" y1="162" x2="566" y2="162" stroke="#203447" stroke-width="2.5" marker-end="url(#a)" />
+  <text x="320" y="120" fill="#203447" font-size="16" font-weight="700" text-anchor="middle">合図は P-CSCF から IMS に入る</text>
+  <rect x="0" y="316" width="640" height="44" fill="#203447" />
+  <text x="320.0" y="344" fill="#ffffff" font-size="18" text-anchor="middle">合図の道を灯す。CSCF を渡って相手の側へ</text>
+  <text x="12" y="22" fill="#6b7b88" font-size="13">シーン 2 3 つの層と分かれ目（3/4）</text>
+</svg>

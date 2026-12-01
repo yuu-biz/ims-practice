@@ -41,25 +41,31 @@ units:
     verified: 9c38dc969e0c187c2f6c3413288cf33d4d1d87a1
   - id: registration-routes
     question:
-      ja: Path と Service-Route は誰が何のために使うのか
-      en: Who uses Path and Service-Route, and for what
-    setup: deploy/compose, a softphone that registers with SIP Digest; the UE, the P-CSCF and the S-CSCF
+      ja: 登録が残した Path と Service-Route を、各ノードはどの条件で使うのか
+      en: On what conditions does each node use the Path and the Service-Route that registration left
+    setup: deploy/compose, a UE that registers with SIP Digest or IMS AKA; the UE, the P-CSCF and the S-CSCF
     chapter: registration-routes
     scenes: [04-registration/routes]
     code:
       - internal/pcscf/pcscf.go:pathURI
+      - internal/pcscf/session.go:session
+      - internal/pcscf/session.go:initial
       - internal/scscf/scscf.go:bindingResponse
+      - internal/scscf/session.go:session
       - internal/scscf/session.go:routeTerminating
+      - internal/scscf/session.go:originating
       - internal/ue/call.go:routeSet
     tests:
       - internal/scscf/session_test.go:TestTerminatingCallFollowsThePath
+      - internal/scscf/session_test.go:TestTerminatingCallAfterTheExpiryDoesNotGoToTheContact
       - internal/pcscf/session_test.go:TestOriginatingCallGoesThroughTheRelay
     standards:
-      - TS 24.229 V18.11.0 5.1.2A.1.1, 5.2.2.1, 5.2.6.3.3, 5.4.1.2.2F, 5.4.3.3
+      - TS 24.229 V18.11.0 5.1.2A.1.1, 5.2.2.1, 5.2.6.2, 5.2.6.3.3, 5.2.6.4.3, 5.4.1.2.2F, 5.4.3.1, 5.4.3.2, 5.4.3.3
       - RFC 3327 5.3, 5.4
       - RFC 3608 6.1
+      - RFC 3841 7.2.4
     evidence: [code, test]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: f8414c13bdac44dfd63df6d57aa24b243d63a8b3
   - id: registration-stale-deregistration
     question:
       ja: 遅れて届いた解除が、新しい登録を消さないのはなぜか
@@ -486,6 +492,7 @@ units:
       - internal/scscf/expiry.go:handleExpiry
       - internal/scscf/scscf.go:assignedName
       - internal/scscf/scscf.go:storeFailed
+      - internal/scscf/scscf.go:registrationExpired
       - internal/ims/route.go:Targets
       - internal/diameter/peergroup.go:Request
       - internal/diameter/peergroup.go:serving
@@ -523,7 +530,7 @@ units:
       - TS 29.228 V18.0.0 6.4, 8.1.2
       - TS 29.229 V18.1.0 5.5
     evidence: [code, test]
-    verified: 9c38dc969e0c187c2f6c3413288cf33d4d1d87a1
+    verified: f8414c13bdac44dfd63df6d57aa24b243d63a8b3
   - id: design-media-rollback
     question:
       ja: メディアの再交渉が失敗したとき、どの状態へ戻し、呼を続けるか終えるか
@@ -1222,3 +1229,124 @@ units:
       - TS 29.338 V19.3.0 5.2.2, 5.2.3, 5.2.3.1, 5.2.3.2, 5.2.3.3, 5.2.3.4, 5.3.3.8, 5.3.3.19, 7.3.3
     evidence: [code, test]
     verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+  - id: intro-phone-call
+    question:
+      ja: 番号を押すと、なぜ相手が鳴って声が届くのか
+      en: Why does pressing a number make the other phone ring and carry the voice
+    setup: none; the architecture of IMS in the standards
+    chapter: phone-call
+    standards:
+      - TS 23.228 V18.12.0 4.0
+      - TS 23.002 V18.0.0 3.3a
+    evidence: [standard, illustration]
+  - id: intro-voice-as-data
+    question:
+      ja: 声はネットワークの中で何になるのか
+      en: What does voice become inside the network
+    setup: G.711 and RTP as the UE of this repository sends them; delay, jitter and loss as an illustration
+    chapter: voice-as-data
+    code:
+      - internal/g711/g711.go:EncodeMuLaw
+      - internal/rtp/rtp.go:Packet
+    standards:
+      - RFC 3550 5.1
+      - RFC 3551 4.2, 4.5.14
+      - GSMA IR.92 v24.0 3.2.1
+    evidence: [code, standard, illustration]
+    verified: f8414c13bdac44dfd63df6d57aa24b243d63a8b3
+  - id: intro-circuits-and-packets
+    question:
+      ja: 回線とパケットは何が違い、携帯の電話はなぜ IMS に移ったのか
+      en: How do circuits and packets differ, and why did mobile calls move to IMS
+    setup: none; the domains of the core network in the standards
+    chapter: circuits-and-packets
+    standards:
+      - TS 23.002 V18.0.0 3.2, 3.3, 3.3.1, 3.3.2, 3.3a
+      - TS 23.228 V18.12.0 4.0, 4.1
+    evidence: [standard, illustration]
+  - id: intro-network-layers
+    question:
+      ja: 端末から相手まで、どこを通るのか。IP があるのに、なぜ IMS が要るのか
+      en: What lies between a phone and the other end, and why is IMS needed when there is IP
+    setup: the radio access, the packet core and IMS of the standards; deploy/compose runs IMS with a stub of the EPC and no radio
+    chapter: network-layers
+    code:
+      - internal/epc/epc.go:Subscriber
+    standards:
+      - TS 23.002 V18.0.0 3.2
+      - TS 23.228 V18.12.0 4.6.1, 4.6.2.0, 4.6.3
+      - TS 23.401 V18.8.0 4.3.5.8, 4.7.2.1
+    evidence: [code, standard, illustration]
+    verified: f8414c13bdac44dfd63df6d57aa24b243d63a8b3
+  - id: intro-standards
+    question:
+      ja: 3GPP、IETF、GSMA は何を決め、文書をどう引くのか
+      en: What do 3GPP, the IETF and the GSMA settle, and how are their documents cited
+    setup: none; the documents that the book cites
+    chapter: standards
+    standards:
+      - TS 23.228 V18.12.0 4.0, 5.2
+      - TS 24.229 V18.11.0 5.1.1, 5.2.2, 5.4.1
+      - TS 33.203 V18.1.0 6.1, 7
+      - GSMA IR.92 v24.0 1.1, 3.2.1
+    evidence: [standard]
+  - id: intro-connect-then-register
+    question:
+      ja: ネットにつながることと、電話が使えることは同じか
+      en: Is being connected the same as being able to make calls
+    setup: a VoLTE UE that attaches to the EPC stub of deploy/compose; the softphone that knows its P-CSCF from its configuration
+    chapter: connect-then-register
+    code:
+      - internal/epc/api.go:ActivateDefaultEPSBearerContextRequest
+    standards:
+      - TS 23.228 V18.12.0 4.3.3.1, 4.3.3.2, 4.3.3.4, 5.1.0, 5.1.1.0, 5.2.2.3
+      - TS 23.401 V18.8.0 4.3.5.8, 4.7.2.1
+      - TS 33.203 V18.1.0 6.1.1
+    evidence: [code, standard, illustration]
+    verified: f8414c13bdac44dfd63df6d57aa24b243d63a8b3
+  - id: intro-first-registration
+    question:
+      ja: 最初の登録で、誰が本人を確かめ、何を記録するのか
+      en: In a first registration, who checks whom, and what does each node keep
+    setup: a VoLTE UE that registers with IMS AKA (AKAv2-SHA-256) at once, with no resynchronisation; P-CSCF, I-CSCF, S-CSCF, HSS in one process in the Go tests
+    chapter: first-registration
+    code:
+      - internal/ue/aka.go:akaPassword
+      - internal/ue/aka.go:sendAKA
+      - internal/scscf/aka.go:challengeAKA
+      - internal/scscf/aka.go:registerAKA
+      - internal/scscf/aka.go:reregister
+      - internal/ue/ue.go:verifyRspauth
+      - internal/pcscf/secagree.go:SecurityAssociations
+    tests:
+      - internal/ue/aka_ims_test.go:TestIMSAKAAnswersWithAKAv2
+      - internal/scscf/aka_test.go:TestRegistrationWithIMSAKA
+    standards:
+      - TS 23.228 V18.12.0 5.2.2.3
+      - TS 33.203 V18.1.0 6.1.0, 6.1.1
+      - TS 24.229 V18.11.0 5.4.1.2.2, 5.4.1.2.2F
+      - RFC 3310 3.3
+      - RFC 4169 2.1
+    evidence: [code, test, standard, illustration]
+    verified: f8414c13bdac44dfd63df6d57aa24b243d63a8b3
+  - id: intro-first-call
+    question:
+      ja: 呼び出しと会話の始まりは何が違うのか
+      en: How does ringing differ from the start of the conversation
+    setup: two UEs registered in one network; the Go test runs IMS in one process with no MMTel AS and no media relay, and deploy/compose adds both
+    chapter: first-call
+    scenes: [05-call/overview, 05-call/media]
+    code:
+      - internal/icscf/session.go:session
+      - internal/scscf/session.go:routeTerminating
+    tests:
+      - internal/ue/call_test.go:TestCallThroughTheWholeIMS
+      - internal/icscf/icscf_test.go:TestCallToAnUnregisteredCalleeGets480
+      - internal/scscf/session_test.go:TestTerminatingCallAfterTheExpiryDoesNotGoToTheContact
+    standards:
+      - RFC 3261 12, 13, 15, 17
+      - RFC 3264 5, 6
+      - RFC 8866 5.7, 5.14
+      - GSMA IR.92 v24.0 2.4.1
+    evidence: [code, test, standard, illustration]
+    verified: f8414c13bdac44dfd63df6d57aa24b243d63a8b3

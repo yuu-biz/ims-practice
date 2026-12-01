@@ -6,7 +6,7 @@ UE 1 sends the INVITE to its own S-CSCF, along the Service-Route that it got at 
 
 The responses retrace the way of the INVITE back to UE 1. UE 2 rings, then answers; UE 1 sends an ACK, and the call is up. The voice does not take the way of the signalling. The RTP passes no CSCF at all: it flows only between the UEs and the media relay (IMS-AGW). In the end, one side sends a BYE and the call ends.
 
-This chapter builds on [Three things that registration settles](registration.md) and [Which request follows Path and which follows Service-Route](registration-routes.md). It uses the Service-Route, the Path and the IP association of the P-CSCF that registration set up, as they are.
+This chapter builds on the introduction's [The first registration](first-registration.md) and [One call](first-call.md). It uses the Service-Route, the Path and the IP association of the P-CSCF that registration set up, as they are. The Service-Route is the route from the UE to its S-CSCF, and the Path the route from the S-CSCF to the P-CSCF that the UE registered through. On what conditions each node uses the two routes is in the intermediate [Which request follows Path and which follows Service-Route](registration-routes.md).
 
 ## The setup of this chapter
 
@@ -170,7 +170,7 @@ The top Route of the INVITE that comes back is the S-CSCF's URI that the I-CSCF 
 - It makes the Contact that UE 2 registered the Request-URI.
 - It puts the Path of UE 2's REGISTER in the Route.
 
-The last two are the handling that [Which request follows Path and which follows Service-Route](registration-routes.md) showed. The INVITE reaches the P-CSCF of the Path. The top Route is the P-CSCF's own `term` URI, so it decides that this pass is on the callee's side (TS 24.229 5.2.6.4.3). It sends the INVITE not to UE 2's Contact but to the address that UE 2's REGISTER came from: a UE behind NAT is reached only there.
+The last two are the handling that [Which request follows Path and which follows Service-Route](registration-routes.md) looks at condition by condition. The INVITE reaches the P-CSCF of the Path. The top Route is the P-CSCF's own `term` URI, so it decides that this pass is on the callee's side (TS 24.229 5.2.6.4.3). It sends the INVITE not to UE 2's Contact but to the address that UE 2's REGISTER came from: a UE behind NAT is reached only there.
 
 The Request-URI changed twice before it reached UE 2. The caller's S-CSCF turned the tel URI into a SIP URI, and the callee's S-CSCF turned it into UE 2's Contact.
 

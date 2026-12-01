@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" role="img" font-family="Calibri, Carlito, Noto Sans CJK JP, sans-serif">
+  <title>シーン 3 初回登録で記録するもの（1/4）</title>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#203447" /></marker><marker id="v" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b0601a" /></marker><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c9d2d9" /></marker></defs>
+  <rect x="0" y="0" width="640" height="360" fill="#f7f8f8" />
+  <text x="320" y="80" fill="#203447" font-size="20" font-weight="700" text-anchor="middle">IP はある。電話はまだ使えない</text>
+  <text x="320" y="112" fill="#6b7b88" font-size="14" font-weight="400" text-anchor="middle">画面の下の 4 枚が、各装置が持つもの</text>
+  <rect x="20" y="150" width="132" height="140" fill="#ffffff" rx="5" stroke="#203447" stroke-width="1.5" />
+  <rect x="20" y="150" width="132" height="28" fill="#203447" rx="3" />
+  <text x="86" y="170" fill="#ffffff" font-size="15" font-weight="700" text-anchor="middle">UE</text>
+  <text x="30" y="200" fill="#203447" font-size="13" font-weight="400" text-anchor="start"><tspan x="30" dy="0">IP アドレス</tspan><tspan x="30" dy="17">P-CSCF のアドレス</tspan><tspan x="30" dy="17">長期の鍵</tspan></text>
+  <rect x="176" y="150" width="132" height="140" fill="#ffffff" rx="5" stroke="#203447" stroke-width="1.5" />
+  <rect x="176" y="150" width="132" height="28" fill="#203447" rx="3" />
+  <text x="242" y="170" fill="#ffffff" font-size="15" font-weight="700" text-anchor="middle">P-CSCF</text>
+  <text x="186" y="200" fill="#203447" font-size="13" font-weight="400" text-anchor="start">なし</text>
+  <rect x="332" y="150" width="132" height="140" fill="#ffffff" rx="5" stroke="#203447" stroke-width="1.5" />
+  <rect x="332" y="150" width="132" height="28" fill="#203447" rx="3" />
+  <text x="398" y="170" fill="#ffffff" font-size="15" font-weight="700" text-anchor="middle">S-CSCF</text>
+  <text x="342" y="200" fill="#203447" font-size="13" font-weight="400" text-anchor="start">なし</text>
+  <rect x="488" y="150" width="132" height="140" fill="#ffffff" rx="5" stroke="#203447" stroke-width="1.5" />
+  <rect x="488" y="150" width="132" height="28" fill="#203447" rx="3" />
+  <text x="554" y="170" fill="#ffffff" font-size="15" font-weight="700" text-anchor="middle">HSS</text>
+  <text x="498" y="200" fill="#203447" font-size="13" font-weight="400" text-anchor="start"><tspan x="498" dy="0">加入者の情報</tspan><tspan x="498" dy="17">長期の鍵</tspan></text>
+  <rect x="0" y="316" width="640" height="44" fill="#203447" />
+  <text x="320.0" y="344" fill="#ffffff" font-size="18" text-anchor="middle">始まりの状態。S-CSCF と P-CSCF は空</text>
+  <text x="12" y="22" fill="#6b7b88" font-size="13">シーン 3 初回登録で記録するもの（1/4）</text>
+</svg>

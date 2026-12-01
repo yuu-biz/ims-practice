@@ -1,25 +1,21 @@
 # Which request follows Path and which follows Service-Route
 
-For an incoming INVITE, the serving S-CSCF uses the registered Contact as the Request-URI and the stored Path as the Route. In this setup the INVITE reaches the UE through the P-CSCF.
+Suppose an INVITE for a UE reaches its S-CSCF after registration. The S-CSCF has never talked to the UE directly: the REGISTER came through the P-CSCF and the I-CSCF. Yet the S-CSCF delivers the INVITE to the UE through the P-CSCF that the UE registered through. The other way round, when the UE makes a call, the INVITE goes straight to the S-CSCF that serves the UE, without visiting the I-CSCF.
 
-When the same UE originates a request, it puts the P-CSCF first in Route, followed by the Service-Route from the registration 200 OK. The Service-Route value is the serving S-CSCF URI. The P-CSCF also stores the Service-Route and checks the request against it. Via records how to return the response to the current request.
+Both happen because, by the 200 OK of registration, one route was left for each direction: Path, the way from the network to the UE, and Service-Route, the way from the UE to the network. Routes that are merely there do not deliver a request correctly, though. Each node has to tell which direction an arriving request goes, check that the registration still holds, and compare the route the UE put in with the one registration settled; only then is the route used. This chapter follows, condition by condition, how the decision, the state and the outcome change, with the clauses of TS 24.229 (V18.11.0) and the functions of this implementation.
 
-## The setup and the legs of this chapter
+It builds on the introduction's [The first registration](first-registration.md) and [One call](first-call.md). The example is the `deploy/compose` configuration, on the stretch between the UE, the P-CSCF and the S-CSCF. None of it depends on the authentication method: it is the same for the softphone that registers with SIP Digest and for the VoLTE UE that registers with IMS AKA.
 
-As in the previous chapter, the example is the `deploy/compose` setup with a softphone UE that registers with SIP Digest. This chapter looks at the legs between the UE, the P-CSCF and the S-CSCF. For a terminating request, it follows the request from the S-CSCF through the P-CSCF to the UE. For an originating request, it follows the request from the UE through the P-CSCF to the caller's S-CSCF. What happens at the I-CSCF, the HSS and the application servers is covered in the chapter on calls.
-
-## The two routes that registration sets
-
-Start from the 200 OK of the [previous chapter](registration-two-registers.md). During the registration, the two values are created and stored as follows.
+## The two routes that registration leaves
 
 ![The S-CSCF stores the Path of the REGISTER with the binding, and the UE stores the Service-Route of the 200 OK](figures/04-registration.routes.register.svg)
 
-1. Before the P-CSCF forwards the REGISTER to the I-CSCF, it puts its own URI, `sip:term@pcscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr`, in Path (TS 24.229 5.2.2.1). It also adds `path` to Require, so that the registrar must support Path.
-2. When the S-CSCF accepts the registration, it stores the value of Path with the binding (the Contact, the expiry and so on). RFC 3327 5.3 has the registrar store the sequence of Path values tied to the registration of that Contact.
-3. The S-CSCF puts the stored Path, and a Service-Route with its own URI, in the 200 OK (TS 24.229 5.4.1.2.2F).
-4. The UE stores the Service-Route of the 200 OK. The P-CSCF also records the Service-Route from the same 200 OK.
+Different nodes make the two routes, and different nodes store them.
 
-Step 3 is the start of the code in the S-CSCF that builds the 200 OK.
+- **Path.** Before forwarding the REGISTER to the I-CSCF, the P-CSCF puts its own URI in a Path (TS 24.229 5.2.2.1). In this configuration the value is `sip:term@pcscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr`. When it accepts the registration, the S-CSCF stores the list of Paths with the Contact and the expiry. RFC 3327 5.3 has the registrar store the Path list bound to the registration of that Contact.
+- **Service-Route.** The S-CSCF puts its own URI in the 200 OK as a Service-Route (TS 24.229 5.4.1.2.2F). The UE stores it, and the P-CSCF records it from the same 200 OK.
+
+These two come first where the S-CSCF builds the 200 OK:
 
 [internal/scscf/scscf.go](../../../internal/scscf/scscf.go)
 
@@ -32,21 +28,98 @@ func (s *SCSCF) bindingResponse(reg Registration, expires time.Duration, c sip.C
 		r.Add("Service-Route", fmt.Sprintf("<sip:orig@%s:%d;lr>", s.cfg.Host, s.cfg.Port))
 ```
 
-`reg` is the stored binding. Path returns the values received in the REGISTER as they are. The S-CSCF builds the Service-Route from its own host name and port. The user part `orig` is a mark: it lets the S-CSCF later tell that a request arriving at this URI is an originating one. In the same way, the user part `term` of the Path is the mark by which the P-CSCF tells a terminating request.
+`reg` is the stored registration. The Path goes back as received in the REGISTER; the S-CSCF makes the Service-Route from its own host name and port. The user parts of the two URIs, `term` and `orig`, are marks for telling the direction of requests later, as the next section shows.
 
-| Compared | Path | Service-Route |
+| | Path | Service-Route |
 | --- | --- | --- |
-| The node that creates the value in this setup | The P-CSCF puts its own URI in the REGISTER | The S-CSCF puts its own URI in the 200 OK |
-| The store this chapter looks at | The binding in the S-CSCF | The registration result in the UE (the P-CSCF records it too) |
-| The requests that use it | New requests to the registered UE | New requests the UE sends |
-| How it is used | The Request-URI becomes the Contact, and the stored Path goes into Route | The UE puts the Service-Route after the URI of the P-CSCF and makes that the Route |
-| The leg in this chapter | From the terminating S-CSCF to the P-CSCF and the UE | From the calling UE to the P-CSCF and the caller's S-CSCF |
+| Node that makes the value | The P-CSCF puts it in the REGISTER | The S-CSCF puts it in the 200 OK |
+| Node that stores it | The S-CSCF, as part of the registration | The UE; the P-CSCF records it too |
+| Requests that use it | New requests to the registered UE | New requests from the UE |
+| Mark of the direction | User part `term` | User part `orig` |
 
-## Path is the route of requests to the UE
+## The topmost Route decides the direction
 
-Suppose an INVITE for this UE reaches the S-CSCF after the registration. From the stored binding, the S-CSCF sets the final destination and the hops on the way separately.
+The P-CSCF and the S-CSCF both receive requests from the UE and requests towards it. Which they take a request for changes everything that follows. Both nodes decide by whether the topmost Route is one of the URIs they handed out at registration.
 
-![A terminating INVITE goes from the S-CSCF through the P-CSCF of the stored Path to the UE](figures/04-registration.routes.path.svg)
+5.2.6.2 of TS 24.229 has the P-CSCF treat a request as terminating if it uses the information for terminating calls that the P-CSCF added to its Path entry at registration, and as originating if not. The information may take any form: the port the request arrived at, or a user part or a parameter of the topmost Route. This implementation uses the user part `term`.
+
+[internal/pcscf/session.go](../../../internal/pcscf/session.go)
+
+```go
+	out := req.Clone()
+	top, popped := sip.PopOwnRoute(out, p.ownURIs()...)
+	// The Path URI that the P-CSCF put in the REGISTER marks requests to
+	// the UE (5.2.6.2).
+	l := originating
+	if popped && top.User == "term" {
+		l = terminating
+	}
+```
+
+`PopOwnRoute` removes the topmost Route if it is one of the P-CSCF's own URIs, and returns it. If that is `term`, the request is terminating (`terminating`); if not, originating (`originating`). The P-CSCF URI that the UE puts first in an outgoing INVITE has no user part, so it is originating.
+
+The S-CSCF works the same way, by 5.4.3.1 of TS 24.229: a request that uses the information for originating calls that it put in its Service-Route entry is originating, one that does not is terminating. The S-CSCF has two more cases: the `orig` parameter, which marks a request that an application server sends on behalf of the user, and a request coming back from an application server.
+
+[internal/scscf/session.go](../../../internal/scscf/session.go)
+
+```go
+	switch {
+	case ims.IsInDialog(st.Request):
+		// A request within a dialog follows the route set the dialog
+		// already has (RFC 3261 16.12).
+		s.forward(st, out, nil, log)
+	case popped && returned:
+		s.fromApplicationServer(st, out, odi, log)
+	case popped && top.User == "orig":
+		s.startedSession(st, ims.OriginatingSession)
+		s.originating(st, out, false, log)
+	case popped && onBehalf(top):
+		s.startedSession(st, ims.OriginatingSession)
+		s.originating(st, out, true, log)
+	default:
+		s.startedSession(st, ims.TerminatingSession)
+		s.terminating(st, out, log)
+	}
+```
+
+| Topmost Route (the S-CSCF's own URI) | What the S-CSCF decides |
+| --- | --- |
+| A request within a dialog | No direction; forward along the dialog's route |
+| It has the mark of a return from an application server (`odi`) | The rest of a service under way |
+| Its user part is `orig` (the Service-Route) | A call from a registered UE |
+| It has the `orig` parameter | A call that an application server makes on behalf of the user |
+| None of these | Terminating; deliver to the stored registration |
+
+So Path and Service-Route do more than name where to go: they also tell the receiver which direction an arriving request goes.
+
+## A terminating request goes along the stored Path
+
+Having decided a request is terminating, the S-CSCF adds services and then works out the final destination and the hops on the way from the stored registration, by the procedure of 5.4.3.3 of TS 24.229. Three conditions split the outcome here:
+
+1. **Does the request already have a Route?** A request that an application server returned with a route it chose follows that Route.
+2. **Is there a registration?** With no registration, or one past its expiry, there is nowhere to deliver.
+3. **Does the Contact meet the caller's preferences?** If the caller asked for capabilities with Accept-Contact and the registered Contact does not meet them, there is nowhere to deliver (RFC 3841 7.2.4).
+
+[internal/scscf/session.go](../../../internal/scscf/session.go)
+
+```go
+	reg, ok, err := s.store.RegistrationOf(context.Background(), d.ServedUser)
+	if err != nil {
+		s.storeFailed(st, err, log)
+		return
+	}
+	if !ok {
+		// Step 10: no contact to route to. The user may have gone while
+		// an application server held the request.
+		log.Info("callee has no registration", "callee", d.ServedUser)
+		s.respond(st, 480, nil)
+		return
+	}
+```
+
+`d.ServedUser` is the callee's public identity. `RegistrationOf` looks up that identity's registration in the store; if none is found, the answer is 480. When the store itself cannot be read (`err`), the answer is a different one (500), so that a failure is not mistaken for "no registration". A registration past its expiry counts here as none, even before the clean-up has come round to it.
+
+With the conditions met, the S-CSCF rewrites the Request-URI and the Route:
 
 [internal/scscf/session.go](../../../internal/scscf/session.go)
 
@@ -57,24 +130,20 @@ Suppose an INVITE for this UE reaches the S-CSCF after the registration. From th
 	}
 ```
 
-`reg.Contact` is the address the UE registered. It becomes the Request-URI, the final destination. `reg.Path` holds the hops on the way, and they go at the top of Route in the order they were stored. The loop runs from the end and calls `Prepend`, so that the Path goes at the top of Route without changing its order. This is the procedure of TS 24.229 5.4.3.3 that sends a terminating request to the binding. RFC 3327 5.4 also has the home proxy rewrite the Request-URI to the registered Contact and make the stored Path the Route.
+`reg.Contact` is the address the UE registered, and becomes the final destination. `reg.Path` is the hops on the way, put at the top of Route in the order stored; prepending from the back keeps that order. RFC 3327 5.4 also has the home proxy rewrite the Request-URI to the registered Contact and make the stored Path its Route.
 
-With the test values of this setup, it looks like this.
+![A terminating INVITE goes from the S-CSCF through the P-CSCF of the stored Path to the UE](figures/04-registration.routes.path.svg)
 
-| Header | Value | Job |
+| Header | Value | Its part |
 | --- | --- | --- |
-| Request-URI | `sip:001010000000001@192.0.2.10:5060` | The registered Contact. The final destination |
-| Route | `<sip:term@pcscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>` | The stored Path. The hop on the way |
+| Request-URI | `sip:001010000000001@192.0.2.10:5060` | The registered Contact; the final destination |
+| Route | `<sip:term@pcscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>` | The stored Path; the hop on the way |
 
-The INVITE reaches the P-CSCF of the Route first. The top Route is the P-CSCF's own `term` URI, so it treats the request as terminating, removes its Route and sends the request to the UE. The request always passes the P-CSCF that the UE registered through, so that P-CSCF keeps the IP association with the UE and keeps control of the media.
+The INVITE reaches the P-CSCF of the Route, which takes it for terminating by the `term` of the topmost Route. The P-CSCF has conditions of its own here. If the policy function has told it that the UE's signalling bearer is lost, it answers 500 (step 1 of TS 24.229 5.2.6.4.3). When it has no record of a registration for the Contact in the Request-URI, this implementation answers 480. With a record, it sends the request to the address the UE's REGISTER came from, since a UE behind NAT cannot be reached at the address in its Contact. Because the request always passes the P-CSCF that the UE registered through, that P-CSCF can keep the IP association with the UE and the control of the voice relay.
 
-## Service-Route is the route of requests from the UE
+## An originating request goes along the Service-Route
 
-For requests in the other direction, the UE builds the route. When the UE sends an originating INVITE, this function sets the Route.
-
-![An originating INVITE goes from the UE through the P-CSCF to the caller's S-CSCF, without passing the I-CSCF](figures/04-registration.routes.service-route.svg)
-
-The first Route entry is the P-CSCF. The next is the S-CSCF URI the UE received in Service-Route. Following those entries gets the originating request to the serving node without a new lookup through the I-CSCF.
+In the other direction, the UE makes the route. The UE sets the Route of an outgoing INVITE with this function:
 
 [internal/ue/call.go](../../../internal/ue/call.go)
 
@@ -86,41 +155,72 @@ func (u *UE) routeSet(reg Registration) []string {
 }
 ```
 
-The input is the registration result of the UE, `reg`, and `reg.ServiceRoute` is the value received in the 200 OK. The UE puts the URI of the P-CSCF first, then the Service-Route in the order received. TS 24.229 5.1.2A.1.1 has the UE build the Route in this order for a request that starts a new dialog or a standalone transaction. RFC 3608 6.1 also says that the UE uses the Service-Route as the Route of the initial requests it sends later.
+`reg.ServiceRoute` is the value received in the 200 OK. The P-CSCF's URI goes first, then the Service-Route in the order received. 5.1.2A.1.1 of TS 24.229 has the UE build the Route of a request for a new dialog or a standalone transaction in this order, and RFC 3608 6.1 says the UE uses the Service-Route in the Route of the initial requests it sends later.
 
-| Header | Value | Job |
+![An originating INVITE goes from the UE through the P-CSCF to the caller's S-CSCF, without the I-CSCF](figures/04-registration.routes.service-route.svg)
+
+The condition here is whether the route the UE put in is the one registration settled. Even if the UE puts in an old or a different route, the request has to reach the S-CSCF it registered with. The P-CSCF compares what is left after removing its own Route with the Service-Route it recorded:
+
+[internal/pcscf/session.go](../../../internal/pcscf/session.go)
+
+```go
+		// Step 1 has already removed the P-CSCF's own Route. Step 2 ii:
+		// the rest must be the Service-Route of the registration; option
+		// b puts it there when the UE did not preload it right.
+		if !equalRoutes(out.GetAll("Route"), a.ServiceRoute) {
+			log.Info("replaced the preloaded Route with the Service-Route", "route", out.GetAll("Route"))
+			out.Remove("Route")
+			for _, r := range a.ServiceRoute {
+				out.Add("Route", r)
+			}
+		}
+```
+
+`a` is what the P-CSCF recorded at this UE's registration. If the remaining Route differs from the Service-Route, the P-CSCF removes it and puts the Service-Route in its place. Step 2 ii of 5.2.6.3.3 of TS 24.229 gives both rejecting such a request with 400 and replacing the route; this implementation replaces. Either way, no call from the UE reaches an S-CSCF it did not register with.
+
+| Header | Value | Its part |
 | --- | --- | --- |
-| Request-URI | `tel:+1-202-555-0102` | The number of the other party. The UE does not know where the other party is |
-| Route | `<sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>`, `<sip:orig@scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>` | The P-CSCF and the stored Service-Route |
+| Request-URI | `tel:+1-202-555-0102` | The callee's number; the UE does not know where the callee is |
+| Route | `<sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>`, `<sip:orig@scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>` | The P-CSCF, and the stored Service-Route |
 
-The P-CSCF removes its own Route and checks that the rest matches the Service-Route it recorded. If the UE put in a different route, the P-CSCF replaces it with the Service-Route (TS 24.229 5.2.6.3.3). So an originating request always reaches the S-CSCF the UE registered at. The top Route is the S-CSCF's own `orig` URI, so it handles the request as the side that serves the caller.
+The S-CSCF takes the request for originating by the `orig` of the topmost Route. On this stretch the request does not pass the I-CSCF, because the I-CSCF is the node that asks the HSS for the serving S-CSCF, and the caller's is already known from the Service-Route. At the entry of the callee's network, the callee's I-CSCF asks for the callee's.
 
-On this leg, the request does not pass the I-CSCF. The I-CSCF is the node that asks the HSS to find the serving S-CSCF, and the caller's S-CSCF is already known from the Service-Route. This holds only up to the caller's S-CSCF, though. After the caller's S-CSCF finds the other party's network, at the entry to that network, its I-CSCF finds the other party's S-CSCF.
+## Conditions and outcomes
+
+| Node | Condition | Outcome | Basis |
+| --- | --- | --- | --- |
+| P-CSCF | The topmost Route is its own `term` | The terminating procedure | TS 24.229 5.2.6.2 |
+| P-CSCF | Originating, and the remaining Route differs from the Service-Route | Replace it with the Service-Route | TS 24.229 5.2.6.3.3 |
+| P-CSCF | Terminating, and the signalling bearer is lost | 500 | TS 24.229 5.2.6.4.3 |
+| P-CSCF | Terminating, and no record for the Contact | 480 | This implementation's choice |
+| S-CSCF | The topmost Route is its own `orig` | The originating procedure | TS 24.229 5.4.3.1 |
+| S-CSCF | Terminating, and no registration or one past its expiry | 480 | TS 24.229 5.4.3.3 |
+| S-CSCF | Terminating, and a registration | Request-URI to the Contact, Route to the Path | TS 24.229 5.4.3.3, RFC 3327 5.4 |
+
+## What the standard asks, and this implementation's value
+
+c) A) of 5.4.1.2.2F of TS 24.229 asks for the S-CSCF's URI in the Service-Route to carry an indication that requests coming along that route were sent by the UE from its registered Contact (or, with multiple registrations, from that registration flow and its Contact) and are treated as originating. The indication may be a URI parameter, a string in the user part, or a port.
+
+This implementation's indication is the user part `orig`, and every registration gets the same value. From the URI, the S-CSCF therefore learns only that a request is originating, not which registration's Contact it came from. Who the caller is, the S-CSCF decides from the P-Asserted-Identity that the P-CSCF put in, by step 1 of 5.4.3.2 of TS 24.229. Do not read this Service-Route value as the standard form that every network uses.
 
 ## Via and Record-Route do other jobs
 
-The two routes in this chapter are both routes for the new requests sent later. Do not mix them up with two other headers.
+The two routes of this chapter are both routes for "new requests sent later". Two other headers should not be confused with them:
 
-- **Via** is the way back for the responses to the request being sent now. Each node adds its own Via when it forwards a request, and removes it when the response goes back. The 200 OK to the REGISTER reaches the UE by the Vias, not by Path or Service-Route.
-- **Record-Route** is what a node writes in a request that creates a dialog (such as INVITE) to say "send the requests in this dialog through me too". It becomes the route of the requests in the dialog (such as ACK and BYE). It is not set at registration; it is set for each call.
+- **Via** is the way back of the response to the request being sent now. Each node adds its Via when it forwards a request and removes it as the response goes back. The 200 OK to a REGISTER comes back to the UE by Via, not by Path or Service-Route.
+- **Record-Route** is what a node writes into a request that creates a dialog, saying "send the requests within this dialog through me too". It becomes the route of the requests within the dialog (ACK, BYE and so on), and is set per call. That is also why the S-CSCF puts itself into a terminating INVITE with Record-Route.
 
-| Route | Set when | Used by |
+| Route | When it is set | Requests that use it |
 | --- | --- | --- |
 | Via | Each time a request is forwarded | The responses to that request |
-| Path | Registration | New requests to the registered UE |
-| Service-Route | Registration | New requests the UE sends |
-| Record-Route | A request that creates a dialog | The requests in that dialog |
+| Path | At registration | New requests to the registered UE |
+| Service-Route | At registration | New requests from the UE |
+| Record-Route | At a request that creates a dialog | The requests within that dialog |
 
-## What this account rests on
+## What the tests check
 
-- `TestTerminatingCallFollowsThePath` in `internal/scscf/session_test.go`. It sends a terminating INVITE to the S-CSCF after a registration, and checks that the INVITE reaching the P-CSCF that the test plays has the Contact as its Request-URI and the Path as its Route. The P-CSCF of this test answers 486, so it is not an example of a call that connects to the end. What it checks is the route.
-- `TestOriginatingCallGoesThroughTheRelay` in `internal/pcscf/session_test.go`. When the UE sends an INVITE with only the P-CSCF in its Route, the INVITE that reaches the S-CSCF has the Service-Route as its Route. It is a test of the P-CSCF replacing the route.
-- `routeSet` in `internal/ue/call.go` and the terminating handling in `internal/scscf/session.go` are as quoted above.
+`TestTerminatingCallFollowsThePath` in `internal/scscf/session_test.go` sends a terminating INVITE to a registered S-CSCF, and checks that the INVITE reaching the test's stand-in P-CSCF has the Contact as its Request-URI and the Path as its Route. The stand-in answers 486, so this is not a call that completes; what it checks is the route. `TestTerminatingCallAfterTheExpiryDoesNotGoToTheContact` in the same file checks that a registration past its expiry gets no INVITE, even before the clean-up, and the call gets 480. `TestOriginatingCallGoesThroughTheRelay` in `internal/pcscf/session_test.go` checks that when the UE sends an INVITE with only the P-CSCF in its Route, the INVITE reaching the S-CSCF has had the Service-Route put into its Route. The values in the tables are those of these tests and of the `deploy/compose` configuration.
 
-The values in the tables above are those of the tests and of the `deploy/compose` configuration. The figures are diagrams of how this setup behaves, drawn from the guide. They are not captures.
+To see the Route of a real INVITE, "1. UE 1 sends the INVITE" and "6. The callee's S-CSCF sends the INVITE along the Path" of the guide [Following a voice call](../../guide/en/call.md) say which headers to look at.
 
-## Run it yourself
-
-To see the Route in a real INVITE, the guide [Follow a voice call through the IMS](../../guide/en/call.md) lists the headers to look at in "1. UE 1 sends the INVITE" and "6. The callee's S-CSCF sends the INVITE along the Path". In the slides, the scene "The directions of Path and Service-Route" of the [registration deck](../../../slides/decks/en/04-registration.md) shows the three figures of this chapter in order.
-
-The last chapter on registration looks at how the stored binding is kept safe from old requests. [Why a late deregistration does not remove a newer registration](registration-stale-deregistration.md)
+The next chapter on registration looks at how the stored registration is protected from old requests that arrive late in the network. [Why a late deregistration does not remove a newer registration](registration-stale-deregistration.md)

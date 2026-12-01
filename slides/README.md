@@ -26,7 +26,7 @@ Decks 1 to 10 go from the map of the code, the map of the network and the two wa
 
 ## The order of reading, and the Book
 
-The numbers are the recommended order. The table of contents of the Book ([docs/book/en/README.md](../docs/book/en/README.md)) also gives an order of reading for the beginner, intermediate and advanced levels, and each chapter lists the scenes of the deck that go with it. Read the chapter and then step through the scenes, or see the scenes first and read the reasons in the chapter; either works.
+The numbers are the recommended order. The table of contents of the Book ([docs/book/en/README.md](../docs/book/en/README.md)) gives an order of reading: the introduction, the part that follows the flows in this implementation, intermediate and advanced. Many chapters of the introduction explain ideas that no deck has (radio, circuits, the packet core) with figures of their own; the chapters that show this implementation's signals use figures drawn from the scenes of the decks. Read the chapter and then step through the scenes, or see the scenes first and read the reasons in the chapter; either works.
 
 - Read the map of the network and the deck on captures and the Lab before registration. Every deck from there on reads a part of that map in a capture.
 - Read the decks on registration and the call before those on SMS, the supplementary services, the MRF, VoLTE and the interconnect. The later decks do not explain again how to read Path, Service-Route, the LIR, INVITE, PRACK, ACK and an iFC.

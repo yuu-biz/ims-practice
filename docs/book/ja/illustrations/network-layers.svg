@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="540" viewBox="0 0 780 540" role="img" font-family="Calibri, Carlito, Noto Sans CJK JP, sans-serif">
+  <title>端末から相手までの 3 つの層</title>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#203447" /></marker><marker id="v" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b0601a" /></marker><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6b7b88" /></marker></defs>
+  <rect x="0" y="0" width="780" height="540" fill="#f7f8f8" rx="5" />
+  <rect x="0" y="0" width="780" height="46" fill="#203447" rx="5" />
+  <text x="14" y="30" fill="#ffffff" font-size="19" font-weight="700">端末から相手までの 3 つの層</text>
+  <rect x="14" y="56" width="100" height="360" fill="#ffffff" rx="5" stroke="#e5ebef" stroke-width="1.5" />
+  <text x="64.0" y="78" fill="#203447" font-size="14" font-weight="700" text-anchor="middle">端末</text>
+  <rect x="122" y="56" width="106" height="360" fill="#ffffff" rx="5" stroke="#e5ebef" stroke-width="1.5" />
+  <text x="175.0" y="78" fill="#203447" font-size="14" font-weight="700" text-anchor="middle">無線アクセス</text>
+  <rect x="236" y="56" width="186" height="360" fill="#ffffff" rx="5" stroke="#e5ebef" stroke-width="1.5" />
+  <text x="329.0" y="78" fill="#203447" font-size="14" font-weight="700" text-anchor="middle">パケットコア</text>
+  <rect x="430" y="56" width="230" height="360" fill="#ffffff" rx="5" stroke="#e5ebef" stroke-width="1.5" />
+  <text x="545.0" y="78" fill="#203447" font-size="14" font-weight="700" text-anchor="middle">IMS</text>
+  <rect x="668" y="56" width="98" height="360" fill="#ffffff" rx="5" stroke="#e5ebef" stroke-width="1.5" />
+  <text x="717.0" y="78" fill="#203447" font-size="14" font-weight="700" text-anchor="middle">相手の側</text>
+  <rect x="26" y="200" width="76" height="54" fill="#e5ebef" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="64.0" y="231.9" fill="#203447" font-size="14" font-weight="700" text-anchor="middle">UE</text>
+  <rect x="132" y="200" width="86" height="54" fill="#e5ebef" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="175.0" y="223.25" fill="#203447" font-size="12.5" font-weight="700" text-anchor="middle"><tspan x="175.0" dy="0">基地局</tspan><tspan x="175.0" dy="16">eNodeB / gNB</tspan></text>
+  <rect x="268" y="104" width="120" height="40" fill="#e5ebef" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="328.0" y="128.55" fill="#203447" font-size="13" font-weight="700" text-anchor="middle">MME / AMF</text>
+  <rect x="244" y="200" width="78" height="54" fill="#e5ebef" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="283.0" y="231.55" fill="#203447" font-size="13" font-weight="700" text-anchor="middle">S-GW</text>
+  <rect x="334" y="200" width="82" height="54" fill="#e5ebef" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="375.0" y="223.25" fill="#203447" font-size="12.5" font-weight="700" text-anchor="middle"><tspan x="375.0" dy="0">PDN GW</tspan><tspan x="375.0" dy="16">/ UPF</tspan></text>
+  <rect x="442" y="200" width="92" height="54" fill="#f3e4bb" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="488.0" y="231.9" fill="#203447" font-size="14" font-weight="700" text-anchor="middle">P-CSCF</text>
+  <rect x="560" y="110" width="88" height="40" fill="#e5ebef" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="604.0" y="134.55" fill="#203447" font-size="13" font-weight="700" text-anchor="middle">I-CSCF</text>
+  <rect x="560" y="200" width="88" height="54" fill="#f3e4bb" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="604.0" y="231.9" fill="#203447" font-size="14" font-weight="700" text-anchor="middle">S-CSCF</text>
+  <rect x="560" y="290" width="88" height="40" fill="#e5ebef" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="604.0" y="314.55" fill="#203447" font-size="13" font-weight="700" text-anchor="middle">HSS</text>
+  <rect x="442" y="330" width="92" height="50" fill="#e5ebef" rx="5" stroke="#203447" stroke-width="1.5" stroke-dasharray="5 3" />
+  <text x="488.0" y="351.4" fill="#203447" font-size="12" font-weight="400" text-anchor="middle"><tspan x="488.0" dy="0">声の中継</tspan><tspan x="488.0" dy="16">（網による）</tspan></text>
+  <rect x="676" y="196" width="82" height="62" fill="#e5ebef" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="717.0" y="223.25" fill="#203447" font-size="12.5" font-weight="700" text-anchor="middle"><tspan x="717.0" dy="0">相手の網</tspan><tspan x="717.0" dy="16">と端末</tspan></text>
+  <path d="M64,200 L64,124 L268,124" fill="none" stroke="#6b7b88" stroke-width="2" stroke-dasharray="2 4" marker-end="url(#m)" />
+  <text x="150" y="116" fill="#6b7b88" font-size="12.5" font-weight="400" text-anchor="middle">接続の制御</text>
+  <line x1="102" y1="214" x2="132" y2="214" stroke="#203447" stroke-width="2.5" marker-end="url(#a)" />
+  <line x1="218" y1="214" x2="244" y2="214" stroke="#203447" stroke-width="2.5" marker-end="url(#a)" />
+  <line x1="322" y1="214" x2="334" y2="214" stroke="#203447" stroke-width="2.5" marker-end="url(#a)" />
+  <line x1="416" y1="214" x2="442" y2="214" stroke="#203447" stroke-width="2.5" marker-end="url(#a)" />
+  <line x1="534" y1="214" x2="560" y2="214" stroke="#203447" stroke-width="2.5" marker-end="url(#a)" />
+  <line x1="648" y1="214" x2="676" y2="214" stroke="#203447" stroke-width="2.5" marker-end="url(#a)" />
+  <path d="M648,130 L655,130 L655,310 L648,310" fill="none" stroke="#203447" stroke-width="2" stroke-dasharray="7 4" marker-end="url(#a)" marker-start="url(#a)" />
+  <line x1="604" y1="254" x2="604" y2="290" stroke="#203447" stroke-width="2" stroke-dasharray="7 4" marker-end="url(#a)" marker-start="url(#a)" />
+  <line x1="102" y1="240" x2="132" y2="240" stroke="#b0601a" stroke-width="4" stroke-dasharray="9 5" />
+  <line x1="218" y1="240" x2="244" y2="240" stroke="#b0601a" stroke-width="4" stroke-dasharray="9 5" />
+  <line x1="322" y1="240" x2="334" y2="240" stroke="#b0601a" stroke-width="4" stroke-dasharray="9 5" />
+  <path d="M416,244 L428,244 L428,355 L442,355" fill="none" stroke="#b0601a" stroke-width="4" stroke-dasharray="9 5" />
+  <path d="M534,355 L717,355 L717,258" fill="none" stroke="#b0601a" stroke-width="4" stroke-dasharray="9 5" marker-end="url(#v)" />
+  <text x="626" y="382" fill="#b0601a" font-size="12.5" font-weight="700" text-anchor="middle">声は CSCF を通らない</text>
+  <text x="420" y="290" fill="#203447" font-size="12.5" font-weight="400" text-anchor="end">ここで合図と声が分かれる</text>
+  <rect x="122" y="430" width="106" height="34" fill="#f7f8f8" rx="5" stroke="#6b7b88" stroke-width="1.5" stroke-dasharray="4 3" />
+  <text x="175" y="452" fill="#6b7b88" font-size="12.5" font-weight="400" text-anchor="middle">この実装には無い</text>
+  <rect x="236" y="430" width="186" height="34" fill="#e5ebef" rx="5" stroke="#6b7b88" stroke-width="1.5" stroke-dasharray="4 3" />
+  <text x="329" y="452" fill="#203447" font-size="12.5" font-weight="400" text-anchor="middle">この実装はスタブ</text>
+  <rect x="430" y="430" width="230" height="34" fill="#f3e4bb" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="545" y="452" fill="#203447" font-size="12.5" font-weight="700" text-anchor="middle">この実装が動かす</text>
+  <line x1="14" y1="487" x2="50" y2="487" stroke="#203447" stroke-width="2.5" marker-end="url(#a)" />
+  <text x="58" y="492" fill="#203447" font-size="14" font-weight="400" text-anchor="start">合図（SIP）</text>
+  <line x1="180" y1="487" x2="216" y2="487" stroke="#b0601a" stroke-width="4" stroke-dasharray="9 5" />
+  <text x="224" y="492" fill="#203447" font-size="14" font-weight="400" text-anchor="start">声（RTP）</text>
+  <line x1="332" y1="487" x2="368" y2="487" stroke="#6b7b88" stroke-width="2" stroke-dasharray="2 4" />
+  <text x="376" y="492" fill="#203447" font-size="14" font-weight="400" text-anchor="start">パケットコアの制御</text>
+  <line x1="526" y1="487" x2="562" y2="487" stroke="#203447" stroke-width="2" stroke-dasharray="7 4" marker-end="url(#a)" />
+  <text x="570" y="492" fill="#203447" font-size="14" font-weight="400" text-anchor="start">Diameter</text>
+  <text x="14" y="526" fill="#6b7b88" font-size="13">仕様の構成を描いた模式図です。下の帯は、この実装が動かす範囲です</text>
+</svg>

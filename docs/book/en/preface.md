@@ -1,68 +1,68 @@
 # How to read this book
 
-This book explains 3GPP IMS (the IP Multimedia Subsystem) with the help of this repository, a learning implementation of it. IMS is how a network offers voice calls, short messages and services such as call forwarding over IP, for mobile and fixed phones alike. The book follows which node takes care of what, and what each signal settles, with figures and short excerpts of code.
+You dial a number on a smartphone, the other phone rings, and when it is answered you hear a voice. This book explains what happens inside the network in between, centred on IMS (IP Multimedia Subsystem), the system that mobile networks use for calls. Its material is this repository, a learning implementation of 3GPP IMS.
 
-Reading it needs nothing to run. There is no question to answer and no code to write. Each question the text asks is answered where it is asked or in the sections that follow. The code and the tests are what the author checked the explanations against.
+You need not run anything or write any code to read it. When a chapter asks a question, it answers it within the chapter. The code and the tests are what the author checked the explanation against, and the text points to them for those who want to read them.
 
-## Who the book is for
+## Who this book is for
 
-The book is for people who are new to IMS. Knowing the basics of protocols, such as IP addresses and ports, requests and responses, is enough to start. Knowing SIP or Diameter is not needed: each header and AVP is explained where it does its work. The abbreviations are in the [glossary](../../glossary.md).
+It is for people who have made phone calls but do not know mobile networks, core networks or IMS. Words such as IP address, request and response are explained briefly where they are needed. People who work in telecommunications but do not know IMS can read it too. The abbreviations are in the [glossary](../../glossary.md).
 
-Reading Go is not needed either. The conclusions of every chapter are written so that the figures and the text carry them. For those who want to read the code, the appendix [Go for reading the code](go-reading.md) explains the Go that the excerpts use.
+## Four parts
 
-## The three levels
-
-The chapters come in three levels. The [contents](README.md) list the chapters by level, and each chapter names first the chapters it builds on.
-
-| Level | The question it answers | What it gives the reader |
+| Part | The question it answers | What you can explain after reading it |
 | --- | --- | --- |
-| Introduction | What is this exchange for, and who takes care of it | The nodes of IMS and the job of each. What registration and a call settle. Where the signalling and the media go |
-| Intermediate | When a condition changes, which decision, state and message change | Which condition of the specifications is decided by which function, which state it changes and which response follows. The tests that check it |
-| Advanced | Where, within the specifications, does the design choose | What the standard fixes and what an implementation or an operator chooses. The options and what happens with each. The choice of this implementation and its limits |
+| Introduction | In one call, what goes where, and who does what | The paths of signalling and voice, circuits and packets, how radio access, the packet core and IMS share the work, how to read the standards, connecting versus registering, a first registration, one call |
+| Following the flows in this implementation | Which nodes, headers and code of this configuration carry the flows of the introduction | The nodes and reference points of this configuration, how to read a capture, the headers of registration and calls, supplementary services, mobile access and the borders between networks |
+| Intermediate | When a condition changes, which decision, state and message change | Which function decides which condition of the specification, which state it changes, and what the response is |
+| Advanced | Where, within the specifications, does design choose | What the standards settle and what implementations and operators choose; the properties to keep, the methods to choose from, this implementation's choice and its limits |
 
-Reading the introduction in order gives the whole map. After that, any intermediate chapter of interest can come next. An advanced chapter needs only the intermediate chapters it names.
+The introduction is written to be read in order. No chapter uses a word that only a later chapter explains. Readers who already know circuits, packets and the standards may skip [Circuit switching and packet switching](circuits-and-packets.md) and [Who makes the standards](standards.md) and still read what follows; where a later chapter uses a word from them, its link leads back. The intermediate and advanced chapters name the chapters they build on at their start. The [contents](README.md) list the chapters of each part.
 
-## How a chapter is built
+## Standard, implementation and example are kept apart
 
-The registration chapter starts with the difference between two REGISTER requests, then follows the values recorded between them. The design chapters compare outcomes as conditions change. Each account points to the code or test behind a decision and to the guide for observing the signals.
+The text keeps these four apart:
 
-- **What this explanation rests on.** The names of the code and the tests that the explanation was checked against, and what each test checks. A test is said to show only what it checks.
-- **Running it yourself.** For those who want to see the same flow in a capture of their own, the sections of the guides ([docs/guide/en/](../../guide/en/README.md)) to go to. The chapter is complete without them.
+- What the standards require. The document, its version and the clause come with it.
+- What this implementation chose.
+- What this implementation simplified. The same is in the "What is simplified" tables of the guides and in the `SIMPLIFIED:` comments of the code.
+- Examples made up for the explanation. Shortened values are said to be shortened.
 
-The text keeps four things apart: what the specifications require, what this implementation chose, what this implementation simplified, and examples made up to explain. What is simplified is also in the tables of "What this project simplifies" in the guides, and in the `SIMPLIFIED:` comments of the code.
+The introduction also covers parts that this implementation does not have, such as the radio access that reaches the phone over the air and the packet core behind it. The implementation leaves them out to look at IMS, but a picture of the whole call needs them, so they are explained as the standards describe them.
 
-## Figures and slides
+## How to read the figures
 
-Many signalling figures in the book are scenes of the slides of this repository ([slides/](../../../slides/README.md)), drawn at one step. In the HTML of the slides the same scene goes forward one step at a time. A chapter and its slides take the same question: the chapter gives the reasons and the exceptions, the slides the places and the changes.
+There are two kinds of figure:
 
-A figure reads like this.
+- Figures drawn for a chapter. They compare ideas or moments, such as the jobs of a call, circuits and packets, the layers of the network, or the state before and after a registration.
+- Figures drawn from a step of a scene of the repository's slides ([slides/](../../../slides/README.md)). They show the nodes and signals of this configuration under the same names as the slides. In the HTML of the slides, the same scene can be stepped through.
 
-- A map puts the nodes on a grid and shows where a signal goes and who decides. A ladder diagram draws a vertical line for each node and shows who talks to whom, in what order.
-- The kind of line is the protocol. SIP is a solid line, Diameter a dashed one, DNS a dotted one, and HTTP and the media have colours of their own. The label of a line names the protocol too.
-- A box inside a node is a decision or a piece of work of that node.
-- The table under a figure gives the headers, AVPs and values of the message that the step looks at.
-- The last line under a figure says what it is drawn from.
+In figures drawn from the slides, the kind of line is the protocol: SIP is solid, Diameter dashed, DNS dotted, and HTTP and media have colours of their own. A box inside a node is a decision or step that the node takes. The table below a figure has the headers, AVPs and values of that step.
 
-| The line under the figure | What it means |
+The last line of every figure says what it was drawn from.
+
+| Basis line | Meaning |
 | --- | --- |
-| A schematic of what this implementation does, drawn from the guide | The behaviour of this implementation: the order and the values checked in the guide and the code |
-| A schematic of the procedure of the specification | The procedure that the specification sets, not limited to this implementation |
-| An example made up to explain the idea | An example made for the explanation. Its values are shortened and are not those of this setup |
+| A schematic of what this implementation does, drawn from the guide | What this implementation does, in the order and with the values checked in the guide and the code |
+| A schematic of the procedure of the specification, a schematic of the architecture of the specification | A procedure or architecture that the specifications define; not limited to this implementation |
+| An example made up to explain the idea | An example made up for the explanation; the values are shortened and are not those of this configuration |
 
 Every figure is a schematic, not a capture.
 
 ## Excerpts of code
 
-A code block right under a paragraph that is only a link to a file is a copy of consecutive lines of that file, as they are. The generator of the slides checks that the lines are still in the file. A rewrite made for the explanation says "pseudocode" and is never shown in this form. The text around each excerpt explains the input, the condition it checks, what it changes and what happens next.
+A code block right below a paragraph that is nothing but a link to a file copies consecutive lines of that file as they are. The slide generator checks that the excerpt is in the file as it is now. The text around an excerpt says what goes in, which condition is looked at, what changes and what happens next, so the story can be followed with the code skipped. The Go in the excerpts is explained in the appendix [Go for reading the code](go-reading.md).
 
-## The setup of the examples
+## The example configuration
 
-Unless a chapter says otherwise, the examples come from the `deploy/compose` setup. One node for each role sits on one Docker network (172.28.0.0/24). The signalling is not encrypted, and it uses the standard ports, such as 5060 for SIP and 3868 for Diameter.
+The examples of this implementation are from `deploy/compose` unless a chapter says otherwise. One node of each role sits on one Docker network. So that a capture can be read, the signalling is not encrypted by default. The ports are the standard ones, such as 5060 for SIP and 3868 for Diameter.
 
-- **The UE.** A softphone without a SIM card reaches the P-CSCF over the Docker network, registers with SIP Digest and calls with G.711. This leaves out the procedures of an access network and shows the IMS alone.
-- **VoLTE.** A UE that attaches to an EPC like a mobile phone, registers with IMS AKA using the keys of its USIM and waits for a voice bearer appears only in the chapters that say so. The EPC is a stub.
-- **Values.** The telephone numbers are the fictitious +1 202 555 01xx, the identities and keys of the subscribers are test values, and the domain is `ims.mnc001.mcc001.3gppnetwork.org`.
+- **The softphone UE.** It has no SIM, knows the P-CSCF from its configuration, and registers with a SIP Digest password. This leaves out the procedures of the access network to look at IMS alone.
+- **The VoLTE UE.** Like a mobile phone, it attaches to the EPC and registers with IMS AKA and the keys of its USIM. The EPC is a stub.
+- **Values.** The phone numbers are fictitious, +1 202 555 01xx; the subscriber identities and keys are test values; the domain is `ims.mnc001.mcc001.3gppnetwork.org`.
 
-## The versions of the specifications
+## Versions of the specifications
 
-The clause numbers are those of the versions that the guides follow. The guides on registration and calls follow Release 18 (TS 24.229 V18.11.0, TS 29.228 V18.0.0, TS 29.229 V18.1.0). The guides on SMS, the supplementary services, the MRF, VoLTE and interconnection follow later versions, such as TS 24.229 V20.1.0. Each guide states at its start the versions it follows, and the clause numbers of a chapter are those of the versions of the guides it points to. A chapter that names versions names those of its guides, usually near its start. Where the text of a version was at hand, the clauses that the chapter cites were checked in it. In another version a clause may have another number.
+A clause number in a chapter belongs to the version that the chapter names. The introduction was checked against the text of Release 18 versions (TS 23.002 V18.0.0, TS 23.228 V18.12.0, TS 23.401 V18.8.0, TS 33.203 V18.1.0, TS 24.229 V18.11.0) and of the RFCs it names. An intermediate chapter uses the version of the guide it points to, and was checked against that text. Another version may number its clauses differently. How to find the documents and read their numbers is in [Who makes the standards](standards.md).
+
+The first chapter starts with the four jobs of a phone call. [What happens when you make a call](phone-call.md)

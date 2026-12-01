@@ -2,25 +2,36 @@
 
 [日本語](../ja/README.md)
 
-This book takes the repository, a learning implementation of 3GPP IMS, and explains with figures and short excerpts of code what IMS decides and how. It is written to be read: there is nothing to run and no question to answer. For those who want to run it themselves, references in the text and [Running it yourself](reproduce.md) point to the guides.
+You dial a number on a smartphone, the other phone rings, and a voice comes through. This book explains what happens inside a mobile network in between, centred on IMS, the system for calls. Its material is this repository, a learning implementation of 3GPP IMS. It is written to be read: there is nothing to run and no question to answer.
 
-There are three ways to read it. Each can be read from the front, but any chapter can be read on its own: each names the chapters it builds on at its start.
+If this is your first time, read the introduction in order, starting with [How to read this book](preface.md). It starts from making a call and goes as far as a first registration and one call, using only words that earlier chapters explained.
 
-## Introduction (the whole picture)
-
-What the nodes of IMS take care of, and what registration and a call settle, on the smallest map and with typical signals.
+## Introduction (from making a call to the first call)
 
 1. [How to read this book](preface.md)
-2. [What IMS does](overview.md)
-3. [Watching the signalling](observing.md)
-4. [Three things that registration settles](registration.md)
-5. [From a number to the other phone](call.md)
-6. [What application servers add](services.md)
-7. [Mobile access and other operators' networks](access-and-borders.md)
+2. [What happens when you make a call](phone-call.md)
+3. [What voice becomes inside the network](voice-as-data.md)
+4. [Circuit switching and packet switching](circuits-and-packets.md)
+5. [The path from a phone to the other end](network-layers.md)
+6. [Who makes the standards](standards.md)
+7. [Connecting and registering](connect-then-register.md)
+8. [The first registration](first-registration.md)
+9. [One call](first-call.md)
 
-## Intermediate (the conditions of the specifications and the code)
+## Following the flows in this implementation
 
-Which decision, state and message change when a condition changes, followed through the clauses of the specifications, the code that decides, and the tests that check it.
+The registration and the call of the introduction, followed again through the nodes, headers, captures and code of this repository's configuration.
+
+- [What IMS does](overview.md)
+- [Watching the signalling](observing.md)
+- [Three things that registration settles](registration.md)
+- [From a number to the other phone](call.md)
+- [What application servers add](services.md)
+- [Mobile access and other operators' networks](access-and-borders.md)
+
+## Intermediate (conditions of the specifications and the code)
+
+When a condition changes, which decision, state and message change: followed through the clauses of the specifications, the code that decides, and the tests that check it. Each chapter names at its start the chapters it builds on.
 
 - Registration
   - [Why a UE sends REGISTER twice](registration-two-registers.md)
@@ -36,7 +47,7 @@ Which decision, state and message change when a condition changes, followed thro
 
 ## Advanced (design decisions within the specifications)
 
-What the standards settle is told apart from what an implementation or an operator chooses; the ways to choose are compared, and the choice of this implementation and its limits are explained. Each chapter names the intermediate chapters it builds on.
+What the standards settle is kept apart from what implementations and operators choose; the ways to choose from are compared, and this implementation's choice and its limits are explained. Each chapter names the intermediate chapters it builds on.
 
 - [Registration order and expiry](design-registration-order.md)
 - [What several nodes and failures hand over](design-shared-state.md)
@@ -50,6 +61,6 @@ What the standards settle is told apart from what an implementation or an operat
 - [Go for reading the code](go-reading.md)
 - [Running it yourself](reproduce.md)
 
-## The slides and the guides
+## Slides and guides
 
-The slides in [slides/](../../../slides/README.md) show the same questions with figures and steps, and each chapter names its scenes. The guides in [docs/guide/en/](../../guide/en/README.md) have the steps to run the setups and the lists of headers to look at in a capture.
+Slides that show the same questions in figures and steps are in [slides/](../../../slides/README.md). The steps to run the configuration, and the lists of headers to look at in captures, are in the guides [docs/guide/en/](../../guide/en/README.md).
