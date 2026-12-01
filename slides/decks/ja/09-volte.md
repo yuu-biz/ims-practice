@@ -1462,6 +1462,7 @@ steps:
     title: UPDATE が自分の区間を伝える
     open: volte10
     show: [q10-local-sr, q10-remote-none, update-10-p, update-p-12]
+    trace: [q10-local-sr]
     active: update-10-p
     detail: [update-10-p]
     checkpoint: true
@@ -1469,9 +1470,10 @@ steps:
       発信側は dedicated bearer を受け取ったので、`curr:qos local` が `sendrecv` になります。
       状態の更新に使うのは UPDATE です。
   - id: both
-    title: 着信側の 200 が両区間の状態を伝える
+    title: 着信側が 200 で両区間の状態を伝える
     open: volte12
     show: [q12-local-sr, q12-remote-sr, update-ok-12]
+    trace: [q12-local-sr, q12-remote-sr]
     detail: [update-ok-12]
     focus: [volte12]
     checkpoint: true
@@ -1481,6 +1483,7 @@ steps:
     open: volte12
     show: [pre-met, q12-alert-met]
     active: pre-met
+    trace: [q12-local-sr, q12-remote-sr]
     focus: [volte12]
     text: 着信側から見て local は自分、remote は発信側です。必須の向きが両方の区間でそろうと、呼び出せます。
   - id: alert
@@ -1488,6 +1491,7 @@ steps:
     open: volte12
     show: [q12-alert-180, r180-12-p]
     active: r180-12-p
+    trace: [q12-alert-180]
     detail: [pre-met, r180-12-p]
     checkpoint: true
     text: 必須の行がすべて current になったので、着信側は 180 を返します。

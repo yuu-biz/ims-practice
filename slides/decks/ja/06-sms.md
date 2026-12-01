@@ -1863,6 +1863,7 @@ steps:
     open: ue1
     show: [ly-text-tp, ly-tp]
     active: ly-tp
+    trace: [ly-text]
     text: |
       受信者の番号と、文字の符号化の種類（TP-DCS）が付きます。
       SC から受信者へは SMS-DELIVER、配達の報告は SMS-STATUS-REPORT です。
@@ -1872,12 +1873,14 @@ steps:
     open: ue1
     show: [ly-tp-rp, ly-rp]
     active: ly-rp
+    trace: [ly-tp]
     text: RP-DATA の宛先は受信者ではなく SC の番号です。答えは RP-ACK か RP-ERROR です。
   - id: sip
     title: SIP の MESSAGE が本文として運ぶ
     open: ue1
     show: [ly-rp-sip, ly-sip]
     active: ly-sip
+    trace: [ly-rp]
     checkpoint: true
     text: |
       IMS では SIP の MESSAGE の本文に入れて運びます。

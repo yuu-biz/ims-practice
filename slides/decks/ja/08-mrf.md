@@ -928,9 +928,10 @@ steps:
     open: mrfp
     show: [mix-sum, mix-out-1, mix-out-2, mix-out-3]
     active: mix-sum
+    trace: [mix-in-2, mix-in-3, mix-out-1]
     focus: [mrfp]
     checkpoint: true
-    text: 自分の音声は自分に返しません（TS 23.333 6.2.9）。
+    text: phone1 に返すのは phone2 の B と phone3 の C の和です。どの参加者の出力にも、自分の音声は入りません（TS 23.333 6.2.9）。
   - id: back
     title: 和が IMS-AGW に戻る
     show: [mix-down-agw]

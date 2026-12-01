@@ -311,12 +311,12 @@ events:
       - 関数: "`s.store.Challenge`"
   - id: verify-match
     val: 一致
-    note: H(A1) と N1 から計算した値
+    note: 受信した response を照合
     at: scscf.digest
     slot: answer
     fields:
       - Call-ID: 認証を求めた REGISTER と同じ
-      - レルムと nonce: 自分が出した N1
+      - レルムと nonce: 自分のレルム、保存した N1
       - response: 保存した H(A1) で計算した値と同じ
       - 結果: "`valid`"
   - id: cleared-nonce
@@ -1083,7 +1083,7 @@ steps:
 ```ims-scene
 id: challenge
 nodes: [ue, pcscf, dns, icscf, hss, scscf]
-lead: HSS はパスワードを渡しません。渡すのは H(A1) です。
+lead: S-CSCF は HSS の H(A1) と自分で作った nonce を保存し、同じ nonce を 401 に載せます。
 steps:
   - id: mar
     title: S-CSCF が認証の情報を求める（MAR）
@@ -1117,7 +1117,9 @@ steps:
     title: N1 を認証待ちの記録に保存する
     open: scscf
     show: [put-challenge, stored-nonce, stored-ha1]
+    hide: [maa]
     active: put-challenge
+    trace: [digest-nonce, stored-nonce]
     checkpoint: true
     detail: []
     text: |
@@ -1127,6 +1129,8 @@ steps:
     title: 401 のヘッダに N1 が入る
     open: scscf
     show: [r401-s-i]
+    trace: [digest-nonce, stored-nonce]
+    checkpoint: true
     text: 認証待ちの保存に成功すると、同じ N1 を WWW-Authenticate に入れます。
   - id: relay-401
     title: I-CSCF が 401 を P-CSCF に返す
@@ -1169,11 +1173,13 @@ steps:
     title: UE が問いに答える
     open: ue
     only: [ue-nonce, ue-response]
+    trace: [ue-nonce]
     text: 401 で届いた nonce の N1 と、パスワードから計算した H(A1) で、response を計算します。
   - id: build
     title: 答えを 2 回目の REGISTER に入れる
     open: ue
     show: [ue-authorization, ue-callid, ue-cseq]
+    trace: [ue-nonce]
     text: Authorization に N1 と response を入れます。Call-ID は 1 回目と同じで、CSeq は 1 つ増えます。
   - id: send
     title: 2 回目の REGISTER が出る
@@ -1244,7 +1250,7 @@ steps:
     zoom: [scscf]
     only: [reg2-i-s]
     focus: [scscf]
-    text: Call-ID、レルムと nonce、response の 3 つを確かめます。
+    text: Call-ID、レルム、algorithm などの条件を調べ、response と nonce を照合します。
   - id: inside
     title: 届いた response と、保存しておいた N1
     open: scscf
@@ -1254,16 +1260,24 @@ steps:
     text: |
       認証待ちの記録には、401 を出したときの N1 と H(A1) が残っています。
       2 回目の REGISTER の response は、UE がその N1 とパスワードから計算した値です。
-  - id: compare
-    title: 記録を読み、同じ計算をして比べる
+  - id: read
+    title: 保存したチャレンジを読み出す
     open: scscf
-    show: [take-challenge, verify-match]
+    show: [take-challenge]
+    trace: [stored-nonce]
+    checkpoint: true
+    text: 保存してある N1、H(A1)、Call-ID を取り出し、届いた Authorization と照合します。
+  - id: compare
+    title: response を照合して nonce を確かめる
+    open: scscf
+    show: [verify-match]
     active: verify-match
-    detail: [take-challenge, verify-match]
+    trace: [stored-nonce]
+    detail: [verify-match]
     checkpoint: true
     text: |
-      S-CSCF は保存した H(A1) と N1 で response を計算し直し、UE の値と比べます。
-      パスワードを知らなくても、H(A1) があれば確かめられます。
+      保存した H(A1) と届いた認証情報から計算した response が、UE の答えと一致します。
+      次に、届いた nonce が N1 と同じで、nc が `00000001` かを確かめます。
   - id: consume
     title: 使い終えた記録を消す
     open: scscf
@@ -1319,6 +1333,7 @@ steps:
 
 ```ims-scene
 id: routes
+compact: true
 nodes: [ue, pcscf, scscf]
 lead: どちらも登録で決まる経路ですが、保存する側と使う向きが逆です。
 steps:
@@ -1336,6 +1351,7 @@ steps:
     title: S-CSCF が保存した Path を Route に入れる
     only: [route-path-store, mt-s-p]
     active: mt-s-p
+    zoom: [ue, pcscf, scscf]
     detail: [mt-s-p]
     text: |
       UE あての INVITE が S-CSCF に届くと、Request-URI を登録した Contact にし、保存した Path を Route に入れます。
@@ -1344,20 +1360,23 @@ steps:
     title: Path は UE に届く要求の経路
     show: [mt-p-ue]
     active: mt-p-ue
-    detail: [mt-s-p]
+    zoom: [ue, pcscf, scscf]
+    detail: [mt-s-p, mt-p-ue]
     checkpoint: true
     text: P-CSCF は Route から自分の値を取り除き、UE に届けます。着信の INVITE は登録のときの P-CSCF を通ります。
   - id: sr-route
     title: UE が Service-Route を Route に並べる
     only: [route-sr-store, mo-ue-p]
     active: mo-ue-p
+    zoom: [ue, pcscf, scscf]
     detail: [mo-ue-p]
     text: UE は Route の先頭に P-CSCF、その後に Service-Route（担当 S-CSCF の URI）を並べます。
   - id: service-route
     title: Service-Route は UE から出ていく要求の経路
     show: [mo-p-s]
     active: mo-p-s
-    detail: [mo-ue-p]
+    zoom: [ue, pcscf, scscf]
+    detail: [mo-ue-p, mo-p-s]
     checkpoint: true
     text: |
       P-CSCF も Service-Route を保存していて、残りの Route と照合します。I-CSCF は通りません。
