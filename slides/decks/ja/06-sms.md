@@ -2976,19 +2976,15 @@ steps:
     text: |
       IP-SM-GW から先の SIP は A8 と A9 と同じなので、この図では省きます。
       delivery report のあとで、TFA は 2001 になります。
-  - id: decide
-    title: IP-SM-GW が配達を報告する
-    show: [ipsmgw-report]
-    focus: [ipsmgw]
-    zoom: [ipsmgw, sc, hss]
-    text: HSS が印を立てているかを知らないので、配達できるたびに報告します。
   - id: rdr
-    title: SUCCESSFUL_TRANSFER の RDR（D3）
+    title: IP-SM-GW が SUCCESSFUL_TRANSFER の RDR で配達を報告する（D3）
     hide: [d2-tfr, d2-tfa]
-    show: [d3-rdr]
+    show: [ipsmgw-report, d3-rdr]
+    active: d3-rdr
+    detail: [ipsmgw-report, d3-rdr]
     zoom: [ipsmgw, sc, hss]
     checkpoint: true
-    text: IP-SM-GW はこの報告を 1 回だけ送ります。
+    text: IP-SM-GW は HSS が印を立てているかを知らないので、配達できるたびに報告を 1 回だけ送ります。
   - id: clear
     title: HSS が MCEF を落とす
     detail: [d3-rdr, hss-success]
