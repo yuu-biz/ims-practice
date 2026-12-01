@@ -82,6 +82,11 @@ id: jobs
 nodes: [ue, pcscf, icscf, scscf, hss, ipsmgw, sc, mmtel, mrfc, mrfp, agw, epc]
 lead: IMS は SIP のプロキシの仕事を、役目が 1 つずつのノードに分けました。
 steps:
+  - id: map
+    title: 役目ごとのノードが網を作る
+    focus: [ue, pcscf, icscf, scscf, hss, ipsmgw, sc, mmtel, mrfc, mrfp, agw, epc]
+    whole: true
+    text: 地図の 1 つの箱が 1 つの役目です。電話に近いノードから順に、それぞれが何のためにあるかを見ます。
   - id: pcscf
     title: 電話から見て最初の SIP の中継点
     focus: [pcscf]
@@ -112,15 +117,22 @@ steps:
     text: |
       アプリケーションサーバーです。MMTel AS は転送や規制を、IP-SM-GW はショートメッセージを受け持ちます。
       CSCF は経路を決めるだけで、通話を変えるのは AS です。
-  - id: media
-    title: メディアを中継し、流し、混ぜる
-    focus: [agw, mrfc, mrfp]
+  - id: agw
+    title: 通話のメディアを中継する
+    focus: [agw]
+    zoom: [ue, pcscf, epc, agw]
+    text: メディア中継ノード（IMS-AGW）です。P-CSCF が Iq で操作します。
+  - id: mrf
+    title: 音声を流し、混ぜる
+    focus: [mrfc, mrfp]
+    zoom: [mmtel, mrfc, mrfp]
     text: |
-      メディア中継ノード（IMS-AGW）と MRF です。
+      MRF です。SIP の側の MRFC と、メディアの側の MRFP に分かれています。
       役目ごとにノードが分かれているので、役目ごとに必要なだけ台数を増やせます。
   - id: core
     title: 登録と網の中の通話にかかわる 4 つ
     focus: [pcscf, icscf, scscf, hss]
+    whole: true
     text: |
       登録と、この網の中の通話には、P-CSCF、I-CSCF、S-CSCF、HSS がかかわります。
       ほかのノードは、サービスやアクセスや網の境界に応じて加わります。
