@@ -781,11 +781,28 @@ func (d *Diagram) ladderCamera(k int, step deck.Step) Box {
 		top := float64(first) * ladderRowH
 		return Box{d.Bounds.X, top, d.Bounds.W, frame.Y + frame.H + diagramMargin/2 + legendRoom - top}
 	}
+	// A step that names the nodes to zoom to shows their lifelines and
+	// the rows it draws, as a map shows only those nodes: early in a
+	// ladder the rows are few, and the view of a whole ladder would leave
+	// most of it empty.
+	var cols Box
+	for _, l := range d.Lines {
+		if slices.Contains(step.Zoom, l.ID) {
+			cols = cols.union(l.Head)
+		}
+	}
 	first := max(0, last-LadderRows+1)
 	rows := max(last-first+1, 6)
+	if cols.W > 0 {
+		rows = max(last-first+1, 3)
+	}
 	top := float64(first) * ladderRowH
 	height := head + float64(rows)*ladderRowH
-	return Box{d.Bounds.X, top, d.Bounds.W, min(height, d.Bounds.Y+d.Bounds.H-top)}
+	view := Box{d.Bounds.X, top, d.Bounds.W, min(height, d.Bounds.Y+d.Bounds.H-top)}
+	if cols.W > 0 {
+		view.X, view.W = cols.X-diagramMargin, cols.W+2*diagramMargin
+	}
+	return view
 }
 
 // openLadderRows is the number of rows that a view of a ladder shows
