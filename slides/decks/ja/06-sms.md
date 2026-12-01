@@ -1831,7 +1831,7 @@ events:
 ## このデッキで分かること
 
 最初の問い。ショートメッセージは電話番号に宛てて送ります。その番号の UE を、IMS の中で誰が見つけるのでしょうか。
-答えは 1 つのノードではありません。SC、HSS、IP-SM-GW、CSCF が、それぞれの知っていることで受け持ちます。
+答えは 1 つのノードではありません。SC、HSS、IP-SM-GW、CSCF が、それぞれ自分の知っていることで受け持ちます。
 
 - 利用者がショートメッセージを受けられることを、IP-SM-GW が知るしくみ。
 - S-CSCF が、ショートメッセージを IP-SM-GW に渡す方法。
@@ -1872,7 +1872,7 @@ steps:
     open: ue1
     show: [ly-tp-rp, ly-rp]
     active: ly-rp
-    text: RP-DATA の宛先は、受信者ではなく SC の番号です。答えは RP-ACK か RP-ERROR です。
+    text: RP-DATA の宛先は受信者ではなく SC の番号です。答えは RP-ACK か RP-ERROR です。
   - id: sip
     title: SIP の MESSAGE が本文として運ぶ
     open: ue1
@@ -2077,7 +2077,7 @@ steps:
     detail: []
     text: |
       SC は status report を、ふつうのショートメッセージと同じ道で送信者に届けます。
-      status report は、受信者に届いたことを伝えます。
+      status report は受信者に届いたことを伝えます。
 ```
 
 | 順 | 向き | ボディ | 手順 |
@@ -2629,7 +2629,7 @@ steps:
     active: a2-ue2-p
     checkpoint: true
     text: |
-      経路は手順 8 と同じです（I-CSCF の LIR は省きます）。480 は、届いたがその状態では要求を受けられない、という意味です。
+      経路は手順 8 と同じです（I-CSCF の LIR は省きます）。480 は「届いたが、その状態では要求を受けられない」という意味です。
       delivery report は来ません。
   - id: tfa
     title: IP-SM-GW が不在の加入者として答える（A3）
@@ -3070,7 +3070,7 @@ steps:
     only: [f-ofa, frep-ip-i, frep-i-s, frep-s-p, frep-p-ue1, g-srr, g-sra, hss-keep]
     active: ''
     detail: []
-    text: 番号の無い宛先は RP-ERROR で UE 1 に戻り、登録していない受信者へのショートメッセージは SC が預かります。
+    text: 加入者のいない番号に宛てると submit report が RP-ERROR になり、登録していない受信者へのショートメッセージは SC が預かります。
 ```
 
 | 場合 | UE シミュレータでの例 | UE 1 が受け取るもの |
@@ -3096,7 +3096,7 @@ id: summary
 lead: ショートメッセージは SIP の道と Diameter の道を通り、IP-SM-GW が 2 つをつなぎます。
 steps:
   - id: route
-    title: SC に宛て、IP-SM-GW を通って SC へ
+    title: UE は SC に宛て、IP-SM-GW が SC に渡す
     whole: true
     only: [m1-ue1-p, m1-p-s, m1-s-ip, ofr]
     active: ''

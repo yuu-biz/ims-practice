@@ -330,7 +330,7 @@
 | 旧の見出し | 内容 | 扱い | 行き先 | 確かめる語 |
 | --- | --- | --- | --- | --- |
 | この回で分かること | 見出しを「このデッキで分かること」にし、本の 2 つの章への案内を足した。最初の問いと学ぶことの一覧はそのまま | 再編集 | `slides/decks/ja/05-call.md#このデッキで分かること` | `番号から相手の電話へ`、`通話のトランザクション、ダイアログ、メディアの交渉`、`docs/guide/ja/call.md` |
-| 前の回から引き継ぐもの | 「前の回のとおりに」を登録のデッキに言い換えた。表のページを、登場するノードのシーンに統合した。3 つの行は、UE、P-CSCF、S-CSCF に寄る段階で、それぞれのノードの処理の箱（Service-Route、IP の対応付け、Path を持つ）と、そのフィールド（登録で決まったもの、通話で使う場面）になった。前置きの文は詳しい説明の箇条書きにした | 統合 | `slides/decks/ja/05-call.md#nodes`、`docs/book/ja/call.md#番号から相手の電話へ` | `登録のデッキのとおりに`、`IP の対応付け`、`Service-Route、Path、P-CSCF の IP の対応付け` |
+| 前の回から引き継ぐもの | 「前の回のとおりに」を登録のデッキに言い換えた。表のページを登場するノードのシーンに統合した。3 つの行は、UE、P-CSCF、S-CSCF に寄る段階で、それぞれのノードの処理の箱（Service-Route、IP の対応付け、Path を持つ）と、そのフィールド（登録で決まったもの、通話で使う場面）になった。前置きの文は詳しい説明の箇条書きにした | 統合 | `slides/decks/ja/05-call.md#nodes`、`docs/book/ja/call.md#番号から相手の電話へ` | `登録のデッキのとおりに`、`IP の対応付け`、`Service-Route、Path、P-CSCF の IP の対応付け` |
 | 実行する | 構成の起動、UE 2 の待ち受け、UE 1 からの発信のコマンドと、録音のファイルと番号の範囲の説明。手順書の同じ節に、同じコマンドと説明がある。デッキは任意の再現として手順書へ案内する | 移動 | `docs/guide/ja/call.md#発信する`、`docs/guide/ja/call.md#登場するノード`、`slides/decks/ja/05-call.md#自分で動かす場合` | `docker compose run --rm ue call -tone 3s tel:+1-202-555-0102`、`-wav-out /captures/ue2-heard.wav`、`555-0100〜0199`、`captures/ue2-heard.wav` |
 | 実行する | コマンドの前の注釈。手順書は、どの端末で何をするかを手順の文で説明している | 削除 |  | `# 1 つ目の端末。UE 2 が着信を待つ。`、`# 2 つ目の端末。UE 1 が番号で発信し、3 秒のトーンを流して切る。` |
 | キャプチャを開く | 表示フィルタ、VoIP Calls の Flow Sequence と Play Streams、rtp_udp の推定、手順書の番号 1 から 13 との対応。番号の対応は全体の流れのシーンの詳しい説明に残した | 移動 | `docs/guide/ja/call.md#キャプチャを開く`、`docs/guide/ja/call.md#シーケンス`、`slides/decks/ja/05-call.md#overview`、`slides/decks/ja/05-call.md#自分で動かす場合` | `sip \|\| diameter.cmd.code == 302 \|\| dns.qry.type == 35 \|\| rtp \|\| rtcp`、`Flow Sequence`、`Play Streams`、`rtp_udp`、`手順書のシーケンス図の番号 1 から 13` |
@@ -487,7 +487,7 @@
 
 | 旧の見出し | 内容 | 扱い | 行き先 | 確かめる語 |
 | --- | --- | --- | --- | --- |
-| この回で分かること | 見出しを「このデッキで分かること」にした。最初の問い（番号の UE を誰が見つけるか）に、SC が S6c で HSS に尋ねて IP-SM-GW を知り、I-CSCF と S-CSCF が UE に届ける、という答えを足し、本の章への案内を足した。答えの詳しい文は、導入を短くするため全体の流れのシーンの詳しい説明へ移した | 再編集 | `slides/decks/ja/06-sms.md#このデッキで分かること`、`slides/decks/ja/06-sms.md#overview` | `S6c で HSS に尋ねて`、`docs/book/ja/sms.md` |
+| この回で分かること | 見出しを「このデッキで分かること」にした。最初の問い（番号の UE を誰が見つけるか）に、SC が S6c で HSS に尋ねて IP-SM-GW を知り、I-CSCF と S-CSCF が UE に届ける、という答えを足し、本の章への案内を足した。答えの詳しい文は導入を短くするため全体の流れのシーンの詳しい説明へ移した | 再編集 | `slides/decks/ja/06-sms.md#このデッキで分かること`、`slides/decks/ja/06-sms.md#overview` | `S6c で HSS に尋ねて`、`docs/book/ja/sms.md` |
 | 実行する | 起動、UE 2 の登録、UE 1 から status report を頼んで送るコマンド、フラグの順、ログに出る `"msg"` は、手順書の「ショートメッセージを送る」にある。デッキには「自分で動かす場合」でその節と e2e のスクリプトへの案内を残した | 移動 | `docs/guide/ja/sms.md#ショートメッセージを送る`、`slides/decks/ja/06-sms.md#自分で動かす場合` | `docker compose run --rm ue sms -status-report +12025550102`、`"msg":"sms received"`、`フラグは番号と本文より前に書きます`、`e2e のスクリプト` |
 | 実行する | コマンドのブロックの中の、端末ごとのコメント行。手順書は同じことを手順の文（1 つ目の端末で UE 2 を登録し、2 つ目の端末で UE 1 から送る）で書いているので、この 2 行は消してよい | 削除 |  | `# 1 つ目の端末。UE 2 が登録したままで待つ。`、`# 2 つ目の端末。UE 1 が送り、status report を頼む。` |
 | キャプチャを開く | 1 行の表示フィルタ、残るメッセージ、Wireshark がボディをデコードして Info の列と木（GSM A-I/F RP、GSM SMS TPDU）に出すことは、手順書の「キャプチャを開く」にある。デッキの「自分で動かす場合」に、その節とシーケンス図の全体への案内を残した | 移動 | `docs/guide/ja/sms.md#キャプチャを開く`、`slides/decks/ja/06-sms.md#自分で動かす場合` | `(RP) RP-DATA (MS to Network)`、`GSM SMS TPDU`、`sip.CSeq.method in {"MESSAGE", "REGISTER"}`、`自分でデコード` |

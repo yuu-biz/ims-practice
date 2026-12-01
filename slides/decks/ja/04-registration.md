@@ -1305,7 +1305,7 @@ steps:
 
 > 手順書 [9](../../../docs/guide/ja/registration.md#9-s-cscf-が答えを確かめて-hss-に知らせるsar-と-saa) と [10](../../../docs/guide/ja/registration.md#10-s-cscf-が登録を受け付ける200-ok)。TS 24.229 5.4.1.2.2A、5.4.1.2.2F。TS 29.228 Annex E。RFC 3608。
 
-- iFC は、要求にどのアプリケーションサーバーを加えるかを決めるものです。SAA の User-Data で S-CSCF に届きます。
+- iFC は要求にどのアプリケーションサーバーを加えるかを決めるものです。SAA の User-Data で S-CSCF に届きます。
 
 ---
 
