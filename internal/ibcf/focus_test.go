@@ -175,6 +175,7 @@ func TestConferenceFocusAcrossTheBorder(t *testing.T) {
 	if resp := p.b.send(t, out); resp.StatusCode != 403 {
 		t.Errorf("the SUBSCRIBE outside the dialog got %d, want 403 from network B's IBCF", resp.StatusCode)
 	}
+	p.b.waitCounter(t, `ims_ibcf_requests_rejected_total{peer="peer-a",direction="exit",method="SUBSCRIBE",status="403"}`, 1)
 	if got := p.b.counter(t, `ims_ibcf_requests_rejected_total{peer="peer-a",direction="exit",method="SUBSCRIBE",status="403"}`); got != 1 {
 		t.Errorf("network B counted %v SUBSCRIBEs it refused, want 1", got)
 	}

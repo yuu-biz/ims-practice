@@ -895,6 +895,16 @@ func (n *network) mustLocate(t *testing.T, host string) netip.AddrPort {
 	return d[0].Addr
 }
 
+// waitCounter waits until the counter series has reached want. The IBCF
+// counts a refusal once its response has gone (b2bua.Hooks.Refused), so a
+// caller that has the response may read the count a moment too early.
+func (n *network) waitCounter(t *testing.T, series string, want float64) {
+	t.Helper()
+	if !came(5*time.Second, func() bool { return n.counter(t, series) >= want }) {
+		t.Fatalf("%s did not reach %v; it is %v", series, want, n.counter(t, series))
+	}
+}
+
 // counter is the sum over the network's running IBCF instances of the
 // sample of a counter whose name and labels are series, such as
 // `ims_ibcf_session_attempts_total{peer="peer-b",direction="exit"}`; 0
