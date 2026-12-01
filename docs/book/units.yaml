@@ -291,7 +291,7 @@ units:
       en: What decides when the CANCEL of CFNR goes out
     setup: deploy/compose; UE 2 has CFNR to UE 3 and lets UE 1's call ring
     chapter: mmtel
-    scenes: [07-mmtel/cfnr]
+    scenes: [07-mmtel/cfnr, 07-mmtel/cfnr-divert]
     code:
       - internal/mmtel/call.go:attempt
       - internal/mmtel/diversion.go:noReplyTimer
@@ -312,7 +312,7 @@ units:
       en: What happens when two parties change the same settings document at once
     setup: deploy/compose; UE 2 changes its simservs document over Ut; the document is Sh repository data in the HSS
     chapter: mmtel
-    scenes: [07-mmtel/document, 07-mmtel/ut]
+    scenes: [07-mmtel/document, 07-mmtel/ut, 07-mmtel/ut-change]
     code:
       - internal/xcap/handler.go:change
       - internal/xcap/handler.go:precondition

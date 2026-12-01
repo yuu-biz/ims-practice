@@ -251,7 +251,7 @@ ETag は、HSS の repository data の Sequence Number です。HSS は更新の
 
 ### 版が合わないときの 412
 
-![AS は PUT を受けると資格情報と文書をもう一度読み、If-Match が読んだ版と合うかを確かめてから規則を置き換える](figures/07-mmtel.ut.reread.svg)
+![AS は PUT を受けると資格情報と文書をもう一度読み、If-Match が読んだ版と合うかを確かめてから規則を置き換える](figures/07-mmtel.ut-change.reread.svg)
 
 PUT を受けた AS は、文書をもう一度読み、If-Match を読んだ版の ETag と比べます。
 
@@ -388,7 +388,7 @@ func (c *call) noReplyTimer(info simservs.CallInfo) time.Duration {
 
 そのため、180 から CANCEL までの時間は、この値そのものになります。`noreply 5` なら 5 秒、`noreply 10` に変えれば約 10 秒です。e2e のスクリプトは 5 秒に設定し、手順書のキャプチャでは、最初の 180 の 5.0 秒あとに CANCEL が出ています。10 秒の例は、この関数と試験から導いた値で、著者がキャプチャで測ったものではありません。
 
-![タイマーが切れたあと、UE 2 の AS が C2 に 199 を送り、UE 1 の AS はそれを UE 1 に渡さずに初期ダイアログを 1 つに保つ](figures/07-mmtel.cfnr.early.svg)
+![タイマーが切れたあと、UE 2 の AS が C2 に 199 を送り、UE 1 の AS はそれを UE 1 に渡さずに初期ダイアログを 1 つに保つ](figures/07-mmtel.cfnr-divert.early.svg)
 
 CANCEL のあと、UE 2 は 487 で答え、UE 2 への区間が終わります。UE 2 の AS は、C2 に 199 Early Dialog Terminated を送って UE 2 の初期ダイアログを終わらせます（RFC 6228）。UE 1 の AS は UE 1 との初期ダイアログを 1 つのまま保ち、199 を UE 1 には送りません。そのため UE 1 は、181 と UE 3 の応答を同じ初期ダイアログで受けます。181 から先は CFU と同じで、`cause=408` で転送します。
 
