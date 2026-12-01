@@ -2,7 +2,9 @@
 
 Suppose a UE moves its audio receive port from A to B during a call. Before forwarding the re-INVITE offer, the P-CSCF sets the media relay to send to B. If the peer rejects the offer with 488 before answering it, the agreed port is still A, but the relay sends to B (RFC 3261 14.1, RFC 3311 5.3 for UPDATE).
 
-![Restore the relay before passing on 488](illustrations/design-media-rollback.svg)
+![The relay acknowledges the restore before the P-CSCF forwards 488](figures/05-call.rollback.forwarded.svg)
+
+Only the access side is shown. A and B are example ports. After the P-CSCF receives 488, the relay confirms the change back to A with HTTP 200. Only then does the P-CSCF forward 488 to UE 1. [Open the full-size diagram](figures/05-call.rollback.forwarded.svg)
 
 Before the P-CSCF passes the non-2xx response on to the party that offered, it puts the relay back where the last offer and answer that were done said. When it cannot put the relay back, or cannot tell whether the relay carried out its change, the SIP agreement and the media path stay apart. The P-CSCF then ends the call with a BYE to each party. If a reliable 183 already carried an answer without preconditions, this implementation keeps the new settings even if a 488 follows. That 488 comes from a test peer, whose SDP has no preconditions. Such an offer and answer counts as a change carried out, and a UAS that has carried out a change should return 2xx (RFC 6141 3.3). With preconditions it is different: a completed offer and answer means only that the new parameters are ready, and the change counts as carried out once media with them is sent or received (the same clause). So when such a re-INVITE then fails, the P-CSCF puts both terminations back where the offer and answer before it said, and gives the PCRF the media of those again.
 

@@ -530,7 +530,7 @@ units:
       en: When a media renegotiation fails, which state does the media relay go back to, and does the call go on or end
     setup: deploy/compose, the P-CSCF as IMS-ALG with its media relay over the control API; the IBCF with its TrGW in deploy/interconnect
     chapter: design-media-rollback
-    scenes: []
+    scenes: [05-call/rollback]
     code:
       - internal/pcscf/dialog.go:RelayContext
       - internal/pcscf/session.go:subsequent

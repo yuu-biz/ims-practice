@@ -1008,6 +1008,71 @@ events:
     proto: SIP
     fields:
       - Source: The S-CSCF. It answers the new INVITE of the AS
+  - id: rb-agreed
+    do: Sending to A
+    at: agw
+    fields:
+      - Agreed port: "A"
+      - New offer: "—"
+      - Relay sends to: "A"
+  - id: rb-offer
+    msg: "re-INVITE"
+    from: ue1
+    to: pcscf
+    proto: SIP
+    note: offer B
+    fields:
+      - Agreed port: "A"
+      - New offer: "B"
+      - Relay sends to: "A"
+  - id: rb-modify-b
+    msg: "PUT"
+    from: pcscf
+    to: agw
+    proto: HTTP
+    note: Modify → B
+  - id: rb-set-b
+    msg: "200 OK"
+    from: agw
+    to: pcscf
+    proto: HTTP
+    note: B in use
+    fields:
+      - Agreed port: "A"
+      - New offer: "B"
+      - Relay sends to: "B"
+  - id: rb-rejected
+    do: 488 before answer
+    at: pcscf
+    fields:
+      - Agreed port: "A"
+      - New offer: "B rejected"
+      - Relay sends to: "B"
+  - id: rb-modify-a
+    msg: "PUT"
+    from: pcscf
+    to: agw
+    proto: HTTP
+    note: Modify → A
+  - id: rb-set-a
+    msg: "200 OK"
+    from: agw
+    to: pcscf
+    proto: HTTP
+    note: A restored
+    fields:
+      - Agreed port: "A"
+      - New offer: "B rejected"
+      - Relay sends to: "B → A"
+  - id: rb-forward
+    msg: "488"
+    from: pcscf
+    to: ue1
+    proto: SIP
+    fields:
+      - Agreed port: "A"
+      - New offer: "—"
+      - Relay sends to: "A"
 ```
 
 ---
@@ -2104,11 +2169,74 @@ steps:
 
 ---
 
+## The relay returns to A before UE 1 receives 488
+
+```ims-scene
+id: rollback
+view: ladder
+nodes: [ue1, pcscf, agw]
+basis: illustration
+lead: A re-INVITE is rejected before an SDP answer. Here the P-CSCF successfully restores the relay before forwarding 488.
+steps:
+  - id: agreed
+    title: Agreement and relay both point to A
+    show: [rb-agreed]
+    active: rb-agreed
+    checkpoint: true
+    text: The call is up. A and B stand for receive ports on UE 1.
+  - id: proposal
+    title: UE 1 proposes a new port
+    show: [rb-offer]
+    text: B is an offer. The last agreement and the relay still say A.
+  - id: advance
+    title: The P-CSCF requests the move to B
+    show: [rb-modify-b]
+    text: The local control API carries Modify in an HTTP PUT to the access termination.
+  - id: offered
+    title: The relay moves ahead of the agreement
+    show: [rb-set-b]
+    active: rb-set-b
+    checkpoint: true
+    text: UE 1 offers B. Before forwarding the offer, this P-CSCF has the relay send to B.
+  - id: rejected
+    title: 488 reaches the P-CSCF before an answer
+    show: [rb-rejected]
+    active: rb-rejected
+    checkpoint: true
+    text: The peer refuses B. SIP still agrees on A, while the access termination sends to B.
+  - id: restore
+    title: The P-CSCF requests the old port
+    show: [rb-modify-a]
+    text: The P-CSCF has the last agreed port in the dialog record. It sends Modify with A.
+  - id: restored
+    title: The relay confirms its return to A
+    show: [rb-set-a]
+    active: rb-set-a
+    checkpoint: true
+    text: HTTP 200 confirms that the access termination sends to A again.
+  - id: forwarded
+    title: The rejection can now reach UE 1
+    show: [rb-forward]
+    active: rb-forward
+    checkpoint: true
+    text: UE 1 can stop listening on B. Its incoming audio already goes to A.
+```
+
+The figure follows the access side of the P-CSCF. It omits the hops to the peer. A reliable provisional answer without preconditions can already settle a change. A failed restore can release the call. The Book also covers preconditions, 408, 481 and timeout.
+
+> Book: [When a media renegotiation fails](../../../docs/book/en/design-media-rollback.md). RFC 3261 14.1, RFC 6141 3.3.
+
+---
+
+[page-id: 20]
+
 # Reference
 
 Where the code is, and how to run it yourself.
 
 ---
+
+[page-id: 21]
 
 ## Where the code is
 
@@ -2127,6 +2255,8 @@ Where the code is, and how to run it yourself.
 > Book: [From a number to the other phone](../../../docs/book/en/call.md) and [Transactions, dialogs and media negotiation in a call](../../../docs/book/en/call-signaling.md) quote and explain these functions. Guide: ["What this project simplifies"](../../../docs/guide/en/call.md#what-this-project-simplifies)
 
 ---
+
+[page-id: 22]
 
 ## Running it yourself
 
