@@ -287,7 +287,7 @@
 
 | 旧の見出し | 内容 | 扱い | 行き先 | 確かめる語 |
 | --- | --- | --- | --- | --- |
-| この回で分かること | 最初の問いに、同じスライドで答えた。回の言い方を外し、本の章への案内を足した | 再編集 | `slides/decks/ja/03-captures.md#このデッキで分かること`、`docs/book/ja/observing.md#観測したことと推定したこと` | `答え。キャプチャはブリッジを通ったパケットそのもの`、`信号を観測する` |
+| この回で分かること | 最初の問いに答えた。回の言い方を外し、本の章への案内を足した。まとめのページの長い囲みをやめ、答えは最後のシーン `not-captured` の終わりの全体の段階と、その詳しい説明に移した | 再編集 | `slides/decks/ja/03-captures.md#このデッキで分かること`、`slides/decks/ja/03-captures.md#not-captured`、`docs/book/ja/observing.md#観測したことと推定したこと` | `答え。キャプチャはブリッジを通ったパケットそのもの`、`信号を観測する` |
 | キャプチャは 1 つのファイルにまとまる | 起動のコマンドを手順書に任せた。回の番号を網間接続の構成と言い換えた | 移動 | `docs/guide/ja/capture.md#システムを起動する`、`docs/book/ja/observing.md#キャプチャはブリッジを通ったものを写す` | `docker compose up -d --build`、`3 つのブリッジ` |
 | Wireshark で開く | ファイルの開き方とライブで見る方法は手順書に任せた。開いている途中でも読めること、ファイルが残ること、Flow Graph の使い方はデッキと本の章に残した | 移動 | `docs/guide/ja/capture.md#キャプチャのファイルを開く`、`docs/guide/ja/capture.md#通信をライブで見る`、`slides/decks/ja/03-captures.md#one-file`、`docs/book/ja/observing.md#表示フィルタで残すもの` | `View > Reload`、`scripts/capture-live.sh`、`Limit to display filter`、`キャプチャの途中でも開けます` |
 | 登録の前から記録されているもの | ノードを止めて起動し直すコマンドを手順書に任せ、その結果をスライドと本の章に残した | 移動 | `docs/guide/ja/capture.md#ノードを起動すると見えるもの`、`docs/book/ja/observing.md#登録の前から写っているもの` | `docker compose stop scscf`、`REBOOTING` |
@@ -301,13 +301,14 @@
 | シーケンス図と音声 | 参照の部に移した。Wireshark の操作の案内で、映像の場面にしないため | 移動 | `slides/decks/ja/03-captures.md#シーケンス図と音声` | `rtp_udp` |
 | 各パネルの内容 | 参照の部に移した。ラボの画面の一覧で、映像の場面にしないため | 移動 | `slides/decks/ja/03-captures.md#各パネルの内容` | `Copy as text` |
 | 1 つの通話に複数のダイアログ | 最後の段階を、3 つのダイアログを 1 つの通話にまとめる全体の段階にした | 再編集 | `slides/decks/ja/03-captures.md#dialogs` | `icid-value` |
-| キャプチャに写らないメッセージ | 文字の図を、S-CSCF が自分自身に送る INVITE と HSS の RTR を比べるシーンにした。文字の図と説明は詳しい説明に残した | 再編集 | `slides/decks/ja/03-captures.md#not-captured` | `RTR`、`コンテナの外に出ない` |
+| キャプチャに写らないメッセージ | 文字の図を、S-CSCF が自分自身に送るメッセージと HSS の RTR を比べるシーンにした。文字の図と説明は詳しい説明に残した | 再編集 | `slides/decks/ja/03-captures.md#not-captured` | `RTR`、`コンテナの外に出ない` |
+| キャプチャに写らないメッセージ | S-CSCF が自分自身に送るのを INVITE としていた。最初の INVITE は I-CSCF を通る（`scripts/e2e-call.sh` が S-CSCF から I-CSCF、I-CSCF から S-CSCF の INVITE を確かめる）。S-CSCF は発信側と着信側の両方で Record-Route に自分を足すので、自分自身に送るのはダイアログの中の PRACK、ACK、BYE とその応答。`internal/ue` の `TestCallThroughTheWholeIMS` で、送り元と宛先が同じアドレスのメッセージを数えて確かめた（7 件。CI の `e2e-lab` の「inside a node」の数と同じ）。文字の図の INVITE を ACK に直し、この網に S-CSCF が 1 台しかないことを段階の文と詳しい説明に書いた | 訂正 | `slides/decks/ja/03-captures.md#not-captured` | `+---+  INVITE   同じ縦の線に戻る矢印        何も無い。メッセージが` |
 
 ## en/03-captures.md
 
 | 旧の見出し | 内容 | 扱い | 行き先 | 確かめる語 |
 | --- | --- | --- | --- | --- |
-| What you will know after this session | 最初の問いに、同じスライドで答えた。回の言い方を外し、本の章への案内を足した | 再編集 | `slides/decks/en/03-captures.md#what-this-deck-covers`、`docs/book/en/observing.md#observed-and-inferred` | `The answer: the capture is the packets that crossed the bridge`、`Watching the signalling` |
+| What you will know after this session | 最初の問いに答えた。回の言い方を外し、本の章への案内を足した。まとめのページの長い囲みをやめ、答えは最後のシーン `not-captured` の終わりの全体の段階と、その詳しい説明に移した | 再編集 | `slides/decks/en/03-captures.md#what-this-deck-covers`、`slides/decks/en/03-captures.md#not-captured`、`docs/book/en/observing.md#observed-and-inferred` | `The answer: the capture is the packets that crossed the bridge`、`Watching the signalling` |
 | One network, one file | 起動のコマンドを手順書に任せた。回の番号を網間接続の構成と言い換えた | 移動 | `docs/guide/en/capture.md#start-the-system`、`docs/book/en/observing.md#a-capture-shows-what-crossed-the-bridge` | `docker compose up -d --build`、`three bridges` |
 | Open it in Wireshark | ファイルの開き方とライブで見る方法は手順書に任せた。開いている途中でも読めること、ファイルが残ること、Flow Graph の使い方はデッキと本の章に残した | 移動 | `docs/guide/en/capture.md#open-the-capture-file`、`docs/guide/en/capture.md#watch-the-traffic-live`、`slides/decks/en/03-captures.md#one-file`、`docs/book/en/observing.md#what-a-display-filter-keeps` | `View > Reload`、`scripts/capture-live.sh`、`Limit to display filter`、`while the capture still runs` |
 | What is in the file before any UE registers | ノードを止めて起動し直すコマンドを手順書に任せ、その結果をスライドと本の章に残した | 移動 | `docs/guide/en/capture.md#what-you-see-when-the-nodes-start`、`docs/book/en/observing.md#what-is-in-the-file-before-any-registration` | `docker compose stop scscf`、`REBOOTING` |
@@ -321,7 +322,8 @@
 | The ladder, and the audio | 参照の部に移した。Wireshark の操作の案内で、映像の場面にしないため | 移動 | `slides/decks/en/03-captures.md#the-ladder-and-the-audio` | `rtp_udp` |
 | What each panel shows | 参照の部に移した。ラボの画面の一覧で、映像の場面にしないため | 移動 | `slides/decks/en/03-captures.md#what-each-panel-shows` | `Copy as text` |
 | One call, several dialogs | 最後の段階を、3 つのダイアログを 1 つの通話にまとめる全体の段階にした | 再編集 | `slides/decks/en/03-captures.md#dialogs` | `icid-value` |
-| The one message the capture does not have | 文字の図を、S-CSCF が自分自身に送る INVITE と HSS の RTR を比べるシーンにした。文字の図と説明は詳しい説明に残した | 再編集 | `slides/decks/en/03-captures.md#not-captured` | `RTR`、`never leaves the container` |
+| The one message the capture does not have | 文字の図を、S-CSCF が自分自身に送るメッセージと HSS の RTR を比べるシーンにした。文字の図と説明は詳しい説明に残した | 再編集 | `slides/decks/en/03-captures.md#not-captured` | `RTR`、`never leaves the container` |
+| The one message the capture does not have | S-CSCF が自分自身に送るのを INVITE としていた。最初の INVITE は I-CSCF を通る（`scripts/e2e-call.sh` が S-CSCF から I-CSCF、I-CSCF から S-CSCF の INVITE を確かめる）。S-CSCF は発信側と着信側の両方で Record-Route に自分を足すので、自分自身に送るのはダイアログの中の PRACK、ACK、BYE とその応答。`internal/ue` の `TestCallThroughTheWholeIMS` で、送り元と宛先が同じアドレスのメッセージを数えて確かめた（7 件。CI の `e2e-lab` の「inside a node」の数と同じ）。文字の図の INVITE を ACK に直し、この網に S-CSCF が 1 台しかないことを段階の文と詳しい説明に書いた | 訂正 | `slides/decks/en/03-captures.md#not-captured` | `+---+  INVITE   an arrow back to the        nothing: the message` |
 
 ## ja/05-call.md
 

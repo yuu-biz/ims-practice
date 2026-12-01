@@ -86,16 +86,17 @@ events:
   - {id: wd-pending, val: OKAY/Pending, note: waits for the answer to the DWR, at: scscf.watchdog, slot: wd}
   - {id: wd-back, val: OKAY, note: the peer is alive, at: scscf.watchdog, slot: wd}
   # What the capture misses, and what the ladder leaves out
-  - id: self-invite
-    do: sends an INVITE to itself
+  - id: self-send
+    do: sends the requests of a dialog to itself
     at: scscf
     fields:
-      - When: the S-CSCF serves both the caller and the callee
+      - Such as: PRACK, ACK, BYE and their responses
+      - Why: the route holds the S-CSCF twice in a row
       - Where it goes: only inside the container of the S-CSCF
-  - {id: self-copy, msg: HEP, from: scscf, to: lab, proto: UDP 9060, note: (the INVITE to itself)}
+  - {id: self-copy, msg: HEP, from: scscf, to: lab, proto: UDP 9060, note: (the request to itself)}
   - {id: lab-self, do: draws an arrow back to the same line, at: lab}
   - id: capture-none
-    do: does not have that INVITE
+    do: does not have that request
     at: capture
     fields:
       - Why: the message never leaves the container
@@ -277,16 +278,13 @@ events:
 
 ## What this deck covers
 
-To begin: both tools show the same signaling. Why open a capture at all, when the Lab draws the ladder for you?
-The answer: the capture is the packets that crossed the bridge. The Lab builds its ladder from the copies the nodes send, and infers which SIP request a Cx or Rx message was for. A capture is what checks an inference, and what shows what the ladder leaves out: RTP, HTTP, and what the HSS sends on its own, such as an RTR.
+To begin: both tools show the same signaling. Why open a capture at all, when the Lab draws the ladder for you? The answer comes at the end of the last scene.
 
 - Where the capture file comes from, and what is in it.
-- How a display filter is put together, and where the filter of each guide is written down.
-- How to get a ladder out of Wireshark, and how to hear the audio.
 - What the Lab builds, and what it only infers.
 - The one message the Lab shows that the capture does not have.
 
-How to write a display filter, what to do in Wireshark and the list of the panels of the Lab are in the reference part at the end.
+How a display filter is put together and where the filter of each guide is written down, how to get a ladder out of Wireshark and how to hear the audio, and the list of the panels of the Lab are in the reference part at the end.
 
 > Book: [Watching the signalling](../../../docs/book/en/observing.md)
 > Guides: [Capture signaling and open it in Wireshark](../../../docs/guide/en/capture.md) (`docs/guide/en/capture.md`) and [Watch the IMS in the Lab](../../../docs/guide/en/lab.md) (`docs/guide/en/lab.md`)
@@ -397,6 +395,12 @@ steps:
     active: dpa
     checkpoint: true
     text: When the S-CSCF starts again, a new CER and CEA follow.
+  - id: all
+    title: Each of the seven connections goes through the same steps
+    only: [cer-icscf, cer-scscf, cer-ipsmgw-hss, cer-ipsmgw-sc, cer-sc, cer-mmtel, cer-pcscf]
+    active: ''
+    whole: true
+    text: The other six connections open, check their peer and close before their node stops in the same way. The filter `diameter` shows the messages of every connection.
 ```
 
 The filter is `diameter`.
@@ -619,14 +623,16 @@ nodes: [hss, scscf, lab, capture]
 lead: Only the Lab has a message that a node sends to itself. The other way round, an RTR, which no SIP request is behind, is in the capture but in no ladder of the Lab.
 steps:
   - id: self
-    title: The S-CSCF sends an INVITE to itself
-    show: [self-invite]
+    title: The S-CSCF sends the requests of a dialog to itself
+    show: [self-send]
     focus: [scscf]
     zoom: [scscf, lab]
-    text: That happens when it serves both the caller and the callee. The message never leaves the container of the S-CSCF.
+    text: |
+      This network has one S-CSCF, so it serves both the caller and the callee, and it record-routes itself on both sides.
+      So an ACK or a BYE goes from the S-CSCF to the same S-CSCF and never leaves its container.
   - id: copy
     title: Its copy reaches the Lab
-    hide: [self-invite]
+    hide: [self-send]
     show: [self-copy]
     active: self-copy
     text: The S-CSCF sends a copy of this message, too, to the Lab over HEP.
@@ -637,12 +643,14 @@ steps:
     zoom: [scscf, lab]
     text: The S-CSCF both sent and received it, so it is an arrow back to the same line. Every other message of a ladder is in the capture as well.
   - id: missing
-    title: The capture does not have that INVITE
+    title: The capture does not have that request
     show: [capture-none]
     focus: [capture]
     zoom: [scscf, lab, capture]
     checkpoint: true
-    text: A message that does not cross the bridge is not seen by tcpdump. It is the only message the Lab shows that the capture does not have.
+    text: |
+      A message that does not cross the bridge is not seen by tcpdump. It is the only message the Lab shows that the capture does not have.
+      In a network where two S-CSCFs serve the caller and the callee, these requests cross the bridge too.
   - id: rtr
     title: The HSS sends an RTR
     only: [rtr, capture-rtr]
@@ -656,19 +664,29 @@ steps:
     focus: [lab]
     zoom: [hss, scscf, lab]
     text: The HSS does not send the RTR for a SIP request, so there is no call or registration to tie it to.
+  - id: answer
+    title: Open the capture to check an inference and to see what the ladder leaves out
+    only: [lab-self, capture-none, rtr, capture-rtr, lab-none]
+    focus: [hss, scscf, lab, capture]
+    active: ''
+    whole: true
+    text: |
+      The capture is the packets that crossed the bridge.
+      A capture is what checks an inference, and what shows what the ladder leaves out: RTP, HTTP, and what the HSS sends on its own, such as an RTR.
 ```
 
 ```text
   S-CSCF            drawn by the Lab            in the pcap
     |
-    +---+  INVITE   an arrow back to the        nothing: the message
+    +---+  ACK      an arrow back to the        nothing: the message
     |<--+           same column                 never leaves the container
     |
 ```
 
-- A node can send a message to itself, as the S-CSCF does when it serves the caller and the callee at once.
+- A node can send a message to itself, as the S-CSCF does when it serves the caller and the callee at once, which this network, with one S-CSCF, does for every call. The first INVITE goes through the I-CSCF, but the S-CSCF record-routes itself on both sides, so the PRACK, the ACK, the BYE of the dialog and their responses go to itself. In a network where the two ends get different S-CSCFs, these are in the capture too.
 - It is the one kind of message that the Lab shows and the pcap does not. Everything else of a ladder is in the capture too.
 - The other way round, the capture has what no ladder draws, such as the RTR the HSS sends when a registered subscriber is deleted. The HSS sends it on its own, not for a SIP request, so the Lab ties it to nothing.
+- The question at the start of the deck, why open a capture at all. The answer: the capture is the packets that crossed the bridge. The Lab builds its ladder from the copies the nodes send, and infers which SIP request a Cx or Rx message was for. A capture is what checks an inference, and what shows what the ladder leaves out: RTP, HTTP, and what the HSS sends on its own, such as an RTR.
 
 > Guide: ["How the ladder is built"](../../../docs/guide/en/lab.md#how-the-ladder-is-built) and ["The network cancels a registration"](../../../docs/guide/en/lab.md#the-network-cancels-a-registration)
 
