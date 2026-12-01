@@ -62,7 +62,7 @@ func Slide(d *deck.Deck, s deck.Slide) (Page, error) {
 	overflow := func(format string, args ...any) error {
 		return &OverflowError{Path: d.Path, Slide: s.Number, Title: deck.PlainText(s.Title), Reason: fmt.Sprintf(format, args...)}
 	}
-	page := Page{Number: s.Number, Slide: s.Number, Layout: s.Layout, Background: ColorWhite, Scale: 1}
+	page := Page{Number: s.Number, Slide: s.Number, Layout: s.Layout, Background: Colors.ColorPaper, Scale: 1}
 	switch s.Layout {
 	case deck.LayoutTitle:
 		return titleSlide(d, s, page), nil
@@ -70,7 +70,7 @@ func Slide(d *deck.Deck, s deck.Slide) (Page, error) {
 		return sectionSlide(d, s, page), nil
 	}
 
-	accent := ColorAccent
+	accent := Colors.ColorAccent
 	tag := ""
 	switch s.Layout {
 	case deck.LayoutScene:
@@ -85,14 +85,14 @@ func Slide(d *deck.Deck, s deck.Slide) (Page, error) {
 		page.Elements = append(page.Elements,
 			&Rect{X: SlideWidth - MarginX - tagWidth, Y: TitleTop + 10, W: tagWidth, H: 26, Fill: accent, Round: true},
 			&TextBox{X: SlideWidth - MarginX - tagWidth, Y: TitleTop + 10, W: tagWidth, H: 26, Anchor: AnchorMiddle,
-				Paragraphs: []Paragraph{{Runs: []Run{{Text: tag}}, Size: sizeTag, LineHeight: lineHeight(sizeTag, lineHeightText), Align: AlignCenter, Color: ColorWhite, Bold: true}}})
+				Paragraphs: []Paragraph{{Runs: []Run{{Text: tag}}, Size: sizeTag, LineHeight: lineHeight(sizeTag, lineHeightText), Align: AlignCenter, Color: Colors.ColorOnAccent, Bold: true}}})
 		titleWidth -= tagWidth + 16
 	}
 	title, titleHeight := heading(s.Title, titleWidth, accent)
 	page.Elements = append(page.Elements, title)
 	ruleY := TitleTop + titleHeight + 6
 	page.Elements = append(page.Elements, &Line{X1: MarginX, Y1: ruleY, X2: SlideWidth - MarginX, Y2: ruleY, Color: accent, Width: 2.25})
-	page.Elements = append(page.Elements, footer(d, s, ColorMuted)...)
+	page.Elements = append(page.Elements, footer(d, s, Colors.ColorMuted)...)
 
 	top := ruleY + 16
 	left, width := MarginX, SlideWidth-2*MarginX
@@ -134,7 +134,7 @@ func Slide(d *deck.Deck, s deck.Slide) (Page, error) {
 	}
 	if s.Layout == deck.LayoutSummary {
 		page.Elements = append(page.Elements,
-			&Rect{X: MarginX, Y: top - 14, W: SlideWidth - 2*MarginX, H: height + 28, Fill: ColorPanelFill},
+			&Rect{X: MarginX, Y: top - 14, W: SlideWidth - 2*MarginX, H: height + 28, Fill: Colors.ColorPanelFill},
 			&Rect{X: MarginX, Y: top - 14, W: 5, H: height + 28, Fill: accent})
 	}
 	page.Elements = append(page.Elements, body...)
@@ -148,10 +148,18 @@ func lineHeight(size, factor float64) float64 {
 	return math.Ceil(size * factor)
 }
 
+func titleRuns(spans []deck.Span) []Run {
+	runs := runsOf([][]deck.Span{spans})
+	for i := range runs {
+		runs[i].Bold = true
+	}
+	return runs
+}
+
 // heading is the title of a content slide. A title that does not fit on
 // one line gets a smaller size, and then a second line.
 func heading(spans []deck.Span, width float64, color string) (*TextBox, float64) {
-	runs := runsOf([][]deck.Span{spans})
+	runs := titleRuns(spans)
 	size := SizeHeading
 	if countLines(runs, size, width) > 1 {
 		size = SizeHeading * 0.85
@@ -177,44 +185,44 @@ func footer(d *deck.Deck, s deck.Slide, color string) []Element {
 // and the subtitle, beside a band of the accent colour.
 func titleSlide(d *deck.Deck, s deck.Slide, page Page) Page {
 	const left, width = 80.0, SlideWidth - 160
-	title := runsOf([][]deck.Span{s.Title})
+	title := titleRuns(s.Title)
 	size := SizeTitleSlide
 	if countLines(title, size, width) > 2 {
 		size *= 0.85
 	}
 	titleHeight := float64(countLines(title, size, width)) * lineHeight(size, lineHeightTitle)
-	subtitle := paragraphsOf(s.Columns[0], SizeSubtitle, ColorMuted)
+	subtitle := paragraphsOf(s.Columns[0], SizeSubtitle, Colors.ColorMuted)
 	subtitleHeight := paragraphsHeight(subtitle, width)
 	top := math.Round((SlideHeight-titleHeight-28-subtitleHeight)/2) - 16
 	page.Elements = append(page.Elements,
-		&Rect{X: 0, Y: 0, W: 16, H: SlideHeight, Fill: ColorAccent},
+		&Rect{X: 0, Y: 0, W: 16, H: SlideHeight, Fill: Colors.ColorAccent},
 		&TextBox{Role: RoleTitle, X: left, Y: top, W: width, H: titleHeight, Anchor: AnchorBottom,
-			Paragraphs: []Paragraph{{Runs: title, Size: size, LineHeight: lineHeight(size, lineHeightTitle), Color: ColorAccent, Bold: true}}},
-		&Line{X1: left, Y1: top + titleHeight + 12, X2: left + 120, Y2: top + titleHeight + 12, Color: ColorAccent, Width: 3},
+			Paragraphs: []Paragraph{{Runs: title, Size: size, LineHeight: lineHeight(size, lineHeightTitle), Color: Colors.ColorAccent, Bold: true}}},
+		&Line{X1: left, Y1: top + titleHeight + 12, X2: left + 120, Y2: top + titleHeight + 12, Color: Colors.ColorAccent, Width: 3},
 		&TextBox{Role: RoleSubtitle, X: left, Y: top + titleHeight + 28, W: width, H: subtitleHeight, Paragraphs: subtitle},
 	)
-	page.Elements = append(page.Elements, footer(d, s, ColorMuted)[0])
+	page.Elements = append(page.Elements, footer(d, s, Colors.ColorMuted)[0])
 	return page
 }
 
 // sectionSlide opens a part of a session, on the accent colour.
 func sectionSlide(d *deck.Deck, s deck.Slide, page Page) Page {
 	const left, width = 80.0, SlideWidth - 160
-	page.Background = ColorAccent
-	title := runsOf([][]deck.Span{s.Title})
+	page.Background = Colors.ColorAccent
+	title := titleRuns(s.Title)
 	size := SizeSection
 	titleHeight := float64(countLines(title, size, width)) * lineHeight(size, lineHeightTitle)
-	subtitle := paragraphsOf(s.Columns[0], SizeSubtitle, ColorOnAccent)
+	subtitle := paragraphsOf(s.Columns[0], SizeSubtitle, Colors.ColorOnAccent)
 	subtitleHeight := paragraphsHeight(subtitle, width)
 	top := math.Round((SlideHeight-titleHeight-20-subtitleHeight)/2) - 10
 	page.Elements = append(page.Elements,
 		&TextBox{Role: RoleTitle, X: left, Y: top, W: width, H: titleHeight, Anchor: AnchorBottom,
-			Paragraphs: []Paragraph{{Runs: title, Size: size, LineHeight: lineHeight(size, lineHeightTitle), Color: ColorWhite, Bold: true}}})
+			Paragraphs: []Paragraph{{Runs: title, Size: size, LineHeight: lineHeight(size, lineHeightTitle), Color: Colors.ColorOnAccent, Bold: true}}})
 	if len(subtitle) > 0 {
 		page.Elements = append(page.Elements,
 			&TextBox{Role: RoleSubtitle, X: left, Y: top + titleHeight + 20, W: width, H: subtitleHeight, Paragraphs: subtitle})
 	}
-	page.Elements = append(page.Elements, footer(d, s, ColorOnAccent)...)
+	page.Elements = append(page.Elements, footer(d, s, Colors.ColorOnAccent)...)
 	return page
 }
 
@@ -299,14 +307,14 @@ func (b builder) columns(columns [][]deck.Block, x, y, width float64) ([]Element
 func (b builder) block(blk deck.Block, x, y, width float64) ([]Element, float64, error) {
 	switch blk := blk.(type) {
 	case deck.Paragraph:
-		return b.text(b.paragraphLines(blk.Lines, SizeBody, ColorText), x, y, width)
+		return b.text(b.paragraphLines(blk.Lines, SizeBody, Colors.ColorText), x, y, width)
 	case deck.Quote:
-		paragraphs := b.paragraphLines(blk.Lines, sizeQuote, ColorMuted)
+		paragraphs := b.paragraphLines(blk.Lines, sizeQuote, Colors.ColorMuted)
 		elements, h, err := b.text(paragraphs, x+14, y, width-14)
 		if err != nil {
 			return nil, 0, err
 		}
-		bar := &Line{X1: x + 2, Y1: y, X2: x + 2, Y2: y + h, Color: ColorAccent, Width: 3.5}
+		bar := &Line{X1: x + 2, Y1: y, X2: x + 2, Y2: y + h, Color: Colors.ColorAccent, Width: 3.5}
 		return append([]Element{bar}, elements...), h, nil
 	case deck.List:
 		return b.text(b.list(blk, 0, SizeBody), x, y, width)
@@ -343,7 +351,7 @@ func (b builder) list(l deck.List, level int, base float64) []Paragraph {
 	for i, item := range l.Items {
 		p := Paragraph{
 			Runs: runsOf(item.Lines), Size: size, LineHeight: lineHeight(size, lineHeightText),
-			Indent: at + step, MarkerAt: at, Color: ColorText,
+			Indent: at + step, MarkerAt: at, Color: Colors.ColorText,
 		}
 		switch {
 		case l.Ordered:
@@ -408,10 +416,10 @@ func (b builder) code(c deck.Code, x, y, width float64) ([]Element, float64, err
 	}
 	paragraphs := make([]Paragraph, len(c.Lines))
 	for i, l := range c.Lines {
-		paragraphs[i] = Paragraph{Runs: []Run{{Text: l}}, Size: size, LineHeight: lineHeight(size, lineHeightCode), Color: ColorText, Mono: true}
+		paragraphs[i] = Paragraph{Runs: []Run{{Text: l}}, Size: size, LineHeight: lineHeight(size, lineHeightCode), Color: Colors.ColorText, Mono: true}
 	}
 	h := float64(len(c.Lines))*lineHeight(size, lineHeightCode) + 2*inset
-	return []Element{&TextBox{X: x, Y: y, W: width, H: h, Inset: inset, Fill: ColorCodeFill, Line: ColorCodeLine, NoWrap: true, Paragraphs: paragraphs}}, h, nil
+	return []Element{&TextBox{X: x, Y: y, W: width, H: h, Inset: inset, Fill: Colors.ColorCodeFill, Line: Colors.ColorCodeLine, NoWrap: true, Paragraphs: paragraphs}}, h, nil
 }
 
 // table decides the widths of the columns and the heights of the rows.
@@ -430,7 +438,7 @@ func (b builder) table(t deck.Table, x, y, width float64) ([]Element, float64, e
 				runs[i].Bold = true
 			}
 		}
-		return Paragraph{Runs: runs, Size: size, LineHeight: rowLine, Color: ColorText, Bold: header, Align: Align(align)}
+		return Paragraph{Runs: runs, Size: size, LineHeight: rowLine, Color: Colors.ColorText, Bold: header, Align: Align(align)}
 	}
 	rows := [][]Paragraph{}
 	header := make([]Paragraph, len(t.Header))

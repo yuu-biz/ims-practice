@@ -32,6 +32,7 @@ func ReadFile(path string) (*Deck, error) {
 var languages = []string{"en", "ja"}
 
 var (
+	pageIDLine   = regexp.MustCompile(`^\[page-id: ([1-9][0-9]*)\]$`)
 	layoutLine   = regexp.MustCompile(`^\[layout: ([a-z-]+)\]$`)
 	columnLine   = "[column]"
 	listMarker   = regexp.MustCompile(`^( *)([-*]|[0-9]+\.) +(.*)$`)
@@ -76,11 +77,17 @@ func Parse(path, source string) (*Deck, error) {
 			ids[e.ID] = true
 		}
 	}
+	addresses := map[string]bool{}
 	for i, slideLines := range parts {
 		slide, err := p.slide(d, i+1, slideLines, ids)
 		if err != nil {
 			return nil, err
 		}
+		address := slide.LinkID()
+		if addresses[address] {
+			return nil, p.errorf(slide.Line, "duplicate page address #%s", address)
+		}
+		addresses[address] = true
 		d.Slides = append(d.Slides, slide)
 	}
 	return d, nil
@@ -187,6 +194,14 @@ func (p *parser) slide(d *Deck, number int, lines []line, ids map[string]bool) (
 	}
 	s.Line = lines[0].number
 
+	if m := pageIDLine.FindStringSubmatch(lines[0].text); m != nil {
+		s.PageID = m[1]
+		lines = trimBlank(lines[1:])
+		if len(lines) == 0 {
+			return s, p.errorf(s.Line, "slide %d has a page id but no heading", number)
+		}
+	}
+
 	hint := Layout("")
 	if m := layoutLine.FindStringSubmatch(lines[0].text); m != nil {
 		hint = Layout(m[1])
@@ -241,6 +256,9 @@ func (p *parser) slide(d *Deck, number int, lines []line, ids map[string]bool) (
 		if m := fenceOpening.FindStringSubmatch(body[0].text); m != nil && m[2] == fenceScene {
 			if hint != "" || s.Layout != LayoutContent {
 				return s, p.errorf(heading.number, `a scene is a slide with "##" and no layout line`)
+			}
+			if s.PageID != "" {
+				return s, p.errorf(s.Line, "a scene already has an id; page-id is for plain pages")
 			}
 			scene, after, err := p.scene(d, body, ids)
 			if err != nil {

@@ -288,3 +288,28 @@ func TestInsideOnALadderWithoutNewRows(t *testing.T) {
 		t.Errorf("still camera %v leaves the frame out", still)
 	}
 }
+
+// A printed close-up must keep the sender of an incoming message, while
+// distant nodes with no part in this step should not shrink the open node.
+func TestStillMapShowsBothEndsOfAMessage(t *testing.T) {
+	source := strings.Replace(insideSource, "events:\n", "  - {id: far, label: Far, role: elsewhere, at: [5, 2]}\nevents:\n", 1)
+	source = strings.Replace(source, "id: inside\n", "id: inside\nnodes: [a, b, far]\n", 1)
+	d, diagram := drawInside(t, source)
+	scene := d.Slides[1].Scene
+	step := scene.Steps[1]
+	camera := diagram.StillCamera(1, step, scene, 0)
+	for _, n := range diagram.Nodes {
+		if want := n.ID != "far"; camera.holds(n.Box) != want {
+			t.Errorf("node %s in still map = %v, want %v", n.ID, !want, want)
+		}
+	}
+	frame := diagram.Opens[1].Frame(diagram.Interior("b"))
+	if !camera.holds(frame) {
+		t.Fatalf("still map %v clips open node %v", camera, frame)
+	}
+	for _, event := range diagram.Shown(1, step) {
+		if !camera.holds(event.LabelBox()) {
+			t.Errorf("still map clips label of %s", event.ID)
+		}
+	}
+}

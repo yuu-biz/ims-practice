@@ -37,21 +37,21 @@ func theme() string {
 	}
 	three := func(s string) string { return s + s + s }
 	placeholderFill := `<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>`
-	return xmlHeader + `<a:theme xmlns:a="` + nsA + `" name="ims-practice">` +
+	return xmlHeader + `<a:theme xmlns:a="` + nsA + `" name="ims-practice ` + escape(layout.Colors.Name) + `">` +
 		`<a:themeElements>` +
-		`<a:clrScheme name="ims-practice">` +
-		`<a:dk1>` + srgb(layout.ColorText) + `</a:dk1>` +
-		`<a:lt1>` + srgb(layout.ColorWhite) + `</a:lt1>` +
-		`<a:dk2>` + srgb(layout.ColorAccent) + `</a:dk2>` +
-		`<a:lt2>` + srgb(layout.ColorPanelFill) + `</a:lt2>` +
-		`<a:accent1>` + srgb(layout.ColorAccent) + `</a:accent1>` +
-		`<a:accent2>` + srgb(layout.ColorOchre) + `</a:accent2>` +
-		`<a:accent3>` + srgb(layout.ColorGreen) + `</a:accent3>` +
-		`<a:accent4>` + srgb(layout.ColorMuted) + `</a:accent4>` +
-		`<a:accent5>` + srgb(layout.ColorLifeline) + `</a:accent5>` +
-		`<a:accent6>` + srgb(layout.ColorNoteLine) + `</a:accent6>` +
-		`<a:hlink>` + srgb(layout.ColorLink) + `</a:hlink>` +
-		`<a:folHlink>` + srgb(layout.ColorLink) + `</a:folHlink>` +
+		`<a:clrScheme name="` + escape(layout.Colors.Name) + `">` +
+		`<a:dk1>` + srgb(layout.Colors.ColorText) + `</a:dk1>` +
+		`<a:lt1>` + srgb(layout.Colors.ColorPaper) + `</a:lt1>` +
+		`<a:dk2>` + srgb(layout.Colors.ColorAccent) + `</a:dk2>` +
+		`<a:lt2>` + srgb(layout.Colors.ColorPanelFill) + `</a:lt2>` +
+		`<a:accent1>` + srgb(layout.Colors.ColorAccent) + `</a:accent1>` +
+		`<a:accent2>` + srgb(layout.Colors.FamilyColors["sip"]) + `</a:accent2>` +
+		`<a:accent3>` + srgb(layout.Colors.FamilyColors["diameter"]) + `</a:accent3>` +
+		`<a:accent4>` + srgb(layout.Colors.FamilyColors["media"]) + `</a:accent4>` +
+		`<a:accent5>` + srgb(layout.Colors.ColorSuccess) + `</a:accent5>` +
+		`<a:accent6>` + srgb(layout.Colors.ColorError) + `</a:accent6>` +
+		`<a:hlink>` + srgb(layout.Colors.ColorLink) + `</a:hlink>` +
+		`<a:folHlink>` + srgb(layout.Colors.ColorLink) + `</a:folHlink>` +
 		`</a:clrScheme>` +
 		`<a:fontScheme name="ims-practice">` + font("majorFont") + font("minorFont") + `</a:fontScheme>` +
 		`<a:fmtScheme name="ims-practice">` +
@@ -128,7 +128,7 @@ func level(n int, size float64, color string, bold bool, bullet string) string {
 		n, attributes, bulletXML, hundredths(size), b, solidFill(color), n)
 }
 
-// slideMaster is the master of every slide: white, with the title at the
+// slideMaster is the master of every slide: the themed page, with its title at the
 // top, the footer and the slide number at the bottom, and the text styles
 // of the decks.
 func slideMaster() string {
@@ -138,13 +138,13 @@ func slideMaster() string {
 		fmt.Fprintf(&ids, `<p:sldLayoutId id="%d" r:id="rId%d"/>`, 2147483649+i, i+1)
 	}
 	return xmlHeader + `<p:sldMaster xmlns:a="` + nsA + `" xmlns:r="` + nsR + `" xmlns:p="` + nsP + `">` +
-		`<p:cSld>` + background(layout.ColorWhite) + spTree([]placeholder{titlePlaceholder, body, footerPlaceholder, numberPlaceholder}) + `</p:cSld>` +
+		`<p:cSld>` + background(layout.Colors.ColorPaper) + spTree([]placeholder{titlePlaceholder, body, footerPlaceholder, numberPlaceholder}) + `</p:cSld>` +
 		`<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>` +
 		`<p:sldLayoutIdLst>` + ids.String() + `</p:sldLayoutIdLst>` +
 		`<p:txStyles>` +
-		`<p:titleStyle>` + level(1, layout.SizeHeading, layout.ColorAccent, true, "") + `</p:titleStyle>` +
-		`<p:bodyStyle>` + level(1, layout.SizeBody, layout.ColorText, false, "•") + level(2, layout.SizeBody*0.9, layout.ColorText, false, "–") + `</p:bodyStyle>` +
-		`<p:otherStyle>` + level(1, layout.SizeBody, layout.ColorText, false, "") + `</p:otherStyle>` +
+		`<p:titleStyle>` + level(1, layout.SizeHeading, layout.Colors.ColorAccent, true, "") + `</p:titleStyle>` +
+		`<p:bodyStyle>` + level(1, layout.SizeBody, layout.Colors.ColorText, false, "•") + level(2, layout.SizeBody*0.9, layout.Colors.ColorText, false, "–") + `</p:bodyStyle>` +
+		`<p:otherStyle>` + level(1, layout.SizeBody, layout.Colors.ColorText, false, "") + `</p:otherStyle>` +
 		`</p:txStyles>` +
 		`</p:sldMaster>`
 }
@@ -162,7 +162,7 @@ func slideLayout(n int) string {
 			placeholder{kind: "subTitle", index: indexBody, name: "Subtitle", x: left, y: 296, w: width, h: 60, prompt: "Subtitle"},
 			footerPlaceholder)
 	case layoutSection:
-		bg = background(layout.ColorAccent)
+		bg = background(layout.Colors.ColorAccent)
 		shapes = append(shapes,
 			placeholder{kind: "title", name: "Title", x: left, y: 200, w: width, h: 48, prompt: "Section"},
 			placeholder{kind: "body", index: indexBody, name: "Text", x: left, y: 268, w: width, h: 60, prompt: "Text"},

@@ -24,17 +24,19 @@ const (
 func style() string {
 	families := ""
 	for _, f := range layout.Families {
-		families += fmt.Sprintf(".event.%[1]s line, .legend .%[1]s line { stroke: #%[2]s; }\n", f, layout.FamilyColors[f])
+		families += fmt.Sprintf(".event.%[1]s line, .legend .%[1]s line { stroke: #%[2]s; }\n", f, layout.Colors.FamilyColors[f])
 	}
 	r := strings.NewReplacer(
-		"$SANS", layout.CSSSans, "$MONO", layout.CSSMono,
-		"$TEXT", "#"+layout.ColorText, "$MUTED", "#"+layout.ColorMuted, "$ACCENT", "#"+layout.ColorAccent,
-		"$LINK", "#"+layout.ColorLink, "$RULE", "#"+layout.ColorRule, "$HEADFILL", "#"+layout.ColorHeaderFill,
-		"$CODEFILL", "#"+layout.ColorCodeFill, "$CODELINE", "#"+layout.ColorCodeLine,
-		"$STAGEFILL", "#"+layout.ColorStage, "$INK", "#"+layout.ColorInk,
-		"$NODEFILL", "#"+layout.ColorNodeFill, "$NODELINE", "#"+layout.ColorNodeLine,
-		"$FOCUSFILL", "#"+layout.ColorFocusFill, "$FOCUSLINE", "#"+layout.ColorFocusLine,
-		"$GROUPLINE", "#"+layout.ColorGroupLine, "$PROCFILL", "#"+layout.ColorProcessFill, "$PROCLINE", "#"+layout.ColorProcessLine,
+		"$SCHEME", layout.Colors.Scheme, "$SANS", layout.CSSSans, "$MONO", layout.CSSMono,
+		"$TEXT", "#"+layout.Colors.ColorText, "$MUTED", "#"+layout.Colors.ColorMuted, "$ACCENT", "#"+layout.Colors.ColorAccent,
+		"$LINK", "#"+layout.Colors.ColorLink, "$RULE", "#"+layout.Colors.ColorRule, "$HEADFILL", "#"+layout.Colors.ColorHeaderFill,
+		"$CODEFILL", "#"+layout.Colors.ColorCodeFill, "$CODELINE", "#"+layout.Colors.ColorCodeLine,
+		"$STAGEFILL", "#"+layout.Colors.ColorStage, "$INK", "#"+layout.Colors.ColorInk,
+		"$NODEFILL", "#"+layout.Colors.ColorNodeFill, "$NODELINE", "#"+layout.Colors.ColorNodeLine,
+		"$FOCUSFILL", "#"+layout.Colors.ColorFocusFill, "$FOCUSLINE", "#"+layout.Colors.ColorFocusLine,
+		"$GROUPLINE", "#"+layout.Colors.ColorGroupLine, "$PROCFILL", "#"+layout.Colors.ColorProcessFill, "$PROCLINE", "#"+layout.Colors.ColorProcessLine,
+		"$PAPER", "#"+layout.Colors.ColorPaper, "$CHROME", "#"+layout.Colors.ColorChrome, "$ONCHROME", "#"+layout.Colors.ColorOnChrome,
+		"$DIM", "#"+layout.Colors.ColorDimText, "$LIFELINE", "#"+layout.Colors.ColorLifeline,
 		"$PAGEW", px(layout.SlideWidth), "$PAGEH", px(layout.SlideHeight),
 		"$PAGESCALE", fmt.Sprintf("%.6f", stageWidth/layout.SlideWidth),
 		"$CODESCALE", fmt.Sprintf("%gem", layout.CodeScale),
@@ -48,23 +50,23 @@ func style() string {
 	return r.Replace(css)
 }
 
-const css = `:root { color-scheme: light; }
+const css = `:root { color-scheme: $SCHEME; }
 html, body { margin: 0; height: 100%; }
-body { font-family: $SANS; color: $TEXT; background: #22272b; }
+body { font-family: $SANS; color: $TEXT; background: $CHROME; }
 [hidden] { display: none !important; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.skip { position: absolute; left: 8px; top: -40px; background: #fff; color: $INK; padding: 6px 10px; z-index: 20; }
+.skip { position: absolute; left: 8px; top: -40px; background: $PAPER; color: $INK; padding: 6px 10px; z-index: 20; }
 .skip:focus { top: 8px; }
 a { color: $LINK; }
 code, .mono, kbd { font-family: $MONO; }
-:focus-visible { outline: 3px solid #f0b429; outline-offset: 2px; }
+:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
 
 /* The app: the stage over the bar of controls. */
 #app { position: fixed; inset: 0; display: flex; flex-direction: column; }
 #viewport { position: relative; flex: 1; overflow: hidden; }
 #stage { position: absolute; left: 50%; top: 50%; width: 1280px; height: 720px;
-  transform: translate(-50%, -50%) scale(var(--scale, 1)); background: #fff; }
-.slide { position: absolute; inset: 0; overflow: hidden; background: #fff; }
+  transform: translate(-50%, -50%) scale(var(--scale, 1)); background: $PAPER; }
+.slide { position: absolute; inset: 0; overflow: hidden; background: $PAPER; }
 
 /* A slide of blocks: the boxes of the layout, scaled to the stage. */
 .page .fixed { position: absolute; left: 0; top: 0; width: $PAGEW; height: $PAGEH; overflow: hidden;
@@ -85,21 +87,19 @@ code, .mono, kbd { font-family: $MONO; }
 .fixed th, .fixed td { vertical-align: top; overflow-wrap: anywhere; border-bottom: 1px solid $RULE; }
 .fixed th { background: $HEADFILL; border-bottom: 1.5px solid $ACCENT; text-align: left; }
 
-/* A scene is a frame of an explainer: the picture is the subject. The
-   title of the scene and its answer sit small in the band at the top; the
-   diagram takes the middle; the step speaks in the band at the bottom,
-   where the narration and its subtitles would go, so that nothing of the
-   picture is ever under them. A scene that shows fields keeps a column
-   for their card on the right in every step, so that the diagram does not
-   change its size when a card comes or goes. */
+/* The current action heads the picture. The explanation stays in its
+   own band, below the geometry. Only steps with fields reserve a right
+   margin, so an open node can take the full width. */
 .scene { background: $STAGEFILL; }
 .scene .head { position: absolute; left: 40px; right: 40px; top: 18px; margin: 0; }
 .kicker { margin: 0 0 4px; font: 13px/1.2 $MONO; letter-spacing: .08em; color: $MUTED; }
-.scene .head .kicker { display: none; }
+.scene .head .kicker { float: left; color: $ACCENT; font-weight: 700; margin: 2px 12px 0 0; }
 .scene h2 { margin: 0; font-size: 17px; line-height: 1.3; font-weight: 600; color: $MUTED; letter-spacing: .01em; }
-.lead { margin: 3px 0 0; font-size: 19px; line-height: 1.4; font-weight: 600; color: $INK; }
+.lead { margin: 0 0 4px; font-size: 18px; line-height: 1.35; font-weight: 600; color: $MUTED; }
+.action { clear: both; margin: 4px 0 0; font-size: 29px; line-height: 1.16; color: $INK; }
+.panel .lead { padding-left: 10px; border-left: 3px solid $ACCENT; }
 .figure { position: absolute; left: 24px; right: 24px; top: $FIGTOP; bottom: $BAND; display: flex; flex-direction: column; min-height: 0; }
-.scene.has-detail .figure { right: $CARDROOM; }
+.scene.has-detail:not(.without-fields) .figure { right: $CARDROOM; }
 .diagram { flex: 1; width: 100%; min-height: 0; display: block; }
 .under { flex: none; display: flex; justify-content: flex-end; align-items: baseline; gap: 4px 16px; flex-wrap: wrap; padding: 2px 16px 0; pointer-events: none; }
 .caption { margin: 0; font-size: 12.5px; line-height: 1.4; color: $MUTED; }
@@ -114,28 +114,28 @@ code, .mono, kbd { font-family: $MONO; }
 .legend line { stroke-width: 2.4; }
 .legend .diameter line { stroke-dasharray: 6 3; }
 .legend .dns line, .legend .relation line { stroke-dasharray: 2 3; }
-.legend .process line { stroke-width: 8; stroke: $PROCFILL !important; }
+.legend .process rect { fill: $PROCFILL; stroke: $PROCLINE; stroke-width: 1.5; }
 
-.panel { position: absolute; left: 40px; right: 40px; bottom: 0; height: $BAND; box-sizing: border-box; padding: 14px 0 16px;
-  border-top: 1px solid rgba(31, 42, 53, .1); }
-.where { display: none; }
-.step h3 { margin: 0 0 6px; font-size: 24px; line-height: 1.3; color: $INK; }
-.step .mark { color: $ACCENT; }
-/* The stage shows one step at a time: the number of a step would only
-   compete with the numbers of the guide that a title carries. A still
-   page keeps it, to tie an arrow to the text of its step. */
-.scene .step .mark, .scene .num { display: none; }
-.step p { margin: 0 0 4px; font-size: 20px; line-height: 1.5; }
+.panel { position: absolute; left: 40px; right: 40px; bottom: 0; height: $BAND; box-sizing: border-box; padding: 9px 0 8px;
+  border-top: 1px solid $RULE; }
+.where { float: right; margin: 2px 0 4px 16px; font: 14px/1.5 $MONO; color: $MUTED; }
+.scene .num { display: none; }
+.step p { margin: 0 0 3px; font-size: 20px; line-height: 1.36; }
 .detail { position: absolute; right: -16px; top: calc($FIGTOP - $PANELTOP); width: $CARDW; max-height: calc($PANELTOP - $FIGTOP - 12px);
   display: flex; flex-direction: column; gap: 10px; }
-.fields { padding: 14px 16px; border-radius: 14px; background: #fff; box-shadow: 0 6px 22px rgba(30, 40, 50, .13); }
-.fields h4 { margin: 0 0 8px; font-size: 16px; line-height: 1.3; color: $INK; }
+.fields { padding: 10px 16px; border-top: 2px solid $ACCENT; background: $PAPER; }
+.fields h4 { border-bottom: 1px solid $RULE; padding-bottom: 6px; margin: 0 0 8px; font-size: 16px; line-height: 1.3; color: $INK; }
 .fields dl { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 0; }
 .fields dt { font: 13.5px/1.4 $MONO; color: $MUTED; overflow-wrap: anywhere; }
 .fields dd { margin: 0 0 6px; font-size: 18px; line-height: 1.4; font-weight: 600; color: $INK; overflow-wrap: anywhere; }
+/* Paired request and response fields share one vertical measure. */
+.detail:has(.fields:not([hidden]) ~ .fields:not([hidden])) { gap: 5px; }
+.detail:has(.fields:not([hidden]) ~ .fields:not([hidden])) .fields { padding: 6px 12px; }
+.detail:has(.fields:not([hidden]) ~ .fields:not([hidden])) dl { gap: 0; }
+.detail:has(.fields:not([hidden]) ~ .fields:not([hidden])) dd { margin-bottom: 2px; }
 .fields dd:last-child { margin-bottom: 0; }
 .more { position: absolute; right: 0; bottom: 16px; font: inherit; font-size: 14px; padding: 6px 12px; border-radius: 8px;
-  border: 1px solid $ACCENT; background: #fff; color: $ACCENT; cursor: pointer; }
+  border: 1px solid $ACCENT; background: $PAPER; color: $ACCENT; cursor: pointer; }
 .more kbd { font-size: 12px; color: $MUTED; }
 .scene.has-more .step { padding-right: 150px; }
 
@@ -150,45 +150,46 @@ code, .mono, kbd { font-family: $MONO; }
 @keyframes arrive { 40% { stroke-width: 5; } }
 
 /* The shapes of the diagrams. */
-.group rect { fill: #efeee8; stroke: $GROUPLINE; stroke-width: 1.5; stroke-dasharray: 7 5; }
+.group rect { fill: $CODEFILL; stroke: $GROUPLINE; stroke-width: 1.5; stroke-dasharray: 7 5; }
 .group text { font-size: $GROUPSIZE; fill: $MUTED; }
-.lifeline { stroke: #c9d0d6; stroke-width: 1.5; }
+.lifeline { stroke: $LIFELINE; stroke-width: 1.5; }
 .node rect { fill: $NODEFILL; stroke: $NODELINE; stroke-width: 1.5; }
 .node .name { font-size: $NODESIZE; font-weight: 700; text-anchor: middle; fill: $INK; }
 .view-ladder .node .name { font-size: $LADDERNAME; }
 .node .role { font-size: $ROLESIZE; text-anchor: middle; fill: $MUTED; }
 .node[data-state=focus] rect { fill: $FOCUSFILL; stroke: $FOCUSLINE; stroke-width: 2.5; }
-.node[data-state=dim] { opacity: .45; }
+.node[data-state=dim] text, .event[data-state=done] text { fill: $DIM; }
+.node[data-state=dim] rect { fill: $STAGEFILL; stroke: $GROUPLINE; }
 /* A node that the inside of an open node covers in part is left out. */
-.node[data-state=under] { visibility: hidden; }
-.heads .node rect { fill: #fff; }
+.node[data-state=under], .world > .node.clipped { visibility: hidden; }
+.heads .node rect { fill: $PAPER; }
 .heads .band { fill: $STAGEFILL; }
 .event.clipped .pill, .event.clipped text { visibility: hidden; }
 .heads .node[data-state=focus] rect { fill: $FOCUSFILL; }
 .event { transition: opacity .35s ease; }
 .event[data-state=off] { opacity: 0; visibility: hidden; }
-.event[data-state=done] { opacity: .55; }
+.event[data-state=done] line { stroke-width: 1.8; }
 /* A relation lasts; it is not a message that a later step has passed. */
-.event.relation[data-state=done] { opacity: .9; }
+.event.relation[data-state=done] line { stroke-width: 2.2; }
 .event line { stroke-width: 2.2; }
 .event[data-state=active] line { stroke-width: 3.6; }
 .event.diameter line { stroke-dasharray: 9 5; }
 .event.dns line { stroke-dasharray: 2 5; stroke-linecap: round; }
 .event.relation line { stroke-dasharray: 6 6; }
 $FAMILIES.event .pill { fill: $STAGEFILL; opacity: .94; }
-.event[data-state=active] .pill { fill: #fff; stroke: #d5dadf; }
+.event[data-state=active] .pill { fill: $PAPER; stroke: $RULE; }
 .event .label { font-size: $LABELSIZE; text-anchor: middle; fill: $INK; }
 .event[data-state=active] .label { font-weight: 700; }
 .event .sub { font-size: $SUBSIZE; font-weight: 400; fill: $MUTED; text-anchor: middle; }
 .event.process rect { fill: $PROCFILL; stroke: $PROCLINE; stroke-width: 1.3; }
 .event.process[data-state=active] rect { stroke-width: 2.6; }
-.traveller { fill: $INK; }
+.traveller { fill: $FOCUSLINE; stroke: $PAPER; stroke-width: 1.75; stroke-linejoin: round; }
 
 /* The inside of a node: a frame that grows out of the box of the node,
    its parts, a chip for each value, the flows between the parts. A value
    is the largest text of the frame. */
 .interior[data-state=closed] { display: none; }
-.interior .frame { fill: #fff; stroke: $INK; stroke-width: 2.5; filter: drop-shadow(0 6px 16px rgba(30, 40, 50, .16)); }
+.interior .frame { fill: $PAPER; stroke: $FOCUSLINE; stroke-width: 2.5; }
 .interior .inside, .interior .tether { transition: opacity .25s ease; }
 .interior .tether { stroke: $INK; stroke-width: 2; stroke-dasharray: 5 5; }
 .interior.opening .tether { opacity: 0; transition: none; }
@@ -200,8 +201,8 @@ $FAMILIES.event .pill { fill: $STAGEFILL; opacity: .94; }
 .part text { font-size: $PARTSIZE; font-weight: 700; fill: $MUTED; }
 .part.arrived rect { animation: arrive .5s ease; }
 .event.value, .ghost { transform-box: fill-box; transform-origin: center; }
-.event.value rect, .ghost rect { fill: #fff; stroke: $NODELINE; stroke-width: 1.5; }
-.event.value[data-state=active] rect { fill: $FOCUSFILL; stroke: $FOCUSLINE; stroke-width: 2.5; }
+.event.value rect, .ghost rect { fill: $PAPER; stroke: $NODELINE; stroke-width: 1.5; }
+.event.value[data-state=active] rect, .event.value[data-traced] rect { fill: $FOCUSFILL; stroke: $FOCUSLINE; stroke-width: 2.5; }
 /* A value that a node holds is its state now, not a message passed. */
 .event.value[data-state=done] { opacity: 1; }
 .event.value .note, .ghost .note { font-size: $VNOTESIZE; text-anchor: middle; fill: $MUTED; }
@@ -215,20 +216,20 @@ $FAMILIES.event .pill { fill: $STAGEFILL; opacity: .94; }
 .event.flow[data-state=active] line { stroke-width: 4; }
 
 /* The bar of controls. */
-#bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #1b1f22; color: #e8eaec; flex: none;
+#bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: $CHROME; color: $ONCHROME; flex: none;
   font-size: 14px; min-height: 40px; flex-wrap: wrap; }
-#bar button, #bar select, #bar a { font: inherit; color: #e8eaec; background: #2c3237; border: 1px solid #3d454c; border-radius: 6px;
+#bar button, #bar select, #bar a { font: inherit; color: $ONCHROME; background: $CHROME; border: 1px solid color-mix(in srgb, $ONCHROME 45%, $CHROME); border-radius: 6px;
   padding: 6px 10px; cursor: pointer; text-decoration: none; }
 #bar select { max-width: 34ch; }
-#bar button[aria-pressed=true] { background: #f0b429; color: #1b1f22; border-color: #f0b429; }
+#bar button[aria-pressed=true] { background: $FOCUSFILL; color: $INK; border-color: $FOCUSFILL; }
 #bar .spacer { flex: 1; }
 #steps { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; flex-wrap: wrap; }
 #steps button { min-width: 30px; padding: 5px 8px; }
-#steps button[aria-current=step] { background: #e8eaec; color: #1b1f22; }
+#steps button[aria-current=step] { background: $ONCHROME; color: $CHROME; }
 
 /* The drawer with the longer explanation of a scene. */
-#drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(620px, 94vw); background: #fff; z-index: 10;
-  box-shadow: -10px 0 30px rgba(0, 0, 0, .25); display: flex; flex-direction: column; }
+#drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(620px, 94vw); background: $PAPER; z-index: 10;
+  border-left: 1px solid $RULE; display: flex; flex-direction: column; }
 .drawer-head { display: flex; align-items: flex-start; gap: 12px; padding: 18px 22px 10px; border-bottom: 1px solid $RULE; }
 .drawer-head h2 { flex: 1; margin: 0; font-size: 20px; line-height: 1.35; color: $INK; }
 #drawer-close { font-size: 24px; line-height: 1; border: 0; background: none; cursor: pointer; color: $MUTED; padding: 0 4px; }
@@ -249,8 +250,8 @@ $FAMILIES.event .pill { fill: $STAGEFILL; opacity: .94; }
 .ladder svg, .shapes { width: 100%; height: auto; }
 
 /* The reading view, which is also what is printed. */
-#reading { background: #fff; color: $TEXT; max-width: 960px; margin: 0 auto; padding: 24px 28px 60px; box-sizing: border-box; min-height: 100%; }
-body.reading { background: #fff; overflow: auto; }
+#reading { background: $PAPER; color: $TEXT; max-width: 960px; margin: 0 auto; padding: 24px 28px 60px; box-sizing: border-box; min-height: 100%; }
+body.reading { background: $PAPER; overflow: auto; }
 body.reading #app { display: none !important; }
 .reading-head { display: flex; align-items: baseline; gap: 16px; border-bottom: 2px solid $ACCENT; margin-bottom: 18px; }
 .reading-head h1 { flex: 1; font-size: 28px; margin: 8px 0; color: $INK; }
@@ -267,34 +268,45 @@ body.reading #app { display: none !important; }
 
 /* A narrow screen: the slides flow, nothing is scaled down. */
 body.narrow #app { position: static; display: block; }
-body.narrow { background: #fff; }
+body.narrow { background: $PAPER; }
 body.narrow #viewport { overflow: visible; }
 body.narrow #stage { position: static; transform: none; width: auto; height: auto; }
 body.narrow .slide { position: static; }
 body.narrow .page .fixed { display: none; }
 body.narrow .page .flow { display: block; padding: 16px; }
 body.narrow .flow h2 { font-size: 24px; line-height: 1.3; margin: 0 0 8px; }
-body.narrow .scene { display: block; padding: 16px; background: #fff; }
+body.narrow .scene { display: block; padding: 16px; background: $PAPER; }
 body.narrow .scene .head, body.narrow .figure, body.narrow .panel, body.narrow .detail, body.narrow .under, body.narrow .more { position: static; }
 body.narrow .scene h2 { color: $INK; }
 body.narrow .scene .head .caption { position: static; max-width: none; text-align: left; }
 body.narrow .scene .head h2 { padding-right: 0; }
 body.narrow .lead { font-size: 17px; font-weight: 400; color: $MUTED; }
 body.narrow .figure { display: block; }
+body.narrow .where { float: none; margin: 6px 0; }
+body.narrow .scene .head .kicker { float: none; margin: 0 0 4px; }
 body.narrow .detail { width: auto; max-height: none; overflow: visible; }
 body.narrow .panel { height: auto; border-top: 0; padding: 0; }
 body.narrow .scene.has-more .step { padding-right: 0; }
-body.narrow .step h3 { font-size: 21px; }
 body.narrow .step p { font-size: 17px; }
 body.narrow .more { margin-top: 10px; }
-body.narrow .scene h2 { font-size: 24px; }
+body.narrow .scene h2 { font-size: 16px; }
+body.narrow .action { font-size: 24px; margin: 6px 0 12px; }
 body.narrow .diagram { height: auto; aspect-ratio: var(--aspect, 1.6); }
 body.narrow .under { flex-direction: column; }
 body.narrow .legend { justify-content: flex-start; }
 body.narrow .panel { display: block; margin-top: 14px; }
 body.narrow .detail { margin-top: 10px; }
-body.narrow body.narrow #bar { position: relative; }
+body.narrow #bar { position: relative; }
 body.narrow #bar select { max-width: 100%; flex: 1 1 100%; order: -1; }
+
+/* Keep the active exchange above the fold on a landscape phone. Details
+   and the reading controls remain in document order below the picture. */
+body.landscape .scene { padding: 8px 16px; }
+body.landscape .scene .head .kicker { float: left; margin: 1px 8px 0 0; }
+body.landscape .head h2 { font-size: 14px; }
+body.landscape .action { font-size: 21px; margin: 3px 0; }
+body.landscape .figure svg.diagram { max-height: 64svh; }
+body.landscape .head .caption { font-size: 12px; margin-bottom: 3px; }
 
 /* Less motion: every change shows at once. */
 html.still *, html.still *::before, html.still *::after { transition: none !important; animation: none !important; }
@@ -306,11 +318,11 @@ body.check #stage { position: static; transform: none; background: none; height:
 body.check .slide { position: relative; height: 720px; margin-bottom: 8px; }
 body.check .page { display: block; }
 body.check #bar { display: none; }
-#check { white-space: pre-wrap; background: #fff; padding: 8px; }
+#check { white-space: pre-wrap; background: $PAPER; padding: 8px; }
 
 @page { margin: 12mm; }
 @media print {
-  html, body { height: auto; background: #fff; }
+  html, body { height: auto; background: $PAPER; }
   #app, #check { display: none !important; }
   #reading { display: block !important; max-width: none; padding: 0; }
   .reading-head button { display: none; }

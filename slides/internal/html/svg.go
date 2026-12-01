@@ -35,7 +35,7 @@ func diagramSVG(b *strings.Builder, d *deck.Deck, s deck.Slide, diagram *layout.
 		diagram.View, viewBox(camera), html.EscapeString(deck.PlainText(s.Title)))
 	b.WriteString("<defs>")
 	for _, family := range layout.Families {
-		color := layout.FamilyColors[family]
+		color := layout.Colors.FamilyColors[family]
 		fmt.Fprintf(b, `<marker id="%s-arrow-%s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#%s"/></marker>`,
 			prefix, family, color)
 	}
@@ -109,7 +109,7 @@ func diagramSVG(b *strings.Builder, d *deck.Deck, s deck.Slide, diagram *layout.
 	// The insides of the nodes that steps open, over the rest, and the
 	// messages to and from an open node over them.
 	for _, in := range diagram.Interiors {
-		interiorSVG(b, diagram, in, k, prefix, stateOf)
+		interiorSVG(b, diagram, in, k, prefix, step.Trace, stateOf)
 	}
 	for _, in := range diagram.Interiors {
 		for _, e := range in.Through {
@@ -202,7 +202,7 @@ func eventSVG(b *strings.Builder, e layout.EventShape, prefix string, view deck.
 // interiorSVG writes the inside of a node: a group that the script moves
 // to the place of the step that opens it, with the frame, the name of the
 // node, its parts, and the values and the flows that the scene draws.
-func interiorSVG(b *strings.Builder, diagram *layout.Diagram, in *layout.InteriorShape, k int, prefix string, stateOf func(id, node string) string) {
+func interiorSVG(b *strings.Builder, diagram *layout.Diagram, in *layout.InteriorShape, k int, prefix string, trace []string, stateOf func(id, node string) string) {
 	state, at := "closed", (*layout.Opening)(nil)
 	for _, o := range diagram.Opens {
 		if o != nil && o.Node == in.Node && at == nil {
@@ -232,6 +232,9 @@ func interiorSVG(b *strings.Builder, diagram *layout.Diagram, in *layout.Interio
 		attrs := ""
 		if e.Kind == deck.EventValue {
 			attrs = fmt.Sprintf(` data-slot="%s/%s/%s"`, in.Node, e.Part, e.Slot)
+			if slices.Contains(trace, e.ID) {
+				attrs += " data-traced"
+			}
 		}
 		eventSVG(b, e, prefix, deck.ViewMap, " inner", attrs, stateOf(e.ID, in.Node))
 	}
@@ -299,7 +302,11 @@ func legend(b *strings.Builder, lang string, diagram *layout.Diagram) {
 	slices.SortFunc(families, func(a, c string) int { return slices.Index(layout.Families, a) - slices.Index(layout.Families, c) })
 	b.WriteString(`<ul class="legend">`)
 	for _, f := range families {
-		fmt.Fprintf(b, `<li class="%s"><svg viewBox="0 0 28 10" aria-hidden="true"><line x1="1" y1="5" x2="27" y2="5"/></svg>%s</li>`, f, html.EscapeString(words[lang]["family-"+f]))
+		sample := `<line x1="1" y1="5" x2="27" y2="5"/>`
+		if f == "process" {
+			sample = `<rect x="1" y="1" width="26" height="8" rx="2"/>`
+		}
+		fmt.Fprintf(b, `<li class="%s"><svg viewBox="0 0 28 10" aria-hidden="true">%s</svg>%s</li>`, f, sample, html.EscapeString(words[lang]["family-"+f]))
 	}
 	b.WriteString("</ul>")
 }
@@ -355,9 +362,9 @@ func drawElements(b *strings.Builder, elements []layout.Element) {
 						w := e.Columns[i]
 						fill := "none"
 						if row.Header {
-							fill = "#" + layout.ColorHeaderFill
+							fill = "#" + layout.Colors.ColorHeaderFill
 						}
-						fmt.Fprintf(b, `<rect x="%s" y="%s" width="%s" height="%s" fill="%s" stroke="#%s" stroke-width="0.75"/>`, num(x), num(y), num(w), num(row.Height), fill, layout.ColorRule)
+						fmt.Fprintf(b, `<rect x="%s" y="%s" width="%s" height="%s" fill="%s" stroke="#%s" stroke-width="0.75"/>`, num(x), num(y), num(w), num(row.Height), fill, layout.Colors.ColorRule)
 						paragraphText(b, cell, x+e.Padding.X, y+e.Padding.Y, w-2*e.Padding.X, "start")
 						x += w
 					}
@@ -420,7 +427,7 @@ func paragraphText(b *strings.Builder, p layout.Paragraph, x, y, width float64, 
 	}
 	color := p.Color
 	if color == "" {
-		color = layout.ColorInk
+		color = layout.Colors.ColorInk
 	}
 	var lines []string
 	if width > 0 {

@@ -264,17 +264,31 @@ func (e EventShape) LabelBox() Box {
 
 func drawMap(m *deck.Model, s *deck.Scene) *Diagram {
 	d := &Diagram{View: deck.ViewMap}
-	// The grid is that of the whole model, so that a node keeps its
-	// place in every scene of the deck.
+	// Most scenes use the coordinates of the full network. A compact map
+	// keeps node order but closes space left by omitted rows and columns.
 	minCol, minRow := math.Inf(1), math.Inf(1)
 	for _, n := range m.Nodes {
 		minCol, minRow = min(minCol, n.Col), min(minRow, n.Row)
 	}
+	var cols, rows []float64
+	if s.Compact {
+		for _, id := range s.Nodes {
+			n, _ := m.Node(id)
+			cols, rows = append(cols, n.Col), append(rows, n.Row)
+		}
+		slices.Sort(cols)
+		slices.Sort(rows)
+		cols, rows = slices.Compact(cols), slices.Compact(rows)
+	}
 	boxes := map[string]Box{}
 	for _, id := range s.Nodes {
 		n, _ := m.Node(id)
-		cx := diagramMargin + (n.Col-minCol+0.5)*mapCellW
-		cy := diagramMargin + (n.Row-minRow+0.5)*mapCellH
+		col, row := n.Col-minCol, n.Row-minRow
+		if s.Compact {
+			col, row = float64(slices.Index(cols, n.Col)), float64(slices.Index(rows, n.Row))
+		}
+		cx := diagramMargin + (col+0.5)*mapCellW
+		cy := diagramMargin + (row+0.5)*mapCellH
 		b := Box{cx - mapNodeW/2, cy - mapNodeH/2, mapNodeW, mapNodeH}
 		boxes[id] = b
 		// A long name gets smaller, down to 70% of the size; below that
@@ -708,9 +722,41 @@ func drawLadder(m *deck.Model, s *deck.Scene) *Diagram {
 	return d
 }
 
+// A still has no minimap. Its close-up includes both ends of every visible
+// message, even when the animated camera can leave its sender off screen.
+func (d *Diagram) stillMap(k int, step deck.Step) Box {
+	open := d.Opens[k]
+	if open == nil || step.Whole || len(d.Groups) > 0 {
+		return d.Whole(k)
+	}
+	view := open.Frame(d.Interior(open.Node))
+	wanted := map[string]bool{open.Node: true}
+	for _, id := range step.Focus {
+		wanted[id] = true
+	}
+	for _, id := range step.Zoom {
+		wanted[id] = true
+	}
+	for _, e := range d.Shown(k, step) {
+		view = view.union(e.LabelBox())
+		if e.Kind == deck.EventProcess {
+			view = view.union(e.Box)
+		}
+		for _, id := range e.Nodes {
+			wanted[id] = true
+		}
+	}
+	for _, n := range d.Nodes {
+		if wanted[n.ID] {
+			view = view.union(n.Box)
+		}
+	}
+	return view.grow(diagramMargin/2, diagramMargin/2)
+}
+
 // StillCamera is the part of a diagram that a still page of step k shows,
 // for the steps since the step before (a checkpoint before it, or -1):
-// the whole map, or the rows of a ladder that the view of the step shows.
+// a map or a local view of its open node, or the visible rows of a ladder.
 // Under the inside of an open node, a ladder shows the rows from the
 // first one that those steps add, so that the page tells of no message
 // that it does not draw.
@@ -721,7 +767,7 @@ func drawLadder(m *deck.Model, s *deck.Scene) *Diagram {
 // steps, which leaves no room for every row.
 func (d *Diagram) StillCamera(k int, step deck.Step, s *deck.Scene, before int) Box {
 	if d.View != deck.ViewLadder {
-		return d.Whole(k)
+		return d.stillMap(k, step)
 	}
 	o := d.Opens[k]
 	if o == nil {

@@ -13,7 +13,7 @@ import (
 // event, its nodes in focus. The step does not have to be a checkpoint,
 // and the figure does not depend on the steps before it.
 //
-// A map is drawn whole, as on the pages of the pptx; a ladder from the
+// A map uses the same close-up or overview as the pptx; a ladder runs from the
 // first row to the last row that the step draws, without scrolling. The
 // steps are not numbered on the figure: the text beside it is the
 // chapter, not the list of the steps of the scene. Under the diagram are
@@ -41,7 +41,9 @@ func Figure(m *deck.Model, s *deck.Scene, stepID string) (*FigureShapes, error) 
 	}
 	step := s.Steps[k]
 	camera := diagram.Whole(k)
-	if diagram.View == deck.ViewLadder {
+	if diagram.View == deck.ViewMap {
+		camera = diagram.stillMap(k, step)
+	} else {
 		// The rows from the first that the step draws to the last: a
 		// step that starts again with "only" leaves no empty rows above
 		// its own.

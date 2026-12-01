@@ -59,6 +59,11 @@ func runSize(run Run, size float64) float64 {
 	return size
 }
 
+// LabelWidth measures a single line in the regular diagram font, in points.
+func LabelWidth(text string, size float64) float64 {
+	return textWidth(text, size, false, false)
+}
+
 // textWidth is the width of text in points.
 func textWidth(text string, size float64, mono, bold bool) float64 {
 	w := 0.0

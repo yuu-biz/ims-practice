@@ -44,9 +44,9 @@ func (b builder) ladder(l deck.Ladder, x, y, width float64) ([]Element, float64,
 			return nil, 0, fmt.Errorf("the participant %q is wider than its column of the ladder", name)
 		}
 		group.Elements = append(group.Elements,
-			&Line{X1: center(i), Y1: y + headerHeight, X2: center(i), Y2: bottom, Color: ColorLifeline, Width: 1},
-			&TextBox{X: center(i) - w/2, Y: y, W: w, H: headerHeight, Anchor: AnchorMiddle, Fill: ColorHeaderFill, Line: ColorAccent,
-				Paragraphs: []Paragraph{plain(name, ColorAccent, true, AlignCenter)}})
+			&Line{X1: center(i), Y1: y + headerHeight, X2: center(i), Y2: bottom, Color: Colors.ColorLifeline, Width: 1},
+			&TextBox{X: center(i) - w/2, Y: y, W: w, H: headerHeight, Anchor: AnchorMiddle, Fill: Colors.ColorHeaderFill, Line: Colors.ColorAccent,
+				Paragraphs: []Paragraph{plain(name, Colors.ColorAccent, true, AlignCenter)}})
 	}
 
 	for k, row := range l.Rows {
@@ -63,12 +63,12 @@ func (b builder) ladder(l deck.Ladder, x, y, width float64) ([]Element, float64,
 				return nil, 0, fmt.Errorf("the note %q is wider than the participants it spans", row.Label)
 			}
 			group.Elements = append(group.Elements, &TextBox{X: left, Y: top + 2, W: right - left, H: rowHeight - 4, Anchor: AnchorMiddle,
-				Fill: ColorNoteFill, Line: ColorNoteLine, Paragraphs: []Paragraph{plain(row.Label, ColorText, false, AlignCenter)}})
+				Fill: Colors.ColorNoteFill, Line: Colors.ColorNoteLine, Paragraphs: []Paragraph{plain(row.Label, Colors.ColorText, false, AlignCenter)}})
 		} else {
 			for s := 1; s < len(row.Path); s++ {
 				group.Elements = append(group.Elements, &Line{
 					X1: center(row.Path[s-1]), Y1: arrowY, X2: center(row.Path[s]), Y2: arrowY,
-					Color: ColorText, Width: 1.25, Dash: row.Dashed, HeadEnd: true, HeadStart: row.Both,
+					Color: Colors.ColorText, Width: 1.25, Dash: row.Dashed, HeadEnd: true, HeadStart: row.Both,
 				})
 			}
 			// The label sits above the arrow, in the middle of the way
@@ -77,11 +77,11 @@ func (b builder) ladder(l deck.Ladder, x, y, width float64) ([]Element, float64,
 			middle := (from + to) / 2
 			left := min(max(middle-labelWidth/2, x), x+area-labelWidth)
 			group.Elements = append(group.Elements, &TextBox{X: left, Y: arrowY - line - 1, W: labelWidth, H: line, Anchor: AnchorBottom,
-				Fill: ColorWhite, Paragraphs: []Paragraph{plain(row.Label, ColorText, false, AlignCenter)}})
+				Fill: Colors.ColorPaper, Paragraphs: []Paragraph{plain(row.Label, Colors.ColorText, false, AlignCenter)}})
 		}
 		if row.Remark != "" {
 			group.Elements = append(group.Elements, &TextBox{X: x + area + 8, Y: arrowY - line, W: remarkWidth - 8, H: line, Anchor: AnchorBottom,
-				Paragraphs: []Paragraph{plain(row.Remark, ColorMuted, false, AlignLeft)}})
+				Paragraphs: []Paragraph{plain(row.Remark, Colors.ColorMuted, false, AlignLeft)}})
 		}
 	}
 	group.H = bottom - y

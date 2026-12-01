@@ -8,7 +8,7 @@ package html
 // slide of blocks (#12), and is replaced, not pushed, at every step.
 //
 // Motion is short and follows cause and effect: the view glides to the
-// part of the diagram that a step shows, then a dot travels along the
+// part of the diagram that a step shows, then a packet travels along the
 // message that the step adds, and only when it arrives do the label of
 // the message, the work of the receiver and the card of its fields
 // appear. With less motion, from the button or the setting of the
@@ -34,7 +34,7 @@ const script = `(function () {
   // is drawn but not seen; opening the node again shows it, not adds it.
   const drawn = new WeakMap();
 
-  // The motion under way: its animation frames, its timers, the dot of a
+  // The motion under way: its animation frames, its timers, the marker of a
   // travelling signal, and the function that puts the slide in the end
   // state of its step. Stopping the motion calls that function, so no
   // step is ever left half drawn, whatever cut the motion short.
@@ -126,6 +126,7 @@ const script = `(function () {
       let state = 'off';
       if (here && st.events.includes(id)) state = id === st.active ? 'active' : 'done';
       g.dataset.state = state;
+      if (g.classList.contains('value')) g.toggleAttribute('data-traced', (st.trace || []).includes(id));
       if (state !== 'off' && was === 'off') visible.push(g);
       if (state !== 'off' && fresh(id)) added.push(g);
       if (state === 'off' && before.includes(id) && !st.events.includes(id)) gone.push(g);
@@ -136,12 +137,14 @@ const script = `(function () {
       const id = n.dataset.id;
       n.dataset.state = (st.under || []).includes(id) ? 'under' : st.focus.includes(id) ? 'focus' : (st.focus.length && !touched.has(id) ? 'dim' : 'plain');
     }
-    for (const div of slide.querySelectorAll('.panel .step')) div.hidden = div.dataset.step !== st.id;
+    for (const div of slide.querySelectorAll('.head .action, .panel .step')) div.hidden = div.dataset.step !== st.id;
     for (const div of slide.querySelectorAll('.panel .detail .fields')) div.hidden = !st.detail.includes(div.dataset.id);
+    slide.classList.toggle('without-fields', !slide.querySelector('.panel .detail .fields:not([hidden])'));
     const count = slide.querySelector('.panel .count');
     if (count) count.textContent = words.step + ' ' + (k + 1) + ' ' + words.of + ' ' + scene.steps.length;
 
     // The end state of the step: every change below is on the way to it.
+    const camera = displayCamera(svg, st);
     const end = () => {
       for (const inner of svg.querySelectorAll('.interior')) {
         const open = inner === target;
@@ -156,7 +159,7 @@ const script = `(function () {
       for (const g of svg.querySelectorAll('.pending, .popped, .arrived, .veiled, .unsent')) g.classList.remove('pending', 'popped', 'arrived', 'veiled', 'unsent');
       for (const g of svg.querySelectorAll('.ghost')) g.remove();
       slide.classList.remove('pending');
-      setCamera(slide, svg, st.camera, st);
+      setCamera(slide, svg, camera, st);
     };
     if (!moving || !svg.closest('.slide:not([hidden])')) { end(); return; }
 
@@ -168,7 +171,7 @@ const script = `(function () {
     const values = added.filter((g) => g.classList.contains('value'));
     const waiting = added.filter((g) => g === signal || g.classList.contains('process') || g.classList.contains('value'));
     waiting.forEach((g) => g.classList.add('pending'));
-    // A message is drawn when it leaves: its line comes with its dot.
+    // A message is drawn when it leaves: its line comes with its moving marker.
     if (signal) signal.classList.add('unsent');
     // The messages through the frame of a node that opens come with it.
     const veiled = opening ? visible.filter((g) => g.classList.contains('through')) : [];
@@ -200,7 +203,7 @@ const script = `(function () {
     if (closing) phases.push((next) => closeInterior(closing, next));
     phases.push((next) => {
       if (target && !opening) moveInterior(target, st.at);
-      moveCamera(slide, svg, st.camera, st, next);
+      moveCamera(slide, svg, camera, st, next);
     });
     if (opening) phases.push((next) => openInterior(opening, st, next));
     phases.push((next) => { veiled.forEach((g) => g.classList.remove('veiled')); next(); });
@@ -275,9 +278,24 @@ const script = `(function () {
     }, () => inner.setAttribute('transform', 'translate(' + at[0] + ' ' + at[1] + ')'));
   }
 
+  // A landscape phone has room for the current exchange and its immediate
+  // neighbours. Keep both endpoints on screen with the sticky ladder heads.
+  // Whole steps and open node interiors keep their authored framing.
+  function displayCamera(svg, st) {
+    const c = st.camera;
+    if (!document.body.classList.contains('landscape') || st.whole || st.open || !svg.classList.contains('view-ladder')) return c;
+    const active = svg.querySelector('.world > .event[data-state=active]');
+    if (!active) return c;
+    const box = active.getBBox();
+    const head = svg.querySelector('.heads .node rect').getBBox();
+    const height = Math.min(c[3], Math.max(c[2] * 0.38, head.y + head.height + box.height + 48));
+    const y = Math.min(c[1] + c[3] - height, Math.max(c[1], box.y + box.height + 24 - height));
+    return [c[0], y, c[2], height];
+  }
+
   // setCamera shows the part of the diagram that a step shows. A label
   // that the view cuts is hidden; its line still shows where the message
-  // comes from. The small map shows where a close-up is.
+  // comes from. Inactive map nodes cut by the frame are left out.
   function setCamera(slide, svg, c, st) {
     viewCamera(slide, svg, c, st);
     svg.setAttribute('viewBox', c.map((v) => Number(v).toFixed(2)).join(' '));
@@ -287,6 +305,12 @@ const script = `(function () {
   }
 
   function viewCamera(slide, svg, target, st) {
+    for (const node of svg.querySelectorAll('.world > .node')) {
+      const box = node.querySelector('rect').getBBox();
+      const cut = box.x < target[0] || box.y < target[1] ||
+        box.x + box.width > target[0] + target[2] || box.y + box.height > target[1] + target[3];
+      node.classList.toggle('clipped', cut && node.dataset.state === 'dim');
+    }
     for (const g of svg.querySelectorAll('.world .event:not(.inner)')) {
       const pill = g.querySelector('.pill');
       if (!pill) continue;
@@ -313,24 +337,27 @@ const script = `(function () {
     }, () => { setCamera(slide, svg, target, st); done(); });
   }
 
-  // A dot runs along a message or a flow that a step adds, from its
+  // A directional marker runs along a message or a flow that a step adds, from its
   // sender to its receiver.
   function travel(group, lines, done) {
     if (!lines.length) { done(); return; }
     const segments = lines.map((line) => ['x1', 'y1', 'x2', 'y2'].map((key) => +line.getAttribute(key)));
-    const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    dot.setAttribute('r', 6);
-    dot.setAttribute('class', 'traveller');
-    group.appendChild(dot);
-    traveller = dot;
+    const packet = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    packet.setAttribute('d', 'M -10,-6 L 8,0 -10,6 -6,0 Z');
+    packet.setAttribute('class', 'traveller');
+    packet.setAttribute('aria-hidden', 'true');
+    group.appendChild(packet);
+    traveller = packet;
     const start = performance.now();
     const step = (now) => {
       const position = (now - start) / 550;
-      if (position >= segments.length) { dot.remove(); traveller = null; done(); return; }
+      if (position >= segments.length) { packet.remove(); traveller = null; done(); return; }
       const i = Math.floor(position);
       const [x1, y1, x2, y2] = segments[i];
-      dot.setAttribute('cx', x1 + (x2 - x1) * (position - i));
-      dot.setAttribute('cy', y1 + (y2 - y1) * (position - i));
+      const x = x1 + (x2 - x1) * (position - i);
+      const y = y1 + (y2 - y1) * (position - i);
+      const angle = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;
+      packet.setAttribute('transform', 'translate(' + x + ' ' + y + ') rotate(' + angle + ')');
       frames.add(requestAnimationFrame(step));
     };
     step(start);
@@ -343,15 +370,23 @@ const script = `(function () {
     return { slide, step };
   }
 
+  function revealStage(slide) {
+    if (!document.body.classList.contains('narrow') || document.body.classList.contains('reading') ||
+        !document.getElementById('drawer').hidden) return;
+    slide.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }
+
   function show(pos, animate) {
     stopMotion();
     pos = clamp(pos);
     const changed = pos.slide !== current.slide;
+    const oneStepForward = !changed && pos.step === current.step + 1;
     current = pos;
     slides.forEach((s, i) => { s.hidden = i !== pos.slide; });
     const slide = slides[pos.slide];
     const scene = scenes[pos.slide];
-    applyStep(slide, scene, pos.step, animate && !changed);
+    applyStep(slide, scene, pos.step, animate && oneStepForward);
+    document.getElementById('replay').disabled = !slide.classList.contains('scene') || still();
     document.getElementById('jump').value = String(pos.slide);
     renderSteps(scene, pos.step);
     const st = scene.steps[pos.step];
@@ -365,7 +400,22 @@ const script = `(function () {
     live.textContent = words.slide + ' ' + (pos.slide + 1) + ' ' + words.of + ' ' + scenes.length + ': ' + scene.title +
       (st.id ? '. ' + words.step + ' ' + (pos.step + 1) + ' ' + words.of + ' ' + scene.steps.length + ': ' + st.title : '');
     if (!document.getElementById('drawer').hidden) openDrawer();
-    if (document.body.classList.contains('narrow') && changed) slide.scrollIntoView({ block: 'start' });
+    // A long list of steps can wrap the controls onto a second row.
+    fit();
+    revealStage(slide);
+  }
+
+  function replayStep() {
+    if (still()) return;
+    const slide = slides[current.slide];
+    const scene = scenes[current.slide];
+    if (!slide.classList.contains('scene')) return;
+    setPlaying(false);
+    stopMotion();
+    if (current.step > 0) applyStep(slide, scene, current.step - 1, false);
+    else drawn.delete(slide.querySelector('svg.diagram'));
+    applyStep(slide, scene, current.step, true);
+    revealStage(slide);
   }
 
   function renderSteps(scene, k) {
@@ -387,7 +437,7 @@ const script = `(function () {
       li.appendChild(b);
       list.appendChild(li);
     });
-    if (focused) list.querySelector('[aria-current=step]').focus();
+    if (focused) list.querySelector('[aria-current=step]').focus({ preventScroll: true });
   }
 
   function next() {
@@ -460,7 +510,7 @@ const script = `(function () {
 
   function toggleDrawer() {
     const drawer = document.getElementById('drawer');
-    if (drawer.hidden) { openDrawer(); if (!drawer.hidden) document.getElementById('drawer-close').focus(); }
+    if (drawer.hidden) { setPlaying(false); stopMotion(); openDrawer(); if (!drawer.hidden) document.getElementById('drawer-close').focus(); }
     else { drawer.hidden = true; const more = slides[current.slide].querySelector('.more'); if (more) more.focus(); }
   }
 
@@ -468,6 +518,7 @@ const script = `(function () {
     document.getElementById('reading').hidden = !on;
     document.body.classList.toggle('reading', on);
     if (on) {
+      stopMotion();
       setPlaying(false);
       const target = document.getElementById('read-' + current.slide);
       if (target) target.scrollIntoView();
@@ -485,12 +536,20 @@ const script = `(function () {
       applyStep(slides[current.slide], scenes[current.slide], current.step, false);
     }
     document.getElementById('motion').setAttribute('aria-pressed', String(on));
+    document.getElementById('replay').disabled = on || !slides[current.slide].classList.contains('scene');
     if (persist) store('ims-slides-still', on ? '1' : '0');
   }
 
   function fit() {
-    const narrow = innerWidth < 760 || (innerWidth < innerHeight && innerWidth < 1000);
+    const landscape = innerWidth < 1000 && innerWidth > innerHeight && innerHeight <= 520;
+    const narrow = landscape || innerWidth < 760 || (innerWidth < innerHeight && innerWidth < 1000);
+    const wasLandscape = document.body.classList.contains('landscape');
+    document.body.classList.toggle('landscape', landscape);
     document.body.classList.toggle('narrow', narrow);
+    if (landscape !== wasLandscape) {
+      stopMotion();
+      applyStep(slides[current.slide], scenes[current.slide], current.step, false);
+    }
     const viewport = document.getElementById('viewport');
     const scale = Math.min(viewport.clientWidth / 1280, viewport.clientHeight / 720);
     root.style.setProperty('--scale', narrow ? 1 : scale);
@@ -557,7 +616,7 @@ const script = `(function () {
         }
         const head = slide.querySelector('.head');
         const figure = slide.querySelector('.figure');
-        if (head.getBoundingClientRect().bottom > figure.getBoundingClientRect().top + 1) report.push(where + 'the title and the answer of the scene need more than two lines');
+        if (head.getBoundingClientRect().bottom > figure.getBoundingClientRect().top + 1) report.push(where + 'the scene title and the current action extend into the diagram');
         const card = slide.querySelector('.detail');
         if (card && card.scrollHeight > card.clientHeight + 1) report.push(where + 'the card of the fields needs ' + card.scrollHeight + ' of ' + card.clientHeight);
         const open = svg.querySelector('.interior[data-state=open]');
@@ -621,7 +680,15 @@ const script = `(function () {
   reduced.addEventListener('change', e => setStill(e.matches, false));
   document.getElementById('prev').addEventListener('click', () => { setPlaying(false); prev(); });
   document.getElementById('next').addEventListener('click', () => { setPlaying(false); next(); });
-  document.getElementById('play').addEventListener('click', () => setPlaying(!playing()));
+  document.getElementById('replay').addEventListener('click', replayStep);
+  function togglePlay() {
+    if (playing()) stopMotion(); else revealStage(slides[current.slide]);
+    setPlaying(!playing());
+  }
+  document.getElementById('play').addEventListener('click', togglePlay);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { setPlaying(false); stopMotion(); }
+  });
   document.getElementById('jump').addEventListener('change', (e) => { setPlaying(false); show({ slide: +e.target.value, step: 0 }, false); });
   document.getElementById('motion').addEventListener('click', () => setStill(!root.classList.contains('still')));
   document.getElementById('read').addEventListener('click', () => setReading(true));
@@ -630,6 +697,7 @@ const script = `(function () {
   document.getElementById('drawer-close').addEventListener('click', toggleDrawer);
   for (const more of document.querySelectorAll('.more')) more.addEventListener('click', toggleDrawer);
   addEventListener('resize', fit);
+  new ResizeObserver(fit).observe(document.getElementById('viewport'));
   addEventListener('hashchange', () => { const p = fromHash(); if (p.slide !== current.slide || p.step !== current.step) { setPlaying(false); show(p, false); } });
   addEventListener('keydown', (event) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
@@ -640,8 +708,8 @@ const script = `(function () {
     }
     if (reading) return;
     const tag = event.target.tagName;
-    const control = tag === 'BUTTON' || tag === 'SELECT' || tag === 'A' || tag === 'INPUT';
-    if (control && (event.key === ' ' || event.key === 'Enter' || (tag === 'SELECT' && event.key.startsWith('Arrow')))) return;
+    if (['SELECT', 'INPUT', 'TEXTAREA'].includes(tag) || event.target.isContentEditable) return;
+    if ((tag === 'BUTTON' || tag === 'A') && (event.key === ' ' || event.key === 'Enter')) return;
     const actions = {
       ArrowRight: next, ArrowDown: next, PageDown: next, ' ': next, Enter: next,
       ArrowLeft: prev, ArrowUp: prev, PageUp: prev, Backspace: prev,
@@ -650,12 +718,11 @@ const script = `(function () {
       d: toggleDrawer, m: () => setStill(!root.classList.contains('still')), r: () => setReading(true),
       f: () => { if (document.fullscreenElement) document.exitFullscreen(); else if (root.requestFullscreen) root.requestFullscreen(); },
     };
-    if (event.key === 'p') { event.preventDefault(); setPlaying(!playing()); return; }
+    if (event.key === 'p') { event.preventDefault(); togglePlay(); return; }
     const action = actions[event.key];
     if (action) { event.preventDefault(); setPlaying(false); action(); }
   });
   fit();
   show(fromHash(), false);
-  fit();
 })();
 `

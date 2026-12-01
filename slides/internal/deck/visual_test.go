@@ -224,6 +224,8 @@ func TestInteriorMistakesFail(t *testing.T) {
 		"two parts in one place":   {"{id: store, label: keeps it, at: [1, 0]}", "{id: store, label: keeps it, at: [0, 0]}"},
 		"adds a value while shut":  {"{id: keep, title: Keep, open: b,", "{id: keep, title: Keep,"},
 		"opens a node of no parts": {"{id: send, title: Send,", "{id: send, title: Send, open: a,"},
+		"traces a hidden value":    {"show: [put, kept]", "show: [put, kept], trace: [old]"},
+		"traces a flow":            {"show: [put, kept]", "show: [put, kept], trace: [put]"},
 		"two values of one slot":   {"show: [put, kept]", "only: [old, kept]"},
 		"a message within a node":  {"from: a, to: b.in, proto", "from: b.store, to: b.in, proto"},
 	}

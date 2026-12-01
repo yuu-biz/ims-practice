@@ -144,3 +144,13 @@ func TestCommentInsideCodeIsText(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestPageIDsCannotShadowAnExistingAddress(t *testing.T) {
+	for _, id := range []string{"1", "3"} {
+		source := strings.Replace(sample, "## Blocks", "[page-id: "+id+"]\n\n## Blocks", 1)
+		_, err := Parse("sample.md", source)
+		if err == nil || !strings.Contains(err.Error(), "duplicate page address #"+id) {
+			t.Errorf("page-id %s: got %v, want duplicate page address", id, err)
+		}
+	}
+}

@@ -7,6 +7,8 @@
 // slide or in the README of the decks.
 package deck
 
+import "strconv"
+
 // Deck is one source file: one study session in one language.
 type Deck struct {
 	Path   string
@@ -44,6 +46,7 @@ var Layouts = []Layout{
 // Slide is one slide. Columns has two entries for the two-columns layout
 // and one for every other layout.
 type Slide struct {
+	PageID  string // Optional stable address of a page without a scene.
 	Number  int
 	Line    int
 	Layout  Layout
@@ -52,6 +55,18 @@ type Slide struct {
 	// Scene is the diagram of the slide, in a visual deck. Columns then
 	// hold the longer explanation of the scene.
 	Scene *Scene
+}
+
+// LinkID is the public HTML fragment, independent of the displayed page number
+// for a scene or a page whose original address is pinned.
+func (s Slide) LinkID() string {
+	if s.Scene != nil {
+		return s.Scene.ID
+	}
+	if s.PageID != "" {
+		return s.PageID
+	}
+	return strconv.Itoa(s.Number)
 }
 
 // Span is a run of text with one style. Href is set for a link.

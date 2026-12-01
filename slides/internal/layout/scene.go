@@ -69,20 +69,23 @@ func scenePages(d *deck.Deck, s deck.Slide) ([]Page, error) {
 func checkpointPages(d *deck.Deck, s deck.Slide, diagram *Diagram, from, k int) ([]Page, error) {
 	scene := s.Scene
 	step := scene.Steps[k]
-	page := Page{Slide: s.Number, Step: step.ID, Layout: deck.LayoutContent, Background: ColorWhite, Scale: 1}
-	title, titleHeight := heading(s.Title, SlideWidth-2*MarginX, ColorAccent)
+	page := Page{Slide: s.Number, Step: step.ID, Layout: deck.LayoutContent, Background: Colors.ColorPaper, Scale: 1}
+	title, titleHeight := heading(s.Title, SlideWidth-2*MarginX, Colors.ColorInk)
 	page.Elements = append(page.Elements, title)
 	ruleY := TitleTop + titleHeight + 6
-	page.Elements = append(page.Elements, &Line{X1: MarginX, Y1: ruleY, X2: SlideWidth - MarginX, Y2: ruleY, Color: ColorAccent, Width: 2.25})
-	page.Elements = append(page.Elements, footer(d, s, ColorMuted)...)
+	stepWidth := (SlideWidth - 2*MarginX) / float64(len(scene.Steps))
+	page.Elements = append(page.Elements,
+		&Line{Name: "scene steps", X1: MarginX, Y1: ruleY, X2: SlideWidth - MarginX, Y2: ruleY, Color: Colors.ColorRule, Width: 0.75},
+		&Line{Name: "steps on this page", X1: MarginX + float64(from)*stepWidth, Y1: ruleY, X2: MarginX + float64(k+1)*stepWidth, Y2: ruleY, Color: Colors.ColorAccent, Width: 2.25})
+	page.Elements = append(page.Elements, footer(d, s, Colors.ColorMuted)...)
 	top := ruleY + 10
 	if len(scene.Lead) > 0 {
-		lead := []Paragraph{{Runs: runsOf([][]deck.Span{scene.Lead}), Size: sizeLead, LineHeight: lineHeight(sizeLead, lineHeightText), Color: ColorMuted}}
+		lead := []Paragraph{{Runs: runsOf([][]deck.Span{scene.Lead}), Size: sizeLead, LineHeight: lineHeight(sizeLead, lineHeightText), Color: Colors.ColorMuted}}
 		h := paragraphsHeight(lead, SlideWidth-2*MarginX)
 		page.Elements = append(page.Elements, &TextBox{X: MarginX, Y: top, W: SlideWidth - 2*MarginX, H: h, Paragraphs: lead})
 		top += h + 8
 	}
-	caption := []Paragraph{{Runs: []Run{{Text: BasisWords[d.Lang][scene.Basis]}}, Size: sizeCaption, LineHeight: lineHeight(sizeCaption, lineHeightText), Color: ColorMuted}}
+	caption := []Paragraph{{Runs: []Run{{Text: BasisWords[d.Lang][scene.Basis]}}, Size: sizeCaption, LineHeight: lineHeight(sizeCaption, lineHeightText), Color: Colors.ColorMuted}}
 	captionY := BodyBottom - lineHeight(sizeCaption, lineHeightText)
 	page.Elements = append(page.Elements, &TextBox{X: MarginX, Y: captionY, W: SlideWidth - 2*MarginX, H: lineHeight(sizeCaption, lineHeightText), Paragraphs: caption})
 	bottom := captionY - 6
@@ -208,9 +211,9 @@ func (b builder) stepParagraphs(scene *deck.Scene, from, k int, numbers map[stri
 		if len(out) > 0 {
 			before = textSize * 0.7
 		}
-		out = append(out, Paragraph{Runs: runs, Size: titleSize, LineHeight: lineHeight(titleSize, lineHeightText), SpaceBefore: before, Color: ColorAccent, Bold: true})
+		out = append(out, Paragraph{Runs: runs, Size: titleSize, LineHeight: lineHeight(titleSize, lineHeightText), SpaceBefore: before, Color: Colors.ColorAccent, Bold: true})
 		for _, l := range st.Text {
-			out = append(out, Paragraph{Runs: runsOf([][]deck.Span{l}), Size: textSize, LineHeight: lineHeight(textSize, lineHeightText), Color: ColorText})
+			out = append(out, Paragraph{Runs: runsOf([][]deck.Span{l}), Size: textSize, LineHeight: lineHeight(textSize, lineHeightText), Color: Colors.ColorText})
 		}
 	}
 	return out
@@ -230,12 +233,12 @@ func (b builder) fields(m *deck.Model, ids []string) []eventFields {
 		if len(e.Fields) == 0 {
 			continue
 		}
-		f := eventFields{head: Paragraph{Runs: []Run{{Text: EventHeading(m, e)}}, Size: headSize, LineHeight: lineHeight(headSize, lineHeightText), Color: ColorInk, Bold: true}}
+		f := eventFields{head: Paragraph{Runs: []Run{{Text: EventHeading(m, e)}}, Size: headSize, LineHeight: lineHeight(headSize, lineHeightText), Color: Colors.ColorInk, Bold: true}}
 		for _, field := range e.Fields {
 			// The name is code, measured and drawn as code is in a line of
 			// text: a little smaller than the text, in the monospace font.
-			name := Paragraph{Runs: []Run{{Text: field.Name, Code: true}}, Size: size, LineHeight: lineHeight(size, lineHeightText), Color: ColorMuted}
-			value := Paragraph{Runs: runsOf([][]deck.Span{field.Value}), Size: size, LineHeight: lineHeight(size, lineHeightText), Color: ColorText}
+			name := Paragraph{Runs: []Run{{Text: field.Name, Code: true}}, Size: size, LineHeight: lineHeight(size, lineHeightText), Color: Colors.ColorMuted}
+			value := Paragraph{Runs: runsOf([][]deck.Span{field.Value}), Size: size, LineHeight: lineHeight(size, lineHeightText), Color: Colors.ColorText}
 			f.rows = append(f.rows, [2]Paragraph{name, value})
 		}
 		out = append(out, f)
@@ -360,9 +363,9 @@ func drawDiagram(diagram *Diagram, scene *deck.Scene, n int, camera Box, k, x, y
 		bx, by, bw, bh := box(gr.Box)
 		lx, ly := at(gr.LabelX, gr.LabelY)
 		g.Elements = append(g.Elements,
-			&Rect{Name: "group " + gr.ID, X: bx, Y: by, W: bw, H: bh, Fill: ColorStage, Line: ColorGroupLine, Round: true, Dash: true},
+			&Rect{Name: "group " + gr.ID, X: bx, Y: by, W: bw, H: bh, Fill: Colors.ColorStage, Line: Colors.ColorGroupLine, Round: true, Dash: true},
 			&TextBox{Name: "group label " + gr.ID, X: lx, Y: ly - roleSize, W: bw - (lx - bx), H: roleSize * 1.4, Anchor: AnchorMiddle,
-				Paragraphs: []Paragraph{{Runs: runsOf([][]deck.Span{gr.Label}), Size: roleSize, LineHeight: lineHeight(roleSize, lineHeightText), Color: ColorMuted}}})
+				Paragraphs: []Paragraph{{Runs: runsOf([][]deck.Span{gr.Label}), Size: roleSize, LineHeight: lineHeight(roleSize, lineHeightText), Color: Colors.ColorMuted}}})
 	}
 	if diagram.View == deck.ViewLadder {
 		for _, l := range diagram.Lines {
@@ -372,27 +375,30 @@ func drawDiagram(diagram *Diagram, scene *deck.Scene, n int, camera Box, k, x, y
 			// The heads stay at the top of the view, as in the HTML.
 			hy := y + ladderTop*k
 			ly1 = hy + hh
-			fill, line, color := ColorNodeFill, ColorNodeLine, ColorInk
+			fill, line, color := Colors.ColorNodeFill, Colors.ColorNodeLine, Colors.ColorInk
 			if focused(l.ID) {
-				fill, line = ColorFocusFill, ColorFocusLine
+				fill, line = Colors.ColorFocusFill, Colors.ColorFocusLine
 			}
 			g.Elements = append(g.Elements,
-				&Line{Name: "lifeline " + l.ID, X1: lx, Y1: ly1, X2: lx, Y2: ly2, Color: ColorDimLine, Width: 1},
+				&Line{Name: "lifeline " + l.ID, X1: lx, Y1: ly1, X2: lx, Y2: ly2, Color: Colors.ColorDimLine, Width: 1},
 				&TextBox{Name: "node " + l.ID, X: hx, Y: hy, W: hw, H: hh, Fill: fill, Line: line, Round: true, Anchor: AnchorMiddle,
 					Paragraphs: headParagraphs(l, nodeSize*0.8, roleSize*l.RoleSize/DiagramRoleSize, color)})
 		}
 	}
 	for _, n := range diagram.Nodes {
+		if !camera.contains(n.Box.X, n.Box.Y) || !camera.contains(n.Box.X+n.Box.W, n.Box.Y+n.Box.H) {
+			continue
+		}
 		if o := diagram.Opens[n0]; o != nil && slices.Contains(o.Under, n.ID) {
 			continue
 		}
 		bx, by, bw, bh := box(n.Box)
-		fill, line, color, width := ColorNodeFill, ColorNodeLine, ColorInk, 0.75
+		fill, line, color, width := Colors.ColorNodeFill, Colors.ColorNodeLine, Colors.ColorInk, 0.75
 		switch {
 		case focused(n.ID):
-			fill, line, width = ColorFocusFill, ColorFocusLine, 2
+			fill, line, width = Colors.ColorFocusFill, Colors.ColorFocusLine, 2
 		case !touched[n.ID] && len(step.Focus) > 0:
-			line, color = ColorDimLine, ColorDimText
+			line, color = Colors.ColorDimLine, Colors.ColorDimText
 		}
 		nameSize := nodeSize
 		if n.NameSize > 0 {
@@ -400,7 +406,7 @@ func drawDiagram(diagram *Diagram, scene *deck.Scene, n int, camera Box, k, x, y
 		}
 		paragraphs := []Paragraph{{Runs: []Run{{Text: n.Label}}, Size: nameSize, LineHeight: lineHeight(nameSize, lineHeightTitle), Color: color, Bold: true, Align: AlignCenter}}
 		if len(n.Role) > 0 {
-			paragraphs = append(paragraphs, Paragraph{Runs: runsOf([][]deck.Span{n.Role}), Size: roleSize, LineHeight: lineHeight(roleSize, lineHeightText), Color: ColorMuted, Align: AlignCenter})
+			paragraphs = append(paragraphs, Paragraph{Runs: runsOf([][]deck.Span{n.Role}), Size: roleSize, LineHeight: lineHeight(roleSize, lineHeightText), Color: Colors.ColorMuted, Align: AlignCenter})
 		}
 		g.Elements = append(g.Elements, &TextBox{Name: "node " + n.ID, X: bx, Y: by, W: bw, H: bh, Inset: 2, Fill: fill, Line: line, LineWidth: width, Round: true, Anchor: AnchorMiddle, Paragraphs: paragraphs})
 	}
@@ -427,13 +433,12 @@ func drawEvent(view deck.View, e EventShape, step deck.Step, at func(float64, fl
 	var out []Element
 	{
 		active := e.ID == step.Active
-		color := FamilyColors[e.Family]
-		labelColor := ColorInk
-		// A message that a later step has passed is drawn lighter; a
-		// relation lasts and keeps its colour.
+		color := Colors.FamilyColors[e.Family]
+		labelColor := Colors.ColorInk
+		// Width and label weight distinguish the active message. Every
+		// connector keeps its protocol colour against the selected paper.
 		if !active && e.Kind != deck.EventRelation {
-			color = tint(color, 0.45)
-			labelColor = ColorMuted
+			labelColor = Colors.ColorMuted
 		}
 		// On a scrolled ladder the rows above the view, and those under
 		// the heads at its top, are not drawn, as in the HTML.
@@ -446,7 +451,7 @@ func drawEvent(view deck.View, e EventShape, step deck.Step, at func(float64, fl
 			if active {
 				lineW = 1.75
 			}
-			out = append(out, &TextBox{Name: "event " + e.ID, X: bx, Y: by, W: bw, H: bh, Inset: 2, Fill: ColorProcessFill, Line: ColorProcessLine, LineWidth: lineW, Round: true, Anchor: AnchorMiddle,
+			out = append(out, &TextBox{Name: "event " + e.ID, X: bx, Y: by, W: bw, H: bh, Inset: 2, Fill: Colors.ColorProcessFill, Line: Colors.ColorProcessLine, LineWidth: lineW, Round: true, Anchor: AnchorMiddle,
 				Paragraphs: []Paragraph{{Runs: []Run{{Text: e.LabelText()}}, Size: labelSize * 0.9, LineHeight: lineHeight(labelSize*0.9, lineHeightText), Color: labelColor, Bold: active, Align: AlignCenter}}})
 			return out
 		}
@@ -463,7 +468,7 @@ func drawEvent(view deck.View, e EventShape, step deck.Step, at func(float64, fl
 		paragraphs := []Paragraph{{Runs: []Run{{Text: e.LabelText()}}, Size: labelSize, LineHeight: lineHeight(labelSize, 1.2), Color: labelColor, Bold: active, Align: AlignCenter}}
 		if sub := e.SubText(); sub != "" {
 			if view == deck.ViewMap {
-				paragraphs = append(paragraphs, Paragraph{Runs: []Run{{Text: sub}}, Size: subSize, LineHeight: lineHeight(subSize, 1.2), Color: ColorMuted, Align: AlignCenter})
+				paragraphs = append(paragraphs, Paragraph{Runs: []Run{{Text: sub}}, Size: subSize, LineHeight: lineHeight(subSize, 1.2), Color: Colors.ColorMuted, Align: AlignCenter})
 			} else {
 				paragraphs[0].Runs = append(paragraphs[0].Runs, Run{Text: " " + sub})
 			}
@@ -496,25 +501,25 @@ func drawInterior(in *InteriorShape, o *Opening, step deck.Step, at func(float64
 	if t := in.Tether; t != [4]float64{} {
 		x1, y1 := at(o.X+t[0], o.Y+t[1])
 		x2, y2 := at(o.X+t[2], o.Y+t[3])
-		out = append(out, &Line{Name: "tether " + in.Node, X1: x1, Y1: y1, X2: x2, Y2: y2, Color: ColorFocusLine, Width: 1.25, Dash: true})
+		out = append(out, &Line{Name: "tether " + in.Node, X1: x1, Y1: y1, X2: x2, Y2: y2, Color: Colors.ColorFocusLine, Width: 1.25, Dash: true})
 	}
-	out = append(out, &Rect{Name: "inside " + in.Node, X: fx, Y: fy, W: fw, H: fh, Fill: ColorWhite, Line: ColorFocusLine, Round: true})
+	out = append(out, &Rect{Name: "inside " + in.Node, X: fx, Y: fy, W: fw, H: fh, Fill: Colors.ColorPaper, Line: Colors.ColorFocusLine, Round: true})
 	nameSize, roleSize := max(InteriorNameSize*k, minNodeSize), max(InteriorRoleSize*k, minRoleSize)
 	hx, hy, _, hh := local(in.Head)
 	nameW := textWidth(in.Label, nameSize, false, true) + 4
 	out = append(out, &TextBox{Name: "inside name " + in.Node, X: hx, Y: hy, W: nameW, H: hh, Anchor: AnchorMiddle, NoWrap: true,
-		Paragraphs: []Paragraph{{Runs: []Run{{Text: in.Label}}, Size: nameSize, LineHeight: lineHeight(nameSize, lineHeightTitle), Color: ColorInk, Bold: true}}})
+		Paragraphs: []Paragraph{{Runs: []Run{{Text: in.Label}}, Size: nameSize, LineHeight: lineHeight(nameSize, lineHeightTitle), Color: Colors.ColorInk, Bold: true}}})
 	if len(in.Role) > 0 {
 		rx := hx + nameW + 10*k
 		out = append(out, &TextBox{Name: "inside role " + in.Node, X: rx, Y: hy, W: fx + fw - rx, H: hh, Anchor: AnchorMiddle, NoWrap: true,
-			Paragraphs: []Paragraph{{Runs: runsOf([][]deck.Span{in.Role}), Size: roleSize, LineHeight: lineHeight(roleSize, lineHeightTitle), Color: ColorMuted}}})
+			Paragraphs: []Paragraph{{Runs: runsOf([][]deck.Span{in.Role}), Size: roleSize, LineHeight: lineHeight(roleSize, lineHeightTitle), Color: Colors.ColorMuted}}})
 	}
 	partSize := max(PartLabelSize*k, minPartLabelSize)
 	for _, p := range in.Parts {
 		px, py, pw, ph := local(p.Box)
 		// The name sits in the room above the first chip, as on the stage.
-		out = append(out, &TextBox{Name: "part " + in.Node + "." + p.ID, X: px, Y: py, W: pw, H: ph, Inset: partNameInset * k, Fill: ColorStage, Line: ColorNodeLine, Round: true,
-			Paragraphs: []Paragraph{{Runs: runsOf([][]deck.Span{p.Label}), Size: partSize, LineHeight: lineHeight(partSize, lineHeightTitle), Color: ColorMuted, Bold: true}}})
+		out = append(out, &TextBox{Name: "part " + in.Node + "." + p.ID, X: px, Y: py, W: pw, H: ph, Inset: partNameInset * k, Fill: Colors.ColorStage, Line: Colors.ColorNodeLine,
+			Paragraphs: []Paragraph{{Runs: runsOf([][]deck.Span{p.Label}), Size: partSize, LineHeight: lineHeight(partSize, lineHeightTitle), Color: Colors.ColorMuted, Bold: true}}})
 	}
 	valueSize, noteSize := max(ValueSize*k, minValueSize), max(ValueNoteSize*k, minValueNoteSize)
 	for _, e := range in.Events {
@@ -524,15 +529,15 @@ func drawInterior(in *InteriorShape, o *Opening, step deck.Step, at func(float64
 		active := e.ID == step.Active
 		if e.Kind == deck.EventValue {
 			vx, vy, vw, vh := local(e.Box)
-			fill, line, width := ColorWhite, ColorNodeLine, 0.75
-			if active {
-				fill, line, width = ColorFocusFill, ColorFocusLine, 1.75
+			fill, line, width := Colors.ColorPaper, Colors.ColorNodeLine, 0.75
+			if active || slices.Contains(step.Trace, e.ID) {
+				fill, line, width = Colors.ColorFocusFill, Colors.ColorFocusLine, 1.75
 			}
 			var paragraphs []Paragraph
 			if caption := e.ValueCaption(); caption != "" {
-				paragraphs = append(paragraphs, Paragraph{Runs: []Run{{Text: caption}}, Size: noteSize, LineHeight: lineHeight(noteSize, lineHeightText), Color: ColorMuted, Align: AlignCenter})
+				paragraphs = append(paragraphs, Paragraph{Runs: []Run{{Text: caption}}, Size: noteSize, LineHeight: lineHeight(noteSize, lineHeightText), Color: Colors.ColorMuted, Align: AlignCenter})
 			}
-			paragraphs = append(paragraphs, Paragraph{Runs: []Run{{Text: e.Label}}, Size: valueSize, LineHeight: lineHeight(valueSize, 1.15), Color: ColorInk, Bold: true, Align: AlignCenter})
+			paragraphs = append(paragraphs, Paragraph{Runs: []Run{{Text: e.Label}}, Size: valueSize, LineHeight: lineHeight(valueSize, 1.15), Color: Colors.ColorInk, Bold: true, Align: AlignCenter})
 			out = append(out, &TextBox{Name: "value " + e.ID, X: vx, Y: vy, W: vw, H: vh, Inset: 2, Fill: fill, Line: line, LineWidth: width, Round: true, Anchor: AnchorMiddle, NoWrap: true, Paragraphs: paragraphs})
 			continue
 		}
@@ -560,20 +565,12 @@ func hiddenRow(e EventShape, camera Box) bool {
 	return y < camera.Y+ladderTop+ladderHeadH+8 || !camera.contains(e.LabelX, e.LabelY)
 }
 
-// tint mixes a colour with white: share 0 keeps it, 1 makes it white.
-func tint(hex string, share float64) string {
-	var r, g, b int
-	fmt.Sscanf(hex, "%02x%02x%02x", &r, &g, &b)
-	mix := func(c int) int { return int(math.Round(float64(c) + (255-float64(c))*share)) }
-	return fmt.Sprintf("%02X%02X%02X", mix(r), mix(g), mix(b))
-}
-
 // headParagraphs are the name of the head of a lifeline and, under it,
 // its role.
 func headParagraphs(l LifelineShape, nameSize, roleSize float64, color string) []Paragraph {
 	out := []Paragraph{{Runs: []Run{{Text: l.Label}}, Size: nameSize, LineHeight: lineHeight(nameSize, lineHeightTitle), Color: color, Bold: true, Align: AlignCenter}}
 	if len(l.Role) > 0 {
-		out = append(out, Paragraph{Runs: runsOf([][]deck.Span{l.Role}), Size: roleSize, LineHeight: lineHeight(roleSize, lineHeightTitle), Color: ColorMuted, Align: AlignCenter})
+		out = append(out, Paragraph{Runs: runsOf([][]deck.Span{l.Role}), Size: roleSize, LineHeight: lineHeight(roleSize, lineHeightTitle), Color: Colors.ColorMuted, Align: AlignCenter})
 	}
 	return out
 }
