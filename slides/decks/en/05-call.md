@@ -37,6 +37,25 @@ nodes:
   - {id: mmtel, label: MMTel AS, role: supplementary services, at: [4, 1]}
   - {id: dns, label: DNS, role: ENUM records, at: [3, 2]}
 events:
+  # What registration left
+  - id: reg-sr
+    do: keeps the Service-Route
+    at: ue1
+    fields:
+      - Set up by registration: Service-Route
+      - Used in the call: To send the UE's requests to its S-CSCF.
+  - id: reg-ip
+    do: keeps the IP association
+    at: pcscf
+    fields:
+      - Set up by registration: IP association
+      - Used in the call: To check that a request comes from the registered UE.
+  - id: reg-path
+    do: keeps the UE's Path
+    at: scscf
+    fields:
+      - Set up by registration: Path
+      - Used in the call: To send requests for the UE to its P-CSCF.
   # The caller's side (steps 1 to 3)
   - id: inv-ue1-p
     msg: INVITE
@@ -1017,22 +1036,6 @@ To begin: does UE 1 know the IP address of UE 2? It does not. It knows a telepho
 
 ---
 
-## What the call takes over from registration
-
-A call uses three things that registration set up.
-
-| Set up by registration | Kept by | Used in the call |
-| --- | --- | --- |
-| Service-Route | UE | To send the UE's requests to its S-CSCF. |
-| Path | S-CSCF | To send requests for the UE to its P-CSCF. |
-| IP association | P-CSCF | To check that a request comes from the registered UE. |
-
-- Both UEs register before the call, as in the registration deck. Their REGISTERs open the capture.
-
-> Guide: [registration, "10. The S-CSCF accepts: 200 OK"](../../../docs/guide/en/registration.md#10-the-s-cscf-accepts-200-ok)
-
----
-
 ## The nodes
 
 ```ims-scene
@@ -1048,21 +1051,30 @@ steps:
       Only the voice flows in the left column, between the UEs and the IMS-AGW.
   - id: ues
     title: UE 1 (172.28.0.100) and UE 2 (172.28.0.101)
+    only: [reg-sr]
+    active: reg-sr
     focus: [ue1, ue2]
     text: |
       UE 1 is the caller, `+1-202-555-0101`. UE 2 is the callee, `+1-202-555-0102`.
-      UE 1 does not know the address of UE 2. It knows only the number.
+      UE 1 does not know UE 2's address. It knows the number, and the Service-Route it got at registration.
   - id: pcscf
     title: P-CSCF (172.28.0.40)
+    only: [reg-ip]
     focus: [pcscf]
-    text: Serves both UEs. One call passes it twice, first on the caller's side, then on the callee's.
+    text: |
+      It serves both UEs, and one call passes it twice: first on the caller's side, then on the callee's.
+      With the IP association made at registration, it checks that a request comes from the registered UE.
   - id: scscf
     title: S-CSCF (172.28.0.30)
+    only: [reg-path]
     focus: [scscf]
     checkpoint: true
-    text: It serves both UEs too, so it is both the caller's and the callee's S-CSCF.
+    text: |
+      It serves both UEs too, so it is both the caller's and the callee's S-CSCF.
+      It sends requests for a UE along the Path it learnt at registration, to that UE's P-CSCF.
   - id: icscf
     title: I-CSCF (172.28.0.20) and HSS (172.28.0.10)
+    only: []
     focus: [icscf, hss]
     text: The I-CSCF is the entry point of the callee's home network. It asks the HSS where the callee is.
   - id: mmtel
@@ -1096,10 +1108,10 @@ steps:
 | MMTel AS | 172.28.0.75 | Takes the INVITE of the caller and of the callee, and sends each back. |
 
 - One node acts in two positions, for the caller and for the callee: the key to reading the capture of this deck. In a real network the two sides are often other nodes, in other networks.
-- Here the MMTel AS sends each INVITE back unchanged. The deck on supplementary services shows what it does.
 - The HSS (172.28.0.10) answers the I-CSCF's location query over Cx, and the MMTel AS's query for the service settings over Sh.
+- A call uses three things that registration set up: the Service-Route, the Path and the IP association. Both UEs register before the call, as in the registration deck. Their REGISTERs open the capture.
 
-> Guide: ["The nodes"](../../../docs/guide/en/call.md#the-nodes)
+> Guide: ["The nodes"](../../../docs/guide/en/call.md#the-nodes), [registration, "10. The S-CSCF accepts: 200 OK"](../../../docs/guide/en/registration.md#10-the-s-cscf-accepts-200-ok)
 
 ---
 
@@ -1112,20 +1124,16 @@ nodes: [ue1, pcscf, scscf, mmtel, icscf, hss, ue2]
 lead: The INVITE passes the S-CSCF twice, and visits the MMTel AS each time.
 steps:
   - id: orig
-    title: The INVITE reaches the caller's S-CSCF (1, 2)
+    title: "The caller's side: the INVITE passes the S-CSCF and the AS (1 to 3)"
     whole: true
-    show: [inv-ue1-p, inv-p-s]
-    detail: []
-    text: UE 1 sends the INVITE to the P-CSCF, which sends it to the S-CSCF of the Service-Route.
-  - id: as-orig
-    title: The AS on the caller's side sends a new INVITE back (3)
-    whole: true
-    show: [inv-s-as1, inv-as-s1]
+    show: [inv-ue1-p, inv-p-s, inv-s-as1, inv-as-s1]
     active: inv-s-as1
     detail: []
-    text: An iFC has the S-CSCF send the INVITE to the AS. The AS sends a new INVITE back, with a Call-ID of its own.
+    text: |
+      UE 1 sends the INVITE to the P-CSCF, which sends it to the S-CSCF of the Service-Route.
+      An iFC has the S-CSCF send it to the AS, which sends a new INVITE back, with a Call-ID of its own.
   - id: entry
-    title: The entry point asks where the callee is (4, 5)
+    title: "The entry point: it asks where the callee is (4, 5)"
     whole: true
     show: [inv-s-i, lir, lia, inv-i-s]
     active: lir
@@ -1134,46 +1142,22 @@ steps:
     text: |
       The S-CSCF turns the number into a SIP URI and sends the INVITE to the I-CSCF.
       The I-CSCF asks the HSS for the callee's S-CSCF, and the INVITE comes back to the same S-CSCF.
-  - id: as-term
-    title: The AS on the callee's side sends it back again (6)
-    whole: true
-    show: [inv-s-as2, inv-as-s2]
-    active: inv-s-as2
-    detail: []
-    text: This time the S-CSCF serves the callee, and visits the same AS.
   - id: term
-    title: The INVITE follows the Path to UE 2 (6, 7)
+    title: "The callee's side: through the AS to UE 2 (6, 7)"
     whole: true
-    show: [inv-s-p, inv-p-ue2]
+    checkpoint: true
+    show: [inv-s-as2, inv-as-s2, inv-s-p, inv-p-ue2]
     active: inv-p-ue2
     detail: []
     text: |
-      The new INVITEs of the AS give one call three dialogs:
-      UE 1 with the caller's AS (dialog 1), the two ASs (dialog 2), and the callee's AS with UE 2 (dialog 3).
-```
-
-The INVITE passes the nodes in this order.
-
-```ladder
-UE 1, P-CSCF, S-CSCF, MMTel AS, I-CSCF, HSS, UE 2
-UE 1 -> P-CSCF -> S-CSCF: INVITE (orig) // 1 - 2
-S-CSCF -> MMTel AS: INVITE (orig) // 3
-S-CSCF <- MMTel AS: new INVITE
-S-CSCF -> I-CSCF: INVITE // 4
-I-CSCF <-> HSS: LIR, LIA // 5
-I-CSCF -> S-CSCF: INVITE (term) // 6
-S-CSCF -> MMTel AS: INVITE (term)
-S-CSCF <- MMTel AS: new INVITE
-S-CSCF -> P-CSCF: INVITE (term) // 6
-P-CSCF -> UE 2: INVITE (term) // 7
+      Serving the callee now, the S-CSCF visits the same AS, then follows the Path to UE 2.
+      The new INVITEs of the AS give the call three dialogs: UE 1 with the caller's AS, the two ASs, and the callee's AS with UE 2.
 ```
 
 - `orig` is the originating position, the caller's side; `term` the terminating position, the callee's side.
 - The AS is a routeing B2BUA (TS 24.229 5.7.5): its new INVITE has a Call-ID of its own, so one call has three dialogs. The deck on supplementary services shows how the AS makes them.
 
----
-
-## The parts of the call
+The call falls into these parts. The numbers in brackets in the headings are the numbers 1 to 13 of the guide's ladder.
 
 | Part | Steps | What happens |
 | --- | --- | --- |
@@ -1182,8 +1166,6 @@ P-CSCF -> UE 2: INVITE (term) // 7
 | The callee's side | 6 and 7 | The AS is passed, and the INVITE follows the Path to the callee's UE. |
 | The answer | 8 to 11 | 183, PRACK, 180, PRACK, 200 OK, ACK. |
 | Voice and hang-up | 12 and 13 | RTP through the relay. BYE ends the call. |
-
-- This table is the map of the deck. The numbers in brackets in the headings are the numbers 1 to 13 of the guide's ladder.
 
 ---
 
@@ -1209,19 +1191,15 @@ steps:
       The top Route lacks the `term` of its Path, so this pass is the caller's side.
       The `c=` of the SDP that came is still UE 1's address.
   - id: context
-    title: It asks the media relay for a context
+    title: It has the media relay make a context
+    active: ctx1-post
     zoom: [ue1, agw, ue2, pcscf]
-    show: [ctx1-post]
+    show: [ctx1-post, ctx1-ok]
     checkpoint: true
+    detail: [ctx1-post, ctx1-ok]
     text: |
-      It asks for an access termination towards UE 1 and a core termination towards the network.
-      This is not SIP: it is a small HTTP API of this project.
-  - id: context-ok
-    title: The media relay returns the context
-    zoom: [ue1, agw, ue2, pcscf]
-    show: [ctx1-ok]
-    active: ctx1-ok
-    text: The relay answers with the addresses of the two terminations. The P-CSCF keeps the context as the one of its side.
+      Over a small HTTP API of this project, not SIP, it asks for an access termination towards UE 1 and a core one towards the network.
+      The relay answers with their addresses, and the P-CSCF keeps the context as the one of its side.
   - id: set
     title: It tells the access termination where to send
     zoom: [ue1, agw, ue2, pcscf]
@@ -1303,17 +1281,15 @@ steps:
     checkpoint: true
     text: The S-CSCF finds its `odi` in it and goes on with the next iFC.
   - id: enum
-    title: The S-CSCF looks up ENUM
-    only: [inv-as-s1, enum-q]
-    active: enum-q
-    zoom: [scscf, dns, mmtel]
-    text: It asks for the NAPTR of a name made of the digits of the number, reversed, one label each.
-  - id: enum-answer
-    title: The NAPTR answer makes the SIP URI
-    show: [enum-a]
-    zoom: [scscf, dns, mmtel]
+    title: The S-CSCF looks up ENUM, and the NAPTR makes the SIP URI
     checkpoint: true
-    text: The service is `E2U+sip`. A regular expression makes the SIP URI from the number.
+    only: [inv-as-s1, enum-q, enum-a]
+    active: enum-a
+    zoom: [scscf, dns, mmtel]
+    detail: [enum-q, enum-a]
+    text: |
+      It asks for the NAPTR of a name made of the digits of the number, reversed, one label each.
+      The service of the answer is `E2U+sip`, and a regular expression makes the SIP URI from the number.
   - id: uri
     title: The Request-URI becomes a SIP URI
     show: [s-uri]
@@ -1322,6 +1298,13 @@ steps:
     text: |
       This is the first change of the Request-URI of UE 1's INVITE.
       For a number with no record, the S-CSCF answers 404.
+  - id: whole
+    title: The caller's side is done
+    whole: true
+    only: [inv-ue1-p, inv-p-s, inv-s-as1, inv-as-s1, enum-q, enum-a]
+    active: ''
+    detail: []
+    text: "The INVITE has passed the P-CSCF, the S-CSCF and the AS, and the DNS has made its target a SIP URI. Next: the entry point of the callee's home network."
 ```
 
 | Look at | What to see |
@@ -1350,33 +1333,29 @@ id: entry
 lead: The I-CSCF asks the HSS for the callee's S-CSCF, and the INVITE comes back to the same S-CSCF.
 steps:
   - id: lookup
-    title: The S-CSCF looks for the I-CSCF
-    only: [loc-q]
-    zoom: [icscf, scscf, dns]
-    text: As the P-CSCF did for the REGISTER, it looks up the domain of the Request-URI with NAPTR and SRV.
-  - id: lookup-answer
-    title: It finds the entry point of the home network
-    show: [loc-a]
-    zoom: [icscf, scscf, dns]
+    title: The S-CSCF finds the entry point of the home network in the DNS
     checkpoint: true
-    text: The answer is the address of the I-CSCF, the entry point of that domain.
+    only: [loc-q, loc-a]
+    active: loc-a
+    zoom: [icscf, scscf, dns]
+    text: |
+      As the P-CSCF did for the REGISTER, it looks up the domain of the Request-URI with NAPTR and SRV.
+      The answer is the address of the I-CSCF, the entry point of that domain.
   - id: forward
     title: The INVITE reaches the I-CSCF over TCP
     only: [inv-s-i]
     zoom: [icscf, scscf, dns]
     checkpoint: true
     text: The INVITE has grown at every hop and is over 1300 bytes now. From the S-CSCF on, the Via shows `SIP/2.0/TCP`.
-  - id: lir
-    title: The I-CSCF asks where the callee is (LIR)
-    show: [lir]
-    zoom: [icscf, hss, scscf]
-    text: "Cx command 302. It asks what the UAR of registration asks: which S-CSCF serves the user."
   - id: lia
-    title: The HSS names the S-CSCF (LIA)
-    show: [lia]
+    title: The I-CSCF asks where the callee is, and the HSS names the S-CSCF (LIR, LIA)
+    show: [lir, lia]
     zoom: [icscf, hss, scscf]
     checkpoint: true
-    text: UE 2 is registered, so the HSS returns the Server-Name of the S-CSCF where UE 2 registered.
+    detail: [lir, lia]
+    text: |
+      Cx command 302 asks what the UAR of registration asks: which S-CSCF serves the user.
+      UE 2 is registered, so the HSS returns the Server-Name of the S-CSCF where UE 2 registered.
   - id: back
     title: The INVITE comes back to the same S-CSCF
     show: [inv-i-s]
@@ -1472,6 +1451,13 @@ steps:
     show: [inv-p-ue2]
     zoom: [ue1, agw, ue2, pcscf]
     text: "It goes to the address that UE 2's REGISTER came from, not to the Contact: behind NAT only that address reaches the UE."
+  - id: whole
+    title: The whole way of the INVITE
+    whole: true
+    only: [inv-ue1-p, inv-p-s, inv-s-as1, inv-as-s1, inv-s-i, lir, lia, inv-i-s, inv-s-as2, inv-as-s2, inv-s-p, inv-p-ue2]
+    active: ''
+    detail: []
+    text: "The INVITE passed the S-CSCF twice, visiting the AS each time, and the I-CSCF at the entry of the callee's network, and reached UE 2."
 ```
 
 | Look at | What to see |
@@ -1565,38 +1551,21 @@ steps:
     active: r183-p-s3
     checkpoint: true
     text: The P-CSCF rewrites the SDP to name the core termination of context 2.
-  - id: to-as
-    title: The 183 reaches the callee's AS
-    show: [r183-s-as3]
-    active: r183-s-as3
-    detail: []
-    text: The far end of dialog 3 is the callee's AS.
-  - id: dialog2
-    title: The AS copies the 183 onto the next dialog
-    only: [r183-as-s2, r183-s-i]
-    zoom: [icscf, hss, scscf, mmtel]
+  - id: retrace
+    title: The 183 retraces the way of the INVITE
+    whole: true
+    show: [r183-s-as3, r183-as-s2, r183-s-i, r183-i-s, r183-s-as2, r183-as-s1]
     active: r183-s-i
     detail: []
-    text: A response follows the Via of the INVITE, so it passes the I-CSCF too.
-  - id: dialog2-back
-    title: The 183 reaches the caller's AS
-    show: [r183-i-s, r183-s-as2]
-    zoom: [icscf, hss, scscf, mmtel]
-    active: r183-s-as2
-    detail: []
-    text: From the I-CSCF it goes back to the S-CSCF, its second pass there, and on to the caller's AS.
-  - id: dialog1
-    title: The caller's AS copies the 183 onto dialog 1
-    only: [r183-as-s1]
-    active: r183-as-s1
-    detail: []
-    text: The caller's AS copies the 183 onto dialog 1 and sends it to the S-CSCF.
+    text: |
+      Each AS copies the 183 onto its next dialog. A response follows the Via of the INVITE, so it passes the I-CSCF too.
+      The S-CSCF relays this 183 three times.
   - id: to-pcscf
     title: The 183 reaches the caller's P-CSCF
-    show: [r183-s-p1]
+    only: [r183-as-s1, r183-s-p1]
     active: r183-s-p1
     detail: []
-    text: The S-CSCF follows the Via back to the caller's P-CSCF.
+    text: The S-CSCF follows the Via, and returns the 183 that the caller's AS copied to the caller's P-CSCF.
   - id: relay1
     title: The caller's P-CSCF tells the relay of the answer too
     show: [mod1-put, mod1-ok]
@@ -1604,16 +1573,15 @@ steps:
     zoom: [ue1, agw, ue2, pcscf]
     checkpoint: true
     text: This answer comes from the network side, so it tells the core termination where to send.
-  - id: ue1
+  - id: ue1-sdp
     title: The 183 reaches UE 1
     show: [r183-p-ue1]
+    hide: [mod1-put, mod1-ok, r183-s-p1, r183-as-s1]
     zoom: [ue1, agw, ue2, pcscf]
-    text: UE 1 sees the access termination of its own context. Each UE talks only to the media relay.
-  - id: ue1-sdp
-    title: The SDP that UE 1 sees
-    only: [r183-p-ue1]
     detail: [r183-p-ue1]
-    text: The SDP of the 183 to UE 1 names the access termination of context 1, not UE 2.
+    text: |
+      The SDP of the 183 to UE 1 names the access termination of context 1, not UE 2.
+      Each UE talks only to the media relay.
 ```
 
 | Look at | What to see |
@@ -1647,20 +1615,15 @@ steps:
       The PRACK follows the route set, through the P-CSCF and the S-CSCF.
       The AS at the far end of dialog 1 answers 200 at once.
   - id: dialog2
-    title: The AS sends a PRACK of its own on the next dialog
-    only: [prack-as-s2, prack-s-as2]
+    title: The AS sends a PRACK of its own on the next dialog, and the 200 comes back
+    checkpoint: true
+    only: [prack-as-s2, prack-s-as2, pok-as-s2, pok-s-as2]
     zoom: [icscf, hss, scscf, mmtel]
     active: prack-s-as2
     detail: []
-    text: The PRACK of dialog 2 goes from the caller's AS through the S-CSCF to the callee's AS. It skips the I-CSCF.
-  - id: dialog2-ok
-    title: The callee's AS answers the PRACK with 200
-    show: [pok-as-s2, pok-s-as2]
-    zoom: [icscf, hss, scscf, mmtel]
-    active: pok-s-as2
-    detail: []
-    checkpoint: true
-    text: The 200 goes back the same way to the caller's AS.
+    text: |
+      The PRACK of dialog 2 goes from the caller's AS through the S-CSCF to the callee's AS, and the 200 comes back the same way.
+      Neither passes the I-CSCF.
   - id: dialog3
     title: The PRACK reaches UE 2, which answers 200
     whole: true
@@ -1726,6 +1689,8 @@ steps:
 - The callee's AS acknowledges UE 2's 200 at once, so the ACK to UE 2 may come before the 200 to UE 1. The order of messages of different dialogs is not fixed; the order of the rows is one example.
 - The 180 and its PRACK take the way of the 183, so this figure leaves them out.
 
+- Dialog 1 is confirmed last, when the 200 OK reaches UE 1 and UE 1 sends the ACK.
+
 ---
 
 ## 180, 200 OK and ACK (10, 11)
@@ -1750,36 +1715,22 @@ steps:
     checkpoint: true
     text: The 200 OK carries no SDP. The answer came in the reliable 183.
   - id: to-as
-    title: The 200 OK reaches the callee's AS
-    show: [ok-p-s3, ok-s-as3]
-    active: ok-s-as3
-    detail: []
-    whole: true
-    text: The 200 OK takes the way of the 183, through the P-CSCF and the S-CSCF, to the callee's AS.
-  - id: ack3
-    title: The callee's AS acknowledges at once
-    whole: true
-    show: [ack-as-s3, ack-s-p3, ack-p-ue2]
+    title: The 200 OK reaches the callee's AS, which acknowledges at once
+    checkpoint: true
+    show: [ok-p-s3, ok-s-as3, ack-as-s3, ack-s-p3, ack-p-ue2]
     active: ack-p-ue2
     detail: []
-    checkpoint: true
+    whole: true
     text: |
-      The AS acknowledges UE 2's 200 on its own dialog at once.
+      The 200 OK takes the way of the 183 to the callee's AS, which acknowledges it on its own dialog at once.
       So the ACK to UE 2 can come before the 200 to UE 1.
   - id: dialog2
-    title: The 200 OK of dialog 2 passes the I-CSCF
-    only: [ok-as-s2, ok-s-i]
+    title: The 200 OK of dialog 2 passes the I-CSCF on its way to the caller's AS
+    only: [ok-as-s2, ok-s-i, ok-i-s, ok-s-as2]
     zoom: [icscf, hss, scscf, mmtel]
     active: ok-s-i
     detail: []
-    text: The 200 OK follows the Via, so it passes the I-CSCF as the 183 did.
-  - id: dialog2-back
-    title: The 200 OK reaches the caller's AS
-    show: [ok-i-s, ok-s-as2]
-    zoom: [icscf, hss, scscf, mmtel]
-    active: ok-s-as2
-    detail: []
-    text: From the I-CSCF it goes back to the S-CSCF and on to the caller's AS.
+    text: The 200 OK follows the Via, so it passes the I-CSCF as the 183 did, then goes back to the S-CSCF and on to the caller's AS.
   - id: dialog2-ack
     title: The caller's AS sends the ACK
     only: [ack-as-s2, ack-s-as2]
@@ -1789,18 +1740,13 @@ steps:
     checkpoint: true
     text: The ACK follows the route set, so it skips the I-CSCF.
   - id: dialog1
-    title: The 200 OK reaches UE 1
+    title: The 200 OK reaches UE 1, and UE 1 sends the ACK
     whole: true
-    only: [ok-as-s1, ok-s-p1, ok-p-ue1]
-    active: ok-p-ue1
-    text: Dialog 1 is confirmed now.
-  - id: ack1
-    title: UE 1 sends the ACK
-    whole: true
-    show: [ack-ue1-p, ack-p-s1, ack-s-as1]
+    only: [ok-as-s1, ok-s-p1, ok-p-ue1, ack-ue1-p, ack-p-s1, ack-s-as1]
     active: ack-ue1-p
-    text: The ACK follows the route set to the AS at the far end of dialog 1.
-
+    text: |
+      Dialog 1 is confirmed now.
+      The ACK follows the route set to the AS at the far end of dialog 1.
 ```
 
 | Look at | What to see |
@@ -1953,19 +1899,14 @@ id: bye
 lead: The BYE goes dialog by dialog too, and the P-CSCF removes the context of its side when the 200 passes.
 steps:
   - id: bye1
-    title: UE 1 sends the BYE
+    title: UE 1 sends the BYE, and the caller's AS answers 200
     whole: true
-    only: [bye-ue1-p, bye-p-s1, bye-s-as1]
+    only: [bye-ue1-p, bye-p-s1, bye-s-as1, bok-as-s1, bok-s-p1, bok-p-ue1]
     active: bye-ue1-p
     checkpoint: true
-    text: The BYE is a request within the dialog, and follows the route set to the caller's AS.
-  - id: ok1
-    title: The caller's AS answers 200
-    whole: true
-    show: [bok-as-s1, bok-s-p1, bok-p-ue1]
-    active: bok-s-p1
-    detail: []
-    text: The AS answers UE 1's BYE on its own dialog.
+    text: |
+      The BYE is a request within the dialog, and follows the route set to the caller's AS.
+      The AS answers UE 1's BYE on its own dialog.
   - id: delete1
     title: The P-CSCF removes context 1
     show: [del1, del1-ok]
@@ -1976,37 +1917,26 @@ steps:
       It removes it when the 200 passes. It waits for the answer because a BYE can be turned down.
       No SIP message shows the removal: the P-CSCF calls the API of the relay.
   - id: dialog2
-    title: The AS sends a BYE of its own on the next dialog
-    only: [bye-as-s2, bye-s-as2]
+    title: The AS sends a BYE of its own on the next dialog, and the 200 comes back
+    only: [bye-as-s2, bye-s-as2, bok-as-s2, bok-s-as2]
     zoom: [icscf, hss, scscf, mmtel]
     active: bye-s-as2
     detail: []
-    text: The BYE of dialog 2 goes from the caller's AS through the S-CSCF to the callee's AS. The 200 to UE 1 and the BYE to UE 2 may come in either order.
-  - id: dialog2-ok
-    title: The callee's AS answers the BYE with 200
-    show: [bok-as-s2, bok-s-as2]
-    zoom: [icscf, hss, scscf, mmtel]
-    active: bok-s-as2
-    detail: []
-    text: The 200 goes back the same way to the caller's AS.
+    text: |
+      The BYE of dialog 2 goes from the caller's AS through the S-CSCF to the callee's AS, and the 200 comes back the same way.
+      The 200 to UE 1 and the BYE to UE 2 may come in either order.
   - id: dialog3
-    title: The BYE reaches UE 2
+    title: The BYE reaches UE 2, which sends the last 200
     whole: true
-    only: [bye-as-s3, bye-s-p3, bye-p-ue2]
+    only: [bye-as-s3, bye-s-p3, bye-p-ue2, bok-ue2-p, bok-p-s3, bok-s-as3]
     active: bye-p-ue2
     detail: []
     checkpoint: true
-    text: The callee's AS sends a BYE on dialog 3.
-  - id: ok3
-    title: UE 2 sends the last 200
-    whole: true
-    only: [bok-ue2-p, bok-p-s3, bok-s-as3]
-    active: bok-ue2-p
-    detail: []
-    text: The last 200 comes from UE 2.
+    text: The callee's AS sends a BYE on dialog 3, and the last 200 comes from UE 2.
   - id: delete2
     title: The P-CSCF removes context 2
     show: [del2, del2-ok]
+    hide: [bye-as-s3, bye-s-p3, bye-p-ue2, bok-ue2-p]
     active: del2
     zoom: [ue1, agw, ue2, pcscf]
     text: The context of the pass on the callee's side goes too, when the 200 passes.
