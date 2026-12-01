@@ -1173,6 +1173,7 @@ The call falls into these parts. The numbers in brackets in the headings are the
 
 ```ims-scene
 id: orig-pcscf
+nodes: [ue1, agw, ue2, pcscf, scscf]
 lead: The INVITE that leaves the P-CSCF names the media relay, not UE 1.
 steps:
   - id: send
@@ -1543,7 +1544,7 @@ steps:
     title: The callee's P-CSCF tells the media relay of the answer
     show: [mod2-put, mod2-ok]
     active: mod2-put
-    zoom: [ue1, agw, ue2, pcscf]
+    zoom: [ue1, agw, ue2, pcscf, icscf]
     text: It tells the termination that faces the answering side, the access one here, where UE 2 receives.
   - id: up
     title: The 183 reaches the S-CSCF
@@ -1570,14 +1571,14 @@ steps:
     title: The caller's P-CSCF tells the relay of the answer too
     show: [mod1-put, mod1-ok]
     active: mod1-put
-    zoom: [ue1, agw, ue2, pcscf]
+    zoom: [ue1, agw, ue2, pcscf, icscf]
     checkpoint: true
     text: This answer comes from the network side, so it tells the core termination where to send.
   - id: ue1-sdp
     title: The 183 reaches UE 1
     show: [r183-p-ue1]
     hide: [mod1-put, mod1-ok, r183-s-p1, r183-as-s1]
-    zoom: [ue1, agw, ue2, pcscf]
+    zoom: [ue1, agw, ue2, pcscf, icscf]
     detail: [r183-p-ue1]
     text: |
       The SDP of the 183 to UE 1 names the access termination of context 1, not UE 2.
@@ -1768,6 +1769,7 @@ steps:
 
 ```ims-scene
 id: media
+nodes: [ue1, agw, ue2, pcscf]
 lead: The RTP flows only between a UE and the media relay, and passes two contexts inside the relay.
 steps:
   - id: send
