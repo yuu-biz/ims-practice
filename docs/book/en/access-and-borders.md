@@ -32,7 +32,7 @@ A VoLTE phone attaches to the access network before it registers. The network gi
 
 ### The keys of the USIM in place of a password
 
-Registration has the same shape as for a softphone: two REGISTERs. The first says who, the network asks its question in a 401, and the second answers it. What differs is the question and the answer. The HSS of the network computes an authentication vector, good for one use, from the same keys as the USIM. With a value in the question, the phone checks that the network knows the same keys too, a direction that SIP Digest, where only the network checked the phone, did not have. This scheme is called IMS AKA.
+Registration has the same shape as for a softphone: two REGISTERs. The first says who, the network asks its question in a 401, and the second answers it. What differs is the question and the answer. The HSS of the network computes an authentication vector, good for one use, from the same keys as the USIM. Before it answers, the phone checks, with a value in the question, that the network knows the same keys. With the softphone's SIP Digest, this implementation's UE also checks the network, by the `rspauth` of the 200 OK; with IMS AKA the network is checked at the time of the question, and the same computation yields the keys of the protection with the P-CSCF. This scheme is called IMS AKA.
 
 ### Security associations with the P-CSCF
 

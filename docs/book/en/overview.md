@@ -31,7 +31,7 @@ The figure places the IMS nodes of this setup by their jobs. The four drawn stro
 
 There are also the SC (the SMS service centre), which keeps short messages and delivers them; the IBCF and the TrGW at the border with the networks of other operators; and the DNS, which finds the nodes. The SC is a node of the SMS network, not of the IMS; the IP-SM-GW reaches it over Diameter.
 
-The CSCFs only decide where a request goes. The application servers change what a call is, and the MRF makes media of its own (TS 23.228 4.7). The later chapters build on this split.
+The CSCFs control the signalling of registrations and sessions. The S-CSCF authenticates the user, keeps the registration and decides where a request goes, but no CSCF carries packets of voice. The application servers change what a call is, and the MRF makes media of its own (TS 23.228 4.7). The later chapters build on this split.
 
 The Lab, the OAM server and the capture container are on the same network, but they are not part of the IMS. No call waits for an answer from any of them. The Lab and the capture are the subject of [Watching the signalling](observing.md).
 
@@ -47,7 +47,7 @@ Before a UE can call or be called, the network has to know it. Registration sett
 4. The S-CSCF asks the HSS for the data to authenticate with, in a MAR, and answers the UE with a challenge in a 401. The UE sends a second REGISTER with its answer. The second one too passes the P-CSCF and the I-CSCF, and the I-CSCF asks the HSS again and sends it to the same S-CSCF.
 5. The S-CSCF checks the answer, tells the HSS of the registration with a SAR and receives the user profile. It stores the binding and answers 200 OK.
 
-Once the registration is done, three nodes each remember something different. The HSS remembers the serving S-CSCF. The S-CSCF remembers the contact of the UE (Contact) and the route of the requests to the UE (Path). The UE remembers the route of its own requests (Service-Route). The I-CSCF remembers nothing.
+Once the registration is done, three nodes each remember something different. The HSS remembers the serving S-CSCF. The S-CSCF remembers the contact of the UE (Contact) and the route of the requests to the UE (Path). The UE remembers the route of its own requests (Service-Route). The I-CSCF keeps no lasting state per user.
 
 Why there are two REGISTERs is the subject of [Why a UE sends REGISTER twice](registration-two-registers.md), and how the two routes are used is that of [Which request follows Path and which follows Service-Route](registration-routes.md).
 
