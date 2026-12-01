@@ -66,7 +66,7 @@ go run ./cmd/slides -repo-url https://github.com/<owner>/<repository>/blob/<comm
 
 The text of the Book is plain Markdown in [docs/book/](../docs/book/en/README.md), which the repository host shows as it is. The generator reads three shapes in the text:
 
-- An image that points to `figures/<deck>.<scene>.<step>.svg` is a figure. It draws that step of that scene of the deck in the same language as a whole diagram. A map is drawn whole; a ladder diagram from its first row to the last row of that step. Below the diagram go the table of the fields that the step shows in `detail`, and below that the legend of the line styles and the basis of the diagram (the behaviour of this implementation, a procedure of the specification, or an example for the explanation). The SVG uses no CSS and no script, so it opens on its own as an image.
+- An image that points to `figures/<deck>.<scene>.<step>.svg` is a figure. It draws the scene and step from the deck in the same language. Maps normally show the network. On a map without groups, opening a node frames its parts and the endpoints of every visible signal. A ladder diagram shows its first visible row through its last. Below the diagram go the table of the fields that the step shows in `detail`, and below that the legend of the line styles and the basis of the diagram (the behaviour of this implementation, a procedure of the specification, or an example for the explanation). The SVG uses no CSS and no script, so it opens on its own as an image.
 - A code block right below a paragraph that is only a link to a file is an excerpt of that file. As in the decks, it must equal consecutive lines of the file.
 - A link to a chapter file in the same directory is a link to a chapter.
 
@@ -117,7 +117,7 @@ Known limits:
 
 ## The HTML
 
-One file per deck, which opens from disk and loads nothing from the network. One slide shows at a time, scaled to the window. A page of text is drawn from the same boxes as the pptx. A scene is a stage: its question as the title, the diagram, the text of the current step with the fields of its message, and a button that opens the longer explanation of the scene.
+One file per deck, which opens from disk and loads nothing from the network. One slide shows at a time, scaled to the window. A page of text is drawn from the same boxes as the pptx. The heading above a scene diagram names the action in the current step. Message fields appear beside the diagram. The band below it explains the action and its place in the scene.
 
 | Key | What it does |
 | --- | --- |
@@ -130,11 +130,11 @@ One file per deck, which opens from disk and loads nothing from the network. One
 | `r` | The reading view; Escape goes back |
 | `f` | Full screen |
 
-The bar under the stage has the same buttons, a list of the slides, and a button for each step of the current scene. Space and Enter on a button press the button and do not step.
+The bar under the stage has the same buttons, a list of the slides, and a button for each step of the current scene. Use ↻ to replay the current step, including a step opened by a link. Space or Enter activates the focused button. Leaving the tab stops playback at the selected step.
 
 The address names the slide and the step: `#select/uaa` for the step `uaa` of the scene `select`, `#12` for slide 12 when it is a page of text. A link or a reload opens the same state, and stepping to it, stepping back to it or opening it from its address draw the same picture: each step is drawn from its complete state, not from the step before it. An address that names no slide opens the first. The link to the deck in the other language keeps the address, so it opens the same step.
 
-A step moves in the order of cause and effect. A node that the step before had open closes back into its box; the view glides to what the step is about; a node that the step opens grows out of its box, and then shows its parts and the values they hold; a message is drawn as it leaves, with a dot running along it from its sender to its receiver, and its label, the work of the receiver, the values that change and the card of its fields come when it arrives. A node that changes a value before it sends a message changes it first, and then the message leaves. A value that takes the place of another shows the old one for a moment, then strikes it through as the new one comes. "Less motion", or the setting of the system that asks for less motion, leaves all of it out and shows the end state of the step at once; nothing is lost. On a narrow screen, such as a phone, the slides are not scaled down: the text flows, the diagram takes the width of the screen, and the text of the step follows below it.
+A step moves in the order of cause and effect. A node that the step before had open closes back into its box; the view glides to what the step is about; a node that the step opens grows out of its box, and then shows its parts and the values they hold; a message is drawn as it leaves, with an arrowhead moving from its sender to its receiver, and its label, the work of the receiver, the values that change and the card of its fields come when it arrives. A node that changes a value before it sends a message changes it first, and then the message leaves. A value that takes the place of another shows the old one for a moment, then strikes it through as the new one comes. "Less motion", or the setting of the system that asks for less motion, leaves all of it out and shows the end state of the step at once; nothing is lost. On a narrow screen, such as a phone, the slides are not scaled down: the text flows, the diagram takes the width of the screen, and the text of the step follows below it. On a landscape phone, a close-up on a ladder keeps the active exchange and its node names in view.
 
 The reading view shows every slide one after the other: a page of text as flowing text, and a scene at each of its checkpoints, as the pptx does, followed by its longer explanation. Printing prints the reading view; "Save as PDF" in the print dialog makes a PDF of it.
 
@@ -259,6 +259,8 @@ A label is plain text. A row with a label wider than the diagram, or a participa
 | `two-columns` | `[layout: two-columns]` | The same, with the blocks in two columns of equal width. |
 | `summary` | `[layout: summary]` | The blocks on a tinted panel, for "What this deck covers". |
 
+To keep existing HTML links when inserting slides, put `[page-id: 20]` before the heading (and before a layout hint) of the plain page formerly reached at `#20`. Use the same positive integer in both languages. Visible page numbers follow the reading order. Each address must be unique within the deck. A scene already has its own ID.
+
 Every slide has the footer of the deck at the bottom left, and every slide but the first its number at the bottom right. A slide whose content is too tall gets a smaller text, down to 80%; below that the check fails.
 
 ### Scenes
@@ -353,6 +355,7 @@ The name of a message is the name of the signal (`REGISTER`, `UAA`, `200 OK`) an
 | Key | What it is |
 | --- | --- |
 | `id` | The name of the scene in the address, `#select/uaa`. It is unique in the deck and the same in both languages. |
+| `compact` | Set to `true` on a map to close gaps left by omitted rows and columns. The nodes keep their relative order and their positions stay fixed throughout the scene. |
 | `view` | `map` (the default): the nodes on their grid, each message between its two nodes. `ladder`: a lifeline for each node and a row for each event, in the order in which the steps show them. |
 | `nodes` | The nodes that the scene draws. A map draws every node of the model by default, a ladder those that its events touch. |
 | `lead` | One line under the title: the answer to the question of the scene. |
@@ -366,6 +369,7 @@ The name of a message is the name of the signal (`REGISTER`, `UAA`, `200 OK`) an
 | `id`, `title`, `text` | The name of the step in the address, its title (a name of what happens, not a number), and a line or two that say what the diagram now shows. |
 | `show`, `hide`, `only` | The events that the step draws: those of the step before, minus `hide`, plus `show`. `only` starts over from its list. |
 | `active` | The event that the step is about; it is drawn strongest. By default it is the last message or process that the step adds. `active: ''` makes none. |
+| `trace` | Visible value event IDs to follow inside the open node. For example, `trace: [digest-nonce, stored-nonce]` marks both copies of N1 while the storage operation remains active. |
 | `focus` | The nodes drawn strongest; by default the ends of the active event. The other nodes that no drawn event touches are drawn faint. |
 | `zoom` | The nodes that the HTML closes in on, with the events between them. Without it the view frames the nodes that the step is about, and a step about every node shows the whole diagram. |
 | `detail` | The events whose fields the step shows; by default the active event, if it has fields. Two events side by side, such as the first and the second UAA, compare them. |
@@ -394,7 +398,20 @@ How to choose and split the scenes:
 
 ### Change the look, or add a layout
 
-The look is in [internal/layout/theme.go](internal/layout/theme.go): the colours, the fonts, the sizes of the text and the frame of the content slides. Both outputs take it from there, and so does the theme of the pptx.
+The fonts, type sizes and page dimensions are shared by every theme. [Layout settings](internal/layout/theme.go)
+
+The default `editorial` palette has warm paper and a clay accent. `forest` pairs pale green with pine ink. `graphite` uses a charcoal background and light signals. To render the same source with another palette, run these commands in `slides/`.
+
+```sh
+go run ./cmd/slides -theme forest -out dist/forest build
+go run ./cmd/slides -theme forest figures
+```
+
+The first command writes HTML and editable PowerPoint files to `dist/forest/{ja,en}/`. The second writes the Book’s generated SVGs to `dist/book/forest/{ja,en}/figures/`. Running `figures` with the default theme updates the Book’s checked-in figures.
+
+To add a palette, copy [editorial.json](internal/layout/themes/editorial.json) to another JSON file in the same directory. Its filename without the extension becomes the value of `-theme`. Choose `light` or `dark` for the browser controls under `scheme`. In `primitive`, name each pigment and give six hexadecimal digits for red, green and blue. In `semantic`, assign a pigment to each role. For example, the Editorial theme binds `sip` to `ultramarine`. Keep the role names so HTML arrows, editable lines in PowerPoint and Book legends follow the same choice. Components use the shared [token bindings](internal/layout/colors.go). Scene sources and motion use event IDs.
+
+Run `go test -timeout 500s ./internal/layout -run TestThemeContrast`. Build the new palette and open the same scene at a wide and a narrow width. Check the active and earlier messages, their labels, and the legend.
 
 A new layout takes four places:
 
