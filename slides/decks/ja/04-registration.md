@@ -967,12 +967,14 @@ steps:
       Authorization で、どの秘密の識別子を認証するかを先に伝えます。
   - id: naptr
     title: P-CSCF がドメインの NAPTR を引く
+    zoom: [ue, pcscf, dns, icscf]
     show: [dns-naptr, dns-naptr-ans]
     active: dns-naptr-ans
     detail: [dns-naptr, dns-naptr-ans]
     text: RFC 3263 の手順です。答えで、UDP の SIP がどの名前で提供されているかが分かります。
   - id: srv
     title: その名前の SRV を引く
+    zoom: [ue, pcscf, dns, icscf]
     hide: [dns-naptr, dns-naptr-ans]
     show: [dns-srv, dns-srv-ans]
     active: dns-srv-ans
@@ -981,6 +983,7 @@ steps:
     text: 引く名前は、前の答えが決めます。答えは I-CSCF の名前とポート 5060 です。
   - id: answer
     title: その名前の A を引き、I-CSCF のアドレスが分かる
+    zoom: [ue, pcscf, dns, icscf]
     hide: [dns-srv, dns-srv-ans]
     show: [dns-a, dns-a-ans]
     active: dns-a-ans
@@ -989,6 +992,7 @@ steps:
     text: ホーム網の入口は 172.28.0.20 の 5060 番です。3 つの問い合わせは、どれも前の答えで次の名前が決まります。
   - id: add
     title: P-CSCF がヘッダを足す
+    zoom: [ue, pcscf, dns, icscf]
     show: [pcscf-path]
     focus: [pcscf]
     text: |
@@ -996,6 +1000,7 @@ steps:
       P-CSCF の前と後の REGISTER の違いは、この 4 つのヘッダです。
   - id: forward
     title: REGISTER が I-CSCF に届く
+    whole: true
     show: [reg1-p-i]
     text: ここから先はホーム網の中です。担当の S-CSCF はまだ決まっていません。
 ```
@@ -1050,6 +1055,7 @@ steps:
       この構成の候補は 1 台です。
   - id: forward
     title: 選んだ S-CSCF へ転送する
+    whole: true
     show: [reg1-i-s]
     text: |
       Request-URI が S-CSCF に書き換わり、Via は 3 つになります。
