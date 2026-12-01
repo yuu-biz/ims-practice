@@ -151,6 +151,13 @@ func TestPeerGroupMovesToTheSecondHSSWhenTheFirstIsDrained(t *testing.T) {
 		t.Fatalf("the group asked %s, want the first instance %s", host, first)
 	}
 
+	// The client has its answer, but the node counts the request as in
+	// flight until the follow-up that runs after the answer was written
+	// (diameter.Node.AfterAnswer), which can be a moment later. A shut
+	// down in that moment ends in SHUTTINGDOWN and locks only when the
+	// follow-up has run, so wait until nothing is in flight.
+	until(t, "the first request to count as answered", func() bool { return one.hss.requests.Load() == 0 })
+
 	// No request is in flight, so the shut down locks the instance at
 	// once and the DPRs have gone out by the time it answers.
 	if state := one.set(t, maintenance.ShuttingDown); state.AdministrativeState != maintenance.Locked {

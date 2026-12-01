@@ -154,29 +154,40 @@ func (g *IPSMGW) Handle(request *diam.Message) *diam.Message {
 // goes out to the HSS once its answer is on its way.
 func (g *IPSMGW) mtForwardShortMessage(ctx context.Context, message *diam.Message, r sgd.MTForwardShortMessageRequest) sgd.MTForwardShortMessageAnswer {
 	log := g.log.With("command", "TFR", "session_id", r.SessionID, "user_name", r.UserName)
-	if !g.unlocked() {
-		// RFC 6733 7.1.3: the SMS-GMSC should try an alternate peer,
-		// and the Service Centre tries the other instances of the
-		// IP-SM-GW in the realm. The delivery has not begun, so nothing
-		// is lost by refusing it.
-		log.Info("short message refused while not unlocked")
-		return answer(diameter.Base(diameter.DiameterTooBusy))
-	}
-	g.userArrived()
-	defer g.userQuit()
 
 	// A copy is answered with the first copy's delivery before anything
 	// that depends on the user as the IP-SM-GW holds it now: the UE may
 	// have deregistered since, and a refusal would have the SC deliver
-	// the short message again.
+	// the short message again. That holds while the IP-SM-GW is out of
+	// service as well: answering a copy begins no delivery, and a
+	// DIAMETER_TOO_BUSY would tell the SC that the delivery had not begun
+	// although the first copy delivered it (RFC 6733 3 asks for the same
+	// answer to a duplicate). The Service Centre, with no other instance
+	// to send the copy to, would then deliver the short message again.
 	request := diameter.DuplicateKey(r.OriginHost, r.EndToEndID)
-	switch first, ok, err := g.store.TFR(ctx, request, time.Now()); {
-	case err != nil:
-		log.Warn("the TFR was not told from a copy: the store failed", "error", err.Error())
-		return answer(diameter.Base(diameter.DiameterUnableToComply))
-	case ok:
+	first, copied, err := g.store.TFR(ctx, request, time.Now())
+	if err == nil && copied {
+		g.userArrived()
+		defer g.userQuit()
 		return g.answerToCopy(ctx, r, first, log)
 	}
+	if !g.unlocked() {
+		// RFC 6733 7.1.3: the SMS-GMSC should try an alternate peer,
+		// and the Service Centre tries the other instances of the
+		// IP-SM-GW in the realm. No delivery of this request has begun,
+		// so nothing is lost by refusing it.
+		if err != nil {
+			log = log.With("store_error", err.Error())
+		}
+		log.Info("short message refused while not unlocked")
+		return answer(diameter.Base(diameter.DiameterTooBusy))
+	}
+	if err != nil {
+		log.Warn("the TFR was not told from a copy: the store failed", "error", err.Error())
+		return answer(diameter.Base(diameter.DiameterUnableToComply))
+	}
+	g.userArrived()
+	defer g.userQuit()
 
 	user, correlated, err := g.recipientOfUserName(ctx, r.UserName)
 	if err != nil {

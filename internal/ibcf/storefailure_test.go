@@ -49,7 +49,9 @@ func TestAnINVITEWhoseReplacesCannotBeReadGets500(t *testing.T) {
 	if got := p.b.rec.requests("ue", sip.INVITE); len(got) != 0 {
 		t.Errorf("network B's UE got %d INVITEs", len(got))
 	}
-	if got := p.a.counter(t, `ims_ibcf_requests_rejected_total{peer="peer-b",direction="exit",method="INVITE",status="500"}`); got != 1 {
+	refusedINVITEs := `ims_ibcf_requests_rejected_total{peer="peer-b",direction="exit",method="INVITE",status="500"}`
+	p.a.waitCounter(t, refusedINVITEs, 1)
+	if got := p.a.counter(t, refusedINVITEs); got != 1 {
 		t.Errorf("network A counted %v INVITEs it answered 500, want 1", got)
 	}
 }

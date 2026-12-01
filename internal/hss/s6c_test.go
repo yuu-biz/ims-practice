@@ -316,6 +316,127 @@ func TestSendRoutingInfoOfTheIPSMGWIsNotForwarded(t *testing.T) {
 	n.ipsmgw.none(t)
 }
 
+// TS 29.338 Table 5.2.1.1-2: the HSS puts the IMSI in User-Name of a
+// successful SRA, and of a DIAMETER_ERROR_ABSENT_USER answer to an
+// IP-SM-GW while UNRI is not set. The IMSI tells the IP-SM-GW that the
+// user is absent in the CS and PS domains but not marked unreachable in
+// the IMS (TS 29.002 17.7.7). An HSS that serves those domains sets MNRF
+// or MNRG for the absent user of the query itself, not UNRI (TS 29.338
+// 5.2.1.3), so the IMSI goes by UNRI as the query found it. The SMS-GMSC
+// gets the MT Correlation ID of the IP-SM-GW in place of the IMSI, and
+// no User-Name with an absent user.
+func TestSendRoutingInfoGivesTheIPSMGWTheIMSIOfAnAbsentUser(t *testing.T) {
+	const imsiA = "001010000000001"
+	absent := diameter.Experimental(sgd.DiameterErrorAbsentUser)
+	for _, tc := range []struct {
+		name       string
+		fromIPSMGW bool
+		// registered has the IP-SM-GW registered for the user when the
+		// query comes, and unri has it report before that a delivery found
+		// the user absent.
+		registered, unri bool
+		flags            sgd.SRRFlags
+		result           diameter.Result
+		userName         string
+		// waiting is whether the address of the SC is in the message
+		// waiting data after the query.
+		waiting bool
+	}{
+		{"IP-SM-GW, success", true, true, false, 0, success, imsiA, false},
+		{"IP-SM-GW, absent user, UNRI clear", true, false, false, 0, absent, imsiA, true},
+		{"IP-SM-GW, absent user, UNRI clear, single attempt", true, false, false, sgd.SRRSingleAttemptDelivery, absent, imsiA, false},
+		{"IP-SM-GW, absent user, UNRI set", true, true, true, 0, absent, "", true},
+		{"IP-SM-GW, absent user, UNRI set, no registration", true, false, true, 0, absent, "", true},
+		{"SMS-GMSC, success", false, true, false, 0, success, mtCorrelationID, false},
+		{"SMS-GMSC, absent user, UNRI clear", false, false, false, 0, absent, "", true},
+		{"SMS-GMSC, absent user, UNRI clear, single attempt", false, false, false, sgd.SRRSingleAttemptDelivery, absent, "", false},
+		{"SMS-GMSC, absent user, UNRI set", false, true, true, 0, absent, "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			n := newS6cNetwork(t)
+			if tc.registered || tc.unri {
+				n.register(t)
+			}
+			if tc.unri {
+				if a := n.rdr(t, msisdnA, sgd.SMDeliveryCauseAbsentUser); a.Result != success {
+					t.Fatalf("RDA = %v", a.Result)
+				}
+			}
+			if !tc.registered && tc.unri {
+				// The UE deregistered, and the IP-SM-GW took its
+				// registration out of the HSS.
+				if r := n.pur(t, sh.UserIdentity{PublicIdentity: impu}, []sh.DataReference{sh.SMSRegistrationInfo},
+					smsRegistrationOverS6c("")); r != success {
+					t.Fatalf("PUR = %v", r)
+				}
+			}
+			if u := n.subscriber(t); u.UNRI != tc.unri {
+				t.Fatalf("before the query, UNRI = %v", u.UNRI)
+			}
+
+			query := sgd.SendRoutingInfoForSMRequest{MSISDN: msisdnA, SCAddress: scAddress, SRRFlags: tc.flags}
+			var answer *diam.Message
+			if tc.fromIPSMGW {
+				query.Header = diameter.NewHeader(n.node, "", realm)
+				answer = n.request(t, query.Message())
+			} else {
+				query.Header = diameter.NewHeader(n.scNode, "", realm)
+				answer = n.requestFromSC(t, query.Message())
+			}
+			a, err := sgd.ParseSendRoutingInfoForSMAnswer(answer)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if a.Result != tc.result || a.UserName != tc.userName {
+				t.Errorf("SRA = %v with User-Name %q, want %v with %q", a.Result, a.UserName, tc.result, tc.userName)
+			}
+			if waiting := slices.Contains(n.subscriber(t).MessageWaitingData, scAddress); waiting != tc.waiting {
+				t.Errorf("the address of the SC in the message waiting data = %v, want %v", waiting, tc.waiting)
+			}
+		})
+	}
+}
+
+// An SMS-GMSC that writes the name of the IP-SM-GW in Origin-Host of a
+// query for an absent user gets no IMSI: the HSS tells the IP-SM-GW by
+// the peer the query came from (TS 29.338 Table 5.2.1.1-2).
+func TestAbsentUserQueryThatNamesTheIPSMGWFromAnotherPeerGetsNoIMSI(t *testing.T) {
+	n := newS6cNetwork(t)
+	header := diameter.NewHeader(n.scNode, "", realm)
+	header.OriginHost = ipsmgwHost
+	a, err := sgd.ParseSendRoutingInfoForSMAnswer(n.requestFromSC(t,
+		sgd.SendRoutingInfoForSMRequest{Header: header, MSISDN: msisdnA, SCAddress: scAddress}.Message()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Result != diameter.Experimental(sgd.DiameterErrorAbsentUser) || a.UserName != "" {
+		t.Errorf("SRA = %v with User-Name %q, want DIAMETER_ERROR_ABSENT_USER without one", a.Result, a.UserName)
+	}
+}
+
+// This HSS sets UNRI for the absent user of a query, in place of MNRF and
+// MNRG (the SIMPLIFIED note of sendRoutingInfoForSM). A second query of
+// the IP-SM-GW for the same absent user then finds UNRI set and gets no
+// IMSI, where an HSS that keeps the flags apart would send it again.
+func TestASecondAbsentUserQueryOfTheIPSMGWGetsNoIMSI(t *testing.T) {
+	n := newS6cNetwork(t)
+	var names []string
+	for range 2 {
+		a, err := sgd.ParseSendRoutingInfoForSMAnswer(n.request(t, sgd.SendRoutingInfoForSMRequest{
+			Header: diameter.NewHeader(n.node, "", realm), MSISDN: msisdnA, SCAddress: scAddress}.Message()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a.Result != diameter.Experimental(sgd.DiameterErrorAbsentUser) {
+			t.Fatalf("SRA = %v, want DIAMETER_ERROR_ABSENT_USER", a.Result)
+		}
+		names = append(names, a.UserName)
+	}
+	if names[0] != "001010000000001" || names[1] != "" {
+		t.Errorf("User-Name of the two answers = %q, want the IMSI and then none", names)
+	}
+}
+
 // TS 23.040 3.2.7a and RFC 6733 6.7.1: the HSS tells the query of an
 // IP-SM-GW by the peer it came from. A query of the SMS-GMSC that writes
 // the IP-SM-GW's name in Origin-Host is still forwarded, and the SMS-GMSC
@@ -1226,22 +1347,44 @@ func TestSendRoutingInfoGoesToAnotherInstanceOfTheIPSMGW(t *testing.T) {
 }
 
 // RFC 6733 7.1.3: an IP-SM-GW that answers DIAMETER_TOO_BUSY has the HSS
-// try an alternate peer, the next instance, which gets the same query
-// with the T flag (5.5.4).
+// try an alternate peer, the next instance. That answer is an error
+// answer, after which the T flag must not be set (RFC 6733 3), so each
+// instance gets the query as the SMS-GMSC sent it: with its End-to-End
+// Identifier, and with the T flag only when the SMS-GMSC set it, which
+// an agent keeps.
 func TestSendRoutingInfoLeavesAnIPSMGWThatIsTooBusy(t *testing.T) {
 	n := newS6cNetwork(t)
 	n.register(t)
 	second := n.anotherIPSMGW(t)
 	n.ipsmgw.busy.Store(true)
 
-	a := n.srr(t, msisdnA)
-	if a.Result != success || a.ServingNode == nil || a.ServingNode.IPSMGWName != "ipsmgw-2."+realm {
-		t.Fatalf("SRA = %v with %+v, want the answer of the second instance", a.Result, a.ServingNode)
-	}
-	first, again := n.ipsmgw.next(t), second.next(t)
-	if first.Header.EndToEndID != again.Header.EndToEndID || again.Header.CommandFlags&diam.RetransmittedFlag == 0 {
-		t.Errorf("second query: End-to-End Identifier %#x, flags %#x; want %#x with the T flag",
-			again.Header.EndToEndID, again.Header.CommandFlags, first.Header.EndToEndID)
+	for _, sentAgain := range []bool{false, true} {
+		query := sgd.SendRoutingInfoForSMRequest{
+			Header:            diameter.NewHeader(n.scNode, "", realm),
+			MSISDN:            msisdnA,
+			SupportedFeatures: sgd.SMSFSupport,
+			SCAddress:         scAddress,
+		}.Message()
+		if sentAgain {
+			// The SMS-GMSC sends again a query that got no answer before,
+			// with the End-to-End Identifier of the first.
+			query.Header.CommandFlags |= diam.RetransmittedFlag
+			query.Header.EndToEndID = 0x5c0ffee5
+		}
+		a, err := sgd.ParseSendRoutingInfoForSMAnswer(n.requestFromSC(t, query))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a.Result != success || a.ServingNode == nil || a.ServingNode.IPSMGWName != "ipsmgw-2."+realm {
+			t.Fatalf("SRA = %v with %+v, want the answer of the second instance", a.Result, a.ServingNode)
+		}
+		for _, got := range []*diam.Message{n.ipsmgw.next(t), second.next(t)} {
+			retransmitted := got.Header.CommandFlags&diam.RetransmittedFlag != 0
+			if got.Header.EndToEndID != query.Header.EndToEndID || retransmitted != sentAgain {
+				t.Errorf("query to %s: End-to-End Identifier %#x, T flag %v; want %#x of the SMS-GMSC, and the T flag %v",
+					identityOf(got, avp.DestinationHost), got.Header.EndToEndID, retransmitted, query.Header.EndToEndID, sentAgain)
+			}
+		}
 	}
 
 	// With no instance left that takes it, the answer of the last one

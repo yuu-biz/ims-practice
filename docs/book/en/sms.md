@@ -307,7 +307,7 @@ func (h *HSS) routeToServingNode(ctx context.Context, request *diam.Message, r s
 
 `fromIPSMGW` takes the peer that the query came from, not the Origin-Host that the query writes, for an IP-SM-GW when it is the IP-SM-GW of the registration or another of its instances: a peer of its realm that announced both Sh and S6c in its CER, which of the nodes that connect to an HSS only an IP-SM-GW does. `forwardToIPSMGW` writes the IP-SM-GW in Destination-Host, appends a Route-Record of the peer the query came from, keeps the Origin-Host and the End-to-End Identifier of the SMS-GMSC, and restores the Hop-by-Hop Identifier of the query in the answer it passes back (RFC 6733 6.1.9, 6.2.2). A query that has passed this HSS already is a loop and gets DIAMETER_LOOP_DETECTED (6.1.3). The HSS reaches the IP-SM-GW over the connection that the IP-SM-GW opened to it. When the IP-SM-GW of the registration is not connected to this instance of the HSS, or answers DIAMETER_TOO_BUSY, the HSS forwards the query to another IP-SM-GW of the same realm that is connected: the HSS chooses the destination of a query it forwards, and the instances of the IP-SM-GW share the state of their users. Only when none takes it does the HSS answer DIAMETER_UNABLE_TO_DELIVER. `TestSendRoutingInfoIsForwardedToTheRegisteredIPSMGW`, `TestSendRoutingInfoGoesToAnotherInstanceOfTheIPSMGW`, `TestSendRoutingInfoLeavesAnIPSMGWThatIsTooBusy`, `TestSendRoutingInfoWithNoIPSMGWConnected`, `TestSendRoutingInfoThatLoops` and `TestSendRoutingInfoThatNamesTheIPSMGWFromAnotherPeerIsForwarded` in `internal/hss/s6c_test.go` check each of these.
 
-The IP-SM-GW answers in place of the HSS. Whether it asks the HSS first is where the standards part: TS 23.204 6.4 step 3b and TS 29.338 5.2.1.4 have it always send an SRR of its own, while TS 24.341 5.3.3.3, the procedure of the IP-SM-GW itself, has it answer at once when it knows a public user identity of the number, and ask the HSS only when it knows none. This IP-SM-GW follows TS 24.341 5.3.3.3. It read the IMSI over Sh at the registration, it reaches no other domain, and an SRR of its own would have this HSS, which names no MSC, SGSN or MME, answer DIAMETER_ERROR_ABSENT_USER and write the SC into the MWD (TS 29.338 5.2.1.3).
+The IP-SM-GW answers in place of the HSS. Whether it asks the HSS first is where the standards part: TS 23.204 6.4 step 3b and TS 29.338 5.2.1.4 have it always send an SRR of its own, while TS 24.341 5.3.3.3, the procedure of the IP-SM-GW itself, has it answer at once when it knows a public user identity of the number, and ask the HSS only when it knows none. This IP-SM-GW follows TS 24.341 5.3.3.3. It read the IMSI over Sh at the registration, and it reaches no other domain. An SRR of its own would gain it nothing: this HSS, which keeps no MSC, SGSN or MME, answers for a registered user only with this IP-SM-GW itself as the serving node (`routeToServingNode` in `internal/hss/s6c.go`).
 
 [internal/ipsmgw/routing.go](../../../internal/ipsmgw/routing.go)
 
@@ -459,7 +459,7 @@ The SC reports the same failure with an RDR of its own, as an SMS-GMSC does (TS 
 
 ```go
 	if r.SMDeliveryOutcome.IPSMGWSMDeliveryOutcome != nil &&
-		!h.reportFromIPSMGW(cmp.Or(h.node.ReceivedFrom(request), r.OriginHost), r.OriginRealm, u) {
+		!h.fromIPSMGWOfRealm(cmp.Or(h.node.ReceivedFrom(request), r.OriginHost), r.OriginRealm, u) {
 		log.Info("delivery status report of an SMS-GMSC: the HSS ignores what it says, since the IP-SM-GW reports itself")
 		return sgd.ReportSMDeliveryStatusAnswer{Result: diameter.Base(diameter.DiameterSuccess)}
 	}
@@ -467,7 +467,7 @@ The SC reports the same failure with an RDR of its own, as an SMS-GMSC does (TS 
 
 ![After the TFA of the absent user, the IP-SM-GW's RDR with ABSENT_USER has the HSS put the SC in the MWD; the SC's RDR of the same failure gets an RDA and changes nothing](figures/06-sms.absent.ignored.svg)
 
-`reportFromIPSMGW` takes the report of the IP-SM-GW that the user is registered with, and of any other IP-SM-GW of the realm that is connected to this HSS: an IP-SM-GW may report about a user whose registration with it has gone, such as a UE registered without SMS over IP. The HSS records the report of the IP-SM-GW with this function.
+`fromIPSMGWOfRealm` takes the report of the IP-SM-GW that the user is registered with, and of any other IP-SM-GW of the realm that is connected to this HSS: an IP-SM-GW may report about a user whose registration with it has gone, such as a UE registered without SMS over IP. The HSS records the report of the IP-SM-GW with this function.
 
 [internal/hss/store.go](../../../internal/hss/store.go)
 

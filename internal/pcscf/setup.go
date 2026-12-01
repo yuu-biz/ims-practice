@@ -339,12 +339,16 @@ var mediaEvents = []policy.EventKind{policy.LossOfBearer, policy.ReleaseOfBearer
 // retransmission of the 2xx, so an answer that has been authorised is
 // not sent again.
 //
-// A UE whose registration has no policy session does not come through
-// the EPC, and its calls get no policy control. While the subscription
-// of the registration is pending, the P-CSCF cannot tell that yet, and
-// asks the PCRF: the PCRF binds the session to the UE's IP-CAN session,
-// or finds none for a UE that did not come through the EPC, whose call
-// then goes on without policy control.
+// A UE whose registration has no policy session, and awaits none, gets
+// no policy control for its calls. That is so for a UE that does not
+// come through the EPC, for which the PCRF answered 5065
+// (IP-CAN_SESSION_NOT_AVAILABLE), and also when the subscription to the
+// signalling path failed otherwise, got no answer in time, or ended with
+// the loss of the signalling bearer: the registration does not tell
+// these apart. While the subscription of the registration is pending,
+// the P-CSCF asks the PCRF: the PCRF binds the session to the UE's
+// IP-CAN session, or finds none for a UE that did not come through the
+// EPC, whose call then goes on without policy control.
 //
 // Of the choices that A.1 and A.2.0 leave to the P-CSCF, it sends no
 // service information for an offer alone, and it enables the flows as

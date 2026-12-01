@@ -34,10 +34,10 @@ import (
 // over Sh when it registered itself for the user (regevent.go), and it
 // reaches no domain besides the IMS (sgd.go), so the serving nodes of
 // the other domains are of no use to it. An SRR of its own for every
-// query would also have the HSS of this project, which names no MSC,
-// SGSN or MME, answer DIAMETER_ERROR_ABSENT_USER for a user that the
-// IMS reaches, and write the address of the SC into the message waiting
-// data (TS 29.338 5.2.1.3).
+// query would gain it nothing either: the HSS of this project keeps no
+// MSC, SGSN or MME, and answers it for a registered user with this
+// IP-SM-GW itself as the serving node (routeToServingNode in
+// internal/hss).
 
 // MTCorrelationLifetime is how long an MT Correlation ID stands for the
 // IMSI it was given out for. TS 23.040 3.2.7a asks only that the ID be

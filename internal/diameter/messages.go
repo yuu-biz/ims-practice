@@ -113,14 +113,13 @@ func CommandUnsupportedAnswer(local Identity, request *diam.Message) *diam.Messa
 
 // ProtocolErrorAnswer is the answer of RFC 6733 7.2 that local gives a
 // request with a protocol error, one of the Result-Codes of 7.1.3: the E
-// bit is set, and the Result-Code is code. An agent that cannot send a
-// request on answers DIAMETER_UNABLE_TO_DELIVER this way (6.1), and one
-// that finds a loop DIAMETER_LOOP_DETECTED (6.1.3).
+// bit is set beside the P bit of the request, as in any answer (6.2),
+// and the Result-Code is code. An agent that cannot send a request on
+// answers DIAMETER_UNABLE_TO_DELIVER this way (6.1), and one that finds
+// a loop DIAMETER_LOOP_DETECTED (6.1.3).
 func ProtocolErrorAnswer(local Identity, request *diam.Message, code uint32) *diam.Message {
 	m := NewAnswer(request)
-	// Where the answer of an application carries the P bit of its
-	// request, this one carries the E bit alone.
-	m.Header.CommandFlags = diam.ErrorFlag
+	m.Header.CommandFlags |= diam.ErrorFlag
 	local.AddOrigin(m)
 	m.NewAVP(avp.ResultCode, avp.Mbit, 0, datatype.Unsigned32(code))
 	return m

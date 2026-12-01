@@ -92,10 +92,7 @@ A far end that turns the offer down with 488, and a UE that cancels so that the 
 
 ```go
 	unanswered = func(final *sip.Message, err error) {
-		// A 2xx comes as final, or, for a re-INVITE, goes through Proxy,
-		// which then returns neither a final response nor an error.
-		answeredWith2xx := err == nil && (final == nil || final.StatusCode < 300)
-		if (settled && !ready) || refused || answeredWith2xx {
+		if (settled && !ready) || releasing != noRelease || answeredWith2xx(final, err) {
 			return
 		}
 		// The session is as it was before the request (RFC 3261 14.1), on
@@ -105,17 +102,20 @@ A far end that turns the offer down with 488, and a UE that cancels so that the 
 		if ready {
 			moved = prepared
 		}
-		stuck = !p.goBack(d.Relay, facingSender(toUE), offered, log) ||
+		stuck := !p.goBack(d.Relay, facingSender(toUE), offered, log) ||
 			!p.goBack(d.Relay, facingSender(!toUE), moved, log)
-		if ready && !stuck {
+		switch {
+		case stuck:
+			releasing = releaseWhenEnded
+		case ready:
 			p.takeBack(d, log)
 		}
 	}
 ```
 
-It does nothing in three cases: the request ended with a 2xx; an answer without preconditions was already done (`settled` without `ready`); or the P-CSCF had already decided to release the call (`refused`). The second is the case of a reliable 183 to the re-INVITE that carried an answer without preconditions: that offer and answer are done, and the change counts as carried out. RFC 6141 3.3 has a UAS that has carried out such a change return a 2xx, but the re-INVITE may still end with 488. Nothing goes back then either: each termination keeps sending where that offer and answer said, and the PCRF keeps the media of that answer. What brings the two parties to one view is the next offer of the UAC (RFC 6141 3.4).
+It does nothing in three cases: the request ended with a 2xx; an answer without preconditions was already done (`settled` without `ready`); or the P-CSCF had already decided to release the call (`releasing` is no longer `noRelease`). `answeredWith2xx` reads the first from what `Proxy` returned: a 2xx comes as `final`, or, for a re-INVITE, goes through `Proxy`, which then returns neither a final response nor an error. The second is the case of a reliable 183 to the re-INVITE that carried an answer without preconditions: that offer and answer are done, and the change counts as carried out. RFC 6141 3.3 has a UAS that has carried out such a change return a 2xx, but the re-INVITE may still end with 488. Nothing goes back then either: each termination keeps sending where that offer and answer said, and the PCRF keeps the media of that answer. What brings the two parties to one view is the next offer of the UAC (RFC 6141 3.4).
 
-Otherwise the termination that faces the party that offered goes back from `offered`. The other termination, which the SDP of a provisional response that is not reliable may have moved, goes back from `previewed`. The PCRF was told nothing of the offer or of that SDP, so nothing goes back there: what the P-CSCF last gave the PCRF is still the media of the last offer and answer that are done. When either termination does not go back, `stuck` becomes true.
+Otherwise the termination that faces the party that offered goes back from `offered`. The other termination, which the SDP of a provisional response that is not reliable may have moved, goes back from `previewed`. The PCRF was told nothing of the offer or of that SDP, so nothing goes back there: what the P-CSCF last gave the PCRF is still the media of the last offer and answer that are done. When either termination does not go back, `stuck` is true, and `releasing` becomes `releaseWhenEnded`: the call is released once the response has gone.
 
 When the answer of a reliable 183 came with preconditions, `ready` is true, and `unanswered` goes on. That offer and answer only made the new media ready (RFC 6141 3.3). A UAS that then answers 580 because its network cannot reserve the resources (TS 24.229 6.1.4.3), or 487 after the CANCEL of a UE whose own network cannot (6.1.4.2 item b), has carried nothing out, and the session is the one before the re-INVITE (RFC 3261 14.1). So both terminations go back: the one that faces the party that offered from `offered`, and the other from `prepared`, where the answer of the 183 had it send. When both have gone back, `takeBack` sets the record of the dialog and the PCRF back to `d`, the record as it was when the re-INVITE came.
 
@@ -247,10 +247,11 @@ When the relay does not take the answer in a response, the call ends too, but in
 		if err != nil {
 			log.Warn("media relay refused the answer", "error", err.Error())
 			if !settled {
-				refused = true
+				releasing = releaseWhenEnded
 				if out.Method == sip.INVITE {
 					// The mark is in the Store before the 2xx goes on, so
 					// the ACK cannot pass the P-CSCF first.
+					releasing = releaseAfterACK
 					p.release(d.Key, SDPNotRelayed, true, log)
 				}
 			}
@@ -259,6 +260,25 @@ When the relay does not take the answer in a response, the call ends too, but in
 ```
 
 `settled` becomes true only once the relay has taken the SDP of a 2xx or of a reliable provisional response, the responses that carry the answer (RFC 3261 13.2.1, 14.1). An SDP that the relay took from a 183 that is not reliable leaves it false. So when the relay took such an SDP and then does not take that of the 2xx, the answer of the request is the one that it did not take, and the P-CSCF releases the dialog as it does without the 183 before it. Once `settled` is true, a failure can only be that of a 2xx that comes again until its ACK arrives. The relay has that answer already, so nothing changes. For a re-INVITE, `release` with `true` marks the dialog in the store before the 2xx goes on, and the instance that passes the ACK, which may be another one, sends the BYEs after it.
+
+`releasing` keeps what is left of the release for the end of the request. Once the final response has gone, `answered` hands it to `finishRelease`:
+
+[internal/pcscf/release.go](../../../internal/pcscf/release.go)
+
+```go
+func (p *PCSCF) finishRelease(r sdpRelease, key DialogKey, final *sip.Message, err error, log *slog.Logger) {
+	switch r {
+	case releaseWhenEnded:
+		p.release(key, SDPNotRelayed, false, log)
+	case releaseAfterACK:
+		if !answeredWith2xx(final, err) {
+			p.releaseNow(key, log)
+		}
+	}
+}
+```
+
+An UPDATE has no ACK, so its release starts once its 2xx has gone (`releaseWhenEnded`). After a 2xx to a re-INVITE, `finishRelease` leaves the release to the ACK. The answer that the relay did not take may also have come in a 183, and the re-INVITE may then end with a final response other than 2xx, or with none. No ACK of a 2xx comes then: the ACK of such a response goes hop by hop (RFC 3261 17.1.1.3), and the server transaction of the P-CSCF takes it (17.2.1). So `finishRelease` sends the BYEs at once, rather than after the wait for the ACK.
 
 The IBCF draws the same line.
 
@@ -280,9 +300,9 @@ What only the IBCF has is `errNotKept`: the TrGW reserved the context, but the I
 
 ## When the change back itself fails
 
-The far end turns the offer down, and the P-CSCF sends the `Modify` that puts the relay back, but the relay does not take it. The termination keeps sending to an address that the party that offered no longer takes. `goBack` returns false, and `unanswered` sets `stuck`.
+The far end turns the offer down, and the P-CSCF sends the `Modify` that puts the relay back, but the relay does not take it. The termination keeps sending to an address that the party that offered no longer takes. `goBack` returns false, and `unanswered` sets `releasing` to `releaseWhenEnded`.
 
-The P-CSCF first passes the non-2xx response on to the party that offered, since the response itself is right. Then `answered` sees `stuck` and releases the call. Each party gets a BYE, and the PCRF session and the relay context are released.
+The P-CSCF first passes the non-2xx response on to the party that offered, since the response itself is right. Then `finishRelease` sees `releaseWhenEnded` and releases the call. Each party gets a BYE, and the PCRF session and the relay context are released.
 
 ## A re-INVITE without an offer
 
@@ -326,6 +346,15 @@ type ResponseOffer struct {
 	// PRACK may come again too (RFC 3262 4). The PCRF gets that answer
 	// once (TS 29.214 A.1).
 	Authorized bool
+	// NotRelayed is true for the offer of a reliable provisional response
+	// that the relay did not take. That response went on as it came, and
+	// the P-CSCF releases the dialog (offerInResponse). Its PRACK still
+	// carries the answer to the offer (RFC 3262 5), and no offer of its
+	// own (RFC 6337 2.2). That answer goes on as it came, to neither the
+	// relay nor the PCRF (answerInRequest), as does the answer in the
+	// ACK of a 2xx whose offer the relay did not take. SDP and UE are
+	// then empty.
+	NotRelayed bool
 ```
 
 The ACK that answers the offer carries the CSeq number of the re-INVITE (RFC 3261 13.2.2.4), but the number alone does not tell it: each party numbers its own requests (12.2.1.1), so an ACK of the other party may carry the same number. `CSeq` and `ToUE` together pick the ACK out. The party that sent the 2xx sends it again until the ACK arrives (13.3.1.4), and the other party answers each 2xx with the ACK again. Each of those ACKs reaches the relay, which moves nothing, and `Authorized` has the answer reach the PCRF once. A 2xx that comes again leaves the offer that the record keeps, and `Authorized`, as they were.
@@ -341,7 +370,10 @@ The responses of the re-INVITE go through this part of `offerInResponse`:
 		if err != nil {
 			log.Warn("media relay refused the offer of the response", "status", resp.StatusCode, "error", err.Error())
 			if !taken {
-				refused = true
+				releasing = releaseAfterACK
+				if resp.StatusCode < 200 && resp.Requires(sip.Option100rel) {
+					p.keepNotRelayed(d.Key, cseq.Number, toUE, resp, log)
+				}
 				p.release(d.Key, SDPNotRelayed, true, log)
 			}
 			return
@@ -368,7 +400,7 @@ The responses of the re-INVITE go through this part of `offerInResponse`:
 
 `taken` plays the part of `settled`: only a 2xx or a reliable provisional response carries the offer (RFC 3261 13.2.1, 14.1), and only such an offer goes into the record of the dialog, as `offer`. A 183 that is not reliable only shows it. The relay follows its SDP all the same, so that early media of the changed session pass, and the address goes into `previewed`. When the re-INVITE then gets no 2xx, the session is as it was before it (14.1). The `unanswered` of `offerInResponse` has that termination go back with `goBack`, before the response goes on, and when the relay does not take it back, the P-CSCF releases the dialog once the response has gone, as for a re-INVITE that offers.
 
-When the relay does not take the offer of the 2xx while `taken` is false, after such a 183 too, the P-CSCF has no SDP of its own with the address of the relay to pass on. The 2xx is the final response of the request and goes on as it came, and `release` with `true` waits for its ACK, so that no BYE overtakes the 2xx. The record then keeps no offer, and the answer of that ACK reaches neither the relay nor the PCRF. The P-CSCF releases the dialog in the same way when the store does not take the offer: the ACK or the PRACK would then find no offer to answer, and would go on as it came.
+When the relay does not take the offer of the 2xx while `taken` is false, after such a 183 too, the P-CSCF has no SDP of its own with the address of the relay to pass on. The 2xx is the final response of the request and goes on as it came, and `release` with `true` waits for its ACK, so that no BYE overtakes the 2xx. The record then keeps no offer, and the answer of that ACK reaches neither the relay nor the PCRF. The P-CSCF releases the dialog in the same way when the store does not take the offer: the answer of the ACK or the PRACK could then not reach the PCRF, and the ACK would go on as it came. Either way `releasing` is `releaseAfterACK`. When the offer came in a 183 and the re-INVITE then ends without a 2xx, no ACK of a 2xx comes, and `finishRelease` sends the BYEs once that response has gone, as it does after an answer in a 183.
 
 The ACK is handled in `forwardACK`:
 
@@ -410,6 +442,18 @@ The PRACK is handled in `subsequent`, which takes the offer that it answers in t
 
 The PCRF gets the offer and the answer as the PRACK passes, before the PRACK has its 200. Once the answer has been sent, the parties set the session up as the offer and the answer say, even before the INVITE has its final response (RFC 3262 5), and the 200 to the PRACK carries no SDP to wait for. A PRACK can be answered, unlike an ACK, so when the relay does not take its answer, `notRelayed` answers it 500 and releases the dialog, as for any SDP of a PRACK that the relay does not take. A 2xx to the PRACK would tell the party that answered that the offer and the answer are done, though the answer never reached the party that offered.
 
+A PRACK may also answer an offer that the relay did not take. When the relay does not take the offer of a reliable 183, the 183 goes on as it came, and the P-CSCF releases the dialog as for an offer of the 2xx that the relay does not take. The UE still answers that offer in the PRACK (RFC 3262 5), and the SDP of that PRACK is no offer of its own: a PRACK carries an offer only when the reliable response that it acknowledges carried an answer (RFC 6337 2.2). So, before the 183 goes on, `keepNotRelayed` has the record keep the offer with `NotRelayed` set and without its SDP. `answeringPRACK` finds it as it finds any offer of a 183, and `answerInRequest` leaves the PRACK as it came:
+
+[internal/pcscf/session.go](../../../internal/pcscf/session.go)
+
+```go
+	if offered.NotRelayed {
+		return nil
+	}
+```
+
+The answer names the media of the UE as the offer of the far end reached the UE, past the relay. Were the SDP taken for an offer of its own and handed to `renegotiate`, the access termination would latch onto the UE again, and the far end would get the address of the core termination: an answer at the relay to an offer that went past it. So the PRACK reaches the far end as it came, as the ACK of a 2xx whose offer the relay did not take does, and the far end answers it 200 (RFC 3262 3). The PCRF gets nothing for that offer and answer, and the BYEs go once the ACK of the 2xx has passed.
+
 Neither the offer of a 2xx nor the answer of an ACK can be refused: the first is the final response of the request, and no response to an ACK is allowed. So with a re-INVITE without an offer, a relay that fails at either step leaves the P-CSCF nothing but ending the call. The 500 that turns down an offer in a request and keeps the call has no counterpart here, nor with an offer in a reliable 183: the PRACK with the answer can be answered 500, but the call ends with it.
 
 ## The failure cases side by side
@@ -428,6 +472,8 @@ The table lists the four failures and the cases close to them.
 | The relay does not take the answer in a response, also after a 183 that is not reliable showed it | Not known on the side that answered | Cannot be decided | The 2xx goes on, then a BYE to each party |
 | A re-INVITE without an offer gets no 2xx after a 183 that is not reliable showed the offer | Moved to the address of that SDP | The last that is done, before the response goes on | Goes on |
 | The relay does not take the offer in the 2xx of a re-INVITE without an offer, also after such a 183 | Not known on the side that offered | Cannot be decided | The 2xx and its ACK go on, then a BYE to each party |
+| The relay does not take the offer of a 183 to a re-INVITE without an offer, reliable or not, and the re-INVITE then gets no 2xx | Not known on the side that offered | Cannot be decided | The final response goes on, then at once a BYE to each party |
+| The relay does not take the offer of a reliable 183 to a re-INVITE without an offer, and the re-INVITE then gets its 2xx | Not known on the side that offered | Cannot be decided | The 183, its PRACK with the answer, the 2xx and its ACK go on as they came, then a BYE to each party |
 | The relay does not take the answer in the ACK | Not known on the side that answered | Cannot be decided | The ACK goes no further; a BYE to each party |
 | The relay does not take the answer in the PRACK of a reliable 183 that carried the offer | Not known on the side that answered | Cannot be decided | The P-CSCF answers the PRACK 500 and sends a BYE to each party |
 | The `Modify` that puts the relay back fails | Still at the address of the offer | Could not go back | The non-2xx goes on, then a BYE to each party |
@@ -458,7 +504,7 @@ The controller could also ask the relay for its setting before it decides, which
 
 - When the addresses that are done cannot be written to the store, a later offer that is turned down puts the relay back where the offer and answer before them said. The same holds when `takeBack` cannot write them after a re-INVITE whose answer came with preconditions.
 - With preconditions, the P-CSCF takes an error response to the re-INVITE as saying that nothing was carried out. It does not ask the relay whether media with the new parameters has passed, which would also count as carried out (RFC 6141 3.3), and does not look at an offer and answer without preconditions in an UPDATE within the re-INVITE. Nor does it take back the offer of a reliable provisional response to a re-INVITE without one, and the answer in its PRACK, when they came with preconditions (a `SIMPLIFIED:` in the code). The UE decides the same way, so the two keep one view of the session.
-- When the offer in the 2xx or the reliable provisional response of a re-INVITE without an offer cannot be written to the store, the P-CSCF releases the dialog, since the ACK or the PRACK could not bring the answer to the relay.
+- When the offer in the 2xx or the reliable provisional response of a re-INVITE without an offer cannot be written to the store, the P-CSCF releases the dialog, since the answer of the ACK or the PRACK could then not reach the PCRF, and the ACK would take the media past the relay.
 - When the relay does not answer, the P-CSCF has no way to check the state of the relay. It ends the call.
 - The BYEs that end a call for a failure of the relay follow 5.2.8.1.2, but that clause does not name this trigger. It is the choice of this implementation. The Reason of the BYE is `SIP;cause=503;text="Service Unavailable"`.
 - When the PCRF refuses the changed media, the P-CSCF only logs it, and the call stays authorised as before (a `SIMPLIFIED:` in the code; TS 29.214 4.4.2).
@@ -570,6 +616,8 @@ The explanation of this chapter was checked against the following code and tests
 - `TestOfferOfTheNextUPDATEThatFailsGoesBackToTheOfferOfThe2xx` in the same file. The offer of the 2xx and the answer of the ACK are the last that are done: an UPDATE turned down after them puts the relay back there.
 - `TestFailedReINVITEWithoutAnOfferAfterAPreviewGoesBack` and `TestFailedReINVITEWithoutAnOfferEndsTheCallWhenTheRelayDoesNotGoBack` in the same file. After a 183 that is not reliable showed the offer, a 488 puts the core termination back, the call goes on, and the PCRF gets nothing. When the relay does not go back, each party gets a BYE after the 488.
 - `TestRefusedOfferInThe2xxReleasesTheDialog` and `TestRefusedOfferInThe2xxAfterAPreviewReleasesTheDialog` in the same file. When the relay does not take the offer of the 2xx, with or without a 183 before it, the 2xx goes on, the BYEs come after its ACK, and the PCRF gets nothing.
+- `TestRefusedOfferOfA183ToAReINVITEWithoutAnOfferThatFailsIsReleasedAtOnce` and `TestRefusedOfferOfA183ToAReINVITEWithoutAnOfferThatSucceedsIsReleasedAfterTheACK` in the same file. When the relay does not take the offer of a 183, reliable or not, and the re-INVITE then ends with 486, with the 487 of a cancel, or with no final response, each party gets a BYE once that response has gone, and the context and the PCRF session are released. When the re-INVITE gets its 2xx instead, the BYEs wait for its ACK.
+- `TestPRACKOfARefusedOfferInAReliable183GoesOnAsItCame` in the same file. When the relay does not take the offer of a reliable 183, the PRACK with the answer reaches the far end as the UE sent it, with the same SDP, `Content-Type` and `RAck`. The access termination does not move and is not asked to latch again, the PCRF gets nothing, and each party gets a BYE after the ACK of the 2xx.
 - `TestOfferInAReliable183AndTheAnswerInThePRACKAreRelayedAndAuthorised` in the same file. The far end offers in a reliable 183 and the UE answers in the PRACK. The offer moves the core termination, the answer the access termination, the record of the dialog keeps both addresses, and the PCRF gets the offer and the answer once the PRACK has passed. The 2xx that repeats the offer and its ACK without an answer change nothing, and reach the PCRF no more.
 - `TestPRACKWithTheAnswerSentAgainReachesThePCRFOnce` in the same file. A PRACK sent again for the same 183 moves nothing, asks for no latching again, and reaches the PCRF no more.
 - `TestRefusedAnswerInThePRACKReleasesTheDialog` in the same file. When the relay does not take the answer of the PRACK, the PRACK gets 500 and goes no further, each party gets a BYE, and the PCRF gets nothing.

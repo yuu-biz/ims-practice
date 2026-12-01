@@ -1,6 +1,7 @@
 package diameter
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"testing"
@@ -42,11 +43,16 @@ func deadFarmPeer(t *testing.T, node *Node, host string) *Peer {
 }
 
 // answering is the handler of the instance named host: it answers
-// result and hands the test every request it saw.
+// result and hands the test every request it saw. A protocol error,
+// such as DIAMETER_TOO_BUSY, goes in an answer with the E bit, as RFC
+// 6733 7.1.3 has it.
 func answering(host string, result uint32) (Handler, chan *diam.Message) {
 	seen := make(chan *diam.Message, 4)
 	return func(req *diam.Message) *diam.Message {
 		seen <- req
+		if result/1000 == 3 {
+			return ProtocolErrorAnswer(Identity{OriginHost: host, OriginRealm: realm}, req, result)
+		}
 		ans := req.Answer(result)
 		ans.NewAVP(avp.OriginHost, avp.Mbit, 0, datatype.DiameterIdentity(host))
 		return ans
@@ -131,7 +137,10 @@ func TestPeerGroupFailsOverWhenThePeerDoesNotAnswer(t *testing.T) {
 
 // RFC 6733 7.1.3: DIAMETER_TOO_BUSY is an answer from an instance that
 // is up and cannot serve the request, and tells its sender to try
-// another.
+// another. That instance did not take the request, and the answer is an
+// error answer, after which the T flag must not be set (RFC 6733 3): the
+// next instance gets the request as a new one, with an End-to-End
+// Identifier of its own.
 func TestPeerGroupFailsOverOnTooBusy(t *testing.T) {
 	node, logs := newTestNode(scscf, testTimers)
 	busy, busySeen := answering(farmHost(1), DiameterTooBusy)
@@ -148,9 +157,71 @@ func TestPeerGroupFailsOverOnTooBusy(t *testing.T) {
 	if got := resultCode(answer); got != DiameterSuccess {
 		t.Errorf("Result-Code = %d, want %d", got, DiameterSuccess)
 	}
-	requestSeen(t, busySeen)
-	if got := requestSeen(t, seen); !retransmitted(got) {
-		t.Error("T flag not set on the retransmission")
+	first, second := requestSeen(t, busySeen), requestSeen(t, seen)
+	if retransmitted(second) {
+		t.Errorf("T flag set after a DIAMETER_TOO_BUSY answer (flags %#x)", second.Header.CommandFlags)
+	}
+	if first.Header.EndToEndID == second.Header.EndToEndID {
+		t.Errorf("End-to-End Identifier 0x%08x again on a request sent as a new one", second.Header.EndToEndID)
+	}
+}
+
+// Once an attempt went out and got no answer, the instance may have
+// taken the request, and every attempt after it is a possible duplicate
+// of that one: it carries the T flag and the End-to-End Identifier of
+// that attempt (RFC 6733 3, 5.5.4), whether a DIAMETER_TOO_BUSY comes in
+// between or before.
+func TestPeerGroupRetransmitsTheAttemptThatGotNoAnswer(t *testing.T) {
+	release := make(chan struct{})
+	defer close(release)
+	silent := func(host string) (Handler, chan *diam.Message) {
+		answer, seen := answering(host, DiameterSuccess)
+		return func(req *diam.Message) *diam.Message {
+			m := answer(req)
+			<-release
+			return m
+		}, seen
+	}
+	for _, tc := range []struct {
+		name string
+		// silentFirst puts the instance that does not answer before the
+		// one that answers DIAMETER_TOO_BUSY.
+		silentFirst bool
+	}{{"no answer, then too busy", true}, {"too busy, then no answer", false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			node, logs := newTestNode(scscf, testTimers)
+			quiet, quietSeen := silent(farmHost(1))
+			busy, busySeen := answering(farmHost(2), DiameterTooBusy)
+			handler, seen := answering(farmHost(3), DiameterSuccess)
+			quietPeer := openFarmPeer(t, node, logs, farmHost(1), quiet)
+			busyPeer := openFarmPeer(t, node, logs, farmHost(2), busy)
+			peers := []*Peer{busyPeer, quietPeer}
+			if tc.silentFirst {
+				peers = []*Peer{quietPeer, busyPeer}
+			}
+			group, _ := countingGroup(t, append(peers, openFarmPeer(t, node, logs, farmHost(3), handler))...)
+
+			if _, err := group.Request(t.Context(), testRequest(node)); err != nil {
+				t.Fatal(err)
+			}
+			unanswered, tooBusy, last := requestSeen(t, quietSeen), requestSeen(t, busySeen), requestSeen(t, seen)
+			if retransmitted(unanswered) {
+				t.Error("T flag set on the attempt that got no answer, which no instance had taken before")
+			}
+			if !retransmitted(last) || last.Header.EndToEndID != unanswered.Header.EndToEndID {
+				t.Errorf("last attempt: T flag %v, End-to-End Identifier 0x%08x; want the T flag and 0x%08x of the attempt that got no answer",
+					retransmitted(last), last.Header.EndToEndID, unanswered.Header.EndToEndID)
+			}
+			// The attempt that got DIAMETER_TOO_BUSY is a retransmission
+			// of the one that got no answer when it came after it.
+			if tc.silentFirst && (!retransmitted(tooBusy) || tooBusy.Header.EndToEndID != unanswered.Header.EndToEndID) {
+				t.Errorf("the request to the busy instance: T flag %v, End-to-End Identifier 0x%08x; want the T flag and 0x%08x",
+					retransmitted(tooBusy), tooBusy.Header.EndToEndID, unanswered.Header.EndToEndID)
+			}
+			if !tc.silentFirst && retransmitted(tooBusy) {
+				t.Error("T flag set on the first attempt")
+			}
+		})
 	}
 }
 
@@ -234,6 +305,71 @@ func TestPeerGroupKeepsToTheDestinationHost(t *testing.T) {
 	_, err = group.Request(t.Context(), addressedTo(testRequest(node), farmHost(3)))
 	if !errors.Is(err, ErrPeerUnavailable) {
 		t.Errorf("a request for a host the group does not hold: %v, want ErrPeerUnavailable", err)
+	}
+}
+
+// A configuration may name one host at several addresses: RFC 6733 2.1
+// allows a connection to each process of a peer that runs several, and
+// 6.3 lets one Origin-Host resolve to several addresses. A request whose
+// Destination-Host names that host goes over a connection of it that is
+// open, and to no other host while none is. RequestOnce chooses its
+// peer the way Request does.
+func TestPeerGroupSendsToAnOpenConnectionOfTheDestinationHost(t *testing.T) {
+	for _, send := range []struct {
+		name    string
+		request func(*PeerGroup, context.Context, *diam.Message) (*diam.Message, error)
+	}{
+		{"Request", (*PeerGroup).Request},
+		{"RequestOnce", (*PeerGroup).RequestOnce},
+	} {
+		t.Run(send.name, func(t *testing.T) {
+			node, logs := newTestNode(scscf, testTimers)
+			named, namedSeen := answering(farmHost(1), DiameterSuccess)
+			other, otherSeen := answering(farmHost(2), DiameterSuccess)
+			namedOpen := openFarmPeer(t, node, logs, farmHost(1), named)
+			group, _ := countingGroup(t,
+				deadFarmPeer(t, node, farmHost(1)),
+				openFarmPeer(t, node, logs, farmHost(2), other),
+				namedOpen,
+			)
+
+			// Without a Destination-Host any host may take the request, and
+			// the first open connection, of the second host, does.
+			answer, err := send.request(group, t.Context(), testRequest(node))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if originHost(answer) != farmHost(2) {
+				t.Errorf("a request without a Destination-Host was answered by %q, want the first open connection", originHost(answer))
+			}
+			requestSeen(t, otherSeen)
+
+			// With one, it passes over the open connection of the other host
+			// for the open connection of the host it names.
+			answer, err = send.request(group, t.Context(), addressedTo(testRequest(node), farmHost(1)))
+			if err != nil {
+				t.Fatalf("a request for a host with an open connection: %v", err)
+			}
+			if originHost(answer) != farmHost(1) {
+				t.Errorf("the request for %q was answered by %q", farmHost(1), originHost(answer))
+			}
+			if retransmitted(requestSeen(t, namedSeen)) {
+				t.Error("T flag set on a request that the closed connection never took")
+			}
+
+			// With no connection of that host open, there is nowhere to send
+			// it: the other host does not take it over.
+			namedOpen.Stop()
+			_, err = send.request(group, t.Context(), addressedTo(testRequest(node), farmHost(1)))
+			if !errors.Is(err, ErrPeerUnavailable) {
+				t.Errorf("a request for a host with no open connection: %v, want ErrPeerUnavailable", err)
+			}
+			select {
+			case m := <-otherSeen:
+				t.Errorf("a host that the request did not name got it: %v", m.Header)
+			default:
+			}
+		})
 	}
 }
 

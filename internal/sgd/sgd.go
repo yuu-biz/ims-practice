@@ -123,9 +123,16 @@ func begin(m *diam.Message, h diameter.Header) {
 
 // newAnswer starts the answer to request: Session-Id, the result,
 // Auth-Session-State and the origin of local, which is the order of
-// every answer format of TS 29.338.
+// every answer format of TS 29.338. An answer with a protocol error,
+// such as the DIAMETER_TOO_BUSY of a node out of service, sets the E bit
+// beside the P bit of the request (RFC 6733 7.1.3, 7.2); the AVPs of
+// the answer format that follow are among the AVPs that the
+// answer-message of 7.2 allows.
 func newAnswer(request *diam.Message, local diameter.Identity, result diameter.Result) *diam.Message {
 	m := diameter.NewAnswer(request)
+	if result.ProtocolError() {
+		m.Header.CommandFlags |= diam.ErrorFlag
+	}
 	result.AddTo(m)
 	m.NewAVP(avp.AuthSessionState, avp.Mbit, 0, datatype.Enumerated(diameter.AuthSessionStateNoStateMaintained))
 	local.AddOrigin(m)

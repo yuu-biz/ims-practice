@@ -509,15 +509,16 @@ func (p *PCSCF) renegotiate(out *sip.Message, d Dialog, toUE bool, ue netip.Addr
 		return nil, nil, nil, err
 	}
 	offer := ueSide(received, out.Body, toUE)
-	// refused is true once the P-CSCF has set out to release the dialog
-	// for an answer that the relay did not take. settled is true once the
-	// answer that the relay took came in a 2xx or a reliable provisional
-	// response: only there is it the answer (RFC 3261 13.2.1). The SDP of
-	// a provisional response that is not reliable may show that answer
-	// before it comes, and previewed is where the relay then sends to the
-	// party that answers. stuck is true once the relay has not gone back
-	// after a response other than 2xx.
-	authorized, refused, settled, stuck := false, false, false, false
+	// releasing is the release of the dialog that this request has called
+	// for: for an answer that the relay did not take, or once the relay
+	// has not gone back after a response other than 2xx. settled is true
+	// once the answer that the relay took came in a 2xx or a reliable
+	// provisional response: only there is it the answer (RFC 3261
+	// 13.2.1). The SDP of a provisional response that is not reliable may
+	// show that answer before it comes, and previewed is where the relay
+	// then sends to the party that answers.
+	authorized, settled := false, false
+	releasing := noRelease
 	var previewed netip.AddrPort
 	// ready is true once the answer that settled the request came in a
 	// reliable provisional response with preconditions, and prepared is
@@ -542,10 +543,7 @@ func (p *PCSCF) renegotiate(out *sip.Message, d Dialog, toUE bool, ue netip.Addr
 		told = &c
 	}
 	unanswered = func(final *sip.Message, err error) {
-		// A 2xx comes as final, or, for a re-INVITE, goes through Proxy,
-		// which then returns neither a final response nor an error.
-		answeredWith2xx := err == nil && (final == nil || final.StatusCode < 300)
-		if (settled && !ready) || refused || answeredWith2xx {
+		if (settled && !ready) || releasing != noRelease || answeredWith2xx(final, err) {
 			return
 		}
 		// The session is as it was before the request (RFC 3261 14.1), on
@@ -555,27 +553,20 @@ func (p *PCSCF) renegotiate(out *sip.Message, d Dialog, toUE bool, ue netip.Addr
 		if ready {
 			moved = prepared
 		}
-		stuck = !p.goBack(d.Relay, facingSender(toUE), offered, log) ||
+		stuck := !p.goBack(d.Relay, facingSender(toUE), offered, log) ||
 			!p.goBack(d.Relay, facingSender(!toUE), moved, log)
-		if ready && !stuck {
+		switch {
+		case stuck:
+			releasing = releaseWhenEnded
+		case ready:
 			p.takeBack(d, log)
 		}
 	}
 	answered = func(final *sip.Message, err error) {
-		switch {
-		case stuck:
-			p.release(d.Key, SDPNotRelayed, false, log)
-		case !refused:
-		case out.Method != sip.INVITE:
-			p.release(d.Key, SDPNotRelayed, false, log)
-		case final != nil || err != nil:
-			// The 2xx of a re-INVITE goes through Proxy, and so does not
-			// come back as final.
-			p.releaseNow(d.Key, log)
-		}
+		p.finishRelease(releasing, d.Key, final, err, log)
 	}
 	answer = func(resp *sip.Message) {
-		if refused || resp.StatusCode >= 300 || !carriesSDP(resp, d.Relay) {
+		if releasing != noRelease || resp.StatusCode >= 300 || !carriesSDP(resp, d.Relay) {
 			return
 		}
 		received := resp.Body
@@ -586,10 +577,11 @@ func (p *PCSCF) renegotiate(out *sip.Message, d Dialog, toUE bool, ue netip.Addr
 		if err != nil {
 			log.Warn("media relay refused the answer", "error", err.Error())
 			if !settled {
-				refused = true
+				releasing = releaseWhenEnded
 				if out.Method == sip.INVITE {
 					// The mark is in the Store before the 2xx goes on, so
 					// the ACK cannot pass the P-CSCF first.
+					releasing = releaseAfterACK
 					p.release(d.Key, SDPNotRelayed, true, log)
 				}
 			}
@@ -674,9 +666,19 @@ func (p *PCSCF) renegotiate(out *sip.Message, d Dialog, toUE bool, ue netip.Addr
 // response whose answer the relay did not take does (renegotiate), and
 // the P-CSCF releases the dialog (TS 24.229 5.2.8.1) once the ACK of
 // that 2xx has passed, so that no BYE overtakes it. The Dialog then
-// keeps no offer, and the answer of that ACK or PRACK goes neither to
-// the relay nor to the PCRF. A failure after the relay took the offer of
+// keeps no offer, and the answer of that ACK goes neither to the relay
+// nor to the PCRF. For an offer in a reliable provisional response, the
+// Dialog keeps that the relay did not take it (keepNotRelayed): the SDP
+// of the PRACK of that response is the answer to the offer (RFC 3262 5)
+// and no offer of its own (RFC 6337 2.2), and it goes on as it came, to
+// neither the relay nor the PCRF (answerInRequest), as that of the ACK
+// does. A failure after the relay took the offer of
 // this request is that of a retransmitted response, and changes nothing.
+// When the offer that the relay did not take came in a provisional
+// response, reliable or not, and the re-INVITE then ends with a final
+// response other than 2xx, or with none, no such ACK comes (RFC 3261
+// 17.1.1.2, 17.2.1), and the release goes on once that response has
+// gone (sdpRelease).
 //
 // The SDP of a provisional response that is not reliable only shows the
 // offer before it comes (RFC 3261 13.2.1), and moves the relay all the
@@ -696,27 +698,28 @@ func (p *PCSCF) offerInResponse(out *sip.Message, d Dialog, toUE bool, ue netip.
 		told = &c
 	}
 	// previewed is where the relay sends to the party that offers after
-	// the SDP of a provisional response that is not reliable, and stuck
-	// is true once the relay has not gone back from there (renegotiate).
-	taken, refused, stuck := false, false, false
+	// the SDP of a provisional response that is not reliable, and
+	// releasing is the release of the dialog that this request has called
+	// for (renegotiate).
+	taken := false
+	releasing := noRelease
 	var previewed netip.AddrPort
 	unanswered = func(final *sip.Message, err error) {
-		answeredWith2xx := err == nil && (final == nil || final.StatusCode < 300)
-		if taken || refused || answeredWith2xx {
+		if taken || releasing != noRelease || answeredWith2xx(final, err) {
 			return
 		}
 		// The request got no 2xx, so the session is as it was before it
 		// (RFC 3261 14.1), and the termination that the SDP of a
 		// provisional response moved goes back there.
-		stuck = !p.goBack(d.Relay, facingSender(!toUE), previewed, log)
-	}
-	answered = func(*sip.Message, error) {
-		if stuck {
-			p.release(d.Key, SDPNotRelayed, false, log)
+		if !p.goBack(d.Relay, facingSender(!toUE), previewed, log) {
+			releasing = releaseWhenEnded
 		}
 	}
+	answered = func(final *sip.Message, err error) {
+		p.finishRelease(releasing, d.Key, final, err, log)
+	}
 	answer = func(resp *sip.Message) {
-		if refused || resp.StatusCode >= 300 || !carriesSDP(resp, d.Relay) {
+		if releasing != noRelease || resp.StatusCode >= 300 || !carriesSDP(resp, d.Relay) {
 			return
 		}
 		received := resp.Body
@@ -724,7 +727,10 @@ func (p *PCSCF) offerInResponse(out *sip.Message, d Dialog, toUE bool, ue netip.
 		if err != nil {
 			log.Warn("media relay refused the offer of the response", "status", resp.StatusCode, "error", err.Error())
 			if !taken {
-				refused = true
+				releasing = releaseAfterACK
+				if resp.StatusCode < 200 && resp.Requires(sip.Option100rel) {
+					p.keepNotRelayed(d.Key, cseq.Number, toUE, resp, log)
+				}
 				p.release(d.Key, SDPNotRelayed, true, log)
 			}
 			return
@@ -765,16 +771,33 @@ func (p *PCSCF) offerInResponse(out *sip.Message, d Dialog, toUE bool, ue netip.
 		if err == nil {
 			return
 		}
-		// Without the offer the ACK or the PRACK brings the answer to
-		// neither the relay nor the PCRF, and it goes on as it came, which
-		// would take the media of the party that answers past the relay.
-		// So the P-CSCF releases the dialog, as for an offer that the relay
-		// did not take.
-		log.Warn("the answer to the offer of the response reaches neither the media relay nor the PCRF: the store failed", "status", resp.StatusCode, "error", err.Error())
-		refused = true
+		// Without the offer the answer of the ACK or the PRACK cannot reach
+		// the PCRF, and the ACK goes on as it came, which would take the
+		// media of the party that answers past the relay. So the P-CSCF
+		// releases the dialog, as for an offer that the relay did not take.
+		log.Warn("the answer to the offer of the response cannot reach the PCRF: the store failed", "status", resp.StatusCode, "error", err.Error())
+		releasing = releaseAfterACK
 		p.release(d.Key, SDPNotRelayed, true, log)
 	}
 	return answer, unanswered, answered
+}
+
+// keepNotRelayed has the Dialog of key keep that the relay did not take
+// the offer of resp, a reliable provisional response to the re-INVITE
+// with the CSeq number cseq, which went towards the UE when toUE is set
+// (ResponseOffer.NotRelayed). The PRACK of resp then carries the answer
+// to that offer (RFC 3262 5), which answeringPRACK finds, rather than an
+// SDP that renegotiate would take for an offer of its own.
+func (p *PCSCF) keepNotRelayed(key DialogKey, cseq uint32, toUE bool, resp *sip.Message, log *slog.Logger) {
+	rseq, _ := sip.ParseRSeq(resp.Get("RSeq"))
+	offer := ResponseOffer{CSeq: cseq, ToUE: toUE, RSeq: rseq, NotRelayed: true}
+	_, _, err := p.store.UpdateDialog(context.Background(), key, func(d *Dialog) { d.PendingOffer = &offer })
+	if err != nil {
+		// The PRACK then goes to renegotiate, which puts its answer
+		// through the relay as an offer. The release is under way all the
+		// same.
+		log.Warn("the answer in the PRACK of the response may reach the media relay: the store failed", "status", resp.StatusCode, "error", err.Error())
+	}
 }
 
 // answerInRequest points the SDP answer in out at the relay context of
@@ -799,7 +822,17 @@ func (p *PCSCF) offerInResponse(out *sip.Message, d Dialog, toUE bool, ue netip.
 // 2xx again until the BYE comes, or until it gives up waiting for the
 // ACK (RFC 3261 13.3.1.4). A PRACK gets the response of notRelayed,
 // which releases the dialog.
+//
+// An offer that the relay did not take (ResponseOffer.NotRelayed) went
+// on as it came, and the P-CSCF is releasing the dialog. The answer to
+// it names the media of the party that answered as that offer got
+// there, so out goes on as it came too: put through the relay, it would
+// pair an offer past the relay with an answer at the relay, and the
+// PCRF would get media that the session is ending without.
 func (p *PCSCF) answerInRequest(out *sip.Message, d Dialog, offered ResponseOffer, first, toUE bool, log *slog.Logger) error {
+	if offered.NotRelayed {
+		return nil
+	}
 	received := out.Body
 	sent, err := p.relaySDP(out, d.Relay, toUE)
 	if err != nil {

@@ -76,6 +76,9 @@ func answeringResult(host string, result Result) Handler {
 		// Answer(0) writes no Result-Code, so AddTo is what puts the
 		// result where its kind belongs.
 		answer := req.Answer(0)
+		if result.ProtocolError() {
+			answer.Header.CommandFlags |= diam.ErrorFlag
+		}
 		answer.NewAVP(avp.OriginHost, avp.Mbit, 0, datatype.DiameterIdentity(host))
 		result.AddTo(answer)
 		return answer

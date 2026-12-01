@@ -125,16 +125,19 @@ This applies to new requests outside a dialog. A request within a dialog goes wh
 
 ### Diameter requests
 
-Requests to the HSS go through the group of HSS instances in the configuration (`diameter.PeerGroup`). The instances appear as one HSS, a server farm (TS 29.228 6.4), and each of them serves every subscriber. A request with no fixed destination therefore goes to the first instance in the configuration whose connection is open. When it does not answer, when its connection closes, or when it answers DIAMETER_TOO_BUSY, the same request goes again to the next instance (RFC 6733 5.5.4, 7.1.3). A request with a fixed destination is different.
+Requests to the HSS go through the group of HSS instances in the configuration (`diameter.PeerGroup`). The instances appear as one HSS, a server farm (TS 29.228 6.4), and each of them serves every subscriber. A request with no fixed destination therefore goes to the first instance in the configuration whose connection is open. When it does not answer, when its connection closes, or when it answers DIAMETER_TOO_BUSY, the request goes to the next instance (RFC 6733 5.5.4, 7.1.3). Only a request that got no answer goes there with the T flag, which says that it may be a duplicate: the instance before may have taken it. DIAMETER_TOO_BUSY says that the instance did not serve the request, and RFC 6733 3 forbids the T flag after such an error answer, so the next instance gets the request as a new one, unless an instance before got it and gave no answer: then the next one gets that unanswered attempt again, with the T flag. A request with a fixed destination is different.
 
 [internal/diameter/peergroup.go](../../../internal/diameter/peergroup.go)
 
 ```go
 // serving are the peers of the group that may take a request for host:
-// when the request names one, the first peer of that host and then the
-// peers that advertised the Relay Application Id in their latest
-// capabilities exchange, and all of the peers when it does not. A
-// Diameter identity is an FQDN, which compares without case.
+// when the request names one, the peers of that host and then the peers
+// that advertised the Relay Application Id in their latest capabilities
+// exchange, and all of the peers when it does not. A configuration may
+// name one host at several addresses, since a peer may have more than
+// one (RFC 6733 6.3) and may have a connection to each of its processes
+// (2.1), and every connection of the host the request names reaches it.
+// A Diameter identity is an FQDN, which compares without case.
 //
 // SIMPLIFIED: RFC 6733 5.5.4 and TS 29.228 Table 6.1.2.1. Each instance
 // of the HSS names itself, so the S-CSCF addresses the requests of a
@@ -153,8 +156,8 @@ func (g *PeerGroup) serving(host string) []*Peer {
 	var named, relays []*Peer
 	for _, p := range g.peers {
 		switch {
-		case named == nil && strings.EqualFold(p.host, host):
-			named = []*Peer{p}
+		case strings.EqualFold(p.host, host):
+			named = append(named, p)
 		case p.relays():
 			relays = append(relays, p)
 		}

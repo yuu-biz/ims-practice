@@ -157,7 +157,7 @@ func (h *HSS) reportSMDeliveryStatus(ctx context.Context, request *diam.Message,
 	// be the peer, and hide the sender. The IP-SM-GW and its HSS are in
 	// one network, with no agent between them.
 	if r.SMDeliveryOutcome.IPSMGWSMDeliveryOutcome != nil &&
-		!h.reportFromIPSMGW(cmp.Or(h.node.ReceivedFrom(request), r.OriginHost), r.OriginRealm, u) {
+		!h.fromIPSMGWOfRealm(cmp.Or(h.node.ReceivedFrom(request), r.OriginHost), r.OriginRealm, u) {
 		log.Info("delivery status report of an SMS-GMSC: the HSS ignores what it says, since the IP-SM-GW reports itself")
 		return sgd.ReportSMDeliveryStatusAnswer{Result: diameter.Base(diameter.DiameterSuccess)}
 	}
@@ -253,6 +253,13 @@ func reportedOutcome(o sgd.SMDeliveryOutcome) (smDeliveryReport, DeliveryFailure
 // the HSS answers neither DIAMETER_ERROR_SERVICE_NOT_SUBSCRIBED nor
 // DIAMETER_ERROR_SERVICE_BARRED: every subscriber of this HSS may
 // receive short messages, and it keeps no operator determined barring.
+//
+// SIMPLIFIED: TS 29.338 5.2.1.3 and Table 5.2.1.1-2. A query that finds
+// no serving node sets UNRI, the one flag of this HSS for a user it
+// cannot reach, in place of MNRF and MNRG, the flags of the CS and PS
+// domains, which this HSS names no node of. A later query of an
+// IP-SM-GW then gets DIAMETER_ERROR_ABSENT_USER without the IMSI, which
+// an HSS that keeps those flags apart from UNRI would send.
 func (h *HSS) sendRoutingInfoForSM(ctx context.Context, request *diam.Message, r sgd.SendRoutingInfoForSMRequest) *diam.Message {
 	identity := h.node.Identity()
 	log := h.log.With("msisdn", r.MSISDN, "sc_address", r.SCAddress, "origin_host", r.OriginHost)
@@ -274,7 +281,9 @@ func (h *HSS) sendRoutingInfoForSM(ctx context.Context, request *diam.Message, r
 	// would have found an empty message waiting data and sent no alert,
 	// and the address written here would wait for an alert that never
 	// comes. The decision is therefore taken again under the lock.
+	unri := false
 	stored, _, fail := h.updateMessageWaiting(ctx, u, func(s *Subscriber) bool {
+		unri = s.UNRI
 		switch {
 		case servingNode(*s) != nil:
 			return false
@@ -299,7 +308,19 @@ func (h *HSS) sendRoutingInfoForSM(ctx context.Context, request *diam.Message, r
 		return h.routeToServingNode(ctx, request, r, stored, log)
 	}
 	log.Info("routing info for a short message: no node is registered for MT SMS")
-	return sgd.SendRoutingInfoForSMAnswer{Result: diameter.Experimental(sgd.DiameterErrorAbsentUser)}.Message(request, identity)
+	answer := sgd.SendRoutingInfoForSMAnswer{Result: diameter.Experimental(sgd.DiameterErrorAbsentUser)}
+	// TS 29.338 Table 5.2.1.1-2: an IP-SM-GW gets the IMSI while UNRI is
+	// not set, which tells it that the user is absent in the CS and PS
+	// domains but not marked unreachable in the IMS (TS 29.002 17.7.7). An
+	// HSS of those domains sets MNRF or MNRG for the absent user of the
+	// query (5.2.1.3), and this one sets UNRI in their place, so it is
+	// UNRI as the query found it that counts. An IP-SM-GW may ask after
+	// its registration for the user has gone, so any IP-SM-GW of the realm
+	// of the query counts as one.
+	if !unri && h.fromIPSMGWOfRealm(cmp.Or(h.node.ReceivedFrom(request), r.OriginHost), r.OriginRealm, stored) {
+		answer.UserName = imsi(stored.PrivateIdentity)
+	}
+	return answer.Message(request, identity)
 }
 
 // routeToServingNode answers the query of request for u, a user that
@@ -342,14 +363,17 @@ func (h *HSS) fromIPSMGW(sender string, u Subscriber) bool {
 	})
 }
 
-// reportFromIPSMGW reports whether sender, the node that a delivery
-// status report for u came from, is an IP-SM-GW: one that fromIPSMGW
-// knows for the user, or another IP-SM-GW of realm, the realm of the
-// report. The report of an IP-SM-GW may come after the user's
-// registration with it has gone, as for a UE that registered without
-// the SMS over IP capability: the IP-SM-GW then takes its registration
-// out of the HSS, and still answers a short message that reaches it.
-func (h *HSS) reportFromIPSMGW(sender, realm string, u Subscriber) bool {
+// fromIPSMGWOfRealm reports whether sender, the node that a delivery
+// status report or a routing info query for u came from, is an
+// IP-SM-GW: one that fromIPSMGW knows for the user, or another IP-SM-GW
+// of realm, the realm of the request. The request of an IP-SM-GW may
+// come after the user's registration with it has gone. A UE that
+// registered without the SMS over IP capability has the IP-SM-GW take
+// its registration out of the HSS, and the IP-SM-GW still answers and
+// reports a short message that reaches it. A UE that deregisters after
+// the HSS forwarded a query to the IP-SM-GW leaves it without the IMSI,
+// so the IP-SM-GW asks the HSS for it.
+func (h *HSS) fromIPSMGWOfRealm(sender, realm string, u Subscriber) bool {
 	if h.fromIPSMGW(sender, u) {
 		return true
 	}
@@ -420,16 +444,14 @@ func (h *HSS) forwardToIPSMGW(ctx context.Context, request *diam.Message, origin
 		}
 	}
 	var last *diam.Message
-	sent := false
 	for _, host := range instances {
+		// Each instance gets the query as it came, with the T flag only
+		// when the SMS-GMSC set it (RFC 6733 3). The HSS sets none of its
+		// own: it goes on to the next instance only after one that never
+		// took the query or answered DIAMETER_TOO_BUSY, an error answer,
+		// after which the T flag must not be set.
 		forwarded := diameter.Forwarded(request, from)
 		diameter.SetDestination(forwarded, host, realm)
-		if sent {
-			// The query went out to an instance before, which answered it:
-			// this is the same request again, as the T flag says (RFC 6733
-			// 5.5.4).
-			forwarded.Header.CommandFlags |= diam.RetransmittedFlag
-		}
 		answer, err := (*peers).Forward(ctx, host, forwarded)
 		switch {
 		case errors.Is(err, diameter.ErrPeerUnavailable):
@@ -439,7 +461,6 @@ func (h *HSS) forwardToIPSMGW(ctx context.Context, request *diam.Message, origin
 			log.Warn("the IP-SM-GW did not answer the forwarded routing info query", "ip_sm_gw", host, "error", err.Error())
 			return diameter.ProtocolErrorAnswer(identity, request, diameter.DiameterUnableToDeliver)
 		}
-		sent = true
 		last = diameter.ForwardedAnswer(answer, request)
 		sra, err := sgd.ParseSendRoutingInfoForSMAnswer(answer)
 		if err == nil && sra.Result == diameter.Base(diameter.DiameterTooBusy) {
@@ -521,12 +542,13 @@ func servingNode(u Subscriber) *sgd.ServingNode {
 // imsi is the IMSI of a user, which the private identity of TS 23.003
 // 13.3 carries before its at sign.
 //
-// SIMPLIFIED: TS 29.338 Table 5.2.1.1-2. A successful SRA leaves
-// User-Name out for a subscription whose private identity is not
-// derived from an IMSI, such as one a softphone registers by its
-// number. This HSS keeps no IMSI of its own. An Sh-Pull of the IMSI
-// (TS 29.328 7.6.24) answers out of the same private identity, and
-// without User-Data when there is none to read.
+// SIMPLIFIED: TS 29.338 Table 5.2.1.1-2. An SRA that the table has
+// carry the IMSI, a successful one or one with an absent user to an
+// IP-SM-GW, leaves User-Name out for a subscription whose private
+// identity is not derived from an IMSI, such as one a softphone
+// registers by its number. This HSS keeps no IMSI of its own. An
+// Sh-Pull of the IMSI (TS 29.328 7.6.24) answers out of the same
+// private identity, and without User-Data when there is none to read.
 func imsi(privateIdentity string) string {
 	for i, c := range privateIdentity {
 		switch {

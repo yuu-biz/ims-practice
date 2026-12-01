@@ -387,3 +387,48 @@ func ExampleSendRoutingInfoForSMRequest() {
 	// Result-Code 2001: IMSI 001010000000002 is served by mme.epc.mnc001.mcc001.3gppnetwork.org
 	// Experimental-Result-Code 5550 false
 }
+
+// An answer with a protocol error sets the E bit, and keeps the P bit
+// of the request as every answer does (RFC 6733 7.1.3, 7.2). The SRA
+// and the TFA of an IP-SM-GW out of service answer DIAMETER_TOO_BUSY
+// so; a success, a permanent failure and an Experimental-Result-Code
+// do not set it.
+func TestAnAnswerWithAProtocolErrorSetsTheEBit(t *testing.T) {
+	srr := diameter.NewRequest(ApplicationIDS6c, CommandSendRoutingInfoForSM)
+	begin(srr, diameter.Header{SessionID: "s", OriginHost: scHost, OriginRealm: realm, DestinationRealm: realm})
+	srr.AddAVP(diameter.VendorAVP(avpMSISDN, mv, encodeTBCD(msisdn)))
+	srr = wire(t, srr)
+	tfr := wire(t, MTForwardShortMessageRequest{
+		Header:   diameter.Header{SessionID: "s", OriginHost: scHost, OriginRealm: realm, DestinationHost: hssHost, DestinationRealm: realm},
+		UserName: "001010000000001", SCAddress: msisdn, SMRPUI: []byte{0x04},
+	}.Message())
+	for _, c := range []struct {
+		result diameter.Result
+		eBit   bool
+	}{
+		{diameter.Base(diameter.DiameterTooBusy), true},
+		{diameter.Base(diameter.DiameterUnableToDeliver), true},
+		{diameter.Base(diameter.DiameterSuccess), false},
+		{diameter.Base(diameter.DiameterUnableToComply), false},
+		{diameter.Experimental(DiameterErrorAbsentUser), false},
+	} {
+		for name, answer := range map[string]*diam.Message{
+			"SRA": wire(t, SendRoutingInfoForSMAnswer{Result: c.result}.Message(srr, hss)),
+			"TFA": wire(t, MTForwardShortMessageAnswer{Result: c.result}.Message(tfr, hss)),
+		} {
+			flags := answer.Header.CommandFlags
+			if got := flags&diam.ErrorFlag != 0; got != c.eBit {
+				t.Errorf("%s with %v: E bit %v, want %v", name, c.result, got, c.eBit)
+			}
+			if flags&diam.ProxiableFlag == 0 {
+				t.Errorf("%s with %v: no P bit, which the request has", name, c.result)
+			}
+		}
+		if got, err := ParseSendRoutingInfoForSMAnswer(wire(t, SendRoutingInfoForSMAnswer{Result: c.result}.Message(srr, hss))); err != nil || got.Result != c.result {
+			t.Errorf("SRA with %v reads back as %v, %v", c.result, got.Result, err)
+		}
+		if got, err := ParseMTForwardShortMessageAnswer(wire(t, MTForwardShortMessageAnswer{Result: c.result}.Message(tfr, hss))); err != nil || got.Result != c.result {
+			t.Errorf("TFA with %v reads back as %v, %v", c.result, got.Result, err)
+		}
+	}
+}
