@@ -2977,19 +2977,15 @@ steps:
     text: |
       The SIP beyond the IP-SM-GW is the one of A8 and A9, and is left out here.
       After the delivery report, the TFA says 2001.
-  - id: decide
-    title: The IP-SM-GW reports the delivery
-    show: [ipsmgw-report]
-    focus: [ipsmgw]
-    zoom: [ipsmgw, sc, hss]
-    text: It does not know whether the HSS has a flag set, so it reports every delivery that got through.
   - id: rdr
-    title: An RDR with SUCCESSFUL_TRANSFER (D3)
+    title: The IP-SM-GW reports the delivery in an RDR with SUCCESSFUL_TRANSFER (D3)
     hide: [d2-tfr, d2-tfa]
-    show: [d3-rdr]
+    show: [ipsmgw-report, d3-rdr]
+    active: d3-rdr
+    detail: [ipsmgw-report, d3-rdr]
     zoom: [ipsmgw, sc, hss]
     checkpoint: true
-    text: The IP-SM-GW sends this report once.
+    text: The IP-SM-GW does not know whether the HSS has a flag set, so it sends one report for every delivery that gets through.
   - id: clear
     title: The HSS clears MCEF
     detail: [d3-rdr, hss-success]
