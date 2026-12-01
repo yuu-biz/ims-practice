@@ -207,16 +207,13 @@ func (w *writer) stageScene(s deck.Slide, diagram *layout.Diagram, i, n int) {
 		flowSpans(b, scene.Lead, w.o.Repository)
 		b.WriteString("</p>")
 	}
+	// What the diagram is drawn from stays in sight on every step, in the
+	// band at the top, where it takes no room from the picture.
+	fmt.Fprintf(b, `<p class="caption">%s</p>`, html.EscapeString(layout.BasisWords[w.d.Lang][scene.Basis]))
 	b.WriteString("</header>\n")
 	b.WriteString(`<div class="figure">`)
 	diagramSVG(b, w.d, s, diagram, 0, "d-"+scene.ID, diagram.Cameras[0])
-	if diagram.View == deck.ViewMap {
-		// A small map of the whole shows where a close-up is. A ladder
-		// that scrolls needs none.
-		fmt.Fprintf(b, `<svg class="minimap" viewBox="%s" aria-hidden="true" hidden><use href="#d-%s-world"/><rect class="cam"/></svg>`, viewBox(diagram.Bounds), scene.ID)
-	}
 	b.WriteString(`<div class="under">`)
-	fmt.Fprintf(b, `<p class="caption">%s</p>`, html.EscapeString(layout.BasisWords[w.d.Lang][scene.Basis]))
 	legend(b, w.d.Lang, diagram)
 	b.WriteString("</div></div>\n")
 	b.WriteString(`<div class="panel">`)

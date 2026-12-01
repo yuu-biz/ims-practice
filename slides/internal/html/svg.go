@@ -161,7 +161,7 @@ func eventSVG(b *strings.Builder, e layout.EventShape, prefix string, view deck.
 	case deck.EventProcess:
 		cx, cy := e.Box.Center()
 		fmt.Fprintf(b, `<rect x="%s" y="%s" width="%s" height="%s" rx="8"/><text class="label" x="%s" y="%s">%s</text>`,
-			num(e.Box.X), num(e.Box.Y), num(e.Box.W), num(e.Box.H), num(cx), num(cy+5), html.EscapeString(e.LabelText()))
+			num(e.Box.X), num(e.Box.Y), num(e.Box.W), num(e.Box.H), num(cx), num(cy+5), labelText(e))
 	case deck.EventValue:
 		cx, _ := e.Box.Center()
 		fmt.Fprintf(b, `<rect x="%s" y="%s" width="%s" height="%s" rx="10"/>`, num(e.Box.X), num(e.Box.Y), num(e.Box.W), num(e.Box.H))
@@ -186,10 +186,10 @@ func eventSVG(b *strings.Builder, e layout.EventShape, prefix string, view deck.
 			num(box.X), num(box.Y), num(box.W), num(box.H))
 		if e.LabelLines() == 2 && (view == deck.ViewMap || e.Kind == deck.EventFlow) {
 			fmt.Fprintf(b, `<text class="label" x="%s" y="%s">%s</text><text class="sub" x="%s" y="%s">%s</text>`,
-				num(e.LabelX), num(box.Y+2+layout.DiagramLabelSize), html.EscapeString(e.LabelText()),
+				num(e.LabelX), num(box.Y+2+layout.DiagramLabelSize), labelText(e),
 				num(e.LabelX), num(box.Y+box.H-5), html.EscapeString(e.SubText()))
 		} else {
-			fmt.Fprintf(b, `<text class="label" x="%s" y="%s">%s`, num(e.LabelX), num(e.LabelY+5), html.EscapeString(e.LabelText()))
+			fmt.Fprintf(b, `<text class="label" x="%s" y="%s">%s`, num(e.LabelX), num(e.LabelY+5), labelText(e))
 			if sub := e.SubText(); sub != "" {
 				fmt.Fprintf(b, `<tspan class="sub"> %s</tspan>`, html.EscapeString(sub))
 			}
@@ -259,6 +259,20 @@ func alternatives(diagram *layout.Diagram, id string) []string {
 		}
 	}
 	return out
+}
+
+// labelText is the label of a message, escaped, with the number of the
+// step that it belongs to in a tspan of its own: the stage, which shows
+// one step at a time, leaves the number out, so that the numbers of the
+// steps of the guide in a title are the only numbers on it; a still page
+// keeps it to tie the arrow to the text of its step.
+func labelText(e layout.EventShape) string {
+	full := e.LabelText()
+	mark := strings.TrimSuffix(full, e.Label)
+	if mark == "" || mark == full {
+		return html.EscapeString(full)
+	}
+	return `<tspan class="num">` + html.EscapeString(mark) + `</tspan>` + html.EscapeString(e.Label)
 }
 
 // spansText is the text of spans, escaped, without their styles: the
