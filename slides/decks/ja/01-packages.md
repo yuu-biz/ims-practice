@@ -321,6 +321,7 @@ steps:
     title: UE が newREGISTER で REGISTER を組み立てる
     show: [code-ue, reg-ue-p]
     active: code-ue
+    zoom: [ue, pcscf]
     text: "`internal/ue/ue.go` の `newREGISTER` です。"
   - id: pcscf
     title: P-CSCF が Path を付け、I-CSCF を DNS で探す
@@ -367,6 +368,7 @@ steps:
   - id: forward
     title: I-CSCF が S-CSCF に REGISTER を渡す
     show: [reg-i-s]
+    zoom: [icscf, scscf]
     text: 選んだ S-CSCF に渡すのも I-CSCF の `register` です。
   - id: scscf
     title: S-CSCF が challenge で MAR を送る
