@@ -81,9 +81,6 @@ events:
       - Require: "`100rel`"
       - P-Early-Media: "`sendonly`. It authorizes early media (RFC 5009)"
       - SDP: the answer to the offer of UE 1, with the SDP of the MRFP
-  - {id: an-prack-ue-p, msg: PRACK, from: ue1, to: pcscf, proto: SIP}
-  - {id: an-prack-p-s, msg: PRACK, from: pcscf, to: scscf, proto: SIP}
-  - {id: an-prack-s-as, msg: PRACK, from: scscf, to: mmtel, proto: SIP}
   - id: an-ack
     msg: ACK
     from: mmtel
@@ -114,11 +111,34 @@ events:
     note: (M)
     fields:
       - When: "1.08 s after the ACK, the length of the WAV file of `notice` (TS 24.229 5.8.3.2.1)"
-  - {id: an-603-as-s, msg: "603", from: mmtel, to: scscf, proto: SIP}
-  - {id: an-603-s-p, msg: "603", from: scscf, to: pcscf, proto: SIP}
-  - id: an-603-p-ue
+  # The announcement before a rejection: the dialog C1 between the phone and the AS
+  - id: an-c1-inv
+    msg: INVITE
+    from: ue1
+    to: mmtel
+    proto: SIP
+    note: (C1, through the P-CSCF and the S-CSCF)
+    fields:
+      - Request-URI: "`tel:+12025550102`"
+  - id: an-c1-183
+    msg: "183"
+    from: mmtel
+    to: ue1
+    proto: SIP
+    note: (C1)
+    fields:
+      - Require: "`100rel`"
+      - P-Early-Media: "`sendonly`. It authorizes early media (RFC 5009)"
+      - SDP: the answer to the offer of UE 1, with the SDP of the MRFP
+  - id: an-c1-prack
+    msg: PRACK
+    from: ue1
+    to: mmtel
+    proto: SIP
+    note: (C1)
+  - id: an-c1-603
     msg: "603"
-    from: pcscf
+    from: mmtel
     to: ue1
     proto: SIP
     note: (C1)
@@ -265,6 +285,113 @@ events:
   - {id: mix-down-1, msg: RTP, from: agw, to: phone1, proto: RTP}
   - {id: mix-down-2, msg: RTP, from: agw, to: phone2, proto: RTP}
   - {id: mix-down-3, msg: RTP, from: agw, to: phone3, proto: RTP}
+  # Making a conference of three
+  - id: cf-inv
+    msg: INVITE
+    from: phone1
+    to: focus
+    proto: SIP
+    note: (through the P-CSCF and the S-CSCF)
+    fields:
+      - Request-URI: "`sip:mmtel@conf-factory.ims.mnc001.mcc001.3gppnetwork.org`, the conference factory"
+      - how it gets there: by the originating filter criteria of the creator, to the AS
+  - id: cf-m1
+    msg: INVITE
+    from: focus
+    to: mrfc
+    proto: SIP
+    note: (M1)
+    fields:
+      - Request-URI: "`sip:conf=conf-o47ha7ifxyni@mrfc...`"
+      - SDP: phone1's offer. The first `conf=` makes the mix
+  - id: cf-200
+    msg: 200 OK
+    from: focus
+    to: phone1
+    proto: SIP
+    fields:
+      - Contact: "`<sip:conf-o47ha7ifxyni@conf.ims.mnc001.mcc001.3gppnetwork.org>;isfocus`"
+      - the conference URI: a PSI of the home network, with no name of a node and no port
+  - id: cf-sub
+    msg: SUBSCRIBE
+    from: phone1
+    to: focus
+    proto: SIP
+    fields:
+      - Request-URI: the conference URI
+      - Event: "`conference`"
+  - id: cf-refer
+    msg: REFER
+    from: phone1
+    to: focus
+    proto: SIP
+    fields:
+      - Refer-To: "`<sip:+12025550102@...;user=phone?Replaces=...>`"
+      - Replaces: phone1's call with phone2
+  - id: cf-refer-200
+    msg: 200 OK
+    from: focus
+    to: phone1
+    proto: SIP
+    note: (REFER)
+    fields:
+      - why not 202: RFC 7647 5 replaced the 202 of RFC 3515
+  - id: cf-m2
+    msg: INVITE
+    from: focus
+    to: mrfc
+    proto: SIP
+    note: (M2)
+    fields:
+      - Request-URI: the same `conf=` URI
+      - SDP: none
+  - id: cf-m2-200
+    msg: 200 OK
+    from: mrfc
+    to: focus
+    proto: SIP
+    note: (M2)
+    fields:
+      - SDP: the offer of a new termination of the MRFP
+  - id: cf-inv2
+    msg: INVITE
+    from: focus
+    to: phone2
+    proto: SIP
+    note: (through the S-CSCF and the P-CSCF)
+    fields:
+      - Replaces: phone2's call with phone1
+      - SDP: the offer of the MRFP
+  - id: cf-183
+    msg: "183"
+    from: phone2
+    to: focus
+    proto: SIP
+    note: (through the P-CSCF and the S-CSCF)
+    fields:
+      - SDP: phone2's answer, in a reliable 183 since it uses preconditions
+  - id: cf-bye
+    msg: BYE
+    from: phone2
+    to: phone1
+    proto: SIP
+    note: (the call replaced, through the CSCFs and the AS)
+  - id: cf-m2-ack
+    msg: ACK
+    from: focus
+    to: mrfc
+    proto: SIP
+    note: (M2)
+    fields:
+      - SDP: the answer phone2 gave in its 183 (RFC 3262 5)
+  - id: cf-notify
+    msg: NOTIFY
+    from: focus
+    to: phone1
+    proto: SIP
+    fields:
+      - Event: "`conference`"
+      - the body: conference-info, with phone1 and phone2 `connected`
   # Coming back to the conference
   - id: rj-inv-ue-p
     msg: INVITE
@@ -398,55 +525,6 @@ steps:
 
 ---
 
-## The three reference points
-
-| Reference point | Between | In this project |
-| --- | --- | --- |
-| Mr' | the AS and the MRFC | SIP, straight from the MMTel AS. Mr, from the S-CSCF, is not used. |
-| Mp | the MRFC and the MRFP | H.248 in the standard (TS 29.333). Here a small HTTP API on port 8080, with one operation per H.248 command. |
-| Cr | the AS and the MRFC | Prompts and media control commands. Not built: the MRFP plays the WAV files it has. |
-
-- The operations of Mp here: add a termination, modify it (mode, remote address, play), subtract it, and a Notify when a play ends. `http && ip.addr == 172.28.0.86` shows them in the capture.
-- Every request for media comes from the AS here, not from the S-CSCF (TS 23.218), so Mr stays empty. So does Cr, which is not built at all.
-
-> Guide: ["What an MRF is"](../../../docs/guide/en/mrf.md#what-an-mrf-is)
-
----
-
-## The nodes
-
-| Node | Address | What it does here |
-| --- | --- | --- |
-| UE 1, UE 2 | 172.28.0.100, .101 | The caller and the called user of the announcement and the tone. |
-| phone1, phone2, phone3 | 172.28.0.110, .111, .112 | The UEs of the `phones` profile, driven from the Lab: the waiting call and the conference. |
-| P-CSCF and agw | 172.28.0.40, .50 | As in every call. The RTP to and from the MRFP passes the agw. |
-| MMTel AS | 172.28.0.75 | Decides what is played, and is the conference focus. |
-| MRFC | 172.28.0.85 | The `mrfc` role. |
-| MRFP | 172.28.0.86 | The `mrfp` role: the control API on port 8080, RTP on ports 40100 to 40199. |
-
-- `deploy/compose/mmtel.yaml` names the MRFC and the announcement to play before a rejection. `deploy/compose/mrfp.yaml` maps the names `notice`, `cat1` and `cat2` to the WAV files in `deploy/announcements`.
-
-> Guide: ["The nodes"](../../../docs/guide/en/mrf.md#the-nodes)
-
----
-
-## How the AS asks: RFC 4240
-
-| Request-URI | Service |
-| --- | --- |
-| `sip:annc@mrfc...:5060;play=/provisioned/notice` | Play `notice` once. |
-| `sip:annc@...;play=/provisioned/cat1;repeat=forever` | Play `cat1` until the AS ends the dialog. |
-| `sip:conf=conf-pcn6hpat5alr@mrfc...` | Join that conference, which the first INVITE creates. |
-
-- The service is in the user part of the Request-URI: `annc` plays, `conf=` joins a conference. `play=` names a file of the MRFP's configuration.
-- The first `conf=` INVITE creates the mix, and every later one adds a termination to it.
-
-The filters are `sip.r-uri contains "annc@"` and `sip.r-uri contains "conf="`.
-
-> Guide: ["How the AS asks: RFC 4240"](../../../docs/guide/en/mrf.md#how-the-as-asks-rfc-4240). RFC 4240 3, 5.
-
----
-
 ## Audio before the answer
 
 ```ims-scene
@@ -484,9 +562,12 @@ steps:
     detail: [an-ack, an-play]
     text: The AS puts the answer in the ACK. The MRFP starts to play after the ACK.
   - id: rtp
+    title: The audio of the MRFP reaches the IMS-AGW
+    show: [an-rtp-p-agw]
+    text: The MRFP sits in the network beside the IMS-AGW, and does not send to UE 1 directly.
+  - id: rtp-ue
     title: The audio reaches UE 1 through the IMS-AGW
-    show: [an-rtp-p-agw, an-rtp-agw-ue]
-    active: an-rtp-agw-ue
+    show: [an-rtp-agw-ue]
     checkpoint: true
     text: UE 1 plays the audio that comes instead of its own ringback tone.
   - id: bye
@@ -513,14 +594,14 @@ The filter is `sip.P-Early-Media`.
 ```ims-scene
 id: announce
 view: ladder
-nodes: [ue1, pcscf, scscf, mmtel, mrfc]
+nodes: [ue1, mmtel, mrfc]
 lead: The AS plays an announcement before it rejects the call, and waits for the PRACK before it lets the playing start.
 steps:
   - id: invite
     title: UE 1 calls UE 2
-    show: [an-inv-ue-p, an-inv-p-s, an-inv-s-as]
+    show: [an-c1-inv]
     detail: []
-    text: The INVITE of UE 1 reaches the AS of UE 1.
+    text: The INVITE of UE 1 reaches the AS of UE 1 through the P-CSCF and the S-CSCF. The diagram leaves the CSCFs out.
   - id: decide
     title: The AS applies the barring
     show: [an-ocb]
@@ -528,22 +609,23 @@ steps:
   - id: annc
     title: The AS asks the MRFC for an announcement
     show: [an-annc, an-annc-200]
-    detail: []
+    active: an-annc-200
+    detail: [an-annc, an-annc-200]
     text: The MRFC answers the INVITE without SDP with an offer of the MRFP.
   - id: early
     title: A 183 brings the SDP of the MRFP to UE 1
-    show: [an-183-as-s, an-183-s-p, an-183-p-ue]
-    detail: []
+    show: [an-c1-183]
     checkpoint: true
     text: "The 183 carries `P-Early-Media: sendonly`. It is a reliable response, so it asks for a PRACK."
   - id: prack
     title: The PRACK of UE 1 reaches the AS
-    show: [an-prack-ue-p, an-prack-p-s, an-prack-s-as]
+    show: [an-c1-prack]
     detail: []
     text: From this the AS knows that UE 1 has the SDP.
   - id: ack
     title: The AS sends the ACK, and the playing starts
     show: [an-ack]
+    checkpoint: true
     text: The AS waits for the PRACK before it sends the ACK, so that no frame of the announcement is lost before UE 1 has the SDP.
   - id: bye
     title: The MRFC has played it and sends a BYE
@@ -552,9 +634,8 @@ steps:
     text: In the capture of the guide, the ACK to the BYE takes 1.08 s, the length of the WAV file of `notice`.
   - id: reject
     title: The AS rejects the call with a 603
-    show: [an-603-as-s, an-603-s-p, an-603-p-ue]
-    active: an-603-p-ue
-    text: Once the announcement has played, the AS rejects the call of UE 1.
+    show: [an-c1-603]
+    text: Once the announcement has played, the AS rejects the call of UE 1. The 603 too passes the P-CSCF and the S-CSCF on its way to UE 1.
 ```
 
 ```ladder
@@ -623,16 +704,28 @@ steps:
     text: |
       UE 1 uses preconditions, so the tone comes in an UPDATE after UE 2 starts to alert (4.5.5.3.7 b 1).
       For a caller that does not use preconditions, it goes in the 18x itself.
+  - id: ack
+    title: The AS sends the ACK to the MRFC
+    only: [cat-ack]
+    text: The ACK carries the SDP of UE 1. On it, the MRFP starts to play.
   - id: play
-    title: After the ACK, the MRFP plays the tone
-    only: [cat-ack, cat-rtp-p-agw, cat-rtp-agw-ue]
-    active: cat-rtp-agw-ue
+    title: The MRFP plays the tone
+    show: [cat-rtp-p-agw]
+    text: The tone reaches the IMS-AGW.
+  - id: tone-ue
+    title: The tone reaches UE 1 before the answer
+    show: [cat-rtp-agw-ue]
     checkpoint: true
-    text: The audio of the MRFP reaches UE 1 through the IMS-AGW before the answer.
+    text: UE 1 plays no ringback tone of its own, but the audio that comes.
+  - id: answered
+    title: UE 2 answers
+    only: [cat-200-ue-p, cat-200-p-s, cat-200-s-as]
+    active: cat-200-s-as
+    detail: []
+    text: The 200 of UE 2 reaches the AS through the P-CSCF and the S-CSCF.
   - id: answer
-    title: UE 2 answers, and the AS stops the tone
-    only: [cat-200-ue-p, cat-200-p-s, cat-200-s-as, cat-bye]
-    active: cat-bye
+    title: The AS stops the tone
+    show: [cat-bye]
     detail: []
     checkpoint: true
     text: When the 200 of UE 2 arrives, the AS stops the tone with a BYE to the MRFC.
@@ -657,6 +750,311 @@ steps:
 The filter is `sdp.media_attr == "content:g.3gpp.cat"` (RFC 4796).
 
 > Guide: ["CAT: the tone that the called user chooses"](../../../docs/guide/en/mrf.md#cat-the-tone-that-the-called-user-chooses). TS 24.182 4.5.5.3.7 b 2.
+
+---
+
+## A conference of three
+
+```ims-scene
+id: create
+view: ladder
+nodes: [phone1, focus, mrfc]
+lead: The conference is made by the AS that becomes its focus, not by the MRF that mixes. Its creator gets the conference URI.
+steps:
+  - id: factory
+    title: phone1 sends an INVITE to the conference factory
+    show: [cf-inv]
+    checkpoint: true
+    text: |
+      phone1 has two answered calls and presses **Merge**.
+      The factory URI is a PSI too, and reaches the AS by the originating filter criteria, like any other call of the creator.
+  - id: m1
+    title: The focus asks the MRFC for a mix
+    show: [cf-m1]
+    text: The first INVITE with `conf=` makes the mix. It hands phone1's offer to the MRFC as it is.
+  - id: focus
+    title: The conference URI reaches phone1 in a Contact with isfocus
+    show: [cf-200]
+    checkpoint: true
+    text: This URI names the conference itself. phone1 uses it from now on.
+  - id: subscribe
+    title: phone1 subscribes to the state of the conference
+    show: [cf-sub]
+    checkpoint: true
+    text: The S-CSCF finds the focus by DNS, from the subdomain of the conference URI. The next scene, "The conference URI is a PSI", shows how.
+```
+
+| Step | What to see |
+| --- | --- |
+| 1 | An INVITE to the conference factory URI, `sip:mmtel@conf-factory...`. |
+| 2 | The AS asks the MRFC with `conf=` and phone1's offer, and answers phone1 with the conference URI in Contact, with `isfocus`. |
+| 3 | phone1 SUBSCRIBEs to that conference URI, Event `conference`. |
+| 4 | A REFER per peer, whose Refer-To carries a Replaces of phone1's call with that peer. |
+| 5 | The focus INVITEs each peer with that Replaces and a new offer of the MRFP. The peer ends the call that was replaced with BYE. |
+
+> Guide: ["A conference of three"](../../../docs/guide/en/mrf.md#a-conference-of-three)
+
+---
+
+## The conference URI is a PSI
+
+```ims-scene
+id: psi
+nodes: [phone1, pcscf, scscf, dns, focus]
+lead: The conference URI does not name a node. The S-CSCF finds the focus by DNS, as it finds any other host.
+steps:
+  - id: subscribe
+    title: phone1 subscribes to the conference URI
+    show: [psi-sub-ue-p, psi-sub-p-s]
+    active: psi-sub-ue-p
+    text: The conference URI is a PSI of the home network, in a domain that the operator chooses. It has no port.
+  - id: naptr
+    title: The S-CSCF looks up the NAPTR of the subdomain
+    show: [psi-naptr, psi-naptr-ans]
+    active: psi-naptr
+    text: The subdomain `conf` stands for all the conferences that the AS serves.
+  - id: srv
+    title: The SRV answer points at the AS that serves the conferences
+    show: [psi-srv, psi-srv-ans]
+    active: psi-srv-ans
+    checkpoint: true
+    text: The S-CSCF finds the focus with RFC 3263. This is the subdomain method of TS 23.228 5.4.12.3.
+  - id: deliver
+    title: The SUBSCRIBE reaches the focus
+    hide: [psi-naptr, psi-naptr-ans, psi-srv]
+    show: [psi-sub-s-f]
+    text: "The S-CSCF does not ask the HSS. A request from another network is sent by DNS too: the I-CSCF sends it without asking the HSS (TS 24.229 5.3.2.1 step 3)."
+```
+
+- A conference URI is a public service identity of the home network (TS 23.228 4.3.6): `sip:conf-<id>@conf.ims.mnc001.mcc001.3gppnetwork.org`. The operator defines its domain. It names no node and has no port, which a PSI that may leave the network should not have (TS 23.003 13.5).
+- The NAPTR and SRV records of that subdomain lead to the AS that hosts the conferences, so the S-CSCF finds the focus as it finds any host, by RFC 3263. This is the subdomain way of TS 23.228 5.4.12.3.
+- A request from another network comes in through the I-CSCF, which knows the subdomain and sends it by DNS too, without asking the HSS (TS 24.229 5.3.2.1 step 3).
+- The factory URI is a PSI of the originating side (TS 23.228 5.4.12.1): the INVITE to it reaches the AS by the creator's own originating filter criteria, as every INVITE of the creator does.
+
+The filters are `dns.qry.name contains "conf."` and `sip.Contact contains "isfocus"`.
+
+> Guide: ["A conference of three"](../../../docs/guide/en/mrf.md#a-conference-of-three)
+
+---
+
+## Bringing a peer in with REFER
+
+```ims-scene
+id: refer
+view: ladder
+nodes: [phone1, focus, mrfc, phone2]
+lead: phone1 sends a REFER per peer, and the focus invites the peer, which replaces its call with phone1 by the conference.
+steps:
+  - id: refer
+    title: phone1 asks with a REFER for phone2 to be invited
+    only: [cf-refer, cf-refer-200]
+    active: cf-refer
+    detail: [cf-refer, cf-refer-200]
+    checkpoint: true
+    text: |
+      The creator refers each peer in (TS 24.147 5.3.1.3.3 option 2b, IR.92 2.3.3).
+      The focus accepts the REFER with 200.
+  - id: m2
+    title: The focus asks for a termination for phone2
+    show: [cf-m2, cf-m2-200]
+    active: cf-m2-200
+    detail: [cf-m2, cf-m2-200]
+    text: Each later INVITE with `conf=` adds a termination to the mix. It has no SDP, so the MRFC returns an offer.
+  - id: invite
+    title: The focus invites phone2 with Replaces
+    show: [cf-inv2]
+    checkpoint: true
+    text: The focus sends this INVITE to the S-CSCF, which routes it as it routes a call of a user.
+  - id: answer
+    title: phone2 returns its answer in a 183
+    show: [cf-183]
+    text: phone2 uses preconditions too, so it answers the offer of the MRFP in a reliable 183, and its 200 has no SDP.
+  - id: replaced
+    title: phone2 ends the call that was replaced
+    show: [cf-bye]
+    checkpoint: true
+    text: phone2 ends with BYE its call with phone1, the one that Replaces named.
+  - id: ack
+    title: The focus hands phone2's answer to the MRFC
+    show: [cf-m2-ack]
+    text: The answer that came in the 183 goes into the ACK of M2 (RFC 3262 5).
+  - id: notify
+    title: The state of the conference reaches phone1
+    show: [cf-notify]
+    checkpoint: true
+    text: The NOTIFY lists phone1 and phone2. The same REFER for phone3 makes a conference of three.
+```
+
+- The creator refers each peer in, the way TS 24.147 5.3.1.3.3 calls option 2b, which IR.92 2.3.3 asks for.
+- The focus accepts each REFER with 200, never 202: RFC 7647 5 replaced the 202 of RFC 3515, as RFC 6665 8.3.1 did for SUBSCRIBE. The flows of TS 24.147 show the 200 (A.4.4.1).
+
+The filters are `sip.Refer-To contains "Replaces"` and `sip.Replaces`.
+
+> Guide: ["A conference of three"](../../../docs/guide/en/mrf.md#a-conference-of-three)
+
+---
+
+## The focus, and the mix
+
+```ims-scene
+id: mix
+nodes: [phone1, phone2, phone3, agw, mrfp, mrfc, focus]
+lead: The MRFP sends each participant the sum of the audio of the others.
+steps:
+  - id: ask
+    title: The focus asks the MRFC for each participant
+    show: [mix-conf]
+    text: For the media of the participants, the focus has a dialog with the MRFC for each participant.
+  - id: send
+    title: Each participant sends its own audio
+    show: [mix-up-1, mix-up-2, mix-up-3]
+    active: mix-up-2
+    detail: []
+    text: The RTP of the three reaches the IMS-AGW first.
+  - id: to-mrfp
+    title: The IMS-AGW sends the three RTP streams to the MRFP
+    show: [mix-up-agw]
+    detail: []
+    text: The MRFP does the mixing. The IMS-AGW only relays.
+  - id: frames
+    title: The MRFP lines up 20 ms of each of the three
+    open: mrfp
+    show: [mix-in-1, mix-in-2, mix-in-3]
+    active: mix-in-3
+    focus: [mrfp]
+    text: It cuts the RTP that arrived into frames of 20 ms and lines them up by participant. Here the audio of phone1, phone2 and phone3 is called A, B and C.
+  - id: sum
+    title: The MRFP makes a sum for each participant
+    open: mrfp
+    show: [mix-sum, mix-out-1, mix-out-2, mix-out-3]
+    active: mix-sum
+    focus: [mrfp]
+    checkpoint: true
+    text: It does not send a participant its own audio back (TS 23.333 6.2.9).
+  - id: back
+    title: The sums go back to the IMS-AGW
+    show: [mix-down-agw]
+    detail: []
+    text: The capture shows three streams from the MRFP to the IMS-AGW, and three the other way.
+  - id: deliver
+    title: Each sum reaches its participant
+    show: [mix-down-1, mix-down-2, mix-down-3]
+    active: mix-down-2
+    detail: []
+    text: Each participant gets the sum of the audio of the other two.
+```
+
+- The AS is the focus and the notification service of the conference (TS 24.147 4): it holds a dialog with each participant, and a dialog with the MRFC for each participant's media.
+- The MRFC creates the mix at the first `conf=` INVITE and adds a termination for each later one. The MRFP sends each party the sum of the others (TS 23.333 6.2.9).
+- The invited peers use preconditions, so each answers the MRFP's offer in its reliable 183 and sends its 200 without SDP. The AS passes that answer to the MRFC in the ACK (RFC 3262 5).
+- In the capture three streams go from the MRFP to the agw and three come back. The mix that one party gets is louder than any single party's tone.
+- The conference ends with its creator (TS 24.147 5.3.2.7): when phone1 hangs up, the AS sends a BYE to phone2 and phone3, and one to the MRFC for each party.
+
+> Guide: ["A conference of three"](../../../docs/guide/en/mrf.md#a-conference-of-three)
+
+---
+
+## Coming back to the conference
+
+```ims-scene
+id: rejoin
+nodes: [phone2, pcscf, scscf, mmtel, focus, mrfc]
+lead: Two INVITEs with the same Request-URI reach the AS. The AS tells which one is for the focus by whether it has P-Served-User.
+steps:
+  - id: out
+    title: phone2 calls the conference URI
+    show: [rj-inv-ue-p, rj-inv-p-s, rj-inv-s-as]
+    active: rj-inv-s-as
+    detail: [rj-inv-ue-p, rj-inv-s-as]
+    text: The S-CSCF hands this INVITE to the AS for the originating services of phone2.
+  - id: back
+    title: The AS sends an INVITE to the same URI, and the S-CSCF finds the focus by DNS
+    show: [rj-inv-as-s, rj-inv-s-f]
+    active: rj-inv-s-f
+    detail: [rj-inv-s-f]
+    text: The AS is a B2BUA, so it returns a new INVITE to the same URI to the S-CSCF.
+  - id: tell
+    title: The focus tells that the INVITE is for it
+    show: [rj-tell]
+    checkpoint: true
+    text: No filter criterion brings an INVITE to the focus, so it has no P-Served-User.
+  - id: mix
+    title: The focus asks the MRFC for a termination
+    show: [rj-conf, rj-conf-200]
+    active: rj-conf
+    detail: [rj-conf]
+    text: It takes the participant in the same way as the creator (TS 24.147 5.3.2.4.1).
+  - id: answer
+    title: A 200 with the isfocus Contact reaches phone2
+    only: [rj-200-f-s, rj-200-s-as, rj-200-as-s, rj-200-s-p, rj-200-p-ue]
+    active: rj-200-p-ue
+    detail: [rj-200-f-s]
+    whole: true
+    text: The NOTIFY lists the participant as `connected` again, with the joining-method `dialed-in`.
+```
+
+- A participant that has left can come back while the conference goes on: an INVITE to the conference URI, which it has from the Contact of the focus (TS 24.147 5.3.1.4.1).
+- That INVITE goes as every call of that user goes. The S-CSCF gives it to the AS for the user's originating services, the AS sends a new INVITE to the same URI back, and the S-CSCF then finds the focus by DNS.
+- No filter criterion brings an INVITE to the focus, so the one for the focus carries no P-Served-User. That is how the AS tells the two apart: the Request-URI is the same in both.
+- The focus takes the party in as it took the creator (5.3.2.4.1), and the NOTIFYs list it as `connected` again, with the joining-method `dialed-in` instead of `dialed-out`.
+- An INVITE to a conference URI that no conference has gets 404, the creator included: the conference ended when it left, and its URI with it (5.3.2.7).
+
+> Guide: ["Coming back to the conference"](../../../docs/guide/en/mrf.md#coming-back-to-the-conference). The e2e script does not run this; `TestRejoinWithTheConferenceURI` in `internal/mmtel` runs it in one process.
+
+---
+
+# Reference
+
+Reference points and nodes, Request-URIs, reading the captures, the code, what is simplified, how to run it
+
+---
+
+## The three reference points
+
+| Reference point | Between | In this project |
+| --- | --- | --- |
+| Mr' | the AS and the MRFC | SIP, straight from the MMTel AS. Mr, from the S-CSCF, is not used. |
+| Mp | the MRFC and the MRFP | H.248 in the standard (TS 29.333). Here a small HTTP API on port 8080, with one operation per H.248 command. |
+| Cr | the AS and the MRFC | Prompts and media control commands. Not built: the MRFP plays the WAV files it has. |
+
+- The operations of Mp here: add a termination, modify it (mode, remote address, play), subtract it, and a Notify when a play ends. `http && ip.addr == 172.28.0.86` shows them in the capture.
+- Every request for media comes from the AS here, not from the S-CSCF (TS 23.218), so Mr stays empty. So does Cr, which is not built at all.
+
+> Guide: ["What an MRF is"](../../../docs/guide/en/mrf.md#what-an-mrf-is)
+
+---
+
+## The nodes
+
+| Node | Address | What it does here |
+| --- | --- | --- |
+| UE 1, UE 2 | 172.28.0.100, .101 | The caller and the called user of the announcement and the tone. |
+| phone1, phone2, phone3 | 172.28.0.110, .111, .112 | The UEs of the `phones` profile, driven from the Lab: the waiting call and the conference. |
+| P-CSCF and agw | 172.28.0.40, .50 | As in every call. The RTP to and from the MRFP passes the agw. |
+| MMTel AS | 172.28.0.75 | Decides what is played, and is the conference focus. |
+| MRFC | 172.28.0.85 | The `mrfc` role. |
+| MRFP | 172.28.0.86 | The `mrfp` role: the control API on port 8080, RTP on ports 40100 to 40199. |
+
+- `deploy/compose/mmtel.yaml` names the MRFC and the announcement to play before a rejection. `deploy/compose/mrfp.yaml` maps the names `notice`, `cat1` and `cat2` to the WAV files in `deploy/announcements`.
+
+> Guide: ["The nodes"](../../../docs/guide/en/mrf.md#the-nodes)
+
+---
+
+## How the AS asks: RFC 4240
+
+| Request-URI | Service |
+| --- | --- |
+| `sip:annc@mrfc...:5060;play=/provisioned/notice` | Play `notice` once. |
+| `sip:annc@...;play=/provisioned/cat1;repeat=forever` | Play `cat1` until the AS ends the dialog. |
+| `sip:conf=conf-pcn6hpat5alr@mrfc...` | Join that conference, which the first INVITE creates. |
+
+- The service is in the user part of the Request-URI: `annc` plays, `conf=` joins a conference. `play=` names a file of the MRFP's configuration.
+- The first `conf=` INVITE creates the mix, and every later one adds a termination to it.
+
+The filters are `sip.r-uri contains "annc@"` and `sip.r-uri contains "conf="`.
+
+> Guide: ["How the AS asks: RFC 4240"](../../../docs/guide/en/mrf.md#how-the-as-asks-rfc-4240). RFC 4240 3, 5.
 
 ---
 
@@ -695,117 +1093,6 @@ The filter is `sip.Alert-Info contains "call-waiting"`.
 
 ---
 
-## A conference of three
-
-phone1 has two answered calls and presses **Merge**.
-
-| Step | What to see |
-| --- | --- |
-| 1 | An INVITE to the conference factory URI, `sip:mmtel@conf-factory...`. |
-| 2 | The AS asks the MRFC with `conf=` and phone1's offer, and answers phone1 with the conference URI in Contact, with `isfocus`. |
-| 3 | phone1 SUBSCRIBEs to that conference URI, Event `conference`. |
-| 4 | A REFER per peer, whose Refer-To carries a Replaces of phone1's call with that peer. |
-| 5 | The focus INVITEs each peer with that Replaces and a new offer of the MRFP. The peer ends the call that was replaced with BYE. |
-
-- The creator refers each peer in, the way TS 24.147 5.3.1.3.3 calls option 2b, which IR.92 2.3.3 asks for.
-- The focus accepts each REFER with 200, never 202: RFC 7647 5 replaced the 202 of RFC 3515, as RFC 6665 8.3.1 did for SUBSCRIBE. The flows of TS 24.147 show the 200 (A.4.4.1).
-
-The filters are `sip.Refer-To contains "Replaces"` and `sip.Replaces`.
-
-> Guide: ["A conference of three"](../../../docs/guide/en/mrf.md#a-conference-of-three)
-
----
-
-## The conference URI is a PSI
-
-```ims-scene
-id: psi
-nodes: [phone1, pcscf, scscf, dns, focus]
-lead: The conference URI does not name a node. The S-CSCF finds the focus by DNS, as it finds any other host.
-steps:
-  - id: subscribe
-    title: phone1 subscribes to the conference URI
-    show: [psi-sub-ue-p, psi-sub-p-s]
-    active: psi-sub-ue-p
-    text: The conference URI is a PSI of the home network, in a domain that the operator chooses. It has no port.
-  - id: naptr
-    title: The S-CSCF looks up the NAPTR of the subdomain
-    show: [psi-naptr, psi-naptr-ans]
-    active: psi-naptr
-    text: The subdomain `conf` stands for all the conferences that the AS serves.
-  - id: srv
-    title: The SRV answer points at the AS that serves the conferences
-    show: [psi-srv, psi-srv-ans]
-    active: psi-srv-ans
-    checkpoint: true
-    text: The S-CSCF finds the focus with RFC 3263. This is the subdomain method of TS 23.228 5.4.12.3.
-  - id: deliver
-    title: The SUBSCRIBE reaches the focus
-    show: [psi-sub-s-f]
-    text: "The S-CSCF does not ask the HSS. A request from another network is sent by DNS too: the I-CSCF sends it without asking the HSS (TS 24.229 5.3.2.1 step 3)."
-```
-
-- A conference URI is a public service identity of the home network (TS 23.228 4.3.6): `sip:conf-<id>@conf.ims.mnc001.mcc001.3gppnetwork.org`. The operator defines its domain. It names no node and has no port, which a PSI that may leave the network should not have (TS 23.003 13.5).
-- The NAPTR and SRV records of that subdomain lead to the AS that hosts the conferences, so the S-CSCF finds the focus as it finds any host, by RFC 3263. This is the subdomain way of TS 23.228 5.4.12.3.
-- A request from another network comes in through the I-CSCF, which knows the subdomain and sends it by DNS too, without asking the HSS (TS 24.229 5.3.2.1 step 3).
-- The factory URI is a PSI of the originating side (TS 23.228 5.4.12.1): the INVITE to it reaches the AS by the creator's own originating filter criteria, as every INVITE of the creator does.
-
-The filters are `dns.qry.name contains "conf."` and `sip.Contact contains "isfocus"`.
-
-> Guide: ["A conference of three"](../../../docs/guide/en/mrf.md#a-conference-of-three)
-
----
-
-## The focus, and the mix
-
-```ims-scene
-id: mix
-nodes: [phone1, phone2, phone3, agw, mrfp, mrfc, focus]
-lead: The MRFP sends each participant the sum of the audio of the others.
-steps:
-  - id: ask
-    title: The focus asks the MRFC for each participant
-    show: [mix-conf]
-    text: For the media of the participants, the focus has a dialog with the MRFC for each participant.
-  - id: send
-    title: Each participant sends its own audio
-    show: [mix-up-1, mix-up-2, mix-up-3, mix-up-agw]
-    active: mix-up-agw
-    detail: []
-    text: The RTP reaches the MRFP through the IMS-AGW.
-  - id: frames
-    title: The MRFP lines up 20 ms of each of the three
-    open: mrfp
-    show: [mix-in-1, mix-in-2, mix-in-3]
-    active: mix-in-3
-    focus: [mrfp]
-    text: It cuts the RTP that arrived into frames of 20 ms and lines them up by participant. Here the audio of phone1, phone2 and phone3 is called A, B and C.
-  - id: sum
-    title: The MRFP makes a sum for each participant
-    open: mrfp
-    show: [mix-sum, mix-out-1, mix-out-2, mix-out-3]
-    active: mix-sum
-    focus: [mrfp]
-    checkpoint: true
-    text: It does not send a participant its own audio back (TS 23.333 6.2.9).
-  - id: back
-    title: Each sum reaches its participant
-    show: [mix-down-agw, mix-down-1, mix-down-2, mix-down-3]
-    active: mix-down-agw
-    detail: []
-    text: The capture shows three streams from the MRFP to the IMS-AGW, and three the other way.
-```
-
-- The AS is the focus and the notification service of the conference (TS 24.147 4): it holds a dialog with each participant, and a dialog with the MRFC for each participant's media.
-- The MRFC creates the mix at the first `conf=` INVITE and adds a termination for each later one. The MRFP sends each party the sum of the others (TS 23.333 6.2.9).
-- The invited peers use preconditions, so each answers the MRFP's offer in its reliable 183 and sends its 200 without SDP. The AS passes that answer to the MRFC in the ACK (RFC 3262 5).
-- In the capture three streams go from the MRFP to the agw and three come back. The mix that one party gets is louder than any single party's tone.
-- The conference ends with its creator (TS 24.147 5.3.2.7): when phone1 hangs up, the AS sends a BYE to phone2 and phone3, and one to the MRFC for each party.
-
-> Guide: ["A conference of three"](../../../docs/guide/en/mrf.md#a-conference-of-three)
-
----
-
 ## The conference event package
 
 | Look at | What to see |
@@ -822,55 +1109,6 @@ steps:
 The filter is `sip.Event contains "conference"`.
 
 > Guide: ["A conference of three"](../../../docs/guide/en/mrf.md#a-conference-of-three)
-
----
-
-## Coming back to the conference
-
-```ims-scene
-id: rejoin
-view: ladder
-nodes: [phone2, pcscf, scscf, mmtel, focus, mrfc]
-lead: Two INVITEs with the same Request-URI reach the AS. The AS tells which one is for the focus by whether it has P-Served-User.
-steps:
-  - id: out
-    title: phone2 calls the conference URI
-    show: [rj-inv-ue-p, rj-inv-p-s, rj-inv-s-as]
-    active: rj-inv-s-as
-    detail: [rj-inv-ue-p, rj-inv-s-as]
-    text: The S-CSCF hands this INVITE to the AS for the originating services of phone2.
-  - id: back
-    title: The AS sends an INVITE to the same URI, and the S-CSCF finds the focus by DNS
-    show: [rj-inv-as-s, rj-inv-s-f]
-    active: rj-inv-s-f
-    detail: [rj-inv-s-f]
-    text: The AS is a B2BUA, so it returns a new INVITE to the same URI to the S-CSCF.
-  - id: tell
-    title: The focus tells that the INVITE is for it
-    show: [rj-tell]
-    checkpoint: true
-    text: No filter criterion brings an INVITE to the focus, so it has no P-Served-User.
-  - id: mix
-    title: The focus asks the MRFC for a termination
-    show: [rj-conf, rj-conf-200]
-    active: rj-conf
-    detail: [rj-conf]
-    text: It takes the participant in the same way as the creator (TS 24.147 5.3.2.4.1).
-  - id: answer
-    title: A 200 with the isfocus Contact reaches phone2
-    show: [rj-200-f-s, rj-200-s-as, rj-200-as-s, rj-200-s-p, rj-200-p-ue]
-    active: rj-200-p-ue
-    detail: [rj-200-f-s]
-    text: The NOTIFY lists the participant as `connected` again, with the joining-method `dialed-in`.
-```
-
-- A participant that has left can come back while the conference goes on: an INVITE to the conference URI, which it has from the Contact of the focus (TS 24.147 5.3.1.4.1).
-- That INVITE goes as every call of that user goes. The S-CSCF gives it to the AS for the user's originating services, the AS sends a new INVITE to the same URI back, and the S-CSCF then finds the focus by DNS.
-- No filter criterion brings an INVITE to the focus, so the one for the focus carries no P-Served-User. That is how the AS tells the two apart: the Request-URI is the same in both.
-- The focus takes the party in as it took the creator (5.3.2.4.1), and the NOTIFYs list it as `connected` again, with the joining-method `dialed-in` instead of `dialed-out`.
-- An INVITE to a conference URI that no conference has gets 404, the creator included: the conference ended when it left, and its URI with it (5.3.2.7).
-
-> Guide: ["Coming back to the conference"](../../../docs/guide/en/mrf.md#coming-back-to-the-conference). The e2e script does not run this; `TestRejoinWithTheConferenceURI` in `internal/mmtel` runs it in one process.
 
 ---
 

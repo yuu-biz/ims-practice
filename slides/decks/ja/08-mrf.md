@@ -81,9 +81,6 @@ events:
       - Require: "`100rel`"
       - P-Early-Media: "`sendonly`。early media を認める（RFC 5009）"
       - SDP: UE 1 の offer への、MRFP の SDP の answer
-  - {id: an-prack-ue-p, msg: PRACK, from: ue1, to: pcscf, proto: SIP}
-  - {id: an-prack-p-s, msg: PRACK, from: pcscf, to: scscf, proto: SIP}
-  - {id: an-prack-s-as, msg: PRACK, from: scscf, to: mmtel, proto: SIP}
   - id: an-ack
     msg: ACK
     from: mmtel
@@ -114,11 +111,34 @@ events:
     note: (M)
     fields:
       - いつ: "ACK から 1.08 秒。`notice` の WAV ファイルの長さ（TS 24.229 5.8.3.2.1）"
-  - {id: an-603-as-s, msg: "603", from: mmtel, to: scscf, proto: SIP}
-  - {id: an-603-s-p, msg: "603", from: scscf, to: pcscf, proto: SIP}
-  - id: an-603-p-ue
+  # 通話を断る前の音声ガイダンス。C1 のダイアログを端末と AS のあいだで見る
+  - id: an-c1-inv
+    msg: INVITE
+    from: ue1
+    to: mmtel
+    proto: SIP
+    note: (C1、P-CSCF と S-CSCF 経由)
+    fields:
+      - Request-URI: "`tel:+12025550102`"
+  - id: an-c1-183
+    msg: "183"
+    from: mmtel
+    to: ue1
+    proto: SIP
+    note: (C1)
+    fields:
+      - Require: "`100rel`"
+      - P-Early-Media: "`sendonly`。early media を認める（RFC 5009）"
+      - SDP: UE 1 の offer への、MRFP の SDP の answer
+  - id: an-c1-prack
+    msg: PRACK
+    from: ue1
+    to: mmtel
+    proto: SIP
+    note: (C1)
+  - id: an-c1-603
     msg: "603"
-    from: pcscf
+    from: mmtel
     to: ue1
     proto: SIP
     note: (C1)
@@ -265,6 +285,113 @@ events:
   - {id: mix-down-1, msg: RTP, from: agw, to: phone1, proto: RTP}
   - {id: mix-down-2, msg: RTP, from: agw, to: phone2, proto: RTP}
   - {id: mix-down-3, msg: RTP, from: agw, to: phone3, proto: RTP}
+  # 3 人の会議を作る
+  - id: cf-inv
+    msg: INVITE
+    from: phone1
+    to: focus
+    proto: SIP
+    note: (P-CSCF と S-CSCF 経由)
+    fields:
+      - Request-URI: "`sip:mmtel@conf-factory.ims.mnc001.mcc001.3gppnetwork.org`。会議ファクトリ"
+      - 届け方: 作る人の発信側のフィルタ条件で AS に届く
+  - id: cf-m1
+    msg: INVITE
+    from: focus
+    to: mrfc
+    proto: SIP
+    note: (M1)
+    fields:
+      - Request-URI: "`sip:conf=conf-o47ha7ifxyni@mrfc...`"
+      - SDP: phone1 の offer。最初の `conf=` が混ぜ合わせを作る
+  - id: cf-200
+    msg: 200 OK
+    from: focus
+    to: phone1
+    proto: SIP
+    fields:
+      - Contact: "`<sip:conf-o47ha7ifxyni@conf.ims.mnc001.mcc001.3gppnetwork.org>;isfocus`"
+      - 会議の URI: ホーム網の PSI。ノードの名前もポートも無い
+  - id: cf-sub
+    msg: SUBSCRIBE
+    from: phone1
+    to: focus
+    proto: SIP
+    fields:
+      - Request-URI: 会議の URI
+      - Event: "`conference`"
+  - id: cf-refer
+    msg: REFER
+    from: phone1
+    to: focus
+    proto: SIP
+    fields:
+      - Refer-To: "`<sip:+12025550102@...;user=phone?Replaces=...>`"
+      - Replaces: phone1 と phone2 の通話を置き換える
+  - id: cf-refer-200
+    msg: 200 OK
+    from: focus
+    to: phone1
+    proto: SIP
+    note: (REFER)
+    fields:
+      - 202 でない理由: RFC 7647 5 が RFC 3515 の 202 を改めた
+  - id: cf-m2
+    msg: INVITE
+    from: focus
+    to: mrfc
+    proto: SIP
+    note: (M2)
+    fields:
+      - Request-URI: 同じ `conf=` の URI
+      - SDP: 付けない
+  - id: cf-m2-200
+    msg: 200 OK
+    from: mrfc
+    to: focus
+    proto: SIP
+    note: (M2)
+    fields:
+      - SDP: MRFP の新しいターミネーションの offer
+  - id: cf-inv2
+    msg: INVITE
+    from: focus
+    to: phone2
+    proto: SIP
+    note: (S-CSCF と P-CSCF 経由)
+    fields:
+      - Replaces: phone2 と phone1 の通話
+      - SDP: MRFP の offer
+  - id: cf-183
+    msg: "183"
+    from: phone2
+    to: focus
+    proto: SIP
+    note: (P-CSCF と S-CSCF 経由)
+    fields:
+      - SDP: phone2 の answer。プリコンディションを使うので高信頼の 183
+  - id: cf-bye
+    msg: BYE
+    from: phone2
+    to: phone1
+    proto: SIP
+    note: (置き換えられた通話。CSCF と AS を通る)
+  - id: cf-m2-ack
+    msg: ACK
+    from: focus
+    to: mrfc
+    proto: SIP
+    note: (M2)
+    fields:
+      - SDP: phone2 が 183 で返した answer（RFC 3262 5）
+  - id: cf-notify
+    msg: NOTIFY
+    from: focus
+    to: phone1
+    proto: SIP
+    fields:
+      - Event: "`conference`"
+      - 本文: conference-info。phone1 と phone2 が `connected`
   # 会議に戻る
   - id: rj-inv-ue-p
     msg: INVITE
@@ -398,55 +525,6 @@ steps:
 
 ---
 
-## 3 つの参照点
-
-| 参照点 | どこの間か | このプロジェクトでは |
-| --- | --- | --- |
-| Mr' | AS と MRFC | SIP。MMTel AS から直接送ります。S-CSCF からの Mr は使いません。 |
-| Mp | MRFC と MRFP | 標準では H.248（TS 29.333）。ここでは 8080 番ポートの小さな HTTP API で、H.248 のコマンドごとに操作が 1 つあります。 |
-| Cr | AS と MRFC | 流す音声の取得とメディア制御の命令。作っていません。MRFP は持っている WAV ファイルだけを流します。 |
-
-- ここでの Mp の操作は、ターミネーションの追加、変更（モード、相手のアドレス、再生）、削除と、再生が終わったことを知らせる Notify です。キャプチャでは `http && ip.addr == 172.28.0.86` で見えます。
-- ここでメディアを頼むのは S-CSCF ではなく AS です（TS 23.218）。そのため Mr には何も流れません。Cr はそもそも作っていません。
-
-> 手順書 [「MRF とは」](../../../docs/guide/ja/mrf.md#mrf-とは)
-
----
-
-## 登場するノード
-
-| ノード | アドレス | 役割 |
-| --- | --- | --- |
-| UE 1、UE 2 | 172.28.0.100、.101 | 音声ガイダンスと呼び出し音の、発信者と着信者。 |
-| phone1、phone2、phone3 | 172.28.0.110、.111、.112 | `phones` プロファイルの UE。ラボから操作します。2 つ目の着信と会議に使います。 |
-| P-CSCF と agw | 172.28.0.40、.50 | ほかの通話と同じです。MRFP との RTP も agw を通ります。 |
-| MMTel AS | 172.28.0.75 | 何を流すかを決めます。会議ではフォーカスになります。 |
-| MRFC | 172.28.0.85 | 役割 `mrfc`。 |
-| MRFP | 172.28.0.86 | 役割 `mrfp`。制御の API は 8080 番ポート、RTP は 40100 番から 40199 番のポートです。 |
-
-- `deploy/compose/mmtel.yaml` に、MRFC と、通話を断る前に流す音声ガイダンスを書いてあります。`deploy/compose/mrfp.yaml` は `notice`、`cat1`、`cat2` の名前を `deploy/announcements` の WAV ファイルに対応させます。
-
-> 手順書 [「登場するノード」](../../../docs/guide/ja/mrf.md#登場するノード)
-
----
-
-## RFC 4240 で AS が MRF に頼む
-
-| Request-URI | サービス |
-| --- | --- |
-| `sip:annc@mrfc...:5060;play=/provisioned/notice` | `notice` を 1 回流します。 |
-| `sip:annc@...;play=/provisioned/cat1;repeat=forever` | AS がダイアログを終えるまで `cat1` を流し続けます。 |
-| `sip:conf=conf-pcn6hpat5alr@mrfc...` | その会議に加わります。最初の INVITE が会議を作ります。 |
-
-- サービスは Request-URI の user part で指定します。`annc` は再生、`conf=` は会議への参加です。`play=` は MRFP の設定にあるファイルの名前です。
-- 最初の `conf=` の INVITE が混ぜ合わせを作り、そのあとの INVITE はそこにターミネーションを足します。
-
-フィルタは `sip.r-uri contains "annc@"` と `sip.r-uri contains "conf="` です。
-
-> 手順書 [「RFC 4240 で AS が MRF に頼む」](../../../docs/guide/ja/mrf.md#rfc-4240-で-as-が-mrf-に頼む)。RFC 4240 3、5。
-
----
-
 ## 応答の前に届く音声
 
 ```ims-scene
@@ -484,9 +562,12 @@ steps:
     detail: [an-ack, an-play]
     text: AS は answer を ACK に入れます。MRFP は ACK のあとで流し始めます。
   - id: rtp
+    title: MRFP の音声が IMS-AGW に届く
+    show: [an-rtp-p-agw]
+    text: MRFP は IMS-AGW と同じ網の中にいて、UE 1 には直接送りません。
+  - id: rtp-ue
     title: 音声は IMS-AGW を通って UE 1 に届く
-    show: [an-rtp-p-agw, an-rtp-agw-ue]
-    active: an-rtp-agw-ue
+    show: [an-rtp-agw-ue]
     checkpoint: true
     text: UE 1 は自分の呼び出し音の代わりに、届いた音声を流します。
   - id: bye
@@ -513,14 +594,14 @@ steps:
 ```ims-scene
 id: announce
 view: ladder
-nodes: [ue1, pcscf, scscf, mmtel, mrfc]
+nodes: [ue1, mmtel, mrfc]
 lead: AS は通話を断る前に音声ガイダンスを流し、PRACK を待ってから再生を始めさせます。
 steps:
   - id: invite
     title: UE 1 が UE 2 にかける
-    show: [an-inv-ue-p, an-inv-p-s, an-inv-s-as]
+    show: [an-c1-inv]
     detail: []
-    text: UE 1 の INVITE が UE 1 の AS に届きます。
+    text: UE 1 の INVITE が P-CSCF と S-CSCF を通って UE 1 の AS に届きます。図は途中の CSCF を省いています。
   - id: decide
     title: AS が発信規制をかける
     show: [an-ocb]
@@ -528,22 +609,23 @@ steps:
   - id: annc
     title: AS が MRFC に音声ガイダンスを頼む
     show: [an-annc, an-annc-200]
-    detail: []
+    active: an-annc-200
+    detail: [an-annc, an-annc-200]
     text: SDP の無い INVITE に、MRFC が MRFP の offer で応答します。
   - id: early
     title: 183 で MRFP の SDP が UE 1 に届く
-    show: [an-183-as-s, an-183-s-p, an-183-p-ue]
-    detail: []
+    show: [an-c1-183]
     checkpoint: true
     text: "183 には `P-Early-Media: sendonly` が付き、高信頼の応答なので PRACK を求めます。"
   - id: prack
     title: UE 1 の PRACK が AS に届く
-    show: [an-prack-ue-p, an-prack-p-s, an-prack-s-as]
+    show: [an-c1-prack]
     detail: []
     text: UE 1 が SDP を受け取ったことが、これで AS に分かります。
   - id: ack
     title: AS が ACK を送り、再生が始まる
     show: [an-ack]
+    checkpoint: true
     text: AS は PRACK を待ってから ACK を送ります。UE 1 が SDP を受け取る前に、音声ガイダンスのフレームが失われないようにするためです。
   - id: bye
     title: 流し終えた MRFC が BYE を送る
@@ -552,9 +634,8 @@ steps:
     text: 手順書のキャプチャでは、ACK から BYE までが 1.08 秒です。`notice` の WAV ファイルの長さと同じです。
   - id: reject
     title: AS が 603 で通話を断る
-    show: [an-603-as-s, an-603-s-p, an-603-p-ue]
-    active: an-603-p-ue
-    text: 音声ガイダンスを流し終えてから、AS は UE 1 の通話を断ります。
+    show: [an-c1-603]
+    text: 音声ガイダンスを流し終えてから、AS は UE 1 の通話を断ります。603 も P-CSCF と S-CSCF を通って UE 1 に届きます。
 ```
 
 ```ladder
@@ -623,16 +704,28 @@ steps:
     text: |
       UE 1 はプリコンディションを使うので、呼び出し音は UE 2 が呼び出しを始めたあとの UPDATE で届きます（4.5.5.3.7 b 1）。
       プリコンディションを使わない発信者には、18x そのものに入ります。
+  - id: ack
+    title: AS が MRFC に ACK を送る
+    only: [cat-ack]
+    text: UE 1 の SDP を ACK に入れます。MRFP はこれを受けて流し始めます。
   - id: play
-    title: ACK を受けて MRFP が呼び出し音を流す
-    only: [cat-ack, cat-rtp-p-agw, cat-rtp-agw-ue]
-    active: cat-rtp-agw-ue
+    title: MRFP が呼び出し音を流す
+    show: [cat-rtp-p-agw]
+    text: 呼び出し音は IMS-AGW に届きます。
+  - id: tone-ue
+    title: 呼び出し音が応答より前に UE 1 に届く
+    show: [cat-rtp-agw-ue]
     checkpoint: true
-    text: MRFP の音声が、応答より前に IMS-AGW を通って UE 1 に届きます。
+    text: UE 1 は自分の呼び出し音を鳴らさず、届いた音声を流します。
+  - id: answered
+    title: UE 2 が応答する
+    only: [cat-200-ue-p, cat-200-p-s, cat-200-s-as]
+    active: cat-200-s-as
+    detail: []
+    text: UE 2 の 200 が P-CSCF と S-CSCF を通って AS に届きます。
   - id: answer
-    title: UE 2 が応答し、AS が呼び出し音を止める
-    only: [cat-200-ue-p, cat-200-p-s, cat-200-s-as, cat-bye]
-    active: cat-bye
+    title: AS が呼び出し音を止める
+    show: [cat-bye]
     detail: []
     checkpoint: true
     text: UE 2 の 200 が届くと、AS は MRFC への BYE で呼び出し音を止めます。
@@ -657,6 +750,311 @@ steps:
 フィルタは `sdp.media_attr == "content:g.3gpp.cat"` です（RFC 4796）。
 
 > 手順書 [「CAT（着信側の利用者が選ぶ呼び出し音）」](../../../docs/guide/ja/mrf.md#cat着信側の利用者が選ぶ呼び出し音)。TS 24.182 4.5.5.3.7 b 2。
+
+---
+
+## 3 人の会議
+
+```ims-scene
+id: create
+view: ladder
+nodes: [phone1, focus, mrfc]
+lead: 会議を作るのは参加者を混ぜる MRF ではなく、フォーカスになる AS です。作った人は会議の URI を受け取ります。
+steps:
+  - id: factory
+    title: phone1 が会議ファクトリに INVITE を送る
+    show: [cf-inv]
+    checkpoint: true
+    text: |
+      phone1 は応答済みの通話を 2 つ持っていて、**Merge** を押します。
+      ファクトリの URI も PSI で、作る人のほかの発信と同じく、発信側のフィルタ条件で AS に届きます。
+  - id: m1
+    title: フォーカスが MRFC に混ぜ合わせを頼む
+    show: [cf-m1]
+    text: 最初の `conf=` の INVITE が混ぜ合わせを作ります。phone1 の offer を、そのまま MRFC に渡します。
+  - id: focus
+    title: 会議の URI が isfocus の Contact で phone1 に届く
+    show: [cf-200]
+    checkpoint: true
+    text: この URI が会議そのものを指します。phone1 はこれからこの URI を使います。
+  - id: subscribe
+    title: phone1 が会議の状態を購読する
+    show: [cf-sub]
+    checkpoint: true
+    text: S-CSCF は会議の URI のサブドメインを DNS で引いてフォーカスを見つけます。次の「会議の URI は PSI」のシーンで見ます。
+```
+
+| 段階 | 見どころ |
+| --- | --- |
+| 1 | 会議ファクトリの URI `sip:mmtel@conf-factory...` への INVITE。 |
+| 2 | AS は `conf=` と phone1 の offer で MRFC に頼み、`isfocus` を付けた会議の URI を Contact に入れて phone1 に応答します。 |
+| 3 | phone1 がその会議の URI を SUBSCRIBE します。Event は `conference` です。 |
+| 4 | 相手ごとの REFER。Refer-To には、phone1 とその相手の通話を置き換える Replaces が入ります。 |
+| 5 | フォーカスは、その Replaces と MRFP の新しい offer を付けて相手に INVITE します。相手は置き換えられた通話を BYE で終えます。 |
+
+> 手順書 [「3 人の会議」](../../../docs/guide/ja/mrf.md#3-人の会議)
+
+---
+
+## 会議の URI は PSI
+
+```ims-scene
+id: psi
+nodes: [phone1, pcscf, scscf, dns, focus]
+lead: 会議の URI はノードの名前を含みません。S-CSCF はほかのホストと同じく DNS でフォーカスを見つけます。
+steps:
+  - id: subscribe
+    title: phone1 が会議の URI を SUBSCRIBE する
+    show: [psi-sub-ue-p, psi-sub-p-s]
+    active: psi-sub-ue-p
+    text: 会議の URI はホーム網の PSI で、ドメインは事業者が決めます。ポート番号は付けません。
+  - id: naptr
+    title: S-CSCF がサブドメインの NAPTR を引く
+    show: [psi-naptr, psi-naptr-ans]
+    active: psi-naptr
+    text: サブドメインの `conf` は、AS が受け持つ会議の全体を表します。
+  - id: srv
+    title: SRV の答えが会議を受け持つ AS を指す
+    show: [psi-srv, psi-srv-ans]
+    active: psi-srv-ans
+    checkpoint: true
+    text: S-CSCF は RFC 3263 でフォーカスを見つけます。TS 23.228 5.4.12.3 のサブドメインを使う方法です。
+  - id: deliver
+    title: SUBSCRIBE がフォーカスに届く
+    hide: [psi-naptr, psi-naptr-ans, psi-srv]
+    show: [psi-sub-s-f]
+    text: S-CSCF は HSS に問い合わせません。ほかの網からの要求も、I-CSCF が HSS に問い合わせずに DNS で送ります（TS 24.229 5.3.2.1 step 3）。
+```
+
+- 会議の URI は、ホーム網の公開サービス識別子（PSI）です（TS 23.228 4.3.6）。形は `sip:conf-<id>@conf.ims.mnc001.mcc001.3gppnetwork.org` で、ドメインは事業者が決めます。ノードの名前は含まず、ポート番号も付けません。網の外に出る可能性がある PSI には、ポート番号を付けないほうがよいためです（TS 23.003 13.5）。
+- このサブドメインの NAPTR と SRV のレコードが、会議を受け持つ AS を指します。S-CSCF はほかのホストと同じく RFC 3263 でフォーカスを見つけます。TS 23.228 5.4.12.3 のサブドメインを使う方法です。
+- ほかの網からの要求は I-CSCF から入ります。I-CSCF はこのサブドメインを知っていて、HSS に問い合わせずに、やはり DNS で送ります（TS 24.229 5.3.2.1 step 3）。
+- ファクトリの URI は発信側の PSI です（TS 23.228 5.4.12.1）。ここへの INVITE は、作る人のほかの INVITE と同じく、作る人の発信側のフィルタ条件で AS に届きます。
+
+フィルタは `dns.qry.name contains "conf."` と `sip.Contact contains "isfocus"` です。
+
+> 手順書 [「3 人の会議」](../../../docs/guide/ja/mrf.md#3-人の会議)
+
+---
+
+## 相手を REFER で招く
+
+```ims-scene
+id: refer
+view: ladder
+nodes: [phone1, focus, mrfc, phone2]
+lead: phone1 は相手ごとに REFER を送り、フォーカスが相手を招きます。相手は phone1 との通話を会議に置き換えます。
+steps:
+  - id: refer
+    title: phone1 が REFER で phone2 を招くよう頼む
+    only: [cf-refer, cf-refer-200]
+    active: cf-refer
+    detail: [cf-refer, cf-refer-200]
+    checkpoint: true
+    text: |
+      作った人が相手ごとに REFER で招く方法です（TS 24.147 5.3.1.3.3 の option 2b、IR.92 2.3.3）。
+      フォーカスは REFER を 200 で受け付けます。
+  - id: m2
+    title: フォーカスが phone2 のためのターミネーションを頼む
+    show: [cf-m2, cf-m2-200]
+    active: cf-m2-200
+    detail: [cf-m2, cf-m2-200]
+    text: 2 つ目からの `conf=` の INVITE は、混ぜ合わせにターミネーションを足します。SDP の無い INVITE なので、MRFC が offer を返します。
+  - id: invite
+    title: フォーカスが Replaces を付けて phone2 を招く
+    show: [cf-inv2]
+    checkpoint: true
+    text: フォーカスはこの INVITE を S-CSCF に送り、S-CSCF が利用者の発信と同じように送り先を決めます。
+  - id: answer
+    title: phone2 が 183 で answer を返す
+    show: [cf-183]
+    text: phone2 もプリコンディションを使うので、MRFP の offer に高信頼の 183 で答えます。200 には SDP を付けません。
+  - id: replaced
+    title: phone2 が置き換えられた通話を終える
+    show: [cf-bye]
+    checkpoint: true
+    text: Replaces が指していた phone1 との通話を、phone2 が BYE で終えます。
+  - id: ack
+    title: フォーカスが phone2 の answer を MRFC に渡す
+    show: [cf-m2-ack]
+    text: 183 で届いた answer を、M2 の ACK に入れます（RFC 3262 5）。
+  - id: notify
+    title: phone1 に会議の状態が届く
+    show: [cf-notify]
+    checkpoint: true
+    text: NOTIFY には phone1 と phone2 が並びます。phone3 にも同じ REFER を送ると、3 人の会議になります。
+```
+
+- 作った人が相手ごとに REFER で招く方法です。TS 24.147 5.3.1.3.3 の option 2b で、IR.92 2.3.3 が求めるものです。
+- フォーカスは REFER を 200 で受け付け、202 は使いません。RFC 7647 5 が RFC 3515 の 202 を改めました。SUBSCRIBE について RFC 6665 8.3.1 が改めたのと同じです。TS 24.147 の流れの例でも 200 を返しています（A.4.4.1）。
+
+フィルタは `sip.Refer-To contains "Replaces"` と `sip.Replaces` です。
+
+> 手順書 [「3 人の会議」](../../../docs/guide/ja/mrf.md#3-人の会議)
+
+---
+
+## フォーカスと混ぜ合わせ
+
+```ims-scene
+id: mix
+nodes: [phone1, phone2, phone3, agw, mrfp, mrfc, focus]
+lead: MRFP はそれぞれの参加者に、ほかの参加者の音声の和を送ります。
+steps:
+  - id: ask
+    title: フォーカスが参加者ごとに MRFC に頼む
+    show: [mix-conf]
+    text: 参加者のメディアのために、フォーカスは参加者ごとに MRFC とのダイアログを持ちます。
+  - id: send
+    title: 参加者がそれぞれ自分の音声を送る
+    show: [mix-up-1, mix-up-2, mix-up-3]
+    active: mix-up-2
+    detail: []
+    text: 3 人の RTP はまず IMS-AGW に届きます。
+  - id: to-mrfp
+    title: IMS-AGW が 3 本の RTP を MRFP に送る
+    show: [mix-up-agw]
+    detail: []
+    text: 混ぜ合わせるのは MRFP です。IMS-AGW は中継するだけです。
+  - id: frames
+    title: MRFP が 3 人の 20 ms をそろえる
+    open: mrfp
+    show: [mix-in-1, mix-in-2, mix-in-3]
+    active: mix-in-3
+    focus: [mrfp]
+    text: 届いた RTP を 20 ms ずつに切り、参加者ごとに並べます。ここでは phone1、phone2、phone3 の音声を A、B、C と表します。
+  - id: sum
+    title: MRFP が参加者ごとに和を作る
+    open: mrfp
+    show: [mix-sum, mix-out-1, mix-out-2, mix-out-3]
+    active: mix-sum
+    focus: [mrfp]
+    checkpoint: true
+    text: 自分の音声は自分に返しません（TS 23.333 6.2.9）。
+  - id: back
+    title: 和が IMS-AGW に戻る
+    show: [mix-down-agw]
+    detail: []
+    text: キャプチャでは、MRFP から IMS-AGW への 3 つのストリームと、その逆の 3 つが見えます。
+  - id: deliver
+    title: 和がそれぞれの参加者に届く
+    show: [mix-down-1, mix-down-2, mix-down-3]
+    active: mix-down-2
+    detail: []
+    text: どの参加者にも、ほかの 2 人の音声の和が届きます。
+```
+
+- AS は会議のフォーカスであり、通知サービスでもあります（TS 24.147 4）。参加者それぞれとダイアログを持ち、参加者のメディアのための MRFC とのダイアログも持ちます。
+- MRFC は最初の `conf=` の INVITE で混ぜ合わせを作り、そのあとの INVITE ごとにターミネーションを足します。MRFP は、それぞれの参加者にほかの参加者の音声の和を送ります（TS 23.333 6.2.9）。
+- 招かれた相手もプリコンディションを使うので、それぞれが MRFP の offer に高信頼の 183 で答え、200 には SDP を付けません。AS はその answer を ACK に入れて MRFC に渡します（RFC 3262 5）。
+- キャプチャでは、MRFP から agw への 3 つのストリームと、その逆の 3 つが見えます。ある参加者が受け取る混ぜ合わせた音声は、どの参加者 1 人のトーンよりも大きくなります。
+- 会議は作った人が抜けると終わります（TS 24.147 5.3.2.7）。phone1 が切ると、AS は phone2 と phone3 に BYE を送り、参加者ごとの MRFC とのダイアログにも BYE を送ります。
+
+> 手順書 [「3 人の会議」](../../../docs/guide/ja/mrf.md#3-人の会議)
+
+---
+
+## 会議に戻る
+
+```ims-scene
+id: rejoin
+nodes: [phone2, pcscf, scscf, mmtel, focus, mrfc]
+lead: 同じ Request-URI の INVITE が AS に 2 回届きます。AS は P-Served-User の有無で、どちらがフォーカス宛てかを見分けます。
+steps:
+  - id: out
+    title: phone2 が会議の URI に発信する
+    show: [rj-inv-ue-p, rj-inv-p-s, rj-inv-s-as]
+    active: rj-inv-s-as
+    detail: [rj-inv-ue-p, rj-inv-s-as]
+    text: S-CSCF は phone2 の発信側のサービスのために、この INVITE を AS に渡します。
+  - id: back
+    title: AS が同じ URI に INVITE を返し、S-CSCF が DNS でフォーカスを見つける
+    show: [rj-inv-as-s, rj-inv-s-f]
+    active: rj-inv-s-f
+    detail: [rj-inv-s-f]
+    text: B2BUA である AS は、同じ URI に宛てた新しい INVITE を S-CSCF に返します。
+  - id: tell
+    title: フォーカスが自分宛ての INVITE だと見分ける
+    show: [rj-tell]
+    checkpoint: true
+    text: フォーカスに INVITE を届けるのはフィルタ条件ではないので、P-Served-User がありません。
+  - id: mix
+    title: フォーカスが MRFC にターミネーションを頼む
+    show: [rj-conf, rj-conf-200]
+    active: rj-conf
+    detail: [rj-conf]
+    text: 作った人と同じやり方で迎え入れます（TS 24.147 5.3.2.4.1）。
+  - id: answer
+    title: isfocus の Contact を付けた 200 が phone2 に届く
+    only: [rj-200-f-s, rj-200-s-as, rj-200-as-s, rj-200-s-p, rj-200-p-ue]
+    active: rj-200-p-ue
+    detail: [rj-200-f-s]
+    whole: true
+    text: NOTIFY はその参加者を再び `connected` として並べ、joining-method は `dialed-in` になります。
+```
+
+- 会議を抜けた参加者は、会議が続いているあいだなら戻れます。フォーカスの Contact で知った会議の URI に INVITE を送ります（TS 24.147 5.3.1.4.1）。
+- この INVITE は、その利用者のほかの発信と同じ道を通ります。S-CSCF が発信側のサービスのために AS に渡し、AS が同じ URI に宛てた新しい INVITE を返すと、S-CSCF は DNS でフォーカスを見つけます。
+- フォーカスに INVITE を届けるのはフィルタ条件ではないので、フォーカス宛ての INVITE には P-Served-User がありません。AS はこれで 2 つを見分けます。Request-URI はどちらも同じです。
+- フォーカスは、作った人と同じやり方でその参加者を迎え入れます（5.3.2.4.1）。NOTIFY はその参加者を再び `connected` として並べ、joining-method は `dialed-out` ではなく `dialed-in` になります。
+- どの会議にも使われていない会議の URI への INVITE には、404 を返します。作った人が戻ろうとしても同じです。作った人が抜けた時点で会議は終わり、その URI も手放しているためです（5.3.2.7）。
+
+> 手順書 [「会議に戻る」](../../../docs/guide/ja/mrf.md#会議に戻る)。e2e のスクリプトは動かしません。`internal/mmtel` の `TestRejoinWithTheConferenceURI` が 1 つのプロセスで動かします。
+
+---
+
+# 参照
+
+参照点とノード、Request-URI、キャプチャの読み方、コード、簡略化したこと、動かし方
+
+---
+
+## 3 つの参照点
+
+| 参照点 | どこの間か | このプロジェクトでは |
+| --- | --- | --- |
+| Mr' | AS と MRFC | SIP。MMTel AS から直接送ります。S-CSCF からの Mr は使いません。 |
+| Mp | MRFC と MRFP | 標準では H.248（TS 29.333）。ここでは 8080 番ポートの小さな HTTP API で、H.248 のコマンドごとに操作が 1 つあります。 |
+| Cr | AS と MRFC | 流す音声の取得とメディア制御の命令。作っていません。MRFP は持っている WAV ファイルだけを流します。 |
+
+- ここでの Mp の操作は、ターミネーションの追加、変更（モード、相手のアドレス、再生）、削除と、再生が終わったことを知らせる Notify です。キャプチャでは `http && ip.addr == 172.28.0.86` で見えます。
+- ここでメディアを頼むのは S-CSCF ではなく AS です（TS 23.218）。そのため Mr には何も流れません。Cr はそもそも作っていません。
+
+> 手順書 [「MRF とは」](../../../docs/guide/ja/mrf.md#mrf-とは)
+
+---
+
+## 登場するノード
+
+| ノード | アドレス | 役割 |
+| --- | --- | --- |
+| UE 1、UE 2 | 172.28.0.100、.101 | 音声ガイダンスと呼び出し音の、発信者と着信者。 |
+| phone1、phone2、phone3 | 172.28.0.110、.111、.112 | `phones` プロファイルの UE。ラボから操作します。2 つ目の着信と会議に使います。 |
+| P-CSCF と agw | 172.28.0.40、.50 | ほかの通話と同じです。MRFP との RTP も agw を通ります。 |
+| MMTel AS | 172.28.0.75 | 何を流すかを決めます。会議ではフォーカスになります。 |
+| MRFC | 172.28.0.85 | 役割 `mrfc`。 |
+| MRFP | 172.28.0.86 | 役割 `mrfp`。制御の API は 8080 番ポート、RTP は 40100 番から 40199 番のポートです。 |
+
+- `deploy/compose/mmtel.yaml` に、MRFC と、通話を断る前に流す音声ガイダンスを書いてあります。`deploy/compose/mrfp.yaml` は `notice`、`cat1`、`cat2` の名前を `deploy/announcements` の WAV ファイルに対応させます。
+
+> 手順書 [「登場するノード」](../../../docs/guide/ja/mrf.md#登場するノード)
+
+---
+
+## RFC 4240 で AS が MRF に頼む
+
+| Request-URI | サービス |
+| --- | --- |
+| `sip:annc@mrfc...:5060;play=/provisioned/notice` | `notice` を 1 回流します。 |
+| `sip:annc@...;play=/provisioned/cat1;repeat=forever` | AS がダイアログを終えるまで `cat1` を流し続けます。 |
+| `sip:conf=conf-pcn6hpat5alr@mrfc...` | その会議に加わります。最初の INVITE が会議を作ります。 |
+
+- サービスは Request-URI の user part で指定します。`annc` は再生、`conf=` は会議への参加です。`play=` は MRFP の設定にあるファイルの名前です。
+- 最初の `conf=` の INVITE が混ぜ合わせを作り、そのあとの INVITE はそこにターミネーションを足します。
+
+フィルタは `sip.r-uri contains "annc@"` と `sip.r-uri contains "conf="` です。
+
+> 手順書 [「RFC 4240 で AS が MRF に頼む」](../../../docs/guide/ja/mrf.md#rfc-4240-で-as-が-mrf-に頼む)。RFC 4240 3、5。
 
 ---
 
@@ -695,117 +1093,6 @@ steps:
 
 ---
 
-## 3 人の会議
-
-phone1 は応答済みの通話を 2 つ持っていて、**Merge** を押します。
-
-| 段階 | 見どころ |
-| --- | --- |
-| 1 | 会議ファクトリの URI `sip:mmtel@conf-factory...` への INVITE。 |
-| 2 | AS は `conf=` と phone1 の offer で MRFC に頼み、`isfocus` を付けた会議の URI を Contact に入れて phone1 に応答します。 |
-| 3 | phone1 がその会議の URI を SUBSCRIBE します。Event は `conference` です。 |
-| 4 | 相手ごとの REFER。Refer-To には、phone1 とその相手の通話を置き換える Replaces が入ります。 |
-| 5 | フォーカスは、その Replaces と MRFP の新しい offer を付けて相手に INVITE します。相手は置き換えられた通話を BYE で終えます。 |
-
-- 作った人が相手ごとに REFER で招く方法です。TS 24.147 5.3.1.3.3 の option 2b で、IR.92 2.3.3 が求めるものです。
-- フォーカスは REFER を 200 で受け付け、202 は使いません。RFC 7647 5 が RFC 3515 の 202 を改めました。SUBSCRIBE について RFC 6665 8.3.1 が改めたのと同じです。TS 24.147 の流れの例でも 200 を返しています（A.4.4.1）。
-
-フィルタは `sip.Refer-To contains "Replaces"` と `sip.Replaces` です。
-
-> 手順書 [「3 人の会議」](../../../docs/guide/ja/mrf.md#3-人の会議)
-
----
-
-## 会議の URI は PSI
-
-```ims-scene
-id: psi
-nodes: [phone1, pcscf, scscf, dns, focus]
-lead: 会議の URI はノードの名前を含みません。S-CSCF はほかのホストと同じく DNS でフォーカスを見つけます。
-steps:
-  - id: subscribe
-    title: phone1 が会議の URI を SUBSCRIBE する
-    show: [psi-sub-ue-p, psi-sub-p-s]
-    active: psi-sub-ue-p
-    text: 会議の URI はホーム網の PSI で、ドメインは事業者が決めます。ポート番号は付けません。
-  - id: naptr
-    title: S-CSCF がサブドメインの NAPTR を引く
-    show: [psi-naptr, psi-naptr-ans]
-    active: psi-naptr
-    text: サブドメインの `conf` は、AS が受け持つ会議の全体を表します。
-  - id: srv
-    title: SRV の答えが会議を受け持つ AS を指す
-    show: [psi-srv, psi-srv-ans]
-    active: psi-srv-ans
-    checkpoint: true
-    text: S-CSCF は RFC 3263 でフォーカスを見つけます。TS 23.228 5.4.12.3 のサブドメインを使う方法です。
-  - id: deliver
-    title: SUBSCRIBE がフォーカスに届く
-    show: [psi-sub-s-f]
-    text: S-CSCF は HSS に問い合わせません。ほかの網からの要求も、I-CSCF が HSS に問い合わせずに DNS で送ります（TS 24.229 5.3.2.1 step 3）。
-```
-
-- 会議の URI は、ホーム網の公開サービス識別子（PSI）です（TS 23.228 4.3.6）。形は `sip:conf-<id>@conf.ims.mnc001.mcc001.3gppnetwork.org` で、ドメインは事業者が決めます。ノードの名前は含まず、ポート番号も付けません。網の外に出る可能性がある PSI には、ポート番号を付けないほうがよいためです（TS 23.003 13.5）。
-- このサブドメインの NAPTR と SRV のレコードが、会議を受け持つ AS を指します。S-CSCF はほかのホストと同じく RFC 3263 でフォーカスを見つけます。TS 23.228 5.4.12.3 のサブドメインを使う方法です。
-- ほかの網からの要求は I-CSCF から入ります。I-CSCF はこのサブドメインを知っていて、HSS に問い合わせずに、やはり DNS で送ります（TS 24.229 5.3.2.1 step 3）。
-- ファクトリの URI は発信側の PSI です（TS 23.228 5.4.12.1）。ここへの INVITE は、作る人のほかの INVITE と同じく、作る人の発信側のフィルタ条件で AS に届きます。
-
-フィルタは `dns.qry.name contains "conf."` と `sip.Contact contains "isfocus"` です。
-
-> 手順書 [「3 人の会議」](../../../docs/guide/ja/mrf.md#3-人の会議)
-
----
-
-## フォーカスと混ぜ合わせ
-
-```ims-scene
-id: mix
-nodes: [phone1, phone2, phone3, agw, mrfp, mrfc, focus]
-lead: MRFP はそれぞれの参加者に、ほかの参加者の音声の和を送ります。
-steps:
-  - id: ask
-    title: フォーカスが参加者ごとに MRFC に頼む
-    show: [mix-conf]
-    text: 参加者のメディアのために、フォーカスは参加者ごとに MRFC とのダイアログを持ちます。
-  - id: send
-    title: 参加者がそれぞれ自分の音声を送る
-    show: [mix-up-1, mix-up-2, mix-up-3, mix-up-agw]
-    active: mix-up-agw
-    detail: []
-    text: RTP は IMS-AGW を通って MRFP に届きます。
-  - id: frames
-    title: MRFP が 3 人の 20 ms をそろえる
-    open: mrfp
-    show: [mix-in-1, mix-in-2, mix-in-3]
-    active: mix-in-3
-    focus: [mrfp]
-    text: 届いた RTP を 20 ms ずつに切り、参加者ごとに並べます。ここでは phone1、phone2、phone3 の音声を A、B、C と表します。
-  - id: sum
-    title: MRFP が参加者ごとに和を作る
-    open: mrfp
-    show: [mix-sum, mix-out-1, mix-out-2, mix-out-3]
-    active: mix-sum
-    focus: [mrfp]
-    checkpoint: true
-    text: 自分の音声は自分に返しません（TS 23.333 6.2.9）。
-  - id: back
-    title: 和がそれぞれの参加者に届く
-    show: [mix-down-agw, mix-down-1, mix-down-2, mix-down-3]
-    active: mix-down-agw
-    detail: []
-    text: キャプチャでは、MRFP から IMS-AGW への 3 つのストリームと、その逆の 3 つが見えます。
-```
-
-- AS は会議のフォーカスであり、通知サービスでもあります（TS 24.147 4）。参加者それぞれとダイアログを持ち、参加者のメディアのための MRFC とのダイアログも持ちます。
-- MRFC は最初の `conf=` の INVITE で混ぜ合わせを作り、そのあとの INVITE ごとにターミネーションを足します。MRFP は、それぞれの参加者にほかの参加者の音声の和を送ります（TS 23.333 6.2.9）。
-- 招かれた相手もプリコンディションを使うので、それぞれが MRFP の offer に高信頼の 183 で答え、200 には SDP を付けません。AS はその answer を ACK に入れて MRFC に渡します（RFC 3262 5）。
-- キャプチャでは、MRFP から agw への 3 つのストリームと、その逆の 3 つが見えます。ある参加者が受け取る混ぜ合わせた音声は、どの参加者 1 人のトーンよりも大きくなります。
-- 会議は作った人が抜けると終わります（TS 24.147 5.3.2.7）。phone1 が切ると、AS は phone2 と phone3 に BYE を送り、参加者ごとの MRFC とのダイアログにも BYE を送ります。
-
-> 手順書 [「3 人の会議」](../../../docs/guide/ja/mrf.md#3-人の会議)
-
----
-
 ## 会議イベントパッケージ
 
 | 見るもの | 見どころ |
@@ -822,55 +1109,6 @@ steps:
 フィルタは `sip.Event contains "conference"` です。
 
 > 手順書 [「3 人の会議」](../../../docs/guide/ja/mrf.md#3-人の会議)
-
----
-
-## 会議に戻る
-
-```ims-scene
-id: rejoin
-view: ladder
-nodes: [phone2, pcscf, scscf, mmtel, focus, mrfc]
-lead: 同じ Request-URI の INVITE が AS に 2 回届きます。AS は P-Served-User の有無で、どちらがフォーカス宛てかを見分けます。
-steps:
-  - id: out
-    title: phone2 が会議の URI に発信する
-    show: [rj-inv-ue-p, rj-inv-p-s, rj-inv-s-as]
-    active: rj-inv-s-as
-    detail: [rj-inv-ue-p, rj-inv-s-as]
-    text: S-CSCF は phone2 の発信側のサービスのために、この INVITE を AS に渡します。
-  - id: back
-    title: AS が同じ URI に INVITE を返し、S-CSCF が DNS でフォーカスを見つける
-    show: [rj-inv-as-s, rj-inv-s-f]
-    active: rj-inv-s-f
-    detail: [rj-inv-s-f]
-    text: B2BUA である AS は、同じ URI に宛てた新しい INVITE を S-CSCF に返します。
-  - id: tell
-    title: フォーカスが自分宛ての INVITE だと見分ける
-    show: [rj-tell]
-    checkpoint: true
-    text: フォーカスに INVITE を届けるのはフィルタ条件ではないので、P-Served-User がありません。
-  - id: mix
-    title: フォーカスが MRFC にターミネーションを頼む
-    show: [rj-conf, rj-conf-200]
-    active: rj-conf
-    detail: [rj-conf]
-    text: 作った人と同じやり方で迎え入れます（TS 24.147 5.3.2.4.1）。
-  - id: answer
-    title: isfocus の Contact を付けた 200 が phone2 に届く
-    show: [rj-200-f-s, rj-200-s-as, rj-200-as-s, rj-200-s-p, rj-200-p-ue]
-    active: rj-200-p-ue
-    detail: [rj-200-f-s]
-    text: NOTIFY はその参加者を再び `connected` として並べ、joining-method は `dialed-in` になります。
-```
-
-- 会議を抜けた参加者は、会議が続いているあいだなら戻れます。フォーカスの Contact で知った会議の URI に INVITE を送ります（TS 24.147 5.3.1.4.1）。
-- この INVITE は、その利用者のほかの発信と同じ道を通ります。S-CSCF が発信側のサービスのために AS に渡し、AS が同じ URI に宛てた新しい INVITE を返すと、S-CSCF は DNS でフォーカスを見つけます。
-- フォーカスに INVITE を届けるのはフィルタ条件ではないので、フォーカス宛ての INVITE には P-Served-User がありません。AS はこれで 2 つを見分けます。Request-URI はどちらも同じです。
-- フォーカスは、作った人と同じやり方でその参加者を迎え入れます（5.3.2.4.1）。NOTIFY はその参加者を再び `connected` として並べ、joining-method は `dialed-out` ではなく `dialed-in` になります。
-- どの会議にも使われていない会議の URI への INVITE には、404 を返します。作った人が戻ろうとしても同じです。作った人が抜けた時点で会議は終わり、その URI も手放しているためです（5.3.2.7）。
-
-> 手順書 [「会議に戻る」](../../../docs/guide/ja/mrf.md#会議に戻る)。e2e のスクリプトは動かしません。`internal/mmtel` の `TestRejoinWithTheConferenceURI` が 1 つのプロセスで動かします。
 
 ---
 
