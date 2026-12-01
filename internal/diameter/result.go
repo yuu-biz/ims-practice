@@ -28,6 +28,12 @@ func (r Result) String() string {
 // Success reports a 2xxx code of either kind.
 func (r Result) Success() bool { return r.Code >= 2000 && r.Code < 3000 }
 
+// ProtocolError reports a base Result-Code of the Protocol Errors
+// class, 3xxx. RFC 6733 7.1.3 has such a code travel only in an answer
+// with the E bit set, the answer-message of 7.2. An
+// Experimental-Result-Code is of its application and is never one.
+func (r Result) ProtocolError() bool { return !r.Experimental && r.Code >= 3000 && r.Code < 4000 }
+
 // Base returns a base protocol Result-Code.
 func Base(code uint32) Result { return Result{Code: code} }
 
