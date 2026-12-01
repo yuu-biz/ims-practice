@@ -25,16 +25,21 @@
 // installed (it loads nothing else):
 //
 //	node check-html.js [dist]
+//
+// A managed browser can set CHROMIUM_PATH to its executable and
+// SLIDES_CHECK_BASE_URL to the local server serving that same dist (ending
+// in /). Only the deck document itself may be requested in either mode.
 'use strict';
 
 const fs = require('fs');
 const path = require('path');
+const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 
 // The elements whose fonts are read: every text box, table cell and
 // piece of code, and the text of the scenes: their headings, the text
 // of the steps, the fields and the labels of the diagrams.
-const textElements = '.box p, td, th, code, .mono, .scene h2, .scene .lead, .step h3, .step p, .fields h4, .fields dt, .fields dd, .diagram text';
+const textElements = '.box p, td, th, code, .mono, .scene h2, .scene .lead, .action, .step p, .fields h4, .fields dt, .fields dd, .diagram text';
 
 async function fontsOf(page, client) {
   const { root } = await client.send('DOM.getDocument', { depth: -1 });
@@ -131,6 +136,26 @@ async function checkMotion(browser, url) {
     await page.clock.runFor(700);
     if (await dot.count()) throw new Error('old signal survived navigation');
 
+    // Replay uses the authored predecessor, even when the URL opened
+    // directly on MAA. Backgrounding settles that same stop and cancels
+    // the next autoplay tick.
+    await page.goto(url + '#challenge/maa');
+    const landed = await page.evaluate(stateOf);
+    await page.locator('#replay').click();
+    await page.clock.runFor(80);
+    if (await dot.count() !== 1) throw new Error('replay did not send MAA again');
+    await page.keyboard.press('p');
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      delete document.hidden;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await page.clock.runFor(24000);
+    if (await page.evaluate(stateOf) !== landed || await page.locator('#play').getAttribute('aria-pressed') !== 'false') {
+      throw new Error('background replay did not settle on the linked MAA');
+    }
+
     // The S-CSCF opens: the view moves first, then the frame grows out
     // of the box, then the values come.
     await page.goto(url + '#challenge/maa');
@@ -167,6 +192,46 @@ async function checkMotion(browser, url) {
   }
 }
 
+// A real click scrolls the controls into view on a phone. The destination
+// and its transfer must be visible again, without taking keyboard focus.
+async function checkLandscapeControls(browser, url) {
+  for (const viewport of [{ width: 640, height: 360 }, { width: 844, height: 390 }]) {
+    const page = await browser.newPage({ viewport, reducedMotion: 'no-preference' });
+    try {
+      await page.clock.install();
+      await page.goto(url + '#challenge/nonce');
+      for (const control of ['next', 'replay']) {
+        await page.locator('#' + control).click();
+        await page.clock.runFor(180);
+        const visible = await page.evaluate(() => {
+          const slide = document.querySelector('#stage > .scene:not([hidden])');
+          const title = slide.querySelector('.action:not([hidden])').getBoundingClientRect();
+          const diagram = slide.querySelector('.diagram').getBoundingClientRect();
+          return title.top >= 0 && diagram.bottom <= innerHeight + 1;
+        });
+        if (!visible || !page.url().endsWith('#challenge/store')) {
+          throw new Error(viewport.width + 'px: ' + control + ' left the active exchange outside the viewport');
+        }
+        if (await page.evaluate(() => document.activeElement.id) !== control) {
+          throw new Error(viewport.width + 'px: ' + control + ' lost focus');
+        }
+      }
+      await page.keyboard.press('r');
+      const readingPosition = await page.evaluate(() => {
+        scrollTo(0, 600);
+        return scrollY;
+      });
+      await page.evaluate(() => { location.hash = '#challenge/maa'; });
+      await page.clock.runFor(50);
+      if (await page.evaluate(() => scrollY) !== readingPosition) {
+        throw new Error('navigation scrolled the reading view');
+      }
+    } finally {
+      await page.close();
+    }
+  }
+}
+
 // checkReplacement steps to a value that takes the place of another in
 // the VoLTE deck: the old value shows first and is struck through as the
 // new one comes, and nothing of either is left over.
@@ -193,15 +258,15 @@ async function checkReplacement(browser, url) {
 
 // steps walks a deck forward, back and by address, and returns its
 // problems.
-async function steps(browser, file, viewport) {
+async function steps(browser, url, viewport) {
   const context = await browser.newContext({ viewport, reducedMotion: 'reduce' });
   const problems = [];
   context.on('request', (r) => {
-    if (!r.url().startsWith('file://')) problems.push('asks the network for ' + r.url());
+    if (r.url().split('#')[0] !== url) problems.push('asks the network for ' + r.url());
   });
   const page = await context.newPage();
   page.on('pageerror', (e) => problems.push('script error: ' + e));
-  await page.goto('file://' + file);
+  await page.goto(url);
   const scenes = await page.evaluate(() => document.querySelectorAll('#stage > .scene').length);
   if (scenes === 0) {
     await context.close();
@@ -220,13 +285,13 @@ async function steps(browser, file, viewport) {
   }
   const order = visitingOrder(forward.length);
   for (const i of order) {
-    await page.goto('file://' + file + forward[i].split('|')[0]);
+    await page.goto(url + forward[i].split('|')[0]);
     // Only the address changed, so the page has not loaded again: a link
     // or a reload loads it from the start.
     await page.reload();
     if ((await page.evaluate(stateOf)) !== forward[i]) problems.push('opening ' + forward[i].split('|')[0] + ' shows another state than stepping to it');
   }
-  await page.goto('file://' + file + '#no-such-scene/no-step');
+  await page.goto(url + '#no-such-scene/no-step');
   if (!(await page.evaluate(stateOf)).startsWith(forward[0].split('|')[0])) problems.push('an unknown address does not open the first slide');
   await context.close();
   return { states: forward.length, opened: order.length, problems };
@@ -248,6 +313,28 @@ function visitingOrder(length) {
   return order;
 }
 
+// Published numeric links still open the original reference pages after
+// the rollback scene was inserted ahead of them.
+async function checkCallReferenceLinks(browser, url, lang) {
+  const titles = lang === 'ja'
+    ? ['参照', 'コードの場所', '自分で動かす場合']
+    : ['Reference', 'Where the code is', 'Running it yourself'];
+  const page = await browser.newPage();
+  try {
+    for (const [i, title] of titles.entries()) {
+      const hash = '#' + (20 + i);
+      await page.goto(url + hash);
+      await page.waitForFunction(({ hash, title }) => {
+        const shown = document.querySelector('#stage .page:not([hidden])');
+        return location.hash === hash && shown?.getAttribute('aria-label') === title
+          && document.querySelector('#translation')?.hash === hash;
+      }, { hash, title });
+    }
+  } finally {
+    await page.close();
+  }
+}
+
 async function main() {
   for (const length of [1, 2, 7, 14, 49, 105, 11]) visitingOrder(length);
   const dist = path.resolve(process.argv[2] || 'dist');
@@ -258,14 +345,22 @@ async function main() {
     console.error(`no deck in ${dist}; run "go run ./cmd/slides build" first`);
     process.exit(2);
   }
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   let failed = false;
   try {
     for (const file of decks) {
-      if (path.basename(file) === '04-registration.html') await checkMotion(browser, 'file://' + file);
-      if (path.basename(file) === '09-volte.html') await checkReplacement(browser, 'file://' + file);
+      const relative = path.relative(dist, file).split(path.sep).join('/');
+      const url = process.env.SLIDES_CHECK_BASE_URL
+        ? new URL(relative, process.env.SLIDES_CHECK_BASE_URL).href
+        : pathToFileURL(file).href;
+      if (path.basename(file) === '04-registration.html') {
+        await checkMotion(browser, url);
+        await checkLandscapeControls(browser, url);
+      }
+      if (path.basename(file) === '05-call.html') await checkCallReferenceLinks(browser, url, path.basename(path.dirname(file)));
+      if (path.basename(file) === '09-volte.html') await checkReplacement(browser, url);
       const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-      await page.goto('file://' + file + '?check');
+      await page.goto(url + '?check');
       await page.evaluate(() => document.fonts.ready);
       const report = await page.textContent('#check');
       const client = await page.context().newCDPSession(page);
@@ -292,7 +387,7 @@ async function main() {
       // A wide window, and a phone, where the diagram takes the width
       // of the screen and its height comes from --aspect.
       for (const [label, viewport] of [['wide', { width: 1280, height: 720 }], ['narrow', { width: 390, height: 844 }]]) {
-        const walk = await steps(browser, file, viewport);
+        const walk = await steps(browser, url, viewport);
         if (walk.states > 0) {
           console.log(`  ${walk.states} states on a ${label} window, ${walk.opened} of them opened by address, the same forward, back and by address`.replace('the same', walk.problems.length ? 'not all the same' : 'the same'));
         }
@@ -309,7 +404,7 @@ async function main() {
     console.log('FAIL');
     process.exit(1);
   }
-  console.log(`${decks.length} decks: no box overflows, the fonts that each deck names drew its text, every step of every scene looks the same however it is reached, and nothing is asked of the network`);
+  console.log(`${decks.length} decks: no box overflows, the fonts that each deck names drew its text, every step of every scene looks the same however it is reached, and no additional resources are requested`);
 }
 
 main().catch((err) => {

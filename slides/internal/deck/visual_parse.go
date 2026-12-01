@@ -67,12 +67,13 @@ type rawEvent struct {
 }
 
 type rawScene struct {
-	ID    string    `yaml:"id"`
-	View  string    `yaml:"view"`
-	Nodes []string  `yaml:"nodes"`
-	Lead  string    `yaml:"lead"`
-	Basis string    `yaml:"basis"`
-	Steps []rawStep `yaml:"steps"`
+	ID      string    `yaml:"id"`
+	View    string    `yaml:"view"`
+	Compact bool      `yaml:"compact"`
+	Nodes   []string  `yaml:"nodes"`
+	Lead    string    `yaml:"lead"`
+	Basis   string    `yaml:"basis"`
+	Steps   []rawStep `yaml:"steps"`
 }
 
 type rawStep struct {
@@ -84,6 +85,7 @@ type rawStep struct {
 	Hide       []string  `yaml:"hide"`
 	Only       *[]string `yaml:"only"`
 	Active     *string   `yaml:"active"`
+	Trace      []string  `yaml:"trace"`
 	Focus      *[]string `yaml:"focus"`
 	Zoom       []string  `yaml:"zoom"`
 	Detail     *[]string `yaml:"detail"`
@@ -390,12 +392,15 @@ func (p *parser) scene(d *Deck, lines []line, ids map[string]bool) (*Scene, []li
 		return nil, nil, fail("the id is taken by another scene, node, group or event")
 	}
 	ids[raw.ID] = true
-	s := &Scene{Line: at, ID: raw.ID, View: View(raw.View), Basis: Basis(raw.Basis)}
+	s := &Scene{Line: at, ID: raw.ID, View: View(raw.View), Compact: raw.Compact, Basis: Basis(raw.Basis)}
 	if s.View == "" {
 		s.View = ViewMap
 	}
 	if s.View != ViewMap && s.View != ViewLadder {
 		return nil, nil, fail("view is map or ladder")
+	}
+	if s.Compact && s.View != ViewMap {
+		return nil, nil, fail("compact requires a map")
 	}
 	if s.Basis == "" {
 		s.Basis = BasisRepository
@@ -608,6 +613,13 @@ func (p *parser) step(m *Model, s *Scene, r rawStep, before []string) (Step, []s
 	if e, _ := m.Event(step.Active); step.Active != "" && e.Kind.Inside() && e.Actor != step.Open {
 		return Step{}, nil, fmt.Errorf("is about %s inside %s, which it does not open", step.Active, e.Actor)
 	}
+	for _, id := range r.Trace {
+		e, ok := m.Event(id)
+		if !ok || e.Kind != EventValue || e.Actor != step.Open || !slices.Contains(drawn, id) {
+			return Step{}, nil, fmt.Errorf("trace %s must name a visible value inside the open node", id)
+		}
+	}
+	step.Trace = r.Trace
 	step.Zoom = r.Zoom
 	if r.Detail != nil {
 		step.Detail = *r.Detail

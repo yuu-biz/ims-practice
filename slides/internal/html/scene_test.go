@@ -147,7 +147,7 @@ const insideSource = "---\ntitle: T\nfooter: F\nlang: en\nformat: visual\n---\n\
 	"steps:\n" +
 	"  - {id: send, title: Send, show: [req], text: A sends.}\n" +
 	"  - {id: open, title: Open, open: b, show: [made], checkpoint: true, text: B makes N1.}\n" +
-	"  - {id: keep, title: Keep, open: b, show: [put], text: B keeps N1.}\n" +
+	"  - {id: keep, title: Keep, open: b, show: [put], trace: [made], checkpoint: true, text: B keeps N1.}\n" +
 	"  - {id: answer, title: Answer, show: [ans], text: B answers.}\n" +
 	"```\n"
 
@@ -177,6 +177,7 @@ func TestInsideMarkup(t *testing.T) {
 		`<g class="event flow inner" data-id="put" data-nodes="b" data-state="off"><line class="signal"`,
 		`<g class="event sip" data-id="req" data-nodes="a b" data-alts="b" data-state="active">`,
 		`<g class="event sip through" data-id="req" data-nodes="a b" data-open="b" data-part="in" data-state="off">`,
+		`data-slot="b/in/made" data-traced data-state="done"`,
 		`>N1</text>`,
 	} {
 		if !strings.Contains(page, want) {

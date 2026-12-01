@@ -16,59 +16,6 @@ const (
 	SlideHeight = 540.0
 )
 
-// Colours, as RGB in hexadecimal, the form that both DrawingML and CSS
-// take.
-const (
-	ColorText       = "1F2328"
-	ColorMuted      = "57606A"
-	ColorAccent     = "1F4E79"
-	ColorRule       = "D0D7DE"
-	ColorCodeFill   = "F3F5F8"
-	ColorCodeLine   = "D8DEE4"
-	ColorHeaderFill = "E6EDF5"
-	ColorPanelFill  = "F2F6FA"
-	ColorOchre      = "9A6700"
-	ColorGreen      = "1A7F37"
-	ColorWhite      = "FFFFFF"
-	ColorOnAccent   = "D6E2F0"
-	ColorLifeline   = "8C959F"
-	ColorNoteFill   = "FFF8E1"
-	ColorNoteLine   = "D4A72C"
-	ColorLink       = "0B5CAD"
-)
-
-// Colours of the diagrams of the scenes. Each family of protocols has a
-// colour and a dash of its own; the label of a line also names its
-// protocol, so that the colour is never the only sign.
-const (
-	ColorStage       = "F6F5F1"
-	ColorNodeFill    = "FFFFFF"
-	ColorNodeLine    = "AEB7BF"
-	ColorFocusFill   = "F6E7C1"
-	ColorFocusLine   = "1D2B36"
-	ColorDimLine     = "D9DEE2"
-	ColorDimText     = "8A949D"
-	ColorInk         = "1D2B36"
-	ColorGroupLine   = "BAC3CA"
-	ColorProcessFill = "FFF4D6"
-	ColorProcessLine = "B08A1E"
-)
-
-// FamilyColors are the colours of the lines of each family, see Family.
-var FamilyColors = map[string]string{
-	"sip":      "1F5F8B",
-	"diameter": "9A5B00",
-	"dns":      "5C6670",
-	"http":     "1A7F64",
-	"media":    "6E4BA8",
-	"other":    "3D4A57",
-	"relation": "6B7580",
-	"process":  "8A6A12",
-	// A flow inside a node has the colour of the work of a node.
-	"flow":  "8A6A12",
-	"value": "8A6A12",
-}
-
 // Fonts. A run of text names a Latin and an East Asian font, and the
 // application picks the one that has the glyph. The pptx names one font
 // of each kind; the HTML lists more, for the machines that lack them.
@@ -85,7 +32,7 @@ const (
 // generic sans-serif of a machine without a Japanese locale may draw
 // kanji with Chinese glyphs.
 const (
-	CSSSans = `Calibri, Carlito, "Segoe UI", Arial, "Noto Sans CJK JP", "Noto Sans JP", "Yu Gothic UI", "Yu Gothic", YuGothic, "Hiragino Sans", Meiryo, sans-serif`
+	CSSSans = `Calibri, Carlito, "Segoe UI", Arial, "Liberation Sans", "Noto Sans CJK JP", "Noto Sans JP", "Yu Gothic UI", "Yu Gothic", YuGothic, "Hiragino Sans", Meiryo, sans-serif`
 	CSSMono = `Consolas, "DejaVu Sans Mono", Menlo, "Liberation Mono", "Noto Sans Mono CJK JP", "MS Gothic", monospace`
 )
 

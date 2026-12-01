@@ -325,3 +325,26 @@ func TestWholeLongLadderFitsAPage(t *testing.T) {
 		t.Fatal(problems)
 	}
 }
+
+// A local comparison closes gaps without changing the global network map.
+func TestCompactMapKeepsNodeOrder(t *testing.T) {
+	source := strings.ReplaceAll(sceneSource, "at: [1,", "at: [3,")
+	d, err := deck.Parse("map.md", source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scene := d.Slides[1].Scene
+	whole := Draw(d.Model, scene)
+	scene.Compact = true
+	local := Draw(d.Model, scene)
+	for _, diagram := range []*Diagram{whole, local} {
+		a, b, c := diagram.Nodes[0].Box, diagram.Nodes[1].Box, diagram.Nodes[2].Box
+		if !(a.X < b.X && b.X == c.X && a.Y == b.Y && b.Y < c.Y) {
+			t.Fatalf("lost relative position of nodes: %v", diagram.Nodes)
+		}
+	}
+	gap := func(d *Diagram) float64 { return d.Nodes[1].Box.X - d.Nodes[0].Box.X }
+	if gap(whole) != 3*gap(local) {
+		t.Errorf("whole map spacing %v; local map spacing %v", gap(whole), gap(local))
+	}
+}

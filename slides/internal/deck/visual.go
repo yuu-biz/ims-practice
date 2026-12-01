@@ -173,13 +173,15 @@ const (
 
 // Scene is the diagram of a slide and the steps through it.
 type Scene struct {
-	Line  int
-	ID    string
-	View  View
-	Nodes []string
-	Lead  []Span
-	Basis Basis
-	Steps []Step
+	Line int
+	ID   string
+	View View
+	// Compact removes empty rows and columns from a scene-local map.
+	Compact bool
+	Nodes   []string
+	Lead    []Span
+	Basis   Basis
+	Steps   []Step
 }
 
 // Step is one state of a scene. It is complete: it lists every event
@@ -194,6 +196,8 @@ type Step struct {
 	// added. Active, if set, is the one that this step is about.
 	Events []string
 	Active string
+	// Trace marks the values to follow while another event is active.
+	Trace []string
 	// Focus are the nodes drawn strongest. Zoom, if set, are the nodes
 	// that the view closes in on; otherwise it shows the whole diagram.
 	Focus []string

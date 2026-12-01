@@ -55,6 +55,7 @@ type stepData struct {
 	Title  string     `json:"title"`
 	Events []string   `json:"events"`
 	Active string     `json:"active"`
+	Trace  []string   `json:"trace,omitempty"`
 	Focus  []string   `json:"focus"`
 	Detail []string   `json:"detail"`
 	Camera [4]float64 `json:"camera"`
@@ -99,7 +100,7 @@ func WriteWith(out io.Writer, d *deck.Deck, pages []layout.Page, o Options) erro
 			data = append(data, w.sceneData(s, diagrams[s.Number]))
 		} else {
 			w.stagePage(s, byslide[s.Number], i, len(d.Slides))
-			data = append(data, sceneData{ID: fmt.Sprint(s.Number), Title: deck.PlainText(s.Title), Steps: []stepData{{ID: ""}}})
+			data = append(data, sceneData{ID: s.LinkID(), Title: deck.PlainText(s.Title), Steps: []stepData{{ID: ""}}})
 		}
 	}
 	b.WriteString("</div></main>\n")
@@ -129,7 +130,7 @@ func (w *writer) sceneData(s deck.Slide, diagram *layout.Diagram) sceneData {
 	data := sceneData{ID: s.Scene.ID, Title: deck.PlainText(s.Title)}
 	for k, st := range s.Scene.Steps {
 		c := diagram.Cameras[k]
-		step := stepData{ID: st.ID, Title: deck.PlainText(st.Title), Events: nonNil(st.Events), Active: st.Active,
+		step := stepData{ID: st.ID, Title: deck.PlainText(st.Title), Events: nonNil(st.Events), Active: st.Active, Trace: st.Trace,
 			Focus: nonNil(st.Focus), Detail: nonNil(st.Detail), Camera: [4]float64{round2(c.X), round2(c.Y), round2(c.W), round2(c.H)}, Whole: st.Whole}
 		if o := diagram.Opens[k]; o != nil {
 			step.Open, step.At = o.Node, [2]float64{round2(o.X), round2(o.Y)}
@@ -159,7 +160,7 @@ func (w *writer) stagePage(s deck.Slide, page layout.Page, i, n int) {
 	b := &w.b
 	// The ids of the sections start with "slide-", so that no id of a
 	// scene can be the id of a control of the page.
-	fmt.Fprintf(b, `<section class="slide page %s" id="slide-%d" data-index="%d" aria-label="%s" hidden>`+"\n", page.Layout, s.Number, i, html.EscapeString(deck.PlainText(s.Title)))
+	fmt.Fprintf(b, `<section class="slide page %s" id="slide-%s" data-index="%d" aria-label="%s" hidden>`+"\n", page.Layout, s.LinkID(), i, html.EscapeString(deck.PlainText(s.Title)))
 	fmt.Fprintf(b, `<div class="fixed" style="background:#%s">`+"\n", page.Background)
 	// The number of the page is its place in the pptx; on the stage a
 	// slide shows its place among the slides, as the scenes do.
@@ -202,10 +203,14 @@ func (w *writer) stageScene(s deck.Slide, diagram *layout.Diagram, i, n int) {
 	fmt.Fprintf(b, `<header class="head"><p class="kicker">%s</p><h2>`, counter(i, n))
 	flowSpans(b, s.Title, w.o.Repository)
 	b.WriteString("</h2>")
-	if len(scene.Lead) > 0 {
-		b.WriteString(`<p class="lead">`)
-		flowSpans(b, scene.Lead, w.o.Repository)
-		b.WriteString("</p>")
+	for k, st := range scene.Steps {
+		hidden := " hidden"
+		if k == 0 {
+			hidden = ""
+		}
+		fmt.Fprintf(b, `<h3 class="action" data-step="%s"%s>`, st.ID, hidden)
+		flowSpans(b, st.Title, w.o.Repository)
+		b.WriteString("</h3>")
 	}
 	// What the diagram is drawn from stays in sight on every step, in the
 	// band at the top, where it takes no room from the picture.
@@ -218,14 +223,17 @@ func (w *writer) stageScene(s deck.Slide, diagram *layout.Diagram, i, n int) {
 	b.WriteString("</div></div>\n")
 	b.WriteString(`<div class="panel">`)
 	fmt.Fprintf(b, `<p class="where"><span class="count"></span></p>`)
+	if len(scene.Lead) > 0 {
+		b.WriteString(`<p class="lead">`)
+		flowSpans(b, scene.Lead, w.o.Repository)
+		b.WriteString("</p>")
+	}
 	for k, st := range scene.Steps {
 		hidden := " hidden"
 		if k == 0 {
 			hidden = ""
 		}
-		fmt.Fprintf(b, `<div class="step" data-step="%s"%s><h3><span class="mark">%s</span> `, st.ID, hidden, numberMark(k+1))
-		flowSpans(b, st.Title, w.o.Repository)
-		b.WriteString("</h3>")
+		fmt.Fprintf(b, `<div class="step" data-step="%s"%s>`, st.ID, hidden)
 		w.stepText(st)
 		b.WriteString("</div>")
 	}
@@ -257,8 +265,7 @@ func (w *writer) stageScene(s deck.Slide, diagram *layout.Diagram, i, n int) {
 }
 
 // sceneShowsFields reports whether a step of the scene shows the fields
-// of an event: the stage then keeps the room of their card in every step
-// of the scene, so that the diagram keeps its size from step to step.
+// of an event in a margin beside the diagram.
 func sceneShowsFields(m *deck.Model, s *deck.Scene) bool {
 	for _, st := range s.Steps {
 		for _, id := range st.Detail {
@@ -306,13 +313,6 @@ func contains(list []string, id string) bool {
 	return false
 }
 
-func numberMark(n int) string {
-	if n >= 1 && n <= 20 {
-		return string(rune('①' + n - 1))
-	}
-	return fmt.Sprintf("(%d)", n)
-}
-
 // bar writes the controls under the stage.
 func (w *writer) bar() {
 	b := &w.b
@@ -326,6 +326,7 @@ func (w *writer) bar() {
 	fmt.Fprintf(b, `<ol id="steps" aria-label="%s"></ol>`, w.words["steps"])
 	fmt.Fprintf(b, `<button type="button" id="next" aria-label="%s" title="%s (→)">▶</button>`, w.words["next"], w.words["next"])
 	b.WriteString(`<span class="spacer"></span>`)
+	fmt.Fprintf(b, `<button type="button" id="replay" aria-label="%s" title="%s">↻</button>`, w.words["replay"], w.words["replay"])
 	fmt.Fprintf(b, `<button type="button" id="play" aria-pressed="false" title="P">%s</button>`, w.words["play"])
 	fmt.Fprintf(b, `<button type="button" id="motion" aria-pressed="false" title="M">%s</button>`, w.words["motion"])
 	fmt.Fprintf(b, `<button type="button" id="read" title="R">%s</button>`, w.words["read"])

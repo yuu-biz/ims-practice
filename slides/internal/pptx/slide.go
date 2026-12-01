@@ -23,7 +23,7 @@ type slideWriter struct {
 func slide(lang string, page layout.Page) (string, []string) {
 	w := &slideWriter{lang: lang, id: 1}
 	w.b.WriteString(xmlHeader + `<p:sld xmlns:a="` + nsA + `" xmlns:r="` + nsR + `" xmlns:p="` + nsP + `"><p:cSld>`)
-	if page.Background != layout.ColorWhite {
+	if page.Background != layout.Colors.ColorPaper {
 		w.b.WriteString(background(page.Background))
 	}
 	w.b.WriteString(`<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>` +
@@ -177,7 +177,7 @@ func (w *slideWriter) paragraph(p layout.Paragraph, slideNumber bool) {
 		w.b.WriteString(`<a:buClr>` + srgb(p.Color) + `</a:buClr><a:buFont typeface="+mj-lt"/>`)
 		fmt.Fprintf(&w.b, `<a:buAutoNum type="arabicPeriod" startAt="%d"/>`, p.ListStart)
 	case p.Marker != "":
-		w.b.WriteString(`<a:buClr>` + srgb(layout.ColorAccent) + `</a:buClr><a:buFont typeface="Arial"/><a:buChar char="` + escape(p.Marker) + `"/>`)
+		w.b.WriteString(`<a:buClr>` + srgb(layout.Colors.ColorAccent) + `</a:buClr><a:buFont typeface="Arial"/><a:buChar char="` + escape(p.Marker) + `"/>`)
 	default:
 		w.b.WriteString(`<a:buNone/>`)
 	}
@@ -222,7 +222,7 @@ func (w *slideWriter) runProperties(p layout.Paragraph, r layout.Run, element st
 	fmt.Fprintf(&b, `<%s lang="%s"%s sz="%d"%s dirty="0">`, element, lang, alt, hundredths(size), bold)
 	color := p.Color
 	if r.Href != "" {
-		color = layout.ColorLink
+		color = layout.Colors.ColorLink
 	}
 	b.WriteString(solidFill(color))
 	if p.Mono || r.Code {
@@ -248,7 +248,7 @@ func (w *slideWriter) table(t *layout.Table) {
 	}
 	w.b.WriteString(`</a:tblGrid>`)
 	noLine := `<a:noFill/>`
-	rule := solidFill(layout.ColorRule)
+	rule := solidFill(layout.Colors.ColorRule)
 	for k, row := range t.Rows {
 		fmt.Fprintf(&w.b, `<a:tr h="%d">`, emu(row.Height))
 		for _, cell := range row.Cells {
@@ -260,11 +260,11 @@ func (w *slideWriter) table(t *layout.Table) {
 				top = noLine
 			}
 			if row.Header {
-				bottom, width = solidFill(layout.ColorAccent), 19050
+				bottom, width = solidFill(layout.Colors.ColorAccent), 19050
 			}
 			fmt.Fprintf(&w.b, `<a:lnL w="9525">%s</a:lnL><a:lnR w="9525">%s</a:lnR><a:lnT w="9525">%s</a:lnT><a:lnB w="%d">%s</a:lnB>`, noLine, noLine, top, width, bottom)
 			if row.Header {
-				w.b.WriteString(solidFill(layout.ColorHeaderFill))
+				w.b.WriteString(solidFill(layout.Colors.ColorHeaderFill))
 			} else {
 				w.b.WriteString(`<a:noFill/>`)
 			}

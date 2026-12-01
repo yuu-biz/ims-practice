@@ -45,13 +45,14 @@ func structureOf(d *deck.Deck) []string {
 	}
 	for _, s := range d.Slides {
 		if s.Scene == nil {
+			out = append(out, fmt.Sprintf("slide %d: page %s", s.Number, s.LinkID()))
 			continue
 		}
 		sc := s.Scene
-		out = append(out, fmt.Sprintf("slide %d: scene %s, %s of %s, %s", s.Number, sc.ID, sc.View, strings.Join(sc.Nodes, " "), sc.Basis))
+		out = append(out, fmt.Sprintf("slide %d: scene %s, %s of %s, %s, compact %v", s.Number, sc.ID, sc.View, strings.Join(sc.Nodes, " "), sc.Basis, sc.Compact))
 		for _, st := range sc.Steps {
-			out = append(out, fmt.Sprintf("scene %s step %s: events %s, active %s, focus %s, zoom %s, detail %s, open %s, checkpoint %v, whole %v",
-				sc.ID, st.ID, strings.Join(st.Events, " "), st.Active, strings.Join(st.Focus, " "), strings.Join(st.Zoom, " "), strings.Join(st.Detail, " "), st.Open, st.Checkpoint, st.Whole))
+			out = append(out, fmt.Sprintf("scene %s step %s: events %s, active %s, trace %s, focus %s, zoom %s, detail %s, open %s, checkpoint %v, whole %v",
+				sc.ID, st.ID, strings.Join(st.Events, " "), st.Active, strings.Join(st.Trace, " "), strings.Join(st.Focus, " "), strings.Join(st.Zoom, " "), strings.Join(st.Detail, " "), st.Open, st.Checkpoint, st.Whole))
 		}
 	}
 	return out

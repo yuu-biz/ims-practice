@@ -159,10 +159,16 @@ func Draw(decks *deckCache, lang string, f Figure) ([]byte, error) {
 // WriteFigures draws every figure of the book into its file, and removes
 // the figure files that no chapter shows.
 func WriteFigures(b *Book) ([]string, error) {
+	return WriteFiguresTo(b, b.Dir)
+}
+
+// WriteFiguresTo writes the same referenced figures under another root when
+// exporting a palette for print or comparison.
+func WriteFiguresTo(b *Book, destination string) ([]string, error) {
 	decks := deckCache{root: b.Root}
 	var written []string
 	for _, lang := range Languages {
-		dir := filepath.Join(b.Dir, lang, "figures")
+		dir := filepath.Join(destination, lang, "figures")
 		keep := map[string]bool{}
 		for _, c := range b.Chapters[lang] {
 			for _, f := range c.Figures {
@@ -176,7 +182,7 @@ func WriteFigures(b *Book) ([]string, error) {
 				if err := os.MkdirAll(dir, 0o755); err != nil {
 					return written, err
 				}
-				path := filepath.Join(filepath.Dir(c.Path), filepath.FromSlash(f.Target))
+				path := filepath.Join(destination, lang, filepath.FromSlash(f.Target))
 				keep[filepath.Clean(path)] = true
 				if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, data) {
 					continue

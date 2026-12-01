@@ -39,6 +39,7 @@ func main() {
 	bookDir := flags.String("book", "../docs/book", "the directory of the book, one subdirectory per language")
 	unitsFile := flags.String("units", "../docs/book/units.yaml", "the record of what each part of the book explains and rests on")
 	lang := flags.String("lang", "ja", "the language of the book that zenn writes")
+	themeName := flags.String("theme", layout.DefaultTheme, "colour palette for build and figures: "+strings.Join(layout.ThemeNames(), ", "))
 	flags.Usage = func() {
 		fmt.Fprintf(flags.Output(), "usage: slides [flags] check|build|figures|zenn\n")
 		flags.PrintDefaults()
@@ -49,12 +50,22 @@ func main() {
 		flags.Usage()
 		os.Exit(2)
 	}
+	colors, err := layout.LoadColors(*themeName)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
 	root := filepath.Join(*decks, "..", "..")
 	switch command {
 	case "figures":
 		b, problems := book.Load(*bookDir, root)
 		exitOn(problems)
-		written, err := book.WriteFigures(b)
+		layout.Colors = colors
+		destination := b.Dir
+		if colors.Name != layout.DefaultTheme {
+			destination = filepath.Join(*out, "book", colors.Name)
+		}
+		written, err := book.WriteFiguresTo(b, destination)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
@@ -77,9 +88,7 @@ func main() {
 		fmt.Printf("then, in slides/: node book-images.js %s\n", filepath.Join(*out, "zenn"))
 		return
 	}
-	all, problems := load(*decks)
-	b, bookProblems := book.Load(*bookDir, root)
-	problems = append(problems, bookProblems...)
+	b, problems := book.Load(*bookDir, root)
 	var units []book.Unit
 	if b != nil {
 		problems = append(problems, book.Check(b)...)
@@ -90,6 +99,11 @@ func main() {
 			problems = append(problems, book.CheckUnits(b, units)...)
 		}
 	}
+	// The checked-in figures use the default theme. A build with another
+	// palette still checks those figures before laying out its own pages.
+	layout.Colors = colors
+	all, deckProblems := load(*decks)
+	problems = append(problems, deckProblems...)
 	if len(problems) > 0 {
 		for _, p := range problems {
 			fmt.Fprintln(os.Stderr, p)
