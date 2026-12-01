@@ -745,10 +745,10 @@ func (d *Diagram) StillCamera(k int, step deck.Step, s *deck.Scene, before int) 
 			first = i
 		}
 	}
-	first = max(0, min(first, last-openLadderRows+1))
 	if first < 0 {
-		first = max(0, last-openLadderRows+1)
+		first = last - openLadderRows + 1
 	}
+	first = max(0, min(first, last-openLadderRows+1))
 	frame := o.Frame(d.Interior(o.Node))
 	top := float64(first) * ladderRowH
 	return Box{d.Bounds.X, top, d.Bounds.W, frame.Y + frame.H + diagramMargin/2 - top}

@@ -253,3 +253,38 @@ func TestInsideOnALadder(t *testing.T) {
 		t.Fatal(problems)
 	}
 }
+
+// TestInsideOnALadderWithoutNewRows makes sure that a still page of an
+// open node, for a step that adds no row, shows the last rows of the
+// ladder above the frame, as the stage does, and not the ladder from its
+// first row.
+func TestInsideOnALadderWithoutNewRows(t *testing.T) {
+	source := strings.Replace(insideSource, "id: inside\n", "id: inside\nview: ladder\n", 1)
+	source = strings.Replace(source, "{id: store, label: keeps it, at: [1, 0]}", "{id: store, label: keeps it, at: [0, 1]}", 1)
+	source = strings.Replace(source, "  - {id: req,", "  - {id: hello, msg: HELLO, from: a, to: b.in, proto: SIP}\n  - {id: hi, msg: '200', from: b.in, to: a, proto: SIP}\n  - {id: req,", 1)
+	source = strings.Replace(source, "{id: send, title: Send, show: [req], text: A sends.}", "{id: send, title: Send, show: [hello, hi, req], text: A sends.}", 1)
+	source = strings.Replace(source, "{id: back, title: Back, zoom: [a, b], text: The whole again.}", "{id: back, title: Back, open: b, text: Still open.}", 1)
+	d, diagram := drawInside(t, source)
+	if len(diagram.Problems) > 0 {
+		t.Fatal(diagram.Problems)
+	}
+	rowOf := func(id string) float64 {
+		for _, e := range diagram.Events {
+			if e.ID == id {
+				return e.Y1
+			}
+		}
+		t.Fatalf("no row %s", id)
+		return 0
+	}
+	scene := d.Slides[1].Scene
+	still := diagram.StillCamera(4, scene.Steps[4], scene, 3)
+	// The heads stay at the top of a scrolled view, so the camera's top is
+	// how far the rows have scrolled: req takes the place of hello.
+	if scrolled := rowOf("req") - rowOf("hello"); math.Abs(still.Y-scrolled) > 0.01 {
+		t.Errorf("still camera %v of a step that adds no row scrolls by %v, want %v to start at req", still, still.Y, scrolled)
+	}
+	if !still.holds(diagram.Opens[4].Frame(diagram.Interior("b"))) {
+		t.Errorf("still camera %v leaves the frame out", still)
+	}
+}
