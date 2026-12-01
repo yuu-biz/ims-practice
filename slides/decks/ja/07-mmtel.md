@@ -1020,6 +1020,7 @@ steps:
     title: UE 1 の INVITE が S-CSCF に届く
     only: [c1-ue-p, c1-p-s]
     active: c1-p-s
+    zoom: [pcscf, scscf]
     text: UE 1 は Service-Route に沿って INVITE を送ります。S-CSCF はこれを UE 1 がかける通話として扱います。
   - id: match
     title: S-CSCF が iFC を照らし合わせる
@@ -1114,28 +1115,6 @@ P-Served-User: <sip:+12025550102@…>;orig-cdiv;regstate=reg
 
 ---
 
-## 着信側のコードを読む順番
-
-[internal/mmtel/sessioncase.go](../../../internal/mmtel/sessioncase.go)
-
-```go
-	info := c.callInfo(fields, inv.RequestURI)
-	if c.barIncoming(info) {
-		return
-	}
-	// CFU, and CFNL for a user who is not registered (TS 24.604 4.6.7).
-	if d, ok := c.divertAtSetup(info); ok {
-		c.divert(d)
-		return
-	}
-```
-
-- 規制が先です。規制した通話は転送しません。
-- CFU と CFNL は、INVITE が届いた時点で転送します。利用者を呼び出しません。
-- このあとに OIP と TIR が続きます。そのあと `c.attempt` が利用者への区間を試し、その終わり方で CFB、CFNRc、CFNR が決まります。コメントの条項は、サービスどうしの関係を定めた条項です。
-
----
-
 ## ODI と 3 つのダイアログ
 
 ```ims-scene
@@ -1146,6 +1125,7 @@ steps:
   - id: c1
     title: C1（UE 1 から UE 1 の AS まで）
     only: [c1-ue-p, c1-p-s, c1-s-as1]
+    zoom: [scscf, as1]
     text: S-CSCF は Route の先頭に AS を、その次に ODI を付けた自分を置きます。
   - id: c2
     title: C2（AS が新しい INVITE を送り返す）
@@ -1175,6 +1155,7 @@ steps:
     only: [c2-s-as2, c3-as2-s, c3-s-p, c3-p-ue2]
     active: c3-p-ue2
     detail: [c3-as2-s, c3-p-ue2]
+    zoom: [pcscf, ue2]
     text: |
       3 つのダイアログはそれぞれ自分の Call-ID、タグ、CSeq を持ちます。
       プロキシではなく B2BUA なのは、CFNR、To を変える転送、From を匿名にする OIR、音声ガイダンス、会議が、どれも B2BUA を必要とするからです。
@@ -1183,6 +1164,7 @@ steps:
     only: [c1-ue-p, c1-p-s, c1-s-as1, c2-as1-s, c2-s-i, c2-i-s, c2-s-as2, c3-as2-s, c3-s-p, c3-p-ue2]
     active: c3-p-ue2
     detail: []
+    whole: true
     checkpoint: true
     text: UE 1 の発信側のサービスと UE 2 の着信側のサービスのために、INVITE は S-CSCF と AS のあいだを 2 往復します。
 ```
@@ -1201,25 +1183,6 @@ Route: <sip:mmtel.…:5060;lr>,<sip:scscf.…:5060;lr;odi=...>
 - プロキシではなく B2BUA なのはなぜでしょうか。CFNR、To を変える転送、From を匿名にする OIR、音声ガイダンス、会議が、どれも B2BUA を必要とするからです。
 
 > 手順書 [「オリジナルダイアログ識別子」](../../../docs/guide/ja/mmtel.md#オリジナルダイアログ識別子) と [「プロキシではなく B2BUA」](../../../docs/guide/ja/mmtel.md#プロキシではなく-b2bua1-つの通話に-3-つのダイアログ)。TS 24.229 5.7.5、5.7.5.2.1。
-
----
-
-## 3 つのダイアログはキャプチャでどう見えるか
-
-| 見るもの | 見どころ |
-| --- | --- |
-| Call-ID | 1 つの通話に 3 つ。転送した通話ではさらに 3 つ増える。 |
-| P-Charging-Vector の icid-value | 網の中では 3 つとも同じ。ラボはこれで 1 つの通話にまとめる。 |
-| LIR | ダイアログ C2 のもの。 |
-| PRACK と ACK | ダイアログごとに進む。ACK が 200 より先に UE 2 に届くことがある。 |
-| BYE | AS が答え、同じ Reason を付けた新しい BYE を次に送る。 |
-
-フィルタは `sip.P-Charging-Vector contains "icid-value=..."` です。`...` は、UE 1 の P-CSCF が S-CSCF に送る INVITE の icid-value です。
-
-- このヘッダは P-CSCF で止まります。UE は付けず、P-CSCF は UE に送る要求と応答のすべてから消します。ims0 ブリッジのキャプチャには UE との区間も入っていますが、このフィルタでは出てきません。
-- Wireshark の **VoIP Calls** は、ダイアログを 1 つずつ別の通話として並べます。1 つの通話が、一見 3 つに見えます。
-
-> 手順書 [「プロキシではなく B2BUA」](../../../docs/guide/ja/mmtel.md#プロキシではなく-b2bua1-つの通話に-3-つのダイアログ)。TS 24.229 5.7.5.1、5.2.1。RFC 3326 2。
 
 ---
 
@@ -1253,6 +1216,7 @@ steps:
     title: UE は Ut で同じ文書を変える
     only: [hss-doc, ut-get1]
     active: ut-get1
+    whole: true
     text: XCAP のサーバーも AS のノードにあり、要求のたびに同じ文書を Sh で読み書きします。UE は規則を足さず、ある規則を変えてサービスを有効にします。
 ```
 
@@ -1282,7 +1246,7 @@ steps:
 id: ut
 view: ladder
 nodes: [ue2, as2, hss]
-lead: 1 回の変更で、UE は GET、GET、PUT と送ります。AS は要求のたびに HSS の文書を読み、文書の版を ETag で示します。
+lead: UE は変える前に文書を読みます。AS は要求のたびに HSS から資格情報と文書を読み、文書の版を ETag で示します。
 steps:
   - id: get1
     title: 資格情報を付けずに GET する
@@ -1306,10 +1270,25 @@ steps:
     show: [ut-200-get]
     checkpoint: true
     text: ETag は、HSS が更新のたびに確かめる Sequence Number です。
+```
+
+> 手順書 [「CFU を有効にする変更」](../../../docs/guide/ja/mmtel.md#cfu-を有効にする変更)。RFC 7616 3.3。RFC 4825 6。TS 29.328 7.6.1。
+
+---
+
+## 規則を 1 つだけ PUT する
+
+```ims-scene
+id: ut-change
+view: ladder
+nodes: [ue2, as2, hss]
+lead: 変更は読んだ版を名指しして送ります。AS は書く前に版を確かめ、HSS も書くときにもう一度確かめます。
+steps:
   - id: put
     title: 規則を 1 つだけ PUT する
     show: [ut-put]
-    text: 読んだ版の ETag を If-Match に入れて送ります。
+    checkpoint: true
+    text: 読んだ版の ETag を If-Match に入れて送ります。変えるのは CFU の規則 1 つだけです。
   - id: reread
     title: AS が読み直して、規則を置き換える
     show: [ut-udr-cred2, ut-uda-cred2, ut-udr-doc2, ut-uda-doc2, as2-replace]
@@ -1344,28 +1323,6 @@ steps:
 
 ---
 
-## HTTP Digest のチャレンジをコードで見る
-
-[internal/xcap/digest.go](../../../internal/xcap/digest.go)
-
-```go
-func (n nonces) challenge(h http.Header, realm string, offered []Algorithm, stale bool) {
-	nonce := n.issue()
-	for _, a := range offered {
-		h.Add("WWW-Authenticate", sip.Challenge{
-			Realm: realm, Nonce: nonce, Stale: stale, Algorithm: string(a), QOP: []string{qopAuth},
-		}.String())
-	}
-}
-```
-
-- 最初のチャレンジは、ホームドメインで `algorithms`（SHA-256、MD5 の順）を示します。利用者によらないので、AS は利用者について何も読まずに送り、どの XUI でも同じになります。どのチャレンジも同じ nonce を使います。
-- 認証できなかった資格情報のあとは、`realm` と `offered` が利用者の資格情報のものになります。運用者がほかの realm や MD5 だけで与えたのでなければ、同じです。
-- 資格情報は HSS の repository data です。Service-Indication は `Ut-Digest-Credential` です。入っているのはパスワードではなく HA1 の値です（`internal/xcap/credential.go` のコメント）。
-- WWW-Authenticate は SIP Digest と同じ形なので、コードは `internal/sip` の `Challenge` をそのまま使います。登録のデッキの 401 と同じ形です。
-
----
-
 ## AS を通る通常の通話と TIP
 
 ```ims-scene
@@ -1377,6 +1334,7 @@ steps:
     title: C1 が UE 1 の AS に届く
     only: [c1-ue-p, c1-p-s, c1-s-as1]
     active: c1-s-as1
+    zoom: [scscf, as1]
     text: "`sescase=orig` の P-Served-User と、`odi` の付いた Route を見ます。"
   - id: udr
     title: AS が UE 1 の設定を読む（UDR）
@@ -1405,6 +1363,7 @@ steps:
     title: C3 が UE 2 に届く
     only: [c3-as2-s, c3-s-p, c3-p-ue2]
     active: c3-as2-s
+    zoom: [scscf, as2]
     text: このあと 183、PRACK、180 がダイアログごとに進みます。通話の回のとおりです。
   - id: answer
     title: 誰が応答したかを P-CSCF が示す
@@ -1471,6 +1430,7 @@ steps:
     title: UE 2 に届く INVITE
     show: [oir-c3-s-p, oir-c3-p-ue2]
     active: oir-c3-p-ue2
+    zoom: [pcscf, ue2]
     text: "匿名の From と `Privacy: id` を持ち、UE 1 を示すものは何も入っていません。"
 ```
 
@@ -1536,6 +1496,7 @@ steps:
     title: 通話が UE 3 に届く
     show: [cfu-c5, cfu-c6-p-ue3]
     active: cfu-c6-p-ue3
+    whole: true
     text: S-CSCF は番号を ENUM で UE 3 の SIP URI に変えます。通話は I-CSCF と UE 3 の AS を通って UE 3 に届きます。図では途中の区間を省いています。
 ```
 
@@ -1568,6 +1529,7 @@ steps:
     title: UE 2 が話し中（486）
     show: [cfb-486-ue2-p, cfb-486-p-s, cfb-486-s-as2]
     active: cfb-486-ue2-p
+    zoom: [ue2, pcscf]
     checkpoint: true
     text: UE 2 がダイアログ C3 の INVITE に 486 Busy Here を返します。
   - id: cfb
@@ -1590,7 +1552,7 @@ steps:
 ```ims-scene
 id: cfnr
 view: ladder
-nodes: [ue1, ue2, pcscf, scscf, as1, as2]
+nodes: [ue2, pcscf, scscf, as2]
 lead: CFNR では、AS は UE 2 を呼び出しながら時間を測ります。時間内に応答が無ければ、呼び出しを止めて転送します。
 steps:
   - id: ringing
@@ -1614,8 +1576,23 @@ steps:
     title: UE 2 が 487 で答える
     show: [cfnr-487-ue2-p, cfnr-487-p-s, cfnr-487-s-as2]
     active: cfnr-487-ue2-p
+    whole: true
     checkpoint: true
-    text: UE 2 への区間がここで終わります。
+    text: UE 2 への区間がここで終わります。180 から CANCEL までの時間がタイマーの長さです。
+```
+
+> 手順書 [「CFNR」](../../../docs/guide/ja/mmtel.md#cfnr誰も応答しない)。TS 24.604 4.5.2.6.3 item 2、4.8.1。RFC 3326 2。
+
+---
+
+## CFNR の 199 と転送
+
+```ims-scene
+id: cfnr-divert
+view: ladder
+nodes: [ue1, pcscf, scscf, as1, as2]
+lead: UE 2 の呼び出しを止めた AS は発信側に初期ダイアログの終わりを知らせてから転送します。UE 1 から見ると、初期ダイアログは 1 つのままです。
+steps:
   - id: early
     title: 199 が UE 2 の初期ダイアログを終える
     show: [cfnr-199, cfnr-199-s-as1, as1-keep]
@@ -1746,6 +1723,7 @@ steps:
     title: 音声ガイダンスが終わって 603
     show: [bar-m-bye, bar-603, bar-603-ue1]
     active: bar-603
+    whole: true
     text: MRFC が BYE を送り、AS は Reason を付けた 603 を返します。ACR なら 433 です。BAOC なら UE 1 の AS が 603 を返し、C2 はありません。
 ```
 
@@ -1794,6 +1772,7 @@ steps:
     show: [as2-hold, hold-as2-s]
     active: as2-hold
     detail: [as2-hold, hold-as2-s]
+    whole: true
     text: AS は保留の re-INVITE を、届いたままもう一方の側に渡します。
 ```
 
@@ -1806,6 +1785,75 @@ steps:
 - `ue serve` は 3 本目の着信に 486 で答えます。ラボの **Hold** のボタンも HOLD を送ります。
 
 > 手順書 [「CW と HOLD」](../../../docs/guide/ja/mmtel.md#cw-と-hold)。TS 24.615 4.5.5.3.2、4.5.5.2.3。RFC 7462。TS 24.610 4.5.2.1。
+
+---
+
+# 参照
+
+キャプチャの読み方、コード、IR.92、簡略化したこと、動かし方
+
+---
+
+## 着信側のコードを読む順番
+
+[internal/mmtel/sessioncase.go](../../../internal/mmtel/sessioncase.go)
+
+```go
+	info := c.callInfo(fields, inv.RequestURI)
+	if c.barIncoming(info) {
+		return
+	}
+	// CFU, and CFNL for a user who is not registered (TS 24.604 4.6.7).
+	if d, ok := c.divertAtSetup(info); ok {
+		c.divert(d)
+		return
+	}
+```
+
+- 規制が先です。規制した通話は転送しません。
+- CFU と CFNL は、INVITE が届いた時点で転送します。利用者を呼び出しません。
+- このあとに OIP と TIR が続きます。そのあと `c.attempt` が利用者への区間を試し、その終わり方で CFB、CFNRc、CFNR が決まります。コメントの条項は、サービスどうしの関係を定めた条項です。
+
+---
+
+## 3 つのダイアログはキャプチャでどう見えるか
+
+| 見るもの | 見どころ |
+| --- | --- |
+| Call-ID | 1 つの通話に 3 つ。転送した通話ではさらに 3 つ増える。 |
+| P-Charging-Vector の icid-value | 網の中では 3 つとも同じ。ラボはこれで 1 つの通話にまとめる。 |
+| LIR | ダイアログ C2 のもの。 |
+| PRACK と ACK | ダイアログごとに進む。ACK が 200 より先に UE 2 に届くことがある。 |
+| BYE | AS が答え、同じ Reason を付けた新しい BYE を次に送る。 |
+
+フィルタは `sip.P-Charging-Vector contains "icid-value=..."` です。`...` は、UE 1 の P-CSCF が S-CSCF に送る INVITE の icid-value です。
+
+- このヘッダは P-CSCF で止まります。UE は付けず、P-CSCF は UE に送る要求と応答のすべてから消します。ims0 ブリッジのキャプチャには UE との区間も入っていますが、このフィルタでは出てきません。
+- Wireshark の **VoIP Calls** は、ダイアログを 1 つずつ別の通話として並べます。1 つの通話が、一見 3 つに見えます。
+
+> 手順書 [「プロキシではなく B2BUA」](../../../docs/guide/ja/mmtel.md#プロキシではなく-b2bua1-つの通話に-3-つのダイアログ)。TS 24.229 5.7.5.1、5.2.1。RFC 3326 2。
+
+---
+
+## HTTP Digest のチャレンジをコードで見る
+
+[internal/xcap/digest.go](../../../internal/xcap/digest.go)
+
+```go
+func (n nonces) challenge(h http.Header, realm string, offered []Algorithm, stale bool) {
+	nonce := n.issue()
+	for _, a := range offered {
+		h.Add("WWW-Authenticate", sip.Challenge{
+			Realm: realm, Nonce: nonce, Stale: stale, Algorithm: string(a), QOP: []string{qopAuth},
+		}.String())
+	}
+}
+```
+
+- 最初のチャレンジは、ホームドメインで `algorithms`（SHA-256、MD5 の順）を示します。利用者によらないので、AS は利用者について何も読まずに送り、どの XUI でも同じになります。どのチャレンジも同じ nonce を使います。
+- 認証できなかった資格情報のあとは、`realm` と `offered` が利用者の資格情報のものになります。運用者がほかの realm や MD5 だけで与えたのでなければ、同じです。
+- 資格情報は HSS の repository data です。Service-Indication は `Ut-Digest-Credential` です。入っているのはパスワードではなく HA1 の値です（`internal/xcap/credential.go` のコメント）。
+- WWW-Authenticate は SIP Digest と同じ形なので、コードは `internal/sip` の `Challenge` をそのまま使います。登録のデッキの 401 と同じ形です。
 
 ---
 

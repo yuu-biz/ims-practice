@@ -251,7 +251,7 @@ The ETag is the Sequence Number of the repository data in the HSS. The HSS check
 
 ### 412 when the version does not match
 
-![On a PUT the AS reads the credential and the document again, and checks that If-Match matches the version it read before it replaces the rule](figures/07-mmtel.ut.reread.svg)
+![On a PUT the AS reads the credential and the document again, and checks that If-Match matches the version it read before it replaces the rule](figures/07-mmtel.ut-change.reread.svg)
 
 On a PUT, the AS reads the document again and compares If-Match with the ETag of the version it read.
 
@@ -388,7 +388,7 @@ For a call that no rule for no answer matches, it returns 0, and no timer runs. 
 
 So the time from the 180 to the CANCEL is that value itself: 5 s with `noreply 5`, and about 10 s after a change to `noreply 10`. The e2e script sets 5 seconds, and in the capture of the guide the CANCEL comes 5.0 s after the first 180. The 10 s example is derived from this function and the test; the author did not measure it in a capture.
 
-![After the timer expires, UE 2's AS sends a 199 on C2, and UE 1's AS keeps its one early dialog by not passing it to UE 1](figures/07-mmtel.cfnr.early.svg)
+![After the timer expires, UE 2's AS sends a 199 on C2, and UE 1's AS keeps its one early dialog by not passing it to UE 1](figures/07-mmtel.cfnr-divert.early.svg)
 
 After the CANCEL, UE 2 answers 487 and the leg to UE 2 ends. UE 2's AS sends 199 Early Dialog Terminated on C2 to end UE 2's early dialog (RFC 6228). UE 1's AS keeps its one early dialog with UE 1 and does not send the 199 on to UE 1. So UE 1 gets the 181 and UE 3's responses on the same early dialog. From the 181 on it goes as with CFU, diverting with `cause=408`.
 

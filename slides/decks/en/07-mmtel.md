@@ -1020,6 +1020,7 @@ steps:
     title: UE 1's INVITE reaches the S-CSCF
     only: [c1-ue-p, c1-p-s]
     active: c1-p-s
+    zoom: [pcscf, scscf]
     text: UE 1 sends its INVITE along the Service-Route. The S-CSCF takes it as a call that UE 1 makes.
   - id: match
     title: The S-CSCF matches the iFCs
@@ -1114,28 +1115,6 @@ The filter is `sip.P-Served-User`.
 
 ---
 
-## The order in the code: terminating
-
-[internal/mmtel/sessioncase.go](../../../internal/mmtel/sessioncase.go)
-
-```go
-	info := c.callInfo(fields, inv.RequestURI)
-	if c.barIncoming(info) {
-		return
-	}
-	// CFU, and CFNL for a user who is not registered (TS 24.604 4.6.7).
-	if d, ok := c.divertAtSetup(info); ok {
-		c.divert(d)
-		return
-	}
-```
-
-- Barring comes first. A barred call is not forwarded.
-- CFU and CFNL divert when the INVITE arrives. The user's phone does not ring.
-- OIP and TIR follow. Then `c.attempt` tries the leg to the user, and how it ends decides CFB, CFNRc or CFNR. The clause in the comment is the one on how the services interact.
-
----
-
 ## The ODI, and three dialogs for one call
 
 ```ims-scene
@@ -1146,6 +1125,7 @@ steps:
   - id: c1
     title: "C1: from UE 1 to UE 1's AS"
     only: [c1-ue-p, c1-p-s, c1-s-as1]
+    zoom: [scscf, as1]
     text: The S-CSCF puts the AS on top of Route, and itself with the ODI below it.
   - id: c2
     title: "C2: the AS sends a new INVITE back"
@@ -1175,6 +1155,7 @@ steps:
     only: [c2-s-as2, c3-as2-s, c3-s-p, c3-p-ue2]
     active: c3-p-ue2
     detail: [c3-as2-s, c3-p-ue2]
+    zoom: [pcscf, ue2]
     text: |
       Each of the three dialogs has its own Call-ID, tags and CSeq.
       A B2BUA and not a proxy: CFNR, a diversion that changes To, an OIR that makes From anonymous, the announcements and the conferences all need one.
@@ -1183,6 +1164,7 @@ steps:
     only: [c1-ue-p, c1-p-s, c1-s-as1, c2-as1-s, c2-s-i, c2-i-s, c2-s-as2, c3-as2-s, c3-s-p, c3-p-ue2]
     active: c3-p-ue2
     detail: []
+    whole: true
     checkpoint: true
     text: The INVITE goes from the S-CSCF to the AS and back twice, for the originating services of UE 1 and the terminating services of UE 2.
 ```
@@ -1201,25 +1183,6 @@ Route: <sip:mmtel.…:5060;lr>,<sip:scscf.…:5060;lr;odi=...>
 - Why a B2BUA and not a proxy: CFNR, a diversion that changes To, an OIR that makes From anonymous, the announcements and the conferences all need one.
 
 > Guide: ["The original dialog identifier"](../../../docs/guide/en/mmtel.md#the-original-dialog-identifier) and ["A B2BUA, not a proxy"](../../../docs/guide/en/mmtel.md#a-b2bua-not-a-proxy-one-call-three-dialogs). TS 24.229 5.7.5, 5.7.5.2.1.
-
----
-
-## What three dialogs do to the capture
-
-| Look at | What to see |
-| --- | --- |
-| Call-ID | Three per call. A diverted call adds three more. |
-| icid-value of P-Charging-Vector | The same in all three, inside the network. The Lab joins them into one call by it. |
-| LIR | It belongs to dialog C2. |
-| PRACK and ACK | They go dialog by dialog. The ACK can reach UE 2 before the 200 reaches UE 1. |
-| BYE | The AS answers it, and sends a new BYE with the same Reason on the next dialog. |
-
-The filter is `sip.P-Charging-Vector contains "icid-value=..."`, where `...` is the icid-value of the INVITE that UE 1's P-CSCF sends to the S-CSCF.
-
-- The header stops at the P-CSCF. The UE sends none, and the P-CSCF removes it from every request and response it sends to a UE. The capture of the ims0 bridge has the legs to and from the UEs too, but the filter leaves them out.
-- Wireshark's **VoIP Calls** lists each dialog as a call of its own, so one call looks like three at first sight.
-
-> Guide: ["A B2BUA, not a proxy"](../../../docs/guide/en/mmtel.md#a-b2bua-not-a-proxy-one-call-three-dialogs). TS 24.229 5.7.5.1, 5.2.1. RFC 3326 2.
 
 ---
 
@@ -1253,6 +1216,7 @@ steps:
     title: The UE changes the same document over Ut
     only: [hss-doc, ut-get1]
     active: ut-get1
+    whole: true
     text: The XCAP server is on the node of the AS too, and reads and writes the same document over Sh for each request. A UE adds no rule; it switches a service on by changing a rule that is there.
 ```
 
@@ -1282,7 +1246,7 @@ steps:
 id: ut
 view: ladder
 nodes: [ue2, as2, hss]
-lead: For one change the UE sends a GET, a GET and a PUT. The AS reads the document from the HSS for each request, and shows its version as the ETag.
+lead: The UE reads the document before it changes it. The AS reads the credential and the document from the HSS for each request, and shows the version as the ETag.
 steps:
   - id: get1
     title: A GET without credentials
@@ -1306,10 +1270,25 @@ steps:
     show: [ut-200-get]
     checkpoint: true
     text: The ETag is the Sequence Number that the HSS checks on each update.
+```
+
+> Guide: ["One change: CFU on"](../../../docs/guide/en/mmtel.md#one-change-cfu-on). RFC 7616 3.3. RFC 4825 6. TS 29.328 7.6.1.
+
+---
+
+## A PUT of one rule
+
+```ims-scene
+id: ut-change
+view: ladder
+nodes: [ue2, as2, hss]
+lead: The change names the version it read. The AS checks the version before it writes, and the HSS checks it again as it writes.
+steps:
   - id: put
     title: A PUT of one rule
     show: [ut-put]
-    text: The PUT carries in If-Match the ETag of the version it read.
+    checkpoint: true
+    text: The PUT carries in If-Match the ETag of the version it read. It changes one rule, the one of CFU.
   - id: reread
     title: The AS reads again and replaces the rule
     show: [ut-udr-cred2, ut-uda-cred2, ut-udr-doc2, ut-uda-doc2, as2-replace]
@@ -1344,28 +1323,6 @@ What `ue xcap set cfu on tel:+12025550103` sends:
 
 ---
 
-## The HTTP Digest challenge in the code
-
-[internal/xcap/digest.go](../../../internal/xcap/digest.go)
-
-```go
-func (n nonces) challenge(h http.Header, realm string, offered []Algorithm, stale bool) {
-	nonce := n.issue()
-	for _, a := range offered {
-		h.Add("WWW-Authenticate", sip.Challenge{
-			Realm: realm, Nonce: nonce, Stale: stale, Algorithm: string(a), QOP: []string{qopAuth},
-		}.String())
-	}
-}
-```
-
-- The first challenge offers `algorithms`, SHA-256 then MD5, in the home domain. It names no user, so the AS sends it before it reads anything of the user, and it is the same for every XUI. All the challenges share one nonce.
-- After credentials that did not authenticate, `realm` and `offered` are those of the user's credential, the same unless the operator provisioned it in another realm or for MD5 alone.
-- The credential is repository data in the HSS, with Service-Indication `Ut-Digest-Credential`. It holds HA1 values, not the password (the comment in `internal/xcap/credential.go`).
-- WWW-Authenticate has the form of SIP Digest, so the code uses the `Challenge` of `internal/sip` as it is: it has the form of the 401 of the registration deck.
-
----
-
 ## A plain call through the AS, and TIP
 
 ```ims-scene
@@ -1377,6 +1334,7 @@ steps:
     title: C1 reaches UE 1's AS
     only: [c1-ue-p, c1-p-s, c1-s-as1]
     active: c1-s-as1
+    zoom: [scscf, as1]
     text: Look at P-Served-User with `sescase=orig`, and at the Route with `odi`.
   - id: udr
     title: The AS reads UE 1's settings (UDR)
@@ -1405,6 +1363,7 @@ steps:
     title: C3 reaches UE 2
     only: [c3-as2-s, c3-s-p, c3-p-ue2]
     active: c3-as2-s
+    zoom: [scscf, as2]
     text: The 183, the PRACK and the 180 then go dialog by dialog, as in the call session.
   - id: answer
     title: The P-CSCF asserts who answered
@@ -1471,6 +1430,7 @@ steps:
     title: The INVITE that reaches UE 2
     show: [oir-c3-s-p, oir-c3-p-ue2]
     active: oir-c3-p-ue2
+    zoom: [pcscf, ue2]
     text: "It has the anonymous From and `Privacy: id`, and nothing that points to UE 1."
 ```
 
@@ -1536,6 +1496,7 @@ steps:
     title: The call reaches UE 3
     show: [cfu-c5, cfu-c6-p-ue3]
     active: cfu-c6-p-ue3
+    whole: true
     text: The S-CSCF turns the number into UE 3's SIP URI with ENUM, and the call reaches UE 3 through the I-CSCF and UE 3's AS. The diagram leaves out the hops in between.
 ```
 
@@ -1568,6 +1529,7 @@ steps:
     title: UE 2 is busy (486)
     show: [cfb-486-ue2-p, cfb-486-p-s, cfb-486-s-as2]
     active: cfb-486-ue2-p
+    zoom: [ue2, pcscf]
     checkpoint: true
     text: UE 2 answers the INVITE of dialog C3 with 486 Busy Here.
   - id: cfb
@@ -1590,7 +1552,7 @@ steps:
 ```ims-scene
 id: cfnr
 view: ladder
-nodes: [ue1, ue2, pcscf, scscf, as1, as2]
+nodes: [ue2, pcscf, scscf, as2]
 lead: With CFNR the AS times the ringing of UE 2. When nobody answers in time, it stops the ringing and diverts.
 steps:
   - id: ringing
@@ -1614,8 +1576,23 @@ steps:
     title: UE 2 answers 487
     show: [cfnr-487-ue2-p, cfnr-487-p-s, cfnr-487-s-as2]
     active: cfnr-487-ue2-p
+    whole: true
     checkpoint: true
-    text: The leg to UE 2 ends here.
+    text: The leg to UE 2 ends here. The time from the 180 to the CANCEL is the length of the timer.
+```
+
+> Guide: ["CFNR"](../../../docs/guide/en/mmtel.md#cfnr-nobody-answers). TS 24.604 4.5.2.6.3 item 2, 4.8.1. RFC 3326 2.
+
+---
+
+## CFNR: the 199 and the diversion
+
+```ims-scene
+id: cfnr-divert
+view: ladder
+nodes: [ue1, pcscf, scscf, as1, as2]
+lead: The AS that stopped the ringing of UE 2 tells the caller's side that the early dialog has ended, then diverts. UE 1 sees one early dialog throughout.
+steps:
   - id: early
     title: A 199 ends UE 2's early dialog
     show: [cfnr-199, cfnr-199-s-as1, as1-keep]
@@ -1746,6 +1723,7 @@ steps:
     title: The announcement ends, and a 603
     show: [bar-m-bye, bar-603, bar-603-ue1]
     active: bar-603
+    whole: true
     text: The MRFC sends BYE, and the AS answers 603 with a Reason. With ACR it is 433. With BAOC, UE 1's AS answers 603, and there is no C2.
 ```
 
@@ -1794,6 +1772,7 @@ steps:
     show: [as2-hold, hold-as2-s]
     active: as2-hold
     detail: [as2-hold, hold-as2-s]
+    whole: true
     text: The AS passes the re-INVITE of the hold to the other leg as it came.
 ```
 
@@ -1806,6 +1785,75 @@ steps:
 - `ue serve` answers a third call with 486. The **Hold** button of the Lab sends HOLD too.
 
 > Guide: ["CW and HOLD"](../../../docs/guide/en/mmtel.md#cw-and-hold). TS 24.615 4.5.5.3.2, 4.5.5.2.3. RFC 7462. TS 24.610 4.5.2.1.
+
+---
+
+# Reference
+
+Reading the captures, the code, IR.92, what is simplified, how to run it
+
+---
+
+## The order in the code: terminating
+
+[internal/mmtel/sessioncase.go](../../../internal/mmtel/sessioncase.go)
+
+```go
+	info := c.callInfo(fields, inv.RequestURI)
+	if c.barIncoming(info) {
+		return
+	}
+	// CFU, and CFNL for a user who is not registered (TS 24.604 4.6.7).
+	if d, ok := c.divertAtSetup(info); ok {
+		c.divert(d)
+		return
+	}
+```
+
+- Barring comes first. A barred call is not forwarded.
+- CFU and CFNL divert when the INVITE arrives. The user's phone does not ring.
+- OIP and TIR follow. Then `c.attempt` tries the leg to the user, and how it ends decides CFB, CFNRc or CFNR. The clause in the comment is the one on how the services interact.
+
+---
+
+## What three dialogs do to the capture
+
+| Look at | What to see |
+| --- | --- |
+| Call-ID | Three per call. A diverted call adds three more. |
+| icid-value of P-Charging-Vector | The same in all three, inside the network. The Lab joins them into one call by it. |
+| LIR | It belongs to dialog C2. |
+| PRACK and ACK | They go dialog by dialog. The ACK can reach UE 2 before the 200 reaches UE 1. |
+| BYE | The AS answers it, and sends a new BYE with the same Reason on the next dialog. |
+
+The filter is `sip.P-Charging-Vector contains "icid-value=..."`, where `...` is the icid-value of the INVITE that UE 1's P-CSCF sends to the S-CSCF.
+
+- The header stops at the P-CSCF. The UE sends none, and the P-CSCF removes it from every request and response it sends to a UE. The capture of the ims0 bridge has the legs to and from the UEs too, but the filter leaves them out.
+- Wireshark's **VoIP Calls** lists each dialog as a call of its own, so one call looks like three at first sight.
+
+> Guide: ["A B2BUA, not a proxy"](../../../docs/guide/en/mmtel.md#a-b2bua-not-a-proxy-one-call-three-dialogs). TS 24.229 5.7.5.1, 5.2.1. RFC 3326 2.
+
+---
+
+## The HTTP Digest challenge in the code
+
+[internal/xcap/digest.go](../../../internal/xcap/digest.go)
+
+```go
+func (n nonces) challenge(h http.Header, realm string, offered []Algorithm, stale bool) {
+	nonce := n.issue()
+	for _, a := range offered {
+		h.Add("WWW-Authenticate", sip.Challenge{
+			Realm: realm, Nonce: nonce, Stale: stale, Algorithm: string(a), QOP: []string{qopAuth},
+		}.String())
+	}
+}
+```
+
+- The first challenge offers `algorithms`, SHA-256 then MD5, in the home domain. It names no user, so the AS sends it before it reads anything of the user, and it is the same for every XUI. All the challenges share one nonce.
+- After credentials that did not authenticate, `realm` and `offered` are those of the user's credential, the same unless the operator provisioned it in another realm or for MD5 alone.
+- The credential is repository data in the HSS, with Service-Indication `Ut-Digest-Credential`. It holds HA1 values, not the password (the comment in `internal/xcap/credential.go`).
+- WWW-Authenticate has the form of SIP Digest, so the code uses the `Challenge` of `internal/sip` as it is: it has the form of the 401 of the registration deck.
 
 ---
 
