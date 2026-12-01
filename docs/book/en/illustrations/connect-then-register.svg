@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="740" height="404" viewBox="0 0 740 404" role="img" font-family="Calibri, Carlito, Noto Sans CJK JP, sans-serif">
+  <title>From connecting to making calls</title>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#203447" /></marker><marker id="v" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b0601a" /></marker><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6b7b88" /></marker></defs>
+  <rect x="0" y="0" width="740" height="404" fill="#f7f8f8" rx="5" />
+  <rect x="0" y="0" width="740" height="46" fill="#203447" rx="5" />
+  <text x="14" y="30" fill="#ffffff" font-size="19" font-weight="700">From connecting to making calls</text>
+  <rect x="20" y="66" width="128" height="82" fill="#e5ebef" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="84.0" y="103.1" fill="#203447" font-size="13" font-weight="400" text-anchor="middle"><tspan x="84.0" dy="0">1 Reach a base</tspan><tspan x="84.0" dy="17">station by radio</tspan></text>
+  <rect x="158" y="66" width="128" height="82" fill="#e5ebef" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="222.0" y="94.64999999999999" fill="#203447" font-size="13" font-weight="400" text-anchor="middle"><tspan x="222.0" dy="0">2 Attach to the</tspan><tspan x="222.0" dy="17">packet core</tspan><tspan x="222.0" dy="17">IP address</tspan></text>
+  <rect x="296" y="66" width="128" height="82" fill="#e5ebef" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="360.0" y="103.1" fill="#203447" font-size="13" font-weight="400" text-anchor="middle"><tspan x="360.0" dy="0">3 Learn the</tspan><tspan x="360.0" dy="17">P-CSCF address</tspan></text>
+  <rect x="434" y="66" width="146" height="82" fill="#f3e4bb" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="507.0" y="94.64999999999999" fill="#203447" font-size="13" font-weight="400" text-anchor="middle"><tspan x="507.0" dy="0">4 Register in IMS</tspan><tspan x="507.0" dy="17">REGISTER</tspan><tspan x="507.0" dy="17">… 200 OK</tspan></text>
+  <rect x="590" y="66" width="130" height="82" fill="#e5ebef" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="655.0" y="103.1" fill="#203447" font-size="13" font-weight="400" text-anchor="middle"><tspan x="655.0" dy="0">5 Make and</tspan><tspan x="655.0" dy="17">receive calls</tspan></text>
+  <line x1="20" y1="172" x2="724" y2="172" stroke="#203447" stroke-width="2" marker-end="url(#a)" />
+  <line x1="84.0" y1="148" x2="84.0" y2="172" stroke="#6b7b88" stroke-width="1.5" />
+  <line x1="222.0" y1="148" x2="222.0" y2="172" stroke="#6b7b88" stroke-width="1.5" />
+  <line x1="360.0" y1="148" x2="360.0" y2="172" stroke="#6b7b88" stroke-width="1.5" />
+  <line x1="507.0" y1="148" x2="507.0" y2="172" stroke="#6b7b88" stroke-width="1.5" />
+  <line x1="655.0" y1="148" x2="655.0" y2="172" stroke="#6b7b88" stroke-width="1.5" />
+  <text x="724" y="192" fill="#6b7b88" font-size="13" font-weight="400" text-anchor="end">Time</text>
+  <text x="20" y="232" fill="#203447" font-size="13.5" font-weight="700" text-anchor="start">Bars</text>
+  <rect x="222" y="212" width="502" height="28" fill="#e5ebef" rx="3" stroke="#203447" stroke-width="1.5" />
+  <text x="232" y="231" fill="#203447" font-size="12.5" font-weight="400" text-anchor="start">Signal bars and 4G show</text>
+  <text x="20" y="272" fill="#203447" font-size="13.5" font-weight="700" text-anchor="start">Web</text>
+  <rect x="222" y="252" width="502" height="28" fill="#e5ebef" rx="3" stroke="#203447" stroke-width="1.5" />
+  <text x="232" y="271" fill="#203447" font-size="12.5" font-weight="400" text-anchor="start">IP packets can be sent</text>
+  <text x="20" y="312" fill="#203447" font-size="13.5" font-weight="700" text-anchor="start">Calls</text>
+  <rect x="507" y="292" width="217" height="28" fill="#f3e4bb" rx="3" stroke="#203447" stroke-width="1.5" />
+  <text x="517" y="311" fill="#203447" font-size="12.5" font-weight="400" text-anchor="start">Calls work</text>
+  <text x="20" y="352" fill="#6b7b88" font-size="13" font-weight="400" text-anchor="start">Steps 2 and 3 often happen in one procedure. Calls work only once step 4 is done</text>
+  <text x="14" y="390" fill="#6b7b88" font-size="13">A schematic of the procedure of the specification</text>
+</svg>

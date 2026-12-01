@@ -13,7 +13,33 @@ This chapter keeps four cases apart:
 
 The answer of this implementation first. The registrations, the expiries that come due and new requests can be taken over by any instance that shares the store. A call in progress at the MMTel AS lives in the process of the instance that took its INVITE, and does not go on when that instance stops. The record of the call in the store serves only to find the other leg of a call from the dialog that a Replaces names. Of the roles in this chapter, only at the IBCF does an instance that is created again under the same name end the calls of the process before it. The store is one server, and when it stops, no instance can read or write its state. This implementation cannot claim to keep calls up through a failure.
 
-This chapter builds on [Registration order and expiry](design-registration-order.md), [iFC and the supplementary services of the MMTel AS](mmtel.md) and [Interconnection between networks](interconnect.md). It restates what it needs from them.
+The chapter goes from what the standards settle, through the properties this implementation keeps and what each of the four cases needs, to the ways to choose from and the limits of this implementation. It builds on [Registration order and expiry](design-registration-order.md), and restates what it needs from [iFC and the supplementary services of the MMTel AS](mmtel.md) and [Interconnection between networks](interconnect.md) where it needs it.
+
+## What the standards settle
+
+A design with more instances can only choose on top of what the standards fix. These are the constraints that this chapter meets:
+
+| What the standard sets | What it means for the design |
+| --- | --- |
+| The HSS holds one name of a serving S-CSCF per user, and takes no SAR from another name than the one it assigned (TS 29.228 8.1.2) | An instance that carries a registration on has to talk to the HSS under the name assigned first |
+| A proxy without dialog state forwards requests within a dialog along the route already set (RFC 3261 16.12) | Any instance that a relay such as the S-CSCF is reached under can handle requests within a dialog |
+| The MMTel AS is a B2BUA with two dialogs per call (TS 24.229 5.7.5) | A request within the call needs the state of both legs, and the relaying between them |
+| A UAS that restarted may accept a request for a dialog it does not know and carry it on, or refuse it (RFC 3261 12.2.2); the side that gets a 481 ends that dialog (12.2.1.2) | Carrying a call on or refusing is a choice within the standard; carrying on needs CSeq numbers above the earlier ones and a route built again |
+| An IBCF that controls the transport plane keeps the Contact, CSeq and Record-Route of a call, so that it can release the session itself (TS 24.229 5.10.2.2 and 5.10.3.2 step 2, 5.10.2.4, 5.10.3.4) | The calls of a stopped instance can be ended from the record with BYEs |
+| A SIP sender tries the next destination that DNS returned after a 503, a transport error or a timeout (RFC 3263 4.3) | New requests outside a dialog can avoid a stopped instance |
+| A Diameter sender may send a request that got no answer again to another peer with the T flag; after DIAMETER_TOO_BUSY it does not set the T flag (RFC 6733 3, 5.5.4, 7.1.3) | Diameter requests with no destination host can move to another HSS instance |
+
+Ways against the standard, such as sending a SAR under another name than the one the HSS assigned, are not among the choices compared.
+
+## The properties this implementation keeps
+
+This implementation is built so that these properties hold when an instance stops or requests arrive side by side. Each section below is a mechanism that keeps one of them.
+
+1. **One instance handles each expiry.** It claims the expiry, takes the lock of the user, reads the item again and checks the time once more before it acts.
+2. **Notices go out before state is removed.** The NOTIFY and the SAR of an expiry go out, and the registration is removed only after the HSS has answered, unless the HSS has not answered even by the last chance. A stop half way loses no notice; at worst one SAR is repeated.
+3. **Failing to read is not taken for absence.** When the store cannot be read, the answer is 500 in SIP and DIAMETER_UNABLE_TO_COMPLY in Diameter, never "not registered" or "no such user".
+4. **The name the HSS assigned is used.** Whichever instance carries on, the SAR goes under the Server-Name in the record.
+5. **Dialog numbers do not go backwards.** Ending a call of an earlier process, the BYE goes with a CSeq above the one in the record.
 
 ## The setup of this chapter
 
@@ -23,7 +49,7 @@ This chapter builds on [Registration order and expiry](design-registration-order
 
 The code of a role reads and writes its state only through the interface `Store`. Without a `store` section, the implementation is `MemoryStore` in the process. With one, the implementation of the role on `internal/kvstore` (`scscfstore` for the S-CSCF) makes the same interface on top of Valkey.
 
-Either way, the Compose setup runs one instance of each role. When a node of the setup with the store is created again under the same name, the new process finds in the store what the process before it left. How several instances of one role share one store is what the Go tests check, by running two instances on one store. The test results in this chapter are those of these tests.
+Either way, the Compose setup runs one instance of each role. When a node of the setup with the store is created again under the same name, the new process finds in the store what the process before it left. How several instances of one role share one store is what the Go tests check, by running two instances on one store. What this chapter gives as test results is what these tests check.
 
 ## What the four cases need
 
@@ -57,7 +83,7 @@ The state that this chapter talks about, by where it lives and how long:
 
 | State | Where | How long | What ends it |
 | --- | --- | --- | --- |
-| Registration of the S-CSCF | `registration:` in the store | Until the `Expires` of the registration, and while the HSS does not answer the SAR of the expiry, until `KeepUntil`; a time to live until `KeepUntil` | `registrationExpired` at the instance that claims the expiry. The time to live, when the HSS never answers that SAR |
+| Registration of the S-CSCF | `registration:` in the store | Until the `Expires` of the registration; while the HSS does not answer the SAR of the expiry, kept until `KeepUntil` (with a time to live until `KeepUntil`) | `registrationExpired` at the instance that claims the expiry. The time to live, when the HSS never answers that SAR |
 | Authentication in progress at the S-CSCF | `challenge:` in the store | A time to live until `KeepUntil` | The REGISTER with the answer, or `regAwaitAuthExpired` at the instance that claims the expiry. The time to live, when the HSS does not answer the SAR of the timeout |
 | Original dialog identifier of the S-CSCF | `original-dialog:` in the store | A time to live of 4 minutes | The store |
 | The times of the expiries, and their claims | The time index in the store | A claim lasts 15 seconds | `Done` at the instance that handled it. The claim of a stopped instance runs out |
@@ -67,7 +93,7 @@ The state that this chapter talks about, by where it lives and how long:
 | Record of a call at the MMTel AS | `mmtel:call:` in the store | From the 2xx to the end of the call; no time to live | The instance that ends the call. The records of a stopped instance stay |
 | Record of a call at the IBCF | In the store, under the name of the instance | From the start of the call to its end | The instance that ends the call, or the one created again under the same name |
 
-A registration of the S-CSCF has a time to live only until `KeepUntil`, reg-await-auth after its `Expires`, because its end calls for a SAR and a NOTIFY. If it went away at its `Expires`, nobody would tell the HSS and the subscribers. The instance that claims the expiry reads the registration, tells them, and removes it once the HSS has answered; the time to live bounds how long the SAR is sent again when the HSS does not answer. For the authentication in progress, the timeout is handled through the time index, and the record itself has a time to live until `KeepUntil`, so that a late handler still finds it, and the record goes in the end even when nobody handles it or the HSS does not answer the SAR of the timeout. An original dialog identifier only has to go away, so it has a time to live and nothing else.
+A registration of the S-CSCF does not end its time to live at `Expires`; it lasts until `KeepUntil`, which is `Expires` plus reg-await-auth, the time allowed for answering a challenge. The end of a registration calls for the SAR and the NOTIFY of its expiry. If it went away at its `Expires`, nobody would tell the HSS and the subscribers. The instance that claims the expiry reads the registration, tells them, and removes it once the HSS has answered; the time to live bounds how long the SAR is sent again when the HSS does not answer. For the authentication in progress, the timeout is handled through the time index, and the record itself has a time to live until `KeepUntil`, so that a late handler still finds it, and the record goes in the end even when nobody handles it or the HSS does not answer the SAR of the timeout. An original dialog identifier only has to go away, so it has a time to live and nothing else.
 
 ## What another instance can carry on once the registration is shared
 
@@ -242,7 +268,7 @@ RFC 3261 12.2.2 also lets a UAS that has restarted accept a request for a dialog
 - Setting up the relaying between the two legs again.
 - Deciding what becomes of the transactions and timers that were in progress when it stopped. They are not in the record.
 
-### The call goes on when the store stops
+### A call in progress at the MMTel AS goes on when the store stops
 
 There is also a result in the other direction: a call goes on when the store cannot be written. `TestACallThatCannotBeStored` in `internal/mmtel/storefailure_test.go` starts a call while the store is down. The write of the record after the callee answers fails, but the caller gets 200, and the caller's BYE reaches the callee, because the call lives in the process. Without reading the store, though, the AS cannot translate a Replaces. In `TestAnINVITEWhoseReplacesCannotBeRead` an INVITE with Replaces gets 500 and goes no further, since the AS cannot tell whether the dialog that the Replaces names is a leg of one of its calls.
 
@@ -312,7 +338,7 @@ Each operation on the store has a time limit (one second by default). A role tha
 | MMTel AS | A call in progress goes on. An INVITE with Replaces gets 500 | `TestACallThatCannotBeStored`, `TestAnINVITEWhoseReplacesCannotBeRead` |
 | IBCF | An instance created again does not start without its records. The instance that starts once the store is back ends the calls of the process before it | `TestAnInstanceThatCannotReadItsCallsDoesNotStart` |
 
-In `TestInitialRequestsWhenTheStoreFails` both an originating and a terminating INVITE get 500, so that the caller is not taken for a user who is not registered (403), and the callee not for one whose profile the S-CSCF has to take from the HSS. In the case of `TestRefreshWhenTheStoreFails`, the S-CSCF has sent the SAR of RE_REGISTRATION before the write. The HSS holds the user as registered at this S-CSCF, and the store still has the registration from before, so the two agree. When the UE sends the refresh again, it goes on from there.
+In `TestInitialRequestsWhenTheStoreFails` both an originating and a terminating INVITE get 500, so that a failure to read the store is not taken, on the originating side, for a user who is not registered (403), nor, on the terminating side, for one whose profile the S-CSCF has to take from the HSS. In the case of `TestRefreshWhenTheStoreFails`, the S-CSCF has sent the SAR of RE_REGISTRATION before the write. The HSS holds the user as registered at this S-CSCF, and the store still has the registration from before, so the two agree. When the UE sends the refresh again, it goes on from there.
 
 This shows what keeping the state outside costs. With the state in the process, an instance that stops affects nobody on the other instances. With a shared store, the state of the users survives an instance that stops, but when the store stops, every user of every instance that uses it is affected at once. The single point of failure moves from the process to the store.
 
@@ -332,7 +358,7 @@ This implementation takes the second way, and for calls a form of the third (a c
 ## What this implementation chooses, and its limits
 
 - Instances that share the store take over the registrations, the authentications in progress, the expiries and new requests. One instance handles each expiry, and that instance checks the time again.
-- The instance that handles an expiry removes the registration before it tells anyone, so if it stops after the removal, nobody is told.
+- The instance that handles an expiry first removes the subscriptions from the store and sends their NOTIFYs, then sends the SAR, and removes the registration only after the HSS has answered. If the instance stops before the answer, the registration stays in the store, and the instance that claims the expiry again sends the SAR again. The subscriptions are gone by then, so no NOTIFY arrives twice. If the HSS does not answer even at the last chance to keep the registration in the store, the S-CSCF removes it without sending the SAR again; the HSS may then keep the user registered at this S-CSCF.
 - The lock per user holds only within its lease, and there is no fencing ([Registration order and expiry](design-registration-order.md)).
 - A registration that has started is bound to the HSS instance that answered its MAR. When that instance stops, the user registers again.
 - A call in progress at the MMTel AS lives in the process of the instance that took its INVITE and does not go on when that instance stops. An instance created again answers 481, and the records stay. The record in the store serves only to translate a Replaces.
@@ -341,9 +367,9 @@ This implementation takes the second way, and for calls a form of the third (a c
 
 Neither this implementation nor its tests show calls kept up through a failure. What they show is what the list above says.
 
-## What this account rests on
+## What was checked
 
-The account of this chapter was checked against the code and the tests below. Each test was run and passes as a Go test of the repository. The tests of `internal/kvstore` ran on the store in the process; they run on a Valkey server only when the environment variable `KVSTORE_VALKEY_ADDR` is set, which it was not when this chapter was written.
+The statements of this chapter were checked against the tests below, all Go tests of this repository. The tests of `internal/kvstore` ran on the store in the process; they run on a Valkey server only when the environment variable `KVSTORE_VALKEY_ADDR` is set, which it was not when this chapter was written.
 
 - `TestAnotherInstanceNamesTheAssignedSCSCF` in `internal/scscf/instances_test.go`: another instance takes the answer to the challenge and registers the user, and the HSS keeps the name it assigned first.
 - `TestTwoInstancesHandleARegistrationExpiryOnce`, `TestAnotherInstanceTakesOverAnExpiryThatWasNotHandled` and `TestAnExpiryWhoseClaimRunsOutWhileItIsHandled` in `internal/kvstore/scscfstore/instances_test.go`: one instance handles each expiry at a time, another instance takes over the expiry of an instance that stopped, and the SAR of an expiry whose claim ran out goes out again with no second NOTIFY.
@@ -356,8 +382,6 @@ The account of this chapter was checked against the code and the tests below. Ea
 
 That an MMTel AS instance created again answers 481 is read from the configuration of the AS, which hands no request for an unknown dialog to the role (it does not use `OnUnknownDialog` of `sip.UAConfig`), and from the test of the UA. No test creates the AS again. The figure is a schematic of this setup, not a capture.
 
-## Run it yourself
-
-You do not need to run anything to read this chapter. How to start the setup with the state in the store, and how to look at the keys in it, is in [The state of the users in a store outside the nodes](../../guide/en/README.md#the-state-of-the-users-in-a-store-outside-the-nodes). How SIP tries one destination after another is in [The P-CSCF finds the I-CSCF and forwards the REGISTER](../../guide/en/registration.md#2-the-p-cscf-finds-the-i-cscf-and-forwards-the-register), and what shows when an IBCF instance is created again is in [When an IBCF instance starts again](../../guide/en/interconnect.md#when-an-ibcf-instance-starts-again). The tests run with, for example, `go test ./internal/kvstore/scscfstore -run TestAnotherInstanceTakesOverAnExpiryThatWasNotHandled`.
+How to start the setup with the state in the store, and how to look at the keys in it, is in [The state of the users in a store outside the nodes](../../guide/en/README.md#the-state-of-the-users-in-a-store-outside-the-nodes). How SIP tries one destination after another is in [The P-CSCF finds the I-CSCF and forwards the REGISTER](../../guide/en/registration.md#2-the-p-cscf-finds-the-i-cscf-and-forwards-the-register), and what shows when an IBCF instance is created again is in [When an IBCF instance starts again](../../guide/en/interconnect.md#when-an-ibcf-instance-starts-again).
 
 The next chapter looks at what the S-CSCF puts first when an application server does not answer. [When an application server is not available](design-as-unavailable.md)

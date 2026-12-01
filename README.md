@@ -14,7 +14,7 @@ The project is teaching material for engineers who are new to telecom core netwo
 - Where the 3GPP specifications define each of those messages.
 - How the code implements what the specification says.
 
-To learn by reading, without running anything, start with [the book](docs/book/en/README.md). It explains with figures and short excerpts of code, in three levels: introduction, intermediate and advanced.
+To learn by reading, without running anything, start with [the book](docs/book/en/README.md). Its introduction starts from making a phone call and needs no knowledge of mobile networks; it goes on to follow the same flows in this implementation, and then to intermediate and advanced chapters, with figures and short excerpts of code.
 
 ## Status
 
@@ -73,7 +73,7 @@ docker compose run --rm ue register -deregister-after 5s
 
 ## Documentation
 
-- [Book](docs/book/en/README.md): the explanation to read, of how IMS works and of the design decisions, in three levels.
+- [Book](docs/book/en/README.md): the explanation to read, of how IMS works and of the design decisions: an introduction from the phone call to the first registration and call, the flows in this implementation, intermediate and advanced.
 - [Slides](slides/README.md): the same questions shown with figures and steps.
 - [Guides](docs/guide/en/README.md): the order to read them in, the first commands, cleanup, the profiles, and the subscribers of each UE.
 - [Glossary](docs/glossary.md). Abbreviations used in IMS, in English and Japanese.

@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="360" viewBox="0 0 720 360" role="img" font-family="Calibri, Carlito, Noto Sans CJK JP, sans-serif">
+  <title>Circuit switching and packet switching</title>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#203447" /></marker><marker id="v" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b0601a" /></marker><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6b7b88" /></marker></defs>
+  <rect x="0" y="0" width="720" height="360" fill="#f7f8f8" rx="5" />
+  <rect x="0" y="0" width="720" height="46" fill="#203447" rx="5" />
+  <text x="14" y="30" fill="#ffffff" font-size="19" font-weight="700">Circuit switching and packet switching</text>
+  <rect x="14" y="58" width="336" height="250" fill="#ffffff" rx="5" stroke="#e5ebef" stroke-width="1.5" />
+  <rect x="370" y="58" width="336" height="250" fill="#ffffff" rx="5" stroke="#e5ebef" stroke-width="1.5" />
+  <text x="28" y="84" fill="#203447" font-size="16" font-weight="700" text-anchor="start">Circuit switching (CS)</text>
+  <text x="384" y="84" fill="#203447" font-size="16" font-weight="700" text-anchor="start">Packet switching (PS)</text>
+  <rect x="78" y="126" width="208" height="12" fill="#f3e4bb" rx="3" />
+  <line x1="78" y1="132" x2="286" y2="132" stroke="#b0601a" stroke-width="4" stroke-dasharray="9 5" />
+  <rect x="28" y="112" width="50" height="40" fill="#e5ebef" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="53.0" y="137.25" fill="#203447" font-size="15" font-weight="700" text-anchor="middle">A</text>
+  <rect x="286" y="112" width="50" height="40" fill="#e5ebef" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="311.0" y="137.25" fill="#203447" font-size="15" font-weight="700" text-anchor="middle">B</text>
+  <rect x="110" y="116" width="52" height="32" fill="#e5ebef" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="136.0" y="136.375" fill="#203447" font-size="12.5" font-weight="400" text-anchor="middle">Switch</text>
+  <rect x="202" y="116" width="52" height="32" fill="#e5ebef" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="228.0" y="136.375" fill="#203447" font-size="12.5" font-weight="400" text-anchor="middle">Switch</text>
+  <text x="182" y="176" fill="#203447" font-size="13" font-weight="400" text-anchor="middle">A path kept for this call alone</text>
+  <text x="28" y="214" fill="#203447" font-size="13" font-weight="700" text-anchor="start">During the call</text>
+  <rect x="28" y="224" width="86" height="26" fill="#f3e4bb" rx="3" stroke="#203447" stroke-width="1.5" />
+  <text x="71.0" y="242" fill="#203447" font-size="12.5" font-weight="400" text-anchor="middle">Talk</text>
+  <rect x="118" y="224" width="96" height="26" fill="#f3e4bb" rx="3" stroke="#203447" stroke-width="1.5" />
+  <text x="166.0" y="242" fill="#203447" font-size="12.5" font-weight="400" text-anchor="middle">Silent</text>
+  <rect x="218" y="224" width="96" height="26" fill="#f3e4bb" rx="3" stroke="#203447" stroke-width="1.5" />
+  <text x="266.0" y="242" fill="#203447" font-size="12.5" font-weight="400" text-anchor="middle">Talk</text>
+  <text x="28" y="280" fill="#6b7b88" font-size="13" font-weight="400" text-anchor="start">The path stays taken while nobody talks</text>
+  <rect x="384" y="104" width="38" height="30" fill="#e5ebef" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="403.0" y="123.55" fill="#203447" font-size="13" font-weight="700" text-anchor="middle">A</text>
+  <rect x="654" y="104" width="38" height="30" fill="#e5ebef" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="673.0" y="123.55" fill="#203447" font-size="13" font-weight="700" text-anchor="middle">B</text>
+  <line x1="422" y1="119" x2="462" y2="152" stroke="#6b7b88" stroke-width="1.5" />
+  <line x1="616" y1="152" x2="654" y2="119" stroke="#6b7b88" stroke-width="1.5" />
+  <rect x="384" y="144" width="38" height="30" fill="#e5ebef" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="403.0" y="163.55" fill="#203447" font-size="13" font-weight="700" text-anchor="middle">C</text>
+  <rect x="654" y="144" width="38" height="30" fill="#e5ebef" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="673.0" y="163.55" fill="#203447" font-size="13" font-weight="700" text-anchor="middle">D</text>
+  <line x1="422" y1="159" x2="462" y2="152" stroke="#6b7b88" stroke-width="1.5" />
+  <line x1="616" y1="152" x2="654" y2="159" stroke="#6b7b88" stroke-width="1.5" />
+  <rect x="384" y="184" width="38" height="30" fill="#e5ebef" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="403.0" y="203.55" fill="#203447" font-size="13" font-weight="700" text-anchor="middle">E</text>
+  <rect x="654" y="184" width="38" height="30" fill="#e5ebef" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="673.0" y="203.55" fill="#203447" font-size="13" font-weight="700" text-anchor="middle">F</text>
+  <line x1="422" y1="199" x2="462" y2="152" stroke="#6b7b88" stroke-width="1.5" />
+  <line x1="616" y1="152" x2="654" y2="199" stroke="#6b7b88" stroke-width="1.5" />
+  <rect x="462" y="136" width="46" height="32" fill="#e5ebef" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="485.0" y="156.2" fill="#203447" font-size="12" font-weight="400" text-anchor="middle">Router</text>
+  <rect x="570" y="136" width="46" height="32" fill="#e5ebef" rx="5" stroke="#203447" stroke-width="1.5" />
+  <text x="593.0" y="156.2" fill="#203447" font-size="12" font-weight="400" text-anchor="middle">Router</text>
+  <line x1="508" y1="152" x2="570" y2="152" stroke="#203447" stroke-width="3" />
+  <rect x="512" y="145" width="12" height="14" fill="#f3e4bb" rx="2" stroke="#203447" stroke-width="1" />
+  <rect x="526" y="145" width="12" height="14" fill="#e5ebef" rx="2" stroke="#203447" stroke-width="1" />
+  <rect x="540" y="145" width="12" height="14" fill="#ffffff" rx="2" stroke="#203447" stroke-width="1" />
+  <rect x="554" y="145" width="12" height="14" fill="#f3e4bb" rx="2" stroke="#203447" stroke-width="1" />
+  <text x="539" y="194" fill="#203447" font-size="13" font-weight="400" text-anchor="middle">One line shared, packet by packet</text>
+  <text x="384" y="236" fill="#203447" font-size="13" font-weight="700" text-anchor="start">Used only while there is something to send</text>
+  <text x="384" y="258" fill="#203447" font-size="13" font-weight="400" text-anchor="start">Each packet is sent on by where it goes</text>
+  <text x="384" y="280" fill="#6b7b88" font-size="13" font-weight="400" text-anchor="start">When busy: waiting, jitter, overflow</text>
+  <text x="14" y="346" fill="#6b7b88" font-size="13">An example made up to explain the idea</text>
+</svg>

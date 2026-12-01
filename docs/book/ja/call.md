@@ -6,7 +6,7 @@ UE 1 は INVITE を、登録で受け取った Service-Route に沿って、自�
 
 応答は INVITE の道を逆にたどって UE 1 に戻ります。UE 2 が鳴ってから応答し、UE 1 が ACK を返すと、通話が始まります。音声は信号と同じ道を通りません。RTP は CSCF を 1 台も通らず、UE とメディア中継ノード（IMS-AGW）のあいだだけを流れます。最後に、どちらかが BYE を送って通話を終えます。
 
-この章は [登録で決まる 3 つのこと](registration.md) と [Path と Service-Route の使い分け](registration-routes.md) を前提にします。登録で決まった Service-Route、Path、P-CSCF の IP の対応付けを、ここではそのまま使います。
+この章は、入門の [最初の登録](first-registration.md) と [1 本の通話](first-call.md) を前提にします。登録で決まった Service-Route、Path、P-CSCF の IP の対応付けを、ここではそのまま使います。Service-Route は UE から自分の S-CSCF への経路、Path は S-CSCF から UE が登録に使った P-CSCF への経路です。2 つの経路が各ノードでどの条件で使われるかは、中級の [Path と Service-Route の使い分け](registration-routes.md) で詳しく見ます。
 
 ## この章で扱う構成
 
@@ -170,7 +170,7 @@ LIA の Server-Name に入っているのは、UE 2 の登録を担当した S-C
 - Request-URI を、UE 2 が登録した Contact にします。
 - UE 2 の REGISTER にあった Path を Route に入れます。
 
-最後の 2 つは、[Path と Service-Route の使い分け](registration-routes.md) で見た処理そのものです。INVITE は Path の P-CSCF に届きます。P-CSCF は、一番上の Route が自分の `term` の URI なので、着信者の側の通過だと判断します（TS 24.229 5.2.6.4.3）。そして、INVITE を UE 2 の Contact ではなく、UE 2 の REGISTER が来たアドレスに送ります。NAT の内側にいる UE には、そのアドレスでしか届かないからです。
+最後の 2 つは、[Path と Service-Route の使い分け](registration-routes.md) で条件ごとに詳しく見る処理です。INVITE は Path の P-CSCF に届きます。P-CSCF は、一番上の Route が自分の `term` の URI なので、着信者の側の通過だと判断します（TS 24.229 5.2.6.4.3）。そして、INVITE を UE 2 の Contact ではなく、UE 2 の REGISTER が来たアドレスに送ります。NAT の内側にいる UE には、そのアドレスでしか届かないからです。
 
 Request-URI は、UE 2 に届くまでに 2 回変わりました。発信者の S-CSCF が tel URI を SIP URI に変え、着信者の S-CSCF が UE 2 の Contact に変えました。
 
