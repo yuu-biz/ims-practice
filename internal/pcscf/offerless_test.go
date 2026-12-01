@@ -862,6 +862,68 @@ func TestRefusedAnswerInThePRACKReleasesTheDialog(t *testing.T) {
 	}
 }
 
+// TestPRACKOfARefusedOfferInAReliable183GoesOnAsItCame: the relay does
+// not take the offer of a reliable 183 to a re-INVITE without one, so the
+// 183 goes on as it came and the P-CSCF releases the dialog once the ACK
+// of the 2xx has passed. The PRACK of that 183 carries the answer to the
+// offer as the UE got it (RFC 3262 5); it is no offer of its own (RFC
+// 6337 2.2). As the answer of the ACK after an offer of the 2xx that the
+// relay did not take, it reaches neither the relay nor the PCRF, and the
+// PRACK goes on to the far end as it came, which answers it (RFC 3262 3).
+func TestPRACKOfARefusedOfferInAReliable183GoesOnAsItCame(t *testing.T) {
+	pcrf := &fakePolicy{}
+	c := newRawINVITEWith(t, pcrf)
+	c.p.ackWait = time.Minute
+	c.upCall(t)
+	authorised := len(pcrf.mediaRequests())
+	access := c.relay.remote("1", agw.Access)
+
+	ct, st := c.reinviteWithoutOffer(t, "2")
+	c.relay.refuseModify(agw.Core)
+	farMoved := netip.MustParseAddrPort("192.0.2.99:6008")
+	if r := c.offerInReliable183(t, ct, st, "1", "3", farMoved); audio(t, r.Body) != farMoved {
+		t.Fatalf("the offer of the 183 names %v at the UE, want %v of the far end as it came", audio(t, r.Body), farMoved)
+	}
+
+	ueMoved := netip.MustParseAddrPort("192.0.2.10:4006")
+	answer := sdp.Offer("4", ueMoved).Bytes()
+	if got := c.prackWithAnswer(t, "3", "1 2 INVITE", "4", ueMoved); got.StatusCode != 200 {
+		t.Fatalf("the PRACK got %d, want the 200 of the far end", got.StatusCode)
+	}
+	prack := nextRequest(t, "the far end", c.farGot)
+	if prack.Method != sip.PRACK {
+		t.Fatalf("the far end got %s, want the PRACK", prack.Method)
+	}
+	if string(prack.Body) != string(answer) {
+		t.Errorf("the far end got the PRACK with\n%s\nwant the answer of the UE as it came\n%s", prack.Body, answer)
+	}
+	if got := prack.Get("Content-Type"); got != "application/sdp" {
+		t.Errorf("the PRACK has the Content-Type %q, want application/sdp", got)
+	}
+	if got := prack.Get("RAck"); got != "1 2 INVITE" {
+		t.Errorf("the PRACK has the RAck %q, want that of the UE, 1 2 INVITE", got)
+	}
+	if got := c.relay.remote("1", agw.Access); got != access {
+		t.Errorf("the access termination sends to %v after the PRACK, want %v as before the re-INVITE", got, access)
+	}
+	wantLatchings(t, c.relay, agw.Access, "")
+	if n := len(pcrf.mediaRequests()); n != authorised {
+		t.Errorf("the PCRF got %d service information for the answer to the refused offer, want none", n-authorised)
+	}
+
+	// The re-INVITE ends with its 2xx, and the release waits for its ACK.
+	c.offerIn2xx(t, ct, st, "3", farMoved)
+	noRequest(t, "the far end before the ACK", c.farGot)
+	c.ack("2")
+	wantACKAndBYE(t, c.farGot)
+	if m := nextRequest(t, "the UE", c.ueGot); m.Method != sip.BYE {
+		t.Errorf("the UE got %s, want the BYE of the release", m.Method)
+	}
+	if n := len(pcrf.mediaRequests()); n != authorised {
+		t.Errorf("the PCRF got %d service information after the refused offer, want none", n-authorised)
+	}
+}
+
 // ueTransaction is the next request that reaches the UE of c while
 // c.ueByHand is set, for the test to answer.
 func (c *rawINVITE) ueTransaction(t *testing.T, what string) *sip.ServerTransaction {

@@ -133,6 +133,15 @@ type ResponseOffer struct {
 	// PRACK may come again too (RFC 3262 4). The PCRF gets that answer
 	// once (TS 29.214 A.1).
 	Authorized bool
+	// NotRelayed is true for the offer of a reliable provisional response
+	// that the relay did not take. That response went on as it came, and
+	// the P-CSCF releases the dialog (offerInResponse). Its PRACK still
+	// carries the answer to the offer (RFC 3262 5), and no offer of its
+	// own (RFC 6337 2.2). That answer goes on as it came, to neither the
+	// relay nor the PCRF (answerInRequest), as does the answer in the
+	// ACK of a 2xx whose offer the relay did not take. SDP and UE are
+	// then empty.
+	NotRelayed bool
 }
 
 // ReleaseCause is why the P-CSCF releases a dialog itself.
