@@ -160,6 +160,13 @@
 | バイト列を組み立てる | Marshal がヘッダの 12 バイトを順に埋め、版の行を壊すと試験が 2 か所で失敗するまでを、Marshal を開くシーンにした。値は著者が試験の Packet で流して確かめた | 再編集 | `slides/decks/ja/00-go.md#bytes` | `version << 6`、`first bytes 0x40 0x80, want V=2 and M set` |
 | Marshal と ParseRP を試験で確かめる | 試験の 1 行の RPAck を Marshal が 6 バイトに書き、ParseRP が読み戻すシーンにした | 再編集 | `slides/decks/ja/00-go.md#rp-bytes` | `02 06 41 02 00 00`、`reflect.DeepEqual` |
 | 読む順番 | 参照の部に移した。読む人が自分で開いて引く表と案内で、映像の場面にしないため | 移動 | `slides/decks/ja/00-go.md#読む順番` | `TestRegisterRefreshAndDeregisterThroughTheWholeIMS` |
+| ディレクトリ 1 つがパッケージ 1 つ | ページをシーン `packages` にした。IP-SM-GW が `internal/sms` を import し、大文字で始まる名前は使え、小文字で始まる名前ではビルドが止まり、別のモジュールからは import できないことを、段階ごとに見せる。箇条はシーンの詳しい説明に、`cmd/ims` のパッケージの説明の抜き出しは本の付録に残した | 再編集 | `slides/decks/ja/00-go.md#packages`、`docs/book/ja/go-reading.md#ディレクトリ-1-つがパッケージ-1-つ` | `use of internal package ... not allowed`、`cmd/ims/main.go`、`// Command ims is one IMS node. Its roles come from the configuration` |
+| 名前の公開と doc comment | 大文字と小文字の名前の違いを、シーン `packages` の段階に統合した。ビルドが止まるときの文は著者が試した結果 `undefined: sms.maxTPDU` にした。doc comment と go doc の箇条はシーンの詳しい説明に、`ParseRP` の doc comment の抜き出しは本の付録に残した | 統合 | `slides/decks/ja/00-go.md#packages`、`docs/book/ja/go-reading.md#名前の公開と-doc-comment` | `undefined: sms.maxTPDU`、`go doc ./internal/sms ParseRP`、`// ParseRP reads the body of a SIP MESSAGE whose Content-Type is` |
+| 構造体とメソッド | 構造体と値の受け手を、シーン `bytes` の最初の 2 段階にした。Packet を開いてフィールドの値と型を見せ、値の受け手の Marshal を呼ぶ。ポインタの受け手と役割のメソッドの箇条はシーンの詳しい説明に、`Packet` と `DTMFReceiver` の抜き出しは本の付録に残した | 統合 | `slides/decks/ja/00-go.md#bytes`、`docs/book/ja/go-reading.md#構造体とメソッド` | `(r *DTMFReceiver)`、`s.respond(st, 401, ...)`、`type Packet struct {`、`internal/rtp/telephoneevent.go` |
+| ジェネリクスは小さな道具だけ | ページをシーン `generics` にした。1 つの `DueIndex[M]` を、S-CSCF が `dueItem` で、IP-SM-GW が Call-ID の `string` で使う。抜き出しと箇条はシーンの詳しい説明に残した | 再編集 | `slides/decks/ja/00-go.md#generics` | `type DueIndex[M comparable] struct {`、`lookup[K comparable]` |
+| なぜ Go なのか | 参照の部に移した。言語を選んだ背景で、映像の場面にする仕組みではないため | 移動 | `slides/decks/ja/00-go.md#なぜ-go-なのか` | `Rust` |
+| 試験のファイルと Example | 参照の部に移した。試験のファイルを読み、動かすときに引く決まりで、自分で動かす場合のページと並べた | 移動 | `slides/decks/ja/00-go.md#試験のファイルと-example` | `// Output:`、`go test -run Example -v ./internal/sms` |
+| 表駆動の試験 | 参照の部に移した。表の 1 行が試験の 1 件であることは、シーン `rp-bytes` の最初の段階でも言う | 移動 | `slides/decks/ja/00-go.md#表駆動の試験`、`slides/decks/ja/00-go.md#rp-bytes` | `t.Run`、`表の 1 行が試験の 1 件` |
 
 ## en/00-go.md
 
@@ -182,6 +189,13 @@
 | Building bytes | Marshal がヘッダの 12 バイトを順に埋め、版の行を壊すと試験が 2 か所で失敗するまでを、Marshal を開くシーンにした。値は著者が試験の Packet で流して確かめた | 再編集 | `slides/decks/en/00-go.md#bytes` | `version << 6`、`first bytes 0x40 0x80, want V=2 and M set` |
 | Marshal, ParseRP, and one row of the test | 試験の 1 行の RPAck を Marshal が 6 バイトに書き、ParseRP が読み戻すシーンにした | 再編集 | `slides/decks/en/00-go.md#rp-bytes` | `02 06 41 02 00 00`、`reflect.DeepEqual` |
 | Reading order | 参照の部に移した。読む人が自分で開いて引く表と案内で、映像の場面にしないため | 移動 | `slides/decks/en/00-go.md#reading-order` | `TestRegisterRefreshAndDeregisterThroughTheWholeIMS` |
+| One directory, one package | ページをシーン `packages` にした。IP-SM-GW が `internal/sms` を import し、大文字で始まる名前は使え、小文字で始まる名前ではビルドが止まり、別のモジュールからは import できないことを、段階ごとに見せる。箇条はシーンの詳しい説明に、`cmd/ims` のパッケージの説明の抜き出しは本の付録に残した | 再編集 | `slides/decks/en/00-go.md#packages`、`docs/book/en/go-reading.md#one-directory-one-package` | `use of internal package ... not allowed`、`cmd/ims/main.go`、`// Command ims is one IMS node. Its roles come from the configuration` |
+| The first letter of a name, and doc comments | 大文字と小文字の名前の違いを、シーン `packages` の段階に統合した。ビルドが止まるときの文は著者が試した結果 `undefined: sms.maxTPDU` にした。doc comment と go doc の箇条はシーンの詳しい説明に、`ParseRP` の doc comment の抜き出しは本の付録に残した | 統合 | `slides/decks/en/00-go.md#packages`、`docs/book/en/go-reading.md#the-first-letter-of-a-name-and-doc-comments` | `undefined: sms.maxTPDU`、`go doc ./internal/sms ParseRP`、`// ParseRP reads the body of a SIP MESSAGE whose Content-Type is` |
+| Structs and methods | 構造体と値の受け手を、シーン `bytes` の最初の 2 段階にした。Packet を開いてフィールドの値と型を見せ、値の受け手の Marshal を呼ぶ。ポインタの受け手と役割のメソッドの箇条はシーンの詳しい説明に、`Packet` と `DTMFReceiver` の抜き出しは本の付録に残した | 統合 | `slides/decks/en/00-go.md#bytes`、`docs/book/en/go-reading.md#structs-and-methods` | `(r *DTMFReceiver)`、`s.respond(st, 401, ...)`、`type Packet struct {`、`internal/rtp/telephoneevent.go` |
+| Generics only for small tools | ページをシーン `generics` にした。1 つの `DueIndex[M]` を、S-CSCF が `dueItem` で、IP-SM-GW が Call-ID の `string` で使う。抜き出しと箇条はシーンの詳しい説明に残した | 再編集 | `slides/decks/en/00-go.md#generics` | `type DueIndex[M comparable] struct {`、`lookup[K comparable]` |
+| Why Go | 参照の部に移した。言語を選んだ背景で、映像の場面にする仕組みではないため | 移動 | `slides/decks/en/00-go.md#why-go` | `Rust` |
+| Test files and Examples | 参照の部に移した。試験のファイルを読み、動かすときに引く決まりで、自分で動かす場合のページと並べた | 移動 | `slides/decks/en/00-go.md#test-files-and-examples` | `// Output:`、`go test -run Example -v ./internal/sms` |
+| Table-driven tests | 参照の部に移した。表の 1 行が試験の 1 件であることは、シーン `rp-bytes` の最初の段階でも言う | 移動 | `slides/decks/en/00-go.md#table-driven-tests`、`slides/decks/en/00-go.md#rp-bytes` | `t.Run`、`One row of the table is one test` |
 
 ## ja/01-packages.md
 
