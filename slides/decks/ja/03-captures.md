@@ -629,7 +629,7 @@ steps:
     zoom: [scscf, lab]
     text: |
       この網の S-CSCF は 1 台なので、発信側と着信側の両方を受け持ち、どちらの側でも Record-Route に自分を足します。
-      そのため ACK や BYE は S-CSCF から同じ S-CSCF へ送られ、コンテナの外に出ません。
+      そのため PRACK、ACK、BYE は S-CSCF から同じ S-CSCF へ送られ、コンテナの外に出ません。
   - id: copy
     title: そのコピーはラボに届く
     hide: [self-send]

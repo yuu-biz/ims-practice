@@ -629,7 +629,7 @@ steps:
     zoom: [scscf, lab]
     text: |
       This network has one S-CSCF, so it serves both the caller and the callee, and it record-routes itself on both sides.
-      So an ACK or a BYE goes from the S-CSCF to the same S-CSCF and never leaves its container.
+      So a PRACK, an ACK or a BYE goes from the S-CSCF to the same S-CSCF and never leaves its container.
   - id: copy
     title: Its copy reaches the Lab
     hide: [self-send]
