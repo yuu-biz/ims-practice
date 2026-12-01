@@ -35,15 +35,19 @@ type Unit struct {
 	// the chapter states, as checked in the documents.
 	Standards []string `yaml:"standards"`
 	// Evidence says what the explanation rests on: code that the author
-	// read, tests that the author ran, a capture, or an illustration.
+	// read, tests that the author ran, a capture, an illustration, or a
+	// standard whose text the author read. A unit on an idea that no
+	// code of the repository holds, such as circuit switching, rests on
+	// standards alone rather than on code that it does not explain.
 	Evidence []string `yaml:"evidence"`
 	// Verified is the commit of the code that the author checked the
-	// explanation against.
-	Verified string `yaml:"verified"`
+	// explanation against. A unit that names no code and no tests has
+	// nothing to check against, and no commit.
+	Verified string `yaml:"verified,omitempty"`
 }
 
 var (
-	evidence = []string{"code", "test", "capture", "illustration"}
+	evidence = []string{"code", "test", "capture", "illustration", "standard"}
 	commitID = regexp.MustCompile(`^[0-9a-f]{40}$`)
 )
 
@@ -87,13 +91,19 @@ func CheckUnits(b *Book, units []Unit) []error {
 		}
 		// A commit, not a name that moves such as HEAD or a branch:
 		// what was checked against is fixed.
-		if !commitID.MatchString(u.Verified) {
+		if len(u.Code)+len(u.Tests) > 0 && !commitID.MatchString(u.Verified) {
 			problems = append(problems, fmt.Errorf("%s: verified is the 40 hexadecimal digits of a commit, not %q", where, u.Verified))
+		}
+		if len(u.Code)+len(u.Tests) == 0 && u.Verified != "" {
+			problems = append(problems, fmt.Errorf("%s: verified names the commit of code, and the unit names no code or tests", where))
 		}
 		for _, e := range u.Evidence {
 			if !slices.Contains(evidence, e) {
 				problems = append(problems, fmt.Errorf("%s: evidence is one of %s, not %q", where, strings.Join(evidence, ", "), e))
 			}
+		}
+		if slices.Contains(u.Evidence, "standard") && len(u.Standards) == 0 {
+			problems = append(problems, fmt.Errorf("%s: evidence standard needs the documents, versions and clauses in standards", where))
 		}
 		if !slices.Contains(b.Config.Chapters, u.Chapter) {
 			problems = append(problems, fmt.Errorf("%s: no chapter %q", where, u.Chapter))

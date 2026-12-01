@@ -490,6 +490,30 @@ func TestCheckUnitsWantsAFixedCommitAndADefinition(t *testing.T) {
 	reports(t, errorStrings(CheckUnits(b, units)), "internal/x/y.go defines no Goodbye")
 }
 
+// TestCheckUnitsTakesAUnitThatRestsOnStandards: a unit on an idea that
+// no code holds names standards and no commit; it may not claim the
+// evidence of a standard without naming one, nor a commit of code it
+// does not name.
+func TestCheckUnitsTakesAUnitThatRestsOnStandards(t *testing.T) {
+	root := repository(t)
+	b := load(t, root)
+	units, err := LoadUnits(filepath.Join(root, "docs", "book", "units.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	units[0].Code, units[0].Tests, units[0].Verified = nil, nil, ""
+	units[0].Evidence = []string{"standard"}
+	units[0].Standards = []string{"TS 23.002 V18.0.0 3.3"}
+	if got := CheckUnits(b, units); len(got) > 0 {
+		t.Errorf("problems = %v, want none", got)
+	}
+	units[0].Standards = nil
+	reports(t, errorStrings(CheckUnits(b, units)), "evidence standard needs the documents")
+	units[0].Standards = []string{"TS 23.002 V18.0.0 3.3"}
+	units[0].Verified = strings.Repeat("0", 40)
+	reports(t, errorStrings(CheckUnits(b, units)), "the unit names no code or tests")
+}
+
 func errorStrings(errs []error) []string {
 	var out []string
 	for _, e := range errs {
