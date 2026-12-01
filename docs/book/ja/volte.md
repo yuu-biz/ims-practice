@@ -152,7 +152,7 @@ P-CSCF は 401 の WWW-Authenticate を 1 つずつ読み、`ik` と `ck` があ
 
 ## 端末が網を確かめて答える
 
-SIP Digest では、網が端末を確かめるだけでした。IMS-AKA では、端末も網を確かめます。
+IMS-AKA では、端末は 401 を受けた時点で、答える前に網を確かめます。この実装の SIP Digest の UE も、200 OK の `rspauth` で網を確かめますが、それは登録が成り立ったあとです。IMS-AKA では、網の確認が問いの中の AUTN で先に済み、その結果が答えの RES と、P-CSCF との保護の鍵 CK と IK になります。
 
 ![volte10 が 401 を受け取り、AUTN の MAC と自分の計算を比べ、SQN が新しいかを確かめて、RES、CK、IK を計算する](figures/09-volte.answer.verify.svg)
 

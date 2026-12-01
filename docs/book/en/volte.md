@@ -152,7 +152,7 @@ Further on, the P-CSCF chooses its SPIs and protected ports, and adds them to th
 
 ## The phone checks the network and answers
 
-With SIP Digest, only the network checked the phone. With IMS AKA the phone checks the network too.
+With IMS AKA, the phone checks the network when it receives the 401, before it answers. This implementation's SIP Digest UE checks the network too, by the `rspauth` of the 200 OK, but only once the registration has been accepted. With IMS AKA the network is checked first, by the AUTN in the question, and the same step yields the RES of the answer and CK and IK, the keys of the protection with the P-CSCF.
 
 ![volte10 gets the 401, compares the MAC of the AUTN with its own computation, checks that the SQN is fresh, and computes RES, CK and IK](figures/09-volte.answer.verify.svg)
 
