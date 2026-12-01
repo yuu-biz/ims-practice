@@ -293,47 +293,11 @@ const script = `(function () {
       const b = pill.getBBox();
       g.classList.toggle('clipped', b.x < target[0] || b.y < target[1] || b.x + b.width > target[0] + target[2] || b.y + b.height > target[1] + target[3]);
     }
-    const mini = slide.querySelector('.minimap');
-    if (mini) {
-      const whole = mini.viewBox.baseVal;
-      const zoomed = target[2] < whole.width * 0.98 || target[3] < whole.height * 0.98;
-      mini.toggleAttribute('hidden', !zoomed || !cornerIsFree(svg, mini, target, st));
-      const r = mini.querySelector('.cam');
-      r.setAttribute('x', target[0]); r.setAttribute('y', target[1]);
-      r.setAttribute('width', target[2]); r.setAttribute('height', target[3]);
-      mini.setAttribute('aria-label', zoomed ? words.zoomed : '');
-    }
     // The narrow layout gives the diagram the height that --aspect says.
     // It follows the target of the move, not the view in between, so the
     // box changes once, when the move starts, and the same stage has the
     // same box however it was reached.
     svg.style.setProperty('--aspect', (target[2] / target[3]).toFixed(3));
-  }
-
-  // cornerIsFree reports whether the small map, in its corner of the
-  // diagram, would cover nothing that the step draws: a node, a label or
-  // the inside of an open node. Where it would, it is left out; the
-  // picture comes first.
-  function cornerIsFree(svg, mini, target, st) {
-    // Where the small map is, from its place in the style sheet: it may
-    // be hidden now, and then the browser has no box for it.
-    const s = svg.getBoundingClientRect();
-    if (!s.width || !svg.clientWidth) return true;
-    const scale = s.width / svg.clientWidth;
-    const whole = mini.viewBox.baseVal;
-    const m = { left: s.left + 4 * scale, top: s.top + 4 * scale, width: 190 * scale, height: 190 * scale * whole.height / whole.width };
-    const k = Math.min(s.width / target[2], s.height / target[3]);
-    const corner = {
-      x: target[0] + (m.left - s.left - (s.width - target[2] * k) / 2) / k,
-      y: target[1] + (m.top - s.top - (s.height - target[3] * k) / 2) / k,
-      width: m.width / k, height: m.height / k,
-    };
-    const boxes = Array.from(svg.querySelectorAll('.world .node rect, .world .event:not(.inner):not([data-state=off]) .pill, .world .event.process:not([data-state=off]) rect'), (e) => e.getBBox());
-    if (st && st.open) {
-      const inner = svg.querySelector('.interior[data-id="' + st.open + '"]');
-      boxes.push({ x: st.at[0], y: st.at[1], width: +inner.dataset.w, height: +inner.dataset.h });
-    }
-    return !boxes.some((b) => b.x < corner.x + corner.width && corner.x < b.x + b.width && b.y < corner.y + corner.height && corner.y < b.y + b.height);
   }
 
   function moveCamera(slide, svg, target, st, done) {

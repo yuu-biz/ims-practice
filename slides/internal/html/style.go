@@ -42,7 +42,7 @@ func style() string {
 		"$LABELSIZE", px(layout.DiagramLabelSize), "$SUBSIZE", px(layout.DiagramSubSize), "$GROUPSIZE", px(layout.DiagramGroupSize),
 		"$INAME", px(layout.InteriorNameSize), "$IROLE", px(layout.InteriorRoleSize), "$PARTSIZE", px(layout.PartLabelSize),
 		"$VALUESIZE", px(layout.ValueSize), "$VNOTESIZE", px(layout.ValueNoteSize),
-		"$FIGTOP", "104px", "$BAND", "150px", "$PANELTOP", "570px", "$CARDW", "360px", "$CARDROOM", "400px",
+		"$FIGTOP", "98px", "$BAND", "150px", "$PANELTOP", "570px", "$CARDW", "360px", "$CARDROOM", "400px",
 		"$FAMILIES", families,
 	)
 	return r.Replace(css)
@@ -101,10 +101,15 @@ code, .mono, kbd { font-family: $MONO; }
 .figure { position: absolute; left: 24px; right: 24px; top: $FIGTOP; bottom: $BAND; display: flex; flex-direction: column; min-height: 0; }
 .scene.has-detail .figure { right: $CARDROOM; }
 .diagram { flex: 1; width: 100%; min-height: 0; display: block; }
-.under { position: absolute; left: 16px; right: 16px; bottom: 0; display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; pointer-events: none; }
+.under { flex: none; display: flex; justify-content: flex-end; align-items: baseline; gap: 4px 16px; flex-wrap: wrap; padding: 2px 16px 0; pointer-events: none; }
 .caption { margin: 0; font-size: 12.5px; line-height: 1.4; color: $MUTED; }
+.scene .head .caption { position: absolute; right: 0; top: 2px; max-width: 46%; text-align: right; }
+.scene .head h2 { padding-right: 48%; }
 .legend { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 14px; margin: 0; padding: 0; list-style: none;
   font-size: 12.5px; color: $MUTED; white-space: nowrap; }
+/* An item of a family is named after it, and the family of a flow
+   inside a node shares its name with the flowing text. */
+.legend .flow { font-size: inherit; line-height: inherit; }
 .legend svg { width: 26px; height: 10px; margin-right: 5px; vertical-align: middle; overflow: visible; }
 .legend line { stroke-width: 2.4; }
 .legend .diameter line { stroke-dasharray: 6 3; }
@@ -116,6 +121,10 @@ code, .mono, kbd { font-family: $MONO; }
 .where { display: none; }
 .step h3 { margin: 0 0 6px; font-size: 24px; line-height: 1.3; color: $INK; }
 .step .mark { color: $ACCENT; }
+/* The stage shows one step at a time: the number of a step would only
+   compete with the numbers of the guide that a title carries. A still
+   page keeps it, to tie an arrow to the text of its step. */
+.scene .step .mark, .scene .num { display: none; }
 .step p { margin: 0 0 4px; font-size: 20px; line-height: 1.5; }
 .detail { position: absolute; right: -16px; top: calc($FIGTOP - $PANELTOP); width: $CARDW; max-height: calc($PANELTOP - $FIGTOP - 12px);
   display: flex; flex-direction: column; gap: 10px; }
@@ -125,10 +134,6 @@ code, .mono, kbd { font-family: $MONO; }
 .fields dt { font: 13.5px/1.4 $MONO; color: $MUTED; overflow-wrap: anywhere; }
 .fields dd { margin: 0 0 6px; font-size: 18px; line-height: 1.4; font-weight: 600; color: $INK; overflow-wrap: anywhere; }
 .fields dd:last-child { margin-bottom: 0; }
-.minimap { position: absolute; left: 4px; top: 4px; width: 190px; height: auto; background: #fff; border: 1px solid $RULE;
-  border-radius: 8px; box-shadow: 0 2px 8px rgba(0, 0, 0, .08); }
-.minimap .cam { fill: rgba(31, 78, 121, .08); stroke: $ACCENT; stroke-width: 6; }
-.minimap .label, .minimap .sub, .minimap .pill, .minimap .role, .minimap .group text, .minimap .interior text { display: none; }
 .more { position: absolute; right: 0; bottom: 16px; font: inherit; font-size: 14px; padding: 6px 12px; border-radius: 8px;
   border: 1px solid $ACCENT; background: #fff; color: $ACCENT; cursor: pointer; }
 .more kbd { font-size: 12px; color: $MUTED; }
@@ -272,6 +277,8 @@ body.narrow .flow h2 { font-size: 24px; line-height: 1.3; margin: 0 0 8px; }
 body.narrow .scene { display: block; padding: 16px; background: #fff; }
 body.narrow .scene .head, body.narrow .figure, body.narrow .panel, body.narrow .detail, body.narrow .under, body.narrow .more { position: static; }
 body.narrow .scene h2 { color: $INK; }
+body.narrow .scene .head .caption { position: static; max-width: none; text-align: left; }
+body.narrow .scene .head h2 { padding-right: 0; }
 body.narrow .lead { font-size: 17px; font-weight: 400; color: $MUTED; }
 body.narrow .figure { display: block; }
 body.narrow .detail { width: auto; max-height: none; overflow: visible; }
@@ -286,8 +293,7 @@ body.narrow .under { flex-direction: column; }
 body.narrow .legend { justify-content: flex-start; }
 body.narrow .panel { display: block; margin-top: 14px; }
 body.narrow .detail { margin-top: 10px; }
-body.narrow .minimap { display: none; }
-body.narrow #bar { position: relative; }
+body.narrow body.narrow #bar { position: relative; }
 body.narrow #bar select { max-width: 100%; flex: 1 1 100%; order: -1; }
 
 /* Less motion: every change shows at once. */

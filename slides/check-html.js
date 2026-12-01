@@ -83,7 +83,6 @@ function stateOf() {
     // Nothing of a change under way is left: no value waiting to appear
     // or replaced, no message waiting to be sent, no node half open.
     s.querySelectorAll('.pending, .veiled, .unsent, .popped, .ghost, .opening, .emptying, .traveller').length,
-    s.querySelector('.minimap') ? String(s.querySelector('.minimap').hidden) : '',
     shown(s.querySelectorAll('.panel .step')),
     shown(s.querySelectorAll('.panel .detail .fields')),
     svg ? svg.getAttribute('viewBox') : '',
