@@ -28,6 +28,27 @@ func TestResultSuccess(t *testing.T) {
 	}
 }
 
+// TestResultProtocolError: only a base Result-Code of 3xxx is a protocol
+// error, which travels in an answer with the E bit (RFC 6733 7.1.3).
+func TestResultProtocolError(t *testing.T) {
+	for _, c := range []struct {
+		result Result
+		want   bool
+	}{
+		{Base(DiameterCommandUnsupported), true},
+		{Base(DiameterTooBusy), true},
+		{Base(DiameterSuccess), false},
+		{Base(DiameterUnableToComply), false},
+		// 3xxx is no class of the codes in Experimental-Result.
+		{Experimental(3004), false},
+		{Experimental(5001), false},
+	} {
+		if got := c.result.ProtocolError(); got != c.want {
+			t.Errorf("%v.ProtocolError() = %v, want %v", c.result, got, c.want)
+		}
+	}
+}
+
 // TestResultRoundTrip writes each kind of result and reads it back, as a
 // parse function of an application does.
 func TestResultRoundTrip(t *testing.T) {

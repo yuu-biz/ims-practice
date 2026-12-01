@@ -235,6 +235,10 @@ func TestARoutingInfoQueryWhileNotUnlocked(t *testing.T) {
 	if sra := sraOf(t, h.g, forwardedSRR(t, aliceMSISDN, gwDiameterHost)); sra.Result != diameter.Base(diameter.DiameterTooBusy) || sra.UserName != "" {
 		t.Errorf("SRA = %v with User-Name %q, want DIAMETER_TOO_BUSY alone", sra.Result, sra.UserName)
 	}
+	// A protocol error travels with the E bit (RFC 6733 7.1.3).
+	if raw := h.g.Handle(forwardedSRR(t, aliceMSISDN, gwDiameterHost)); raw.Header.CommandFlags&diam.ErrorFlag == 0 {
+		t.Error("the SRA with DIAMETER_TOO_BUSY has no E bit")
+	}
 	setState(t, node, maintenance.Unlocked)
 	if sra := sraOf(t, h.g, forwardedSRR(t, aliceMSISDN, gwDiameterHost)); sra.Result != success {
 		t.Errorf("SRA after the unlock = %v, want DIAMETER_SUCCESS", sra.Result)

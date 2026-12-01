@@ -790,6 +790,10 @@ func TestMTForwardShortMessageWhileNotUnlocked(t *testing.T) {
 	if want := diameter.Base(diameter.DiameterTooBusy); tfa.Result != want {
 		t.Errorf("TFA result = %v, want %v", tfa.Result, want)
 	}
+	// A protocol error travels with the E bit (RFC 6733 7.1.3).
+	if raw := h.g.Handle(tfrFor(t, aliceIMSI, gwDiameterHost)); raw.Header.CommandFlags&diam.ErrorFlag == 0 {
+		t.Error("the TFA with DIAMETER_TOO_BUSY has no E bit")
+	}
 	select {
 	case m := <-h.received:
 		t.Errorf("the IP-SM-GW sent %s while it was out of service", m.Method)
