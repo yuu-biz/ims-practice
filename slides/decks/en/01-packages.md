@@ -321,6 +321,7 @@ steps:
     title: The UE builds the REGISTER in newREGISTER
     show: [code-ue, reg-ue-p]
     active: code-ue
+    zoom: [ue, pcscf]
     text: "`newREGISTER` in `internal/ue/ue.go`."
   - id: pcscf
     title: The P-CSCF adds Path and finds the I-CSCF in DNS
@@ -367,6 +368,7 @@ steps:
   - id: forward
     title: The I-CSCF hands the REGISTER to the S-CSCF
     show: [reg-i-s]
+    zoom: [icscf, scscf]
     text: Handing it to the S-CSCF it chose is also the work of `register` of the I-CSCF.
   - id: scscf
     title: The S-CSCF sends the MAR in challenge
