@@ -468,6 +468,7 @@ const script = `(function () {
     document.getElementById('reading').hidden = !on;
     document.body.classList.toggle('reading', on);
     if (on) {
+      setPlaying(false);
       const target = document.getElementById('read-' + current.slide);
       if (target) target.scrollIntoView();
       document.getElementById('read-close').focus();
@@ -629,7 +630,7 @@ const script = `(function () {
   document.getElementById('drawer-close').addEventListener('click', toggleDrawer);
   for (const more of document.querySelectorAll('.more')) more.addEventListener('click', toggleDrawer);
   addEventListener('resize', fit);
-  addEventListener('hashchange', () => { const p = fromHash(); if (p.slide !== current.slide || p.step !== current.step) show(p, false); });
+  addEventListener('hashchange', () => { const p = fromHash(); if (p.slide !== current.slide || p.step !== current.step) { setPlaying(false); show(p, false); } });
   addEventListener('keydown', (event) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     const reading = document.body.classList.contains('reading');
