@@ -224,6 +224,9 @@ func TestRefusedSDPOfAPRACKEndsTheINVITE(t *testing.T) {
 	// refusal of the PRACK, which got 200.
 	for method, want := range map[string]float64{"INVITE": 1, "PRACK": 0} {
 		series := `ims_ibcf_requests_rejected_total{peer="peer-b",direction="exit",method="` + method + `",status="500"}`
+		if want > 0 {
+			p.a.waitCounter(t, series, want)
+		}
 		if got := p.a.counter(t, series); got != want {
 			t.Errorf("network A counted %v %ss it answered 500, want %v", got, method, want)
 		}

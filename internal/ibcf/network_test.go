@@ -535,6 +535,7 @@ func TestMismatchedProfiles(t *testing.T) {
 				t.Errorf("with the mismatched profiles: %d, want %d", got, c.want)
 			}
 			series := `ims_ibcf_requests_rejected_total{peer="peer-b",direction="exit",method="` + string(c.method) + `",status="` + strconv.Itoa(c.want) + `"}`
+			p.a.waitCounter(t, series, 1)
 			if got := p.a.counter(t, series); got != 1 {
 				t.Errorf("%s = %v, want 1", series, got)
 			}
@@ -580,6 +581,7 @@ func TestPreconditionsOutsideTheAgreement(t *testing.T) {
 		t.Errorf("an INVITE that requires preconditions outside the agreement got %d with Unsupported %q, and reached network B: %v",
 			resp.StatusCode, resp.Get("Unsupported"), invite != nil)
 	}
+	p.a.waitCounter(t, `ims_ibcf_requests_rejected_total{peer="peer-b",direction="exit",method="INVITE",status="420"}`, 1)
 	if got := p.a.counter(t, `ims_ibcf_requests_rejected_total{peer="peer-b",direction="exit",method="INVITE",status="420"}`); got != 1 {
 		t.Errorf("network A counted %v INVITEs it answered 420, want 1", got)
 	}
@@ -627,6 +629,7 @@ func TestTimeoutReleasesTheTrGW(t *testing.T) {
 	if reservedA, _ := p.waitReleased(t); reservedA != 1 {
 		t.Errorf("TrGW A reserved %d contexts, want 1", reservedA)
 	}
+	p.a.waitCounter(t, `ims_ibcf_requests_rejected_total{peer="peer-b",direction="exit",method="INVITE",status="504"}`, 1)
 	if got := p.a.counter(t, `ims_ibcf_requests_rejected_total{peer="peer-b",direction="exit",method="INVITE",status="504"}`); got != 1 {
 		t.Errorf("network A counted %v INVITEs it answered 504, want 1", got)
 	}
