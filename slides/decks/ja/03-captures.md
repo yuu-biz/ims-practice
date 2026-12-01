@@ -86,16 +86,17 @@ events:
   - {id: wd-pending, val: OKAY/Pending, note: DWR の答えを待つ, at: scscf.watchdog, slot: wd}
   - {id: wd-back, val: OKAY, note: 相手は動いている, at: scscf.watchdog, slot: wd}
   # キャプチャに写らないメッセージと、ラボの図に出ないメッセージ
-  - id: self-invite
-    do: 自分自身に INVITE を送る
+  - id: self-send
+    do: ダイアログの中の要求を自分自身に送る
     at: scscf
     fields:
-      - いつ: S-CSCF が発信側と着信側の両方を受け持つとき
+      - 例: PRACK、ACK、BYE と、その応答
+      - 理由: 経路に S-CSCF が 2 回続けて入っている
       - 通るところ: S-CSCF のコンテナの中だけ
-  - {id: self-copy, msg: HEP, from: scscf, to: lab, proto: UDP 9060, note: (自分自身への INVITE)}
+  - {id: self-copy, msg: HEP, from: scscf, to: lab, proto: UDP 9060, note: (自分自身への要求)}
   - {id: lab-self, do: 同じ縦の線に戻る矢印を描く, at: lab}
   - id: capture-none
-    do: その INVITE は入らない
+    do: その要求は入らない
     at: capture
     fields:
       - 理由: メッセージがコンテナの外に出ない
@@ -277,16 +278,13 @@ events:
 
 ## このデッキで分かること
 
-最初の問い。どちらの道具も同じ信号を見せます。ラボがシーケンス図を描いてくれるのに、なぜキャプチャを開くのでしょうか。
-答え。キャプチャはブリッジを通ったパケットそのものです。ラボはノードが送るコピーから図を組み立て、Cx と Rx がどの SIP の要求のためのものかを推定します。推定を確かめるときと、ラボの図に出ないもの（RTP、HTTP、HSS が自分から送る RTR など）を見るときに、キャプチャを開きます。
+最初の問い。どちらの道具も同じ信号を見せます。ラボがシーケンス図を描いてくれるのに、なぜキャプチャを開くのでしょうか。答えは最後のシーンの終わりにあります。
 
 - キャプチャのファイルがどこから来て、何が入っているか。
-- 表示フィルタの組み立て方と、どの手順書のフィルタがどこに書いてあるか。
-- Wireshark からシーケンス図を出す方法と、音声を聞く方法。
 - ラボが何を組み立て、何を推定しているか。
 - ラボには出て、キャプチャには無いメッセージ。
 
-表示フィルタの書き方、Wireshark の操作、ラボのパネルの一覧は、最後の参照の部にあります。
+表示フィルタの組み立て方と、どの手順書のフィルタがどこに書いてあるか、Wireshark からシーケンス図を出す方法と音声を聞く方法、ラボのパネルの一覧は、最後の参照の部にあります。
 
 > 本 [信号を観測する](../../../docs/book/ja/observing.md)
 > 手順書 [信号をキャプチャして Wireshark で開く](../../../docs/guide/ja/capture.md)（`docs/guide/ja/capture.md`）と [ラボで IMS を見る](../../../docs/guide/ja/lab.md)（`docs/guide/ja/lab.md`）
@@ -397,6 +395,12 @@ steps:
     active: dpa
     checkpoint: true
     text: S-CSCF を起動し直すと、新しい CER と CEA が続きます。
+  - id: all
+    title: 7 本の接続のどれもが同じ手順をたどる
+    only: [cer-icscf, cer-scscf, cer-ipsmgw-hss, cer-ipsmgw-sc, cer-sc, cer-mmtel, cer-pcscf]
+    active: ''
+    whole: true
+    text: ほかの 6 本の接続も同じ手順で開き、相手を確かめ、ノードが止まる前に閉じます。どの接続のメッセージもフィルタ `diameter` で見られます。
 ```
 
 フィルタは `diameter` です。
@@ -619,14 +623,16 @@ nodes: [hss, scscf, lab, capture]
 lead: ラボにだけあるのは、ノードが自分自身に送るメッセージです。逆に、SIP の要求に結び付かない RTR は、キャプチャに入ってもラボのどの図にも出ません。
 steps:
   - id: self
-    title: S-CSCF が自分自身に INVITE を送る
-    show: [self-invite]
+    title: S-CSCF がダイアログの中の要求を自分自身に送る
+    show: [self-send]
     focus: [scscf]
     zoom: [scscf, lab]
-    text: 発信側と着信側の両方を受け持つときです。このメッセージは S-CSCF のコンテナの外に出ません。
+    text: |
+      この網の S-CSCF は 1 台なので、発信側と着信側の両方を受け持ち、どちらの側でも Record-Route に自分を足します。
+      そのため ACK や BYE は S-CSCF から同じ S-CSCF へ送られ、コンテナの外に出ません。
   - id: copy
     title: そのコピーはラボに届く
-    hide: [self-invite]
+    hide: [self-send]
     show: [self-copy]
     active: self-copy
     text: S-CSCF はこのメッセージのコピーも、HEP でラボに送ります。
@@ -637,12 +643,14 @@ steps:
     zoom: [scscf, lab]
     text: 送った側も受け取った側も S-CSCF なので、同じ縦の線に戻る矢印になります。シーケンス図のほかのメッセージは、キャプチャにも入っています。
   - id: missing
-    title: キャプチャにはその INVITE が無い
+    title: キャプチャにはその要求が無い
     show: [capture-none]
     focus: [capture]
     zoom: [scscf, lab, capture]
     checkpoint: true
-    text: ブリッジを通らないメッセージは tcpdump に見えません。ラボに出てキャプチャに無いメッセージは、これだけです。
+    text: |
+      ブリッジを通らないメッセージは tcpdump に見えません。ラボに出てキャプチャに無いメッセージは、これだけです。
+      発信側と着信側を別の S-CSCF が受け持つ網なら、この要求もブリッジを通ります。
   - id: rtr
     title: HSS が RTR を送る
     only: [rtr, capture-rtr]
@@ -656,19 +664,29 @@ steps:
     focus: [lab]
     zoom: [hss, scscf, lab]
     text: HSS は SIP の要求を受けて RTR を送るのではないので、結び付ける通話も登録もありません。
+  - id: answer
+    title: 推定を確かめ、図に出ないものを見るときにキャプチャを開く
+    only: [lab-self, capture-none, rtr, capture-rtr, lab-none]
+    focus: [hss, scscf, lab, capture]
+    active: ''
+    whole: true
+    text: |
+      キャプチャはブリッジを通ったパケットそのものです。
+      推定を確かめるときと、ラボの図に出ないもの（RTP、HTTP、HSS が自分から送る RTR など）を見るときに、キャプチャを開きます。
 ```
 
 ```text
   S-CSCF            ラボのシーケンス図              pcap
     |
-    +---+  INVITE   同じ縦の線に戻る矢印        何も無い。メッセージが
+    +---+  ACK      同じ縦の線に戻る矢印        何も無い。メッセージが
     |<--+                                       コンテナの外に出ないため
     |
 ```
 
-- ノードが自分自身にメッセージを送ることがあります。S-CSCF が発信側と着信側の両方を受け持つときです。
+- ノードが自分自身にメッセージを送ることがあります。S-CSCF が発信側と着信側の両方を受け持つときで、この網の S-CSCF は 1 台なので、どの通話でもそうなります。最初の INVITE は I-CSCF を通りますが、S-CSCF は両方の側で Record-Route に自分を足すので、ダイアログの中の PRACK、ACK、BYE と応答は自分自身に送られます。両側で別の S-CSCF が選ばれる網なら、これらもキャプチャに入ります。
 - ラボには表示されて pcap には無いメッセージは、これだけです。シーケンス図のほかのメッセージは、キャプチャにも入っています。
 - 逆に、どのシーケンス図にも描かれないものがキャプチャにはあります。登録中の加入者を削除したときに HSS が送る RTR がそうです。HSS は SIP のリクエストを受けて送るわけではないので、ラボはこれをどこにも結び付けません。
+- デッキの最初の問い、なぜキャプチャを開くのか。答え。キャプチャはブリッジを通ったパケットそのものです。ラボはノードが送るコピーから図を組み立て、Cx と Rx がどの SIP の要求のためのものかを推定します。推定を確かめるときと、ラボの図に出ないもの（RTP、HTTP、HSS が自分から送る RTR など）を見るときに、キャプチャを開きます。
 
 > 手順書 [「シーケンス図の組み立て方」](../../../docs/guide/ja/lab.md#シーケンス図の組み立て方)と [「網が登録を取り消す」](../../../docs/guide/ja/lab.md#網が登録を取り消す)
 
