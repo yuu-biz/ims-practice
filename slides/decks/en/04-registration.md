@@ -803,14 +803,13 @@ events:
 
 ## What this deck covers
 
-Between switching a phone on and its first call, the phone registers with the IMS. This deck shows that registration one stretch at a time.
+Between switching a phone on and its first call, the phone registers with the IMS.
 
 - The three things registration settles: where the phone is, who the user is, and the route of later requests.
 - Why there are two REGISTERs.
 - What the I-CSCF and the S-CSCF ask the HSS.
-- Which headers of the 200 OK the later calls and short messages use.
+- Which headers of the 200 OK the later calls and short messages use. The call deck uses the Path, the Service-Route and the IP association that are set up here.
 - What follows registration: the subscriptions to the registration state, the third-party REGISTER, deregistration, expiry, and removal by the network.
-- The call deck uses the Path, the Service-Route and the IP association that are set up here.
 
 > Book: [Three things that registration settles](../../../docs/book/en/registration.md), [Refresh, deregistration, subscription and removal by the network](../../../docs/book/en/registration-lifecycle.md)
 > Guide: [Follow a UE registering with the IMS](../../../docs/guide/en/registration.md) (`docs/guide/en/registration.md`)
@@ -1032,18 +1031,15 @@ steps:
     focus: [icscf]
     zoom: [icscf, hss, scscf]
     text: The I-CSCF is an entry point that keeps no state. It does not remember who serves this user.
-  - id: uar
-    title: It asks the HSS (UAR)
-    show: [uar1]
-    zoom: [icscf, hss, scscf]
-    text: Cx command 300. It carries the private identity, the public identity and the network of the P-CSCF.
   - id: uaa
-    title: The HSS returns the capabilities needed (UAA)
-    show: [uaa1]
+    title: It asks the HSS, which returns the capabilities needed (UAR, UAA)
+    show: [uar1, uaa1]
+    active: uaa1
     zoom: [icscf, hss, scscf]
     checkpoint: true
+    detail: [uar1, uaa1]
     text: |
-      No S-CSCF serves the user yet, so the HSS returns Server-Capabilities instead of a name.
+      Cx command 300 carries the private identity, the public identity and the network of the P-CSCF. No S-CSCF serves the user yet, so the HSS returns Server-Capabilities instead of a name.
       The 2001 is inside Experimental-Result. In Result-Code, 2001 would be DIAMETER_SUCCESS.
   - id: choose
     title: The I-CSCF chooses the S-CSCF
@@ -1108,6 +1104,7 @@ steps:
     open: scscf
     only: [maa, digest-ha1, digest-nonce]
     active: digest-nonce
+    detail: []
     text: |
       It takes H(A1) from the MAA and makes a new nonce with `rand.Text()`.
       N1 represents the generated value in this SIP Digest example.
@@ -1117,6 +1114,7 @@ steps:
     show: [put-challenge, stored-nonce, stored-ha1]
     active: put-challenge
     checkpoint: true
+    detail: []
     text: |
       The nonce, H(A1) and the Call-ID of the first REGISTER are stored together. The second REGISTER is checked against this record.
       The pending challenge expires after four minutes by default.
@@ -1188,17 +1186,15 @@ steps:
     show: [reg2-p-i]
     checkpoint: true
     text: Every REGISTER goes through the I-CSCF, which does not remember its earlier choice.
-  - id: uar
-    title: It asks the HSS again
-    show: [uar2]
-    zoom: [icscf, hss, scscf]
-    text: The second UAR. The HSS stored the S-CSCF at the MAR.
   - id: uaa
-    title: This time a Server-Name comes back
-    show: [uaa2]
+    title: It asks the HSS again, and this time a Server-Name comes back
+    show: [uar2, uaa2]
+    active: uaa2
     zoom: [icscf, hss, scscf]
     checkpoint: true
-    text: DIAMETER_SUBSEQUENT_REGISTRATION (2002) and the name of the S-CSCF it stored.
+    text: |
+      The second UAR. The HSS stored the S-CSCF at the MAR.
+      The answer is DIAMETER_SUBSEQUENT_REGISTRATION (2002) and the name of the S-CSCF it stored.
   - id: compare
     title: The first and the second UAA side by side
     show: [uaa1]
@@ -1249,6 +1245,7 @@ steps:
     open: scscf
     show: [stored-nonce, stored-ha1, reg2-response]
     active: reg2-response
+    detail: []
     text: |
       The pending challenge still holds the N1 and the H(A1) of the 401.
       The response in the second REGISTER is what the UE computed from that N1 and its password.
@@ -1269,17 +1266,15 @@ steps:
     active: cleared-nonce
     text: The answer matches, so it removes the pending challenge before the SAR. N1 cannot be used for an answer again.
   - id: sar
-    title: It tells the HSS (SAR)
-    show: [scscf-verify, sar]
-    active: sar
-    zoom: [icscf, hss, scscf]
-    text: Done with the check, the S-CSCF sends a SAR whose Server-Assignment-Type is REGISTRATION (1). The HSS records that the user is registered at this S-CSCF.
-  - id: saa
-    title: It receives the profile (SAA)
-    show: [saa]
-    zoom: [icscf, hss, scscf]
+    title: It tells the HSS, and receives the profile (SAR, SAA)
     checkpoint: true
-    text: User-Data holds the identities registered together and the iFCs. An iFC says which application servers join a request.
+    show: [scscf-verify, sar, saa]
+    active: saa
+    zoom: [icscf, hss, scscf]
+    detail: [sar, saa]
+    text: |
+      Done with the check, the S-CSCF sends a SAR whose Server-Assignment-Type is REGISTRATION (1), and the HSS records that the user is registered at this S-CSCF.
+      The User-Data of the SAA holds the identities registered together, and the iFCs.
   - id: ok
     title: The 200 OK goes to the I-CSCF
     show: [ok-s-i]
@@ -1310,6 +1305,8 @@ steps:
 The filter is `diameter.cmd.code == 301`. Wireshark names User-Data `Cx-User-Data`.
 
 > Guide: [9](../../../docs/guide/en/registration.md#9-the-s-cscf-checks-the-answer-and-tells-the-hss-sar-and-saa) and [10](../../../docs/guide/en/registration.md#10-the-s-cscf-accepts-200-ok). TS 24.229 5.4.1.2.2A, 5.4.1.2.2F. TS 29.228 Annex E. RFC 3608.
+
+- An iFC says which application servers join a request. It reaches the S-CSCF in the User-Data of the SAA.
 
 ---
 

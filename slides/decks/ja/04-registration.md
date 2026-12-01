@@ -802,14 +802,13 @@ events:
 
 ## このデッキで分かること
 
-電話の電源を入れてから最初の通話までに、端末は IMS に登録します。このデッキは、その登録を 1 区間ずつ見せます。
+電話の電源を入れてから最初の通話までに、端末は IMS に登録します。
 
 - 登録で決まる 3 つのこと。端末の場所、本人であること、後の要求が通る経路。
 - REGISTER が 2 回送られる理由。
 - I-CSCF と S-CSCF が、HSS に何を尋ねるか。
-- 200 OK のどのヘッダを、あとの通話と SMS で使うか。
+- 200 OK のどのヘッダを、あとの通話と SMS で使うか。通話のデッキは、ここで決まる Path、Service-Route、IP の対応付けを使います。
 - 登録のあとに続くこと。登録の状態の購読、第三者 REGISTER、解除、期限切れ、網からの取り消し。
-- 通話のデッキは、ここで決まる Path、Service-Route、IP の対応付けを使います。
 
 > 本 [登録で決まる 3 つのこと](../../../docs/book/ja/registration.md)、[登録の更新、解除、購読、網からの取り消し](../../../docs/book/ja/registration-lifecycle.md)
 > 手順書 [UE が IMS に登録する流れを追う](../../../docs/guide/ja/registration.md)（`docs/guide/ja/registration.md`）
@@ -1031,18 +1030,15 @@ steps:
     focus: [icscf]
     zoom: [icscf, hss, scscf]
     text: I-CSCF は状態を持たない入口です。誰がこの利用者を担当するかを覚えていません。
-  - id: uar
-    title: HSS に尋ねる（UAR）
-    show: [uar1]
-    zoom: [icscf, hss, scscf]
-    text: Cx のコマンド 300 です。秘密の識別子、公開の識別子、P-CSCF の網を伝えます。
   - id: uaa
-    title: HSS が必要な能力を返す（UAA）
-    show: [uaa1]
+    title: HSS に尋ね、HSS が必要な能力を返す（UAR と UAA）
+    show: [uar1, uaa1]
+    active: uaa1
     zoom: [icscf, hss, scscf]
     checkpoint: true
+    detail: [uar1, uaa1]
     text: |
-      まだどの S-CSCF も割り当てられていないので、HSS は名前の代わりに Server-Capabilities を返します。
+      Cx のコマンド 300 で、秘密の識別子、公開の識別子、P-CSCF の網を伝えます。まだどの S-CSCF も割り当てられていないので、HSS は名前の代わりに Server-Capabilities を返します。
       2001 は Experimental-Result の中です。Result-Code の 2001 なら DIAMETER_SUCCESS です。
   - id: choose
     title: I-CSCF が S-CSCF を選ぶ
@@ -1107,6 +1103,7 @@ steps:
     open: scscf
     only: [maa, digest-ha1, digest-nonce]
     active: digest-nonce
+    detail: []
     text: |
       MAA の H(A1) を受け取り、`rand.Text()` で新しい nonce を作ります。
       この SIP Digest の例では、生成した値を N1 と表します。
@@ -1116,6 +1113,7 @@ steps:
     show: [put-challenge, stored-nonce, stored-ha1]
     active: put-challenge
     checkpoint: true
+    detail: []
     text: |
       nonce、H(A1)、1 回目の REGISTER の Call-ID を一緒に保存します。2 回目の REGISTER はこの記録で確かめます。
       認証待ちの期限は既定で 4 分です。
@@ -1187,17 +1185,15 @@ steps:
     show: [reg2-p-i]
     checkpoint: true
     text: REGISTER はすべて I-CSCF を通ります。I-CSCF は前の選択を覚えていません。
-  - id: uar
-    title: もう一度 HSS に尋ねる
-    show: [uar2]
-    zoom: [icscf, hss, scscf]
-    text: 2 回目の UAR です。HSS は MAR のときに S-CSCF を記録しています。
   - id: uaa
-    title: 今度は Server-Name が返る
-    show: [uaa2]
+    title: もう一度 HSS に尋ね、今度は Server-Name が返る
+    show: [uar2, uaa2]
+    active: uaa2
     zoom: [icscf, hss, scscf]
     checkpoint: true
-    text: DIAMETER_SUBSEQUENT_REGISTRATION（2002）と、記録した S-CSCF の名前です。
+    text: |
+      2 回目の UAR です。HSS は MAR のときに S-CSCF を記録しています。
+      答えは DIAMETER_SUBSEQUENT_REGISTRATION（2002）と、記録した S-CSCF の名前です。
   - id: compare
     title: 1 回目と 2 回目の UAA を比べる
     show: [uaa1]
@@ -1248,6 +1244,7 @@ steps:
     open: scscf
     show: [stored-nonce, stored-ha1, reg2-response]
     active: reg2-response
+    detail: []
     text: |
       認証待ちの記録には、401 を出したときの N1 と H(A1) が残っています。
       2 回目の REGISTER の response は、UE がその N1 とパスワードから計算した値です。
@@ -1268,17 +1265,15 @@ steps:
     active: cleared-nonce
     text: 一致したので、認証待ちの記録を消してから SAR に進みます。N1 はもう答えに使えません。
   - id: sar
-    title: HSS に登録を知らせる（SAR）
-    show: [scscf-verify, sar]
-    active: sar
-    zoom: [icscf, hss, scscf]
-    text: 照合を終えた S-CSCF は、Server-Assignment-Type を REGISTRATION（1）にした SAR を送ります。HSS は、利用者がこの S-CSCF に登録されたと記録します。
-  - id: saa
-    title: プロファイルを受け取る（SAA）
-    show: [saa]
-    zoom: [icscf, hss, scscf]
+    title: HSS に登録を知らせ、プロファイルを受け取る（SAR と SAA）
     checkpoint: true
-    text: User-Data に、一緒に登録される識別子と iFC が入っています。iFC は、要求にどのアプリケーションサーバーを加えるかを決めるものです。
+    show: [scscf-verify, sar, saa]
+    active: saa
+    zoom: [icscf, hss, scscf]
+    detail: [sar, saa]
+    text: |
+      照合を終えた S-CSCF は、Server-Assignment-Type が REGISTRATION（1）の SAR を送り、HSS は利用者がこの S-CSCF に登録されたと記録します。
+      SAA の User-Data には、一緒に登録される識別子と iFC が入っています。
   - id: ok
     title: 200 OK が I-CSCF へ
     show: [ok-s-i]
@@ -1309,6 +1304,8 @@ steps:
 フィルタは `diameter.cmd.code == 301` です。Wireshark では User-Data が `Cx-User-Data` という名前で出ます。
 
 > 手順書 [9](../../../docs/guide/ja/registration.md#9-s-cscf-が答えを確かめて-hss-に知らせるsar-と-saa) と [10](../../../docs/guide/ja/registration.md#10-s-cscf-が登録を受け付ける200-ok)。TS 24.229 5.4.1.2.2A、5.4.1.2.2F。TS 29.228 Annex E。RFC 3608。
+
+- iFC は、要求にどのアプリケーションサーバーを加えるかを決めるものです。SAA の User-Data で S-CSCF に届きます。
 
 ---
 
