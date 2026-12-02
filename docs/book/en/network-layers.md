@@ -44,7 +44,7 @@ Back to the question at the start. Calling apps on the internet carry voice in p
 
 - **Calls reach the phone by number, at any time.** A phone number does not say where the callee is. When the phone registers, IMS keeps where to deliver to the phone of this number, and sends incoming signalling there ([The first registration](first-registration.md)).
 - **Voice gets the network's quality.** As above, IMS knows the call's signalling, so it can make the packet core set up a path for the voice.
-- **The network vouches for the caller.** IMS puts the identity of the user it checked at registration into the signalling inside the network. The number shown to the callee is not the phone's claim.
+- **The network asserts the caller's identity.** IMS puts the identity of the user it checked at registration into the signalling inside the network. The number shown to the callee is not the phone's claim.
 - **Calls reach other operators and fixed phones.** Standard procedures exchange calls by number with other operators' IMS and with telephone networks.
 - **Telephone services can be added.** Supplementary services such as forwarding, barring incoming calls and announcements.
 

@@ -119,8 +119,8 @@ Three things are worth noticing:
 
 The two routes settled by the 200 OK are for new requests that come after registration.
 
-- **Path** is the route from the network to this phone. When an INVITE for the phone comes in, the S-CSCF delivers it along the stored Path, through the P-CSCF that the phone registered through.
-- **Service-Route** is the route from this phone to its S-CSCF. When it makes a call, the phone puts this route after the P-CSCF and sends the request straight to its S-CSCF, without the I-CSCF.
+- **Path** is the route by which later requests go from the network to this phone. When an INVITE for the phone comes in, the S-CSCF delivers it along the stored Path, through the P-CSCF that the phone registered through.
+- **Service-Route** is the route by which later requests go from this phone to its S-CSCF. When it makes a call, the phone puts this route after the P-CSCF and sends the request straight to its S-CSCF, without the I-CSCF.
 
 Neither is the way the response to the REGISTER just sent comes back. A response retraces the path its request came along. Who makes the two routes, which requests use them and on what conditions, is in the intermediate chapter [Which request follows Path and which follows Service-Route](registration-routes.md).
 

@@ -58,7 +58,7 @@ type Packet struct {
 }
 ```
 
-The fields of the header of RFC 3550 5.1 are there as they are:
+These are the fields of the RFC 3550 5.1 header that this implementation handles:
 
 - `SequenceNumber` goes up by one with each packet. A gap in the numbers tells the receiver of a loss, and the numbers put the packets back in order.
 - `Timestamp` is when the first sample of the content was measured. With G.711 it goes up by one per sample, so by 160 every 20 ms. The receiver spaces playback by it, and measures jitter from its difference with the time of arrival.

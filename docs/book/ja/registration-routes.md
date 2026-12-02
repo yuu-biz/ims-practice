@@ -4,7 +4,7 @@
 
 どちらも、登録の 200 OK までに、向きごとに 1 つずつ経路が残されたからです。網から UE への道が Path、UE から網への道が Service-Route です。ただし、経路が残っているだけでは、要求は正しく届きません。届いた要求がどちら向きのものかを各ノードが見分け、登録がいまも有効かを確かめ、UE が入れた経路が登録のものと同じかを照らし合わせて、初めて経路が使われます。この章は、その条件ごとに、判断、状態、結果がどう変わるかを、TS 24.229（V18.11.0）の条項とこの実装の関数で追います。
 
-この章は、入門の [最初の登録](first-registration.md) と [1 本の通話](first-call.md) を前提にします。例は `deploy/compose` の構成で、UE、P-CSCF、S-CSCF のあいだの区間を見ます。認証の方式には依存しないので、SIP Digest で登録するソフトフォンでも、IMS-AKA で登録する VoLTE の UE でも同じです。
+この章は、入門の [初回登録](first-registration.md) と [通話の確立から終了まで](first-call.md) を前提にします。例は `deploy/compose` の構成で、UE、P-CSCF、S-CSCF のあいだの区間を見ます。認証の方式には依存しないので、SIP Digest で登録するソフトフォンでも、IMS-AKA で登録する VoLTE の UE でも同じです。
 
 ## 登録が残す 2 つの経路
 
@@ -117,7 +117,7 @@ Path と Service-Route は、行き先を示すだけでなく、届いた要求
 	}
 ```
 
-`d.ServedUser` は着信者の公開の識別子です。`RegistrationOf` が、その識別子の登録を保存先から引きます。見つからなければ 480 で答えます。保存先そのものを読めないとき（`err`）は、「登録が無い」と取り違えないように、別の応答（500）にします。期限を過ぎた登録は、片付けの処理が来る前でも、ここで「無い」として扱われます。
+`d.ServedUser` は着信者のパブリックユーザ識別子です。`RegistrationOf` が、その識別子の登録を保存先から引きます。見つからなければ 480 を返します。保存先そのものを読めないとき（`err`）は、「登録が無い」と取り違えないように、別の応答（500）にします。期限を過ぎた登録は、片付けの処理が来る前でも、ここで「無い」として扱われます。
 
 条件を満たすと、S-CSCF は Request-URI と Route を書き換えます。
 
@@ -139,7 +139,7 @@ Path と Service-Route は、行き先を示すだけでなく、届いた要求
 | Request-URI | `sip:001010000000001@192.0.2.10:5060` | 登録した Contact。最終的な宛先 |
 | Route | `<sip:term@pcscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>` | 保存した Path。途中の経由地 |
 
-INVITE は Route の P-CSCF に届き、P-CSCF は一番上の Route の `term` で着信側と判断します。P-CSCF にも、ここで結果を分ける条件があります。UE の合図の通り道が失われたとポリシーの装置から知らされていれば、500 で答えます（TS 24.229 5.2.6.4.3 の手順 1）。Request-URI の Contact に当たる登録の記録が無いときは、この実装は 480 で答えます。記録があれば、要求を UE が REGISTER を送ってきたアドレスへ送ります。UE が NAT の後ろにいれば、Contact のアドレスには届かないからです。UE が登録に使った P-CSCF を必ず通るので、P-CSCF はその UE との IP の対応や、声の中継の制御を続けられます。
+INVITE は Route の P-CSCF に届き、P-CSCF は一番上の Route の `term` で着信側と判断します。P-CSCF にも、ここで結果を分ける条件があります。UE への信号用のベアラが失われたとポリシー制御の装置（PCRF）から通知されていれば、500 を返します（TS 24.229 5.2.6.4.3 の手順 1）。Request-URI の Contact に当たる登録の記録が無いときは、この実装は 480 を返します。記録があれば、要求を UE が REGISTER を送ってきたアドレスへ送ります。UE が NAT の後ろにいれば、Contact のアドレスには届かないからです。UE が登録に使った P-CSCF を必ず通るので、P-CSCF はその UE との IP の対応や、声の中継の制御を続けられます。
 
 ## 発信の要求は、Service-Route に沿って届く
 
@@ -191,7 +191,7 @@ S-CSCF は一番上の Route の `orig` で発信側と判断します。この�
 | --- | --- | --- | --- |
 | P-CSCF | 一番上の Route が自分の `term` | 着信側の手順 | TS 24.229 5.2.6.2 |
 | P-CSCF | 発信で、残りの Route が Service-Route と違う | Service-Route に入れ直す | TS 24.229 5.2.6.3.3 |
-| P-CSCF | 着信で、合図の通り道が失われている | 500 | TS 24.229 5.2.6.4.3 |
+| P-CSCF | 着信で、信号用のベアラが失われている | 500 | TS 24.229 5.2.6.4.3 |
 | P-CSCF | 着信で、Contact に当たる記録が無い | 480 | この実装の選択 |
 | S-CSCF | 一番上の Route が自分の `orig` | 発信側の手順 | TS 24.229 5.4.3.1 |
 | S-CSCF | 着信で、登録が無いか期限が過ぎた | 480 | TS 24.229 5.4.3.3 |
@@ -219,7 +219,7 @@ TS 24.229 の 5.4.1.2.2F の c) A) は、Service-Route の S-CSCF の URI に、
 
 ## 試験で確かめていること
 
-`internal/scscf/session_test.go` の `TestTerminatingCallFollowsThePath` は、登録した S-CSCF に着信の INVITE を送り、試験の相手役の P-CSCF に届いた INVITE の Request-URI が Contact、Route が Path であることを確かめます。相手役の P-CSCF は 486 で答えるので、通話が最後までつながる例ではなく、確かめているのは経路です。同じファイルの `TestTerminatingCallAfterTheExpiryDoesNotGoToTheContact` は、期限の過ぎた登録には、片付けの前でも INVITE を送らず 480 で答えることを確かめます。`internal/pcscf/session_test.go` の `TestOriginatingCallGoesThroughTheRelay` は、UE が P-CSCF だけを Route に入れた INVITE を送ると、S-CSCF に届く INVITE の Route が Service-Route に入れ直されていることを確かめます。表の値は、これらの試験と `deploy/compose` の設定の値です。
+`internal/scscf/session_test.go` の `TestTerminatingCallFollowsThePath` は、登録した S-CSCF に着信の INVITE を送り、試験の相手役の P-CSCF に届いた INVITE の Request-URI が Contact、Route が Path であることを確かめます。相手役の P-CSCF は 486 を返すので、通話が最後までつながる例ではなく、確かめているのは経路です。同じファイルの `TestTerminatingCallAfterTheExpiryDoesNotGoToTheContact` は、期限の過ぎた登録には、片付けの前でも INVITE を送らず 480 を返すことを確かめます。`internal/pcscf/session_test.go` の `TestOriginatingCallGoesThroughTheRelay` は、UE が P-CSCF だけを Route に入れた INVITE を送ると、S-CSCF に届く INVITE の Route が Service-Route に入れ直されていることを確かめます。表の値は、これらの試験と `deploy/compose` の設定の値です。
 
 実際の INVITE で Route を見たいときは、手順書の [音声通話の流れを追う](../../guide/ja/call.md) の「1. UE 1 が INVITE を送る」と「6. 着信側の S-CSCF が Path に沿って INVITE を送る」に、見るヘッダが書いてあります。
 

@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="780" height="850" viewBox="0 0 780 850" role="img" font-family="Calibri, Carlito, Noto Sans CJK JP, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="866" viewBox="0 0 780 866" role="img" font-family='Calibri, Carlito, &quot;Segoe UI&quot;, Arial, sans-serif'>
   <title>First registration, and what each node holds</title>
   <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#203447" /></marker><marker id="v" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b0601a" /></marker><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6b7b88" /></marker></defs>
-  <rect x="0" y="0" width="780" height="850" fill="#f7f8f8" rx="5" />
+  <rect x="0" y="0" width="780" height="866" fill="#f7f8f8" rx="5" />
   <rect x="0" y="0" width="780" height="46" fill="#203447" rx="5" />
   <text x="14" y="30" fill="#ffffff" font-size="19" font-weight="700">First registration, and what each node holds</text>
   <rect x="24" y="58" width="92" height="30" fill="#e5ebef" rx="5" stroke="#203447" stroke-width="1.5" />
@@ -93,6 +93,6 @@
   <text x="342" y="742" fill="#203447" font-size="12.5" font-weight="400" text-anchor="start"><tspan x="342" dy="0">Serving S-CSCF</tspan><tspan x="342" dy="16">(registration pending)</tspan></text>
   <rect x="554" y="720" width="218" height="64" fill="#f3e4bb" rx="3" stroke="#e5ebef" stroke-width="1.5" />
   <text x="562" y="742" fill="#203447" font-size="12.5" font-weight="400" text-anchor="start"><tspan x="562" dy="0">Serving S-CSCF</tspan><tspan x="562" dy="16">(registered)</tspan></text>
-  <text x="14" y="810" fill="#6b7b88" font-size="12.5" font-weight="400" text-anchor="start">Solid lines are SIP, dashed ones Diameter. A dot is a node that relays the request. Shaded cells changed since the time before</text>
-  <text x="14" y="836" fill="#6b7b88" font-size="13">A schematic of the procedure of the specification: a first IMS AKA registration that succeeds at once</text>
+  <text x="14" y="814" fill="#6b7b88" font-size="12.5" font-weight="400" text-anchor="start"><tspan x="14" dy="0">Solid lines are SIP, dashed ones Diameter. A dot is a node that relays the request.</tspan><tspan x="14" dy="16">Shaded cells changed since the time before</tspan></text>
+  <text x="14" y="852" fill="#6b7b88" font-size="13">A schematic of the procedure of the specification: a first IMS AKA registration that succeeds at once</text>
 </svg>
