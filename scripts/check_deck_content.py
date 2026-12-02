@@ -56,6 +56,14 @@ DROPPING = {"訂正", "削除"}
 YAML_BLOCKS = {"ims-model", "ims-scene"}
 
 
+def code_spans(cell):
+    """The code spans of a cell. A word with a backtick of its own is
+    written between double backticks, as Markdown has it (``a `b` c``);
+    the space that pads the word inside them is not part of it."""
+    return [double.strip() if double else single
+            for double, single in re.findall(r"``(.+?)``|`([^`]+)`", cell)]
+
+
 class Failure(Exception):
     """A problem that stops the check, such as a baseline git cannot read."""
 
@@ -210,7 +218,7 @@ def read_record(text):
             "why": why,
             "treatment": treatment,
             "places": re.findall(r"`([^`]+)`", places),
-            "words": [w.replace("\\|", "|") for w in re.findall(r"`([^`]+)`", words)],
+            "words": [w.replace("\\|", "|") for w in code_spans(words)],
         }
         if treatment not in TREATMENTS:
             problems.append(f"{RECORD}:{number}: 扱い is one of {'、'.join(sorted(TREATMENTS))}, not {treatment!r}")
