@@ -23,9 +23,9 @@ When a call comes in after registration, the network looks this state up to deli
 
 ## The flow of the four messages
 
-![The upper half is the sequence diagram of registration. The UE's REGISTER reaches the S-CSCF through the P-CSCF and the I-CSCF, the S-CSCF receives an authentication vector from the HSS and returns a 401, the UE checks the network by AUTN and sends a REGISTER with its answer, the S-CSCF checks the answer, tells the HSS of the registration and returns a 200 OK. The lower half is a table of what the UE, the P-CSCF, the S-CSCF and the HSS hold before registration, after the 401 and after the 200 OK](illustrations/registration-states.svg)
+![The sequence diagram of the UE, the P-CSCF, the I-CSCF, the S-CSCF and the HSS. The UE's REGISTER reaches the S-CSCF through the P-CSCF and the I-CSCF. On the S-CSCF's MAR, the HSS records the serving S-CSCF and returns an authentication vector in the MAA. The S-CSCF keeps the challenge and returns a 401, and the P-CSCF takes CK and IK out of the 401. The UE checks the network by AUTN and sends a second REGISTER with its authentication response. The second REGISTER also goes through the I-CSCF and reaches the same S-CSCF, which checks the authentication response. On the SAR the HSS marks the user registered, and after the SAA the S-CSCF stores the registration. On the way back of the 200 OK the P-CSCF keeps the association and the route, and last the UE stores the expiry and the route](figures/04-registration.aka-overview.done.svg)
 
-The steps follow the upper half of the figure. The whole flow of registration is in 5.2.2.3 of TS 23.228 (V18.12.0), and the authentication part in 6.1.1 of TS 33.203 (V18.1.0).
+The steps follow the figure. The whole flow of registration is in 5.2.2.3 of TS 23.228 (V18.12.0), and the authentication part in 6.1.1 of TS 33.203 (V18.1.0).
 
 1. **The first REGISTER.** The phone sends the P-CSCF the public identity it wants to register, the private identity used for authentication, its Contact and the expiry it would like. It has not been asked anything yet, so there is no answer in it. The P-CSCF finds the I-CSCF, the entry point of the home network, from the home domain that the REGISTER is addressed to, and forwards it there. On the way it adds its own URI (the Path), so that requests to the phone are later delivered through it.
 2. **Deciding the serving S-CSCF.** The I-CSCF asks the HSS which S-CSCF serves this user. At a first registration there is none yet. The HSS returns the capabilities needed to serve the user, and the I-CSCF picks an S-CSCF that has them and sends it the REGISTER.
@@ -100,7 +100,7 @@ When it checks the second REGISTER, the S-CSCF looks not only at the response bu
 
 ## Before, during, after
 
-The lower half of the figure compares what the four nodes hold at three moments.
+The table below compares what the four nodes hold at three moments. In the figure, a box on the line of a node marks when its record changes.
 
 | Node | Before registration | After the 401 | After the 200 OK |
 | --- | --- | --- | --- |

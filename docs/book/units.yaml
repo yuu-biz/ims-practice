@@ -1242,17 +1242,18 @@ units:
     verified: e78e1059d44bb0b663f931ca5c9af698432261ce
   - id: intro-phone-call
     question:
-      ja: 番号を押すと、なぜ相手が鳴って声が届くのか
+      ja: 番号を押すと、なぜ相手が鳴って音声が届くのか
       en: Why does pressing a number make the other phone ring and carry the voice
     setup: none; the architecture of IMS in the standards
     chapter: phone-call
+    scenes: [phone-map/signal-voice]
     standards:
       - TS 23.228 V18.12.0 4.0
       - TS 23.002 V18.0.0 3.3a
     evidence: [standard, illustration]
   - id: intro-voice-as-data
     question:
-      ja: 声はネットワークの中で何になるのか
+      ja: 音声はネットワークの中で何になるのか
       en: What does voice become inside the network
     setup: G.711 and RTP as the UE of this repository sends them; delay, jitter and loss as an illustration
     chapter: voice-as-data
@@ -1281,13 +1282,14 @@ units:
       en: What lies between a phone and the other end, and why is IMS needed when there is IP
     setup: the radio access, the packet core and IMS of the standards; deploy/compose runs IMS with a stub of the EPC and no radio
     chapter: network-layers
+    scenes: [phone-map/layers]
     code:
       - internal/epc/epc.go:Subscriber
     standards:
       - TS 23.002 V18.0.0 3.2
       - TS 23.228 V18.12.0 4.6.1, 4.6.2.0, 4.6.3
       - TS 23.401 V18.8.0 4.3.5.8, 4.7.2.1
-    evidence: [code, standard, illustration]
+    evidence: [code, standard]
     verified: f8414c13bdac44dfd63df6d57aa24b243d63a8b3
   - id: intro-standards
     question:
@@ -1321,6 +1323,7 @@ units:
       en: In a first registration, who checks whom, and what does each node keep
     setup: a VoLTE UE that registers with IMS AKA (AKAv2-SHA-256) at once, with no resynchronisation; P-CSCF, I-CSCF, S-CSCF, HSS in one process in the Go tests
     chapter: first-registration
+    scenes: [04-registration/aka-overview, 04-registration/aka-first]
     code:
       - internal/ue/aka.go:akaPassword
       - internal/ue/aka.go:sendAKA
@@ -1338,7 +1341,7 @@ units:
       - TS 24.229 V18.11.0 5.4.1.2.2, 5.4.1.2.2F
       - RFC 3310 3.3
       - RFC 4169 2.1
-    evidence: [code, test, standard, illustration]
+    evidence: [code, test, standard]
     verified: f8414c13bdac44dfd63df6d57aa24b243d63a8b3
   - id: intro-first-call
     question:

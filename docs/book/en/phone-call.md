@@ -25,7 +25,9 @@ The signalling of job 3 and the voice of job 4 need very different things.
 
 Carrying notices that must arrive surely and a stream that must not be late in the same way would hurt one of them. So a telephone network passes the signalling through the equipment that controls calls, and lets the voice flow between the phones along the path that the signalling chose.
 
-![The signalling goes from the calling phone through call control in the network to the called phone; the voice flows between the two phones directly, on a path apart from the signalling](illustrations/call-signal-and-voice.svg)
+The figure below calls a phone by the word of the 3GPP standards, UE (User Equipment), and the equipment in the network that controls the call IMS. INVITE and 200 OK on the lines are names of signals, and RTP is the name of the way voice is carried. IMS comes later in this chapter, and INVITE and RTP in later chapters.
+
+![The INVITE of the calling UE 1 reaches the called UE 2 through IMS, the network's call control, and the response, a 200 OK, goes back the same way. The voice, in RTP, flows both ways between UE 1 and UE 2 and does not go through IMS](figures/phone-map.signal-voice.voice.svg)
 
 Users sometimes see this split:
 

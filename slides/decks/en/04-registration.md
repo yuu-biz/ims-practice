@@ -788,6 +788,140 @@ events:
     proto: Cx
     fields:
       - Result-Code: DIAMETER_SUCCESS (2001)
+  # The first registration with IMS AKA (the procedure of the standards)
+  - id: aka-reg1-ue-p
+    msg: REGISTER
+    from: ue
+    to: pcscf
+    proto: SIP
+    note: (1st)
+    fields:
+      - From, To: the public user identity to register
+      - Authorization: "the private user identity in `username`; no authentication response yet"
+      - Contact: the phone's contact and the expiry it asks for
+      - Security-Client: its offer of a security association with the P-CSCF
+  - id: aka-mar
+    msg: MAR
+    from: scscf
+    to: hss
+    proto: Cx
+    fields:
+      - User-Name: the private user identity
+      - Public-Identity: the public user identity
+      - SIP-Auth-Data-Item: "scheme `Digest-AKAv1-MD5`: asks for an authentication vector of IMS AKA"
+  - id: aka-maa
+    msg: MAA
+    from: hss
+    to: scscf
+    proto: Cx
+    fields:
+      - SIP-Authenticate: RAND and AUTN
+      - SIP-Authorization: XRES
+      - Confidentiality-Key: CK
+      - Integrity-Key: IK
+  - id: aka-scscf-challenge
+    do: keeps the challenge
+    at: scscf
+    fields:
+      - what it keeps: RAND, XRES, CK, IK, the Call-ID of the first REGISTER; nowhere to deliver calls yet
+  - id: aka-401-s-i
+    msg: "401"
+    from: scscf
+    to: icscf
+    proto: SIP
+    fields:
+      - WWW-Authenticate: "RAND and AUTN in `nonce`; `ik` and `ck` for the P-CSCF"
+  - id: aka-401-i-p
+    msg: "401"
+    from: icscf
+    to: pcscf
+    proto: SIP
+  - id: aka-pcscf-keys
+    do: takes out CK and IK
+    at: pcscf
+    fields:
+      - what it keeps: CK and IK; a temporary security association with the phone
+  - id: aka-401-p-ue
+    msg: "401"
+    from: pcscf
+    to: ue
+    proto: SIP
+    fields:
+      - WWW-Authenticate: "RAND and AUTN in `nonce`; the P-CSCF took out `ik` and `ck`"
+      - Security-Server: the offer that the P-CSCF added
+  - id: aka-ue-check
+    do: checks the network by AUTN
+    at: ue
+    fields:
+      - MAC: the same as the one the USIM works out again with the long-term key
+      - SQN: within the accepted range
+      - what it learns: the challenge came from the real network, which has the same long-term key
+  - id: aka-ue-res
+    val: RES・CK・IK
+    note: worked out by the USIM
+    at: ue.auth
+    slot: aka
+    fields:
+      - RES: worked out from RAND and the long-term key; the authentication response is made from it
+      - CK and IK: the keys of the security association with the P-CSCF; not values that the network sent
+  - id: aka-ue-response
+    flow: response
+    from: ue.auth
+    to: ue.register
+    fields:
+      - response: worked out on the basis of RES by the method of Digest authentication; not RES itself
+  - id: aka-reg2-ue-p
+    msg: REGISTER
+    from: ue.register
+    to: pcscf
+    proto: SIP
+    note: (2nd)
+    fields:
+      - Authorization: "the authentication response in `response`"
+      - Security-Verify: a copy of the P-CSCF's Security-Server
+      - sent over: the temporary security association it prepared
+  - id: aka-scscf-verify
+    do: checks the authentication response
+    at: scscf
+    fields:
+      - expected value: worked out the same way on the basis of the XRES it kept
+      - compared with: the `response` that arrived
+      - when they match: the user is the real subscriber, with the same long-term key
+  - id: aka-hss-registered
+    do: marks the user registered
+    at: hss
+    fields:
+      - what it records: the serving S-CSCF; registered
+  - id: aka-scscf-registered
+    do: stores the registration
+    at: scscf
+    fields:
+      - what it stores: the Contact, the Path, the expiry and the user profile
+  - id: aka-ok-s-i
+    msg: 200 OK
+    from: scscf
+    to: icscf
+    proto: SIP
+    fields:
+      - Contact: the registered contact and its expiry
+      - Path: the route that the P-CSCF added to the REGISTER
+      - Service-Route: the route the phone uses for its own requests
+      - P-Associated-URI: the public user identities registered with it
+  - id: aka-pcscf-registered
+    do: keeps the association and the route
+    at: pcscf
+    fields:
+      - what it keeps: the phone's IP address against its identity; the Service-Route
+  - id: aka-ok-p-ue
+    msg: 200 OK
+    from: pcscf
+    to: ue
+    proto: SIP
+  - id: aka-ue-registered
+    do: stores the expiry and the route
+    at: ue
+    fields:
+      - what it stores: the expiry, the Service-Route, the identities registered with it
 ```
 
 
@@ -795,7 +929,7 @@ events:
 
 # A UE registers with the IMS
 
-(registration with SIP Digest, and the third-party REGISTER to the application server)
+(the first registration with IMS AKA, registration with SIP Digest, and the third-party REGISTER to the application server)
 
 ---
 
@@ -805,15 +939,263 @@ events:
 
 Between switching a phone on and its first call, the phone registers with the IMS.
 
+- In a first registration with IMS AKA, who checks whom, and what each node records.
 - The three things registration settles: where the phone is, who the user is, and the route of later requests.
 - Why there are two REGISTERs.
 - What the I-CSCF and the S-CSCF ask the HSS.
 - Which headers of the 200 OK the later calls and short messages use. The call deck uses the Path, the Service-Route and the IP association that are set up here.
 - What follows registration: the subscriptions to the registration state, the third-party REGISTER, deregistration, expiry, and removal by the network.
 
-> Book: [Three things that registration settles](../../../docs/book/en/registration.md), [Refresh, deregistration, subscription and removal by the network](../../../docs/book/en/registration-lifecycle.md)
+> Book: [The first registration](../../../docs/book/en/first-registration.md), [Three things that registration settles](../../../docs/book/en/registration.md), [Refresh, deregistration, subscription and removal by the network](../../../docs/book/en/registration-lifecycle.md)
 > Guide: [Follow a UE registering with the IMS](../../../docs/guide/en/registration.md) (`docs/guide/en/registration.md`)
 > The editions are those of Release 18: TS 24.229 V18.11.0, TS 29.228 V18.0.0, TS 29.229 V18.1.0.
+
+---
+
+## The whole flow of a first registration with IMS AKA
+
+```ims-scene
+id: aka-overview
+view: ladder
+nodes: [ue, pcscf, icscf, scscf, hss]
+basis: standard
+lead: There are two REGISTERs and one 401. The record of each node changes when a message reaches it.
+steps:
+  - id: first
+    title: The first REGISTER reaches the S-CSCF
+    show: [aka-reg1-ue-p, reg1-p-i, uar1, uaa1, reg1-i-s]
+    active: reg1-i-s
+    detail: []
+    whole: true
+    checkpoint: true
+    text: It goes through the P-CSCF and the I-CSCF. The I-CSCF asks the HSS and chooses the serving S-CSCF.
+  - id: challenge
+    title: The HSS records the serving S-CSCF, and a 401 goes back to the UE
+    show: [aka-mar, hss-assign, aka-maa, aka-scscf-challenge, aka-401-s-i, aka-401-i-p, aka-pcscf-keys, aka-401-p-ue]
+    active: aka-401-p-ue
+    detail: []
+    whole: true
+    checkpoint: true
+    text: |
+      The HSS records the serving S-CSCF before the 401. The S-CSCF keeps the challenge, and the P-CSCF takes out the keys.
+      The 401 is not a failure; it is the challenge in which the network asks for authentication.
+  - id: answer
+    title: The UE checks the network, and the second REGISTER reaches the same S-CSCF
+    show: [aka-ue-check, aka-reg2-ue-p, reg2-p-i, uar2, uaa2, reg2-i-s, aka-scscf-verify]
+    active: aka-scscf-verify
+    detail: []
+    whole: true
+    checkpoint: true
+    text: The phone checks the network when the 401 arrives, and the network checks the phone at the second REGISTER.
+  - id: done
+    title: Registration is settled, and each node updates its record
+    show: [sar, aka-hss-registered, saa, aka-scscf-registered, aka-ok-s-i, ok-i-p, aka-pcscf-registered, aka-ok-p-ue, aka-ue-registered]
+    active: aka-ok-p-ue
+    detail: []
+    whole: true
+    checkpoint: true
+    text: |
+      The records change in the order HSS, S-CSCF, P-CSCF, UE. The I-CSCF keeps no lasting state for each user.
+      The next slide goes through this flow one hop at a time.
+```
+
+The figure is a schematic of the procedure of the specifications: a first registration with IMS AKA that succeeds at once, with no resynchronisation.
+
+> Book: [The first registration](../../../docs/book/en/first-registration.md)
+
+---
+
+## What each node records in a first registration with IMS AKA
+
+```ims-scene
+id: aka-first
+compact: true
+nodes: [ue, pcscf, icscf, scscf, hss]
+basis: standard
+lead: The phone checks the network when the 401 arrives, and the network checks the phone at the second REGISTER. No long-term key is sent, and each node records something of its own.
+steps:
+  - id: before
+    title: Before registration there is only an IP connection
+    whole: true
+    focus: [ue, hss]
+    checkpoint: true
+    text: |
+      The UE has received its IP address and the address of the P-CSCF. The long-term key is in the UE's USIM and in the HSS.
+      The P-CSCF and the S-CSCF hold nothing about this user, so calls do not work yet.
+  - id: register
+    title: The UE sends its first REGISTER
+    show: [aka-reg1-ue-p]
+    text: |
+      It gives the public user identity to register and the private user identity to authenticate.
+      It has had no challenge yet, so there is no authentication response.
+  - id: forward
+    title: The I-CSCF chooses the serving S-CSCF and forwards
+    show: [reg1-p-i, uar1, uaa1, reg1-i-s]
+    active: uaa1
+    detail: [uaa1]
+    checkpoint: true
+    text: |
+      The I-CSCF asks the HSS and chooses an S-CSCF by the capabilities it gets back.
+      This is a first registration, so no S-CSCF serves this user yet.
+  - id: mar
+    title: The S-CSCF asks for an authentication vector (MAR)
+    zoom: [icscf, hss, scscf]
+    only: [reg1-i-s, aka-mar]
+    active: aka-mar
+    text: An authentication vector is the set of values for one authentication. The S-CSCF names the scheme of IMS AKA and asks the HSS for one.
+  - id: assign
+    title: The HSS records the serving S-CSCF
+    zoom: [icscf, hss, scscf]
+    show: [hss-assign]
+    text: |
+      On the MAR, it records this S-CSCF as the one serving the user, with registration in progress.
+      This is before the 401, so an S-CSCF name in the HSS does not mean that registration is complete.
+  - id: maa
+    title: The HSS makes an authentication vector from the long-term key and returns it (MAA)
+    zoom: [icscf, hss, scscf]
+    show: [aka-maa]
+    hide: [aka-mar]
+    checkpoint: true
+    text: |
+      RAND is a random number, AUTN an authentication token that shows the network is genuine, XRES the expected result, CK and IK keys (TS 33.203 V18.1.0 6.1.1).
+      All are for one use only, and the long-term key itself never leaves the HSS.
+  - id: challenge
+    title: The S-CSCF keeps the challenge
+    zoom: [icscf, hss, scscf]
+    show: [aka-scscf-challenge]
+    hide: [aka-maa]
+    text: |
+      Until it checks the second REGISTER, it keeps XRES, CK, IK and the Call-ID.
+      There is nowhere to deliver calls yet, so an incoming call would not reach the phone.
+  - id: r401
+    title: The 401 goes back to the P-CSCF
+    show: [aka-401-s-i, aka-401-i-p]
+    hide: [reg1-i-s]
+    active: aka-401-i-p
+    detail: [aka-401-s-i]
+    text: |
+      The 401 is not a failure; it is the challenge in which the network asks the phone to authenticate.
+      The nonce holds RAND and AUTN, and other parameters hold CK and IK for the P-CSCF.
+  - id: keys
+    title: The P-CSCF takes out CK and IK
+    show: [aka-pcscf-keys]
+    checkpoint: true
+    text: |
+      The keys are not carried to the phone: the phone can work out the same keys from its long-term key and RAND.
+      With them the P-CSCF prepares a temporary security association with the phone.
+  - id: to-ue
+    title: The 401 reaches the UE
+    show: [aka-401-p-ue]
+    text: What the UE receives is RAND and AUTN only.
+  - id: midway
+    title: What the network side holds after the 401
+    only: [hss-assign, aka-scscf-challenge, aka-pcscf-keys]
+    active: ''
+    detail: [hss-assign, aka-scscf-challenge, aka-pcscf-keys]
+    whole: true
+    checkpoint: true
+    text: |
+      The HSS has the serving S-CSCF, the S-CSCF the challenge, and the P-CSCF the keys.
+      The S-CSCF has nowhere to deliver calls yet.
+  - id: check
+    title: The UE checks the network by AUTN
+    only: [aka-401-p-ue, aka-ue-check]
+    active: aka-ue-check
+    checkpoint: true
+    text: |
+      This is when the phone checks the network.
+      Only when both the MAC and the SQN are right does the USIM go on to the next calculation.
+  - id: res
+    title: The USIM works out RES, CK and IK
+    open: ue
+    only: [aka-401-p-ue, aka-ue-res]
+    active: aka-ue-res
+    text: |
+      RES is what the authentication response is made from; CK and IK are the keys of the security association with the P-CSCF.
+      None of the three came from the network: the USIM works them out from RAND and the long-term key.
+  - id: response
+    title: The authentication response is made from RES
+    open: ue
+    show: [aka-ue-response]
+    text: The authentication response is not RES itself, but a value worked out on the basis of RES by the method of Digest authentication.
+  - id: register2
+    title: The UE sends a second REGISTER with the authentication response
+    open: ue
+    show: [aka-reg2-ue-p]
+    hide: [aka-401-p-ue]
+    checkpoint: true
+    text: It sends it to the P-CSCF over the temporary security association it prepared.
+  - id: same
+    title: The second REGISTER reaches the same S-CSCF
+    only: [aka-reg2-ue-p, reg2-p-i, hss-assign, uar2, uaa2, reg2-i-s]
+    active: uaa2
+    detail: [uaa2]
+    text: |
+      The I-CSCF does not remember its earlier choice.
+      The HSS returns the name of the S-CSCF it recorded at the MAR, so the REGISTER reaches the same S-CSCF.
+  - id: verify
+    title: The S-CSCF checks the authentication response
+    zoom: [icscf, hss, scscf]
+    only: [reg2-i-s, aka-scscf-challenge, aka-scscf-verify]
+    active: aka-scscf-verify
+    checkpoint: true
+    text: |
+      This is when the network checks the phone.
+      In neither direction was the long-term key sent; what was sent are values that cannot be made without it.
+  - id: sar
+    title: The S-CSCF tells the HSS of the registration (SAR)
+    zoom: [icscf, hss, scscf]
+    only: [sar, aka-hss-registered]
+    active: aka-hss-registered
+    text: The record in the HSS changes from registration in progress to registered.
+  - id: saa
+    title: The S-CSCF receives the profile and stores the registration (SAA)
+    zoom: [icscf, hss, scscf]
+    show: [saa, aka-scscf-registered]
+    active: aka-scscf-registered
+    checkpoint: true
+    text: |
+      The profile holds the public user identities registered together and the conditions of the services to apply.
+      Here the S-CSCF first knows where to deliver calls.
+  - id: ok
+    title: The P-CSCF keeps the association and the route from the 200 OK
+    only: [aka-scscf-registered, aka-ok-s-i, ok-i-p, aka-pcscf-registered]
+    active: aka-pcscf-registered
+    detail: [aka-ok-s-i]
+    text: |
+      The 200 OK carries the expiry, the Path, the Service-Route and the public user identities registered together.
+      The P-CSCF ties the phone's IP address to its identity and establishes the security association.
+  - id: done
+    title: The UE stores the expiry and the route
+    show: [aka-ok-p-ue, aka-ue-registered]
+    active: aka-ue-registered
+    checkpoint: true
+    text: The UE's record changes only after the 200 OK reaches it. The network's side and the phone's side are not updated at the same moment.
+  - id: after
+    title: Registration is complete, but no call has started
+    only: [aka-ue-registered, aka-pcscf-registered, aka-scscf-registered, aka-hss-registered]
+    active: ''
+    detail: [aka-ue-registered, aka-pcscf-registered, aka-scscf-registered]
+    whole: true
+    checkpoint: true
+    text: |
+      The UE, the P-CSCF, the S-CSCF and the HSS each recorded something different. The I-CSCF keeps no lasting state for each user.
+      Registration prepares for incoming and outgoing calls. No packet of voice flows yet.
+```
+
+The figure is a schematic of the procedure of the specifications: a first registration with IMS AKA that succeeds at once, with no resynchronisation. It shows names, not values.
+
+| Node | Before registration | After the 401 | After the 200 OK |
+| --- | --- | --- | --- |
+| UE | Its IP address and the P-CSCF's address; the USIM's long-term key | The result of checking the network; RES, CK and IK; a temporary security association | The expiry, the Service-Route, the public user identities registered together; the established security association |
+| P-CSCF | Nothing | CK and IK; a temporary security association | The phone's IP address against its public user identity; the Service-Route; the established security association |
+| S-CSCF | Nothing | The challenge, XRES, CK, IK, the Call-ID; nowhere to deliver calls yet | The Contact, the Path, the expiry, the user profile |
+| HSS | The subscriber data and the long-term key | The serving S-CSCF (registration in progress) | The serving S-CSCF (registered) |
+
+- The softphone of this configuration, which has no SIM card, registers with SIP Digest authentication instead; the following slides go through it hop by hop. The VoLTE deck reads IMS AKA in a capture.
+
+> Book: [The first registration](../../../docs/book/en/first-registration.md)
+> Guide: [The VoLTE call flow, "The ladder"](../../../docs/guide/en/volte.md#the-ladder). TS 33.203 V18.1.0 6.1.0, 6.1.1. TS 23.228 V18.12.0 5.2.2.3.
 
 ---
 
