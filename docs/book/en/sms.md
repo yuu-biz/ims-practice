@@ -10,7 +10,13 @@ On this way there are three kinds of "received", and they mean different things.
 
 When UE 2 cannot take it, the SC does not drop the short message but holds it. On the report of the IP-SM-GW, the HSS writes the SC's address into UE 2's message waiting data (MWD) and keeps a flag, UNRI or MCEF, for why the delivery failed. When the IP-SM-GW reports that UE 2 is back, the HSS alerts the SC, and the SC sends the message again. When no alert comes, the retry of the SC ends the wait, and when the validity period passes, its end does.
 
-This chapter follows which condition makes which node decide what, together with the function that decides and the test that checks it.
+This chapter follows that way in three questions.
+
+1. [Who accepts the short message a UE sends, and on what conditions](#who-accepts-the-short-message-a-ue-sends-and-on-what-conditions). The iFCs, the checks of the IP-SM-GW, the decision of the SC, and the submit report.
+2. [How the SC delivers to the recipient, and what is kept when it cannot](#how-the-sc-delivers-to-the-recipient-and-what-is-kept-when-it-cannot). The registration of the IP-SM-GW, the routing info query, the TFR and the delivery report, holding, alerts and retries.
+3. [When and how the sender learns whether the message arrived](#when-and-how-the-sender-learns-whether-the-message-arrived). The status report and the validity period.
+
+Before the three questions, [Three kinds of "received"](#three-kinds-of-received) shows the shape of the whole, in which one SMS becomes six MESSAGEs. Each section follows, condition by condition, which function of which node decides what, which state changes, and what the outcome is (a response, a request sent, a value stored), with the clauses of the specifications and the tests that check it. At the end come a summary of the conditions and results, and a table that separates what the standards settle from what this implementation chooses.
 
 ## The setup of this chapter
 
@@ -98,11 +104,13 @@ In short, the sender, UE 1, learns things in three steps.
 | The second MESSAGE, the RP-ACK of the submit report | IP-SM-GW (carrying the SC's answer) | The SC took the short message on | Whether it reached the recipient |
 | The fifth MESSAGE, the status report | SC (carried by the IP-SM-GW) | It reached the recipient (TP-ST 0x00) | ― |
 
-UE 1 keeps the Call-ID of the MESSAGE it sent and compares it with the In-Reply-To of the submit report (TS 24.341 5.3.1.2). A status report it matches by TP-MR, TP-RA and TP-SCTS, which "Until the status report reaches the sender" below shows.
+UE 1 keeps the Call-ID of the MESSAGE it sent and compares it with the In-Reply-To of the submit report (TS 24.341 5.3.1.2). A status report it matches by TP-MR, TP-RA and TP-SCTS, which [Until the status report reaches the sender](#until-the-status-report-reaches-the-sender) shows.
 
-The table is in the order in which the IP-SM-GW sends, but each MESSAGE stands alone, with no tie to another MESSAGE or its response (RFC 3428 2), so the submit report can reach UE 1 before the 202. UE 1 keeps the Call-ID from the moment it sends, so it takes such a report all the same. The RP-ACK answers the RP-DATA, and once it has come the UE's relay layer has left its Wait for RP-ACK state (TS 24.011 6.3.1). The 202 that follows says nothing new, and a first MESSAGE that fails after the report, by a final response that is no 2xx or by no response at all, does not take back that the SC took the short message on. `SendSMS` in `internal/ue/sms.go` therefore keeps a short message that has its submit report, and drops only one that failed before any report came. `TestASubmitReportBeforeTheResponseToTheSubmission` in `internal/ue/sms_test.go` checks both reports against each way the wait for the response can end.
+## Who accepts the short message a UE sends, and on what conditions
 
-## The iFCs that bring in the IP-SM-GW
+The first MESSAGE of UE 1 passes the decisions of three nodes in turn: the S-CSCF, the IP-SM-GW and the SC. The S-CSCF decides by the conditions of its iFCs whether to pass the MESSAGE to the IP-SM-GW. The IP-SM-GW answers 202, then checks the RP-DATA and hands the SMS-SUBMIT to the SC. The SC checks the recipient's number with the HSS and decides whether to take the message on or refuse it. The SC's decision goes back to UE 1 as the submit report. What is settled here is whether the SC holds the short message; whether it reaches the recipient is not settled yet.
+
+### The iFCs that bring in the IP-SM-GW
 
 The S-CSCF decides which request goes to which AS by the iFCs that came in the User-Data of the SAA at registration (TS 29.228 B.2.2). The iFCs of this setup are in `deploy/compose/hss.yaml`, and two of them concern SMS over IP.
 
@@ -176,7 +184,57 @@ DefaultHandling says what happens when the AS does not answer. The operator choo
 
 `TestSMSCriteria` in `internal/ifc/ifc_test.go` checks which requests match the criterion of priority 1 and which do not, including the ways of writing Content-Type (a header name in lower case, a media type with parameters). `TestShortMessageThroughTheWholeIMS` in `internal/ue/sms_ims_test.go` runs the P-CSCF to the S-CSCF in one process, with the IP-SM-GW as the test's stand-in, and checks that UE-A's MESSAGE reaches the IP-SM-GW by UE-A's criteria and UE-B's delivery report by UE-B's. The iFC of that test is a criterion of the same shape as priority 1, written in the test.
 
-## Until the IP-SM-GW serves the user
+### Until the SC takes the message on (submit report)
+
+After its 202, the IP-SM-GW checks the RP-DATA: that RP-DA is the number of its SC, that the SMS-SUBMIT inside decodes, and that P-Asserted-Identity has a tel URI of the sender. The S-CSCF adds the tel URI as a second P-Asserted-Identity when it serves the sender (TS 24.229 5.4.3.2). The SC deals with the sender by telephone number, and the IP-SM-GW passes that number on (TS 24.341 5.3.1.2 NOTE 2).
+
+The IP-SM-GW hands the SMS-SUBMIT to the SC in an OFR (MO-Forward-Short-Message, SGd; TS 23.204 6.3, TS 29.338 6.2.1). Before the SC takes it, it asks the HSS with an SRR (Send-Routing-Info-for-SM, S6c) whether a user has the recipient's number. TS 23.040 8.2.2 lets the SMS-IWMSC make that query as an option. There it retrieves the recipient's IMSI from the HLR to check that an SMS interworking agreement exists, and returns an error when the HLR returns one. This SC uses the query to refuse a number that the HSS does not know. For UE 2, which has an IP-SM-GW registered, the HSS does not answer the query itself but forwards it to that IP-SM-GW, which answers in its place; [Until the SC delivers it](#until-the-sc-delivers-it-delivery-report-and-tfa) shows how.
+
+![The IP-SM-GW hands the message to the SC in an OFR; the SC checks the recipient's number with the HSS in an SRR, the HSS forwards it to UE 2's IP-SM-GW, whose SRA comes back with its address and an MT Correlation ID, so the SC takes the message on in the OFA](figures/06-sms.sc-accept.ofa.svg)
+
+The SC's decision depends on the HSS's answer. When the HSS does not know the number (DIAMETER_ERROR_USER_UNKNOWN), the SC refuses in the OFA. When a user has the number, the SC takes the message on, whether that user can be reached now or not: that is for the delivery to find out. The SC stamps the message with the time it took it, TP-SCTS, holds it, and returns an SMS-SUBMIT-REPORT in the OFA. From here on, the short message is the SC's.
+
+The IP-SM-GW turns this answer into the submit report.
+
+[internal/ipsmgw/message.go](../../../internal/ipsmgw/message.go)
+
+```go
+	// Step e: the short message goes to the SC.
+	report, err := g.sc.Submit(context.Background(), originator, submit)
+	var answer sms.RPMessage
+	var refusal *Refusal
+	switch {
+	case err == nil:
+		log.Info("SC accepted the short message")
+		answer, err = ackWith(rp.MessageReference, report)
+	case errors.As(err, &refusal):
+		log.Info("SC refused the short message", "reason", refusal.Error())
+		answer, err = errorWith(rp.MessageReference, refusal)
+	default:
+		// The SC could not be asked. TS 24.011 Table 8.4 part 1: cause 41
+		// is a failure that the sender may try again soon.
+		log.Warn("SC did not answer", "error", err.Error())
+		answer, err = sms.RPError{Direction: sms.NetworkToMS, MessageReference: rp.MessageReference, Cause: sms.RPCauseTemporaryFailure}, nil
+	}
+```
+
+`g.sc.Submit` sends the OFR and reads the OFA. On success it writes an RP-ACK with the SC's SMS-SUBMIT-REPORT. When the SC refused (`*Refusal`), it writes an RP-ERROR with the RP-Cause the SC chose and an SMS-SUBMIT-REPORT with TP-FCS. When the SC could not be asked, it answers RP-Cause 41 (temporary failure), a failure the sender may try again (TS 24.011 Table 8.4). In every case `g.answer` then sends a new MESSAGE to UE 1. That is the submit report, with the Call-ID of the first MESSAGE in In-Reply-To (TS 24.341 5.3.3.4.3).
+
+| Recipient | The SC's decision | The submit report UE 1 gets |
+| --- | --- | --- |
+| A registered subscriber | Takes it on | RP-ACK, with TP-SCTS in the SMS-SUBMIT-REPORT |
+| A subscriber who is not registered (`+12025550103`) | Takes it on; the delivery finds the user absent, and the SC holds it | RP-ACK |
+| No subscriber has the number (`+12025550198`) | Refuses: the SRA is DIAMETER_ERROR_USER_UNKNOWN (5001) | RP-ERROR with RP-Cause 1 (unassigned number) and TP-FCS 0xC3 (invalid SME address) |
+
+A sender who mistyped the number learns of the failure in the submit report, without waiting for a status report. `TestRefusals` in `internal/smsc/smsc_test.go` checks the answer and the TP-FCS of each case in which the SC refuses, among them the number that no user has.
+
+The table of [Three kinds of "received"](#three-kinds-of-received) is in the order in which the IP-SM-GW sends, but each MESSAGE stands alone, with no tie to another MESSAGE or its response (RFC 3428 2), so the submit report can reach UE 1 before the 202. UE 1 keeps the Call-ID from the moment it sends, so it takes such a report all the same. The RP-ACK answers the RP-DATA, and once it has come the UE's relay layer has left its Wait for RP-ACK state (TS 24.011 6.3.1). The 202 that follows says nothing new, and a first MESSAGE that fails after the report, by a final response that is no 2xx or by no response at all, does not take back that the SC took the short message on. `SendSMS` in `internal/ue/sms.go` therefore keeps a short message that has its submit report, and drops only one that failed before any report came. `TestASubmitReportBeforeTheResponseToTheSubmission` in `internal/ue/sms_test.go` checks both reports against each way the wait for the response can end.
+
+## How the SC delivers to the recipient, and what is kept when it cannot
+
+To deliver a short message it has taken on, the SC has to learn which IP-SM-GW serves the recipient. The IP-SM-GW writes itself into the HSS at the user's registration. The query that the SC sends before the delivery goes from the HSS on to that IP-SM-GW, which answers it. The SC sends a TFR to that IP-SM-GW, and the IP-SM-GW sends a MESSAGE to UE 2. Whether the message got through is settled by the SIP response to that MESSAGE or by the delivery report, and goes back to the SC in the TFA. When it did not, the SC holds the short message. On the report of the IP-SM-GW, the HSS keeps the SC's address and a flag, and alerts the SC when UE 2 is back.
+
+### Until the IP-SM-GW serves the user
 
 When the SC asks the HSS where to deliver, the HSS can name the IP-SM-GW because the IP-SM-GW has written itself into the HSS beforehand. That happens at the user's registration (TS 24.341 5.3.3.2).
 
@@ -220,51 +278,7 @@ The IMSI that the UDR reads is what the IP-SM-GW later answers the routing info 
 
 A UE that registered without the feature tag gets no PUR. The HSS has no IP-SM-GW for that user, so the SC gets no node to deliver to, and holds the short message. `TestContactWithoutTheFeatureTag` in `internal/ipsmgw/regevent_test.go` checks that a NOTIFY without the feature tag sends no PUR and one with it does. `TestRegistrationWithoutTheFeatureTag` in `internal/ipsmgw/network_test.go` checks the same with the S-CSCF and the HSS in the loop.
 
-## Until the SC takes the message on (submit report)
-
-After its 202, the IP-SM-GW checks the RP-DATA: that RP-DA is the number of its SC, that the SMS-SUBMIT inside decodes, and that P-Asserted-Identity has a tel URI of the sender. The S-CSCF adds the tel URI as a second P-Asserted-Identity when it serves the sender (TS 24.229 5.4.3.2). The SC deals with the sender by telephone number, and the IP-SM-GW passes that number on (TS 24.341 5.3.1.2 NOTE 2).
-
-The IP-SM-GW hands the SMS-SUBMIT to the SC in an OFR (MO-Forward-Short-Message, SGd; TS 23.204 6.3, TS 29.338 6.2.1). Before the SC takes it, it asks the HSS with an SRR (Send-Routing-Info-for-SM, S6c) whether a user has the recipient's number. TS 23.040 8.2.2 lets the SMS-IWMSC make that query as an option. There it retrieves the recipient's IMSI from the HLR to check that an SMS interworking agreement exists, and returns an error when the HLR returns one. This SC uses the query to refuse a number that the HSS does not know. For UE 2, which has an IP-SM-GW registered, the HSS does not answer the query itself but forwards it to that IP-SM-GW, which answers in its place; the next section shows how.
-
-![The IP-SM-GW hands the message to the SC in an OFR; the SC checks the recipient's number with the HSS in an SRR, the HSS forwards it to UE 2's IP-SM-GW, whose SRA comes back with its address and an MT Correlation ID, so the SC takes the message on in the OFA](figures/06-sms.sc-accept.ofa.svg)
-
-The SC's decision depends on the HSS's answer. When the HSS does not know the number (DIAMETER_ERROR_USER_UNKNOWN), the SC refuses in the OFA. When a user has the number, the SC takes the message on, whether that user can be reached now or not: that is for the delivery to find out. The SC stamps the message with the time it took it, TP-SCTS, holds it, and returns an SMS-SUBMIT-REPORT in the OFA. From here on, the short message is the SC's.
-
-The IP-SM-GW turns this answer into the submit report.
-
-[internal/ipsmgw/message.go](../../../internal/ipsmgw/message.go)
-
-```go
-	// Step e: the short message goes to the SC.
-	report, err := g.sc.Submit(context.Background(), originator, submit)
-	var answer sms.RPMessage
-	var refusal *Refusal
-	switch {
-	case err == nil:
-		log.Info("SC accepted the short message")
-		answer, err = ackWith(rp.MessageReference, report)
-	case errors.As(err, &refusal):
-		log.Info("SC refused the short message", "reason", refusal.Error())
-		answer, err = errorWith(rp.MessageReference, refusal)
-	default:
-		// The SC could not be asked. TS 24.011 Table 8.4 part 1: cause 41
-		// is a failure that the sender may try again soon.
-		log.Warn("SC did not answer", "error", err.Error())
-		answer, err = sms.RPError{Direction: sms.NetworkToMS, MessageReference: rp.MessageReference, Cause: sms.RPCauseTemporaryFailure}, nil
-	}
-```
-
-`g.sc.Submit` sends the OFR and reads the OFA. On success it writes an RP-ACK with the SC's SMS-SUBMIT-REPORT. When the SC refused (`*Refusal`), it writes an RP-ERROR with the RP-Cause the SC chose and an SMS-SUBMIT-REPORT with TP-FCS. When the SC could not be asked, it answers RP-Cause 41 (temporary failure), a failure the sender may try again (TS 24.011 Table 8.4). In every case `g.answer` then sends a new MESSAGE to UE 1. That is the submit report, with the Call-ID of the first MESSAGE in In-Reply-To (TS 24.341 5.3.3.4.3).
-
-| Recipient | The SC's decision | The submit report UE 1 gets |
-| --- | --- | --- |
-| A registered subscriber | Takes it on | RP-ACK, with TP-SCTS in the SMS-SUBMIT-REPORT |
-| A subscriber who is not registered (`+12025550103`) | Takes it on; the delivery finds the user absent, and the SC holds it | RP-ACK |
-| No subscriber has the number (`+12025550198`) | Refuses: the SRA is DIAMETER_ERROR_USER_UNKNOWN (5001) | RP-ERROR with RP-Cause 1 (unassigned number) and TP-FCS 0xC3 (invalid SME address) |
-
-A sender who mistyped the number learns of the failure in the submit report, without waiting for a status report. `TestRefusals` in `internal/smsc/smsc_test.go` checks the answer and the TP-FCS of each case in which the SC refuses, among them the number that no user has.
-
-## Until the SC delivers it (delivery report and TFA)
+### Until the SC delivers it (delivery report and TFA)
 
 The SC rewrites the SMS-SUBMIT into an SMS-DELIVER. In place of the recipient's number, TP-DA, it puts the sender's number, TP-OA, and it adds TP-SCTS. The text stays as it is. The sender asked for a status report, so the SC sets TP-SRI too.
 
@@ -285,9 +299,9 @@ func servingNode(u Subscriber) *sgd.ServingNode {
 }
 ```
 
-The HSS names a node to deliver to (the serving node) when the IP-SM-GW wrote its number with a PUR, the HSS knows its Diameter name, and UNRI is not set. UNRI is the flag of an earlier delivery that found the user absent, which a later section covers. When it names none, the SRA is DIAMETER_ERROR_ABSENT_USER (5550), and the SC sends no TFR (TS 29.338 5.2.1.3).
+The HSS names a node to deliver to (the serving node) when the IP-SM-GW wrote its number with a PUR, the HSS knows its Diameter name, and UNRI is not set. UNRI is the flag of an earlier delivery that found the user absent, which a later section covers. When it names none, the SRA is DIAMETER_ERROR_ABSENT_USER (5550), and the SC sends no TFR (TS 29.338 5.2.1.3). The HSS then puts the address of the SC that asked into the MWD and sets UNRI, so that it can alert that SC once a node is registered for the user. When the query asks in SRR-Flags for a single delivery attempt, it puts in nothing, since an alert would come too late (the same 5.2.1.3). Where an HSS of the CS and PS domains would set MNRF or MNRG, this HSS, which keeps no MSC, SGSN or MME, sets UNRI in their place. The SC takes the 5550 for a temporary failure and holds the short message (`routingFailure` in `internal/smsc/deliver.go`). A short message to subscriber 3, who is not registered, is such a case, and when subscriber 3 registers, the HSS alerts that SC ([The news that the UE is back, and the resend](#the-news-that-the-ue-is-back-and-the-resend)).
 
-When there is a node, the HSS does not answer the SMS-GMSC itself. TS 29.338 5.3.1.1.3 has an HSS that has an IP-SM-GW registered for the user act as a Diameter proxy and forward the query to that IP-SM-GW, and TS 23.204 6.4 step 3a has the same. A query that came from an IP-SM-GW is not forwarded (6.4 NOTE 1).
+When there is a node, the HSS does not answer the SMS-GMSC itself. TS 29.338 5.3.1.1.3 has an HSS that has an IP-SM-GW registered for the user act as a Diameter proxy and forward the query to that IP-SM-GW, and TS 23.204 6.4 step 3a has the same. A query that came from an IP-SM-GW is not forwarded (6.4 NOTE 1). `TestSendRoutingInfoOfTheIPSMGWIsNotForwarded` in `internal/hss/s6c_test.go` checks that the HSS answers the query of the IP-SM-GW itself, with the IMSI and the serving node.
 
 [internal/hss/s6c.go](../../../internal/hss/s6c.go)
 
@@ -347,7 +361,7 @@ The SRA gives the name of the IP-SM-GW and the MT Correlation ID. The SC sends a
 
 The IP-SM-GW turns the MT Correlation ID back into the IMSI in its store (`recipientOfUserName` in `internal/ipsmgw/routing.go`), finds UE 2 by the IMSI it read with the UDR at registration, and sends the third MESSAGE to UE 2's tel URI. The MESSAGE carries `Accept-Contact: *;+g.3gpp.smsip;require;explicit`. UE 2's S-CSCF matches it against the parameters of the contacts that UE 2 registered (RFC 3841 7.2.4), and for a UE that did not register the feature tag it sends nothing and answers 480. `TestShortMessageToAUEWithoutSMSOverIP` in `internal/ue/sms_ims_test.go` checks that a MESSAGE to a UE that registered only MMTel gets a 480, and that the UE gets nothing.
 
-UE 2 answers 200, then sends the fourth MESSAGE, the delivery report. The IP-SM-GW finds the delivery by the Call-ID in In-Reply-To and answers 202. Only now does the answer to the TFR, the TFA, go back to the SC. After it, the IP-SM-GW reports the delivery to the HSS, as the last section of this chapter shows.
+UE 2 answers 200, then sends the fourth MESSAGE, the delivery report. The IP-SM-GW finds the delivery by the Call-ID in In-Reply-To and answers 202. Only now does the answer to the TFR, the TFA, go back to the SC. After it, the IP-SM-GW reports the delivery to the HSS, as [When the recipient cannot take it](#when-the-recipient-cannot-take-it) and [Retries when no news comes, and clearing the flag](#retries-when-no-news-comes-and-clearing-the-flag) show.
 
 ![The IP-SM-GW finds the delivery by the delivery report and ends it, and returns the TFA (2001) to the TFR it held to the SC](figures/06-sms.delivery-report.tfa.svg)
 
@@ -380,33 +394,7 @@ A response that is not in the table, such as 408 or 500, is a system failure. Wh
 
 `TestMTForwardShortMessageFailures` in `internal/ipsmgw/sgd_test.go` checks the result of the TFA for each combination of the response to the MESSAGE and the delivery report.
 
-## Until the status report reaches the sender
-
-When the TFA comes back with 2001, the SC takes the short message off the queue. If the sender asked for it with TP-SRR in the SMS-SUBMIT, the SC writes an SMS-STATUS-REPORT and puts it in the queue of the sender's number. From there on it is like any short message: the SC sends an SRR about the sender, a TFR to the IP-SM-GW that serves UE 1, and the IP-SM-GW delivers it to UE 1 in the fifth MESSAGE (TS 24.341 5.3.3.4.4).
-
-![The IP-SM-GW sends the status report to UE 1's tel URI, and the I-CSCF finds UE 1's S-CSCF with an LIR so that it reaches UE 1; TP-ST is 0x00](figures/06-sms.status-report.send.svg)
-
-The status report carries the TP-MR of the SMS-SUBMIT, the recipient's number in TP-RA, and the time the SC took the message in TP-SCTS. TP-ST 0x00 says that the recipient got it (TS 23.040 9.2.3.15). UE 1 decides with this function which short message a report is for.
-
-[internal/ue/sms.go](../../../internal/ue/sms.go)
-
-```go
-func statusReportIsFor(s SentSMS, r sms.StatusReport) bool {
-	if !s.StatusReportRequested || s.MessageReference != r.MessageReference {
-		return false
-	}
-	if r.RecipientAddress.TypeOfNumber != sms.TONInternational || r.RecipientAddress.String() != s.To {
-		return false
-	}
-	return s.ServiceCentreTimeStamp == nil || s.ServiceCentreTimeStamp.Equal(r.ServiceCentreTimeStamp)
-}
-```
-
-TP-MR has 8 bits and wraps, so by TP-MR alone an old report that comes late could pass for the outcome of a newer short message. The UE therefore compares TP-RA as well, and TP-SCTS once the submit report has given it. It records the report when exactly one short message matches all three. UE 1 then says in the sixth MESSAGE, a delivery report, that it got the status report (TS 24.341 5.3.1.3).
-
-`TestStatusReport` in `internal/smsc/smsc_test.go` checks that the SC puts the TP-MR and TP-DA of the SMS-SUBMIT and the time it took it into the status report. `TestShortMessageThroughTheIMS` in `internal/ipsmgw/network_test.go` checks the six MESSAGEs, from the registration to the status report, through an S-CSCF with the iFCs of `deploy/compose`.
-
-## When the recipient cannot take it
+### When the recipient cannot take it
 
 A registered UE cannot always take a short message. The UE simulator of this implementation can be put in two such states through its control API: one in which it takes no short message, and one with no memory left. In both the SC does not drop the short message but holds it, but the HSS keeps a different flag (TS 23.040 3.2.6). In the labels of the figures that follow, A1 to A9, B1 to B8 and D1 to D3 are the names of the steps in the guide and the slides: A for a UE that takes none, B for a full memory, D for a lost notice of free memory.
 
@@ -498,7 +486,7 @@ The difference between the flags shows in the next answers to an SRR. While UNRI
 
 `TestReportSMDeliveryStatusKeepsTheSCAddress` in `internal/hss/s6c_test.go` checks that an RDR of the IP-SM-GW for an absent user leaves the SC's address and UNRI, and one for a full memory MCEF, with UNRI cleared. `TestReportSMDeliveryStatusOfTheSMSGMSCChangesNothing` in the same file checks that the RDRs of the SC get 2001 and change nothing, also one that writes the IP-SM-GW's name in Origin-Host, and `TestReportSMDeliveryStatusOfTheSMSGMSCForAnotherNodeIsKept` that one about an MME or an SMSF still counts. `TestMTForwardShortMessageFailures` in `internal/ipsmgw/sgd_test.go` checks, for each answer of the UE or its network, the result of the TFA, the UNRI of the IP-SM-GW and the cause of its report. `TestDeliveryFailures` in `internal/smsc/smsc_test.go` checks, for each result of the TFA, whether the SC holds the short message and tries again, or drops it and sends a status report. `TestSendRoutingInfoLeavesOutANodeMarkedNotReachable`, also in `internal/hss/s6c_test.go`, checks that the SRR after a report of an absent user gets 5550, and that the node comes back once the user registers again.
 
-## The news that the UE is back, and the resend
+### The news that the UE is back, and the resend
 
 The SC sends a held short message again as soon as the HSS alerts it (Alert-Service-Centre, ALR, S6c; TS 29.338 5.2.2, TS 23.040 3.2.6). What makes the HSS alert is the news from the IP-SM-GW that the user can take short messages again.
 
@@ -533,7 +521,7 @@ UE_PRESENT clears UNRI, but while MCEF is set it alerts no one: that the UE is t
 
 ![The IP-SM-GW sends the HSS a Ready-For-SM with Alert-Reason UE_PRESENT; the HSS answers and alerts the SC with an ALR](figures/06-sms.alert.alert.svg)
 
-The alerted SC puts the queue of that number up for delivery at once, without waiting for its retry. The SRR now goes on to the IP-SM-GW, and the delivery goes as in the section before.
+The alerted SC puts the queue of that number up for delivery at once, without waiting for its retry. The SRR now goes on to the IP-SM-GW, and the delivery goes as in [Until the SC delivers it](#until-the-sc-delivers-it-delivery-report-and-tfa).
 
 The notice about memory has one more condition. The IP-SM-GW answers the MESSAGE that carried the RP-SMMA with 202 at once, but sends the RP-ACK to the RP-SMMA, in a MESSAGE of its own, only after the HSS has answered the Ready-For-SM with success (`memoryAvailable` in `internal/ipsmgw/message.go`). That way it never tells the UE that a notice got through when it did not. When the HSS does not answer, it returns an RP-ERROR with RP-Cause 38 (network out of order), and the UE keeps the notice as one it still owes (TS 23.040 11.2). `TestMemoryAvailableThatTheHSSRefuses` in `internal/ipsmgw/ipsmgw_test.go` checks the RP-Cause of the RP-ERROR for each answer of the HSS.
 
@@ -541,7 +529,7 @@ The notice about memory has one more condition. The IP-SM-GW answers the MESSAGE
 
 Three tests in `internal/ipsmgw/chain_test.go` check this flow with the IP-SM-GW, the SC and the HSS joined by real Diameter connections. `TestAbsentUserIsAlertedThroughTheServiceCentre` does it with a MESSAGE of the UE's own after the 480, `TestAbsentUserWhoRegistersAgainIsAlertedThroughTheServiceCentre` with a re-registration alone, and `TestMemoryFullIsAlertedThroughTheServiceCentre` with an RP-SMMA; each checks that the MWD and the flags in the HSS end up clear and that the held short message reaches the UE.
 
-## Retries when no news comes, and clearing the flag
+### Retries when no news comes, and clearing the flag
 
 Besides the alerts, the SC retries on its own. The interval of the retries is the operator's choice (TS 23.040 3.2.7 NOTE 5), and in this setup it is one hour, from `retry_delays` in `deploy/compose/sc.yaml`. What delivers a held short message is normally the alert; the retry is there for an alert that never comes.
 
@@ -553,7 +541,39 @@ The SC can report a delivery too, when the MWD-Status of an SRA shows a flag (TS
 
 ![After the delivery at the retry, the IP-SM-GW reports it in an RDR with SUCCESSFUL_TRANSFER; the HSS clears MCEF and takes the SC's address out of the MWD](figures/06-sms.retry.clear.svg)
 
-## When the validity period ends
+## When and how the sender learns whether the message arrived
+
+When the sender asked for a status report with TP-SRR in the SMS-SUBMIT, the SC writes an SMS-STATUS-REPORT once the fate of the short message is settled: when it reached the recipient, when the SC decides that sending it again would not get it through, and when its validity period ends. The status report reaches the sender the way any short message does, and the sender matches it with a short message it sent. When the sender did not ask, the submit report is the last it learns.
+
+### Until the status report reaches the sender
+
+When the TFA comes back with 2001, the SC takes the short message off the queue. If the sender asked for it with TP-SRR in the SMS-SUBMIT, the SC writes an SMS-STATUS-REPORT and puts it in the queue of the sender's number. From there on it is like any short message: the SC sends an SRR about the sender, a TFR to the IP-SM-GW that serves UE 1, and the IP-SM-GW delivers it to UE 1 in the fifth MESSAGE (TS 24.341 5.3.3.4.4).
+
+![The IP-SM-GW sends the status report to UE 1's tel URI, and the I-CSCF finds UE 1's S-CSCF with an LIR so that it reaches UE 1; TP-ST is 0x00](figures/06-sms.status-report.send.svg)
+
+The status report carries the TP-MR of the SMS-SUBMIT, the recipient's number in TP-RA, and the time the SC took the message in TP-SCTS. TP-ST 0x00 says that the recipient got it (TS 23.040 9.2.3.15). UE 1 decides with this function which short message a report is for.
+
+[internal/ue/sms.go](../../../internal/ue/sms.go)
+
+```go
+func statusReportIsFor(s SentSMS, r sms.StatusReport) bool {
+	if !s.StatusReportRequested || s.MessageReference != r.MessageReference {
+		return false
+	}
+	if r.RecipientAddress.TypeOfNumber != sms.TONInternational || r.RecipientAddress.String() != s.To {
+		return false
+	}
+	return s.ServiceCentreTimeStamp == nil || s.ServiceCentreTimeStamp.Equal(r.ServiceCentreTimeStamp)
+}
+```
+
+TP-MR has 8 bits and wraps, so by TP-MR alone an old report that comes late could pass for the outcome of a newer short message. The UE therefore compares TP-RA as well, and TP-SCTS once the submit report has given it. It records the report when exactly one short message matches all three. UE 1 then says in the sixth MESSAGE, a delivery report, that it got the status report (TS 24.341 5.3.1.3).
+
+`TestStatusReport` in `internal/smsc/smsc_test.go` checks that the SC puts the TP-MR and TP-DA of the SMS-SUBMIT and the time it took it into the status report. `TestShortMessageThroughTheIMS` in `internal/ipsmgw/network_test.go` checks the six MESSAGEs, from the registration to the status report, through an S-CSCF with the iFCs of `deploy/compose`.
+
+When the SC decides that sending a message again would not get it through, a status report still comes, if the sender asked for one. The SC drops the short message from the queue and writes a status report with TP-ST `Not obtainable` (0x43). 0x43 is a value of a failure that is not tried again (TS 23.040 9.2.3.15). In `TestDeliveryFailures` in `internal/smsc/smsc_test.go`, a TFA of DIAMETER_ERROR_ILLEGAL_USER or DIAMETER_ERROR_ILLEGAL_EQUIPMENT is such a failure, and this status report goes to the sender. With the other results, the SC holds the short message and tries again.
+
+### When the validity period ends
 
 The SC is responsible for a short message until its validity period ends (TS 23.040 6.1). When the SMS-SUBMIT asks for no validity period in TP-VP, the SC holds it for its default of 72 hours. The UE of this implementation asks for none, so every short message gets 72 hours.
 
@@ -581,6 +601,52 @@ Each time the SC takes a queue up for delivery, it looks at the periods first.
 A short message whose period has ended leaves the queue, and if the sender asked for one, the SC writes a status report. Its TP-ST is `SM Validity Period Expired` (0x46), a failure that is not tried again (TS 23.040 9.2.3.15). `TestValidityPeriodExpires` in `internal/smsc/smsc_test.go` gives a short message a validity period of five minutes and a recipient that it never reaches, and checks that the status report goes out exactly at the end of the period and that nothing is sent after it.
 
 So the sender of a short message to subscriber 3, who is not registered, gets nothing for a while after the RP-ACK of the submit report. The status report comes when subscriber 3 registers and the message is delivered, or when 72 hours have passed.
+
+## Conditions and results
+
+| Condition | Decision | State | Result |
+| --- | --- | --- | --- |
+| A registered UE sends a MESSAGE with Content-Type `application/vnd.3gpp.sms` | `TriggerPoint.matches` of the S-CSCF matches priority 1 | None | Sent with the IP-SM-GW at the top of Route |
+| The IP-SM-GW sends a MESSAGE to a UE | No criterion matches a terminating MESSAGE | None | No AS; on to the contacts of the user |
+| The IP-SM-GW does not answer a MESSAGE that a UE sends | The DefaultHandling of priority 1 (SESSION_TERMINATED) | None | The S-CSCF ends the MESSAGE, and the UE gets a failure response |
+| A MESSAGE without In-Reply-To reaches the IP-SM-GW | `message` of the IP-SM-GW | None | 202, before the body is read |
+| The body does not read as RP | `refuseUndecodable` | None | After the 202, an RP-ERROR with RP-Cause 96 in a MESSAGE of its own |
+| The IP-SM-GW cannot ask the SC | `submit` of the IP-SM-GW | None | A submit report that is an RP-ERROR with RP-Cause 41 |
+| No user has the recipient's number | `checkRecipient` of the SC reads DIAMETER_ERROR_USER_UNKNOWN in the SRA | The SC does not hold it | Refused in the OFA; the submit report is an RP-ERROR with RP-Cause 1 and TP-FCS 0xC3 |
+| A user has the recipient's number | `checkRecipient` | The SC queues it with TP-SCTS | An SMS-SUBMIT-REPORT in the OFA; the submit report is an RP-ACK |
+| An active contact of the UE has `+g.3gpp.smsip` | `takesShortMessages` of the IP-SM-GW is true | The IP-SM-GW stores the IMSI, and writes its number into the HSS with a PUR | If an SC waits, the HSS alerts it |
+| The contact has no feature tag | `takesShortMessages` is false | The HSS has no IP-SM-GW for the user | The SC's query gets no node to deliver to |
+| An SRR of the SMS-GMSC, for a user with a serving node | `servingNode` and `routeToServingNode` of the HSS | None | The query goes on to the IP-SM-GW, which answers with its address and an MT Correlation ID |
+| The IP-SM-GW of the registration is not connected, or answers DIAMETER_TOO_BUSY | `forwardToIPSMGW` of the HSS | None | The query goes to another IP-SM-GW of the realm; DIAMETER_UNABLE_TO_DELIVER when none takes it |
+| An SRR of the SMS-GMSC, for a user without a serving node (no PUR, or UNRI set) | `servingNode` names no node | The HSS puts the SC's address into the MWD and sets UNRI | The SRA is 5550; the SC sends no TFR and holds the message |
+| The MESSAGE to UE 2 gets a 480 | `failedMessageOutcomes` of the IP-SM-GW | UNRI of the IP-SM-GW; with the RDR of ABSENT_USER, the MWD and UNRI of the HSS | The TFA is 5550; the SC holds the message |
+| The delivery report is an RP-ERROR with RP-Cause 22 | The IP-SM-GW reads the RP of the delivery report | With the RDR of UE_MEMORY_CAPACITY_EXCEEDED, the MWD and MCEF of the HSS; UNRI cleared | The TFA is 5555 with MEMORY_CAPACITY_EXCEEDED; the SC holds the message |
+| The delivery report is an RP-ACK | As above | With the RDR of SUCCESSFUL_TRANSFER, the HSS clears MCEF and takes the SC out of the MWD | The TFA is 2001; the SC takes the message off the queue |
+| The SMS-GMSC sends an RDR about a delivery through an IP-SM-GW | `fromIPSMGWOfRealm` of the HSS is false | Nothing changes | The RDA is success |
+| The IP-SM-GW sends a Ready-For-SM with UE_PRESENT | `readyForShortMessages` of the HSS | UNRI cleared | An ALR when the MWD holds an SC and MCEF is not set |
+| The IP-SM-GW sends a Ready-For-SM with UE_MEMORY_AVAILABLE | As above | MCEF and UNRI cleared | An ALR when the MWD holds an SC; the IP-SM-GW answers the RP-SMMA with an RP-ACK |
+| The HSS does not answer the Ready-For-SM | `memoryAvailable` of the IP-SM-GW | The UE keeps the notice as one it still owes | An RP-ERROR with RP-Cause 38 |
+| No alert comes | The retry interval of the SC (`retry_delays`) | None | A delivery attempt every hour |
+| The TFA is 2001, and the sender asked for a status report | The SC | A status report goes into the queue of the sender's number | A status report with TP-ST 0x00 |
+| A TFA of a failure that sending again would not get through (DIAMETER_ERROR_ILLEGAL_USER and the like) | The SC | The short message is dropped | A status report with TP-ST 0x43 |
+| The validity period ends | The delivery loop of the SC | Taken off the queue | A status report with TP-ST 0x46; nothing is sent after it |
+| The TP-MR, TP-RA and TP-SCTS of a status report fit one short message that was sent | `statusReportIsFor` of the UE | The report is recorded | A delivery report goes back |
+
+## What the standard settles, and what this implementation chooses
+
+| Item | The standard | This implementation |
+| --- | --- | --- |
+| The node that takes short messages and the node that delivers them | the SMS-IWMSC and the SMS-GMSC may be one node (TS 23.040 4.1) | one SC is both |
+| The query of the SMS-IWMSC before it takes a message | optional (TS 23.040 8.2.2) | an SRR is sent, and a number that the HSS does not know is refused |
+| What happens when the AS does not answer | the operator chooses with the DefaultHandling of the iFC | SESSION_CONTINUED for the criterion of the registration, SESSION_TERMINATED for that of the MESSAGE |
+| Whether the IP-SM-GW asks the HSS before it answers a routing info query | TS 23.204 6.4 step 3b and TS 29.338 5.2.1.4 have it always ask; TS 24.341 5.3.3.3 only for a user it does not know | as TS 24.341 5.3.3.3 has it |
+| The flag for a user without a serving node | an HSS of the CS and PS domains sets MNRF or MNRG (TS 29.338 5.2.1.3) | UNRI in their place |
+| The news that the UE can take short messages again | a real network carries it in the READY_FOR_SM of MAP; S6c and Sh have no command for it | a command of this project's own over S6c, Ready-For-SM (command code 16777214) |
+| How long the IP-SM-GW waits for the delivery report | the time the network side waits for the RP-ACK | 64 seconds, twice Timer F (32 seconds) |
+| The retry interval | the operator's choice (TS 23.040 3.2.7 NOTE 5) | one hour (`retry_delays` in `deploy/compose/sc.yaml`) |
+| The validity period | asked for in TP-VP of the SMS-SUBMIT | the UE asks for none; the SC's default of 72 hours |
+
+The telephone numbers of this chapter are examples for the explanation, taken from the range that the North American Numbering Plan keeps for fictional use.
 
 ## Retransmissions and duplicates
 
@@ -640,10 +706,10 @@ What this chapter says was checked against the following code and tests. Each te
 - `TestShortMessageThroughTheServiceCentre` in `internal/ipsmgw/chain_test.go`. The UE's MESSAGE reaches the SC over SGd, the SC asks the HSS and brings the message back to the IP-SM-GW, the submit report is an RP-ACK, the delivery report ends the delivery, and no SC is left waiting in the HSS. The S-CSCF and the UE of this test are stand-ins; the IP-SM-GW, the SC and the HSS are the real ones.
 - `TestAbsentUserIsAlertedThroughTheServiceCentre`, `TestAbsentUserWhoRegistersAgainIsAlertedThroughTheServiceCentre`, `TestMemoryFullIsAlertedThroughTheServiceCentre` and `TestARetryAfterAFullMemoryClearsTheFlag` in the same file: holding, the flags, the alerts, the resend, and the report of the IP-SM-GW after a retry.
 - `TestShortMessageThroughTheIMS`, `TestShortMessagesThatFail`, `TestRegistrationWithoutTheFeatureTag` and `TestDeliveryReportThroughAnotherIPSMGW` in `internal/ipsmgw/network_test.go`. They run the S-CSCF, the IP-SM-GW and the HSS in one process, with a stand-in in place of the SC that collects the outcomes. What the SC does in these tests is therefore not what the `sc` node does.
-- `TestMTForwardShortMessage` and `TestMTForwardShortMessageFailures` in `internal/ipsmgw/sgd_test.go`, `TestARoutingInfoQueryIsAnsweredWithAnMTCorrelationID` and `TestARoutingInfoQueryForAUserTheIPSMGWDoesNotKnow` in `internal/ipsmgw/routing_test.go`, `TestContactWithoutTheFeatureTag` in `internal/ipsmgw/regevent_test.go` and `TestMemoryAvailableThatTheHSSRefuses` in `internal/ipsmgw/ipsmgw_test.go`.
+- `TestMTForwardShortMessage`, `TestMTForwardShortMessageFailures` and `TestTheUEComesBackWhileItsAbsenceIsReported` in `internal/ipsmgw/sgd_test.go`, `TestARoutingInfoQueryIsAnsweredWithAnMTCorrelationID`, `TestARoutingInfoQueryForAUserTheIPSMGWDoesNotKnow` and `TestAnMTCorrelationIDOfAUserWhoDeregisteredSince` in `internal/ipsmgw/routing_test.go`, `TestContactWithoutTheFeatureTag` in `internal/ipsmgw/regevent_test.go` and `TestMemoryAvailableThatTheHSSRefuses` in `internal/ipsmgw/ipsmgw_test.go`.
 - `TestRefusals`, `TestStatusReport`, `TestDeliveryFailures` and `TestValidityPeriodExpires` in `internal/smsc/smsc_test.go`. They check the decisions of the SC with stand-ins for the nodes it talks to.
-- `TestSendRoutingInfoIsForwardedToTheRegisteredIPSMGW`, `TestSendRoutingInfoGoesToAnotherInstanceOfTheIPSMGW`, `TestSendRoutingInfoLeavesAnIPSMGWThatIsTooBusy`, `TestSendRoutingInfoWithNoIPSMGWConnected`, `TestSendRoutingInfoThatLoops`, `TestReportSMDeliveryStatusKeepsTheSCAddress`, `TestReportSMDeliveryStatusOfTheSMSGMSCChangesNothing`, `TestSendRoutingInfoLeavesOutANodeMarkedNotReachable`, `TestReadyForShortMessages` and `TestRegistrationAlertsTheServiceCentre` in `internal/hss/s6c_test.go`.
-- `TestSMSCriteria` in `internal/ifc/ifc_test.go`, and `TestShortMessageThroughTheWholeIMS` and `TestShortMessageToAUEWithoutSMSOverIP` in `internal/ue/sms_ims_test.go`.
+- `TestSendRoutingInfoIsForwardedToTheRegisteredIPSMGW`, `TestSendRoutingInfoOfTheIPSMGWIsNotForwarded`, `TestSendRoutingInfoGoesToAnotherInstanceOfTheIPSMGW`, `TestSendRoutingInfoLeavesAnIPSMGWThatIsTooBusy`, `TestSendRoutingInfoWithNoIPSMGWConnected`, `TestSendRoutingInfoThatLoops`, `TestSendRoutingInfoThatNamesTheIPSMGWFromAnotherPeerIsForwarded`, `TestReportSMDeliveryStatusKeepsTheSCAddress`, `TestReportSMDeliveryStatusOfTheSMSGMSCChangesNothing`, `TestReportSMDeliveryStatusOfTheSMSGMSCForAnotherNodeIsKept`, `TestSendRoutingInfoLeavesOutANodeMarkedNotReachable`, `TestReadyForShortMessages` and `TestRegistrationAlertsTheServiceCentre` in `internal/hss/s6c_test.go`.
+- `TestSMSCriteria` in `internal/ifc/ifc_test.go`, `TestShortMessageThroughTheWholeIMS` and `TestShortMessageToAUEWithoutSMSOverIP` in `internal/ue/sms_ims_test.go`, and `TestASubmitReportBeforeTheResponseToTheSubmission` in `internal/ue/sms_test.go`.
 
 The figures are diagrams of how this setup behaves, drawn from the guide. They are not captures. The octets of the body are those of the guide, and they match what the text and the coding rules give.
 
