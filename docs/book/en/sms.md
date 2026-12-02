@@ -633,7 +633,7 @@ octet 2: lowest 2 bits of 'l' (00), then rest of 'e' (110010) = 0011 0010 = 32
 
 25 septets are 175 bits, which fit in 22 octets. The sequence matches what these rules give for the text. A text with characters that the default alphabet does not have, such as Japanese, goes in UCS2: TP-DCS becomes `08`, a character takes two octets, and TP-UDL counts octets. In the example of the guide, `こんにちは、UE-A さん` has TP-UDL `1a` (26 octets).
 
-## What this account rests on
+## What the tests check
 
 What this chapter says was checked against the following code and tests. Each test passes as a Go test of this repository.
 
@@ -647,6 +647,6 @@ What this chapter says was checked against the following code and tests. Each te
 
 The figures are diagrams of how this setup behaves, drawn from the guide. They are not captures. The octets of the body are those of the guide, and they match what the text and the coding rules give.
 
-## Run it yourself
+## Seeing it in the guides and slides
 
-You do not need to run the setup to read this chapter. To see the same flow in a real capture, the guide has the steps in [Send a short message](../../guide/en/sms.md#send-a-short-message) and [Open the capture](../../guide/en/sms.md#open-the-capture). How to put the UE in the states where it cannot take a message, with their ladders, is in [When the UE cannot take it: hold, alert and resend](../../guide/en/sms.md#when-the-ue-cannot-take-it-hold-alert-and-resend), and every field of the body and the display filters are in [Read the body](../../guide/en/sms.md#read-the-body). How to send from a UE's card in the Lab is in the Lab guide, [Drive the UE simulators](../../guide/en/lab.md#drive-the-ue-simulators). In the slides, the [SMS deck](../../../slides/decks/en/06-sms.md) goes through the same flow one leg at a time.
+To see the same flow in a real capture, the guide has the steps in [Send a short message](../../guide/en/sms.md#send-a-short-message) and [Open the capture](../../guide/en/sms.md#open-the-capture). How to put the UE in the states where it cannot take a message, with their ladders, is in [When the UE cannot take it: hold, alert and resend](../../guide/en/sms.md#when-the-ue-cannot-take-it-hold-alert-and-resend), and every field of the body and the display filters are in [Read the body](../../guide/en/sms.md#read-the-body). How to send from a UE's card in the Lab is in the Lab guide, [Drive the UE simulators](../../guide/en/lab.md#drive-the-ue-simulators). In the slides, the [SMS deck](../../../slides/decks/en/06-sms.md) goes through the same flow one leg at a time.

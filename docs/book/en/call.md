@@ -223,7 +223,7 @@ When the user of UE 1 hangs up, UE 1 sends a BYE within the dialog (RFC 3261 15.
 
 The MMTel AS on the caller's side answers UE 1's BYE with 200, and sends a BYE of its own in the next dialog. So the BYE reaches UE 2 dialog by dialog, and the last 200 comes from UE 2. When a 200 to a BYE passes the P-CSCF, the P-CSCF deletes from the relay the context of that pass. A BYE can be refused, so it waits for the response before it deletes.
 
-## What this account rests on
+## What the tests check
 
 This account was checked against the following code and tests. Each test passes as a Go test of this repository.
 
@@ -236,7 +236,7 @@ This account was checked against the following code and tests. Each test passes 
 
 The addresses and numbers of the table above are those of the `deploy/compose` configuration. The figures are diagrams of how this setup behaves, drawn from the guide. They are not captures.
 
-## Run it yourself
+## Seeing it in the guides and slides
 
 Reading this chapter needs nothing to run. To see the same call in a real capture, the guide has the steps in [Make a call](../../guide/en/call.md#make-a-call) and [Open the capture](../../guide/en/call.md#open-the-capture), and the full ladder with the numbers 1 to 13 in [The sequence](../../guide/en/call.md#the-sequence). In the slides, the scenes of the [call deck](../../../slides/decks/en/05-call.md) from "The shape of the whole" to "Hanging up" go hop by hop in the order of this chapter.
 

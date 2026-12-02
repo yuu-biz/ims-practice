@@ -469,7 +469,7 @@ The ladder shows SIP and Cx, not DNS. A Cx message carries nothing that says whi
 | Wireshark | Every packet: DNS, TCP, the inside of each AVP |
 | Lab | One registration as a ladder, at once. The tie to Cx is inferred |
 
-## What this account rests on
+## What the tests check
 
 This chapter was checked against these tests. Each passes as a Go test of this repository.
 
@@ -491,8 +491,8 @@ This chapter was checked against these tests. Each passes as a Go test of this r
 
 The example of the body of a NOTIFY has the values of a capture in the guide, and the figures are diagrams of how this setup behaves, drawn from the guide. Both are examples for this chapter, not values of the tests.
 
-## Run it yourself
+## Seeing it in the guides and slides
 
-You do not need to run the setup to read this chapter. To see it in a capture, the guide has the commands and the display filters in [Subscribe to the registration state](../../guide/en/registration.md#subscribe-to-the-registration-state), [Register the user at the application server: third-party REGISTER](../../guide/en/registration.md#register-the-user-at-the-application-server-third-party-register), [Fetch the bindings](../../guide/en/registration.md#fetch-the-bindings), [Deregistration](../../guide/en/registration.md#deregistration), [Remove a subscription: deregistration by the HSS](../../guide/en/registration.md#remove-a-subscription-deregistration-by-the-hss) and [A wrong password](../../guide/en/registration.md#a-wrong-password). For the Lab, the Lab guide has [What each panel shows](../../guide/en/lab.md#what-each-panel-shows) and [The network cancels a registration](../../guide/en/lab.md#the-network-cancels-a-registration). In the slides, the scenes of the [registration deck](../../../slides/decks/en/04-registration.md) from "The P-CSCF subscribes to the registration state" to "Watching it fail" show the figures of this chapter in steps.
+To see it in a capture, the guide has the commands and the display filters in [Subscribe to the registration state](../../guide/en/registration.md#subscribe-to-the-registration-state), [Register the user at the application server: third-party REGISTER](../../guide/en/registration.md#register-the-user-at-the-application-server-third-party-register), [Fetch the bindings](../../guide/en/registration.md#fetch-the-bindings), [Deregistration](../../guide/en/registration.md#deregistration), [Remove a subscription: deregistration by the HSS](../../guide/en/registration.md#remove-a-subscription-deregistration-by-the-hss) and [A wrong password](../../guide/en/registration.md#a-wrong-password). For the Lab, the Lab guide has [What each panel shows](../../guide/en/lab.md#what-each-panel-shows) and [The network cancels a registration](../../guide/en/lab.md#the-network-cancels-a-registration). In the slides, the scenes of the [registration deck](../../../slides/decks/en/04-registration.md) from "The P-CSCF subscribes to the registration state" to "Watching it fail" show the figures of this chapter in steps.
 
 Next, the routes that registration settled are used to make a call. [From a number to the other phone](call.md)

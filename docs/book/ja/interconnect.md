@@ -2,7 +2,7 @@
 
 2 つの事業者の IMS 網は、境界のノードだけでつながります。SIP は各網の IBCF が、メディアは各網の TrGW が、網のあいだのショートメッセージの Diameter は各網の Diameter Edge Agent（DEA）が運びます。S-CSCF は、ENUM で相手網のものと分かった番号への要求を、自網の IBCF へ送ります。IBCF は届いた要求をそこで受け止め、相手網への自分の要求として作り直します。作り直すときに、事業者どうしの取り決めに従って、通してよいメソッド、ヘッダ、番号の形、コーデックを当て、自網の中のノードの Via、Contact、アドレスを外します。
 
-そのため、相手網に見えるのは、利用者の番号とドメインと、境界のノードの外側の名前とアドレスだけです。2 つの取り決めが食い違うと、IBCF が応答で断ります。取り決めの外の送り手には、何も答えません。
+そのため、相手網に見えるのは、利用者の番号とドメインと、境界のノードの外側の名前とアドレスだけです。2 つの取り決めが食い違うと、IBCF が応答で断ります。取り決めの外の送り手には、何も応答しません。
 
 この章では、網 A から網 B への通話を軸に、どの条件がどのノードの判断を変えるかを、判断する関数と試験で追います。そのあとで、ショートメッセージ、会議、IBCF の台の再起動を見ます。通話の INVITE、PRACK、ACK と、MMTel AS が B2BUA として通話を受け持つことは、[通話のトランザクション、ダイアログ、メディアの交渉](call-signaling.md) と [iFC と MMTel AS の付加サービス](mmtel.md) で説明しています。
 
@@ -44,7 +44,7 @@ UE A1 は、いつもの通話と同じように `tel:+12025550151` へ INVITE �
 
 ![S-CSCF-A が DNS-A に 1.5.1.0.5.5.5.2.0.2.1.e164.arpa の NAPTR を問い合わせ、網 B のドメインの SIP URI を受け取る](figures/10-interconnect.exit.enum.svg)
 
-呼び出す AS が残っていないので、S-CSCF は番号を ENUM で変換します（TS 24.229 5.4.3.2 の手順 10）。網 A の DNS には、網 B の番号のためのゾーンがあり、次の答えが返ります。
+呼び出す AS が残っていないので、S-CSCF は番号を ENUM で変換します（TS 24.229 5.4.3.2 の手順 10）。網 A の DNS には、網 B の番号のためのゾーンがあり、次の応答が返ります。
 
 ```text
 NAPTR 10 100 "u" "E2U+sip" "!^.*$!sip:+12025550151@ims.mnc002.mcc001.3gppnetwork.org;user=phone!" .
@@ -74,7 +74,7 @@ NAPTR 10 100 "u" "E2U+sip" "!^.*$!sip:+12025550151@ims.mnc002.mcc001.3gppnetwork
 	}
 ```
 
-`globalNumber` は、Request-URI が tel URI か、自網のドメインの `user=phone` の SIP URI で、国際形式の番号のときに番号を返します。ENUM に答えが無ければ、S-CSCF は 404 で答えます。標準ではそうした呼は BGCF から IMS の外へ出ますが、この構成には BGCF が無いためです。
+`globalNumber` は、Request-URI が tel URI か、自網のドメインの `user=phone` の SIP URI で、国際形式の番号のときに番号を返します。ENUM に応答が無ければ、S-CSCF は 404 を返します。標準ではそうした呼は BGCF から IMS の外へ出ますが、この構成には BGCF が無いためです。
 
 続く `exitIBCF` が、相互接続の機能が要る宛先かを決めます（手順 11、12）。S-CSCF に IBCF の設定があり、AS が自分の Route を入れておらず、Request-URI のホストがアドレスでも自網のドメインでもないときに、IBCF の URI を返します。S-CSCF はそれを Route の先頭に入れ、今までどおり Record-Route に自分を入れます（手順 13）。設定 `ibcf` が無ければ、S-CSCF は網 B のドメインに自分で送ろうとし、網のあいだに届く道が無いので、どこにも届きません。
 
@@ -186,7 +186,7 @@ func telURIOf(uri string) (string, bool) {
 
 入力は届いた Request-URI です。番号を表す URI で、SIP URI で、番号が `+` で始まり、GRUU でないときだけ、番号とそのパラメータを持つ tel URI を返します。tel URI はすでに HSS が知っている形なので、置き換えません。網 B の S-CSCF には `tel:+12025550151` が届き、あとはいつもの着信と同じように、網 B の P-CSCF を通って UE B1 に届きます。
 
-UE B1 は answer を付けた信頼性のある 183 で答えます。183 は Via に沿って戻るので、Record-Route を付けていない I-CSCF も通ります。各 IBCF は、受け取った 183 を、もう一方のダイアログの自分の 183 として渡します。PRACK、ACK、BYE も、ダイアログごとにあります。
+UE B1 は answer を付けた信頼性のある 183 を返します。183 は Via に沿って戻るので、Record-Route を付けていない I-CSCF も通ります。各 IBCF は、受け取った 183 を、もう一方のダイアログの自分の 183 として渡します。PRACK、ACK、BYE も、ダイアログごとにあります。
 
 ## メディアは 2 つの TrGW を通る
 
@@ -264,7 +264,7 @@ func ScreenMethod(req *sip.Message, p Profile) error {
 }
 ```
 
-この実装は、TS 24.229 5.10.1 が認める局所的な方針として、IBCF が使えるメソッドを `Allow` に並べた 405 で答えます。相手網は取り決めの内側にいるので、何がいけなかったかを応答で伝えるためです。
+この実装は、TS 24.229 5.10.1 が認める局所的な方針として、IBCF が使えるメソッドを `Allow` に並べた 405 を返します。相手網は取り決めの内側にいるので、何がいけなかったかを応答で伝えるためです。
 
 番号の検査は、`+` で始まらない番号を、取り決めの国内番号の規則で国際形式に直そうとします。
 
@@ -294,9 +294,9 @@ func NormalizeNumber(uri string, format NumberFormat, host string, p Profile) (s
 
 コーデックの検査 `FilterCodecs` は、取り決めの `codecs` に無いペイロードの形式を、SDP の m= の行から外します。telephone-event は音声を運ばないので、それだけが残ったストリームも使えないものとして数えます。使っていたストリームに音声のコーデックが 1 つも残らなければ、IBCF は 488 で断ります。コーデックの変換はしません。変換には TrGW にコーデックが要り、このプロジェクトのノードは AMR を符号化も復号もしないためです。
 
-## 取り決めの外の送り手には答えない
+## 取り決めの外の送り手には応答しない
 
-網のあいだにいて、どちらの IBCF でも TrGW でもない 172.28.2.99 のホストが、IBCF-A に INVITE と MESSAGE を送ったとします。IBCF-A は、どちらにも何も答えずに捨てます。
+網のあいだにいて、どちらの IBCF でも TrGW でもない 172.28.2.99 のホストが、IBCF-A に INVITE と MESSAGE を送ったとします。IBCF-A は、どちらにも何も応答せずに捨てます。
 
 ![172.28.2.99 からの INVITE と MESSAGE を IBCF-A の SIP のスタックが捨て、網 A には何も入らない](figures/10-interconnect.screen.nothing.svg)
 
@@ -316,13 +316,13 @@ func (b *IBCF) Screen(req *sip.Message, source sip.Destination) bool {
 }
 ```
 
-送信元のアドレスが、設定でどれかの相手網の送信元として挙げた `sources` にあれば true です。無ければ、ログに書き、捨てた要求として数えて、false を返します。スタックは false の要求について、トランザクションを作らず、100（Trying）も誤りの応答も返さず、先へも渡しません。どのメソッドでも、再送でも同じです。捨てた要求のことは何も覚えていないので、再送もそのたびに尋ねて捨てます。取り決めを結んでいない送り手には、そこに SIP のノードがあることさえ知らせないためです。網 A のキャプチャには、このホストのものは何も残りません。
+送信元のアドレスが、設定でどれかの相手網の送信元として挙げた `sources` にあれば true です。無ければ、ログに書き、捨てた要求として数えて、false を返します。スタックは false の要求について、トランザクションを作らず、100（Trying）も誤りの応答も返さず、先へも渡しません。どのメソッドでも、再送でも同じです。捨てた要求のことは何も保持していないので、再送もそのたびに尋ねて捨てます。取り決めを結んでいない送り手には、そこに SIP のノードがあることさえ知らせないためです。網 A のキャプチャには、このホストのものは何も残りません。
 
 取り決めの中にいる相手網には、応答で断ります。前の節の 405 がその例です。
 
 ## 網をまたぐショートメッセージ
 
-相手網の利用者へのショートメッセージは、SIP では境界を越えません。送信者の網の SC が TS 23.204 6.4 の SMS-GMSC として働き、受信者の網の HSS に S6c で届け先を問い合わせ、その HSS が指す IP-SM-GW に SGd でショートメッセージを渡します。どちらも、2 つの網の Diameter Edge Agent（DEA）を通ります。DEA は、Diameter が網に出入りする唯一の地点です（GSMA IR.88 3.1.3.2）。道を決める問いは 2 つです。SC は受信者の網をどう見つけ、どう名指すのか。アプリケーションを読まない DEA は、次の送り先をどう見つけるのか。
+相手網の利用者へのショートメッセージは、SIP では境界を越えません。送信者の網の SC が TS 23.204 6.4 の SMS-GMSC として働き、受信者の網の HSS に S6c で届け先を問い合わせ、その HSS が指す IP-SM-GW に SGd でショートメッセージを渡します。どちらも、2 つの網の Diameter Edge Agent（DEA）を通ります。DEA は、Diameter が網に出入りする唯一の地点です（GSMA IR.88 3.1.3.2）。経路について、2 つの疑問があります。SC は受信者の網をどう見つけ、どう名指すのか。アプリケーションを読まない DEA は、次の送り先をどう見つけるのか。
 
 UE A1 は、ショートメッセージの章と同じく、自網の IP-SM-GW を通して OFR で自網の SC にショートメッセージを送ります。SC は次に、自網にいない `+12025550151` の HSS を探さなければなりません。
 
@@ -386,7 +386,7 @@ func (t RoutingTable) Lookup(realm string, application uint32) (route Route, ok 
 
 ![HSS-B が、UE B1 に IP-SM-GW が登録されているのを見て、SC、DEA-A、DEA-B の Route-Record を付けた SRR をその IP-SM-GW に回す](figures/10-interconnect.sms.forward.svg)
 
-TS 29.338 5.3.1.1.3 は、HSS が Diameter のプロキシとして、利用者に登録された IP-SM-GW に SRR を回すとしています。HSS が自分で答えるのは、その IP-SM-GW から来た問い合わせだけです（TS 23.204 6.4 の NOTE 1）。
+TS 29.338 5.3.1.1.3 は、HSS が Diameter のプロキシとして、利用者に登録された IP-SM-GW に SRR を回すとしています。HSS が自分で応答するのは、その IP-SM-GW から来た問い合わせだけです（TS 23.204 6.4 の NOTE 1）。
 
 [internal/hss/s6c.go](../../../internal/hss/s6c.go)
 
@@ -396,21 +396,21 @@ TS 29.338 5.3.1.1.3 は、HSS が Diameter のプロキシとして、利用者�
 	}
 ```
 
-問い合わせを送ったのは、それが届いた相手で、CER の Origin-Host で分かります。ここでは IP-SM-GW ではなく DEA-B なので、HSS は問い合わせを回します。IP-SM-GW は登録で UE B1 を知っているので、サービングノードとして自分の名前を、User-Name に IMSI の代わりの MT Correlation ID を入れて答えます（TS 23.204 6.4 の手順 3c）。TS 23.040 3.2.7a は、これで IMSI が送信者の網に渡らないと述べています。
+問い合わせを送ったのは、それが届いた相手で、CER の Origin-Host で分かります。ここでは IP-SM-GW ではなく DEA-B なので、HSS は問い合わせを回します。IP-SM-GW は登録で UE B1 を知っているので、サービングノードとして自分の名前を、User-Name に IMSI の代わりの MT Correlation ID を入れて応答します（TS 23.204 6.4 の手順 3c）。TS 23.040 3.2.7a は、これで IMSI が送信者の網に渡らないと述べています。
 
-答えは、要求が通った HSS、DEA-B、DEA-A を逆にたどって SC まで戻ります。戻り道を決めるのは Route-Record ではありません。要求を中継したノードは、次の相手へ送るときに付けた Hop-by-Hop Identifier で、その要求を待ち受けの記録に残しています。答えが届くと、そのノードは答えの Hop-by-Hop Identifier で記録を引き、要求を受け取ったときの Hop-by-Hop Identifier に戻して、要求を送ってきた相手に返します（RFC 6733 6.2.1、6.2.2）。Route-Record は、各ノードが要求を受け取った相手の名前を 1 ホップごとに足したもので、ループを見つけるのに使います（6.1.3、6.1.9）。そのため、途中のノードが待ち受けの記録を失えば、答えに Route-Record があっても、そのノードから先へは戻れません。
+応答は、要求が通った HSS、DEA-B、DEA-A を逆にたどって SC まで戻ります。戻り道を決めるのは Route-Record ではありません。要求を中継したノードは、次の相手へ送るときに付けた Hop-by-Hop Identifier で、その要求を待ち受けの記録に残しています。応答が届くと、そのノードは応答の Hop-by-Hop Identifier で記録を引き、要求を受け取ったときの Hop-by-Hop Identifier に戻して、要求を送ってきた相手に返します（RFC 6733 6.2.1、6.2.2）。Route-Record は、各ノードが要求を受け取った相手の名前を 1 ホップごとに足したもので、ループを見つけるのに使います（6.1.3、6.1.9）。そのため、途中のノードが待ち受けの記録を失えば、応答に Route-Record があっても、そのノードから先へは戻れません。
 
 ![SC-A が TFR を DEA-A に送り、DEA-A が DEA-B に、DEA-B が、自分に接続していて Destination-Host が指す IP-SM-GW-B に送る](figures/10-interconnect.sms-b.host.svg)
 
-TFR は、Destination-Host に答えの IP-SM-GW を、Destination-Realm にその realm を、User-Name に MT Correlation ID を入れます（TS 29.338 6.3.1.2）。SC はそのノードと接続していないので、TFR は DEA-A に行きます。DEA-A の経路表では、網 B の realm は DEA-B へ向かいます。網 B の IP-SM-GW は DEA-B に接続しているので、DEA-B は Destination-Host だけでそこに送ります。IP-SM-GW は MT Correlation ID で UE B1 を引き、RP-OA に網 A の SC を入れた SMS-DELIVER を届けます。
+TFR は、Destination-Host に応答の IP-SM-GW を、Destination-Realm にその realm を、User-Name に MT Correlation ID を入れます（TS 29.338 6.3.1.2）。SC はそのノードと接続していないので、TFR は DEA-A に行きます。DEA-A の経路表では、網 B の realm は DEA-B へ向かいます。網 B の IP-SM-GW は DEA-B に接続しているので、DEA-B は Destination-Host だけでそこに送ります。IP-SM-GW は MT Correlation ID で UE B1 を引き、RP-OA に網 A の SC を入れた SMS-DELIVER を届けます。
 
 ![IP-SM-GW-B の TFA が UE B1 の delivery report のあとで DEA を通って戻り、UE A1 への status report が TP-ST 0 になる](figures/10-interconnect.sms-b.report.svg)
 
-IP-SM-GW は、UE B1 が delivery report を送ってから TFR に答え、TFA は DEA を通って戻ります。これで網 A の SC はショートメッセージが届いたことを知り、UE A1 への status report は TP-ST 0（SME がショートメッセージを受け取った）になります（TS 23.040 9.2.3.15）。UE B1 から UE A1 への逆の向きも、網を入れ替えた同じ手順です。
+IP-SM-GW は、UE B1 が delivery report を送ってから TFR に応答し、TFA は DEA を通って戻ります。これで網 A の SC はショートメッセージが届いたことを知り、UE A1 への status report は TP-ST 0（SME がショートメッセージを受け取った）になります（TS 23.040 9.2.3.15）。UE B1 から UE A1 への逆の向きも、網を入れ替えた同じ手順です。
 
 ### 受信者が受けないとき
 
-UE B1 がショートメッセージに 480 を返すと、網 B の IP-SM-GW は TFR に DIAMETER_ERROR_ABSENT_USER で答えます。IP-SM-GW は不在を RDR で自網の HSS にも報告し、HSS は UE B1 の message waiting data に網 A の SC のアドレスを残します（TS 23.204 6.5a の手順 17）。網 A の SC も SMS-GMSC として同じ失敗を、DEA を通して網 B の realm に報告します。HSS はその報告に答えますが、中身は使いません（手順 19）。
+UE B1 がショートメッセージに 480 を返すと、網 B の IP-SM-GW は TFR に DIAMETER_ERROR_ABSENT_USER を返します。IP-SM-GW は不在を RDR で自網の HSS にも報告し、HSS は UE B1 の message waiting data に網 A の SC のアドレスを残します（TS 23.204 6.5a の手順 17）。網 A の SC も SMS-GMSC として同じ失敗を、DEA を通して網 B の realm に報告します。HSS はその報告に応答しますが、中身は使いません（手順 19）。
 
 ![UE B1 が戻ると、HSS-B が SC-A の名前と realm を Destination-Host と Destination-Realm に入れた ALR を DEA-B に送り、DEA がそれを SC-A に届ける](figures/10-interconnect.sms-absent.alert.svg)
 
@@ -430,7 +430,7 @@ IBCF は Contact をいつも替えるわけではありません。TS 24.229 5.
 
 ## IBCF の台が起動し直したとき
 
-呼の 2 つのダイアログは、その INVITE を受けた IBCF の台のプロセスの中にあります。そのプロセスが止まると呼も止まりますが、両側はそれを知りません。どちらも自分のダイアログを持ったままで、TrGW もコンテキストを持ったままです。TS 24.229 5.10.2.2 の手順 2 と 5.10.3.2 の手順 2 は、伝送の面を制御する IBCF が、自分でセッションを解放できるように、呼の Contact、CSeq、Record-Route を覚えておくとしています。
+呼の 2 つのダイアログは、その INVITE を受けた IBCF の台のプロセスの中にあります。そのプロセスが止まると呼も止まりますが、両側はそれを知りません。どちらも自分のダイアログを持ったままで、TrGW もコンテキストを持ったままです。TS 24.229 5.10.2.2 の手順 2 と 5.10.3.2 の手順 2 は、伝送の面を制御する IBCF が、自分でセッションを解放できるように、呼の Contact、CSeq、Record-Route を保持しておくとしています。
 
 IBCF の各台は、こうした記録を自分の名前の下に、呼ごとに `Store` に置きます。同じ名前で起動し直した台は、UA を動かす前に自分の記録を読み、次の関数で終わらせます。
 
@@ -482,7 +482,7 @@ func (b *IBCF) ReleaseLeftovers(records []CallRecord) {
 | SC | 番号の網は SC の番号の範囲だけで決め、番号ポータビリティは扱わない | 2 つの網の番号は重ならず、移る番号も無い |
 | IBCF | 二度と起動しない台の記録は、TrGW のコンテキストと一緒に `Store` に残る | 台は同じ名前で起動し直す |
 
-## この説明の根拠
+## 試験で確かめていること
 
 この章の説明は、次のコードと試験に照らして確かめたものです。どの試験も、このリポジトリの Go の試験として通ることを確かめています。
 
@@ -502,6 +502,6 @@ func (b *IBCF) ReleaseLeftovers(records []CallRecord) {
 
 図は、この構成の動きを手順書から描いた模式図で、キャプチャそのものではありません。
 
-## 自分で動かす場合
+## 手順書とスライドで見る
 
-この章を読むのに、構成を動かす必要はありません。実際のキャプチャで同じ流れを見たいときは、手順書の [動かす](../../guide/ja/interconnect.md#動かす) と [各キャプチャに見えるもの](../../guide/ja/interconnect.md#各キャプチャに見えるもの) に手順があります。取り決めを替えて食い違いを起こす方法は [プロファイルが食い違うとき](../../guide/ja/interconnect.md#プロファイルが食い違うとき) にあります。スライドでは [網間接続のデッキ](../../../slides/decks/ja/10-interconnect.md) の「網 A から網 B への通話」から「境界を越える会議」までのシーンが、この章とほぼ同じ順に 1 区間ずつ進みます。受信者が受けないショートメッセージは、手順書の [受信者がショートメッセージを受けないとき](../../guide/ja/interconnect.md#受信者がショートメッセージを受けないとき) にあります。
+実際のキャプチャで同じ流れを見たいときは、手順書の [動かす](../../guide/ja/interconnect.md#動かす) と [各キャプチャに見えるもの](../../guide/ja/interconnect.md#各キャプチャに見えるもの) に手順があります。取り決めを替えて食い違いを起こす方法は [プロファイルが食い違うとき](../../guide/ja/interconnect.md#プロファイルが食い違うとき) にあります。スライドでは [網間接続のデッキ](../../../slides/decks/ja/10-interconnect.md) の「網 A から網 B への通話」から「境界を越える会議」までのシーンが、この章とほぼ同じ順に 1 区間ずつ進みます。受信者が受けないショートメッセージは、手順書の [受信者がショートメッセージを受けないとき](../../guide/ja/interconnect.md#受信者がショートメッセージを受けないとき) にあります。
