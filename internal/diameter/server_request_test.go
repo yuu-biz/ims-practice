@@ -34,8 +34,8 @@ func TestServerRequestReachesThePeerThatConnected(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if resultCode(ans) != DiameterSuccess || originHost(ans) != scscf {
-		t.Errorf("answer from %q with Result-Code %d", originHost(ans), resultCode(ans))
+	if resultCode(ans) != DiameterSuccess || identityAVP(ans, avp.OriginHost) != scscf {
+		t.Errorf("answer from %q with Result-Code %d", identityAVP(ans, avp.OriginHost), resultCode(ans))
 	}
 
 	if _, err := server.Request(t.Context(), "other."+scscf, testRequest(hssNode)); !errors.Is(err, ErrPeerUnavailable) {
