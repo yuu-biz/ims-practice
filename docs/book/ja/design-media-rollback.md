@@ -6,9 +6,11 @@ UE が通話中に音声の受信ポートを A から B に変えるとしま�
 
 図はUE 1側の区間を示します。AとBは説明用のポートです。488を受け取ったP-CSCFは、中継先がAに戻ったことをHTTPの200応答で確かめてから、UE 1に488を渡します。 [図を原寸で開く](figures/05-call.rollback.forwarded.svg)
 
-この場合、P-CSCF は、2xx 以外の応答をオファーした側へ渡す前に、中継ノードを最後に成立したオファーとアンサーのアドレスへ戻します。中継ノードを戻せないとき、または中継ノードが本当に変えたのかが分からないときは、SIP の合意とメディアの経路が食い違ったままになります。そのときは、両方の当事者に BYE を送って呼を終わらせます。一方、信頼性のある 183 でプリコンディションの無いアンサーが成立した場合、この実装は後から 488 が届いても新しい設定を保ちます。この 488 は試験の相手役が返す応答で、試験の SDP にはプリコンディションがありません。このようなオファーとアンサーの成立は変更の実行とされ、変更を実行した UAS は 2xx を返すべきです（RFC 6141 3.3）。プリコンディションがあると違います。オファーとアンサーの成立は、新しいパラメータを使う用意ができたことを示すだけです。変更が実行されたとされるのは、そのパラメータでメディアを送るか受け取ったときです（同じ節）。そのため、このような re-INVITE がそのあと失敗すると、P-CSCF は両方のターミネーションを re-INVITE の前のオファーとアンサーのアドレスへ戻し、そのメディアを PCRF にもう一度渡します。
+再交渉が失敗したとき、中継ノードをどの状態へ戻し、呼を続けるか終えるか。この章はこの問いに答えます。
 
-この章では、失敗を 4 つに分けます。オファーが断られたとき、応答が来ないとき、中継ノードが変えたかどうか分からないとき、戻す操作そのものが失敗したときです。2xx がオファーを運び、ACK がアンサーを運ぶ、オファーの無い re-INVITE は、別の節で扱います。そのうえで、先に戻す、呼を終える、新しい設定のままにする、の 3 つの方法を比べます。
+この実装での結論を先に示します。P-CSCF が呼を続けるのは、中継ノードの設定が最後に成立したオファーとアンサーに一致していると分かる場合です。そのため、2xx 以外の応答をオファーした側へ渡す前に、中継ノードを戻します。中継ノードを戻せないとき、または中継ノードが本当に変えたのかが分からないときは、SIP の合意とメディアの経路が食い違ったままになります。そのときは、両方の当事者に BYE を送って呼を終わらせます。どこへ戻すかは、re-INVITE の中で信頼性のある暫定応答がアンサーを運んでいたかどうかと、そのアンサーにプリコンディションがあったかどうかで変わります。
+
+この章では、失敗を 4 つに分けます。オファーが断られたとき、応答が来ないとき、中継ノードが変えたかどうか分からないとき、戻す操作そのものが失敗したときです。2xx がオファーを運び、ACK がアンサーを運ぶ、オファーの無い re-INVITE は、別の節で扱います。章は、標準が決めていること、守る性質、失敗の場合ごとの判断、選べる方法、この実装の判断と限界の順に進みます。方法は、先に戻す、呼を終える、新しい設定のままにする、の 3 つを比べます。
 
 ## この章で扱う構成と前提
 
@@ -17,6 +19,20 @@ UE が通話中に音声の受信ポートを A から B に変えるとしま�
 オファーとアンサー、re-INVITE、信頼性のある暫定応答と PRACK は、[通話のトランザクション、ダイアログ、メディアの交渉](call-signaling.md) で扱います。IBCF と TrGW は [網間接続](interconnect.md) で、P-CSCF の台が共有する保存先は [複数台と障害で引き継ぐもの](design-shared-state.md) で扱います。
 
 この章が引く仕様は RFC 3261、RFC 3262、RFC 3264、RFC 3311、RFC 6141、TS 24.229 V18.11.0、TS 29.214 V20.0.0 です。表の中のポート A、B は説明のための例で、キャプチャの値ではありません。
+
+## 標準が決めていることと、決めていないこと
+
+標準が決めていることは、セッションの状態です。
+
+- 2xx 以外の最終応答を受け取ると、セッションは要求の前のままです（re-INVITE は RFC 3261 14.1、UPDATE は RFC 3311 5.3）。
+- 408 か 481 を受け取ったとき、または応答がまったく来なかったとき、UAC はダイアログを終わらせるべきです（RFC 3261 12.2.1.2。14.1 と RFC 3311 5.3 もこれを繰り返しています）。
+- アンサーは 2xx か信頼性のある暫定応答に入ります。同じアンサーを、それより前の暫定応答に入れてもかまいません（RFC 3261 13.2.1）。
+- re-INVITE の中で変更をもう実行した UAS は、誤りの応答ではなく 2xx を返すべきです（RFC 6141 3.3）。変更が実行されたとされるのは、そのストリームのプリコンディションの無いオファーとアンサーが成立したときか、新しいパラメータでメディアを送るか受け取ったときです。プリコンディションのあるオファーとアンサーは、成立しただけでは実行に数えません（同じ節）。それでも誤りの応答を受け取った UAC は、両者のセッションの見方をそろえるために、新しいオファーを送ります（RFC 6141 3.4）。
+- プリコンディションを使う UE は、セッションの変更に必要な資源を網が確保できないとき、CANCEL で変更をやめます（TS 24.229 6.1.4.2 の項目 b）。取り消された re-INVITE も、2xx 以外の応答で終わります。この取り消しは、信頼性のある暫定応答がプリコンディションのあるアンサーを運んだあとに来ることもあります。そのアンサーだけでは変更は実行されていないので（RFC 6141 3.3）、このあとの節で新しい設定を保つ、プリコンディションの無いアンサーの場合とは別です。
+
+決めていないのは、中継ノードの扱いです。TS 24.229 6.7.2.1 は、IMS-ALG がオファーを受けたら中継ノードのアドレスで新しいオファーを作るよう定めていますが、そのオファーが断られたときの手順はありません。中継ノードの送り先を、オファーのときに変えるかアンサーのときに変えるかも、決めていません。中継ノードが応答しないときにどうするかも同じです。これらはこの実装が選ぶことです。
+
+呼を終わらせる手順は TS 24.229 にあります。P-CSCF が既存のセッションを解放するときの BYE の作り方は 5.2.8.1.2 にあります。ただし、5.2.8.1.2 が解放のきっかけとして挙げるのは、無線や bearer の資源を失ったとき、信号の bearer を失ったとき、応答に入ったオファーがローカルポリシーに合わないとき、の 3 つです。中継ノードの失敗はその中にありません。この場合に 5.2.8.1.2 の BYE を使うのは、この実装の選択です。IBCF には別の規定があります。伝送の面を制御する IBCF は、TrGW などから伝送の面の誤りを知らされたら、両側に BYE を送ってよい、とされています（5.10.2.4、5.10.3.4）。
 
 ## 合意と中継ノードの設定が同時に決まらない理由
 
@@ -46,30 +62,102 @@ UE がポート A で受けている通話で、UE がポート B へ移る re-I
 | 488 が UE に届いた | A | なし | A |
 
 488 が届けば、UE はオファーで提案したポート B で受けるのをやめ、次のオファーを送れます。
-P-CSCF は `unanswered` で中継先を戻し、`ims.Finish` で拒否を渡します。中継先を戻せなければ、`answered` で呼を解放し、両端に BYE を送ります。
+
+## 守る性質
+
+この実装の P-CSCF と IBCF は、再交渉がどこで失敗しても、次の性質を崩さないように作っています。このあとの節の判断は、どれもこのどれかを守るためのものです。
+
+1. **呼を続けるのは、中継ノードの設定が最後に成立したオファーとアンサーに一致していると分かるときだけ。** 一致させられないか、一致しているかが分からなければ、呼を終わらせます。
+2. **2xx 以外の応答は、中継ノードを戻してから渡す。** 断られたことを受け取った当事者は、新しいアドレスで受けるのをやめてよいためです（RFC 3264 8.3.1）。
+3. **何も変えていないと分かるときだけ、要求を断って呼を残す。** 中継ノードが誤りで応答したときと、P-CSCF が中継ノードに何も頼まなかったときです。応答が来ないことを、何も変わらなかったことと取り違えません。
+4. **PCRF に伝えるのは、成立したオファーとアンサーのメディア。** 例外は、信頼性のある暫定応答に入ったプリコンディションのあるアンサーです。そのあと re-INVITE が誤りの応答で終われば、re-INVITE の前のメディアを PCRF にもう一度渡します。
+5. **最終応答の 2xx は、中継ノードが受け取らなくても先へ渡し、呼を終えるのはそのあと。** 2xx に入ったアンサーやオファーは、誰も断れないためです。BYE が 2xx を追い越さないようにします。
+6. **戻す先は、次の要求を扱う台が読める場所に置く。** P-CSCF は成立したアドレスを、台が共有する保存先のダイアログの記録に置きます。IBCF では呼の中の要求がいつも同じ台に戻るので、その台のメモリに置きます。
+
+## アンサーが成立したときに記録するもの
+
+このあとの節の判断は、P-CSCF がアンサーを受けたときに記録した値を読みます。最後に成立したアドレスは、P-CSCF ではダイアログの記録 `RelayContext` にあります。
+
+[internal/pcscf/dialog.go](../../../internal/pcscf/dialog.go)
+
+```go
+	// AccessRemote and CoreRemote are where the access and the core
+	// termination send for the last offer and answer that are done: where
+	// the UE, and the party on the network side, take their media. A
+	// request whose offer gets no 2xx leaves the session as it was before
+	// the request (RFC 3261 14.1, RFC 3311 5.3), and the termination that
+	// the offer moved goes back there (goBack). An answer without
+	// preconditions in a reliable provisional response carries the change
+	// out, and stays though the re-INVITE then fails; one with
+	// preconditions only makes the new media ready (RFC 6141 3.3), and
+	// after such a failure both terminations go back, and the Dialog
+	// keeps the addresses before the re-INVITE again (takeBack). The relay
+	// cannot be asked, and the next request of the dialog may pass another
+	// P-CSCF instance, so the Dialog keeps them. Not valid in a Dialog of
+	// a P-CSCF that kept neither.
+	AccessRemote netip.AddrPort
+	CoreRemote   netip.AddrPort
+```
+
+コメントが、この値を保存先に置く理由を 2 つ挙げています。1 つは、中継ノードの制御の操作が `Add`、`Modify`、`Subtract` だけで、いまの設定を尋ねる操作が無いことです。もう 1 つは、同じダイアログの次の要求が、別の P-CSCF の台を通るかもしれないことです。どの台が応答を扱っても戻せるように、戻す先を台の外に置きます。
+
+オファーを運ぶ要求では、この値が書き換わるのは、アンサーが成立したときだけです。P-CSCF が応答の SDP を中継ノードに通した直後の処理です。PCRF が変わったメディアを知らされるのも、このときだけです。オファーの無い re-INVITE では順が逆になります。これは後の [オファーの無い re-INVITE](#オファーの無い-re-invite) で扱います。
 
 [internal/pcscf/session.go](../../../internal/pcscf/session.go)
 
 ```go
-	unanswered(final, err)
-	ims.Finish(st, final, err)
-	answered(final, err)
+		if resp.StatusCode < 200 && !resp.Requires(sip.Option100rel) {
+			// The SDP of a provisional response that is not reliable is no
+			// answer (RFC 3261 13.2.1). The relay sends where it says, so
+			// that early media of the session being renegotiated reaches the
+			// party that offered, and goBack takes that back when the request
+			// fails. Nothing else of the session follows it: the media that
+			// the dialog keeps and that the PCRF has authorised stay those of
+			// the last offer and answer that are done, which is what the
+			// session carries until this offer is answered.
+			previewed = sent
+			return
+		}
+		if !settled && d.Relay != nil {
+			_, _, err := p.store.UpdateDialog(context.Background(), d.Key, func(d *Dialog) {
+				if d.Relay != nil {
+					d.Relay = d.Relay.agreeing(facingSender(toUE), offered).agreeing(facingSender(!toUE), sent)
+				}
+			})
+			if err != nil {
+				// The response goes on; a later offer that gets no 2xx puts
+				// the relay back where the offer and answer before this one
+				// said.
+				log.Warn("the dialog keeps the offer and answer before this one: the store failed", "error", err.Error())
+			}
+		}
+		if !settled && resp.StatusCode < 200 && withPreconditions(received) {
+			ready, prepared = true, sent
+		}
+		settled = true
+		// A 2xx to a re-INVITE comes again until its ACK arrives.
+		if authorized || d.PolicySession == "" || p.policy == nil {
+			return
+		}
+		authorized = true
+		media := AuthorizedMedia{UE: ue, SDP: policy.OfferAnswer{Offer: offer, Answer: ueSide(received, resp.Body, !toUE), UEOffered: !toUE}}
+		_, err = p.policy.AuthorizeMedia(context.Background(), policy.MediaRequest{
+			Session:   d.PolicySession,
+			UE:        media.UE,
+			SDP:       media.SDP,
+			Subscribe: mediaEvents,
+		})
+		if err != nil {
+			log.Warn("the PCRF refused the changed media", "policy_session", string(d.PolicySession), "error", err.Error())
+			return
+		}
+		log.Info("changed media authorised", "policy_session", string(d.PolicySession))
+		p.noteAuthorized(d.Key, media, log)
 ```
 
+入力は、要求への応答 `resp` と、その SDP を中継ノードに通した結果 `sent`（応答した側がメディアを受けるアドレス）です。信頼性のない暫定応答の SDP は、アンサーではありません（RFC 3261 13.2.1、14.1）。同じアンサーを先に見せているだけです。中継ノードはもうその SDP のアドレスへ送っています。再交渉中のセッションの early media を、オファーした側へ届けるためです。そのアドレスは、あとで戻せるように `previewed` に保持します。それ以外は何も変えません。関数はそこで戻り、成立したアドレスは最後のオファーとアンサーのままで、PCRF にも何も伝えません。2xx か信頼性のある暫定応答なら、オファーのアドレス `offered` と応答した側のアドレス `sent` を、成立したアドレスとして保存先に書き、`settled` を真にします。そのアンサーが信頼性のある暫定応答に入っていて、プリコンディションを含むとき（`withPreconditions`）は、`ready` も真にし、戻すときのために `sent` を `prepared` に保持します。書き込みに失敗しても、応答は先へ進みます。その場合、このあとのオファーが断られると、中継ノードはこの 1 つ前の成立したアドレスへ戻ります。これはこの実装の限界の 1 つです。
 
-## 標準が決めていることと、決めていないこと
-
-標準が決めていることは、セッションの状態です。
-
-- 2xx 以外の最終応答を受け取ると、セッションは要求の前のままです（re-INVITE は RFC 3261 14.1、UPDATE は RFC 3311 5.3）。
-- 408 か 481 を受け取ったとき、または応答がまったく来なかったとき、UAC はダイアログを終わらせるべきです（RFC 3261 12.2.1.2。14.1 と RFC 3311 5.3 もこれを繰り返しています）。
-- アンサーは 2xx か信頼性のある暫定応答に入ります。同じアンサーを、それより前の暫定応答に入れてもかまいません（RFC 3261 13.2.1）。
-- re-INVITE の中で変更をもう実行した UAS は、誤りの応答ではなく 2xx を返すべきです（RFC 6141 3.3）。変更が実行されたとされるのは、そのストリームのプリコンディションの無いオファーとアンサーが成立したときか、新しいパラメータでメディアを送るか受け取ったときです。プリコンディションのあるオファーとアンサーは、成立しただけでは実行に数えません（同じ節）。それでも誤りの応答を受け取った UAC は、両者のセッションの見方をそろえるために、新しいオファーを送ります（RFC 6141 3.4）。
-- プリコンディションを使う UE は、セッションの変更に必要な資源を網が確保できないとき、CANCEL で変更をやめます（TS 24.229 6.1.4.2 の項目 b）。取り消された re-INVITE も、2xx 以外の応答で終わります。この取り消しは、信頼性のある暫定応答がプリコンディションのあるアンサーを運んだあとに来ることもあります。そのアンサーだけでは変更は実行されていないので（RFC 6141 3.3）、このあとの節で新しい設定を保つ、プリコンディションの無いアンサーの場合とは別です。
-
-決めていないのは、中継ノードの扱いです。TS 24.229 6.7.2.1 は、IMS-ALG がオファーを受けたら中継ノードのアドレスで新しいオファーを作るよう定めていますが、そのオファーが断られたときの手順はありません。中継ノードの送り先を、オファーのときに変えるかアンサーのときに変えるかも、決めていません。中継ノードが応答しないときにどうするかも同じです。これらはこの実装が選ぶことです。
-
-呼を終わらせる手順は TS 24.229 にあります。P-CSCF が既存のセッションを解放するときの BYE の作り方は 5.2.8.1.2 にあります。ただし、5.2.8.1.2 が解放のきっかけとして挙げるのは、無線や bearer の資源を失ったとき、信号の bearer を失ったとき、応答に入ったオファーがローカルポリシーに合わないとき、の 3 つです。中継ノードの失敗はその中にありません。この場合に 5.2.8.1.2 の BYE を使うのは、この実装の選択です。IBCF には別の規定があります。伝送の面を制御する IBCF は、TrGW などから伝送の面の誤りを知らされたら、両側に BYE を送ってよい、とされています（5.10.2.4、5.10.3.4）。
+PCRF が変わったサービス情報を受け取るのは、そのあとです。ダイアログの PCRF のセッションで伝えます（TS 29.214 A.1、4.4.2）。この情報は、オファーとアンサーが成立したセッションのメディアを表し、網はそこに書かれたメディアの資源を確保します。信頼性のない 183 の SDP でこれを送ると、そのあと要求が失敗したときに、セッションが一度も受け入れていないオファーのメディアのために bearer が確保されたまま残ります。`authorized` は、ACK が届くまで繰り返し届く re-INVITE の 2xx で、同じ情報を 2 回送らないためのものです。PCRF がメディアを受け取ったら、`noteAuthorized` がそれを `takeBack` のために、ダイアログの記録の `Authorized` に置きます。最初の INVITE は違います。守るべき前のメディアが無いので、P-CSCF は信頼性のない 183 のアンサーも PCRF に伝え、呼の early media に bearer を用意します（[VoLTE の登録と通話](volte.md#通話のメディアの-aar)）。
 
 ## オファーが断られたとき
 
@@ -89,7 +177,11 @@ P-CSCF は `unanswered` で中継先を戻し、`ims.Finish` で拒否を渡し�
 	answered(final, err)
 ```
 
-`unanswered` が中継ノードを戻し、`ims.Finish` が応答をオファーした側へ渡し、`answered` が必要なら呼を解放します。戻す処理が、応答を渡す処理より前にあります。`unanswered` の中身は次のとおりです。
+`unanswered` が中継ノードを戻し、`ims.Finish` が応答をオファーした側へ渡し、`answered` が必要なら呼を解放します。戻す処理が、応答を渡す処理より前にあります。
+
+### 応答を渡す前に中継ノードを戻す
+
+`unanswered` の中身は次のとおりです。
 
 [internal/pcscf/session.go](../../../internal/pcscf/session.go)
 
@@ -116,9 +208,48 @@ P-CSCF は `unanswered` で中継先を戻し、`ims.Finish` で拒否を渡し�
 	}
 ```
 
-何もしない場合が 3 つあります。2xx で終わったとき、プリコンディションの無いアンサーがもう成立していたとき（`settled` が真で `ready` が偽）、P-CSCF が呼の解放をもう決めていたとき（`releasing` が `noRelease` でない）です。1 つ目に当たるかは、`answeredWith2xx` が `Proxy` の返したものから見分けます。2xx は `final` として返るか、re-INVITE なら `Proxy` が自分で先へ渡し、そのときは最終応答も誤りも返しません。2 つ目は、re-INVITE への信頼性のある 183 にプリコンディションの無いアンサーが入っていた場合です。そのオファーとアンサーは終わっていて、変更は実行されたものとされます。RFC 6141 3.3 は、このように変更を実行した UAS に 2xx を返すよう求めていますが、それでも re-INVITE が 488 で終わることはあります。そのときも戻すものはありません。どちらのターミネーションも、そのオファーとアンサーのアドレスへ送り続け、PCRF もそのアンサーのメディアを許可したままです。両者の見方をそろえるのは、UAC が送る次のオファーです（RFC 6141 3.4）。
+何もしない場合が 3 つあります。2xx で終わったとき、プリコンディションの無いアンサーがもう成立していたとき（`settled` が真で `ready` が偽）、P-CSCF が呼の解放をもう決めていたとき（`releasing` が `noRelease` でない）です。1 つ目に当たるかは、`answeredWith2xx` が `Proxy` の返したものから見分けます。2xx は `final` として返るか、re-INVITE なら `Proxy` が自分で先へ渡し、そのときは最終応答も誤りも返しません。2 つ目は、このあとの小節で扱います。
 
 それ以外では、オファーした側に面したターミネーションを `offered` から戻します。信頼性のない暫定応答の SDP で動かしたもう一方のターミネーションも、`previewed` から戻します。PCRF には、このオファーのこともその SDP のことも伝えていないので、PCRF の側で戻すものはありません。P-CSCF が最後に PCRF に伝えたのは、いまも最後に成立したオファーとアンサーのメディアです。どちらかのターミネーションが戻らなければ `stuck` が真になり、`releasing` を `releaseWhenEnded` にします。応答を渡したあとで呼を解放するという意味です。
+
+戻す操作は `goBack` です。
+
+[internal/pcscf/session.go](../../../internal/pcscf/session.go)
+
+```go
+func (p *PCSCF) goBack(rc *RelayContext, side agw.TerminationID, offered netip.AddrPort, log *slog.Logger) bool {
+	if rc == nil {
+		return true
+	}
+	agreed := rc.agreed(side)
+	if !offered.IsValid() || !agreed.IsValid() || offered == agreed {
+		return true
+	}
+	relay, err := p.relayOf(*rc)
+	if err == nil {
+		ctx, cancel := relayContext()
+		err = relay.Modify(ctx, rc.ID, side, agw.TerminationRequest{Remote: agreed, Latch: relatching(side, offered, agreed)})
+		cancel()
+	}
+	if err != nil {
+		log.Warn("the media relay does not go back to the last offer and answer: the P-CSCF releases the dialog",
+			"context", rc.ID, "termination", string(side), "error", err.Error())
+		return false
+	}
+	log.Info("the media relay sends where the last offer and answer said again", "context", rc.ID, "termination", string(side), "remote", agreed.String())
+	return true
+}
+```
+
+入力は、ダイアログの記録にある中継ノードのコンテキスト `rc`、戻すターミネーション `side`、オファーが動かしたアドレス `offered` です。最初の条件で、戻す必要の無い場合を除きます。オファーがアドレスを変えなかったとき（ポートを変えない保留など）は、`offered` と成立したアドレスが同じなので、`Modify` を送りません。必要なときだけ、成立したアドレスを `Remote` にした `Modify` を 1 回送ります。戻すことも、アドレスを動かすことに変わりはないので、アクセス側のターミネーションには、オファーのときと同じくラッチし直しも求めます（`relatching`）。ラッチしたターミネーションは、`Remote` を変えるだけでは送り先を変えないからです。オファーの前のアドレスに戻った UE から届くパケットに、ターミネーションがついていきます（`internal/pcscf/latch_test.go` の `TestRejectedOfferAsksTheAccessTerminationToLatchBack`）。この `Modify` は、オファーのときと同じく、中継ノードへの要求ごとの期限の中で応答を待ちます。期限は `agw.RequestTimeout` の 2 秒です。
+
+### プリコンディションの無いアンサーのあとは新しい設定を保つ
+
+re-INVITE への信頼性のある 183 にプリコンディションの無いアンサーが入っていた場合、中継ノードはそのアンサーを受け取り、`settled` が真になります。`ready` は偽のままなので、`unanswered` は何もしません。そのオファーとアンサーは終わっていて、変更は実行されたものとされます。RFC 6141 3.3 は、このように変更を実行した UAS に 2xx を返すよう求めていますが、それでも re-INVITE が 488 で終わることはあります。この実装の試験では、試験の相手役がこの 488 を返します。試験の SDP にはプリコンディションがありません。
+
+この 488 のあとも戻すものはありません。どちらのターミネーションも、そのオファーとアンサーのアドレスへ送り続け、PCRF もそのアンサーのメディアを許可したままです。この実装は、後から 488 が届いても新しい設定を保ちます。両者の見方をそろえるのは、UAC が送る次のオファーです（RFC 6141 3.4）。
+
+### プリコンディションのあるアンサーのあとは両側と PCRF を戻す
 
 信頼性のある 183 のアンサーにプリコンディションが入っていたときは、`ready` が真で、`unanswered` は先へ進みます。そのオファーとアンサーは、新しいメディアの用意ができたことを示すだけです（RFC 6141 3.3）。そのあと UAS が、自分の網で資源を確保できずに 580 を返したとき（TS 24.229 6.1.4.3）や、自分の網で確保できなかった UE の CANCEL のあとに 487 を返したとき（6.1.4.2 の項目 b）は、何も実行していません。セッションは re-INVITE の前のままです（RFC 3261 14.1）。そこで両方のターミネーションを戻します。オファーした側に面したものは `offered` から、もう一方は、183 のアンサーで送り先にした `prepared` から戻します。両方が戻ったら、`takeBack` がダイアログの記録と PCRF を `d` に戻します。`d` は、re-INVITE が届いたときの記録です。
 
@@ -159,36 +290,7 @@ func (p *PCSCF) takeBack(d Dialog, log *slog.Logger) {
 
 `d.Authorized` は、re-INVITE の前に PCRF が最後にサービス情報を受け取ったオファーとアンサーです。PCRF は 183 のアンサーのサービス情報も受け取っています。P-CSCF は SDP のアンサーを含むどの SIP のメッセージでもサービス情報を送り（TS 29.214 A.1）、プリコンディションを使うときは、UE が新しいメディアの資源を確保するために、まさにそのときその bearer が要るためです。誤りの応答のあとは、その bearer がセッションに無いメディアを運ぶことになるので、re-INVITE の前のメディアを PCRF にもう一度渡します。P-CSCF はセッションのサービス情報をいつでも変えられます（TS 29.214 4.4.2）。ダイアログの記録も re-INVITE の前のアドレスとメディアに戻るので、このあとのオファーが失敗しても、そこへ戻ります。PCRF が断ったときは、PCRF がいま持っているメディアを記録に残します。
 
-戻す操作は `goBack` です。
-
-[internal/pcscf/session.go](../../../internal/pcscf/session.go)
-
-```go
-func (p *PCSCF) goBack(rc *RelayContext, side agw.TerminationID, offered netip.AddrPort, log *slog.Logger) bool {
-	if rc == nil {
-		return true
-	}
-	agreed := rc.agreed(side)
-	if !offered.IsValid() || !agreed.IsValid() || offered == agreed {
-		return true
-	}
-	relay, err := p.relayOf(*rc)
-	if err == nil {
-		ctx, cancel := relayContext()
-		err = relay.Modify(ctx, rc.ID, side, agw.TerminationRequest{Remote: agreed, Latch: relatching(side, offered, agreed)})
-		cancel()
-	}
-	if err != nil {
-		log.Warn("the media relay does not go back to the last offer and answer: the P-CSCF releases the dialog",
-			"context", rc.ID, "termination", string(side), "error", err.Error())
-		return false
-	}
-	log.Info("the media relay sends where the last offer and answer said again", "context", rc.ID, "termination", string(side), "remote", agreed.String())
-	return true
-}
-```
-
-入力は、ダイアログの記録にある中継ノードのコンテキスト `rc`、戻すターミネーション `side`、オファーが動かしたアドレス `offered` です。最初の条件で、戻す必要の無い場合を除きます。オファーがアドレスを変えなかったとき（ポートを変えない保留など）は、`offered` と成立したアドレスが同じなので、`Modify` を送りません。必要なときだけ、成立したアドレスを `Remote` にした `Modify` を 1 回送ります。戻すことも、アドレスを動かすことに変わりはないので、アクセス側のターミネーションには、オファーのときと同じくラッチし直しも求めます（`relatching`）。ラッチしたターミネーションは、`Remote` を変えるだけでは送り先を変えないからです。オファーの前のアドレスに戻った UE から届くパケットに、ターミネーションがついていきます（`internal/pcscf/latch_test.go` の `TestRejectedOfferAsksTheAccessTerminationToLatchBack`）。この `Modify` は、オファーのときと同じく、中継ノードへの要求ごとの期限の中で応答を待ちます。期限は `agw.RequestTimeout` の 2 秒です。
+### 中継ノード自身がオファーを断ったとき
 
 もう 1 つの断り方があります。オファーが P-CSCF を通るときに、中継ノード自身がオファーの `Modify` を断る場合です。中継ノードが誤りで応答したときの約束は、制御の API が決めています。
 
@@ -238,7 +340,7 @@ P-CSCF は、要求にどう応答し、呼を残すかどうかを、`notRelaye
 	p.release(d.Key, SDPNotRelayed, false, log)
 ```
 
-入力は、オファーを中継ノードに通せなかった理由 `err` です。呼を残す（`keep`）のは、中継ノードが何も変えていないと分かる場合だけです。P-CSCF が SDP を読めず、中継ノードに何も頼まなかったとき（`errBody`）と、中継ノードが誤りで応答したとき（`ErrRejected`）です。ただし、コンテキストやターミネーションが無いという誤り（`mediaGone`）は、誤りで応答していても除きます。メディアはもう無く、このあとのオファーもすべて同じように断られるからです。PRACK も除きます。UAS が信頼性のある暫定応答を送り直しても、UAC はそれに PRACK を送り直すべきではないので（RFC 3262 4）、信頼性のある応答が確認されないまま残るためです。
+入力は、オファーを中継ノードに通せなかった理由 `err` です。呼を残す（`keep`）のは、中継ノードが何も変えていないと分かる場合だけです。P-CSCF が SDP を読めず、中継ノードに何も頼まなかったとき（`errBody`）と、中継ノードが誤りで応答したとき（`ErrRejected`）です。ただし、コンテキストやターミネーションが無いという誤り（`mediaGone`）は、誤りで応答していても除きます。コンテキストのある中継ノードを、この P-CSCF が一覧に持たないとき（`errRelayNotListed`）も、`mediaGone` に含まれます。メディアはもう無く、このあとのオファーもすべて同じように断られるからです。PRACK も除きます。UAS が信頼性のある暫定応答を送り直しても、UAC はそれに PRACK を送り直すべきではないので（RFC 3262 4）、信頼性のある応答が確認されないまま残るためです。
 
 それ以外では、P-CSCF は要求に 500 などで応答してから、呼を解放します。解放では、両方の当事者に BYE を送り、PCRF のセッションと中継ノードのコンテキストを解放します。
 
@@ -481,7 +583,7 @@ PCRF がオファーとアンサーを受け取るのは、PRACK が通るとき
 | オファーを運んだ信頼性のある 183 への PRACK のアンサーを、中継ノードが受け取らない | 応答した側に面した側が分からない | 決められない | P-CSCF が PRACK に 500 を返し、両方へ BYE |
 | 戻す `Modify` が失敗した | オファーのアドレスのまま | 戻せなかった | 2xx 以外の応答を渡してから、両方へ BYE |
 
-呼が続くのは、中継ノードの設定が最後に成立したオファーとアンサーに一致していると P-CSCF に分かる場合です。一致させられないか、一致しているかが分からなければ、呼を終わらせます。
+表の行はすべて 1 つ目の性質に従っています。呼が続くのは、中継ノードの設定が最後に成立したオファーとアンサーに一致していると P-CSCF に分かる場合です。一致させられないか、一致しているかが分からなければ、呼を終わらせます。
 
 ## 3 つの方法を比べる
 
@@ -512,93 +614,9 @@ PCRF がオファーとアンサーを受け取るのは、PRACK が通るとき
 - 中継ノードの失敗で呼を終わらせるときの BYE は 5.2.8.1.2 の手順ですが、その節はこのきっかけを挙げていません。この実装の選択です。BYE の Reason は `SIP;cause=503;text="Service Unavailable"` です。
 - PCRF が変わったメディアを断ったときは、P-CSCF はログに残すだけです。呼は前に許可されたまま続きます（コードの `SIMPLIFIED:`。TS 29.214 4.4.2）。
 
-**IBCF。** 規則は P-CSCF と同じで、アンサー成立前なら 2xx 以外の応答を渡す前に TrGW を戻し、戻せなければ呼を解放します。信頼性のある暫定応答のプリコンディションのあるアンサーのあとは、そのアンサーの前の `agreed` を覚え（`prepares`）、誤りの応答のあとにそれを戻して、両方のターミネーションも戻します（`takeBack`）。簡略化したことは P-CSCF と同じです。違うのは、成立したアドレスの置き場です。IBCF は B2BUA で、呼の 2 つのダイアログは、その INVITE を受けた台のプロセスの中にあります。ダイアログの中の要求は、いつも同じ台に戻ってきます。そのため、成立したアドレスもその台のメモリに置けば足ります。台が止まれば呼も止まり、保存先が残っていれば、同じ名前で起動し直した台がその記録から呼を終わらせます（[網間接続](interconnect.md) と [保守で止めることと、突然失うこと](design-maintenance.md)）。
+**IBCF。** 規則は P-CSCF と同じで、アンサー成立前なら 2xx 以外の応答を渡す前に TrGW を戻し、戻せなければ呼を解放します。信頼性のある暫定応答のプリコンディションのあるアンサーのあとは、そのアンサーの前の `agreed` を保持し（`prepares`）、誤りの応答のあとにそれを戻して、両方のターミネーションも戻します（`takeBack`）。簡略化したことは P-CSCF と同じです。違うのは、成立したアドレスの置き場です。IBCF は B2BUA で、呼の 2 つのダイアログは、その INVITE を受けた台のプロセスの中にあります。ダイアログの中の要求は、いつも同じ台に戻ってきます。そのため、成立したアドレスもその台のメモリに置けば足ります。台が止まれば呼も止まり、保存先が残っていれば、同じ名前で起動し直した台がその記録から呼を終わらせます（[網間接続](interconnect.md) と [保守で止めることと、突然失うこと](design-maintenance.md)）。
 
 **同時に進むオファー。** 2 つの当事者が、別々の要求でそれぞれオファーを送ることがあります。IBCF は、ある要求が失敗したとき、その要求が動かしたターミネーションだけを戻します（`movedFor`）。もう一方の要求が動かしたターミネーションは、その要求の結果を待ちます。
-
-## 成立したアドレスを保存する分岐
-
-最後に成立したアドレスは、P-CSCF ではダイアログの記録 `RelayContext` にあります。
-
-[internal/pcscf/dialog.go](../../../internal/pcscf/dialog.go)
-
-```go
-	// AccessRemote and CoreRemote are where the access and the core
-	// termination send for the last offer and answer that are done: where
-	// the UE, and the party on the network side, take their media. A
-	// request whose offer gets no 2xx leaves the session as it was before
-	// the request (RFC 3261 14.1, RFC 3311 5.3), and the termination that
-	// the offer moved goes back there (goBack). An answer without
-	// preconditions in a reliable provisional response carries the change
-	// out, and stays though the re-INVITE then fails; one with
-	// preconditions only makes the new media ready (RFC 6141 3.3), and
-	// after such a failure both terminations go back, and the Dialog
-	// keeps the addresses before the re-INVITE again (takeBack). The relay
-	// cannot be asked, and the next request of the dialog may pass another
-	// P-CSCF instance, so the Dialog keeps them. Not valid in a Dialog of
-	// a P-CSCF that kept neither.
-	AccessRemote netip.AddrPort
-	CoreRemote   netip.AddrPort
-```
-
-コメントが、この値を保存先に置く理由を 2 つ挙げています。1 つは、中継ノードの制御の操作が `Add`、`Modify`、`Subtract` だけで、いまの設定を尋ねる操作が無いことです。もう 1 つは、同じダイアログの次の要求が、別の P-CSCF の台を通るかもしれないことです。どの台が応答を扱っても戻せるように、戻す先を台の外に置きます。
-
-オファーを運ぶ要求では、この値が書き換わるのは、アンサーが成立したときだけです。P-CSCF が応答の SDP を中継ノードに通した直後の処理です。PCRF が変わったメディアを知らされるのも、このときだけです。オファーの無い re-INVITE では順が逆になります。これは後の [オファーの無い re-INVITE](#オファーの無い-re-invite) で扱います。
-
-[internal/pcscf/session.go](../../../internal/pcscf/session.go)
-
-```go
-		if resp.StatusCode < 200 && !resp.Requires(sip.Option100rel) {
-			// The SDP of a provisional response that is not reliable is no
-			// answer (RFC 3261 13.2.1). The relay sends where it says, so
-			// that early media of the session being renegotiated reaches the
-			// party that offered, and goBack takes that back when the request
-			// fails. Nothing else of the session follows it: the media that
-			// the dialog keeps and that the PCRF has authorised stay those of
-			// the last offer and answer that are done, which is what the
-			// session carries until this offer is answered.
-			previewed = sent
-			return
-		}
-		if !settled && d.Relay != nil {
-			_, _, err := p.store.UpdateDialog(context.Background(), d.Key, func(d *Dialog) {
-				if d.Relay != nil {
-					d.Relay = d.Relay.agreeing(facingSender(toUE), offered).agreeing(facingSender(!toUE), sent)
-				}
-			})
-			if err != nil {
-				// The response goes on; a later offer that gets no 2xx puts
-				// the relay back where the offer and answer before this one
-				// said.
-				log.Warn("the dialog keeps the offer and answer before this one: the store failed", "error", err.Error())
-			}
-		}
-		if !settled && resp.StatusCode < 200 && withPreconditions(received) {
-			ready, prepared = true, sent
-		}
-		settled = true
-		// A 2xx to a re-INVITE comes again until its ACK arrives.
-		if authorized || d.PolicySession == "" || p.policy == nil {
-			return
-		}
-		authorized = true
-		media := AuthorizedMedia{UE: ue, SDP: policy.OfferAnswer{Offer: offer, Answer: ueSide(received, resp.Body, !toUE), UEOffered: !toUE}}
-		_, err = p.policy.AuthorizeMedia(context.Background(), policy.MediaRequest{
-			Session:   d.PolicySession,
-			UE:        media.UE,
-			SDP:       media.SDP,
-			Subscribe: mediaEvents,
-		})
-		if err != nil {
-			log.Warn("the PCRF refused the changed media", "policy_session", string(d.PolicySession), "error", err.Error())
-			return
-		}
-		log.Info("changed media authorised", "policy_session", string(d.PolicySession))
-		p.noteAuthorized(d.Key, media, log)
-```
-入力は、要求への応答 `resp` と、その SDP を中継ノードに通した結果 `sent`（応答した側がメディアを受けるアドレス）です。信頼性のない暫定応答の SDP は、アンサーではありません（RFC 3261 13.2.1、14.1）。同じアンサーを先に見せているだけです。中継ノードはもうその SDP のアドレスへ送っています。再交渉中のセッションの early media を、オファーした側へ届けるためです。そのアドレスは、あとで戻せるように `previewed` に保持します。それ以外は何も変えません。関数はそこで戻り、成立したアドレスは最後のオファーとアンサーのままで、PCRF にも何も伝えません。2xx か信頼性のある暫定応答なら、オファーのアドレス `offered` と応答した側のアドレス `sent` を、成立したアドレスとして保存先に書き、`settled` を真にします。そのアンサーが信頼性のある暫定応答に入っていて、プリコンディションを含むとき（`withPreconditions`）は、`ready` も真にし、戻すときのために `sent` を `prepared` に保持します。書き込みに失敗しても、応答は先へ進みます。その場合、このあとのオファーが断られると、中継ノードはこの 1 つ前の成立したアドレスへ戻ります。これはこの実装の限界の 1 つです。
-
-PCRF が変わったサービス情報を受け取るのは、そのあとです。ダイアログの PCRF のセッションで伝えます（TS 29.214 A.1、4.4.2）。この情報は、オファーとアンサーが成立したセッションのメディアを表し、網はそこに書かれたメディアの資源を確保します。信頼性のない 183 の SDP でこれを送ると、そのあと要求が失敗したときに、セッションが一度も受け入れていないオファーのメディアのために bearer が確保されたまま残ります。`authorized` は、ACK が届くまで繰り返し届く re-INVITE の 2xx で、同じ情報を 2 回送らないためのものです。PCRF がメディアを受け取ったら、`noteAuthorized` がそれを `takeBack` のために、ダイアログの記録の `Authorized` に置きます。最初の INVITE は違います。守るべき前のメディアが無いので、P-CSCF は信頼性のない 183 のアンサーも PCRF に伝え、呼の early media に bearer を用意します（[VoLTE の登録と通話](volte.md#通話のメディアの-aar)）。
 
 ## 試験で確かめていること
 
