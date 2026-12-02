@@ -368,7 +368,7 @@ units:
       - RFC 4240 3, 5
       - RFC 5009
     evidence: [code, test]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
   - id: mrf-customized-alerting-tone
     question:
       ja: 着信者が選んだ呼び出し音は、誰がいつ頼み、どう発信者に届くのか
@@ -393,7 +393,7 @@ units:
       - RFC 4796
       - RFC 5009
     evidence: [code, test]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
   - id: mrf-conference-lifetime
     question:
       ja: 会議の資源はいつ作られていつ消え、戻ってきた参加者の INVITE はどう見分けられるのか
@@ -419,7 +419,7 @@ units:
       - RFC 7647 5
       - GSMA IR.92 v24.0 2.3.3
     evidence: [code, test]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
   - id: design-registration-order
     question:
       ja: 初回、更新、解除、遅れた要求、認証の時間切れを、どの識別子と状態で分け、それぞれ何を変えてよいか。読む、比べる、書くを、複数の台のあいだで 1 つの手順にするものは何か
