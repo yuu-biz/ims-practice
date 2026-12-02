@@ -83,7 +83,7 @@ events:
   - {id: st-closing, val: Closing, note: DPA を待つ, at: scscf.phase, slot: phase}
   - {id: st-closed, val: Closed, note: 接続を閉じた, at: scscf.phase, slot: phase}
   - {id: wd-okay, val: OKAY, note: 監視のタイマーを始める, at: scscf.watchdog, slot: wd}
-  - {id: wd-pending, val: OKAY/Pending, note: DWR の答えを待つ, at: scscf.watchdog, slot: wd}
+  - {id: wd-pending, val: OKAY/Pending, note: DWR の応答を待つ, at: scscf.watchdog, slot: wd}
   - {id: wd-back, val: OKAY, note: 相手は動いている, at: scscf.watchdog, slot: wd}
   # キャプチャに写らないメッセージと、ラボの図に出ないメッセージ
   - id: self-send
@@ -107,7 +107,7 @@ events:
     proto: Cx
     fields:
       - 送るとき: 登録中の加入者を削除したとき
-      - 答え: S-CSCF が RTA で答える
+      - 応答: S-CSCF が RTA を返す
   - id: capture-rtr
     do: RTR と RTA を記録する
     at: capture
@@ -278,7 +278,7 @@ events:
 
 ## このデッキで分かること
 
-最初の問い。どちらの道具も同じ信号を見せます。ラボがシーケンス図を描いてくれるのに、なぜキャプチャを開くのでしょうか。答えは最後のシーンの終わりにあります。
+最初の問い。どちらの道具も同じ信号を見せます。ラボがシーケンス図を描いてくれるのに、なぜキャプチャを開くのでしょうか。その理由は最後のシーンの終わりで説明します。
 
 - キャプチャのファイルがどこから来て、何が入っているか。
 - ラボが何を組み立て、何を推定しているか。
@@ -358,7 +358,7 @@ steps:
     open: scscf
     only: [cer-scscf, st-wait]
     active: cer-scscf
-    text: S-CSCF が伝えるアプリケーションは Cx です。答えを待つあいだ、HSS との接続の状態は Wait-I-CEA です。
+    text: S-CSCF が伝えるアプリケーションは Cx です。CEA を待つあいだ、HSS との接続の状態は Wait-I-CEA です。
   - id: cea
     title: HSS が CEA で応え、接続が開く
     open: scscf
@@ -586,7 +586,7 @@ steps:
   - id: first
     title: UE 1 と発信側の AS のダイアログ
     show: [dialog-1]
-    text: AS は S-CSCF から届いた INVITE に自分で答えます。
+    text: AS は S-CSCF から届いた INVITE に自分で応答します。
   - id: more
     title: AS が自分の Call-ID で新しい INVITE を送る
     show: [dialog-2, dialog-3]
@@ -607,7 +607,7 @@ steps:
             3 つとも P-Charging-Vector の icid-value が同じ
 ```
 
-- MMTel AS は routeing B2BUA です（TS 24.229 5.7.5）。S-CSCF から届いた INVITE に自分で答え、自分の Call-ID を付けた新しい INVITE を送ります。そのため、2 人のあいだの通話が 3 つのダイアログになります。
+- MMTel AS は routeing B2BUA です（TS 24.229 5.7.5）。S-CSCF から届いた INVITE に自分で応答し、自分の Call-ID を付けた新しい INVITE を送ります。そのため、2 人のあいだの通話が 3 つのダイアログになります。
 - 網の中では、どのダイアログにも同じ icid-value が入っています。発信側の P-CSCF が入れ、それぞれの AS が残した値です（TS 24.229 5.2.6.3.3 step 7、5.7.5.1）。P-CSCF は、UE に送るものからこのヘッダを消します。
 - ラボは、icid-value が同じダイアログを 1 つの通話として表示し、Dialogs の列に数を出し、1 つのシーケンス図にすべてを描きます。
 
@@ -686,7 +686,7 @@ steps:
 - ノードが自分自身にメッセージを送ることがあります。S-CSCF が発信側と着信側の両方を受け持つときで、この網の S-CSCF は 1 台なので、どの通話でもそうなります。最初の INVITE は I-CSCF を通りますが、S-CSCF は両方の側で Record-Route に自分を足すので、ダイアログの中の PRACK、ACK、BYE と応答は自分自身に送られます。両側で別の S-CSCF が選ばれる網なら、これらもキャプチャに入ります。
 - ラボには表示されて pcap には無いメッセージは、これだけです。シーケンス図のほかのメッセージは、キャプチャにも入っています。
 - 逆に、どのシーケンス図にも描かれないものがキャプチャにはあります。登録中の加入者を削除したときに HSS が送る RTR がそうです。HSS は SIP のリクエストを受けて送るわけではないので、ラボはこれをどこにも結び付けません。
-- デッキの最初の問い、なぜキャプチャを開くのか。答え。キャプチャはブリッジを通ったパケットそのものです。ラボはノードが送るコピーから図を組み立て、Cx と Rx がどの SIP の要求のためのものかを推定します。推定を確かめるときと、ラボの図に出ないもの（RTP、HTTP、HSS が自分から送る RTR など）を見るときに、キャプチャを開きます。
+- デッキの最初の問い、なぜキャプチャを開くのかに戻ります。キャプチャはブリッジを通ったパケットそのものです。ラボはノードが送るコピーから図を組み立て、Cx と Rx がどの SIP の要求のためのものかを推定します。推定を確かめるときと、ラボの図に出ないもの（RTP、HTTP、HSS が自分から送る RTR など）を見るときに、キャプチャを開きます。
 
 > 手順書 [「シーケンス図の組み立て方」](../../../docs/guide/ja/lab.md#シーケンス図の組み立て方)と [「網が登録を取り消す」](../../../docs/guide/ja/lab.md#網が登録を取り消す)
 

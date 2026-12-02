@@ -23,7 +23,7 @@ nodes:
     role: 認証と登録
     at: [3, 1]
     parts:
-      - {id: digest, label: 認証の問いと照合, at: [0, 0]}
+      - {id: digest, label: チャレンジと照合, at: [0, 0]}
       - {id: store, label: 認証待ちの記録, at: [1, 0]}
   - {id: ipsmgw, label: IP-SM-GW, role: SMS の AS, at: [4, 1]}
 events:
@@ -52,9 +52,9 @@ events:
     from: dns
     to: pcscf
     proto: DNS
-    note: (答え)
+    note: (応答)
     fields:
-      - 答え: "UDP の SIP は `_sip._udp.ims.mnc001.mcc001.3gppnetwork.org`"
+      - 応答: "UDP の SIP は `_sip._udp.ims.mnc001.mcc001.3gppnetwork.org`"
   - id: dns-srv
     msg: SRV
     from: pcscf
@@ -68,9 +68,9 @@ events:
     from: dns
     to: pcscf
     proto: DNS
-    note: (答え)
+    note: (応答)
     fields:
-      - 答え: "`icscf.ims.mnc001.mcc001.3gppnetwork.org` のポート 5060"
+      - 応答: "`icscf.ims.mnc001.mcc001.3gppnetwork.org` のポート 5060"
   - id: dns-a
     msg: A
     from: pcscf
@@ -84,9 +84,9 @@ events:
     from: dns
     to: pcscf
     proto: DNS
-    note: (答え)
+    note: (応答)
     fields:
-      - 答え: 172.28.0.20
+      - 応答: 172.28.0.20
   - id: pcscf-path
     do: ヘッダを足す
     at: pcscf
@@ -127,7 +127,7 @@ events:
     fields:
       - 求められた能力: 必須の能力 1
       - 設定の候補: "`scscf.ims.mnc001.mcc001.3gppnetwork.org` は能力 1 を持つ"
-      - 選んだもの: その S-CSCF。I-CSCF は覚えない
+      - 選んだもの: その S-CSCF。I-CSCF は保持しない
   - id: reg1-i-s
     msg: REGISTER
     from: icscf
@@ -161,7 +161,7 @@ events:
     at: hss
     fields:
       - 記録すること: この S-CSCF が担当。認証中の印を付ける
-      - 使われるとき: 2 回目の UAR への答え
+      - 使われるとき: 2 回目の UAR への応答
   - id: digest-ha1
     val: H(A1)
     note: MAA から
@@ -254,7 +254,7 @@ events:
     at: pcscf
     fields:
       - Authorization に足すもの: '`integrity-protected="ip-assoc-pending"`'
-      - 意味: 認証への答えで、IP の対応付けはまだ無い
+      - 意味: 認証応答で、IP の対応付けはまだ無い
   - id: reg2-p-i
     msg: REGISTER
     from: pcscf
@@ -326,7 +326,7 @@ events:
     slot: nonce
     fields:
       - 消すもの: 使い終えた認証待ちの記録（`DeleteChallenge`）
-      - そのあと: 同じ答えを載せた新しい REGISTER には、改めて 401 で問う
+      - そのあと: 同じ認証応答を載せた新しい REGISTER には、401 でチャレンジし直す
   - id: cleared-ha1
     val: なし
     note: Digest-HA1
@@ -364,7 +364,7 @@ events:
     to: pcscf
     proto: SIP
   - id: pcscf-store
-    do: 経路と対応付けを覚える
+    do: 経路と対応付けを保存する
     at: pcscf
     fields:
       - IP の対応付け: UE のアドレスについて作る
@@ -741,7 +741,7 @@ events:
     note: (別の Call-ID)
     fields:
       - Call-ID: B
-      - CSeq: 2（401 への答え）
+      - CSeq: 2（401 への認証応答）
   - id: ord-other-compare
     do: CSeq を比べない
     at: scscf
@@ -1130,7 +1130,7 @@ steps:
     active: uaa2
     detail: [uaa2]
     text: |
-      I-CSCF は前の選択を覚えていません。
+      I-CSCF は前の選択を保持していません。
       HSS が MAR のときに記録した担当の名前を返すので、REGISTER は同じ S-CSCF に届きます。
   - id: verify
     title: S-CSCF が認証応答を検証する
@@ -1210,13 +1210,13 @@ steps:
     whole: true
     focus: [ue, pcscf, dns, icscf, hss, scscf]
     text: |
-      UE から S-CSCF までの道に P-CSCF と I-CSCF があり、DNS と HSS は問い合わせに答えます。
+      UE から S-CSCF までの道に P-CSCF と I-CSCF があり、DNS と HSS は問い合わせに応答します。
       HSS は 10、I-CSCF は 20、S-CSCF は 30、P-CSCF は 40 です。
   - id: ue
     title: UE（172.28.0.100）
     focus: [ue]
     text: |
-      REGISTER を送り、認証の要求に答えます。
+      REGISTER を送り、チャレンジに認証応答を返します。
       SIM カードの無いソフトフォンで、識別子とパスワードは設定で与えます。
   - id: pcscf
     title: P-CSCF（172.28.0.40）
@@ -1230,11 +1230,11 @@ steps:
   - id: icscf
     title: I-CSCF（172.28.0.20）
     focus: [icscf]
-    text: ホーム網の入口です。担当の S-CSCF を HSS に尋ねます。
+    text: ホーム網の入口です。担当の S-CSCF を HSS に問い合わせます。
   - id: hss
     title: HSS（172.28.0.10）
     focus: [hss]
-    text: 加入者のデータベースです。I-CSCF と S-CSCF に Cx で答えます。
+    text: 加入者のデータベースです。I-CSCF と S-CSCF に Cx で応答します。
   - id: scscf
     title: S-CSCF（172.28.0.30）
     focus: [scscf]
@@ -1245,11 +1245,11 @@ steps:
 
 | ノード | アドレス | 登録での役割 |
 | --- | --- | --- |
-| UE シミュレータ | 172.28.0.100 | REGISTER を送り、認証の要求に答える。 |
+| UE シミュレータ | 172.28.0.100 | REGISTER を送り、チャレンジに認証応答を返す。 |
 | P-CSCF | 172.28.0.40 | UE から見て最初の中継点。Path を付ける。 |
-| I-CSCF | 172.28.0.20 | ホーム網の入口。担当の S-CSCF を HSS に尋ねる。 |
+| I-CSCF | 172.28.0.20 | ホーム網の入口。担当の S-CSCF を HSS に問い合わせる。 |
 | S-CSCF | 172.28.0.30 | レジストラ。認証し、登録を記録する。 |
-| HSS | 172.28.0.10 | 加入者のデータベース。Cx で答える。 |
+| HSS | 172.28.0.10 | 加入者のデータベース。Cx で応答する。 |
 | DNS | 172.28.0.2 | ホーム網のドメインの NAPTR、SRV、A を持つ。 |
 
 > 手順書 [「登場するノード」](../../../docs/guide/ja/registration.md#登場するノード)。試験用の利用者の識別子とパスワードもここにあります。
@@ -1271,12 +1271,12 @@ steps:
     whole: true
     text: UE は REGISTER を P-CSCF に送り、P-CSCF はホーム網の入口の I-CSCF へ中継します。
   - id: ask
-    title: I-CSCF が HSS に尋ね、S-CSCF へ送る（3、4）
+    title: I-CSCF が HSS に問い合わせ、S-CSCF へ送る（3、4）
     show: [uar1, uaa1, reg1-i-s]
     active: uar1
     detail: []
     whole: true
-    text: HSS への 1 回目の問い合わせです。I-CSCF は答えをもとに S-CSCF を選びます。
+    text: HSS への 1 回目の問い合わせです。I-CSCF は応答をもとに S-CSCF を選びます。
   - id: challenge
     title: S-CSCF が認証を求める（5、6）
     show: [mar, maa, r401-s-i, r401-i-p, r401-p-ue]
@@ -1285,7 +1285,7 @@ steps:
     whole: true
     checkpoint: true
     text: |
-      S-CSCF は HSS から認証の情報を受け取り、401 で UE に問いを出します。
+      S-CSCF は HSS から認証の情報を受け取り、401 で UE にチャレンジします。
       401 は失敗ではなく、決まった手順の一部です。
   - id: answer
     title: 2 回目の REGISTER（7、8）
@@ -1294,7 +1294,7 @@ steps:
     detail: []
     whole: true
     checkpoint: true
-    text: UE が問いに答えます。I-CSCF はもう一度 HSS に尋ねます。
+    text: UE が認証応答を返します。I-CSCF はもう一度 HSS に問い合わせます。
   - id: done
     title: 登録が決まる（9、10）
     show: [sar, saa, ok-s-i, ok-i-p, ok-p-ue]
@@ -1303,14 +1303,14 @@ steps:
     whole: true
     checkpoint: true
     text: |
-      HSS には 4 回尋ねます。UAR が 2 回、MAR と SAR が 1 回ずつです。
+      HSS には 4 回問い合わせます。UAR が 2 回、MAR と SAR が 1 回ずつです。
       手順書のシーケンス図の全体には DNS もあります。
   - id: settled
     title: 登録で決まった 3 つのこと
     whole: true
     active: ok-s-i
     detail: [ok-s-i]
-    text: 場所は Contact、本人であることは 2 回目の答え、経路は Path と Service-Route で決まります。P-Associated-URI は一緒に登録された識別子です。
+    text: 場所は Contact、本人であることは 2 回目の REGISTER の認証応答、経路は Path と Service-Route で決まります。P-Associated-URI は一緒に登録された識別子です。
 ```
 
 キャプチャで同じ形を見ると、DNS の問い合わせ（1 と 2 のあいだ）も並びます。手順書のシーケンス図と同じ番号で、次のスライドから 1 区間ずつ見ます。
@@ -1353,7 +1353,7 @@ steps:
     show: [dns-naptr, dns-naptr-ans]
     active: dns-naptr-ans
     detail: [dns-naptr, dns-naptr-ans]
-    text: RFC 3263 の手順です。答えで、UDP の SIP がどの名前で提供されているかが分かります。
+    text: RFC 3263 の手順です。応答で、UDP の SIP がどの名前で提供されているかが分かります。
   - id: srv
     title: その名前の SRV を引く
     zoom: [ue, pcscf, dns, icscf]
@@ -1362,7 +1362,7 @@ steps:
     active: dns-srv-ans
     detail: [dns-srv, dns-srv-ans]
     checkpoint: true
-    text: 引く名前は、前の答えが決めます。答えは I-CSCF の名前とポート 5060 です。
+    text: 引く名前は、前の応答が決めます。応答は I-CSCF の名前とポート 5060 です。
   - id: answer
     title: その名前の A を引き、I-CSCF のアドレスが分かる
     zoom: [ue, pcscf, dns, icscf]
@@ -1371,7 +1371,7 @@ steps:
     active: dns-a-ans
     detail: [dns-a, dns-a-ans]
     checkpoint: true
-    text: ホーム網の入口は 172.28.0.20 の 5060 番です。3 つの問い合わせは、どれも前の答えで次の名前が決まります。
+    text: ホーム網の入口は 172.28.0.20 の 5060 番です。3 つの問い合わせは、どれも前の応答で次の名前が決まります。
   - id: add
     title: P-CSCF がヘッダを足す
     zoom: [ue, pcscf, dns, icscf]
@@ -1403,7 +1403,7 @@ steps:
 
 ---
 
-## I-CSCF が UAR で HSS に尋ねる（3、4）
+## I-CSCF が UAR で HSS に問い合わせる（3、4）
 
 ```ims-scene
 id: select
@@ -1416,9 +1416,9 @@ steps:
     active: reg1-p-i
     focus: [icscf]
     zoom: [icscf, hss, scscf]
-    text: I-CSCF は状態を持たない入口です。誰がこの利用者を担当するかを覚えていません。
+    text: I-CSCF は状態を持たない入口です。誰がこの利用者を担当するかを保持していません。
   - id: uaa
-    title: HSS に尋ね、HSS が必要な能力を返す（UAR と UAA）
+    title: HSS に問い合わせ、HSS が必要な能力を返す（UAR と UAA）
     show: [uar1, uaa1]
     active: uaa1
     zoom: [icscf, hss, scscf]
@@ -1441,7 +1441,7 @@ steps:
     show: [reg1-i-s]
     text: |
       Request-URI が S-CSCF に書き換わり、Via は 3 つになります。
-      I-CSCF はこの選択を覚えません。覚えるのは HSS で、次の手順の MAR のときです。
+      I-CSCF はこの選択を保持しません。記録するのは HSS で、次の手順の MAR のときです。
 ```
 
 | 見るもの | 見どころ |
@@ -1454,7 +1454,7 @@ steps:
 フィルタは `diameter.cmd.code == 300` です。
 
 - 間違えやすい点。Result-Code の 2001 は DIAMETER_SUCCESS です。Experimental-Result の中では DIAMETER_FIRST_REGISTRATION です。
-- I-CSCF が S-CSCF を自分で覚えないのはなぜでしょうか。状態を持たない入口だからです。覚えるのは HSS です。
+- I-CSCF が S-CSCF を自分で保持しないのはなぜでしょうか。状態を持たない入口だからです。記録するのは HSS です。
 
 > 手順書 [3](../../../docs/guide/ja/registration.md#3-i-cscf-が-hss-に問い合わせるuar-と-uaa) と [4](../../../docs/guide/ja/registration.md#4-i-cscf-が-register-を-s-cscf-へ転送する)。TS 24.229 5.3.1.2。TS 29.228 6.1.1、6.7。TS 29.229 6.2.1.1。
 
@@ -1478,14 +1478,14 @@ steps:
     focus: [hss]
     zoom: [icscf, hss, scscf]
     text: |
-      MAR を受けた HSS は、この S-CSCF を担当として覚え、認証中の印を付けます。
+      MAR を受けた HSS は、この S-CSCF を担当として記録し、認証中の印を付けます。
       まだ登録は終わっていません。この記録は 2 回目の UAR で使われます。
   - id: maa
     title: HSS が SIP Digest の情報を返す（MAA）
     show: [maa]
     zoom: [icscf, hss, scscf]
     checkpoint: true
-    text: H(A1) はユーザー名、レルム、パスワードのハッシュです。S-CSCF はこれだけで UE の答えを確かめられます。
+    text: H(A1) はユーザー名、レルム、パスワードのハッシュです。S-CSCF はこれだけで UE の認証応答を検証できます。
   - id: nonce
     title: S-CSCF の中で nonce を作る
     open: scscf
@@ -1525,7 +1525,7 @@ steps:
     whole: true
     text: |
       I-CSCF と P-CSCF を通って戻ります。各ノードは自分の Via を取り除きます。
-      401 は失敗ではありません。UE への認証の問いです。
+      401 は失敗ではありません。UE へのチャレンジです。
 ```
 
 | 見るもの | 見どころ |
@@ -1549,16 +1549,16 @@ steps:
 ```ims-scene
 id: second-register
 nodes: [ue, pcscf, dns, icscf, hss, scscf]
-lead: 2 回目の REGISTER が同じ S-CSCF に届くのは、HSS が覚えているからです。
+lead: 2 回目の REGISTER が同じ S-CSCF に届くのは、HSS が記録しているからです。
 steps:
   - id: answer
-    title: UE が問いに答える
+    title: UE が認証応答を計算する
     open: ue
     only: [ue-nonce, ue-response]
     trace: [ue-nonce]
     text: 401 で届いた nonce の N1 と、パスワードから計算した H(A1) で、response を計算します。
   - id: build
-    title: 答えを 2 回目の REGISTER に入れる
+    title: 認証応答を 2 回目の REGISTER に入れる
     open: ue
     show: [ue-authorization, ue-callid, ue-cseq]
     trace: [ue-nonce]
@@ -1573,21 +1573,21 @@ steps:
     title: P-CSCF が ip-assoc-pending を付ける
     show: [pcscf-pending]
     focus: [pcscf]
-    text: 認証への答えで、IP の対応付けはまだ無いことを S-CSCF に伝えます。
+    text: 認証応答で、IP の対応付けはまだ無いことを S-CSCF に伝えます。
   - id: entry
     title: また I-CSCF を通る
     show: [reg2-p-i]
     checkpoint: true
-    text: REGISTER はすべて I-CSCF を通ります。I-CSCF は前の選択を覚えていません。
+    text: REGISTER はすべて I-CSCF を通ります。I-CSCF は前の選択を保持していません。
   - id: uaa
-    title: もう一度 HSS に尋ね、今度は Server-Name が返る
+    title: もう一度 HSS に問い合わせ、今度は Server-Name が返る
     show: [uar2, uaa2]
     active: uaa2
     zoom: [icscf, hss, scscf]
     checkpoint: true
     text: |
       2 回目の UAR です。HSS は MAR のときに S-CSCF を記録しています。
-      答えは DIAMETER_SUBSEQUENT_REGISTRATION（2002）と、記録した S-CSCF の名前です。
+      応答は DIAMETER_SUBSEQUENT_REGISTRATION（2002）と、記録した S-CSCF の名前です。
   - id: compare
     title: 1 回目と 2 回目の UAA を比べる
     show: [uaa1]
@@ -1613,7 +1613,7 @@ steps:
 | 2 回目の UAA | DIAMETER_SUBSEQUENT_REGISTRATION（2002）と Server-Name。 |
 | I-CSCF から先のトランスポート | 1300 バイトを超えるので TCP。Via が `SIP/2.0/TCP` になる。 |
 
-- 2 回目の REGISTER が同じ S-CSCF に届くのはなぜでしょうか。HSS が MAR のときに S-CSCF を覚え、2 回目の UAA の Server-Name で返すからです。
+- 2 回目の REGISTER が同じ S-CSCF に届くのはなぜでしょうか。HSS が MAR のときに S-CSCF を記録し、2 回目の UAA の Server-Name で返すからです。
 
 > 手順書 [7](../../../docs/guide/ja/registration.md#7-ue-が認証の要求に答える) と [8](../../../docs/guide/ja/registration.md#8-i-cscf-がもう一度-hss-に問い合わせる)。TS 24.229 5.1.1.5.4、5.2.2.3。TS 29.228 6.1.1.1。RFC 3261 18.1.1。
 
@@ -1624,10 +1624,10 @@ steps:
 ```ims-scene
 id: accept
 nodes: [ue, pcscf, dns, icscf, hss, scscf]
-lead: 答えが正しいと分かってから、S-CSCF は HSS に知らせ、200 OK を返します。
+lead: 認証応答が正しいと分かってから、S-CSCF は HSS に知らせ、200 OK を返します。
 steps:
   - id: verify
-    title: S-CSCF が答えを確かめる
+    title: S-CSCF が認証応答を検証する
     checkpoint: true
     zoom: [scscf]
     only: [reg2-i-s]
@@ -1658,14 +1658,14 @@ steps:
     detail: [verify-match]
     checkpoint: true
     text: |
-      保存した H(A1) と届いた認証情報から計算した response が、UE の答えと一致します。
+      保存した H(A1) と届いた認証情報から計算した response が、UE が送った response と一致します。
       次に、届いた nonce が N1 と同じで、nc が `00000001` かを確かめます。
   - id: consume
     title: 使い終えた記録を消す
     open: scscf
     show: [cleared-nonce, cleared-ha1]
     active: cleared-nonce
-    text: 一致したので、認証待ちの記録を消してから SAR に進みます。N1 はもう答えに使えません。
+    text: 一致したので、認証待ちの記録を消してから SAR に進みます。N1 はもう認証応答に使えません。
   - id: sar
     title: HSS に登録を知らせ、プロファイルを受け取る（SAR と SAA）
     checkpoint: true
@@ -1681,7 +1681,7 @@ steps:
     show: [ok-s-i]
     text: このあと UE と P-CSCF が使う情報は、すべてこの 200 OK に入っています。
   - id: relay
-    title: P-CSCF が経路を覚える
+    title: P-CSCF が経路を保存する
     show: [ok-i-p, pcscf-store]
     active: pcscf-store
     focus: [pcscf]
@@ -1802,7 +1802,7 @@ steps:
     show: [lir1, lia1]
     active: lia1
     zoom: [icscf, hss, scscf]
-    text: 利用者がどの S-CSCF にいるかを HSS に尋ねます。Cx のコマンド 302 です。
+    text: 利用者がどの S-CSCF にいるかを HSS に問い合わせます。Cx のコマンド 302 です。
   - id: forward
     title: SUBSCRIBE が S-CSCF に届く
     show: [psub-i-s]
@@ -1892,10 +1892,10 @@ steps:
       From と Contact は S-CSCF、To は利用者です。本文に MSISDN が入ります。
       UE はこれを待ちません。200 OK をもう受け取っています。
   - id: ok
-    title: IP-SM-GW が 200 OK で答える
+    title: IP-SM-GW が 200 OK で応答する
     show: [tp-ok]
     checkpoint: true
-    text: IP-SM-GW が答えないときは、iFC の DefaultHandling（ここでは SESSION_CONTINUED）に従い、登録は残ります。
+    text: IP-SM-GW が応答しないときは、iFC の DefaultHandling（ここでは SESSION_CONTINUED）に従い、登録は残ります。
   - id: subscribe
     title: IP-SM-GW も reg イベントを購読する
     only: [isub-ip-i, lir2, lia2, isub-i-s]
@@ -1950,7 +1950,7 @@ steps:
     title: DE_REGISTRATION の UAR
     show: [duar, duaa, dreg-i-s]
     active: duar
-    text: I-CSCF は User-Authorization-Type を DE_REGISTRATION（1）にして尋ね、S-CSCF へ送ります。
+    text: I-CSCF は User-Authorization-Type を DE_REGISTRATION（1）にして問い合わせ、S-CSCF へ送ります。
   - id: sar
     title: 認証せずに SAR を送る
     show: [dsar, dsaa]
@@ -2018,7 +2018,7 @@ steps:
     detail: [ord-500, ord-kept]
     checkpoint: true
     text: |
-      S-CSCF は 500 で答え、Contact、期限、CSeq を変えません。HSS へ解除の SAR も送りません。
+      S-CSCF は 500 で応答し、Contact、期限、CSeq を変えません。HSS へ解除の SAR も送りません。
       CSeq 5 の要求も、大きくないので同じように断られます。
   - id: other
     title: 別の Call-ID の REGISTER は比べない
@@ -2031,12 +2031,12 @@ steps:
     show: [ord-other-sar, ord-other-saa, ord-other-ok]
     active: ord-other-ok
     checkpoint: true
-    text: S-CSCF は RE_REGISTRATION の SAR を送り、200 OK で答えます。このあとは Call-ID B と CSeq 2 が、比べる値になります。
+    text: S-CSCF は RE_REGISTRATION の SAR を送り、200 OK で応答します。このあとは Call-ID B と CSeq 2 が、比べる値になります。
 ```
 
 - 図の Call-ID の A と B、Contact の C は、長い値を短く書いた例です。キャプチャの値ではありません。
 - 比べる規則は RFC 3261 10.3 の手順 7 です。Call-ID が同じなら、CSeq が保存した値より大きいときだけ登録先を変え、そうでなければ要求は失敗します。規則は応答のコードを定めていません。この実装は、同じ手順がバインディングの更新を確定できなかったときのコードとして挙げる 500 を返します。
-- S-CSCF は、認証の答えを確かめたあと、HSS へ SAR を送る前に比べます。解除の要求は、IP の対応付けがあれば認証を求め直さずに比べます。どちらでも、断った要求は HSS にも登録先にも何も残しません。
+- S-CSCF は、認証応答を検証したあと、HSS へ SAR を送る前に比べます。解除の要求は、IP の対応付けがあれば認証を求め直さずに比べます。どちらでも、断った要求は HSS にも登録先にも何も残しません。
 
 > 本 [遅れて届いた登録の解除が、新しい登録を消さない理由](../../../docs/book/ja/registration-stale-deregistration.md)。手順書 [7](../../../docs/guide/ja/registration.md#7-ue-が認証の要求に答える)。
 
@@ -2069,7 +2069,7 @@ steps:
     detail: [wp-sar, wp-clear]
     whole: true
     checkpoint: true
-    text: SAA を受けてから、S-CSCF は 403 で答えます。403 は 401 と同じ道で UE に戻ります。
+    text: SAA を受けてから、S-CSCF は 403 で応答します。403 は 401 と同じ道で UE に戻ります。
   - id: rtr
     title: HSS から加入を削除する
     only: [rtr]
@@ -2082,7 +2082,7 @@ steps:
     show: [rej-s-p, rta]
     active: rej-s-p
     detail: [rej-s-p, rta]
-    text: S-CSCF は登録を消し、`event="rejected"` の NOTIFY を送り、RTA で答えます。
+    text: S-CSCF は登録を消し、`event="rejected"` の NOTIFY を送り、RTA で応答します。
   - id: rejected
     title: UE に rejected の NOTIFY が届く
     show: [rej-p-ue]
@@ -2140,7 +2140,7 @@ steps:
 | 2。Path と DNS | `internal/pcscf/pcscf.go`、`internal/sipdns/locate.go` | `register`、`pathURI`、`Locate` |
 | 3、8。UAR | `internal/icscf/icscf.go` | `register`、`choose` |
 | 5、6、9、10。MAR、401、SAR、200 OK | `internal/scscf/scscf.go` | `register`、`challenge`、`check`、`accept`、`deregister` |
-| HSS の答え | `internal/hss/hss.go` | `userAuthorization`、`multimediaAuth`、`serverAssignment` |
+| HSS の応答 | `internal/hss/hss.go` | `userAuthorization`、`multimediaAuth`、`serverAssignment` |
 | 11 から 14。reg イベント | `internal/scscf/regevent.go`、`internal/pcscf/regevent.go`、`internal/ue/regevent.go` | `subscribe`、`notifyRegistration`、`endRegistration`、`subscribeRegEvent`、`SubscribeRegEvent` |
 
 - キャプチャで見たヘッダの名前は、コードにもそのまま出てきます。たとえば `Service-Route` は、S-CSCF の `bindingResponse` が 200 OK に入れ、UE の `routeSet` が Route にします。

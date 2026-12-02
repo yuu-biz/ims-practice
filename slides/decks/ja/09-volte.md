@@ -48,7 +48,7 @@ nodes:
     role: 認証と登録
     at: [3, 1]
     parts:
-      - {id: nonce, label: 401 の問い, at: [0, 0]}
+      - {id: nonce, label: 401 のチャレンジ, at: [0, 0]}
       - {id: store, label: 認証待ちの記録, at: [1, 0]}
   - {id: mmtel, label: MMTel AS, role: 通話の AS, at: [4, 1]}
 events:
@@ -171,12 +171,12 @@ events:
       - AUTN: SQN を AK で隠したもの、AMF、MAC-A
   - id: hss-question
     val: RAND・AUTN
-    note: 端末への問い
+    note: 端末へのチャレンジ
     at: hss.vector
     slot: question
   - id: hss-answer
     val: XRES・CK・IK
-    note: 答え合わせの元と鍵
+    note: 認証応答の期待値と鍵
     at: hss.vector
     slot: answer
   - id: maa
@@ -195,7 +195,7 @@ events:
     at: scscf.store
     fields:
       - 取っておくもの: RAND、XRES、IK、CK。認証待ちの記録に入れる
-      - 使うとき: 2 回目の REGISTER の response を確かめるとき
+      - 使うとき: 2 回目の REGISTER の response を検証するとき
   - id: scscf-nonce
     val: RAND‖AUTN
     note: base64 にして nonce に
@@ -230,7 +230,7 @@ events:
       - 届く先: UE の 5060 番
   # IMS-AKA の 2 回目（手順 7 から 12）
   - id: ue-verify
-    do: 網を確かめる
+    do: 網を認証する
     at: volte10
     fields:
       - 比べるもの: AUTN の MAC と、USIM が計算した MAC
@@ -266,7 +266,7 @@ events:
     proto: SIP
     note: (2 回目)
   - id: scscf-verify
-    do: RES を確かめる
+    do: RES を検証する
     at: scscf
     fields:
       - 計算: UE が書いた algorithm の Digest。パスワードは XRES と IK と CK から作る
@@ -473,7 +473,7 @@ events:
     do: 資源を確保したとみなす
     at: volte12
     fields:
-      - 答え: "`activate-dedicated-eps-bearer-context-accept`"
+      - 応答: "`activate-dedicated-eps-bearer-context-accept`"
       - プリコンディション: 自分の区間を sendrecv にする
   - id: aar-10
     msg: AAR
@@ -505,7 +505,7 @@ events:
     to: volte10
     proto: SIP
     fields:
-      - 送るとき: 発信側の AAR に答えが返ってから
+      - 送るとき: 発信側の AAR に AAA が返ってから
   # プリコンディション
   - id: prack
     msg: PRACK
@@ -743,7 +743,7 @@ events:
     from: pcscf
     to: volte10
     proto: SIP
-    note: (REGISTER への答え)
+    note: (REGISTER への応答)
     fields:
       - P-Associated-URI: "`<sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>`"
       - P-Associated-URI: "`<tel:+12025550110>`"
@@ -787,11 +787,11 @@ events:
 
 ## このデッキで分かること
 
-最初の問い。携帯電話から発信すると、相手の電話が鳴る前に、網は何を用意しているでしょうか。答えは、両側の端末の音声の bearer です。着信側は、両方の資源がそろってから鳴ります。
+最初の問い。携帯電話から発信すると、相手の電話が鳴る前に、網は何を用意しているでしょうか。用意しているのは、両側の端末の音声の bearer です。着信側は、両方の資源がそろってから鳴ります。
 
 - VoLTE の端末が、SIP Digest で登録するソフトフォンとどこで違うか。
 - UE が EPC に attach し、P-CSCF のアドレスを受け取るしくみ。
-- IMS-AKA で、UE と網が互いを確かめるしくみ。
+- IMS-AKA で、UE と網が互いを認証するしくみ。
 - ISIM の無い端末が IMSI から作る識別子と、そのうち網が規制するもの。
 - P-CSCF が Rx で PCRF に音声の資源を求め、網が bearer を作るしくみ。
 - 資源がそろうまで着信側を鳴らさない、プリコンディションのしくみ。
@@ -843,7 +843,7 @@ steps:
     focus: [epc]
     checkpoint: true
     text: |
-      役割 `epc` の 1 つのノードです。端末には HTTP の 8080 番で、P-CSCF には Rx の 3868 番で答えます。
+      役割 `epc` の 1 つのノードです。端末には HTTP の 8080 番で、P-CSCF には Rx の 3868 番で応答します。
       本物の網では PDN GW と PCRF が別のノードで、あいだに Gx があります。
   - id: pcscf
     title: P-CSCF（172.28.0.40）
@@ -986,7 +986,7 @@ steps:
     active: reg1-i-s
     checkpoint: true
     text: |
-      I-CSCF は UAR と UAA で担当の S-CSCF を尋ねます。登録のデッキと同じなので、図では省いています。
+      I-CSCF は UAR と UAA で担当の S-CSCF を問い合わせます。登録のデッキと同じなので、図では省いています。
   - id: mar
     title: S-CSCF が認証ベクトルを求める（MAR）
     only: [reg1-i-s, mar]
@@ -1010,7 +1010,7 @@ steps:
     show: [hss-sqn-next]
     checkpoint: true
     text: |
-      端末は、前に受けたものより新しい SQN だけを受け入れます。古い問いを使い回されないようにするためです。
+      端末は、前に受けたものより新しい SQN だけを受け入れます。古いチャレンジを使い回されないようにするためです。
       進めた値は HSS の Store に置くので、HSS が何台あっても同じ番号を 2 回使いません。
   - id: vector
     title: HSS が鍵から認証ベクトルを計算する
@@ -1020,19 +1020,19 @@ steps:
     checkpoint: true
     text: |
       新しい RAND を選び、K と OPc から MILENAGE の関数で残りの値を作ります。
-      RAND と AUTN は端末への問いで、XRES は答え合わせの元、CK と IK はアソシエーションの鍵です。
+      RAND と AUTN は端末へのチャレンジで、XRES は認証応答の期待値、CK と IK はアソシエーションの鍵です。
   - id: maa
     title: 認証ベクトルが MAA で S-CSCF へ
     open: hss
     show: [maa]
     checkpoint: true
-    text: MAA はベクトルを作った部分から出て、S-CSCF に届きます。答え合わせをするのは、HSS ではなく S-CSCF です。
+    text: MAA はベクトルを作った部分から出て、S-CSCF に届きます。認証応答を検証するのは、HSS ではなく S-CSCF です。
   - id: store
-    title: S-CSCF が答え合わせの元と鍵を取っておく
+    title: S-CSCF が XRES と鍵を保存する
     open: scscf
     show: [scscf-kept]
     text: |
-      MAA が届けたもののうち、XRES、IK、CK は、2 回目の REGISTER を確かめるまで認証待ちの記録に置きます。
+      MAA が届けたもののうち、XRES、IK、CK は、2 回目の REGISTER を検証するまで認証待ちの記録に置きます。
       このうち、端末に送るものは 1 つもありません。
   - id: nonce
     title: RAND と AUTN が nonce になる
@@ -1043,7 +1043,7 @@ steps:
       端末に送るのは RAND と AUTN だけです。そのまま並べて base64 にし、nonce にします。鍵は P-CSCF 向けの別のパラメータに入れます。
       WWW-Authenticate は示す algorithm ごとに 1 つで、先が AKAv2-SHA-256、後が後方互換のための AKAv1-MD5 です。
   - id: challenge-401
-    title: 401 が問いを運び出す
+    title: 401 がチャレンジを運び出す
     open: scscf
     only: [scscf-kept, scscf-nonce, r401-s-i]
     text: 401 は失敗ではなく、決まった手順の一部です。nonce を作った部分から、I-CSCF に向けて出ていきます。
@@ -1076,12 +1076,12 @@ steps:
 
 ---
 
-## IMS-AKA で網を確かめて答える（7〜12）
+## IMS-AKA で網を認証して認証応答を返す（7〜12）
 
 ```ims-scene
 id: answer
 nodes: [volte10, epc, pcscf, icscf, scscf, hss]
-lead: 端末も網を確かめます。SIP Digest には無かった向きの認証です。
+lead: 端末も網を認証します。SIP Digest には無かった向きの認証です。
 steps:
   - id: verify
     title: 端末が AUTN を確かめる
@@ -1269,7 +1269,7 @@ steps:
     title: PCRF がアドレスで端末を見つける
     show: [aaa-sig]
     checkpoint: true
-    text: Framed-IP-Address で IP-CAN セッションと結び付け、bearer を失ったら知らせると答えます。
+    text: Framed-IP-Address で IP-CAN セッションと結び付け、bearer を失ったら知らせると応答します。
   - id: softphone
     title: attach していないソフトフォンが登録する
     only: [reg-ue2]
@@ -1296,7 +1296,7 @@ steps:
 | `Specific-Action` | 2 は INDICATION_OF_LOSS_OF_BEARER、4 は INDICATION_OF_RELEASE_OF_BEARER |
 | `Framed-IP-Address` | 172.28.0.120。これで IP-CAN セッションを見つける |
 
-- 登録の直後の AAR です。attach していない UE（ue2、pjsua）には、PCRF が 5065（IP-CAN_SESSION_NOT_AVAILABLE）で答え、P-CSCF はその UE をポリシー制御なしで扱います。登録や通話のデッキのキャプチャでも、ソフトフォンが登録するたびにこの組があります。
+- 登録の直後の AAR です。attach していない UE（ue2、pjsua）には、PCRF が 5065（IP-CAN_SESSION_NOT_AVAILABLE）で応答し、P-CSCF はその UE をポリシー制御なしで扱います。登録や通話のデッキのキャプチャでも、ソフトフォンが登録するたびにこの組があります。
 - Rx のセッションは、それぞれ別の Diameter のセッションです。信号の経路には登録した UE ごとに 1 つ、メディアには通話と側ごとに 1 つです。
 
 フィルタは `diameter.Flow-Usage == 2` と `diameter.Experimental-Result-Code == 5065` です。
@@ -1359,7 +1359,7 @@ steps:
     title: AAA は bearer より先に返る
     show: [aaa-12]
     checkpoint: true
-    text: 規則を入れる前か、入れるのと並行して答えます（TS 29.214 4.4.1）。
+    text: 規則を入れる前か、入れるのと並行して応答します（TS 29.214 4.4.1）。
   - id: make
     title: スタブが dedicated bearer を作る
     open: epc
@@ -1401,7 +1401,7 @@ steps:
     show: [r183-p-10]
     whole: true
     text: |
-      P-CSCF は AAR に答えが返るまで 183 を渡しません。待つのは AAA だけで、bearer ができるのは待ちません。
+      P-CSCF は AAR の応答が返るまで 183 を渡しません。待つのは AAA だけで、bearer ができるのは待ちません。
       許可されなければ、通話をここで終わらせます。
 ```
 
@@ -1561,7 +1561,7 @@ steps:
     checkpoint: true
     text: |
       失ったフローを RAR で知らせるのではなく、セッションごと終わらせます。
-      P-CSCF は ASA で答えます。
+      P-CSCF は ASA で応答します。
   - id: str
     title: P-CSCF も STR でセッションを終える
     show: [str]
@@ -1735,7 +1735,7 @@ func NewAuthenticationVector(secret Secret, rand RAND, sqn SQN, amf AMF) Authent
 | TCP の要求は Via の sent-by で UE を見分ける | INVITE と、1300 バイトを超える REGISTER は TCP になる（RFC 3261 18.1.1） |
 
 - 既定の構成では、鍵を読み込まなくても SIP を Wireshark で読め、コンテナに NET_ADMIN も要りません。アソシエーションは IK と CK と一緒に P-CSCF の SA の表に入ります。
-- 電話機は AKAv2-SHA-256 で答えます。この版のパスワードは RES と IK と CK を結び付けた値です（RFC 4169 2.1）。S-CSCF を確かめる独立した相手の SIPp は、最初の REGISTER で AKAv1-MD5 を指定するので、challenge もその 1 つになります。SIPp は RES と Digest を別の人が書いたコードで計算します。
+- 電話機は AKAv2-SHA-256 で認証応答を返します。この版のパスワードは RES と IK と CK を結び付けた値です（RFC 4169 2.1）。S-CSCF を確かめる独立した相手の SIPp は、最初の REGISTER で AKAv1-MD5 を指定するので、challenge もその 1 つになります。SIPp は RES と Digest を別の人が書いたコードで計算します。
 
 > 手順書 [「ESP を使わない sec-agree」](../../../docs/guide/ja/volte.md#esp-を使わない-sec-agree)
 
@@ -1764,7 +1764,7 @@ data: {"eps_bearer_identity":6,"linked_eps_bearer_identity":5,
 
 - QCI 1 は、帯域を保証する会話音声の種類です。速度は kbit/s で、P-CSCF が求めた帯域から決まります。
 - TFT のフィルタは 4 つです。UE と中継ノードの間の RTP と RTCP の上りと下りです。
-- UE は `activate-dedicated-eps-bearer-context-accept` で答え、通話の資源とみなします。通話が終わると DEACTIVATE EPS BEARER CONTEXT REQUEST が来ます。
+- UE は `activate-dedicated-eps-bearer-context-accept` で応答し、通話の資源とみなします。通話が終わると DEACTIVATE EPS BEARER CONTEXT REQUEST が来ます。
 - default bearer は 5、音声の bearer は 6 です。どちらも同じ PDN 接続に属するので、`linked_eps_bearer_identity` は 5 です。中継ノードが無ければ、フィルタの相手のアドレスはもう一方の UE になります。
 - フィルタは `frame contains "EPS BEARER CONTEXT"` です。イベントは 1 つの HTTP の応答の中で少しずつ届きます。
 
@@ -1827,7 +1827,7 @@ a=fmtp:97 mode-change-capability=2; max-red=0; octet-align=1
 
 - 96 と 98 は bandwidth-efficient、97 と 99 は octet-aligned です。発信側は前者を優先します（IR.92 3.2.5）。mode-set は付けません（IR.92 2.4.3.2）。
 - PCMU を最後に残します。PCMU しか知らないソフトフォンとも話せるようにするためです。b=AS:80 は PCMU に合わせた値で、上りの帯域もこの値になります。
-- volte12 は `m=audio 60734 RTP/AVP 96 100` と `b=AS:41` で答えます。PCMU しか知らない ue2 は `RTP/AVP 0 101` で答え、VoLTE の UE は PCMU で話します。ue2 は attach していないので、通話の AAR は volte10 の側にだけあります。
+- volte12 は `m=audio 60734 RTP/AVP 96 100` と `b=AS:41` の answer を返します。PCMU しか知らない ue2 は `RTP/AVP 0 101` を返し、VoLTE の UE は PCMU で話します。ue2 は attach していないので、通話の AAR は volte10 の側にだけあります。
 - b=RS:0 と b=RR:4000 は、送信者と受信者の RTCP の帯域で、単位は bit/s です（RFC 3556 2）。UE はこれから報告の間隔を計算します（RFC 3550 6.3.1）。5 秒より短くはなりません。
 
 > 手順書 [「offer と answer」](../../../docs/guide/ja/volte.md#offer-と-answer)。offer の全体は手順書にあります。AMR が 98 と 99、PCMU が 0、telephone-event が 100 と 101 で、telephone-event は音声のコーデックごとのクロックレートです（TS 26.114 Annex G）。ptime は 20、maxptime は 240 です。RFC 4867。
@@ -1963,7 +1963,7 @@ steps:
     checkpoint: true
     text: "`internal/milenage`、`internal/aka`。ベクトルは `NewAuthenticationVector`、USIM の確認は `USIM.Authenticate`"
   - id: aka
-    title: IMS-AKA の問いと sec-agree
+    title: IMS-AKA のチャレンジと sec-agree
     focus: [scscf, pcscf, volte10]
     text: "`internal/scscf/aka.go`、`internal/pcscf/secagree.go`、`internal/ue/aka.go`。鍵を外すのは P-CSCF の `challenged`"
   - id: policy

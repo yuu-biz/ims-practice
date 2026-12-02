@@ -252,7 +252,7 @@
 | 4 | `nodes` | 登場するノード | 保持 | [access-and-borders](../../docs/book/ja/access-and-borders.md) |
 | 5 | `attach` | attach と P-CSCF の発見 | 保持 | [volte](../../docs/book/ja/volte.md) |
 | 6 | `challenge` | IMS-AKA の最初の REGISTER と 401（1〜6） | 保持 | [volte](../../docs/book/ja/volte.md) |
-| 7 | `answer` | IMS-AKA で網を確かめて答える（7〜12） | 保持 | [access-and-borders](../../docs/book/ja/access-and-borders.md)、[volte](../../docs/book/ja/volte.md) |
+| 7 | `answer` | IMS-AKA で網を認証して認証応答を返す（7〜12） | 保持 | [access-and-borders](../../docs/book/ja/access-and-borders.md)、[volte](../../docs/book/ja/volte.md) |
 | 8 | `identity` | ISIM の無い端末の識別子 | 保持 |  |
 | 9 | `9` | Rx でのポリシー制御と VoLTE の通話 / Policy control over Rx, and the VoLTE call | 保持 |  |
 | 10 | `signalling-path` | 信号の経路の AAR（#786） | 保持 | [volte](../../docs/book/ja/volte.md) |

@@ -188,7 +188,7 @@ events:
     from: dns
     to: scscf
     proto: DNS
-    note: (ENUM の答え)
+    note: (ENUM の応答)
     fields:
       - サービス: "`E2U+sip`"
       - 正規表現: "`sip:+12025550102@ims.mnc001.mcc001.3gppnetwork.org` を作る"
@@ -212,7 +212,7 @@ events:
     from: dns
     to: scscf
     proto: DNS
-    note: (答え)
+    note: (応答)
     fields:
       - 見つかるもの: 登録のときと同じく、ホーム網の入口の I-CSCF
   - id: inv-s-i
@@ -978,16 +978,16 @@ events:
     from: dns
     to: scscf.enum
     proto: DNS
-    note: (ENUM の答え)
+    note: (ENUM の応答)
     fields:
-      - 答え: レコードが無い
+      - 応答: レコードが無い
   - id: sc-number
     val: "+12025550198"
     note: Request-URI の tel URI
     at: scscf.enum
   - id: sc-norecord
     val: レコードなし
-    note: ENUM の答え
+    note: ENUM の応答
     at: scscf.enum
   - id: sc-nouri
     flow: SIP URI なし
@@ -1000,7 +1000,7 @@ events:
     note: 電話網への出口
     at: scscf.route
     fields:
-      - 結果: BGCF が無いので、S-CSCF が 404 で答える
+      - 結果: BGCF が無いので、S-CSCF が 404 で応答する
   - id: r404-s-as
     msg: "404"
     from: scscf.route
@@ -1112,7 +1112,7 @@ steps:
     whole: true
     focus: [ue1, agw, ue2, pcscf, icscf, hss, scscf, mmtel, dns]
     text: |
-      信号は UE から P-CSCF、S-CSCF、MMTel AS、I-CSCF を通り、HSS と DNS は問い合わせに答えます。
+      信号は UE から P-CSCF、S-CSCF、MMTel AS、I-CSCF を通り、HSS と DNS は問い合わせに応答します。
       音声だけは左の列の UE と IMS-AGW のあいだを流れます。
   - id: ues
     title: UE 1（172.28.0.100）と UE 2（172.28.0.101）
@@ -1136,12 +1136,12 @@ steps:
     checkpoint: true
     text: |
       これも両方の UE を担当するので、発信側と着信側の S-CSCF を兼ねます。
-      UE への要求は登録で覚えた Path に沿って、その UE の P-CSCF へ送ります。
+      UE への要求は登録で保存した Path に沿って、その UE の P-CSCF へ送ります。
   - id: icscf
     title: I-CSCF（172.28.0.20）と HSS（172.28.0.10）
     only: []
     focus: [icscf, hss]
-    text: I-CSCF は着信者のホーム網の入口です。着信者の所在を HSS に尋ねます。
+    text: I-CSCF は着信者のホーム網の入口です。着信者の所在を HSS に問い合わせます。
   - id: mmtel
     title: MMTel AS（172.28.0.75）
     focus: [mmtel]
@@ -1167,13 +1167,13 @@ steps:
 | UE 2 | 172.28.0.101 | 着信者。`+1-202-555-0102`。 |
 | P-CSCF | 172.28.0.40 | 両方の UE を担当する。1 回の通話で 2 回通る。 |
 | S-CSCF | 172.28.0.30 | 発信側と着信側の S-CSCF を兼ねる。 |
-| I-CSCF | 172.28.0.20 | 着信者のホーム網の入口。HSS に所在を尋ねる。 |
+| I-CSCF | 172.28.0.20 | 着信者のホーム網の入口。HSS に所在を問い合わせる。 |
 | DNS | 172.28.0.2 | 番号を SIP URI に変える ENUM のレコードを持つ。 |
 | メディア中継ノード | 172.28.0.50 | RTP を中継する。P-CSCF が制御する。 |
 | MMTel AS | 172.28.0.75 | 発信者と着信者の INVITE を、それぞれ受けて送り返す。 |
 
 - 1 台のノードが、発信側と着信側の 2 つの立場で動きます。これがこのデッキのキャプチャを読む鍵です。実際の網では、2 つの側は別のノードで、別の網にあることも多いです。
-- HSS（172.28.0.10）は、I-CSCF の所在の問い合わせに Cx で、MMTel AS のサービスの設定の問い合わせに Sh で答えます。
+- HSS（172.28.0.10）は、I-CSCF の所在の問い合わせに Cx で、MMTel AS のサービスの設定の問い合わせに Sh で応答します。
 - 通話は登録で決まった Service-Route、Path、IP の対応付けを使います。通話の前に、2 台の UE が登録のデッキのとおりに登録します。キャプチャの最初にその REGISTER があります。
 
 > 手順書 [「登場するノード」](../../../docs/guide/ja/call.md#登場するノード)、[登録の「10. S-CSCF が登録を受け付ける（200 OK）」](../../../docs/guide/ja/registration.md#10-s-cscf-が登録を受け付ける200-ok)
@@ -1198,7 +1198,7 @@ steps:
       UE 1 は P-CSCF に、P-CSCF は Service-Route の S-CSCF に INVITE を送ります。
       S-CSCF は iFC に従って AS に送り、AS は自分の Call-ID で新しい INVITE を送り返します。
   - id: entry
-    title: 網の入口で、着信者の所在を尋ねる（4、5）
+    title: 網の入口で、着信者の所在を問い合わせる（4、5）
     whole: true
     show: [inv-s-i, lir, lia, inv-i-s]
     active: lir
@@ -1206,7 +1206,7 @@ steps:
     checkpoint: true
     text: |
       S-CSCF は番号を SIP URI に変え、I-CSCF に送ります。
-      I-CSCF は HSS に着信者の S-CSCF を尋ね、INVITE は同じ S-CSCF に戻ります。
+      I-CSCF は HSS に着信者の S-CSCF を問い合わせ、INVITE は同じ S-CSCF に戻ります。
   - id: term
     title: 着信側の区間で、AS を通って UE 2 に届く（6、7）
     whole: true
@@ -1227,7 +1227,7 @@ steps:
 | 区間 | 手順 | 起きること |
 | --- | --- | --- |
 | 発信側 | 1 から 3 | 発信者を確かめ、AS を通し、番号を SIP URI に変える。 |
-| 網の入口 | 4 と 5 | 着信者を担当する S-CSCF を、HSS に尋ねる。 |
+| 網の入口 | 4 と 5 | 着信者を担当する S-CSCF を、HSS に問い合わせる。 |
 | 着信側 | 6 と 7 | AS を通し、Path に沿って着信者の UE に届ける。 |
 | 応答 | 8 から 11 | 183、PRACK、180、PRACK、200 OK、ACK。 |
 | 音声と切断 | 12 と 13 | RTP が中継ノードを通る。BYE で終わる。 |
@@ -1265,7 +1265,7 @@ steps:
     detail: [ctx1-post, ctx1-ok]
     text: |
       SIP ではない小さな HTTP の API で、UE 1 に向いたアクセス側と網に向いたコア側のターミネーションを求めます。
-      中継ノードは 2 つのアドレスを答え、P-CSCF はこのコンテキストを自分の側のものとして持ちます。
+      中継ノードは 2 つのアドレスを返し、P-CSCF はこのコンテキストを自分の側のものとして持ちます。
   - id: set
     title: アクセス側の送り先を教える
     zoom: [ue1, agw, ue2, pcscf]
@@ -1355,7 +1355,7 @@ steps:
     detail: [enum-q, enum-a]
     text: |
       番号の数字を逆に並べ、1 桁ずつラベルにした名前の NAPTR を引きます。
-      答えのサービスは `E2U+sip` で、正規表現が番号から SIP URI を作ります。
+      応答のサービスは `E2U+sip` で、正規表現が番号から SIP URI を作ります。
   - id: uri
     title: Request-URI が SIP URI になる
     show: [s-uri]
@@ -1363,7 +1363,7 @@ steps:
     zoom: [scscf, dns, mmtel]
     text: |
       UE 1 の INVITE の Request-URI が、ここで 1 回目に変わります。
-      レコードの無い番号なら、S-CSCF は 404 で答えます。
+      レコードの無い番号なら、S-CSCF は 404 で応答します。
   - id: whole
     title: 発信側の区間が終わる
     whole: true
@@ -1379,7 +1379,7 @@ steps:
 | P-Asserted-Service | MMTel の ICSI。P-Preferred-Service は消える。 |
 | AS に送る INVITE | Route の先頭に AS、次に `odi` 付きの S-CSCF。`sescase=orig`。 |
 | DNS の問い合わせ | `2.0.1.0.5.5.5.2.0.2.1.e164.arpa` の NAPTR。番号を逆順にしたもの。 |
-| NAPTR の答え | サービスは `E2U+sip`。正規表現が SIP URI を作る。 |
+| NAPTR の応答 | サービスは `E2U+sip`。正規表現が SIP URI を作る。 |
 | S-CSCF を出たあとの Request-URI | `sip:+12025550102@ims.mnc001.mcc001.3gppnetwork.org`。 |
 
 フィルタは `dns.qry.type == 35` です。レコードは `deploy/compose/dns/e164.arpa.zone` にあります。
@@ -1396,7 +1396,7 @@ steps:
 
 ```ims-scene
 id: entry
-lead: I-CSCF は着信者の S-CSCF を HSS に尋ね、INVITE は同じ S-CSCF に戻ってきます。
+lead: I-CSCF は着信者の S-CSCF を HSS に問い合わせ、INVITE は同じ S-CSCF に戻ってきます。
 steps:
   - id: lookup
     title: S-CSCF が DNS でホーム網の入口を見つける
@@ -1406,7 +1406,7 @@ steps:
     zoom: [icscf, scscf, dns]
     text: |
       登録のときの P-CSCF と同じく、Request-URI のドメインを NAPTR と SRV で引きます。
-      答えはそのドメインの入口にある I-CSCF のアドレスです。
+      応答はそのドメインの入口にある I-CSCF のアドレスです。
   - id: forward
     title: INVITE が TCP で I-CSCF に届く
     checkpoint: true
@@ -1414,13 +1414,13 @@ steps:
     zoom: [icscf, scscf, dns]
     text: INVITE はノードを通るたびに大きくなり、1300 バイトを超えました。S-CSCF から先の Via は `SIP/2.0/TCP` です。
   - id: lia
-    title: I-CSCF が所在を尋ね、HSS が S-CSCF の名前を返す（LIR と LIA）
+    title: I-CSCF が所在を問い合わせ、HSS が S-CSCF の名前を返す（LIR と LIA）
     checkpoint: true
     show: [lir, lia]
     zoom: [icscf, hss, scscf]
     detail: [lir, lia]
     text: |
-      Cx のコマンド 302 です。尋ねることは登録の UAR と同じで、どの S-CSCF がその利用者を担当しているかです。
+      Cx のコマンド 302 です。問い合わせる内容は登録の UAR と同じで、どの S-CSCF がその利用者を担当しているかです。
       UE 2 は登録しているので、HSS は UE 2 が登録した S-CSCF の Server-Name を返します。
   - id: back
     title: INVITE が同じ S-CSCF に戻る
@@ -1442,7 +1442,7 @@ steps:
 フィルタは `diameter.cmd.code == 302` です。
 
 - I-CSCF は Record-Route を付けないので、あとの PRACK、ACK、BYE は I-CSCF を通りません。
-- LIR が尋ねることは、登録の UAR と同じです。どの S-CSCF がその利用者を担当しているか、です。
+- LIR で問い合わせる内容は登録の UAR と同じです。どの S-CSCF がその利用者を担当しているか、です。
 
 > 手順書 [4](../../../docs/guide/ja/call.md#4-s-cscf-が着信者のホーム網を見つける) と [5](../../../docs/guide/ja/call.md#5-i-cscf-が着信者の所在を-hss-に問い合わせるlir-と-lia)。TS 24.229 5.3.2.1。TS 29.228 6.1.4。RFC 3261 18.1.1。
 
@@ -1571,7 +1571,7 @@ steps:
     checkpoint: true
     text: |
       PRACK はダイアログの中の要求で、ルートセットに沿って進みます。
-      ダイアログ 1 の相手は発信側の AS で、AS がすぐ 200 で答えます。
+      ダイアログ 1 の相手は発信側の AS で、AS がすぐ 200 で応答します。
   - id: prack-next
     title: AS が次のダイアログで自分の PRACK を送る（9）
     whole: true
@@ -1592,14 +1592,14 @@ steps:
 
 ---
 
-## UE 2 が信頼性のある 183 で答える（8）
+## UE 2 が信頼性のある 183 で応答する（8）
 
 ```ims-scene
 id: answer
 lead: 183 は INVITE と同じノードを逆にたどり、P-CSCF は 2 回の通過でそれぞれ SDP を書き換えます。
 steps:
   - id: answer
-    title: UE 2 が 183 で答える
+    title: UE 2 が 183 で応答する
     only: [r183-ue2-p]
     checkpoint: true
     text: |
@@ -1610,7 +1610,7 @@ steps:
     show: [mod2-put, mod2-ok]
     active: mod2-put
     zoom: [ue1, agw, ue2, pcscf, icscf]
-    text: 答えた側に向いたターミネーション、ここではアクセス側に、UE 2 がどこで受けるかを伝えます。
+    text: アンサーを返した側に向いたターミネーション、ここではアクセス側に、UE 2 がどこで受けるかを伝えます。
   - id: up
     title: 183 が S-CSCF に届く
     show: [r183-p-s3]
@@ -1659,7 +1659,7 @@ steps:
 | UE 1 に届いた 183 の SDP | P-CSCF が 2 回書き換えている。中継ノードを指す。 |
 
 - 183 は INVITE の Via をたどって戻るので、Record-Route を付けない I-CSCF も通ります。I-CSCF を通らないのは、このあとのダイアログの中の要求です。
-- P-CSCF は、SDP を書き換える前に、答えた側に向いたターミネーションの送り先を `Modify`（HTTP の PUT）で中継ノードに伝えます。
+- P-CSCF は、SDP を書き換える前に、アンサーを返した側に向いたターミネーションの送り先を `Modify`（HTTP の PUT）で中継ノードに伝えます。
 
 > 手順書 [8](../../../docs/guide/ja/call.md#8-ue-2-がオファーに答える信頼性のある-183)。RFC 3264 6.1。RFC 3262 3。TS 24.229 5.1.4.1。
 
@@ -1679,7 +1679,7 @@ steps:
     checkpoint: true
     text: |
       PRACK はルートセットに沿って、P-CSCF と S-CSCF を通ります。
-      ダイアログ 1 の相手の AS がすぐに 200 で答えます。
+      ダイアログ 1 の相手の AS がすぐに 200 で応答します。
   - id: dialog2
     title: AS が次のダイアログで自分の PRACK を送り、200 が返る
     checkpoint: true
@@ -1691,14 +1691,14 @@ steps:
       ダイアログ 2 の PRACK は、発信側の AS から S-CSCF を通って着信側の AS に届き、200 が同じ道を戻ります。
       どちらも I-CSCF は通りません。
   - id: dialog3
-    title: PRACK が UE 2 に届き、UE 2 が 200 で答える
+    title: PRACK が UE 2 に届き、UE 2 が 200 で応答する
     only: [prack-as-s3, prack-s-p3, prack-p-ue2, pok-ue2-p, pok-p-s3, pok-s-as3]
     active: prack-p-ue2
     detail: []
     whole: true
     text: |
       着信側の AS がダイアログ 3 で PRACK を送ります。
-      PRACK が届いたので、UE 2 は 183 を送り直すのをやめ、200 で答えます。
+      PRACK が届いたので、UE 2 は 183 を送り直すのをやめ、200 で応答します。
 ```
 
 | 見るもの | 見どころ |
@@ -1706,7 +1706,7 @@ steps:
 | PRACK の RAck | 183 の RSeq と、INVITE の CSeq。 |
 | PRACK の経路 | 発信者の AS で終わり、AS が次のダイアログに送る。 |
 
-- PRACK はダイアログの中の要求なので、そのダイアログの相手で終わります。AS は受け取った PRACK にすぐ 200 で答え、次のダイアログに自分の PRACK を送ります。3 つのダイアログに、PRACK と 200 が 1 組ずつあります。Record-Route を付けない I-CSCF は、どれも通りません。
+- PRACK はダイアログの中の要求なので、そのダイアログの相手で終わります。AS は受け取った PRACK にすぐ 200 で応答し、次のダイアログに自分の PRACK を送ります。3 つのダイアログに、PRACK と 200 が 1 組ずつあります。Record-Route を付けない I-CSCF は、どれも通りません。
 - 2 つのダイアログのメッセージは別々の経路を進むので、キャプチャでの順序は決まっていません。
 
 > 手順書 [9](../../../docs/guide/ja/call.md#9-ue-1-が-183-を確認するprack)。RFC 3262 3、4。RFC 3261 12.2.1.1。
@@ -1922,10 +1922,10 @@ UE 1 -> relay access (context 1) -> relay core (context 1)
 id: shape-bye
 view: ladder
 nodes: [ue1, agw, pcscf, scscf, mmtel, ue2]
-lead: BYE もダイアログの中の要求で、ダイアログごとに相手が 200 で答えます。P-CSCF は 200 が通るときにコンテキストを削除します。
+lead: BYE もダイアログの中の要求で、ダイアログごとに相手が 200 で応答します。P-CSCF は 200 が通るときにコンテキストを削除します。
 steps:
   - id: bye
-    title: UE 1 の BYE に発信側の AS が答える（13）
+    title: UE 1 の BYE に発信側の AS が応答する（13）
     whole: true
     only: [bye-ue1-p, bye-p-s1, bye-s-as1, bok-as-s1, bok-s-p1, bok-p-ue1, del1, del1-ok]
     active: bye-ue1-p
@@ -1954,7 +1954,7 @@ steps:
       P-CSCF は、着信側の通過で作ったコンテキスト 2 も、200 が通るときに削除します。
 ```
 
-- AS は UE 1 の BYE に自分のダイアログで答えてから、次のダイアログに自分の BYE を送ります。だから UE 1 への 200 と UE 2 への BYE は、どちらが先に来ることもあります。
+- AS は UE 1 の BYE に自分のダイアログで応答してから、次のダイアログに自分の BYE を送ります。だから UE 1 への 200 と UE 2 への BYE は、どちらが先に来ることもあります。
 
 ---
 
@@ -1965,14 +1965,14 @@ id: bye
 lead: BYE もダイアログごとに進み、P-CSCF は 200 が通るときに自分の側のコンテキストを削除します。
 steps:
   - id: bye1
-    title: UE 1 が BYE を送り、発信側の AS が 200 で答える
+    title: UE 1 が BYE を送り、発信側の AS が 200 で応答する
     checkpoint: true
     only: [bye-ue1-p, bye-p-s1, bye-s-as1, bok-as-s1, bok-s-p1, bok-p-ue1]
     active: bye-ue1-p
     whole: true
     text: |
       BYE はダイアログの中の要求で、ルートセットに沿って発信側の AS まで進みます。
-      AS は UE 1 の BYE に、自分のダイアログで答えます。
+      AS は UE 1 の BYE に、自分のダイアログで応答します。
   - id: delete1
     title: P-CSCF がコンテキスト 1 を削除する
     checkpoint: true
@@ -2017,7 +2017,7 @@ steps:
 
 - P-CSCF が応答を待つのは、BYE が断られることもあるからです。
 - コンテキストの削除は、SIP のメッセージには出ません。P-CSCF は中継ノードの API を呼びます。このプロジェクト独自の小さな HTTP の API で、H.248 のような大きなプロトコルより中継ノードを読みやすくするためのものです。
-- AS は UE 1 の BYE に自分のダイアログで答え、次のダイアログに自分の BYE を送ります。だから UE 1 への 200 と UE 2 への BYE は、どちらが先に来ることもあります。
+- AS は UE 1 の BYE に自分のダイアログで応答し、次のダイアログに自分の BYE を送ります。だから UE 1 への 200 と UE 2 への BYE は、どちらが先に来ることもあります。
 
 > 手順書 [13](../../../docs/guide/ja/call.md#13-ue-1-が切断するbye)。TS 24.229 5.1.5。IR.92 2.2.4。RFC 3261 15.1.1、15.1.2、12.2.2。
 
@@ -2035,7 +2035,7 @@ steps:
     only: [r486-ue2-p]
     text: UE 2 を `-reject 486` 付きで起動すると、通話は 486 Busy Here で終わります。
   - id: unregistered
-    title: 未登録なら LIA が 2003 で答える
+    title: 未登録なら LIA が 2003 を返す
     checkpoint: true
     only: [lir-u, lia-u]
     active: lia-u
@@ -2083,7 +2083,7 @@ steps:
 | 存在しない番号 | `tel:+12025550198` に発信する。 | 404 Not Found | S-CSCF |
 
 - 未登録の利用者にも、MMTel AS を呼ぶ iFC があります。LIA は DIAMETER_UNREGISTERED_SERVICE（2003）になります。I-CSCF が選んだ S-CSCF は、AS が INVITE を送り返したところで 480 を返します。
-- 存在しない番号には ENUM のレコードがありません。このプロジェクトには BGCF が無いので、S-CSCF が 404 で答えます。
+- 存在しない番号には ENUM のレコードがありません。このプロジェクトには BGCF が無いので、S-CSCF が 404 で応答します。
 - 応答を作ったノードは、その応答を運ぶ最初のパケットの送信元で分かります。AS は受け取った応答を自分のダイアログに写すので、AS より先を探します。
 - 応答の前に発信者が切ると、UE 1 は CANCEL を送ります。CANCEL は INVITE と同じノードを 1 区間ずつ進み、各区間の INVITE は 487 Request Terminated で終わります。鳴っている間に着信側の利用者が切ると、UE 2 は 603 Decline で断ります。
 
@@ -2130,7 +2130,7 @@ steps:
 
 ```ims-scene
 id: unknown-number
-lead: 番号の ENUM のレコードが無ければ、S-CSCF が 404 で答えます。
+lead: 番号の ENUM のレコードが無ければ、S-CSCF が 404 で応答します。
 steps:
   - id: unknown
     title: 存在しない番号には ENUM のレコードが無い
@@ -2146,7 +2146,7 @@ steps:
     only: [enum-a-x, sc-number, sc-norecord]
     active: sc-norecord
     focus: [scscf]
-    text: ENUM の答えにレコードが無いので、Request-URI は tel URI のままです。
+    text: ENUM の応答にレコードが無いので、Request-URI は tel URI のままです。
   - id: no-bgcf
     title: 電話網への出口も無い
     open: scscf
@@ -2156,12 +2156,12 @@ steps:
     text: このプロジェクトには BGCF が無いので、電話網へ送ることもできません。
   - id: r404
     checkpoint: true
-    title: S-CSCF が 404 で答える
+    title: S-CSCF が 404 で応答する
     show: [r404-s-as]
     text: 404 は AS の新しい INVITE への応答です。ここでも最初のパケットの送信元が S-CSCF です。
 ```
 
-- 存在しない番号には ENUM のレコードがありません。このプロジェクトには BGCF が無いので、S-CSCF が 404 で答えます。
+- 存在しない番号には ENUM のレコードがありません。このプロジェクトには BGCF が無いので、S-CSCF が 404 で応答します。
 
 > 手順書 [3](../../../docs/guide/ja/call.md#3-s-cscf-が番号を-sip-uri-に変える)。TS 24.229 5.4.3.2。
 

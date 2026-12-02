@@ -45,6 +45,9 @@
 | 失敗の例 | 表の「試し方」の列の、操作を指示する文を、起きることの言い方（運用者が加入を削除する）に書き直した。操作の手順はラボの手順書へのリンクに残る | 削除 |  | `ラボの手順書の「網が登録を取り消す」のとおり、登録中の加入を OAM から削除する。` |
 | ラボで同じ流れを見る | 画面を開いて選ぶ指示を、パネルが見せるものの説明に変えた。表の組み立て方と、Cx との結び付きが推定であることは本の章で説明する | 再編集 | `slides/decks/ja/04-registration.md#ラボで同じ流れを見る`、`docs/book/ja/registration-lifecycle.md#ラボが見せる登録` | `Registrations`、`HEP`、`推定` |
 | 最初の REGISTER と DNS（1、2） | private と public の user identity を「秘密」「公開」と訳していた。private は秘密の意味ではなく、TS 23.228 4.3.3.1 と 4.3.3.2 の名前どおり「プライベートユーザ識別子」「パブリックユーザ識別子」に改めた。セルの意味は変えていない | 訂正 |  | `` `username` に秘密の識別子。`nonce` と `response` は空。 `` |
+| 登場するノード | 認証の「問い」「答え」、Diameter と SIP の「答え」、「尋ねる」「覚える」を、Book と同じ「チャレンジ」「認証応答」「応答」「問い合わせる」「保持する」「記録する」に改めた。セルの意味は変えていない | 訂正 |  | `REGISTER を送り、認証の要求に答える。`、`ホーム網の入口。担当の S-CSCF を HSS に尋ねる。`、`加入者のデータベース。Cx で答える。` |
+| コードで確かめる | 認証の「問い」「答え」、Diameter と SIP の「答え」、「尋ねる」「覚える」を、Book と同じ「チャレンジ」「認証応答」「応答」「問い合わせる」「保持する」「記録する」に改めた。セルの意味は変えていない | 訂正 |  | `HSS の答え` |
+| I-CSCF が UAR で HSS に尋ねる（3、4） | 認証の「問い」「答え」、Diameter と SIP の「答え」、「尋ねる」「覚える」を、Book と同じ「チャレンジ」「認証応答」「応答」「問い合わせる」「保持する」「記録する」に改めた。セルの意味は変えていない | 訂正 | `slides/decks/ja/04-registration.md#i-cscf-が-uar-で-hss-に問い合わせる34` | `I-CSCF が UAR で HSS に尋ねる（3、4）` |
 
 ## en/04-registration.md
 
@@ -70,7 +73,7 @@
 
 | 旧の見出し | 内容 | 扱い | 行き先 | 確かめる語 |
 | --- | --- | --- | --- | --- |
-| この回で分かること | 見出しをデッキの言い方に改め、最初の問いにその場で答え、本の章へのリンクを足した | 再編集 | `slides/decks/ja/07-mmtel.md#このデッキで分かること` | `答えは着信者の MMTel AS です` `docs/book/ja/mmtel.md` |
+| この回で分かること | 見出しをデッキの言い方に改め、最初の問いにその場で答え、本の章へのリンクを足した | 再編集 | `slides/decks/ja/07-mmtel.md#このデッキで分かること` | `決めているのは着信者の MMTel AS です` `docs/book/ja/mmtel.md` |
 | 実行する | 構成を動かすコマンドとログの読み方は、任意の再現のスライドに残した。手順書の「動かしてみる」にも同じ手順がある | 移動 | `slides/decks/ja/07-mmtel.md#自分で動かす場合通話と-ut` `docs/guide/ja/mmtel.md#動かしてみる` | `set cfu off` `"msg":"call answered"` `ue2 xcap` |
 | キャプチャを開く | 表示フィルタは任意の再現のスライドと手順書に残した。サービスごとのきっかけとキャプチャで見るものの表は本文へ移した | 移動 | `slides/decks/ja/07-mmtel.md#自分で動かす場合キャプチャとラボ` `docs/book/ja/mmtel.md#キャプチャで見るもの` | `Telephony > VoIP Calls` `匿名の From` `183 で音声ガイダンス` |
 | ラボで設定する | ラボの起動と操作は任意の再現のスライドと手順書に残した。ラボのシーケンス図に XCAP と Sh が出ない理由と、ETag が増えることは本文へ移した | 移動 | `slides/decks/ja/07-mmtel.md#自分で動かす場合キャプチャとラボ` `docs/book/ja/mmtel.md#版が合わないときの-412` `docs/guide/ja/lab.md#ue-シミュレータを操作する` | `Supplementary services (Ut/XCAP)` `SIP の要求には属さない` `ETag が 1 つ増えます` |
@@ -83,6 +86,7 @@
 | CW と HOLD | 試験を動かすコマンドは任意の再現のスライドへ移し、試験の名前を文に残した | 移動 | `slides/decks/ja/07-mmtel.md#自分で動かす場合試験と後片付け` `slides/decks/ja/07-mmtel.md#cw-hold` | `TestServeTwoCalls` `TestHoldThroughTheIMS` |
 | 簡略化していること | SIMPLIFIED を一覧するコマンドは任意の再現のスライドへ移した | 移動 | `slides/decks/ja/07-mmtel.md#自分で動かす場合試験と後片付け` | `grep -rn "SIMPLIFIED:" internal/mmtel` |
 | CFNR（誰も応答しない） | キャプチャで時間を測る課題を、タイマーの長さがその時間を決めるという説明にした。本文で関数と試験から説明した | 課題から解説へ | `slides/decks/ja/07-mmtel.md#cfnr` `docs/book/ja/mmtel.md#cfnrタイマーが-cancel-の時刻を決める` | `タイマーの長さ` `NoReplyTimer` |
+| 3 つのダイアログはキャプチャでどう見えるか | 認証の「問い」「答え」、Diameter と SIP の「答え」、「尋ねる」「覚える」を、Book と同じ「チャレンジ」「認証応答」「応答」「問い合わせる」「保持する」「記録する」に改めた。セルの意味は変えていない | 訂正 |  | `AS が答え、同じ Reason を付けた新しい BYE を次に送る。` |
 
 ## en/07-mmtel.md
 
@@ -220,6 +224,8 @@
 | 試験で全体を動かす | 参照の部に移した。読む人が自分で開いて引く表と案内で、映像の場面にしないため | 移動 | `slides/decks/ja/01-packages.md#試験で全体を動かす` | `scripts/e2e-*.sh` |
 | internal/ を層で見る | 最後の段階を、すべての import を見せる全体の段階にした。sip は internal/ のどのパッケージも import しないとしていたが、sdp と、sdp が使う amr、evs、precondition を import する（go list -deps ./internal/sip で確かめた） | 訂正 | `slides/decks/ja/01-packages.md#layers` |  |
 | REGISTER をコードで追う | 各段階で、矢印を送る関数を処理の箱で示した。S-CSCF と HSS の部分は、ノードの名前を読める大きさに保つため、別のシーケンス図のシーンにした | 再編集 | `slides/decks/ja/01-packages.md#trace`、`slides/decks/ja/01-packages.md#trace-scscf` | `newREGISTER`、`multimediaAuth` |
+| 役割のパッケージ（CSCF と HSS） | 認証の「問い」「答え」、Diameter と SIP の「答え」、「尋ねる」「覚える」を、Book と同じ「チャレンジ」「認証応答」「応答」「問い合わせる」「保持する」「記録する」に改めた。セルの意味は変えていない | 訂正 |  | `HSS のスタブ。Cx、Sh、S6c に答える。` |
+| REGISTER をコードで追う | 認証の「問い」「答え」、Diameter と SIP の「答え」、「尋ねる」「覚える」を、Book と同じ「チャレンジ」「認証応答」「応答」「問い合わせる」「保持する」「記録する」に改めた。セルの意味は変えていない | 訂正 |  | `UAR、MAR、SAR に答えるところ` |
 
 ## en/01-packages.md
 
@@ -263,6 +269,7 @@
 | この地図に無いもの | 参照の部に移した。この構成で省いたものの一覧で、映像の場面にしないため | 移動 | `slides/decks/ja/02-network.md#この地図に無いもの` | `BGCF` |
 | どの回で地図のどこを扱うか | 表を、地図の上で部分ごとに参照点を描き、読むデッキと本の章を挙げるシーンにした。表はシーンの詳しい説明に残した | 再編集 | `slides/decks/ja/02-network.md#reading-map` | `登録のデッキ`、`網間接続のデッキ`、`信号を観測する` |
 | 地図はリポジトリのどこにあるか | 参照の部に移した。読む人が自分で開いて引く表と案内で、映像の場面にしないため | 移動 | `slides/decks/ja/02-network.md#地図はリポジトリのどこにあるか` | `deploy/compose/hss.yaml` |
+| この地図に無いもの | 認証の「問い」「答え」、Diameter と SIP の「答え」、「尋ねる」「覚える」を、Book と同じ「チャレンジ」「認証応答」「応答」「問い合わせる」「保持する」「記録する」に改めた。セルの意味は変えていない | 訂正 |  | `ENUM のレコードが無い番号にはつながりません。大きな網なら BGCF へ出すところを、S-CSCF が 404 で答えます。` |
 
 ## en/02-network.md
 
@@ -288,7 +295,7 @@
 
 | 旧の見出し | 内容 | 扱い | 行き先 | 確かめる語 |
 | --- | --- | --- | --- | --- |
-| この回で分かること | 最初の問いに答えた。回の言い方を外し、本の章への案内を足した。まとめのページの長い囲みをやめ、答えは最後のシーン `not-captured` の終わりの全体の段階と、その詳しい説明に移した | 再編集 | `slides/decks/ja/03-captures.md#このデッキで分かること`、`slides/decks/ja/03-captures.md#not-captured`、`docs/book/ja/observing.md#観測したことと推定したこと` | `答え。キャプチャはブリッジを通ったパケットそのもの`、`信号を観測する` |
+| この回で分かること | 最初の問いに答えた。回の言い方を外し、本の章への案内を足した。まとめのページの長い囲みをやめ、答えは最後のシーン `not-captured` の終わりの全体の段階と、その詳しい説明に移した | 再編集 | `slides/decks/ja/03-captures.md#このデッキで分かること`、`slides/decks/ja/03-captures.md#not-captured`、`docs/book/ja/observing.md#観測したことと推定したこと` | `キャプチャはブリッジを通ったパケットそのもの`、`信号を観測する` |
 | キャプチャは 1 つのファイルにまとまる | 起動のコマンドを手順書に任せた。回の番号を網間接続の構成と言い換えた | 移動 | `docs/guide/ja/capture.md#システムを起動する`、`docs/book/ja/observing.md#キャプチャはブリッジを通ったものを写す` | `docker compose up -d --build`、`3 つのブリッジ` |
 | Wireshark で開く | ファイルの開き方とライブで見る方法は手順書に任せた。開いている途中でも読めること、ファイルが残ること、Flow Graph の使い方はデッキと本の章に残した | 移動 | `docs/guide/ja/capture.md#キャプチャのファイルを開く`、`docs/guide/ja/capture.md#通信をライブで見る`、`slides/decks/ja/03-captures.md#one-file`、`docs/book/ja/observing.md#表示フィルタで残すもの` | `View > Reload`、`scripts/capture-live.sh`、`Limit to display filter`、`キャプチャの途中でも開けます` |
 | 登録の前から記録されているもの | ノードを止めて起動し直すコマンドを手順書に任せ、その結果をスライドと本の章に残した | 移動 | `docs/guide/ja/capture.md#ノードを起動すると見えるもの`、`docs/book/ja/observing.md#登録の前から写っているもの` | `docker compose stop scscf`、`REBOOTING` |
@@ -351,6 +358,10 @@
 | 通話の区間 | 区間と手順の番号の表と、それがデッキの地図であること。表だけのページを、全体の流れのシーンに統合した。シーンの段階を区間ごとの 3 つ（発信側、網の入口、着信側）にし、段階の題に区間の名前を入れた。表は詳しい説明に置き、応答と音声と切断の区間もそこにある | 統合 | `slides/decks/ja/05-call.md#overview` | `手順書のシーケンス図の番号 1 から 13`、`発信者を確かめ、AS を通し、番号を SIP URI に変える。`、`RTP が中継ノードを通る。BYE で終わる。` |
 | 全体の流れ | 詳しい説明にあった、INVITE の道のシーケンス図のブロック。同じ参加者と段を、同じシーンの図が描いている（段階の題の括弧に手順の番号がある）。詳しい説明のページに区間の表を置くと pptx の 1 ページに収まらないため、重なる図を外した | 削除 |  | `UE 1, P-CSCF, S-CSCF, MMTel AS, I-CSCF, HSS, UE 2`、`UE 1 -> P-CSCF -> S-CSCF: INVITE (orig) // 1 - 2`、`S-CSCF -> MMTel AS: INVITE (orig) // 3`、`S-CSCF <- MMTel AS: 新しい INVITE`、`S-CSCF -> I-CSCF: INVITE // 4`、`I-CSCF <-> HSS: LIR, LIA // 5`、`I-CSCF -> S-CSCF: INVITE (term) // 6`、`S-CSCF -> MMTel AS: INVITE (term)`、`S-CSCF -> P-CSCF: INVITE (term) // 6`、`P-CSCF -> UE 2: INVITE (term) // 7` |
 | I-CSCF と LIR（4、5） | private と public の user identity を「秘密」「公開」と訳していた。private は秘密の意味ではなく、TS 23.228 4.3.3.1 と 4.3.3.2 の名前どおり「プライベートユーザ識別子」「パブリックユーザ識別子」に改めた。セルの意味は変えていない | 訂正 |  | `着信者の公開の識別子が入る。` |
+| 登場するノード | 認証の「問い」「答え」、Diameter と SIP の「答え」、「尋ねる」「覚える」を、Book と同じ「チャレンジ」「認証応答」「応答」「問い合わせる」「保持する」「記録する」に改めた。セルの意味は変えていない | 訂正 |  | `着信者のホーム網の入口。HSS に所在を尋ねる。` |
+| 通話の区間 | 認証の「問い」「答え」、Diameter と SIP の「答え」、「尋ねる」「覚える」を、Book と同じ「チャレンジ」「認証応答」「応答」「問い合わせる」「保持する」「記録する」に改めた。セルの意味は変えていない | 訂正 |  | `着信者を担当する S-CSCF を、HSS に尋ねる。` |
+| S-CSCF が番号を SIP URI に変える（3） | 認証の「問い」「答え」、Diameter と SIP の「答え」、「尋ねる」「覚える」を、Book と同じ「チャレンジ」「認証応答」「応答」「問い合わせる」「保持する」「記録する」に改めた。セルの意味は変えていない | 訂正 |  | `NAPTR の答え` |
+| UE 2 が信頼性のある 183 で答える（8） | 認証の「問い」「答え」、Diameter と SIP の「答え」、「尋ねる」「覚える」を、Book と同じ「チャレンジ」「認証応答」「応答」「問い合わせる」「保持する」「記録する」に改めた。セルの意味は変えていない | 訂正 | `slides/decks/ja/05-call.md#ue-2-が信頼性のある-183-で応答する8` | `UE 2 が信頼性のある 183 で答える（8）` |
 
 ## en/05-call.md
 
@@ -381,7 +392,7 @@
 
 | 旧の見出し | 内容 | 扱い | 行き先 | 確かめる語 |
 | --- | --- | --- | --- | --- |
-| この回で分かること | 回の言い方をやめ、最初の問いにその場で答え、本の章へ案内した | 再編集 | `slides/decks/ja/09-volte.md#このデッキで分かること` | `答えは、両側の端末の音声の bearer です`、`VoLTE の登録と通話` |
+| この回で分かること | 回の言い方をやめ、最初の問いにその場で答え、本の章へ案内した | 再編集 | `slides/decks/ja/09-volte.md#このデッキで分かること` | `用意しているのは、両側の端末の音声の bearer です`、`VoLTE の登録と通話` |
 | 登場するノード | 表のセルの「MMTel AS の回」を「付加サービスのデッキ」と言い換えた。勉強会の回を指す言い方のため | 訂正 | `slides/decks/ja/09-volte.md#登場するノード` | `MMTel AS の回と同じ。中継は RTCP も通す。` |
 | キャプチャを用意する | e2e のスクリプトが行うこと、出力の置き場所、全体の表示フィルタ、フレームの番号が 1 回の実行のものであることは、手順書と、デッキの任意の案内に移した | 移動 | `docs/guide/ja/volte.md#動かしてみる`、`docs/guide/ja/volte.md#キャプチャを開く`、`slides/decks/ja/09-volte.md#自分で動かす場合` | `e2e-out/`、`diameter.cmd.code in {265, 274, 275, 303}`、`1 回動かしたとき` |
 | 認証ベクトルをコードで見る | 試験を動かすコマンドは手順書にあり、デッキには試験の名前と、演習の答えだった nonce の読み方を残した | 移動 | `docs/guide/ja/volte.md#認証ベクトルを手で確かめる`、`slides/decks/ja/09-volte.md#認証ベクトルをコードで見る` | `go test ./internal/aka -run TestAuthenticationVectorFromTestSet1 -v`、`TestConformanceTestSets`、`AMF の 0000` |
@@ -405,6 +416,7 @@
 | 次の回 | 後片付けのコマンドは、手順書の「後片付け」のものに任せた。手順書のものは `phones` のプロファイルも止め、イメージは残す | 訂正 | `docs/guide/ja/volte.md#後片付け` | `docker compose --profile ue --profile volte down --rmi all -v --remove-orphans` |
 | 識別子をキャプチャで見る | キャプチャの 4 行と、IMSI がどの要求にも現れないことを確かめるフィルタは、識別子のシーンの詳しい説明に移した。S-CSCF が P-Associated-URI を並べること、端末が最初の URI を既定の識別子として覚えること、P-CSCF が P-Asserted-Identity を入れることは、シーンの段階とフィールドで見せる | 統合 | `slides/decks/ja/09-volte.md#identity` | `P-Associated-URI`、`P-Preferred-Identity`、`frame contains "sip:001010000000010@ims"` |
 | ISIM の無い端末の識別子 | private と public の user identity を「秘密」「公開」と訳していた。private は秘密の意味ではなく、TS 23.228 4.3.3.1 と 4.3.3.2 の名前どおり「プライベートユーザ識別子」「パブリックユーザ識別子」に改めた。セルの意味は変えていない | 訂正 |  | `一時的な公開の識別子（temporary public user identity）`、`既定の公開の識別子（default public user identity）`、`秘密の識別子（private user identity）` |
+| IMS-AKA で網を確かめて答える（7〜12） | 認証の「問い」「答え」、Diameter と SIP の「答え」、「尋ねる」「覚える」を、Book と同じ「チャレンジ」「認証応答」「応答」「問い合わせる」「保持する」「記録する」に改めた。セルの意味は変えていない | 訂正 | `slides/decks/ja/09-volte.md#ims-aka-で網を認証して認証応答を返す712` | `IMS-AKA で網を確かめて答える（7〜12）` |
 
 ## en/09-volte.md
 
@@ -438,7 +450,7 @@
 
 | 旧の見出し | 内容 | 扱い | 行き先 | 確かめる語 |
 | --- | --- | --- | --- | --- |
-| この回で分かること | 回の言い方をやめ、最初の問いにその場で答え、本の章へ案内した | 再編集 | `slides/decks/ja/10-interconnect.md#このデッキで分かること` | `答えは、利用者の番号とドメインと`、`網間接続` |
+| この回で分かること | 回の言い方をやめ、最初の問いにその場で答え、本の章へ案内した | 再編集 | `slides/decks/ja/10-interconnect.md#このデッキで分かること` | `見えるのは、利用者の番号とドメインと`、`網間接続` |
 | 実行する | 2 つの網の起動、UE B1 と UE A1 のコマンド、`ue sms` の `-sc`、スクリプトの名前は手順書にあり、デッキは任意の案内にした | 移動 | `docs/guide/ja/interconnect.md#動かす`、`slides/decks/ja/10-interconnect.md#自分で動かす場合` | `-sc +12025550150`、`docker compose -f compose.yaml -f deploy/interconnect/compose.yaml up -d --build`、`scripts/e2e-interconnect.sh` |
 | 実行する | コマンドの前の 2 行の注釈は除いた。同じことを手順書の手順の文が言う | 削除 | `docs/guide/ja/interconnect.md#動かす` | `# UE B1 が着信を待つ。UE シミュレータには網 B の設定をフラグで渡す`、`# UE A1 がその番号にかける。網 A の設定はこれまでどおり` |
 | 3 つのキャプチャを開く | 「開いてください」の形をやめ、3 つのキャプチャに写るものの説明にした | 再編集 | `slides/decks/ja/10-interconnect.md#3-つのキャプチャに写るもの`、`docs/book/ja/interconnect.md#4-つのダイアログと-3-つのキャプチャ` | `Flow Graph`、`count(sip.Via) == 1`、`3 つのキャプチャを並べて比べる` |
@@ -490,7 +502,7 @@
 
 | 旧の見出し | 内容 | 扱い | 行き先 | 確かめる語 |
 | --- | --- | --- | --- | --- |
-| この回で分かること | 見出しを「このデッキで分かること」にした。最初の問い（番号の UE を誰が見つけるか）に、SC が S6c で HSS に尋ねて IP-SM-GW を知り、I-CSCF と S-CSCF が UE に届ける、という答えを足し、本の章への案内を足した。答えの詳しい文は導入を短くするため全体の流れのシーンの詳しい説明へ移した | 再編集 | `slides/decks/ja/06-sms.md#このデッキで分かること`、`slides/decks/ja/06-sms.md#overview` | `S6c で HSS に尋ねて`、`docs/book/ja/sms.md` |
+| この回で分かること | 見出しを「このデッキで分かること」にした。最初の問い（番号の UE を誰が見つけるか）に、SC が S6c で HSS に尋ねて IP-SM-GW を知り、I-CSCF と S-CSCF が UE に届ける、という答えを足し、本の章への案内を足した。答えの詳しい文は導入を短くするため全体の流れのシーンの詳しい説明へ移した | 再編集 | `slides/decks/ja/06-sms.md#このデッキで分かること`、`slides/decks/ja/06-sms.md#overview` | `S6c で HSS に問い合わせて`、`docs/book/ja/sms.md` |
 | 実行する | 起動、UE 2 の登録、UE 1 から status report を頼んで送るコマンド、フラグの順、ログに出る `"msg"` は、手順書の「ショートメッセージを送る」にある。デッキには「自分で動かす場合」でその節と e2e のスクリプトへの案内を残した | 移動 | `docs/guide/ja/sms.md#ショートメッセージを送る`、`slides/decks/ja/06-sms.md#自分で動かす場合` | `docker compose run --rm ue sms -status-report +12025550102`、`"msg":"sms received"`、`フラグは番号と本文より前に書きます`、`e2e のスクリプト` |
 | 実行する | コマンドのブロックの中の、端末ごとのコメント行。手順書は同じことを手順の文（1 つ目の端末で UE 2 を登録し、2 つ目の端末で UE 1 から送る）で書いているので、この 2 行は消してよい | 削除 |  | `# 1 つ目の端末。UE 2 が登録したままで待つ。`、`# 2 つ目の端末。UE 1 が送り、status report を頼む。` |
 | キャプチャを開く | 1 行の表示フィルタ、残るメッセージ、Wireshark がボディをデコードして Info の列と木（GSM A-I/F RP、GSM SMS TPDU）に出すことは、手順書の「キャプチャを開く」にある。デッキの「自分で動かす場合」に、その節とシーケンス図の全体への案内を残した | 移動 | `docs/guide/ja/sms.md#キャプチャを開く`、`slides/decks/ja/06-sms.md#自分で動かす場合` | `(RP) RP-DATA (MS to Network)`、`GSM SMS TPDU`、`sip.CSeq.method in {"MESSAGE", "REGISTER"}`、`自分でデコード` |
@@ -513,6 +525,9 @@
 | 利用者宛てを否定の条件で見分ける | 優先度 2 の否定の条件の代わりに、優先度 1 の 3 つの組と、利用者宛ての MESSAGE に一致する条件が無い理由（あると IP-SM-GW の MESSAGE がループになること、ほかの網からは SGd で届くこと）を置いた。そのページは、S-CSCF を開いて一致した iFC を見せるシーン `ifc` の詳しい説明にまとめ、一致しないことは段階 `deliver` の値「なし」で見せる | 再編集 | `slides/decks/ja/06-sms.md#ifc` | `ループになります`、`SGd で IP-SM-GW に渡します`、`TS 23.218 5.2.3 NOTE 5` |
 | 利用者宛てを否定の条件で見分ける | 優先度 2 の条件の行を外した。条件そのものを外したため | 訂正 |  | `かつ セッションケースが TERMINATING_REGISTERED`、`かつ P-Asserted-Identity が sip:ipsmgw.ims.mnc001.mcc001.3gppnetwork.org ではない` |
 | MESSAGE が UE 2 に届く（8〜10） | 優先度 2 の条件の行を、着信側の iFC に一致するものが無いという行に直した。優先度 2 の条件を外したため | 訂正 |  | `優先度 2 の条件`、`一致しない。P-Asserted-Identity が IP-SM-GW。` |
+| 登場するノード | 認証の「問い」「答え」、Diameter と SIP の「答え」、「尋ねる」「覚える」を、Book と同じ「チャレンジ」「認証応答」「応答」「問い合わせる」「保持する」「記録する」に改めた。セルの意味は変えていない | 訂正 |  | `iFC を渡し（Cx）、IP-SM-GW に Sh で、SC に S6c で答える。` |
+| SC が受け付ける（5） | 認証の「問い」「答え」、Diameter と SIP の「答え」、「尋ねる」「覚える」を、Book と同じ「チャレンジ」「認証応答」「応答」「問い合わせる」「保持する」「記録する」に改めた。セルの意味は変えていない | 訂正 |  | `IP-SM-GW が SMS-SUBMIT を SGd でサービスセンタに渡し、その答えに submit report が入る。`、`サービスセンタが、受信者の番号を持つ利用者がいるかを S6c で HSS に尋ねる。` |
+| Wireshark の表示フィルタ | 認証の「問い」「答え」、Diameter と SIP の「答え」、「尋ねる」「覚える」を、Book と同じ「チャレンジ」「認証応答」「応答」「問い合わせる」「保持する」「記録する」に改めた。セルの意味は変えていない | 訂正 |  | `このプロジェクト独自のコマンド Ready-For-SM と、その答え。` |
 
 ## en/06-sms.md
 

@@ -52,7 +52,7 @@ events:
       - ServerName: "`sip:mmtel.ims.mnc001.mcc001.3gppnetwork.org:5060`"
       - DefaultHandling: SESSION_TERMINATED
   - id: scscf-default
-    do: AS が答えないときの扱い
+    do: AS が応答しないときの扱い
     at: scscf
     fields:
       - 発信側（優先度 10 と 13）: SESSION_TERMINATED。通話を終える
@@ -242,7 +242,7 @@ events:
     do: チャレンジを作る
     at: as2
     fields:
-      - HSS に尋ねること: 無い。UDR を送らない
+      - HSS への問い合わせ: 無い。UDR を送らない
       - realm: ホームドメイン。どの利用者でも同じ
       - algorithm: SHA-256、MD5 の順
       - nonce: この 401 の 2 つのチャレンジで同じ
@@ -260,7 +260,7 @@ events:
     proto: HTTP
     note: (2 回目)
     fields:
-      - Authorization: "`Digest`。1 つ目のチャレンジへの答え"
+      - Authorization: "`Digest`。1 つ目のチャレンジへの認証応答"
   - id: ut-udr-cred
     msg: UDR
     from: as2
@@ -770,7 +770,7 @@ events:
     fields:
       - SDP: MRFP を指す answer
       - P-Early-Media: "`sendonly`"
-      - 送り方: 高信頼の暫定応答
+      - 送り方: 信頼性のある暫定応答
   - id: bar-183-ue1
     msg: "183"
     from: pcscf
@@ -893,7 +893,7 @@ events:
 
 ## このデッキで分かること
 
-最初の問い。着信を転送している電話にかけると、別の電話が鳴ります。それを決めているのは、どのノードでしょうか。答えは着信者の MMTel AS です。S-CSCF は iFC で INVITE を AS に渡すだけで、転送先を決めるのは、HSS にある利用者の設定を読んだ AS です。
+最初の問い。着信を転送している電話にかけると、別の電話が鳴ります。それを決めているのは、どのノードでしょうか。決めているのは着信者の MMTel AS です。S-CSCF は iFC で INVITE を AS に渡すだけで、転送先を決めるのは、HSS にある利用者の設定を読んだ AS です。
 
 - 付加サービスとは何か。どのノードで動くか。
 - S-CSCF が通話を AS に渡すしくみ。iFC、P-Served-User、ODI。
@@ -1014,7 +1014,7 @@ steps:
 ```ims-scene
 id: ifc
 nodes: [ue1, pcscf, icscf, scscf, hss, as1, as2]
-lead: S-CSCF は INVITE を iFC と照らし合わせ、一致した条件の AS に送ります。AS が答えないときの扱いも条件に書いてあります。
+lead: S-CSCF は INVITE を iFC と照らし合わせ、一致した条件の AS に送ります。AS が応答しないときの扱いも条件に書いてあります。
 steps:
   - id: arrive
     title: UE 1 の INVITE が S-CSCF に届く
@@ -1035,7 +1035,7 @@ steps:
     checkpoint: true
     text: 送り先は条件の ServerName です。S-CSCF は P-Served-User と、ODI を付けた Route を足します。
   - id: default
-    title: AS が答えないとき
+    title: AS が応答しないとき
     show: [scscf-default]
     focus: [scscf]
     zoom: [scscf, hss, as1]
@@ -1050,7 +1050,7 @@ steps:
 | 13 | INVITE、ORIGINATING_CDIV | SESSION_TERMINATED |
 
 - 送り先はどれも `sip:mmtel.ims.mnc001.mcc001.3gppnetwork.org:5060` です。
-- 発信側は、AS が答えないと通話を終えます。規制を確実に効かせるためです。
+- 発信側は、AS が応答しないと通話を終えます。規制を確実に効かせるためです。
 - SMS の 3 つの条件（優先度 0 から 2）のあとに並びます。どれも 1 つのセッションケースにしか一致しないので、互いに競いません。TERMINATING_UNREGISTERED の条件は CFNL のためのものです。
 
 > 手順書 [「4 つのフィルタ条件」](../../../docs/guide/ja/mmtel.md#4-つのフィルタ条件)。TS 29.228 Annex E、B.2.3。TS 24.229 5.4.3.2 step 5、5.4.3.3 step 4。
@@ -1120,7 +1120,7 @@ P-Served-User: <sip:+12025550102@…>;orig-cdiv;regstate=reg
 ```ims-scene
 id: odi
 nodes: [ue1, ue2, pcscf, icscf, scscf, hss, as1, as2]
-lead: AS は INVITE に UA として答え、自分の Call-ID で新しい INVITE を S-CSCF に送り返します。1 つの通話が 3 つのダイアログになります。
+lead: AS は INVITE に UA として応答し、自分の Call-ID で新しい INVITE を S-CSCF に送り返します。1 つの通話が 3 つのダイアログになります。
 steps:
   - id: c1
     title: C1（UE 1 から UE 1 の AS まで）
@@ -1178,7 +1178,7 @@ Route: <sip:mmtel.…:5060;lr>,<sip:scscf.…:5060;lr;odi=...>
  |<------ C1 ------>|<------------------ C2 ------------------->|<--------- C3 ---------->|
 ```
 
-- AS は routeing B2BUA です。受けた INVITE に UA として答え、自分の Call-ID で新しい INVITE を送ります。
+- AS は routeing B2BUA です。受けた INVITE に UA として応答し、自分の Call-ID で新しい INVITE を送ります。
 - 新しい INVITE は ODI を持って S-CSCF に戻り、S-CSCF は次の条件から続けます。SMS のデッキの IP-SM-GW は何も送り返しませんでしたが、MMTel AS は送り返します。
 - プロキシではなく B2BUA なのはなぜでしょうか。CFNR、To を変える転送、From を匿名にする OIR、音声ガイダンス、会議が、どれも B2BUA を必要とするからです。
 
@@ -1260,11 +1260,11 @@ steps:
     checkpoint: true
     text: AS はほかの何よりも先に要求を認証します。利用者について何も読まずに返すので、どの XUI でも同じ 401 になります。
   - id: get2
-    title: Digest で答えて、もう一度 GET する
+    title: 認証応答を付けて、もう一度 GET する
     show: [ut-get2, ut-udr-cred, ut-uda-cred, ut-udr-doc, ut-uda-doc]
     active: ut-get2
     detail: [ut-get2, ut-udr-cred, ut-uda-cred]
-    text: AS はここで初めて Ut のパスワードを読み、答えを確かめてから文書を読みます。UDR は 2 つです。
+    text: AS はここで初めて Ut のパスワードを読み、認証応答を検証してから文書を読みます。UDR は 2 つです。
   - id: etag
     title: 文書と ETag が返る
     show: [ut-200-get]
@@ -1523,7 +1523,7 @@ steps:
 ```ims-scene
 id: cfb
 nodes: [ue1, ue2, pcscf, icscf, scscf, hss, as1, as2]
-lead: CFB では、AS はまず UE 2 を呼び出します。UE 2 が話し中と答えたら、転送します。
+lead: CFB では、AS はまず UE 2 を呼び出します。UE 2 が話し中と応答したら、転送します。
 steps:
   - id: busy
     title: UE 2 が話し中（486）
@@ -1573,7 +1573,7 @@ steps:
     detail: [cfnr-cancel-as2-s, cfnr-cancel-p-ue2]
     text: 途中の CSCF はどれも、自分の CANCEL にこの Reason を写します。そのため UE 2 にも理由が伝わります。
   - id: terminated
-    title: UE 2 が 487 で答える
+    title: UE 2 が 487 で応答する
     show: [cfnr-487-ue2-p, cfnr-487-p-s, cfnr-487-s-as2]
     active: cfnr-487-ue2-p
     whole: true
@@ -1707,13 +1707,13 @@ steps:
     show: [bar-m-invite, bar-m-200]
     active: bar-m-invite
     detail: [bar-m-invite, bar-m-200]
-    text: 流す音声を Request-URI で指定した INVITE を、SDP なしで送ります。MRFC は MRFP を指す SDP で答えます。
+    text: 流す音声を Request-URI で指定した INVITE を、SDP なしで送ります。MRFC は MRFP を指す SDP で応答します。
   - id: early
     title: 183 で発信者のメディアを MRFP に向ける
     show: [bar-183, bar-183-ue1]
     active: bar-183
     checkpoint: true
-    text: 183 は高信頼の暫定応答です。図では UE 2 の AS から P-CSCF までの途中の区間を省いています。
+    text: 183 は信頼性のある暫定応答です。図では UE 2 の AS から P-CSCF までの途中の区間を省いています。
   - id: play
     title: 音声ガイダンスが流れる
     show: [bar-m-ack]
@@ -1734,7 +1734,7 @@ steps:
 | BAOC | UE 1 の `baoc on` | UE 1 の AS が 603。自分の INVITE を送らない。緊急通報は規制しない。 |
 | BOIC、BOIC-exHC | `boic on` など | 着信者の国番号をホーム網の `1` と比べる。 |
 
-- 603 や 433 の前に、発信者には音声ガイダンスが流れます。AS は MRFP の SDP と `P-Early-Media: sendonly` を付けた 183 を、高信頼の暫定応答で返します。MRFC が BYE で音声ガイダンスを終えると、`Reason: SIP;cause=603` を付けた 603 が続きます。
+- 603 や 433 の前に、発信者には音声ガイダンスが流れます。AS は MRFP の SDP と `P-Early-Media: sendonly` を付けた 183 を、信頼性のある暫定応答で返します。MRFC が BYE で音声ガイダンスを終えると、`Reason: SIP;cause=603` を付けた 603 が続きます。
 - 603 は `sip.Status-Code == 603` で探します。BAOC のときは C2 がありません。ホーム網の国番号は `deploy/compose/mmtel.yaml` にあります。
 
 > 手順書 [「規制」](../../../docs/guide/ja/mmtel.md#規制)。TS 24.611 4.5.2.6.1、4.6.7、4.5.2.4.1、4.9.1.4。RFC 5079。
@@ -1782,7 +1782,7 @@ steps:
 - HOLD は `a=sendonly` の re-INVITE です。AS はもう一方の側にそのまま渡します。
 - `ue serve` は、通話中に 2 本目の着信を受けられます。その Alert-Info で呼び出し、`POST /answer` で 1 本目を保留にして、待っている着信に出ます。CW は `scripts/e2e-mrf.sh` がキャプチャで見せます。1 つのプロセスの試験 `TestCommunicationWaiting`、`TestHoldThroughTheIMS`、`TestServeTwoCalls` でも確かめています。
 
-- `ue serve` は 3 本目の着信に 486 で答えます。ラボの **Hold** のボタンも HOLD を送ります。
+- `ue serve` は 3 本目の着信に 486 で応答します。ラボの **Hold** のボタンも HOLD を送ります。
 
 > 手順書 [「CW と HOLD」](../../../docs/guide/ja/mmtel.md#cw-と-hold)。TS 24.615 4.5.5.3.2、4.5.5.2.3。RFC 7462。TS 24.610 4.5.2.1。
 
@@ -1824,7 +1824,7 @@ steps:
 | P-Charging-Vector の icid-value | 網の中では 3 つとも同じ。ラボはこれで 1 つの通話にまとめる。 |
 | LIR | ダイアログ C2 のもの。 |
 | PRACK と ACK | ダイアログごとに進む。ACK が 200 より先に UE 2 に届くことがある。 |
-| BYE | AS が答え、同じ Reason を付けた新しい BYE を次に送る。 |
+| BYE | AS が応答し、同じ Reason を付けた新しい BYE を次に送る。 |
 
 フィルタは `sip.P-Charging-Vector contains "icid-value=..."` です。`...` は、UE 1 の P-CSCF が S-CSCF に送る INVITE の icid-value です。
 
@@ -1884,7 +1884,7 @@ func (n nonces) challenge(h http.Header, realm string, offered []Algorithm, stal
 | CSCF と HSS | History-Info の非通知を掛けない。公開サービス識別子と ORIGINATING_UNREGISTERED が無い。 |
 
 - どの項目にも、コードに `SIMPLIFIED:` で始まるコメントがあります。CSCF と HSS の項目は `internal/scscf`、`internal/icscf`、`internal/hss` にあります。
-- nonce count を確かめないのは、複数のインスタンスで動かすための代わりです。数を覚えるには、どのインスタンスも共有する Store が要ります。
+- nonce count を確かめないのは、複数のインスタンスで動かすための代わりです。数を保持するには、どのインスタンスも共有する Store が要ります。
 
 > 手順書 [「このプロジェクトで簡略化していること」](../../../docs/guide/ja/mmtel.md#このプロジェクトで簡略化していること)。項目ごとの仕様の条項と理由は手順書の表にあります。
 
