@@ -15,9 +15,9 @@
 | アクセス網 | 無い。P-CSCF は設定で与える | EPC に attach する。P-CSCF は網が教える |
 | 認証 | SIP Digest とパスワード | IMS-AKA と、P-CSCF とのセキュリティの合意。パスワードは無い |
 | 資源 | 考えない | P-CSCF が Rx で PCRF に求める |
-| 呼び出し | 183 のあとすぐ | 両側の bearer がそろってから |
+| 呼び出し | 183 のあとすぐ | 両側のベアラがそろってから |
 | 音声 | PCMU の RTP | AMR-WB、RTCP、telephone-event |
-| 切断 | 端末の BYE だけ | 網が bearer を失うと P-CSCF が切る |
+| 切断 | 端末の BYE だけ | 網がベアラを失うと P-CSCF が切る |
 | 識別子 | 設定で与え、登録したものを使う | IMSI から作る。登録に使ったものは網が規制する |
 
 すべて左の列のままだと、音声のベアラができる前に着信側が鳴り、出ても何も聞こえないことがあります。右の列の多くは、それを防ぐためのものです。
@@ -28,7 +28,7 @@
 
 ### attach で P-CSCF のアドレスを受け取る
 
-VoLTE の端末は、登録の前にアクセス網に attach します。網は、端末の IP アドレスと、SIP を運ぶ default bearer と、P-CSCF のアドレスを渡します。P-CSCF のアドレスは、attach の応答のプロトコル設定オプション（PCO）に入っています。端末はそのアドレスの標準のポート 5060 番に、最初の REGISTER を送ります。スタブが返すメッセージの型は [この実装における 3 と 4](connect-then-register.md#この実装における-3-と-4) にあります。
+VoLTE の端末は、登録の前にアクセス網に attach します。網は、端末の IP アドレスと、SIP を運ぶ デフォルトベアラ と、P-CSCF のアドレスを渡します。P-CSCF のアドレスは、attach の応答のプロトコル設定オプション（PCO）に入っています。端末はそのアドレスの標準のポート 5060 番に、最初の REGISTER を送ります。スタブが返すメッセージの型は [この実装における 3 と 4](connect-then-register.md#この実装における-3-と-4) にあります。
 
 ### パスワードの代わりに USIM の鍵で確かめ合う
 
@@ -42,17 +42,17 @@ VoLTE の端末は、登録の前にアクセス網に attach します。網は
 
 標準では、この経路を IPsec の ESP で保護します。この構成は既定では、アソシエーションを取り決めて保護ポートを使うところまでを行い、ESP はかけません。キャプチャで VoLTE の端末の SIP も読めるようにするためです。別の構成（`deploy/esp`）では、暗号化を null にした ESP をかけ、完全性を保護したまま中身を読めるようにします。その上に `deploy/esp/encryption.yaml` を重ねると、P-CSCF の方針で AES-CBC の暗号化もかかり、キャプチャを読むには P-CSCF が書き出す鍵が要ります。
 
-### 音声の bearer と Rx
+### 音声のベアラと Rx
 
-通話では、P-CSCF が SDP の answer から、どのアドレスのあいだにどれだけの帯域が要るかを組み立て、Rx で PCRF に求めます。P-CSCF は、ポリシーと課金の制御のアプリケーション機能（AF）で、アクセス網が何を運ぶかは PCRF が決めます。PCRF が許可すると、アクセス網は端末ごとに音声の dedicated bearer を作ります。IMS が何を運ぶかを把握し、パケットコアがどう運ぶかを担う分担は、[ベアラは品質を区別する単位](network-layers.md#ベアラは品質を区別する単位) で説明しました。
+通話では、P-CSCF が SDP の answer から、どのアドレスのあいだにどれだけの帯域が要るかを組み立て、Rx で PCRF に求めます。P-CSCF は、ポリシーと課金の制御のアプリケーション機能（AF）で、アクセス網が何を運ぶかは PCRF が決めます。PCRF が許可すると、アクセス網は端末ごとに音声の 専用ベアラ を作ります。IMS が何を運ぶかを把握し、パケットコアがどう運ぶかを担う分担は、[ベアラは品質を区別する単位](network-layers.md#ベアラは品質を区別する単位) で説明しました。
 
-![着信側と発信側の P-CSCF の AAR に PCRF が応答し、スタブが端末ごとに音声の bearer を作る](figures/09-volte.media.forward.svg)
+![着信側と発信側の P-CSCF の AAR に PCRF が応答し、スタブが端末ごとに音声のベアラを作る](figures/09-volte.media.forward.svg)
 
-着信側の端末は、両方の端末の bearer がそろうまで呼び出しを始めません。このしくみをプリコンディションと呼びます。発信側は、自分の bearer ができたことを UPDATE で伝えます。
+着信側の端末は、両方の端末のベアラがそろうまで呼び出しを始めません。このしくみをプリコンディションと呼びます。発信側は、自分のベアラができたことを UPDATE で伝えます。
 
 ### 網の側から通話が終わることもある
 
-ソフトフォンの通話は、端末の BYE でだけ終わりました。VoLTE では、無線が切れたときのように網が音声の bearer を失うと、PCRF が P-CSCF に知らせ、P-CSCF が網の側から BYE を送って通話を終えます。
+ソフトフォンの通話は、端末の BYE でだけ終わりました。VoLTE では、無線が切れたときのように網が音声のベアラを失うと、PCRF が P-CSCF に知らせ、P-CSCF が網の側から BYE を送って通話を終えます。
 
 ## 別の事業者の網が加えるもの
 
@@ -72,8 +72,8 @@ P-CSCF は、ポリシー制御を `PolicyControl` という境界の後ろに�
 
 この章の説明は、次の試験に照らして確かめたものです。どの試験も、このリポジトリの Go の試験として通ることを確かめています。
 
-- `internal/ue/volte_epc_test.go` の `TestVoLTECallOverTheEPCStub`。2 台の端末が EPC スタブに attach し、P-CSCF が両側のメディアの許可を PCRF に求め、スタブが端末ごとに音声の bearer を作り、着信側が両方の資源がそろってから呼び出すことを確かめています。
-- `internal/ue/volte_epc_test.go` の `TestNetworkEndsTheCallWhenItTakesTheBearer`。網が音声の bearer を解放すると、P-CSCF が両側に BYE を送って通話を終えることを確かめています。
+- `internal/ue/volte_epc_test.go` の `TestVoLTECallOverTheEPCStub`。2 台の端末が EPC スタブに attach し、P-CSCF が両側のメディアの許可を PCRF に求め、スタブが端末ごとに音声のベアラを作り、着信側が両方の資源がそろってから呼び出すことを確かめています。
+- `internal/ue/volte_epc_test.go` の `TestNetworkEndsTheCallWhenItTakesTheBearer`。網が音声のベアラを解放すると、P-CSCF が両側に BYE を送って通話を終えることを確かめています。
 - `internal/ue/aka_ims_test.go` の `TestIMSAKAThroughTheWholeIMS`。IMS-AKA で登録した端末が、保護サーバーポートを通して通話とショートメッセージを送ることを確かめています。
 - `internal/ibcf/network_test.go` の `TestCallAcrossTheBorder`。境界を越える通話で、どちらの網にも相手網の中を指すものが届かず、各側の SDP が自網の TrGW を指すことを確かめています。
 - `internal/ibcf/network_test.go` の `TestMismatchedProfiles` と `TestRequestFromNoPeerIsDiscarded`。食い違った取り決めで IBCF が 405、488、404 で断ること、取り決めの外の送り手には何も返さないことを確かめています。

@@ -8,7 +8,7 @@ On initial registration with SIP Digest, the UE puts its identity in Authorizati
 
 The example in this chapter is the `deploy/compose` setup, with a softphone UE that has no SIM card and registers with SIP Digest. There are five nodes: the UE, the P-CSCF, the I-CSCF, the S-CSCF and the HSS. This chapter leaves out how the P-CSCF finds the I-CSCF with DNS. A VoLTE phone that registers with IMS AKA has an exchange of the same shape; the content of the challenge in the 401 and the security associations with the P-CSCF differ, which [Registration and calls over VoLTE](volte.md) covers.
 
-This chapter cites TS 24.229 V18.11.0, TS 29.228 V18.0.0 and TS 29.229 V18.1.0.
+This chapter cites TS 24.229 V18.11.0, TS 29.228 V18.0.0 and TS 29.229 V18.1.0. The figures are diagrams of how this setup behaves, drawn from the guide. They are not captures.
 
 ## The whole exchange
 
