@@ -6,7 +6,7 @@ title:
   ja: IMS の仕組みを実装から読む
   en: Reading IMS through an implementation
 summary:
-  ja: 電話をかける体験から始めて、合図と声の道、回線とパケット、携帯網の層、標準、登録と通話を説明し、そのうえで 3GPP の IMS を学習用に実装したリポジトリを題材に、登録、通話、付加サービス、SMS、MRF、VoLTE、網間接続の仕組みと、仕様を踏まえた設計の判断を、図と短いコードで説明します。読むだけで分かるように書いています。
+  ja: 電話をかける体験から始めて、信号と音声の経路、回線とパケット、携帯網の層、標準、登録と通話を説明し、そのうえで 3GPP の IMS を学習用に実装したリポジトリを題材に、登録、通話、付加サービス、SMS、MRF、VoLTE、網間接続の仕組みと、仕様を踏まえた設計の判断を、図と短いコードで説明します。読むだけで分かるように書いています。
   en: Starting from making a phone call, how signalling and voice travel, circuits and packets, the layers of a mobile network, the standards, registration and a call; then registration, calls, supplementary services, SMS, the MRF, VoLTE and interconnection in IMS, and the design decisions that the specifications leave open, explained with figures and short excerpts of a learning implementation of 3GPP IMS. It is written to be read, with nothing to run.
 topics: [ims, sip, volte, diameter, 3gpp]
 chapters:
