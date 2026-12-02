@@ -214,7 +214,7 @@ UE <-- P-CSCF <-- I-CSCF <-- S-CSCF: 401 // 6
 
 ## REGISTER が 2 回ある理由
 
-1 回目の REGISTER への答えとして、網が認証の問い（nonce）を出します。2 回目の REGISTER で、UE がその問いに答えます。
+網は 1 回目の REGISTER に、チャレンジ（nonce）を返します。2 回目の REGISTER で、UE がそのチャレンジへの認証応答を返します。
 ````
 
 - **フロントマター。** ファイルは 2 つの `---` の行で挟んだ `title`（デッキの名前）、`footer`（各スライドの下に出す文字）、`lang`（`en` か `ja`。ディレクトリと同じ）で始めます。ほかのキーは書けません。
@@ -310,14 +310,14 @@ events:
 
 ---
 
-## I-CSCF が UAR で HSS に尋ねる（3、4）
+## I-CSCF が UAR で HSS に問い合わせる（3、4）
 
 ```ims-scene
 id: select
 lead: 最初の UAA が返すのは、S-CSCF の名前ではなく、必要な能力です。
 steps:
   - id: uar
-    title: HSS に尋ねる（UAR）
+    title: HSS に問い合わせる（UAR）
     show: [uar1]
     text: Cx のコマンド 300 です。
   - id: uaa
