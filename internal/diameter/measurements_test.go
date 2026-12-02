@@ -216,6 +216,10 @@ func TestPeerGroupCountsNoRequestThatThePeerNeverTook(t *testing.T) {
 // The roles of one node count in one registry, each under its own role,
 // as the roles of one node share the registry of the node.
 func TestTheRolesOfANodeShareTheDiameterCounters(t *testing.T) {
+	// The counters name the command, MAR, from the dictionary.
+	if err := LoadDictionary(); err != nil {
+		t.Fatal(err)
+	}
 	node, logs := newTestNode(scscf, testTimers)
 	peer := openFarmPeer(t, node, logs, farmHost(1), answeringResult(farmHost(1), Base(DiameterSuccess)))
 	reg := metrics.NewRegistry()
@@ -298,6 +302,10 @@ func TestAnsweringCountsTheResultOfTheAnswerItSends(t *testing.T) {
 // sends requests shares the same two metrics: the direction label tells
 // the two ways apart.
 func TestTheRolesOfANodeShareTheAnsweringCounters(t *testing.T) {
+	// The counters name the command, MAR, from the dictionary.
+	if err := LoadDictionary(); err != nil {
+		t.Fatal(err)
+	}
 	node, logs := newTestNode(scscf, testTimers)
 	peer := openFarmPeer(t, node, logs, farmHost(1), answeringResult(farmHost(1), Base(DiameterSuccess)))
 	reg := metrics.NewRegistry()

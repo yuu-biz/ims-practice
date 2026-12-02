@@ -524,8 +524,8 @@ func TestRequestIsAnsweredByThePeersHandler(t *testing.T) {
 		if got := resultCode(ans); got != DiameterSuccess {
 			t.Errorf("Result-Code = %d, want %d", got, DiameterSuccess)
 		}
-		if originHost(ans) != hss {
-			t.Errorf("Origin-Host = %q, want %q", originHost(ans), hss)
+		if identityAVP(ans, avp.OriginHost) != hss {
+			t.Errorf("Origin-Host = %q, want %q", identityAVP(ans, avp.OriginHost), hss)
 		}
 	}
 }

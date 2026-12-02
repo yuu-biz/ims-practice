@@ -11,11 +11,16 @@ import (
 )
 
 // routeRecords are the identities in the Route-Records of m, in order.
+// They are read as an agent reads them (diameterIdentityOf): the
+// dictionary decodes them only for an application that it has, and this
+// package's tests do not load the dictionary of the application they
+// send.
 func routeRecords(m *diam.Message) []string {
 	var hosts []string
 	for _, a := range m.AVP {
 		if a.Code == avp.RouteRecord {
-			hosts = append(hosts, string(a.Data.(datatype.DiameterIdentity)))
+			host, _ := diameterIdentityOf(a)
+			hosts = append(hosts, host)
 		}
 	}
 	return hosts
@@ -26,7 +31,8 @@ func identityAVP(m *diam.Message, code uint32) string {
 	if err != nil {
 		return ""
 	}
-	return string(a.Data.(datatype.DiameterIdentity))
+	host, _ := diameterIdentityOf(a)
+	return host
 }
 
 // TestAnAgentForwardsARequestAndPassesTheAnswerBack: a node between two
@@ -103,8 +109,8 @@ func TestAnAgentForwardsARequestAndPassesTheAnswerBack(t *testing.T) {
 	if got.Header.MessageLength != uint32(got.Len()) {
 		t.Errorf("Message Length = %d, the AVPs make %d", got.Header.MessageLength, got.Len())
 	}
-	if resultCode(ans) != DiameterSuccess || originHost(ans) != server {
-		t.Errorf("answer from %q with Result-Code %d, want the server's success", originHost(ans), resultCode(ans))
+	if resultCode(ans) != DiameterSuccess || identityAVP(ans, avp.OriginHost) != server {
+		t.Errorf("answer from %q with Result-Code %d, want the server's success", identityAVP(ans, avp.OriginHost), resultCode(ans))
 	}
 	if ans.Header.HopByHopID != request.Header.HopByHopID || ans.Header.EndToEndID != request.Header.EndToEndID {
 		t.Errorf("answer identifiers %#x, %#x, want those of the request, %#x, %#x",
