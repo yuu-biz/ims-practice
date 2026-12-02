@@ -94,7 +94,7 @@ units:
       - RFC 3261 10.3 steps 6 and 7, 17.1.2, 17.2
       - TS 24.229 V18.11.0 5.4.1.2.2A
     evidence: [code, test, illustration]
-    verified: 9c38dc969e0c187c2f6c3413288cf33d4d1d87a1
+    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
   - id: registration
     question:
       ja: 登録で何が決まるのか

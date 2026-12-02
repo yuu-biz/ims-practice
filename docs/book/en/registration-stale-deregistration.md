@@ -131,6 +131,27 @@ A request with a different Call-ID is not refused by the size of its CSeq. For e
 
 A different Call-ID is no reason to skip the authentication. The request with Call-ID B also gets a 401 and is accepted only after a right answer.
 
+## Conditions and results
+
+Here are the S-CSCF's decisions on a REGISTER, condition by condition. In every row the order is compared once authentication is done (at the start, for a deregistration that is not challenged again), and before the SAR to the HSS and any change to the registration.
+
+| The REGISTER that arrives | Compared? | Decision | Registration and HSS | Response |
+| --- | --- | --- | --- | --- |
+| Same Contact and Call-ID as the binding, CSeq above the stored value | Yes (`outOfOrder` is false) | Accept | SAR, then update the registration, or remove it for a deregistration | 200 |
+| Same Contact and Call-ID as the binding, CSeq not above the stored value | Yes (`outOfOrder` is true) | Refuse | Unchanged, no SAR | 500 |
+| A deregistration with `*` in Contact | Yes (step 6) | The same decision on the CSeq | As in the two rows above | 200 or 500 |
+| Call-ID differs from the binding | No | Accept if the answer is right | SAR, then store the new Call-ID and CSeq | 200 |
+| A deregistration whose Contact differs from the binding | No | Nothing to remove | Unchanged | 481 |
+| The binding has expired | No | Treat as a new registration | SAR of `REGISTRATION` | 200 |
+
+What the standard sets is the condition for comparing, and that an old request fails (RFC 3261 10.3 steps 6 and 7). Answering the failure with 500 is, as above, this implementation's choice.
+
+## The condition added by a shared store
+
+When several S-CSCFs run and keep the registrations in a shared store, another S-CSCF may rewrite the same user's registration between the comparison and the write. If two S-CSCFs each read an old CSeq, compare and both write, the comparison means nothing.
+
+The S-CSCF of this implementation takes a lock per user at the start of handling a REGISTER (`s.users.Lock` in `register`). Then only one S-CSCF at a time reads, compares and writes for the same user. It is a lock per user, not a lock that stops the whole role. [Registration order and expiry](design-registration-order.md) looks at what this lock guarantees and what it does not.
+
 ## What the test checks
 
 `TestRegisterOutOfOrderLeavesTheBindingAlone` in `internal/scscf/scscf_test.go` checks the cases of this chapter in order. The test sends REGISTERs to the S-CSCF directly, so they do not pass the P-CSCF and the I-CSCF. The CSeqs of the test differ a little from the example above: the re-registration is stored at CSeq 4, and the test sends requests with CSeq 3 and 4.
@@ -151,12 +172,6 @@ In the third row, the REGISTER with CSeq 3 gets a 401, not a 500. The order is c
 `TestRegisterAfterTheBindingExpiredStartsAfresh` in `internal/scscf/registration_deadline_test.go` checks the expired binding. It lets a binding of one second run out, with no sweep to remove it, and registers again with the same Call-ID and no higher CSeq. The REGISTER gets 200 OK, and its SAR carries `REGISTRATION`.
 
 The same CSeq arriving twice is not the same as a retransmission of one request. When the same REGISTER is retransmitted over UDP, the SIP transaction layer (RFC 3261 17.2) absorbs it and sends the earlier response again. The retransmission does not reach the registration handling of the S-CSCF and is not subject to this comparison. `TestServerTransactionAbsorbsRetransmissions` in `internal/sip/stack_test.go` checks this behavior of that layer.
-
-## The condition added by a shared store
-
-When several S-CSCFs run and keep the registrations in a shared store, another S-CSCF may rewrite the same user's registration between the comparison and the write. If two S-CSCFs each read an old CSeq, compare and both write, the comparison means nothing.
-
-The S-CSCF of this implementation takes a lock per user at the start of handling a REGISTER (`s.users.Lock` in `register`). Then only one S-CSCF at a time reads, compares and writes for the same user. It is a lock per user, not a lock that stops the whole role. [Registration order and expiry](design-registration-order.md) looks at what this lock guarantees and what it does not.
 
 ## Seeing it in the guides and slides
 
