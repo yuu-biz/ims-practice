@@ -32,7 +32,7 @@ services:
 
 もう一度 `docker compose up -d` を実行し、別のマシンで `http://<ホストのアドレス>:8080` を開きます。要らなくなったら、このファイルを削除します。
 
-ラボがパスワードを求めないのは、`127.0.0.1` で自分だけが届く学習用の網のための割り切りです。ただし、同じブラウザで開いたほかのサイトのページも、`127.0.0.1` に要求を送れます。ブラウザは、Content-Type が `text/plain`、フォーム、マルチパートの POST と、Content-Type の無い POST を、サーバーに先に尋ねずにそのページから送らせます。隠すのは、そのページへの応答だけです（Fetch Standard の CORS-safelisted method と request-header）。そこで、ラボ、UE シミュレータ、障害注入のエージェントは、POST と PUT を `Content-Type: application/json` のときだけ受け付けます。本文の無い要求でも同じです。それ以外には 415（Unsupported Media Type）を返します。その Content-Type の要求をほかのサイトへ送る前に、ブラウザは preflight の `OPTIONS` 要求でサーバーに尋ねます。これらの API は `Access-Control-Allow-*` のヘッダで答えないので、ブラウザが要求そのものを送ることはありません。自分で `curl` を使うときは `-H 'Content-Type: application/json'` を付けます。これで防げるのは、ほかのサイトのページが preflight なしで送る要求だけです。ブラウザが API と同じオリジンだとみなすページは、preflight なしで JSON を送れます。持ち主があとで名前を `127.0.0.1` に向けたドメインのページがそれで、DNS rebinding と呼びます。ポートに届く人も防げません。API はパスワードを求めず、`Host` ヘッダも見ません。運用者の網なら、どちらも確かめます。
+ラボがパスワードを求めないのは、`127.0.0.1` で自分だけが届く学習用の網のための割り切りです。ただし、同じブラウザで開いたほかのサイトのページも、`127.0.0.1` に要求を送れます。ブラウザは、Content-Type が `text/plain`、フォーム、マルチパートの POST と、Content-Type の無い POST を、サーバーに先に問い合わせずにそのページから送らせます。隠すのは、そのページへの応答だけです（Fetch Standard の CORS-safelisted method と request-header）。そこで、ラボ、UE シミュレータ、障害注入のエージェントは、POST と PUT を `Content-Type: application/json` のときだけ受け付けます。本文の無い要求でも同じです。それ以外には 415（Unsupported Media Type）を返します。その Content-Type の要求をほかのサイトへ送る前に、ブラウザは preflight の `OPTIONS` 要求でサーバーに問い合わせます。これらの API は `Access-Control-Allow-*` のヘッダを返さないので、ブラウザが要求そのものを送ることはありません。自分で `curl` を使うときは `-H 'Content-Type: application/json'` を付けます。これで防げるのは、ほかのサイトのページが preflight なしで送る要求だけです。ブラウザが API と同じオリジンだとみなすページは、preflight なしで JSON を送れます。持ち主があとで名前を `127.0.0.1` に向けたドメインのページがそれで、DNS rebinding と呼びます。ポートに届く人も防げません。API はパスワードを求めず、`Host` ヘッダも見ません。運用者の網なら、どちらも確かめます。
 
 ## 各パネルの内容
 
@@ -58,7 +58,7 @@ P-CSCF の Rx のセッションも同じように結び付けます（TS 29.214
 
 Cx と Rx の矢印を選ぶと、詳細の **Link to this ladder** の欄に、この結び付きはラボがこの決まりで推定したもので、メッセージには書かれていないことが表示されます。
 
-MMTel AS を通る通話は、1 つのダイアログではありません。AS は routeing B2BUA で（TS 24.229 5.7.5）、S-CSCF から届いた INVITE に自分で答え、自分の Call-ID を付けた新しい INVITE を送ります。そのため UE 1 から UE 2 への通話は、UE 1 とその AS、その AS と UE 2 の AS、UE 2 の AS と UE 2 の 3 つのダイアログになり、転送した通話ではさらに増えます。網の中では、どのダイアログの P-Charging-Vector にも、発信側の P-CSCF が入れてそれぞれの AS が残した、同じ icid-value が入っています（TS 24.229 5.2.6.3.3 step 7、5.7.5.1）。P-CSCF は、UE に送るものからこのヘッダを消します。ラボは、icid-value が同じダイアログを 1 つの通話として表示します。行には発信者のダイアログの Call-ID、状態、応答のコードを出し、Dialogs の列にダイアログの数を出します。シーケンス図にはすべてのダイアログを、MMTel AS の列も含めて描きます。矢印を選ぶと、そのメッセージの Call-ID が分かります。転送した通話とほかのサービスは、[MMTel AS の付加サービス](mmtel.md) で説明しています。
+MMTel AS を通る通話は、1 つのダイアログではありません。AS は routeing B2BUA で（TS 24.229 5.7.5）、S-CSCF から届いた INVITE に自分で応答し、自分の Call-ID を付けた新しい INVITE を送ります。そのため UE 1 から UE 2 への通話は、UE 1 とその AS、その AS と UE 2 の AS、UE 2 の AS と UE 2 の 3 つのダイアログになり、転送した通話ではさらに増えます。網の中では、どのダイアログの P-Charging-Vector にも、発信側の P-CSCF が入れてそれぞれの AS が残した、同じ icid-value が入っています（TS 24.229 5.2.6.3.3 step 7、5.7.5.1）。P-CSCF は、UE に送るものからこのヘッダを消します。ラボは、icid-value が同じダイアログを 1 つの通話として表示します。行には発信者のダイアログの Call-ID、状態、応答のコードを出し、Dialogs の列にダイアログの数を出します。シーケンス図にはすべてのダイアログを、MMTel AS の列も含めて描きます。矢印を選ぶと、そのメッセージの Call-ID が分かります。転送した通話とほかのサービスは、[MMTel AS の付加サービス](mmtel.md) で説明しています。
 
 ノードが自分自身にメッセージを送ることもあります。S-CSCF が発信側と着信側の両方を受け持つときがそうです。シーケンス図では同じ縦の線に戻る矢印になります。このメッセージはコンテナの外に出ないので、Docker のネットワークでのキャプチャには入りません。ラボには表示されて pcap には無いメッセージは、これだけです。
 
@@ -120,7 +120,7 @@ printf "PUT /oam/v1/subscriptions/001010000000005@ims.mnc001.mcc001.3gppnetwork.
   nc -w 5 127.0.0.1 8080'
 ```
 
-行の Service profile の欄が `no-services` になります。この利用者は登録中です。HSS は S-CSCF を登録のときの条件のままにはせず、利用者プロファイルの全体をすぐに S-CSCF へ送ります。Push-Profile-Request（PPR）です。[登録の手順書](registration.md#登録中の利用者のサービスプロファイルを変える) の「登録中の利用者のサービスプロファイルを変える」が、この流れと、そのあと利用者のリクエストがどこへ届くかを追っています。PPR とその答えはキャプチャには現れますが、シーケンス図には描かれません。HSS が SIP のリクエストを受けて送るものではないためです。
+行の Service profile の欄が `no-services` になります。この利用者は登録中です。HSS は S-CSCF を登録のときの条件のままにはせず、利用者プロファイルの全体をすぐに S-CSCF へ送ります。Push-Profile-Request（PPR）です。[登録の手順書](registration.md#登録中の利用者のサービスプロファイルを変える) の「登録中の利用者のサービスプロファイルを変える」が、この流れと、そのあと利用者のリクエストがどこへ届くかを追っています。PPR とその応答はキャプチャには現れますが、シーケンス図には描かれません。HSS が SIP のリクエストを受けて送るものではないためです。
 
 ### 網が登録を取り消す
 
@@ -132,7 +132,7 @@ printf "DELETE /oam/v1/subscriptions/001010000000005@ims.mnc001.mcc001.3gppnetwo
   nc -w 5 127.0.0.1 8080'
 ```
 
-その行が Subscribers パネルから消え、登録も Registrations パネルから消えます。HSS が S-CSCF に Registration-Termination-Request（RTR）を送り（TS 29.228 6.1.3）、S-CSCF は RTA で答えて、reg イベントの NOTIFY で UE に知らせるためです。`docker logs lab-subscriber-ue` の最後に、網から登録を解除されたことが出ます。この UE は登録し直しません。流れの全体は [登録の手順書](registration.md#加入を削除するhss-からの登録解除) の「加入を削除する（HSS からの登録解除）」にあります。RTR と RTA はキャプチャには現れますが、シーケンス図には描かれません。理由は上の PPR と同じです。HSS は SIP のリクエストを受けて RTR を送るわけではないので、ラボは RTR をどの通話や登録にも結び付けません。
+その行が Subscribers パネルから消え、登録も Registrations パネルから消えます。HSS が S-CSCF に Registration-Termination-Request（RTR）を送り（TS 29.228 6.1.3）、S-CSCF は RTA で応答して、reg イベントの NOTIFY で UE に知らせるためです。`docker logs lab-subscriber-ue` の最後に、網から登録を解除されたことが出ます。この UE は登録し直しません。流れの全体は [登録の手順書](registration.md#加入を削除するhss-からの登録解除) の「加入を削除する（HSS からの登録解除）」にあります。RTR と RTA はキャプチャには現れますが、シーケンス図には描かれません。理由は上の PPR と同じです。HSS は SIP のリクエストを受けて RTR を送るわけではないので、ラボは RTR をどの通話や登録にも結び付けません。
 
 終わったら、UE のコンテナを片付けます。
 
@@ -182,7 +182,7 @@ docker compose --profile phones up -d --build
 2. サービスを選びます。たとえば **CFU (unconditional)** です。転送先の欄には、もう一方の UE の tel URI が最初から入っています。別の番号にするときは `tel:+12025550103` のように書き換えます。**On** を押すと、一覧に `CFU (unconditional): on to tel:+12025550103` と表示され、その下の ETag が 1 つ増えます。
 3. **Off** を押すと、転送を止めます。IR.92 2.3.2 のとおり、転送先は消さずに残ります。
 
-ボタンを押すたびに、UE が自分で XCAP の要求を送ります。最初に文書全体を GET し、次に変える規則 1 つだけを `If-Match` を付けて PUT し、一覧を表示するためにもう一度 GET します。XCAP サーバーは、HSS にある文書を Sh で読み書きします（UDR と PUR、Service-Indication は `MMTEL-Services`）。HTTP も、この Sh の要求も SIP の要求には結び付かないので、シーケンス図には出ません。キャプチャには、80 番ポートの HTTP と 3868 番ポートの Diameter としてすべて残ります。最初の GET には 401 が返り、HTTP Digest の challenge が SHA-256、MD5 の順に 2 つ付いています。UE は先頭の SHA-256 で答えます。
+ボタンを押すたびに、UE が自分で XCAP の要求を送ります。最初に文書全体を GET し、次に変える規則 1 つだけを `If-Match` を付けて PUT し、一覧を表示するためにもう一度 GET します。XCAP サーバーは、HSS にある文書を Sh で読み書きします（UDR と PUR、Service-Indication は `MMTEL-Services`）。HTTP も、この Sh の要求も SIP の要求には結び付かないので、シーケンス図には出ません。キャプチャには、80 番ポートの HTTP と 3868 番ポートの Diameter としてすべて残ります。最初の GET には 401 が返り、HTTP Digest のチャレンジが SHA-256、MD5 の順に 2 つ付いています。UE は先頭の SHA-256 で認証応答を返します。
 
 利用者に電話をかけた人が聞く呼び出し音（CAT、customized alerting tone、TS 24.182）を鳴らすには、加入者 2 に `cat1` を OAM から設定します。設定の仕方は [CAT（着信側の利用者が選ぶ呼び出し音）](mrf.md#cat着信側の利用者が選ぶ呼び出し音) にあります。設定すると、その行の Alerting tone (CAT) の欄が変わります。MMTel AS は、その利用者への着信のたびにこの設定を Sh で読みます。もう一度 `phone1` から `phone2` に発信すると、`phone2` が応答するまで MRFP がその音をアーリーメディアとして `phone1` に流します。`phone1` の Session の行には `rang with early media from the network` と表示されます。音を鳴らさない設定に戻すと、同じ行は `rang with the UE's own ringing tone` になります。
 
@@ -207,7 +207,7 @@ docker compose --profile phones up -d --build
 
 - 音声の bearer の **Release** を押すと、無線が切れたときと同じように、網がその bearer を非活性化します（TS 24.301 6.4.4.2）。PCRF は通話の Rx セッションを打ち切り、P-CSCF は利用者の代わりに BYE を送って通話を終わらせ、2 台の UE のカードは通話の無い状態に戻ります。この流れをキャプチャで追う手順は、[VoLTE の呼の流れ](volte.md) の「網が bearer を落とす」にあります。
 - 既定の bearer に **Release** はありません。PDN 接続と一緒のものなので、スタブは非活性化を断り、代わりに切り離しを求めます。
-- **Detach** を押すと、網が UE を切り離します（5.5.2.3）。PDN 接続が終わり、PCRF はその UE の Rx セッションをすべて打ち切り、UE は DETACH ACCEPT で答えます。スタブは再接続を求めないので、UE はアクセス網から離れたままです。`docker compose --profile volte up -d volte10` のように起動し直してください。
+- **Detach** を押すと、網が UE を切り離します（5.5.2.3）。PDN 接続が終わり、PCRF はその UE の Rx セッションをすべて打ち切り、UE は DETACH ACCEPT で応答します。スタブは再接続を求めないので、UE はアクセス網から離れたままです。`docker compose --profile volte up -d volte10` のように起動し直してください。
 
 この状態を持っているのはスタブで、ラボは写しを持ちません。そのため、パネルは数秒ごとにスタブへ問い合わせます。
 
@@ -217,7 +217,7 @@ docker compose --profile phones up -d --build
 
 対象（`pcscf` など）と種類を選びます。フォームに出るのは、その種類が取る項目だけです。続く障害には継続時間、`delay` には遅延とゆらぎ、`loss` には割合、`partition` には切り離す相手、ネットワークの障害には、障害を置く Compose のネットワークです。**Inject** を押すと、ID と状態の付いた行が表に現れ、**Clear** で元に戻せます。継続時間が切れた障害も終わります。既定は 5 分なので、戻し忘れた障害が残り続けることはありません。`crash` と `recreate` は一度きりの障害です。ノードが自分で戻ってくるので `done` で終わり、戻すものはありません。
 
-要求を確かめるのはエージェントで、パネルはその答えをそのまま表示します。すでに障害のある対象にもう 1 つ要求すると `conflict` になり、Docker が実行できなかった障害は `failed` の状態と理由が並びます。
+要求を確かめるのはエージェントで、パネルはその応答をそのまま表示します。すでに障害のある対象にもう 1 つ要求すると `conflict` になり、Docker が実行できなかった障害は `failed` の状態と理由が並びます。
 
 ## このプロジェクト独自の API
 

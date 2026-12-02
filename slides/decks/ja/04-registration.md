@@ -1615,7 +1615,7 @@ steps:
 
 - 2 回目の REGISTER が同じ S-CSCF に届くのはなぜでしょうか。HSS が MAR のときに S-CSCF を記録し、2 回目の UAA の Server-Name で返すからです。
 
-> 手順書 [7](../../../docs/guide/ja/registration.md#7-ue-が認証の要求に答える) と [8](../../../docs/guide/ja/registration.md#8-i-cscf-がもう一度-hss-に問い合わせる)。TS 24.229 5.1.1.5.4、5.2.2.3。TS 29.228 6.1.1.1。RFC 3261 18.1.1。
+> 手順書 [7](../../../docs/guide/ja/registration.md#7-ue-がチャレンジに認証応答を返す) と [8](../../../docs/guide/ja/registration.md#8-i-cscf-がもう一度-hss-に問い合わせる)。TS 24.229 5.1.1.5.4、5.2.2.3。TS 29.228 6.1.1.1。RFC 3261 18.1.1。
 
 ---
 
@@ -1705,7 +1705,7 @@ steps:
 
 フィルタは `diameter.cmd.code == 301` です。Wireshark では User-Data が `Cx-User-Data` という名前で出ます。
 
-> 手順書 [9](../../../docs/guide/ja/registration.md#9-s-cscf-が答えを確かめて-hss-に知らせるsar-と-saa) と [10](../../../docs/guide/ja/registration.md#10-s-cscf-が登録を受け付ける200-ok)。TS 24.229 5.4.1.2.2A、5.4.1.2.2F。TS 29.228 Annex E。RFC 3608。
+> 手順書 [9](../../../docs/guide/ja/registration.md#9-s-cscf-が認証応答を検証して-hss-に知らせるsar-と-saa) と [10](../../../docs/guide/ja/registration.md#10-s-cscf-が登録を受け付ける200-ok)。TS 24.229 5.4.1.2.2A、5.4.1.2.2F。TS 29.228 Annex E。RFC 3608。
 
 - iFC は要求にどのアプリケーションサーバーを加えるかを決めるものです。SAA の User-Data で S-CSCF に届きます。
 
@@ -2038,7 +2038,7 @@ steps:
 - 比べる規則は RFC 3261 10.3 の手順 7 です。Call-ID が同じなら、CSeq が保存した値より大きいときだけ登録先を変え、そうでなければ要求は失敗します。規則は応答のコードを定めていません。この実装は、同じ手順がバインディングの更新を確定できなかったときのコードとして挙げる 500 を返します。
 - S-CSCF は、認証応答を検証したあと、HSS へ SAR を送る前に比べます。解除の要求は、IP の対応付けがあれば認証を求め直さずに比べます。どちらでも、断った要求は HSS にも登録先にも何も残しません。
 
-> 本 [遅れて届いた登録の解除が、新しい登録を消さない理由](../../../docs/book/ja/registration-stale-deregistration.md)。手順書 [7](../../../docs/guide/ja/registration.md#7-ue-が認証の要求に答える)。
+> 本 [遅れて届いた登録の解除が、新しい登録を消さない理由](../../../docs/book/ja/registration-stale-deregistration.md)。手順書 [7](../../../docs/guide/ja/registration.md#7-ue-がチャレンジに認証応答を返す)。
 
 ---
 

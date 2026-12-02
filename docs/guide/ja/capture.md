@@ -122,7 +122,7 @@ SMS は SIP の MESSAGE の本文に入れて運びます。本文のメディ�
 | `gsm_sms.tp-mti == 1` | UE からの SMS-SUBMIT と、UE への SMS-SUBMIT-REPORT。`0` は SMS-DELIVER と SMS-DELIVER-REPORT、`2` は SMS-STATUS-REPORT。組になる 2 つは、送る向きで見分ける。 |
 | `gsm_sms.sms_text contains "Hello"` | そのテキストを含む SMS。GSM 7 ビットのアルファベットでも UCS2 でも使える。 |
 | `gsm_sms.tp-da == "12025550102"` | その番号に送った SMS。 |
-| `sip.In-Reply-To` | submit report と delivery report。どちらも、答える相手の MESSAGE を示す。 |
+| `sip.In-Reply-To` | submit report と delivery report。どちらも、その報告の元になった MESSAGE を示す。 |
 | `diameter.cmd.code == 306 \|\| diameter.cmd.code == 307` | Sh のメッセージ（アプリケーション 16777217）。UDR と UDA、PUR と PUA。 |
 
 `scripts/e2e-sms.sh` は、この表のフィルタをすべて、SMS のシナリオのキャプチャに当てます。フレームが 1 つも見つからないフィルタがあれば、試験は失敗します。送った SMS のフレームの一覧は `e2e-out/sms-ladder.txt` に書き出します。
