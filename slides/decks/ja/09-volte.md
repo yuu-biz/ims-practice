@@ -19,7 +19,7 @@ nodes:
     at: [1, 2]
     parts:
       - {id: rule, label: PCRF の許可, at: [0, 0]}
-      - {id: bearer, label: volte12 の bearer, at: [1, 0]}
+      - {id: bearer, label: volte12 のベアラ, at: [1, 0]}
   - id: volte12
     label: volte12
     role: 着信側の端末
@@ -85,7 +85,7 @@ events:
     proto: HTTP
     note: (200)
     fields:
-      - eps_bearer_identity: 5。信号のための default bearer
+      - eps_bearer_identity: 5。信号のためのデフォルトベアラ
       - eps_qos: QCI 5。IMS の信号の種類
       - pdn_address: 172.28.0.120。加入者の静的なアドレス
       - PCO: 識別子 000CH のコンテナに 172.28.0.40
@@ -310,7 +310,7 @@ events:
     fields:
       - Flow-Usage: AF_SIGNALLING
       - Media-Component-Number: 0。Flow-Number も 0
-      - Specific-Action: 2 と 4。bearer の喪失と解放
+      - Specific-Action: 2 と 4。ベアラの喪失と解放
       - Framed-IP-Address: 172.28.0.120
   - id: aaa-sig
     msg: AAA
@@ -351,7 +351,7 @@ events:
     at: pcscf
     fields:
       - この UE については: 通話の AAR も送らない
-  # 通話のメディアと dedicated bearer
+  # 通話のメディアと専用ベアラ
   - id: inv-10-p
     msg: INVITE
     from: volte10
@@ -449,12 +449,12 @@ events:
     fields:
       - Result-Code: DIAMETER_SUCCESS (2001)
   - id: ep-make
-    flow: dedicated bearer
+    flow: 専用ベアラ
     from: epc.rule
     to: epc.bearer
     fields:
-      - 作るもの: 同じ PDN 接続に、音声のための bearer をもう 1 本
-      - default bearer: 5 のまま残る
+      - 作るもの: 同じ PDN 接続に、音声のためのベアラをもう 1 本
+      - デフォルトベアラ: 5 のまま残る
   - id: ep-dedicated
     val: "6"
     note: dedicated。QCI 1、linked 5
@@ -466,7 +466,7 @@ events:
     to: volte12
     proto: HTTP
     fields:
-      - eps_bearer_identity: 6。linked は default bearer の 5
+      - eps_bearer_identity: 6。linked はデフォルトベアラの 5
       - eps_qos: QCI 1。上り 80、下り 41 kbit/s
       - tft: UE と中継ノードの間の RTP と RTCP、上下で 4 つ
   - id: ue12-reserved
@@ -525,7 +525,7 @@ events:
     to: pcscf
     proto: SIP
     fields:
-      - "curr:qos local": "`sendrecv`。dedicated bearer を受け取ったから"
+      - "curr:qos local": "`sendrecv`。専用ベアラを受け取ったから"
       - 送るとき: PRACK に 200 が返ってから
   - id: update-p-12
     msg: UPDATE
@@ -636,13 +636,13 @@ events:
     from: volte10
     to: pcscf
     proto: SIP
-  # 網が bearer を落とす
+  # 網がベアラを落とす
   - id: epc-deact
-    do: 音声の bearer を非活性化する
+    do: 音声のベアラを非活性化する
     at: epc
     fields:
-      - 始めるもの: 網が始める EPS bearer コンテキストの非活性化
-      - きっかけ: bearer への DELETE。ラボのボタンか `curl`
+      - 始めるもの: 網が始める EPS ベアラコンテキストの非活性化
+      - きっかけ: ベアラへの DELETE。ラボのボタンか `curl`
   - id: deact-10
     msg: DEACTIVATE EPS BEARER CONTEXT REQUEST
     from: epc
@@ -656,7 +656,7 @@ events:
     proto: Rx
     fields:
       - Abort-Cause: BEARER_RELEASED (0)
-      - RAR でない理由: 音声の bearer がこのセッションのメディアをすべて運んでいた
+      - RAR でない理由: 音声のベアラがこのセッションのメディアをすべて運んでいた
   - id: asa
     msg: ASA
     from: pcscf
@@ -787,15 +787,15 @@ events:
 
 ## このデッキで分かること
 
-最初の問い。携帯電話から発信すると、相手の電話が鳴る前に、網は何を用意しているでしょうか。用意しているのは、両側の端末の音声の bearer です。着信側は、両方の資源がそろってから鳴ります。
+最初の問い。携帯電話から発信すると、相手の電話が鳴る前に、網は何を用意しているでしょうか。用意しているのは、両側の端末の音声のベアラです。着信側は、両方の資源がそろってから鳴ります。
 
 - VoLTE の端末が、SIP Digest で登録するソフトフォンとどこで違うか。
 - UE が EPC に attach し、P-CSCF のアドレスを受け取るしくみ。
 - IMS-AKA で、UE と網が互いを認証するしくみ。
 - ISIM の無い端末が IMSI から作る識別子と、そのうち網が規制するもの。
-- P-CSCF が Rx で PCRF に音声の資源を求め、網が bearer を作るしくみ。
+- P-CSCF が Rx で PCRF に音声の資源を求め、網がベアラを作るしくみ。
 - 資源がそろうまで着信側を鳴らさない、プリコンディションのしくみ。
-- 網が bearer を失ったときに、P-CSCF が通話を終わらせるしくみ。
+- 網がベアラを失ったときに、P-CSCF が通話を終わらせるしくみ。
 
 > 手順書 [VoLTE の呼の流れ](../../../docs/guide/ja/volte.md)（`docs/guide/ja/volte.md`）
 > 仕様の版は手順書の冒頭にあります。TS 24.229 V20.1.0、TS 29.214 V20.0.0、TS 24.301 V20.1.0、TS 33.203、TS 33.102、TS 35.206、TS 35.208、RFC 3310、RFC 3329、RFC 3312、RFC 4867、GSMA IR.92 v24.0 などです。
@@ -810,9 +810,9 @@ events:
 | アクセス網 | 無い。P-CSCF は設定で与える | EPC に attach する。P-CSCF は網が教える |
 | 認証 | SIP Digest とパスワード | IMS-AKA と sec-agree。パスワードは無い |
 | 資源 | 考えない | P-CSCF が Rx で PCRF に求める |
-| 呼び出し | 183 のあとすぐ | 両側の bearer がそろってから |
+| 呼び出し | 183 のあとすぐ | 両側のベアラがそろってから |
 | 音声 | PCMU の RTP | AMR-WB、RTCP、telephone-event |
-| 切断 | UE の BYE だけ | 網が bearer を失うと P-CSCF が切る |
+| 切断 | UE の BYE だけ | 網がベアラを失うと P-CSCF が切る |
 | 識別子 | 設定で与え、登録したものを使う | IMSI から作る。登録したものは規制される |
 
 - すべて左の列のままだと何が困るでしょうか。音声の通り道ができる前に着信側が鳴り、出ても何も聞こえません。
@@ -916,11 +916,11 @@ steps:
     show: [at-req]
     text: EMM の ATTACH REQUEST が、ESM の PDN CONNECTIVITY REQUEST を運びます。PCO で P-CSCF のアドレスを求めます。
   - id: accept
-    title: ATTACH ACCEPT がアドレスと bearer を渡す
+    title: ATTACH ACCEPT がアドレスとベアラを渡す
     show: [at-accept]
     checkpoint: true
     text: |
-      default bearer は QCI 5 で、IMS の信号のためのものです。
+      デフォルトベアラは QCI 5 で、IMS の信号のためのものです。
       P-CSCF のアドレスは PCO の識別子 000CH のコンテナに入っています。
   - id: complete
     title: ATTACH COMPLETE で attach が終わる
@@ -950,7 +950,7 @@ volte10 -> EPC スタブ: POST /ues/001010000000010/attach-complete
 
 | ATTACH ACCEPT の中 | 見どころ |
 | --- | --- |
-| `eps_bearer_identity` 5、`qci` 5 | IMS の信号のための default bearer。 |
+| `eps_bearer_identity` 5、`qci` 5 | IMS の信号のためのデフォルトベアラ。 |
 | `pdn_address` | 加入者の静的なアドレス 172.28.0.120。 |
 | PCO の `000CH` のコンテナ | P-CSCF のアドレス 172.28.0.40。ポートは 5060。 |
 
@@ -1139,7 +1139,7 @@ steps:
     show: [aar-sig]
     detail: []
     text: |
-      登録できた端末について、信号の bearer を失ったら知らせるよう PCRF に頼みます。
+      登録できた端末について、信号のベアラを失ったら知らせるよう PCRF に頼みます。
       中身は後半の Rx の節で読みます。
   - id: aaa
     title: PCRF が IP-CAN セッションと結び付ける
@@ -1269,7 +1269,7 @@ steps:
     title: PCRF がアドレスで端末を見つける
     show: [aaa-sig]
     checkpoint: true
-    text: Framed-IP-Address で IP-CAN セッションと結び付け、bearer を失ったら知らせると応答します。
+    text: Framed-IP-Address で IP-CAN セッションと結び付け、ベアラを失ったら知らせると応答します。
   - id: softphone
     title: attach していないソフトフォンが登録する
     only: [reg-ue2]
@@ -1354,28 +1354,28 @@ steps:
     active: ep-qci
     text: |
       許可するのは音声だけで、種類は QCI 1 です。速度は P-CSCF が求めた帯域から決まります。
-      volte12 には、信号のための default bearer 5 がすでにあります。
+      volte12 には、信号のためのデフォルトベアラ 5 がすでにあります。
   - id: aaa
-    title: AAA は bearer より先に返る
+    title: AAA はベアラより先に返る
     show: [aaa-12]
     checkpoint: true
     text: 規則を入れる前か、入れるのと並行して応答します（TS 29.214 4.4.1）。
   - id: make
-    title: スタブが dedicated bearer を作る
+    title: スタブが専用ベアラを作る
     open: epc
     show: [ep-make, ep-dedicated]
     active: ep-make
     text: |
-      default bearer 5 は残り、音声の bearer 6 がもう 1 本増えます。どちらも同じ PDN 接続に属します。
+      デフォルトベアラ 5 は残り、音声のベアラ 6 がもう 1 本増えます。どちらも同じ PDN 接続に属します。
       TFT の 4 つのフィルタは端末と中継ノードのあいだの RTP と RTCP の上りと下りです。
   - id: bearer
-    title: bearer がイベントストリームで端末に届く
+    title: ベアラがイベントストリームで端末に届く
     open: epc
     show: [bearer-12]
     checkpoint: true
     text: |
-      bearer を作った部分から、ACTIVATE DEDICATED EPS BEARER CONTEXT REQUEST が出ます。
-      スタブは AAA を返してから bearer を作るので、P-CSCF が 183 を先へ送るのと前後します。
+      ベアラを作った部分から、ACTIVATE DEDICATED EPS BEARER CONTEXT REQUEST が出ます。
+      スタブは AAA を返してからベアラを作るので、P-CSCF が 183 を先へ送るのと前後します。
   - id: reserved
     title: 端末が資源を確保したとみなす
     show: [ue12-reserved]
@@ -1390,18 +1390,18 @@ steps:
       183 は同じ P-CSCF をもう一度、こんどは発信側として通ります。
       1 回の通話で、メディアの Rx のセッションが 2 つできます。信号の経路のセッションとは別です。
   - id: caller-bearer
-    title: 発信側にも音声の bearer ができる
+    title: 発信側にも音声のベアラができる
     show: [bearer-10]
     checkpoint: true
     text: |
       フィルタの相手のアドレスはもう一方の端末ではなく中継ノードです。volte10 はこれで資源を確保したとみなし、UPDATE で伝えます。
-      この bearer と次の 183 は、どちらが先に端末に届くこともあります。
+      このベアラと次の 183 は、どちらが先に端末に届くこともあります。
   - id: forward
     title: AAA が返ると 183 が発信側に届く
     show: [r183-p-10]
     whole: true
     text: |
-      P-CSCF は AAR の応答が返るまで 183 を渡しません。待つのは AAA だけで、bearer ができるのは待ちません。
+      P-CSCF は AAR の応答が返るまで 183 を渡しません。待つのは AAA だけで、ベアラができるのは待ちません。
       許可されなければ、通話をここで終わらせます。
 ```
 
@@ -1414,7 +1414,7 @@ steps:
 | `Max-Requested-Bandwidth-UL`、`-DL` | 80000 と 41000。b=AS から。単位は bit/s |
 | `Flow-Status` | `ENABLED`（2）。sendrecv から |
 | `Codec-Data` | offer と answer の m= の行と属性 |
-| `Specific-Action` | 2、4、9。bearer の喪失、解放、割り当ての失敗 |
+| `Specific-Action` | 2、4、9。ベアラの喪失、解放、割り当ての失敗 |
 | `Rx-Request-Type` | INITIAL_REQUEST。以後の offer と answer は UPDATE_REQUEST |
 
 > 手順書 [「通話のメディア」](../../../docs/guide/ja/volte.md#通話のメディア)。TS 29.214 A.1。TS 29.213 6.2 Table 6.2.1、6.3。
@@ -1436,7 +1436,7 @@ steps:
     detail: [inv-10-p]
     checkpoint: true
     text: |
-      `curr:qos local` が `none` です。発信側はまだ音声の bearer を持っていません。
+      `curr:qos local` が `none` です。発信側はまだ音声のベアラを持っていません。
       このしくみは Supported で申し出るだけで、Require には入れません。
   - id: answer
     title: 183 が answer を返し、知らせを求める
@@ -1450,7 +1450,7 @@ steps:
     title: AAA が返ると 183 が先へ進む
     show: [r183-p-10]
     text: |
-      このあいだに、前のシーンの 2 つの AAR が入ります。P-CSCF が待つのは AAA だけで、bearer ができるのは待ちません。
+      このあいだに、前のシーンの 2 つの AAR が入ります。P-CSCF が待つのは AAA だけで、ベアラができるのは待ちません。
       発信側の資源がそろったことは、このあとの UPDATE で伝えます。
   - id: prack
     title: PRACK で 183 の受信を確認する
@@ -1467,7 +1467,7 @@ steps:
     detail: [update-10-p]
     checkpoint: true
     text: |
-      発信側は dedicated bearer を受け取ったので、`curr:qos local` が `sendrecv` になります。
+      発信側は専用ベアラを受け取ったので、`curr:qos local` が `sendrecv` になります。
       状態の更新に使うのは UPDATE です。
   - id: both
     title: 着信側が 200 で両区間の状態を伝える
@@ -1519,7 +1519,7 @@ volte10, P-CSCF, PCRF, volte12
 volte10 -> P-CSCF: INVITE // curr:qos local none
 P-CSCF -> volte12: INVITE。各 S-CSCF と AS を通る
 P-CSCF <-- volte12: 183 // conf:qos remote sendrecv
-P-CSCF <-> PCRF: 両側の AAR と AAA // bearer を 1 つずつ
+P-CSCF <-> PCRF: 両側の AAR と AAA // ベアラを 1 つずつ
 volte10 <-- P-CSCF: 183。続いて PRACK とその 200
 volte10 -> P-CSCF -> volte12: UPDATE // curr:qos local sendrecv
 volte10 <-- P-CSCF <-- volte12: 200 (UPDATE) // 両方の区間が sendrecv
@@ -1534,7 +1534,7 @@ volte10 <-- P-CSCF <-- volte12: 200 (INVITE)。続いて ACK
 
 ---
 
-## 網が bearer を落とす
+## 網がベアラを落とす
 
 ```ims-scene
 id: release
@@ -1543,12 +1543,12 @@ nodes: [volte10, volte12, pcscf, scscf, epc]
 lead: 端末が切らなくても、資源を取り上げた網が通話を終わらせます。
 steps:
   - id: deactivate
-    title: 網が音声の bearer を落とす
+    title: 網が音声のベアラを落とす
     only: [epc-deact]
     checkpoint: true
     text: |
       無線が切れたときと同じ、網が始める非活性化です。
-      きっかけはラボのボタンか、スタブの bearer のリソースへの `curl` の DELETE です。図は網の中だけを描いています。
+      きっかけはラボのボタンか、スタブのベアラのリソースへの `curl` の DELETE です。図は網の中だけを描いています。
   - id: tell
     title: 端末に非活性化を知らせる
     show: [deact-10]
@@ -1582,16 +1582,16 @@ steps:
     checkpoint: true
     text: |
       この BYE は、このプロジェクトが足したものです。
-      音声の bearer だけを失った端末は信号の経路を持ったままなので、知らせないと通話に残り続けます。
+      音声のベアラだけを失った端末は信号の経路を持ったままなので、知らせないと通話に残り続けます。
   - id: far
     title: BYE が着信側に届く
     show: [bye-12]
     text: 相手側へは S-CSCF と MMTel AS を通ってから届きます。Reason は同じです。
   - id: release12
-    title: 着信側の bearer も解放される
+    title: 着信側のベアラも解放される
     show: [deact-12]
     whole: true
-    text: volte12 の通話が終わると、その側の Rx のセッションも終わり、スタブが bearer を解放します。
+    text: volte12 の通話が終わると、その側の Rx のセッションも終わり、スタブがベアラを解放します。
 ```
 
 ```ladder
@@ -1606,7 +1606,7 @@ P-CSCF -> volte12: BYE。S-CSCF と MMTel AS を通ったあと
 volte12 <- EPC と PCRF: DEACTIVATE EPS BEARER CONTEXT REQUEST
 ```
 
-> 手順書 [「網が bearer を落とす」](../../../docs/guide/ja/volte.md#網が-bearer-を落とす)。TS 29.214 4.4.6.1、4.4.6.2。TS 24.229 5.2.8.1.2。IR.92 2.4.2.3。
+> 手順書 [「網がベアラを落とす」](../../../docs/guide/ja/volte.md#網がベアラを落とす)。TS 29.214 4.4.6.1、4.4.6.2。TS 24.229 5.2.8.1.2。IR.92 2.4.2.3。
 
 ---
 
@@ -1628,7 +1628,7 @@ volte12 <- EPC と PCRF: DEACTIVATE EPS BEARER CONTEXT REQUEST
 - メッセージの名前と項目は TS 24.301（8.2、8.3）の ESM と EMM のとおりです。URL では小文字です。例は `POST /ues/001010000000010/attach-request` です。
 - 網から送るものは、UE のイベントストリーム `GET /ues/<IMSI>/events` に Server-Sent Events で届きます。
 - アドレスは加入者ごとに静的です（TS 23.401 5.3.1.1）。トンネルは無く、パケットはそのまま届きます。
-- 無線、S1、NAS の符号化とセキュリティ、Gx はありません。PCRF と PDN GW は、`epc` の役割の中で状態を共有します。bearer は記録だけで、QoS の制御もパケットのフィルタもしません。
+- 無線、S1、NAS の符号化とセキュリティ、Gx はありません。PCRF と PDN GW は、`epc` の役割の中で状態を共有します。ベアラは記録だけで、QoS の制御もパケットのフィルタもしません。
 - 本物の Diameter は Rx だけです。学習者が Wireshark で読むのは IMS の側なので、そこを残しました。NAS のメッセージの名前を使うので、無線も NAS のデコーダも無しに attach を読めます。
 
 > 手順書 [「スタブが省くこと」](../../../docs/guide/ja/volte.md#スタブが省くこと)
@@ -1663,7 +1663,7 @@ type AccessNetwork interface {
 ```
 
 - 実装は 1 つで、EPC スタブへの HTTP のクライアントです（`access_epc.go`）。
-- イベントは bearer の活性化、解放、網からの detach の 3 つです。
+- イベントはベアラの活性化、解放、網からの detach の 3 つです。
 - UE はこの 3 つのメソッドを通してしかアクセス網を見ません。だから UE のほかの部分を変えずに、同じインタフェースの後ろに NAS の実装を置けます。
 - P-CSCF の側の境界は `PolicyControl`（`internal/policy`）です。その後ろには、Rx の代わりに 5GC の N5 を置けます。5GC のスタブと N5 の部品（`internal/fivegc`、`internal/n5`）はありますが、どのノードも動かしません。5GC でも、SIP の信号は 5QI 5 の QoS フローを、音声は 5QI 1 を使います。EPS の QCI 5 と QCI 1 と同じ考え方です。
 
@@ -1751,7 +1751,7 @@ func NewAuthenticationVector(secret Secret, rand RAND, sqn SQN, amf AMF) Authent
 
 ---
 
-## 音声を運ぶ dedicated bearer
+## 音声を運ぶ専用ベアラ
 
 PCRF が音声を許可すると、スタブがイベントストリームで送ります。
 
@@ -1765,10 +1765,10 @@ data: {"eps_bearer_identity":6,"linked_eps_bearer_identity":5,
 - QCI 1 は、帯域を保証する会話音声の種類です。速度は kbit/s で、P-CSCF が求めた帯域から決まります。
 - TFT のフィルタは 4 つです。UE と中継ノードの間の RTP と RTCP の上りと下りです。
 - UE は `activate-dedicated-eps-bearer-context-accept` で応答し、通話の資源とみなします。通話が終わると DEACTIVATE EPS BEARER CONTEXT REQUEST が来ます。
-- default bearer は 5、音声の bearer は 6 です。どちらも同じ PDN 接続に属するので、`linked_eps_bearer_identity` は 5 です。中継ノードが無ければ、フィルタの相手のアドレスはもう一方の UE になります。
+- デフォルトベアラは 5、音声のベアラは 6 です。どちらも同じ PDN 接続に属するので、`linked_eps_bearer_identity` は 5 です。中継ノードが無ければ、フィルタの相手のアドレスはもう一方の UE になります。
 - フィルタは `frame contains "EPS BEARER CONTEXT"` です。イベントは 1 つの HTTP の応答の中で少しずつ届きます。
 
-> 手順書 [「bearer」](../../../docs/guide/ja/volte.md#bearer)。TS 24.229 L.2.2.5.1。TS 29.213 6.3。IR.92 4.4.2、2.4.3.1。
+> 手順書 [「ベアラ」](../../../docs/guide/ja/volte.md#ベアラ)。TS 24.229 L.2.2.5.1。TS 29.213 6.3。IR.92 4.4.2、2.4.3.1。
 
 ---
 
@@ -1783,7 +1783,7 @@ data: {"eps_bearer_identity":6,"linked_eps_bearer_identity":5,
 
 - 値は SDP を送った側から見たものです。発信側は segmented status type です（TS 24.229 6.1.2）。
 - 着信側は 183 で発信側の区間を mandatory に上げ、`conf:qos remote sendrecv` で知らせを求めます（RFC 3312 7）。183 の local と remote は volte12 から見たもので、volte12 の remote は volte10 の区間です。
-- UE は dedicated bearer を受け取ると、資源を確保したとみなします（TS 24.229 L.2.2.5.1B、IR.92 2.4.3.1）。UPDATE がそれを伝えます。ue2 のように EPC スタブを使わない UE は、最初から確保済みです。向きはどの行も sendrecv です。
+- UE は専用ベアラを受け取ると、資源を確保したとみなします（TS 24.229 L.2.2.5.1B、IR.92 2.4.3.1）。UPDATE がそれを伝えます。ue2 のように EPC スタブを使わない UE は、最初から確保済みです。向きはどの行も sendrecv です。
 
 > 手順書 [「プリコンディション」](../../../docs/guide/ja/volte.md#プリコンディション) の表。RFC 3312 6。
 
@@ -1865,18 +1865,18 @@ Adaptive Multi-Rate
 
 フィルタは `sip.Session-Expires` と `sip.Reason` です。
 
-- メディアの bearer を失って終わった通話では、UE の Reason の cause は 3 です。P-CSCF の BYE は `Reason: SIP;cause=503` です。早期メディアを許可するノードが無いので、発信側は 180 のあと自分で呼び出し音を鳴らします。
+- メディアのベアラを失って終わった通話では、UE の Reason の cause は 3 です。P-CSCF の BYE は `Reason: SIP;cause=503` です。早期メディアを許可するノードが無いので、発信側は 180 のあと自分で呼び出し音を鳴らします。
 - 保留の re-INVITE は、そのまま MMTel AS を通ります。保留と DTMF のある通話は、e2e のスクリプトがラボから動かすものです。
 
 > 手順書 [「セッションタイマー、Reason、早期メディア」](../../../docs/guide/ja/volte.md#セッションタイマーreason早期メディア) と [「保留、再開、DTMF」](../../../docs/guide/ja/volte.md#保留再開dtmf)。IR.92 2.2.8、2.2.4、2.2.7。RFC 4028 9。TS 24.229 7.2A.18.11。RFC 5009。TS 24.610 4.5.2.1。
 
 ---
 
-## bearer が落ちたときの見え方
+## ベアラが落ちたときの見え方
 
-- 音声の bearer がメディアをすべて運んでいたので、PCRF は RAR ではなく ASR で Rx のセッションを終えます。volte10 は自分では BYE を送りません。
+- 音声のベアラがメディアをすべて運んでいたので、PCRF は RAR ではなく ASR で Rx のセッションを終えます。volte10 は自分では BYE を送りません。
 - P-CSCF は `Store` に置いたダイアログの情報から BYE を作ります。相手の側への BYE は、サービスを受ける利用者の名前で送ります。
-- サービスを受ける UE への BYE は、このプロジェクトが足したものです。音声の bearer だけを失った UE は信号の経路を持ったままなので、BYE が無いと、網が終えた通話に残り続けます（`internal/pcscf/release.go` のコメント）。
+- サービスを受ける UE への BYE は、このプロジェクトが足したものです。音声のベアラだけを失った UE は信号の経路を持ったままなので、BYE が無いと、網が終えた通話に残り続けます（`internal/pcscf/release.go` のコメント）。
 - 普通の BYE で終わる通話では、両側の P-CSCF が STR で Rx のセッションを終えます。Termination-Cause は DIAMETER_LOGOUT です（TS 29.214 4.4.4）。
 - フィルタは `diameter.Abort-Cause` です。Rx の全体は `diameter.cmd.code in {265, 258, 274, 275}` で、AAR と AAA、RAR と RAA、ASR と ASA、STR と STA です。この実行では RAR と RAA は出ません。
 
@@ -1888,7 +1888,7 @@ Adaptive Multi-Rate
 | --- | --- | --- |
 | 4.4.1、4.4.2、4.5 | 信号は QCI 5、音声は QCI 1。P-CSCF は PCO で | EPC スタブ |
 | 2.4.1 | プリコンディション。状態の更新は UPDATE | 対応 |
-| 2.4.2.1、2.4.2.3 | bearer を失ったら網がセッションを終える | P-CSCF の BYE |
+| 2.4.2.1、2.4.2.3 | ベアラを失ったら網がセッションを終える | P-CSCF の BYE |
 | 3.2.1、3.2.5、2.4.3.2 | AMR と AMR-WB。2 つのペイロード形式 | 符号化済みのフレーム |
 | 3.2.4、2.2.4、2.2.8 | RTCP、Reason、セッションタイマー | 対応 |
 
@@ -1912,10 +1912,10 @@ Adaptive Multi-Rate
 
 | 場所 | 主なもの |
 | --- | --- |
-| EPC スタブ | NAS の符号化、S1-AP、無線、GTP-U、Gx、attach の認証が無い。bearer は記録だけ。 |
+| EPC スタブ | NAS の符号化、S1-AP、無線、GTP-U、Gx、attach の認証が無い。ベアラは記録だけ。 |
 | PCRF | 許可するのは音声だけで、QCI 1。DRA を使わない。 |
 | P-CSCF、UE、S-CSCF | 既定では ESP をかけない（`deploy/esp` の構成ではかける）。 |
-| P-CSCF | bearer を失うとすぐに解放する（通話ごとに音声の流れは 1 つだから）。BYE なしで終わったダイアログは `Store` に残る（UE ごとのダイアログの索引を持たず、複数の P-CSCF が同じ利用者を受け持てるようにするため）。 |
+| P-CSCF | ベアラを失うとすぐに解放する（通話ごとに音声の流れは 1 つだから）。BYE なしで終わったダイアログは `Store` に残る（UE ごとのダイアログの索引を持たず、複数の P-CSCF が同じ利用者を受け持てるようにするため）。 |
 | UE と AMR | CMR と mode-set に従わない。PDN 接続を失うと止まる。 |
 
 - どの項目にも、コードに `SIMPLIFIED:` で始まるコメントがあります。
@@ -1952,7 +1952,7 @@ steps:
   - id: epc
     title: アクセス網のスタブと PCRF
     focus: [epc]
-    text: "`internal/epc` の `http.go`、`api.go`、`network.go`、`pcrf.go`。AAA を返してから bearer を作るのは `aaRequest`"
+    text: "`internal/epc` の `http.go`、`api.go`、`network.go`、`pcrf.go`。AAA を返してからベアラを作るのは `aaRequest`"
   - id: access
     title: 端末から見たアクセス網
     focus: [volte10, volte12]
@@ -2002,7 +2002,7 @@ steps:
 
 このデッキを読むのに、構成を動かす必要はありません。同じ信号を自分のキャプチャで見たいときは、手順書に手順があります。手順書とこのデッキのフレームの番号は、VoLTE の通話の e2e のスクリプトを 1 回動かしたときのものです。
 
-- [「動かしてみる」](../../../docs/guide/ja/volte.md#動かしてみる)。スクリプトが、SIPp の登録、VoLTE の通話と ue2 への通話、ラボからの DTMF と保留、網による bearer の解放を行い、キャプチャのメッセージを 1 つずつ確かめます。
+- [「動かしてみる」](../../../docs/guide/ja/volte.md#動かしてみる)。スクリプトが、SIPp の登録、VoLTE の通話と ue2 への通話、ラボからの DTMF と保留、網によるベアラの解放を行い、キャプチャのメッセージを 1 つずつ確かめます。
 - [「キャプチャを開く」](../../../docs/guide/ja/volte.md#キャプチャを開く)。このデッキの全体を残す表示フィルタと、Wireshark で AMR-WB のフレームを読む設定があります。
-- [「ラボで」](../../../docs/guide/ja/volte.md#ラボで) と [「コマンドラインで」](../../../docs/guide/ja/volte.md#コマンドラインで)。volte10 と volte12 を起動して発信し、`curl` で音声の bearer を解放する方法と、VoLTE の UE のフラグの表です。
+- [「ラボで」](../../../docs/guide/ja/volte.md#ラボで) と [「コマンドラインで」](../../../docs/guide/ja/volte.md#コマンドラインで)。volte10 と volte12 を起動して発信し、`curl` で音声のベアラを解放する方法と、VoLTE の UE のフラグの表です。
 - [「後片付け」](../../../docs/guide/ja/volte.md#後片付け)。手順書の一覧は [docs/guide/](../../../docs/guide/) にあります。

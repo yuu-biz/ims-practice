@@ -272,6 +272,7 @@
 | どの回で地図のどこを扱うか | 表を、地図の上で部分ごとに参照点を描き、読むデッキと本の章を挙げるシーンにした。表はシーンの詳しい説明に残した | 再編集 | `slides/decks/ja/02-network.md#reading-map` | `登録のデッキ`、`網間接続のデッキ`、`信号を観測する` |
 | 地図はリポジトリのどこにあるか | 参照の部に移した。読む人が自分で開いて引く表と案内で、映像の場面にしないため | 移動 | `slides/decks/ja/02-network.md#地図はリポジトリのどこにあるか` | `deploy/compose/hss.yaml` |
 | この地図に無いもの | 認証の「問い」「答え」、Diameter と SIP の「答え」、「尋ねる」「覚える」を、Book と同じ「チャレンジ」「認証応答」「応答」「問い合わせる」「保持する」「記録する」に改めた。セルの意味は変えていない | 訂正 |  | `ENUM のレコードが無い番号にはつながりません。大きな網なら BGCF へ出すところを、S-CSCF が 404 で答えます。` |
+| この地図に無いもの | bearer を、Book と同じ「ベアラ」（デフォルトベアラ、専用ベアラ、EPS ベアラ）と書くように改めた。シーンの題と手順書の見出しもそれに合わせ、リンクのアンカーを付け替えた。意味は変えていない | 訂正 |  | `bearer 側のゲートウェイと PCRF が EPC スタブの中で状態を共有するので、その間に見るものがありません。` |
 
 ## en/02-network.md
 
@@ -313,6 +314,7 @@
 | 1 つの通話に複数のダイアログ | 最後の段階を、3 つのダイアログを 1 つの通話にまとめる全体の段階にした | 再編集 | `slides/decks/ja/03-captures.md#dialogs` | `icid-value` |
 | キャプチャに写らないメッセージ | 文字の図を、S-CSCF が自分自身に送るメッセージと HSS の RTR を比べるシーンにした。文字の図と説明は詳しい説明に残した | 再編集 | `slides/decks/ja/03-captures.md#not-captured` | `RTR`、`コンテナの外に出ない` |
 | キャプチャに写らないメッセージ | S-CSCF が自分自身に送るのを INVITE としていた。最初の INVITE は I-CSCF を通る（`scripts/e2e-call.sh` が S-CSCF から I-CSCF、I-CSCF から S-CSCF の INVITE を確かめる）。S-CSCF は発信側と着信側の両方で Record-Route に自分を足すので、自分自身に送るのはダイアログの中の PRACK、ACK、BYE とその応答。`internal/ue` の `TestCallThroughTheWholeIMS` で、送り元と宛先が同じアドレスのメッセージを数えて確かめた（7 件。CI の `e2e-lab` の「inside a node」の数と同じ）。文字の図の INVITE を ACK に直し、この網に S-CSCF が 1 台しかないことを段階の文と詳しい説明に書いた | 訂正 | `slides/decks/ja/03-captures.md#not-captured` | `+---+  INVITE   同じ縦の線に戻る矢印        何も無い。メッセージが` |
+| 各パネルの内容 | bearer を、Book と同じ「ベアラ」（デフォルトベアラ、専用ベアラ、EPS ベアラ）と書くように改めた。シーンの題と手順書の見出しもそれに合わせ、リンクのアンカーを付け替えた。意味は変えていない | 訂正 |  | `EPC のスタブに接続した UE ごとの行。アドレス、EPS bearer、通話の Rx セッション。` |
 
 ## en/03-captures.md
 
@@ -395,18 +397,18 @@
 
 | 旧の見出し | 内容 | 扱い | 行き先 | 確かめる語 |
 | --- | --- | --- | --- | --- |
-| この回で分かること | 回の言い方をやめ、最初の問いにその場で答え、本の章へ案内した | 再編集 | `slides/decks/ja/09-volte.md#このデッキで分かること` | `用意しているのは、両側の端末の音声の bearer です`、`VoLTE の登録と通話` |
+| この回で分かること | 回の言い方をやめ、最初の問いにその場で答え、本の章へ案内した | 再編集 | `slides/decks/ja/09-volte.md#このデッキで分かること` | `用意しているのは、両側の端末の音声のベアラです`、`VoLTE の登録と通話` |
 | 登場するノード | 表のセルの「MMTel AS の回」を「付加サービスのデッキ」と言い換えた。勉強会の回を指す言い方のため | 訂正 | `slides/decks/ja/09-volte.md#登場するノード` | `MMTel AS の回と同じ。中継は RTCP も通す。` |
 | キャプチャを用意する | e2e のスクリプトが行うこと、出力の置き場所、全体の表示フィルタ、フレームの番号が 1 回の実行のものであることは、手順書と、デッキの任意の案内に移した | 移動 | `docs/guide/ja/volte.md#動かしてみる`、`docs/guide/ja/volte.md#キャプチャを開く`、`slides/decks/ja/09-volte.md#自分で動かす場合` | `e2e-out/`、`diameter.cmd.code in {265, 274, 275, 303}`、`1 回動かしたとき` |
 | 認証ベクトルをコードで見る | 試験を動かすコマンドは手順書にあり、デッキには試験の名前と、演習の答えだった nonce の読み方を残した | 移動 | `docs/guide/ja/volte.md#認証ベクトルを手で確かめる`、`slides/decks/ja/09-volte.md#認証ベクトルをコードで見る` | `go test ./internal/aka -run TestAuthenticationVectorFromTestSet1 -v`、`TestConformanceTestSets`、`AMF の 0000` |
 | ESP を使わない sec-agree | 既定では ESP をかけず、`deploy/esp` の構成では暗号化を null にした ESP をかける、と手順書に合わせた。ESP をかけない理由を `ealg=null` と結び付けていた | 訂正 | `slides/decks/ja/09-volte.md#esp-を使わない-sec-agree`、`docs/book/ja/volte.md#既定では-esp-をかけない` | `ESP だけをかけません`、`ESP が無いので、VoLTE の UE の SIP もソフトフォンと同じように Wireshark で読めます。` |
 | Wireshark で AMR のフレームを比べる | Wireshark の設定とフィルタは手順書に移した。デッキの AMR のスライドには、SDP でデコードすることと DTMF の終わりのビットを残した | 移動 | `docs/guide/ja/volte.md#キャプチャを開く`、`docs/guide/ja/volte.md#フレーム`、`docs/guide/ja/volte.md#wireshark-の表示フィルタ`、`slides/decks/ja/09-volte.md#amr-のフレームrtcpdtmf` | `Decode As`、`tools/amrgen`、`amr.wb.cmr`、`最後の 3 つに終わりのビット` |
-| 網が bearer を落とす | bearer を解放する `curl` は手順書にある。シーンの文はきっかけだけを言う | 移動 | `docs/guide/ja/volte.md#網が-bearer-を落とす`、`slides/decks/ja/09-volte.md#release` | `curl -X DELETE http://localhost:8080/api/epc/network-initiated/ues/001010000000010/bearers/6`、`bearer のリソースへの` |
+| 網が bearer を落とす | bearer を解放する `curl` は手順書にある。シーンの文はきっかけだけを言う | 移動 | `docs/guide/ja/volte.md#網がベアラを落とす`、`slides/decks/ja/09-volte.md#release` | `curl -X DELETE http://localhost:8080/api/epc/network-initiated/ues/001010000000010/bearers/6`、`ベアラのリソースへの` |
 | IR.92 が求めること | 作っていないものの ESP を、既定の構成のものとした | 訂正 | `slides/decks/ja/09-volte.md#ir92-が求めること` | `IPsec の ESP。IPv6。` |
 | 作っていないもの | ESP を省いたとしていたのを、既定の構成ではかけず、`deploy/esp` の構成ではかけると直した | 訂正 | `slides/decks/ja/09-volte.md#作っていないもの` | `ESP は、キャプチャを読めるようにするために省きました。` |
 | 簡略化していること | ESP の行を、既定ではかけず `deploy/esp` の構成ではかける、と直した | 訂正 | `slides/decks/ja/09-volte.md#簡略化していること` | `ESP をかけない。` |
 | 簡略化していること | `SIMPLIFIED:` を探すコマンドは除いた。手順書の表の上の `grep -rn "SIMPLIFIED:" internal cmd` がすべてを一覧し、デッキはコメントがあることだけを言う | 削除 | `docs/guide/ja/volte.md#このプロジェクトで簡略化していること` | `grep -rn "SIMPLIFIED:" internal/epc internal/pcscf internal/ue internal/aka internal/amr internal/rtcp internal/precondition` |
-| ラボで動かす | ラボでの起動、発信、保留と DTMF、bearer の解放と、ラボが `/api/epc` で中継することは手順書にある。デッキは任意の案内にした | 移動 | `docs/guide/ja/volte.md#ラボで`、`docs/guide/ja/volte.md#網が-bearer-を落とす`、`slides/decks/ja/09-volte.md#自分で動かす場合` | `P-CSCF の隣に PCRF の列`、`curl http://localhost:8080/api/epc/ues/001010000000010`、`ラボで` |
+| ラボで動かす | ラボでの起動、発信、保留と DTMF、bearer の解放と、ラボが `/api/epc` で中継することは手順書にある。デッキは任意の案内にした | 移動 | `docs/guide/ja/volte.md#ラボで`、`docs/guide/ja/volte.md#網がベアラを落とす`、`slides/decks/ja/09-volte.md#自分で動かす場合` | `P-CSCF の隣に PCRF の列`、`curl http://localhost:8080/api/epc/ues/001010000000010`、`ラボで` |
 | ラボで動かす | プロファイルの UE を起動するコマンドは、手順書のとおり `--no-deps` を付けたものにした。付けないと Compose が依存するノードを作り直し、そのノードが Diameter の接続を失うことがある | 訂正 | `docs/guide/ja/volte.md#ラボで` | `docker compose --profile volte up -d volte10 volte12` |
 | コマンドラインで動かす | 2 台の VoLTE の UE を単発で動かすコマンド、フラグの意味、プロファイルの UE を先に止める理由は手順書にある | 移動 | `docs/guide/ja/volte.md#コマンドラインで`、`slides/decks/ja/09-volte.md#自分で動かす場合` | `-no-preconditions`、`docker compose --profile volte rm -sf volte10 volte12`、`コマンドラインで` |
 | コマンドラインで動かす | 単発の UE のコマンドは、手順書のとおり `--no-deps` を付けたものにした | 訂正 | `docs/guide/ja/volte.md#コマンドラインで` | `docker compose run --rm volte12 answer -epc http://172.28.0.80:8080 \`、`docker compose run --rm volte10 call -epc http://172.28.0.80:8080 \` |
@@ -420,6 +422,18 @@
 | 識別子をキャプチャで見る | キャプチャの 4 行と、IMSI がどの要求にも現れないことを確かめるフィルタは、識別子のシーンの詳しい説明に移した。S-CSCF が P-Associated-URI を並べること、端末が最初の URI を既定の識別子として覚えること、P-CSCF が P-Asserted-Identity を入れることは、シーンの段階とフィールドで見せる | 統合 | `slides/decks/ja/09-volte.md#identity` | `P-Associated-URI`、`P-Preferred-Identity`、`frame contains "sip:001010000000010@ims"` |
 | ISIM の無い端末の識別子 | private と public の user identity を「秘密」「公開」と訳していた。private は秘密の意味ではなく、TS 23.228 4.3.3.1 と 4.3.3.2 の名前どおり「プライベートユーザ識別子」「パブリックユーザ識別子」に改めた。セルの意味は変えていない | 訂正 |  | `一時的な公開の識別子（temporary public user identity）`、`既定の公開の識別子（default public user identity）`、`秘密の識別子（private user identity）` |
 | IMS-AKA で網を確かめて答える（7〜12） | 認証の「問い」「答え」、Diameter と SIP の「答え」、「尋ねる」「覚える」を、Book と同じ「チャレンジ」「認証応答」「応答」「問い合わせる」「保持する」「記録する」に改めた。セルの意味は変えていない | 訂正 | `slides/decks/ja/09-volte.md#ims-aka-で網を認証して認証応答を返す712` | `IMS-AKA で網を確かめて答える（7〜12）` |
+| ソフトフォンの通話から変わること | bearer を、Book と同じ「ベアラ」（デフォルトベアラ、専用ベアラ、EPS ベアラ）と書くように改めた。シーンの題と手順書の見出しもそれに合わせ、リンクのアンカーを付け替えた。意味は変えていない | 訂正 |  | `両側の bearer がそろってから` |
+| ソフトフォンの通話から変わること | bearer を、Book と同じ「ベアラ」（デフォルトベアラ、専用ベアラ、EPS ベアラ）と書くように改めた。シーンの題と手順書の見出しもそれに合わせ、リンクのアンカーを付け替えた。意味は変えていない | 訂正 |  | `網が bearer を失うと P-CSCF が切る` |
+| attach と P-CSCF の発見 | bearer を、Book と同じ「ベアラ」（デフォルトベアラ、専用ベアラ、EPS ベアラ）と書くように改めた。シーンの題と手順書の見出しもそれに合わせ、リンクのアンカーを付け替えた。意味は変えていない | 訂正 |  | `IMS の信号のための default bearer。` |
+| 通話のメディアの AAR | bearer を、Book と同じ「ベアラ」（デフォルトベアラ、専用ベアラ、EPS ベアラ）と書くように改めた。シーンの題と手順書の見出しもそれに合わせ、リンクのアンカーを付け替えた。意味は変えていない | 訂正 |  | `2、4、9。bearer の喪失、解放、割り当ての失敗` |
+| 音声を運ぶ dedicated bearer | bearer を、Book と同じ「ベアラ」（デフォルトベアラ、専用ベアラ、EPS ベアラ）と書くように改めた。シーンの題と手順書の見出しもそれに合わせ、リンクのアンカーを付け替えた。意味は変えていない | 訂正 | `slides/decks/ja/09-volte.md#音声を運ぶ専用ベアラ` | `音声を運ぶ dedicated bearer` |
+| 音声を運ぶ dedicated bearer | bearer を、Book と同じ「ベアラ」（デフォルトベアラ、専用ベアラ、EPS ベアラ）と書くように改めた。シーンの題と手順書の見出しもそれに合わせ、リンクのアンカーを付け替えた。意味は変えていない | 訂正 |  | `../../../docs/guide/ja/volte.md#bearer` |
+| プリコンディション（資源がそろうまで鳴らさない） | bearer を、Book と同じ「ベアラ」（デフォルトベアラ、専用ベアラ、EPS ベアラ）と書くように改めた。シーンの題と手順書の見出しもそれに合わせ、リンクのアンカーを付け替えた。意味は変えていない | 訂正 |  | `P-CSCF <-> PCRF: 両側の AAR と AAA // bearer を 1 つずつ` |
+| 網が bearer を落とす | bearer を、Book と同じ「ベアラ」（デフォルトベアラ、専用ベアラ、EPS ベアラ）と書くように改めた。シーンの題と手順書の見出しもそれに合わせ、リンクのアンカーを付け替えた。意味は変えていない | 訂正 |  | `../../../docs/guide/ja/volte.md#網が-bearer-を落とす` |
+| bearer が落ちたときの見え方 | bearer を、Book と同じ「ベアラ」（デフォルトベアラ、専用ベアラ、EPS ベアラ）と書くように改めた。シーンの題と手順書の見出しもそれに合わせ、リンクのアンカーを付け替えた。意味は変えていない | 訂正 | `slides/decks/ja/09-volte.md#ベアラが落ちたときの見え方` | `bearer が落ちたときの見え方` |
+| IR.92 が求めること | bearer を、Book と同じ「ベアラ」（デフォルトベアラ、専用ベアラ、EPS ベアラ）と書くように改めた。シーンの題と手順書の見出しもそれに合わせ、リンクのアンカーを付け替えた。意味は変えていない | 訂正 |  | `bearer を失ったら網がセッションを終える` |
+| 簡略化していること | bearer を、Book と同じ「ベアラ」（デフォルトベアラ、専用ベアラ、EPS ベアラ）と書くように改めた。シーンの題と手順書の見出しもそれに合わせ、リンクのアンカーを付け替えた。意味は変えていない | 訂正 |  | `NAS の符号化、S1-AP、無線、GTP-U、Gx、attach の認証が無い。bearer は記録だけ。` |
+| 簡略化していること | bearer を、Book と同じ「ベアラ」（デフォルトベアラ、専用ベアラ、EPS ベアラ）と書くように改めた。シーンの題と手順書の見出しもそれに合わせ、リンクのアンカーを付け替えた。意味は変えていない | 訂正 |  | ``bearer を失うとすぐに解放する（通話ごとに音声の流れは 1 つだから）。BYE なしで終わったダイアログは `Store` に残る（UE ごとのダイアログの索引を持たず、複数の P-CSCF が同じ利用者を受け持てるようにするため）。`` |
 
 ## en/09-volte.md
 

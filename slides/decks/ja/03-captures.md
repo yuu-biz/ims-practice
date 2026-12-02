@@ -741,7 +741,7 @@ sip || diameter.cmd.code >= 300 || dns.qry.type == 35 || dns.qry.type == 33
 | Ladder diagram | 選んだ通話か登録の、SIP と Cx のメッセージ。ノードごとに縦の線を引く。 |
 | Registrations | 登録を確認できた公開ユーザー識別子ごとの行。Contact、有効期限、S-CSCF。 |
 | Subscribers (HSS) | HSS にある加入の一覧。このパネルは加入を変えない。加入を作るのは運用者で、OAM から行う。 |
-| Access network (EPC) | EPC のスタブに接続した UE ごとの行。アドレス、EPS bearer、通話の Rx セッション。 |
+| Access network (EPC) | EPC のスタブに接続した UE ごとの行。アドレス、EPS ベアラ、通話の Rx セッション。 |
 | Faults | 障害注入のエージェントが持つ障害の一覧と、注入するフォーム。エージェントを起動するまで使えない。 |
 
 - シーケンス図の矢印を選ぶと、メッセージの全文と、それを定めた仕様の条項が出ます。
