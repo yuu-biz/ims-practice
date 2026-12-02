@@ -266,7 +266,7 @@ units:
       - TS 23.228 V20.1.0 4.7
       - GSMA IR.92 v24.0 2.3
     evidence: [code, test]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
   - id: mmtel-ifc-session-case
     question:
       ja: iFC の条件と session case で、AS が動かすサービスとその順はどう決まるのか
@@ -300,7 +300,7 @@ units:
       - TS 29.228 6.1.4.1 step 3
       - GSMA IR.92 v24.0 2.3.4
     evidence: [code, test]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
   - id: mmtel-cfnr-timer
     question:
       ja: CFNR で CANCEL が出る時刻は何で決まるのか
@@ -321,7 +321,7 @@ units:
       - RFC 3326 2
       - RFC 6228
     evidence: [code, test]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
   - id: mmtel-ut-conditional-update
     question:
       ja: 2 人が同じ設定の文書を同時に変えると何が起きるのか
@@ -344,7 +344,7 @@ units:
       - TS 29.364 V19.1.0 7.2
       - GSMA IR.92 v24.0 2.3.2 Note 3
     evidence: [code, test]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
   - id: mrf-early-media-announcement
     question:
       ja: AS はどうやって応答の前に音声を流し、再生の始まりを決めるのか
