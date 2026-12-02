@@ -1,29 +1,73 @@
 # iFC と MMTel AS の付加サービス
 
-着信を転送している電話にかけると、別の電話が鳴ります。それを決めるのは着信者の MMTel AS です。S-CSCF は iFC の条件に従って INVITE を AS に渡し、P-Served-User で「誰の、どちらの側の通話か」を伝えるだけです。AS はそれを見て、その側のサービスを決まった順に動かします。どのサービスを動かすかは、HSS にある利用者の文書の規則で決まり、利用者は Ut の XCAP でその規則を変えます。
+着信を転送している電話にかけると、別の電話が鳴ります。着信を規制した相手にかけると、音声ガイダンスのあとで通話が断られます。非通知で発信すると、相手には匿名の発信者が表示されます。こうした結果を決めるのは、通話の両端の利用者それぞれのための MMTel AS です。S-CSCF は iFC の条件に従って INVITE を AS に渡し、P-Served-User で「誰の、どちらの側の通話か」を伝えるだけです。AS はそれを見て、その側のサービスを決まった順に動かします。どのサービスを動かすかは、HSS にある利用者の文書の規則で決まり、利用者は Ut の XCAP でその規則を変えます。
 
-この章では、条件が変わると何が変わるかを追います。iFC の session case が変われば、AS が動かすサービスが変わります。文書の規則が変われば、同じ INVITE への AS の応答が変わります。CFNR では、タイマーの長さが CANCEL の時刻を決めます。2 人が同じ文書を同時に変えれば、片方の PUT が 412 になります。どれも、判断する関数と、それを確かめる試験に結び付けて説明します。
+この章では、利用者に見えるサービスから入り、その結果を決める条件を追います。iFC の session case が変われば、AS が動かすサービスが変わります。文書の規則が変われば、同じ INVITE への AS の応答が変わります。CFNR では、タイマーの長さが CANCEL の時刻を決めます。2 人が同じ文書を同時に変えれば、片方の PUT が 412 になります。どれも、判断する関数と、それを確かめる試験に結び付けて説明します。
 
 ## この章で扱う構成と版
 
 例は `deploy/compose` の構成です。UE 1（`tel:+12025550101`）が発信し、UE 2（`tel:+12025550102`）がサービスを設定する利用者（served user）、UE 3（`tel:+12025550103`）が UE 2 の着信の転送先です。S-CSCF は 3 人をすべて担当し、MMTel AS は 1 台です。図では、受け持つ利用者ごとに AS を 2 か所に描きます。
 
-AS の位置と、S-CSCF が要求を AS に渡す仕組みの全体は [アプリケーションサーバーが加えるサービス](services.md) の章にあります。この章はその続きです。INVITE、PRACK、ACK の読み方は [番号から相手の電話へ](call.md) の章を前提にします。
+利用者に見えるサービスを加えるノード、AS とつながる参照点、S-CSCF が AS に送る INVITE の Route と P-Served-User は [アプリケーションサーバーが加えるサービス](services.md) の章で見ました。この章はその続きで、それぞれを判断する関数を追います。INVITE、PRACK、ACK の読み方は [番号から相手の電話へ](call.md) の章を前提にします。
 
 条項番号は、手順書と同じ次の版のものです。TS 24.229 V20.1.0、TS 24.604 V19.0.0（CDIV）、TS 24.607 V19.1.0（OIP、OIR）、TS 24.608 V19.0.0（TIP、TIR）、TS 24.611 V19.0.0（規制）、TS 24.615 V19.0.0（CW）、TS 24.623 V19.0.0（Ut）、TS 29.364 V19.1.0（サービスのデータ）、TS 29.328 V20.0.0（Sh）、GSMA IR.92 v24.0。
+
+## 利用者に見えるサービスと、それを決める条件
+
+UE 1 が UE 2 にかけたとき、UE 1 と UE 2 の設定によって、利用者に見える結果が次のように変わります。
+
+| 設定 | 利用者に見えること | 決めるところ |
+| --- | --- | --- |
+| どちらも既定のまま | UE 2 が鳴る。UE 2 が応答すると、UE 1 は誰が応答したかを知る（TIP） | UE 2 の P-CSCF が 200 OK に P-Asserted-Identity を入れる |
+| UE 1 が OIR で非通知 | UE 2 には匿名の発信者が表示される | UE 1 の AS が From を匿名にし、UE 2 の S-CSCF が P-Asserted-Identity を取り除く |
+| UE 2 が CFU | UE 2 は鳴らず、UE 3 が鳴る。UE 1 には 181 が届く | UE 2 の AS の `divertAtSetup`。UE 2 を呼び出す前に決まる |
+| UE 2 が CFB | UE 2 が話し中なら、UE 3 が鳴る | UE 2 の AS の `divertOn`。UE 2 の 486 のあとで決まる |
+| UE 2 が CFNR | UE 2 が鳴り、応答しないままタイマーが切れると、UE 3 が鳴る | UE 2 の AS の `attempt` が始めるタイマーと `divertOn` |
+| UE 2 が CFNL | UE 2 が登録していなければ、UE 3 が鳴る | 優先度 12 の条件と、UE 2 の AS の `divertAtSetup` |
+| UE 2 が BAIC | UE 1 に音声ガイダンスが流れ、603 で断られる。転送もされない | UE 2 の AS の `barIncoming`。ほかのどのサービスよりも先 |
+| UE 1 が BAOC | UE 1 に音声ガイダンスが流れ、603 で断られる | UE 1 の AS。自分の INVITE を送らない |
+| 通話中の UE 2 に UE 1 がかける | UE 2 で割込通話の着信になる。UE 1 には知らせない | UE 2 が割込通話の Alert-Info を付けた 180 を返し、AS が事業者の設定で Alert-Info を取り除く |
+
+この結果は 3 つの段の判断で決まります。
+
+1. **S-CSCF が INVITE を AS に渡すかと、どちらの側の通話として渡すか。** iFC の条件と、P-Served-User の session case です。同じ INVITE でも、発信者の S-CSCF は発信側の、着信者の S-CSCF は着信側の条件で AS に渡します。
+2. **AS が誰の設定を読むか。** P-Served-User の利用者の、HSS にある文書です。文書の規則が、どのサービスを有効にするかを決めます。
+3. **AS がサービスを動かす順と、利用者への区間がどう終わったか。** 規制は転送より先に評価します。CFU は利用者を呼び出す前に、CFB と CFNR は呼び出したあとに決まります。
+
+以下の節はこの順に進みます。そのあとでサービスごとの判断と、Ut で文書を変えるときの条件を見て、最後に条件と結果を表にまとめます。
 
 ## iFC の条件と、AS が応答しないときの扱い
 
 ### 1 つの条件が一致するとき
 
-S-CSCF は、利用者のプロファイルの iFC を優先度の小さい順に照らし合わせます（TS 24.229 5.4.3.2 step 3、5.4.3.3 step 2A）。この構成の MMTel AS のための条件は 4 つです。
+S-CSCF は、利用者のプロファイルの iFC を優先度の小さい順に照らし合わせます（TS 24.229 5.4.3.2 step 3、5.4.3.3 step 2A）。プロファイルは、登録を受け付けるときに SAR で HSS から届きます。iFC の 1 つ 1 つが、どの要求を、どのサーバーへ送るかを表します（TS 29.228 Annex E）。この構成の HSS は、どの加入者にも次の 4 つの条件を MMTel AS のために与えています。
 
-| 優先度 | 一致する要求 | DefaultHandling |
-| --- | --- | --- |
-| 10 | INVITE、ORIGINATING_REGISTERED | SESSION_TERMINATED |
-| 11 | INVITE、TERMINATING_REGISTERED | SESSION_CONTINUED |
-| 12 | INVITE、TERMINATING_UNREGISTERED | SESSION_CONTINUED |
-| 13 | INVITE、ORIGINATING_CDIV | SESSION_TERMINATED |
+[deploy/compose/hss.yaml](../../../deploy/compose/hss.yaml)
+
+```yaml
+      - priority: 10
+        feature: mmtel
+        trigger_point: {condition_type_cnf: true, spt: [{group: [0], method: INVITE}, {group: [1], session_case: ORIGINATING_REGISTERED}]}
+        application_server: {server_name: sip:mmtel.ims.mnc001.mcc001.3gppnetwork.org:5060, default_handling: SESSION_TERMINATED}
+      - priority: 11
+        feature: mmtel
+        trigger_point: {condition_type_cnf: true, spt: [{group: [0], method: INVITE}, {group: [1], session_case: TERMINATING_REGISTERED}]}
+        application_server: {server_name: sip:mmtel.ims.mnc001.mcc001.3gppnetwork.org:5060, default_handling: SESSION_CONTINUED}
+      - priority: 12
+        feature: mmtel
+        trigger_point: {condition_type_cnf: true, spt: [{group: [0], method: INVITE}, {group: [1], session_case: TERMINATING_UNREGISTERED}]}
+        application_server: {server_name: sip:mmtel.ims.mnc001.mcc001.3gppnetwork.org:5060, default_handling: SESSION_CONTINUED}
+      - priority: 13
+        feature: mmtel
+        trigger_point: {condition_type_cnf: true, spt: [{group: [0], method: INVITE}, {group: [1], session_case: ORIGINATING_CDIV}]}
+        application_server: {server_name: sip:mmtel.ims.mnc001.mcc001.3gppnetwork.org:5060, default_handling: SESSION_TERMINATED}
+```
+
+1 つの条件は、優先度（`priority`）、要求が満たすべき点（`trigger_point`）、送り先（`application_server`）からなります。
+
+- **trigger_point** は、要求のメソッドが INVITE であることと、session case の 2 つを AND で結んでいます（`condition_type_cnf: true`。TS 29.228 B.2.3）。session case は、その要求が利用者の何であるかです。`ORIGINATING_REGISTERED` は登録した利用者がかける通話、`TERMINATING_REGISTERED` は登録した利用者への通話、`TERMINATING_UNREGISTERED` は登録していない利用者への通話、`ORIGINATING_CDIV` は利用者への通話を AS が転送したものです。
+- **server_name** は AS の SIP URI です。S-CSCF は DNS でそのアドレスを引きます。
+- **default_handling** は、AS が応答しないときに S-CSCF がすることです。`SESSION_TERMINATED` は要求を終わらせ、`SESSION_CONTINUED` はその AS を飛ばして次の条件へ進みます。発信側と着信側で値が違う理由は、次の節で見ます。
 
 1 つの条件の trigger point は、SPT（Service Point Trigger）の集まりです。この構成の条件は、グループ 0 にメソッドの SPT、グループ 1 に session case の SPT を置き、`ConditionTypeCNF` を真にしています。真のときは、どのグループにも成り立つ SPT が 1 つあれば、条件が一致します。
 
@@ -57,7 +101,7 @@ func (t TriggerPoint) matches(req *sip.Message, sc SessionCase) bool {
 }
 ```
 
-入力は要求 `req` と、S-CSCF がいま扱っている session case `sc` です。SPT ごとに `spt.matches` を求め、`ConditionNegated` なら結果を反転して、グループごとに結果を集めます。`ConditionTypeCNF` が真なら、成り立つ SPT が 1 つも無いグループがあれば `false` を返します。偽なら、すべての SPT が成り立つグループが 1 つあれば `true` です。session case の SPT は `*s.SessionCase == sc` を比べるだけなので、同じ INVITE でも、発信側の S-CSCF では優先度 10 に、着信側の S-CSCF では優先度 11 に一致します。どの条件も 1 つの session case にしか一致しないので、4 つが互いに競うことはありません。SMS の 3 つの条件（優先度 0 から 2）は REGISTER と MESSAGE の条件で、INVITE には一致しません。
+入力は要求 `req` と、S-CSCF がいま扱っている session case `sc` です。SPT ごとに `spt.matches` を求め、`ConditionNegated` なら結果を反転して、グループごとに結果を集めます。`ConditionTypeCNF` が真なら、成り立つ SPT が 1 つも無いグループがあれば `false` を返します。偽なら、すべての SPT が成り立つグループが 1 つあれば `true` です。session case の SPT は `*s.SessionCase == sc` を比べるだけなので、同じ INVITE でも、発信側の S-CSCF では優先度 10 に、着信側の S-CSCF では優先度 11 に一致します。どの条件も 1 つの session case にしか一致しないので、4 つが互いに競うことはありません。SMS の 2 つの条件（優先度 0 と 1）は REGISTER と MESSAGE の条件で、INVITE には一致しません。
 
 ### DefaultHandling が発信側と着信側で違う理由
 
@@ -72,6 +116,26 @@ DefaultHandling は、AS に届かないときや、AS が暫定応答を出す�
 ## session case と P-Served-User
 
 ### AS は P-Served-User で側を知る
+
+S-CSCF は、一致した条件の AS に要求を送る前に、Route と P-Served-User を足します。次の数行がその部分です。
+
+[internal/scscf/services.go](../../../internal/scscf/services.go)
+
+```go
+	own := s.ownURI()
+	own.Params.Set(odiParam, d.ID)
+	toAS.Prepend("Route", sip.NameAddr{URI: own.String()}.String())
+	toAS.Prepend("Route", sip.NameAddr{URI: server.String()}.String())
+	// 5.4.3.2 step 5 b and 5.4.3.3 step 4 c: whom the server serves, and
+	// in which session case, so that one server can tell its originating
+	// services from its terminating ones (5.7.1.3A). Those steps leave
+	// sescase and regstate to operator policy; this S-CSCF always adds
+	// them.
+	// There is one value, never two (RFC 8498 5).
+	toAS.Set("P-Served-User", d.pServedUser().String())
+```
+
+`own` は S-CSCF 自身の URI で、`odi` のパラメータに ODI の値を入れます。`Prepend` は Route の先頭に足すので、2 行の結果、Route は AS、ODI 付きの S-CSCF の順になります。INVITE はまず AS に届き、AS が送り返すと S-CSCF に戻ってきます。`d` は ODI に結び付けて保存した状態です。この数行の前に、`invoke` は ODI の値をランダムな文字列にし、`d.Invoked` に一致した条件の番号を入れて、`PutOriginalDialog` で保存します（TS 24.229 5.4.3.4）。
 
 S-CSCF は、一致した条件の session case を P-Served-User に書いて AS に渡します（TS 24.229 5.4.3.2 step 5 b、5.4.3.3 step 4 c）。
 
@@ -173,9 +237,32 @@ func (c *call) terminating() {
 
 ![AS が送り返した INVITE は ODI を持って S-CSCF に戻り、S-CSCF は一致した条件の次から照らし合わせを続ける](figures/07-mmtel.odi.odi.svg)
 
-MMTel AS は routeing B2BUA です（TS 24.229 5.7.5）。受けた INVITE に UA として応答し、自分の Call-ID で新しい INVITE を、残りの Route に沿って送ります。新しい INVITE は ODI を持って S-CSCF に戻り、S-CSCF は一致した条件の次から照らし合わせを続けます。SMS のデッキの IP-SM-GW は何も送り返しませんが、MMTel AS は送り返します。
+MMTel AS は routeing B2BUA です（TS 24.229 5.7.5）。受けた INVITE に UA として応答し、自分の Call-ID で新しい INVITE を、残りの Route に沿って送ります。新しい INVITE は ODI を持って S-CSCF に戻り、S-CSCF は一致した条件の次から照らし合わせを続けます。IP-SM-GW（[SMS の配達と報告](sms.md)）は何も送り返しませんが、MMTel AS は送り返します。
 
 プロキシではなく B2BUA なのは、どのサービスも B2BUA を必要とするからです。CFNR は呼び出している区間を AS が自分で CANCEL し、別の宛先へ新しい INVITE を送ります。To を変える転送、From を匿名にする OIR、発信者に音声ガイダンスを流してから断る規制、会議も、AS が自分のダイアログを持たなければできません。TS 24.604 4.5.2.6.0 は To を変えずに転送する AS にはプロキシとして動くことも認めていますが、この AS はどのサービスでも B2BUA として動きます。
+
+### S-CSCF は ODI に結び付けた状態から続ける
+
+戻ってきた要求を受けた S-CSCF は、ODI から保存した状態を読み、照らし合わせを続けます。続けるのは次の関数です。
+
+[internal/scscf/services.go](../../../internal/scscf/services.go)
+
+```go
+func (s *SCSCF) invokeApplicationServers(st *sip.ServerTransaction, out *sip.Message, d OriginalDialog, log *slog.Logger) {
+	for i := d.Invoked + 1; i < len(d.Criteria); i++ {
+		if !d.Criteria[i].Matches(out, d.SessionCase) {
+			continue
+		}
+		if s.invoke(st, out, d, i, log) {
+			return
+		}
+		// The server failed and its criterion says SESSION_CONTINUED: the
+		// evaluation goes on from step 5 (5.4.3.2) or step 4 (5.4.3.3)
+		// with the criteria after it.
+	}
+```
+
+`d` は ODI に結び付けた状態で、`d.Invoked` は前に要求を送った条件の番号です。ループは `d.Invoked + 1` から始まるので、同じ AS に同じ要求をもう一度送ることはありません。`Matches` が一致しない条件は飛ばし、一致した条件で `invoke` が AS に送ると、そこで戻ります。AS が応答せず、その条件が `SESSION_CONTINUED` なら、`invoke` は `false` を返し、ループが次の条件へ進みます。どの条件も残っていなければ、ループのあとで、要求は宛先へ進みます。発信側なら番号を引いて着信者の網へ、着信側なら着信者の UE へです。
 
 ### キャプチャでの見え方
 
@@ -231,68 +318,6 @@ AS が着信側の INVITE を別の宛先に送り返したとき、S-CSCF は�
 ```
 
 UE は規則を足しません。ある規則を変えてサービスを有効にします（GSMA IR.92 2.3.2 Note 3）。CFU を有効にするなら、この規則から `<rule-deactivated/>` を外し、`<target>` に転送先を入れます。文書のアドレスは `http://xcap.ims.mnc001.mcc001.3gppnetwork.org/simservs.ngn.etsi.org/users/<XUI>/simservs.xml` で、XUI は利用者の公開識別子です。
-
-## Ut で規則を変える（ETag と条件付きの更新）
-
-### 1 回の変更で送るもの
-
-`ue xcap set cfu on tel:+12025550103` は次の要求を送ります。
-
-| 順 | 要求 | 応答と、その間の Sh |
-| --- | --- | --- |
-| 1 | GET。資格情報なし | UDR は無し。401 とチャレンジ 2 つ（SHA-256、MD5）。どの利用者でも同じ。 |
-| 2 | GET。`Authorization: Digest` | UDR が 2 つ。Ut のパスワードと文書。200 と `ETag: "0"`。 |
-| 3 | 規則 1 つの PUT。`~~` のノードセレクタ、`If-Match: "0"` | PUR に `<SequenceNumber>1</SequenceNumber>`。PUA のあと 200 と `ETag: "1"`。 |
-| 4 | GET | 設定として表示する文書。 |
-
-最初の 401 は、AS が利用者について何も読まずに返します。チャレンジの realm はホームドメインで、どの利用者でも同じなので、XUI が実在の利用者を指していてもいなくても 401 は同じになります（TS 24.623 5.3.2.2）。2 つのチャレンジは SHA-256、MD5 の順で（RFC 7616 3.3）、UE はそのうち自分が使える最初のもの、ここでは SHA-256 に応答します。2 回目の GET の Authorization を読むと、`algorithm=SHA-256` になっています。AS はここで初めて、Service-Indication `Ut-Digest-Credential` の repository data から、パスワードそのものではなく HA1 の値を読み、応答を確かめます。
-
-ETag は、HSS の repository data の Sequence Number です。HSS は更新のたびにこの番号を確かめて 1 つ進めます（TS 29.328 6.1.2.1）。
-
-### 版が合わないときの 412
-
-![AS は PUT を受けると資格情報と文書をもう一度読み、If-Match が読んだ版と合うかを確かめてから規則を置き換える](figures/07-mmtel.ut-change.reread.svg)
-
-PUT を受けた AS は、文書をもう一度読み、If-Match を読んだ版の ETag と比べます。
-
-[internal/xcap/handler.go](../../../internal/xcap/handler.go)
-
-```go
-		etag := entityTag(stored.SequenceNumber)
-		if status := precondition(r, etag, true); status != 0 {
-			w.Header().Set("ETag", etag)
-			h.answer(w, r, t, status, "")
-			return
-		}
-```
-
-`stored.SequenceNumber` が HSS から読んだ版で、`entityTag` がそれを `"0"` のような ETag にします。`precondition` は If-Match がこの ETag と一致しなければ 412（Precondition Failed）を返します（RFC 4825 7.11）。そのとき AS は PUR を送らず、文書は変わりません。
-
-文書を読んでから PUR を送るまでのあいだに、ほかの書き込みが入ることもあります。そのときは HSS が PUR を断ります。
-
-[internal/xcap/handler.go](../../../internal/xcap/handler.go)
-
-```go
-		err = h.repo.UpdateRepositoryData(r.Context(), t.xui, simservs.ServiceIndication, stored.SequenceNumber, next.RootElement())
-		if isResult(err, diameter.Experimental(sh.DiameterErrorTransparentDataOutOfSync)) {
-			if conditional {
-				h.answer(w, r, t, http.StatusPreconditionFailed, "the document changed meanwhile")
-				return
-			}
-			if attempt < maxAttempts {
-				continue
-			}
-			w.Header().Set("Retry-After", "1")
-			h.answer(w, r, t, http.StatusServiceUnavailable, "the document keeps changing")
-			return
-		}
-```
-
-HSS の応答が DIAMETER_ERROR_TRANSPARENT_DATA_OUT_OF_SYNC（5105）なら、読んだ版がもう古いということです。If-Match か If-None-Match の付いた条件付きの要求には、AS はやはり 412 を返します。条件の無い要求なら、新しい文書を読み直して、決まった回数まで同じ変更をやり直します。UE の `ue xcap` は PUT にいつも If-Match を付けるので、UE が受け取るのは 412 です。
-
-2 人が同時に設定を変えた例で、結果をたどります。同じ利用者の 2 台の端末が、どちらも `ETag: "0"` の文書を読みました。1 台目が CFU の規則を `If-Match: "0"` で PUT すると、文書の版は 1 に進みます。2 台目が CFB の規則を同じ `If-Match: "0"` で PUT すると、版が合わないので 412 になります。2 台目は文書を読み直し、`"1"` で PUT し直して成功します。最後の文書には CFU と CFB の両方の規則が入り、版は 2 です。どちらの変更も、もう一方を黙って上書きしません。
-
-ラボのシーケンス図には、XCAP も Sh も出ません。どちらも SIP の要求には属さないからです。キャプチャには、80 番の HTTP と 3868 番の Diameter として残ります。ラボで CFU を有効にすると、一覧の ETag が 1 つ増えます。
 
 ## サービスごとの判断
 
@@ -435,6 +460,101 @@ func international(call CallInfo) bool {
 ![通話中の UE 2 は 2 本目の着信に call-waiting の Alert-Info を付けた 180 を返し、AS は事業者の設定で Alert-Info を取り除いて渡す](figures/07-mmtel.cw-hold.cw.svg)
 
 IR.92 は割込通話を網ではなく UE で行うよう求めています（2.3.4）。通話中の UE 2 は、2 本目の着信に `Alert-Info: <urn:alert:service:call-waiting>` の 180 を返します（TS 24.615 4.5.5.3.2、RFC 7462）。AS はそれを渡すか、事業者の設定で Alert-Info を取り除きます（4.5.5.2.3）。この網の文書は `calling-user-receives-notification-his-call-is-waiting` が `false` で、発信者に知らせない設定です。保留は `a=sendonly` の re-INVITE で、AS はもう一方の側に届いたまま渡します（TS 24.610 4.5.2.1）。
+
+## Ut で規則を変える（ETag と条件付きの更新）
+
+### 1 回の変更で送るもの
+
+`ue xcap set cfu on tel:+12025550103` は次の要求を送ります。
+
+| 順 | 要求 | 応答と、その間の Sh |
+| --- | --- | --- |
+| 1 | GET。資格情報なし | UDR は無し。401 とチャレンジ 2 つ（SHA-256、MD5）。どの利用者でも同じ。 |
+| 2 | GET。`Authorization: Digest` | UDR が 2 つ。Ut のパスワードと文書。200 と `ETag: "0"`。 |
+| 3 | 規則 1 つの PUT。`~~` のノードセレクタ、`If-Match: "0"` | PUR に `<SequenceNumber>1</SequenceNumber>`。PUA のあと 200 と `ETag: "1"`。 |
+| 4 | GET | 設定として表示する文書。 |
+
+最初の 401 は、AS が利用者について何も読まずに返します。チャレンジの realm はホームドメインで、どの利用者でも同じなので、XUI が実在の利用者を指していてもいなくても 401 は同じになります（TS 24.623 5.3.2.2）。2 つのチャレンジは SHA-256、MD5 の順で（RFC 7616 3.3）、UE はそのうち自分が使える最初のもの、ここでは SHA-256 に応答します。2 回目の GET の Authorization を読むと、`algorithm=SHA-256` になっています。AS はここで初めて、Service-Indication `Ut-Digest-Credential` の repository data から、パスワードそのものではなく HA1 の値を読み、応答を確かめます。
+
+ETag は、HSS の repository data の Sequence Number です。HSS は更新のたびにこの番号を確かめて 1 つ進めます（TS 29.328 6.1.2.1）。
+
+### 版が合わないときの 412
+
+![AS は PUT を受けると資格情報と文書をもう一度読み、If-Match が読んだ版と合うかを確かめてから規則を置き換える](figures/07-mmtel.ut-change.reread.svg)
+
+PUT を受けた AS は、文書をもう一度読み、If-Match を読んだ版の ETag と比べます。
+
+[internal/xcap/handler.go](../../../internal/xcap/handler.go)
+
+```go
+		etag := entityTag(stored.SequenceNumber)
+		if status := precondition(r, etag, true); status != 0 {
+			w.Header().Set("ETag", etag)
+			h.answer(w, r, t, status, "")
+			return
+		}
+```
+
+`stored.SequenceNumber` が HSS から読んだ版で、`entityTag` がそれを `"0"` のような ETag にします。`precondition` は If-Match がこの ETag と一致しなければ 412（Precondition Failed）を返します（RFC 4825 7.11）。そのとき AS は PUR を送らず、文書は変わりません。
+
+文書を読んでから PUR を送るまでのあいだに、ほかの書き込みが入ることもあります。そのときは HSS が PUR を断ります。
+
+[internal/xcap/handler.go](../../../internal/xcap/handler.go)
+
+```go
+		err = h.repo.UpdateRepositoryData(r.Context(), t.xui, simservs.ServiceIndication, stored.SequenceNumber, next.RootElement())
+		if isResult(err, diameter.Experimental(sh.DiameterErrorTransparentDataOutOfSync)) {
+			if conditional {
+				h.answer(w, r, t, http.StatusPreconditionFailed, "the document changed meanwhile")
+				return
+			}
+			if attempt < maxAttempts {
+				continue
+			}
+			w.Header().Set("Retry-After", "1")
+			h.answer(w, r, t, http.StatusServiceUnavailable, "the document keeps changing")
+			return
+		}
+```
+
+HSS の応答が DIAMETER_ERROR_TRANSPARENT_DATA_OUT_OF_SYNC（5105）なら、読んだ版がもう古いということです。If-Match か If-None-Match の付いた条件付きの要求には、AS はやはり 412 を返します。条件の無い要求なら、新しい文書を読み直して、決まった回数まで同じ変更をやり直します。UE の `ue xcap` は PUT にいつも If-Match を付けるので、UE が受け取るのは 412 です。
+
+2 人が同時に設定を変えた例で、結果をたどります。同じ利用者の 2 台の端末が、どちらも `ETag: "0"` の文書を読みました。1 台目が CFU の規則を `If-Match: "0"` で PUT すると、文書の版は 1 に進みます。2 台目が CFB の規則を同じ `If-Match: "0"` で PUT すると、版が合わないので 412 になります。2 台目は文書を読み直し、`"1"` で PUT し直して成功します。最後の文書には CFU と CFB の両方の規則が入り、版は 2 です。どちらの変更も、もう一方を黙って上書きしません。
+
+ラボのシーケンス図には、XCAP も Sh も出ません。どちらも SIP の要求には属さないからです。キャプチャには、80 番の HTTP と 3868 番の Diameter として残ります。ラボで CFU を有効にすると、一覧の ETag が 1 つ増えます。
+
+## 条件と結果のまとめ
+
+| 条件 | 判断 | 状態 | 結果 | 根拠 |
+| --- | --- | --- | --- | --- |
+| 発信者の S-CSCF に、登録した利用者の INVITE が届く | `TriggerPoint.matches` が優先度 10 に一致 | ODI に一致した条件の番号を保存 | Route に AS と ODI 付きの S-CSCF。`sescase=orig` の P-Served-User で AS へ | TS 24.229 5.4.3.2 step 3、5 |
+| 着信者の S-CSCF に、その利用者への INVITE が届く | 登録していれば優先度 11、していなければ 12 に一致 | 同上 | `sescase=term` の P-Served-User で AS へ | TS 24.229 5.4.3.3 step 2A、4 |
+| AS が届かないか、暫定応答の前に 408 か 5xx を返す | 一致した条件の DefaultHandling | なし | 発信側の条件なら通話を終える。着信側の条件なら AS 無しで着信者へ | この構成の iFC |
+| AS が要求を送り返す | `invokeApplicationServers` が `d.Invoked + 1` から照らす | ODI に結び付けた状態を読む | 次に一致した条件の AS へ。残っていなければ宛先へ | TS 24.229 5.4.3.4 |
+| P-Served-User の無い INVITE が AS に届く | `serve` | なし | 会議の URI 宛てなら会議に入れる。そうでなければ 403 | TS 24.229 5.7.1.3A |
+| 着信を規制する規則が一致する | `barIncoming` | なし | 音声ガイダンスのあと 603（ACR なら 433）。転送も呼び出しもしない | TS 24.611 4.6.7 |
+| CFU の規則が有効 | `divertAtSetup` | なし | 181。`cause=302` の転送の INVITE。UE 2 は鳴らない | TS 24.604 4.5.2.6.3 item 1 |
+| 登録していない利用者に CFNL の規則 | 優先度 12 の条件と `divertAtSetup` | LIA の 2003、UNREGISTERED_USER の SAR | すぐに `cause=404` で転送 | TS 29.228 6.1.4.1 step 3 |
+| 利用者が 486 を返し、CFB の規則 | `divertOn` | なし | ACK、181、`cause=486` で転送 | TS 24.604 4.5.2.6.3 |
+| 無応答の規則があり、最初の 180 が届く | `noReplyTimer` と `attempt` | 無応答のタイマー | 切れると Reason が 408 の CANCEL、199、`cause=408` で転送 | TS 24.604 4.5.2.6.3 item 2 |
+| 無応答の規則が一致しない | `noReplyTimer` が 0 | タイマーは動かない | 利用者の応答をそのまま返す | この実装の選択 |
+| 着信側の AS が別の宛先へ送り返す | `sameTarget` が偽で `retargeted` | 着信側の照らし合わせをやめる | `orig-cdiv` で AS へ。転送元の OCB だけを動かす | TS 24.229 5.4.3.3 step 3 |
+| 転送が 5 回を超える | 事業者の設定の上限（`hss.yaml`） | なし | `Warning: 399` を付けた 480 | TS 24.604 4.5.2.6.1 |
+| BOIC で、着信者の国番号がホーム網と同じ | `international` | なし | 規制しない | TS 24.611 4.9.1.4 |
+| PUT の If-Match が、読んだ版の ETag と違う | `precondition` | 文書は変わらない | 412。PUR を送らない | RFC 4825 7.11 |
+| 読んでから PUR までに別の書き込みが入る | HSS が 5105 で PUR を断る | HSS の版はほかの書き込みで進んでいる | 条件付きの PUT は 412。条件の無い PUT は読み直してやり直す | TS 29.328 6.1.2.1 |
+
+## 標準が決めていることと、この実装が選んだこと
+
+| 項目 | 標準 | この実装 |
+| --- | --- | --- |
+| AS が応答しないときの扱い | iFC の DefaultHandling で事業者が決める | 発信側の条件は SESSION_TERMINATED、着信側の条件は SESSION_CONTINUED |
+| P-Served-User の `sescase` と `regstate` | 付けるかどうかは事業者が決める | S-CSCF がいつも付ける |
+| 転送のあとの、転送元の利用者の発信側のサービス | 要求をそのまま送るか（a）、発信側のサービスを照らすか（b）を S-CSCF の設定で選ぶ（TS 24.229 5.4.3.3 step 3） | 利用者の iFC で選ぶ（同じ step の NOTE 6）。この構成では ORIGINATING_CDIV の条件で照らす |
+| AS の動き方 | To を変えずに転送する AS はプロキシとして動いてもよい（TS 24.604 4.5.2.6.0） | どのサービスでも B2BUA |
+| 無応答のタイマーの長さ | 利用者の NoReplyTimer、無ければ事業者の既定値（TS 24.604 4.8.1）。利用者は 5 秒から 180 秒のあいだで選ぶ（4.9.1.1A） | 文書の値も既定値も 20 秒 |
+| 割込通話 | UE が行う（GSMA IR.92 2.3.4）。AS は Alert-Info を渡すか、事業者の設定で取り除く（TS 24.615 4.5.5.2.3） | 発信者に知らせない設定 |
+| Ut の最初の 401 | 利用者について何も読まずに、どの利用者にも同じチャレンジを返す（TS 24.623 5.3.2.2） | そのとおり。SHA-256、MD5 の順（RFC 7616 3.3） |
 
 ## キャプチャで見るもの
 
