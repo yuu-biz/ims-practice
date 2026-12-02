@@ -929,7 +929,7 @@ units:
       en: What do a mobile access network and another operator's network add to registration and calls
     setup: deploy/compose with the profile volte (two VoLTE UEs and the EPC stub), and deploy/interconnect (a second network and the link between the two)
     chapter: access-and-borders
-    scenes: [09-volte/nodes, 09-volte/answer, 09-volte/media, 10-interconnect/networks, 10-interconnect/legs, 10-interconnect/media]
+    scenes: [09-volte/nodes, 09-volte/answer, 09-volte/media, 10-interconnect/networks]
     code:
       - internal/ue/access.go:AccessNetwork
       - internal/policy/policy.go:PolicyControl
@@ -944,7 +944,7 @@ units:
       - GSMA IR.92 v24.0
       - TS 29.165 V20.0.0
     evidence: [code, test]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
   - id: volte-registration
     question:
       ja: VoLTE の端末は、P-CSCF をどう見つけ、IMS-AKA で網とどう確かめ合うのか
@@ -1021,7 +1021,7 @@ units:
       en: How does a call leave for another operator's network, and what does that network see
     setup: deploy/interconnect; UE A1 of network A calls UE B1 of network B through the MMTel AS, IBCF-A, IBCF-B and the two TrGWs
     chapter: interconnect
-    scenes: [10-interconnect/refpoints, 10-interconnect/exit, 10-interconnect/entry, 10-interconnect/media, 10-interconnect/four-dialogs, 10-interconnect/dialogs]
+    scenes: [10-interconnect/refpoints, 10-interconnect/exit, 10-interconnect/entry, 10-interconnect/media, 10-interconnect/four-dialogs, 10-interconnect/dialogs, 10-interconnect/networks, 10-interconnect/legs]
     code:
       - internal/scscf/session.go:routeOriginating
       - internal/scscf/session.go:exitIBCF
@@ -1040,7 +1040,7 @@ units:
       - TS 29.165 V20.0.0 3.2, 5.1, 5.2.1, 7.1, 8.1
       - RFC 3261 16.6, 18.1.1
     evidence: [code, test]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
   - id: interconnect-agreement
     question:
       ja: 事業者どうしの取り決めが食い違ったときと、取り決めの外から要求が来たとき、境界はどう振る舞うのか
@@ -1063,7 +1063,7 @@ units:
       - TS 24.229 V20.1.0 5.10.1
       - TS 29.165 V20.0.0 7.1, 8.1, Table 6.1, Table 6.1.3.1, Annex C
     evidence: [code, test]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
   - id: interconnect-sms-conference-restart
     question:
       ja: ショートメッセージと会議はどう境界を越え、IBCF の台が起動し直すと呼はどうなるのか
@@ -1101,7 +1101,7 @@ units:
       - TS 24.229 V20.1.0 5.10.2.2, 5.10.3.2, 5.10.5
       - RFC 3261 12.2.2
     evidence: [code, test]
-    verified: 715751abc1fc7ab1ea2451b606bdef661ec79879
+    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
   - id: sms-acknowledgements
     question:
       ja: SIP の 202 と 200、RP-ACK、status report は、それぞれ何が届いたことを伝えるのか
