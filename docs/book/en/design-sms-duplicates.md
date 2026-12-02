@@ -8,7 +8,39 @@ This implementation has three mechanisms that keep the same work from being done
 
 Each of them is a guarantee with conditions. After a TFR that got no answer, after an SMS-SUBMIT repeated with TP-RD set, after a delivery report that arrives after the IP-SM-GW has stopped waiting, and in some other cases, the recipient may get the same short message twice. This implementation cannot say "delivered exactly once under any failure". This chapter shows, one by one, the conditions under which delivery happens once, and the cases where it does not.
 
-This chapter builds on [Delivering SMS and reporting on it](sms.md) and [What several nodes and failures hand over](design-shared-state.md).
+The chapter goes through what the standards settle, the properties this implementation keeps, the places where an answer is lost and the mechanism for each, the options, the choices and limits of this implementation, and the conditions each option fits, in that order. It builds on [Delivering SMS and reporting on it](sms.md) and [What several nodes and failures hand over](design-shared-state.md).
+
+## What the standards settle
+
+The mechanisms against duplicates are chosen on top of these fixed rules of the standards.
+
+| Rule of the standard | What it means for the design |
+| --- | --- |
+| Copies of the same Diameter request are told apart by the pair of Origin-Host and End-to-End Identifier. A sender does not use an End-to-End Identifier for another request for at least 4 minutes. A receiver should answer a request with the same pair with the same answer, and the copy must not change any state that the original request set (RFC 6733 3) | A copy takes no short message and gets the first answer. The record that tells copies apart cannot be kept longer than 4 minutes |
+| A request that got no answer and is sent to another peer has the T flag set and the same End-to-End Identifier as the first (RFC 6733 5.5.4) | A copy of an OFR may reach another SC instance |
+| The T flag only says that a request may be a copy. The original request may arrive after the copy that was sent again, and a server that uses the flag as a hint must still find copies that arrive in that order (RFC 6733 Appendix C) | Requests without the T flag are checked too |
+| An SC does not have more than one SMS-DELIVER without a report outstanding to one MS (TS 23.040 6.2) | However many SC instances there are, only one at a time attempts delivery to each recipient |
+| A handset that gets no answer repeats the SMS-SUBMIT with the same TP-MR and TP-RD set. The SC should discard an SMS-SUBMIT with TP-RD set that has the same TP-MR as the previous one from the same sender (TS 23.040 9.2.3.6, 9.2.3.25) | A repeat by the handset arrives as a new MESSAGE and a new OFR. What tells it apart is the SC's handling of TP-RD |
+| The SC is responsible for a short message during its validity period (TS 23.040 6.1) | The limit for holding a message is separate from the limit for telling duplicates apart |
+| The recipient's handset can tell a second SMS-DELIVER by the sender's number and the TP-SCTS, and looks at other values too in deciding whether to discard it (TS 23.040 3.1) | There is a last line of defense outside the network too |
+| A retransmission of the same SIP MESSAGE on one hop is absorbed by the transaction layer, which sends the earlier response again (RFC 3261 17.2) | Retransmissions on each hop do not reach the handling of the short message |
+
+Some things are left to the operator and the implementation.
+
+- The interval between retries (TS 23.040 3.2.7 NOTE 5).
+- The clauses above do not say how the instances share the work when the SC or the IP-SM-GW runs on several instances. Where the state lives, and how one recipient is left to one instance and for how long, are for the implementation to choose.
+
+As long as the key is the End-to-End Identifier, keeping the record longer than 4 minutes is not among the options compared, since a new request would be taken for a copy of an old one. Handling TP-RD, and sending a TFR that got no answer again as a copy, are procedures that the standards provide. This implementation leaves both out, so they are treated as limits of this implementation, not as options to choose.
+
+## The properties this implementation keeps
+
+This implementation is built so that the following properties hold when answers are lost or instances stop. Each of the sections below is a mechanism that keeps one of them.
+
+1. **One OFR is accepted once.** However many instances get OFRs with the same Origin-Host and End-to-End Identifier at once, only one puts the short message in the queue. A copy gets the first answer.
+2. **When a new request cannot be told from a copy, it is not accepted.** When a failure of the store keeps the SC from beginning the record, it refuses with SC congestion.
+3. **Only one instance at a time attempts delivery to each recipient.** Only the instance that holds the right to deliver, the lease, sends a TFR.
+4. **A lease that has been taken over does not change the store.** An old instance that comes back late cannot change the queue of the instance that took over.
+5. **The SC hears the outcome of one delivery once.** Whichever of the delivery report, the response to a MESSAGE that failed, and the end of the wait for the report comes first, the delivery is ended once.
 
 ## The setup of this chapter
 
@@ -49,9 +81,7 @@ Retransmissions on each SIP hop are not the problem of this chapter. When the sa
 
 ## What tells a retransmission apart
 
-RFC 6733 3 sets the values that tell a copy of the same request: the pair of Origin-Host and End-to-End Identifier. A sender does not use an End-to-End Identifier for another request for at least 4 minutes. A receiver should answer a request with the same pair with the same answer, and the copy must not change any state that the original request set.
-
-The T flag only says that a request may be a copy. The original request may arrive after the copy that was sent again, so a server that uses the flag as a hint must still find copies that arrive in that order (RFC 6733 Appendix C). This implementation does not look at the flag and checks every OFR.
+Copies of the same request are told apart by the pair of Origin-Host and End-to-End Identifier (RFC 6733 3). Since the original request may arrive after its copy (RFC 6733 Appendix C), this implementation does not look at the T flag and checks every OFR.
 
 [internal/diameter/duplicate.go](../../../internal/diameter/duplicate.go)
 
@@ -146,7 +176,7 @@ The tests check each case of this section.
 
 ## The right to deliver: the lease
 
-On the side of delivery, instead of a key that tells requests apart, one instance holds the right to deliver. TS 23.040 6.2 does not allow an SC to have more than one SMS-DELIVER without a report outstanding to one MS. However many SC instances there are, only one at a time attempts delivery to each recipient.
+On the side of delivery, instead of a key that tells requests apart, one instance holds the right to deliver. An SC may not have more than one SMS-DELIVER without a report outstanding to one MS (TS 23.040 6.2). However many SC instances there are, only one at a time attempts delivery to each recipient.
 
 That right is the lease.
 
@@ -268,7 +298,7 @@ A delivery that has ended is gone from the store. A delivery report that arrives
 
 The IP-SM-GW answers 488 and tells the SC nothing. If the delivery ended because the wait ran out, the SC has already heard of a failure and will try again later. UE 2 then gets the same short message once more. `TestFailedMessageEndsTheDelivery` checks that a report arriving after its delivery has ended is answered 488. `TestNoDeliveryReportEndsTheDelivery` checks that when the wait passes with no report, the SC hears of a failure.
 
-The IP-SM-GW also tells copies of a TFR apart. When a TFR with the same Origin-Host and End-to-End Identifier arrives, it begins no delivery of its own and answers with the outcome of the delivery that the first TFR began (`TestTFRSentAgainToAnotherInstance` in `internal/ipsmgw/sgd_test.go`). But the SC of this network sends no copies of a TFR. The options below take this up.
+The IP-SM-GW also tells copies of a TFR apart. When a TFR with the same Origin-Host and End-to-End Identifier arrives, it begins no delivery of its own and answers with the outcome of the delivery that the first TFR began (`TestTFRSentAgainToAnotherInstance` in `internal/ipsmgw/sgd_test.go`). But the SC of this network sends no copies of a TFR. [What this implementation chooses, and its limits](#what-this-implementation-chooses-and-its-limits) below takes this up.
 
 ## The limits in one table
 
@@ -288,6 +318,42 @@ These are the limits that came up in this chapter. The values are the defaults o
 Note that there are two kinds of limit. The limit for telling duplicates apart (the 4 minutes of the record) has to be short, because it cannot outlast the time for which the key is unique. The limit of responsibility (the validity period) may be long, because it is the time the SC holds the short message. The two are separate, and the SC goes on holding the short message after the record is gone.
 
 `TestValidityPeriodExpires` checks the end of the validity period. A short message whose TP-VP asks for 5 minutes is discarded when the 5 minutes end, without waiting for the next retry. The sender gets a status report that says the validity period expired, and no further TFR goes to the recipient.
+
+## The options
+
+Within the rules of the standards, there are several ways to reduce duplicates or to leave delivery to one instance. None of them changes the protocol.
+
+| Option | Duplicates it prevents | What it needs | Limits |
+| --- | --- | --- | --- |
+| The current way: telling Diameter copies by Origin-Host and End-to-End Identifier | The OFR sent again after a lost OFA | A record of the key for 4 minutes in the shared store | Does not tell apart a retransmission that is a new request |
+| Leaving it to the recipient's handset (TS 23.040 3.1) | A second SMS-DELIVER that reached the recipient | The handset compares the sender's number and the TP-SCTS | Depends on the handset. Duplicates inside the network do not go down |
+| A store that can change the record of the OFR and the queue in one step | The copy of an OFR after the first instance stopped without answering | A store that changes several items together | Narrows the choice of store |
+| Pinning the SC to one instance | Two instances delivering to the same recipient | Neither a lease nor a shared store | While the instance is down, what it holds waits until it is back. An OFR has nowhere to be sent again, and an OFR whose answer is lost becomes a retransmission by the UE |
+
+Leaving it to the handset is the last line of defense, outside the network. The SC sets the TP-SCTS when it accepts the short message and keeps it in the queue as it is. The SMS-DELIVER of every attempt has the same sender's number and the same TP-SCTS, and the recipient's handset can tell the second one by that (TS 23.040 3.1 asks the receiving side to look at other values too in deciding whether to discard it). The UE simulator of this project does not compare them, and records each message it gets.
+
+The length of the lease is the same kind of choice. A shorter lease lets another instance take over the recipients of a stopped instance sooner, but a slow attempt outlasts it more easily, and the risk that two instances deliver grows. A longer lease does the opposite.
+
+## What this implementation chooses, and its limits
+
+- Copies of an OFR are told apart by the pair of Origin-Host and End-to-End Identifier, and every OFR is checked, without looking at the T flag. The record is kept for 4 minutes.
+- An instance that gets a copy does not take the short message over. It waits for the first instance's answer up to the Answer timer, and refuses with SC congestion when none comes. This implementation simplifies here: the first instance tries to write its answer up to 3 times, to make a refused copy rare.
+- The lease is 3 minutes, and an attempt is cut off at 9/10 of the lease. That is the longest wait for a TFA plus a margin, so that no attempt outlasts the lease. The end of a lease is judged by the clocks of the instances, so when those clocks differ, the lease gets that much shorter or longer.
+- A stopped instance does not count the attempt under way, and makes the recipient due at once. It prefers a message that arrives twice to a message that waits.
+- The IP-SM-GW answers 488 to a delivery report that arrives after the wait for it, and tells the SC nothing. The SC has already heard of a failure and tries again later, and UE 2 gets the same short message once more.
+- The SC does not handle TP-RD. It leaves out behavior that the standard recommends there, because the UE of this project neither sets TP-RD nor repeats.
+- The SC does not send a TFR that got no answer again as a copy. That is a simplification too. The next attempt is a new TFR, so when only the TFA was lost, UE 2 gets the same short message twice.
+
+The two procedures left out would prevent these duplicates if they were added.
+
+| Option | Duplicates it prevents | What it needs | Limits |
+| --- | --- | --- | --- |
+| Handling TP-RD at the SC (TS 23.040 9.2.3.6, 9.2.3.25) | The SMS-SUBMIT a handset repeats after a lost submit report | A record in the store that finds the earlier SMS-SUBMIT by sender and TP-MR | Only handsets that set TP-RD. TP-MR wraps from 255 to 0 |
+| Sending a TFR that got no answer again, with the same End-to-End Identifier and the T flag (RFC 6733 3, 5.5.4) | The delivery after a lost TFA | The request and its identifier kept with the queue | Only retransmissions within 4 minutes. A later retry is a new request |
+
+Handling TP-RD is behavior the standard asks for, as the table in [What the standards settle](#what-the-standards-settle) says. When the SC discards a repeat, it answers with an RP-ERROR that carries an SMS-SUBMIT-REPORT whose TP-FCS is `SM Rejected – Duplicate SM`. For compatibility with older handsets, an SC may also be set to answer with an RP-ACK.
+
+For copies of a TFR, the IP-SM-GW side is already there. When the IP-SM-GW gets a copy of a TFR with the same pair, it begins no delivery of its own and answers with the outcome of the first TFR's delivery (`TestTFRSentAgainToAnotherInstance` in `internal/ipsmgw/sgd_test.go`). What is missing is on the side of the SC. The current SC has whichever instance holds the recipient at the time make a new TFR for each attempt. To send a copy, the request and its identifier would have to be kept in the store with the queue, and an instance that takes over the lease would have to use them.
 
 ## The conditions under which this implementation delivers once
 
@@ -309,26 +375,14 @@ The conditions on the side of delivery:
 
 This is a claim limited to kinds of failure. For example, it covers an OFA lost to a failover of the connection, but not a lost TFA. "It retransmits, so it is reliable" does not follow; one has to say, place by place, which loss of an answer is told apart.
 
-## The options, and when each fits
+## When each option fits
 
-There are ways to reduce duplicates further without changing the protocol. Each uses values the standards already provide.
-
-| Option | Duplicates it prevents | What it needs | Limits |
-| --- | --- | --- | --- |
-| The current way: telling Diameter copies by Origin-Host and End-to-End Identifier | The OFR sent again after a lost OFA | A record of the key for 4 minutes in the shared store | Does not tell apart a retransmission that is a new request |
-| Handling TP-RD at the SC (TS 23.040 9.2.3.6, 9.2.3.25) | The SMS-SUBMIT a handset repeats after a lost submit report | A record in the store that finds the earlier SMS-SUBMIT by sender and TP-MR | Only handsets that set TP-RD. TP-MR wraps from 255 to 0 |
-| Sending a TFR that got no answer again, with the same End-to-End Identifier and the T flag (RFC 6733 3, 5.5.4) | The delivery after a lost TFA | The request and its identifier kept with the queue | Only retransmissions within 4 minutes. A later retry is a new request |
-| Leaving it to the recipient's handset (TS 23.040 3.1) | A second SMS-DELIVER that reached the recipient | The handset compares the sender's number and the TP-SCTS | Depends on the handset. Duplicates inside the network do not go down |
-| A store that can change the record of the OFR and the queue in one step | The copy of an OFR after the first instance stopped without answering | A store that changes several items together | Narrows the choice of store |
-| Pinning the SC to one instance | Two instances delivering to the same recipient | Neither a lease nor a shared store | While the instance is down, what it holds waits until it is back. An OFR has nowhere to be sent again, and an OFR whose answer is lost becomes a retransmission by the UE |
-
-The second option is behavior the standard asks for. A handset that gets no answer repeats the SMS-SUBMIT with the same TP-MR and TP-RD set (TS 23.040 9.2.3.6). The SC should discard an SMS-SUBMIT with TP-RD set that has the same TP-MR as the previous one from the same sender. When it discards one, it answers with an RP-ERROR that carries an SMS-SUBMIT-REPORT whose TP-FCS is `SM Rejected – Duplicate SM`. For compatibility with older handsets, an SC may also be set to answer with an RP-ACK. This implementation does not handle TP-RD, because the UE of this project neither sets TP-RD nor repeats. In a network with handsets that set TP-RD, this option fits first.
-
-For the third option, the IP-SM-GW side is already there. When the IP-SM-GW gets a copy of a TFR with the same pair, it begins no delivery of its own and answers with the outcome of the first TFR's delivery (`TestTFRSentAgainToAnotherInstance` in `internal/ipsmgw/sgd_test.go`). What is missing is on the side of the SC. The current SC has whichever instance holds the recipient at the time make a new TFR for each attempt. To send a copy, the request and its identifier would have to be kept in the store with the queue, and an instance that takes over the lease would have to use them. It fits a network where failovers of connections often lose TFAs.
-
-The fourth option is the last line of defense, outside the network. The SC sets the TP-SCTS when it accepts the short message and keeps it in the queue as it is. The SMS-DELIVER of every attempt has the same sender's number and the same TP-SCTS, and the recipient's handset can tell the second one by that (TS 23.040 3.1 asks the receiving side to look at other values too in deciding whether to discard it). The UE simulator of this project does not compare them, and records each message it gets.
-
-The length of the lease is the same kind of choice. A shorter lease lets another instance take over the recipients of a stopped instance sooner, but a slow attempt outlasts it more easily, and the risk that two instances deliver grows. A longer lease does the opposite. This implementation chooses 3 minutes, the longest wait for a TFA plus a margin, and cuts an attempt off at 9/10 of the lease so that no attempt outlasts it.
+- Handling TP-RD fits first in a network with handsets that set TP-RD.
+- Sending a TFR again as a copy fits a network where failovers of connections often lose TFAs.
+- Leaving it to the handset is the last line of defense, once every way inside the network is used up. Duplicates inside the network do not go down.
+- A store that can change the record of the OFR and the queue in one step fits a network that wants the copy of an OFR taken over even after the first instance stopped without answering. The price is a narrower choice of store.
+- Pinning the SC to one instance fits a network where what an instance holds may wait, while it is down, until it is back. It needs neither a lease nor a shared store.
+- A shorter lease is for taking over the recipients of a stopped instance sooner. But the lease has to be longer than one attempt, so it cannot be shorter than the SC's wait for the TFA (90 seconds in this setup).
 
 ## What this explanation rests on
 

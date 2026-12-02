@@ -4,17 +4,9 @@ The S-CSCF sends a request that matches an iFC to an application server (AS). Wh
 
 Default handling applies only while the S-CSCF can tell that the AS has not taken the request on yet. A 408 or a 5xx that comes after a provisional response from the AS, or after the AS has sent the request back to the S-CSCF, is not a failure of the AS. It is the answer of the session, and it goes to the user as it is. When the AS refuses with a 4xx other than 408, or with a 6xx, that too is the answer of the AS. DefaultHandling has no part in it.
 
-The standard does not say which value to use. The operator writes one per iFC. Continuing keeps calls and registrations going, and loses the barring and the forwarding that the AS takes care of. Terminating keeps the barring, and turns a failure of the AS into failed calls of the users. This setup uses SESSION_TERMINATED for the calls users make and the short messages they send, and SESSION_CONTINUED for calls to users and for the third-party REGISTER that tells an AS of a registration.
+So far the standard decides. What it does not decide is which value to use. The operator writes one per iFC. Continuing keeps calls and registrations going, and loses the barring and the forwarding that the AS takes care of. Terminating keeps the barring, and turns a failure of the AS into failed calls of the users. This setup uses SESSION_TERMINATED for the calls users make and the short messages they send, and SESSION_CONTINUED for calls to users and for the third-party REGISTER that tells an AS of a registration. So when an AS stops, outgoing barring holds and incoming barring does not.
 
-This chapter builds on [iFC and the supplementary services of the MMTel AS](mmtel.md) and [Delivering SMS and reporting on it](sms.md). Those chapters explain how iFCs are matched, P-Served-User, and the original dialog identifier (ODI).
-
-## The setup of this chapter
-
-The example is the `deploy/compose` setup and the iFCs that the HSS gives every subscriber in `deploy/compose/hss.yaml`. There are two ASs: the IP-SM-GW, which takes care of SMS, and the MMTel AS, which takes care of the supplementary services. The chapter cites TS 24.229 V18.11.0 and TS 29.228 V18.0.0.
-
-![The S-CSCF sends an INVITE that matches an originating iFC to the MMTel AS. Route lists the AS, then the S-CSCF itself with the ODI](figures/07-mmtel.ifc.send.svg)
-
-The Route of a request that the S-CSCF sends to an AS holds the URI of the AS and then the S-CSCF's own URI with the ODI (TS 24.229 5.4.3.2 step 5 a). The S-CSCF waits for the answer to this request. This chapter is about how that wait ends.
+The chapter goes through what the standard fixes, the properties this implementation keeps, the six cases as the S-CSCF sees them and the code that tells them apart, the options, the choices and limits of this implementation, and the conditions each option fits, in that order. It builds on [iFC and the supplementary services of the MMTel AS](mmtel.md) and [Delivering SMS and reporting on it](sms.md). Those chapters explain how iFCs are matched, P-Served-User, and the original dialog identifier (ODI).
 
 ## What the standard fixes
 
@@ -38,11 +30,39 @@ Registration has a rule of its own. When a third-party REGISTER gets no response
 
 The AS has a way to avoid default handling too. A B2BUA AS that starts a new request of its own without the ODI, apart from the one it received, may send a provisional response to the original request while it waits for the answer to the new one. The S-CSCF then does not apply default handling (TS 24.229 5.7.5.1 NOTE 1).
 
+Around default handling, general rules of SIP apply too.
+
+| Rule of the standard | What it means for this chapter |
+| --- | --- |
+| A SIP sender tries the next target that DNS returned after a 503, a transport error or a timeout (RFC 3263 4.3) | When the name of the AS has several targets, the next one is tried before default handling |
+| A proxy stops a 100 (Trying) at the hop it came over and does not send it on (RFC 3261 16.7 step 5) | A 100 does not reach the user, and is no sign that the AS has taken the request on |
+| A proxy does not forward a 503 as it is (RFC 3261 16.7 step 6) | A 503 from the AS goes back to the user as another response |
+
 What the standard leaves to the operator and the implementation:
 
 - Which value each iFC has.
 - How long the "configurable time" is.
 - Which of 408 and 5xx to return when SESSION_TERMINATED applies and no response came.
+
+These three are what can be chosen. Switching to another AS or destination after a 1xx, or after the request came back, is outside the conditions of the standard, so this chapter does not count it among the options.
+
+## The properties this implementation keeps
+
+The S-CSCF of this implementation is built so that the following properties hold while an AS is not available. Each of the sections below is a mechanism that keeps one of them.
+
+1. **A request the AS has taken on is not started again.** After a provisional response has been relayed, and after a request has come back from the AS, a 408 or a 5xx does not lead to default handling.
+2. **An answer of the AS is not taken for a failure.** Only no response, a 408 and a 5xx count as a failure. A 4xx other than 408, a 6xx, a 3xx and a 2xx go to the user as the answer of the AS.
+3. **What cannot be told apart is not continued.** When the S-CSCF cannot read from the store whether the request came back, it answers 500. It does not go on to the next iFC without knowing whether it saw a failure or an answer.
+4. **A 503 is not made to look like it is about the S-CSCF.** A 503 from the AS goes back as 500.
+5. **A failed third-party REGISTER does not remove the current registration.** The network deregisters only when the REGISTER that failed belongs to the stored registration.
+
+## The setup of this chapter
+
+The example is the `deploy/compose` setup and the iFCs that the HSS gives every subscriber in `deploy/compose/hss.yaml`. There are two ASs: the IP-SM-GW, which takes care of SMS, and the MMTel AS, which takes care of the supplementary services. The chapter cites TS 24.229 V18.11.0 and TS 29.228 V18.0.0.
+
+![The S-CSCF sends an INVITE that matches an originating iFC to the MMTel AS. Route lists the AS, then the S-CSCF itself with the ODI](figures/07-mmtel.ifc.send.svg)
+
+The Route of a request that the S-CSCF sends to an AS holds the URI of the AS and then the S-CSCF's own URI with the ODI (TS 24.229 5.4.3.2 step 5 a). The S-CSCF waits for the answer to this request. This chapter is about how that wait ends.
 
 ## Six cases
 
@@ -63,7 +83,7 @@ With a SESSION_CONTINUED iFC, the request goes on to the next iFC in the rows wh
 
 When `nextHop` cannot look up a target, the request goes nowhere. This implementation handles that as the case where no response comes. The condition of the standard is that no response comes within a configurable time, and it does not name a DNS failure. But a request that never left gets no response, so the S-CSCF goes to default handling without waiting.
 
-When DNS returns several targets for the name of the AS, the SIP stack tries the next target first. A 503, a transport error, and no response at all before Timer B or Timer F are the reasons to move to the next target (RFC 3263 4.3). `invoke` in the S-CSCF sees a failure only after every target has failed. Running the AS on several instances is the first line of defense. Default handling is what applies once that defense is used up.
+When DNS returns several targets for the name of the AS, the SIP stack tries the next target first. A 503, a transport error, and no response at all before Timer B or Timer F are the reasons to move to the next target (RFC 3263 4.3). `invoke` in the S-CSCF sees a failure only after every target has failed.
 
 ### When no response comes
 
@@ -234,9 +254,22 @@ const (
 | Answers 503 | SESSION_CONTINUED | 486 | Gets the MESSAGE |
 | Answers 503 | SESSION_TERMINATED | 500 | Gets nothing |
 
-The 486 is the response that the test's stand-in for the destination I-CSCF is made to return to anything. It shows only that the continued request went on to the destination. How a continued request ends in a real network depends on the destination. The next section looks at what happens in this setup when SMS is continued.
+The 486 is the response that the test's stand-in for the destination I-CSCF is made to return to anything. It shows only that the continued request went on to the destination. How a continued request ends in a real network depends on the destination. What happens in this setup when SMS is continued is in [SMS terminates because there is nowhere else to go](#sms-terminates-because-there-is-nowhere-else-to-go).
 
-## The values of this setup
+## The options
+
+What can be chosen is the value of DefaultHandling for each iFC. Both values are choices the standard allows. Side by side:
+
+| | SESSION_CONTINUED | SESSION_TERMINATED |
+| --- | --- | --- |
+| When the AS stops | The request goes on without the AS | The request fails there |
+| What it keeps | Basic calls and registrations go on | What the AS restricts and adds always applies |
+| What it loses | The barring, forwarding and identity handling of that AS | Every request of that kind while the AS is down |
+| What the user sees | A service silently missing | Calls or messages that fail |
+
+Whichever value is chosen, something is lost when the AS stops. What makes the loss small is not the value but running the AS on several instances. In this implementation, the SIP stack sends the request on to the next target that DNS returns, and each AS role keeps its state in a shared store, so any instance can take the next request. Running the AS on several instances is the first line of defense, and default handling is what applies once that defense is used up, that is, when every instance has failed.
+
+## The values of this setup, and why
 
 The iFCs of `deploy/compose/hss.yaml` have these values. The results are for this setup, which runs each AS on one instance, when that AS stops.
 
@@ -263,6 +296,8 @@ So when the AS stops in this setup, outgoing barring holds and incoming barring 
 
 No other node can take a short message that the user sends (priority 1) in place of the IP-SM-GW. If it were continued, the S-CSCF would try to send the MESSAGE to its Request-URI, the tel URI of the SC. There is no ENUM record for that number, so the S-CSCF would return 404. The network could not take the short message, and the answer would read as if the SC did not exist. Terminating reports the failure correctly.
 
+### The third-party REGISTER continues
+
 The third-party REGISTER (priority 0) is the other way round. With SESSION_TERMINATED, the network would deregister the user just because the IP-SM-GW did not answer, and voice calls would stop working too. Continuing loses only the incoming SMS.
 
 The S-CSCF reads the failure of a third-party REGISTER in these lines.
@@ -282,24 +317,25 @@ The S-CSCF reads the failure of a third-party REGISTER in these lines.
 
 It reads the failure with the same `unreachable`, and goes on only with SESSION_TERMINATED. For the third-party REGISTER of a deregistration (`expires == 0`), there is nothing to deregister, so it does nothing. When it goes on, it takes the lock of the user, checks that the stored registration is the one of this REGISTER, and then deregisters from the network side. When an older third-party REGISTER fails after a re-registration, the current registration stays (`TestAnOlderThirdPartyRegisterThatFailsKeepsTheRegistration`). When the S-CSCF itself stopped and could not hear the answer, that does not count as a failure of the AS either (`TestAThirdPartyRegisterThatTheStopCutsIsNoFailure`). `TestThirdPartyRegisterThatFails` checks, with an AS that answers 503, that the registration stays with SESSION_CONTINUED, and that with SESSION_TERMINATED the AS gets a deregistering REGISTER and the HSS gets an ADMINISTRATIVE_DEREGISTRATION SAR.
 
+## What this implementation chooses, and its limits
+
+- The conditions of default handling are the two conditions of the standard, except that a 100 (Trying) does not count as a 1xx. A 503 that comes after a 100 leads to default handling.
+- When DNS returns no target for the AS, the S-CSCF handles it as the case where no response comes, and goes to default handling without waiting.
+- The "configurable time" is Timer F and Timer B, 32 seconds by default. For an INVITE, once the stack of the AS has sent a 100, the S-CSCF waits for Timer C (3 minutes 30 seconds) and 32 seconds after the CANCEL, so with an AS whose application alone has stopped, default handling comes after more than 4 minutes. All that time, the caller does not even hear ringing.
+- When no response came, the S-CSCF answers 504, for every method. A 503 from the AS becomes 500.
+- Whether a request came back stays in the record of the ODI in the shared store for 4 minutes. When the S-CSCF cannot read it, it answers 500 and does not go on to the next iFC.
+- This setup makes the originating side (priorities 1, 10 and 13) SESSION_TERMINATED, and the terminating side (priorities 11 and 12) and the third-party REGISTER (priority 0) SESSION_CONTINUED. When an AS stops, incoming barring and forwarding do not work, and even after the IP-SM-GW is back, the user cannot receive SMS until the next re-registration.
+- This setup runs each AS on one instance, so the results in the table above follow as soon as an AS stops.
+
 ## When continuing fits, and when terminating fits
-
-Both values are choices the standard allows. Side by side:
-
-| | SESSION_CONTINUED | SESSION_TERMINATED |
-| --- | --- | --- |
-| When the AS stops | The request goes on without the AS | The request fails there |
-| What it keeps | Basic calls and registrations go on | What the AS restricts and adds always applies |
-| What it loses | The barring, forwarding and identity handling of that AS | Every request of that kind while the AS is down |
-| What the user sees | A service silently missing | Calls or messages that fail |
 
 Continuing fits when what the AS adds is an extra: the call is still correct without it, and nobody is hurt when it is missing. The terminating supplementary services and the third-party REGISTER of this setup are such cases.
 
 Terminating fits when a request that skips the AS becomes a request that must not go through: barring and the withholding of the caller's identity, which users count on to work, and requests that have no destination at all without the AS. The originating supplementary services and the SMS that users send in this setup are such cases.
 
-Whichever value is chosen, something is lost when the AS stops. What makes the loss small is not the value but running the AS on several instances. In this implementation, the SIP stack sends the request on to the next target that DNS returns, and each AS role keeps its state in a shared store, so any instance can take the next request. Default handling is what applies when every instance has failed.
-
 A network that wants barring to hold on the terminating side too can make the terminating iFCs SESSION_TERMINATED. Then every call to users fails while the AS is down. This setup weighs losing incoming calls more heavily, and continues on the terminating side.
+
+Whichever value fits a network, running the AS on several instances means that the value takes effect only when every instance has failed.
 
 ## What this explanation rests on
 
