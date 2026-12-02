@@ -106,6 +106,11 @@ class TheRecordIsChecked(unittest.TestCase):
         rows = MOVED.split("\n")[0] + "\n| Run it | the guide has the commands | 削除 | | `docker compose up -d` |"
         self.assertEqual(problems("---\ntitle: t\nfooter: f\nlang: ja\n---\n\n# Title\n", rows, FILES), [])
 
+    # A word with backticks of its own goes between double backticks.
+    def test_a_word_with_backticks(self):
+        self.assertEqual(c.code_spans("``a `b` c``, `d`"), ["a `b` c", "d"])
+        self.assertEqual(c.code_spans("`` `x` ``"), ["`x`"])
+
     # A row for a slide that the baseline did not have is stale.
     def test_a_row_for_a_slide_that_was_not_there(self):
         rows = MOVED + "\n| Nothing | x | 移動 | `docs/book/ja/two.md` | |"
