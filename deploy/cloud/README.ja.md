@@ -165,7 +165,7 @@ state（`terraform.tfstate`）はこのディレクトリに残り、Git の対�
 
 | 場所 | 省いたこと | 理由 |
 | --- | --- | --- |
-| `aws/load-balancer.tf` の RTP のターゲットグループ、Health checks for Network Load Balancer target groups | メディア中継ノードのヘルスチェック。そのノードでは RTP のポートに TCP で答えるものが無いので、UDP のターゲットグループは、同じノードの P-CSCF の TCP のポートで確かめます。これで分かるのは P-CSCF が動いていることで、メディア中継ノードが動いていることではありません。 | どのエッジノードでも、2 つは一緒に動きます。 |
+| `aws/load-balancer.tf` の RTP のターゲットグループ、Health checks for Network Load Balancer target groups | メディア中継ノードのヘルスチェック。そのノードでは RTP のポートに TCP で応答するものが無いので、UDP のターゲットグループは、同じノードの P-CSCF の TCP のポートで確かめます。これで分かるのは P-CSCF が動いていることで、メディア中継ノードが動いていることではありません。 | どのエッジノードでも、2 つは一緒に動きます。 |
 
 ## ファイル
 
