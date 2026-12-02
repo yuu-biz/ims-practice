@@ -25,8 +25,11 @@ units:
       - internal/scscf/scscf.go:check
       - internal/scscf/scscf.go:accept
       - internal/scscf/store.go:Challenge
+      - internal/scscf/store.go:digestHA1
     tests:
       - internal/scscf/scscf_test.go:TestRegistrationWithSIPDigest
+      - internal/scscf/aka_test.go:TestIMSAKAOfferedAlgorithms
+      - internal/scscf/aka_test.go:TestIMSAKAAcceptsTheAlgorithmTheUEChose
       - internal/scscf/scscf_test.go:TestWrongPasswordIsForbidden
       - internal/scscf/scscf_test.go:TestAnswerOnAnotherCallIDIsForbidden
       - internal/scscf/challenge_deadline_test.go:TestRegistrationRejectsExpiredChallengeBeforeSweep
@@ -37,8 +40,10 @@ units:
       - TS 29.228 V18.0.0 6.1.1, 6.1.1.1, 6.3, 6.7
       - RFC 7616 3.4.2, 3.5
       - RFC 8760 2.3
+      - RFC 3310 3.2, 3.3
+      - RFC 4169 2.1
     evidence: [code, test]
-    verified: 9c38dc969e0c187c2f6c3413288cf33d4d1d87a1
+    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
   - id: registration-routes
     question:
       ja: 登録が残した Path と Service-Route を、各ノードはどの条件で使うのか

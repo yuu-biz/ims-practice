@@ -156,6 +156,39 @@ HSS の「登録済み」の記録、S-CSCF による登録情報の保存、UE 
 
 401 は認証応答を求める応答で、403 は認証応答が誤っていることを示す応答です。チャレンジを受けた REGISTER と異なる Call-ID で認証応答を送った場合も、`check` の最初の条件に当たり 403 になります。
 
+## SIP Digest と IMS-AKA の違い
+
+往復の形と `check` の手順は、IMS-AKA でも同じです。違うのは、S-CSCF が HSS から受け取る値と、UE が網を確かめる時点です。
+
+| | SIP Digest | IMS-AKA |
+| --- | --- | --- |
+| MAA で HSS が渡す値 | H(A1) | 認証ベクトル（RAND、AUTN、XRES、CK、IK） |
+| 401 の nonce | S-CSCF が作る乱数 | RAND と AUTN を並べて base64 にしたもの（RFC 3310 3.2） |
+| UE が網を確かめる時点 | 200 OK の `rspauth` を受け取ったとき | 401 の AUTN を検証したとき |
+| 認証応答のパスワード | 利用者のパスワード | RES（AKAv1-MD5、RFC 3310 3.3）、または RES、IK、CK から作った値（AKAv2-SHA-256、RFC 4169 2.1） |
+| 401 で提示するアルゴリズム | MD5 | AKAv2-SHA-256、AKAv1-MD5 の順 |
+| 登録のあとに残るもの | 登録情報 | 登録情報と、CK と IK から作った P-CSCF とのセキュリティアソシエーション |
+
+S-CSCF の側では、この違いが期待値の H(A1) を選ぶ 1 つの関数に収まっています。
+
+[internal/scscf/store.go](../../../internal/scscf/store.go)
+
+```go
+func (c Challenge) digestHA1(algorithm string) string {
+	switch {
+	case !c.offers(algorithm):
+		return ""
+	case strings.EqualFold(algorithm, sip.AlgorithmAKAv1MD5):
+		return sip.HA1(algorithm, c.PrivateIdentity, c.Realm, aka.DigestPassword(c.XRES))
+	case strings.EqualFold(algorithm, sip.AlgorithmAKAv2SHA256):
+		return sip.HA1(algorithm, c.PrivateIdentity, c.Realm, aka.AKAv2DigestPassword(c.XRES, c.IK, c.CK))
+	}
+	return c.HA1
+}
+```
+
+SIP Digest 認証なら MAA の H(A1) をそのまま返し、IMS-AKA なら、UE が選んだアルゴリズムに合わせて XRES（と IK、CK）からパスワードを作り、H(A1) を計算します。401 で提示していないアルゴリズムには空を返すので、`check` の 2 つ目の条件で `wrong` になります。IMS-AKA の 401 と、P-CSCF とのセキュリティアソシエーションは [VoLTE の登録と通話](volte.md) で説明します。
+
 ## REGISTER が 2 回にならない場合
 
 この章で説明したのは正常な初回登録です。次の場合は REGISTER の回数が変わります。

@@ -156,6 +156,39 @@ With a wrong password, everything up to the second REGISTER goes the same way. T
 
 A 401 says "give me an answer". A 403 says "the answer is wrong". An answer on a Call-ID other than that of the challenged REGISTER also fails the first condition in `check` and gets a 403.
 
+## How SIP Digest and IMS AKA differ
+
+The shape of the exchange and the steps of `check` are the same with IMS AKA. What differs is what the S-CSCF receives from the HSS, and when the UE checks the network.
+
+| | SIP Digest | IMS AKA |
+| --- | --- | --- |
+| What the HSS gives in the MAA | H(A1) | An authentication vector (RAND, AUTN, XRES, CK, IK) |
+| The nonce of the 401 | A random value the S-CSCF makes | The base64 of RAND and AUTN together (RFC 3310 3.2) |
+| When the UE checks the network | On the `rspauth` of the 200 OK | On checking the AUTN of the 401 |
+| The password of the response | The user's password | RES (AKAv1-MD5, RFC 3310 3.3), or a value made from RES, IK and CK (AKAv2-SHA-256, RFC 4169 2.1) |
+| Algorithms the 401 offers | MD5 | AKAv2-SHA-256, then AKAv1-MD5 |
+| What remains after registration | The registration | The registration, and the security associations with the P-CSCF made from CK and IK |
+
+On the S-CSCF's side, the difference fits in one function that picks the expected H(A1).
+
+[internal/scscf/store.go](../../../internal/scscf/store.go)
+
+```go
+func (c Challenge) digestHA1(algorithm string) string {
+	switch {
+	case !c.offers(algorithm):
+		return ""
+	case strings.EqualFold(algorithm, sip.AlgorithmAKAv1MD5):
+		return sip.HA1(algorithm, c.PrivateIdentity, c.Realm, aka.DigestPassword(c.XRES))
+	case strings.EqualFold(algorithm, sip.AlgorithmAKAv2SHA256):
+		return sip.HA1(algorithm, c.PrivateIdentity, c.Realm, aka.AKAv2DigestPassword(c.XRES, c.IK, c.CK))
+	}
+	return c.HA1
+}
+```
+
+For SIP Digest it returns the H(A1) of the MAA as it is; for IMS AKA it makes the password from XRES (with IK and CK) for the algorithm the UE chose, and computes H(A1) from it. For an algorithm the 401 did not offer it returns nothing, so `check` gives `wrong` at its second condition. The 401 of IMS AKA and the security associations with the P-CSCF are in [Registration and calls over VoLTE](volte.md).
+
 ## When there are not two REGISTERs
 
 This chapter followed a normal initial registration. In these cases, the number of REGISTERs changes.
