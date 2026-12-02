@@ -1189,7 +1189,7 @@ units:
       - RFC 6733 6.1.3, 6.1.9, 6.2.2, 7.1.3
       - RFC 3841 7.2.4
     evidence: [code, test]
-    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
+    verified: 45f2658e0fcde0782d67ae52247526406b4ff3f6
   - id: sms-holding
     question:
       ja: 受信者が受け取れないとき、SC と HSS は何を覚え、何が送り直しと預かりの終わりを決めるのか
