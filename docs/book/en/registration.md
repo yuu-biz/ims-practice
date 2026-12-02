@@ -1,14 +1,14 @@
 # Three things that registration settles
 
-A UE registers with the IMS before it makes a call or sends a short message. Registration settles three things for the network: where the UE is, whether the user is who it claims to be, and which route the later requests take. The place comes in the Contact of the REGISTER, the identity is proved by the answer to the challenge of a 401, and the routes are the Path and the Service-Route of the 200 OK.
+The introduction's [The first registration](first-registration.md) took a VoLTE phone that registers with IMS-AKA, and showed that registration leaves a state in the network: this user is now at this Contact, can be reached over these routes, and the state holds until this expiry. This chapter follows the same registration in the `deploy/compose` setup. It shows where the UE is, that the user is who it claims to be, and which route the later requests take: which node settles each of the three, and in which header of the 200 OK that the S-CSCF returns each comes back to the UE.
 
 Registration does two more things. It tells the UE, in the P-Associated-URI of the 200 OK, which identities were registered together. And it starts what follows registration: the P-CSCF and the UE subscribe to the registration state (the reg event), and the S-CSCF registers the user at the application server too (the third-party REGISTER).
 
-This chapter looks at the whole registration in one figure and shows where each of the three things is settled. The intermediate chapters explain each mechanism in detail.
+This chapter is the entry to the intermediate chapters on registration. The chapters that follow each mechanism condition by condition are named at the end of each section and in [The chapters that go into detail](#the-chapters-that-go-into-detail). What the identities and the Contact mean is in [Connecting and registering](connect-then-register.md), and the mutual authentication and the state that each node holds before, during and after registration are in [The first registration](first-registration.md). This chapter does not repeat them.
 
 ## The setup of this chapter
 
-The example is the `deploy/compose` setup, with a softphone UE that has no SIM card and registers with SIP Digest. These nodes take part in registration.
+The example is the `deploy/compose` setup, with a softphone UE that has no SIM card and registers with SIP Digest. Unlike the example of the introduction, it authenticates with a password rather than the keys of a USIM, and it makes no security associations with the P-CSCF. These nodes take part in registration.
 
 | Node | What it takes care of in registration |
 | --- | --- |
@@ -19,9 +19,9 @@ The example is the `deploy/compose` setup, with a softphone UE that has no SIM c
 | HSS | The subscriber database. Holds the authentication data and the user profile, and records the S-CSCF that serves the user |
 | IP-SM-GW | The application server for SMS. The S-CSCF registers the user there with a third-party REGISTER |
 
-The test user has the private identity `001010000000001@ims.mnc001.mcc001.3gppnetwork.org` and the public identity `sip:+12025550101@ims.mnc001.mcc001.3gppnetwork.org`. The private identity is the name used for authentication. The public identity is the name that other users see.
+The test user has the private user identity (IMPI) `001010000000001@ims.mnc001.mcc001.3gppnetwork.org` and the public user identity (IMPU) `sip:+12025550101@ims.mnc001.mcc001.3gppnetwork.org`.
 
-A VoLTE phone registers with IMS-AKA, which uses the keys of the USIM. The three things it settles are the same. The way of authenticating and the protection with the P-CSCF differ. The [chapter on VoLTE](volte.md) covers that.
+A VoLTE phone registers with IMS-AKA, which uses the keys of the USIM. The three things it settles are the same. The way of authenticating and the protection with the P-CSCF differ. The chapter that follows an IMS-AKA registration in this setup is the [chapter on VoLTE](volte.md).
 
 ## The whole exchange
 
@@ -41,28 +41,28 @@ The table under the figure has the main headers of the 200 OK that the S-CSCF se
 
 The Request-URI of the REGISTER is the home network domain `ims.mnc001.mcc001.3gppnetwork.org`, not a server. The network decides which server accepts it. The P-CSCF finds the I-CSCF at the entry of the home network with DNS, and the I-CSCF asks the HSS to settle the S-CSCF.
 
-The UE gives its place in the Contact of the REGISTER. It is the address where the UE takes requests; in this setup it is `sip:...@172.28.0.100:5060` with a UUID in the user part. The S-CSCF stores this Contact as the binding, together with its expiry. The UE asks for 600000 seconds, but the S-CSCF shortens it to the configured maximum of 3600 seconds and returns that value in the `expires` of the Contact of the 200 OK. The UE registers again before the expiry. For the 3600-second registration of this setup, that is 600 seconds before it (TS 24.229 5.1.1.4.1).
-
-The S-CSCF knows the place. The HSS knows which S-CSCF serves the user. So when a call for this user comes later, the I-CSCF asks the HSS for the serving S-CSCF, and the S-CSCF sends the request to the stored Contact.
+The Contact of the UE in this setup is `sip:...@172.28.0.100:5060`, with a UUID in the user part. The S-CSCF stores this Contact as the binding, together with its expiry. The UE asks for 600000 seconds, but the S-CSCF shortens it to the configured maximum of 3600 seconds and returns that value in the `expires` of the Contact of the 200 OK. The UE registers again before the expiry. For the 3600-second registration of this setup, that is 600 seconds before it (TS 24.229 5.1.1.4.1).
 
 ## That the user is who it claims to be
 
 The first REGISTER says who the user is, and the second proves it. The Authorization of the first holds only the private identity, with an empty answer. The S-CSCF gets the authentication data from the HSS and returns a challenge (a nonce) in a 401. The UE computes the answer from the password and the nonce and puts it in the second REGISTER.
 
-The HSS does not give the password to the S-CSCF. It gives H(A1), a hash computed from the user name, the realm and the password. The S-CSCF can check the answer with this alone. The `rspauth` in the Authentication-Info of the 200 OK proves that the S-CSCF knows H(A1) too, and with it the UE checks that the network is genuine as well.
+The HSS does not give the password to the S-CSCF. It gives H(A1), a hash computed from the user name, the realm and the password. The S-CSCF can check the answer with this alone. The `rspauth` in the Authentication-Info of the 200 OK proves that the S-CSCF knows H(A1) too, and with it the UE checks that the network is genuine as well. With the IMS-AKA of the introduction the UE authenticated the network by the AUTN of the 401; with SIP Digest it does so by the `rspauth` of the 200 OK.
 
 The I-CSCF asks the HSS twice in one registration. The first answer is DIAMETER_FIRST_REGISTRATION with the capabilities that the serving S-CSCF needs (Server-Capabilities), and the I-CSCF chooses an S-CSCF that has them. The second answer is DIAMETER_SUBSEQUENT_REGISTRATION with the name of the S-CSCF (Server-Name) that the HSS recorded at the MAR. So the second REGISTER reaches the same S-CSCF.
 
-What the HSS and the S-CSCF record during this exchange, and what happens with a wrong password, is in [Why a UE sends REGISTER twice](registration-two-registers.md).
+What the HSS and the S-CSCF record during this exchange, what happens with a wrong password, and how SIP Digest differs from IMS-AKA, is in [Why a UE sends REGISTER twice](registration-two-registers.md).
 
 ## The routes of later requests
 
-Registration settles one route for each direction of the new requests that come later.
+Registration settles one route for each direction of the new requests that come later. Path is the route of requests to the UE, and Service-Route is the route of requests from the UE ([The first registration](first-registration.md) explains what they mean). In this setup they are these.
 
-- **Path** is the route of requests to the UE. The P-CSCF puts its URI in the REGISTER, and the S-CSCF stores it with the binding. When an INVITE for this UE comes, the S-CSCF sets the Request-URI to the Contact, puts the Path in the Route, and sends it through the P-CSCF that the UE registered through.
-- **Service-Route** is the route of requests from the UE. The S-CSCF puts its URI in the 200 OK, and the UE stores it. The UE lists the Service-Route after the P-CSCF in the Route of an outgoing INVITE or a SUBSCRIBE. The request reaches the UE's own S-CSCF without passing the I-CSCF.
+| Route | Its value in this setup | The node that makes it | The node that stores it | The requests that use it |
+| --- | --- | --- | --- | --- |
+| Path | `<sip:term@pcscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>` | The P-CSCF puts it in the REGISTER | The S-CSCF stores it with the binding | An INVITE for this UE. The S-CSCF sets the Request-URI to the Contact, puts the Path in the Route, and sends it through the P-CSCF that the UE registered through |
+| Service-Route | `<sip:orig@scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>` | The S-CSCF puts it in the 200 OK | The UE (the P-CSCF records it too) | An outgoing INVITE or a SUBSCRIBE of the UE. The UE lists the Service-Route after the P-CSCF, and the request reaches the UE's own S-CSCF without passing the I-CSCF |
 
-Neither is the way back of the answer to the REGISTER just sent (Via). Who makes which value and which request uses it is in [Which request follows Path and which follows Service-Route](registration-routes.md).
+Neither is the way back of the answer to the REGISTER just sent (Via). The user parts `term` and `orig` are marks by which the receiver tells the direction of a request. Who makes which value, and which request uses it under which condition, is in [Which request follows Path and which follows Service-Route](registration-routes.md).
 
 ## The identities registered together
 
@@ -104,7 +104,7 @@ These are in [Refresh, deregistration, subscription and removal by the network](
 - `TestRegistrationWithSIPDigest` in `internal/scscf/scscf_test.go`. The first REGISTER gets a 401, and the 200 OK to the REGISTER that answers carries the Service-Route, the P-Associated-URI, the Path, a Contact with `expires=3600` and the right `rspauth`. Then a deregistration with `ip-assoc-yes` gets a 200 OK without a new challenge, and the SARs that reach the HSS are `REGISTRATION` and USER_DEREGISTRATION.
 - `TestRegisterRefreshAndDeregisterThroughTheWholeIMS` in `internal/ue/ue_test.go`. It runs every node from the P-CSCF to the HSS in one process, and registration, re-registration and deregistration go through.
 
-Both pass as Go tests of this repository. The figure is a diagram of how this setup behaves, drawn from the guide. It is not a capture.
+Both pass as Go tests of this repository. The figure is a diagram of how this setup behaves, drawn from the guide. It is not a capture. The values of the table of routes are those of the `deploy/compose` configuration.
 
 ## Seeing it in the guides and slides
 

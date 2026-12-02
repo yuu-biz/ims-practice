@@ -1,8 +1,12 @@
 # Transactions, dialogs and media negotiation in a call
 
-The 183 comes back through the I-CSCF. The PRACK that acknowledges it skips that node. Why? The 183 is a response to the initial INVITE. A request and its responses form a transaction, and each response retraces the request’s path using Via.
+The 183 comes back through the I-CSCF. The PRACK that acknowledges it skips that node, because the 183 is a response to the initial INVITE and the PRACK is a new request within a dialog. For the requests and responses of one call, this chapter answers three questions.
 
-The PRACK is a new request within the dialog between two UAs. Of the proxies along the way, those that added Record-Route to the initial INVITE stay on the route for subsequent requests. The ACK that confirms an accepted call and the BYE that ends it also use that route.
+- Which requests and responses pass which nodes, and what each node keeps during the call.
+- How the reliable 183, the PRACK and the SDP offer and answer settle the media, and where the P-CSCF rewrites the SDP.
+- When a call fails or ends, which node decides the response, and what is freed.
+
+Here are the answers first. A request and its responses form a transaction, and each response retraces the request’s path using Via. The PRACK is a new request within the dialog between two UAs. Of the proxies along the way, those that added Record-Route to the initial INVITE stay on the route for subsequent requests. The ACK that confirms an accepted call and the BYE that ends it also use that route.
 
 A call of this implementation has three dialogs, because the MMTel AS is a B2BUA: it answers the INVITE it gets itself, and sends a new INVITE with a Call-ID of its own. The P-CSCF and the S-CSCF are proxies, which stay on the way of the dialogs by adding Record-Route. The I-CSCF adds no Record-Route, so it carries only the first INVITE and its responses.
 
@@ -32,11 +36,11 @@ A capture of one leg does not show the whole call: it shows the dialogs that cro
 | The S-CSCF and the I-CSCF | Only the INVITE of 2 and its responses (and the CANCEL when it is cancelled) |
 | The P-CSCF and UE 2 | 3 |
 
-A capture next to UE 1, for example, has only one Call-ID. The call still has three dialogs; the other two show between the S-CSCF and the MMTel AS. In this chapter, "three dialogs" is the number for the whole call, ASs included.
+A capture next to UE 1, for example, has only one Call-ID. The call still has three dialogs; the other two show between the S-CSCF and the MMTel AS. In this chapter, "three dialogs" is the number for the whole call, ASs included. The number comes from the AS joining on both sides in this setup; a call in another network does not always have three.
 
 The editions of the specifications in this chapter are TS 24.229 V18.11.0 and TS 29.228 V18.0.0, and RFC 3261, RFC 3262 and RFC 3264.
 
-## Transactions and dialogs
+## A response follows Via, and a request within a dialog follows the route set
 
 By RFC 3261 17, a transaction is a request with its responses, provisional and final. For an INVITE, the ACK for a final response other than 2xx belongs to the transaction too. The ACK for a 2xx does not: it is another request, which the UAC sends itself.
 
@@ -74,7 +78,7 @@ So a request within a dialog passes only the nodes that added Record-Route. The 
 
 The upper 10 rows are the 183. It is a response to the INVITE, so it retraces the nodes that the INVITE passed, the I-CSCF included. The lower 16 rows are the PRACKs and their 200s, and nothing reaches the line of the I-CSCF. A PRACK from UE 1 ends at the AS on the caller's side, and the AS sends a PRACK of its own in the next dialog. The order of messages of different dialogs is not fixed, so the order of the rows is one example.
 
-## Which node keeps what
+## The nodes that add Record-Route, and what each keeps during the call
 
 Some nodes only forward requests; others are the ends of dialogs.
 
@@ -116,7 +120,7 @@ The S-CSCF keeps no dialog state. What it keeps is an `OriginalDialog` for each 
 
 The MMTel AS is a routeing B2BUA of TS 24.229 5.7.5. It answers the INVITE it got (the side it got) as a UAS, and sends a new INVITE (the side it sent) as a UAC. The two sides are separate dialogs, and the AS copies a response or a request that it gets on one side onto the dialog of the other. That is why a PRACK, an ACK or a BYE ends at the AS in each dialog, and the AS sends it again in the next.
 
-## Reliable provisional responses and PRACK
+## A PRACK confirms the 183 that carries the answer
 
 A provisional response (1xx) is not normally confirmed. UE 2's 183 carries the SDP of the answer, so if it got lost, UE 1 could not settle the media. That is why RFC 3262 defines reliable provisional responses. UE 1's INVITE has `100rel` in Supported, so UE 2 adds `Require: 100rel` and an RSeq to the 183. UE 1 confirms that it got it with a PRACK that has a RAck: the RSeq of the 183 and the CSeq of the INVITE (RFC 3262 3, 4).
 
@@ -142,15 +146,15 @@ Until the PRACK arrives, UE 2 sends the 183 again.
 
 `retransmit` sends the 183 again, doubling the interval, until `pracked` closes (the PRACK arrives). When 64×T1 has passed without a PRACK, UE 2 turns the INVITE down with 500. RFC 3262 3 recommends that the UAS reject it with a 5xx then.
 
-A PRACK is a request within a dialog, so it follows the route set, not the way of the transaction. As the figure of the previous section shows, a PRACK from UE 1 passes the P-CSCF and the S-CSCF, and ends at the AS on the caller's side, the far end of dialog 1. The AS answers 200 at once, and sends a PRACK of its own in dialog 2. Each of the three dialogs has one pair of PRACK and 200. Once the PRACK of dialog 3 arrives, UE 2 stops sending the 183 again.
+A PRACK is a request within a dialog, so it follows the route set, not the way of the transaction. As the figure above shows, a PRACK from UE 1 passes the P-CSCF and the S-CSCF, and ends at the AS on the caller's side, the far end of dialog 1. The AS answers 200 at once, and sends a PRACK of its own in dialog 2. Each of the three dialogs has one pair of PRACK and 200. Once the PRACK of dialog 3 arrives, UE 2 stops sending the 183 again.
 
-180 Ringing is a reliable provisional response too, so a PRACK comes back for the 180 as well. Both UEs of this setup have their resources, so UE 2 sends the 180 as soon as the PRACK of the 183 arrives. A callee without resources yet sends no 180 until they are there (RFC 3312 6, IR.92 2.4.1).
+180 Ringing is a reliable provisional response too, so a PRACK comes back for the 180 as well. Both UEs of this setup have their resources, so UE 2 sends the 180 and alerts its user as soon as the PRACK of the 183 arrives. A callee without resources yet sends no 180 until they are there (RFC 3312 6, IR.92 2.4.1).
 
-## The SDP offer and answer
+## The offer goes in the INVITE, the answer in a reliable 183
 
-The two UEs settle the media with the offer and answer of RFC 3264. UE 1 puts an offer in the INVITE, and UE 2 an answer in the 183 (RFC 3264 5.1, 6.1). The offer has UE 1's address and RTP port, PCMU and telephone-event; the answer has the one codec that UE 2 chose and UE 2's address.
+The two UEs settle the media with the offer and answer of RFC 3264. UE 1 puts an offer in the INVITE, and UE 2 an answer in the 183 (RFC 3264 5.1, 6.1). The offer has UE 1's address and RTP port, PCMU and telephone-event; the answer has the one codec that UE 2 chose and UE 2's address. From the answer UE 1 learns which codec to use and where to send the voice.
 
-The SDP in the reliable 183 is the answer: RFC 3262 5 lets the UAS put the answer in a reliable provisional response. The answer is settled there, so this UE sends the 200 OK without SDP. The UE decides it as follows.
+The SDP in the reliable 183 is the answer: RFC 3262 5 lets the UAS put the answer in a reliable provisional response. The answer is settled there, so this UE sends the 200 OK without SDP. Leaving the 200 OK without SDP is not something the standard asks for; it is what this UE does. The UE decides it as follows.
 
 [internal/ue/call.go](../../../internal/ue/call.go)
 
@@ -165,6 +169,8 @@ The SDP in the reliable 183 is the answer: RFC 3262 5 lets the UAS put the answe
 ```
 
 `reliable` tells whether the INVITE supports `100rel`. If it does, the 183 has arrived as a reliable provisional response, and the body of the 200 is empty. If it does not, nothing ensures that the 183 arrived, and the 200 carries the SDP again. UE 1 uses the first answer it gets, and ignores any that comes later (RFC 3261 13.2.1).
+
+## The P-CSCF rewrites the addresses to the relay's each time an SDP passes
 
 The P-CSCF rewrites both the offer and the answer. Each time an SDP passes the P-CSCF, this part works.
 
@@ -209,7 +215,15 @@ The `Modify` can also carry an order about latching. The access termination latc
 
 The address in the SDP that UE 1 gets is not UE 2's but that of the access side of context 1 in the media relay. Each UE exchanges voice with the relay only. When the `Modify` fails, the P-CSCF cannot make the SDP to pass on. [When a media renegotiation fails](design-media-rollback.md) shows what becomes of the call then.
 
-## CANCEL and BYE
+## The 200 OK and the ACK confirm the call
+
+When the user of UE 2 answers, UE 2 answers the INVITE with 200 OK, and UE 1 sends an ACK. The call is up.
+
+![UE 2's 200 OK retraces the way of the INVITE to UE 1, and the ACK goes dialog by dialog without passing the I-CSCF](figures/05-call.shape-confirm.confirm-last.svg)
+
+The figure draws the 200 OK and the ACKs only. The 183, the PRACK and the 180 go the same way. The 200 OK is a response to the INVITE, so it retraces the nodes of the INVITE and passes the I-CSCF too. The ACK for a 2xx is another request, outside the INVITE transaction, and follows the route set built from Record-Route, so it does not pass the I-CSCF. When the MMTel AS gets the 200 OK, it sends an ACK in its own dialog and the 200 OK on in the next dialog. The order of messages of different dialogs is not fixed, so the order of the rows is one example.
+
+## CANCEL before the 200 OK, BYE after it
 
 The request that ends a call early differs before and after the 200 OK.
 
@@ -244,6 +258,8 @@ At the MMTel AS, when the dialog of the side it got ends with a CANCEL, the AS c
 The other way round, when the callee's side hangs up while it rings, the UE of this implementation turns the INVITE down with 603 Decline.
 
 To hang up after the 200 OK, a UE sends a BYE. A BYE is a request within a dialog, so it follows the route set, and the far end of the dialog answers 200 (RFC 3261 15.1.1, 15.1.2). The UE of this implementation puts `Reason: RELEASE_CAUSE;cause=1;text="User ends call"` in the BYE (TS 24.229 5.1.5).
+
+A call that rings with nobody answering is normally ended by the caller who gives up, with a CANCEL. The proxies have a timer to end it too. A proxy starts Timer C when it sends the INVITE, extends it at each provisional response, and cancels the INVITE when it runs out (RFC 3261 16.6 step 11, 16.7 step 2, 16.8). Timer C of this implementation is 3 minutes 30 seconds. A UE that keeps ringing sends a 180 every minute, so that the proxies do not end the INVITE (RFC 3261 13.3.1.1). A service that forwards a call nobody answers belongs to the MMTel AS ([iFC and the supplementary services of the MMTel AS](mmtel.md)).
 
 ## The node that decides a failure
 
@@ -284,7 +300,7 @@ For ENUM, the part of `routeOriginating` seen in the previous chapter answers 40
 	// Step 2 of "upon successful user location query".
 ```
 
-The input is the LIA of the HSS. For a registered callee, the HSS answers DIAMETER_SUCCESS with the Server-Name. For a callee that is not registered, its answer depends on whether the user has services for the unregistered state: iFCs whose session case is TERMINATING_UNREGISTERED. Without them it is DIAMETER_ERROR_IDENTITY_NOT_REGISTERED, and the I-CSCF answers 480. When the HSS does not know the user, it is DIAMETER_ERROR_USER_UNKNOWN, and the I-CSCF answers 404 (TS 24.229 5.3.2.1).
+The input is the LIA of the HSS. For a registered callee, the HSS answers DIAMETER_SUCCESS with the Server-Name. For a callee that is not registered, its answer depends on whether the user has services for the unregistered state: iFCs whose session case is TERMINATING_UNREGISTERED. Without them it is DIAMETER_ERROR_IDENTITY_NOT_REGISTERED, and the I-CSCF answers 480. When the HSS does not know the user, it is DIAMETER_ERROR_USER_UNKNOWN, and the I-CSCF answers 404 (TS 24.229 5.3.2.1). When the LIA cannot be read, the I-CSCF answers 500.
 
 For a callee with services for the unregistered state, the HSS answers DIAMETER_UNREGISTERED_SERVICE (2003) with the capabilities that the S-CSCF needs (TS 29.228 6.1.4.1). Then the I-CSCF leaves the `switch`, and picks an S-CSCF by the capabilities as for a first registration. Every test subscriber of `deploy/compose` has such a service: an iFC that calls the MMTel AS for TERMINATING_UNREGISTERED. A call to `tel:+12025550103`, which does not register, goes as follows.
 
@@ -296,9 +312,7 @@ The node that made a response is the source of the first packet that carries it.
 
 ![For a number without an ENUM record, the S-CSCF answers the new INVITE of the AS with 404](figures/05-call.unknown-number.r404.svg)
 
-A call that rings with nobody answering is normally ended by the caller who gives up, with a CANCEL. The proxies have a timer to end it too. A proxy starts Timer C when it sends the INVITE, extends it at each provisional response, and cancels the INVITE when it runs out (RFC 3261 16.6 step 11, 16.7 step 2, 16.8). Timer C of this implementation is 3 minutes 30 seconds. A UE that keeps ringing sends a 180 every minute, so that the proxies do not end the INVITE (RFC 3261 13.3.1.1). A service that forwards a call nobody answers belongs to the MMTel AS ([iFC and the supplementary services of the MMTel AS](mmtel.md)).
-
-## How the nodes free resources
+## The P-CSCF frees the context when the INVITE fails or a BYE ends the dialog
 
 The context that the P-CSCF had the relay make has to be freed however the call ends. The P-CSCF does this in two places.
 
@@ -338,11 +352,49 @@ func byeEndsDialog(final *sip.Message, err error) bool {
 }
 ```
 
-By RFC 3261 15.1.1, a UAC that sent a BYE considers the dialog ended not only on a 2xx, but also on a 481 or a 408, and when no response comes. Then no other BYE will come, so the P-CSCF frees the context. On any other response, such as the 500 to a BYE out of order (RFC 3261 12.2.2), the dialog stays. The voice of the call goes on, so the P-CSCF keeps the context and waits for the right BYE that will come later.
+By RFC 3261 15.1.1, a UAC that sent a BYE considers the dialog ended not only on a 2xx, but also on a 481 or a 408, and when no response comes. Then no other BYE will come, so the P-CSCF frees the context. On any other response, such as the 500 to a BYE out of order (RFC 3261 12.2.2), the dialog stays. The voice of the call goes on, so the P-CSCF keeps the context and waits for the right BYE that will come later. A BYE can be refused, so the P-CSCF waits for the response before it deletes.
 
 ![Answered 200 by the far end of each dialog, the BYE reaches UE 2; each time a 200 passes the P-CSCF, the P-CSCF deletes from the relay the context of that pass](figures/05-call.shape-bye.bye-last.svg)
 
-The MMTel AS ends its two dialogs too. It answers UE 1's BYE with 200, and sends a BYE of its own in dialog 2. The AS on the callee's side does the same in dialog 3. The dialogs differ, so the 200 to UE 1 and the BYE to UE 2 may come in either order. The S-CSCF and the I-CSCF have nothing to free for the call. The S-CSCF's record of the original dialog goes when it expires.
+The MMTel AS ends its two dialogs too. It answers UE 1's BYE with 200, and sends a BYE of its own in dialog 2. The AS on the callee's side does the same in dialog 3. So the BYE reaches UE 2 dialog by dialog, and the last 200 comes from UE 2. The dialogs differ, so the 200 to UE 1 and the BYE to UE 2 may come in either order. The S-CSCF and the I-CSCF have nothing to free for the call. The S-CSCF's record of the original dialog goes when it expires.
+
+## Conditions and outcomes
+
+The cases of a failure response are in the table of [The node that decides a failure](#the-node-that-decides-a-failure). This table gathers the other conditions.
+
+| Condition | Deciding function | Change of state | Outcome | Basis |
+| --- | --- | --- | --- | --- |
+| A response to the INVITE (183, 180, 200 OK) | The transactions of the SIP stack | Each hop takes off one Via | Retraces the nodes of the INVITE. Passes the I-CSCF too | RFC 3261 17 |
+| A request within a dialog (PRACK, ACK for a 2xx, BYE) | `NewUACDialog` | The UAC stores the Record-Route of the response, reversed, as its route set | Passes only the P-CSCF and the S-CSCF, which added Record-Route, and ends at the far end of the dialog | RFC 3261 12.1.2, 12.2.1.1 |
+| The S-CSCF sends an INVITE to an AS | `invoke` of the S-CSCF | Stores an `OriginalDialog` (gone after 4 minutes) | Puts the AS and its own URI with the `odi` in the Route; adds Record-Route and P-Served-User | TS 24.229 5.4.3.2 step 5, 5.4.3.4 |
+| The INVITE has `100rel` in Supported | `progress` of the SIP stack | Sends the 183 again until the PRACK arrives | The 183 has `Require: 100rel` and an RSeq; UE 1 sends a PRACK with a RAck | RFC 3262 3, 4 |
+| No PRACK for 64×T1 | `progress` of the SIP stack | Stops sending the 183 again | Turns the INVITE down with 500 | RFC 3262 3 |
+| The answer went in a reliable 183 | `Answer` of UE 2 | The answer is settled in the 183 | The 200 OK carries no SDP | RFC 3262 5 |
+| The INVITE does not support `100rel` | `Answer` of UE 2 | Nothing ensures that the 183 arrived | The 200 OK carries the SDP again | RFC 3262 5, RFC 3261 13.2.1 |
+| An SDP passes the P-CSCF | `relaySDP` of the P-CSCF | `Modify` changes where the termination that faces the sender sends | The address of the SDP becomes the access side toward the UE, the core side toward the network | TS 24.229 6.7.2.1 |
+| The UE moved its media in the SDP | `relatching` of the P-CSCF | Tells the access side `NAPTRelatch` | Latches again onto the new source | What this implementation does |
+| The caller hangs up before the 200 OK | The handling of CANCEL at each node, `Attempt` of the AS | Cancels the INVITE transaction under way | 200 at each hop; every INVITE ends with 487 | RFC 3261 9.1, 9.2, 16.10, RFC 3326 2 |
+| The callee's side hangs up while it rings | UE 2 | — | 603 Decline | What this implementation does |
+| A UE hangs up after the 200 OK | The UE | Ends the dialog | A BYE with a Reason; the far end of the dialog answers 200 | RFC 3261 15.1.1, 15.1.2, TS 24.229 5.1.5 |
+| It keeps ringing with nobody answering | Timer C of the proxies | Each provisional response extends Timer C | When it runs out, the proxy cancels the INVITE; the UE sends a 180 every minute | RFC 3261 16.6 step 11, 16.7 step 2, 16.8, 13.3.1.1 |
+| The final response of the INVITE is 300 or more, it could not be sent, or the P-CSCF gave it up | `setup.forward` of the P-CSCF | Frees the context and the policy session | Gives the final response back first, then frees | What this implementation does |
+| The response to a BYE is a 2xx, a 481 or a 408, or none comes | `byeEndsDialog` of the P-CSCF | Frees the context | The dialog ends | RFC 3261 15.1.1 |
+| Any other response to a BYE (a 500 and so on) | `byeEndsDialog` of the P-CSCF | Keeps the context | The dialog stays, and waits for the right BYE | RFC 3261 12.2.2 |
+
+## What the standards leave open, and what this implementation chose
+
+Where the standards leave a choice to the operator or the implementation, here is what this implementation chose.
+
+| Matter | Standard | This implementation |
+| --- | --- | --- |
+| Record-Route of an INVITE to an AS | TS 24.229 leaves it to the operator whether a request to an AS in the trust domain is record-routed | The S-CSCF always adds it. So the requests of dialogs 1, 2 and 3 all pass the S-CSCF |
+| sescase and regstate of P-Served-User | TS 24.229 5.4.3.2 step 5 b and 5.4.3.3 step 4 c leave them to operator policy | The S-CSCF always adds them |
+| The 200 OK after a reliable 183 | RFC 3262 5 lets the answer go in a reliable provisional response | The UE sends the 200 OK without SDP |
+| When no PRACK comes | RFC 3262 3 recommends that the UAS reject the INVITE with a 5xx | The UE rejects it with 500 |
+| A UE that keeps ringing | RFC 3261 13.3.1.1 has a UAS that takes long to answer send a provisional response every minute, so that the proxies do not end the INVITE | The UE sends a 180 every minute |
+| Timer C of a proxy | RFC 3261 16.6 step 11 has Timer C larger than 3 minutes | 3 minutes 30 seconds |
+
+Choices of this implementation too are that the P-CSCF keeps its records of the dialogs in the store, that the `OriginalDialog` of the S-CSCF goes after 4 minutes, and that hanging up on the callee's side while it rings gives 603 Decline. The figures are diagrams of how this setup behaves, drawn from the guide, and the order of their rows is one example.
 
 ## What the tests check
 
@@ -352,7 +404,8 @@ This account was checked against the following code and tests. Each test passes 
 - `TestUASRetransmitsAReliableProvisionalUntilThePRACK` in `internal/sip/prack_test.go`. It checks that a 183 to an INVITE that supports `100rel` has `Require: 100rel` and an RSeq, that the same 183 is sent again after T1 and then 2×T1 until the PRACK comes, and that a PRACK for another RSeq gets 481. In the same file, `TestUASRejectsTheINVITEWithoutAPRACK` checks that the INVITE ends with 500 when no PRACK comes for 64×T1.
 - `TestAnswerInTheReliable183` in `internal/ue/call_test.go`. It checks that the caller can send voice when the callee sends the answer in a reliable 183 and answers with a 200 without SDP.
 - `TestOriginatingCallGoesThroughTheRelay` in `internal/pcscf/session_test.go`. It checks that the P-CSCF points the offer to the network at the core side and the answer to the UE at the access side, and that the context in the relay is gone once a 486 ends the INVITE. In the same file, `TestBYEThatIsRejectedKeepsTheMedia` checks that the context stays after a BYE turned down with 500, and `TestBYEAnswered481EndsTheMedia` that it is gone after a BYE answered 481.
-- `TestCancelThroughTheAS` in `internal/mmtel/relay_test.go`. It checks that when the caller cancels, the caller gets 487, and the callee's INVITE ends too, with a CANCEL that has the caller's Reason.
+- `TestOfferThatMovesTheUEAsksTheAccessTerminationToLatchAgain` and `TestOfferThatLeavesTheUEWhereItIsAsksForNoRelatch` in `internal/pcscf/latch_test.go`. They check that only an offer that moves the media of the UE asks the access termination to latch again.
+- `TestCallThroughTheAS` in `internal/mmtel/relay_test.go`. It checks that the INVITE the MMTel AS sends back has a Call-ID of its own and a Route to the S-CSCF with the `odi`, and that the caller gets 183, 180 and 200. In the same file, `TestCancelThroughTheAS` checks that when the caller cancels, the caller gets 487, and the callee's INVITE ends too, with a CANCEL that has the caller's Reason.
 - `TestBusyCallee`, `TestCallToAnUnregisteredCallee` and `TestCallerGivesUpOnACalleeThatDoesNotAnswer` in `internal/ue/call_test.go`. They run the whole IMS in one process, and check that the call ends with 486, with 480, and with 487 after the CANCEL. The network of these tests has no MMTel AS, and its unregistered callee has no services for that state, so the I-CSCF is the one that answers 480.
 - `TestCallToAnUnregisteredCalleeGets480` and `TestCallToAnUnknownCalleeGets404` in `internal/icscf/icscf_test.go`. They check 480 when the LIA says not registered, and 404 when the user does not exist.
 - `TestUnregisteredCalleeServices` in `internal/scscf/unregistered_test.go`. It checks that the S-CSCF answers 480 when the AS of a TERMINATING_UNREGISTERED iFC sends the INVITE back unchanged. `TestOriginatingCallToANumberWithoutENUMGets404` in `internal/scscf/session_test.go` checks that a number without an ENUM record gets 404.

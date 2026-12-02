@@ -1,8 +1,12 @@
 # 通話のトランザクション、ダイアログ、メディアの交渉
 
-I-CSCF を通って 183 が戻ってきたのに、その 183 を確認する PRACK は I-CSCF を通りません。183 は最初の INVITE に対する応答です。要求とそれに対する応答が一つのトランザクションで、応答は Via に沿って要求が来た道を戻ります。
+I-CSCF を通って 183 が戻ってきたのに、その 183 を確認する PRACK は I-CSCF を通りません。183 は最初の INVITE に対する応答で、PRACK はダイアログの中の新しい要求だからです。この章は、1 回の通話の要求と応答について、次の 3 つに答えます。
 
-PRACK は、二つの UA の間にできたダイアログの中で送る新しい要求です。途中のプロキシのうち、この先も経路に残るのは最初の INVITE に Record-Route を付けたものです。通話が成立したときの ACK も、切断するときの BYE も、その経路を使います。
+- どの要求と応答がどのノードを通り、どのノードが通話のあいだ何を保持するか。
+- 信頼性のある 183、PRACK、SDP のオファーとアンサーで、メディアはどう決まり、P-CSCF は SDP のどこを書き換えるか。
+- 通話が失敗するときと終わるときに、どのノードが応答を決め、何を解放するか。
+
+答えを先にまとめます。要求とそれに対する応答が 1 つのトランザクションで、応答は Via に沿って要求が来た道を戻ります。PRACK は、2 つの UA の間にできたダイアログの中で送る新しい要求です。途中のプロキシのうち、この先も経路に残るのは最初の INVITE に Record-Route を付けたものです。通話が成立したときの ACK も、切断するときの BYE も、その経路を使います。
 
 この実装の通話には、ダイアログが 3 つあります。MMTel AS が受けた INVITE に自分で応答し、自分の Call-ID で新しい INVITE を送る B2BUA だからです。P-CSCF と S-CSCF はプロキシで、Record-Route を付けてダイアログの道に残ります。I-CSCF は Record-Route を付けないので、最初の INVITE とその応答だけを運びます。
 
@@ -32,11 +36,11 @@ PRACK は、二つの UA の間にできたダイアログの中で送る新し�
 | S-CSCF と I-CSCF | 2 の INVITE とその応答だけ（取り消すときは CANCEL も） |
 | P-CSCF と UE 2 | 3 |
 
-たとえば UE 1 のそばのキャプチャには Call-ID が 1 つしかありません。それでも通話にはダイアログが 3 つあり、残りの 2 つは S-CSCF と MMTel AS のあいだに見えます。この章の「ダイアログが 3 つ」は、AS を含めた通話の全体の数です。
+たとえば UE 1 のそばのキャプチャには Call-ID が 1 つしかありません。それでも通話にはダイアログが 3 つあり、残りの 2 つは S-CSCF と MMTel AS のあいだに見えます。この章の「ダイアログが 3 つ」は、AS を含めた通話の全体の数です。ダイアログの数は、この構成で AS が両側に加わることから決まるもので、どの網でも 3 つになるわけではありません。
 
 この章が引く仕様の版は、TS 24.229 V18.11.0、TS 29.228 V18.0.0 と、RFC 3261、RFC 3262、RFC 3264 です。
 
-## トランザクションとダイアログ
+## 応答は Via を、ダイアログの中の要求はルートセットをたどる
 
 RFC 3261 17 によれば、トランザクションは 1 つの要求と、その応答（暫定応答と最終応答）のまとまりです。INVITE の場合、2xx 以外の最終応答への ACK もトランザクションに入ります。2xx への ACK は入りません。この ACK は UAC が自分で送る、別の要求です。
 
@@ -74,21 +78,21 @@ RFC 3261 17 によれば、トランザクションは 1 つの要求と、そ�
 
 上の 10 段が 183 です。183 は INVITE への応答なので、INVITE が通ったノードを逆にたどり、I-CSCF も通ります。下の 16 段が PRACK とその 200 で、I-CSCF の線には何も届きません。PRACK は UE 1 から発信者の側の AS までで終わり、AS が次のダイアログで自分の PRACK を送ります。別のダイアログのメッセージのあいだの順序は決まっていないので、図の段の順は一例です。
 
-## どのノードが何を持つか
+## Record-Route を付けるノードと、通話のあいだ保持するもの
 
 ノードは、要求を転送するだけのものと、ダイアログの端になるものに分かれます。
 
-| ノード | 役目 | Record-Route | 通話のあいだ持つもの |
+| ノード | 役目 | Record-Route | 通話のあいだ保持するもの |
 | --- | --- | --- | --- |
 | UE 1、UE 2 | UA | 付けない（ダイアログの端） | 自分のダイアログ（ID、ルートセット、相手の Contact、CSeq） |
 | P-CSCF | プロキシ | 付ける | 通過ごとのダイアログの記録。中継ノードのコンテキストと、BYE を送れるだけの値 |
 | S-CSCF | プロキシ | 付ける | AS に送った INVITE ごとの、元のダイアログの識別子の記録 |
 | MMTel AS | B2BUA | 付けない（ダイアログの端） | 受けた側と送った側の 2 つのダイアログと、その対応 |
-| I-CSCF | プロキシ | 付けない | 何も持たない。INVITE のトランザクションが終われば残らない |
+| I-CSCF | プロキシ | 付けない | 何も保持しない。INVITE のトランザクションが終われば残らない |
 
-P-CSCF は UA ではありませんが、通過ごとにダイアログの記録 `Dialog` を保存します。TS 24.229 は、P-CSCF が必要ならセッションを解放できるように、INVITE と応答の Contact、CSeq、Record-Route、ダイアログの ID を保存することを求めています。P-CSCF は、この記録に中継ノードのコンテキストの ID も持ちます。どの P-CSCF のインスタンスでも次の要求を扱えるように、記録は保存先（Store）に置きます。
+P-CSCF は UA ではありませんが、通過ごとにダイアログの記録 `Dialog` を保存します。TS 24.229 は、P-CSCF が必要ならセッションを解放できるように、INVITE と応答の Contact、CSeq、Record-Route、ダイアログの ID を保存することを求めています。P-CSCF は、この記録に中継ノードのコンテキストの ID も保存します。どの P-CSCF のインスタンスでも次の要求を扱えるように、記録は保存先（Store）に置きます。
 
-S-CSCF はダイアログの状態を持ちません。持つのは、AS に送った INVITE ごとの `OriginalDialog` で、AS から INVITE が戻ったときに、どの利用者のどの iFC の次から続けるかを知るためのものです（TS 24.229 5.4.3.4）。この記録は 4 分で消えます。S-CSCF は AS に送るときに、Route と Record-Route を次のように組み立てます。
+S-CSCF はダイアログの状態を保持しません。保存するのは、AS に送った INVITE ごとの `OriginalDialog` で、AS から INVITE が戻ったときに、どの利用者のどの iFC の次から続けるかを知るためのものです（TS 24.229 5.4.3.4）。この記録は 4 分で消えます。S-CSCF は AS に送るときに、Route と Record-Route を次のように組み立てます。
 
 [internal/scscf/services.go](../../../internal/scscf/services.go)
 
@@ -116,7 +120,7 @@ S-CSCF はダイアログの状態を持ちません。持つのは、AS に送�
 
 MMTel AS は、TS 24.229 5.7.5 の routeing B2BUA です。受けた INVITE（受けた側）に UAS として応答し、新しい INVITE（送った側）を UAC として送ります。2 つの側は別々のダイアログで、AS は一方で受けた応答や要求を、もう一方のダイアログに写します。PRACK、ACK、BYE がダイアログごとに AS で終わり、AS が次のダイアログで送り直すのは、このためです。
 
-## 信頼性のある暫定応答と PRACK
+## アンサーを運ぶ 183 は PRACK で確かめる
 
 暫定応答（1xx）は、ふつうは届いたかを確かめません。UE 2 の 183 にはアンサーの SDP が入るので、失われると UE 1 がメディアを決められません。そこで RFC 3262 は、信頼性のある暫定応答を定めています。UE 1 の INVITE の Supported に `100rel` があるので、UE 2 は 183 に `Require: 100rel` と RSeq を付けます。UE 1 は、RAck（183 の RSeq と INVITE の CSeq）を付けた PRACK で受け取ったことを伝えます（RFC 3262 3、4）。
 
@@ -142,15 +146,15 @@ PRACK が届くまで、UE 2 は 183 を送り直します。
 
 `retransmit` は、`pracked` が閉じる（PRACK が届く）まで、間隔を倍にしながら 183 を送り直します。64×T1 が過ぎても PRACK が来なければ、UE 2 は INVITE を 500 で断ります。RFC 3262 3 は、このとき UAS が 5xx で断るよう勧めています。
 
-PRACK はダイアログの中の要求なので、トランザクションの道ではなくルートセットに沿います。前の節の図のとおり、PRACK は UE 1 から P-CSCF と S-CSCF を通って、ダイアログ 1 の相手である発信者の側の AS で終わります。AS はすぐに 200 を返し、ダイアログ 2 で自分の PRACK を送ります。3 つのダイアログに、PRACK と 200 が 1 組ずつあります。ダイアログ 3 の PRACK が届くと、UE 2 は 183 を送り直すのをやめます。
+PRACK はダイアログの中の要求なので、トランザクションの道ではなくルートセットに沿います。前の図のとおり、PRACK は UE 1 から P-CSCF と S-CSCF を通って、ダイアログ 1 の相手である発信者の側の AS で終わります。AS はすぐに 200 を返し、ダイアログ 2 で自分の PRACK を送ります。3 つのダイアログに、PRACK と 200 が 1 組ずつあります。ダイアログ 3 の PRACK が届くと、UE 2 は 183 を送り直すのをやめます。
 
-180 Ringing も信頼性のある暫定応答なので、180 にも PRACK が返ります。この構成の UE はどちらも資源を持っているので、UE 2 は 183 の PRACK が届くとすぐ 180 を送ります。資源がまだ無い着信側は、資源がそろうまで 180 を送りません（RFC 3312 6、IR.92 2.4.1）。
+180 Ringing も信頼性のある暫定応答なので、180 にも PRACK が返ります。この構成の UE はどちらも資源を持っているので、UE 2 は 183 の PRACK が届くとすぐ 180 を送り、利用者を呼び出します。資源がまだ無い着信側は、資源がそろうまで 180 を送りません（RFC 3312 6、IR.92 2.4.1）。
 
-## SDP のオファーとアンサー
+## オファーは INVITE で、アンサーは信頼性のある 183 で送る
 
-2 台の UE は、RFC 3264 のオファーとアンサーでメディアを決めます。UE 1 が INVITE にオファーを入れ、UE 2 が 183 にアンサーを入れます（RFC 3264 5.1、6.1）。オファーには UE 1 のアドレスと RTP のポート、PCMU と telephone-event があり、アンサーには UE 2 が選んだ 1 つのコーデックと UE 2 のアドレスがあります。
+2 台の UE は、RFC 3264 のオファーとアンサーでメディアを決めます。UE 1 が INVITE にオファーを入れ、UE 2 が 183 にアンサーを入れます（RFC 3264 5.1、6.1）。オファーには UE 1 のアドレスと RTP のポート、PCMU と telephone-event があり、アンサーには UE 2 が選んだ 1 つのコーデックと UE 2 のアドレスがあります。UE 1 はアンサーから、どのコーデックで、どのアドレスに音声を送るかを知ります。
 
-信頼性のある 183 に入れた SDP がアンサーです。RFC 3262 5 は、UAS がアンサーを信頼性のある暫定応答に入れることを認めています。アンサーはそこで決まるので、この UE は 200 OK に SDP を入れません。UE は次のように決めます。
+信頼性のある 183 に入れた SDP がアンサーです。RFC 3262 5 は、UAS がアンサーを信頼性のある暫定応答に入れることを認めています。アンサーはそこで決まるので、この UE は 200 OK に SDP を入れません。200 OK に SDP を入れないのは標準が求めることではなく、この UE の動きです。UE は次のように決めます。
 
 [internal/ue/call.go](../../../internal/ue/call.go)
 
@@ -165,6 +169,8 @@ PRACK はダイアログの中の要求なので、トランザクションの�
 ```
 
 `reliable` は、INVITE が `100rel` に対応しているかです。対応していれば、183 は信頼性のある暫定応答として届いているので、200 の本文は空になります。対応していなければ、183 は届いた保証がないので、200 にもう一度 SDP を入れます。UE 1 は最初に受け取ったアンサーを使い、あとから来たものは無視します（RFC 3261 13.2.1）。
+
+## P-CSCF は SDP が通るたびにアドレスを中継ノードのものに書き換える
 
 P-CSCF は、オファーとアンサーの両方を書き換えます。SDP が P-CSCF を通るたびに、次の部分が働きます。
 
@@ -209,7 +215,15 @@ P-CSCF は、オファーとアンサーの両方を書き換えます。SDP が
 
 UE 1 が受け取る SDP のアドレスは、UE 2 のものではなく、メディア中継ノードのコンテキスト 1 のアクセス側のものです。どちらの UE も中継ノードとだけ音声をやり取りします。`Modify` が失敗すると、P-CSCF は先へ渡す SDP を作れません。そのときに呼をどう扱うかは [メディアの再交渉が失敗したとき](design-media-rollback.md) で見ます。
 
-## CANCEL と BYE
+## 200 OK と ACK で通話が確定する
+
+UE 2 の利用者が応答すると、UE 2 は INVITE に 200 OK を返し、UE 1 が ACK を送ります。これで通話が始まります。
+
+![UE 2 の 200 OK は INVITE の道を逆にたどって UE 1 に戻り、ACK はダイアログごとに、I-CSCF を通らずに進む](figures/05-call.shape-confirm.confirm-last.svg)
+
+図は 200 OK と ACK だけを描いています。183、PRACK、180 も同じ形で進みます。200 OK は INVITE への応答なので、INVITE が通ったノードを逆にたどり、I-CSCF も通ります。2xx への ACK は INVITE のトランザクションに入らない別の要求で、Record-Route から作ったルートセットに沿うので、I-CSCF を通りません。MMTel AS は 200 OK を受けると、自分のダイアログで ACK を返し、次のダイアログに 200 OK を送ります。ダイアログが違うメッセージのあいだの順序は決まっていないので、図の段の順は一例です。
+
+## 200 OK の前に終えるなら CANCEL、後なら BYE
 
 通話を途中で終える要求は、200 OK の前と後で違います。
 
@@ -244,6 +258,8 @@ MMTel AS では、受けた側のダイアログが CANCEL で終わると、送
 反対に、鳴っているあいだに着信者の側で切ると、この実装の UE は 603 Decline で INVITE を断ります。
 
 200 OK のあとで切るときは BYE です。BYE はダイアログの中の要求なので、ルートセットに沿って進み、ダイアログの相手が 200 を返します（RFC 3261 15.1.1、15.1.2）。この実装の UE は、BYE に `Reason: RELEASE_CAUSE;cause=1;text="User ends call"` を入れます（TS 24.229 5.1.5）。
+
+鳴っても誰も出ない通話を終えるのは、ふつうは待ちきれなくなった発信者の CANCEL です。プロキシにも打ち切るタイマーがあります。プロキシは INVITE を送るときに Timer C を始め、暫定応答が来るたびに延ばし、切れると INVITE を取り消します（RFC 3261 16.6 の手順 11、16.7 の手順 2、16.8）。この実装の Timer C は 3 分 30 秒です。鳴り続ける UE は 1 分ごとに 180 を送り、プロキシが INVITE を打ち切らないようにします（RFC 3261 13.3.1.1）。応答の無い着信を転送するサービスは、MMTel AS が受け持ちます（[iFC と MMTel AS の付加サービス](mmtel.md)）。
 
 ## 失敗の応答を決めるノード
 
@@ -284,7 +300,7 @@ ENUM の場合は、前の章で見た `routeOriginating` の部分が 404 を�
 	// Step 2 of "upon successful user location query".
 ```
 
-入力は HSS の LIA です。HSS は、着信者が登録していれば、DIAMETER_SUCCESS と Server-Name を返します。登録していない着信者には、その利用者に未登録の状態のサービスがあるかで応答を分けます。サービスとは、session case が TERMINATING_UNREGISTERED の iFC です。無ければ DIAMETER_ERROR_IDENTITY_NOT_REGISTERED で、I-CSCF は 480 を返します。HSS が利用者を知らなければ DIAMETER_ERROR_USER_UNKNOWN で、I-CSCF は 404 を返します（TS 24.229 5.3.2.1）。
+入力は HSS の LIA です。HSS は、着信者が登録していれば、DIAMETER_SUCCESS と Server-Name を返します。登録していない着信者には、その利用者に未登録の状態のサービスがあるかで応答を分けます。サービスとは、session case が TERMINATING_UNREGISTERED の iFC です。無ければ DIAMETER_ERROR_IDENTITY_NOT_REGISTERED で、I-CSCF は 480 を返します。HSS が利用者を知らなければ DIAMETER_ERROR_USER_UNKNOWN で、I-CSCF は 404 を返します（TS 24.229 5.3.2.1）。LIA を読めなければ、I-CSCF は 500 を返します。
 
 未登録の状態のサービスがある着信者には、HSS は DIAMETER_UNREGISTERED_SERVICE（2003）と、S-CSCF に必要な能力で応答します（TS 29.228 6.1.4.1）。この場合は `switch` を抜け、I-CSCF は初回の登録と同じように能力で S-CSCF を選びます。`deploy/compose` の試験用の加入者には、どれもこのサービスがあります。TERMINATING_UNREGISTERED のときに MMTel AS を呼ぶ iFC です。登録していない `tel:+12025550103` に発信すると、次のように進みます。
 
@@ -296,9 +312,7 @@ ENUM の場合は、前の章で見た `routeOriginating` の部分が 404 を�
 
 ![ENUM のレコードが無い番号では、S-CSCF が AS の新しい INVITE に 404 を返す](figures/05-call.unknown-number.r404.svg)
 
-鳴っても誰も出ない通話を終えるのは、ふつうは待ちきれなくなった発信者の CANCEL です。プロキシにも打ち切るタイマーがあります。プロキシは INVITE を送るときに Timer C を始め、暫定応答が来るたびに延ばし、切れると INVITE を取り消します（RFC 3261 16.6 の手順 11、16.7 の手順 2、16.8）。この実装の Timer C は 3 分 30 秒です。鳴り続ける UE は 1 分ごとに 180 を送り、プロキシが INVITE を打ち切らないようにします（RFC 3261 13.3.1.1）。応答の無い着信を転送するサービスは、MMTel AS が受け持ちます（[iFC と MMTel AS の付加サービス](mmtel.md)）。
-
-## ノードが資源を解放する
+## P-CSCF は INVITE の失敗か BYE の終わりでコンテキストを解放する
 
 P-CSCF が中継ノードに作らせたコンテキストは、通話の終わり方によらず解放しなければなりません。P-CSCF は 2 つの場面でこれを行います。
 
@@ -338,11 +352,49 @@ func byeEndsDialog(final *sip.Message, err error) bool {
 }
 ```
 
-RFC 3261 15.1.1 によれば、BYE を送った UAC は、2xx だけでなく、481 か 408 を受けたときと、応答が無かったときにも、ダイアログを終えたものとします。その場合、もう別の BYE は来ないので、P-CSCF はコンテキストを解放します。それ以外の応答、たとえば順序の狂った BYE への 500（RFC 3261 12.2.2）では、ダイアログは残ります。通話の音声が続くので、P-CSCF はコンテキストを残し、あとで来る正しい BYE を待ちます。
+RFC 3261 15.1.1 によれば、BYE を送った UAC は、2xx だけでなく、481 か 408 を受けたときと、応答が無かったときにも、ダイアログを終えたものとします。その場合、もう別の BYE は来ないので、P-CSCF はコンテキストを解放します。それ以外の応答、たとえば順序の狂った BYE への 500（RFC 3261 12.2.2）では、ダイアログは残ります。通話の音声が続くので、P-CSCF はコンテキストを残し、あとで来る正しい BYE を待ちます。BYE が断られることもあるので、P-CSCF は応答を待ってから削除します。
 
 ![BYE はダイアログごとに相手が 200 を返しながら UE 2 まで届き、P-CSCF は 200 が通るたびに、その通過で作ったコンテキストを中継ノードから削除する](figures/05-call.shape-bye.bye-last.svg)
 
-MMTel AS も、自分の 2 つのダイアログを終えます。UE 1 の BYE に 200 を返し、ダイアログ 2 に自分の BYE を送ります。着信者の側の AS も同じようにダイアログ 3 に BYE を送ります。ダイアログが違うので、UE 1 への 200 と UE 2 への BYE は、どちらが先に来ることもあります。S-CSCF と I-CSCF には、通話のために解放するものがありません。S-CSCF の元のダイアログの記録は、期限で消えます。
+MMTel AS も、自分の 2 つのダイアログを終えます。UE 1 の BYE に 200 を返し、ダイアログ 2 に自分の BYE を送ります。着信者の側の AS も同じようにダイアログ 3 に BYE を送ります。BYE はこうしてダイアログごとに UE 2 まで届き、最後の 200 は UE 2 から返ります。ダイアログが違うので、UE 1 への 200 と UE 2 への BYE は、どちらが先に来ることもあります。S-CSCF と I-CSCF には、通話のために解放するものがありません。S-CSCF の元のダイアログの記録は、期限で消えます。
+
+## 条件と結果のまとめ
+
+失敗の応答の場合分けは、[失敗の応答を決めるノード](#失敗の応答を決めるノード) の表にあります。ここでは、それ以外の条件をまとめます。
+
+| 条件 | 判断する関数 | 状態の変化 | 結果 | 根拠 |
+| --- | --- | --- | --- | --- |
+| INVITE への応答（183、180、200 OK） | SIP のスタックのトランザクション | 各区間で Via を 1 つ外す | INVITE が通ったノードを逆にたどる。I-CSCF も通る | RFC 3261 17 |
+| ダイアログの中の要求（PRACK、2xx への ACK、BYE） | `NewUACDialog` | UAC が応答の Record-Route を逆にしてルートセットに保存する | Record-Route を付けた P-CSCF と S-CSCF だけを通り、ダイアログの相手で終わる | RFC 3261 12.1.2、12.2.1.1 |
+| S-CSCF が AS に INVITE を送る | S-CSCF の `invoke` | `OriginalDialog` を保存する（4 分で消える） | Route に AS と `odi` 付きの自分を置き、Record-Route と P-Served-User を入れる | TS 24.229 5.4.3.2 の手順 5、5.4.3.4 |
+| INVITE の Supported に `100rel` がある | SIP のスタックの `progress` | PRACK が届くまで 183 を送り直す | 183 に `Require: 100rel` と RSeq。UE 1 は RAck の付いた PRACK を返す | RFC 3262 3、4 |
+| 64×T1 のあいだ PRACK が来ない | SIP のスタックの `progress` | 送り直しをやめる | INVITE を 500 で断る | RFC 3262 3 |
+| アンサーを信頼性のある 183 で送った | UE 2 の `Answer` | アンサーは 183 で決まる | 200 OK に SDP を入れない | RFC 3262 5 |
+| INVITE が `100rel` に対応していない | UE 2 の `Answer` | 183 が届いた保証が無い | 200 OK にもう一度 SDP を入れる | RFC 3262 5、RFC 3261 13.2.1 |
+| SDP が P-CSCF を通る | P-CSCF の `relaySDP` | 送り手に面したターミネーションの送り先を `Modify` で変える | SDP のアドレスを、UE へ向かうならアクセス側、網へ向かうならコア側にする | TS 24.229 6.7.2.1 |
+| UE が SDP でメディアのアドレスを変えた | P-CSCF の `relatching` | アクセス側に `NAPTRelatch` を伝える | 新しい送信元にラッチし直す | この実装の動き |
+| 200 OK の前に発信者が切る | 各ノードの CANCEL の処理、AS の `Attempt` | 進んでいる INVITE のトランザクションを取り消す | 各区間で 200。どの INVITE も 487 で終わる | RFC 3261 9.1、9.2、16.10、RFC 3326 2 |
+| 鳴っているあいだに着信者の側で切る | UE 2 | — | 603 Decline | この実装の動き |
+| 200 OK のあとで切る | UE | ダイアログを終える | Reason の付いた BYE。ダイアログの相手が 200 を返す | RFC 3261 15.1.1、15.1.2、TS 24.229 5.1.5 |
+| 誰も出ないまま鳴り続ける | プロキシの Timer C | 暫定応答ごとに Timer C を延ばす | 切れると INVITE を取り消す。UE は 1 分ごとに 180 を送る | RFC 3261 16.6 の手順 11、16.7 の手順 2、16.8、13.3.1.1 |
+| INVITE の最終応答が 300 以上か、送れないか、P-CSCF があきらめた | P-CSCF の `setup.forward` | コンテキストとポリシーのセッションを解放する | 最終応答を先に返してから解放する | この実装の動き |
+| BYE への応答が 2xx、481、408 か、応答が無い | P-CSCF の `byeEndsDialog` | コンテキストを解放する | ダイアログは終わる | RFC 3261 15.1.1 |
+| BYE への応答がそれ以外（500 など） | P-CSCF の `byeEndsDialog` | コンテキストを残す | ダイアログは残り、正しい BYE を待つ | RFC 3261 12.2.2 |
+
+## 標準が任せていることと、この実装の選択
+
+標準が選択を運用者や実装に任せている箇所で、この実装が選んだものを分けて挙げます。
+
+| 項目 | 標準 | この実装 |
+| --- | --- | --- |
+| AS に送る INVITE の Record-Route | TS 24.229 は、信頼ドメインの中の AS への要求を Record-Route するかを運用者に任せる | S-CSCF はいつも付ける。そのため、ダイアログ 1、2、3 の要求はどれも S-CSCF を通る |
+| P-Served-User の sescase と regstate | TS 24.229 5.4.3.2 の手順 5 b と 5.4.3.3 の手順 4 c は、運用者の方針に任せる | S-CSCF はいつも付ける |
+| 信頼性のある 183 のあとの 200 OK | RFC 3262 5 は、アンサーを信頼性のある暫定応答に入れることを認める | UE は 200 OK に SDP を入れない |
+| PRACK が来ないとき | RFC 3262 3 は、UAS が 5xx で断るよう勧める | UE は 500 で断る |
+| 鳴り続ける UE | RFC 3261 13.3.1.1 は、応答に時間のかかる UAS に、プロキシが INVITE を打ち切らないよう 1 分ごとに暫定応答を送ることを求める | UE は 1 分ごとに 180 を送る |
+| プロキシの Timer C | RFC 3261 16.6 の手順 11 は、Timer C を 3 分より長くすることを求める | 3 分 30 秒 |
+
+このほかに、P-CSCF がダイアログの記録を保存先に置くこと、S-CSCF の `OriginalDialog` が 4 分で消えること、鳴っているあいだに着信者の側で切ると 603 Decline になることも、この実装の選択です。図は、この構成の動きを手順書から描いた模式図で、段の順は一例です。
 
 ## 試験で確かめていること
 
@@ -352,7 +404,8 @@ MMTel AS も、自分の 2 つのダイアログを終えます。UE 1 の BYE �
 - `internal/sip/prack_test.go` の `TestUASRetransmitsAReliableProvisionalUntilThePRACK`。`100rel` に対応した INVITE への 183 に `Require: 100rel` と RSeq が付き、PRACK が来るまで T1、2×T1 の間隔で同じ 183 が送り直されること、別の RSeq への PRACK が 481 になることを確かめています。同じファイルの `TestUASRejectsTheINVITEWithoutAPRACK` は、64×T1 のあいだ PRACK が来なければ INVITE が 500 で終わることを確かめています。
 - `internal/ue/call_test.go` の `TestAnswerInTheReliable183`。着信者が信頼性のある 183 でアンサーを送り、SDP の無い 200 で応答しても、発信者が音声を送れることを確かめています。
 - `internal/pcscf/session_test.go` の `TestOriginatingCallGoesThroughTheRelay`。P-CSCF が網へ出るオファーをコア側に、UE に届くアンサーをアクセス側に向けること、486 で INVITE が終わると中継ノードのコンテキストが無くなることを確かめています。同じファイルの `TestBYEThatIsRejectedKeepsTheMedia` は、500 で断られた BYE ではコンテキストが残ることを、`TestBYEAnswered481EndsTheMedia` は、481 で応答できた BYE ではコンテキストが無くなることを確かめています。
-- `internal/mmtel/relay_test.go` の `TestCancelThroughTheAS`。発信者が CANCEL すると、発信者には 487 が届き、着信者の INVITE も、発信者と同じ Reason の CANCEL で終わることを確かめています。
+- `internal/pcscf/latch_test.go` の `TestOfferThatMovesTheUEAsksTheAccessTerminationToLatchAgain` と `TestOfferThatLeavesTheUEWhereItIsAsksForNoRelatch`。UE がメディアのアドレスを変えたオファーだけが、アクセス側のターミネーションにラッチし直しを求めることを確かめています。
+- `internal/mmtel/relay_test.go` の `TestCallThroughTheAS`。MMTel AS が送り返す INVITE が自分の Call-ID を持ち、Route が `odi` の付いた S-CSCF になることと、発信者に 183、180、200 が届くことを確かめています。同じファイルの `TestCancelThroughTheAS` は、発信者が CANCEL すると、発信者には 487 が届き、着信者の INVITE も、発信者と同じ Reason の CANCEL で終わることを確かめています。
 - `internal/ue/call_test.go` の `TestBusyCallee`、`TestCallToAnUnregisteredCallee`、`TestCallerGivesUpOnACalleeThatDoesNotAnswer`。IMS の全体を 1 つのプロセスで動かし、それぞれ 486、480、CANCEL のあとの 487 で通話が終わることを確かめています。この試験の網には MMTel AS が無く、未登録の着信者に未登録のサービスも無いので、480 を返すのは I-CSCF です。
 - `internal/icscf/icscf_test.go` の `TestCallToAnUnregisteredCalleeGets480` と `TestCallToAnUnknownCalleeGets404`。LIA が未登録を示すと 480、利用者がいないと 404 になることを確かめています。
 - `internal/scscf/unregistered_test.go` の `TestUnregisteredCalleeServices`。TERMINATING_UNREGISTERED の iFC の AS が INVITE をそのまま送り返すと、S-CSCF が 480 を返すことを確かめています。`internal/scscf/session_test.go` の `TestOriginatingCallToANumberWithoutENUMGets404` は、ENUM のレコードが無い番号が 404 になることを確かめています。
@@ -361,4 +414,4 @@ MMTel AS も、自分の 2 つのダイアログを終えます。UE 1 の BYE �
 
 ## 手順書とスライドで見る
 
-実際のキャプチャで同じ通話を見たいときは、手順書の [発信する](../../guide/ja/call.md#発信する) に、話し中、未登録、存在しない番号の試し方があります。各手順の見るヘッダは [8. UE 2 がオファーに応答する（信頼性のある 183）](../../guide/ja/call.md#8-ue-2-がオファーに答える信頼性のある-183) から [13. UE 1 が切断する（BYE）](../../guide/ja/call.md#13-ue-1-が切断するbye) までにあります。応答の前に切る CANCEL は、[HTTP で UE を操作する](../../guide/ja/call.md#http-で-ue-を操作する) の手順で、鳴っているあいだに切ると見られます。スライドでは [通話のデッキ](../../../slides/decks/ja/05-call.md) の「183 と PRACK の全体の形」から「失敗の例（存在しない番号）」までのシーンが、この章の図を段階に分けて見せます。
+実際のキャプチャで同じ通話を見たいときは、手順書の [発信する](../../guide/ja/call.md#発信する) に、話し中、未登録、存在しない番号の試し方があります。各手順の見るヘッダは [8. UE 2 がオファーに答える（信頼性のある 183）](../../guide/ja/call.md#8-ue-2-がオファーに答える信頼性のある-183) から [13. UE 1 が切断する（BYE）](../../guide/ja/call.md#13-ue-1-が切断するbye) までにあります。応答の前に切る CANCEL は、[HTTP で UE を操作する](../../guide/ja/call.md#http-で-ue-を操作する) の手順で、鳴っているあいだに切ると見られます。スライドでは [通話のデッキ](../../../slides/decks/ja/05-call.md) の「183 と PRACK の全体の形」から「失敗の例（存在しない番号）」までのシーンが、この章の図を段階に分けて見せます。
