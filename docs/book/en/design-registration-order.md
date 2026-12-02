@@ -4,19 +4,15 @@ A deregistration with CSeq 3 arrives after the S-CSCF accepted CSeq 5 for the sa
 
 CSeq alone cannot distinguish an initial registration from a refresh, or tell whether a challenge was answered in time. The S-CSCF checks the REGISTER’s Call-ID, CSeq, Contact, expiry interval and challenge nonce against the subscriber’s binding and pending authentication record.
 
+The conclusions of this implementation come first.
+
 - Order is compared by the CSeq within one Call-ID only, and only for a request that changes the registration of the stored Contact. Another Call-ID, another Contact and a retransmission that the transaction layer absorbs are outside the comparison.
 - An expiry is decided by the time written in the record, not by whether the record is still there. The time until which an answer to a challenge is accepted (reg-await-auth) and the time until which the record stays in the store are two different times. When the handling of expiries runs late, the code that handles the request checks the time itself, so a late answer is not accepted, and a REGISTER after the expiry of a registration finds no binding.
 - What makes reading, comparing, telling the HSS and writing one step for one user is the lock per user. The lock holds as long as its holder finishes within the lease. Nothing stops the writes of a holder that goes on after its lease (there is no fencing).
 
-This chapter builds on [Why a UE sends REGISTER twice](registration-two-registers.md), [Why a late deregistration does not remove a newer registration](registration-stale-deregistration.md) and [Refresh, deregistration, subscription and removal by the network](registration-lifecycle.md). It restates what it needs from them.
+The chapter goes through what the standard fixes, the properties this implementation keeps, the values and the state that tell requests apart, the comparison of the order, the two times, the order of telling the HSS and the subscribers, the lock per user, the ways to choose from, and the choices and limits of this implementation.
 
-## The setup of this chapter
-
-The example is the `deploy/compose` setup, with a softphone UE that registers with SIP Digest. The S-CSCF of that setup is one instance and keeps its state in its own process. The later sections put the state of the S-CSCF in a shared store, Valkey (the `deploy/redundancy` setup), and then let several instances share that store. The Compose setup runs one S-CSCF; the behaviour of several instances is what the Go tests check, by running two instances on one store. The S-CSCF of this implementation keeps one Contact for each private identity (TS 24.229 5.4.1.2.2A without reg-id).
-
-Unless it says otherwise, a time is the default of this implementation. reg-await-auth is 4 minutes (TS 24.229 Table 7.8.1); the sweep that looks for what is due runs every second; the time for which one instance holds an expiry it has found (its claim) and the lease of the lock per user are both 15 seconds. The tests run with shorter values.
-
-The specifications cited are TS 24.229 V18.11.0, TS 29.228 V18.0.0 and RFC 3261.
+It builds on [Why a UE sends REGISTER twice](registration-two-registers.md), [Why a late deregistration does not remove a newer registration](registration-stale-deregistration.md) and [Refresh, deregistration, subscription and removal by the network](registration-lifecycle.md), and restates what it needs from them.
 
 ## What the standard fixes
 
@@ -37,6 +33,26 @@ Before comparing design choices, it helps to see what the standard settles. None
 | The temporary protection of IMS AKA ends with the same timer | TS 24.229 3.1, 5.2.2.2 | The temporary security associations that the UE and the P-CSCF set up at the 401 have a SIP level lifetime equal to reg-await-auth. |
 
 The standard leaves other things open: whether the timer is a timer of the process or a time in the store; how long a record stays; how several instances that act as one registrar make the processing atomic; which response code a request out of order gets. This chapter compares the choices in that open part. The last one is covered in [Why a late deregistration does not remove a newer registration](registration-stale-deregistration.md): this implementation answers 500.
+
+A way that goes against the standard is not among the choices compared, such as comparing the CSeq without the Call-ID. What happens when the rule is not kept is shown in the section on the comparison, as what the rule protects against.
+
+## The properties this implementation keeps
+
+This implementation is built so that the following properties hold when a request comes late, when the handling of an expiry runs late, and when an instance stops. Each section below is a mechanism that keeps one of them.
+
+1. **A request out of order does not change the registration.** Among the requests with the same Call-ID and Contact, only one with a CSeq higher than the stored one changes the registration. A refused request leaves nothing at the HSS or in the records.
+2. **Whether something is accepted is decided by the time written in the record.** A record that is still in the store is not taken to mean that an answer may be accepted, or that there is a binding.
+3. **The HSS is told that something has ended before the record goes.** The SARs of a timeout and of an expiry are sent again until the HSS answers, and stop at the time until which the record stays in the store (`KeepUntil`). Each subscriber gets at most one NOTIFY of an expiry.
+4. **A failed authentication does not remove the registration.** After a timeout or a wrong answer, an existing registration stays until its own expiry.
+5. **The steps of one user go one at a time, and other users do not wait.** Reading, comparing, telling the HSS and writing happen under a lock per private identity.
+
+## The setup of this chapter
+
+The example is the `deploy/compose` setup, with a softphone UE that registers with SIP Digest. The S-CSCF of that setup is one instance and keeps its state in its own process. The later sections put the state of the S-CSCF in a shared store, Valkey (the `deploy/redundancy` setup), and then let several instances share that store. The Compose setup runs one S-CSCF; the behaviour of several instances is what the Go tests check, by running two instances on one store. The S-CSCF of this implementation keeps one Contact for each private identity (TS 24.229 5.4.1.2.2A without reg-id).
+
+Unless it says otherwise, a time is the default of this implementation. reg-await-auth is 4 minutes (TS 24.229 Table 7.8.1); the sweep that looks for what is due runs every second; the time for which one instance holds an expiry it has found (its claim) and the lease of the lock per user are both 15 seconds. The tests run with shorter values.
+
+The specifications cited are TS 24.229 V18.11.0, TS 29.228 V18.0.0 and RFC 3261.
 
 ## The values and the state that tell requests apart
 
@@ -95,15 +111,15 @@ The function that compares is `outOfOrder`, called from `accept`, after the auth
 
 **A retransmission within the transaction.** A copy of the same REGISTER sent over UDP is taken by the SIP transaction layer before it reaches the registration code of the S-CSCF. Until the first response the layer discards the copies; after a response it sends the last response again for each copy (RFC 3261 17.2.2). This lasts while Timer J runs, 64×T1 over UDP, that is 32 seconds. A copy that comes after that reaches the registration code as a new transaction. A copy of a SIP Digest answer finds no challenge pending and gets a new 401, as above. A copy of a deregistration finds no binding to remove and gets 481. A copy of a protected re-registration with IMS AKA does reach the comparison: its CSeq is equal to the stored one, and the comparison refuses it. That is one more reason why an equal CSeq counts as old.
 
-It also helps to see what a different comparison would do:
+The comparison of the standard is not the implementation's to choose. Still, seeing what happens when it is not kept shows what the rule protects against. Each row goes against RFC 3261 10.3 step 7:
 
-| Comparison | What happens |
+| A comparison outside the standard | What happens |
 | --- | --- |
 | Compare the CSeq without the Call-ID | A UE that starts again and registers with a new Call-ID and CSeq 1 is refused until the old registration expires. RFC 3261 10.3 says that another Call-ID updates the binding, so this goes against the standard. |
 | Take an equal CSeq as newer | A copy of a protected re-registration that arrives after Timer J has run out is carried out again, and the HSS gets one more RE_REGISTRATION SAR. |
 | Compare nothing | The case of the chapter on the late deregistration: the late deregistration removes the newer registration, and calls no longer reach the UE. |
 
-## Two times (accepting and keeping)
+## The time until which an answer is accepted, and the time the record stays
 
 When it sends a 401, the S-CSCF writes two times into the authentication record with `putChallenge`.
 
@@ -160,7 +176,9 @@ The sweep runs every second, so an expiry is usually handled about a second afte
 
 The input is the authentication record `ch`, read after the lock of the user is taken. `pending` says that there was a record, and `ch.Expires` is the time until which an answer is accepted. When now is past it, the S-CSCF removes the record with `endRegAwaitAuth` and tells the HSS of AUTHENTICATION_TIMEOUT. That is not the function the expiry uses; the difference comes below. Then it sets `pending` to false and handles the REGISTER as one with no challenge pending. A SIP Digest REGISTER carries an answer, so the S-CSCF sends a new MAR and answers with a 401 that has a new nonce and `stale=true` (TS 24.229 5.4.1.2.2A step 1). A protected answer with IMS AKA is handled as a protected REGISTER with no challenge pending, and gets 500 for a user who is not registered.
 
-The expiry takes the same lock and reads the record again.
+## Telling the HSS that an authentication ran out
+
+The expiry that the sweep claims for an authentication is handled by `regAwaitAuthExpired`. It takes the same lock as the REGISTER code, and reads the record again.
 
 [internal/scscf/scscf.go](../../../internal/scscf/scscf.go)
 
@@ -204,17 +222,19 @@ When no answer comes, the S-CSCF cannot tell whether the SAR did not reach the H
 
 **Why it sends first and removes afterwards.** Sending the SAR again is safe because an HSS that takes the same SAR twice ends up in the state it reaches when it takes it once. On AUTHENTICATION_TIMEOUT the HSS keeps the registration state, clears the S-CSCF name if the user is Not Registered, and clears the authentication pending flag if it is set (TS 29.228 6.1.2.1). By the time a second SAR arrives, there is nothing left to clear. Not sending it again, on the other hand, leaves nothing else to tell the HSS of a challenge that got no answer. For a user who is not registered, the HSS would keep the S-CSCF name and the pending flag. So the S-CSCF sends the SAR with the record still in place, and removes the record after the HSS has answered. Were it to remove first and send afterwards, the instance that claims the expiry next would find no record after a SAR that did not get through, and could not send it again.
 
-`registrationExpired`, which handles the expiry of a registration, keeps the same order for its SAR. It sends the NOTIFYs to the subscribers and the SAR of TIMEOUT_DEREGISTRATION, and removes the registration only when `tellTimeoutDeregistration` reports, by the same `answered`, that the HSS has answered. Until the HSS is told, it keeps the user registered at this S-CSCF, and nothing else would tell it. On a second SAR of TIMEOUT_DEREGISTRATION the HSS finds the user Not Registered already, with no S-CSCF name, and leaves the user so (TS 29.228 6.1.2.1). The expiry of a registration sends NOTIFYs as well, and each subscriber gets at most one NOTIFY of it, because whom to tell is not read from the registration. Each subscription is a record of its own, and `endRegistration` removes it from the store before it sends the subscription's last NOTIFY. The expiry handled again finds the registration still there, but no subscription that it has told. The price is a NOTIFY that does not go out: when the instance stops between the removal and the send, or the NOTIFY cannot be sent, that subscriber hears nothing of the expiry, and is not told again. What goes out decides the order for each record: a NOTIFY must reach its subscriber at most once, so its subscription is removed before it is sent; the SAR has the same outcome when it arrives twice, so the registration is removed after the HSS has answered.
-
 **When the SAR stops going out again.** One claim sends one SAR, so the SAR goes out again once per claim of 15 seconds. Besides the HSS answering, two things stop it. One is `KeepUntil`, when the store forgets the record. An instance that claims the expiry after that finds no record and finishes the expiry without doing anything. Even when the HSS never answers, the number of SARs is bounded, and the expiry does not stay in the store for ever. The other is a REGISTER of the user that takes the record away. An answer after the expiry and an initial REGISTER with no answer both leave the record of a new challenge, whose nonce is not that of the old expiry.
 
-Three tests in `internal/scscf/scscf_test.go` check the sending again. Each runs with a reg-await-auth of 1 second and a claim of 100 milliseconds. `TestTheSAROfAnAuthenticationTimeoutIsSentAgain` checks that the S-CSCF sends the SAR of AUTHENTICATION_TIMEOUT twice, both when the SAR does not reach the HSS and when the HSS takes the SAR and only the answer is lost. In both cases the expiry ends up marked as handled. By then the HSS holds the user as Not Registered, with no S-CSCF name and no pending flag, and the record is gone from the store of the S-CSCF. `TestTheSAROfAnAuthenticationTimeoutAfterARefusal` checks that the SAR is sent once more when the first one gets DIAMETER_UNABLE_TO_COMPLY, and not when it gets DIAMETER_ERROR_USER_UNKNOWN. `TestTheSAROfAnAuthenticationTimeoutStopsWithTheChallenge` checks that the SAR is sent again while the HSS answers nothing, that no more is sent once the store has forgotten the record, and that the expiry is marked as handled. `TestMemoryStoreForgetsAChallengePastItsKeepUntil` in `internal/scscf/storefailure_test.go` checks that the Store in the process drops a record past its `KeepUntil` when it reads it.
+Three tests in `internal/scscf/scscf_test.go` check the sending again. Each runs with a reg-await-auth of 1 second and a claim of 100 milliseconds.
 
-The registration has a `KeepUntil` as well. `register` sets it to reg-await-auth after the `Expires`, the same bound as that of the challenge, and the store gives the record a time to live until then. Its SAR goes out once per claim until the HSS answers, until the record is no longer the expired one, or until `KeepUntil` at the latest. A REGISTER of the user may have stored a new registration, whose own SAR has told the HSS where the user stands, or an RTR may have removed it after the HSS deregistered the user itself. Nor does a SAR sent again take the user from another S-CSCF. When the user has registered at another one in the meantime, the HSS keeps the user there and answers DIAMETER_ERROR_IDENTITY_ALREADY_REGISTERED (TS 29.228 8.1.2). That is an answer, so the registration leaves the store and the SAR is not sent again. When the HSS never answers, the attempt whose claim runs out at `KeepUntil` or after it is the last one (`lastAttempt`): the next claim could only come once the store has forgotten the registration. That attempt removes the registration itself, logs that the HSS was never told, and ends the expiry. The HSS may then keep the user registered at this S-CSCF until a later SAR for the user. So an HSS that cannot be reached costs a bounded number of SARs, about 16 with a claim of 15 seconds, and the expired registration does not stay in the store for ever.
+- `TestTheSAROfAnAuthenticationTimeoutIsSentAgain` checks that the S-CSCF sends the SAR of AUTHENTICATION_TIMEOUT twice, both when the SAR does not reach the HSS and when the HSS takes the SAR and only the answer is lost. In both cases the expiry ends up marked as handled. By then the HSS holds the user as Not Registered, with no S-CSCF name and no pending flag, and the record is gone from the store of the S-CSCF.
+- `TestTheSAROfAnAuthenticationTimeoutAfterARefusal` checks that the SAR is sent once more when the first one gets DIAMETER_UNABLE_TO_COMPLY, and not when it gets DIAMETER_ERROR_USER_UNKNOWN.
+- `TestTheSAROfAnAuthenticationTimeoutStopsWithTheChallenge` checks that the SAR is sent again while the HSS answers nothing, that no more is sent once the store has forgotten the record, and that the expiry is marked as handled.
 
-Other tests check the same for the registration. `TestTheSAROfATimeoutDeregistrationIsSentAgain` in `internal/scscf/scscf_test.go` loses the first SAR of TIMEOUT_DEREGISTRATION, once on its way to the HSS and once after the HSS has taken it. In both cases the SAR goes out twice, the subscriber gets one NOTIFY with `expired`, the HSS ends with the user Not Registered and no S-CSCF name, and the registration leaves the store. `TestARegistrationWhoseExpiryTheHSSHasNotHeardIsNoBinding` in the same file checks that the SAR goes out again while the HSS answers nothing, that the expired registration stays in the store meanwhile but `RegistrationOf` finds no binding, and that the registration leaves the store once the HSS answers. `TestAnExpiryHandledAgainLeavesANewRegistration` in `internal/scscf/registration_deadline_test.go` handles an expiry whose SAR got no answer, registers the user again, and handles the same expiry once more: no second SAR of TIMEOUT_DEREGISTRATION goes out, and the new registration stays in the store and at the HSS. The case `expiry whose first SAR got no answer` of `TestAnotherSCSCFTookTheUserOver` in `internal/scscf/scscf_test.go` has the user register at another S-CSCF between the two SARs: the second one gets DIAMETER_ERROR_IDENTITY_ALREADY_REGISTERED, the HSS keeps the user at the other S-CSCF, and no third SAR follows. `TestAnExpiryWhoseClaimRunsOutWhileItIsHandled` in `internal/kvstore/scscfstore` has the HSS hold the SAR until the claim runs out, so that an instance claims the expiry again and sends the SAR again; the subscriber still gets one NOTIFY. Three tests check the bound. `TestTheSAROfATimeoutDeregistrationStopsAtTheKeepUntil` in `internal/scscf/scscf_test.go` runs with a reg-await-auth of 1 second against an HSS that answers nothing: `KeepUntil` is 1 second after `Expires`, the SAR goes out several times, then the registration leaves the store, no more SARs follow, and the expiry is marked as handled. `TestTheLastAttemptOfAnExpiryRemovesTheRegistration` in `internal/scscf/registration_deadline_test.go` hands the handler a claim that runs out before `KeepUntil`, which ends in an error and keeps the registration, and then one that runs out at `KeepUntil`, which removes the registration although the SAR got no answer. `TestAnExpiryTheHSSNeverAnswersEndsAtItsKeepUntil` in `internal/kvstore/scscfstore` checks the same with two instances on the shared store. The case `RegistrationUntilItsKeepUntil` of the suite in `internal/kvstore/storetest` checks that both stores keep a registration until its `KeepUntil` and not after.
+`TestMemoryStoreForgetsAChallengePastItsKeepUntil` in `internal/scscf/storefailure_test.go` checks that the Store in the process drops a record past its `KeepUntil` when it reads it.
 
-**An answer after the expiry sends the SAR once.** `endRegAwaitAuth`, which the REGISTER code uses, removes the record first and sends the SAR once.
+## An answer after the expiry sends the SAR once
+
+`endRegAwaitAuth`, which the REGISTER code uses, removes the record first and sends the SAR once.
 
 [internal/scscf/scscf.go](../../../internal/scscf/scscf.go)
 
@@ -233,7 +253,30 @@ It does not read what `tellAuthenticationTimeout` returns, because this REGISTER
 
 `TestRegistrationRejectsExpiredChallengeBeforeSweep` in `internal/scscf/challenge_deadline_test.go` checks the case of an answer after the expiry. The test sets reg-await-auth to 200 milliseconds and the sweep to once an hour, so that the sweep never ends the record. A correct answer sent after `Expires` gets a 401 with a new nonce and `stale=true`, and no registration is made. Calling the expiry of the old nonce after that leaves the new challenge in place. The answer to the new challenge gets 200 OK, and the HSS has received two SARs only: AUTHENTICATION_TIMEOUT and `REGISTRATION`. `TestIMSAKARejectsExpiredChallengeBeforeSweep` checks that a protected answer with IMS AKA does not get 200 either. `TestAChallengePastItsExpiresIsNotAnswered` in `internal/kvstore/scscfstore` checks the same result with the Store on Valkey.
 
-**The expiry of a registration follows the same idea.** A registration past its `Expires` also stays in the store until the sweep ends it: the instance that handles the expiry reads from it whom to tell, and the name under which the HSS holds the user. Still, the REGISTER code and the lookup of where to send a call go by the time. The registration procedures read the registration through one function.
+## Telling the HSS and the subscribers that a registration expired
+
+`registrationExpired`, which handles the expiry of a registration, keeps the order of `regAwaitAuthExpired` for its SAR. It sends the NOTIFYs to the subscribers and the SAR of TIMEOUT_DEREGISTRATION, and removes the registration only when `tellTimeoutDeregistration` reports, by the same `answered`, that the HSS has answered. Until the HSS is told, it keeps the user registered at this S-CSCF, and nothing else would tell it. On a second SAR of TIMEOUT_DEREGISTRATION the HSS finds the user Not Registered already, with no S-CSCF name, and leaves the user so (TS 29.228 6.1.2.1). The expiry of a registration sends NOTIFYs as well, and each subscriber gets at most one NOTIFY of it, because whom to tell is not read from the registration. Each subscription is a record of its own, and `endRegistration` removes it from the store before it sends the subscription's last NOTIFY. The expiry handled again finds the registration still there, but no subscription that it has told. The price is a NOTIFY that does not go out: when the instance stops between the removal and the send, or the NOTIFY cannot be sent, that subscriber hears nothing of the expiry, and is not told again. What goes out decides the order for each record: a NOTIFY must reach its subscriber at most once, so its subscription is removed before it is sent; the SAR has the same outcome when it arrives twice, so the registration is removed after the HSS has answered.
+
+The registration has a `KeepUntil` as well. `register` sets it to reg-await-auth after the `Expires`, the same bound as that of the challenge, and the store gives the record a time to live until then. Its SAR goes out once per claim until the HSS answers, until the record is no longer the expired one, or until `KeepUntil` at the latest. A REGISTER of the user may have stored a new registration, whose own SAR has told the HSS where the user stands, or an RTR may have removed it after the HSS deregistered the user itself. Nor does a SAR sent again take the user from another S-CSCF. When the user has registered at another one in the meantime, the HSS keeps the user there and answers DIAMETER_ERROR_IDENTITY_ALREADY_REGISTERED (TS 29.228 8.1.2). That is an answer, so the registration leaves the store and the SAR is not sent again. When the HSS never answers, the attempt whose claim runs out at `KeepUntil` or after it is the last one (`lastAttempt`): the next claim could only come once the store has forgotten the registration. That attempt removes the registration itself, logs that the HSS was never told, and ends the expiry. The HSS may then keep the user registered at this S-CSCF until a later SAR for the user. So an HSS that cannot be reached costs a bounded number of SARs, about 16 with a claim of 15 seconds, and the expired registration does not stay in the store for ever.
+
+Other tests check the same for the registration.
+
+- `TestTheSAROfATimeoutDeregistrationIsSentAgain` in `internal/scscf/scscf_test.go` loses the first SAR of TIMEOUT_DEREGISTRATION, once on its way to the HSS and once after the HSS has taken it. In both cases the SAR goes out twice, the subscriber gets one NOTIFY with `expired`, the HSS ends with the user Not Registered and no S-CSCF name, and the registration leaves the store.
+- `TestARegistrationWhoseExpiryTheHSSHasNotHeardIsNoBinding` in the same file checks that the SAR goes out again while the HSS answers nothing, that the expired registration stays in the store meanwhile but `RegistrationOf` finds no binding, and that the registration leaves the store once the HSS answers.
+- `TestAnExpiryHandledAgainLeavesANewRegistration` in `internal/scscf/registration_deadline_test.go` handles an expiry whose SAR got no answer, registers the user again, and handles the same expiry once more: no second SAR of TIMEOUT_DEREGISTRATION goes out, and the new registration stays in the store and at the HSS.
+- The case `expiry whose first SAR got no answer` of `TestAnotherSCSCFTookTheUserOver` in `internal/scscf/scscf_test.go` has the user register at another S-CSCF between the two SARs: the second one gets DIAMETER_ERROR_IDENTITY_ALREADY_REGISTERED, the HSS keeps the user at the other S-CSCF, and no third SAR follows.
+- `TestAnExpiryWhoseClaimRunsOutWhileItIsHandled` in `internal/kvstore/scscfstore` has the HSS hold the SAR until the claim runs out, so that an instance claims the expiry again and sends the SAR again; the subscriber still gets one NOTIFY.
+
+The following tests check the bound on the sending again.
+
+- `TestTheSAROfATimeoutDeregistrationStopsAtTheKeepUntil` in `internal/scscf/scscf_test.go` runs with a reg-await-auth of 1 second against an HSS that answers nothing: `KeepUntil` is 1 second after `Expires`, the SAR goes out several times, then the registration leaves the store, no more SARs follow, and the expiry is marked as handled.
+- `TestTheLastAttemptOfAnExpiryRemovesTheRegistration` in `internal/scscf/registration_deadline_test.go` hands the handler a claim that runs out before `KeepUntil`, which ends in an error and keeps the registration, and then one that runs out at `KeepUntil`, which removes the registration although the SAR got no answer.
+- `TestAnExpiryTheHSSNeverAnswersEndsAtItsKeepUntil` in `internal/kvstore/scscfstore` checks the same with two instances on the shared store.
+- The case `RegistrationUntilItsKeepUntil` of the suite in `internal/kvstore/storetest` checks that both stores keep a registration until its `KeepUntil` and not after.
+
+## An expired registration that is still stored is no binding
+
+The expiry of a registration follows the same idea as that of a challenge. A registration past its `Expires` also stays in the store until the sweep ends it: the instance that handles the expiry reads from it whom to tell, and the name under which the HSS holds the user. Still, the REGISTER code and the lookup of where to send a call go by the time. The registration procedures read the registration through one function.
 
 [internal/scscf/scscf.go](../../../internal/scscf/scscf.go)
 
@@ -274,6 +317,8 @@ func (s *Store) RegistrationOf(ctx context.Context, publicID string) (scscf.Regi
 `RegistrationOf`, which finds the registration of a public identity, returns none for a registration whose `Expires` has passed by the clock of the store. `TestTerminatingCallAfterTheExpiryDoesNotGoToTheContact` in `internal/scscf/session_test.go` sets the sweep to once an hour and sends a call to a user whose registration has expired but is still stored. The call gets 480 and does not go to the expired Contact.
 
 The NOTIFY that follows the refresh of a subscription to the registration state checks the time the same way (`currentRegInfo` in `internal/scscf/regevent.go`). `TestRegEventRefreshReportsTheBindingAsItIsThen` in `internal/scscf/regevent_test.go` sets the sweep to once an hour and refreshes the subscription of the P-CSCF before and after the `Expires` of the registration. Before, the NOTIFY reports the contact `active` with the seconds it has left. After, it reports the contact `terminated` with `expired` and ends the subscription, although the expiry has not been handled.
+
+The last NOTIFY of a subscription that reaches its own expiry without a refresh checks the time with the same function. `TestRegEventSubscriptionThatExpiresAfterTheBindingReportsTheExpiry` in the same file handles the expiry of a subscription after the `Expires` of the registration, before the sweep has handled that expiry. The last NOTIFY reports the contact `terminated` with `expired`.
 
 `registrationExpired`, which handles the expiry of a registration, reads the registration again under the lock and checks the time once more. It reads the store itself, not through `registration`, because it is the one that needs the expired record.
 
@@ -400,9 +445,31 @@ There is also no fencing. The code states this as a simplification:
 
 An order in which this matters, as an illustration: instance X takes the lock of a user, compares a re-registration with CSeq 5 and sends the SAR, and then the process of X stops for longer than 15 seconds. The lease runs out. The UE, which gets no response, registers again with a new REGISTER. Instance Y takes the lock, accepts it, and writes the registration with a higher CSeq. X goes on and writes the registration of CSeq 5 over it. The stored CSeq is back at 5, and the expiry and the Contact are those of CSeq 5. The next comparison is no longer against the newest request. X deletes the lock only at its own version, so the lock of Y stays, but what X wrote cannot be taken back. No test makes this order happen; it is a limit that the code and its comment show.
 
-### Other ways, and when each fits
+## Comparing the ways
 
-There are other ways to keep the same properties. Each is a choice within the standard, and each keeps a different part of them.
+The mechanisms so far are choices in the part that the standard leaves open. Each way below is within the standard, and each keeps a different part of the properties. A way that does not match the timer of the standard is not among them: accepting an answer while the record is still in the store. The time until which an answer is accepted would then change with when the sweep runs, and would match neither the timer of TS 24.229 nor the lifetime of the temporary security associations of IMS AKA (the section on the time until which an answer is accepted).
+
+### Where an expiry is kept
+
+| Way | What decides the time until which an answer is accepted | When the instance that holds the expiry stops | When it fits |
+| --- | --- | --- | --- |
+| A timer of the process | The timer of that process | The timer goes with the instance. Even when the records are shared, no other instance learns that the expiry has come | A single instance, where a new registration after it stops is accepted |
+| A time written in the store, which the code that uses it checks each time (this implementation) | The `Expires` written in the record | Once the claim runs out, another instance claims the expiry again and handles it | A setup in which the requests of one user may reach any instance |
+
+This implementation writes the time in the record and handles it with the sweep in the setup with the state in the process as well: the Store in the process claims and hands out the expiries as the shared store does.
+
+### The order of telling and of removing the record
+
+| Order | When the instance stops in between | What it fits | What uses it here |
+| --- | --- | --- | --- |
+| Send, then remove | The record stays, so the instance that claims the expiry again sends again. The other side may get it twice | A message whose receiver ends up in the same state when it gets it twice | The SARs of a timeout and of an expiry |
+| Remove, then send | A message that could not be sent is lost. It never arrives twice | A message that must not arrive twice | The NOTIFY of an expiry. The SAR of an answer after the expiry |
+
+The SAR of an answer after the expiry is removed before it is sent not because it must not arrive twice, but because the MAR that follows sets the state at the HSS again, so there is no need to send it again.
+
+### Ways to make reading, comparing and writing one step
+
+Besides a lock per user, there are other ways to keep the same properties.
 
 | Way | What becomes one step | What it needs | What it loses, the limit that stays | When it fits |
 | --- | --- | --- | --- | --- |
@@ -413,17 +480,28 @@ There are other ways to keep the same properties. Each is a choice within the st
 
 A lock in the process is a special case of the third way: with one instance, as in the Compose setup, every request reaches that instance, and that is enough. This implementation is built for setups in which a request may reach any instance, and takes the first way. It does not build the fourth: the Store of no role takes writes on the condition of a version.
 
-### A coarser or a finer lock
+### The scope of the lock
 
 | Scope of the lock | What happens |
 | --- | --- |
 | One for the whole role | Still correct, but the Cx round trip of one user (up to 5 seconds) makes every user wait, and the wait grows with the number of users. |
 | One per Call-ID or per Contact | There is one authentication record per private identity, and an initial REGISTER while it is pending replaces it even with another Call-ID. A registration with another Contact replaces the old Contact. An expiry has no Call-ID. In each case, records of the same user would be read and written under different locks. |
-| Taken only for the write | Between the read and the comparison and the write, another instance can change the record. The value compared may be old by the time of the write. |
+| Taken only for the write | Between the read and the comparison and the write, another instance can change the record. The value compared may be old by the time of the write. The processing is not atomic, as RFC 3261 10.3 asks. |
 
 The scope of the lock matches the scope of the records that one step reads and writes. Here that is the private identity.
 
-## What the tests check
+## What this implementation chooses, and its limits
+
+- A request out of order gets 500 and changes nothing. The order is compared only for a request with the same Call-ID for the stored Contact.
+- Whether an answer is accepted, whether a REGISTER finds a binding, whether a contact is a destination, and what a NOTIFY tells of it, is checked by the code that uses the record, from the time written in it. The sweep only tells and cleans up, and a late sweep changes no response.
+- The SARs of a timeout and of an expiry go out again once per claim until the HSS answers, bounded by the `KeepUntil` of the record. When the HSS does not answer even the last attempt, the S-CSCF removes the registration itself, and the HSS may then keep the user registered at this S-CSCF.
+- The NOTIFY of an expiry goes out after its subscription is removed. It never arrives twice, but a NOTIFY that could not be sent is not sent again.
+- An answer after the expiry sends one SAR of AUTHENTICATION_TIMEOUT, whose result is not read.
+- The lock per user renews no lease and has no fencing. The writes of a holder that stops for longer than the lease are not stopped, and no timer bounds the NOTIFYs sent under the lock.
+- When the shared store stops, no lock can be taken, and the REGISTER of every user gets 500.
+- The Compose setup runs one S-CSCF. The behaviour of several instances is what the Go tests check by running two instances on one store.
+
+## What was checked
 
 The account of this chapter was checked against the code and the tests below. Each test was run and passes as a Go test of the repository. The tests of `internal/kvstore` ran on the store in the process; they run on a Valkey server only when the environment variable `KVSTORE_VALKEY_ADDR` is set, which it was not when this chapter was written.
 
@@ -432,7 +510,7 @@ The account of this chapter was checked against the code and the tests below. Ea
 - `TestRegistrationRejectsExpiredChallengeBeforeSweep`, `TestExpiredChallengeKeepsTheRegistration` and `TestIMSAKARejectsExpiredChallengeBeforeSweep` in `internal/scscf/challenge_deadline_test.go`: an answer after the expiry is not accepted, the registration stays, and the old expiry handled after it does not tell the HSS of the timeout a second time.
 - `TestAChallengePastItsExpiresIsNotAnswered` and `TestARegistrationRefreshedBeforeItsExpiryIsHandled` in `internal/kvstore/scscfstore`: with the Store on Valkey too, an answer after the expiry is not accepted; an instance that claimed an expiry does not end a registration that was refreshed.
 - `TestTerminatingCallAfterTheExpiryDoesNotGoToTheContact` in `internal/scscf/session_test.go`: a call does not go to the Contact of an expired registration.
-- `TestRegEventRefreshReportsTheBindingAsItIsThen` in `internal/scscf/regevent_test.go`: the NOTIFY after a refresh of the subscription reports the contact `active` before the expiry, and `terminated` with `expired` after it, and then ends the subscription.
+- `TestRegEventRefreshReportsTheBindingAsItIsThen` and `TestRegEventSubscriptionThatExpiresAfterTheBindingReportsTheExpiry` in `internal/scscf/regevent_test.go`: the NOTIFY after a refresh of the subscription reports the contact `active` before the expiry, and `terminated` with `expired` after it, and then ends the subscription; when the subscription expires after the registration and before the sweep, its last NOTIFY reports the contact `terminated` with `expired` too.
 - `TestRegisterAfterTheBindingExpiredStartsAfresh`, `TestDeregisterAfterTheBindingExpiredGets481`, `TestProtectedRegisterAfterTheBindingExpiredIsRefused` and `TestTheExpiryOfAReplacedBindingLeavesTheNewRegistration` in `internal/scscf/registration_deadline_test.go`: a REGISTER after the expiry of a registration finds no binding, so it makes a new registration, or gets 481 or 500; the expiry handled afterwards leaves the new registration alone.
 - `TestRegAwaitAuthExpiry`, `TestTheSAROfAnAuthenticationTimeoutIsSentAgain`, `TestTheSAROfAnAuthenticationTimeoutAfterARefusal`, `TestTheSAROfAnAuthenticationTimeoutStopsWithTheChallenge`, `TestFailedReauthenticationKeepsTheRegistrationExpiry` and `TestUsersDoNotWaitForEachOther` in `internal/scscf/scscf_test.go`: a challenge with no answer leads to a SAR of AUTHENTICATION_TIMEOUT; the SAR is sent again when the HSS does not answer and when it answers DIAMETER_UNABLE_TO_COMPLY, and not after any other answer or once the store has forgotten the record; after a wrong answer the registration stays until it expires; users do not wait for each other.
 - `TestTheSAROfATimeoutDeregistrationIsSentAgain`, `TestARegistrationWhoseExpiryTheHSSHasNotHeardIsNoBinding` and `TestAnotherSCSCFTookTheUserOver` in `internal/scscf/scscf_test.go`, `TestAnExpiryHandledAgainLeavesANewRegistration` in `internal/scscf/registration_deadline_test.go`, and `TestAnExpiryWhoseClaimRunsOutWhileItIsHandled` in `internal/kvstore/scscfstore`: the SAR of TIMEOUT_DEREGISTRATION goes out again until the HSS answers, the expired registration stays in the store meanwhile but is no binding, the subscriber gets one NOTIFY, and the SAR sent again removes neither a new registration nor the user's assignment to another S-CSCF.
@@ -442,8 +520,6 @@ The account of this chapter was checked against the code and the tests below. Ea
 - `TestOnlyOneInstanceHoldsTheLock`, `TestMutualExclusion` and `TestStoppedHolder` in `internal/kvstore/kvlock/kvlock_test.go`.
 
 What the missing fencing can do is read from the code and its comment; no test makes it happen. Of the figures, the one of the registration order is an illustration, and the one of the lock a schematic of the idea. Neither is a capture.
-
-## Seeing it in the guides and slides
 
 To see the challenge, the answer and reg-await-auth in a capture, the guide has the steps in [The S-CSCF challenges the UE](../../guide/en/registration.md#6-the-s-cscf-challenges-the-ue-401) and [The UE answers the challenge](../../guide/en/registration.md#7-the-ue-answers-the-challenge). The setup with the state in a shared store starts as [The state of the users in a store outside the nodes](../../guide/en/README.md#the-state-of-the-users-in-a-store-outside-the-nodes) shows. The tests run with, for example, `go test ./internal/scscf -run 'TestRegistrationRejectsExpiredChallengeBeforeSweep|TestExpiredChallengeKeepsTheRegistration'`.
 
