@@ -20,10 +20,10 @@
 | 旧の章 | 新しい置き場所 | 扱い | 知識の行き先 | 残作業 |
 | --- | --- | --- | --- | --- |
 | preface | 入門の最初 | 改稿 | 読者、到達点、4 つの部、図の根拠の読み方、仕様の版の扱いを新しい preface に残した。「この説明の根拠」「自分で動かす場合」を全章に置く説明は、章ごとに根拠を書く形に変えたので除いた | なし |
-| overview | この実装で流れを追う | 再利用、一部を統合 | 冒頭の問い（番号で相手が鳴る理由）は phone-call に、ノードの仕事と信号と声の道の概念は network-layers に移した。ノードの表、参照点、プロトコル、役割の設定、台数、コードの場所はこの章に残した。「CSCF は、要求の行き先を決めるだけです」と「I-CSCF は何も覚えません」を、制御と中継の違い、長く持つ状態の有無として書き直した | ノードの表と参照点を、地図の参照の章として短くまとめ直す。冗長の節を上級の design-shared-state に寄せる |
+| overview | この実装で流れを追う | 再利用、一部を統合 | 冒頭の問い（番号で相手が鳴る理由）は phone-call に、ノードの仕事と信号と音声の経路の概念は network-layers に移した。ノードの表、参照点、プロトコル、役割の設定、台数、コードの場所はこの章に残した。「CSCF は、要求の行き先を決めるだけです」と「I-CSCF は何も覚えません」を、制御と中継の違い、長く持つ状態の有無として書き直した | ノードの表と参照点を、地図の参照の章として短くまとめ直す。冗長の節を上級の design-shared-state に寄せる |
 | observing | この実装で流れを追う | 保持（改稿は残作業） | キャプチャとラボの読み方、REGISTER と MAR の推定の条件はこの章に残した | 中級の「証拠からどこまで分かるか」として組み直し、HEP の相関の詳細を後ろへ移す |
 | registration | この実装で流れを追う | 再利用、一部を統合 | 登録で決まる 3 つのことの概念と識別子、期限の意味は first-registration と connect-then-register に移した。200 OK のヘッダ、P-Associated-URI のコード、登録のあとに続くことはこの章に残した | 中級の登録の章群の入口として、first-registration と重ならない形に短くする |
-| call | この実装で流れを追う | 再利用、前提を直した | 1 本の通話の概念、offer と answer、声の道は first-call に移した。この構成のノード、Route による立場の判断、メディア中継ノードの制御はこの章に残した。前提から中級の registration-routes を外し、要る概念（登録が発信と着信の経路を用意すること）を章の中で言い直した | トランザクションとダイアログ、offer と answer の詳細を call-signaling に寄せ、この章を構成の追跡に絞る |
+| call | この実装で流れを追う | 再利用、前提を直した | 通話の確立と終了の概念、offer と answer、音声の経路は first-call に移した。この構成のノード、Route による立場の判断、メディア中継ノードの制御はこの章に残した。前提から中級の registration-routes を外し、要る概念（登録が発信と着信の経路を用意すること）を章の中で言い直した | トランザクションとダイアログ、offer と answer の詳細を call-signaling に寄せ、この章を構成の追跡に絞る |
 | services | この実装で流れを追う | 保持（改稿は残作業） | iFC と AS が呼を変える概念はこの章に残した | 利用者に見える転送、規制、音声案内から始め、iFC と AS の内部は中級の mmtel に寄せる |
 | access-and-borders | この実装で流れを追う | 再利用、訂正 | 携帯のアクセスの概念は network-layers と connect-then-register に移した。「SIP Digest では網が端末を確かめるだけ」を、Digest でも rspauth で網を確かめられ、IMS-AKA との違いは認証の材料と P-CSCF との保護にある、と直した | 相互接続の部分を interconnect の入口に分ける |
 | registration-two-registers | 中級 | 保持（改稿は残作業） | SIP Digest の例で、HSS の担当の記録、nonce と H(A1)、2 回目の REGISTER が同じ S-CSCF に届く理由を説明する。first-registration が IMS-AKA の側から同じ問いを短く扱う | Digest の例であることを冒頭で示し、IMS-AKA の標準の例と並べる節を足す |
@@ -54,7 +54,7 @@
 | access-and-borders の IMS-AKA の段落、volte の IMS-AKA の節（日英） | SIP Digest では網が端末を確かめるだけで、IMS-AKA で端末も網を確かめる | SIP Digest でも、この実装は 200 OK の rspauth で UE が網を確かめる。IMS-AKA の違いは、AUTN による網の確認が 401 の時点で起き、RES から応答を作り、P-CSCF との保護の鍵ができること | `internal/scscf/scscf.go` の `bindingResponse`、`internal/ue/ue.go` の `verifyRspauth`、RFC 7616 3.5、TS 33.203 V18.1.0 6.1.1 |
 | design-shared-state の「この実装の判断と限界」（日英） | 期限を処理する台は登録を消してから知らせるので、消したあとで止まると、知らせは出ない | NOTIFY と SAR を送り、HSS が答えてから登録を消す。答えの前に止まれば、借り直した台が SAR を送り直す。NOTIFY は購読を消してから送るので、2 回は届かない | `internal/scscf/scscf.go` の `registrationExpired`、同章の期限の節、`TestAnExpiryWhoseClaimRunsOutWhileItIsHandled` |
 | call の前提（日英） | registration と registration-routes を前提にする | 入門の first-registration と first-call を前提にし、Path と Service-Route は章の中で一文で言い直す | 目次の部の順 |
-| overview のノードの仕事の段落（日英） | CSCF は要求の行き先を決めるだけ。I-CSCF は何も覚えない | CSCF は登録とセッションの信号を制御し、声のパケットは運ばない。I-CSCF は利用者ごとの状態を長く持たない | TS 23.228 V18.12.0 4.6.1〜4.6.3、同章の S-CSCF の認証の説明 |
+| overview のノードの仕事の段落（日英） | CSCF は要求の行き先を決めるだけ。I-CSCF は何も覚えない | CSCF は登録とセッションの信号を制御し、音声のパケットは運ばない。I-CSCF は利用者ごとの状態を長く持たない | TS 23.228 V18.12.0 4.6.1〜4.6.3、同章の S-CSCF の認証の説明 |
 
 ## 11 のデッキ
 
@@ -67,7 +67,7 @@
 | 02-network | この実装で流れを追う（overview）。`jobs` と `reading-map` は入門の network-layers の地図の参照 | 再利用 | 入門の 3 つの層の地図（シーン案の 2）を、無線とパケットコアを含む新しいデッキにする |
 | 03-captures | この実装で流れを追う（observing） | 再利用 | なし |
 | 04-registration | `overview` は入門の first-registration の参照、ほかのシーンは中級 | 再利用 | IMS-AKA の初回登録の前・途中・後（シーン案の 3）を新しいシーンにする。今の `challenge` と `second-register` の nonce と H(A1) は SIP Digest の図で、IMS-AKA に流用しない |
-| 05-call | `overview`、`media`、`unregistered` は入門の first-call の参照、ほかのシーンは中級 | 再利用 | 合図と声の道（シーン案の 1）を新しいデッキの最初のシーンにする |
+| 05-call | `overview`、`media`、`unregistered` は入門の first-call の参照、ほかのシーンは中級 | 再利用 | 信号と音声の経路（シーン案の 1）を新しいデッキの最初のシーンにする |
 | 06-sms | 中級 | 再利用 | なし |
 | 07-mmtel | 中級 | 再利用 | なし |
 | 08-mrf | 中級 | 再利用 | なし |

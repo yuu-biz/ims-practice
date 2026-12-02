@@ -1,29 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" role="img" font-family="Calibri, Carlito, Noto Sans CJK JP, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" role="img" font-family="&quot;Noto Sans JP&quot;, &quot;Noto Sans CJK JP&quot;, &quot;Hiragino Sans&quot;, &quot;Yu Gothic UI&quot;, &quot;Yu Gothic&quot;, Meiryo, sans-serif">
   <title>シーン 3 初回登録で記録するもの（3/4）</title>
   <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#203447" /></marker><marker id="v" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b0601a" /></marker><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c9d2d9" /></marker></defs>
   <rect x="0" y="0" width="640" height="360" fill="#f7f8f8" />
   <rect x="40" y="60" width="250" height="70" fill="#f3e4bb" rx="5" stroke="#203447" stroke-width="1.5" />
-  <text x="165.0" y="90.5" fill="#203447" font-size="15" font-weight="700" text-anchor="middle"><tspan x="165.0" dy="0">AUTN の MAC と SQN を確かめる</tspan><tspan x="165.0" dy="20">→ 網は本物</tspan></text>
+  <text x="165.0" y="90.5" fill="#203447" font-size="15" font-weight="700" text-anchor="middle"><tspan x="165.0" dy="0">AUTN の MAC と SQN を検証</tspan><tspan x="165.0" dy="20">→ 正規の網と確認</tspan></text>
   <line x1="290" y1="95" x2="350" y2="95" stroke="#203447" stroke-width="3" marker-end="url(#a)" />
   <rect x="350" y="60" width="250" height="70" fill="#e5ebef" rx="5" stroke="#203447" stroke-width="1.5" />
-  <text x="475.0" y="90.5" fill="#203447" font-size="15" font-weight="700" text-anchor="middle"><tspan x="475.0" dy="0">RES から応答を作る</tspan><tspan x="475.0" dy="20">鍵そのものは送らない</tspan></text>
+  <text x="475.0" y="90.5" fill="#203447" font-size="15" font-weight="700" text-anchor="middle"><tspan x="475.0" dy="0">RES から認証応答を算出</tspan><tspan x="475.0" dy="20">長期鍵は送信しない</tspan></text>
   <rect x="20" y="150" width="132" height="140" fill="#f3e4bb" rx="5" stroke="#203447" stroke-width="1.5" />
   <rect x="20" y="150" width="132" height="28" fill="#203447" rx="3" />
   <text x="86" y="170" fill="#ffffff" font-size="15" font-weight="700" text-anchor="middle">UE</text>
-  <text x="30" y="200" fill="#203447" font-size="13" font-weight="400" text-anchor="start"><tspan x="30" dy="0">網を確かめた</tspan><tspan x="30" dy="17">RES、CK、IK</tspan><tspan x="30" dy="17">仮の保護</tspan></text>
+  <text x="30" y="200" fill="#203447" font-size="13" font-weight="400" text-anchor="start"><tspan x="30" dy="0">網を認証済み</tspan><tspan x="30" dy="17">RES、CK、IK</tspan><tspan x="30" dy="17">一時的な SA</tspan></text>
   <rect x="176" y="150" width="132" height="140" fill="#ffffff" rx="5" stroke="#203447" stroke-width="1.5" />
   <rect x="176" y="150" width="132" height="28" fill="#203447" rx="3" />
   <text x="242" y="170" fill="#ffffff" font-size="15" font-weight="700" text-anchor="middle">P-CSCF</text>
-  <text x="186" y="200" fill="#203447" font-size="13" font-weight="400" text-anchor="start"><tspan x="186" dy="0">CK、IK</tspan><tspan x="186" dy="17">仮の保護</tspan></text>
+  <text x="186" y="200" fill="#203447" font-size="13" font-weight="400" text-anchor="start"><tspan x="186" dy="0">CK、IK</tspan><tspan x="186" dy="17">一時的な SA</tspan></text>
   <rect x="332" y="150" width="132" height="140" fill="#ffffff" rx="5" stroke="#203447" stroke-width="1.5" />
   <rect x="332" y="150" width="132" height="28" fill="#203447" rx="3" />
   <text x="398" y="170" fill="#ffffff" font-size="15" font-weight="700" text-anchor="middle">S-CSCF</text>
-  <text x="342" y="200" fill="#203447" font-size="13" font-weight="400" text-anchor="start"><tspan x="342" dy="0">問い</tspan><tspan x="342" dy="17">XRES、CK、IK</tspan><tspan x="342" dy="17">着信の宛先は無い</tspan></text>
+  <text x="342" y="200" fill="#203447" font-size="13" font-weight="400" text-anchor="start"><tspan x="342" dy="0">チャレンジ</tspan><tspan x="342" dy="17">XRES、CK、IK</tspan><tspan x="342" dy="17">着信の宛先は無い</tspan></text>
   <rect x="488" y="150" width="132" height="140" fill="#ffffff" rx="5" stroke="#203447" stroke-width="1.5" />
   <rect x="488" y="150" width="132" height="28" fill="#203447" rx="3" />
   <text x="554" y="170" fill="#ffffff" font-size="15" font-weight="700" text-anchor="middle">HSS</text>
-  <text x="498" y="200" fill="#203447" font-size="13" font-weight="400" text-anchor="start"><tspan x="498" dy="0">加入者の情報</tspan><tspan x="498" dy="17">担当の S-CSCF</tspan><tspan x="498" dy="17">（登録は途中）</tspan></text>
+  <text x="498" y="200" fill="#203447" font-size="13" font-weight="400" text-anchor="start"><tspan x="498" dy="0">加入者情報</tspan><tspan x="498" dy="17">担当の S-CSCF</tspan><tspan x="498" dy="17">（登録は進行中）</tspan></text>
   <rect x="0" y="316" width="640" height="44" fill="#203447" />
-  <text x="320.0" y="344" fill="#ffffff" font-size="18" text-anchor="middle">UE に寄る。答える前に、端末が網を確かめる</text>
+  <text x="320.0" y="344" fill="#ffffff" font-size="18" text-anchor="middle">UE を拡大する。応答する前に端末が網を認証する</text>
   <text x="12" y="22" fill="#6b7b88" font-size="13">シーン 3 初回登録で記録するもの（3/4）</text>
 </svg>

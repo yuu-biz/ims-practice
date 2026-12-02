@@ -1,10 +1,10 @@
 # Connecting and registering
 
-Sometimes a smartphone shows signal bars and "4G", the web works, and yet calls do not. Being connected to the network and being able to make calls are different states. This chapter divides the time from switching on to making calls into three procedures: connecting to the network, learning IMS's point of contact, and registering in IMS. Then it sorts out the kinds of "name" and "destination" that registration uses.
+Sometimes a smartphone shows signal bars and "4G", the web works, and yet calls do not. Being connected to the network and being able to make calls are different states. This chapter divides the time from switching on to making calls into four procedures: reaching the network by radio, attaching to the packet core, discovering the P-CSCF, and registering in IMS. Then it sorts out the kinds of "name" and "destination" that registration uses.
 
 ## From switching on to making calls
 
-A VoLTE phone goes through these procedures in order. None can start before the one before it is done.
+A VoLTE phone goes through these procedures in order. The P-CSCF may be discovered within the attach, but as a rule each procedure starts once the one before it is done.
 
 ![The time from switching on to making calls. The phone reaches a base station by radio, attaches to the packet core and receives an IP address, a default bearer and the address of the P-CSCF. Signal bars and 4G now show and the web works, but calls do not. Then the phone sends an IMS registration to the P-CSCF, and only when the 200 OK comes back can it make and receive calls](illustrations/connect-then-register.svg)
 
@@ -67,6 +67,6 @@ type ActivateDefaultEPSBearerContextRequest struct {
 }
 ```
 
-This message, which sets up the default bearer, carries the bearer's quality (`EPSQoS`), the name of what the phone connects to (`AccessPointName`), the phone's IP address (`PDNAddress`), and the list of P-CSCF addresses (`ProtocolConfigurationOptions`). Steps 2 and 3 above are done in one message. The stub leaves out the check of the SIM subscriber, the radio and the forwarding of packets. The softphone UE skips steps 2 and 3 and sends its REGISTER straight to the P-CSCF address in its configuration.
+This message, which sets up the default bearer, carries the bearer's quality (`EPSQoS`), the name of what the phone connects to (`AccessPointName`), the phone's IP address (`PDNAddress`), and the list of P-CSCF addresses (`ProtocolConfigurationOptions`). The address assignment of step 2 and the P-CSCF of step 3 come in one message. The stub leaves out the check of the SIM subscriber, the radio and the forwarding of packets. The softphone UE skips steps 2 and 3 and sends its REGISTER straight to the P-CSCF address in its configuration.
 
 Both UEs do step 4, registration, by the same IMS procedure. The next chapter looks at who checks whom in that registration, and what each node keeps. [The first registration](first-registration.md)

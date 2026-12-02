@@ -6,7 +6,7 @@ UE 1 は INVITE を、登録で受け取った Service-Route に沿って、自�
 
 応答は INVITE の道を逆にたどって UE 1 に戻ります。UE 2 が鳴ってから応答し、UE 1 が ACK を返すと、通話が始まります。音声は信号と同じ道を通りません。RTP は CSCF を 1 台も通らず、UE とメディア中継ノード（IMS-AGW）のあいだだけを流れます。最後に、どちらかが BYE を送って通話を終えます。
 
-この章は、入門の [最初の登録](first-registration.md) と [1 本の通話](first-call.md) を前提にします。登録で決まった Service-Route、Path、P-CSCF の IP の対応付けを、ここではそのまま使います。Service-Route は UE から自分の S-CSCF への経路、Path は S-CSCF から UE が登録に使った P-CSCF への経路です。2 つの経路が各ノードでどの条件で使われるかは、中級の [Path と Service-Route の使い分け](registration-routes.md) で詳しく見ます。
+この章は、入門の [初回登録](first-registration.md) と [通話の確立から終了まで](first-call.md) を前提にします。登録で決まった Service-Route、Path、P-CSCF の IP の対応付けを、ここではそのまま使います。Service-Route は UE から自分の S-CSCF への経路、Path は S-CSCF から UE が登録に使った P-CSCF への経路です。2 つの経路が各ノードでどの条件で使われるかは、中級の [Path と Service-Route の使い分け](registration-routes.md) で詳しく見ます。
 
 ## この章で扱う構成
 
@@ -68,7 +68,7 @@ P-CSCF は、登録のときに `sip:term@pcscf...` を Path に入れました�
 発信者の側の P-CSCF は、次のことをしてから S-CSCF に送ります（TS 24.229 5.2.6.3.3）。
 
 - 残りの Route が、登録のときの Service-Route と同じかを確かめます。
-- P-Asserted-Identity に、UE 1 の既定の公開の識別子を入れます。網が信じるのは From ではなく、このヘッダです。
+- P-Asserted-Identity に、UE 1 の既定のパブリックユーザ識別子を入れます。網が信じるのは From ではなく、このヘッダです。
 - Record-Route に自分を入れます。この通話のあとの要求も P-CSCF を通るようにするためです。
 - メディア中継ノードにコンテキストを作らせ、SDP のアドレスを中継ノードのものに書き換えます。これは「音声は中継ノードを通る」の節で見ます。
 
@@ -151,7 +151,7 @@ AS から戻った INVITE の Request-URI は、まだ `tel:+1-202-555-0102` で
 
 ## 着信者の S-CSCF を探す（I-CSCF と LIR）
 
-I-CSCF は、着信者を担当する S-CSCF を知りません。そこで、着信者の公開の識別子を入れた LIR（Location-Info-Request、Cx のコマンド 302）を HSS に送ります（TS 24.229 5.3.2.1、TS 29.228 6.1.4）。UE 2 は登録しているので、HSS は DIAMETER_SUCCESS と、UE 2 が登録した S-CSCF の Server-Name で答えます。
+I-CSCF は、着信者を担当する S-CSCF を知りません。そこで、着信者のパブリックユーザ識別子を入れた LIR（Location-Info-Request、Cx のコマンド 302）を HSS に送ります（TS 24.229 5.3.2.1、TS 29.228 6.1.4）。UE 2 は登録しているので、HSS は DIAMETER_SUCCESS と、UE 2 が登録した S-CSCF の Server-Name で答えます。
 
 ![I-CSCF は LIR で着信者の S-CSCF を尋ね、HSS は LIA で Server-Name を返す](figures/05-call.entry.lia.svg)
 
