@@ -708,14 +708,14 @@ units:
       - TS 29.333, TS 29.334
       - RFC 3263, RFC 6116
     evidence: [code, test]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
   - id: overview-roles-by-configuration
     question:
       ja: 役割を設定で選ぶとはどういうことで、台数を増やすときに何を意味するのか
       en: What does choosing a role by configuration mean, and what does it mean for running several instances
     setup: deploy/compose, one cmd/ims node per role; the redundant setup of deploy/redundancy for the shared store
     chapter: overview
-    scenes: [01-packages/one-binary, 01-packages/state]
+    scenes: [01-packages/one-binary]
     code:
       - internal/config/config.go:knownRoles
       - internal/config/config.go:Config
@@ -727,7 +727,7 @@ units:
     standards:
       - TS 23.228 V20.1.0
     evidence: [code, test]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
   - id: observing-observed-and-inferred
     question:
       ja: キャプチャとラボのシーケンス図は、それぞれ何を観測し、何を推定しているのか
@@ -749,7 +749,7 @@ units:
       - TS 24.229 V18.11.0 5.7.5, 5.7.5.1, 5.2.6.3.3
       - RFC 3539 3.4.1
     evidence: [code, test]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
   - id: observing-transactions-and-dialogs
     question:
       ja: キャプチャの中で、トランザクションとダイアログをどう見分けるのか
@@ -792,7 +792,7 @@ units:
       - RFC 3550 5.1
       - TS 24.011 table 7.7
     evidence: [code, test]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
   - id: call-route
     question:
       ja: 電話番号しか知らない UE の INVITE は、どうやって相手の UE に届くのか

@@ -10,11 +10,19 @@ I-CSCF          S-CSCF          HSS
    |               |------------>|
 ```
 
-ブリッジで採ったキャプチャにも、この 2 通は写ります。ところが、REGISTER の Call-ID を手がかりに MAR を探しても見つかりません。MAR に入っているのは Diameter の Session-Id で、どの REGISTER を受けて送ったかは書かれていないからです。
+ブリッジで採ったキャプチャにも、この 2 通は写ります。ところが、REGISTER の Call-ID を手がかりに MAR を探しても見つかりません。MAR に入っているのは Diameter の Session-Id で、どの REGISTER を受けて送ったかは書かれていないからです。それでもラボのシーケンス図は、この MAR を REGISTER と同じ図に載せます。MAR を送った S-CSCF が直前の 2 秒以内に受け取った、同じ利用者の REGISTER を探して結び付けるからです。同じ利用者からの要求がその間に重なると、別の REGISTER に結び付くことがあります。
 
-では、ラボはどの REGISTER と MAR を同じ図に載せるのでしょうか。ラボに届くメッセージのコピーから、MAR を送った S-CSCF が直前の 2 秒以内に受け取った、同じ利用者の REGISTER を探します。同じ利用者からの要求がその間に重なると、別の REGISTER に結び付くことがあります。
+この章では、キャプチャとラボのシーケンス図がそれぞれ何を観測し、何を推定しているのかを説明します。メッセージの中身と、メッセージに書かれた識別子から分かることは観測です。トランザクションとダイアログは、RFC 3261 の規則に従って、キャプチャの中の識別子だけで見分けられます。一方、Cx と Rx のメッセージがどの SIP の要求のためのものか、どのダイアログが 1 つの通話かは、メッセージのどこにも書かれていません。ラボは、手順の順序と P-Charging-Vector の値から推定します。条件ごとに、どの関数が何を判断し、どの状態が変わり、シーケンス図に何が出るかを追います。
+
+この章は、入門の [初回登録](first-registration.md) と [通話の確立から終了まで](first-call.md) で扱った登録と通話を前提にします。
+
+## この章で扱う構成
+
+`deploy/compose` の構成です。ノードはすべて 1 つの Docker のネットワーク（172.28.0.0/24）につながり、そのブリッジの名前は `ims0` です。キャプチャ用のコンテナ `capture` がブリッジを聞き、ラボ（172.28.0.60）がノードからのコピーを UDP の 9060 番で受けます。トランザクションとダイアログの規則は RFC 3261 の条項で書きます。
 
 ## 観測したことと推定したこと
+
+根拠は 2 つあります。キャプチャは、ブリッジ `ims0` を通ったパケットそのものです。ラボのシーケンス図は、各ノードが送受信した SIP と Diameter のメッセージのコピー（HEP の形式）を、ラボが集めて描いたものです。どちらにも観測と推定が混ざっています。
 
 | 知りたいこと | キャプチャ | ラボのシーケンス図 |
 | --- | --- | --- |
@@ -28,118 +36,43 @@ I-CSCF          S-CSCF          HSS
 
 本の図は、このどちらでもありません。手順書とコードから描いた模式図です。値を確かめたいときは、キャプチャが根拠になります。
 
-## この章で扱う構成
+## キャプチャはブリッジを通ったものを写す
 
-`deploy/compose` の構成です。ノードはすべて 1 つの Docker のネットワーク（172.28.0.0/24）につながり、そのブリッジの名前は `ims0` です。キャプチャ用のコンテナ `capture` がブリッジを聞き、ラボ（172.28.0.60）がノードからのコピーを UDP の 9060 番で受けます。トランザクションとダイアログの規則は RFC 3261 の条項で書きます。
+![ノードがすべて 1 つのブリッジにつながり、capture がそのブリッジを聞いて、起動した時刻の名前のファイルに書く](figures/03-captures.one-file.file.svg)
 
-## ラボはノードが送るコピーから組み立てる
+`capture` のコンテナは、ノードのネットワークに入らず、ホストのネットワークをそのまま使います。そこからブリッジ `ims0` の上の tcpdump を動かし、すべてのパケットを `captures/ims-<UTC の起動時刻>.pcap` に書きます。ノードは、このコンテナで tcpdump が動き出してから起動します。そのため、各ノードが最初に送るメッセージもファイルに入ります。起動するたびに新しいファイルができ、ファイルは削除するまで残ります。2 つの網をつなぐ構成では、2 つの網と網のあいだのリンクの 3 つのブリッジに、それぞれキャプチャのコンテナとファイルができます。
 
-![ノードからノードへの INVITE が 1 つあり、送った P-CSCF と受け取った S-CSCF の両方が、そのコピーを UDP 9060 でラボに送る](figures/03-captures.copies.received.svg)
+キャプチャに写らないものもあります。1 つは、ノードが自分自身に送るメッセージです。この網の S-CSCF は 1 台なので、発信者と着信者の両方を受け持ちます。最初の INVITE は I-CSCF を通りますが、S-CSCF はどちらの側でも Record-Route に自分を足します。そのため、ダイアログの中の PRACK、ACK、BYE とその応答は、S-CSCF から同じ S-CSCF へ送られます。これらのメッセージはコンテナの外に出ないので、ブリッジには現れません。もう 1 つは、tcpdump が取りこぼしたパケットです。キャプチャのスクリプトは、その起き方と、減らすための設定を説明しています。
 
-ノードは、設定に `hep` の項目があると、送受信した SIP と Diameter のメッセージのコピーをラボに送ります。UE シミュレータは `-hep lab:9060` を付けると送ります。形式は HEP のバージョン 3 で、UDP の 9060 番に送りっぱなしです。ノードはラボの応答を待たず、ラボはノードに状態を問い合わせません。ラボは IMS の一部ではなく、呼の経路にもいません。
+[images/capture/capture.sh](../../../images/capture/capture.sh)
 
-1 つのメッセージには、送った側と受け取った側の 2 つのコピーが届きます。コピーもブリッジを通るので、キャプチャには UDP の 9060 番へのパケットとして入ります。Wireshark は HEP を標準では解読しないので、`not udp.port == 9060` で隠します。
-
-HEP は、ノードがそのメッセージを送ったのか受け取ったのかを伝えません。ラボは、メッセージの送信元と宛先を、コピーを送ってきたノードのアドレスと比べて、向きを決めます。
-
-### 2 つのコピーを 1 本の矢印にする
-
-![ラボが、送信元、宛先、中身が同じ 2 つのコピーを 1 本の矢印にまとめる。まったく同じ中身の再送は別の矢印になる](figures/03-captures.one-arrow.join.svg)
-
-ラボの画面がシーケンス図を描くとき、2 つのコピーを 1 本の矢印にまとめます。
-
-[web/lab/src/ladder.ts](../../../web/lab/src/ladder.ts)
-
-```ts
-// A send and a recv with the same payload, src and dst are one message on
-// the wire. Each key keeps a queue of arrows still missing a side, so that
-// identical retransmissions stay separate arrows, and a recv captured
-// before its send still pairs.
-export function pairArrows(ordered: Message[]): Arrow[] {
-  const arrows: Arrow[] = [];
-  const unpaired = new Map<string, Arrow[]>();
-  for (const m of ordered) {
-    const key = JSON.stringify([m.protocol, m.src, m.dst, m.payload]);
-    const waiting = unpaired.get(key) ?? [];
-    const match = waiting.findIndex(
-      (a) => a.messages.length < 2 && (m.direction === "" || !a.messages.some((seen) => seen.direction === m.direction)),
-    );
-    const partner = match >= 0 ? waiting[match] : undefined;
-    if (partner) {
-      partner.messages.push(m);
-      waiting.splice(match, 1);
-      continue;
-    }
-    const arrow: Arrow = {
-      from: hostOf(m.src),
-      to: hostOf(m.dst),
-      protocol: m.protocol,
-      summary: m.summary,
-      messages: [m],
-    };
-    arrows.push(arrow);
-    unpaired.set(key, [...waiting, arrow]);
-  }
-  return arrows;
-}
+```sh
+# The kernel keeps the packets that tcpdump has not written out yet in a
+# buffer of its own, and drops the ones that no longer fit. A dropped
+# packet leaves a hole that nothing in the file points at: the capture
+# simply does not hold that message, and whoever reads the file sees the
+# flow go on without it. -B asks for 32 MiB rather than the 2 MiB that
+# the default gives, so that a burst on the bridge does not fill the
+# buffer while tcpdump waits for the processor. -U writes each packet out
+# as it comes, so that a reader of the file sees the flow as it happens.
+exec tcpdump -i "$iface" -U -n -B 32768 -w "$file"
 ```
 
-入力は、時刻の順に並べたコピーです。キーは、プロトコル、送信元、宛先、中身の 4 つです。同じキーの矢印のうち、まだ片側しか無く、同じ向きのコピーをまだ持っていないものがあれば、そこに加えます。無ければ新しい矢印にします。そのため、受け取った側のコピーが先に届いても組になります。まったく同じ中身を 2 回送った再送は、送る側のコピーが 2 つあるので、2 本の矢印になります。片側のノードしかコピーを送らないメッセージ（HEP を送らないソフトフォンとのやり取りなど）は、コピー 1 つの矢印になります。
+カーネルは、tcpdump がまだ書き出していないパケットを自分のバッファに溜め、入りきらないものを捨てます。捨てたパケットは、ファイルのどこにも跡を残しません。読む人には、そのメッセージが無いまま流れが進んだように見えます。`-B 32768` はそのバッファを既定の 2 メビバイトから 32 メビバイトに広げ、`-U` は届いたパケットをすぐ書き出します。キャプチャに無いことは、送られなかったことの証明になりません。
 
-ここまでは観測です。矢印 1 本が、ネットワークの上の 1 つのメッセージにあたります。矢印の順は、各ノードがコピーに入れた時刻の順です。この構成は 1 台のマシンの上で動くので、どのノードの時刻も同じ時計から来ます。
+### 登録の前から写っているもの
 
-## Cx と Rx の結び付きはラボの推定
+UE が何もしないうちから、ファイルには Diameter の接続ができる様子が入っています。表示フィルタ `diameter` で見えます。
 
-![S-CSCF が REGISTER を受け取り、MAR を送る。ラボは、同じノードが 2 秒以内に受け取った、同じ利用者を指す SIP の要求に、その MAR を結び付ける](figures/03-captures.infer.link.svg)
-
-シーケンス図には、REGISTER と、そのために送った UAR、MAR、SAR が並びます。しかし Cx のメッセージには、どの SIP の要求のために送ったかが書かれていません。Diameter の Session-Id と SIP の Call-ID は無関係で、HEP も結び付きを運びません。そこでラボは、手順の決まりから推定します。
-
-[internal/lab/causes.go](../../../internal/lab/causes.go)
-
-```go
-// callIDOf is the Call-ID of the SIP request that caused the Cx request
-// d, which the node at from sent at t, or "" when none did.
-func (ix causeIndex) callIDOf(d *diameterMessage, from netip.Addr, t time.Time) string {
-	var best cause
-	for _, rule := range diameterCauses[d.Code] {
-		for _, identity := range d.identities(rule.avp) {
-			list := ix[causeKey{from, rule.field, identity}]
-			// Newest first. The copies of one node arrive in the order it
-			// sent them, so an older one ends the search.
-			for i := len(list) - 1; i >= 0; i-- {
-				c := list[i]
-				if c.time.After(t) {
-					continue
-				}
-				if t.Sub(c.time) > causeWindow {
-					break
-				}
-				if best.callID == "" || c.time.After(best.time) || c.time.Equal(best.time) && c.id > best.id {
-					best = c
-				}
-				break
-			}
-		}
-	}
-	return best.callID
-}
-```
-
-入力は、ノード `from` が時刻 `t` に送った Cx か Rx の要求 `d` です。`diameterCauses` は、コマンドごとに、利用者を指す AVP と、それと比べる SIP の側の値を挙げています。UAR、MAR、SAR では、User-Name が REGISTER の Authorization のユーザー名と、Public-Identity が REGISTER の To と比べられます。LIR では、Public-Identity が要求の Request-URI と比べられます。Rx の最初の AAR では、Framed-IP-Address が、SDP の付いたメッセージか REGISTER の送信元のアドレスと比べられます。
-
-関数は、同じノードが受け取った、同じ値を持つ SIP のメッセージを新しい順にたどります。要求より後に受け取ったものは飛ばし、`causeWindow`（2 秒）より前のものに来たら探すのをやめます。条件に合ういちばん新しいものの Call-ID が、その要求の Call-ID になります。応答と、同じセッションのあとのメッセージは、Session-Id で同じ Call-ID を受け継ぎます。
-
-この規則は、手順が決まっているから当たります。I-CSCF が REGISTER を受けてすぐ UAR を送る、S-CSCF が REGISTER を受けてすぐ MAR を送る、という順です。そのため、次のときには外れます。
-
-- **タイマーが始めた要求。** 登録の期限が切れて S-CSCF が送る SAR は、どの SIP の要求のためでもありません。それでも、同じ利用者の REGISTER を 2 秒以内に受け取っていれば、その REGISTER に結び付きます。2 秒より前なら、どこにも結び付きません。
-- **同じ利用者の要求が 2 秒以内に重なったとき。** いちばん新しいものが選ばれます。前の要求のための Cx が、あとから届いた要求の後に送られると、あとのほうに結び付きます。
-- **HSS が自分から送るもの。** 加入を変えたときの PPR と、加入を消したときの RTR は、SIP の要求を受けて送るものではないので、どのシーケンス図にも結び付きません。キャプチャにはあります。
-
-ラボの画面は、矢印を選ぶと、Cx と Rx のメッセージの詳細の **Link to this ladder** に、この結び付きがラボの推定で、メッセージに書かれたものではないことを出します。
+| 見るもの | 何が見えるか |
+| --- | --- |
+| CER と CEA | 3868 番への 7 本の接続。I-CSCF と S-CSCF は Cx、2 つの AS は Sh、IP-SM-GW から SC へは SGd、SC から HSS へは S6c、P-CSCF から PCRF へは Rx |
+| DWR と DWA | 約 30 秒なにも受け取らなかった側が、相手が動いているかを確かめる（RFC 3539 3.4.1） |
+| DPR と DPA | 止まるノードが、接続を閉じる前に相手に伝える。S-CSCF を止めると Disconnect-Cause が `REBOOTING` の DPR を送る |
 
 ## キャプチャの中のトランザクションとダイアログ
 
-キャプチャで SIP を読むときは、トランザクションとダイアログを分けて見ます。トランザクションは、1 つの要求と、それへの応答の組です（RFC 3261 17）。ダイアログは、2 つの UA のあいだで続く関係で、INVITE が作り、BYE で終わります（RFC 3261 12）。
+キャプチャで SIP を読むときは、トランザクションとダイアログを分けて見ます。トランザクションは、1 つの要求と、それへの応答の組です（RFC 3261 17）。ダイアログは、2 つの UA のあいだで続く関係で、INVITE が作り、BYE で終わります（RFC 3261 12）。どちらもメッセージに書かれた識別子だけで決まります。キャプチャだけで見分けられるのはそのためです。
 
 ![UE 1 から P-CSCF、S-CSCF を通って MMTel AS に INVITE が届く。区間ごとに一番上の Via の branch が新しくなり、Call-ID は変わらない](figures/03-captures.transactions.hops.svg)
 
@@ -197,7 +130,7 @@ From のタグは要求を出した側が、To のタグは応答した側が付
 
 プロキシはダイアログを作りませんが、MMTel AS は違います。MMTel AS は routeing B2BUA で（TS 24.229 5.7.5）、受け取った INVITE に自分で応答し、自分の Call-ID を付けた新しい INVITE を送ります。そのため、UE 1 から UE 2 への通話は、UE 1 と発信側の AS、2 つの AS のあいだ、着信側の AS と UE 2 の 3 つのダイアログになります。Call-ID で絞ったフィルタは、そのうちの 1 つだけを残します。
 
-3 つのダイアログを 1 つの通話として見せるのは、ラボの解釈です。手がかりは、網の中のどのダイアログにもある P-Charging-Vector の icid-value です。発信側の P-CSCF が入れ、それぞれの AS が残した値です（TS 24.229 5.2.6.3.3 の手順 7、5.7.5.1）。
+ダイアログまでは識別子で決まりますが、3 つのダイアログを 1 つの通話として見せるのは、ラボの解釈です。手がかりは、網の中のどのダイアログにもある P-Charging-Vector の icid-value です。発信側の P-CSCF が入れ、それぞれの AS が残した値です（TS 24.229 5.2.6.3.3 の手順 7、5.7.5.1）。値そのものは観測できますが、同じ値のダイアログを 1 つの通話と呼ぶのは、ラボが決めたことです。
 
 [internal/lab/store.go](../../../internal/lab/store.go)
 
@@ -228,39 +161,139 @@ func (st *store) joinCall(e *callIDEntry, s *sip.Message, callID string) bool {
 
 ラボは、ダイアログを作る最初の INVITE（To にタグが無いもの）のコピーに icid-value があれば、そのダイアログを、同じ値の通話に加えます。UE 自身の INVITE のコピーには、まだ P-Charging-Vector がありません。P-CSCF が足すので、次の区間のコピーで加わります。P-CSCF は UE に送るものからこのヘッダを消すので、UE の側では値を見られません。Calls のパネルの Dialogs の列が、まとめたダイアログの数です。
 
-## キャプチャはブリッジを通ったものを写す
+## Cx と Rx の結び付きはラボの推定
 
-![ノードがすべて 1 つのブリッジにつながり、capture がそのブリッジを聞いて、起動した時刻の名前のファイルに書く](figures/03-captures.one-file.file.svg)
+![S-CSCF が REGISTER を受け取り、MAR を送る。ラボは、同じノードが 2 秒以内に受け取った、同じ利用者を指す SIP の要求に、その MAR を結び付ける](figures/03-captures.infer.link.svg)
 
-`capture` のコンテナは、ノードのネットワークに入らず、ホストのネットワークをそのまま使います。そこからブリッジ `ims0` の上の tcpdump を動かし、すべてのパケットを `captures/ims-<UTC の起動時刻>.pcap` に書きます。ノードは、このコンテナで tcpdump が動き出してから起動します。そのため、各ノードが最初に送るメッセージもファイルに入ります。起動するたびに新しいファイルができ、ファイルは削除するまで残ります。2 つの網をつなぐ構成では、2 つの網と網のあいだのリンクの 3 つのブリッジに、それぞれキャプチャのコンテナとファイルができます。
+シーケンス図には、REGISTER と、そのために送った UAR、MAR、SAR が並びます。しかし Cx のメッセージには、どの SIP の要求のために送ったかが書かれていません。Diameter の Session-Id と SIP の Call-ID は無関係で、ラボへのコピーも結び付きを運びません。そこでラボは、手順の決まりから推定します。
 
-キャプチャに写らないものもあります。1 つは、ノードが自分自身に送るメッセージです。この網の S-CSCF は 1 台なので、発信者と着信者の両方を受け持ちます。最初の INVITE は I-CSCF を通りますが、S-CSCF はどちらの側でも Record-Route に自分を足します。そのため、ダイアログの中の PRACK、ACK、BYE とその応答は、S-CSCF から同じ S-CSCF へ送られます。これらのメッセージはコンテナの外に出ないので、ブリッジには現れません。もう 1 つは、tcpdump が取りこぼしたパケットです。キャプチャのスクリプトは、その起き方と、減らすための設定を説明しています。
+[internal/lab/causes.go](../../../internal/lab/causes.go)
 
-[images/capture/capture.sh](../../../images/capture/capture.sh)
-
-```sh
-# The kernel keeps the packets that tcpdump has not written out yet in a
-# buffer of its own, and drops the ones that no longer fit. A dropped
-# packet leaves a hole that nothing in the file points at: the capture
-# simply does not hold that message, and whoever reads the file sees the
-# flow go on without it. -B asks for 32 MiB rather than the 2 MiB that
-# the default gives, so that a burst on the bridge does not fill the
-# buffer while tcpdump waits for the processor. -U writes each packet out
-# as it comes, so that a reader of the file sees the flow as it happens.
-exec tcpdump -i "$iface" -U -n -B 32768 -w "$file"
+```go
+// callIDOf is the Call-ID of the SIP request that caused the Cx request
+// d, which the node at from sent at t, or "" when none did.
+func (ix causeIndex) callIDOf(d *diameterMessage, from netip.Addr, t time.Time) string {
+	var best cause
+	for _, rule := range diameterCauses[d.Code] {
+		for _, identity := range d.identities(rule.avp) {
+			list := ix[causeKey{from, rule.field, identity}]
+			// Newest first. The copies of one node arrive in the order it
+			// sent them, so an older one ends the search.
+			for i := len(list) - 1; i >= 0; i-- {
+				c := list[i]
+				if c.time.After(t) {
+					continue
+				}
+				if t.Sub(c.time) > causeWindow {
+					break
+				}
+				if best.callID == "" || c.time.After(best.time) || c.time.Equal(best.time) && c.id > best.id {
+					best = c
+				}
+				break
+			}
+		}
+	}
+	return best.callID
+}
 ```
 
-カーネルは、tcpdump がまだ書き出していないパケットを自分のバッファに溜め、入りきらないものを捨てます。捨てたパケットは、ファイルのどこにも跡を残しません。読む人には、そのメッセージが無いまま流れが進んだように見えます。`-B 32768` はそのバッファを既定の 2 メビバイトから 32 メビバイトに広げ、`-U` は届いたパケットをすぐ書き出します。キャプチャに無いことは、送られなかったことの証明になりません。
+入力は、ノード `from` が時刻 `t` に送った Cx か Rx の要求 `d` です。`diameterCauses` は、コマンドごとに、利用者を指す AVP と、それと比べる SIP の側の値を挙げています。UAR、MAR、SAR では、User-Name が REGISTER の Authorization のユーザー名と、Public-Identity が REGISTER の To と比べられます。LIR では、Public-Identity が要求の Request-URI と比べられます。Rx の最初の AAR では、Framed-IP-Address が、SDP の付いたメッセージか REGISTER の送信元のアドレスと比べられます。
 
-### 登録の前から写っているもの
+関数は、同じノードが受け取った、同じ値を持つ SIP のメッセージを新しい順にたどります。要求より後に受け取ったものは飛ばし、`causeWindow`（2 秒）より前のものに来たら探すのをやめます。条件に合ういちばん新しいものの Call-ID が、その要求の Call-ID になります。応答と、同じセッションのあとのメッセージは、Session-Id で同じ Call-ID を受け継ぎます。
 
-UE が何もしないうちから、ファイルには Diameter の接続ができる様子が入っています。表示フィルタ `diameter` で見えます。
+この推定が正しくなるのは、手順の順序が決まっているからです。I-CSCF は REGISTER を受けてすぐ UAR を送り、S-CSCF は REGISTER を受けてすぐ MAR を送ります。そのため、次のときには外れます。
 
-| 見るもの | 何が見えるか |
+- **タイマーが始めた要求。** 登録の期限が切れて S-CSCF が送る SAR は、どの SIP の要求のためでもありません。それでも、同じ利用者の REGISTER を 2 秒以内に受け取っていれば、その REGISTER に結び付きます。2 秒より前なら、どこにも結び付きません。
+- **同じ利用者の要求が 2 秒以内に重なったとき。** いちばん新しいものが選ばれます。前の要求のための Cx が、あとから届いた要求の後に送られると、あとのほうに結び付きます。
+- **HSS が自分から送るもの。** 加入を変えたときの PPR と、加入を消したときの RTR は、SIP の要求を受けて送るものではないので、どのシーケンス図にも結び付きません。キャプチャにはあります。
+
+ラボの画面は、矢印を選ぶと、Cx と Rx のメッセージの詳細の **Link to this ladder** に、この結び付きがラボの推定で、メッセージに書かれたものではないことを出します。
+
+## 条件と結果のまとめ
+
+| 条件 | 判断する関数 | 変わる状態 | 結果 | 根拠 |
+| --- | --- | --- | --- | --- |
+| 応答の一番上の Via の branch と CSeq のメソッドが、送った要求と同じ | `clientKey` | なし | その要求のトランザクションの応答として扱う | RFC 3261 17.1.3 |
+| 受け取った要求の branch、sent-by、メソッドが、前の要求と同じ（ACK は INVITE と同じとみなす） | `serverKey` | なし | 新しい要求ではなく再送として扱う | RFC 3261 17.2.3 |
+| Call-ID と 2 つのタグが同じ | `DialogID` | なし | 同じダイアログ。プロキシの前後でも変わらない | RFC 3261 12 |
+| To にタグの無い INVITE のコピーに icid-value がある | `joinCall` | その icid-value の通話にダイアログを加える | 同じ icid-value のダイアログを 1 つの通話として見せる | 値は TS 24.229 5.2.6.3.3 の手順 7、5.7.5.1。まとめるのはラボの解釈 |
+| UE 自身の INVITE のコピーで、P-Charging-Vector が無い | `joinCall` | なし | P-CSCF の次の区間のコピーで加わる | この実装 |
+| Cx か Rx の要求の利用者の値が、同じノードが 2 秒以内に受け取った SIP の要求の値と合う | `callIDOf` | セッションにその Call-ID を記録する | その要求のシーケンス図に載る。応答と同じセッションのあとのメッセージも同じ Call-ID を受け継ぐ | ラボの推定 |
+| 同じ利用者の要求が 2 秒以内に重なる | `callIDOf` | いちばん新しい要求の Call-ID を記録する | あとの要求の図に載ることがある | ラボの推定 |
+| 利用者が合わない、別のノードが受けた、2 秒より前、HSS が自分から送った | `callIDOf` | 結び付きを記録しない | どのシーケンス図にも載らない。キャプチャにはある | ラボの推定 |
+
+## 標準が決めることと、ラボの解釈
+
+表の上の 3 行は RFC 3261 の規則です。どのキャプチャでも、同じ識別子から同じトランザクションとダイアログが決まります。icid-value を網の中のダイアログに運ぶことも、TS 24.229 が P-CSCF と AS に求めることです。
+
+それ以外は、この実装のラボが観測のために決めたことです。ノードがコピーを送ること、コピーから矢印を作ること、同じ icid-value のダイアログを 1 つの通話と呼ぶこと、Cx と Rx を 2 秒と同じ利用者の規則で SIP の要求に結び付けることは、IMS の手順ではありません。どのノードもラボの応答を待たないので、推定が外れても、信号の流れは変わりません。変わるのはシーケンス図に何を並べるかだけです。
+
+トランザクションの図の branch、Call-ID、タグは、説明のために短く書いた例です。ほかの図は、この構成の動きを手順書から描いた模式図で、どちらもキャプチャそのものではありません。
+
+## ラボはノードが送るコピーから組み立てる
+
+ここからは、前の節までに使ったコピーがどのようにシーケンス図の矢印になるかを説明します。
+
+![ノードからノードへの INVITE が 1 つあり、送った P-CSCF と受け取った S-CSCF の両方が、そのコピーを UDP 9060 でラボに送る](figures/03-captures.copies.received.svg)
+
+ノードは、設定に `hep` の項目があると、送受信した SIP と Diameter のメッセージのコピーをラボに送ります。UE シミュレータは `-hep lab:9060` を付けると送ります。形式は HEP のバージョン 3 で、UDP の 9060 番に、応答を求めずに送ります。ノードはラボの応答を待たず、ラボはノードに状態を問い合わせません。ラボは IMS の一部ではなく、呼の経路にもいません。
+
+1 つのメッセージには、送った側と受け取った側の 2 つのコピーが届きます。コピーもブリッジを通るので、キャプチャには UDP の 9060 番へのパケットとして入ります。Wireshark は HEP を標準では解読しないので、`not udp.port == 9060` で隠します。
+
+HEP は、ノードがそのメッセージを送ったのか受け取ったのかを伝えません。ラボは、メッセージの送信元と宛先を、コピーを送ってきたノードのアドレスと比べて、向きを決めます。
+
+### 2 つのコピーを 1 本の矢印にする
+
+![ラボが、送信元、宛先、中身が同じ 2 つのコピーを 1 本の矢印にまとめる。まったく同じ中身の再送は別の矢印になる](figures/03-captures.one-arrow.join.svg)
+
+ラボの画面がシーケンス図を描くとき、2 つのコピーを 1 本の矢印にまとめます。
+
+[web/lab/src/ladder.ts](../../../web/lab/src/ladder.ts)
+
+```ts
+// A send and a recv with the same payload, src and dst are one message on
+// the wire. Each key keeps a queue of arrows still missing a side, so that
+// identical retransmissions stay separate arrows, and a recv captured
+// before its send still pairs.
+export function pairArrows(ordered: Message[]): Arrow[] {
+  const arrows: Arrow[] = [];
+  const unpaired = new Map<string, Arrow[]>();
+  for (const m of ordered) {
+    const key = JSON.stringify([m.protocol, m.src, m.dst, m.payload]);
+    const waiting = unpaired.get(key) ?? [];
+    const match = waiting.findIndex(
+      (a) => a.messages.length < 2 && (m.direction === "" || !a.messages.some((seen) => seen.direction === m.direction)),
+    );
+    const partner = match >= 0 ? waiting[match] : undefined;
+    if (partner) {
+      partner.messages.push(m);
+      waiting.splice(match, 1);
+      continue;
+    }
+    const arrow: Arrow = {
+      from: hostOf(m.src),
+      to: hostOf(m.dst),
+      protocol: m.protocol,
+      summary: m.summary,
+      messages: [m],
+    };
+    arrows.push(arrow);
+    unpaired.set(key, [...waiting, arrow]);
+  }
+  return arrows;
+}
+```
+
+入力は、時刻の順に並べたコピーです。キーは、プロトコル、送信元、宛先、中身の 4 つです。同じキーの矢印のうち、まだ片側しか無く、同じ向きのコピーをまだ持っていないものがあれば、そこに加えます。無ければ新しい矢印にします。そのため、受け取った側のコピーが先に届いても組になります。まったく同じ中身を 2 回送った再送は、送る側のコピーが 2 つあるので、2 本の矢印になります。片側のノードしかコピーを送らないメッセージ（HEP を送らないソフトフォンとのやり取りなど）は、コピー 1 つの矢印になります。
+
+| 条件 | 結果 |
 | --- | --- |
-| CER と CEA | 3868 番への 7 本の接続。I-CSCF と S-CSCF は Cx、2 つの AS は Sh、IP-SM-GW から SC へは SGd、SC から HSS へは S6c、P-CSCF から PCRF へは Rx |
-| DWR と DWA | 約 30 秒なにも受け取らなかった側が、相手が動いているかを確かめる（RFC 3539 3.4.1） |
-| DPR と DPA | 止まるノードが、接続を閉じる前に相手に伝える。S-CSCF を止めると Disconnect-Cause が `REBOOTING` の DPR を送る |
+| 同じキーで、片側のコピーしか無い矢印がある | その矢印に加わり、1 本の矢印になる |
+| 同じ向きのコピーをすでに持つ矢印しか無い（同じ中身の再送） | 新しい矢印になる |
+| 片側のノードしかコピーを送らない | コピー 1 つの矢印になる |
+
+ここまでは観測です。矢印 1 本が、ネットワークの上の 1 つのメッセージにあたります。矢印の順は、各ノードがコピーに入れた時刻の順です。この構成は 1 台のマシンの上で動くので、どのノードの時刻も同じ時計から来ます。
 
 ## 表示フィルタで残すもの
 
@@ -325,8 +358,6 @@ Wireshark は、残したメッセージを図にもします。**Statistics > F
 - `internal/lab/calls_test.go` の `TestCallThroughTheASIsOneCall`。同じ icid-value の 3 つのダイアログが 1 つの通話になり、別の icid-value と、icid-value の無いダイアログは別の通話になることを確かめています。
 - `web/lab/test/ladder.test.ts` の「pairing of captured copies」。受け取った側のコピーが先でも組になること、同じ中身の再送が 2 本の矢印になること、中身が違うコピーは組にならないことを確かめています。
 - トランザクションとダイアログのキーは、上に引いた `internal/sip` のコードです。
-
-トランザクションの図の branch、Call-ID、タグは、説明のために短く書いた例です。ほかの図は、この構成の動きを手順書から描いた模式図で、どちらもキャプチャそのものではありません。
 
 ## 手順書とスライドで見る
 

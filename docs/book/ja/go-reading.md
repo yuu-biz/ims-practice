@@ -192,7 +192,7 @@ func (p *Peer) Request(ctx context.Context, request *diam.Message) (*diam.Messag
 	}
 ```
 
-`Request` は Diameter の応答を待つ時間に上限を付け、`defer cancel()` で関数を抜けるときに後始末をします。`select` は、先に準備ができた channel を 1 つ選びます。ここでは「ピアの goroutine に要求を渡せた」「ピアが終わった」「時間切れ」の 3 つです。時間切れでは、まだ何も送っていないので、そのことを `errNotSent` で伝えます。`answerTimeout` はノードの Answer のタイマーを返し、呼んだ側が `ctx` に別の期限を入れていれば、そちらを返します。
+`Request` は Diameter の応答を待つ時間に上限を付け、`defer cancel()` で関数を抜けるときに後始末をします。`select` は、先に準備ができた channel を 1 つ選びます。ここでは「ピアの goroutine に要求を渡せた」「ピアが終わった」「時間切れ」の 3 つです。時間切れでは、まだ何も送っていないので、そのことを `errNotSent` で伝えます。`answerTimeout` はノードの Answer のタイマーを返し、呼んだ側が `ctx` に別の待ち時間を値として入れていれば、そちらを返します。
 
 context は取り消しと期限にだけ使い、値の受け渡しには使っていません。`cmd/ims/main.go` は `signal.NotifyContext` で、SIGTERM を受けたらノード全体の context を取り消します。
 

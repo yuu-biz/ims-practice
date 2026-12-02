@@ -192,7 +192,7 @@ func (p *Peer) Request(ctx context.Context, request *diam.Message) (*diam.Messag
 	}
 ```
 
-`Request` puts a limit on the wait for a Diameter answer, and `defer cancel()` cleans up when the function returns. `select` takes the first of several channels that is ready: here "the goroutine of the peer took the request", "the peer has ended" and "time is up". When time is up nothing has been sent yet, and `errNotSent` says so. `answerTimeout` returns the Answer timer of the node, or a different deadline if the caller put one in `ctx`.
+`Request` puts a limit on the wait for a Diameter answer, and `defer cancel()` cleans up when the function returns. `select` takes the first of several channels that is ready: here "the goroutine of the peer took the request", "the peer has ended" and "time is up". When time is up nothing has been sent yet, and `errNotSent` says so. `answerTimeout` returns the Answer timer of the node, or a different wait if the caller put one in `ctx` as a value.
 
 A context is used only for cancellation and deadlines, never to pass values. `cmd/ims/main.go` uses `signal.NotifyContext` to cancel the context of the whole node when it receives SIGTERM.
 
