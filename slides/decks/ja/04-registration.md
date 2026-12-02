@@ -850,7 +850,7 @@ events:
       - WWW-Authenticate: "`nonce` に RAND と AUTN。P-CSCF が `ik` と `ck` を除いた"
       - Security-Server: P-CSCF が足した申し出
   - id: aka-ue-check
-    do: AUTN で網を確かめる
+    do: AUTN で網を認証する
     at: ue
     fields:
       - MAC: USIM が長期鍵で計算し直した値と一致する
@@ -881,7 +881,7 @@ events:
       - Security-Verify: P-CSCF の Security-Server を写したもの
       - 送る経路: 準備した一時的なセキュリティアソシエーション
   - id: aka-scscf-verify
-    do: 認証応答を確かめる
+    do: 認証応答を検証する
     at: scscf
     fields:
       - 期待値: 保持した XRES をもとに同じ方法で計算する
@@ -938,10 +938,10 @@ events:
 
 電話の電源を入れてから最初の通話までに、端末は IMS に登録します。
 
-- IMS-AKA の初回登録で、誰が誰を確かめ、各装置が何を記録するか。
+- IMS-AKA の初回登録で、誰が誰を認証し、各装置が何を記録するか。
 - 登録で決まる 3 つのこと。端末の場所、本人であること、後の要求が通る経路。
 - REGISTER が 2 回送られる理由。
-- I-CSCF と S-CSCF が、HSS に何を尋ねるか。
+- I-CSCF と S-CSCF が、HSS に何を問い合わせるか。
 - 200 OK のどのヘッダを、あとの通話と SMS で使うか。通話のデッキは、ここで決まる Path、Service-Route、IP の対応付けを使います。
 - 登録のあとに続くこと。登録の状態の購読、第三者 REGISTER、解除、期限切れ、網からの取り消し。
 
@@ -958,7 +958,7 @@ id: aka-overview
 view: ladder
 nodes: [ue, pcscf, icscf, scscf, hss]
 basis: standard
-lead: REGISTER が 2 回、401 が 1 回です。各装置の記録は、メッセージが届いた時点で変わります。
+lead: REGISTER が 2 回、401 が 1 回です。各装置の記録はメッセージが届いた時点で変わります。
 steps:
   - id: first
     title: 最初の REGISTER が S-CSCF に届く
@@ -967,7 +967,7 @@ steps:
     detail: []
     whole: true
     checkpoint: true
-    text: P-CSCF と I-CSCF を経由します。I-CSCF は HSS に尋ねて担当の S-CSCF を選びます。
+    text: P-CSCF と I-CSCF を経由します。I-CSCF は HSS に問い合わせて担当の S-CSCF を選びます。
   - id: challenge
     title: HSS が担当を記録し、401 が UE に戻る
     show: [aka-mar, hss-assign, aka-maa, aka-scscf-challenge, aka-401-s-i, aka-401-i-p, aka-pcscf-keys, aka-401-p-ue]
@@ -979,13 +979,13 @@ steps:
       HSS が担当を記録するのは 401 より前です。S-CSCF はチャレンジを保持し、P-CSCF は鍵を取り出します。
       401 は失敗ではなく、網が認証を求めるチャレンジです。
   - id: answer
-    title: UE が網を確かめ、2 回目の REGISTER が同じ S-CSCF に届く
+    title: UE が網を認証し、2 回目の REGISTER が同じ S-CSCF に届く
     show: [aka-ue-check, aka-reg2-ue-p, reg2-p-i, uar2, uaa2, reg2-i-s, aka-scscf-verify]
     active: aka-scscf-verify
     detail: []
     whole: true
     checkpoint: true
-    text: 端末は 401 の時点で網を確かめ、網は 2 回目の REGISTER で端末を確かめます。
+    text: 端末は 401 の時点で網を認証し、網は 2 回目の REGISTER で端末を認証します。
   - id: done
     title: 登録が決まり、各装置が記録を更新する
     show: [sar, aka-hss-registered, saa, aka-scscf-registered, aka-ok-s-i, ok-i-p, aka-pcscf-registered, aka-ok-p-ue, aka-ue-registered]
@@ -1011,7 +1011,7 @@ id: aka-first
 compact: true
 nodes: [ue, pcscf, icscf, scscf, hss]
 basis: standard
-lead: 端末は 401 の時点で網を確かめ、網は 2 回目の REGISTER で端末を確かめます。長期鍵は送らず、各装置は別々のものを記録します。
+lead: 端末は 401 の時点で網を認証し、網は 2 回目の REGISTER で端末を認証します。長期鍵は送らず、各装置は別々のものを記録します。
 steps:
   - id: before
     title: 登録の前は IP 接続だけがある
@@ -1020,7 +1020,7 @@ steps:
     checkpoint: true
     text: |
       UE は IP アドレスと P-CSCF のアドレスを受け取っています。長期鍵は UE の USIM と HSS にあります。
-      P-CSCF と S-CSCF はこの利用者について何も持っていないので、まだ音声通話はできません。
+      P-CSCF と S-CSCF はこの利用者について何も保持していないので、まだ音声通話はできません。
   - id: register
     title: UE が最初の REGISTER を送る
     show: [aka-reg1-ue-p]
@@ -1034,7 +1034,7 @@ steps:
     detail: [uaa1]
     checkpoint: true
     text: |
-      I-CSCF は HSS に尋ね、返った能力から S-CSCF を選びます。
+      I-CSCF は HSS に問い合わせ、返った能力から S-CSCF を選びます。
       初回登録なので、この利用者の担当はまだいません。
   - id: mar
     title: S-CSCF が認証ベクトルを求める（MAR）
@@ -1064,7 +1064,7 @@ steps:
     show: [aka-scscf-challenge]
     hide: [aka-maa]
     text: |
-      2 回目の REGISTER を確かめるまで、XRES、CK、IK と Call-ID を保持します。
+      2 回目の REGISTER を検証するまで、XRES、CK、IK と Call-ID を保持します。
       着信の宛先はまだ無いので、着信があっても端末には届けません。
   - id: r401
     title: 401 が P-CSCF まで戻る
@@ -1085,9 +1085,9 @@ steps:
   - id: to-ue
     title: 401 が UE に届く
     show: [aka-401-p-ue]
-    text: UE が受け取るのは RAND と AUTN だけです。
+    text: チャレンジとして UE が受け取るのは RAND と AUTN だけで、鍵は含まれません。
   - id: midway
-    title: 401 のあとで網の側が持つもの
+    title: 401 のあとで網の側が保持するもの
     only: [hss-assign, aka-scscf-challenge, aka-pcscf-keys]
     active: ''
     detail: [hss-assign, aka-scscf-challenge, aka-pcscf-keys]
@@ -1097,12 +1097,12 @@ steps:
       HSS には担当の S-CSCF が、S-CSCF にはチャレンジが、P-CSCF には鍵があります。
       S-CSCF に着信の宛先はまだありません。
   - id: check
-    title: UE が AUTN で網を確かめる
+    title: UE が AUTN で網を認証する
     only: [aka-401-p-ue, aka-ue-check]
     active: aka-ue-check
     checkpoint: true
     text: |
-      端末が網を確かめるのはこの時点です。
+      端末が網を認証するのはこの時点です。
       MAC と SQN の両方が正しいときに、USIM は次の計算に進みます。
   - id: res
     title: USIM が RES、CK、IK を計算する
@@ -1113,7 +1113,7 @@ steps:
       RES は認証応答の元で、CK と IK は P-CSCF とのセキュリティアソシエーションの鍵です。
       3 つとも網から送られてきた値ではなく、USIM が RAND と長期鍵から計算した値です。
   - id: response
-    title: RES から認証応答を算出する
+    title: RES から認証応答を作成する
     open: ue
     show: [aka-ue-response]
     text: 認証応答は RES そのものではありません。RES をもとに、Digest 認証の計算方法で求めた値です。
@@ -1133,13 +1133,13 @@ steps:
       I-CSCF は前の選択を覚えていません。
       HSS が MAR のときに記録した担当の名前を返すので、REGISTER は同じ S-CSCF に届きます。
   - id: verify
-    title: S-CSCF が認証応答を確かめる
+    title: S-CSCF が認証応答を検証する
     zoom: [icscf, hss, scscf]
     only: [reg2-i-s, aka-scscf-challenge, aka-scscf-verify]
     active: aka-scscf-verify
     checkpoint: true
     text: |
-      網が端末を確かめるのはこの時点です。
+      網が端末を認証するのはこの時点です。
       どちらの向きの確認でも、長期鍵は送られていません。送られたのは、その鍵を知らなければ作れない値です。
   - id: sar
     title: S-CSCF が HSS に登録を通知する（SAR）

@@ -375,7 +375,7 @@ steps:
       The packet core is one stub that only keeps bearers as state, and there is no radio access.
 ```
 
-The figure is a schematic of the architecture in the specifications, drawn with the names of the 4G (LTE) equipment.
+The figure is a schematic of the architecture in the specifications, drawn with the names of the 4G (LTE) equipment. The packet core and the radio access of the called network are left out.
 
 | Layer | Equipment in 4G (LTE) | Equipment in 5G | What it does |
 | --- | --- | --- | --- |
