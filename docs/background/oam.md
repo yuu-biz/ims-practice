@@ -162,6 +162,7 @@ Prometheus については、公式の Go のクライアント（`github.com/pr
 - 記録はファイルにもストリームにも出せ、符号化は XML か GPB です（TS 32.423 5.1）。XML のファイルは `traceCollecFile` の下に `fileHeader` と `traceRecSession` を持ちます。Maximum では `msg` の `rawMsg` に、符号化されたままのメッセージを 16 進で入れます（A.1、A.2.2、D.1.1）。ファイルの名前の決まりは B.1 にあり、取り出し方と保存の仕方は製品ごとで、取り出す周期にも決まりはありません（B.2）。
 - XML のスキーマ（`traceData.xsd`）は A.2.2 の本文にだけあります。仕様書の書庫にも 3GPP Forge の `sa5/MnS` にも、スキーマのファイルはありません。本文をそのまま写したスキーマは libxml2 の `xmllint` では読み込めず、JDK の検査器では読み込めました。リポジトリに入れない理由と著作権の表示は、設計の記録に書きました。
 - Service Level Tracing の設定には、Cx の専用の AVP がありません。ユーザープロファイルの XML の `ServiceLevelTraceInfo` で S-CSCF に渡ります（TS 29.228 B.2.1、Annex E の Table E.2。中身の文法は TS 24.323）。プロファイルは SAA と PPR の User-Data で運ばれます（Table 6.1.2.2、Table 6.2.2.1）。SIP では Session-ID ヘッダの `logme` の印で、記録するダイアログを示します（RFC 8497 3.1、TS 24.229 4.8.1、5.1.2A.1.1、5.2.6.3.1、5.4.3.2）。S-CSCF から I-CSCF と P-CSCF へ 200 OK で引数を渡す決まり（TS 32.422 4.1.2.9.2）を運ぶ SIP のヘッダは、TS 24.229 の本文に見つかりませんでした。
+- GSMA の IR.92 Version 24.0 と NG.114 Version 11.0 は全文を文字で検索し、トレースの要件は見つかりませんでした（trace、tracing、TS 32.421 から TS 32.423、TS 24.323、RFC 8497 のどれも出てきません）。調べた国内標準（TTC）の文書は、事業者網どうしの接続を決めたものです（[profiles.md](profiles.md)）。
 
 この実装への当てはめは [subscriber-trace.md](../design/subscriber-trace.md) にあります。
 
