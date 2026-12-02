@@ -714,16 +714,16 @@ events:
     at: volte10
     fields:
       - カード: USIM だけで、ISIM が無い。USIM には IMSI と鍵がある
-      - 秘密の識別子: "`001010000000010@ims.mnc001.mcc001.3gppnetwork.org`"
-      - 一時的な公開の識別子: "`sip:001010000000010@ims.mnc001.mcc001.3gppnetwork.org`"
+      - プライベートユーザ識別子: "`001010000000010@ims.mnc001.mcc001.3gppnetwork.org`"
+      - 一時的なパブリックユーザ識別子: "`sip:001010000000010@ims.mnc001.mcc001.3gppnetwork.org`"
   - id: id-reg
     msg: REGISTER
     from: volte10
     to: pcscf
     proto: SIP
     fields:
-      - From と To: 一時的な公開の識別子
-      - Authorization の username: 秘密の識別子
+      - From と To: 一時的なパブリックユーザ識別子
+      - Authorization の username: プライベートユーザ識別子
   - id: id-saa
     msg: SAA
     from: hss
@@ -737,7 +737,7 @@ events:
     at: scscf
     fields:
       - 並べるもの: 規制されていない識別子だけ
-      - 先頭: 既定の公開の識別子。プロファイルの規制されていない最初のもの
+      - 先頭: 既定のパブリックユーザ識別子。プロファイルの規制されていない最初のもの
   - id: id-ok
     msg: 200 OK
     from: pcscf
@@ -751,7 +751,7 @@ events:
     do: 最初の URI を既定にする
     at: volte10
     fields:
-      - 既定の公開の識別子: P-Associated-URI の最初の URI
+      - 既定のパブリックユーザ識別子: P-Associated-URI の最初の URI
       - 登録した識別子: 一覧に無いので、規制されたものとして扱う
   - id: id-inv
     msg: INVITE
@@ -1175,7 +1175,7 @@ steps:
     checkpoint: true
     text: |
       カードには USIM だけがあり、ISIM がありません。USIM にあるのは IMSI と鍵で、IMS の識別子はありません。
-      そこで IMSI 001010000000010 から、秘密の識別子と一時的な公開の識別子を作ります。
+      そこで IMSI 001010000000010 から、プライベートユーザ識別子と一時的なパブリックユーザ識別子を作ります。
   - id: register
     title: 一時的な識別子で登録する
     show: [id-reg]
@@ -1195,7 +1195,7 @@ steps:
     show: [id-scscf]
     focus: [scscf]
     zoom: [icscf, hss, scscf]
-    text: プロファイルの識別子のうち、規制されていない最初のものが既定の公開の識別子です。それを先頭にして P-Associated-URI に並べます。
+    text: プロファイルの識別子のうち、規制されていない最初のものが既定のパブリックユーザ識別子です。それを先頭にして P-Associated-URI に並べます。
   - id: ok
     title: 200 OK が使える識別子を伝える
     only: [id-ok]
@@ -1206,7 +1206,7 @@ steps:
     show: [id-ue]
     focus: [volte10]
     text: |
-      最初の URI が既定の公開の識別子です。登録した識別子は一覧に無いので、規制されたものとして扱います。
+      最初の URI が既定のパブリックユーザ識別子です。登録した識別子は一覧に無いので、規制されたものとして扱います。
       端末の画面にも、登録を終えるまでは識別子を何も表示しません。
   - id: invite
     title: 通話の From は既定の識別子
@@ -1226,9 +1226,9 @@ steps:
 
 | 識別子 | 値 | 現れる場所 |
 | --- | --- | --- |
-| 秘密の識別子（private user identity） | `001010000000010@ims.mnc001.mcc001.3gppnetwork.org` | Authorization の `username` と、Cx の User-Name。 |
-| 一時的な公開の識別子（temporary public user identity） | `sip:001010000000010@ims.mnc001.mcc001.3gppnetwork.org` | REGISTER の From と To、Cx の Public-Identity。ほかには現れない。 |
-| 既定の公開の識別子（default public user identity） | `sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org` | 200 OK の最初の P-Associated-URI。そのあとの From と P-Asserted-Identity。 |
+| プライベートユーザ識別子（private user identity） | `001010000000010@ims.mnc001.mcc001.3gppnetwork.org` | Authorization の `username` と、Cx の User-Name。 |
+| 一時的なパブリックユーザ識別子（temporary public user identity） | `sip:001010000000010@ims.mnc001.mcc001.3gppnetwork.org` | REGISTER の From と To、Cx の Public-Identity。ほかには現れない。 |
+| 既定のパブリックユーザ識別子（default public user identity） | `sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org` | 200 OK の最初の P-Associated-URI。そのあとの From と P-Asserted-Identity。 |
 | 番号の tel URI | `tel:+12025550110` | 2 つ目の P-Associated-URI。 |
 
 ```text

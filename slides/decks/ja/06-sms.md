@@ -130,7 +130,7 @@ events:
     fields:
       - Request-URI: iFC の ServerName `sip:ipsmgw...:5060`
       - From, Contact: S-CSCF
-      - To: UE 2 の公開の識別子
+      - To: UE 2 のパブリックユーザ識別子
       - 本文: "`<service-info>` に MSISDN `12025550102`"
   - id: tp-ok
     msg: 200 OK

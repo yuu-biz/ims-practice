@@ -113,7 +113,7 @@ UE 1 は `ue xcap set baoc on` で発信を規制し、UE 2 に発信します�
 
 ## CAT（着信側の利用者が選ぶ呼び出し音）
 
-利用者の CAT は、事業者が HSS に設定します（TS 24.182 4.5.2）。ここでは OAM が、`PUT /oam/v1/subscriptions/{秘密の識別子}/customized-alerting-tone` に `{"tone": "cat1", "active": true}` を送り、それを HSS へ渡して設定します。利用者が自分で設定する標準の手段はありません（4.8）。UE 2 の着信側の AS は、着信のたびにこの設定を Sh で読みます（Service-Indication が `Customized-Alerting-Tone` の UDR）。そして、UE 2 に INVITE を送る前に MRFC に呼び出し音を頼み、UE 2 が呼び出し中のあいだ UE 1 に流します（TS 24.182 4.5.5.3.7）。
+利用者の CAT は、事業者が HSS に設定します（TS 24.182 4.5.2）。ここでは OAM が、`PUT /oam/v1/subscriptions/{プライベートユーザ識別子}/customized-alerting-tone` に `{"tone": "cat1", "active": true}` を送り、それを HSS へ渡して設定します。利用者が自分で設定する標準の手段はありません（4.8）。UE 2 の着信側の AS は、着信のたびにこの設定を Sh で読みます（Service-Indication が `Customized-Alerting-Tone` の UDR）。そして、UE 2 に INVITE を送る前に MRFC に呼び出し音を頼み、UE 2 が呼び出し中のあいだ UE 1 に流します（TS 24.182 4.5.5.3.7）。
 
 ```text
 #1288 12.471 UE 1   -> P-CSCF C1 INVITE tel:+12025550102

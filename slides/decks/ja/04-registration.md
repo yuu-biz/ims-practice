@@ -36,9 +36,9 @@ events:
     note: (1 回目)
     fields:
       - Request-URI: "`sip:ims.mnc001.mcc001.3gppnetwork.org` ホーム網のドメイン"
-      - From, To: 登録する公開の識別子
+      - From, To: 登録するパブリックユーザ識別子
       - Contact: "ユーザー部に UUID。`+g.3gpp.smsip` と `expires=600000`"
-      - Authorization: "`username` に秘密の識別子。`nonce` と `response` は空"
+      - Authorization: "`username` にプライベートユーザ識別子。`nonce` と `response` は空"
   - id: dns-naptr
     msg: NAPTR
     from: pcscf
@@ -108,8 +108,8 @@ events:
     proto: Cx
     note: (1 回目)
     fields:
-      - User-Name: 秘密の識別子
-      - Public-Identity: 公開の識別子
+      - User-Name: プライベートユーザ識別子
+      - Public-Identity: パブリックユーザ識別子
       - Visited-Network-Identifier: P-CSCF の網
       - User-Authorization-Type: REGISTRATION (0)
   - id: uaa1
@@ -428,7 +428,7 @@ events:
     to: icscf
     proto: SIP
     fields:
-      - Request-URI, To: 既定の公開の識別子
+      - Request-URI, To: 既定のパブリックユーザ識別子
       - Event: "`reg`"
       - Expires: 3761。登録の 3600 秒より長い
       - P-Asserted-Identity: "`sip:term@pcscf...`"
@@ -509,7 +509,7 @@ events:
     fields:
       - Request-URI: "iFC の ServerName `sip:ipsmgw...:5060`"
       - From, Contact: S-CSCF
-      - To: 既定の公開の識別子
+      - To: 既定のパブリックユーザ識別子
       - Expires: 3600
       - 本文: "`application/3gpp-ims+xml` に MSISDN `12025550101`"
   - id: tp-ok
@@ -692,7 +692,7 @@ events:
     proto: Cx
     fields:
       - Reason-Code: PERMANENT_TERMINATION (0)
-      - User-Name: 秘密の識別子
+      - User-Name: プライベートユーザ識別子
   # 遅れて届いた登録の解除（説明のための例）
   - id: ord-stored
     do: 登録を保存している
@@ -859,7 +859,7 @@ steps:
     text: レジストラです。利用者を認証し、登録を記録します。
 ```
 
-- UE は SIM カードの無いソフトフォンです。識別子は IMC に入っているのと同じように設定で与えられるので（TS 24.229 5.1.1.1B.1）、登録した公開の識別子をほかのリクエストでも使います。この識別子は利用者の番号の SIP URI で、規制されていません。VoLTE の端末は、代わりに規制された一時的な識別子で登録します。VoLTE のデッキで見ます。
+- UE は SIM カードの無いソフトフォンです。識別子は IMC に入っているのと同じように設定で与えられるので（TS 24.229 5.1.1.1B.1）、登録したパブリックユーザ識別子をほかのリクエストでも使います。この識別子は利用者の番号の SIP URI で、規制されていません。VoLTE の端末は、代わりに規制された一時的な識別子で登録します。VoLTE のデッキで見ます。
 
 | ノード | アドレス | 登録での役割 |
 | --- | --- | --- |
@@ -964,7 +964,7 @@ steps:
     checkpoint: true
     text: |
       Request-URI はホーム網のドメインです。
-      Authorization で、どの秘密の識別子を認証するかを先に伝えます。
+      Authorization で、どのプライベートユーザ識別子を認証するかを先に伝えます。
   - id: naptr
     title: P-CSCF がドメインの NAPTR を引く
     zoom: [ue, pcscf, dns, icscf]
@@ -1008,7 +1008,7 @@ steps:
 | 見るもの | 見どころ |
 | --- | --- |
 | UE の REGISTER の Request-URI | サーバーではなく、ホーム網のドメイン。 |
-| Authorization | `username` に秘密の識別子。`nonce` と `response` は空。 |
+| Authorization | `username` にプライベートユーザ識別子。`nonce` と `response` は空。 |
 | Contact | ユーザー部に UUID。`+g.3gpp.smsip` と `expires=600000`。 |
 | DNS の 3 つの問い合わせ | NAPTR、SRV、A の順で I-CSCF が見つかる。 |
 | P-CSCF が足すヘッダ | Path、Require: path、P-Charging-Vector、P-Visited-Network-ID。 |
@@ -1043,7 +1043,7 @@ steps:
     checkpoint: true
     detail: [uar1, uaa1]
     text: |
-      Cx のコマンド 300 で、秘密の識別子、公開の識別子、P-CSCF の網を伝えます。まだどの S-CSCF も割り当てられていないので、HSS は名前の代わりに Server-Capabilities を返します。
+      Cx のコマンド 300 で、プライベートユーザ識別子、パブリックユーザ識別子、P-CSCF の網を伝えます。まだどの S-CSCF も割り当てられていないので、HSS は名前の代わりに Server-Capabilities を返します。
       2001 は Experimental-Result の中です。Result-Code の 2001 なら DIAMETER_SUCCESS です。
   - id: choose
     title: I-CSCF が S-CSCF を選ぶ

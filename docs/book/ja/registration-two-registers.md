@@ -22,11 +22,11 @@ UE から見ると、やり取りは REGISTER、401、REGISTER、200 OK の 4 �
 
 | ヘッダ | 1 回目 | 2 回目 |
 | --- | --- | --- |
-| Authorization | `username` に秘密の識別子。`nonce` と `response` は空 | 401 で受け取った `nonce` と、それに対する `response`。`cnonce`、`nc=00000001`、`qop=auth` も入る |
+| Authorization | `username` にプライベートユーザ識別子。`nonce` と `response` は空 | 401 で受け取った `nonce` と、それに対する `response`。`cnonce`、`nc=00000001`、`qop=auth` も入る |
 | Call-ID | UE が選んだ値 | 1 回目と同じ |
 | CSeq | 1 | 1 つ増えて 2 |
 
-1 回目の Authorization は空ではありません。認証に使う秘密の識別子を、問いを受け取る前に網へ伝えています。S-CSCF はこの識別子で HSS に認証の情報を求めます。
+1 回目の Authorization は空ではありません。認証に使うプライベートユーザ識別子を、問いを受け取る前に網へ伝えています。S-CSCF はこの識別子で HSS に認証の情報を求めます。
 
 ## 担当の S-CSCF を選ぶのは I-CSCF
 
