@@ -1,10 +1,16 @@
 # Registration and calls over VoLTE
 
-A VoLTE phone attaches to a mobile access network before it registers. There the network gives it its IP address, a default bearer that carries SIP, and the address of the P-CSCF. Registration keeps its shape of two REGISTERs, but becomes IMS AKA, which uses the keys of the USIM in place of a password. The network challenges with an authentication vector that is good for one use, and the phone checks with that challenge that the network is the real one. Meanwhile the phone and the P-CSCF agree on security associations, and later requests go to protected ports.
+A VoLTE phone, like a softphone, registers by sending REGISTER twice and calls the other party with an INVITE. Yet its captures hold messages that a softphone's do not: the attach before the registration, RAND and AUTN in the 401, a second REGISTER that moves to protected ports, the AAR and AAA of Rx, the UPDATE of the preconditions, and a BYE that comes from the network. The question of this chapter is which decisions of which nodes change, and on which conditions, once a mobile access network is added.
 
-In a call, the P-CSCF looks at the SDP answer and asks the PCRF over Rx for resources for the voice. The network sets up a voice bearer for each phone, and the callee does not ring until the resources of both sides are there. When the network takes a bearer away, the P-CSCF ends the call although no phone hung up.
+The answer falls into three parts.
 
-This chapter follows each step of that flow: which condition changes which decision of which node, the function that decides, and the test that checks it. The shape of a registration with SIP Digest is explained in [Why a UE sends REGISTER twice](registration-two-registers.md), and the INVITE, PRACK and ACK of a call in [Transactions, dialogs and media negotiation in a call](call-signaling.md). This chapter covers only what differs.
+- **Connecting.** The phone attaches to the access network before it registers, and gets the addresses of the P-CSCF in the PCO of ATTACH ACCEPT. It sends its first REGISTER to the first address of the list.
+- **Authentication and protection.** The S-CSCF looks at `integrity-protected` in the REGISTER, picks IMS AKA, and challenges with an authentication vector that is good for one use. The phone authenticates the network from the AUTN before it answers, and agrees on security associations with the P-CSCF. When the MAC or the SQN does not match, or the offers of protection disagree, the result is another response.
+- **Quality.** The P-CSCF looks at the SDP answer and asks the PCRF over Rx for resources for the voice. The network sets up a voice bearer for each phone, and the callee does not ring until the resources of both sides are there. When the network takes a bearer away, the P-CSCF ends the call although no phone hung up.
+
+The chapter takes the three in that order. For each condition it follows the function that decides, the state that changes, and the result (a response, a request sent, a value stored), with the clauses of the specifications and the tests. At the end are the table of [conditions and results](#conditions-and-results) and the table of [what the standard fixes and what this implementation chose](#what-the-standard-fixes-and-what-this-implementation-chose).
+
+Why the attach and the discovery of the P-CSCF come before the registration is explained in the introduction, in [Connecting and registering](connect-then-register.md); the default bearer and the dedicated bearer in [The path from a phone to the other end](network-layers.md); and how the network and the phone authenticate each other with IMS AKA, and the state each node keeps, in [The first registration](first-registration.md). The shape of a registration with SIP Digest is explained in [Why a UE sends REGISTER twice](registration-two-registers.md), and the INVITE, PRACK and ACK of a call in [Transactions, dialogs and media negotiation in a call](call-signaling.md). This chapter covers only what differs.
 
 ## The setup in this chapter
 
@@ -23,9 +29,11 @@ K and OPc are values of the MILENAGE test sets (TS 35.208 4.3.1, 4.3.3). The EPC
 
 The specifications are those of the guide: TS 24.229 V20.1.0, TS 29.214 V20.0.0, TS 24.301 V20.1.0, TS 33.203 V20.0.0, TS 33.102 V19.1.0, RFC 3310, RFC 3329, RFC 3312, RFC 4867 and GSMA IR.92 v24.0.
 
-## The attach gives the address of the P-CSCF
+## Where does the phone learn the address of the P-CSCF
 
-A softphone is given the address of the P-CSCF in its configuration. A VoLTE phone gets it from the access network.
+A softphone is given the address of the P-CSCF in its configuration. A VoLTE phone gets it from the access network. The ways of discovery that TS 23.228 lists are in [Connecting and registering](connect-then-register.md#from-switching-on-to-making-calls), and the type of the message that the stub returns in [How steps 3 and 4 look in this implementation](connect-then-register.md#how-steps-3-and-4-look-in-this-implementation) of the same chapter. This part follows the conditions on which the phone picks where to send.
+
+### The attach gives the address of the P-CSCF
 
 ![volte10 reads the system information of the EPC stub, opens its event stream, sends ATTACH REQUEST, and gets the default bearer, the PDN address and the P-CSCF address in the PCO with ATTACH ACCEPT](figures/09-volte.attach.accept.svg)
 
@@ -53,9 +61,15 @@ How the phone uses that address is decided in these lines of the UE simulator.
 
 The input is the list of P-CSCF addresses from ATTACH ACCEPT. The first one of the list is the most preferred (TS 24.229 L.2.2.1), so the phone uses it. The PCO carries no port, so the port stays the standard 5060. The standard has cases where a failed registration makes the phone try another P-CSCF of the list; this implementation takes the first and drops the rest, because in every setup the EPC stub gives one address.
 
-The phone then checks that the PDN address is the address it reaches the P-CSCF from, and stops if not (the error `the PDN address ... is not the address` in the same file). The stub has no tunnel, and the phone's packets reach the P-CSCF with the address of the container, so if the two differ the PCRF cannot find the phone.
+### When the PDN address is not the address the P-CSCF sees
 
-## The first REGISTER of IMS AKA, and the 401
+The phone then checks that the PDN address is the address it reaches the P-CSCF from, and stops if not (the error `the PDN address ... is not the address` in the same file). The stub has no tunnel, and the phone's packets reach the P-CSCF with the address of the container, so if the two differ the PCRF cannot find the phone. This check is no procedure of the standard: it keeps an assumption of this setup, which has no tunnel.
+
+## How do the phone and the network check each other, and what protects the signalling
+
+The order in which the network and the phone authenticate each other with IMS AKA, the values compared at the 401 and at the second REGISTER, and the challenge that the S-CSCF keeps after the 401 are explained in [The first registration](first-registration.md#the-network-and-the-phone-check-each-other). This part follows the conditions that split that flow, with the functions that decide.
+
+### The first REGISTER of IMS AKA, and the 401
 
 The first REGISTER only says who, as with SIP Digest. Three things differ: the REGISTER carries `Security-Client` and `Require: sec-agree`; the P-CSCF keeps that offer and adds `integrity-protected="no"`; and the S-CSCF sees that mark and picks IMS AKA as the scheme.
 
@@ -115,7 +129,7 @@ The S-CSCF puts RAND and AUTN side by side in base64 as the nonce of the 401 (RF
 
 `ch.Nonce` is the value the same function made with `aka.Nonce(av.RAND, av.AUTN)`. Decoded from base64, the nonce is the same 32 octets as the SIP-Authenticate of the MAA. The first 16 octets are RAND and the rest AUTN, whose octets 7 and 8 are the AMF. For the subscribers of this setup the AMF is `0000`.
 
-## The P-CSCF takes the keys out and offers protection
+### The P-CSCF takes the keys out and offers protection
 
 The 401 comes back to the P-CSCF through the I-CSCF. The P-CSCF does not pass it to the phone as it is.
 
@@ -150,9 +164,9 @@ The P-CSCF reads each WWW-Authenticate of the 401, takes `ik` and `ck` out when 
 
 Further on, the P-CSCF chooses its SPIs and protected ports, and adds them to the 401 in `Security-Server`. The protected server port is 5064. At the same time it puts temporary associations with IK and CK into the SA table, with the time to wait for the answer as their expiry (TS 33.203 7.2). The 401 reaches the phone over the same pair of ports 5060 as the REGISTER that went out.
 
-## The phone checks the network and answers
+### The phone checks the network and answers
 
-With IMS AKA, the phone checks the network when it receives the 401, before it answers. This implementation's SIP Digest UE checks the network too, by the `rspauth` of the 200 OK, but only once the registration has been accepted. With IMS AKA the network is checked first, by the AUTN in the question, and the same step yields the RES of the answer and CK and IK, the keys of the protection with the P-CSCF.
+With IMS AKA, the phone checks the network when it receives the 401, before it answers. This implementation's SIP Digest UE checks the network too, by the `rspauth` of the 200 OK, but only once the registration has been accepted. With IMS AKA the network is checked first, by the AUTN in the challenge, and the same step yields the RES of the answer and CK and IK, the keys of the protection with the P-CSCF.
 
 ![volte10 gets the 401, compares the MAC of the AUTN with its own computation, checks that the SQN is fresh, and computes RES, CK and IK](figures/09-volte.answer.verify.svg)
 
@@ -178,11 +192,11 @@ func (u *USIM) Authenticate(rand RAND, autn AUTN) (Response, error) {
 }
 ```
 
-The input is the RAND and AUTN taken out of the nonce. The function recovers the SQN that AK hides, computes the MAC again with its own K, and compares it with the MAC of the AUTN. If they match, the network knows the same K. If not, it fails with `ErrMACFailure` and the phone makes no answer. It then checks that the SQN is fresh (TS 33.102 C.2), and returns `SynchronisationFailure` if not. That failure carries an AUTS, which the phone puts into its next REGISTER. The S-CSCF hands the RAND it stored and the AUTS to the HSS in a MAR, and challenges again with a vector for which the HSS has set SQN_HE right. Only a challenge that passes both checks moves the USIM's SQN forward and gives RES, CK and IK.
+The input is the RAND and AUTN taken out of the nonce. The function recovers the SQN that AK hides, computes the MAC again with its own K, and compares it with the MAC of the AUTN. If they match, the network knows the same K. If not, it fails with `ErrMACFailure` and the phone makes no answer. It then checks that the SQN is fresh (TS 33.102 C.2), and returns `SynchronisationFailure` if not. That failure carries an AUTS, which the phone puts into its next REGISTER. What the S-CSCF does after either failure is followed in [the next section](#when-a-challenge-or-an-offer-of-protection-is-not-accepted). Only a challenge that passes both checks moves the USIM's SQN forward and gives RES, CK and IK.
 
 The phone takes the topmost algorithm of the 401 that it supports, here `AKAv2-SHA-256`, and names it in its Authorization (TS 24.229 5.1.1.5.1). The Digest password of that version is made from an HMAC-SHA-256 keyed with RES, IK and CK, and the Digest is computed with SHA-256 too (RFC 4169 2.1). So the response shows that the phone holds the session keys and not RES alone. With `AKAv1-MD5` the password is RES itself and the Digest is MD5 (RFC 3310 3.3). The second REGISTER goes from the phone's protected server port 5062 to the P-CSCF's protected server port 5064. The phone puts its Security-Client in again and copies the Security-Server it got into `Security-Verify`, so that the P-CSCF can check that nobody on the way removed a stronger offer (RFC 3329).
 
-The P-CSCF checks that the REGISTER came to the protected port, that the associations have the same private identity, and that Security-Verify and Security-Client are those it remembered, and forwards it with `integrity-protected="yes"` (TS 24.229 5.2.2.2). If one of them differs, it refuses with 403 or 494.
+The P-CSCF checks that the REGISTER came to the protected port, that the associations have the same private user identity, and that Security-Verify and Security-Client are those it kept, and forwards it with `integrity-protected="yes"` (TS 24.229 5.2.2.2). If one of them differs, it refuses with 403 or 494.
 
 The S-CSCF checks that the algorithm the phone named is one the 401 offered, and then makes the H(A1) of that algorithm from the challenge it stored.
 
@@ -206,17 +220,60 @@ The password is made as the phone makes it, with XRES in place of RES: XRES alon
 
 ![The 200 OK goes back from port 5064 of the P-CSCF to port 5062 of the phone, and the associations are established](figures/09-volte.answer.ok.svg)
 
-The 200 OK comes back over the associations, and the P-CSCF turns the temporary associations into established ones, which last as long as the registration plus 30 seconds (TS 24.229 5.2.2.2). From then on the phone sends every request to port 5064, and the only REGISTER it sends to port 5060 is the first. Re-registration and deregistration go over these associations, with no new challenge (TS 24.229 5.1.1.4.2, 5.1.1.6.2).
+The 200 OK comes back over the associations, and the P-CSCF turns the temporary associations into established ones, which last as long as the registration plus 30 seconds (TS 24.229 5.2.2.2). From then on the phone sends every request to port 5064, and the only REGISTER it sends to port 5060 is the first. Re-registration and deregistration go over these associations, with no new challenge (TS 24.229 5.1.1.4.2, 5.1.1.6.2). Step 1 of TS 24.229 5.4.1.2.2 leaves it to the S-CSCF whether to authenticate a re-registration that came over the protected path again. The S-CSCF of this implementation (`reregister`) does not challenge it.
 
-## No ESP by default
+### When a challenge or an offer of protection is not accepted
 
-The standard protects the messages after the 401 with IPsec ESP, with keys derived from IK and CK (TS 33.203 7.1). By default this setup agrees on the associations, keeps them, and uses the protected ports, but puts no ESP on the signalling, so that the SIP of a registered VoLTE phone reads in the captures too. IMS AKA without protection is not in the standard: it is a simplification of this implementation. So, by default, the protected client ports (`port-c`) are agreed on but never used, and the P-CSCF takes a message as protected because it came to the protected server port.
+A registration gets as far as the 200 OK only when the checks of the USIM, the P-CSCF and the S-CSCF all pass. Each condition that fails leads to its own result.
 
-The setup in `deploy/esp` puts ESP between the UE and the P-CSCF. It protects the integrity with the algorithm the two ends agreed on, and encrypts with null (`ealg=null`). TS 33.203 6.3 asks for the integrity protection of ESP in every case, and confidentiality only when the P-CSCF's policy asks for it (6.2), so this is a form a real network can run. As the encryption is null, the SIP in the captures reads in this setup too. How to read it, and how the associations in the kernel look, is in ["The same agreement with ESP"](../../guide/en/volte.md#the-same-agreement-with-esp) of the guide.
+When the USIM returns `ErrMACFailure`, the phone sends a REGISTER with neither a response nor auts, with a new Security-Client. On `SynchronisationFailure` it sends a REGISTER with auts (TS 24.229 5.1.1.5.3, RFC 3310 3.4). Both are unprotected REGISTERs, which use no temporary associations, and their Authorization carries the nonce of the challenge (`internal/ue/aka.go`). The S-CSCF sorts an unprotected REGISTER as follows.
 
-With `deploy/esp/encryption.yaml` on top of it, the P-CSCF's policy asks for confidentiality, and ESP encrypts too, with AES-CBC. The P-CSCF offers `ealg=aes-cbc` before `ealg=null`, and selects AES-CBC for a phone that offers aes-cbc too (TS 33.203 7.2). The phones' settings do not change: a phone that sets up ESP offers the encryption algorithms it supports from the start. In the capture, the only things left readable between a phone and the P-CSCF are the first REGISTER and its 401. The keys are not in the capture, so Wireshark decrypts with the keys that the P-CSCF writes to a file. How is in ["The signalling encrypted"](../../guide/en/volte.md#the-signalling-encrypted) of the guide.
+[internal/scscf/aka.go](../../../internal/scscf/aka.go)
 
-## The identities of a phone without an ISIM
+```go
+	if !protected {
+		// 5.4.1.2.1, last paragraph: an unprotected REGISTER that names the
+		// nonce of the pending challenge tells that the UE found the
+		// challenge invalid. Any other one starts an initial registration,
+		// even while a challenge is pending (5.4.1.2.3). The response of an
+		// unprotected REGISTER does not count (5.4.1.2.1).
+		if !pending || c.Nonce != ch.Nonce {
+			s.challengeAKA(st, privateID, publicID, serverName, c.Algorithm, nil, false, log)
+			return
+		}
+		if err := s.store.DeleteChallenge(ctx, privateID); err != nil {
+			s.storeFailed(st, err, log)
+			return
+		}
+		if auts, ok := c.AUTS(); ok {
+			s.resynchronise(st, ch, c.Algorithm, auts, log)
+			return
+		}
+		// TS 33.203 6.1.2.2: without auts, the UE could not authenticate
+		// the network, from the MAC of the AUTN (TS 24.229 5.1.1.5.3).
+		s.authenticationFailed(st, privateID, publicID, ch, "the UE found the challenge invalid", log)
+		return
+	}
+```
+
+`protected` says whether the `integrity-protected` that the P-CSCF wrote is `yes`. `pending` says whether the S-CSCF holds a challenge of IMS AKA for this user. An unprotected REGISTER that does not name the nonce of the pending challenge is a new initial registration, and gets a new challenge (TS 24.229 5.4.1.2.3). One that does name it says that the phone did not accept the challenge (5.4.1.2.1). The S-CSCF deletes the challenge it stored. With auts, `resynchronise` hands the RAND it stored and the AUTS to the HSS in a MAR, and the S-CSCF challenges again with a vector for which the HSS has set SQN_HE right (5.4.1.2.3A, TS 33.203 6.1.3). Without auts, the phone could not authenticate the network from the MAC of the AUTN (TS 33.203 6.1.2.2): `authenticationFailed` sends the HSS a SAR of AUTHENTICATION_FAILURE and answers 403.
+
+For a REGISTER that came protected, the rest of the same function checks the answer. A wrong response or Call-ID gets 403 (5.4.1.2.3A). An answer to a stale challenge gets a new challenge (5.4.1.2.3B).
+
+Before it forwards the REGISTER to the S-CSCF, the P-CSCF checks the offer of protection in `receiveSecAgree`.
+
+| Condition | The P-CSCF answers | Basis |
+| --- | --- | --- |
+| No Security-Client, or none with a usable mechanism | 494 | TS 24.229 5.2.2.2 items 2 a, 3 a and 3 b |
+| No algorithm in common with the phone | 494 | TS 33.203 7.3.2.1 |
+| Came to the protected port, but the phone has no associations | 403 | TS 33.203 7.1 item 3 |
+| With ESP, came from a port that is not the protected client port of the associations | 403 | TS 33.203 7.1 rule 4 |
+| The private user identity of the associations is not that of the REGISTER | 403 | TS 24.229 5.2.2.2 item 3 c |
+| Over temporary associations, Security-Verify or Security-Client differs from what the P-CSCF kept | 494 | TS 24.229 5.2.2.2 item 3 a, TS 33.203 Annex H |
+
+A 494 carries the list of mechanisms that the P-CSCF supports in Security-Server (RFC 3329 2.3.1). In every case the REGISTER does not reach the S-CSCF.
+
+### The identities of a phone without an ISIM
 
 The card of volte10 has a USIM and no ISIM. The USIM holds the IMSI and the keys, but no IMS identity, so the phone makes its identities from the IMSI (TS 24.229 5.1.1.1A, TS 23.003 13.2, 13.3, 13.4B).
 
@@ -228,7 +285,19 @@ The card of volte10 has a USIM and no ISIM. The USIM holds the IMSI and the keys
 
 The temporary public user identity holds the IMSI, so the HSS of this network bars it. The S-CSCF lists in the P-Associated-URI of the 200 OK only the identities that are not barred, the default one first (TS 24.229 5.4.1.2.2F). The phone keeps the first as its default identity and uses it as the From of its calls and short messages. So the IMSI shows in no request but the REGISTER.
 
-## The Rx session that watches the signalling path
+### No ESP by default
+
+The standard protects the messages after the 401 with IPsec ESP, with keys derived from IK and CK (TS 33.203 7.1). By default this setup agrees on the associations, keeps them, and uses the protected ports, but puts no ESP on the signalling, so that the SIP of a registered VoLTE phone reads in the captures too. IMS AKA without protection is not in the standard: it is a simplification of this implementation. So, by default, the protected client ports (`port-c`) are agreed on but never used, and the P-CSCF takes a message as protected because it came to the protected server port.
+
+The setup in `deploy/esp` puts ESP between the UE and the P-CSCF. It protects the integrity with the algorithm the two ends agreed on, and encrypts with null (`ealg=null`). TS 33.203 6.3 asks for the integrity protection of ESP in every case, and confidentiality only when the P-CSCF's policy asks for it (6.2), so this is a form a real network can run. As the encryption is null, the SIP in the captures reads in this setup too. How to read it, and how the associations in the kernel look, is in ["The same agreement with ESP"](../../guide/en/volte.md#the-same-agreement-with-esp) of the guide.
+
+With `deploy/esp/encryption.yaml` on top of it, the P-CSCF's policy asks for confidentiality, and ESP encrypts too, with AES-CBC. The P-CSCF offers `ealg=aes-cbc` before `ealg=null`, and selects AES-CBC for a phone that offers aes-cbc too (TS 33.203 7.2). The phones' settings do not change: a phone that sets up ESP offers the encryption algorithms it supports from the start. In the capture, the only things left readable between a phone and the P-CSCF are the first REGISTER and its 401. The keys are not in the capture, so Wireshark decrypts with the keys that the P-CSCF writes to a file. How is in ["The signalling encrypted"](../../guide/en/volte.md#the-signalling-encrypted) of the guide.
+
+## How does the network secure the quality of the voice, and what happens when it is lost
+
+A bearer is the unit by which the packet core controls quality, and it is the IMS side that asks for the dedicated bearer of the voice. That split is explained in [The path from a phone to the other end](network-layers.md#a-bearer-is-a-path-of-a-given-quality). This part follows, condition by condition, when the P-CSCF asks the PCRF, when the network sets up a bearer, when the callee rings, and when the network ends the call.
+
+### The Rx session that watches the signalling path
 
 The P-CSCF is the application function (AF) of policy and charging control; the PCRF decides what the access network carries (TS 29.214 clause 4). Once a registration succeeds, the P-CSCF sends an AAR over Rx and asks the PCRF to tell it when the phone loses its signalling bearer (TS 29.214 A.4). It has one Media-Component-Description, number 0, with `Flow-Usage` AF_SIGNALLING. The PCRF finds the phone's IP-CAN session by `Framed-IP-Address` and binds the two.
 
@@ -236,7 +305,7 @@ The P-CSCF is the application function (AF) of policy and charging control; the 
 
 The P-CSCF sends the same AAR for a softphone that did not attach. The PCRF has no PDN connection for that address and answers 5065 (IP-CAN_SESSION_NOT_AVAILABLE). The P-CSCF does not treat that answer as a failure: it serves the phone without policy control. The registration succeeds, and the calls of that phone get no AAR. That is why every capture of a softphone's registration shows this AAR and its 5065.
 
-## The AAR for the media of a call
+### The AAR for the media of a call
 
 In a call, the P-CSCF of each side sends an AAR once it sees the SDP answer (TS 29.214 A.1). The callee's P-CSCF gets the answer in the 183 from volte12, the caller's in the same 183 on its way to volte10. One call makes one Rx session for the media on each side, apart from the sessions of the signalling path.
 
@@ -281,15 +350,15 @@ func (s *setup) authorize(answer []byte) error {
 }
 ```
 
-The input `answer` is the SDP answer as the phone sees it. The first condition does nothing for an answer that was authorised already: the same answer comes again in the 2xx after an unreliable 183, and in each retransmission of the 2xx. Next it reads what the registration knows of its signalling path. With a policy session, `AuthorizeMedia` sends the AAR with the offer and the answer, the phone's address, and the events to be told about (the loss of a bearer, its release, and a failed allocation). If the PCRF refuses, the P-CSCF ends the call there. With no policy session and no answer awaited, this implementation leaves out policy control: `authorize` returns at its second condition.
+The input `answer` is the SDP answer as the phone sees it. The first condition does nothing for an answer that was authorised already: the same answer comes again in the 2xx after an unreliable 183, and in each retransmission of the 2xx. Next it reads what the registration knows of its signalling path. With a policy session, `AuthorizeMedia` sends the AAR with the offer and the answer, the phone's address, and the events to be told about (the loss of a bearer, its release, and a failed allocation). If the PCRF refuses, `authorize` returns `errResources` and the P-CSCF ends the call there: it answers the INVITE with 500 (on the caller's side with a Reason that says the media bearer or QoS was lost, TS 24.229 5.2.7.2, 7.2A.18.12.2) and sends a CANCEL onward. With no policy session and no answer awaited, this implementation leaves out policy control: `authorize` returns at its second condition.
 
-Between the two is a registration whose subscription is still pending: the P-CSCF has sent its 200 to the REGISTER and the AAR of the signalling path, and the AAA has not come yet. The P-CSCF keeps in the registration until when that answer may still come (`SignallingPathPendingUntil`): the time at which it stops waiting for the answer to this AAR. A time rather than a flag ends by itself, also when no answer is ever written, as when the P-CSCF that sent the AAR stops before the AAA comes. A call can reach a phone that has just registered in that time, and the phone can answer it in its 183. The P-CSCF cannot tell yet whether the phone came through the EPC, so it sends the AAR for the media all the same. The PCRF binds it to the phone's IP-CAN session, or answers 5065 (IP-CAN_SESSION_NOT_AVAILABLE) for a phone that did not attach, and the call then goes on without policy control. Were the AAR left out here, the callee would get no voice bearer, its resources would never be ready, and it would never ring.
+Between the two is a registration whose subscription is still pending: the P-CSCF has sent its 200 to the REGISTER and the AAR of the signalling path, and the AAA has not come yet. The P-CSCF records in the registration until when that answer may still come (`SignallingPathPendingUntil`): the time at which it stops waiting for the answer to this AAR. A time rather than a flag ends by itself, also when no answer is ever written, as when the P-CSCF that sent the AAR stops before the AAA comes. A call can reach a phone that has just registered in that time, and the phone can answer it in its 183. The P-CSCF cannot tell yet whether the phone came through the EPC, so it sends the AAR for the media all the same. The PCRF binds it to the phone's IP-CAN session, or answers 5065 (IP-CAN_SESSION_NOT_AVAILABLE) for a phone that did not attach, and the call then goes on without policy control. Were the AAR left out here, the callee would get no voice bearer, its resources would never be ready, and it would never ring.
 
 A registration with no policy session and no answer awaited is no proof that the phone did not come through the EPC. The session of a registration can end up empty by several ways. When the PCRF answers 5065, the P-CSCF learns that the PCRF knows no IP-CAN session for the phone, as for a softphone on the host, which does not come through the EPC. The session is empty as well when the PCRF answers with another error, when no answer comes by `SignallingPathPendingUntil`, when the P-CSCF could not write the outcome into the registration, and when the session ended because the phone lost its signalling bearer (`watchSignallingPath` in `internal/pcscf/policy.go` and `signallingPathLost` in `internal/pcscf/release.go`). `authorize` does not tell these apart and leaves out policy control for each: a failure or a slow answer of the PCRF also lets the call go on without policy control. How the P-CSCF should behave on such a failure is a design question apart from this one.
 
 The content of the AAR comes from the SDP (TS 29.213 6.2). In the callee's AAR, one `Flow-Description` is `permit in 17 from 172.28.0.121 to 172.28.0.50 40004`: the other end of the media is the relay, not the other phone. `Max-Requested-Bandwidth-UL` and `-DL` are 80000 and 41000 from b=AS, in bit/s, and `Flow-Status` is `ENABLED` from sendrecv. On hold, the caller's `Flow-Status` becomes `ENABLED-UPLINK` and the callee's `ENABLED-DOWNLINK`. Only the callee's P-CSCF sends `AF-Application-Identifier`, which is a simplification: the caller's would take it from Feature-Caps, and no node writes that.
 
-## The order of the AAA and the bearer
+### The order of the AAA and the bearer
 
 The PCRF authorises the voice with QCI 1, and the EPC stub sets up a dedicated bearer. The order of the two is fixed.
 
@@ -310,7 +379,7 @@ The bearer reaches the phone on the event stream. EPS bearer 6 is the voice bear
 
 In a call to ue2, which did not attach, the side of ue2 has no Rx session for its signalling path, so `authorize` returns at its second condition: only volte10's side has an AAR for the call. ue2 knows PCMU only, so its answer is `RTP/AVP 0 101` and the VoLTE phone speaks PCMU.
 
-## No ringing until the resources are there
+### No ringing until the resources are there
 
 If the callee rings before the voice has a path, the user who answers hears nothing. Preconditions (RFC 3312) have each side show the state of its resources in the SDP, and the callee alert only once the mandatory ones are met. IR.92 2.4.1 asks for them, with UPDATE for the update of the status. The INVITE only lists `precondition` in Supported, not in Require (TS 24.229 5.1.3.1).
 
@@ -344,13 +413,13 @@ A row of the table is a segment (local or remote) and a direction (send or recv)
 
 The 200 (INVITE) has no SDP: the answer came in the reliable 183.
 
-## Speaking AMR-WB
+### Speaking AMR-WB
 
 The offer of a VoLTE phone lists AMR-WB first and AMR next, each in the two payload formats of RFC 4867. Bandwidth-efficient (96, 98) goes before octet-aligned (97, 99) because IR.92 3.2.5 has the caller prefer it. There is no mode-set, so every mode may be used (IR.92 2.4.3.2). PCMU stays last, so that the phone can talk to a softphone that knows PCMU only. That makes b=AS the value for PCMU, 80, and the uplink bandwidth that the P-CSCF asks the PCRF for takes the same value. volte12 answers `m=audio 60734 RTP/AVP 96 100` with `b=AS:41`: AMR-WB in bandwidth-efficient mode, and telephone-event at 16000 Hz.
 
 This UE neither encodes nor decodes AMR. It sends frames prepared in the storage format of RFC 4867 clause 5, one 20 ms frame per packet. So it cannot follow the CMR, which is one of the simplifications. RTCP goes on the port above RTP (RFC 3550 11, IR.92 3.2.4), and DTMF as telephone-events (RFC 4733).
 
-## When the network takes the bearer, the P-CSCF ends the call
+### When the network takes the bearer, the P-CSCF ends the call
 
 A softphone's call ended only with a BYE of a phone. In VoLTE the network side ends the call when the network loses the resources (TS 24.229 5.2.8.1.2, IR.92 2.4.2.3).
 
@@ -374,9 +443,59 @@ func (p *PCSCF) sendBYEs(d Dialog, log *slog.Logger) {
 }
 ```
 
-The BYEs are built from the Contact, the tags, the CSeq and the route of the dialog that the P-CSCF saved in its `Store`. The first goes to the other side in the name of the served phone; that is the BYE the standard asks for. The second goes to the served phone in the name of the other side. This implementation adds it, and the code says so with a `SIMPLIFIED:` note: a phone that lost only its voice bearer still has its signalling path, and without a BYE it would stay in a call that the network has ended. Both BYEs carry `Reason: SIP;cause=503;text="Service Unavailable"`. Once both have their answers, the P-CSCF deletes the dialog.
+The BYEs are built from the Contact, the tags, the CSeq and the route of the dialog that the P-CSCF saved in its `Store`. The first goes to the other side in the name of the served phone; that is the BYE the standard asks for. The second goes to the served phone in the name of the other side. This implementation adds it, and the code says so with a `SIMPLIFIED:` note: a phone that lost only its voice bearer still has its signalling path, and without a BYE it would stay in a call that the network has ended. Both BYEs carry `Reason: SIP;cause=503;text="Service Unavailable"`. Once both have their answers, the P-CSCF deletes the dialog. While the ACK for the 2xx has not yet passed the P-CSCF, the BYEs wait for it, for 64×T1 at most (RFC 3261 13.3.1.4, 15): a BYE in the callee's name that overtook the 2xx would get a 481 from the caller, which has no dialog yet, and the caller would stay in the call.
 
-When the voice bearer is lost before the call is answered, the P-CSCF gives up the INVITE: it answers the INVITE with 500 and cancels it towards the callee. TS 24.229 5.2.8.1.1 asks for both steps when the resources for the media are gone, whichever side the P-CSCF serves. It splits them by side only when the signalling bearer is lost: then the P-CSCF of the calling user sends the CANCEL, and the P-CSCF of the called user answers with 500. In a call that ends with an ordinary BYE, the P-CSCF of each side ends its Rx session with an STR, with `Termination-Cause` DIAMETER_LOGOUT (TS 29.214 4.4.4).
+When the voice bearer is lost before the call is answered, the P-CSCF gives up the INVITE: it answers the INVITE with 500 and cancels it towards the callee. TS 24.229 5.2.8.1.1 asks for both steps when the resources for the media are gone, whichever side the P-CSCF serves. It splits them by side only when the signalling bearer is lost: then the P-CSCF of the calling user sends the CANCEL, and the P-CSCF of the called user answers with 500. The P-CSCF of this implementation keeps no index of the dialogs by phone, so it does not look for the calls of a phone that lost its signalling bearer itself. The PCRF ends the Rx session of each call too (TS 29.214 4.4.6.1), and the P-CSCF releases each call on that news. This is a simplification with a `SIMPLIFIED:` note as well. In a call that ends with an ordinary BYE, the P-CSCF of each side ends its Rx session with an STR, with `Termination-Cause` DIAMETER_LOGOUT (TS 29.214 4.4.4).
+
+The standard has the P-CSCF wait, for a time the operator sets, for a SIP message that removes the media whose resources are gone, and release only then (TS 24.229 5.2.8.1.1, 5.2.8.1.2 item 1). A call here has one audio stream, so the P-CSCF releases at once. This too is a simplification with a `SIMPLIFIED:` note.
+
+## Conditions and results
+
+| Condition | The function that decides | What changes | Result | Basis |
+| --- | --- | --- | --- | --- |
+| The PCO of ATTACH ACCEPT lists P-CSCF addresses | The UE simulator (`cmd/ue/main.go`) | It takes the first address and drops the rest | The first REGISTER goes to port 5060 of that address | TS 24.229 L.2.2.1 |
+| The PDN address is not the address the P-CSCF sees | The same | — | The phone stops | An assumption of this setup |
+| `integrity-protected` of the REGISTER is `no` or `yes` | `register` of the S-CSCF | — | It goes to `registerAKA`; an initial one asks in a MAR for one vector of `Digest-AKAv1-MD5` | TS 24.229 5.4.1.1, TS 29.229 6.3.9 |
+| Authorization names no algorithm | `akaAlgorithms` | RAND, XRES, IK and CK are stored as the challenge | The 401 has two WWW-Authenticate, `AKAv2-SHA-256` then `AKAv1-MD5` | TS 33.203 6.1.1 |
+| Authorization names an algorithm | The same | The same | That one alone | TS 24.229 5.4.1.2.1A |
+| The 401 has `ik` and `ck` | `challenged` of the P-CSCF | Temporary associations go into the SA table | The keys are taken out, a Security-Server is added, and the 401 goes to the phone | TS 24.229 5.2.2.2, TS 33.203 7.2 |
+| The 401 has no `ik` and `ck` | The same | — | 500 to the phone | This implementation's choice |
+| The MAC of the AUTN does not match | `USIM.Authenticate` | The USIM's SQN does not move | The phone sends a REGISTER with neither a response nor auts; the S-CSCF sends a SAR of AUTHENTICATION_FAILURE and answers 403 | TS 33.102 6.3.3, TS 24.229 5.1.1.5.3, TS 33.203 6.1.2.2 |
+| The SQN is stale | `USIM.Authenticate` and `resynchronise` | The S-CSCF deletes the challenge, and the HSS sets SQN_HE right | A REGISTER with auts; the S-CSCF hands RAND and AUTS over in a MAR and challenges again | TS 33.102 C.2, TS 24.229 5.4.1.2.3A, TS 33.203 6.1.3 |
+| The offers of protection disagree | `receiveSecAgree` of the P-CSCF | — | 403 or 494; the REGISTER does not reach the S-CSCF | TS 24.229 5.2.2.2, TS 33.203 7.1, 7.3.2.1 |
+| The response or the Call-ID is wrong | `registerAKA` | The challenge is deleted | A SAR of AUTHENTICATION_FAILURE and 403 | TS 24.229 5.4.1.2.3A |
+| A response for an algorithm the 401 did not offer | `Challenge.digestHA1` | — | 403 | This implementation's check |
+| The response matches | `registerAKA` and `accept` | The registration is stored, and the P-CSCF establishes the associations (registration plus 30 seconds) | A SAR, then 200 OK | TS 24.229 5.4.1.2.2, 5.2.2.2 |
+| A re-registration over established associations | `reregister` | The registration's expiry moves on | 200 OK with no challenge | TS 24.229 5.4.1.2.2 step 1 |
+| A registration has succeeded | `watchSignallingPath` of the P-CSCF | It records until when it waits for the answer (`SignallingPathPendingUntil`) | An AAR with AF_SIGNALLING | TS 29.214 A.4 |
+| The PCRF answers that AAR with 5065 | The same | The registration's Rx session is empty | The registration succeeds, and the phone is served without policy control | This implementation's choice |
+| An answer comes, and the registration has an Rx session or awaits one | `setup.authorize` | The authorised answer and the session are kept | An AAR for the media; the 183 goes on after the AAA | TS 29.214 A.1, TS 29.213 6.2 |
+| 5065 to the AAR of a registration that awaits its answer | The same | — | The call goes on without policy control | This implementation's choice |
+| The registration has no Rx session and awaits none | The same | — | No AAR | This implementation's choice |
+| The PCRF refuses the AAR for the media | The same (`errResources`) | — | 500 to the INVITE, a CANCEL onward | TS 24.229 5.2.7.2, 7.2A.18.12.2 |
+| The PCRF authorises the media | The PCRF (`internal/epc/pcrf.go`) | After the AAA, `carryOut` sets up the bearer | The AAA, then EPS bearer 6 with QCI 1 | TS 29.214 4.4.1 |
+| A mandatory row has no resources yet | `Table.Met` | — | No 180 | RFC 3312 6 |
+| Every mandatory row is met | The same | — | 180, and the phone alerts | RFC 3312 6 |
+| The voice bearer is lost after the dialog is confirmed | `PolicyEvent` and `sendBYEs` of the P-CSCF | The dialog is deleted once both BYEs have answers | ASA and STR, and BYEs with `Reason: SIP;cause=503` to both sides | TS 29.214 4.4.6.1, 4.4.6.2, TS 24.229 5.2.8.1.2 |
+| The voice bearer is lost before the answer | `PolicyEvent` of the P-CSCF | — | 500 to the INVITE, a CANCEL towards the callee | TS 24.229 5.2.8.1.1 |
+| The phone loses its signalling bearer | `signallingPathLost` of the P-CSCF | The registration's Rx session is emptied | Each call is left to the news that the PCRF ends its Rx session | TS 29.214 4.4.6.1, a simplification of this implementation |
+| A phone ends the call with a BYE | The P-CSCF | The Rx session ends | An STR with DIAMETER_LOGOUT | TS 29.214 4.4.4 |
+
+## What the standard fixes and what this implementation chose
+
+| Item | The standard | This implementation |
+| --- | --- | --- |
+| Discovery of the P-CSCF | TS 24.229 L.2.2.1 lists the methods, and IR.92 4.5 asks for method II, in the PCO. The first of the list is the most preferred | Takes it from the PCO and uses only the first. After a failed registration it registers through the same P-CSCF again (a simplification) |
+| The algorithms of the 401 | TS 33.203 6.1.1 puts `AKAv2-SHA-256` first. A REGISTER that names an algorithm gets that one (TS 24.229 5.4.1.2.1A) | Two when none is named, that one when one is |
+| A 401 without the keys | TS 24.229 5.2.2.2 item 2 sends it to the phone only once the keys are removed, and names no response to send instead | 500 |
+| A protected re-registration | Step 1 of TS 24.229 5.4.1.2.2 leaves it to the S-CSCF whether to authenticate again | No new challenge |
+| Protection of SIP | TS 33.203 7.1 protects it with ESP: integrity in every case (6.3), confidentiality when the P-CSCF's policy asks for it (6.2) | None by default (a simplification). `deploy/esp` encrypts with null, and `encryption.yaml` on top of it with AES-CBC |
+| The PCRF knows no IP-CAN session of the phone (5065) | — | Registration and calls go on without policy control |
+| A call to a registration that awaits the answer to the AAR of its signalling path | — | It sends the AAR for the media, and the PCRF's answer decides |
+| The order of the AAA and the bearer | TS 29.214 4.4.1 has the AAA go before the provisioning of the PCC rules, or in parallel with it | The AAA first, then the bearer |
+| Loss of the signalling bearer | TS 24.229 5.2.8.1.1 and 5.2.8.1.2 item 2 cancel or release every session of the phone. Before the answer, the P-CSCF of the calling user sends the CANCEL and the P-CSCF of the called user answers 500 | No index of the dialogs by phone; each call is left to the news that the PCRF ends its Rx session (a simplification) |
+| Release when resources are lost | TS 24.229 5.2.8.1.1 and 5.2.8.1.2 wait for a SIP message for a time the operator sets. The BYE goes to the other side | Releases at once, and sends a BYE to the served phone too (a simplification) |
+| The order of the codecs | IR.92 3.2.5 has the caller prefer bandwidth-efficient; no mode-set (2.4.3.2) | As the standard, with PCMU kept last so that the phone can talk to a softphone |
 
 ## What this project simplifies
 
@@ -393,10 +512,11 @@ The main simplifications that touch this chapter. Each of them has a `SIMPLIFIED
 
 ## What this explanation rests on
 
-The explanation in this chapter was checked against the following code and tests. Each test was run and passes as a Go test of this repository.
+The explanation in this chapter was checked against the following code and tests. Each test was run and passes as a Go test of this repository. The functions that decide are those in the column of the table of conditions and results; the main ones are `USIM.Authenticate`, `registerAKA`, `challenged`, `setup.authorize`, `Table.Met` and `sendBYEs`.
 
 - `TestVoLTECallOverTheEPCStub` in `internal/ue/volte_epc_test.go`. Both phones attach to the EPC stub, the P-CSCF has the PCRF authorise the media of each side from the answer in the 183, the stub sets up a voice bearer for each phone, the caller reports its reservation in an UPDATE, and the callee alerts. It also checks that the caller's signalling goes INVITE, 183, PRACK, UPDATE, 180, 200, ACK, BYE in that order.
 - `TestNetworkEndsTheCallWhenItTakesTheBearer` in `internal/ue/volte_epc_test.go`. When the stub releases the caller's voice bearer, the PCRF tells the P-CSCF, and the P-CSCF ends the call with a BYE to each side.
+- `TestCallReachesAUEWhoseSubscriptionIsUnanswered` in `internal/ue/volte_epc_test.go`. A call that reaches the callee before the answer to the AAR of its signalling path has reached the P-CSCF still has the P-CSCF ask for the callee's media; the stub sets up the voice bearer, the callee alerts once both sides have their resources, and the call is answered.
 - `TestIMSAKAThroughTheWholeIMS` in `internal/ue/aka_ims_test.go`. Through every node, a phone whose USIM is ahead of the HSS registers after one re-synchronisation, then calls and sends a short message, all over the protected server port.
 - `TestRegistrationWithIMSAKA`, `TestIMSAKAResynchronisation` and `TestIMSAKANetworkAuthenticationFailure` in `internal/scscf/aka_test.go`. The S-CSCF challenges with RAND and AUTN and with IK and CK for the P-CSCF and checks the answer against XRES; it challenges again with the AUTS; and it answers 403 to a phone that could not authenticate the network.
 - `TestIMSAKAOfferedAlgorithms` and `TestIMSAKAAcceptsTheAlgorithmTheUEChose` in `internal/scscf/aka_test.go`. The 401 to a REGISTER that names no algorithm offers two challenges, `AKAv2-SHA-256` then `AKAv1-MD5`, with the same nonce and with `ik` and `ck`; a REGISTER that names an algorithm is offered that one alone; and the answer of either version that the phone chose is accepted.
@@ -406,14 +526,15 @@ The explanation in this chapter was checked against the following code and tests
 - `TestAKAv2DigestPasswordFromTestSet1` in `internal/aka/digest_test.go`. The password of AKAv2-SHA-256 is made from the RES, IK and CK of a vector of the TS 35.208 test data as RFC 4169 2.1 says.
 - `TestESPConfidentialityPolicy` and `TestESPKeysForWireshark` in `internal/pcscf/esp_test.go`. A P-CSCF whose policy asks for confidentiality offers `ealg=aes-cbc` before `ealg=null` and selects AES-CBC, and writes the keys of each set of associations to the configured file, as rows of Wireshark's ESP SAs table.
 - `TestUEWithoutIPCANSessionRegistersWithoutPolicyControl` and `TestTerminatingCallHasItsMediaAuthorised` in `internal/pcscf/policy_test.go`. A phone the PCRF does not know registers all the same, and the callee's P-CSCF asks for the media of a call with the answer.
+- `TestCallToAUEWhoseSubscriptionIsPendingHasItsMediaAuthorised` in `internal/pcscf/policy_test.go`. When a phone whose registration awaits the answer to the AAR of its signalling path answers a call, the P-CSCF asks the PCRF for the media, and when the PCRF finds no IP-CAN session, the call goes on without policy control.
 - `TestAttachGivesTheAddressAndTheP_CSCFs` and `TestTheMediaOfACallGetAVoiceBearer` in `internal/epc/epc_test.go`. ATTACH ACCEPT gives the default bearer with QCI 5, the static address and the P-CSCF address, and the AAR of a call makes a voice bearer with QCI 1.
 - `TestVoLTEFlow` in `internal/precondition/precondition_test.go`. The precondition lines of the four SDPs of the table above.
 - `TestReleasedBearerEndsTheCallWithBYEs` in `internal/pcscf/release_test.go`. When the PCRF reports that the bearer was released, the P-CSCF builds a BYE with `Reason: SIP;cause=503` from the dialog it saved.
 
 The figures are diagrams drawn from the guide's account of this setup, not captures.
 
-## If you want to run it yourself
+## Seeing it in the guide and the slides
 
-You need not run anything to read this chapter. To see the same flow in a real capture, the guide has the steps in ["Run it"](../../guide/en/volte.md#run-it) and ["Open the capture"](../../guide/en/volte.md#open-the-capture). How to compute the vector and the response again by hand is in ["Check the vector by hand"](../../guide/en/volte.md#check-the-vector-by-hand), and how to have the network take a bearer down in ["The network takes the bearer"](../../guide/en/volte.md#the-network-takes-the-bearer). In the slides, the scenes of [the deck on VoLTE](../../../slides/decks/en/09-volte.md) from "Attach, and finding the P-CSCF" to "The network takes the bearer" go one step at a time in the same order as this chapter.
+To see the same flow in a real capture, the guide has the steps in ["Run it"](../../guide/en/volte.md#run-it) and ["Open the capture"](../../guide/en/volte.md#open-the-capture). How to compute the vector and the response again by hand is in ["Check the vector by hand"](../../guide/en/volte.md#check-the-vector-by-hand), and how to have the network take a bearer down in ["The network takes the bearer"](../../guide/en/volte.md#the-network-takes-the-bearer). In the slides, the scenes of [the deck on VoLTE](../../../slides/decks/en/09-volte.md) from "Attach, and finding the P-CSCF" to "The network takes the bearer" go one step at a time in the same order as this chapter.
 
 What joining this network to another operator's network adds is the subject of [Interconnection between networks](interconnect.md).

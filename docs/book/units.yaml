@@ -982,7 +982,7 @@ units:
       - RFC 3329
       - GSMA IR.92 v24.0 4.4.1, 4.5
     evidence: [code, test]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
   - id: volte-call
     question:
       ja: VoLTE の通話で、網は音声の資源をいつ用意し、着信側はいつ鳴り、網はどう通話を終えるのか
@@ -1014,7 +1014,7 @@ units:
       - RFC 3312 6, 7
       - GSMA IR.92 v24.0 2.4.1, 2.4.2.3, 2.4.3.1, 2.4.3.2, 3.2.4, 3.2.5
     evidence: [code, test]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
   - id: interconnect-call
     question:
       ja: 通話はどう別の事業者の網へ出ていき、相手網には何が見えるのか
