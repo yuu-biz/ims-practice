@@ -86,14 +86,14 @@ events:
     at: hss
     fields:
       - ファイル: "`internal/hss/hss.go`"
-      - 答えるもの: UAR
+      - 応答する要求: UAR
   - id: code-hss-mar
     do: multimediaAuth
     at: hss
     fields:
       - ファイル: "`internal/hss/hss.go`"
-      - 答えるもの: MAR
-      - SAR に答える関数: "`serverAssignment`"
+      - 応答する要求: MAR
+      - SAR に応答する関数: "`serverAssignment`"
   - id: code-scscf
     do: challenge
     at: scscf
@@ -335,10 +335,10 @@ steps:
     checkpoint: true
     text: "`internal/icscf/icscf.go` の `register` が UAR を送ると決めます。UAR の AVP を仕様の順に並べるのは `internal/cx/messages.go` です。"
   - id: hss
-    title: HSS が UAR に答える
+    title: HSS が UAR に応答する
     show: [code-hss, uaa]
     active: code-hss
-    text: "`internal/hss/hss.go` の `userAuthorization` です。I-CSCF は、答えにある能力で S-CSCF を選びます。"
+    text: "`internal/hss/hss.go` の `userAuthorization` です。I-CSCF は、UAA にある能力で S-CSCF を選びます。"
 ```
 
 
@@ -348,7 +348,7 @@ steps:
 | 2 | P-CSCF | `internal/pcscf/pcscf.go`、`internal/sipdns/locate.go` | Path を付けるところ、I-CSCF を DNS で探すところ（`register`、`pathURI`、`Locate`） |
 | 3 | I-CSCF | `internal/icscf/icscf.go` | UAR を送るところ（`register`） |
 | 4 | S-CSCF | `internal/scscf/scscf.go` | MAR と SAR を送るところ、401 と 200 を返すところ（`challenge` が MAR と 401、`accept` が SAR と 200） |
-| 5 | HSS | `internal/hss/hss.go` | UAR、MAR、SAR に答えるところ（`userAuthorization`、`multimediaAuth`、`serverAssignment`） |
+| 5 | HSS | `internal/hss/hss.go` | UAR、MAR、SAR に応答するところ（`userAuthorization`、`multimediaAuth`、`serverAssignment`） |
 
 - メッセージの形は `internal/cx/messages.go` にあります。
 - どの関数の近くのコメントにも、その手順の条項番号があります。
@@ -375,9 +375,9 @@ steps:
     show: [code-scscf, mar]
     active: code-scscf
     checkpoint: true
-    text: "`internal/scscf/scscf.go` の `challenge` が MAR を送り、答えを受けて 401 を返します。"
+    text: "`internal/scscf/scscf.go` の `challenge` が MAR を送り、MAA を受けて 401 を返します。"
   - id: hss
-    title: HSS が multimediaAuth で答える
+    title: HSS が multimediaAuth で応答する
     show: [code-hss-mar, maa]
     active: code-hss-mar
     text: |
@@ -441,7 +441,7 @@ steps:
 | `pcscf` | P-CSCF。UE から見て最初の SIP の中継点。 | TS 24.229 |
 | `icscf` | I-CSCF。ホーム網の入口。 | TS 24.229、TS 29.228 |
 | `scscf` | S-CSCF。レジストラ。iFC の評価もここ。 | TS 24.229、TS 29.228 |
-| `hss` | HSS のスタブ。Cx、Sh、S6c に答える。 | TS 29.228、TS 29.328、TS 29.338 |
+| `hss` | HSS のスタブ。Cx、Sh、S6c の要求に応答する。 | TS 29.228、TS 29.328、TS 29.338 |
 
 - 1 つの役割の中は、手順ごとにファイルが分かれています。
   - `scscf.go` は登録、`session.go` は通話、`services.go` は iFC、`regevent.go` は reg イベントです。

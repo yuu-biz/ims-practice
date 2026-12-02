@@ -240,16 +240,16 @@ events:
     note: (問い合わせ)
     fields:
       - 名前: "`conf.ims.mnc001.mcc001.3gppnetwork.org`"
-  - {id: psi-naptr-ans, msg: NAPTR, from: dns, to: scscf, proto: DNS, note: (答え)}
+  - {id: psi-naptr-ans, msg: NAPTR, from: dns, to: scscf, proto: DNS, note: (応答)}
   - {id: psi-srv, msg: SRV, from: scscf, to: dns, proto: DNS, note: (問い合わせ)}
   - id: psi-srv-ans
     msg: SRV
     from: dns
     to: scscf
     proto: DNS
-    note: (答え)
+    note: (応答)
     fields:
-      - 答え: "`mmtel.ims.mnc001.mcc001.3gppnetwork.org` の 5060 番"
+      - 応答: "`mmtel.ims.mnc001.mcc001.3gppnetwork.org` の 5060 番"
   - {id: psi-sub-s-f, msg: SUBSCRIBE, from: scscf, to: focus, proto: SIP}
   # フォーカスと混ぜ合わせ
   - id: mix-conf
@@ -369,7 +369,7 @@ events:
     proto: SIP
     note: (P-CSCF と S-CSCF 経由)
     fields:
-      - SDP: phone2 の answer。プリコンディションを使うので高信頼の 183
+      - SDP: phone2 の answer。プリコンディションを使うので信頼性のある 183
   - id: cf-bye
     msg: BYE
     from: phone2
@@ -530,7 +530,7 @@ steps:
 ```ims-scene
 id: early
 nodes: [ue1, pcscf, scscf, mmtel, mrfc, agw, mrfp]
-lead: AS は MRFP の SDP で発信者に答え、ACK を送る時機で再生の始まりを決めます。
+lead: AS は MRFP の SDP を発信者に返し、ACK を送る時機で再生の始まりを決めます。
 steps:
   - id: invite
     title: UE 1 の INVITE が AS に届く
@@ -548,12 +548,12 @@ steps:
     checkpoint: true
     text: MRFC は MRFP のターミネーションの offer を 200 に入れて返します。
   - id: early
-    title: AS が発信者の offer に MRFP の SDP で答える
+    title: AS が発信者の offer に MRFP の SDP を返す
     show: [an-183-as-s, an-183-s-p, an-183-p-ue]
     active: an-183-p-ue
     checkpoint: true
     text: |
-      通話に応答する前に音声を届けるため、AS は自分から答え、early media を認めます。
+      通話に応答する前に音声を届けるため、AS は自分から 183 を返し、early media を認めます。
       TS 24.628 Annex G のゲートウェイのモデルです。
   - id: ack
     title: ACK を受けて MRFP が流し始める
@@ -580,7 +580,7 @@ steps:
 
 - 音声ガイダンスを頼む INVITE には SDP が付きません。そのため MRFC は MRFP のターミネーションの offer を 200 に入れて返し、AS は answer を ACK に入れます。
 - MRFP は ACK を受けてから流し始め（TS 24.229 5.8.2.2.1）、終わりのある再生が済むと MRFC が BYE でダイアログを終えます（5.8.3.2.1）。こうして AS は、発信者が受け取れるようになってから再生を始められます。
-- 通話に応答する前に発信者へ音声を届けるため、AS は発信者の offer に MRFP の SDP で自分から答え、`P-Early-Media: sendonly` で early media を認めます（RFC 5009）。TS 24.628 Annex G のゲートウェイのモデルです。
+- 通話に応答する前に発信者へ音声を届けるため、AS は発信者の offer への answer として MRFP の SDP を自分から返し、`P-Early-Media: sendonly` で early media を認めます（RFC 5009）。TS 24.628 Annex G のゲートウェイのモデルです。
 - 発信者の UE は、自分の呼び出し音の代わりに届いた音声を流します（TS 24.628 4.7.2.1）。
 
 フィルタは `sip.P-Early-Media` です。
@@ -616,7 +616,7 @@ steps:
     title: 183 で MRFP の SDP が UE 1 に届く
     show: [an-c1-183]
     checkpoint: true
-    text: "183 には `P-Early-Media: sendonly` が付き、高信頼の応答なので PRACK を求めます。"
+    text: "183 には `P-Early-Media: sendonly` が付き、信頼性のある応答なので PRACK を求めます。"
   - id: prack
     title: UE 1 の PRACK が AS に届く
     show: [an-c1-prack]
@@ -814,7 +814,7 @@ steps:
     active: psi-naptr
     text: サブドメインの `conf` は、AS が受け持つ会議の全体を表します。
   - id: srv
-    title: SRV の答えが会議を受け持つ AS を指す
+    title: SRV の応答が会議を受け持つ AS を指す
     show: [psi-srv, psi-srv-ans]
     active: psi-srv-ans
     checkpoint: true
@@ -868,7 +868,7 @@ steps:
   - id: answer
     title: phone2 が 183 で answer を返す
     show: [cf-183]
-    text: phone2 もプリコンディションを使うので、MRFP の offer に高信頼の 183 で答えます。200 には SDP を付けません。
+    text: phone2 もプリコンディションを使うので、MRFP の offer への answer を信頼性のある 183 で返します。200 には SDP を付けません。
   - id: replaced
     title: phone2 が置き換えられた通話を終える
     show: [cf-bye]
@@ -947,7 +947,7 @@ steps:
 
 - AS は会議のフォーカスであり、通知サービスでもあります（TS 24.147 4）。参加者それぞれとダイアログを持ち、参加者のメディアのための MRFC とのダイアログも持ちます。
 - MRFC は最初の `conf=` の INVITE で混ぜ合わせを作り、そのあとの INVITE ごとにターミネーションを足します。MRFP は、それぞれの参加者にほかの参加者の音声の和を送ります（TS 23.333 6.2.9）。
-- 招かれた相手もプリコンディションを使うので、それぞれが MRFP の offer に高信頼の 183 で答え、200 には SDP を付けません。AS はその answer を ACK に入れて MRFC に渡します（RFC 3262 5）。
+- 招かれた相手もプリコンディションを使うので、それぞれが MRFP の offer への answer を信頼性のある 183 で返し、200 には SDP を付けません。AS はその answer を ACK に入れて MRFC に渡します（RFC 3262 5）。
 - キャプチャでは、MRFP から agw への 3 つのストリームと、その逆の 3 つが見えます。ある参加者が受け取る混ぜ合わせた音声は、どの参加者 1 人のトーンよりも大きくなります。
 - 会議は作った人が抜けると終わります（TS 24.147 5.3.2.7）。phone1 が切ると、AS は phone2 と phone3 に BYE を送り、参加者ごとの MRFC とのダイアログにも BYE を送ります。
 

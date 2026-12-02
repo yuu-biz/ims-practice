@@ -96,7 +96,7 @@ steps:
     title: この利用者を担当するノードを探す
     focus: [icscf]
     zoom: [icscf, scscf, hss]
-    text: I-CSCF です。自分では状態を持たず、HSS に尋ねます。
+    text: I-CSCF です。自分では状態を持たず、HSS に問い合わせます。
   - id: scscf
     title: 登録を保持し、サービスを呼び出す
     focus: [scscf]
@@ -245,7 +245,7 @@ steps:
 ```ims-scene
 id: diameter-points
 nodes: [pcscf, epc, icscf, scscf, hss, ipsmgw, sc, mmtel]
-lead: SIP は要求を先へ運び、Diameter は問いを出して答えを待ちます。Diameter の線の多くは HSS に集まります。
+lead: SIP は要求を先へ運び、Diameter は問い合わせて応答を待ちます。Diameter の線の多くは HSS に集まります。
 steps:
   - id: cx
     title: CSCF と HSS の Cx
@@ -289,7 +289,7 @@ steps:
 | Rx | P-CSCF と PCRF | 通話のメディアの許可と、そのメディアを失ったときの知らせ |
 
 - 接続は 7 本、どれも 3868 番で、最初の問い合わせの前に CER と CEA で開きます。キャプチャの手順書に一覧があります。
-- SIP は要求を先へ運び、Diameter は問いを出して答えを待ちます。2 つの分かれ目はそこです。
+- SIP は要求を先へ運び、Diameter は問い合わせて応答を待ちます。2 つの分かれ目はそこです。
 
 > 手順書 [信号をキャプチャして Wireshark で開く「ノードを起動すると見えるもの」](../../../docs/guide/ja/capture.md#ノードを起動すると見えるもの)
 
@@ -494,7 +494,7 @@ steps:
 
 | 無いもの | 何のためのものか |
 | --- | --- |
-| 電話網 | ENUM のレコードが無い番号にはつながりません。大きな網なら BGCF へ出すところを、S-CSCF が 404 で答えます。 |
+| 電話網 | ENUM のレコードが無い番号にはつながりません。大きな網なら BGCF へ出すところを、S-CSCF が 404 で応答します。 |
 | Gx | bearer 側のゲートウェイと PCRF が EPC スタブの中で状態を共有するので、その間に見るものがありません。 |
 | Mr | S-CSCF が自分で MRFC に頼む道です。ここではメディアの依頼はすべて AS から Mr' で出ます。 |
 | Cr | AS が音声やメディア制御の命令を取りにいく道です。MRFP は手元にあるファイルを流します。 |
