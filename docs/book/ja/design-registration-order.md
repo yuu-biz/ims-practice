@@ -521,6 +521,6 @@ func (l *Locker) release(key, version string) {
 
 フェンシングが無いことの影響は、コードとそのコメントから読み取ったもので、試験で起こしたものではありません。図のうち、登録の比較の図は説明のための例で、ロックの図はロックの考え方の模式図です。どちらもキャプチャではありません。
 
-認証のチャレンジと認証応答、reg-await-auth の扱いをキャプチャで見たいときは、手順書の [S-CSCF が UE に認証を求める](../../guide/ja/registration.md#6-s-cscf-が-ue-に認証を求める401) と [UE が認証の要求に答える](../../guide/ja/registration.md#7-ue-が認証の要求に答える) に手順があります。状態を共有の保存先に置く構成は、手順書の [利用者の状態をノードの外の保存先に置く](../../guide/ja/README.md#利用者の状態をノードの外の保存先に置く) で起動できます。試験は、たとえば `go test ./internal/scscf -run 'TestRegistrationRejectsExpiredChallengeBeforeSweep|TestExpiredChallengeKeepsTheRegistration'` で動かせます。
+認証のチャレンジと認証応答、reg-await-auth の扱いをキャプチャで見たいときは、手順書の [S-CSCF が UE に認証を求める](../../guide/ja/registration.md#6-s-cscf-が-ue-に認証を求める401) と [UE がチャレンジに認証応答を返す](../../guide/ja/registration.md#7-ue-がチャレンジに認証応答を返す) に手順があります。状態を共有の保存先に置く構成は、手順書の [利用者の状態をノードの外の保存先に置く](../../guide/ja/README.md#利用者の状態をノードの外の保存先に置く) で起動できます。試験は、たとえば `go test ./internal/scscf -run 'TestRegistrationRejectsExpiredChallengeBeforeSweep|TestExpiredChallengeKeepsTheRegistration'` で動かせます。
 
 次の章では、状態を共有したときに、何を引き継げて、何を引き継げないかを見ます。[複数台と障害で引き継ぐもの](design-shared-state.md)

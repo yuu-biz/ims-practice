@@ -19,11 +19,11 @@ IMS で電話をかけたり SMS を送ったりする前に、端末は登録�
 
 | ノード | アドレス | 登録での役割 |
 | --- | --- | --- |
-| UE シミュレータ | 172.28.0.100 | 端末。REGISTER を送り、認証の要求に答える。 |
+| UE シミュレータ | 172.28.0.100 | 端末。REGISTER を送り、チャレンジに認証応答を返す。 |
 | P-CSCF | 172.28.0.40 | UE から見て最初の SIP の中継点。ホーム網を探し、Path を付ける。 |
 | I-CSCF | 172.28.0.20 | ホーム網の入口。利用者を担当する S-CSCF を HSS に問い合わせる。 |
 | S-CSCF | 172.28.0.30 | 登録を受け付けるノード（レジストラ）。利用者を認証し、登録を記録する。 |
-| HSS | 172.28.0.10 | 加入者のデータベース。I-CSCF と S-CSCF に Diameter Cx で、アプリケーションサーバーに Sh で答える。ここでは IP-SM-GW。 |
+| HSS | 172.28.0.10 | 加入者のデータベース。I-CSCF と S-CSCF に Diameter Cx で、アプリケーションサーバーに Sh で応答する。ここでは IP-SM-GW。 |
 | IP-SM-GW | 172.28.0.70 | SMS over IP のアプリケーションサーバー。S-CSCF はここにも利用者を登録する（ステップ 15）。 |
 | DNS | 172.28.0.2 | ホーム網のドメインの NAPTR、SRV、A レコードを持つ。 |
 
@@ -102,7 +102,7 @@ SIP のメッセージ、Cx のメッセージ、NAPTR と SRV の問い合わ�
  |<-------------|<---------------------------|               |              |
 ```
 
-図の中央で UE に戻る 401 は、S-CSCF が認証を求めた応答です（6）。そのすぐ下で、UE は認証の答えを入れた REGISTER を送っています（7）。この 2 回目の REGISTER に対して UE に 200 OK が戻り（10）、登録が成立します。
+図の中央で UE に戻る 401 は、S-CSCF が認証を求めた応答です（6）。そのすぐ下で、UE は認証応答を入れた REGISTER を送っています（7）。この 2 回目の REGISTER に対して UE に 200 OK が戻り（10）、登録が成立します。
 
 ### 1. UE が最初の REGISTER を送る
 
@@ -111,7 +111,7 @@ TS 24.229 5.1.1.2.1 と 5.1.1.2.3 です。次のヘッダを見てください�
 - **Request-URI.** サーバーではなくホーム網のドメインです。どのサーバーが処理するかは、網の側が決めます。
 - **From と To.** 登録するパブリックユーザ識別子です。
 - **Contact.** UE のアドレスです。ユーザー部は UUID で、利用者の識別子ではありません。TS 24.229 5.1.1.2.1 の項目 c は、世界で一意で、私的な情報を明かさないユーザー部を求めており、その例に時刻をもとにした UUID を NOTE 3 で挙げています。この UE は例の UUID を使わず、プライベートユーザ識別子の HMAC-SHA-256 を、パスワード（IMS-AKA では USIM の K）を鍵にして計算し、バージョン 8 の UUID（RFC 9562 5.8）として書きます。鍵を持たない人はこの値から識別子を割り出せません。UE は起動するたびに同じユーザー部を作るので、起動し直したあとの登録は登録先を置き換えずに更新します。UE はあとの REGISTER でも同じユーザー部を使います（5.1.1.4.1）。Contact にはパラメータが 2 つ付いています。`+g.3gpp.smsip` は機能タグ（RFC 3840）で、UE が IP で SMS を受けられることを表します（TS 24.341 5.3.2.2）。`expires=600000` は、TS 24.229 で UE が求めると決まっている登録の期間です。
-- **Authorization.** `username` にプライベートユーザ識別子が入り、`nonce` と `response` は空です。まだ答える認証の要求が無いのですが、どのプライベートユーザ識別子を認証すればよいかを網に伝えています。
+- **Authorization.** `username` にプライベートユーザ識別子が入り、`nonce` と `response` は空です。まだチャレンジを受けていないので認証応答はありませんが、どのプライベートユーザ識別子を認証すればよいかを網に伝えています。
 - **Via.** 値の無い `rport` が付いています。応答を、要求が実際に来たアドレスとポートへ返すよう P-CSCF に頼んでいます（RFC 3581）。
 
 ### 2. P-CSCF が I-CSCF を探して REGISTER を転送する
@@ -124,7 +124,7 @@ P-CSCF は Request-URI のドメインを RFC 3263 の手順で DNS に問い合
 
 レコードは `deploy/compose/dns/ims.mnc001.mcc001.3gppnetwork.org.zone` にあります。
 
-I-CSCF を複数台で動かすときは、SRV のレコードが台ごとに 1 つずつ宛先を返し、よいものから並びます。P-CSCF は REGISTER を最初の宛先に送ります。その I-CSCF に届かないとき、タイマー F までに応答が無いとき、3xx、480、503 が返ったときは、Via の branch を変えた新しいトランザクションで次の宛先へ送り、宛先が残っていなければ 504 で答えます（TS 24.229 5.2.2.1 の 7 番目の項目、RFC 3263 4.3）。ここの SIP のノードはほかの要求でも同じように宛先を順に試します。ただし次の宛先へ送るのは、503 が返ったとき、トランスポートの誤りのとき、タイマー B か F までに応答が何も無いときだけです（RFC 3263 4.3）。INVITE の CANCEL と、INVITE への 300～699 の応答に対する ACK は、その INVITE を受け取った宛先へ送ります。この網ではどの名前も 1 台のサーバーを指すので、キャプチャには最初の宛先だけが写ります。タイマー B と F は既定では 32 秒です。ノードの設定で、役割の `sip` の節に `transaction_timeout` を書くと短くなり、止まったサーバーに送った要求が早く次の宛先へ移ります。
+I-CSCF を複数台で動かすときは、SRV のレコードが台ごとに 1 つずつ宛先を返し、よいものから並びます。P-CSCF は REGISTER を最初の宛先に送ります。その I-CSCF に届かないとき、タイマー F までに応答が無いとき、3xx、480、503 が返ったときは、Via の branch を変えた新しいトランザクションで次の宛先へ送り、宛先が残っていなければ 504 を返します（TS 24.229 5.2.2.1 の 7 番目の項目、RFC 3263 4.3）。ここの SIP のノードはほかの要求でも同じように宛先を順に試します。ただし次の宛先へ送るのは、503 が返ったとき、トランスポートの誤りのとき、タイマー B か F までに応答が何も無いときだけです（RFC 3263 4.3）。INVITE の CANCEL と、INVITE への 300～699 の応答に対する ACK は、その INVITE を受け取った宛先へ送ります。この網ではどの名前も 1 台のサーバーを指すので、キャプチャには最初の宛先だけが写ります。タイマー B と F は既定では 32 秒です。ノードの設定で、役割の `sip` の節に `transaction_timeout` を書くと短くなり、止まったサーバーに送った要求が早く次の宛先へ移ります。
 
 P-CSCF は転送する前に次のヘッダを付けます（TS 24.229 5.2.2.1）。
 
@@ -146,7 +146,7 @@ Wireshark で Diameter の部分を開き、次の AVP を見てください。
 - `Visited-Network-Identifier`。
 - `User-Authorization-Type`。
 
-HSS は **DIAMETER_FIRST_REGISTRATION**（Experimental-Result-Code 2001、TS 29.229 6.2.1.1）で答えます。まだどの S-CSCF も割り当てられていないという意味です。応答には、S-CSCF の名前の代わりに **Server-Capabilities**（ここでは必須の能力 1）が入っています。I-CSCF は必須の能力をすべて持つ S-CSCF を、設定の一覧から選びます（TS 29.228 6.7）。
+HSS は **DIAMETER_FIRST_REGISTRATION**（Experimental-Result-Code 2001、TS 29.229 6.2.1.1）で応答します。まだどの S-CSCF も割り当てられていないという意味です。応答には、S-CSCF の名前の代わりに **Server-Capabilities**（ここでは必須の能力 1）が入っています。I-CSCF は必須の能力をすべて持つ S-CSCF を、設定の一覧から選びます（TS 29.228 6.7）。
 
 この 2001 は Result-Code ではなく **Experimental-Result** の中にあります。同じ番号でも、Result-Code に入っていれば DIAMETER_SUCCESS の意味になります。どの AVP に入っているかで区別します。
 
@@ -162,20 +162,20 @@ S-CSCF は **Multimedia-Auth-Request**（MAR、Cx のコマンド 303）を送�
 
 MAR の `3GPP-SIP-Authentication-Scheme` は `Unknown` です。REGISTER に `integrity-protected` パラメータが無かったため、S-CSCF は認証方式の選択を HSS に任せています（TS 24.229 5.4.1.1 の 9 番目の項目）。
 
-HSS は方式 `SIP Digest` と **SIP-Digest-Authenticate** の AVP で答えます。中身は次のとおりです。
+HSS は方式 `SIP Digest` と **SIP-Digest-Authenticate** の AVP を返します。中身は次のとおりです。
 
 - `Digest-Realm`。レルムです。
 - `Digest-Algorithm`。`MD5` です。
 - `Digest-QoP`。`auth` です。
 - `Digest-HA1`。ユーザー名、レルム、パスワードのハッシュ H(A1) です（RFC 2617 3.2.2.2）。
 
-HSS はパスワードそのものを渡しません。S-CSCF は H(A1) だけで UE の答えを確かめられます。
+HSS はパスワードそのものを渡しません。S-CSCF は H(A1) だけで UE の認証応答を確かめられます。
 
 HSS はこの S-CSCF を利用者の担当として記録し、認証中の印を付けます。これは手順 8 で使われます。
 
 ### 6. S-CSCF が UE に認証を求める（401）
 
-S-CSCF は **401 Unauthorized** で答えます。**WWW-Authenticate** ヘッダには次の値が入っています（TS 24.229 5.4.1.2.1B）。
+S-CSCF は **401 Unauthorized** でチャレンジします。**WWW-Authenticate** ヘッダには次の値が入っています（TS 24.229 5.4.1.2.1B）。
 
 - レルム。
 - S-CSCF が作った `nonce`。
@@ -184,34 +184,34 @@ S-CSCF は **401 Unauthorized** で答えます。**WWW-Authenticate** ヘッダ
 
 同時に、タイマー **reg-await-auth**（4 分、TS 24.229 Table 7.8.1）を始めます。
 
-reg-await-auth が切れるまでに答えが来なければ、認証は失敗です（TS 24.229 5.4.1.2.3）。S-CSCF は Server-Assignment-Type が `AUTHENTICATION_TIMEOUT` の SAR を HSS に送ります。HSS はこれを受けて、手順 5 で付けた認証中の印を消します。利用者が登録していなければ、S-CSCF の名前も消します（TS 29.228 6.1.2.1）。それまで登録していたユーザは、登録されたままです。
+reg-await-auth が切れるまでに認証応答が来なければ、認証は失敗です（TS 24.229 5.4.1.2.3）。S-CSCF は Server-Assignment-Type が `AUTHENTICATION_TIMEOUT` の SAR を HSS に送ります。HSS はこれを受けて、手順 5 で付けた認証中の印を消します。利用者が登録していなければ、S-CSCF の名前も消します（TS 29.228 6.1.2.1）。それまで登録していたユーザは、登録されたままです。
 
-S-CSCF は、この SAR に HSS が答えるまでチャレンジを持ち続けます。答えが来なければ、しばらくしてこの期限をもう一度処理し、SAR を送り直します。1 度の処理で送る SAR は 1 通です。REGISTER が答えなかったチャレンジのことを HSS に伝えるものは、この SAR のほかにありません。HSS は同じ SAR を 1 回受けても 2 回受けても同じ状態になるので、2 通目を送っても結果は変わりません。`DIAMETER_UNABLE_TO_COMPLY` が返ったときも送り直します。HSS は要求を処理できないときにこれを返し、そのとき登録の状態を変えないためです（TS 29.228 6.1.2.1）。それ以外の答えが返れば、HSS はこの SAR を処理したので、S-CSCF はチャレンジを捨てます。チャレンジの期限が切れてから reg-await-auth の時間が経てば、答えが来ていなくてもチャレンジを捨てます。SAR を送り直すのは、そのあいだだけです。そのあとは、その利用者の次の REGISTER が送る MAR が、利用者を担当する S-CSCF を HSS に記録し直します。
+S-CSCF は、この SAR に HSS が応答するまでチャレンジを保持します。応答が来なければ、しばらくしてこの期限をもう一度処理し、SAR を送り直します。1 度の処理で送る SAR は 1 通です。認証応答が返らなかったチャレンジのことを HSS に伝えるものは、この SAR のほかにありません。HSS は同じ SAR を 1 回受けても 2 回受けても同じ状態になるので、2 通目を送っても結果は変わりません。`DIAMETER_UNABLE_TO_COMPLY` が返ったときも送り直します。HSS は要求を処理できないときにこれを返し、そのとき登録の状態を変えないためです（TS 29.228 6.1.2.1）。それ以外の応答が返れば、HSS はこの SAR を処理したので、S-CSCF はチャレンジを捨てます。チャレンジの期限が切れてから reg-await-auth の時間が経てば、応答が来ていなくてもチャレンジを捨てます。SAR を送り直すのは、そのあいだだけです。そのあとは、その利用者の次の REGISTER が送る MAR が、利用者を担当する S-CSCF を HSS に記録し直します。
 
-reg-await-auth が切れたあとにチャレンジに答えた REGISTER は、受け付けません。期限の処理より先に S-CSCF に届いても同じです。S-CSCF はその場で、同じ SAR を送ってチャレンジを終えます。そのうえで、待っているチャレンジの無い REGISTER として扱います。新しい MAR を送り、新しい nonce と `stale=true` を WWW-Authenticate に入れた 401 で答えます。この MAR が認証中の印を付け直すので、終えたチャレンジの SAR は 1 回だけ送り、送り直しません。
+reg-await-auth が切れたあとは、そのチャレンジへの認証応答を入れた REGISTER を受け付けません。期限の処理より先に S-CSCF に届いても同じです。S-CSCF はその場で、同じ SAR を送ってチャレンジを終えます。そのうえで、待っているチャレンジの無い REGISTER として扱います。新しい MAR を送り、新しい nonce と `stale=true` を WWW-Authenticate に入れた 401 でチャレンジし直します。この MAR が認証中の印を付け直すので、終えたチャレンジの SAR は 1 回だけ送り、送り直しません。
 
 401 は I-CSCF と P-CSCF を通って戻ります。各ノードは自分の Via を取り除きます。そのため UE に届く応答には、UE 自身の Via だけが残っています。
 
-### 7. UE が認証の要求に答える
+### 7. UE がチャレンジに認証応答を返す
 
-UE はパスワードと nonce からダイジェストの応答を計算し（RFC 2617 3.2.2.1）、2 回目の REGISTER を送ります（TS 24.229 5.1.1.5.4）。
+UE はパスワードと nonce から認証応答（ダイジェスト）を計算し（RFC 2617 3.2.2.1）、2 回目の REGISTER を送ります（TS 24.229 5.1.1.5.4）。
 
 - **Call-ID** は 1 回目と同じで、**CSeq** は 1 つ増えます。
 - **Authorization** には、nonce、`cnonce`、`nc=00000001`、`qop=auth`、`response` が入ります。
 
 S-CSCF は、登録と一緒に Call-ID と CSeq を保存します。同じ Call-ID の REGISTER が Contact を変えたり消したりできるのは、その CSeq が保存した値より大きいときだけです（RFC 3261 10.3 の手順 6 と 7）。そうでなければ、S-CSCF は 500 を返し、Contact とその有効期間をそのままにします。新しい再登録のあとに遅れて届いた登録解除が、いまの Contact を消してしまうのを防ぐためです。RFC 3261 は、このような要求は失敗するとだけ書いていて、応答コードを定めていません。そこで、同じ手順が、バインディングの更新に失敗したときのコードとして挙げている 500 を使います。
 
-P-CSCF は Authorization ヘッダに `integrity-protected="ip-assoc-pending"` を付けます（TS 24.229 5.2.2.3）。この REGISTER が認証の要求への答えで、IP の対応付け（IP association）がまだ無いことを S-CSCF に伝えるためです。
+P-CSCF は Authorization ヘッダに `integrity-protected="ip-assoc-pending"` を付けます（TS 24.229 5.2.2.3）。この REGISTER がチャレンジへの認証応答を運んでいて、IP の対応付け（IP association）がまだ無いことを S-CSCF に伝えるためです。
 
 ### 8. I-CSCF がもう一度 HSS に問い合わせる
 
 REGISTER はすべて I-CSCF を通ります。I-CSCF は登録の状態を持たないので、もう一度 UAR を送ります。
 
-今度は、HSS は **DIAMETER_SUBSEQUENT_REGISTRATION**（2002）で答えます。応答には、手順 5 で記録した S-CSCF の **Server-Name** が入っています（TS 29.228 6.1.1.1）。そのため、要求は同じ S-CSCF に届きます。
+今度は、HSS は **DIAMETER_SUBSEQUENT_REGISTRATION**（2002）で応答します。応答には、手順 5 で記録した S-CSCF の **Server-Name** が入っています（TS 29.228 6.1.1.1）。そのため、要求は同じ S-CSCF に届きます。
 
 この REGISTER は認証の情報を含むため、I-CSCF が転送するときには 1300 バイトを超えます。経路の MTU が分からないとき、RFC 3261 18.1.1 はこの大きさの要求を UDP で送らないように定めています。そのため I-CSCF は、S-CSCF の 5060 番ポートへ TCP の接続を開いて、TCP で送ります。Via は `SIP/2.0/TCP` になります。S-CSCF は、同じ接続で応答を返します（RFC 3261 18.2.2）。I-CSCF のログには `request larger than 1300 bytes sent over TCP` と出ます。決め手は大きさだけなので、手順 4 の REGISTER のように短い要求は、UDP で送られることがあります。
 
-### 9. S-CSCF が答えを確かめて HSS に知らせる（SAR と SAA）
+### 9. S-CSCF が認証応答を検証して HSS に知らせる（SAR と SAA）
 
 S-CSCF は次のことを確かめます（TS 24.229 5.4.1.2.2A）。
 
@@ -273,10 +273,10 @@ P-CSCF はホーム網の中にあるので、SUBSCRIBE は I-CSCF へ送りま�
 
 S-CSCF は次の 2 つを確かめて、購読を受け付けます（TS 24.229 5.4.2.1.1）。
 
-- 利用者の登録があること。無ければ 480 で答えます。
-- 購読者が、利用者本人か、登録の Path にある P-CSCF か、利用者の iFC にあるアプリケーションサーバーであること。違えば 403 で答えます。
+- 利用者の登録があること。無ければ 480 を返します。
+- 購読者が、利用者本人か、登録の Path にある P-CSCF か、利用者の iFC にあるアプリケーションサーバーであること。違えば 403 を返します。
 
-S-CSCF は、Expires と自分の Contact を付けた 200 OK で答えます。この 200 で、P-CSCF と S-CSCF の間にダイアログができます。通話の無いダイアログです（RFC 6665 4.4.1）。
+S-CSCF は、Expires と自分の Contact を付けた 200 OK を返します。この 200 で、P-CSCF と S-CSCF の間にダイアログができます。通話の無いダイアログです（RFC 6665 4.4.1）。
 
 ### 12. S-CSCF が状態を知らせる（NOTIFY）
 
@@ -299,7 +299,7 @@ Wireshark では、本文が XML として表示されます。
 </reginfo>
 ```
 
-一緒に登録された識別子ごとに `registration` が 1 つあり、その中に登録先（バインディング）ごとの `contact` があります。Contact のパラメータのうち、機能タグのように RFC 3261 で決まっていないものは、1 つずつ `unknown-param` になります（RFC 3680 5.1、TS 24.229 5.4.2.1.2）。`version` は、この購読で送った文書の番号で、0 から数えます。S-CSCF は毎回、状態のすべてを送ります（TS 24.229 5.4.2.1.2）。P-CSCF は 200 OK で答えます。
+一緒に登録された識別子ごとに `registration` が 1 つあり、その中に登録先（バインディング）ごとの `contact` があります。Contact のパラメータのうち、機能タグのように RFC 3261 で決まっていないものは、1 つずつ `unknown-param` になります（RFC 3680 5.1、TS 24.229 5.4.2.1.2）。`version` は、この購読で送った文書の番号で、0 から数えます。S-CSCF は毎回、状態のすべてを送ります（TS 24.229 5.4.2.1.2）。P-CSCF は 200 OK を返します。
 
 登録が変わるたびに、S-CSCF は NOTIFY を送ります。再登録の後は、contact が `event="refreshed"` になります。
 
@@ -326,7 +326,7 @@ UE は、登録への 200 OK を受けた後に、自分の登録の状態を購
 - **Event と Expires.** Event は `reg` です。Expires は 600000 で、5.1.1.3 が UE に決めている値です。
 - **Route.** P-CSCF と Service-Route です。UE が送るほかの要求と同じです。
 
-P-CSCF は、この SUBSCRIBE を UE からのほかの要求と同じように扱います。利用者の識別子を入れた P-Asserted-Identity を付けます。ダイアログの経路に残るために、Record-Route も付けます。SUBSCRIBE は Service-Route に沿って S-CSCF に届き、I-CSCF は通りません。S-CSCF は、P-Asserted-Identity が利用者本人の識別子なので購読を受け付け（TS 24.229 5.4.2.1.1）、200 OK で答えます。
+P-CSCF は、この SUBSCRIBE を UE からのほかの要求と同じように扱います。利用者の識別子を入れた P-Asserted-Identity を付けます。ダイアログの経路に残るために、Record-Route も付けます。SUBSCRIBE は Service-Route に沿って S-CSCF に届き、I-CSCF は通りません。S-CSCF は、P-Asserted-Identity が利用者本人の識別子なので購読を受け付け（TS 24.229 5.4.2.1.1）、200 OK を返します。
 
 ### 14. NOTIFY が P-CSCF を通って UE に届く
 
@@ -365,7 +365,7 @@ S-CSCF は UE の REGISTER を iFC と照らし合わせます。一致した iF
 - **Expires.** UE に返したのと同じ 3600 です。
 - **本文.** `application/3gpp-ims+xml` で、iFC の ServiceInfo が `<service-info>` に入っています（5.4.1.7A）。ここでは MSISDN の `12025550101` です。`hss.yaml` には `{msisdn}` と書いてあり、HSS が利用者ごとの番号に置き換えます。
 
-IP-SM-GW は Contact に登録を並べた 200 OK で答えます（RFC 3261 10.3。TS 24.341 の表 B.3-2 の例も同じです）。UE はこの答えを待ちません。UE はもう 200 OK を受け取っているからです。IP-SM-GW が答えないときは、iFC の DefaultHandling に従います。ここでは SESSION_CONTINUED なので、登録はそのまま残ります。
+IP-SM-GW は Contact に登録を並べた 200 OK を返します（RFC 3261 10.3。TS 24.341 の表 B.3-2 の例も同じです）。UE はこの応答を待ちません。UE はもう 200 OK を受け取っているからです。IP-SM-GW が応答しないときは、iFC の DefaultHandling に従います。ここでは SESSION_CONTINUED なので、登録はそのまま残ります。
 
 ### 16. IP-SM-GW が購読する（SUBSCRIBE）
 
@@ -391,13 +391,13 @@ IP-SM-GW は reginfo の中に `<unknown-param name="+g.3gpp.smsip">` を持つ 
 - **Data-Reference.** **SMSRegistrationInfo**（24）です。
 - **Sh-User-Data.** XML の文書で、`<IP-SM-GW-Number>` に IP-SM-GW の番号 `12025550199` が入っています。
 
-HSS は DIAMETER_SUCCESS（2001）の **Profile-Update-Answer**（PUA）で答えます。TS 24.341 はこの更新を MAP で説明していますが、このプロジェクトでは Sh を使います。
+HSS は DIAMETER_SUCCESS（2001）の **Profile-Update-Answer**（PUA）で応答します。TS 24.341 はこの更新を MAP で説明していますが、このプロジェクトでは Sh を使います。
 
 UE が `+g.3gpp.smsip` を付けずに登録したときは、PUR は送られません。利用者の contact に SMS を受け取れるものが無いことが、NOTIFY から分かるからです。
 
 ## バインディングを取得する
 
-登録済みの UE は、S-CSCF が自分について何を持っているかを尋ねられます。Contact の無い REGISTER を送ります（RFC 3261 10.2.3、TS 24.229 5.1.1.4.1）。S-CSCF は、ほかの REGISTER と同じように認証してから、持っている Contact と、その有効期間の残りを Contact の `expires` に入れて 200 OK を返します（RFC 3261 10.3 の手順 8）。この REGISTER の Expires ヘッダは有効期間ではないので、S-CSCF は読みません。
+登録済みの UE は、S-CSCF が自分について何を持っているかを問い合わせられます。Contact の無い REGISTER を送ります（RFC 3261 10.2.3、TS 24.229 5.1.1.4.1）。S-CSCF は、ほかの REGISTER と同じように認証してから、持っている Contact と、その有効期間の残りを Contact の `expires` に入れて 200 OK を返します（RFC 3261 10.3 の手順 8）。この REGISTER の Expires ヘッダは有効期間ではないので、S-CSCF は読みません。
 
 取得では、何も変わりません。S-CSCF は Contact とその期限をそのままにし、HSS への SAR も、NOTIFY も、第三者 REGISTER も送りません。HSS と購読者が知ることが無いためです。
 
@@ -409,23 +409,23 @@ UE は Contact に `expires=0` を付けた REGISTER を送ります（TS 24.229
 
 - P-CSCF は IP の対応付けを見つけ、`integrity-protected="ip-assoc-yes"` を付けます。
 - I-CSCF は `User-Authorization-Type` を **DE_REGISTRATION**（1）にした UAR を送ります。
-- S-CSCF は、IP の対応付けがあるので、認証を求め直しません（TS 24.229 5.4.1.4.1）。**USER_DEREGISTRATION**（5）の SAR を送り、HSS から SAA が返ってから `expires=0` の 200 OK で答えます（TS 23.228 5.3.1）。
+- S-CSCF は、IP の対応付けがあるので、チャレンジし直しません（TS 24.229 5.4.1.4.1）。**USER_DEREGISTRATION**（5）の SAR を送り、HSS から SAA が返ってから `expires=0` の 200 OK を返します（TS 23.228 5.3.1）。
 - S-CSCF は 200 OK の後に、それぞれの購読へ最後の NOTIFY を送ります。registration と contact は `terminated` で、contact は `event="unregistered"` です。Subscription-State は `terminated;reason=noresource` です。この NOTIFY で、購読とそのダイアログが終わります（TS 24.229 5.4.2.1.2）。
-- IP-SM-GW にもこの NOTIFY が届きます。IP-SM-GW は `<IP-SM-GW-Number>` を空にした PUR を送り、HSS から自分の登録を消します。S-CSCF は Expires を 0 にした第三者 REGISTER も IP-SM-GW に送り、IP-SM-GW は 200 OK で答えます。
+- IP-SM-GW にもこの NOTIFY が届きます。IP-SM-GW は `<IP-SM-GW-Number>` を空にした PUR を送り、HSS から自分の登録を消します。S-CSCF は Expires を 0 にした第三者 REGISTER も IP-SM-GW に送り、IP-SM-GW は 200 OK を返します。
 
-SAA が返らないときや、HSS が SAR を断ったときは、HSS が利用者の登録を解除したかどうかが、S-CSCF には分かりません。SAR が HSS に届かなかったのかもしれず、SAA だけが失われたのかもしれないからです。S-CSCF は登録を残したまま 500 Server Internal Error で答え、NOTIFY も第三者 REGISTER も送りません。P-CSCF は IP の対応付けを、UE は自分の登録を残します。どちらも 200 OK を受け取っていないからです。UE がもう一度登録の解除を送ると、S-CSCF は SAR を送り直します。どちらの場合も、HSS では利用者が未登録になります。UE が送り直さなければ、登録は期限が来たときに終わります。**DIAMETER_ERROR_IDENTITY_ALREADY_REGISTERED**（5005）の SAA は、この失敗に当たりません。HSS は利用者を別の S-CSCF に置いているので（後述）、S-CSCF は自分の登録を終わらせ、200 OK で答えます。
+SAA が返らないときや、HSS が SAR を断ったときは、HSS が利用者の登録を解除したかどうかが、S-CSCF には分かりません。SAR が HSS に届かなかったのかもしれず、SAA だけが失われたのかもしれないからです。S-CSCF は登録を残したまま 500 Server Internal Error を返し、NOTIFY も第三者 REGISTER も送りません。P-CSCF は IP の対応付けを、UE は自分の登録を残します。どちらも 200 OK を受け取っていないからです。UE がもう一度登録の解除を送ると、S-CSCF は SAR を送り直します。どちらの場合も、HSS では利用者が未登録になります。UE が送り直さなければ、登録は期限が来たときに終わります。**DIAMETER_ERROR_IDENTITY_ALREADY_REGISTERED**（5005）の SAA は、この失敗に当たりません。HSS は利用者を別の S-CSCF に置いているので（後述）、S-CSCF は自分の登録を終わらせ、200 OK を返します。
 
-UE は、登録の解除に成功した時点で、購読は終わったものとして扱います（TS 24.229 5.1.1.6.1）。それでも、最後の NOTIFY が 1 秒以内に届けば答えます。P-CSCF は、この NOTIFY を UE へ渡します。P-CSCF は UE からの要求をもう受け付けませんが、登録の解除のサーバートランザクションが終わるまでは、IP の対応付けを残すからです。UDP では 32 秒です（5.2.5.1 の 2 番目の項目）。
+UE は、登録の解除に成功した時点で、購読は終わったものとして扱います（TS 24.229 5.1.1.6.1）。それでも、最後の NOTIFY が 1 秒以内に届けば応答します。P-CSCF は、この NOTIFY を UE へ渡します。P-CSCF は UE からの要求をもう受け付けませんが、登録の解除のサーバートランザクションが終わるまでは、IP の対応付けを残すからです。UDP では 32 秒です（5.2.5.1 の 2 番目の項目）。
 
 UE が期限までに再登録しないと、登録の期限が切れます。そのとき S-CSCF は `event="expired"` の NOTIFY を送り、続けて **TIMEOUT_DEREGISTRATION**（4）の SAR を送ります。S-CSCF は、期限の来た登録を 1 秒ごとに探します。そのため、この 2 つのメッセージは、期限そのものより 1 秒ほど遅れることがあります。その間に利用者あての要求が来ても、S-CSCF は利用者を未登録として扱い、要求を contact へは送りません。P-CSCF はこの NOTIFY を受けて、同じように UE の IP の対応付けを終わらせます。UE あての NOTIFY は、それでも届きます（TS 24.229 5.2.5.2 と NOTE 2）。UE も、登録が無くなったことを知ります。`ue register` は、そこでエラーとして終了します。`ue call` と `ue answer` はログに出すだけです。`ue serve` は、登録を頼まれるまで未登録のままです。S-CSCF が自分の判断で `event="deactivated"` として登録を終わらせたときは、UE は登録し直します。TS 24.229 5.1.1.7 の決まりです。
 
-この SAR に SAA が返ってこないときや、HSS が DIAMETER_UNABLE_TO_COMPLY で答えたときは、HSS は利用者をまだこの S-CSCF に登録したままかもしれません。ほかに HSS へ知らせるものは無いので、S-CSCF は期限の切れた登録を Store に残し、期限切れをもう一度処理するたびに、同じ SAR を送り直します。間隔は 15 秒ほどで、HSS が答えるまで続けます。HSS は、この SAR を 1 回受け取っても 2 回受け取っても、同じ状態になります。利用者は Not Registered になり、S-CSCF の名前も残りません（TS 29.228 6.1.2.1）。そのあいだも、残した登録はバインディングではありません。利用者あての要求は contact へ送られず、REGISTER も登録を見つけません。送り直すのは、期限から reg-await-auth（4 分）が経つまでです。AUTHENTICATION_TIMEOUT の SAR と同じ上限です。そのとき Store は登録を忘れます（登録の `KeepUntil`）。その前の最後の試みでは、S-CSCF が自分で登録を消し、HSS に知らせられなかったことをログに出します。そのため、HSS に届かないときも、SAR の数には上限があります。NOTIFY は送り直しません。S-CSCF は、購読ごとに最後の NOTIFY を送る前に、その購読を Store から消しているからです。期限切れの NOTIFY は、どの購読者にも多くて 1 回しか届きません（[このプロジェクトで簡略化していること](#このプロジェクトで簡略化していること)）。
+この SAR に SAA が返ってこないときや、HSS が DIAMETER_UNABLE_TO_COMPLY で応答したときは、HSS は利用者をまだこの S-CSCF に登録したままかもしれません。ほかに HSS へ知らせるものは無いので、S-CSCF は期限の切れた登録を Store に残し、期限切れをもう一度処理するたびに、同じ SAR を送り直します。間隔は 15 秒ほどで、HSS が応答するまで続けます。HSS は、この SAR を 1 回受け取っても 2 回受け取っても、同じ状態になります。利用者は Not Registered になり、S-CSCF の名前も残りません（TS 29.228 6.1.2.1）。そのあいだも、残した登録はバインディングではありません。利用者あての要求は contact へ送られず、REGISTER も登録を見つけません。送り直すのは、期限から reg-await-auth（4 分）が経つまでです。AUTHENTICATION_TIMEOUT の SAR と同じ上限です。そのとき Store は登録を忘れます（登録の `KeepUntil`）。その前の最後の試みでは、S-CSCF が自分で登録を消し、HSS に知らせられなかったことをログに出します。そのため、HSS に届かないときも、SAR の数には上限があります。NOTIFY は送り直しません。S-CSCF は、購読ごとに最後の NOTIFY を送る前に、その購読を Store から消しているからです。期限切れの NOTIFY は、どの購読者にも多くて 1 回しか届きません（[このプロジェクトで簡略化していること](#このプロジェクトで簡略化していること)）。
 
 この間に REGISTER が来ても、バインディングは見つかりません。S-CSCF はその REGISTER を最初の登録として扱います。SAR には `RE_REGISTRATION`（2）ではなく **`REGISTRATION`**（1）が入り、新しい登録を知らせる NOTIFY の contact の id も新しいものになります。`expires=0` の REGISTER には 481 Call/Transaction Does Not Exist を返します。消す contact が残っていないからです（TS 24.229 5.4.1.4.1）。IMS AKA の保護された REGISTER は、登録があるあいだは新しいチャレンジが要りませんが、期限が切れたあとは S-CSCF が 500 Server Internal Error を返します（TS 24.229 5.4.1.2.3A）。UE はそこで最初の登録をやり直します。そうして利用者が登録し直したときは、そのあとで S-CSCF が処理する期限切れは新しい登録を見つけ、それをそのまま残します。期限切れの NOTIFY とその SAR は送られません。
 
 この間に reg イベントの購読の更新が来たときは、200 OK を返し、続く NOTIFY でその時点の状態を伝えます（RFC 6665 4.2.1.2）。contact は `terminated` で `event="expired"` になり（RFC 3680 4.7.1）、Subscription-State は `terminated;reason=noresource` になります。active な registration が 1 つも残っていないからです（TS 24.229 5.4.2.1.2）。S-CSCF があとで送る期限切れの NOTIFY は残っている購読にだけ届くので、どの購読者も期限切れの NOTIFY を 2 度は受けません。
 
-SAR は、どの S-CSCF が送ったかを **Server-Name** で示します。HSS がその利用者について持っている S-CSCF とは別の S-CSCF から SAR が来ても、HSS は何も変えません。`Server-Assignment-Type` が何であっても同じです。HSS は **DIAMETER_ERROR_IDENTITY_ALREADY_REGISTERED**（5005）で答えます。NO_ASSIGNMENT のときは DIAMETER_UNABLE_TO_COMPLY（5012）です。SAA には、HSS が持っている S-CSCF の Server-Name が入ります（TS 29.228 8.1.2 と Table 6.1.2.2）。この決まりが働くのは、利用者が別の S-CSCF で登録し直したときです。たとえば最初の S-CSCF が答えなかったときに起きます。新しい S-CSCF の MAR で、HSS は利用者をその S-CSCF に移します（TS 29.228 8.1.1）。同じ条項は、HSS が Registration-Termination-Request（RTR）で古い S-CSCF の登録も終わらせるよう勧めていますが、この HSS は RTR を送りません（[このプロジェクトで簡略化していること](#このプロジェクトで簡略化していること)）。そのため古い S-CSCF は、期限が切れるまで自分の登録を持っています。この条項は、この終わり方も認めています。期限が切れると、古い S-CSCF は TIMEOUT_DEREGISTRATION の SAR を送ります。HSS は利用者を新しい S-CSCF に置いたままにするので、利用者あての呼は新しい S-CSCF に届き続けます。古い S-CSCF はこの誤りを HSS の答えとして受け取り、自分の登録を消すので、古い S-CSCF にも何も残りません。この網の I-CSCF の設定には S-CSCF が 1 つしか無いので、この手順書のキャプチャにこの応答は出てきません。
+SAR は、どの S-CSCF が送ったかを **Server-Name** で示します。HSS がその利用者について持っている S-CSCF とは別の S-CSCF から SAR が来ても、HSS は何も変えません。`Server-Assignment-Type` が何であっても同じです。HSS は **DIAMETER_ERROR_IDENTITY_ALREADY_REGISTERED**（5005）で応答します。NO_ASSIGNMENT のときは DIAMETER_UNABLE_TO_COMPLY（5012）です。SAA には、HSS が持っている S-CSCF の Server-Name が入ります（TS 29.228 8.1.2 と Table 6.1.2.2）。この決まりが働くのは、利用者が別の S-CSCF で登録し直したときです。たとえば最初の S-CSCF が応答しなかったときに起きます。新しい S-CSCF の MAR で、HSS は利用者をその S-CSCF に移します（TS 29.228 8.1.1）。同じ条項は、HSS が Registration-Termination-Request（RTR）で古い S-CSCF の登録も終わらせるよう勧めていますが、この HSS は RTR を送りません（[このプロジェクトで簡略化していること](#このプロジェクトで簡略化していること)）。そのため古い S-CSCF は、期限が切れるまで自分の登録を持っています。この条項は、この終わり方も認めています。期限が切れると、古い S-CSCF は TIMEOUT_DEREGISTRATION の SAR を送ります。HSS は利用者を新しい S-CSCF に置いたままにするので、利用者あての呼は新しい S-CSCF に届き続けます。古い S-CSCF はこの誤りを HSS の応答として受け取り、自分の登録を消すので、古い S-CSCF にも何も残りません。この網の I-CSCF の設定には S-CSCF が 1 つしか無いので、この手順書のキャプチャにこの応答は出てきません。
 
 1 つの S-CSCF の台は利用者の状態を共有し、台ごとに名前を持つことがあります。そのとき HSS は、MAR か SAR で利用者を割り当てた台の名前で利用者を持ちます。S-CSCF はその名前を、認証を求めたときの記録、登録、登録していない利用者のプロファイルと一緒に保存します。その利用者についての Cx の要求には、どの台が送るときもその名前を入れます。そのため、ほかの台を通して作られた登録を終わらせる台の SAR も、HSS は受け付けます。たとえば、登録を受け付けた台が止まったあとです。
 
@@ -438,8 +438,8 @@ HSS には HTTP で加入を登録、削除する API（プロビジョニング
 | `GET /subscriptions` | 加入の一覧を、登録の状態と一緒に、ページに分けて返す。1 ページは 1000 件で、`?limit=` にそれより小さい件数を書けばその件数になる。`?after={プライベートユーザ識別子}` を付けると、識別子の並び順で、その識別子の次から返す。続きのページがあるときは、`Link` ヘッダに、そのページを取るための問い合わせを `rel="next"` 付きで入れる（RFC 8288）。たとえば `<?after=001010000000001%40ims.mnc001.mcc001.3gppnetwork.org&limit=2>; rel="next"` が入る。HSS はプライベートユーザ識別子の索引から 1 ページ分だけを読むので、加入が 100 万件ある網でも、1 ページにかかる手間はこの網と変わらない。 |
 | `GET /subscriptions/{プライベートユーザ識別子}` | 1 件の加入を返す。`test_user` と `service_profile` は、その加入が持つときだけ入る。 |
 | `POST /subscriptions` | 加入を 1 件追加する。本文は `{"private_identity": "...", "public_identities": ["sip:...", "tel:..."], "password": "..."}`。`"tel": "tel:+..."` を付けると、その tel URI もパブリックユーザ識別子に加わる。IMS-AKA を使う加入には、16 進数で書いた `"aka": {"k": "...", "opc": "...", "amf": "...", "sqn": "..."}` を、password と一緒に、または password の代わりに付ける。`"ut_password": "..."` を付けると、利用者が Ut で付加サービスを設定できる。HSS はその H(A1) だけを Sh の Repository Data として持つ。`"mmtel_services": "<MMTelServices ...>"` は付加サービスの最初の文書で、省くと hss のキー `mmtel_services` の文書が入る。`"test_user": true` を付けると、運用者が機能を試すために使う加入という印が付く。`"service_profile": "..."` はその加入が受け取るサービスプロファイルの名前で、どちらも S-CSCF に渡るフィルタ条件を決める（[SMS の流れを追う](sms.md)）。hss のキー `service_profiles` に無い名前は 400 で断る。 |
-| `PUT /subscriptions/{プライベートユーザ識別子}` | 加入を 1 件追加するか、まるごと置き換える。本文は `POST` と同じで、`repository_data` を足せる。本文の `private_identity` には、経路に書いた識別子と同じものを書く。本文に書かなかったものは消える。`repository_data`、`mmtel_services`、`ut_password` のどれも書かなければ、その加入が持つ文書は hss のキー `mmtel_services` のものになり、利用者が Ut で設定した付加サービスもその既定に戻る。`"repository_data": [{"service_indication": "MMTEL-Services", "service_data": "<MMTelServices ...>"}]` は、Sh の Repository Data をそのまま渡すもので、`mmtel_services`、`ut_password`、`customized_alerting_tone` の代わりに使う。空の配列を書くと、Repository Data を 1 つも持たない加入になる。置き換えても変わらないものがある。登録の状態、割り当てられている S-CSCF、届けられずに待っている短いメッセージの記録、SQN_HE は、そのまま残る。例外は、登録中の利用者の既定のパブリックユーザ識別子を `PUT` で変えたときで、HSS はその利用者の登録を解除する（[登録中の利用者のサービスプロファイルを変える](#登録中の利用者のサービスプロファイルを変える)）。答えは、dry run でも、利用者を Not Registered として示す。`aka.sqn` は、加入を新しく作るときだけ読む。同じファイルを送り直しても SQN_HE が戻らないので、認証ベクタを 2 度使うことがない。答えは `{"result": "created", "subscription": {…}}` で、中身が変わったときは `updated`、資格情報と Repository Data を含めて本文のとおりだったときは `unchanged` を返す。状態コードは、加入を作ったときが 201 で、ほかは 200 になる。`?dry_run=true` を付けると、何も変えずに、その要求が何をするかだけを返す。`created` と答えるときも、状態コードは 200 になる。登録中の利用者のユーザープロファイルが変わる置き換えでも、`PATCH` と同じように、新しいプロファイルがすぐにその利用者の S-CSCF へ届く。サービスプロファイルを変える、識別子を禁止にするか禁止を解く、組に識別子を足すか外す、のどれも当たる。例外は、登録中の利用者の既定のパブリックユーザ識別子が変わる置き換えである。既定の識別子は、組の中で禁止されていない最初の識別子で（TS 29.228 6.5.1.1）、最初の識別子を禁止にするのもこれに当たる。 |
-| `PATCH /subscriptions/{プライベートユーザ識別子}` | 加入 1 件の印とサービスプロファイルの名前だけを変える。本文は `{"test_user": true, "service_profile": "..."}` で、片方だけでも書ける。本文に書かなかった項目はそのまま残るので、`{}` を送っても何も変わらない。この 2 つをこの要求で変えるのは、`PUT` で変えるとその加入の資格情報を一緒に書くことになり、その資格情報を API が誰にも渡さないためである。hss のキー `service_profiles` に無い名前は 400 で断る。答えは `GET` と同じ、1 件の加入になる。登録中の利用者のサービスプロファイルが変わる要求では、新しいプロファイルがすぐにその利用者の S-CSCF へ届く（[登録中の利用者のサービスプロファイルを変える](#登録中の利用者のサービスプロファイルを変える)）。 |
+| `PUT /subscriptions/{プライベートユーザ識別子}` | 加入を 1 件追加するか、まるごと置き換える。本文は `POST` と同じで、`repository_data` を足せる。本文の `private_identity` には、経路に書いた識別子と同じものを書く。本文に書かなかったものは消える。`repository_data`、`mmtel_services`、`ut_password` のどれも書かなければ、その加入が持つ文書は hss のキー `mmtel_services` のものになり、利用者が Ut で設定した付加サービスもその既定に戻る。`"repository_data": [{"service_indication": "MMTEL-Services", "service_data": "<MMTelServices ...>"}]` は、Sh の Repository Data をそのまま渡すもので、`mmtel_services`、`ut_password`、`customized_alerting_tone` の代わりに使う。空の配列を書くと、Repository Data を 1 つも持たない加入になる。置き換えても変わらないものがある。登録の状態、割り当てられている S-CSCF、届けられずに待っている短いメッセージの記録、SQN_HE は、そのまま残る。例外は、登録中の利用者の既定のパブリックユーザ識別子を `PUT` で変えたときで、HSS はその利用者の登録を解除する（[登録中の利用者のサービスプロファイルを変える](#登録中の利用者のサービスプロファイルを変える)）。応答は、dry run でも、利用者を Not Registered として示す。`aka.sqn` は、加入を新しく作るときだけ読む。同じファイルを送り直しても SQN_HE が戻らないので、認証ベクタを 2 度使うことがない。応答は `{"result": "created", "subscription": {…}}` で、中身が変わったときは `updated`、資格情報と Repository Data を含めて本文のとおりだったときは `unchanged` を返す。状態コードは、加入を作ったときが 201 で、ほかは 200 になる。`?dry_run=true` を付けると、何も変えずに、その要求が何をするかだけを返す。`created` を返すときも、状態コードは 200 になる。登録中の利用者のユーザープロファイルが変わる置き換えでも、`PATCH` と同じように、新しいプロファイルがすぐにその利用者の S-CSCF へ届く。サービスプロファイルを変える、識別子を禁止にするか禁止を解く、組に識別子を足すか外す、のどれも当たる。例外は、登録中の利用者の既定のパブリックユーザ識別子が変わる置き換えである。既定の識別子は、組の中で禁止されていない最初の識別子で（TS 29.228 6.5.1.1）、最初の識別子を禁止にするのもこれに当たる。 |
+| `PATCH /subscriptions/{プライベートユーザ識別子}` | 加入 1 件の印とサービスプロファイルの名前だけを変える。本文は `{"test_user": true, "service_profile": "..."}` で、片方だけでも書ける。本文に書かなかった項目はそのまま残るので、`{}` を送っても何も変わらない。この 2 つをこの要求で変えるのは、`PUT` で変えるとその加入の資格情報を一緒に書くことになり、その資格情報を API が誰にも渡さないためである。hss のキー `service_profiles` に無い名前は 400 で断る。応答は `GET` と同じ、1 件の加入になる。登録中の利用者のサービスプロファイルが変わる要求では、新しいプロファイルがすぐにその利用者の S-CSCF へ届く（[登録中の利用者のサービスプロファイルを変える](#登録中の利用者のサービスプロファイルを変える)）。 |
 | `DELETE /subscriptions/{プライベートユーザ識別子}` | 加入を 1 件削除する。 |
 | `GET /subscriptions/export` | 網の控えを取るために、加入を書き出す。1 行に 1 件の JSON で返し、メディア型は `application/x-ndjson` になる。1 行は、その加入をそのまま書き戻す `PUT` の本文で、資格情報も入っている。`password` と、`k`、`opc`、`amf`、`sqn` を持つ `aka` と、`repository_data` が入る。`sqn` は、与えた値ではなく、そのときの SQN_HE になる。`repository_data` には、H(A1) の形の Ut の資格情報と、CAT も一緒に入る。だから、控えの行を送り直すと、どの行も `unchanged` を返し、消えた加入は元のとおりに戻る。ページの分け方は `GET /subscriptions` と同じで、`?after=` と `?limit=` を取り、続きのページがあるあいだは `rel="next"` の `Link` ヘッダを返す。運用者が与えたものではなく、動いている加入者が持つものは入らない。登録の状態と、割り当てられている S-CSCF が入らないので、書き戻した加入は Not Registered になり、その利用者が登録し直す。網の全体をロックすることはしない。1 行には、その行を書いた時点の加入が入るので、何ページかに分けて読むと、読んでいるあいだの変更が混じる。ページを読んでいる途中で消された加入は、そのページに入れない。**この応答だけは、長期鍵、OPc、SIP Digest のパスワード、SQN_HE を、プロビジョニングの待ち受けに届く相手なら誰にでも渡す。API は相手を認証しない。** 待ち受けは、ホストのどのアドレスにも出さない。`compose.yaml` の `hss` のサービスはポートを 1 つも公開せず、Kubernetes でも HSS に届くのはクラスタの中だけになっている。ただし、UE からは切り離されていない。Compose のプロジェクトでは、IMS のノードと UE シミュレータが 1 つの網にいるので、UE のコンテナからもこの待ち受けに届き、書き出しから全加入者の鍵とパスワードを読める。これは学習用の網のための割り切りである。運用者は、どの UE も届かない管理用の網に待ち受けを置き、呼び出す相手を認証する。 |
 
@@ -460,9 +460,9 @@ HSS には HTTP で加入を登録、削除する API（プロビジョニング
 
 1. HSS は加入を削除し、利用者を登録した S-CSCF に **Registration-Termination-Request**（RTR、Cx のコマンド 304）を送ります（TS 29.228 6.1.3）。Destination-Host はその S-CSCF が送った SAR の Origin-Host で、User-Name はプライベートユーザ識別子です。**Deregistration-Reason** の Reason-Code は **PERMANENT_TERMINATION**（0）です（TS 29.229 6.3.16、6.3.17）。プライベートユーザ識別子とそれに属するパブリックユーザ識別子をすべて解除するので、Public-Identity は付けません（TS 29.228 6.1.3.1）。
 2. S-CSCF は登録を消し、それぞれの購読へ最後の NOTIFY を送ります（TS 24.229 5.4.1.5）。registration と contact は `terminated` で、contact は `event="rejected"` です。PERMANENT_TERMINATION はほかの S-CSCF も割り当てられないという意味で、登録し直しても無駄なので rejected にします。P-CSCF は登録の期限が切れたときと同じように IP の対応付けを終わらせます。
-3. S-CSCF は DIAMETER_SUCCESS（2001）の **Registration-Termination-Answer**（RTA）で答えます。HSS がすでに登録を解除しているので、SAR は送りません（TS 29.228 A.4.4.2）。S-CSCF が知らない利用者の RTR には、DIAMETER_ERROR_USER_UNKNOWN（5001）で答えます（TS 29.229 6.2.2.1）。
+3. S-CSCF は DIAMETER_SUCCESS（2001）の **Registration-Termination-Answer**（RTA）で応答します。HSS がすでに登録を解除しているので、SAR は送りません（TS 29.228 A.4.4.2）。S-CSCF が知らない利用者の RTR には、DIAMETER_ERROR_USER_UNKNOWN（5001）で応答します（TS 29.229 6.2.2.1）。
 
-UE は `event="rejected"` を受けると、登録し直さず、ダイアログを解放します（TS 24.229 5.1.1.7）。`ue serve` は、成立している通話には BYE を、自分がかけて呼び出し中の通話には CANCEL を、自分が受けて呼び出し中の通話には 603（Decline）を送り、通話を終えます。`ue register` はエラーとして終了します。もう一度 `ue register` を実行すると、**403 Forbidden** が返ります。HSS は UAR に DIAMETER_ERROR_USER_UNKNOWN で答え（TS 29.228 6.1.1.1）、I-CSCF は失敗の UAA を 403 にして返すからです（TS 24.229 5.3.1.3）。
+UE は `event="rejected"` を受けると、登録し直さず、ダイアログを解放します（TS 24.229 5.1.1.7）。`ue serve` は、成立している通話には BYE を、自分がかけて呼び出し中の通話には CANCEL を、自分が受けて呼び出し中の通話には 603（Decline）を送り、通話を終えます。`ue register` はエラーとして終了します。もう一度 `ue register` を実行すると、**403 Forbidden** が返ります。HSS は UAR に DIAMETER_ERROR_USER_UNKNOWN で応答し（TS 29.228 6.1.1.1）、I-CSCF は失敗の UAA を 403 にして返すからです（TS 24.229 5.3.1.3）。
 
 ## 登録中の利用者のサービスプロファイルを変える
 
@@ -487,9 +487,9 @@ printf "PATCH /subscriptions/001010000000003@ims.mnc001.mcc001.3gppnetwork.org H
  |                |  200 OK（加入を返す）(3)
 ```
 
-1. HSS は、その利用者について名前を覚えている S-CSCF に PPR を送ります。宛先は、その S-CSCF が送った SAR の Origin-Host で、RTR と同じです（TS 29.228 Table 6.2.2.1）。User-Name はプライベートユーザ識別子です。**User-Data** にはユーザープロファイル全体、つまり暗黙登録の組のすべてのパブリックユーザ識別子と、新しいサービスプロファイルの iFC が入ります。変わっていない識別子も入れます（6.5.2.1）。
-2. S-CSCF は、要求に入っている識別子について、持っているものを受け取ったもので置き換え、DIAMETER_SUCCESS（2001）の **Push-Profile-Answer**（PPA）で答えます（6.2.2.1）。登録そのものは、期限も Contact の対応付けもそのまま残ります。UE はこの変更を知らされず、その利用者の次の要求から新しい iFC で判定されます。S-CSCF がプロファイルを持っていない利用者の PPR には DIAMETER_ERROR_USER_UNKNOWN（5001）、読めないユーザー情報には DIAMETER_ERROR_NOT_SUPPORTED_USER_DATA（5009）を返し、持っているものはそのままにします（Table 6.2.2.1.1）。登録中の利用者のすべての識別子を禁止にしたプロファイルも、受け取れないものです。既定のパブリックユーザ識別子は禁止されていない最初の識別子で（6.5.1.1）、このプロファイルにはそれがありません。
-3. HSS は PPA を受け取ってから、プロビジョニングの要求に答えます。PPR に答えが無かったときと、PPA が誤りを返したときは、HSS のログに書きます。それでも要求には 200 と新しい加入を返します。加入はどちらの場合も書き込まれていて、新しいプロファイルは次の登録で S-CSCF に届きます。
+1. HSS は、その利用者について名前を記録している S-CSCF に PPR を送ります。宛先は、その S-CSCF が送った SAR の Origin-Host で、RTR と同じです（TS 29.228 Table 6.2.2.1）。User-Name はプライベートユーザ識別子です。**User-Data** にはユーザープロファイル全体、つまり暗黙登録の組のすべてのパブリックユーザ識別子と、新しいサービスプロファイルの iFC が入ります。変わっていない識別子も入れます（6.5.2.1）。
+2. S-CSCF は、要求に入っている識別子について、持っているものを受け取ったもので置き換え、DIAMETER_SUCCESS（2001）の **Push-Profile-Answer**（PPA）で応答します（6.2.2.1）。登録そのものは、期限も Contact の対応付けもそのまま残ります。UE はこの変更を知らされず、その利用者の次の要求から新しい iFC で判定されます。S-CSCF がプロファイルを持っていない利用者の PPR には DIAMETER_ERROR_USER_UNKNOWN（5001）、読めないユーザー情報には DIAMETER_ERROR_NOT_SUPPORTED_USER_DATA（5009）を返し、持っているものはそのままにします（Table 6.2.2.1.1）。登録中の利用者のすべての識別子を禁止にしたプロファイルも、受け取れないものです。既定のパブリックユーザ識別子は禁止されていない最初の識別子で（6.5.1.1）、このプロファイルにはそれがありません。
+3. HSS は PPA を受け取ってから、プロビジョニングの要求に応答します。PPR に応答が無かったときと、PPA が誤りを返したときは、HSS のログに書きます。それでも要求には 200 と新しい加入を返します。加入はどちらの場合も書き込まれていて、新しいプロファイルは次の登録で S-CSCF に届きます。
 
 `no-services` にすると、加入者 3 の iFC はどれも一致しなくなります。この利用者の短いメッセージは IP-SM-GW に届かず、呼も MMTel AS に届きません。同じ `PATCH` を `"service_profile":"default"` で送れば、元の iFC が push されて戻ります。
 
@@ -502,7 +502,7 @@ HSS が push するのは、登録中の利用者と、未登録の状態の利�
 
 加入の種類ごとにサービスプロファイルを決める 2 つの設定、`default_service_profile` と `test_user_service_profile` を変えたときも、同じように push します（設定を動かしたまま変える手順は[試験用の利用者だけを収容する](#試験用の利用者だけを収容する)にあります）。ここに別のプロファイルを書くと、その設定から名前を取る加入のユーザープロファイルがどれも変わるので、HSS は、そのうち S-CSCF がプロファイルを持っている利用者それぞれに、1 人 1 通の PPR を送ります。送る相手はこれだけです。自分の `service_profile` を持つ加入はどちらの設定も使いませんし、どの S-CSCF も扱っていない利用者には、置き換えるプロファイルがどこにもありません。HSS は、S-CSCF がプロファイルを持っている利用者を、サービスプロファイルの名前をどこから取るかで分けて索引に入れています。変えた設定の組だけをページごとに読むので、1 回の変更の手間は、関わる利用者 1 人につき PPR 1 通で、関わらない加入を読むことはありません。
 
-PPR は、保守用の要求への答えのあとに続きます。設定が効き始めたことは、効いた時点で運用者に返るので、登録している利用者が多い網でも、答えはそれを待ちません。名前を変えるたびに、その変更の PPR の回が 1 つずつ始まり、その回はその変更のプロファイルを運びます。同じ設定の回は 1 つずつ順に進み、回の途中で変えたときは、その回が終わってから次の回が始まります。そのときまでに名前が回の名前に戻っていても、次の回は始まります。そのあいだに、利用者がもう一方のプロファイルを受け取っているかもしれないためです。そのため、続けて 2 回変えても、どちらの変更も順に利用者に届き、S-CSCF にはあとの変更のプロファイルが残ります。収容の方針だけの変更はプロファイルの名前を変えないので、push しません。失敗した PPR は、加入 1 件の変更のときと同じく HSS のログに書き、その S-CSCF には、利用者の次の登録でプロファイルが届きます。
+PPR は、保守用の要求への応答のあとに続きます。設定が効き始めたことは、効いた時点で運用者に返るので、登録している利用者が多い網でも、応答はそれを待ちません。名前を変えるたびに、その変更の PPR の回が 1 つずつ始まり、その回はその変更のプロファイルを運びます。同じ設定の回は 1 つずつ順に進み、回の途中で変えたときは、その回が終わってから次の回が始まります。そのときまでに名前が回の名前に戻っていても、次の回は始まります。そのあいだに、利用者がもう一方のプロファイルを受け取っているかもしれないためです。そのため、続けて 2 回変えても、どちらの変更も順に利用者に届き、S-CSCF にはあとの変更のプロファイルが残ります。収容の方針だけの変更はプロファイルの名前を変えないので、push しません。失敗した PPR は、加入 1 件の変更のときと同じく HSS のログに書き、その S-CSCF には、利用者の次の登録でプロファイルが届きます。
 
 HSS は、変更の push を設定と一緒に置きます。push は、一度に 1 台の HSS が利用者 1 ページ分を受け持ち（claim）、PPR を 1 通ずつ送って、送るたびに記録します。そのため、変更を受けた HSS が何台あっても、利用者 1 人に届く PPR は 1 通です。ページの途中で止まった台の受け持ちは 30 秒で切れ、次に受け持った台が、最後に記録した PPR の続きから送ります。[利用者の状態をノードの外の保存先に置く](README.md#利用者の状態をノードの外の保存先に置く)構成では、それはほかの台か、起動し直した同じ台です。運用者が shut down や lock をした台は、ほかの新しい仕事と同じく、push を受け持ちません。HSS が S-CSCF に送れるのは、その S-CSCF が開いた接続だけです。HSS の台を 1 つだけ指定した S-CSCF は、その台にしかつなぎません。そのため、受け持った台がその接続を持たずに送れなかった PPR は、ほかの台に任せます。S-CSCF がつないだ台がそれを送り、そのあいだも回はほかの利用者へ進みます。設定を今と同じ値で送り直しても、ユーザープロファイルが変わらないので push はしません。
 
@@ -518,11 +518,11 @@ HSS は、変更の push を設定と一緒に置きます。push は、一度�
 docker compose exec oam wget -qO - http://127.0.0.1:8080/oam/v1/state
 ```
 
-答えには一覧のノードごとに 1 件ずつ入ります。そのノードの状態か、答えなかった理由です。失敗したノードが落ちることはなく、その数は `succeeded` と `failed` にあります。ノードを 1 台ずつ運用から外す節で行うことは、OAM なら `/oam/v1/roles/{role}/administrative-state` で、ある役割の全台にまとめて行えます。
+応答には一覧のノードごとに 1 件ずつ入ります。そのノードの状態か、応答しなかった理由です。失敗したノードが落ちることはなく、その数は `succeeded` と `failed` にあります。ノードを 1 台ずつ運用から外す節で行うことは、OAM なら `/oam/v1/roles/{role}/administrative-state` で、ある役割の全台にまとめて行えます。
 
 ### 加入者を一括で登録する
 
-運用者は、たくさんの加入をファイルで一度に登録します。1 行に JSON を 1 つ書きます。1 行は、プロビジョニングの API の `PUT` の本文です。私的識別子に `"delete": true` を添えた形だけは OAM 自身が読み、その加入を消します。行に書く識別子はすべて試験用のものでなければなりません。試験用の IMSI の番号か、架空の番号の範囲の番号です。そうでない行は、HSS に尋ねる前に OAM が断ります。
+運用者は、たくさんの加入をファイルで一度に登録します。1 行に JSON を 1 つ書きます。1 行は、プロビジョニングの API の `PUT` の本文です。私的識別子に `"delete": true` を添えた形だけは OAM 自身が読み、その加入を消します。行に書く識別子はすべて試験用のものでなければなりません。試験用の IMSI の番号か、架空の番号の範囲の番号です。そうでない行は、HSS に送る前に OAM が断ります。
 
 ```sh
 docker compose exec oam sh -c 'cat >/tmp/new-subscribers.jsonl <<"EOF"
@@ -535,7 +535,7 @@ length="$(wc -c </tmp/new-subscribers.jsonl | tr -d " ")"
 } | nc -w 30 127.0.0.1 8080'
 ```
 
-BusyBox の `wget` は `GET` と `POST` のほかのメソッドを送れず、本文も自分では作れません。そのため要求を書き出して `nc` に渡しています。答えは、できたところから返ってきます。記録ごとに 1 行、最後にまとめです。
+BusyBox の `wget` は `GET` と `POST` のほかのメソッドを送れず、本文も自分では作れません。そのため要求を書き出して `nc` に渡しています。応答は、できたところから返ってきます。記録ごとに 1 行、最後にまとめです。
 
 ```text
 {"outcome":{"line":1,"private_identity":"001010000000120@ims.mnc001.mcc001.3gppnetwork.org","result":"created"}}
@@ -543,7 +543,7 @@ BusyBox の `wget` は `GET` と `POST` のほかのメソッドを送れず、�
 {"summary":{"lines":2,"created":2,"updated":0,"unchanged":0,"deleted":0,"rejected":0,"failed":0}}
 ```
 
-OAM は 1 件ずつ読み、送り、報告します。そのため、ファイルが何行でも使うメモリは変わりません。1 件の結果は `created`、`updated`、`unchanged`、`deleted`、`rejected`（行が誤っていて、理由にどう誤っているかが入ります）、`failed`（HSS が受け取らなかったもので、送り直せば通ることがあります）のどれかです。同じファイルをもう一度送ると、資格情報も含めてどの行も `unchanged` になるので、2 回送っても構いません。経路に `?dry_run=true` を付けると、何も変えずに、各行が何をするかだけを答えます。理由に資格情報が出ることはありません。HSS が理由の中に書き返してきたときも伏せます。
+OAM は 1 件ずつ読み、送り、報告します。そのため、ファイルが何行でも使うメモリは変わりません。1 件の結果は `created`、`updated`、`unchanged`、`deleted`、`rejected`（行が誤っていて、理由にどう誤っているかが入ります）、`failed`（HSS が受け取らなかったもので、送り直せば通ることがあります）のどれかです。同じファイルをもう一度送ると、資格情報も含めてどの行も `unchanged` になるので、2 回送っても構いません。経路に `?dry_run=true` を付けると、何も変えずに、各行が何をするかだけを返します。理由に資格情報が出ることはありません。HSS が理由の中に書き返してきたときも伏せます。
 
 この加入者の 1 人目は、行に書いたパスワードで、ほかの加入者と同じように登録します。
 
@@ -567,7 +567,7 @@ printf "POST /oam/v1/backups HTTP/1.0\r\nContent-Type: application/json\r\nConte
   nc -w 30 127.0.0.1 8080'
 ```
 
-答えには、始まった手順と終わった手順が順に流れ、最後に目録が来ます。目録にはこのバックアップの識別子が入っています。`GET /oam/v1/backups` は、新しいものから順にバックアップを並べます。戻すときは、まず書庫を最後まで読んで欠けが無いことを確かめ、そのうえで、各行が何をするかを答えるか、登録と同じ `PUT` で 1 件ずつ戻します。
+応答には、始まった手順と終わった手順が順に流れ、最後に目録が来ます。目録にはこのバックアップの識別子が入っています。`GET /oam/v1/backups` は、新しいものから順にバックアップを並べます。戻すときは、まず書庫を最後まで読んで欠けが無いことを確かめ、そのうえで、各行が何をするかを返すか、登録と同じ `PUT` で 1 件ずつ戻します。
 
 ```sh
 docker compose exec oam sh -c '
@@ -588,7 +588,7 @@ printf "POST /oam/v1/backups/$1/restore?dry_run=true HTTP/1.0\r\n\r\n" |
 
 `admission` は `deploy/compose/hss.yaml` の `hss` にあり、HSS が起動時に使う値を決めます。これは保守用の API で動かしたまま変えられる設定でもあるので、網を狭めるのに起動し直す必要はありません。
 
-`test_users` のとき、HSS は印の付いていない加入者の UAR を断ります。登録の状態の問い合わせの手順 5 は、識別子が登録を認可されていることを求め、認可されていないときの答えを **DIAMETER_AUTHORIZATION_REJECTED**（5003）としています（TS 29.228 6.1.1.1）。この値は Cx ではなく基本のプロトコルのものなので（RFC 6733 7.1.5）、Experimental-Result-Code ではなく **Result-Code** に入ります。Cx にも 5003 の DIAMETER_ERROR_IDENTITY_NOT_REGISTERED があり（TS 29.229 6.2.2.3）、こちらは必ず Experimental-Result-Code に入るので、どちらの AVP に入っているかで見分けます。I-CSCF は、失敗の UAA を **403 Forbidden** にして返します（TS 24.229 5.3.1.3）。
+`test_users` のとき、HSS は印の付いていない加入者の UAR を断ります。登録の状態の問い合わせの手順 5 は、識別子が登録を認可されていることを求め、認可されていないときの応答を **DIAMETER_AUTHORIZATION_REJECTED**（5003）としています（TS 29.228 6.1.1.1）。この値は Cx ではなく基本のプロトコルのものなので（RFC 6733 7.1.5）、Experimental-Result-Code ではなく **Result-Code** に入ります。Cx にも 5003 の DIAMETER_ERROR_IDENTITY_NOT_REGISTERED があり（TS 29.229 6.2.2.3）、こちらは必ず Experimental-Result-Code に入るので、どちらの AVP に入っているかで見分けます。I-CSCF は、失敗の UAA を **403 Forbidden** にして返します（TS 24.229 5.3.1.3）。
 
 ```text
  UE             P-CSCF         I-CSCF          HSS
@@ -603,13 +603,13 @@ printf "POST /oam/v1/backups/$1/restore?dry_run=true HTTP/1.0\r\n\r\n" |
 ```
 
 1. UE が最初の REGISTER を送ります。I-CSCF に届くまでは、上の手順 1 と 2 のとおりです。
-2. I-CSCF は、この利用者がここで登録してよいかを HSS に尋ねます。**User-Authorization-Type** は `REGISTRATION` です。この AVP が無い要求も同じ意味になります。
-3. 加入者に `test_user` の印が無いので、HSS は Result-Code を DIAMETER_AUTHORIZATION_REJECTED にして答えます。S-CSCF の名前も能力も返しません。Wireshark では `diameter.Result-Code == 5003` でこの応答が見つかります。
-4. I-CSCF は 403 で答え、P-CSCF が UE に返します。S-CSCF には問い合わせが行かないので、MAR も出ず、UE は認証を求められません。`ue register` は、加入を削除されたときと同じように、エラーとして終了します。
+2. I-CSCF は、この利用者がここで登録してよいかを HSS に問い合わせます。**User-Authorization-Type** は `REGISTRATION` です。この AVP が無い要求も同じ意味になります。
+3. 加入者に `test_user` の印が無いので、HSS は Result-Code を DIAMETER_AUTHORIZATION_REJECTED にして応答します。S-CSCF の名前も能力も返しません。Wireshark では `diameter.Result-Code == 5003` でこの応答が見つかります。
+4. I-CSCF は 403 を返し、P-CSCF がそれを UE に転送します。S-CSCF には問い合わせが行かないので、MAR も出ず、UE はチャレンジを受けません。`ue register` は、加入を削除されたときと同じように、エラーとして終了します。
 
-**REGISTRATION_AND_CAPABILITIES** の UAR も手順 5 の同じ枝を通るので、同じ答えになります。断られる利用者は、I-CSCF が S-CSCF を選ぶ前に止まります。**DE_REGISTRATION** の UAR は確かめません。手順 5 がこの枝で登録の認可を求めていないうえ、断ると、S-CSCF と P-CSCF に残っている登録を利用者が終えられなくなるからです。
+**REGISTRATION_AND_CAPABILITIES** の UAR も手順 5 の同じ枝を通るので、同じ応答になります。断られる利用者は、I-CSCF が S-CSCF を選ぶ前に止まります。**DE_REGISTRATION** の UAR は確かめません。手順 5 がこの枝で登録の認可を求めていないうえ、断ると、S-CSCF と P-CSCF に残っている登録を利用者が終えられなくなるからです。
 
-登録を断るだけでは足りません。登録していない利用者への呼は HSS の位置の問い合わせに届き、終端の未登録の枝の iFC を持つ識別子には答えが返ります（TS 29.228 6.1.4.1）。そのあと I-CSCF が選んだ S-CSCF が、**UNREGISTERED_USER** の SAR でプロファイルを取りに来ます。そこで HSS は、収容の対象外で、有効な登録を持たない加入者には、この SAR も DIAMETER_AUTHORIZATION_REJECTED で断ります。S-CSCF は呼を扱うプロファイルを持てず、**500 Server Internal Error** で終えます。成功しなかった SAA のときと同じ振る舞いで、発信側に理由は伝わりません。ほかの Server-Assignment-Type は通します。終わりかけの登録が HSS に中途半端に残らないようにするためです。
+登録を断るだけでは足りません。登録していない利用者への呼は HSS の位置の問い合わせに届き、終端の未登録の枝の iFC を持つ識別子には成功の応答が返ります（TS 29.228 6.1.4.1）。そのあと I-CSCF が選んだ S-CSCF が、**UNREGISTERED_USER** の SAR でプロファイルを取りに来ます。そこで HSS は、収容の対象外で、有効な登録を持たない加入者には、この SAR も DIAMETER_AUTHORIZATION_REJECTED で断ります。S-CSCF は呼を扱うプロファイルを持てず、**500 Server Internal Error** で終えます。成功しなかった SAA のときと同じ振る舞いで、発信側に理由は伝わりません。ほかの Server-Assignment-Type は通します。終わりかけの登録が HSS に中途半端に残らないようにするためです。
 
 収容の方針を狭めたときと、`test_users` のあいだに加入者の印を外したときは、そのときに有効な登録をそのままにします。HSS は RTR を送らず、その利用者への呼も S-CSCF に届き続けます。登録の更新は断られるので、利用者は期限が切れたときに落ちます。期限は S-CSCF が持っていて、HSS はそれを数えることも、終わらせるよう頼むこともしません。
 
@@ -622,7 +622,7 @@ printf "PATCH /maintenance/v1/config HTTP/1.0\r\nContent-Type: application/json\
   nc -w 5 127.0.0.1 8085'
 ```
 
-答えは変更の記録です。設定ごとに、変える前と変えたあとの値が入ります。あとで元に戻すために、運用者が取っておくものです。
+応答は変更の記録です。設定ごとに、変える前と変えたあとの値が入ります。あとで元に戻すために、運用者が取っておくものです。
 
 ```json
 {"node":"hss","instance":"...","generation":1,"time":"...","operator":"learner","comment":"trying a feature out","changes":[{"name":"hss.admission","previous":"all","value":"test_users"}]}
@@ -636,7 +636,7 @@ docker compose exec hss wget -qO- http://127.0.0.1:8085/maintenance/v1/config
 
 HSS が受け取れない値は断り、その要求の設定を 1 つも変えません。2 つのどちらでもない方針と、`service_profiles` に無いサービスプロファイルです。
 
-HSS は、これらの設定を加入者と同じ所に置きます。この構成ではプロセスのメモリなので、作り直したコンテナは設定のファイルの方針で起動し、運用者が設定し直すまで `all` で答えます。[利用者の状態をノードの外の保存先に置く](README.md#利用者の状態をノードの外の保存先に置く)構成では、設定は、それを決めた変更の世代と一緒に保存先にあり、HSS のどの台もその設定で答えます。起動した HSS は、答える前に保存先から設定を読みます。そのため、作り直したコンテナは今の方針で答え、ほかの台で変えた設定も 1 秒以内に取り込みます。設定のファイルの値が使われるのは、保存先が空のときに最初に起動した HSS だけです。HSS の台は同じ設定のファイルで動かす前提です。保存先が指すサービスプロファイルを `service_profiles` に持たない台は、保存先のほかの設定は取り込み、その項目だけ最後に使えた値のままにして、変更ごとに 1 回エラーをログに書きます。自分が受けた変更を書いたときも同じです。そのプロファイルの PPR は、それを持つ台に任せます。その回を受け持つ台のどれもがそのプロファイルを持たず、回が 2 分のあいだ進まないとき、たとえば持っていた唯一の台が止まったときは、その回をあきらめます。設定を直したときの回が、そのあとに進めるようにするためです。進んでいる回は、どれだけ長くかかってもあきらめません。
+HSS は、これらの設定を加入者と同じ所に置きます。この構成ではプロセスのメモリなので、作り直したコンテナは設定のファイルの方針で起動し、運用者が設定し直すまで `all` で応答します。[利用者の状態をノードの外の保存先に置く](README.md#利用者の状態をノードの外の保存先に置く)構成では、設定は、それを決めた変更の世代と一緒に保存先にあり、HSS のどの台もその設定で応答します。起動した HSS は、応答する前に保存先から設定を読みます。そのため、作り直したコンテナは今の方針で応答し、ほかの台で変えた設定も 1 秒以内に取り込みます。設定のファイルの値が使われるのは、保存先が空のときに最初に起動した HSS だけです。HSS の台は同じ設定のファイルで動かす前提です。保存先が指すサービスプロファイルを `service_profiles` に持たない台は、保存先のほかの設定は取り込み、その項目だけ最後に使えた値のままにして、変更ごとに 1 回エラーをログに書きます。自分が受けた変更を書いたときも同じです。そのプロファイルの PPR は、それを持つ台に任せます。その回を受け持つ台のどれもがそのプロファイルを持たず、回が 2 分のあいだ進まないとき、たとえば持っていた唯一の台が止まったときは、その回をあきらめます。設定を直したときの回が、そのあとに進めるようにするためです。進んでいる回は、どれだけ長くかかってもあきらめません。
 
 サービスプロファイルを決める 2 つの設定も、同じ `PATCH` で、`hss.default_service_profile` と `hss.test_user_service_profile` として変えます。3 つの設定を 1 回の要求にまとめても構いません。どちらの名前を変えても、そのときに登録している利用者に変更が届きます。HSS が、加入 1 件を変えたときと同じように、新しいプロファイルをその利用者の S-CSCF に push するためです（[登録中の利用者のサービスプロファイルを変える](#登録中の利用者のサービスプロファイルを変える)）。試験用の利用者だけ、あるいは全員に機能を有効にするとき、利用者が登録し直すのを待たずに済みます。
 
@@ -664,7 +664,7 @@ docker compose run --no-deps --rm ue register --deregister-after 2s \
 
 手順 1 から 8 までは同じです。手順 9 で response が一致しません。
 
-- S-CSCF は **403 Forbidden** で答えます（TS 24.229 5.4.1.2.3B）。
+- S-CSCF は **403 Forbidden** を返します（TS 24.229 5.4.1.2.3B）。
 - S-CSCF は **AUTHENTICATION_FAILURE**（9）の SAR を送ります。
 - HSS は記録していた S-CSCF を消します（TS 29.228 6.1.2.1）。次の試行はまた FIRST_REGISTRATION から始まります。
 
@@ -725,8 +725,8 @@ S-CSCF のノードはそのための保守用の API をポート 8085 で出�
  |<-------------|              |               |              |
 ```
 
-- REGISTER は登録の手順 1 から 4 と同じように S-CSCF に届きます。I-CSCF が、利用者を受け持つ S-CSCF を HSS に尋ね、そこへ転送します。
-- S-CSCF は **503 Service Unavailable** に **Retry-After: 30** を付けて答えます。ダイアログの外の要求は新しいものを始めるので、S-CSCF は `UNLOCKED` でないあいだは受けません。Retry-After はその秒数のあいだこのサーバーにほかの要求を送らないよう、クライアントに求めます（RFC 3261 21.5.4）。S-CSCF は利用者を認証しないので、HSS へ MAR は送りません。
+- REGISTER は登録の手順 1 から 4 と同じように S-CSCF に届きます。I-CSCF が、利用者を受け持つ S-CSCF を HSS に問い合わせ、そこへ転送します。
+- S-CSCF は **503 Service Unavailable** に **Retry-After: 30** を付けて返します。ダイアログの外の要求は新しいものを始めるので、S-CSCF は `UNLOCKED` でないあいだは受けません。Retry-After はその秒数のあいだこのサーバーにほかの要求を送らないよう、クライアントに求めます（RFC 3261 21.5.4）。S-CSCF は利用者を認証しないので、HSS へ MAR は送りません。
 - 503 を受けたクライアントは、DNS で得た次のサーバーへ要求を送ります（RFC 3263 4.3）。S-CSCF が複数台なら、REGISTER は次の台へ行き、利用者はそこで登録されます。この網の I-CSCF が知る S-CSCF は 1 つなので、ほかに試す先がありません。
 - プロキシは受けた 503 を上流へ返しません（RFC 3261 16.7 の手順 6）。この 503 は、S-CSCF が今は要求を受けないことを示します。I-CSCF がそのまま返すと、ほかの S-CSCF への要求は受けているのに、I-CSCF も要求を受けないと伝えることになります。503 が UE に届けば、UE はそれを自分の P-CSCF のことと読みます。Retry-After がタイマー F より長い 503 を受けた UE は、その時間のあいだ自分の P-CSCF を使えないものとして扱います（TS 24.229 5.1.1.2.1）。そこで I-CSCF は自分で **500 Server Internal Error** を返します。Retry-After は S-CSCF についての値なので、500 には付けません。
 - P-CSCF はこの 500 を UE へ転送します。3xx、480、503 とは違い、500 では REGISTER を別の I-CSCF へ送り直しません（TS 24.229 5.2.2.1 の 7、RFC 3263 4.3）。
@@ -787,7 +787,7 @@ P-CSCF のノードも同じ保守用の API をポート 8085 で出してい�
  |<-------------|              |               |              |
 ```
 
-- P-CSCF は自分で **503 Service Unavailable** に **Retry-After: 300** を付けて答え、何も転送しません。ホームの網のどのノードにも REGISTER は届きません。
+- P-CSCF は自分で **503 Service Unavailable** に **Retry-After: 300** を付けて返し、何も転送しません。ホームの網のどのノードにも REGISTER は届きません。
 - UE は REGISTER への 503 を、自分の P-CSCF のことと読みます。Retry-After がタイマー F より長ければ、UE はその時間のあいだ P-CSCF を使えないものとして扱い、知っているほかの P-CSCF を通って、または P-CSCF を探し直してから、最初の登録を行ってかまいません。それより短ければ、同じ P-CSCF を使い続けます（TS 24.229 5.1.1.2.1）。タイマー F は 64*T1 で、TS 24.229 の表 7.7.1 が UE に与える 2 秒の T1 なら 128 秒です。Retry-After の値を決めた仕様はありません。300 秒はこのプロジェクトが選んだ値です。
 - UE シミュレータが使う P-CSCF のアドレスは 1 つなので、`ue serve` は 300 秒待ってから同じ P-CSCF を通って登録し直します（[このプロジェクトで簡略化していること](#このプロジェクトで簡略化していること)）。`ue register` は、ほかの登録の失敗と同じようにすぐ終わります。
 - 登録の更新も REGISTER なので、同じ 503 が返ります。登録済みの UE は遅くとも次の更新のときにほかの P-CSCF へ移ります。
@@ -812,7 +812,7 @@ Wireshark で `sip.Status-Code == 503 && ip.src == 172.28.0.40` と入力する�
 
 I-CSCF はホーム網の入口です。要求と要求のあいだに何も持たず、Record-Route にも入らないので、ダイアログの 2 つ目以降の要求が戻ってくることもありません。そのため、運用者が運用から外した I-CSCF には、自分で続けるものがありません。すべての要求を断り、送り手は次の I-CSCF を試します。
 
-I-CSCF のノードも同じ保守用の API をポート 8085 で出しています。`deploy/compose/icscf.yaml` の `maintenance` の節の待ち受けです。I-CSCF の `users` は処理中のトランザクションの数です。処理中のものが無ければ、shut down を送るとすぐに `LOCKED` になります。`operational_state` は、Cx の要求を受ける HSS が 1 台も開いていないあいだ `DISABLED` になります。I-CSCF は、REGISTER ごとにどの S-CSCF が利用者を扱うかを、初めの要求ごとに着信先がどこにいるかを、それぞれ HSS に尋ねるので、HSS が無ければどちらも扱えないためです。
+I-CSCF のノードも同じ保守用の API をポート 8085 で出しています。`deploy/compose/icscf.yaml` の `maintenance` の節の待ち受けです。I-CSCF の `users` は処理中のトランザクションの数です。処理中のものが無ければ、shut down を送るとすぐに `LOCKED` になります。`operational_state` は、Cx の要求を受ける HSS が 1 台も開いていないあいだ `DISABLED` になります。I-CSCF は、REGISTER ごとにどの S-CSCF が利用者を扱うかを、初めの要求ごとに着信先がどこにいるかを、それぞれ HSS に問い合わせるので、HSS が無ければどちらも扱えないためです。
 
 1. I-CSCF を shut down します。
 
@@ -848,11 +848,11 @@ I-CSCF のノードも同じ保守用の API をポート 8085 で出してい�
  |<-------------|              |               |              |
 ```
 
-- I-CSCF は HSS に何も尋ねないまま **503 Service Unavailable** と **Retry-After: 30** を返します。UAR は出ず、S-CSCF は REGISTER を見ません。Retry-After の値を決めた仕様はありません。30 秒はこのプロジェクトが選んだ値です。
+- I-CSCF は HSS に何も問い合わせないまま **503 Service Unavailable** と **Retry-After: 30** を返します。UAR は出ず、S-CSCF は REGISTER を見ません。Retry-After の値を決めた仕様はありません。30 秒はこのプロジェクトが選んだ値です。
 - 503 を受けたクライアントは、DNS が返した次のサーバーへ要求を送ります（RFC 3263 4.3）。REGISTER については、P-CSCF 自身も次の I-CSCF へ移ります（TS 24.229 5.2.2.1 の 7 番目の項目）。I-CSCF が複数台あれば、REGISTER は次の台へ行き、いつもどおり登録できます。この網の DNS のゾーンには I-CSCF が 1 つしかないので、次がありません。
 - P-CSCF は **504 Server Time-out** を返します。TS 24.229 5.2.2.1 の 7 番目の項目が、どの I-CSCF にも REGISTER を転送できなかったときに 504 を返すよう求めているためです。503 をそのまま返さない理由は、I-CSCF が S-CSCF の 503 をそのまま返さないのと同じです。
 - ほかの網や発信側の S-CSCF から、ホーム網に入ってくる最初の INVITE も同じ 503 を受け、送り手は次の I-CSCF を試します（RFC 3263 4.3）。次が残っていなければ、発信側の S-CSCF か IBCF が **500 Server Internal Error** を返します。プロキシは 503 をそのまま返さないためです（RFC 3261 16.7 の手順 6）。504 になるのは REGISTER だけです。I-CSCF は、断った INVITE を `ims_session_attempts_total{role="icscf",direction="terminating"}` に数えません。その INVITE を扱う次の I-CSCF が数えるので、台ごとの数を足すと網の中の試行の数になります。
-- shut down の前から I-CSCF が転送していた INVITE は、そのあとに来た CANCEL で取り消せます。CANCEL は新しい要求ではなく、SIP のスタックが INVITE のトランザクションで答えるためです。
+- shut down の前から I-CSCF が転送していた INVITE は、そのあとに来た CANCEL で取り消せます。CANCEL は新しい要求ではなく、SIP のスタックが INVITE のトランザクションで応答するためです。
 
 Wireshark では、`sip.Status-Code == 503 && ip.src == 172.28.0.20` で I-CSCF の 503 が、`sip.Status-Code == 504` で P-CSCF が UE に返した 504 が見られます。
 
@@ -883,7 +883,7 @@ HSS のノードも同じ保守用の API をポート 8085 で出していま�
 
 `SHUTTINGDOWN` の HSS は今ある接続をそのまま持ちます。相手には止まるようにと伝えないので、相手は Cx と Sh の要求をその接続で送り続けます。そのため、処理中の要求が 0 になるのは要求の流れが途切れたときで、登録が続けて来ているあいだは 0 にならないこともあります。そこを区切る期限が `timeout_seconds` です。指定した秒数が過ぎると、HSS は処理中の要求を残したまま `LOCKED` になります。shut down ではなく lock を送ったときも、その時点で同じことが起きます。どちらの場合も、処理中の要求を残して接続を閉じるので、送り出す途中だった応答は捨てられ、送り手には応答が届きません。受けた要求すべてに応答を返してから DPR を送るのは、最後の要求の応答で `LOCKED` になった shut down だけです。
 
-`operational_state` は `ENABLED` のままです。HSS は自分が持つ加入者から答えるので、ほかのノードへの接続を必要としません。
+`operational_state` は `ENABLED` のままです。HSS は自分が持つ加入者のデータで応答するので、ほかのノードへの接続を必要としません。
 
 運用から外した HSS が新しい要求すべてに `DIAMETER_TOO_BUSY` を返す作りも考えられます。この応答は、送り手に別のサーバーを試すよう伝えるものです。しかし、そうはしません。この応答を使ってよいのは、特定のサーバーを指した要求を、そのサーバーが扱えないときだけだからです（RFC 6733 7.1.3）。サーバーを指すのは `Destination-Host` です。UAR、LIR、MAR、未登録の利用者への SAR、Sh の要求は `Destination-Realm` だけを持ち、ホストを指しません。これらはレルムのどの台が扱ってもよい要求なので、`DIAMETER_TOO_BUSY` は誤った応答になります。
 
@@ -979,7 +979,7 @@ docker compose exec scscf wget -qO- 'http://127.0.0.1:8085/maintenance/v1/alarms
 | `perceived_severity` | `MAJOR` | サービスに影響があり、急いで対処が要ります（X.733 8.1.2.3）。ただし、ほかの HSS のインスタンスを持つノードはサービスを続けられます。 |
 | `additional_text` | `no transport connection to the peer` | 何が失敗したか。ここでは HSS が TCP の接続を断りました。`no capabilities exchange with the peer` は、接続はできたが CEA が返ってこなかったことを示します。 |
 
-アラームが上がるのは、接続を開く試行が失敗したときで、接続が閉じたときではありません。接続を失ったノードは Tc 後に接続し直します（RFC 6733 2.1）。それまでに相手が戻っていればアラームは上がらないので、短い再接続のたびにアラームが上がって消えることはありません。ウォッチドッグだけでもアラームは上がりません。ウォッチドッグが疑った接続（RFC 3539 3.4.1）は、Tw のあとで閉じ、Tc 後に接続し直します。アラームが上がるのは、それが失敗したときだけです。そうしないと、答えの遅い相手のせいで、Tw の数倍ごとにアラームが上がったり消えたりします。最初の失敗のあとの試行が失敗しても、一覧は何も変わりません。
+アラームが上がるのは、接続を開く試行が失敗したときで、接続が閉じたときではありません。接続を失ったノードは Tc 後に接続し直します（RFC 6733 2.1）。それまでに相手が戻っていればアラームは上がらないので、短い再接続のたびにアラームが上がって消えることはありません。ウォッチドッグだけでもアラームは上がりません。ウォッチドッグが疑った接続（RFC 3539 3.4.1）は、Tw のあとで閉じ、Tc 後に接続し直します。アラームが上がるのは、それが失敗したときだけです。そうしないと、応答の遅い相手のせいで、Tw の数倍ごとにアラームが上がったり消えたりします。最初の失敗のあとの試行が失敗しても、一覧は何も変わりません。
 
 アラームが上がる道は、もう 1 つあります。DPR です。相手が `Disconnect-Cause` に `BUSY` か `DO_NOT_WANT_TO_TALK_TO_YOU` を入れた DPR で接続を終えると、それは接続し直さないでほしいという意味です（RFC 6733 5.4.3）。ノードはもう接続を試みません。そのためアラームはすぐに上がり、`additional_text` は `the peer disconnected and asked not to be connected to again` になります。このアラームは解除されません。ノードが起動し直すまで、接続が開くことはないためです。この網の HSS はいつも `REBOOTING` を送るので、HSS のドレインでこの形のアラームが上がることはありません。
 
@@ -991,7 +991,7 @@ OAM は、インベントリのすべてのノードのアラームの一覧を�
 docker compose exec oam wget -qO - 'http://127.0.0.1:8080/oam/v1/alarms?cleared=false'
 ```
 
-`alarms` には 5 つのノードのアラームが、重いものから順に入り、記録ごとに `node` が付きます。OAM の画面のアラームの部分も、同じ一覧を見せます。答えなかったノードは、理由とともに `nodes` に入ります。そのノードのアラームは「無い」のではなく「わからない」のです。OAM は、読めないノードについてアラームを作りません。
+`alarms` には 5 つのノードのアラームが、重いものから順に入り、記録ごとに `node` が付きます。OAM の画面のアラームの部分も、同じ一覧を見せます。応答しなかったノードは、理由とともに `nodes` に入ります。そのノードのアラームは「無い」のではなく「わからない」のです。OAM は、読めないノードについてアラームを作りません。
 
 OAM は同じアラームを、運用者の網の管理の仕組みである OSS にも渡します。3GPP が故障の監視のために定めるインタフェースで、網全体で 1 つのアラームの一覧、確認、変化ごとの通知からなります。[アラームを OSS に渡す](oss.md) では、この HSS のドレインを使って、そのインタフェースを追います。
 
@@ -1050,34 +1050,34 @@ rm ue.exe
 | P-CSCF。TS 24.229 5.2.2.1 の 1 番目の項目 | Path の URI に、フロートークンと `ob` パラメータを付けない。 | SIP outbound（RFC 5626）の機能で、このプロジェクトでは実装しないため。 |
 | P-CSCF。TS 24.229 5.2.2.1 の 6 番目の項目 | REGISTER への 200 の P-Charging-Vector にある term-ioi を保存しない。 | この IOI は P-CSCF の課金の記録でホーム網を示すためのもの。このプロジェクトのノードは課金の記録を作らず、後のメッセージもこの IOI を運ばないため。 |
 | S-CSCF。TS 24.229 5.4.1.5 | S-CSCF が自分で登録を解除するのは、アプリケーションサーバーが第三者 REGISTER に失敗し、その iFC が SESSION_TERMINATED のときだけ。ほかは HSS からの RTR でだけ解除する。解除の前にセッションを解放することもしない。 | S-CSCF の保守用の API には、登録を終わらせる操作が無い。また、S-CSCF は中継するダイアログの状態を持たないため。 |
-| S-CSCF。TS 29.228 6.1.3.1 | NEW_SERVER_ASSIGNED と REMOVE_S-CSCF の RTR には DIAMETER_UNABLE_TO_COMPLY で答える。 | HSS のスタブは PERMANENT_TERMINATION と SERVER_CHANGE しか送らない。また、登録していない利用者のプロファイルは、S-CSCF が数分たつと自分で手放すため。 |
+| S-CSCF。TS 29.228 6.1.3.1 | NEW_SERVER_ASSIGNED と REMOVE_S-CSCF の RTR には DIAMETER_UNABLE_TO_COMPLY で応答する。 | HSS のスタブは PERMANENT_TERMINATION と SERVER_CHANGE しか送らない。また、登録していない利用者のプロファイルは、S-CSCF が数分たつと自分で手放すため。 |
 | 購読者。RFC 6665 4.1.4、5.4.9 | 2 つ目のダイアログから届いた NOTIFY には 481 を返す。 | reg イベントでは、購読が分岐することを禁じているため（RFC 3680 4.9）。 |
-| I-CSCF。TS 24.229 5.3.1.3 | S-CSCF が答えないとき、別の S-CSCF を選び直さない。 | 設定に書く S-CSCF が 1 つだけのため。その S-CSCF を何台かで動かすときは、1 台が答えなかった REGISTER は、すでに次の台へ送り直す。 |
+| I-CSCF。TS 24.229 5.3.1.3 | S-CSCF が応答しないとき、別の S-CSCF を選び直さない。 | 設定に書く S-CSCF が 1 つだけのため。その S-CSCF を何台かで動かすときは、1 台が応答しなかった REGISTER は、すでに次の台へ送り直す。 |
 | UE。TS 24.229 9.2.1 | この手順書の UE やホストのソフトフォンのように、アクセス網を使わない UE には P-CSCF のアドレスを設定で与える。EPC スタブを使う UE（`ue -epc`）は attach のときに PCO からアドレスを受け取る。[VoLTE の呼の流れ](volte.md) を参照。 | ソフトフォンと、attach しない UE のための経路を残すため。 |
 | UE。TS 24.229 5.1.2A.1.6 | 応答の無かった要求のあと、UE はすぐに同じ P-CSCF を通って登録し直す。その P-CSCF を使えないものとして扱ったり、別の P-CSCF を探したりはしない。 | UE が使う P-CSCF のアドレスは、設定で与えたものか、PCO の一覧の先頭の 1 つで、P-CSCF を探し直しても同じアドレスになるため。 |
-| UE。TS 24.229 5.1.1.2.1 と 5.1.1.4.1 | REGISTER でタイマー F が切れたときと、タイマー F より長い Retry-After の付いた 503 が返ったときは、待ってから同じ P-CSCF を通って登録する。その P-CSCF を使えないものとして扱ったり、別の P-CSCF を探したりはしない。更新に失敗したあとは、503 の短い Retry-After なら更新してよい場合でも、必ず最初の登録をやり直す。 | UE が使う P-CSCF のアドレスは、設定で与えたものか、PCO の一覧の先頭の 1 つで、P-CSCF を探し直しても同じアドレスになるため。また、短い Retry-After の付いた 503 が UE に届くことは無いため。運用者が shut down した P-CSCF は、タイマー F より長い Retry-After を付けて 503 を返す。S-CSCF が Retry-After を付けた 503 で答えると、I-CSCF は Retry-After の無い 500 を返す。 |
+| UE。TS 24.229 5.1.1.2.1 と 5.1.1.4.1 | REGISTER でタイマー F が切れたときと、タイマー F より長い Retry-After の付いた 503 が返ったときは、待ってから同じ P-CSCF を通って登録する。その P-CSCF を使えないものとして扱ったり、別の P-CSCF を探したりはしない。更新に失敗したあとは、503 の短い Retry-After なら更新してよい場合でも、必ず最初の登録をやり直す。 | UE が使う P-CSCF のアドレスは、設定で与えたものか、PCO の一覧の先頭の 1 つで、P-CSCF を探し直しても同じアドレスになるため。また、短い Retry-After の付いた 503 が UE に届くことは無いため。運用者が shut down した P-CSCF は、タイマー F より長い Retry-After を付けて 503 を返す。S-CSCF が Retry-After を付けた 503 で応答すると、I-CSCF は Retry-After の無い 500 を返す。 |
 | UE。TS 24.229 5.1.1.2.1 | 再試行の間隔の max-time と base-time は、いつも RFC 5626 4.5 の既定値を使う。 | 網がこれらの値を渡せるのは TS 24.167 の管理オブジェクトを通してだけで、UE はそれを持たないため。 |
 | HSS。TS 29.228 6.1.1.1、6.1.2.1 | 登録の状態を、パブリックユーザ識別子ごとではなく加入ごとに持つ。一部の Server-Assignment-Type に対応しない。 | 試験用の加入はそれぞれ 1 つの暗黙登録の組で、S-CSCF はほかの値を送らないため。 |
-| HSS。TS 29.228 6.1.2.1、6.1.3.1 | 登録中の利用者の既定の識別子を `PUT` で変えたとき、HSS は、利用者を Not Registered と書いてから RTA を受けるまでのあいだ、その利用者の SAR を待たせない。そのあいだに答えた再登録の SAR で利用者は Registered に戻り、続く RTR がその登録を S-CSCF で終える。HSS では Registered のまま、S-CSCF には登録が無い状態になる。 | SERVER_CHANGE なら UE がすぐに登録し直し、その登録で両者が揃う。すべての識別子が禁止された PERMANENT_TERMINATION の場合は、どのみちその利用者の UAR は断られ、着信のための SAR、組に既定の識別子を戻す `PUT`、`DELETE` のどれかが来るまで、この状態が残る。RTR のあいだ加入者のロックを持ち続ければ隙間は無くなるが、S-CSCF がまさにその SAR の答えを待ってから RTR に取りかかることがあるため。 |
+| HSS。TS 29.228 6.1.2.1、6.1.3.1 | 登録中の利用者の既定の識別子を `PUT` で変えたとき、HSS は、利用者を Not Registered と書いてから RTA を受けるまでのあいだ、その利用者の SAR を待たせない。そのあいだに HSS が応答した再登録の SAR で利用者は Registered に戻り、続く RTR がその登録を S-CSCF で終える。HSS では Registered のまま、S-CSCF には登録が無い状態になる。 | SERVER_CHANGE なら UE がすぐに登録し直し、その登録で両者が揃う。すべての識別子が禁止された PERMANENT_TERMINATION の場合は、どのみちその利用者の UAR は断られ、着信のための SAR、組に既定の識別子を戻す `PUT`、`DELETE` のどれかが来るまで、この状態が残る。RTR のあいだ加入者のロックを持ち続ければ隙間は無くなるが、S-CSCF がまさにその SAR の応答を待ってから RTR に取りかかることがあるため。 |
 | HSS。TS 29.228 6.2.2.1 | 誤りを返す PPA を受けても、登録の状態をそのままにする。S-CSCF が知らない利用者を未登録にすることも、SERVER_CHANGE で登録を解除することもしない。 | 送れなかった push のために、利用者の登録を取り上げないため。S-CSCF は次の登録でプロファイルを読み直し、知らない利用者のことは HSS に問い合わせ直す。 |
 | HSS。TS 29.228 6.5.2.3、6.5.2.4、6.5.2.5 | PPR が運ぶのはユーザープロファイルだけ。課金のアドレスも、変わった SIP Digest のパスワードも、PPR が運べるほかのユーザー情報も送らない。 | HSS は課金のアドレスを持たない。パスワードは、登録と登録のあいだ S-CSCF が持っていないので、新しい値で置き換えるものが無いため。 |
-| HSS。TS 29.228 8.1.1 | 登録中の利用者を別の S-CSCF の MAR が引き取ったとき、HSS は古い S-CSCF に RTR を送らない。 | I-CSCF はどの利用者にも同じ S-CSCF を選び、その S-CSCF が答えなくてもほかの S-CSCF を選び直さないので、この網では利用者が別の S-CSCF に移らないため。古い S-CSCF は、期限が切れたときに自分で登録を終わらせる。8.1.1 はこの終わり方も認めていて、そのときの SAR を HSS は断る。 |
+| HSS。TS 29.228 8.1.1 | 登録中の利用者を別の S-CSCF の MAR が引き取ったとき、HSS は古い S-CSCF に RTR を送らない。 | I-CSCF はどの利用者にも同じ S-CSCF を選び、その S-CSCF が応答しなくてもほかの S-CSCF を選び直さないので、この網では利用者が別の S-CSCF に移らないため。古い S-CSCF は、期限が切れたときに自分で登録を終わらせる。8.1.1 はこの終わり方も認めていて、そのときの SAR を HSS は断る。 |
 | 利用者のプロファイル。TS 29.228 Annex E | サービスプロファイルは 1 つ。任意の要素は、規制の表示、公開サービス識別子の種類、iFC のほかに入れない。 | 試験用の加入者と PSI ユーザーにはそれ以上要らないため。 |
 | HSS と S-CSCF。TS 23.228 4.3.3.4、4.2.7.2 | パブリックユーザ識別子は 1 つのプライベートユーザ識別子にだけ属し、複数の UE で共有できない。パブリックユーザ識別子への要求は、その識別子のただ 1 つの登録の、ただ 1 つの Contact に届く。S-CSCF はフォークしない。 | このプロジェクトの加入者は、それぞれ UE を 1 台だけ使うため。 |
 | iFC。TS 29.228 B.2.3、Annex E | SPT の SessionDescription、RegistrationType、ProfilePartIndicator、IncludeRegisterRequest、IncludeRegisterResponse を扱わない。 | SMS と MMTel AS の iFC には、どれも要らないため。RegistrationType は S-CSCF にとって任意の機能。 |
 | S-CSCF。TS 24.229 5.4.1.7 | 第三者 REGISTER の To はいつも既定の公開識別子にする。Call-ID は毎回新しくする。応答の term-ioi は保存しない。 | どの識別子にするかは運用者が選べる。Call-ID を変えないには、利用者とサーバーごとに状態が要る。term-ioi は S-CSCF の課金の記録のためのもので、このプロジェクトのノードは課金の記録を作らないため。 |
-| S-CSCF。TS 24.229 5.4.0 | アプリケーションサーバーのアドレスを要求のたびに DNS で引く。最初の第三者 REGISTER を送ったアドレスは覚えない。 | アプリケーションサーバーの役割は、すべての台で共有する Store に状態を置くため。 |
+| S-CSCF。TS 24.229 5.4.0 | アプリケーションサーバーのアドレスを要求のたびに DNS で引く。最初の第三者 REGISTER を送ったアドレスは保存しない。 | アプリケーションサーバーの役割は、すべての台で共有する Store に状態を置くため。 |
 | IP-SM-GW。TS 24.341 5.3.3.2 | service-info に MSISDN が無いとき、PUR では利用者をパブリックユーザ識別子で示す。UE の REGISTER の IMSI は使わない。 | IMSI は message/sip の本文に入った UE の REGISTER から取るが、S-CSCF はその本文を送らないため。Sh はパブリックユーザ識別子も受け付ける（TS 29.328 Table 7.6.1）。 |
 | UE。TS 24.229 5.1.1.3 | UE の購読の更新に 481 が返ると、UE は次の初回登録の後まで購読し直さない。 | 更新は、購読の期限よりずっと前に行うため。 |
 | UE。TS 24.229 5.1.1.7 | `event="rejected"` を受けても、`ue call` と `ue answer` は通話を解放しない。 | 登録が拒否されるのは HSS から加入を削除したときだけで、`ue call` と `ue answer` の通話は音声を送り終えると自分で終わるため。 |
 | S-CSCF。TS 24.229 5.4.2.1.2 | reg イベントの NOTIFY への応答にある term-ioi を保存しない。 | この IOI は S-CSCF の課金の記録のためのもので、このプロジェクトのノードは課金の記録を作らないため。 |
-| S-CSCF。TS 24.229 5.4.2.1.2 | 登録が終わると、S-CSCF は購読ごとに、最後の NOTIFY を送る前にその購読を Store から消す。そのあいだに台が止まったときや、NOTIFY を送れなかったときは、その購読者には登録の終わりを知らせる NOTIFY が届かず、送り直しもしない。 | 逆の順にすると、SAR に答えの無かった期限切れをもう一度処理するたびに、同じ NOTIFY をもう一度送るため。 |
+| S-CSCF。TS 24.229 5.4.2.1.2 | 登録が終わると、S-CSCF は購読ごとに、最後の NOTIFY を送る前にその購読を Store から消す。そのあいだに台が止まったときや、NOTIFY を送れなかったときは、その購読者には登録の終わりを知らせる NOTIFY が届かず、送り直しもしない。 | 逆の順にすると、SAR に応答の無かった期限切れをもう一度処理するたびに、同じ NOTIFY をもう一度送るため。 |
 | P-CSCF。TS 24.229 5.2.3 | P-CSCF の購読の更新に 481 が返ると、P-CSCF はすぐには購読し直さない。利用者の次の REGISTER で新しい購読を始める。 | 更新は、購読の期限よりずっと前に行うため。 |
 | P-CSCF と UE。RFC 3680 5.2 | reginfo の文書の version を確かめない。 | S-CSCF は毎回すべての状態を送る。また、後の NOTIFY より遅れて届いた NOTIFY は、CSeq で断るため。 |
 | P-CSCF。TS 24.229 5.2.6.2 | UE と網は、P-CSCF の同じアドレスとポートに要求を送る。P-CSCF が Path に入れた URI、P-CSCF 自身の Contact、P-CSCF が扱う UE の Contact のどれかにあてた要求を、網からの要求とみなす。網からの要求には IP の対応付けを求めない。 | 実際の P-CSCF は、UE の側（Gm）と網の側（Mw）を別のインタフェースで扱うことが多い。このプロジェクトのコンテナは 1 つのネットワークを共有するため。 |
 | P-CSCF。TS 24.229 5.2.2.3 | IP の対応付けは、UDP の要求が届いたアドレスとポートで探す。1300 バイトより大きい要求を、UE は TCP で送る。TCP の要求は、Via の sent-by のアドレスが要求の届いたアドレスと同じなら、sent-by だけで照らし合わせ、接続のポートは確かめない。sent-by が別のアドレスを示す TCP の要求は見分けられない。sent-by のポートを認証するものは無いので、UE と同じ IP アドレスを持つホストなら、そのポートを書ける。 | IPsec を使わないと、TCP の接続はそのときどきのポートから来て、そのポートを持つ IP の対応付けが無いため。 |
 | SIP Digest。TS 24.229 5.4.1.2.1B、RFC 7616、RFC 8760 | S-CSCF は MD5 と qop=auth だけを提示する。仕様は SHA-256 を優先し、MD5 は後方互換のために残している。 | HSS のスタブが渡すのは MD5 の H(A1) だけで、SHA-256 には別の AVP が必要なため。 |
-| Diameter。RFC 3539 3.4.1 と Appendix A、RFC 6733 5.6.4 | `REOPEN` の状態が無く、つなぎ直した相手をすぐに使う。監視が疑った接続で答えを待つ要求は、自分の時間切れを待ってから HSS のほかの台へ移る。接続を始めるのは設定で決めた側だけなので、同じ相手への 2 本の接続のどちらを残すかを選ぶ手順（election）も無い。 | 答えなかった要求は HSS の次の台へ送り直すので、まだ安定しない台は要求を遅らせるだけで、失わせないため。どちらが接続を始めるかは、各ノードの設定で決まるため。 |
+| Diameter。RFC 3539 3.4.1 と Appendix A、RFC 6733 5.6.4 | `REOPEN` の状態が無く、つなぎ直した相手をすぐに使う。監視が疑った接続で応答を待つ要求は、自分の時間切れを待ってから HSS のほかの台へ移る。接続を始めるのは設定で決めた側だけなので、同じ相手への 2 本の接続のどちらを残すかを選ぶ手順（election）も無い。 | 応答の無かった要求は HSS の次の台へ送り直すので、まだ安定しない台は要求を遅らせるだけで、失わせないため。どちらが接続を始めるかは、各ノードの設定で決まるため。 |
 | OAM。TS 32.600 4.2.1.1 | 網の設定を変えてよいのは、権限のある運用者だけとされているが、OAM の API には認証も認可も無い。要求の `operator` は名乗った名前で、確かめた身元ではない。OAM が OSS に向けて出す 3GPP の管理のサービスにも、認証と認可は無い。そこに届く相手なら誰でも、アラームを読んで確認でき、http か https の任意の宛先で購読を作れる。OAM は、その宛先にアラームの通知を送る。 | この待ち受けは、ノードの保守用の API の待ち受けと同じく、ノードのネットワークにだけあり、ホストのどのアドレスにも置いていない。また、キャプチャで中身を読めるように、このプロジェクトのどのインタフェースも平文で動くため。 |
 | OAM。TS 33.102 6.3.1 | バックアップの書庫を暗号化しない。ファイルの許可だけが守りになる。 | 長期鍵を持ってよいのは USIM とホーム網の認証センターだけなので、HSS の外に置く写しは、その認証センターと同じだけ守る必要があり、製品はこうした書庫を暗号化する。この網にあるのは試験用の資格情報だけで、暗号化には鍵そのものとその扱いが要る。それはバックアップと復元で学ぶことではないため。 |
 

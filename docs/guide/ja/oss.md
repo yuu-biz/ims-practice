@@ -43,7 +43,7 @@ URI は `http://oam:8080/3GPPManagement/ProvMnS/v19/SubNetwork=ims/AlarmList=1` 
 | サービスと `{MnSVersion}` | `/ProvMnS/v19` | `v19` は、`v` と `TS28532_ProvMnS.yaml` の版 19.2.0 の最初の数です（TS 32.158 4.6.2）。 |
 | オブジェクト | `/SubNetwork=ims/AlarmList=1` | 一覧の識別名（DN）`SubNetwork=ims,AlarmList=1` を経路の形で書いたもの。 |
 
-OAM はこれを自分の API と同じ待ち受けで出します。この待ち受けはホストのどのアドレスにも無いので、以下のコマンドはどれも網のコンテナの中で動かします。OSS の代わりのコンテナもその 1 つです。`oss alarms`、`oss ack`、`oss subscribe`、`oss unsubscribe` は、この構成の既定の値で OSS の要求を送り、答えを OpenAPI の名前と厳しく突き合わせて読みます。
+OAM はこれを自分の API と同じ待ち受けで出します。この待ち受けはホストのどのアドレスにも無いので、以下のコマンドはどれも網のコンテナの中で動かします。OSS の代わりのコンテナもその 1 つです。`oss alarms`、`oss ack`、`oss subscribe`、`oss unsubscribe` は、この構成の既定の値で OSS の要求を送り、応答を OpenAPI の名前と厳しく突き合わせて読みます。
 
 一覧を読みます。
 
@@ -67,7 +67,7 @@ docker compose exec oss oss alarms
 
 HSS が待ち受けを始める前に起動したノードは、最初に接続を試みたときの解除済みの記録を、すでに持っていることがあります。下の[アラームを上げて追う](#アラームを上げて追う)では、まずそれを確認します。
 
-アラームの記録の鍵は、OAM のインベントリでのノードの名前、点、ノードが付けた id をつないだものです。たとえば `scscf.9f3c2a7b1d4e6058` です。OAM はこの鍵から、確認をどのノードに渡すかを、何も覚えずに決められます。記録の `objectInstance` も、ノードが自分を何と呼ぶかにかかわらず、`SubNetwork=ims,ManagedElement=` とこの名前で始まります。同じ役割の 2 台が設定のファイルを共有すると、ノードの名前は 1 つでも、インベントリの名前は 2 つになるためです。
+アラームの記録の鍵は、OAM のインベントリでのノードの名前、点、ノードが付けた id をつないだものです。たとえば `scscf.9f3c2a7b1d4e6058` です。OAM はこの鍵から、確認をどのノードに渡すかを、何も保持せずに決められます。記録の `objectInstance` も、ノードが自分を何と呼ぶかにかかわらず、`SubNetwork=ims,ManagedElement=` とこの名前で始まります。同じ役割の 2 台が設定のファイルを共有すると、ノードの名前は 1 つでも、インベントリの名前は 2 つになるためです。
 
 ## 通知を購読する
 
@@ -85,7 +85,7 @@ Content-Type: application/json
 {"id":"1","objectClass":"NtfSubscriptionControl","attributes":{"notificationRecipientAddress":"http://oss:8080/notifications"}}
 ```
 
-OAM は `201 Created` で答えます。`Location` に購読の URI が、本文に購読が入り、`oss subscribe` がその本文を出力します。
+OAM は `201 Created` で応答します。`Location` に購読の URI が、本文に購読が入り、`oss subscribe` がその本文を出力します。
 
 ```json
 {
@@ -105,9 +105,9 @@ OAM は `201 Created` で答えます。`Location` に購読の URI が、本文
 | `notificationFilter` | 無し | 通知が満たすべき Jex の条件の式（TS 32.161 7.6）。たとえば `(contains(href,"ManagedElement=scscf") and perceivedSeverity="CRITICAL") or notificationType="notifyAlarmListRebuilt"` です。`oss subscribe -filter` で書きます。最後の条件は、一覧全体についての `notifyAlarmListRebuilt` を通すためのものです。この通知の `href` は SubNetwork を指し、`perceivedSeverity` を持ちません。 |
 | `scope` | 無し | どのオブジェクトの通知を送るか。無ければ SubNetwork 全体です。 |
 
-OAM が受けるのは、この 4 つの属性だけです。heartbeat の通知を求める `HeartbeatControl` を持つ購読は、403 と `MODIFICATION_NOT_ALLOWED`、`OBJECT_CREATION_NOT_ALLOWED` で断られます（TS 32.158 6.6.5.4）。OSS が `HeartbeatControl` を作ることに対応するかどうかは producer が選べ（TS 28.622 4.3.21.1）、OAM は対応しないからです。`VsDataContainer` を持つ購読と、`dataNodeSelector` で選ぶ `scope` を持つ購読は、500 と `SERVER_LIMITATION` で断られます。OAM は要求の意味を理解できても、それを実行できないからです（TS 32.158 6.6.4）。ファイルのスキーマに合わない本文は、400 と `NEW_OBJECT_REPRESENTATION_INVALID` で断られます（6.6.4、6.6.5.4）。JSON として読めない本文、ファイルに無い名前（`lastSequenceNo` など）や、ファイルの名前と大文字と小文字だけが違う名前（`heartbeatControl` など）を持つ本文がそうです。スキーマが許さないところに `null` を書いた本文も同じです。`null` を許すのは `id` と `vsData` だけです。`HeartbeatControl`、`VsDataContainer`、`dataNodeSelector` の形がスキーマに合わない本文（`id` の無い `HeartbeatControl` など）も、400 になります。1 つの本文に 400 の問題とほかの問題があれば、OSS が直せる 400 のほうを答えます。`MODIFICATION_NOT_ALLOWED` と `SERVER_LIMITATION` は、正しく書かれ、意味も分かる要求に当てる型だからです（6.6.4）。`HeartbeatControl` と、OAM が実行できない部分の両方を持つ本文には、より根本の理由である 403 を答えます（6.6.5.1）。
+OAM が受けるのは、この 4 つの属性だけです。heartbeat の通知を求める `HeartbeatControl` を持つ購読は、403 と `MODIFICATION_NOT_ALLOWED`、`OBJECT_CREATION_NOT_ALLOWED` で断られます（TS 32.158 6.6.5.4）。OSS が `HeartbeatControl` を作ることに対応するかどうかは producer が選べ（TS 28.622 4.3.21.1）、OAM は対応しないからです。`VsDataContainer` を持つ購読と、`dataNodeSelector` で選ぶ `scope` を持つ購読は、500 と `SERVER_LIMITATION` で断られます。OAM は要求の意味を理解できても、それを実行できないからです（TS 32.158 6.6.4）。ファイルのスキーマに合わない本文は、400 と `NEW_OBJECT_REPRESENTATION_INVALID` で断られます（6.6.4、6.6.5.4）。JSON として読めない本文、ファイルに無い名前（`lastSequenceNo` など）や、ファイルの名前と大文字と小文字だけが違う名前（`heartbeatControl` など）を持つ本文がそうです。スキーマが許さないところに `null` を書いた本文も同じです。`null` を許すのは `id` と `vsData` だけです。`HeartbeatControl`、`VsDataContainer`、`dataNodeSelector` の形がスキーマに合わない本文（`id` の無い `HeartbeatControl` など）も、400 になります。1 つの本文に 400 の問題とほかの問題があれば、OSS が直せる 400 のほうを返します。`MODIFICATION_NOT_ALLOWED` と `SERVER_LIMITATION` は、正しく書かれ、意味も分かる要求に当てる型だからです（6.6.4）。`HeartbeatControl` と、OAM が実行できない部分の両方を持つ本文には、より根本の理由である 403 を返します（6.6.5.1）。
 
-同じ id でもう一度 `PUT` すると購読を置き換え、答えは `200 OK` になります。購読は、要求を受けたインスタンスではなく OAM が持つので、ノードを見張るのがどの OAM のインスタンスでも、通知は届きます。読み返すのは `getMOIAttributes` で、同じ URI への `GET` です。
+同じ id でもう一度 `PUT` すると購読を置き換え、応答は `200 OK` になります。購読は、要求を受けたインスタンスではなく OAM が持つので、ノードを見張るのがどの OAM のインスタンスでも、通知は届きます。読み返すのは `getMOIAttributes` で、同じ URI への `GET` です。
 
 ```sh
 docker compose exec oss wget -qO- http://oam:8080/3GPPManagement/ProvMnS/v19/SubNetwork=ims/NtfSubscriptionControl=1
@@ -115,7 +115,7 @@ docker compose exec oss wget -qO- http://oam:8080/3GPPManagement/ProvMnS/v19/Sub
 
 ## 通知の種類と、それぞれが来るとき
 
-OAM は各ノードを見張ります。ノードの保守用の API に、アラームの一覧の変化を聞きます。この要求は、変化が無ければ 5 秒まで待ちます。OAM は変化の 1 つずつを通知にして、それを選ぶすべての購読に送り、OSS は `204 No Content` で答えます（TS 32.158 5.5.4）。ほかの答えは、OSS が通知を受け取らなかったことを表します。`200 OK` でも同じです。TS 32.158 5.5.4 と通知の OpenAPI のファイルが成功とするのは 204 だけだからです。転送（redirect）の答えも同じで、OAM は転送に従いません。301 や 302 に従うクライアントは、`POST` の代わりに `GET` を送ることがあり、その `GET` は通知を運ばないからです（RFC 9110 15.4.2、15.4.3）。307 と 308 は `POST` のまま送り直させます（15.4.8、15.4.9）。それでも従わないのは、購読が名指ししていない宛先に通知を送ることになるからです。OAM は、OSS が購読するときに渡した宛先に通知を送ります（TS 32.158 5.5.2、5.5.4）。宛先を移した OSS は、新しい宛先を書いた `PUT` で購読を置き換えます。
+OAM は各ノードを見張ります。ノードの保守用の API に、アラームの一覧の変化を問い合わせます。この要求は、変化が無ければ 5 秒まで待ちます。OAM は変化の 1 つずつを通知にして、それを選ぶすべての購読に送り、OSS は `204 No Content` で応答します（TS 32.158 5.5.4）。ほかの応答は、OSS が通知を受け取らなかったことを表します。`200 OK` でも同じです。TS 32.158 5.5.4 と通知の OpenAPI のファイルが成功とするのは 204 だけだからです。転送（redirect）の応答も同じで、OAM は転送に従いません。301 や 302 に従うクライアントは、`POST` の代わりに `GET` を送ることがあり、その `GET` は通知を運ばないからです（RFC 9110 15.4.2、15.4.3）。307 と 308 は `POST` のまま送り直させます（15.4.8、15.4.9）。それでも従わないのは、購読が名指ししていない宛先に通知を送ることになるからです。OAM は、OSS が購読するときに渡した宛先に通知を送ります（TS 32.158 5.5.2、5.5.4）。宛先を移した OSS は、新しい宛先を書いた `PUT` で購読を置き換えます。
 
 | 通知（TS 28.111） | 来るとき |
 | --- | --- |
@@ -123,7 +123,7 @@ OAM は各ノードを見張ります。ノードの保守用の API に、ア�
 | `notifyChangedAlarmGeneral`（8.4） | 記録の重さ（`CLEARED` 以外の値へ）か、追加の文が変わった。解除済みの記録が一覧に残っているあいだに同じアラームがまた上がると、その記録が変わるので、新しいアラームではなくこの通知になる（6.12、6.14）。 |
 | `notifyClearedAlarm`（8.3） | 記録の重さが `CLEARED` になった。アラームを上げたノードが、その状態が無くなったと判断した。 |
 | `notifyAckStateChanged`（8.8） | 記録が確認された。または、確認が取り消された。 |
-| `notifyPotentialFaultyAlarmList`（8.10） | ノードが OAM に答えなくなり、一覧のそのノードの部分が正しくないかもしれない。 |
+| `notifyPotentialFaultyAlarmList`（8.10） | ノードが OAM に応答しなくなり、一覧のそのノードの部分が正しくないかもしれない。 |
 | `notifyAlarmListRebuilt`（8.5） | その部分をまた信頼できるようになったが、変化を見落としたかもしれない。読み直してほしい。 |
 
 記録が一覧から消えたことを知らせる通知はありません。OSS は、ある記録について、解除と確認の 2 つの通知を受けたことから、それを知ります。2 つの順はどちらでも構いません（TS 28.111 6.12）。
@@ -185,7 +185,7 @@ docker compose exec oss wget -qO- 'http://127.0.0.1:8080/received?notification_t
      '/AlarmList[id="1"]/attributes/alarmRecords/*[specificProblem="Diameter peer down" and perceivedSeverity="MAJOR"]'
    ```
 
-   filter は `GET` の問い合わせに、percent-encoding して入ります（`GET /3GPPManagement/ProvMnS/v19/SubNetwork=ims/AlarmList=1?filter=%2FAlarmList%5Bid%3D%221%22%5D...`）。答えには 5 つの記録が、それぞれ `alarmId` を鍵にして入ります。
+   filter は `GET` の問い合わせに、percent-encoding して入ります（`GET /3GPPManagement/ProvMnS/v19/SubNetwork=ims/AlarmList=1?filter=%2FAlarmList%5Bid%3D%221%22%5D...`）。応答には 5 つの記録が、それぞれ `alarmId` を鍵にして入ります。
 
    ```json
    "scscf.9f3c2a7b1d4e6058": {
@@ -219,9 +219,9 @@ docker compose exec oss wget -qO- 'http://127.0.0.1:8080/received?notification_t
    {"id":"1","attributes":{"alarmRecords":{"scscf.9f3c2a7b1d4e6058":{"ackState":"ACKNOWLEDGED","ackUserId":"noc-operator","ackSystemId":"oss-1"}}}}
    ```
 
-   OAM は確認を S-CSCF に渡し、S-CSCF が記録を変えると、`204 No Content` で答えます。記録の変化はほかの変化と同じなので、OSS には `notifyAckStateChanged` も届き、`ackState`、`ackUserId`、`ackSystemId` が入っています。答えと通知は別々に運ばれるので、どちらが先に届くかは決まっていません。アラームは `MAJOR` のままです。確認は、誰かが対応していることを示すもので、障害が終わったことを示すものではありません。
+   OAM は確認を S-CSCF に渡し、S-CSCF が記録を変えると、`204 No Content` で応答します。記録の変化はほかの変化と同じなので、OSS には `notifyAckStateChanged` も届き、`ackState`、`ackUserId`、`ackSystemId` が入っています。応答と通知は別々に運ばれるので、どちらが先に届くかは決まっていません。アラームは `MAJOR` のままです。確認は、誰かが対応していることを示すもので、障害が終わったことを示すものではありません。
 
-   `oss ack -unacknowledge` で確認を取り消せます。2 台のノードの記録を並べた patch は、どのノードにも聞く前に 500 と `SERVER_LIMITATION` で断られます。一覧に無い id は 400 と `IE_NOT_FOUND` です。誤りの本文には、TS 32.158 6.6 の `type` と `reason` が入ります。
+   `oss ack -unacknowledge` で確認を取り消せます。2 台のノードの記録を並べた patch は、どのノードにも問い合わせる前に 500 と `SERVER_LIMITATION` で断られます。一覧に無い id は 400 と `IE_NOT_FOUND` です。誤りの本文には、TS 32.158 6.6 の `type` と `reason` が入ります。
 
    確認の状態を変えるときは、いつも誰が変えたかを名乗ります。`ackUserId` の無い patch は、400 と `NEW_ATTRIBUTE_VALUE_INVALID` で断られます。TS 28.111 6.7 は、OSS が名乗らずに確認することも許し、8.8.2 は、記録に `ackUserId` があるときに `notifyAckStateChanged` へ入れるとしています。それでもこのプロジェクトが名前を求めるのは、`TS28111_FaultNrm.yaml` の `NotifyAckStateChanged` のスキーマが `ackUserId` を必須にしているからです。どの変更にも名前があれば、OSS に届く `notifyAckStateChanged` は、どれもこのスキーマに合います。OAM の画面は OAM 独自の API で確認し、同じように運用者の名前を求めます。OAM はその確認を、運用者の名前を `ackUserId` に、自分の名前を `ackSystemId` に入れてノードに渡します。自分の名前は設定のファイルの `node` で、ここでは `oam` です。OSS には同じ `notifyAckStateChanged` が届きます。
 
@@ -289,17 +289,17 @@ OSS                                OAM                       S-CSCF             
 
 - シーケンス図には S-CSCF だけを描きました。I-CSCF、IP-SM-GW、MMTel AS、Service Centre も同じように動き、それぞれのアラームに通知が届きます。
 - OAM と S-CSCF のあいだは、ポート 8085 の保守用の API です。Wireshark はこれを自分では HTTP として解読しません。OSS と OAM はどちらもポート 8080 で待ち受けるので、HTTP と JSON の本文まで解読します。`http && ip.addr == 172.28.0.66` でやり取りの全体が、`json.member_with_value == "notificationType:notifyNewAlarm"` で新しいアラームの通知が見えます。
-- 一覧の `GET` には、インベントリのすべてのノードに一覧を聞いてから答えます。確認は、鍵が示す 1 台のノードにだけ渡します。
+- 一覧の `GET` には、インベントリのすべてのノードに一覧を問い合わせてから応答します。確認は、鍵が示す 1 台のノードにだけ渡します。
 
-## ノードが答えないとき: unreliableAlarmScope
+## ノードが応答しないとき: unreliableAlarmScope
 
-OAM は、ノードのアラームの写しを持ちません。ノードが答えなければ、OAM にはそのノードがどのアラームを持つかがわからないので、一覧のその部分は信頼できないと示します（TS 28.111 6.11）。MRFP のコンテナを一時停止して、プロセスを終わらせずに答えないようにします。
+OAM は、ノードのアラームの写しを持ちません。ノードが応答しなければ、OAM にはそのノードがどのアラームを持つかがわからないので、一覧のその部分は信頼できないと示します（TS 28.111 6.11）。MRFP のコンテナを一時停止して、プロセスを終わらせずに応答しないようにします。
 
 ```sh
 docker compose pause mrfp
 ```
 
-MRFP の変化を聞く OAM の要求は、10 秒ほどのうちに時間切れになり、OSS に `notifyPotentialFaultyAlarmList` が届きます。
+MRFP の変化を問い合わせる OAM の要求は、10 秒ほどのうちに時間切れになり、OSS に `notifyPotentialFaultyAlarmList` が届きます。
 
 ```json
 {"href":"http://oam:8080/SubNetwork=ims/ManagedElement=mrfp","notificationId":2113906541120775,
@@ -322,13 +322,13 @@ docker compose exec oss oss alarms
 }
 ```
 
-答えには MRFP の記録がまったく入りません。記録は「無い」のではなく「わからない」のです。MRFP の一時停止を解きます。
+応答には MRFP の記録がまったく入りません。記録は「無い」のではなく「わからない」のです。MRFP の一時停止を解きます。
 
 ```sh
 docker compose unpause mrfp
 ```
 
-MRFP が次に答えると、OSS に同じ `href` の `notifyAlarmListRebuilt` が届きます。`reason` は `System-NE communication error`、`alarmListAlignmentRequirement` は `ALIGNMENT_REQUIRED` で、一覧から `unreliableAlarmScope` が消えます。`ALIGNMENT_REQUIRED` は、その部分の変化に通知していないものがあることを OSS に伝えます（TS 28.111 8.5.2）。OSS は、`contains(objectInstance,"ManagedElement=mrfp")` の `filter` で、その部分を読み直します。
+MRFP が次に応答すると、OSS に同じ `href` の `notifyAlarmListRebuilt` が届きます。`reason` は `System-NE communication error`、`alarmListAlignmentRequirement` は `ALIGNMENT_REQUIRED` で、一覧から `unreliableAlarmScope` が消えます。`ALIGNMENT_REQUIRED` は、その部分の変化に通知していないものがあることを OSS に伝えます（TS 28.111 8.5.2）。OSS は、`contains(objectInstance,"ManagedElement=mrfp")` の `filter` で、その部分を読み直します。
 
 OAM が `ALIGNMENT_REQUIRED` の `notifyAlarmListRebuilt` を送るのは、ほかに 3 つの場合です。どれも、通知していない変化があるためです。
 
@@ -336,19 +336,19 @@ OAM が `ALIGNMENT_REQUIRED` の `notifyAlarmListRebuilt` を送るのは、ほ�
 | --- | --- | --- |
 | ノードが起動し直し、アラームの一覧が新しくなった | そのノード | `System restarts` |
 | OAM が読む前に、ノードの変化がジャーナルから消えた。または、いっぱいになった一覧が記録を捨てた | そのノード | `indeterminate` |
-| 通知がこの OSS に届かなかった。接続できない、5 秒のうちに答えが無い、204 以外が返った | SubNetwork 全体、`http://oam:8080/SubNetwork=ims`。その購読にだけ送る | `indeterminate` |
+| 通知がこの OSS に届かなかった。接続できない、5 秒のうちに応答が無い、204 以外が返った | SubNetwork 全体、`http://oam:8080/SubNetwork=ims`。その購読にだけ送る | `indeterminate` |
 
-OAM は通知を送り直しません。届かなかった通知のあと、その OSS にはこの `notifyAlarmListRebuilt` のほかは何も送りません。OAM は、アラームが変わるかどうかに関わらず、OSS が受け取るまで 30 秒ごとにこの通知を送ってみます。受け取ったら、また通知を送るようになり、OSS は一覧を読み直します。ただし、この通知を送っているあいだにアラームが変わったときは、OSS がその変化の前に一覧を読んだかもしれないので、次の回にもう一度送ります。答えない OSS が OAM に課す待ちは 1 回の 5 秒だけで、通知ごとには待たず、ほかの OSS も止めません。
+OAM は通知を送り直しません。届かなかった通知のあと、その OSS にはこの `notifyAlarmListRebuilt` のほかは何も送りません。OAM は、アラームが変わるかどうかに関わらず、OSS が受け取るまで 30 秒ごとにこの通知を送ってみます。受け取ったら、また通知を送るようになり、OSS は一覧を読み直します。ただし、この通知を送っているあいだにアラームが変わったときは、OSS がその変化の前に一覧を読んだかもしれないので、次の回にもう一度送ります。応答しない OSS が OAM に課す待ちは 1 回の 5 秒だけで、通知ごとには待たず、ほかの OSS も止めません。
 
 `notificationTypes` か `notificationFilter` で `notifyAlarmListRebuilt` を選ばない購読は、この通知を送らないよう求めたことになります。通知が届かなかったあと、その購読には、次に送ってみるときまで、最長で 30 秒、何も送りません。そのとき OAM は、OSS に知らせずに、届かなかったという記録を消し、また通知を送るようになります。OSS には通知を受け取り損ねた手がかりが無いので、一覧を読み直すべきことが分かりません。
 
-2 台以上のノードが答えないとき、`unreliableAlarmScope` は SubNetwork 全体の `SubNetwork=ims` になります。そのあいだも、通知はノードごとに 2 つずつ届きます。
+2 台以上のノードが応答しないとき、`unreliableAlarmScope` は SubNetwork 全体の `SubNetwork=ims` になります。そのあいだも、通知はノードごとに 2 つずつ届きます。
 
 ## OAM を複数のインスタンスで動かすとき
 
 この手順書のデプロイでは、OAM は 1 つです。`oam` の役割は、設定に 1 つの Valkey サーバーを指す `store` の節があれば、複数のインスタンスを並べて動かせます。購読はそこに置き、ノードの見張りはインスタンスのあいだで分けます。1 つのノードを見張るのは、どの時点でも 1 つのインスタンスです。見張りは 15 秒のリースで、見張るインスタンスが 5 秒ごとに延ばします。各インスタンスは、5 秒ごとに、動いていることを示す在席を同じ保存先に書きます。
 
-あるインスタンスと 1 台のノードのあいだだけが切れ、ほかのインスタンスはそのノードに届くことがあります。そのインスタンスの見張りは、ノードが最初の要求に答えなかったところで、前の節と同じく `notifyPotentialFaultyAlarmList` を送ります。3 回続けて答えなければ、そのインスタンスは、そのノードに届かないことを在席に書き、同じことを書いていないインスタンスがほかにあれば、見張りを手放します。ほかのインスタンスがリースを取り、最後に送った出来事より後の出来事をノードに聞いて、答えを受けます。引き取ったインスタンスが `System-NE communication error` の `notifyAlarmListRebuilt` を送り、一覧から `unreliableAlarmScope` が消えます。ノードそのものは止まっていません。OSS は、一覧のその部分を読み直します。見張りを手放したインスタンスは、5 秒ほどごとに、見張りと同じ要求でノードに聞き直し、答えがあれば、届かないと書くのをやめます。
+あるインスタンスと 1 台のノードのあいだだけが切れ、ほかのインスタンスはそのノードに届くことがあります。そのインスタンスの見張りは、ノードが最初の要求に応答しなかったところで、前の節と同じく `notifyPotentialFaultyAlarmList` を送ります。3 回続けて応答しなければ、そのインスタンスは、そのノードに届かないことを在席に書き、同じことを書いていないインスタンスがほかにあれば、見張りを手放します。ほかのインスタンスがリースを取り、最後に送った出来事より後の出来事をノードに問い合わせて、応答を受けます。引き取ったインスタンスが `System-NE communication error` の `notifyAlarmListRebuilt` を送り、一覧から `unreliableAlarmScope` が消えます。ノードそのものは止まっていません。OSS は、一覧のその部分を読み直します。見張りを手放したインスタンスは、5 秒ほどごとに、見張りと同じ要求でノードに問い合わせ直し、応答があれば、届かないと書くのをやめます。
 
 ```text
 OSS                        oam-1                       oam-2                      Valkey              S-CSCF
@@ -381,7 +381,7 @@ OSS                        oam-1                       oam-2                    
 ```
 
 - どのインスタンスもノードに届かないとき（ノードそのものが止まっているときなど）は、すべてのインスタンスが届かないと書き、見張りはいま見張っているインスタンスに残ります。見張りがインスタンスのあいだを回ることはありません。OSS に届くのは、`notifyPotentialFaultyAlarmList` が 1 つと、ノードが戻ったときの `notifyAlarmListRebuilt` が 1 つです。
-- OSS に見えるのは前の節の 2 つの通知で、下の表のフィルタで見つかります。出来事を聞く要求は、ポート 8085 の保守用の API です。Wireshark はこれを自分では HTTP として解読しません。
+- OSS に見えるのは前の節の 2 つの通知で、下の表のフィルタで見つかります。出来事を問い合わせる要求は、ポート 8085 の保守用の API です。Wireshark はこれを自分では HTTP として解読しません。
 - この手順書のデプロイは OAM を 1 つだけ動かすので、このやり取りは起きません。OAM のインスタンスが共有する保存先の試験 `TestAnInstanceThatCannotReachANodeHandsItsWatchOver` と `TestTheWatchOfANodeThatNoInstanceReachesStays` が、1 つの保存先で 2 つの OAM のサーバーを動かし、このやり取りを確かめます。`KVSTORE_VALKEY_ADDR` が Valkey のサーバーを指していれば、Valkey でも確かめます。
 
 ## Wireshark の表示フィルタ
@@ -389,16 +389,16 @@ OSS                        oam-1                       oam-2                    
 | フィルタ | 見つかるもの |
 | --- | --- |
 | `http && ip.addr == 172.28.0.66` | OSS と OAM のあいだのやり取りのすべて。 |
-| `http.request.method == "PUT" && http.request.uri contains "NtfSubscriptionControl="` | 購読。答えに `Location` が入る。 |
+| `http.request.method == "PUT" && http.request.uri contains "NtfSubscriptionControl="` | 購読。応答に `Location` が入る。 |
 | `http.request.method == "DELETE" && http.request.uri contains "NtfSubscriptionControl="` | 購読の終わり。 |
 | `http.request.uri contains "AlarmList=1?filter="` | filter を付けた一覧の読み出し。 |
-| `json.key == "unreliableAlarmScope"` | 一覧に信頼できない部分があることを示す答え。 |
+| `json.key == "unreliableAlarmScope"` | 一覧に信頼できない部分があることを示す応答。 |
 | `http.request.method == "PATCH" && http.content_type == "application/merge-patch+json"` | JSON Merge Patch で送る確認。 |
 | `http.request.uri == "/notifications"` | OAM が OSS に送る通知。 |
 | `json.member_with_value == "notificationType:notifyNewAlarm"` | 新しいアラーム。 |
 | `json.member_with_value == "notificationType:notifyAckStateChanged"` | 確認の通知。 |
 | `json.member_with_value == "notificationType:notifyClearedAlarm"` | 解除されたアラーム。 |
-| `json.member_with_value == "notificationType:notifyPotentialFaultyAlarmList"` | 答えなくなったノード。 |
+| `json.member_with_value == "notificationType:notifyPotentialFaultyAlarmList"` | 応答しなくなったノード。 |
 | `json.member_with_value == "notificationType:notifyAlarmListRebuilt"` | 読み直してほしい一覧の部分。 |
 
 `scripts/e2e-fm.sh` は、この手順書の手順を実行し、やり取りを 1 つずつキャプチャで確かめ、この表のフィルタをすべてそのキャプチャに当てます。フレームが 1 つも見つからないフィルタがあれば、試験は失敗します。キャプチャは `captures/` に、やり取りのフレームは `e2e-out/fm-ladder.txt` に残ります。
@@ -407,13 +407,13 @@ OSS                        oam-1                       oam-2                    
 
 | 場所 | 省いたこと | 理由 |
 | --- | --- | --- |
-| OAM。TS 28.111 6.11、6.12 | OAM が OSS に見せるアラームの一覧の `unreliableAlarmScope` は、答えないノードが 1 台ならそのノードを、2 台以上なら `SubNetwork` 全体を示す。答えないノードを並べることはない。 | アラームの一覧の OpenAPI のファイルは、この属性を DN 1 つの型にしている。TS 28.111 7.4.1 では複数の値を持てるが、一覧全体も、6.11 がこの属性で示してよいとする範囲の 1 つであるため。 |
+| OAM。TS 28.111 6.11、6.12 | OAM が OSS に見せるアラームの一覧の `unreliableAlarmScope` は、応答しないノードが 1 台ならそのノードを、2 台以上なら `SubNetwork` 全体を示す。応答しないノードを並べることはない。 | アラームの一覧の OpenAPI のファイルは、この属性を DN 1 つの型にしている。TS 28.111 7.4.1 では複数の値を持てるが、一覧全体も、6.11 がこの属性で示してよいとする範囲の 1 つであるため。 |
 | OAM。TS 32.158 6.1.2、6.2.2 | そのアラームの一覧の読み出しは、`attributes` と、`BASE_ONLY` 以外の scope を受けない。`fields` で選べるのはアラームの記録だけ。それ以外には 500 と `QUERY_PARAMS_TOO_COMPLEX` を返す。 | アラームの一覧の下にはオブジェクトが無いので、どの scope も一覧そのものより先には届かない。また、OSS が一覧から読むのはアラームの記録であるため。 |
-| OAM。TS 32.158 6.3.1 | 2 台以上のノードのアラームの記録を確認する patch は、500 と `SERVER_LIMITATION` で断る。本文をすべて確かめたあと、どのノードにも聞く前に断るので、どの一覧も変わらない。 | patch は、全体を当てるか、何も当てないかのどちらかでなければならない。ノードをまたいでそうするには、ノードのあいだで 2 相の確定が要る。OSS は、代わりにノードごとに patch を送るため。 |
+| OAM。TS 32.158 6.3.1 | 2 台以上のノードのアラームの記録を確認する patch は、500 と `SERVER_LIMITATION` で断る。本文をすべて確かめたあと、どのノードにも問い合わせる前に断るので、どの一覧も変わらない。 | patch は、全体を当てるか、何も当てないかのどちらかでなければならない。ノードをまたいでそうするには、ノードのあいだで 2 相の確定が要る。OSS は、代わりにノードごとに patch を送るため。 |
 | OAM。TS 28.111 A.1.4 | アラームを確認する patch の 3 つの形のうち、JSON Merge Patch だけを受ける。JSON Patch と 3GPP の 2 つの形には 415 を返す。 | 3GPP の形の media type の綴りが、TS 28.532 と TS 32.158 で違う。また、確認には Merge Patch で足りるため。 |
 | OAM。TS 28.622 4.3.22.1 | `notificationTypes` の無い OSS の購読に送るのは、アラームの 6 つの通知だけ。OAM は TS 28.532 の構成の通知を送らないので、購読を作ったことも消したことも通知しない。購読の範囲は `SubNetwork` 全体。 | 故障の監視に要るのはアラームの通知だけで、一部のノードのアラームだけが欲しい OSS は `notificationFilter` で選べるため。 |
 | OAM。TS 28.111 7.3.2.1、8.5 | ノードのアラームの一覧がいっぱいで記録を捨てたことを、そのノードを基点にした `notifyAlarmListRebuilt`（`ALIGNMENT_REQUIRED`、`indeterminate`）で OSS に知らせる。一覧を作り直してはいない。 | TS 28.111 は、いっぱいの一覧が記録を捨てることを許しているが、それを知らせる通知を持たない。この通知は、アラームの変化の一部を知らせられなかったことを表すので、OSS はノードがもう持たない記録を残さず、その部分の一覧を読み直せるため。 |
-| OAM。TS 28.111 8.5.1、8.5.2 | 通知を受け取らなかった宛先には、一覧全体を基点にした `notifyAlarmListRebuilt`（`ALIGNMENT_REQUIRED`、`indeterminate`）を受け取るまで、何も送らない。この通知はその購読だけに送る。受け取らなかった通知は送り直さない。 | TS 28.111 は、一覧を作り直したときに、この通知をすべての購読者に送る。受け取らなかった通知を送り直すには、TS 28.532 の確実に届ける仕組みが要る。代わりに OSS が一覧を読み直す。また、答えない OSS が、ほかの OSS もノードの見張りも止めないため。 |
+| OAM。TS 28.111 8.5.1、8.5.2 | 通知を受け取らなかった宛先には、一覧全体を基点にした `notifyAlarmListRebuilt`（`ALIGNMENT_REQUIRED`、`indeterminate`）を受け取るまで、何も送らない。この通知はその購読だけに送る。受け取らなかった通知は送り直さない。 | TS 28.111 は、一覧を作り直したときに、この通知をすべての購読者に送る。受け取らなかった通知を送り直すには、TS 28.532 の確実に届ける仕組みが要る。代わりに OSS が一覧を読み直す。また、応答しない OSS が、ほかの OSS もノードの見張りも止めないため。 |
 
 ## 後片付け
 

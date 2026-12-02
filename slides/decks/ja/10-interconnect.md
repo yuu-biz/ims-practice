@@ -1217,7 +1217,7 @@ steps:
 - 網 B の HSS は UE B1 を tel URI で知っていて、`user=phone` の付いた SIP URI では知りません。そこで I-CSCF は、LIR を送る前に Request-URI を `tel:+12025550151` に置き換えます（TS 24.229 5.3.2.1 の手順 1 の b）。
 - 網 B の S-CSCF には tel URI が届き、あとはいつもの着信と同じように、網 B の P-CSCF を通って UE B1 に届きます。
 
-> 手順書 [5](../../../docs/guide/ja/interconnect.md#5-ibcf-b-が入口として働く)、[6](../../../docs/guide/ja/interconnect.md#6-網-b-の-i-cscf-が着信者を探す)、[7](../../../docs/guide/ja/interconnect.md#7-答えが戻る)
+> 手順書 [5](../../../docs/guide/ja/interconnect.md#5-ibcf-b-が入口として働く)、[6](../../../docs/guide/ja/interconnect.md#6-網-b-の-i-cscf-が着信者を探す)、[7](../../../docs/guide/ja/interconnect.md#7-応答が戻る)
 
 ---
 
@@ -1413,7 +1413,7 @@ steps:
 - IBCF は SDP ごとに、送った側に面したターミネーションへ、その側がこれからどこで受けるかを伝えます。そのあとで、もう一方の側に向けた TrGW のアドレスを SDP に書きます（TS 24.229 6.7.1.4.1）。
 - この伝達が失敗すると、IBCF はその SDP を境界の向こうへ渡しません。越えると、向こう側が TrGW を通らずにそのアドレスへ直接 RTP を送ってしまい、相手網に自網のアドレスが分かるためです。手順書の「TrGW が SDP を受け取らないとき」にあります。
 
-> 手順書 [7](../../../docs/guide/ja/interconnect.md#7-答えが戻る) と [9](../../../docs/guide/ja/interconnect.md#9-メディア)
+> 手順書 [7](../../../docs/guide/ja/interconnect.md#7-応答が戻る) と [9](../../../docs/guide/ja/interconnect.md#9-メディア)
 
 ---
 
