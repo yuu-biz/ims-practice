@@ -1,10 +1,49 @@
 # Interconnection between networks
 
-The IMS networks of two operators meet only at the nodes of the border. In each network the IBCF carries the SIP, the TrGW the media, and the Diameter Edge Agent (DEA) the Diameter of the short messages between the networks. The S-CSCF sends a request for a number that ENUM finds in the other network to the IBCF of its own network. The IBCF ends the request there, and builds it again as a request of its own to the other network. While it builds it, it applies the agreement between the two operators to the methods, header fields, form of the numbers and codecs that may cross, and leaves out the Via, Contact and addresses of the nodes inside its own network.
+When you call a user of another operator, where do the signalling and the voice leave the home network, and what reaches the other network? The IMS networks of two operators meet only at the nodes of their borders, and a node inside one network cannot reach a node inside the other. The border nodes build each request that arrives again as a request of their own to the other network, apply the agreement between the operators, and hide how the home network is built. This chapter starts from these responsibilities of the border. It then follows, responsibility by responsibility, which condition changes which decision of which node, what state is left, and which response or request comes of it, with the clauses of the specifications, the function that decides, and the test that checks it.
 
-So what the other network sees is the numbers and the domain of the users, and the outer names and addresses of the border nodes. When the two agreements do not match, an IBCF refuses with a response. A sender outside every agreement gets no answer at all.
+The example is a call from UE A1 of network A to UE B1 of network B. The chapter then looks at short messages, a conference and the restart of an IBCF instance. The INVITE, PRACK and ACK of a call, and the MMTel AS as the B2BUA that serves a call, are explained in [Transactions, dialogs and media negotiation in a call](call-signaling.md) and [iFC and the supplementary services of the MMTel AS](mmtel.md).
 
-This chapter follows a call from network A to network B: which condition changes which decision of which node, the function that decides, and the test that checks it. It then looks at short messages, a conference and the restart of an IBCF instance. The INVITE, PRACK and ACK of a call, and the MMTel AS as the B2BUA that serves a call, are explained in [Transactions, dialogs and media negotiation in a call](call-signaling.md) and [iFC and the supplementary services of the MMTel AS](mmtel.md).
+## What the border is responsible for
+
+Only the border nodes are on the link between the networks, as the figure below shows.
+
+![The map of the nodes of networks A and B: only the IBCFs, TrGWs and DEAs of the two networks are on the link between them](figures/10-interconnect.networks.border.svg)
+
+The IBCF takes care of the SIP and the TrGW of the media. The Diameter Edge Agent (DEA) relays the Diameter with which the SC of one network asks the HSS of the other where a short message goes, and hands it to the IP-SM-GW there. Calls and short messages always go through the border. For the requests that cross the border, each node has these responsibilities.
+
+| Responsibility | Node | Function that decides | Section that follows it |
+| --- | --- | --- | --- |
+| Send a request that leaves the network to the IBCF of the home network | S-CSCF | `exitIBCF` | [Until the number turns out to be another network's](#until-the-number-turns-out-to-be-another-networks) |
+| Take the request that arrives, and build it again as a request of its own to the other network | IBCF | `IBCF.prepare` | [IBCF-A builds the request again as the exit point](#ibcf-a-builds-the-request-again-as-the-exit-point), [Into network B and on to UE B1](#into-network-b-and-on-to-ue-b1) |
+| Apply the agreement between the operators, and refuse with a response what does not fit it | IBCF | `Border.ExitRequest`, `Border.EntryRequest`, `ScreenMethod`, `NormalizeNumber`, `FilterCodecs` | [What the agreement decides](#what-the-agreement-decides), [When the agreements do not match, an IBCF refuses](#when-the-agreements-do-not-match-an-ibcf-refuses) |
+| Drop, with no answer, a request from a sender outside every agreement | IBCF | `IBCF.Screen` | [No answer for a sender outside every agreement](#no-answer-for-a-sender-outside-every-agreement) |
+| Put the media of a call through the TrGW of the home network | IBCF and TrGW | `throughTrGW` | [The media goes through two TrGWs](#the-media-goes-through-two-trgws) |
+| Relay the Diameter between the networks | DEA | `RoutingTable.Lookup` | [Short messages across](#short-messages-across) |
+
+That a number belongs to the other network shows when the S-CSCF looks the number up with ENUM. If the answer is a SIP URI of the other network's domain, the S-CSCF sends the request to the IBCF of its own network. The three responsibilities that come after that are shown first on the example call.
+
+### The border builds requests again
+
+The IBCF of this implementation is a B2BUA. A request that arrives ends there, and a new request of the IBCF's own goes on to the other network.
+
+![The INVITE on the link is a request of IBCF-A, with only the outer name of IBCF-A in its Via and its Contact](figures/10-interconnect.legs.hidden.svg)
+
+So the INVITE on the link carries no Via, Route, Record-Route or Contact of the nodes inside network A. Its Call-ID too is the one the IBCF made. The MMTel AS of network A and the two IBCFs each start a new dialog, so one call has four dialogs. TS 24.229 5.10.4 also has a way for an IBCF that passes requests on as a proxy; how it differs is in [What the other network sees](#what-the-other-network-sees).
+
+### The agreement decides what passes
+
+What an IBCF lets through is decided by the agreement between the operators (the interconnect profile): whether the peer is in the trust domain, which optional methods are allowed (such as MESSAGE), in which form numbers go, and which codecs the peer takes. The IBCF removes from the SDP the codecs that the other network does not take. The IBCF of this setup does not transcode, so a call with no speech codec left is refused with 488.
+
+When the agreements of the two operators do not match, an IBCF refuses with a response such as 405, 488 or 404. A sender with no agreement gets no answer from the IBCF at all.
+
+### Hiding how the network is built
+
+The IBCF puts the media of a call through the TrGW of its network, and writes into the SDP that goes to each network the address of the TrGW in that network.
+
+![Each phone sends its RTP to an address of its own network, and only the RTP between the two TrGWs crosses the border](figures/10-interconnect.media.ends.svg)
+
+Since the requests are built again and the media goes through the TrGWs, what the other network sees is the numbers and the domain of the users, and the outer names and addresses of the border nodes. It does not see the addresses and host names of the nodes inside, or the identities made from the IMSI. The number and the domain are what the other network needs to call back. The DEA that relays the Diameter hides no topology, so the names of the nodes in the Diameter do reach the other network, as the end of [Short messages across](#short-messages-across) shows.
 
 ## The setup in this chapter
 
@@ -78,6 +117,46 @@ The result is a SIP URI of network B's domain with the number in international f
 
 `exitIBCF`, which comes next, decides whether the destination needs the interconnect functions (steps 11 and 12). When the S-CSCF has an IBCF in its settings, no AS has put a Route of its own, and the host of the Request-URI is neither an address nor the home domain, it returns the URI of the IBCF. The S-CSCF puts it on top of Route, and record-routes itself as always (step 13). Without the setting `ibcf`, the S-CSCF tries to send to network B's domain by itself, and with no way onto the link the request reaches nothing.
 
+## What the agreement decides
+
+The agreement of network A with network B is in `deploy/interconnect/profiles/network-b.yaml`. This project calls it the interconnect profile.
+
+[deploy/interconnect/profiles/network-b.yaml](../../../deploy/interconnect/profiles/network-b.yaml)
+
+```yaml
+name: network-b
+# A number that leaves as a tel URI goes out as a SIP URI of this
+# domain with user=phone (TS 29.165 8.1).
+domain: ims.mnc002.mcc001.3gppnetwork.org
+# The two operators have an interconnect agreement, so network B is in
+# the trust domain (TS 24.229 4.4.1): P-Asserted-Identity and the
+# other header fields of 4.4 cross the border.
+trusted: true
+# UDP first, as the SIP of TS 24.229 4.2A; a message longer than 1300
+# bytes goes over TCP all the same (RFC 3261 18.1.1).
+transports: [udp, tcp]
+# The methods of TS 29.165 Table 6.1 that need an agreement. MESSAGE
+# carries the short messages between the networks (Table 6.1.3.1 item
+# 29).
+methods: [MESSAGE]
+# 100rel is mandatory at the II-NNI (Table 6.1.3.1 item 18) and the
+# precondition mechanism is optional (item 20). Both pass here.
+option_tags:
+  100rel: pass
+  precondition: pass
+# Numbers cross in SIP URIs with user=phone, the form that every
+# non-roaming II-NNI supports (TS 29.165 8.1).
+number_format: sip
+# The speech codecs of both networks, with telephone-event for DTMF
+# (TS 29.165 7.1 and NOTE 2). Any other payload format is taken out of
+# the SDP.
+codecs: [AMR-WB, AMR, PCMU, telephone-event]
+```
+
+TS 29.165 Annex C lists such choices as option items that two operators fill in. `domain` is the host of a number that leaves as a SIP URI. `trusted` decides whether the peer is in the trust domain. `methods` lists which of the optional methods of TS 29.165 Table 6.1, the ones that need an agreement, are allowed; MESSAGE, which carries short messages, is one of them (Table 6.1.3.1 item 29). `option_tags` says for each option tag whether it passes, is removed or is refused, `number_format` the form of the numbers, and `codecs` the payload formats the peer takes. Network B has its agreement with network A, `network-a.yaml`, which IBCF-B applies.
+
+The agreement is a promise in both directions, but the two files belong to two operators. So a change to one of them alone makes them disagree, as a later section shows.
+
 ## IBCF-A builds the request again as the exit point
 
 An IBCF has two sides. The IBCF of this implementation is a B2BUA (TS 24.229 5.10.5, TS 29.165 5.2.1) with one UA per side. The inner UA listens on the home network's address and the outer UA on the link's address, both on port 5060. A request that arrives on the inner side is leaving the network, so the IBCF is its exit point (TS 24.229 5.10.2). A request that arrives on the outer side is coming in, so the IBCF is its entry point (5.10.3).
@@ -119,46 +198,6 @@ When a step refuses, IBCF-A answers with a response of its own and does not pass
 
 The Call-ID and the From tag of the new INVITE are made by IBCF-A, and its CSeq is 1. Its Via and its Contact are the outer name of IBCF-A, `ibcf.nni.mnc001.example.net`. Its Route holds the entry point of the peer network from the agreement, IBCF-B (5.10.2.2 NOTE 3). IBCF-A does not record-route itself (step 2B): the later requests of the call reach the IBCF as the far end of each dialog. It lowers Max-Forwards by one, as a proxy does (RFC 3261 16.6 step 3), so that two networks passing a request back and forth stop at last.
 
-## What the agreement decides
-
-The agreement of network A with network B is in `deploy/interconnect/profiles/network-b.yaml`. This project calls it the interconnect profile.
-
-[deploy/interconnect/profiles/network-b.yaml](../../../deploy/interconnect/profiles/network-b.yaml)
-
-```yaml
-name: network-b
-# A number that leaves as a tel URI goes out as a SIP URI of this
-# domain with user=phone (TS 29.165 8.1).
-domain: ims.mnc002.mcc001.3gppnetwork.org
-# The two operators have an interconnect agreement, so network B is in
-# the trust domain (TS 24.229 4.4.1): P-Asserted-Identity and the
-# other header fields of 4.4 cross the border.
-trusted: true
-# UDP first, as the SIP of TS 24.229 4.2A; a message longer than 1300
-# bytes goes over TCP all the same (RFC 3261 18.1.1).
-transports: [udp, tcp]
-# The methods of TS 29.165 Table 6.1 that need an agreement. MESSAGE
-# carries the short messages between the networks (Table 6.1.3.1 item
-# 29).
-methods: [MESSAGE]
-# 100rel is mandatory at the II-NNI (Table 6.1.3.1 item 18) and the
-# precondition mechanism is optional (item 20). Both pass here.
-option_tags:
-  100rel: pass
-  precondition: pass
-# Numbers cross in SIP URIs with user=phone, the form that every
-# non-roaming II-NNI supports (TS 29.165 8.1).
-number_format: sip
-# The speech codecs of both networks, with telephone-event for DTMF
-# (TS 29.165 7.1 and NOTE 2). Any other payload format is taken out of
-# the SDP.
-codecs: [AMR-WB, AMR, PCMU, telephone-event]
-```
-
-TS 29.165 Annex C lists such choices as option items that two operators fill in. `domain` is the host of a number that leaves as a SIP URI. `trusted` decides whether the peer is in the trust domain. `methods` lists which of the optional methods of TS 29.165 Table 6.1, the ones that need an agreement, are allowed; MESSAGE, which carries short messages, is one of them (Table 6.1.3.1 item 29). `option_tags` says for each option tag whether it passes, is removed or is refused, `number_format` the form of the numbers, and `codecs` the payload formats the peer takes. Network B has its agreement with network A, `network-a.yaml`, which IBCF-B applies.
-
-The agreement is a promise in both directions, but the two files belong to two operators. So a change to one of them alone makes them disagree, as a later section shows.
-
 ## Into network B and on to UE B1
 
 The INVITE on the link arrives on the outer side of IBCF-B. The source address 172.28.2.10 is in the `sources` that the settings (`ibcf.yaml`) list for network A, so IBCF-B knows the request comes from network A. It applies the agreement `network-a.yaml` in the same order, and removes its own URI from Route (TS 24.229 5.10.3.2 step 1C). No Route is left, so it sends a new INVITE in a dialog of its own to the I-CSCF of its settings (step 4). The media goes through TrGW-B in the same way, so the SDP that reaches network B names 172.28.1.91, the inner address of TrGW-B.
@@ -188,20 +227,6 @@ The input is the Request-URI that came. Only for a URI that stands for a number,
 
 UE B1 answers with a reliable 183 that carries the answer. The 183 goes back along the Via, so it passes the I-CSCF too, although the I-CSCF did not record-route. Each IBCF passes the 183 it got on as a 183 of its own in its other dialog. PRACK, ACK and BYE also go dialog by dialog.
 
-## The media goes through two TrGWs
-
-For each SDP, the IBCF tells the termination that faces the sending side, with Modify, where that side will receive. It then writes into the SDP the address of the TrGW that faces the other side (TS 24.229 6.7.1.4.1). The relay writes the same address for both terminations, so it is the IBCF that writes each side's address.
-
-![The RTP goes from UE A1 through the media relay of network A, TrGW-A, the link and TrGW-B to UE B1](figures/10-interconnect.media.rtp.svg)
-
-| Capture | Address in the `c=` of the SDP |
-| --- | --- |
-| Network A | 172.28.0.50 (the media relay of network A) or 172.28.0.91 (the inner side of TrGW-A) |
-| The link | 172.28.2.11 or 172.28.2.21 (the sides of the two TrGWs on the link) |
-| Network B | 172.28.1.91 (the inner side of TrGW-B) or the address of UE B1 |
-
-The far end that UE A1 sees is 172.28.0.50, and the one that UE B1 sees is 172.28.1.91: each an address of its own network. The RTP that crosses the border goes between the two TrGWs only, and no address of a phone shows on the link. When a TrGW does not take an SDP, the IBCF does not pass that SDP across the border: the other side would send RTP straight to that address instead of through the TrGW, and the peer network would learn an address of the home network.
-
 ## Four dialogs, and three captures
 
 The call has four dialogs. A B2BUA ends the dialog of the side it got the request on, and starts a dialog of its own on the other side. The MMTel AS of network A and the two IBCFs each do so, each adding one dialog. The P-CSCF, the S-CSCF and the I-CSCF are proxies, which pass a dialog on as it is. No AS is on the path in network B, so network B adds no dialog.
@@ -220,6 +245,20 @@ What the three captures put side by side are the three around the border, 2, 3 a
 ![The three INVITEs around the border, from S-CSCF-A to IBCF-A, from IBCF-A to IBCF-B and from IBCF-B to I-CSCF-B, each in a dialog of its own](figures/10-interconnect.dialogs.compare.svg)
 
 The network of the test `TestCallAcrossTheBorder` in `internal/ibcf` has no MMTel AS, so the call of that test has three dialogs. The "three dialogs" in the description of that test are the number in that network.
+
+## The media goes through two TrGWs
+
+For each SDP, the IBCF tells the termination that faces the sending side, with Modify, where that side will receive. It then writes into the SDP the address of the TrGW that faces the other side (TS 24.229 6.7.1.4.1). The relay writes the same address for both terminations, so it is the IBCF that writes each side's address.
+
+![The RTP goes from UE A1 through the media relay of network A, TrGW-A, the link and TrGW-B to UE B1](figures/10-interconnect.media.rtp.svg)
+
+| Capture | Address in the `c=` of the SDP |
+| --- | --- |
+| Network A | 172.28.0.50 (the media relay of network A) or 172.28.0.91 (the inner side of TrGW-A) |
+| The link | 172.28.2.11 or 172.28.2.21 (the sides of the two TrGWs on the link) |
+| Network B | 172.28.1.91 (the inner side of TrGW-B) or the address of UE B1 |
+
+The far end that UE A1 sees is 172.28.0.50, and the one that UE B1 sees is 172.28.1.91: each an address of its own network. The RTP that crosses the border goes between the two TrGWs only, and no address of a phone shows on the link. When a TrGW does not take an SDP, the IBCF does not pass that SDP across the border: the other side would send RTP straight to that address instead of through the TrGW, and the peer network would learn an address of the home network.
 
 ## What the other network sees
 
@@ -466,6 +505,33 @@ For each record it releases the TrGW context, sends a BYE in each of the two dia
 
 A record lasts only as long as the `Store` that holds it. A node whose settings have a `store` section of kind `valkey` keeps its records there, and a recreated container reads them back. The two IBCFs of this setup have no `store` section, so their records are in the memory of the process. When IBCF-A is recreated during a call, the new process reads nothing and ends nothing: it answers the BYE of one side with 481, and TrGW-A keeps the context of that call.
 
+## Conditions and outcomes
+
+"A choice of this implementation" in the column of the basis is a decision of this implementation where the standard sets none or leaves it to local policy. "A simplification" has its reason in the table of "What this project simplifies" below.
+
+| Condition | Node and function that decide | State | Result | Basis |
+| --- | --- | --- | --- | --- |
+| ENUM has no answer for a number in international form | S-CSCF (the ENUM after `globalNumber`) | Unchanged | 404 | In the standard the call leaves the IMS through a BGCF; this setup has none |
+| The host of the Request-URI is the peer's domain, the setting `ibcf` is there, and no AS has put a Route of its own | S-CSCF (`exitIBCF`) | The S-CSCF is in Record-Route | The request goes out with the IBCF on top of Route | TS 24.229 5.4.3.2 steps 11, 12 and 13 |
+| No setting `ibcf` | S-CSCF | Unchanged | The S-CSCF tries to send to network B's domain by itself, and the request reaches nothing | How the networks of this setup are joined |
+| An optional method that the agreement does not list | IBCF (`ScreenMethod`) | The request goes no further | 405 with `Allow` | TS 29.165 Table 6.1. The form of the response is the local policy of TS 24.229 5.10.1, a choice of this implementation |
+| No rule matches a number that does not start with `+`, and the agreement does not allow local numbers | IBCF (`NormalizeNumber`) | The request goes no further | 404 | The local policy of TS 24.229 5.10.1, a choice of this implementation |
+| A stream in use has no speech codec left | IBCF (`FilterCodecs`) | The request goes no further | 488 | TS 29.165 7.1. No transcoding is a simplification |
+| Every check of the agreement passes at the exit point | IBCF-A (`Border.ExitRequest`) | A context of the call in TrGW-A; a dialog with network A and one with network B | A new INVITE with `c=` set to 172.28.2.11 and IBCF-B in Route; IBCF-A does not record-route itself | TS 24.229 5.10.2.2 step 2B and NOTE 3, 6.7.1.4.1 |
+| The source is in the `sources` of a peer, and no Route is left once the IBCF removes its own | IBCF-B (`Border.EntryRequest`) | A context of the call in TrGW-B; a dialog | A new INVITE to the I-CSCF of the settings | TS 24.229 5.10.3.2 steps 1C and 4 |
+| The source is in the `sources` of no peer | The SIP stack of the IBCF (`IBCF.Screen`) | No transaction, nothing kept; counted as discarded | No answer at all, for retransmissions too | A choice of this implementation |
+| The Request-URI is a SIP URI with `user=phone`, its number starts with `+`, and it is no GRUU | I-CSCF (`telURIOf`) | Unchanged | The Request-URI becomes a tel URI before the LIR | TS 24.229 5.3.2.1 item 1 b |
+| A TrGW did not take an SDP | IBCF | Unchanged | That SDP is not passed across the border | TS 24.229 6.7.1.4.1 |
+| The Contact is a GRUU, or has a feature tag such as the `isfocus` of a conference focus | IBCF | The IBCF is in Record-Route | The Contact is passed on as it came | TS 24.229 5.10.5 |
+| A SUBSCRIBE to the conference URI outside a dialog | IBCF-B | Unchanged | 403; the participant subscribes again within the dialog | Local policy, a simplification. Subscribing again is TS 24.147 5.3.1.2 |
+| The recipient's number is in a number range of another network | SC (`routeTo`) | Unchanged | An SRR with the realm and no Destination-Host goes to the DEA of the home network; the TFR goes through the DEA too | TS 29.338 5.3.1.1.2, TS 23.003 19.2 |
+| The recipient's number is in no range | SC (`routeTo`) | Unchanged | The short message is refused | The number ranges are a simplification |
+| A request reaches a DEA | DEA (`RoutingTable.Lookup`) | The request kept pending under the Hop-by-Hop Identifier sent to the next peer; a Route-Record added | To a connected Destination-Host if there is one, otherwise by the order of the routing table | RFC 6733 6.1.5, 6.1.6, 6.1.9 |
+| An SRR comes from a node other than the user's IP-SM-GW | HSS | Unchanged | The SRR is forwarded to that IP-SM-GW | TS 29.338 5.3.1.1.3, TS 23.204 6.4 NOTE 1 |
+| UE B1 answers the short message with 480 | IP-SM-GW-B and HSS-B | The address of the SC of network A in the message waiting data of UE B1 | DIAMETER_ERROR_ABSENT_USER to the TFR; an ALR when UE B1 registers again | TS 23.204 6.5a step 17, 6.5b, TS 29.338 5.3.1.2 |
+| An instance that starts again under the same name can read the records of its calls from its `Store` | IBCF (`ReleaseLeftovers`) | The records are deleted | The TrGW contexts are released, and a BYE goes in each of the two dialogs | TS 24.229 5.10.2.2 step 2, 5.10.3.2 step 2 |
+| No `store` section, so the records are only in the memory of the process | IBCF | The new process has no records | 481 to the BYE of one side; TrGW-A keeps the context | The settings of this setup |
+
 ## What this project simplifies
 
 The main simplifications that touch this chapter. Each of them has a `SIMPLIFIED:` comment in the code.
@@ -502,6 +568,6 @@ The explanation in this chapter was checked against the following code and tests
 
 The figures are diagrams drawn from the guide's account of this setup, not captures.
 
-## If you want to run it yourself
+## Seeing it in the guides and slides
 
-You need not run anything to read this chapter. To see the same flow in real captures, the guide has the steps in ["Run it"](../../guide/en/interconnect.md#run-it) and ["What each capture shows"](../../guide/en/interconnect.md#what-each-capture-shows). How to change the agreements and make them disagree is in ["When the profiles do not match"](../../guide/en/interconnect.md#when-the-profiles-do-not-match). In the slides, the scenes of [the deck on interconnection](../../../slides/decks/en/10-interconnect.md) from "A call from network A to network B" to "A conference across the border" go one step at a time, in nearly the same order as this chapter. The short message for a recipient who takes none is in ["When the recipient takes no short message"](../../guide/en/interconnect.md#when-the-recipient-takes-no-short-message).
+To see the same flow in real captures, the guide has the steps in ["Run it"](../../guide/en/interconnect.md#run-it) and ["What each capture shows"](../../guide/en/interconnect.md#what-each-capture-shows). How to change the agreements and make them disagree is in ["When the profiles do not match"](../../guide/en/interconnect.md#when-the-profiles-do-not-match). In the slides, the scenes of [the deck on interconnection](../../../slides/decks/en/10-interconnect.md) from "A call from network A to network B" to "A conference across the border" go one step at a time, in nearly the same order as this chapter. The short message for a recipient who takes none is in ["When the recipient takes no short message"](../../guide/en/interconnect.md#when-the-recipient-takes-no-short-message).
