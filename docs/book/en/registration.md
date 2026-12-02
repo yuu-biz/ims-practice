@@ -99,15 +99,15 @@ These are in [Refresh, deregistration, subscription and removal by the network](
 | Why does a late deregistration not remove a newer registration | [Why a late deregistration does not remove a newer registration](registration-stale-deregistration.md) |
 | What happens after registration: subscriptions, the third-party REGISTER, deregistration, expiry and removal by the network | [Refresh, deregistration, subscription and removal by the network](registration-lifecycle.md) |
 
-## What this account rests on
+## What the tests check
 
 - `TestRegistrationWithSIPDigest` in `internal/scscf/scscf_test.go`. The first REGISTER gets a 401, and the 200 OK to the REGISTER that answers carries the Service-Route, the P-Associated-URI, the Path, a Contact with `expires=3600` and the right `rspauth`. Then a deregistration with `ip-assoc-yes` gets a 200 OK without a new challenge, and the SARs that reach the HSS are `REGISTRATION` and USER_DEREGISTRATION.
 - `TestRegisterRefreshAndDeregisterThroughTheWholeIMS` in `internal/ue/ue_test.go`. It runs every node from the P-CSCF to the HSS in one process, and registration, re-registration and deregistration go through.
 
 Both pass as Go tests of this repository. The figure is a diagram of how this setup behaves, drawn from the guide. It is not a capture.
 
-## Run it yourself
+## Seeing it in the guides and slides
 
-You do not need to run the setup to read this chapter. To see the same exchange in a real capture, the guide has the steps in [Run a registration](../../guide/en/registration.md#run-a-registration) and [Open the capture](../../guide/en/registration.md#open-the-capture). In the slides, the scene "The shape of the whole" of the [registration deck](../../../slides/decks/en/04-registration.md) shows the figure of this chapter in steps.
+To see the same exchange in a real capture, the guide has the steps in [Run a registration](../../guide/en/registration.md#run-a-registration) and [Open the capture](../../guide/en/registration.md#open-the-capture). In the slides, the scene "The shape of the whole" of the [registration deck](../../../slides/decks/en/04-registration.md) shows the figure of this chapter in steps.
 
 The next chapter uses the routes that registration settled to make a call. [From a number to the other phone](call.md)

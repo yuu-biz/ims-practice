@@ -1,6 +1,6 @@
 # 保守で止めることと、突然失うこと
 
-保守の作業でノードを止めたいとき、運用者はまずそのノードを運用から外します（shut down）。外したノードは新しい仕事を断り、始めた仕事は最後まで続けます。断られた仕事は、送り手がほかの台へ送り直します。運用者の要求への答えはすぐに返りますが、それは「外し始めた」という意味です。始めた仕事が終わったかどうかは、そのあとノードの状態が `LOCKED` になるかで見ます。ただし `LOCKED` が仕事の終わりを表すのは、期限で切られなかったときだけです。
+保守の作業でノードを止めたいとき、運用者はまずそのノードを運用から外します（shut down）。外したノードは新しい仕事を断り、始めた仕事は最後まで続けます。断られた仕事は、送り手がほかの台へ送り直します。運用者の要求への応答はすぐに返りますが、それは「外し始めた」という意味です。始めた仕事が終わったかどうかは、そのあとノードの状態が `LOCKED` になるかで見ます。ただし `LOCKED` が仕事の終わりを表すのは、期限で切られなかったときだけです。
 
 ノードのプロセスを止めたとき、プロセスが突然消えたとき、保存先を失ったときは、ノードは仕事を選べません。何が残るかは、その仕事の状態がどこにあるかで決まります。台が共有する保存先にある状態は、ほかの台が引き継げます。プロセスの中にある状態は、プロセスと一緒に消えます。相手のノードが持っている状態は、相手が送り直すことで戻ります。
 
@@ -16,7 +16,7 @@ Compose の各ノードは、保守用の API をポート 8085 で出してい�
 
 状態の置き場と、複数台での引き継ぎは [複数台と障害で引き継ぐもの](design-shared-state.md) で、アプリケーションサーバーが応答しないときの扱いは [アプリケーションサーバーが使えないとき](design-as-unavailable.md) で、ショートメッセージの再送と重複は [SMS の再送と重複](design-sms-duplicates.md) で扱います。
 
-## 運用から外す操作と、その答え
+## 運用から外す操作と、その応答
 
 各役割は、2 つの状態を持ちます。管理上の状態（administrative state）は運用者が決め、動作の状態（operational state）は役割が自分で決めます。値は TS 28.622 5.3.1 と 5.3.3 のもので、状態の移り方は ITU-T X.731 7.1.3 に従います。
 
@@ -50,15 +50,15 @@ shut down を受けた役割は、次のように状態を変えます。
 
 `users` は、この直前に役割に数えさせた利用者の数です。0 なら、その場で `LOCKED` になります。利用者がいれば `SHUTTINGDOWN` になり、要求に期限（`timeout_seconds`）があれば、その時刻に `LOCKED` にするタイマーを置きます。そのあとは、役割が仕事を 1 つ終えるたびに知らせ、数が 0 になったところで `LOCKED` になります。状態はその場で変わるので、要求ごとに状態を読む役割は、次の要求から新しい仕事を断ります。`dispatchAndUnlock` は、変化を知らせてほしい役割（HSS や SC）に、その変化を伝えます。
 
-運用者の要求への答えには、この時点の状態が入ります。
+運用者の要求への応答には、この時点の状態が入ります。
 
-| 答えの状態 | 分かること | 分からないこと |
+| 応答の状態 | 分かること | 分からないこと |
 | --- | --- | --- |
 | `SHUTTINGDOWN` | ノードが要求を受け、新しい仕事を断り始めた。数えている仕事が残っている | いつ終わるか |
 | `LOCKED`（最後の仕事が終わって） | このプロセスが数えている仕事は残っていない | 数えていない仕事。ほかの台の仕事 |
 | `LOCKED`（期限が過ぎて、または lock で） | もう誰にも仕えない | 残っていた仕事は途中で切られた |
 
-つまり、操作が成功したことと、仕事が終わったことは別です。答えが `SHUTTINGDOWN` なら、運用者は状態を読み続け、`LOCKED` になるのを待ちます。`LOCKED` にも 2 通りあるので、期限で切ったのかどうかを、期限を付けたかどうかとログで区別します。OAM のサーバーがノードごとに送った要求への答えも、ノードごとに返ります。ある役割の 1 台が答えなくても、ほかの台の答えは成功のことがあります。
+つまり、操作が成功したことと、仕事が終わったことは別です。応答が `SHUTTINGDOWN` なら、運用者は状態を読み続け、`LOCKED` になるのを待ちます。`LOCKED` にも 2 通りあるので、期限で切ったのかどうかを、期限を付けたかどうかとログで区別します。OAM のサーバーがノードごとに送った要求への応答も、ノードごとに返ります。ある役割の 1 台が応答なくても、ほかの台の応答は成功のことがあります。
 
 `LOCKED` が約束するものは、役割が何を利用者として数えるかで決まります。数えるのはこのプロセスの数だけで、保存先を探して数えることはしません。全加入者を走査しないためです。
 
@@ -66,10 +66,10 @@ shut down を受けた役割は、次のように状態を変えます。
 | --- | --- |
 | P-CSCF | この台を使う UE の IP の対応付け |
 | I-CSCF、S-CSCF | 処理中のトランザクション |
-| HSS | 答えている途中の Cx と Sh の要求 |
-| MMTel AS | 扱っている呼と、答えている途中の Ut の要求 |
+| HSS | 応答している途中の Cx と Sh の要求 |
+| MMTel AS | 扱っている呼と、応答している途中の Ut の要求 |
 | IP-SM-GW | 手元にある配達の処理 |
-| サービスセンタ（SC） | 答えている途中の OFR と ALR、リースを持っている宛先 |
+| サービスセンタ（SC） | 応答している途中の OFR と ALR、リースを持っている宛先 |
 | メディア中継ノード | 持っているコンテキスト |
 
 S-CSCF の `LOCKED` は、処理中のトランザクションが無いことを言うだけです。登録はどの台も共有する保存先にあるので、S-CSCF の台は登録を利用者として数えません。メディア中継ノードの `LOCKED` は、もっと強いことを言います。このプロセスを通る RTP が、もう 1 つも無いことです。このときにノードを止めても、音声は切れません。
@@ -149,14 +149,14 @@ HSS は、SIP のように応答で断れません。CSCF とアプリケーシ�
 
 ## 5 つの仕事と 4 つの場合
 
-この章の問いに、表で答えます。各欄の理由は、続く節で説明します。
+この章の問いへの答えを、表にまとめます。各欄の理由は、続く節で説明します。
 
 | 仕事 | 保守で外す | 正常に止める | プロセスが消える | 保存先を失う |
 | --- | --- | --- | --- | --- |
-| 新しい登録 | 503 で断る。送り手が次の台へ送り直す | 受けない。送り手は答えが無いことを知ってから次の台へ | 同じ | 保存先を読めなければ 500。中身を失えば登録が消え、UE が次に REGISTER を送るまで着信が届かない |
+| 新しい登録 | 503 で断る。送り手が次の台へ送り直す | 受けない。送り手は応答が無いことを知ってから次の台へ | 同じ | 保存先を読めなければ 500。中身を失えば登録が消え、UE が次に REGISTER を送るまで着信が届かない |
 | 新しい呼 | 503 で断る。送り手が次の台へ送り直す。AS が断ったときは、S-CSCF が次の AS を試し、無ければ iFC の DefaultHandling に従う | 受けない | 同じ | 保存先を読めなければ 500 |
 | 通話中の呼 | 最後まで扱う | プロキシ（P-CSCF、S-CSCF）の状態は保存先にあり、共有なら別の台が続けられる。B2BUA（MMTel AS、IBCF）の呼はプロセスと一緒に止まる | 同じ。DPR も BYE も出ない | 記録を失った呼は、BYE が通っても、ノードが中継ノードのコンテキストなどを解放できない |
-| 処理中の Diameter の要求 | `SHUTTINGDOWN` では答えてから DPR。lock と期限では答えを捨てて閉じる | 最後に DPR を送って閉じる | 接続が切れる。送り手は次の台へ送り直す | HSS は DIAMETER_UNABLE_TO_COMPLY で答える |
+| 処理中の Diameter の要求 | `SHUTTINGDOWN` では応答してから DPR。lock と期限では応答を捨てて閉じる | 最後に DPR を送って閉じる | 接続が切れる。送り手は次の台へ送り直す | HSS は DIAMETER_UNABLE_TO_COMPLY を返す |
 | 預かっているショートメッセージ | 保存先に残り、運用中の台が届ける | 試みを打ち切り、宛先をすぐ運用中の台に渡す | リースが切れたあとで、ほかの台が引き継ぐ | 預かっていたものが消える |
 
 ### 新しい登録と新しい呼
@@ -167,7 +167,7 @@ HSS は、SIP のように応答で断れません。CSCF とアプリケーシ�
 
 MMTel AS の 503 は、S-CSCF に返ります。S-CSCF は次の AS の台を試し、無ければ iFC の DefaultHandling に従います。SESSION_CONTINUED なら AS を通らずに呼を続け、SESSION_TERMINATED なら呼を終わらせます。
 
-正常に止めたノードとプロセスが消えたノードは、要求に答えません。送り手は、接続できないか答えが無いことを知ってから、次の台を試します（RFC 3263 4.3）。違いは送り手が待つ時間です。断る 503 はすぐに届きますが、UDP で答えが無いときは、送り手のトランザクションのタイマーが切れるまで待ちます。
+正常に止めたノードとプロセスが消えたノードは、要求に応答しません。送り手は、接続できないか応答が無いことを知ってから、次の台を試します（RFC 3263 4.3）。違いは送り手が待つ時間です。断る 503 はすぐに届きますが、UDP で応答が無いときは、送り手のトランザクションのタイマーが切れるまで待ちます。
 
 ### 通話中の呼
 
@@ -180,17 +180,17 @@ MMTel AS の 503 は、S-CSCF に返ります。S-CSCF は次の AS の台を試
 
 ### 処理中の Diameter の要求
 
-HSS を shut down すると、`SHUTTINGDOWN` の HSS は今ある接続をそのまま持ち、届いた要求に答えます。答えている途中の要求が 0 になると `LOCKED` になり、DPR はその最後の答えのあとに出ます。DPR は、ノードが接続を切ろうとしていることを伝えるもので、持っている要求を捨てることを伝えるものではありません（RFC 6733 5.4）。
+HSS を shut down すると、`SHUTTINGDOWN` の HSS は今ある接続をそのまま持ち、届いた要求に応答します。応答している途中の要求が 0 になると `LOCKED` になり、DPR はその最後の応答のあとに出ます。DPR は、ノードが接続を切ろうとしていることを伝えるもので、持っている要求を捨てることを伝えるものではありません（RFC 6733 5.4）。
 
-ただし、相手は止まるようにと言われていないので、要求を送り続けます。登録が続けて届くあいだは、0 にならないこともあります。そこを区切るのが期限です。期限が過ぎたときと lock を送ったときは、HSS は答えている途中の要求を残したまま接続を閉じます。送り出す途中だった答えは捨てられ、送り手には答えが届きません。
+ただし、相手は止まるようにと言われていないので、要求を送り続けます。登録が続けて届くあいだは、0 にならないこともあります。そこを区切るのが期限です。期限が過ぎたときと lock を送ったときは、HSS は応答している途中の要求を残したまま接続を閉じます。送り出す途中だった応答は捨てられ、送り手には応答が届きません。
 
-答えの来ない要求を持った送り手は、接続が切れたことを知ると、その要求を次の台へ送り直します。RFC 6733 5.5.4 の failover で、送り直す要求には T フラグを立てます。このプロジェクトの `diameter.PeerGroup` もそうします。送り直せないのは、Destination-Host で特定の台を指した要求です。UAR、LIR、MAR、未登録の利用者への SAR、Sh の要求は Destination-Realm だけを持つので、レルムのどの台に送ってもかまいません。
+応答の来ない要求を持った送り手は、接続が切れたことを知ると、その要求を次の台へ送り直します。RFC 6733 5.5.4 の failover で、送り直す要求には T フラグを立てます。このプロジェクトの `diameter.PeerGroup` もそうします。送り直せないのは、Destination-Host で特定の台を指した要求です。UAR、LIR、MAR、未登録の利用者への SAR、Sh の要求は Destination-Realm だけを持つので、レルムのどの台に送ってもかまいません。
 
 DPR の Disconnect-Cause は `REBOOTING` です。`REBOOTING` を受けた相手は、あとで接続し直してよいとされています（RFC 6733 5.4.3）。lock を解いた HSS は、相手の次の試行で接続を取り戻します。
 
-正常に止めたノードも、最後に Diameter の接続を DPR で閉じます。プロセスが消えたときは DPR がありません。カーネルが TCP の接続を閉じるか、相手の監視（DWR と DWA）が応答の無いことに気づくまで、相手は接続を使い続けます。どちらの場合も、答えの来ない要求は failover で次の台へ行きます。同じ要求が 2 度届くことがあるので、受け手は End-to-End Identifier と Origin-Host で重複を見分けます（RFC 6733 5.5.4）。
+正常に止めたノードも、最後に Diameter の接続を DPR で閉じます。プロセスが消えたときは DPR がありません。カーネルが TCP の接続を閉じるか、相手の監視（DWR と DWA）が応答の無いことに気づくまで、相手は接続を使い続けます。どちらの場合も、応答の来ない要求は failover で次の台へ行きます。同じ要求が 2 度届くことがあるので、受け手は End-to-End Identifier と Origin-Host で重複を見分けます（RFC 6733 5.5.4）。
 
-HSS の保存先が読めないときは、HSS は要求ごとに DIAMETER_UNABLE_TO_COMPLY で答えます。役割全体は止めません。
+HSS の保存先が読めないときは、HSS は要求ごとに DIAMETER_UNABLE_TO_COMPLY を返します。役割全体は止めません。
 
 ### 預かっているショートメッセージ
 
@@ -198,7 +198,7 @@ SC が預かるショートメッセージは、宛先ごとに保存先にあ�
 
 外した SC は、試みている最中の配達を終えます。そのあと、同じ宛先の次のショートメッセージも、ほかの宛先も取りません。保存先の上で、その宛先はすぐに配達の時期になり、運用中の台が残りを届けます。`LOCKED` の SC にも、今ある接続で OFR が届けば受け、保存先に置きます。届けるのは運用中の台です。ほかの台が保存先を共有していなければ、SC は lock を解くまで預かります。
 
-lock を送ったときと shut down の期限が過ぎたときは、ノードが接続を閉じるので、答えを待っていた TFR には答えが来ません。SC はそれを、過ぎ去るかもしれないシステムの失敗として扱い、ショートメッセージを次の再送まで持ちます。正常に止めるときは、SC は試みを打ち切り、宛先をすぐに運用中の台へ渡します。プロセスが消えたときは、リースが切れるまでその宛先を誰も取りません。切れたあとで、ほかの台が引き継ぎます。
+lock を送ったときと shut down の期限が過ぎたときは、ノードが接続を閉じるので、応答を待っていた TFR には応答が来ません。SC はそれを、過ぎ去るかもしれないシステムの失敗として扱い、ショートメッセージを次の再送まで持ちます。正常に止めるときは、SC は試みを打ち切り、宛先をすぐに運用中の台へ渡します。プロセスが消えたときは、リースが切れるまでその宛先を誰も取りません。切れたあとで、ほかの台が引き継ぎます。
 
 どの場合も、途中だった試みの結果は分からないまま、ショートメッセージは保存先に残り、もう一度送られます。ところが相手のノードはもう届けていたかもしれず、受信者は同じショートメッセージを 2 度受け取ることがあります。その扱いは [SMS の再送と重複](design-sms-duplicates.md) で見ます。
 
@@ -224,7 +224,7 @@ func stopNode(work, stacks []func(), stopDiameter func()) {
 }
 ```
 
-`work` は、役割が自分から行う仕事です。登録の期限の掃除と、SC の配達です。まずこれを止め、すべてが止まるのを待ちます。掃除は新しい期限を取らず、取った期限の NOTIFY と SAR を送り終えます。このあと時刻の来る期限は、ほかの台のものになります。SC は試みを打ち切ります。次に SIP のスタックを閉じます。実行中のトランザクションは終わり、役割はそれを相手の答えが無かったものとして扱います。最後に Diameter の接続を閉じます。SIP で届いた要求が、それまで Diameter を使っているかもしれないからです。
+`work` は、役割が自分から行う仕事です。登録の期限の掃除と、SC の配達です。まずこれを止め、すべてが止まるのを待ちます。掃除は新しい期限を取らず、取った期限の NOTIFY と SAR を送り終えます。このあと時刻の来る期限は、ほかの台のものになります。SC は試みを打ち切ります。次に SIP のスタックを閉じます。実行中のトランザクションは終わり、役割はそれを相手の応答が無かったものとして扱います。最後に Diameter の接続を閉じます。SIP で届いた要求が、それまで Diameter を使っているかもしれないからです。
 
 この順は、台が共有する状態を壊さないための順です。しかし、仕事を最後まで続ける順ではありません。正常な停止は新しい仕事を断らず、通話中の呼を待ちません。仕事を終えてから止めたいときは、まず shut down を送り、`LOCKED` になるのを待ってから止めます。
 
@@ -245,7 +245,7 @@ func stopNode(work, stacks []func(), stopDiameter func()) {
 
 **引き継ぐ方法**は、状態が保存先にあり、どの台からも読めることが前提です。B2BUA の呼をほかの台が引き継ぐには、知らないダイアログを受け入れ、前のプロセスが使った CSeq より大きい番号で続け、両方の脚の中継を組み直すことになります。この実装の MMTel AS と IBCF は、そこまでしません。IBCF は、前のプロセスの呼を引き継がずに終わらせます。
 
-**送り手に送り直させる方法**では、何で断るかに標準の制約があります。HSS が新しい要求すべてに DIAMETER_TOO_BUSY を返す作りも考えられますが、この答えを使ってよいのは、特定のサーバーを指した要求をそのサーバーが扱えないときだけです（RFC 6733 7.1.3）。HSS への要求の多くはホストを指さないので、この答えは誤りになります。そのため、HSS と SC は DPR で接続を閉じます。
+**送り手に送り直させる方法**では、何で断るかに標準の制約があります。HSS が新しい要求すべてに DIAMETER_TOO_BUSY を返す作りも考えられますが、この応答を使ってよいのは、特定のサーバーを指した要求をそのサーバーが扱えないときだけです（RFC 6733 7.1.3）。HSS への要求の多くはホストを指さないので、この応答は誤りになります。そのため、HSS と SC は DPR で接続を閉じます。
 
 ## この実装の選択と限界
 
@@ -257,15 +257,15 @@ func stopNode(work, stacks []func(), stopDiameter func()) {
 - **この網には、どの役割も 1 台です。** 断られた送り手には次の台が無いので、外しているあいだ、利用者には失敗が見えます。
 - **Compose の場面で確かめているのは、仕事の無いときの動きです。** `scripts/e2e-maintenance-sip.sh`、`scripts/e2e-maintenance-hss.sh`、`scripts/e2e-maintenance-sms.sh` は、処理中のものが無い状態でノードを外し、すぐに `LOCKED` になったノードが新しい仕事を断ることと、lock を解いたあとに戻ることを、キャプチャで確かめます。`scripts/e2e-fault.sh` は、登録も呼も持たない MMTel AS のノードを止め、殺し、作り直し、障害注入の仕組みが働くことを確かめます。仕事が残っているときの動きは、次の Go の試験が確かめています。
 
-## この説明の根拠
+## 試験で確かめていること
 
 この章の説明は、次のコードと試験に照らして確かめたものです。どの試験も、このリポジトリの Go の試験として通ることを確かめています。Compose の場面は読んだだけで、この章のために動かしてはいません。
 
 - `internal/maintenance/state_test.go` の `TestShutDownWaitsForTheLastUserToQuit`、`TestShutDownWithoutUsersLocksAtOnce`、`TestShutDownDeadlineLocksWithUsersLeft`。利用者が残れば `SHUTTINGDOWN` で、最後の利用者が去ると `LOCKED` になること、利用者がいなければすぐ `LOCKED` になること、期限が過ぎると利用者を 1 人残したまま `LOCKED` になることを確かめています。
-- `internal/scscf/maintenance_test.go` の `TestAShutDownSCSCFRefusesOnlyWhatIsNew` と `TestAShutDownWaitsForTheTransactionsInProgress`。新しい REGISTER と INVITE が 503 と Retry-After 30 を受け、ダイアログの中の BYE は通ること、処理中の REGISTER が答えを受けてから `LOCKED` になることを確かめています。
+- `internal/scscf/maintenance_test.go` の `TestAShutDownSCSCFRefusesOnlyWhatIsNew` と `TestAShutDownWaitsForTheTransactionsInProgress`。新しい REGISTER と INVITE が 503 と Retry-After 30 を受け、ダイアログの中の BYE は通ること、処理中の REGISTER が応答（401）を受けてから `LOCKED` になることを確かめています。
 - `internal/pcscf/maintenance_test.go` の `TestAShutDownPCSCFRefusesOnlyTheRegistrations`。REGISTER が 503 と Retry-After を受けて転送されず、登録済みの UE の要求と登録の解除は通り、IP の対応付けが消えると `LOCKED` になることを確かめています。
 - `internal/icscf/maintenance_test.go` の `TestAShutDownICSCFRefusesEveryRequest`。どの要求も 503 を受け、何も転送されないことを確かめています。
-- `internal/hss/maintenance_test.go` の `TestPeerGroupMovesToTheSecondHSSWhenTheFirstIsDrained` と `TestShutDownWaitsForTheRequestsItTook`。外した HSS が DPR で接続を閉じ、クライアントの次の要求が 2 台目に行き、lock を解くと 1 台目に戻ること、shut down の前に受けた要求に答えてから接続を閉じることを確かめています。
+- `internal/hss/maintenance_test.go` の `TestPeerGroupMovesToTheSecondHSSWhenTheFirstIsDrained` と `TestShutDownWaitsForTheRequestsItTook`。外した HSS が DPR で接続を閉じ、クライアントの次の要求が 2 台目に行き、lock を解くと 1 台目に戻ること、shut down の前に受けた要求に応答してから接続を閉じることを確かめています。
 - `internal/mmtel/maintenance_test.go` の `TestAShutDownASRefusesANewCall`、`TestAShutDownASServesTheDiversionOfACallInProgress`、`TestAShutDownWaitsForTheCallsOfTheAS`。新しい呼を断り、通話中の呼の転送は扱い、呼が終わるまで `SHUTTINGDOWN` のままでいることを確かめています。
 - `internal/smsc/maintenance_test.go` の `TestAShutDownSCFinishesTheAttemptInHandAndLeavesTheQueue` と `TestALockedSCLeavesEveryDeliveryToAnInstanceInService`。手元の試みを終えてから `LOCKED` になり、残りをほかの台が届けること、`LOCKED` の SC が OFR と ALR を受けても自分では届けないことを確かめています。
 - `internal/agw/maintenance_test.go` の `TestAShutDownRelayMakesNoContext`、`TestTheDrainWaitsForTheContextsOfTheRelay`、`TestTheContextsOfAnEarlierProcessCountAsUsers`。中継ノードが新しいコンテキストを作らず、今あるコンテキストが解放されるまで `SHUTTINGDOWN` でいること、保存先から開き直したコンテキストも利用者に数えることを確かめています。
@@ -273,8 +273,8 @@ func stopNode(work, stacks []func(), stopDiameter func()) {
 - `internal/ibcf/network_test.go` の `TestRestartedInstanceEndsTheCallsItLeft`。起動し直した IBCF の台が、前のプロセスの呼の両方のダイアログに BYE を送り、TrGW のコンテキストを解放することを確かめています。
 - `internal/ibcf/storefailure_test.go` の `TestACallGoesOnWhenItsRecordCannotBeWritten` と `TestAnInstanceThatCannotReadItsCallsDoesNotStart`。応答のあとの記録が書けなくても呼が続くことと、前のプロセスの記録を読めない台は起動しないことを確かめています。
 - `internal/scscf/storefailure_test.go` と `internal/pcscf/storefailure_test.go` の `TestRegisterWhenTheStoreFails`、`internal/pcscf/storefailure_test.go` の `TestInviteWhenTheStoreFails`。保存先が使えないとき、REGISTER と、UE からの INVITE と UE への INVITE が 500 を受け、先へ進まないことを確かめています。
-- `internal/hss/storefailure_test.go` の `TestRequestsWhoseSubscriberCannotBeRead`。保存先を読めない HSS が、各要求に DIAMETER_UNABLE_TO_COMPLY で答えることを確かめています。
+- `internal/hss/storefailure_test.go` の `TestRequestsWhoseSubscriberCannotBeRead`。保存先を読めない HSS が、各要求に DIAMETER_UNABLE_TO_COMPLY を返すことを確かめています。
 
-## 自分で動かす場合
+## 手順書とスライドで見る
 
-この章を読むのに、構成を動かす必要はありません。各ノードを運用から外す手順と、キャプチャで見えるものは、手順書の次の節にあります。[S-CSCF を運用から外す](../../guide/ja/registration.md#s-cscf-を運用から外す)、[P-CSCF を運用から外す](../../guide/ja/registration.md#p-cscf-を運用から外す)、[I-CSCF を運用から外す](../../guide/ja/registration.md#i-cscf-を運用から外す)、[HSS を運用から外す](../../guide/ja/registration.md#hss-を運用から外す)、[MMTel AS を運用から外す](../../guide/ja/mmtel.md#mmtel-as-を運用から外す)、[IP-SM-GW を運用から外す](../../guide/ja/sms.md#ip-sm-gw-を運用から外す)、[サービスセンタを運用から外す](../../guide/ja/sms.md#サービスセンタを運用から外す)、[メディア中継ノードを運用から外す](../../guide/ja/call.md#メディア中継ノードを運用から外す) です。IBCF の台が起動し直したときの動きは [IBCF の台が起動し直したとき](../../guide/ja/interconnect.md#ibcf-の台が起動し直したとき) にあります。ノードを止める、殺す、作り直す障害の入れ方は [deploy/chaos の README](../../../deploy/chaos/README.ja.md) にあります。
+各ノードを運用から外す手順と、キャプチャで見えるものは、手順書の次の節にあります。[S-CSCF を運用から外す](../../guide/ja/registration.md#s-cscf-を運用から外す)、[P-CSCF を運用から外す](../../guide/ja/registration.md#p-cscf-を運用から外す)、[I-CSCF を運用から外す](../../guide/ja/registration.md#i-cscf-を運用から外す)、[HSS を運用から外す](../../guide/ja/registration.md#hss-を運用から外す)、[MMTel AS を運用から外す](../../guide/ja/mmtel.md#mmtel-as-を運用から外す)、[IP-SM-GW を運用から外す](../../guide/ja/sms.md#ip-sm-gw-を運用から外す)、[サービスセンタを運用から外す](../../guide/ja/sms.md#サービスセンタを運用から外す)、[メディア中継ノードを運用から外す](../../guide/ja/call.md#メディア中継ノードを運用から外す) です。IBCF の台が起動し直したときの動きは [IBCF の台が起動し直したとき](../../guide/ja/interconnect.md#ibcf-の台が起動し直したとき) にあります。ノードを止める、殺す、作り直す障害の入れ方は [deploy/chaos の README](../../../deploy/chaos/README.ja.md) にあります。

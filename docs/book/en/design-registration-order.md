@@ -423,7 +423,7 @@ A lock in the process is a special case of the third way: with one instance, as 
 
 The scope of the lock matches the scope of the records that one step reads and writes. Here that is the private identity.
 
-## What this account rests on
+## What the tests check
 
 The account of this chapter was checked against the code and the tests below. Each test was run and passes as a Go test of the repository. The tests of `internal/kvstore` ran on the store in the process; they run on a Valkey server only when the environment variable `KVSTORE_VALKEY_ADDR` is set, which it was not when this chapter was written.
 
@@ -443,8 +443,8 @@ The account of this chapter was checked against the code and the tests below. Ea
 
 What the missing fencing can do is read from the code and its comment; no test makes it happen. Of the figures, the one of the registration order is an illustration, and the one of the lock a schematic of the idea. Neither is a capture.
 
-## Run it yourself
+## Seeing it in the guides and slides
 
-You do not need to run anything to read this chapter. To see the challenge, the answer and reg-await-auth in a capture, the guide has the steps in [The S-CSCF challenges the UE](../../guide/en/registration.md#6-the-s-cscf-challenges-the-ue-401) and [The UE answers the challenge](../../guide/en/registration.md#7-the-ue-answers-the-challenge). The setup with the state in a shared store starts as [The state of the users in a store outside the nodes](../../guide/en/README.md#the-state-of-the-users-in-a-store-outside-the-nodes) shows. The tests run with, for example, `go test ./internal/scscf -run 'TestRegistrationRejectsExpiredChallengeBeforeSweep|TestExpiredChallengeKeepsTheRegistration'`.
+To see the challenge, the answer and reg-await-auth in a capture, the guide has the steps in [The S-CSCF challenges the UE](../../guide/en/registration.md#6-the-s-cscf-challenges-the-ue-401) and [The UE answers the challenge](../../guide/en/registration.md#7-the-ue-answers-the-challenge). The setup with the state in a shared store starts as [The state of the users in a store outside the nodes](../../guide/en/README.md#the-state-of-the-users-in-a-store-outside-the-nodes) shows. The tests run with, for example, `go test ./internal/scscf -run 'TestRegistrationRejectsExpiredChallengeBeforeSweep|TestExpiredChallengeKeepsTheRegistration'`.
 
 The next chapter looks at what can be handed over once the state is shared, and what cannot. [What several nodes and failures hand over](design-shared-state.md)

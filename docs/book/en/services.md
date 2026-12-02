@@ -187,7 +187,7 @@ The AS decides to play, and the MRFP plays. With this split, the decision on whi
 | The settings that the AS reads | the AS may subscribe to changes of the settings (TS 29.364) | it does not subscribe and reads them for each call, a simplification that leaves out the subscription |
 | Which calls an AS gets | the operator writes the iFCs | every INVITE of every subscriber goes through the MMTel AS |
 
-## What this account rests on
+## What the tests check
 
 - `TestPServedUser` in `internal/scscf/services_test.go`. A request that the S-CSCF sends to an AS carries the served user, the session case and the registration state in P-Served-User, and a request that leaves for the destination or the UE carries none.
 - `TestRequestBackFromAProxyAS` in the same file. When an AS sends back a request with the ODI, the S-CSCF goes on with the next criterion, and with none left sends it to the destination. `TestTerminatingApplicationServer` checks the same on the terminating side.
@@ -196,7 +196,7 @@ The AS decides to play, and the MRFP plays. With this split, the decision on whi
 
 The author ran these tests and saw them pass. The values in the tables are those of `deploy/compose/hss.yaml` and of the guide. The figures are diagrams of how this setup behaves, drawn from the guide. They are not captures. The clause numbers are those of TS 24.229 V20.1.0, the edition of the guide.
 
-## Run it yourself
+## Seeing it in the guides and slides
 
 To see P-Served-User and the ODI in a real INVITE, the section "A plain call through the AS" of the guide [Supplementary services with the MMTel AS](../../guide/en/mmtel.md#a-plain-call-through-the-as) lists the frames of a capture. The third-party REGISTER to the IP-SM-GW is in the guide [Follow a short message through the IMS](../../guide/en/sms.md). In the slides, the scenes "Where supplementary services run" and "The ODI, and three dialogs for one call" of the [supplementary services deck](../../../slides/decks/en/07-mmtel.md) show the figures of this chapter step by step.
 

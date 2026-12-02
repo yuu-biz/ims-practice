@@ -1,14 +1,12 @@
 # Why a UE sends REGISTER twice
 
-On initial registration with SIP Digest, the UE puts its identity in Authorization. The S-CSCF has yet to issue the nonce, so the first REGISTER has no Digest response.
+[The first registration](first-registration.md) showed a first IMS AKA registration complete in four messages: REGISTER, 401, REGISTER, 200 OK. This chapter follows the same exchange with SIP Digest, which the softphone UE of this configuration uses, and checks against the clauses and the functions how the two REGISTERs differ, how the serving S-CSCF is chosen, and what each node records before and after the 401.
 
-The 401 supplies that nonce. The UE computes the response and sends it in a REGISTER with the next CSeq. Between these requests the HSS records the serving S-CSCF. The S-CSCF saves the binding only after verifying the response and obtaining the profile from the HSS.
+On initial registration with SIP Digest, the UE puts its identity in Authorization. The S-CSCF has yet to issue the nonce, so the first REGISTER has no Digest response. The 401 supplies that nonce. The UE computes the response and sends it in a REGISTER with the next CSeq. Between these requests the HSS records the serving S-CSCF. The S-CSCF saves the binding only after verifying the response and obtaining the profile from the HSS.
 
 ## The setup of this chapter
 
-The example in this chapter is the `deploy/compose` setup, with a softphone UE that has no SIM card and registers with SIP Digest. There are five nodes: the UE, the P-CSCF, the I-CSCF, the S-CSCF and the HSS. This chapter leaves out how the P-CSCF finds the I-CSCF with DNS.
-
-A VoLTE phone registers with IMS-AKA, which uses the keys of the USIM. The REGISTER exchange has the same shape, but the challenge in the 401 differs, and so does the protection set up with the P-CSCF. The [chapter on VoLTE](volte.md) covers that.
+The example in this chapter is the `deploy/compose` setup, with a softphone UE that has no SIM card and registers with SIP Digest. There are five nodes: the UE, the P-CSCF, the I-CSCF, the S-CSCF and the HSS. This chapter leaves out how the P-CSCF finds the I-CSCF with DNS. A VoLTE phone that registers with IMS AKA has an exchange of the same shape; the content of the challenge in the 401 and the security associations with the P-CSCF differ, which [Registration and calls over VoLTE](volte.md) covers.
 
 This chapter cites TS 24.229 V18.11.0, TS 29.228 V18.0.0 and TS 29.229 V18.1.0.
 
@@ -101,7 +99,7 @@ The user is not registered yet, but there is the name of the S-CSCF recorded at 
 
 The I-CSCF takes the Server-Name side of the branch in the previous section, and forwards the request to that S-CSCF without calling `choose`. The second REGISTER reaches the same S-CSCF because the HSS records the assignment, not because the I-CSCF remembers its earlier choice. If another I-CSCF receives the second REGISTER, it reaches the same S-CSCF too.
 
-## Check the answer, then register
+## The response is checked before registering
 
 The S-CSCF that receives the second REGISTER compares it with the stored challenge.
 
@@ -158,7 +156,7 @@ With a wrong password, everything up to the second REGISTER goes the same way. T
 
 A 401 says "give me an answer". A 403 says "the answer is wrong". An answer on a Call-ID other than that of the challenged REGISTER also fails the first condition in `check` and gets a 403.
 
-## Not always two
+## When there are not two REGISTERs
 
 This chapter followed a normal initial registration. In these cases, the number of REGISTERs changes.
 
@@ -167,9 +165,7 @@ This chapter followed a normal initial registration. In these cases, the number 
 - **Deregistration.** If the P-CSCF holds an IP association, the deregistering REGISTER carries `ip-assoc-yes`, and the S-CSCF handles it without a challenge. One REGISTER is enough.
 - **Re-registration.** The S-CSCF removed the challenge when it accepted the registration. So a SIP Digest re-registration is challenged with a new 401 too, and there are two REGISTERs again. The 401 to a REGISTER that answers with the earlier nonce has `stale=true` (TS 24.229 5.4.1.2.2A).
 
-## What this account rests on
-
-The account in this chapter was checked against the code and the tests below. Each test passes as a Go test of this repository.
+## What the tests check
 
 - `TestRegistrationWithSIPDigest` in `internal/scscf/scscf_test.go`. The first REGISTER gets a 401, and the REGISTER that answers gets a 200 OK.
 - `TestFirstRegistrationChoosesAnSCSCFByCapability` in `internal/icscf/icscf_test.go`. An I-CSCF that receives a UAA without a Server-Name chooses an S-CSCF by its capabilities.
@@ -177,10 +173,6 @@ The account in this chapter was checked against the code and the tests below. Ea
 - `TestRegistrationRejectsExpiredChallengeBeforeSweep` in `internal/scscf/challenge_deadline_test.go`. An answer that comes after reg-await-auth gets a 401 with a new nonce and `stale=true`, and the HSS receives a SAR with AUTHENTICATION_TIMEOUT.
 - `TestRegisterRefreshAndDeregisterThroughTheWholeIMS` in `internal/ue/ue_test.go`. It runs every node from the P-CSCF to the HSS in one process, and registration, re-registration and deregistration go through.
 
-The figures are diagrams of how this setup behaves, drawn from the guide. They are not captures.
-
-## Run it yourself
-
-You do not need to run the setup to read this chapter. To see the same exchange in a real capture, the guide has the steps in [Run a registration](../../guide/en/registration.md#run-a-registration) and [Open the capture](../../guide/en/registration.md#open-the-capture). In the slides, the scenes of the [registration deck](../../../slides/decks/en/04-registration.md) from "The shape of the whole" to "SAR and the 200 OK" go one leg at a time, in the same order as this chapter.
+The steps to see the same exchange in a real capture are in [Run a registration](../../guide/en/registration.md#run-a-registration) and [Open the capture](../../guide/en/registration.md#open-the-capture) of the guide. In the slides, the scenes of the [registration deck](../../../slides/decks/en/04-registration.md) from "The shape of the whole" to "SAR and the 200 OK" go one leg at a time, in the same order as this chapter.
 
 The next chapter looks at the two routes that this 200 OK carries, Path and Service-Route. [Which request follows Path and which follows Service-Route](registration-routes.md)

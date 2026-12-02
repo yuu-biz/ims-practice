@@ -344,7 +344,7 @@ By RFC 3261 15.1.1, a UAC that sent a BYE considers the dialog ended not only on
 
 The MMTel AS ends its two dialogs too. It answers UE 1's BYE with 200, and sends a BYE of its own in dialog 2. The AS on the callee's side does the same in dialog 3. The dialogs differ, so the 200 to UE 1 and the BYE to UE 2 may come in either order. The S-CSCF and the I-CSCF have nothing to free for the call. The S-CSCF's record of the original dialog goes when it expires.
 
-## What this account rests on
+## What the tests check
 
 This account was checked against the following code and tests. Each test passes as a Go test of this repository.
 
@@ -359,6 +359,6 @@ This account was checked against the following code and tests. Each test passes 
 
 The figures are diagrams of how this setup behaves, drawn from the guide. They are not captures.
 
-## Run it yourself
+## Seeing it in the guides and slides
 
 To see the same call in a real capture, the guide's [Make a call](../../guide/en/call.md#make-a-call) shows how to try busy, unregistered and unknown numbers. The headers to look at in each step are in [8. UE 2 answers the offer: a reliable 183](../../guide/en/call.md#8-ue-2-answers-the-offer-a-reliable-183) to [13. UE 1 hangs up: BYE](../../guide/en/call.md#13-ue-1-hangs-up-bye). A CANCEL before the answer shows when you hang up while it rings, with the steps of [Drive a UE over HTTP](../../guide/en/call.md#drive-a-ue-over-http). In the slides, the scenes of the [call deck](../../../slides/decks/en/05-call.md) from "The shape of the 183 and the PRACKs" to "Watching it fail: an unknown number" show the figures of this chapter in steps.

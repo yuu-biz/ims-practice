@@ -168,7 +168,7 @@ var ErrPeerUnavailable = fmt.Errorf("diameter: peer is not available, so %w", er
 		case errors.As(err, &failure):
 ```
 
-UE は IMS-AKA の問いを確かめ、失敗の種類で分かれます。`errors.Is` は値を比べ、`errors.As` は型で探して取り出します。取り出した `failure` には AUTS が入っていて、UE はそれを網に送り、HSS が SQN（系列番号）を合わせ直します。
+UE は IMS-AKA のチャレンジを検証し、失敗の種類で分かれます。`errors.Is` は値を比べ、`errors.As` は型で探して取り出します。取り出した `failure` には AUTS が入っていて、UE はそれを網に送り、HSS が SQN（系列番号）を合わせ直します。
 
 ## context.Context で待つのをやめる
 
@@ -192,7 +192,7 @@ func (p *Peer) Request(ctx context.Context, request *diam.Message) (*diam.Messag
 	}
 ```
 
-`Request` は Diameter の答えを待つ時間に上限を付け、`defer cancel()` で関数を抜けるときに後始末をします。`select` は、先に準備ができた channel を 1 つ選びます。ここでは「ピアの goroutine に要求を渡せた」「ピアが終わった」「時間切れ」の 3 つです。時間切れでは、まだ何も送っていないので、そのことを `errNotSent` で伝えます。`answerTimeout` はノードの Answer のタイマーを返し、呼んだ側が `ctx` に別の期限を入れていれば、そちらを返します。
+`Request` は Diameter の応答を待つ時間に上限を付け、`defer cancel()` で関数を抜けるときに後始末をします。`select` は、先に準備ができた channel を 1 つ選びます。ここでは「ピアの goroutine に要求を渡せた」「ピアが終わった」「時間切れ」の 3 つです。時間切れでは、まだ何も送っていないので、そのことを `errNotSent` で伝えます。`answerTimeout` はノードの Answer のタイマーを返し、呼んだ側が `ctx` に別の期限を入れていれば、そちらを返します。
 
 context は取り消しと期限にだけ使い、値の受け渡しには使っていません。`cmd/ims/main.go` は `signal.NotifyContext` で、SIGTERM を受けたらノード全体の context を取り消します。
 
@@ -435,7 +435,7 @@ func (m RPAck) Marshal() ([]byte, error) {
 3. 役割のパッケージを、手順書と並べて。たとえば `internal/scscf` と [登録の手順書](../../guide/ja/registration.md)。
 4. 全体の組み立て。`cmd/ims/main.go` の `run`。
 
-## この説明の根拠
+## 試験で確かめていること
 
 - `internal/sms` の `TestRPMessages` と `Example` の試験、`internal/rtp` の `TestRoundTrip` は、いまのコードで通ることを確かめました。
 - 表に RP-SMMA の行を足した場合と、`version << 6` を `version << 5` に変えた場合の結果は、著者がリポジトリのファイルを変えずに、Go のビルドの `-overlay` で差し替えて流したときのものです。
@@ -443,7 +443,7 @@ func (m RPAck) Marshal() ([]byte, error) {
 
 図のうち、利用者ごとのロックの図は考え方を説明するための例で、ほかはこのリポジトリのコードの関係を描いたものです。
 
-## 自分で動かす場合
+## 手順書とスライドで見る
 
 この付録を読むのに、試験を動かす必要はありません。上の 2 つの結果を自分で見たいときは、RP-SMMA の行を表に足して `go test -run 'TestRPMessages/RP-SMMA_9' -v ./internal/sms` でその行だけを流すか、`rtp.Packet.Marshal` の `version << 6` を変えて `go test ./internal/rtp` を流します。どちらも、見たあとで元に戻します。401 を返す場所は `grep -rn "401" internal/scscf` で、SIP Digest の `scscf.go` と IMS-AKA の `aka.go` の両方が見つかります。
 

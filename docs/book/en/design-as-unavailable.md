@@ -313,6 +313,6 @@ The explanation of this chapter was checked against the following code and tests
 
 The case where no response comes and the case after a provisional response are behavior read from the code quoted above and from the timers of `internal/sip`. The figures are schematic drawings of this setup made from the guides, not captures.
 
-## Run it yourself
+## Seeing it in the guides and slides
 
 When the MMTel AS is taken out of service, the AS answers 503, and the default handling of the originating iFC ends the call with 500; a capture shows this. The steps are in the guide's [Take the MMTel AS out of service](../../guide/en/mmtel.md#take-the-mmtel-as-out-of-service), and for the IP-SM-GW in [Take the IP-SM-GW out of service](../../guide/en/sms.md#take-the-ip-sm-gw-out-of-service). You can run the tests with `go test ./internal/scscf -run 'TestDefaultHandling|TestFailureAfterTheRequestCameBack'`. In the slides, the scene "The ODI, and three dialogs for one call" of the [supplementary services deck](../../../slides/decks/en/07-mmtel.md) shows in steps how the request comes back from the AS.

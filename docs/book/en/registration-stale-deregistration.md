@@ -158,7 +158,7 @@ When several S-CSCFs run and keep the registrations in a shared store, another S
 
 The S-CSCF of this implementation takes a lock per user at the start of handling a REGISTER (`s.users.Lock` in `register`). Then only one S-CSCF at a time reads, compares and writes for the same user. It is a lock per user, not a lock that stops the whole role. [Registration order and expiry](design-registration-order.md) looks at what this lock guarantees and what it does not.
 
-## Run it yourself
+## Seeing it in the guides and slides
 
 To cause this comparison on the setup, a delayed request has to be made in the network, and the guide's usual steps do not do that. You can run the test with `go test ./internal/scscf -run TestRegisterOutOfOrderLeavesTheBindingAlone`. In the slides, the scene "A deregistration that comes late" of the [registration deck](../../../slides/decks/en/04-registration.md) shows the two figures of this chapter in steps.
 

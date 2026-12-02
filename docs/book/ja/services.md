@@ -63,7 +63,7 @@ S-CSCF は登録を受け付けるとき、SAR で HSS から利用者のプロ�
 
 - **trigger_point** は、要求のメソッドが INVITE であることと、session case の 2 つを AND で結んでいます（`condition_type_cnf: true`。TS 29.228 B.2.3）。session case は、その要求が利用者の何であるかです。`ORIGINATING_REGISTERED` は登録した利用者がかける通話、`TERMINATING_REGISTERED` は登録した利用者への通話、`TERMINATING_UNREGISTERED` は登録していない利用者への通話、`ORIGINATING_CDIV` は利用者への通話を AS が転送したものです。
 - **server_name** は AS の SIP URI です。S-CSCF は DNS でそのアドレスを引きます。
-- **default_handling** は、AS が答えないときに S-CSCF がすることです。`SESSION_TERMINATED` は要求を終わらせ、`SESSION_CONTINUED` はその AS を飛ばして次の条件へ進みます。この構成では発信側を終わらせ、着信側を続けます。発信の規制を、AS が答えないときにもすり抜けさせないためです。
+- **default_handling** は、AS が応答しないときに S-CSCF がすることです。`SESSION_TERMINATED` は要求を終わらせ、`SESSION_CONTINUED` はその AS を飛ばして次の条件へ進みます。この構成では発信側を終わらせ、着信側を続けます。発信の規制を、AS が応答しないときにもすり抜けさせないためです。
 
 同じ HSS は、優先度 0 から 2 に IP-SM-GW のための 3 つの条件も持っています。REGISTER と MESSAGE の条件で、INVITE には一致しません。
 
@@ -103,7 +103,7 @@ P-Served-User: <sip:+12025550101@ims.mnc001.mcc001.3gppnetwork.org>;sescase=orig
 
 AS が何をするかは、AS ごとに違います。S-CSCF は AS の中身を知らないので、どの AS にも同じように ODI を付けて送ります。
 
-- **MMTel AS は送り返します。** AS は受けた INVITE に UA として答え、自分の Call-ID を付けた新しい INVITE を、残りの Route に沿って送ります。新しい INVITE は ODI を持って S-CSCF に戻ります。このような AS を routeing B2BUA と呼びます（TS 24.229 5.7.5）。
+- **MMTel AS は送り返します。** AS は受けた INVITE に UA として応答し、自分の Call-ID を付けた新しい INVITE を、残りの Route に沿って送ります。新しい INVITE は ODI を持って S-CSCF に戻ります。このような AS を routeing B2BUA と呼びます（TS 24.229 5.7.5）。
 - **IP-SM-GW は送り返しません。** MESSAGE を UA として受け取って終わらせ（TS 24.229 5.7.2）、ショートメッセージをサービスセンタへ渡します。
 
 戻ってきた要求を受けた S-CSCF は、ODI から保存した状態を読み、照らし合わせを続けます。続けるのは次の関数です。
@@ -125,7 +125,7 @@ func (s *SCSCF) invokeApplicationServers(st *sip.ServerTransaction, out *sip.Mes
 	}
 ```
 
-`d` は ODI に結び付けた状態で、`d.Invoked` は前に要求を送った条件の番号です。ループは `d.Invoked + 1` から始まるので、同じ AS に同じ要求をもう一度送ることはありません。`Matches` が一致しない条件は飛ばし、一致した条件で `invoke` が AS に送ると、そこで戻ります。AS が答えず、その条件が `SESSION_CONTINUED` なら、`invoke` は `false` を返し、ループが次の条件へ進みます。どの条件も残っていなければ、ループのあとで、要求は宛先へ進みます。発信側なら番号を引いて着信者の網へ、着信側なら着信者の UE へです。
+`d` は ODI に結び付けた状態で、`d.Invoked` は前に要求を送った条件の番号です。ループは `d.Invoked + 1` から始まるので、同じ AS に同じ要求をもう一度送ることはありません。`Matches` が一致しない条件は飛ばし、一致した条件で `invoke` が AS に送ると、そこで戻ります。AS が応答せず、その条件が `SESSION_CONTINUED` なら、`invoke` は `false` を返し、ループが次の条件へ進みます。どの条件も残っていなければ、ループのあとで、要求は宛先へ進みます。発信側なら番号を引いて着信者の網へ、着信側なら着信者の UE へです。
 
 この仕組みで、1 つの通話は MMTel AS を 2 回通ります。1 回目は UE 1 の S-CSCF が発信側の条件で、2 回目は UE 2 の S-CSCF が着信側の条件で送ります。
 
@@ -187,7 +187,7 @@ MRF は 2 つに分かれます。MRFC は SIP を話し、AS からの INVITE �
 | AS が読む設定 | AS は設定の変更を購読してもよい（TS 29.364） | 購読せず、通話ごとに読む。購読を省いた簡略化 |
 | 割り当て | 事業者が iFC を決める | どの加入者の INVITE も MMTel AS を通る |
 
-## この説明の根拠
+## 試験で確かめていること
 
 - `internal/scscf/services_test.go` の `TestPServedUser`。S-CSCF が AS に送る要求に、served user、session case、登録の状態を P-Served-User で付け、宛先や UE へ出る要求には付けないことを確かめています。
 - 同じファイルの `TestRequestBackFromAProxyAS`。AS が ODI を付けた要求を送り返すと、S-CSCF が次の条件から続け、条件が残っていなければ宛先へ送ることを確かめています。`TestTerminatingApplicationServer` は着信側で同じことを確かめます。
@@ -196,7 +196,7 @@ MRF は 2 つに分かれます。MRFC は SIP を話し、AS からの INVITE �
 
 著者はこれらの試験を実行し、通ることを確かめました。表の値は `deploy/compose/hss.yaml` の設定と、手順書に載っている値です。図はこの構成の動きを手順書から描いた模式図で、キャプチャそのものではありません。条項番号は、手順書と同じ TS 24.229 V20.1.0 のものです。
 
-## 自分で動かす場合
+## 手順書とスライドで見る
 
 実際の INVITE で P-Served-User と ODI を見たいときは、手順書 [MMTel AS の付加サービス](../../guide/ja/mmtel.md#as-を通る通常の通話) の「AS を通る通常の通話」に、キャプチャのフレームの並びがあります。IP-SM-GW の第三者登録は手順書 [SMS の流れを追う](../../guide/ja/sms.md) にあります。スライドでは [付加サービスのデッキ](../../../slides/decks/ja/07-mmtel.md) の「付加サービスはどこで動くか」と「ODI と 3 つのダイアログ」のシーンが、この章の図を段階に分けて見せます。
 

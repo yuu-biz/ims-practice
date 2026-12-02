@@ -459,7 +459,7 @@ The nonce count is not checked so that the AS can run as several instances: keep
 
 The announcements, alerting tones and conferences of the MRF chapter are asked for by this MMTel AS too. Every VoLTE call also goes through this AS.
 
-## What this account rests on
+## What the tests check
 
 The author ran these tests and saw them pass.
 
@@ -474,7 +474,7 @@ The author ran these tests and saw them pass.
 
 The values in the tables are those of the tests, the `deploy/compose` configuration and the guide. The figures are diagrams of how this setup behaves, drawn from the guide. They are not captures.
 
-## Run it yourself
+## Seeing it in the guides and slides
 
 The steps to start the setup and try the services one at a time are in "Run it" of the guide [Supplementary services with the MMTel AS](../../guide/en/mmtel.md#run-it), and the display filters in its "Wireshark display filters". Setting them from the Lab is in [Watch the IMS in the Lab](../../guide/en/lab.md#drive-the-ue-simulators). In the slides, the [supplementary services deck](../../../slides/decks/en/07-mmtel.md) shows the figures of this chapter as the steps of its scenes.
 

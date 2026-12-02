@@ -171,8 +171,8 @@ UE は、登録の期限が切れる前に再登録します。前の登録が 1
 
 再登録では、次のことが起きます。
 
-- SIP Digest の再登録は、最初の登録と同じく 401 で問い直されます。S-CSCF は、登録を受け付けたときにチャレンジを消しているからです。
-- 答えが正しければ、S-CSCF は RE_REGISTRATION の SAR を送り、期限を延ばします。NOTIFY の `contact` は `refreshed` になります。
+- SIP Digest の再登録は、最初の登録と同じく 401 でチャレンジし直されます。S-CSCF は、登録を受け付けたときにチャレンジを消しているからです。
+- 応答が正しければ、S-CSCF は RE_REGISTRATION の SAR を送り、期限を延ばします。NOTIFY の `contact` は `refreshed` になります。
 - P-CSCF は購読を作り直しません。購読の更新は、登録とは別の時刻で行います。
 - S-CSCF は IP-SM-GW にも第三者 REGISTER をもう 1 度送ります。IP-SM-GW はそれを受けて購読を更新します。状態が変わらないので、HSS には何も送りません。
 
@@ -198,15 +198,15 @@ func (s *SCSCF) notifyApplicationServers(req *sip.Message, reg Registration, exp
 }
 ```
 
-入力は、UE の REGISTER `req`、受け付けた登録 `reg`、UE に返した期限 `expires` です。`ifc.Ordered` は iFC を優先度の順に並べ、`Matches` は REGISTER をその条件に照らします。REGISTER は発信側の要求として照らします。一致した iFC ごとに `thirdPartyRegister` が REGISTER を組み立て、別の goroutine で送ります。UE には 200 OK をもう返していて、UE はこの答えを待ちません。
+入力は、UE の REGISTER `req`、受け付けた登録 `reg`、UE に返した期限 `expires` です。`ifc.Ordered` は iFC を優先度の順に並べ、`Matches` は REGISTER をその条件に照らします。REGISTER は発信側の要求として照らします。一致した iFC ごとに `thirdPartyRegister` が REGISTER を組み立て、別の goroutine で送ります。UE には 200 OK をもう返していて、UE はこの応答を待ちません。
 
 ![S-CSCF が IP-SM-GW に第三者 REGISTER を送る。From と Contact は S-CSCF、To は利用者、本文に MSISDN が入る](figures/04-registration.third-party.register.svg)
 
 第三者 REGISTER の Request-URI は iFC の ServerName、From と Contact は S-CSCF、To は利用者の既定の識別子、Expires は UE に返したのと同じ 3600 です。本文は `application/3gpp-ims+xml` で、iFC の ServiceInfo の MSISDN `12025550101` が入ります（TS 24.229 5.4.1.7A）。
 
-IP-SM-GW が答えないときは、iFC の DefaultHandling に従います。この構成では SESSION_CONTINUED なので、登録はそのまま残ります。SESSION_TERMINATED の iFC なら、S-CSCF は利用者の登録を解除し、UE に `rejected` の NOTIFY を送ります（TS 24.229 5.4.1.5）。
+IP-SM-GW が応答しないときは、iFC の DefaultHandling に従います。この構成では SESSION_CONTINUED なので、登録はそのまま残ります。SESSION_TERMINATED の iFC なら、S-CSCF は利用者の登録を解除し、UE に `rejected` の NOTIFY を送ります（TS 24.229 5.4.1.5）。
 
-IP-SM-GW は 200 OK で答え、前の節の表のとおり登録の状態を購読します。最初の NOTIFY を受けると、利用者が IP で SMS を受けられるかを次の関数で調べます。
+IP-SM-GW は 200 OK を返し、前の節の表のとおり登録の状態を購読します。最初の NOTIFY を受けると、利用者が IP で SMS を受けられるかを次の関数で調べます。
 
 [internal/ipsmgw/regevent.go](../../../internal/ipsmgw/regevent.go)
 
@@ -233,9 +233,9 @@ func takesShortMessages(doc reginfo.Document, publicID string) bool {
 
 入力は NOTIFY の reginfo の文書 `doc` と、第三者 REGISTER の To の識別子 `publicID` です。その識別子の `registration` が `active` で、その中に `active` の `contact` があり、Contact のパラメータに `+g.3gpp.smsip` があれば、`true` です。この機能タグは、UE が SMS over IP を受けられることを示します（TS 24.341 5.3.2.2）。S-CSCF は、RFC 3261 で決まっていない Contact のパラメータを `unknown-param` として載せるので、関数はそこを探します。
 
-![IP-SM-GW が PUR で、この利用者の SMS を受け持つことを HSS に書き、HSS が PUA で答える](figures/04-registration.third-party.pur.svg)
+![IP-SM-GW が PUR で、この利用者の SMS を受け持つことを HSS に書き、HSS が PUA を返す](figures/04-registration.third-party.pur.svg)
 
-受けられるなら、IP-SM-GW は Sh の UDR で利用者の IMSI を読み、PUR（Profile-Update-Request、Sh のコマンド 307、TS 29.328 6.1.2）を HSS に送ります。Data-Reference は SMSRegistrationInfo（24）で、Sh-User-Data の `<IP-SM-GW-Number>` に IP-SM-GW の番号 `12025550199` が入ります。HSS は DIAMETER_SUCCESS（2001）の PUA で答えます。これで、ほかの網から届く SMS の宛先として、HSS がこの IP-SM-GW を答えるようになります。UE が `+g.3gpp.smsip` を付けずに登録したときは、PUR を送りません。SMS の配達そのものは [SMS の章](sms.md) で扱います。
+受けられるなら、IP-SM-GW は Sh の UDR で利用者の IMSI を読み、PUR（Profile-Update-Request、Sh のコマンド 307、TS 29.328 6.1.2）を HSS に送ります。Data-Reference は SMSRegistrationInfo（24）で、Sh-User-Data の `<IP-SM-GW-Number>` に IP-SM-GW の番号 `12025550199` が入ります。HSS は DIAMETER_SUCCESS（2001）の PUA を返します。これで、ほかの網から届く SMS の宛先として、HSS がこの IP-SM-GW を応答するようになります。UE が `+g.3gpp.smsip` を付けずに登録したときは、PUR を送りません。SMS の配達そのものは [SMS の章](sms.md) で扱います。
 
 ## UE が登録を解除する
 
@@ -263,7 +263,7 @@ UE は、Contact に `expires=0` を付けた REGISTER で登録を解除しま�
 	}
 ```
 
-IMS-AKA の保護が無い SIP Digest の UE では、最初の `case` には当たりません。この UE はすでに登録していて、P-CSCF は 200 OK のときに IP の対応付けを作っているので、`associated` が真になり、`ip-assoc-yes` が付きます。認証の答えだけがあって対応付けがまだ無ければ、最初の登録の 2 回目と同じ `ip-assoc-pending` です。UE が自分で書いた値は使いません。
+IMS-AKA の保護が無い SIP Digest の UE では、最初の `case` には当たりません。この UE はすでに登録していて、P-CSCF は 200 OK のときに IP の対応付けを作っているので、`associated` が真になり、`ip-assoc-yes` が付きます。認証応答だけがあって対応付けがまだ無ければ、最初の登録の 2 回目と同じ `ip-assoc-pending` です。UE が自分で書いた値は使いません。
 
 I-CSCF は、Expires が 0 の REGISTER なので、UAR の User-Authorization-Type を変えます。
 
@@ -300,7 +300,7 @@ DE_REGISTRATION（1）の UAR です（TS 29.228 6.1.1）。HSS は担当の S-C
 	}
 ```
 
-登録が無い利用者の解除には、認証の前に 481 で答えます。期限の過ぎた登録も、S-CSCF がその期限をまだ処理していなくても、ここでは無いものとして数えます。登録があり、`integrity-protected` が `ip-assoc-yes` なら、問い直さずに `deregister` へ進みます（TS 24.229 5.4.1.4.1）。IP の対応付けは、この UE が P-CSCF を通って正しく登録したことを示しているからです。`ip-assoc-yes` が無い解除の要求は、この分かれ道を抜け、普通の REGISTER と同じく 401 で問い直されます。
+登録が無い利用者の解除には、認証の前に 481 を返します。期限の過ぎた登録も、S-CSCF がその期限をまだ処理していなくても、ここでは無いものとして数えます。登録があり、`integrity-protected` が `ip-assoc-yes` なら、チャレンジし直さずに `deregister` へ進みます（TS 24.229 5.4.1.4.1）。IP の対応付けは、この UE が P-CSCF を通って正しく登録したことを示しているからです。`ip-assoc-yes` が無い解除の要求は、この分かれ道を抜け、普通の REGISTER と同じく 401 でチャレンジし直されます。
 
 `deregister` は、Contact が保存した登録先と同じかと、順序が古くないかを確かめたあと、HSS に Server-Assignment-Type が USER_DEREGISTRATION（5）の SAR を送ります。SAA が成功を返したあとの処理が次の数行です。
 
@@ -320,9 +320,9 @@ DE_REGISTRATION（1）の UAR です（TS 29.228 6.1.1）。HSS は担当の S-C
 }
 ```
 
-S-CSCF は登録を保存先から消し、`expires=0` の Contact を付けた 200 OK で答えます。HSS が SAR に答えてから 200 OK を返すのは、TS 23.228 5.3.1 の手順の順です。続けて、`endRegistration` が `unregistered` の最後の NOTIFY を購読者に送り、`notifyApplicationServers` が Expires 0 の第三者 REGISTER を IP-SM-GW に送ります。IP-SM-GW は 200 OK で答え、最後の NOTIFY を受けると、`<IP-SM-GW-Number>` を空にした PUR で HSS から自分の登録を消します。
+S-CSCF は登録を保存先から消し、`expires=0` の Contact を付けた 200 OK を返します。HSS が SAR に応答してから 200 OK を返すのは、TS 23.228 5.3.1 の手順の順です。続けて、`endRegistration` が `unregistered` の最後の NOTIFY を購読者に送り、`notifyApplicationServers` が Expires 0 の第三者 REGISTER を IP-SM-GW に送ります。IP-SM-GW は 200 OK を返し、最後の NOTIFY を受けると、`<IP-SM-GW-Number>` を空にした PUR で HSS から自分の登録を消します。
 
-SAA が返らないときや、HSS が SAR を断ったときは、S-CSCF は登録を残したまま 500 で答え、NOTIFY も第三者 REGISTER も送りません。SAR が HSS に届かなかったのか、SAA だけが失われたのかが分からないからです。UE がもう一度解除を送れば、SAR も送り直されます。
+SAA が返らないときや、HSS が SAR を断ったときは、S-CSCF は登録を残したまま 500 を返し、NOTIFY も第三者 REGISTER も送りません。SAR が HSS に届かなかったのか、SAA だけが失われたのかが分からないからです。UE がもう一度解除を送れば、SAR も送り直されます。
 
 ## 更新されない登録が期限で終わる
 
@@ -349,9 +349,9 @@ UE が期限までに再登録しないと、登録の期限が切れます。S-
 	return s.store.DeleteRegistration(ctx, privateID)
 ```
 
-この処理は、利用者のロックを取ったあとで登録を読み直します。期限が来たと分かったあとで、ほかの台が再登録か、期限が切れたあとの新しい登録を受け付けているかもしれないからです。期限がまだ先なら、何もしません。期限が過ぎていれば、`expired` の最後の NOTIFY を送り、HSS に TIMEOUT_DEREGISTRATION（4）の SAR を送り（TS 24.229 5.4.2.1.2、TS 29.228 6.1.2）、HSS が答えてから登録を保存先から消します。登録を探すのが 1 秒ごとなので、この 2 つのメッセージは期限そのものより 1 秒ほど遅れることがあります。そのあいだに利用者あての要求が来ても、S-CSCF は期限の過ぎた登録先へは送りません。そのあいだに REGISTER が来ても、登録先は見つかりません。S-CSCF はその REGISTER を最初の登録として扱うので、SAR には RE_REGISTRATION ではなく `REGISTRATION` が入り、新しい登録を知らせる NOTIFY の contact の id も新しくなります。IMS-AKA の保護された REGISTER は、登録があるあいだは新しい問いが要りませんが、ここでは 500 を受けます（TS 24.229 5.4.1.2.3A）。UE はそこで最初の登録をやり直します。そうして登録し直したあとで期限を処理すると、読み直した登録の期限は先にあるので、期限切れの NOTIFY も SAR も送られません。
+この処理は、利用者のロックを取ったあとで登録を読み直します。期限が来たと分かったあとで、ほかの台が再登録か、期限が切れたあとの新しい登録を受け付けているかもしれないからです。期限がまだ先なら、何もしません。期限が過ぎていれば、`expired` の最後の NOTIFY を送り、HSS に TIMEOUT_DEREGISTRATION（4）の SAR を送り（TS 24.229 5.4.2.1.2、TS 29.228 6.1.2）、HSS が応答してから登録を保存先から消します。登録を探すのが 1 秒ごとなので、この 2 つのメッセージは期限そのものより 1 秒ほど遅れることがあります。そのあいだに利用者あての要求が来ても、S-CSCF は期限の過ぎた登録先へは送りません。そのあいだに REGISTER が来ても、登録先は見つかりません。S-CSCF はその REGISTER を最初の登録として扱うので、SAR には RE_REGISTRATION ではなく `REGISTRATION` が入り、新しい登録を知らせる NOTIFY の contact の id も新しくなります。IMS-AKA の保護された REGISTER は、登録があるあいだは新しいチャレンジが要りませんが、ここでは 500 を受けます（TS 24.229 5.4.1.2.3A）。UE はそこで最初の登録をやり直します。そうして登録し直したあとで期限を処理すると、読み直した登録の期限は先にあるので、期限切れの NOTIFY も SAR も送られません。
 
-知らせることと消すことの順は、SAR に答えが来なかったときに効きます。そのとき S-CSCF には、SAR が HSS に届かなかったのか、SAA だけが失われたのかが分かりません。登録が終わったことを HSS に知らせるものも、ほかにありません。そのときは、`tellTimeoutDeregistration` が HSS は答えなかったと返し、登録は保存先に残り、この処理は誤りを返します。誤りで終わった期限は、借りが切れる 15 秒ほどあとに、次にその期限を借りた台がもう一度処理し、同じ SAR を送り直します。HSS は、この SAR を 1 回受け取っても 2 回受け取っても、利用者を Not Registered にします（TS 29.228 6.1.2.1）。残った登録は、`Expires` が過ぎているので、そのあいだもバインディングではありません。送り直しは、`Expires` から reg-await-auth の後の `KeepUntil` で終わります。保存先がその時刻に登録を忘れるからです。その前の最後の試みが登録を消し、HSS に知らせられなかったことをログに出します。そのため、HSS に届かないときも、SAR の数には上限があります。NOTIFY は多くて 1 回しか送りません。`endRegistration` は、購読ごとに最後の NOTIFY を送る前に、その購読を保存先から消します。期限をもう一度処理しても、知らせる購読は残っていません。`internal/scscf/scscf_test.go` の `TestTheSAROfATimeoutDeregistrationIsSentAgain` は、最初の SAR を、HSS へ届く前に失う場合と、HSS が受け取ったあとで失う場合を試します。どちらの場合も SAR は送り直され、購読者には `expired` の NOTIFY が 1 つだけ届き、HSS では利用者が Not Registered になり、登録は保存先から消えます。
+知らせることと消すことの順は、SAR に応答が来なかったときに効きます。そのとき S-CSCF には、SAR が HSS に届かなかったのか、SAA だけが失われたのかが分かりません。登録が終わったことを HSS に知らせるものも、ほかにありません。そのときは、`tellTimeoutDeregistration` が HSS は応答しなかったと返し、登録は保存先に残り、この処理は誤りを返します。誤りで終わった期限は、借りが切れる 15 秒ほどあとに、次にその期限を借りた台がもう一度処理し、同じ SAR を送り直します。HSS は、この SAR を 1 回受け取っても 2 回受け取っても、利用者を Not Registered にします（TS 29.228 6.1.2.1）。残った登録は、`Expires` が過ぎているので、そのあいだもバインディングではありません。送り直しは、`Expires` から reg-await-auth の後の `KeepUntil` で終わります。保存先がその時刻に登録を忘れるからです。その前の最後の試みが登録を消し、HSS に知らせられなかったことをログに出します。そのため、HSS に届かないときも、SAR の数には上限があります。NOTIFY は多くて 1 回しか送りません。`endRegistration` は、購読ごとに最後の NOTIFY を送る前に、その購読を保存先から消します。期限をもう一度処理しても、知らせる購読は残っていません。`internal/scscf/scscf_test.go` の `TestTheSAROfATimeoutDeregistrationIsSentAgain` は、最初の SAR を、HSS へ届く前に失う場合と、HSS が受け取ったあとで失う場合を試します。どちらの場合も SAR は送り直され、購読者には `expired` の NOTIFY が 1 つだけ届き、HSS では利用者が Not Registered になり、登録は保存先から消えます。
 
 そのあいだに登録状態の購読の更新が来たときは、200 OK を返し、続く NOTIFY でその時点の状態を伝えます（RFC 6665 4.2.1.2）。期限はまだ処理されていませんが、contact はもう `terminated` で、`event` は再登録されなかった登録先の `expired` です（RFC 3680 4.7.1）。registration がすべて `terminated` なので、この NOTIFY は購読を `noresource` で終わらせます（TS 24.229 5.4.2.1.2）。あとから送る期限切れの NOTIFY は残っている購読にだけ届くので、どの購読者も期限切れの NOTIFY を 2 度は受けません。
 
@@ -361,7 +361,7 @@ NOTIFY を受けた P-CSCF は、解除のときと同じく UE の IP の対応
 
 利用者の登録を終わらせるのは、UE だけではありません。運用者が HSS から加入を削除すると、HSS は利用者を登録している S-CSCF に RTR（Registration-Termination-Request、Cx のコマンド 304）を送ります（TS 29.228 6.1.3）。User-Name はプライベートユーザ識別子で、Deregistration-Reason の Reason-Code は PERMANENT_TERMINATION（0）です。
 
-![HSS が RTR を送り、S-CSCF は登録を消して rejected の NOTIFY を P-CSCF と UE に送り、RTA で答える](figures/04-registration.failures.rejected.svg)
+![HSS が RTR を送り、S-CSCF は登録を消して rejected の NOTIFY を P-CSCF と UE に送り、RTA を返す](figures/04-registration.failures.rejected.svg)
 
 S-CSCF は、Reason-Code から、NOTIFY で UE に伝える `event` を決めます（TS 24.229 5.4.1.5）。
 
@@ -376,9 +376,9 @@ var deregistrationEvents = map[cx.ReasonCode]reginfo.Event{
 }
 ```
 
-PERMANENT_TERMINATION は、ほかの S-CSCF も割り当てられないという意味です。登録し直しても無駄なので `rejected` にします。SERVER_CHANGE は、登録し直してほしいという意味なので `deactivated` にします。この表に無い Reason-Code の RTR には、DIAMETER_UNABLE_TO_COMPLY で答えます。この構成の HSS が送るのは、この 2 つだけです。
+PERMANENT_TERMINATION は、ほかの S-CSCF も割り当てられないという意味です。登録し直しても無駄なので `rejected` にします。SERVER_CHANGE は、登録し直してほしいという意味なので `deactivated` にします。この表に無い Reason-Code の RTR には、DIAMETER_UNABLE_TO_COMPLY を返します。この構成の HSS が送るのは、この 2 つだけです。
 
-S-CSCF は、利用者の待っている認証と登録を消し、最後の NOTIFY を送り、第三者 REGISTER で IP-SM-GW にも知らせます。そして DIAMETER_SUCCESS の RTA で答えます。SAR は送りません。HSS がすでに登録を解除しているからです（TS 29.228 A.4.4.2）。S-CSCF が知らない利用者の RTR には、DIAMETER_ERROR_USER_UNKNOWN で答えます。
+S-CSCF は、利用者の待っている認証と登録を消し、最後の NOTIFY を送り、第三者 REGISTER で IP-SM-GW にも知らせます。そして DIAMETER_SUCCESS の RTA を返します。SAR は送りません。HSS がすでに登録を解除しているからです（TS 29.228 A.4.4.2）。S-CSCF が知らない利用者の RTR には、DIAMETER_ERROR_USER_UNKNOWN を返します。
 
 UE は `event` を見て、次の動きを決めます。`ue serve` では次の数行です。
 
@@ -406,19 +406,19 @@ UE は `event` を見て、次の動きを決めます。`ue serve` では次の
 
 `r.lost` は、登録を奪う NOTIFY を 1 つ届けます。`deactivated` でなければ、UE は登録し直しません。`rejected` なら、通話も解放します。成立している通話には BYE、自分がかけて呼び出し中の通話には CANCEL、自分が受けて呼び出し中の通話には 603 を送ります。`deactivated` なら、最初の登録をやり直し、そのあとで購読し直します（TS 24.229 5.1.1.7）。期限切れの `expired` でも、UE は自分から登録し直しません。
 
-加入を削除された利用者が、もう一度 REGISTER を送ったとします。I-CSCF の UAR に HSS は DIAMETER_ERROR_USER_UNKNOWN で答え（TS 29.228 6.1.1.1）、I-CSCF はそれを 403 にして返します（TS 24.229 5.3.1.3）。
+加入を削除された利用者が、もう一度 REGISTER を送ったとします。I-CSCF の UAR に HSS は DIAMETER_ERROR_USER_UNKNOWN を返し（TS 29.228 6.1.1.1）、I-CSCF はそれを 403 にして返します（TS 24.229 5.3.1.3）。
 
 ## パスワードが誤っているとき
 
-![答えが一致しないと、S-CSCF は 403 で答え、AUTHENTICATION_FAILURE の SAR を送り、HSS は記録した S-CSCF を消す](figures/04-registration.failures.forbidden.svg)
+![認証応答が一致しないと、S-CSCF は 403 を返し、AUTHENTICATION_FAILURE の SAR を送り、HSS は記録した S-CSCF を消す](figures/04-registration.failures.forbidden.svg)
 
-パスワードが誤っていると、2 回目の REGISTER までは正常な登録と同じに進み、S-CSCF の答えの確かめで分かれます。S-CSCF は 403 で答え、AUTHENTICATION_FAILURE（9）の SAR を送ります（TS 24.229 5.4.1.2.3B）。最初の登録なら、HSS は記録していた担当の S-CSCF を消し（TS 29.228 6.1.2.1）、次の試行はまた DIAMETER_FIRST_REGISTRATION から始まります。401 と 403 の違いは [REGISTER が 2 回送られる理由](registration-two-registers.md) で見ました。
+パスワードが誤っていると、2 回目の REGISTER までは正常な登録と同じに進み、S-CSCF の認証応答の検証で分かれます。S-CSCF は 403 を返し、AUTHENTICATION_FAILURE（9）の SAR を送ります（TS 24.229 5.4.1.2.3B）。最初の登録なら、HSS は記録していた担当の S-CSCF を消し（TS 29.228 6.1.2.1）、次の試行はまた DIAMETER_FIRST_REGISTRATION から始まります。401 と 403 の違いは [REGISTER が 2 回送られる理由](registration-two-registers.md) で見ました。
 
-最初の登録の失敗では、まだ登録も購読も無いので、NOTIFY は出ません。再登録で答えを誤ったときは、S-CSCF は 403 で答えますが、登録はそのまま残ります。その登録は、UE が正しく再登録しなければ、期限で終わります。
+最初の登録の失敗では、まだ登録も購読も無いので、NOTIFY は出ません。再登録で認証応答を誤ったときは、S-CSCF は 403 を返しますが、登録はそのまま残ります。その登録は、UE が正しく再登録しなければ、期限で終わります。
 
 ## Contact の無い REGISTER
 
-Contact の無い REGISTER は、登録を変えません。S-CSCF が利用者について何を持っているかを尋ねる要求です（RFC 3261 10.2.3、TS 24.229 5.1.1.4.1）。S-CSCF は、ほかの REGISTER と同じく 401 で問い、答えを確かめます。そのあと `accept` の最初で分かれます。
+Contact の無い REGISTER は、登録を変えません。S-CSCF が利用者について何を持っているかを尋ねる要求です（RFC 3261 10.2.3、TS 24.229 5.1.1.4.1）。S-CSCF は、ほかの REGISTER と同じく 401 でチャレンジ、認証応答を確かめます。そのあと `accept` の最初で分かれます。
 
 [internal/scscf/scscf.go](../../../internal/scscf/scscf.go)
 
@@ -469,7 +469,7 @@ UE は自分を登録するので、REGISTER の From と To は同じ識別子�
 | Wireshark | すべてのパケット。DNS、TCP、AVP の中身まで |
 | ラボ | 1 つの登録を、すぐにシーケンス図で見る。Cx との結び付きは推定 |
 
-## この説明の根拠
+## 試験で確かめていること
 
 この章の説明は、次の試験に照らして確かめたものです。どれも、このリポジトリの Go の試験として通ることを確かめています。
 
@@ -482,17 +482,17 @@ UE は自分を登録するので、REGISTER の From と To は同じ識別子�
 - `internal/pcscf/regevent_test.go` の `TestPCSCFSubscribesToTheRegEventAndEndsTheAssociation`。P-CSCF の SUBSCRIBE のヘッダ、再登録で購読し直さないこと、最後の NOTIFY のあと対応付けをしばらく残して UE あての要求を通し、UE からの要求は捨てることを確かめています。同じファイルの `TestRemovedByTheNetwork` は、上に引いた関数の場合分けの試験です。
 - `internal/scscf/services_test.go` の `TestThirdPartyRegister`。第三者 REGISTER の To、Contact、Expires、本文の MSISDN と、解除での Expires 0 の第三者 REGISTER を確かめています。
 - `internal/ipsmgw/regevent_test.go` の `TestThirdPartyRegisterSubscribesToTheRegistrationState`。IP-SM-GW の SUBSCRIBE のヘッダ、最初の NOTIFY のあとの PUR、同じ状態の NOTIFY では PUR を送らないこと、最後の NOTIFY で登録を取り消す PUR を送ることを確かめています。同じファイルの `TestContactWithoutTheFeatureTag` は、`+g.3gpp.smsip` の無い登録先では PUR を送らないことの試験です。
-- `internal/scscf/scscf_test.go` の `TestRegistrationWithSIPDigest`。`ip-assoc-yes` の解除が問い直されずに `expires=0` の 200 OK を受け、SAR が `REGISTRATION` と USER_DEREGISTRATION であることを確かめています。同じファイルの `TestDeregisteringAnUnregisteredUserGets481` と `TestDeregistrationWithoutAnSAA` は、登録の無い解除の 481 と、SAA の無い解除の 500 の試験です。
-- `internal/scscf/regevent_test.go` の `TestRegistrationTerminationByTheHSS` と `TestRegistrationTerminationReasons`。PERMANENT_TERMINATION の RTR で `rejected`、SERVER_CHANGE で `deactivated` の NOTIFY になること、RTA が DIAMETER_SUCCESS で SAR を送らないこと、扱わない Reason-Code に DIAMETER_UNABLE_TO_COMPLY で答えることを確かめています。登録が残っているあいだは、`ip-assoc-yes` の無い解除の要求が 401 を受けることも、この試験が確かめています。
+- `internal/scscf/scscf_test.go` の `TestRegistrationWithSIPDigest`。`ip-assoc-yes` の解除がチャレンジし直されずに `expires=0` の 200 OK を受け、SAR が `REGISTRATION` と USER_DEREGISTRATION であることを確かめています。同じファイルの `TestDeregisteringAnUnregisteredUserGets481` と `TestDeregistrationWithoutAnSAA` は、登録の無い解除の 481 と、SAA の無い解除の 500 の試験です。
+- `internal/scscf/regevent_test.go` の `TestRegistrationTerminationByTheHSS` と `TestRegistrationTerminationReasons`。PERMANENT_TERMINATION の RTR で `rejected`、SERVER_CHANGE で `deactivated` の NOTIFY になること、RTA が DIAMETER_SUCCESS で SAR を送らないこと、扱わない Reason-Code に DIAMETER_UNABLE_TO_COMPLY を返すことを確かめています。登録が残っているあいだは、`ip-assoc-yes` の無い解除の要求が 401 を受けることも、この試験が確かめています。
 - `internal/ue/regevent_test.go` の `TestRemovedSubscriptionIsDeregisteredThroughTheWholeIMS`。HSS から加入を削除すると、UE に `rejected` の NOTIFY が届き、そのあとの REGISTER が 403 になることを確かめています。
-- `internal/scscf/scscf_test.go` の `TestFailedReauthenticationKeepsTheRegistrationExpiry`。再登録で答えを誤ると 403 になり、登録は期限まで残ることを確かめています。
+- `internal/scscf/scscf_test.go` の `TestFailedReauthenticationKeepsTheRegistrationExpiry`。再登録で認証応答を誤ると 403 になり、登録は期限まで残ることを確かめています。
 - 同じファイルの `TestRegisterWithoutContactFetchesTheBinding`。Contact の無い REGISTER が認証されること、保存した Contact と期限を返して変えないこと、SAR を送らないこと、登録の無い利用者には Contact の無い 200 OK を返すことを確かめています。
 - `internal/lab/registrations_test.go` の `TestRegistration` と `TestThirdPartyRegisterIsNoRegistrationOfTheUE`。ラボが 200 OK と NOTIFY から識別子ごとの行を作ることと、第三者 REGISTER が行を変えないことを確かめています。
 
 NOTIFY の本文の例は手順書のキャプチャの値で、図はこの構成の動きを手順書から描いた模式図です。どちらもこの章のための例で、試験の値ではありません。
 
-## 自分で動かす場合
+## 手順書とスライドで見る
 
-この章を読むのに、構成を動かす必要はありません。キャプチャで見たいときは、手順書の [登録の状態を購読する](../../guide/ja/registration.md#登録の状態を購読する)、[アプリケーションサーバーにも登録する（第三者 REGISTER）](../../guide/ja/registration.md#アプリケーションサーバーにも登録する第三者-register)、[バインディングを取得する](../../guide/ja/registration.md#バインディングを取得する)、[登録の解除](../../guide/ja/registration.md#登録の解除)、[加入を削除する（HSS からの登録解除）](../../guide/ja/registration.md#加入を削除するhss-からの登録解除)、[パスワードが誤っているとき](../../guide/ja/registration.md#パスワードが誤っているとき) に、コマンドと表示フィルタがあります。ラボで見るときは、ラボの手順書の [各パネルの内容](../../guide/ja/lab.md#各パネルの内容) と [網が登録を取り消す](../../guide/ja/lab.md#網が登録を取り消す) にあります。スライドでは [登録のデッキ](../../../slides/decks/ja/04-registration.md) の「P-CSCF が登録の状態を購読する」から「失敗の例」までのシーンが、この章の図を段階に分けて見せます。
+キャプチャで見たいときは、手順書の [登録の状態を購読する](../../guide/ja/registration.md#登録の状態を購読する)、[アプリケーションサーバーにも登録する（第三者 REGISTER）](../../guide/ja/registration.md#アプリケーションサーバーにも登録する第三者-register)、[バインディングを取得する](../../guide/ja/registration.md#バインディングを取得する)、[登録の解除](../../guide/ja/registration.md#登録の解除)、[加入を削除する（HSS からの登録解除）](../../guide/ja/registration.md#加入を削除するhss-からの登録解除)、[パスワードが誤っているとき](../../guide/ja/registration.md#パスワードが誤っているとき) に、コマンドと表示フィルタがあります。ラボで見るときは、ラボの手順書の [各パネルの内容](../../guide/ja/lab.md#各パネルの内容) と [網が登録を取り消す](../../guide/ja/lab.md#網が登録を取り消す) にあります。スライドでは [登録のデッキ](../../../slides/decks/ja/04-registration.md) の「P-CSCF が登録の状態を購読する」から「失敗の例」までのシーンが、この章の図を段階に分けて見せます。
 
 次は、登録で決まった経路を使って、電話をかける流れを見ます。[番号から相手の電話へ](call.md)

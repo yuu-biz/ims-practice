@@ -394,7 +394,7 @@ When `conferenceAt` finds no conference with that URI, the focus answers 404 (No
 
 PCMU only, because a conference mixes decoded speech, and this repository has no AMR decoder. The UE simulators offer PCMU. Each item has a comment that starts with `SIMPLIFIED:` in the code, and the table of the guide gives the clause and the reason of each.
 
-## What this account rests on
+## What the tests check
 
 The author ran these tests and saw them pass.
 
@@ -408,7 +408,7 @@ The author ran these tests and saw them pass.
 
 The 1.08 s and the lines of frames are copied from the capture of the guide; the author did not measure them for this chapter. The figures are diagrams of how this setup behaves, drawn from the guide. They are not captures.
 
-## Run it yourself
+## Seeing it in the guides and slides
 
 The steps to run the announcement, the tone, the waiting call and the conference yourself are in "Run it" of the guide [Announcements, alerting tones and conferences with the MRF](../../guide/en/mrf.md#run-it), and the display filters in its "Wireshark display filters". The Lab is in [Watch the IMS in the Lab](../../guide/en/lab.md#drive-the-ue-simulators). A conference with parties in two networks is in the guide [Connect two IMS networks](../../guide/en/interconnect.md#a-conference-across-the-border). In the slides, the [MRF deck](../../../slides/decks/en/08-mrf.md) shows the figures of this chapter as the steps of its scenes.
 

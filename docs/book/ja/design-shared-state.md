@@ -192,7 +192,7 @@ func (g *PeerGroup) serving(host string) []*Peer {
 }
 ```
 
-S-CSCF は、MAA を返した HSS の台の名前を保持し、その利用者の SAR の Destination-Host に入れます（TS 29.229 5.5）。Destination-Host のある要求は、その台にだけ届きます。ほかに受け取れるのは Relay の Application Id を示した相手だけです。リレーのエージェントは、名前を指された台へ要求を送り届けるからです（RFC 6733 6.1.5）。HSS の台の組には、そうした相手はいません。そのため、始まった登録は、MAR に応答した HSS の台に結び付きます。その台が止まると、その登録の SAR は失敗します。REGISTER の処理なら、S-CSCF は 500 を返し、利用者は登録し直します。新しい問いのための MAR には Destination-Host が無いので、動いている台が応答します。`internal/diameter` の `TestPeerGroupFailsOverWhenThePeerDoesNotAnswer` は応答しない台から次の台へ移ることを、`TestPeerGroupKeepsToTheDestinationHost` は宛先を決めた要求がほかの台へ移らないことを確かめています。
+S-CSCF は、MAA を返した HSS の台の名前を保持し、その利用者の SAR の Destination-Host に入れます（TS 29.229 5.5）。Destination-Host のある要求は、その台にだけ届きます。ほかに受け取れるのは Relay の Application Id を示した相手だけです。リレーのエージェントは、名前を指された台へ要求を送り届けるからです（RFC 6733 6.1.5）。HSS の台の組には、そうした相手はいません。そのため、始まった登録は、MAR に応答した HSS の台に結び付きます。その台が止まると、その登録の SAR は失敗します。REGISTER の処理なら、S-CSCF は 500 を返し、利用者は登録し直します。新しいチャレンジのための MAR には Destination-Host が無いので、動いている台が応答します。`internal/diameter` の `TestPeerGroupFailsOverWhenThePeerDoesNotAnswer` は応答しない台から次の台へ移ることを、`TestPeerGroupKeepsToTheDestinationHost` は宛先を決めた要求がほかの台へ移らないことを確かめています。
 
 ## 通話中の呼は、受けた台のプロセスにある
 
