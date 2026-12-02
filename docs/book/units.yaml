@@ -110,7 +110,7 @@ units:
     standards:
       - TS 24.229 V18.11.0 5.1.1.4.1, 5.4.1.2.2F
     evidence: [code, test]
-    verified: 9c38dc969e0c187c2f6c3413288cf33d4d1d87a1
+    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
   - id: registration-subscriptions
     question:
       ja: 誰が登録の状態を購読し、NOTIFY は何を伝えるのか
@@ -134,7 +134,7 @@ units:
       - RFC 3680 4.4, 4.5
       - RFC 6665 4.4.1
     evidence: [code, test]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
   - id: registration-third-party
     question:
       ja: S-CSCF はなぜアプリケーションサーバーにも REGISTER を送り、IP-SM-GW はそれで何をするのか
@@ -195,6 +195,11 @@ units:
       - internal/scscf/registration_deadline_test.go:TestDeregisterAfterTheBindingExpiredGets481
       - internal/scscf/registration_deadline_test.go:TestProtectedRegisterAfterTheBindingExpiredIsRefused
       - internal/scscf/registration_deadline_test.go:TestTheExpiryOfAReplacedBindingLeavesTheNewRegistration
+      - internal/scscf/scscf_test.go:TestARegistrationWhoseExpiryTheHSSHasNotHeardIsNoBinding
+      - internal/scscf/scscf_test.go:TestTheSAROfATimeoutDeregistrationStopsAtTheKeepUntil
+      - internal/scscf/registration_deadline_test.go:TestAnExpiryHandledAgainLeavesANewRegistration
+      - internal/scscf/registration_deadline_test.go:TestTheLastAttemptOfAnExpiryRemovesTheRegistration
+      - internal/scscf/scscf_test.go:TestAnotherSCSCFTookTheUserOver
     standards:
       - TS 24.229 V18.11.0 5.1.1.6.1, 5.1.1.7, 5.2.2.3, 5.3.1.3, 5.4.1.2.3A, 5.4.1.2.3B, 5.4.1.4.1, 5.4.1.5, 5.4.2.1.2
       - TS 29.228 V18.0.0 6.1.1, 6.1.1.1, 6.1.2, 6.1.2.1, 6.1.3, A.4.4.2
@@ -202,7 +207,7 @@ units:
       - RFC 3680 4.7.1
       - RFC 6665 4.2.1.2
     evidence: [code, test]
-    verified: 9c38dc969e0c187c2f6c3413288cf33d4d1d87a1
+    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
   - id: registration-binding-query
     question:
       ja: Contact の無い REGISTER は何を返し、何を変えないのか
@@ -219,7 +224,7 @@ units:
       - RFC 3261 10.2.3, 10.3 step 8
       - TS 24.229 V18.11.0 5.1.1.4.1
     evidence: [code, test]
-    verified: 9c38dc969e0c187c2f6c3413288cf33d4d1d87a1
+    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
   - id: registration-lab-view
     question:
       ja: ラボは登録をどう組み立てて見せるのか
@@ -794,7 +799,7 @@ units:
       en: How does the INVITE of a UE that knows only a number reach the other UE
     setup: deploy/compose, two softphones that registered with SIP Digest; P-CSCF, S-CSCF, MMTel AS, DNS with ENUM, I-CSCF, HSS
     chapter: call
-    scenes: [05-call/overview, 05-call/orig-pcscf, 05-call/orig-scscf, 05-call/entry, 05-call/term, 05-call/shape-confirm]
+    scenes: [05-call/overview, 05-call/orig-pcscf, 05-call/orig-scscf, 05-call/entry, 05-call/term]
     code:
       - internal/pcscf/session.go:session
       - internal/scscf/session.go:session
@@ -816,14 +821,14 @@ units:
       - RFC 6116
       - RFC 3261 18.1.1
     evidence: [code, test]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
   - id: call-media-path
     question:
       ja: 音声はなぜ信号と違う道を通り、誰がその道を作るのか
       en: Why does the voice take another way than the signalling, and who makes that way
     setup: deploy/compose; one P-CSCF that serves both UEs and controls the media relay (IMS-AGW) over the project's HTTP API
     chapter: call
-    scenes: [05-call/media, 05-call/shape-bye]
+    scenes: [05-call/media]
     code:
       - internal/pcscf/setup.go:addContext
       - internal/pcscf/session.go:relaySDP
@@ -836,7 +841,7 @@ units:
       - RFC 3261 15.1.1
       - TS 24.229 V18.11.0 5.1.5
     evidence: [code, test]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
   - id: call-dialogs
     question:
       ja: 1 回の通話のトランザクションとダイアログは、どのノードを通り、どのノードが何を持つのか
@@ -856,7 +861,7 @@ units:
       - RFC 3261 12, 12.1.2, 12.2.1.1, 17
       - TS 24.229 V18.11.0 5.4.3.4, 5.7.5
     evidence: [code, test]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
   - id: call-offer-answer
     question:
       ja: 信頼性のある 183 と PRACK と SDP で、メディアはどう決まり、P-CSCF はどこを書き換えるのか
@@ -883,7 +888,7 @@ units:
       - RFC 3312 6
       - TS 24.229 V18.11.0 6.7.2.1
     evidence: [code, test]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
   - id: call-failures-release
     question:
       ja: 通話が失敗するときと終わるときに、どのノードが応答を決め、何を解放するのか
@@ -917,7 +922,7 @@ units:
       - TS 24.229 V18.11.0 5.1.5, 5.3.2.1, 5.4.3.3
       - TS 29.228 V18.0.0 6.1.4.1
     evidence: [code, test]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
   - id: access-and-borders
     question:
       ja: 携帯のアクセス網と別の事業者の網は、登録と通話に何を加えるのか

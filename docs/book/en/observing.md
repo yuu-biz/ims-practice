@@ -330,6 +330,6 @@ The branches, Call-ID and tags of the figures on transactions are an example wri
 
 ## Running it yourself
 
-Reading this chapter needs nothing to run. The steps to open a capture are in [Start the system](../../guide/en/capture.md#start-the-system), [Open the capture file](../../guide/en/capture.md#open-the-capture-file) and [Watch the traffic live](../../guide/en/capture.md#watch-the-traffic-live) of the guides. The Lab is in [Open the Lab](../../guide/en/lab.md#open-the-lab) and [Drive the UE simulators](../../guide/en/lab.md#drive-the-ue-simulators). How to stop it is in [Stop the system](../../guide/en/capture.md#stop-the-system). Among the slides, the [deck on captures and the Lab](../../../slides/decks/en/03-captures.md) shows the figures of this chapter step by step.
+The steps to open a capture are in [Start the system](../../guide/en/capture.md#start-the-system), [Open the capture file](../../guide/en/capture.md#open-the-capture-file) and [Watch the traffic live](../../guide/en/capture.md#watch-the-traffic-live) of the guides. The Lab is in [Open the Lab](../../guide/en/lab.md#open-the-lab) and [Drive the UE simulators](../../guide/en/lab.md#drive-the-ue-simulators). How to stop it is in [Stop the system](../../guide/en/capture.md#stop-the-system). Among the slides, the [deck on captures and the Lab](../../../slides/decks/en/03-captures.md) shows the figures of this chapter step by step.
 
 The next chapter reads the first flow in this way: registration. [Three things that registration settles](registration.md)

@@ -1,12 +1,14 @@
 # From a number to the other phone
 
-The UE that makes a call knows only the number of the other party. It knows neither the other UE's IP address nor the S-CSCF that the other UE registered with. The call still connects, because each node on the way decides where the request goes next.
+The UE that makes a call knows only the number of the other party. It knows neither the other UE's IP address nor the S-CSCF that the other UE registered with. The INVITE still reaches the other party, because each node on the way decides where the request goes next. The introduction's [One call](first-call.md) explained this call by the kinds of requests and responses and by the way of the voice. This chapter follows the same call in the `deploy/compose` setup, and looks at three things.
 
-UE 1 sends the INVITE to its own S-CSCF, along the Service-Route that it got at registration. The S-CSCF turns the number into a SIP URI with ENUM in DNS, and sends the INVITE to the I-CSCF, the entry point of the callee's home network. The I-CSCF asks the HSS with an LIR, and learns the S-CSCF that serves the callee. That S-CSCF uses the Contact and the Path that it stored at the callee's registration, and delivers the INVITE to UE 2 through the callee's P-CSCF. On the way, on the caller's side and again on the callee's side, the MMTel AS takes the INVITE and sends it back.
+- Which nodes the INVITE passes, in what order, and what of the INVITE changes at each.
+- How the P-CSCF and the S-CSCF tell, by the Route on top, whether a request belongs to the caller's side or to the callee's.
+- How the P-CSCF controls the media relay (IMS-AGW), and points the RTP at a way that no CSCF is on.
 
-The responses retrace the way of the INVITE back to UE 1. UE 2 rings, then answers; UE 1 sends an ACK, and the call is up. The voice does not take the way of the signalling. The RTP passes no CSCF at all: it flows only between the UEs and the media relay (IMS-AGW). In the end, one side sends a BYE and the call ends.
+Here are the answers first. UE 1 sends the INVITE to its own S-CSCF, along the Service-Route that it got at registration. The S-CSCF turns the number into a SIP URI with ENUM in DNS, and sends the INVITE to the I-CSCF, the entry point of the callee's home network. The I-CSCF asks the HSS with an LIR, and learns the S-CSCF that serves the callee. That S-CSCF uses the Contact and the Path that it stored at the callee's registration, and delivers the INVITE to UE 2 through the callee's P-CSCF. On the way, on the caller's side and again on the callee's side, the MMTel AS takes the INVITE and sends it back. The P-CSCF and the S-CSCF decide their position by whether the Route on top is a URI that they handed out at registration. The responses retrace the way of the INVITE back to UE 1. The RTP passes no CSCF at all: it flows only between the UEs and the media relay.
 
-This chapter builds on the introduction's [The first registration](first-registration.md) and [One call](first-call.md). It uses the Service-Route, the Path and the IP association of the P-CSCF that registration set up, as they are. The Service-Route is the route from the UE to its S-CSCF, and the Path the route from the S-CSCF to the P-CSCF that the UE registered through. On what conditions each node uses the two routes is in the intermediate [Which request follows Path and which follows Service-Route](registration-routes.md).
+This chapter builds on the introduction's [The first registration](first-registration.md) and [One call](first-call.md). It uses the Service-Route, the Path and the IP association of the P-CSCF that registration set up, as they are. The Service-Route is the route from the UE to its S-CSCF, and the Path the route from the S-CSCF to the P-CSCF that the UE registered through. On what conditions each node uses the two routes is in the intermediate [Which request follows Path and which follows Service-Route](registration-routes.md). Which transaction and which dialog each request and response from the 183 to the BYE belongs to, and in which response the SDP offer and answer settle, are in the intermediate [Transactions, dialogs and media negotiation in a call](call-signaling.md), condition by condition.
 
 ## The setup of this chapter
 
@@ -68,7 +70,7 @@ At registration, the P-CSCF put `sip:term@pcscf...` in Path. The callee's S-CSCF
 On the caller's side, the P-CSCF does the following before it sends the INVITE to the S-CSCF (TS 24.229 5.2.6.3.3).
 
 - It checks that the rest of the Route is the Service-Route of the registration.
-- It puts the default public identity of UE 1 in P-Asserted-Identity. The network trusts this header field, not From.
+- It puts the default public user identity of UE 1 in P-Asserted-Identity. The network trusts this header field, not From.
 - It puts itself in Record-Route, so that the later requests of this call pass the P-CSCF too.
 - It has the media relay make a context, and rewrites the addresses of the SDP to the relay's. The section "The voice goes through the relay" shows this.
 
@@ -120,7 +122,7 @@ The S-CSCF puts the URI of the AS on top of the Route of the INVITE, and under i
 
 The top Route of the INVITE that comes back has the `odi`. By it the S-CSCF takes the second case of the `switch` above, and goes on after that iFC. On the callee's side the same happens at the same AS, with `sescase=term`.
 
-The AS answers the INVITE it got itself, and sends a new INVITE with a Call-ID of its own. So one call has three dialogs, each with another Call-ID. This is the key to reading the signalling of a call. [Transactions, dialogs and media negotiation in a call](call-signaling.md) looks at it in detail. [What application servers add](services.md) shows what services the AS adds.
+The AS answers the INVITE it got itself, and sends a new INVITE with a Call-ID of its own. So one call has three dialogs, each with another Call-ID. This is the key to reading the signalling of a call. The ends of each dialog, and which dialogs each leg of a capture shows, are in [Transactions, dialogs and media negotiation in a call](call-signaling.md). [What application servers add](services.md) shows what services the AS adds.
 
 ## The number becomes a SIP URI (ENUM)
 
@@ -151,13 +153,15 @@ With the number turned, the S-CSCF puts itself in Record-Route and sends the INV
 
 ## Finding the callee's S-CSCF (I-CSCF and LIR)
 
-The I-CSCF does not know the S-CSCF that serves the callee. So it sends the HSS an LIR (Location-Info-Request, Cx command 302) with the callee's public identity (TS 24.229 5.3.2.1, TS 29.228 6.1.4). UE 2 has registered, so the HSS answers DIAMETER_SUCCESS with the Server-Name of the S-CSCF that UE 2 registered with.
+The I-CSCF does not know the S-CSCF that serves the callee. So it sends the HSS an LIR (Location-Info-Request, Cx command 302) with the callee's public user identity (TS 24.229 5.3.2.1, TS 29.228 6.1.4). UE 2 has registered, so the HSS answers DIAMETER_SUCCESS with the Server-Name of the S-CSCF that UE 2 registered with.
 
 ![The I-CSCF asks for the callee's S-CSCF with an LIR, and the HSS gives the Server-Name in the LIA](figures/05-call.entry.lia.svg)
 
 Server-Name in the LIA names the S-CSCF recorded when UE 2 registered. At this point the I-CSCF has the next hop it needs, even though it still has no IP address for UE 2. The I-CSCF puts that S-CSCF on top of the Route and forwards the INVITE. The I-CSCF adds no Record-Route. So the later requests within the dialog (PRACK, ACK, BYE) do not pass the I-CSCF. The I-CSCF joins only the way of the first INVITE, to find the callee's S-CSCF.
 
 In this setup the INVITE goes back to the same S-CSCF. A capture shows the INVITE leave the S-CSCF for the I-CSCF and come back to the same S-CSCF.
+
+Which response the I-CSCF and the S-CSCF give, by the result of the LIA, when the callee has not registered or the HSS does not know the callee, is in [The node that decides a failure](call-signaling.md#the-node-that-decides-a-failure).
 
 ## Along the Path to UE 2
 
@@ -174,15 +178,14 @@ The last two are the handling that [Which request follows Path and which follows
 
 The Request-URI changed twice before it reached UE 2. The caller's S-CSCF turned the tel URI into a SIP URI, and the callee's S-CSCF turned it into UE 2's Contact.
 
-## Ringing and answer
+## The nodes that the responses and the later requests pass
 
-UE 2 first answers the INVITE with 183 Session Progress. The 183 carries the SDP answer, from which UE 1 learns which codec to use and where to send the voice. The 183 is a reliable provisional response, so UE 1 confirms with a PRACK that it got it.
+UE 2 answers the INVITE with 183 Session Progress, 180 Ringing and 200 OK, and UE 1 sends a PRACK and an ACK. Seen by the nodes of this setup, they take two ways.
 
-Both UEs of this setup have the resources for the voice already. So UE 2 sends 180 Ringing and alerts its user as soon as it gets the PRACK. When the user answers, UE 2 answers the INVITE with 200 OK, and UE 1 sends an ACK. The call is up.
+- A response retraces the nodes of the INVITE. So it passes the I-CSCF too.
+- A PRACK, an ACK or a BYE passes only the nodes that added Record-Route to the first INVITE. In this setup those are the P-CSCF and the S-CSCF; the I-CSCF is not on the way.
 
-![UE 2's 200 OK retraces the way of the INVITE to UE 1, and the ACK goes dialog by dialog without passing the I-CSCF](figures/05-call.shape-confirm.confirm-last.svg)
-
-The figure draws the 200 OK and the ACKs only. The 183, the PRACK and the 180 go the same way. A response retraces the nodes of the INVITE, so it passes the I-CSCF too. The ACK follows the route built from Record-Route, so it does not pass the I-CSCF. When the MMTel AS gets the 200 OK, it sends an ACK in its own dialog and the 200 OK on in the next dialog. The order of messages of different dialogs is not fixed, so the order of the rows is one example.
+The MMTel AS is an end of a dialog. So a PRACK, an ACK or a BYE ends at the AS, and the AS sends a request of its own in the next dialog. In which response the media settles, what each node keeps during the call, and who answers each request are in [Transactions, dialogs and media negotiation in a call](call-signaling.md), condition by condition.
 
 ## The voice goes through the relay
 
@@ -200,7 +203,7 @@ The P-CSCF makes this way. Each time an INVITE passes, the P-CSCF has the relay 
 
 This one line asks for the two terminations. The access side sends back to the source of the first packet that arrives. This is called latching: a UE behind NAT sends from an address that its SDP cannot know. The core side does not latch (`NAPTOff`): it sends to the address in the SDP of the network side.
 
-Each time, the P-CSCF rewrites the address of `c=` and `m=` in the SDP to that of a termination of the relay. In the offer that leaves UE 1 for the network it writes the core side; in the answer that reaches UE 1 it writes the access side. The pass on the callee's side does the same. As a result each UE exchanges voice with the relay only, and never learns the other UE's address.
+Each time, the P-CSCF rewrites the address of `c=` and `m=` in the SDP to that of a termination of the relay. In the offer that leaves UE 1 for the network it writes the core side; in the answer that reaches UE 1 it writes the access side. The pass on the callee's side does the same. As a result each UE exchanges voice with the relay only, and never learns the other UE's address. What the P-CSCF tells the relay, and which address it writes in the SDP, each time an SDP passes, is in a table in [The P-CSCF rewrites the addresses to the relay's each time an SDP passes](call-signaling.md#the-p-cscf-rewrites-the-addresses-to-the-relays-each-time-an-sdp-passes).
 
 One call has two contexts: one on the caller's side and one on the callee's. UE 1's voice goes in this order.
 
@@ -215,13 +218,24 @@ The requests between the P-CSCF and the relay use a small HTTP API of this proje
 
 The ways of the signalling and of the voice part because their jobs differ. The CSCFs decide where a request goes and add services. For that the signalling passes the nodes that hold the registrations and the profiles. The voice only carries packets, and the SDP has already set where they go. The P-CSCF stays on the way of the signalling, and by rewriting the SDP it points the way of the voice at the relay.
 
-## Ending the call
+## Ending the call deletes the contexts in the relay
 
 When the user of UE 1 hangs up, UE 1 sends a BYE within the dialog (RFC 3261 15.1.1). The BYE carries `Reason: RELEASE_CAUSE;cause=1;text="User ends call"`, which tells why the call ended (TS 24.229 5.1.5). Like the ACK, the BYE follows the route built from Record-Route, and does not pass the I-CSCF.
 
-![Answered 200 by the far end of each dialog, the BYE reaches UE 2; each time a 200 passes the P-CSCF, the P-CSCF deletes from the relay the context of that pass](figures/05-call.shape-bye.bye-last.svg)
+The MMTel AS on the caller's side answers UE 1's BYE with 200, and sends a BYE of its own in the next dialog. So the BYE reaches UE 2 dialog by dialog, and the last 200 comes from UE 2. When a 200 to a BYE passes the P-CSCF, the P-CSCF deletes from the relay the context of that pass. A BYE can be refused, so it waits for the response before it deletes. When an INVITE does not succeed, the P-CSCF deletes the context of that pass too. On which responses the P-CSCF takes the dialog as ended is in [The P-CSCF frees the context when the INVITE fails or a BYE ends the dialog](call-signaling.md#the-p-cscf-frees-the-context-when-the-invite-fails-or-a-bye-ends-the-dialog), with a figure of the BYE going dialog by dialog.
 
-The MMTel AS on the caller's side answers UE 1's BYE with 200, and sends a BYE of its own in the next dialog. So the BYE reaches UE 2 dialog by dialog, and the last 200 comes from UE 2. When a 200 to a BYE passes the P-CSCF, the P-CSCF deletes from the relay the context of that pass. A BYE can be refused, so it waits for the response before it deletes.
+## What each node reads, and what it changes in the INVITE
+
+For the INVITE that this chapter followed, here are the values by which each node decides its position or the next hop, and what it changes in the INVITE.
+
+| Node and position | Values it decides by | What it changes in the INVITE | Basis |
+| --- | --- | --- | --- |
+| P-CSCF (caller's side) | The user part of the top Route is not `term` | Checks the Route against the Service-Route. Adds P-Asserted-Identity and Record-Route. Points the SDP at the relay | TS 24.229 5.2.6.2, 5.2.6.3.3 |
+| S-CSCF (caller's side) | The user part `orig` of the top Route | Adds a P-Asserted-Identity with the tel URI, and P-Asserted-Service. Puts the URI of the AS, and its own URI with the `odi`, on top of the Route | TS 24.229 5.4.3.1, 5.4.3.2 steps 4C, 5 and 9 |
+| S-CSCF (INVITE back from the AS) | The `odi` in the top Route | Goes on after that iFC. With none left, turns the Request-URI into a SIP URI with ENUM, and adds Record-Route | TS 24.229 5.4.3.2 step 10 |
+| I-CSCF | The Server-Name of the LIA | Puts the callee's S-CSCF on top of the Route. Adds no Record-Route | TS 24.229 5.3.2.1, TS 29.228 6.1.4 |
+| S-CSCF (callee's side) | Neither `orig` nor `odi` in the top Route | After the AS, adds Record-Route and P-Called-Party-ID, makes the Contact the Request-URI and the Path the Route | TS 24.229 5.4.3.3 |
+| P-CSCF (callee's side) | The user part `term` of the top Route | Sends the INVITE to the address that UE 2's REGISTER came from. Points the SDP at the relay | TS 24.229 5.2.6.4.3 |
 
 ## What the tests check
 
@@ -238,6 +252,6 @@ The addresses and numbers of the table above are those of the `deploy/compose` c
 
 ## Seeing it in the guides and slides
 
-Reading this chapter needs nothing to run. To see the same call in a real capture, the guide has the steps in [Make a call](../../guide/en/call.md#make-a-call) and [Open the capture](../../guide/en/call.md#open-the-capture), and the full ladder with the numbers 1 to 13 in [The sequence](../../guide/en/call.md#the-sequence). In the slides, the scenes of the [call deck](../../../slides/decks/en/05-call.md) from "The shape of the whole" to "Hanging up" go hop by hop in the order of this chapter.
+To see the same call in a real capture, the guide has the steps in [Make a call](../../guide/en/call.md#make-a-call) and [Open the capture](../../guide/en/call.md#open-the-capture), and the full ladder with the numbers 1 to 13 in [The sequence](../../guide/en/call.md#the-sequence). In the slides, the scenes of the [call deck](../../../slides/decks/en/05-call.md) from "The shape of the whole" to "Hanging up" go hop by hop in the order of this chapter.
 
 The next chapter looks at what services the iFC that called the MMTel AS in this call adds. SMS too uses the same registration and the way the I-CSCF finds the S-CSCF, and an iFC brings the short message to the IP-SM-GW. [What application servers add](services.md)
