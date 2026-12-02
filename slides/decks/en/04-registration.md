@@ -1086,7 +1086,7 @@ steps:
   - id: to-ue
     title: The 401 reaches the UE
     show: [aka-401-p-ue]
-    text: What the UE receives is RAND and AUTN only.
+    text: As the challenge, the UE receives RAND and AUTN only, with no keys.
   - id: midway
     title: What the network side holds after the 401
     only: [hss-assign, aka-scscf-challenge, aka-pcscf-keys]

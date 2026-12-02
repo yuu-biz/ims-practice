@@ -42,7 +42,7 @@ events:
     at: control
     fields:
       - 調べるもの: 宛先の電話番号
-      - 分かること: その番号の端末にいま届ける先
+      - 分かること: その番号の端末の今の宛先
   - id: call-invite-2
     msg: INVITE
     from: control
@@ -240,7 +240,7 @@ steps:
     zoom: [caller, control, callee]
     show: [call-find]
     focus: [control]
-    text: 電話番号は相手の居場所を表しません。網は登録のときに記録した届け先を調べます。
+    text: 電話番号は相手の居場所を表しません。網は登録のときに記録した宛先を調べます。
   - id: deliver
     title: INVITE が着信側の端末に届く
     zoom: [caller, control, callee]
@@ -371,11 +371,11 @@ steps:
     detail: []
     checkpoint: true
     text: |
-      帯の名前のとおり、この実装の IMS のノードは実際に SIP と Diameter をやり取りします。
-      パケットコアは 1 つのスタブがベアラを状態として持つだけで、無線アクセスはありません。
+      帯の名前のとおりこの実装の IMS のノードは実際に SIP と Diameter をやり取りします。
+      パケットコアは 1 つのスタブがベアラを状態として保持するだけで、無線アクセスはありません。
 ```
 
-この図は仕様の構成を描いた模式図です。4G（LTE）の装置の名前で描いています。
+この図は仕様の構成を描いた模式図です。4G（LTE）の装置の名前で描いています。着信側の網のパケットコアと無線アクセスは省いています。
 
 | 層 | 4G（LTE）の装置 | 5G の装置 | 役割 |
 | --- | --- | --- | --- |
