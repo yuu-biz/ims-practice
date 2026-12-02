@@ -6,9 +6,11 @@ Suppose a UE moves its audio receive port from A to B during a call. Before forw
 
 Only the access side is shown. A and B are example ports. After the P-CSCF receives 488, the relay confirms the change back to A with HTTP 200. Only then does the P-CSCF forward 488 to UE 1. [Open the full-size diagram](figures/05-call.rollback.forwarded.svg)
 
-Before the P-CSCF passes the non-2xx response on to the party that offered, it puts the relay back where the last offer and answer that were done said. When it cannot put the relay back, or cannot tell whether the relay carried out its change, the SIP agreement and the media path stay apart. The P-CSCF then ends the call with a BYE to each party. If a reliable 183 already carried an answer without preconditions, this implementation keeps the new settings even if a 488 follows. That 488 comes from a test peer, whose SDP has no preconditions. Such an offer and answer counts as a change carried out, and a UAS that has carried out a change should return 2xx (RFC 6141 3.3). With preconditions it is different: a completed offer and answer means only that the new parameters are ready, and the change counts as carried out once media with them is sent or received (the same clause). So when such a re-INVITE then fails, the P-CSCF puts both terminations back where the offer and answer before it said, and gives the PCRF the media of those again.
+When a renegotiation fails, which state does the relay go back to, and does the call go on or end? This chapter answers that question.
 
-This chapter splits the failures into four: the offer is turned down, no response comes, the relay may or may not have made the change, and the change back itself fails. A re-INVITE without an offer, whose 2xx carries the offer and whose ACK carries the answer, gets a section of its own. The chapter then compares three ways: put the relay back first, end the call, and keep the new setting.
+The conclusion for this implementation comes first. The P-CSCF keeps the call only when it knows that the setting of the relay matches the last offer and answer that were done. So before it passes a non-2xx response on to the party that offered, it puts the relay back. When it cannot put the relay back, or cannot tell whether the relay carried out its change, the SIP agreement and the media path stay apart. The P-CSCF then ends the call with a BYE to each party. Where the relay goes back to depends on whether a reliable provisional response within the re-INVITE carried an answer, and on whether that answer had preconditions.
+
+This chapter splits the failures into four: the offer is turned down, no response comes, the relay may or may not have made the change, and the change back itself fails. A re-INVITE without an offer, whose 2xx carries the offer and whose ACK carries the answer, gets a section of its own. The chapter goes through what the standards fix, the properties kept, the decision for each failure, the ways one could choose, and the choice of this implementation and its limits. It compares three ways: put the relay back first, end the call, and keep the new setting.
 
 ## The setup and what this chapter assumes
 
@@ -17,6 +19,20 @@ The example is the `deploy/compose` setup, where the P-CSCF is the IMS-ALG that 
 Offer and answer, re-INVITE, reliable provisional responses and PRACK are in [Transactions, dialogs and media negotiation in a call](call-signaling.md). The IBCF and the TrGW are in [Interconnection between networks](interconnect.md), and the store that the P-CSCF instances share is in [What several nodes and failures hand over](design-shared-state.md).
 
 The specifications this chapter cites are RFC 3261, RFC 3262, RFC 3264, RFC 3311, RFC 6141, TS 24.229 V18.11.0 and TS 29.214 V20.0.0. The ports A and B in the tables are made up for the explanation, not values of a capture.
+
+## What the standards fix, and what they leave open
+
+What the standards fix is the state of the session.
+
+- After a final response other than 2xx, the session is as it was before the request (RFC 3261 14.1 for a re-INVITE, RFC 3311 5.3 for an UPDATE).
+- After a 408 or a 481, or when no response comes at all, the UAC should end the dialog (RFC 3261 12.2.1.2, repeated in 14.1 and RFC 3311 5.3).
+- The answer comes in a 2xx or in a reliable provisional response. The same answer may also be in provisional responses before it (RFC 3261 13.2.1).
+- A UAS that has already carried out changes within a re-INVITE should return a 2xx, not an error response (RFC 6141 3.3). A change counts as carried out when an offer and answer without preconditions for the stream are done, or when media with the new parameters has been sent or received; an offer and answer with preconditions that are done do not by themselves count (the same clause). A UAC that still gets an error response sends a new offer, so that both parties have one view of the session (RFC 6141 3.4).
+- A UE that uses preconditions gives up a change of the session with a CANCEL when the network cannot reserve the resources it needs (TS 24.229 6.1.4.2 item b). A cancelled re-INVITE also ends with a response other than 2xx. That cancel may come after a reliable provisional response carried an answer with preconditions; such an answer alone does not count as a change carried out (RFC 6141 3.3), so this is not the case of an answer without preconditions that the next sections keep.
+
+What they leave open is the handling of the relay. TS 24.229 6.7.2.1 has the IMS-ALG make a new offer with the address of the relay when it receives one, but names no step for an offer that is then turned down. Nor does it say whether the relay is told on the offer or on the answer, or what to do when the relay does not answer. These are choices of this implementation.
+
+The way to end a call is in TS 24.229. How the P-CSCF builds the BYEs that release an existing session is in 5.2.8.1.2. But 5.2.8.1.2 names three triggers for the release: radio or bearer resources that are lost, a signalling bearer that is lost, and an SDP offer in a response that the local policy does not allow. A failure of the relay is not among them. Using the BYEs of 5.2.8.1.2 in this case is the choice of this implementation. The IBCF has a clause of its own: an IBCF that controls the transport plane may send a BYE to each side when the TrGW or another node tells it of an error of the transport plane (5.10.2.4, 5.10.3.4).
 
 ## Why the agreement and the setting of the relay do not settle together
 
@@ -45,30 +61,103 @@ Take a call in which the UE takes its media at port A. The UE sends a re-INVITE 
 | The 488 has reached the P-CSCF | A | B (ends here) | B → A (`Modify` back) |
 | The 488 has reached the UE | A | none | A |
 
-After the 488 reaches the UE, the UE can stop listening on the proposed port B and send its next offer. The P-CSCF calls `unanswered` to restore the relay, `ims.Finish` to pass on the rejection and, if the relay could not be restored, `answered` to release the call with a BYE to each party.
+After the 488 reaches the UE, the UE can stop listening on the proposed port B and send its next offer.
+
+## The properties this implementation keeps
+
+The P-CSCF and the IBCF of this implementation are built so that the following properties hold wherever a renegotiation fails. Each decision in the sections that follow keeps one of them.
+
+1. **The call goes on only when the setting of the relay is known to match the last offer and answer that are done.** When they cannot be made to match, or it is not known whether they match, the call ends.
+2. **A non-2xx response goes on only after the relay is back.** A party that receives the rejection may stop being ready on the new address (RFC 3264 8.3.1).
+3. **A request is refused with the call kept only when nothing is known to have changed.** That is when the relay answered with an error, and when the P-CSCF asked the relay nothing. A missing answer is not taken for a change that did not happen.
+4. **The PCRF hears of the media of offers and answers that are done.** The exception is an answer with preconditions in a reliable provisional response. When the re-INVITE then ends with an error response, the PCRF gets the media from before the re-INVITE again.
+5. **A 2xx final response goes on even when the relay did not take it, and the call ends only after that.** Nobody can refuse an answer or an offer in a 2xx. The BYEs do not overtake the 2xx.
+6. **The address to go back to is kept where the instance that handles the next request can read it.** The P-CSCF keeps the addresses that are done in the record of the dialog, in the store that the instances share. At the IBCF the requests within a call always come back to the same instance, so its memory holds them.
+
+## What the P-CSCF records when an answer is done
+
+The decisions of the sections that follow read what the P-CSCF recorded when an answer came. At the P-CSCF the addresses of the last offer and answer are in the record of the dialog, `RelayContext`.
+
+[internal/pcscf/dialog.go](../../../internal/pcscf/dialog.go)
+
+```go
+	// AccessRemote and CoreRemote are where the access and the core
+	// termination send for the last offer and answer that are done: where
+	// the UE, and the party on the network side, take their media. A
+	// request whose offer gets no 2xx leaves the session as it was before
+	// the request (RFC 3261 14.1, RFC 3311 5.3), and the termination that
+	// the offer moved goes back there (goBack). An answer without
+	// preconditions in a reliable provisional response carries the change
+	// out, and stays though the re-INVITE then fails; one with
+	// preconditions only makes the new media ready (RFC 6141 3.3), and
+	// after such a failure both terminations go back, and the Dialog
+	// keeps the addresses before the re-INVITE again (takeBack). The relay
+	// cannot be asked, and the next request of the dialog may pass another
+	// P-CSCF instance, so the Dialog keeps them. Not valid in a Dialog of
+	// a P-CSCF that kept neither.
+	AccessRemote netip.AddrPort
+	CoreRemote   netip.AddrPort
+```
+
+The comment gives two reasons for keeping these values in the store. The operations that control the relay are only `Add`, `Modify` and `Subtract`, and none of them reads the current setting. And the next request of the same dialog may pass another P-CSCF instance. So that whichever instance handles the response can put the relay back, the target of the change back lives outside the instance.
+
+For a request that carries the offer, these values change only when an answer is done, right after the P-CSCF has put the SDP of a response through the relay. That is also the only time at which the PCRF hears of the changed media. A re-INVITE without an offer turns the order round; it is in [A re-INVITE without an offer](#a-re-invite-without-an-offer) below.
 
 [internal/pcscf/session.go](../../../internal/pcscf/session.go)
 
 ```go
-	unanswered(final, err)
-	ims.Finish(st, final, err)
-	answered(final, err)
+		if resp.StatusCode < 200 && !resp.Requires(sip.Option100rel) {
+			// The SDP of a provisional response that is not reliable is no
+			// answer (RFC 3261 13.2.1). The relay sends where it says, so
+			// that early media of the session being renegotiated reaches the
+			// party that offered, and goBack takes that back when the request
+			// fails. Nothing else of the session follows it: the media that
+			// the dialog keeps and that the PCRF has authorised stay those of
+			// the last offer and answer that are done, which is what the
+			// session carries until this offer is answered.
+			previewed = sent
+			return
+		}
+		if !settled && d.Relay != nil {
+			_, _, err := p.store.UpdateDialog(context.Background(), d.Key, func(d *Dialog) {
+				if d.Relay != nil {
+					d.Relay = d.Relay.agreeing(facingSender(toUE), offered).agreeing(facingSender(!toUE), sent)
+				}
+			})
+			if err != nil {
+				// The response goes on; a later offer that gets no 2xx puts
+				// the relay back where the offer and answer before this one
+				// said.
+				log.Warn("the dialog keeps the offer and answer before this one: the store failed", "error", err.Error())
+			}
+		}
+		if !settled && resp.StatusCode < 200 && withPreconditions(received) {
+			ready, prepared = true, sent
+		}
+		settled = true
+		// A 2xx to a re-INVITE comes again until its ACK arrives.
+		if authorized || d.PolicySession == "" || p.policy == nil {
+			return
+		}
+		authorized = true
+		media := AuthorizedMedia{UE: ue, SDP: policy.OfferAnswer{Offer: offer, Answer: ueSide(received, resp.Body, !toUE), UEOffered: !toUE}}
+		_, err = p.policy.AuthorizeMedia(context.Background(), policy.MediaRequest{
+			Session:   d.PolicySession,
+			UE:        media.UE,
+			SDP:       media.SDP,
+			Subscribe: mediaEvents,
+		})
+		if err != nil {
+			log.Warn("the PCRF refused the changed media", "policy_session", string(d.PolicySession), "error", err.Error())
+			return
+		}
+		log.Info("changed media authorised", "policy_session", string(d.PolicySession))
+		p.noteAuthorized(d.Key, media, log)
 ```
 
+The inputs are the response to the request, `resp`, and `sent`, where the party that answers takes its media, as the relay was told. The SDP of a provisional response that is not reliable is no answer (RFC 3261 13.2.1, 14.1); it only shows the answer early. The relay already sends where it says, so that early media of the session being renegotiated reach the party that offered, and the address goes into `previewed`, so that it can be taken back. Nothing else follows it: the function returns there, the addresses that are done stay those of the last offer and answer, and the PCRF hears nothing. For a 2xx or a reliable provisional response, the address of the offer, `offered`, and that of the party that answered, `sent`, are written to the store as the ones that are done, and `settled` becomes true. When that answer came in a reliable provisional response and sets a precondition (`withPreconditions`), `ready` becomes true as well, and `prepared` keeps `sent` for the way back. When that write fails, the response still goes on. A later offer that is turned down then puts the relay back where the offer and answer before this one said. That is one limit of this implementation.
 
-## What the standards fix, and what they leave open
-
-What the standards fix is the state of the session.
-
-- After a final response other than 2xx, the session is as it was before the request (RFC 3261 14.1 for a re-INVITE, RFC 3311 5.3 for an UPDATE).
-- After a 408 or a 481, or when no response comes at all, the UAC should end the dialog (RFC 3261 12.2.1.2, repeated in 14.1 and RFC 3311 5.3).
-- The answer comes in a 2xx or in a reliable provisional response. The same answer may also be in provisional responses before it (RFC 3261 13.2.1).
-- A UAS that has already carried out changes within a re-INVITE should return a 2xx, not an error response (RFC 6141 3.3). A change counts as carried out when an offer and answer without preconditions for the stream are done, or when media with the new parameters has been sent or received; an offer and answer with preconditions that are done do not by themselves count (the same clause). A UAC that still gets an error response sends a new offer, so that both parties have one view of the session (RFC 6141 3.4).
-- A UE that uses preconditions gives up a change of the session with a CANCEL when the network cannot reserve the resources it needs (TS 24.229 6.1.4.2 item b). A cancelled re-INVITE also ends with a response other than 2xx. That cancel may come after a reliable provisional response carried an answer with preconditions; such an answer alone does not count as a change carried out (RFC 6141 3.3), so this is not the case of an answer without preconditions that the next sections keep.
-
-What they leave open is the handling of the relay. TS 24.229 6.7.2.1 has the IMS-ALG make a new offer with the address of the relay when it receives one, but names no step for an offer that is then turned down. Nor does it say whether the relay is told on the offer or on the answer, or what to do when the relay does not answer. These are choices of this implementation.
-
-The way to end a call is in TS 24.229. How the P-CSCF builds the BYEs that release an existing session is in 5.2.8.1.2. But 5.2.8.1.2 names three triggers for the release: radio or bearer resources that are lost, a signalling bearer that is lost, and an SDP offer in a response that the local policy does not allow. A failure of the relay is not among them. Using the BYEs of 5.2.8.1.2 in this case is the choice of this implementation. The IBCF has a clause of its own: an IBCF that controls the transport plane may send a BYE to each side when the TrGW or another node tells it of an error of the transport plane (5.10.2.4, 5.10.3.4).
+Only after that does the PCRF get the changed service information, in the policy session of the dialog (TS 29.214 A.1, 4.4.2). That information describes the media of a session whose offer and answer are done, and the network reserves the resources of the media it names. If the P-CSCF sent it for the SDP of a 183 that is not reliable, a request that then fails would leave the bearer reserved for the media of an offer that the session never took. `authorized` keeps the 2xx of a re-INVITE, which comes again until its ACK arrives, from sending the same information twice. Once the PCRF has the media, `noteAuthorized` keeps them in the record of the dialog as `Authorized`, for `takeBack`. The initial INVITE is different: it has no earlier media to keep, so there the P-CSCF does send the answer of a 183 that is not reliable to the PCRF, which gives the early media of the call a bearer ([Registration and calls over VoLTE](volte.md#the-aar-for-the-media-of-a-call)).
 
 ## When the offer is turned down
 
@@ -88,7 +177,11 @@ A far end that turns the offer down with 488, and a UE that cancels so that the 
 	answered(final, err)
 ```
 
-`unanswered` puts the relay back, `ims.Finish` passes the response on to the party that offered, and `answered` releases the call when it has to. The change back comes before the response goes on. `unanswered` is:
+`unanswered` puts the relay back, `ims.Finish` passes the response on to the party that offered, and `answered` releases the call when it has to. The change back comes before the response goes on.
+
+### Putting the relay back before the response goes on
+
+`unanswered` is:
 
 [internal/pcscf/session.go](../../../internal/pcscf/session.go)
 
@@ -115,9 +208,48 @@ A far end that turns the offer down with 488, and a UE that cancels so that the 
 	}
 ```
 
-It does nothing in three cases: the request ended with a 2xx; an answer without preconditions was already done (`settled` without `ready`); or the P-CSCF had already decided to release the call (`releasing` is no longer `noRelease`). `answeredWith2xx` reads the first from what `Proxy` returned: a 2xx comes as `final`, or, for a re-INVITE, goes through `Proxy`, which then returns neither a final response nor an error. The second is the case of a reliable 183 to the re-INVITE that carried an answer without preconditions: that offer and answer are done, and the change counts as carried out. RFC 6141 3.3 has a UAS that has carried out such a change return a 2xx, but the re-INVITE may still end with 488. Nothing goes back then either: each termination keeps sending where that offer and answer said, and the PCRF keeps the media of that answer. What brings the two parties to one view is the next offer of the UAC (RFC 6141 3.4).
+It does nothing in three cases: the request ended with a 2xx; an answer without preconditions was already done (`settled` without `ready`); or the P-CSCF had already decided to release the call (`releasing` is no longer `noRelease`). `answeredWith2xx` reads the first from what `Proxy` returned: a 2xx comes as `final`, or, for a re-INVITE, goes through `Proxy`, which then returns neither a final response nor an error. The second is the subject of a subsection below.
 
 Otherwise the termination that faces the party that offered goes back from `offered`. The other termination, which the SDP of a provisional response that is not reliable may have moved, goes back from `previewed`. The PCRF was told nothing of the offer or of that SDP, so nothing goes back there: what the P-CSCF last gave the PCRF is still the media of the last offer and answer that are done. When either termination does not go back, `stuck` is true, and `releasing` becomes `releaseWhenEnded`: the call is released once the response has gone.
+
+The change back is `goBack`.
+
+[internal/pcscf/session.go](../../../internal/pcscf/session.go)
+
+```go
+func (p *PCSCF) goBack(rc *RelayContext, side agw.TerminationID, offered netip.AddrPort, log *slog.Logger) bool {
+	if rc == nil {
+		return true
+	}
+	agreed := rc.agreed(side)
+	if !offered.IsValid() || !agreed.IsValid() || offered == agreed {
+		return true
+	}
+	relay, err := p.relayOf(*rc)
+	if err == nil {
+		ctx, cancel := relayContext()
+		err = relay.Modify(ctx, rc.ID, side, agw.TerminationRequest{Remote: agreed, Latch: relatching(side, offered, agreed)})
+		cancel()
+	}
+	if err != nil {
+		log.Warn("the media relay does not go back to the last offer and answer: the P-CSCF releases the dialog",
+			"context", rc.ID, "termination", string(side), "error", err.Error())
+		return false
+	}
+	log.Info("the media relay sends where the last offer and answer said again", "context", rc.ID, "termination", string(side), "remote", agreed.String())
+	return true
+}
+```
+
+The inputs are the relay context of the dialog's record, `rc`, the termination to put back, `side`, and the address the offer moved it to, `offered`. The first condition leaves out the cases with nothing to undo. When the offer did not change the address, as for a hold that keeps the port, `offered` equals the address that is done, and no `Modify` goes out. Only when it is needed does the P-CSCF send one `Modify` with the address that is done as `Remote`. Going back moves the address as much as the offer did, so for the access termination it asks for latching again too, as for the offer (`relatching`): a termination that has latched does not change where it sends for a new `Remote` alone. It follows the packets of the UE, which is back on the address from before the offer (`TestRejectedOfferAsksTheAccessTerminationToLatchBack` in `internal/pcscf/latch_test.go`). Like the `Modify` of the offer, it waits for its answer within the bound on each request to the relay, `agw.RequestTimeout`, 2 seconds.
+
+### Keeping the new setting after an answer without preconditions
+
+When a reliable 183 to the re-INVITE carried an answer without preconditions, the relay takes that answer and `settled` becomes true. `ready` stays false, so `unanswered` does nothing. That offer and answer are done, and the change counts as carried out. RFC 6141 3.3 has a UAS that has carried out such a change return a 2xx, but the re-INVITE may still end with 488. In the tests of this implementation a test peer returns that 488, and the SDP of the test has no preconditions.
+
+Nothing goes back after that 488 either: each termination keeps sending where that offer and answer said, and the PCRF keeps the media of that answer. This implementation keeps the new settings even though a 488 comes later. What brings the two parties to one view is the next offer of the UAC (RFC 6141 3.4).
+
+### Putting both sides and the PCRF back after an answer with preconditions
 
 When the answer of a reliable 183 came with preconditions, `ready` is true, and `unanswered` goes on. That offer and answer only made the new media ready (RFC 6141 3.3). A UAS that then answers 580 because its network cannot reserve the resources (TS 24.229 6.1.4.3), or 487 after the CANCEL of a UE whose own network cannot (6.1.4.2 item b), has carried nothing out, and the session is the one before the re-INVITE (RFC 3261 14.1). So both terminations go back: the one that faces the party that offered from `offered`, and the other from `prepared`, where the answer of the 183 had it send. When both have gone back, `takeBack` sets the record of the dialog and the PCRF back to `d`, the record as it was when the re-INVITE came.
 
@@ -158,36 +290,7 @@ func (p *PCSCF) takeBack(d Dialog, log *slog.Logger) {
 
 `d.Authorized` is the offer and answer whose service information the PCRF got last before the re-INVITE. The PCRF did get that of the answer of the 183: the P-CSCF sends it for every SIP message with an SDP answer (TS 29.214 A.1), and with preconditions that is when the UEs need the bearer of the new media, to reserve its resources. After the error that bearer would carry media that the session does not have, so the PCRF gets the media before the re-INVITE again; the P-CSCF may change the service information of a session at any time (TS 29.214 4.4.2). The record of the dialog then keeps the addresses and the media before the re-INVITE, so that a later offer that fails goes back to them. When the PCRF refuses, the record keeps the media that the PCRF still has.
 
-The change back is `goBack`.
-
-[internal/pcscf/session.go](../../../internal/pcscf/session.go)
-
-```go
-func (p *PCSCF) goBack(rc *RelayContext, side agw.TerminationID, offered netip.AddrPort, log *slog.Logger) bool {
-	if rc == nil {
-		return true
-	}
-	agreed := rc.agreed(side)
-	if !offered.IsValid() || !agreed.IsValid() || offered == agreed {
-		return true
-	}
-	relay, err := p.relayOf(*rc)
-	if err == nil {
-		ctx, cancel := relayContext()
-		err = relay.Modify(ctx, rc.ID, side, agw.TerminationRequest{Remote: agreed, Latch: relatching(side, offered, agreed)})
-		cancel()
-	}
-	if err != nil {
-		log.Warn("the media relay does not go back to the last offer and answer: the P-CSCF releases the dialog",
-			"context", rc.ID, "termination", string(side), "error", err.Error())
-		return false
-	}
-	log.Info("the media relay sends where the last offer and answer said again", "context", rc.ID, "termination", string(side), "remote", agreed.String())
-	return true
-}
-```
-
-The inputs are the relay context of the dialog's record, `rc`, the termination to put back, `side`, and the address the offer moved it to, `offered`. The first condition leaves out the cases with nothing to undo. When the offer did not change the address, as for a hold that keeps the port, `offered` equals the address that is done, and no `Modify` goes out. Only when it is needed does the P-CSCF send one `Modify` with the address that is done as `Remote`. Going back moves the address as much as the offer did, so for the access termination it asks for latching again too, as for the offer (`relatching`): a termination that has latched does not change where it sends for a new `Remote` alone. It follows the packets of the UE, which is back on the address from before the offer (`TestRejectedOfferAsksTheAccessTerminationToLatchBack` in `internal/pcscf/latch_test.go`). Like the `Modify` of the offer, it waits for its answer within the bound on each request to the relay, `agw.RequestTimeout`, 2 seconds.
+### When the relay itself refuses the offer
 
 There is a second way for an offer to be turned down: the relay itself refuses the `Modify` of the offer while the offer passes the P-CSCF. What an error answer of the relay means is fixed by the control API.
 
@@ -237,7 +340,7 @@ The P-CSCF decides how to answer the request, and whether the call stays, in `no
 	p.release(d.Key, SDPNotRelayed, false, log)
 ```
 
-The input is why the offer could not be put through the relay, `err`. The call stays (`keep`) only when the relay is known to have changed nothing: when the P-CSCF could not read the SDP and asked the relay nothing (`errBody`), or when the relay answered with an error (`ErrRejected`). An error that says the context or the termination is gone (`mediaGone`) is left out, even when the relay answered with it: the media are gone, and every later offer would fail the same way. A PRACK is left out too. When the UAS sends the reliable response again, the UAC should not send another PRACK for it (RFC 3262 4), so the reliable response would stay unacknowledged.
+The input is why the offer could not be put through the relay, `err`. The call stays (`keep`) only when the relay is known to have changed nothing: when the P-CSCF could not read the SDP and asked the relay nothing (`errBody`), or when the relay answered with an error (`ErrRejected`). An error that says the context or the termination is gone (`mediaGone`) is left out, even when the relay answered with it, and so is a context in a relay that this P-CSCF does not list (`errRelayNotListed`): the media are gone, and every later offer would fail the same way. A PRACK is left out too. When the UAS sends the reliable response again, the UAC should not send another PRACK for it (RFC 3262 4), so the reliable response would stay unacknowledged.
 
 In every other case the P-CSCF answers the request, with 500 or the like, and then releases the call: a BYE to each party, and the release of the PCRF session and of the relay context.
 
@@ -480,7 +583,7 @@ The table lists the four failures and the cases close to them.
 | The relay does not take the answer in the PRACK of a reliable 183 that carried the offer | Not known on the side that answered | Cannot be decided | The P-CSCF answers the PRACK 500 and sends a BYE to each party |
 | The `Modify` that puts the relay back fails | Still at the address of the offer | Could not go back | The non-2xx goes on, then a BYE to each party |
 
-The call goes on when the P-CSCF knows that the setting of the relay matches the last offer and answer. When it cannot make them match, or cannot tell whether they match, it ends the call.
+Every row of the table follows the first property. The call goes on when the P-CSCF knows that the setting of the relay matches the last offer and answer. When it cannot make them match, or cannot tell whether they match, it ends the call.
 
 ## Three ways compared
 
@@ -514,90 +617,6 @@ The controller could also ask the relay for its setting before it decides, which
 **The IBCF.** The rules are those of the P-CSCF: if the offer is still unanswered, it puts the TrGW back before a non-2xx response goes on, and releases the call when it cannot. After an answer with preconditions in a reliable provisional response, it keeps `agreed` as it was before that answer (`prepares`), and after an error response puts it back and both terminations with it (`takeBack`), with the same simplification as the P-CSCF. What differs is where the addresses that are done are kept. The IBCF is a B2BUA, and the two dialogs of a call are in the process of the instance that took its INVITE. The requests within the call always come back to that instance, so its memory is enough for those addresses too. When the instance stops, the call stops with it, and as long as the store remains, the instance that starts again under the same name ends the call from its record there ([Interconnection between networks](interconnect.md) and [Taking a node out for maintenance, and losing it](design-maintenance.md)).
 
 **Offers at the same time.** The two parties may each send an offer, in two requests. When one request fails, the IBCF puts back only the terminations that this request moved (`movedFor`). A termination that the other request moved waits for the outcome of that request.
-
-## How the P-CSCF records an answered offer
-
-At the P-CSCF the addresses of the last offer and answer are in the record of the dialog, `RelayContext`.
-
-[internal/pcscf/dialog.go](../../../internal/pcscf/dialog.go)
-
-```go
-	// AccessRemote and CoreRemote are where the access and the core
-	// termination send for the last offer and answer that are done: where
-	// the UE, and the party on the network side, take their media. A
-	// request whose offer gets no 2xx leaves the session as it was before
-	// the request (RFC 3261 14.1, RFC 3311 5.3), and the termination that
-	// the offer moved goes back there (goBack). An answer without
-	// preconditions in a reliable provisional response carries the change
-	// out, and stays though the re-INVITE then fails; one with
-	// preconditions only makes the new media ready (RFC 6141 3.3), and
-	// after such a failure both terminations go back, and the Dialog
-	// keeps the addresses before the re-INVITE again (takeBack). The relay
-	// cannot be asked, and the next request of the dialog may pass another
-	// P-CSCF instance, so the Dialog keeps them. Not valid in a Dialog of
-	// a P-CSCF that kept neither.
-	AccessRemote netip.AddrPort
-	CoreRemote   netip.AddrPort
-```
-
-The comment gives two reasons for keeping these values in the store. The operations that control the relay are only `Add`, `Modify` and `Subtract`, and none of them reads the current setting. And the next request of the same dialog may pass another P-CSCF instance. So that whichever instance handles the response can put the relay back, the target of the change back lives outside the instance.
-
-For a request that carries the offer, these values change only when an answer is done, right after the P-CSCF has put the SDP of a response through the relay. That is also the only time at which the PCRF hears of the changed media. A re-INVITE without an offer turns the order round; it is in [A re-INVITE without an offer](#a-re-invite-without-an-offer) below.
-
-[internal/pcscf/session.go](../../../internal/pcscf/session.go)
-
-```go
-		if resp.StatusCode < 200 && !resp.Requires(sip.Option100rel) {
-			// The SDP of a provisional response that is not reliable is no
-			// answer (RFC 3261 13.2.1). The relay sends where it says, so
-			// that early media of the session being renegotiated reaches the
-			// party that offered, and goBack takes that back when the request
-			// fails. Nothing else of the session follows it: the media that
-			// the dialog keeps and that the PCRF has authorised stay those of
-			// the last offer and answer that are done, which is what the
-			// session carries until this offer is answered.
-			previewed = sent
-			return
-		}
-		if !settled && d.Relay != nil {
-			_, _, err := p.store.UpdateDialog(context.Background(), d.Key, func(d *Dialog) {
-				if d.Relay != nil {
-					d.Relay = d.Relay.agreeing(facingSender(toUE), offered).agreeing(facingSender(!toUE), sent)
-				}
-			})
-			if err != nil {
-				// The response goes on; a later offer that gets no 2xx puts
-				// the relay back where the offer and answer before this one
-				// said.
-				log.Warn("the dialog keeps the offer and answer before this one: the store failed", "error", err.Error())
-			}
-		}
-		if !settled && resp.StatusCode < 200 && withPreconditions(received) {
-			ready, prepared = true, sent
-		}
-		settled = true
-		// A 2xx to a re-INVITE comes again until its ACK arrives.
-		if authorized || d.PolicySession == "" || p.policy == nil {
-			return
-		}
-		authorized = true
-		media := AuthorizedMedia{UE: ue, SDP: policy.OfferAnswer{Offer: offer, Answer: ueSide(received, resp.Body, !toUE), UEOffered: !toUE}}
-		_, err = p.policy.AuthorizeMedia(context.Background(), policy.MediaRequest{
-			Session:   d.PolicySession,
-			UE:        media.UE,
-			SDP:       media.SDP,
-			Subscribe: mediaEvents,
-		})
-		if err != nil {
-			log.Warn("the PCRF refused the changed media", "policy_session", string(d.PolicySession), "error", err.Error())
-			return
-		}
-		log.Info("changed media authorised", "policy_session", string(d.PolicySession))
-		p.noteAuthorized(d.Key, media, log)
-```
-The inputs are the response to the request, `resp`, and `sent`, where the party that answers takes its media, as the relay was told. The SDP of a provisional response that is not reliable is no answer (RFC 3261 13.2.1, 14.1); it only shows the answer early. The relay already sends where it says, so that early media of the session being renegotiated reach the party that offered, and the address goes into `previewed`, so that it can be taken back. Nothing else follows it: the function returns there, the addresses that are done stay those of the last offer and answer, and the PCRF hears nothing. For a 2xx or a reliable provisional response, the address of the offer, `offered`, and that of the party that answered, `sent`, are written to the store as the ones that are done, and `settled` becomes true. When that answer came in a reliable provisional response and sets a precondition (`withPreconditions`), `ready` becomes true as well, and `prepared` keeps `sent` for the way back. When that write fails, the response still goes on. A later offer that is turned down then puts the relay back where the offer and answer before this one said. That is one limit of this implementation.
-
-Only after that does the PCRF get the changed service information, in the policy session of the dialog (TS 29.214 A.1, 4.4.2). That information describes the media of a session whose offer and answer are done, and the network reserves the resources of the media it names. If the P-CSCF sent it for the SDP of a 183 that is not reliable, a request that then fails would leave the bearer reserved for the media of an offer that the session never took. `authorized` keeps the 2xx of a re-INVITE, which comes again until its ACK arrives, from sending the same information twice. Once the PCRF has the media, `noteAuthorized` keeps them in the record of the dialog as `Authorized`, for `takeBack`. The initial INVITE is different: it has no earlier media to keep, so there the P-CSCF does send the answer of a 183 that is not reliable to the PCRF, which gives the early media of the call a bearer ([Registration and calls over VoLTE](volte.md#the-aar-for-the-media-of-a-call)).
 
 ## What this explanation rests on
 
