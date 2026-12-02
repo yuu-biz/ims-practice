@@ -14,9 +14,14 @@
 | TS 32.401 | V19.0.0 | Performance Management (PM); Concept and requirements | 4.2.2 |
 | TS 32.409 | V19.0.0 | Performance Management (PM); Performance measurements; IP Multimedia Subsystem (IMS) | 3.1、4.1.1.1、4.1.2.4、4.1.2.8。ほかは見出し。5 章の「役割ごとの指標の案」を足すときに、4.1.1 から 4.1.3、4.1.6 から 4.1.10、4.2.1、4.2.12、4.7.1 も読みました |
 | TS 32.454 | V19.0.0 | Key Performance Indicators (KPI) for the IP Multimedia Subsystem (IMS); Definitions | 5 章の見出し、5.1.1、5.2.1 |
-| TS 32.421 | V19.4.0 | Subscriber and equipment trace; Trace concepts and requirements | 4.1、4.3 |
-| TS 32.422 | V20.3.0 | Subscriber and equipment trace; Trace control and configuration management | 4.1.2.9 の先頭 |
-| TS 32.423 | V20.1.0 | Subscriber and equipment trace; Trace data definition and management | 4 章の見出しと先頭 |
+| TS 32.421 | V19.4.0 | Subscriber and equipment trace; Trace concepts and requirements | 4.1、4.3。加入者のトレースの調査で、3.1、4.2、5.1、5.2、5.3.1、5.3.2 を読みました |
+| TS 32.422 | V20.3.0 | Subscriber and equipment trace; Trace control and configuration management | 4.1.2.9 の先頭。加入者のトレースの調査で、4.1.1.1.1、4.1.1.1.2、4.1.1.3 から 4.1.1.5（Figure 4.1.1.5.1 を含む）、4.1.2.9 の全体、4.1.3.2 から 4.1.3.4（Figure 4.1.3.4.1 を含む）、4.2.1、4.2.2.1 から 4.2.2.5、4.2.3.5 の全体、4.2.4.1 から 4.2.4.5、4.2.5.5、4.2.5.6、4.12、4.13、5.1、5.3、5.4、5.5、5.6、5.7、5.9、5.9a、5.9b、5.9c、5.12、7.1.1（Figure 7.1.1-1 を含む）、Annex D の変更の履歴を読みました |
+| TS 32.423 | V20.1.0 | Subscriber and equipment trace; Trace data definition and management | 4 章の見出しと先頭。加入者のトレースの調査で、表紙の後ろの著作権の表示、4.1、4.7、4.8、4.9 の Cx の行、5.1、A.0、A.1（Table A.1-1、Table A.1-2）、A.2、A.2.1、A.2.2、B.0 から B.2、D.1.1、D.1.2 の先頭、Annex I を読みました。A.2.2 は V20.0.0、V19.6.0、V18.6.0 の書庫の本文とも比べました |
+| ETSI TS 132 423 | V19.6.0 | Telecommunication management; Subscriber and equipment trace; Trace data definition and management（3GPP TS 32.423 version 19.6.0 Release 19） | Important notice、Copyright Notification、A.2.2。加入者のトレースの調査のため |
+| TS 32.441 | V19.0.0 | Telecommunication management; Trace Management Integration Reference Point (IRP); Requirements | 表題と Introduction。加入者のトレースの調査のため |
+| TS 32.442 | V19.0.0 | Telecommunication management; Trace Management Integration Reference Point (IRP); Information Service (IS) | 5.3.1、5.3.4、5.5.1、6.3.1、変更の履歴。加入者のトレースの調査のため |
+| TS 32.443 | V9.1.0 | Telecommunication management; Trace Management Integration Reference Point (IRP): Common Object Request Broker Architecture (CORBA) Solution Set (SS) | 表題と範囲。加入者のトレースの調査のため |
+| TS 32.446 | V19.0.0 | Telecommunication management; Trace Management Integration Reference Point (IRP); Solution Set (SS) definitions | A.3.2（`TraceIRPConstDefs.idl`）、B.3.4（`tMIRPIOCs.xsd`）、Annex D の変更の履歴。加入者のトレースの調査のため |
 | TS 32.111-1 | V19.0.0 | Fault Management; Part 1: 3G fault management requirements | 表題だけ |
 | TS 28.533 | V20.1.0 | Management and orchestration; Architecture framework | 4.1、4.2 |
 | TS 28.532 | V20.2.0 | Management and orchestration; Generic management services | 4 章、11.1.0、11.1.1 の見出し、11.2a。7 章の northbound の調査で、1 章、11.1、11.1.0、11.1.1.1 から 11.1.1.4a、12.1.1 と 12.1.3 の見出しを読み直しました。同じ書庫の OpenAPI の定義 `TS28532_ProvMnS.yaml`（中の版は 19.2.0）で、経路の形を確かめました。15 章の調査で、11.0.2、11.1.1.1 から 11.1.1.3、11.6.1.3、11.6.1.4、12.0.2.1、12.1.1.1、12.1.1.2.1、12.1.1.3、変更の履歴を読みました。比べるために、V17.12.0 の書庫の `TS28532_FaultMnS.yaml`（中の版は 17.3.0）の経路も読みました |
@@ -28,11 +33,11 @@
 | TS 23.335 | V19.0.0 | User Data Convergence (UDC); Technical realization and information flows | 4.1 から 4.3、5.4、5.5、Annex B の変更の履歴 |
 | TS 32.181 | V19.0.0 | Telecommunication management; User Data Convergence (UDC); Framework for model handling and management | 1 章 |
 | TS 32.182 | V19.0.0 | Telecommunication management; User Data Convergence (UDC); Common Baseline Information Model (CBIM) | 1 章、4 章、5.3 のクラスの一覧、5.3.8 から 5.3.12 |
-| TS 28.622 | V20.4.0 | Generic Network Resource Model (NRM) Integration Reference Point (IRP); Information Service (IS) | 4.3 の見出し、5.3.1、5.3.3 の見出し。`internal/maintenance` を作るときに、4.3.4 の属性の表、4.4.1 の `administrativeState` と `operationalState` の説明、5.3.1 から 5.3.3 の表も読みました。15 章の調査で、4.3.21 から 4.3.23 と、4.4.1 の購読の属性を読みました |
+| TS 28.622 | V20.4.0 | Generic Network Resource Model (NRM) Integration Reference Point (IRP); Information Service (IS) | 4.3 の見出し、5.3.1、5.3.3 の見出し。`internal/maintenance` を作るときに、4.3.4 の属性の表、4.4.1 の `administrativeState` と `operationalState` の説明、5.3.1 から 5.3.3 の表も読みました。15 章の調査で、4.3.21 から 4.3.23 と、4.4.1 の購読の属性を読みました。加入者のトレースの調査で、4.3.30、4.3.57、4.3.76 と、4.4.1 のトレースの属性を読みました |
 | ITU-T X.731 | 01/92 | Information technology – Open Systems Interconnection – Systems Management: State management function | 7.1.3、7.1.3.1 から 7.1.3.4、8.1.1.3。`internal/maintenance` を作るときに読みました |
 | TS 28.705 | V19.0.0 | IP Multimedia Subsystem (IMS) Network Resource Model (NRM) Integration Reference Point (IRP); Information Service (IS) | 4.3 の見出し、4.3.4、4.3.12 |
 | TS 28.111 | V20.0.0 | Management and orchestration; Fault Management (FM) | 6.3、6.4、6.5、6.12、6.13、6.14、7.3.1 の先頭、8 章の見出し。警報を作るときに、6.1 から 6.14、7.3.1（7.3.1.1 から 7.3.1.3）、7.3.2（7.3.2.1、7.3.2.2）、7.4.1 の属性の説明、Annex B の表 B.1 から B.4 を読みました。同じ書庫の OpenAPI の定義 `TS28111_FaultNrm.yaml`（中の版は 19.3.0）で、値の綴りを確かめました。15 章の調査で、4 章、5 章、6.15、6.16、7.3.8 の一部、7.5、8 章の 8.9 のほか、A.1 を読み、同じ書庫の `TS28111_FaultNotifications.yaml`（19.3.0）も読みました |
-| TS 28.623 | V20.3.0 | Generic Network Resource Model (NRM) Integration Reference Point (IRP); Solution Set (SS) definitions | 4.3。同じ書庫の `TS28623_SubscriptionControlNrm.yaml`（19.4.0）、`TS28623_ComDefs.yaml`（19.6.0）、`TS28623_GenericNrm.yaml`（20.1.0）を読みました。15 章の調査のため |
+| TS 28.623 | V20.3.0 | Generic Network Resource Model (NRM) Integration Reference Point (IRP); Solution Set (SS) definitions | 4.3。同じ書庫の `TS28623_SubscriptionControlNrm.yaml`（19.4.0）、`TS28623_ComDefs.yaml`（19.6.0）、`TS28623_GenericNrm.yaml`（20.1.0）を読みました。15 章の調査のため。加入者のトレースの調査で、同じ書庫の `TS28623_TraceControlNrm.yaml`（19.5.0）と `_3gpp-common-trace.yang`（最後の revision は 2026-08-02）を読みました。本文（docx）は読んでいません |
 | TS 32.158 | V20.1.0 | Management and orchestration; Design rules for Representational State Transfer (REST) Solution Sets (SS) | 4.2、4.3.1、4.4、4.6、5.5、6.1.1 から 6.1.4、6.3.1、6.3.2、6.6、6.7。15 章の調査のため |
 | TS 32.161 | V19.0.0 | Management and orchestration; JSON expressions (Jex) | 7.6、A.4、B.3。15 章の調査のため |
 | ITU-T X.733 | 02/92 | Information technology – Open Systems Interconnection – Systems Management: Alarm reporting function | 8.1.1、8.1.2.1 の終わり、8.1.2.2、8.1.2.3、8.1.2.13。警報を作るときに読みました |
@@ -40,6 +45,14 @@
 | TS 28.552、TS 28.554 | V20.4.0、V20.3.0 | 5G performance measurements、5G end to end Key Performance Indicators (KPI) | 表題だけ |
 | TS 33.102 | V19.1.0 | 3G security; Security architecture | 3.2 の K の説明、6.3.1。`internal/oam` を作るときに読みました |
 | RFC 3966 | 2004 年 12 月 | The tel URI for Telephone Numbers | 3 の `visual-separator`、5.1.1。`internal/oam` を作るときに読みました |
+| TS 29.228 | V20.0.0 | IP Multimedia (IM) Subsystem Cx and Dx interfaces; Signalling flows and message contents | Table 6.1.2.2、Table 6.2.2.1、Table 6.7、B.2.1、Annex E の Table E.1 と Table E.2、同じ書庫の `CxData_Type_Rel20.xsd`。加入者のトレースの調査で、Service Level Tracing の設定の運び方を読みました |
+| TS 29.229 | V19.1.0 | Cx and Dx interfaces based on the Diameter protocol; Protocol details | 6.1.4、6.3.7。加入者のトレースの調査のため |
+| TS 24.229 | V20.1.0 | IP multimedia call control protocol based on Session Initiation Protocol (SIP) and Session Description Protocol (SDP); Stage 3 | 3.1 の Trace depth、4.8.1、4.8.2、5.1.2A.1.1、5.2.6.3.1、5.2.6.3.2、5.2.6.4.1、5.2.6.4.2、5.4.3.2（item 17 と応答の扱い）、5.4.3.3、5.7.1.11、変更の履歴のうち debug の行。加入者のトレースの調査のため |
+| TS 24.323 | V19.0.0 | 3GPP IP Multimedia Subsystem (IMS) service level tracing management object (MO) | 1 章、4 章、5.11 から 5.28。加入者のトレースの調査のため |
+| RFC 8497 | 2018 年 11 月 | Marking SIP Messages to Be Logged | 3.1、3.2、3.4.1 から 3.4.3、4.2、4.3、6、7.1。加入者のトレースの調査のため |
+| RFC 7989 | 2016 年 10 月 | End-to-End Session Identification in IP-Based Multimedia Communication Networks | 5 の Session-ID の ABNF。加入者のトレースの調査のため |
+
+加入者のトレースの調査では、仕様書のほかに、3GPP のサイトの「Legal Matters」（Copyright Authorization の節）と「Terms of Use」、3GPP の著作権の申請書（`3GPP-copyright-form2021.doc`）、3GPP Forge の `sa5/MnS`（ブランチ Rel-18、Rel-19、Rel-20 の `xsd/`、`README.md`、`xsd/README.md`、Rel-20 の木の全体）も読みました。XML Schema の仕様のある `www.w3.org` はプロキシに断られて（403）読めませんでした。
 
 Prometheus については、公式の Go のクライアント（`github.com/prometheus/client_golang` v1.25.0）と、それが使う `github.com/prometheus/common` v0.72.0 のソースを読み、リポジトリの外で動かしました。prometheus.io と grafana.com には届きませんでした（接続できず）。
 
@@ -127,9 +140,30 @@ Prometheus については、公式の Go のクライアント（`github.com/pr
 
 ### トレース
 
-- トレースは、特定の利用者や端末について、信号のインタフェースのデータを呼の単位で記録する働きです。範囲（どの NE のどのインタフェースか）と深さ（どこまで細かく記録するか）で決めます。深さは 6 段階で、Maximum は信号のメッセージを符号化されたまま、Minimum は IE の一部を復号して記録します（TS 32.421 4.1）。
-- IMS には Service Level Tracing があります。起動の方法は、UE で起動する方法と、IMS の NE で起動する方法の 2 つです（TS 32.421 4.3）。NE で起動するときは、管理の仕組みが HSS に指示し、HSS が S-CSCF、I-CSCF、AS に、S-CSCF と I-CSCF が P-CSCF に伝えます（TS 32.422 4.1.2.9）。指示には、対象の Public User Identity、サービスの識別、Trace Reference が入ります。
-- 記録の中身と形式は TS 32.423 にあります。記録の対象に S-CSCF と P-CSCF が挙がっています（4 章の先頭）。
+- トレースは、特定の利用者や端末について、信号のインタフェースのデータを呼の単位で記録する働きです。範囲（どの NE のどのインタフェースか）と深さ（どこまで細かく記録するか）で決めます。深さは 6 段階で、Maximum は信号のメッセージを符号化されたまま、Minimum は IE の一部を復号して記録します。Medium は Minimum に無線の測定の IE を足したものです。各段階で記録するものは TS 32.423 が決めます（TS 32.421 4.1）。
+- 起動には 2 つの方法があります。管理の仕組みが各 NE を直接起動する管理からの起動と、NE のあいだの信号で起動を伝えるシグナリングでの起動です（TS 32.421 4.2）。記録を集める TCE（Trace Collection Entity）をどこに置くかは、運用者が配置で決めることです（4.2 の NOTE）。
+- IMS には Service Level Tracing があります。起動の方法は、UE で起動する方法と、IMS の NE で起動する方法の 2 つです（TS 32.421 4.3）。NE で起動するときは、管理の仕組みが HSS に指示し、HSS が S-CSCF、I-CSCF、AS に、S-CSCF と I-CSCF が P-CSCF に伝えます（TS 32.422 4.1.2.9）。指示には、対象の Public User Identity、サービスの識別、Trace Reference が入ります。HSS から S-CSCF へは Cx の Put の応答（SAA）で、S-CSCF から I-CSCF へは REGISTER への 200 OK で渡し、I-CSCF が P-CSCF に渡します（4.1.2.9.2）。
+- 記録の中身と形式は TS 32.423 にあります。記録の対象に S-CSCF と P-CSCF が挙がっています（4.1）。
+
+管理からの起動を作るために、次のことを確かめました。
+
+- 管理からの起動では、EM が引数を NE に直接送り、NE はそれをほかの NE に伝えません（TS 32.422 4.1.1.1.1。UMTS と EPS の節）。S-CSCF と P-CSCF は EM から起動を受けると Trace Session を始め、引数を保存します。その引数が記録（Trace Recording Session）を始める時と終える時を決めます（4.1.1.5）。IMS の NE に向けた引数の一覧は、TS 32.422 にありません。
+- 操作の引数とその区分は TS 32.442 6.3.1 の `activateTraceJob` にあります。`traceReference`、`traceTarget`、`traceDepth`、`jobType` が M、`listOfInterfaces` が O、`triggeringEvent` が CO、`traceCollectionEntityAddress` が CM と CO です。作ったジョブの属性は変えられません（6.3.1.1）。
+- TS 28.622 では、MnS consumer が `TraceJob` を作るとジョブが起動し、消すと止まります（4.3.30）。`traceTarget` の型は、S-CSCF と P-CSCF への管理からの起動では `PUBLIC_ID` です（4.4.1）。`traceDepth`、`triggeringEvents`、`listOfInterfaces`、`jobType` の値は TS 32.422 の 5.3、5.1、5.5、5.9a に任せています（4.4.1）。
+- 停止の指示を受けた S-CSCF と P-CSCF は、Trace Reference の示す Trace Session を止めます。記録の途中なら、すぐに止めても、記録が終わってから止めてもかまいません（TS 32.422 4.1.3.4）。
+- IMS の NE の出来事は「SIP のセッションか単独のトランザクション」の 1 つです。管理の仕組みが設定した開始の条件に合う最初の SIP の要求で記録を始め、BYE などへの最終応答を送るか、タイマーが切れるか、終了の条件に合う出来事で終えます（TS 32.422 5.1）。起動のときにすでに確立している呼の記録を始めるかどうかは、NE に任されています（TS 32.421 5.3.1）。
+- 開始と終了の条件は Trace IRP（TS 32.442）で設定するとされています（TS 32.422 5.1）。ところが TS 32.442 5.5.1 は値を TS 32.422 に任せていて、どちらにも IMS の値も SIP の照合の決まりもありません。TS 32.446 の IRP の解決策の `NeType` にも CSCF がありません。管理からの起動での記録の開始と終了を、UTRAN、PS、CS などの網の部分ごとに書く TS 32.422 4.2.2 と 4.2.4 にも、IMS の節はありません（4.2.2.4 と 4.2.4.4 は Void です）。TS 28.623 の OpenAPI でも、IMS の出来事は `SIPSESSION_STANDALONETRANSACTION` の 1 つだけです。
+- Trace Reference は MCC、MNC、3 オクテットの Trace ID を続けたもので、網の全体で一意です（TS 32.422 5.6）。Trace Recording Session Reference は 2 オクテットです（5.7）。Trace Session の中で一意にし、管理からの起動では NE がそれぞれ自分で割り当てます（TS 32.421 5.3.2）。
+- 深さの値は 9 つです（TS 32.422 5.3）。TS 32.421 4.1 の 6 つに、`MinimumOnlyVendorSpecificTraceRecord` などの 3 つを足したものです。Trace Session のすべての NE で同じ深さを使い、NE の種類ごとに Minimum、Medium、Maximum の少なくとも 1 つに対応します。TS 28.623 の値は 6 つで、2 つをどう対応させるかを書いた所は見つかりませんでした。
+- 記録するインタフェースは、S-CSCF が Mw、Mg、Mr、Mi、P-CSCF が Gm と Mw です（TS 32.422 5.5。TS 28.623 の一覧も同じ）。TS 32.421 5.2 は P-CSCF を Gm と Go としています。
+- 対象は ID の種類と値で示し、種類の 1 つが Public User Identity です（TS 32.422 5.12）。
+- ファイルでの報告では、NE は起動の指示に入った TCE の IP アドレスへ記録を送ります（TS 32.422 5.9）。NE がファイルを TCE に直接送るか、NE の管理の仕組みを通して送るかの 2 つがあり、いつ、なぜ送るかは製品に任されています（7.1.1）。
+- TS 32.423 の 4.7 と 4.8（S-CSCF と P-CSCF の記録の中身）は Void で、Minimum と Medium で記録する IE の表がありません。HSS には、Cx の要求と応答の表があります（4.9）。
+- 記録はファイルにもストリームにも出せ、符号化は XML か GPB です（TS 32.423 5.1）。XML のファイルは `traceCollecFile` の下に `fileHeader` と `traceRecSession` を持ちます。Maximum では `msg` の `rawMsg` に、符号化されたままのメッセージを 16 進で入れます（A.1、A.2.2、D.1.1）。ファイルの名前の決まりは B.1 にあり、取り出し方と保存の仕方は製品ごとで、取り出す周期にも決まりはありません（B.2）。
+- XML のスキーマ（`traceData.xsd`）は A.2.2 の本文にだけあります。仕様書の書庫にも 3GPP Forge の `sa5/MnS` にも、スキーマのファイルはありません。本文をそのまま写したスキーマは libxml2 の `xmllint` では読み込めず、JDK の検査器では読み込めました。リポジトリに入れない理由と著作権の表示は、設計の記録に書きました。
+- Service Level Tracing の設定には、Cx の専用の AVP がありません。ユーザープロファイルの XML の `ServiceLevelTraceInfo` で S-CSCF に渡ります（TS 29.228 B.2.1、Annex E の Table E.2。中身の文法は TS 24.323）。プロファイルは SAA と PPR の User-Data で運ばれます（Table 6.1.2.2、Table 6.2.2.1）。SIP では Session-ID ヘッダの `logme` の印で、記録するダイアログを示します（RFC 8497 3.1、TS 24.229 4.8.1、5.1.2A.1.1、5.2.6.3.1、5.4.3.2）。S-CSCF から I-CSCF と P-CSCF へ 200 OK で引数を渡す決まり（TS 32.422 4.1.2.9.2）を運ぶ SIP のヘッダは、TS 24.229 の本文に見つかりませんでした。
+
+この実装への当てはめは [subscriber-trace.md](../design/subscriber-trace.md) にあります。
 
 ### このプロジェクトとの対応
 
@@ -141,7 +175,7 @@ Prometheus については、公式の Go のクライアント（`github.com/pr
 | 指標 | TS 32.409、TS 32.454 | 測定の名前と数える時点、KPI の式 | 測定のジョブ、granularity period、XML のファイル |
 | プロビジョニング | Bulk CM（TS 32.600 7.1） | まとめて送り、結果を 1 件ずつ返す考え方 | Bulk CM IRP のファイルの形式 |
 | 設定の履歴と戻し | Bulk CM の fallback（7.1） | 1 つの操作で前の構成に戻す考え方 | なし |
-| 呼の解析 | トレース（TS 32.421） | 利用者を指定して信号を記録する考え方、深さの段階 | トレースの起動の信号、TS 32.423 の形式 |
+| 呼の解析 | トレース（TS 32.421、TS 32.422、TS 32.423） | 標準のトレースを、HEP の写しと並べて作る。管理からの起動（OAM から S-CSCF と P-CSCF へ）、Trace Reference と Trace Recording Session Reference、深さ Maximum、TS 32.423 の XML のファイル（[subscriber-trace.md](../design/subscriber-trace.md)） | シグナリングでの起動（Service Level Tracing を含む）、深さ Minimum と Medium、GPB のストリーム、Trace failure notification のファイル |
 
 ## 2. OAM を作る前のコードとの差
 
@@ -1045,7 +1079,7 @@ CSCF の中の機能（たとえば 5GC（VoNR）の対応で加える EVS の o
 | 利用者で探す | 記録の中を、公開の識別子で探す。ダッシュボードの記録には上限があるので、網の全加入者を走査することにはならない | なし |
 | ログ | ノードが最近のログをメモリに決まった件数だけ持ち、保守用の API が Call-ID で絞って返す。OAM は、呼を選んだときに、その呼が通ったノードにだけ尋ねる。通ったノードは HEP の写しのノードの名前で分かる | (a) ログを集める仕組み（Grafana Loki など）を profile に足す。道具が増える。(b) コンテナのログを OAM が読む。Docker のソケットが要り、Kubernetes では別の方法になる |
 | 指標との関係 | ノードが自分で数える指標（5 章）と、観察役が数える件数を、別の物として両方持つ。2 つを比べると、HEP の取りこぼしや、数える時点の違いが分かる | 片方だけにする |
-| トレースとの関係 | 標準のトレース（TS 32.421）は、ノードが記録して管理の仕組みに送る。このプロジェクトでは、HEP の写しがその役をしている。違いを手順書に書く | TS 32.423 の形式で書き出す |
+| トレースとの関係 | HEP の写しを残し、標準のトレースを並べて作る。OAM が S-CSCF と P-CSCF に起動を指示し、2 つの役割は指示された利用者の呼と登録だけを TS 32.423 の XML のファイルに書いて、役割 `tce` に送る。2 つの違いは [subscriber-trace.md](../design/subscriber-trace.md) の「HEP の写しとの関係」の表にあり、手順書にも書く | HEP の写しにトレースの役をさせ、標準のトレースとの違いを手順書に書くだけにする。ラボのシーケンス図はそのままでよいが、利用者を指定して NE が記録する標準の形を見せられない |
 
 ## 12. 実装の分け方
 
@@ -1231,7 +1265,7 @@ TMF642（Alarm Management API）は、TM Forum が Apache-2.0 で公開してい
 - イメージに入っている元のイメージのパッケージ（BusyBox、Alpine Linux、glibc など）のライセンスは、1 つずつは確かめていません。元のイメージが何かは、Docker Hub の層の一覧で確かめました（5 章）。
 - Docker のデーモンが動いていない環境だったので、Prometheus と Grafana のイメージを取ってきて動かすことはしていません。確かめたのは、`docker compose config` での構文、`promtool check config` での Prometheus の設定、`promtool check rules` でのダッシュボードの PromQL です。Prometheus が設定を読み込めるか、Grafana がデータソースを用意してダッシュボードの JSON を読めるかは、動かして確かめていません。
 - TS 28.111 は、4 章から 6 章、7.1、7.3.1、7.3.2、7.3.8 の一部、7.4.1、7.5、8 章（8.9 を除く）、A.1、Annex B を読みました。`ThresholdCrossing` の使い方、警報の履歴の記録の形（7.3.8.6 の表）、A.2 と A.3 は見出しと短い本文だけです。
-- TS 28.622 の `ManagedElement` の属性の意味（`ManagedFunction` は 4.3.4 の表だけを読みました）、`ThresholdMonitor`、`PerfMetricJob`、`TraceJob` の中身は読んでいません。警報の属性の元になっている X.733 は読んでいません。X.731 は `www.itu.int` から読みました（1 章）。X.733 も、警報を作るときに読みました（「読んだ資料」の表）。
+- TS 28.622 の `ManagedElement` の属性の意味（`ManagedFunction` は 4.3.4 の表だけを読みました）、`ThresholdMonitor`、`PerfMetricJob` の中身は読んでいません。`TraceJob` は、加入者のトレースの調査で 4.3.30、4.3.57、4.3.76 を読みました。警報の属性の元になっている X.733 は読んでいません。X.731 は `www.itu.int` から読みました（1 章）。X.733 も、警報を作るときに読みました（「読んだ資料」の表）。
 - TS 32.409 は、4.1.1.1、4.1.2.4、4.1.2.8 のほかは見出しだけです。5 章の表で条項だけを書いた行は、測定の名前と数える時点を確かめていません。測定の定義の書き方（a から i の項目）を決めている仕様は確かめていません。
 - TS 32.454 は 5.1.1 と 5.2.1 だけを読みました。ほかの KPI の式は読んでいません。
 - TS 32.111-1、TS 28.552、TS 28.554 は表題だけです。TS 28.545 は、テキストに直せず読めませんでした。
@@ -1244,7 +1278,8 @@ TMF642（Alarm Management API）は、TM Forum が Apache-2.0 で公開してい
 - TS 23.335 の 5 章の情報の流れは、5.4 と 5.5 だけを読みました。TS 32.181 は 1 章だけです。
 - TS 29.505 の資源に許された方法は、5.2 の表で確かめました。本文を読んだのは `AuthenticationSubscription`（5.2.2）と `ProvisionedParamenterData`（5.2.14）、`ProvisionedParameterDataEntry`（5.2.14B）の節だけで、ほかの資源の節は読んでいません。
 - TM Forum の公式の文書（`www.tmforum.org` の Open API の一覧と TMF641 の利用の手引き）は読めませんでした。`www.tmforum.org` が自動の要求に challenge を返し、403 で断るためです。読んだのは、TM Forum が Apache-2.0 で公開している写しの OpenAPI の定義です。写しが公式の版と同じ中身であることは、リポジトリの README の記述に頼っています。写しにある最も新しい版（TMF641 は 4.2.0、TMF640 は 4.0.0）より新しい版があるかは確かめていません。
-- TS 32.422 の Service Level Tracing は、4.1.2.9 の先頭だけを読みました。SIP の信号でトレースの指示を運ぶ方法は読んでいません。
+- TS 32.422 の Service Level Tracing は、加入者のトレースの調査で 4.1.2.9 の全体と 4.2.3.5 を読み、設定と印の運び方を TS 29.228、TS 24.229、TS 24.323、RFC 8497 で確かめました（1 章の「トレース」）。S-CSCF から I-CSCF と P-CSCF へ 200 OK で引数を渡すときの SIP のヘッダは、TS 24.229 の本文の文字の検索では見つかりませんでした。すべての節を読んだわけではありません。
+- 加入者のトレースで条項を確かめられなかったことは、[unverified-clauses.md](../unverified-clauses.md) に挙げました。XML Schema が `base` の値の先頭の空白を取り除くよう処理系に求めているか、ファイルの名前の SenderType に S-CSCF と P-CSCF の値として何を書くか、TS 32.423 の 4.7 と 4.8 が Void になった経緯、TS 32.422 と TS 28.623 の深さの値の対応、Trace IRP の仕様が取り下げや凍結になっているか、ETSI の著作権の表示の例外の範囲、管理からの起動で IMS の NE が記録を始める時と Trace Recording Session Reference を割り当てることを定める IMS の条項です。
 - HSS を空から戻したあと、S-CSCF の再登録の SAR を今の HSS がどう扱うかは、試していません。
 - I-CSCF が否定の UAA に 403 を返す根拠（TS 24.229 5.3.1.3）と、登録を認可しないときの結果コード（TS 29.228 6.1.1.1 の step 5 の DIAMETER_AUTHORIZATION_REJECTED。基本のプロトコルの Result-Code で、RFC 6733 7.1.5）は、[hss-provisioning.md](../design/hss-provisioning.md) を書くときに本文で確かめました。読んだ版はその記録の「読んだ仕様」にあります。
 - 自作の指標の部品が 200 行ほどで書けるという見込みは、試作の 80 行（出力だけ）からの推定です。
