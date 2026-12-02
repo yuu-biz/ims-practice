@@ -57,21 +57,23 @@
 
 ## 11 のデッキ
 
-日英のデッキは同じ名前で、扱いも同じです。デッキの中身は組み直していません。
+日英のデッキは同じ名前で、扱いも同じです。デッキの中身は組み直していません。04-registration には入門のシーンを 2 つ足しました。
 
 | デッキ | 新しい構成での使い方 | 扱い | 残作業 |
 | --- | --- | --- | --- |
 | 00-go | 付録のコードを読むための Go | 再利用 | なし |
 | 01-packages | この実装で流れを追う（overview） | 再利用 | なし |
-| 02-network | この実装で流れを追う（overview）。`jobs` と `reading-map` は入門の network-layers の地図の参照 | 再利用 | 入門の 3 つの層の地図（シーン案の 2）を、無線とパケットコアを含む新しいデッキにする |
+| 02-network | この実装で流れを追う（overview）。`jobs` と `reading-map` は network-layers からこの構成の地図への参照 | 再利用 | なし。入門の 3 つの層の地図（シーン案の 2）は、新しいデッキ `phone-map` の `layers` にした |
 | 03-captures | この実装で流れを追う（observing） | 再利用 | なし |
-| 04-registration | `overview` は入門の first-registration の参照、ほかのシーンは中級 | 再利用 | IMS-AKA の初回登録の前・途中・後（シーン案の 3）を新しいシーンにする。今の `challenge` と `second-register` の nonce と H(A1) は SIP Digest の図で、IMS-AKA に流用しない |
-| 05-call | `overview`、`media`、`unregistered` は入門の first-call の参照、ほかのシーンは中級 | 再利用 | 信号と音声の経路（シーン案の 1）を新しいデッキの最初のシーンにする |
+| 04-registration | 新しい `aka-overview` と `aka-first` は入門の first-registration、ほかのシーンは中級。`overview` は SIP Digest の登録の全体の形 | 再利用、シーンを足した | なし。IMS-AKA の初回登録（シーン案の 3）は、全体のシーケンス図の `aka-overview` と、区間ごとに寄る地図の `aka-first` にした。`challenge` と `second-register` の nonce と H(A1) は SIP Digest の図のまま残し、IMS-AKA には流用していない |
+| 05-call | `overview`、`media`、`unregistered` は入門の first-call の参照、ほかのシーンは中級 | 再利用 | なし。信号と音声の経路（シーン案の 1）は、新しいデッキ `phone-map` の最初のシーン `signal-voice` にした |
 | 06-sms | 中級 | 再利用 | なし |
 | 07-mmtel | 中級 | 再利用 | なし |
 | 08-mrf | 中級 | 再利用 | なし |
 | 09-volte | 中級。`attach` は入門の connect-then-register の参照 | 再利用 | なし |
 | 10-interconnect | 中級 | 再利用 | なし |
+
+入門のために、旧デッキに無かったデッキ `phone-map`（電話の地図）を足しました。シーン案の 1 と 2 から作り、旧デッキの内容は移していません。番号を付けないのは、この構成のノードではなく電話の網に共通する形を見せるデッキだからです。
 
 ## 手順書
 
@@ -79,6 +81,4 @@
 
 ## 残作業
 
-- 入門の新しいデッキ（シーン案の 1 と 2）と、IMS-AKA の初回登録のシーン（シーン案の 3）を作り、入門の章の図をデッキから描く図に置き換えるかを決める。
 - 映像の候補の 1 本ずつに、問い、使う章、使うシーンを決める。
-- Zenn への書き出しで、新しい章の図と表の見え方を確かめる。
