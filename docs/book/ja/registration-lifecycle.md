@@ -20,7 +20,7 @@ UE が解除したときも、更新が間に合わず期限が切れたとき�
 
 | 購読者 | 始めるとき | SUBSCRIBE の経路 | P-Asserted-Identity | Expires |
 | --- | --- | --- | --- | --- |
-| P-CSCF | 秘密の識別子の最初の登録への 200 OK を UE に渡したあと（TS 24.229 5.2.3） | I-CSCF が LIR で S-CSCF を探して転送する | P-CSCF が Path に入れた URI `sip:term@pcscf...` | 3761 |
+| P-CSCF | プライベートユーザ識別子の最初の登録への 200 OK を UE に渡したあと（TS 24.229 5.2.3） | I-CSCF が LIR で S-CSCF を探して転送する | P-CSCF が Path に入れた URI `sip:term@pcscf...` | 3761 |
 | UE | 最初の登録への 200 OK を受けたあと（TS 24.229 5.1.1.3） | P-CSCF と Service-Route。I-CSCF を通らない | P-CSCF が付ける利用者の識別子 | 600000 |
 | IP-SM-GW | 第三者 REGISTER を受けたあと（TS 24.341 5.3.3.2） | I-CSCF が LIR で S-CSCF を探して転送する | IP-SM-GW の URI。iFC の ServerName と同じ | 3761 |
 
@@ -30,7 +30,7 @@ P-CSCF はホーム網の中にあるので、SUBSCRIBE をホーム網の入口
 
 ![P-CSCF の SUBSCRIBE は I-CSCF を通って S-CSCF に届き、NOTIFY は I-CSCF を通らずに P-CSCF へ届く](figures/04-registration.pcscf-subscribe.notify.svg)
 
-200 OK で購読のダイアログができると、そのあとの NOTIFY は、P-CSCF が SUBSCRIBE の Contact に書いたアドレスへ直接届きます。I-CSCF は経路に残らないので、NOTIFY を中継しません。P-CSCF はこの購読を秘密の識別子ごとに 1 回だけ作り、再登録では作り直しません。購読の更新は、ダイアログの中で S-CSCF へ直接送ります。購読が 1200 秒より長ければ期限の 600 秒前に、そうでなければ半分が過ぎたときに送ります（`ims.RefreshAfter`）。
+200 OK で購読のダイアログができると、そのあとの NOTIFY は、P-CSCF が SUBSCRIBE の Contact に書いたアドレスへ直接届きます。I-CSCF は経路に残らないので、NOTIFY を中継しません。P-CSCF はこの購読をプライベートユーザ識別子ごとに 1 回だけ作り、再登録では作り直しません。購読の更新は、ダイアログの中で S-CSCF へ直接送ります。購読が 1200 秒より長ければ期限の 600 秒前に、そうでなければ半分が過ぎたときに送ります（`ims.RefreshAfter`）。
 
 UE の SUBSCRIBE は、UE が出すほかの要求と同じく、P-CSCF と Service-Route を Route に入れます。そのため I-CSCF を通らず、登録した S-CSCF に届きます。
 
@@ -359,7 +359,7 @@ NOTIFY を受けた P-CSCF は、解除のときと同じく UE の IP の対応
 
 ## 網が登録を取り消す
 
-利用者の登録を終わらせるのは、UE だけではありません。運用者が HSS から加入を削除すると、HSS は利用者を登録している S-CSCF に RTR（Registration-Termination-Request、Cx のコマンド 304）を送ります（TS 29.228 6.1.3）。User-Name は秘密の識別子で、Deregistration-Reason の Reason-Code は PERMANENT_TERMINATION（0）です。
+利用者の登録を終わらせるのは、UE だけではありません。運用者が HSS から加入を削除すると、HSS は利用者を登録している S-CSCF に RTR（Registration-Termination-Request、Cx のコマンド 304）を送ります（TS 29.228 6.1.3）。User-Name はプライベートユーザ識別子で、Deregistration-Reason の Reason-Code は PERMANENT_TERMINATION（0）です。
 
 ![HSS が RTR を送り、S-CSCF は登録を消して rejected の NOTIFY を P-CSCF と UE に送り、RTA で答える](figures/04-registration.failures.rejected.svg)
 
@@ -445,7 +445,7 @@ Contact の無い REGISTER は、登録を変えません。S-CSCF が利用者�
 
 ## ラボが見せる登録
 
-ラボの **Registrations** パネルは、登録した公開の識別子ごとに 1 行を出し、Contact、期限、S-CSCF を並べます。識別子を選ぶと、最後の REGISTER のシーケンス図を描きます。ラボはノードに状態を問い合わせません。各ノードが送受信したメッセージのコピー（HEP）だけから、この表を組み立てます。
+ラボの **Registrations** パネルは、登録したパブリックユーザ識別子ごとに 1 行を出し、Contact、期限、S-CSCF を並べます。識別子を選ぶと、最後の REGISTER のシーケンス図を描きます。ラボはノードに状態を問い合わせません。各ノードが送受信したメッセージのコピー（HEP）だけから、この表を組み立てます。
 
 - REGISTER への 200 OK からは、P-Associated-URI のそれぞれの識別子に行を作ります。S-CSCF は Service-Route から読みます。
 - reg イベントの NOTIFY からは、識別子ごとの状態と期限を更新します。NOTIFY だけで知った識別子には REGISTER の Call-ID が無いので、シーケンス図を描けません。

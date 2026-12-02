@@ -14,7 +14,7 @@
 | 内容 | 移した知識と、そう扱った理由。訂正と削除では、その根拠 |
 | 扱い | 保持、再編集、統合、移動、課題から解説へ、訂正、削除 のどれか |
 | 行き先 | 移した先のファイルと見出しのアンカー、またはデッキのシーンの id。`docs/book/ja/x.md#見出し` のようにバッククォートで囲み、複数なら並べる |
-| 確かめる語 | 行き先のその節に残っているべき語。訂正と削除では、消してよい語 |
+| 確かめる語 | 行き先のその節に残っているべき語。訂正と削除では、消してよい語。語ごとにバッククォートで囲み、語にバッククォートが含まれるときは二重のバッククォートで囲む |
 
 検査は、行き先のファイルと見出しやシーンがあること、確かめる語がその節にあること、旧スライドのリンク、行の中のコード、コードの行、表のセルが、いまのデッキか行き先のファイルに残っていることを確かめます。表の行の意味が旧スライドと同じかは、行を書いた人が確かめます。
 
@@ -44,6 +44,7 @@
 | 次の回 | 次に読むのは通話で、ここで決まる経路と IP の対応付けを使うこと。後片付けの 2 つのコマンドと、その違い | 移動 | `slides/decks/ja/04-registration.md#このデッキで分かること`、`slides/decks/ja/04-registration.md#自分で動かす場合` | `Path、Service-Route、IP の対応付け`、`docker compose --profile ue down --rmi all -v --remove-orphans`、`call.md` |
 | 失敗の例 | 表の「試し方」の列の、操作を指示する文を、起きることの言い方（運用者が加入を削除する）に書き直した。操作の手順はラボの手順書へのリンクに残る | 削除 |  | `ラボの手順書の「網が登録を取り消す」のとおり、登録中の加入を OAM から削除する。` |
 | ラボで同じ流れを見る | 画面を開いて選ぶ指示を、パネルが見せるものの説明に変えた。表の組み立て方と、Cx との結び付きが推定であることは本の章で説明する | 再編集 | `slides/decks/ja/04-registration.md#ラボで同じ流れを見る`、`docs/book/ja/registration-lifecycle.md#ラボが見せる登録` | `Registrations`、`HEP`、`推定` |
+| 最初の REGISTER と DNS（1、2） | private と public の user identity を「秘密」「公開」と訳していた。private は秘密の意味ではなく、TS 23.228 4.3.3.1 と 4.3.3.2 の名前どおり「プライベートユーザ識別子」「パブリックユーザ識別子」に改めた。セルの意味は変えていない | 訂正 |  | `` `username` に秘密の識別子。`nonce` と `response` は空。 `` |
 
 ## en/04-registration.md
 
@@ -349,6 +350,7 @@
 | 2 つのコンテキストとラッチング（12） | 2 つのコンテキスト、RTP が中継ノードを 2 回通ること、ラッチングの理由、RTCP の中身を箇条書きで説明していたページ。中継ノードを開き、4 つのターミネーションのあいだの RTP の流れ、それぞれの送り先、ラッチングで変わる UE 側の送り先を段階で見せ、説明の文はシーンの詳しい説明に移した | 統合 | `slides/decks/ja/05-call.md#media` | `自分の側のコンテキストだけ`、`NAT の後ろの UE のため`、`CNAME` |
 | 通話の区間 | 区間と手順の番号の表と、それがデッキの地図であること。表だけのページを、全体の流れのシーンに統合した。シーンの段階を区間ごとの 3 つ（発信側、網の入口、着信側）にし、段階の題に区間の名前を入れた。表は詳しい説明に置き、応答と音声と切断の区間もそこにある | 統合 | `slides/decks/ja/05-call.md#overview` | `手順書のシーケンス図の番号 1 から 13`、`発信者を確かめ、AS を通し、番号を SIP URI に変える。`、`RTP が中継ノードを通る。BYE で終わる。` |
 | 全体の流れ | 詳しい説明にあった、INVITE の道のシーケンス図のブロック。同じ参加者と段を、同じシーンの図が描いている（段階の題の括弧に手順の番号がある）。詳しい説明のページに区間の表を置くと pptx の 1 ページに収まらないため、重なる図を外した | 削除 |  | `UE 1, P-CSCF, S-CSCF, MMTel AS, I-CSCF, HSS, UE 2`、`UE 1 -> P-CSCF -> S-CSCF: INVITE (orig) // 1 - 2`、`S-CSCF -> MMTel AS: INVITE (orig) // 3`、`S-CSCF <- MMTel AS: 新しい INVITE`、`S-CSCF -> I-CSCF: INVITE // 4`、`I-CSCF <-> HSS: LIR, LIA // 5`、`I-CSCF -> S-CSCF: INVITE (term) // 6`、`S-CSCF -> MMTel AS: INVITE (term)`、`S-CSCF -> P-CSCF: INVITE (term) // 6`、`P-CSCF -> UE 2: INVITE (term) // 7` |
+| I-CSCF と LIR（4、5） | private と public の user identity を「秘密」「公開」と訳していた。private は秘密の意味ではなく、TS 23.228 4.3.3.1 と 4.3.3.2 の名前どおり「プライベートユーザ識別子」「パブリックユーザ識別子」に改めた。セルの意味は変えていない | 訂正 |  | `着信者の公開の識別子が入る。` |
 
 ## en/05-call.md
 
@@ -402,6 +404,7 @@
 | 次の回 | 2 つの境界と 5GC の 5QI の話は、アクセス網の境界のスライドと、本の 5GC の節に移した。網間接続の手順書へのリンクは作っていないもののスライドに残した | 移動 | `slides/decks/ja/09-volte.md#ue-とアクセス網の境界をコードで見る`、`slides/decks/ja/09-volte.md#作っていないもの`、`docs/book/ja/access-and-borders.md#5gc-の部品について`、`docs/guide/ja/volte.md#後片付け` | `5QI 5`、`PolicyControl`、`網間接続の手順書`、`--profile phones` |
 | 次の回 | 後片付けのコマンドは、手順書の「後片付け」のものに任せた。手順書のものは `phones` のプロファイルも止め、イメージは残す | 訂正 | `docs/guide/ja/volte.md#後片付け` | `docker compose --profile ue --profile volte down --rmi all -v --remove-orphans` |
 | 識別子をキャプチャで見る | キャプチャの 4 行と、IMSI がどの要求にも現れないことを確かめるフィルタは、識別子のシーンの詳しい説明に移した。S-CSCF が P-Associated-URI を並べること、端末が最初の URI を既定の識別子として覚えること、P-CSCF が P-Asserted-Identity を入れることは、シーンの段階とフィールドで見せる | 統合 | `slides/decks/ja/09-volte.md#identity` | `P-Associated-URI`、`P-Preferred-Identity`、`frame contains "sip:001010000000010@ims"` |
+| ISIM の無い端末の識別子 | private と public の user identity を「秘密」「公開」と訳していた。private は秘密の意味ではなく、TS 23.228 4.3.3.1 と 4.3.3.2 の名前どおり「プライベートユーザ識別子」「パブリックユーザ識別子」に改めた。セルの意味は変えていない | 訂正 |  | `一時的な公開の識別子（temporary public user identity）`、`既定の公開の識別子（default public user identity）`、`秘密の識別子（private user identity）` |
 
 ## en/09-volte.md
 

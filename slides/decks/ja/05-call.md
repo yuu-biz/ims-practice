@@ -115,7 +115,7 @@ events:
     at: pcscf.sdp
     slot: c
     fields:
-      - P-Asserted-Identity: UE 1 の既定の公開の識別子
+      - P-Asserted-Identity: UE 1 の既定のパブリックユーザ識別子
       - Record-Route: P-CSCF。あとの要求がここを通る
       - "SDP の `c=` と `m=`": コンテキスト 1 のコア側のターミネーション
   - id: inv-p-s
@@ -125,7 +125,7 @@ events:
     proto: SIP
     fields:
       - Route: "Service-Route の `sip:orig@scscf...`"
-      - P-Asserted-Identity: UE 1 の既定の公開の識別子
+      - P-Asserted-Identity: UE 1 の既定のパブリックユーザ識別子
       - "SDP の `c=` と `m=`": 中継ノードの 172.28.0.50
   - id: s-orig
     do: 発信者を担当すると判断する
@@ -1435,7 +1435,7 @@ steps:
 | --- | --- |
 | S-CSCF の DNS の問い合わせ | 登録のときと同じ NAPTR と SRV。I-CSCF が見つかる。 |
 | S-CSCF から先の Via | `SIP/2.0/TCP`。INVITE が 1300 バイトを超えた。 |
-| LIR | 着信者の公開の識別子が入る。 |
+| LIR | 着信者のパブリックユーザ識別子が入る。 |
 | LIA | DIAMETER_SUCCESS と、UE 2 が登録している S-CSCF の Server-Name。 |
 | I-CSCF が転送する INVITE | Route の先頭にその S-CSCF。Record-Route は付かない。 |
 

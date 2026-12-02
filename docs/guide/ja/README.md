@@ -145,7 +145,7 @@ docker compose run --no-deps -d --name registered-ue ue register
 docker compose exec valkey valkey-cli --scan --pattern 'ims:*'
 ```
 
-`-deregister-after` を付けない `ue register` は、止めるまで登録したままです。そのため、キーを見ているあいだも登録は残っています。キーは、この構成の接頭辞、書いた役割、項目の種類、その項目を引くための名前を、この順に並べたものです。その中に、次の 3 つがあります。どれも加入者 1 の秘密の識別子で引くキーです。
+`-deregister-after` を付けない `ue register` は、止めるまで登録したままです。そのため、キーを見ているあいだも登録は残っています。キーは、この構成の接頭辞、書いた役割、項目の種類、その項目を引くための名前を、この順に並べたものです。その中に、次の 3 つがあります。どれも加入者 1 のプライベートユーザ識別子で引くキーです。
 
 ```text
 ims:hss:subscriber:001010000000001@ims.mnc001.mcc001.3gppnetwork.org

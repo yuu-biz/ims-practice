@@ -12,7 +12,7 @@
 
 ## この章で扱う構成
 
-例は、`deploy/compose` の構成で、SIP Digest で登録するソフトフォン型の UE です。この構成の S-CSCF は 1 台で、状態を自分のプロセスに置きます。後半では、S-CSCF の状態を共有の保存先（Valkey）に置き（`deploy/redundancy` の構成）、さらに同じ保存先を複数の台が分け合う場合を考えます。Compose の構成が動かす S-CSCF は 1 台です。複数の台の動きは、Go の試験が 2 つの台を 1 つの保存先の上で動かして確かめています。この実装の S-CSCF は、秘密の識別子 1 つにつき Contact を 1 つだけ保存します（reg-id を使わない場合の TS 24.229 5.4.1.2.2A）。
+例は、`deploy/compose` の構成で、SIP Digest で登録するソフトフォン型の UE です。この構成の S-CSCF は 1 台で、状態を自分のプロセスに置きます。後半では、S-CSCF の状態を共有の保存先（Valkey）に置き（`deploy/redundancy` の構成）、さらに同じ保存先を複数の台が分け合う場合を考えます。Compose の構成が動かす S-CSCF は 1 台です。複数の台の動きは、Go の試験が 2 つの台を 1 つの保存先の上で動かして確かめています。この実装の S-CSCF は、プライベートユーザ識別子 1 つにつき Contact を 1 つだけ保存します（reg-id を使わない場合の TS 24.229 5.4.1.2.2A）。
 
 時間の値は、断らないかぎりこの実装の既定値です。reg-await-auth は 4 分（TS 24.229 Table 7.8.1）、期限の来たものを探す見回りは 1 秒ごと、見つけた期限を 1 台が借りる時間（期限の借り）と利用者ごとのロックのリースは、どちらも 15 秒です。試験はこれらを短くして動かします。
 
@@ -30,8 +30,8 @@
 | 401 のあとで reg-await-auth を始める | TS 24.229 5.4.1.2.1 の手順 7 | 次の REGISTER を待つタイマーです。 |
 | タイマーが動いているかで手順が分かれる | TS 24.229 5.4.1.2.2A | 動いていなければ、認証を新しく始めます。動いていれば、答えの Call-ID が最後の問いを運んだ 401 の Call-ID と同じときだけ先へ進み、タイマーを止めて答えを確かめます。 |
 | 待っているあいだに届いた最初の REGISTER | TS 24.229 5.4.1.2.3 | タイマーを止め、認証が無かったものとして新しい問いを返します。 |
-| 時間切れは認証の失敗 | TS 24.229 5.4.1.2.3 の NOTE 2 | すでに登録している公開の識別子は、登録したまま残します。 |
-| MAR を受けた HSS が認証中の印を付ける | TS 29.228 6.3.1 | SIP Digest と IMS-AKA の認証では、HSS は MAR の秘密の識別子と公開の識別子の組に、認証中の印（authentication pending flag）を付けます。登録済みの利用者で、S-CSCF の名前が保存したものと同じときは付けません。 |
+| 時間切れは認証の失敗 | TS 24.229 5.4.1.2.3 の NOTE 2 | すでに登録しているパブリックユーザ識別子は、登録したまま残します。 |
+| MAR を受けた HSS が認証中の印を付ける | TS 29.228 6.3.1 | SIP Digest と IMS-AKA の認証では、HSS は MAR のプライベートユーザ識別子とパブリックユーザ識別子の組に、認証中の印（authentication pending flag）を付けます。登録済みの利用者で、S-CSCF の名前が保存したものと同じときは付けません。 |
 | 時間切れを聞いた HSS | TS 29.228 6.1.2.1 | Server-Assignment-Type が AUTHENTICATION_TIMEOUT の SAR を受けた HSS は、登録の状態を変えません。S-CSCF の名前を消すのは、利用者が Not Registered のときだけです。認証中の印が付いていれば、それを外します。 |
 | 要求に応えられない HSS | TS 29.228 6.1.2.1 | データベースの誤りなどで SAR に応えられない HSS は、DIAMETER_UNABLE_TO_COMPLY を返し、登録の状態を変えません。 |
 | IMS-AKA の仮の保護も同じ時間で切れる | TS 24.229 3.1、5.2.2.2 | 401 のときに UE と P-CSCF が張る仮のセキュリティアソシエーションは、SIP の上での寿命が reg-await-auth と同じです。 |
@@ -40,7 +40,7 @@
 
 ## 要求を見分ける値と状態
 
-S-CSCF が利用者ごとに持つ記録は 2 つです。どちらも秘密の識別子で引きます。登録の記録 `Registration` は、Contact、有効期限 `Expires`、保存先がこの記録を忘れる時刻 `KeepUntil`、その登録を最後に変えた REGISTER の `CallID` と `CSeq` を持ちます。認証の途中の記録 `Challenge` は、401 に入れた nonce、401 を受けた REGISTER の Call-ID、HSS の名前、それに 2 つの時刻を持ちます。
+S-CSCF が利用者ごとに持つ記録は 2 つです。どちらもプライベートユーザ識別子で引きます。登録の記録 `Registration` は、Contact、有効期限 `Expires`、保存先がこの記録を忘れる時刻 `KeepUntil`、その登録を最後に変えた REGISTER の `CallID` と `CSeq` を持ちます。認証の途中の記録 `Challenge` は、401 に入れた nonce、401 を受けた REGISTER の Call-ID、HSS の名前、それに 2 つの時刻を持ちます。
 
 [internal/scscf/store.go](../../../internal/scscf/store.go)
 
@@ -122,7 +122,7 @@ func (s *SCSCF) putChallenge(ch Challenge) error {
 }
 ```
 
-`Expires` は今から reg-await-auth の後、`KeepUntil` はそこからさらに reg-await-auth の後です。保存先は、記録を書くときに、期限の索引にも `Expires` の時刻で 1 つの項目を入れます。この項目は秘密の識別子と nonce で名前が付いています。Valkey に置く Store は、記録そのものに `KeepUntil` までの生存時間を付けます。プロセスの中の Store も、`KeepUntil` を過ぎた記録を返さず、読んだときに捨てます。
+`Expires` は今から reg-await-auth の後、`KeepUntil` はそこからさらに reg-await-auth の後です。保存先は、記録を書くときに、期限の索引にも `Expires` の時刻で 1 つの項目を入れます。この項目はプライベートユーザ識別子と nonce で名前が付いています。Valkey に置く Store は、記録そのものに `KeepUntil` までの生存時間を付けます。プロセスの中の Store も、`KeepUntil` を過ぎた記録を返さず、読んだときに捨てます。
 
 401 からの時間で並べると、次のようになります。
 
@@ -271,7 +271,7 @@ func (s *Store) RegistrationOf(ctx context.Context, publicID string) (scscf.Regi
 }
 ```
 
-公開の識別子から登録を引く `RegistrationOf` は、保存先の時計で `Expires` を過ぎた登録を、無いものとして返します。`internal/scscf/session_test.go` の `TestTerminatingCallAfterTheExpiryDoesNotGoToTheContact` は、見回りを 1 時間に 1 回にして、期限を過ぎたがまだ残っている登録の利用者に着信を送ります。結果は 480 で、要求は期限の切れた Contact へ届きません。
+パブリックユーザ識別子から登録を引く `RegistrationOf` は、保存先の時計で `Expires` を過ぎた登録を、無いものとして返します。`internal/scscf/session_test.go` の `TestTerminatingCallAfterTheExpiryDoesNotGoToTheContact` は、見回りを 1 時間に 1 回にして、期限を過ぎたがまだ残っている登録の利用者に着信を送ります。結果は 480 で、要求は期限の切れた Contact へ届きません。
 
 登録状態の購読を更新したあとの NOTIFY も、同じように時刻を確かめます（`internal/scscf/regevent.go` の `currentRegInfo`）。`internal/scscf/regevent_test.go` の `TestRegEventRefreshReportsTheBindingAsItIsThen` は、見回りを 1 時間に 1 回にして、P-CSCF の購読を登録の `Expires` の前とあとで更新します。前の更新では、NOTIFY は contact を `active` とし、残りの秒数を伝えます。あとの更新では、期限はまだ処理されていませんが、NOTIFY は contact を `terminated` の `expired` とし、購読を終わらせます。
 
@@ -334,7 +334,7 @@ RFC 3261 10.3 は、1 つの REGISTER を不可分に処理するよう求めて
 	defer unlock()
 ```
 
-ロックの名前は秘密の識別子です。登録の記録も認証の記録も、同じ秘密の識別子で引きます。期限の処理（`regAwaitAuthExpired`、`registrationExpired`）と、HSS からの RTR と PPR の処理も、同じロックを取ります。
+ロックの名前はプライベートユーザ識別子です。登録の記録も認証の記録も、同じプライベートユーザ識別子で引きます。期限の処理（`regAwaitAuthExpired`、`registrationExpired`）と、HSS からの RTR と PPR の処理も、同じロックを取ります。
 
 ロックの実体は、構成で変わります。状態をプロセスに置く S-CSCF は、プロセスの中のロック（`ims.UserLocks`）を使います。状態を共有の保存先に置く S-CSCF は、保存先の中のロック（`internal/kvstore/kvlock`）を使います。どちらも同じ `ims.UserLocker` のインタフェースなので、S-CSCF のコードは同じです。
 
@@ -418,10 +418,10 @@ func (l *Locker) release(key, version string) {
 | ロックの範囲 | 起きること |
 | --- | --- |
 | 役割全体で 1 つ | 正しさは保てるが、1 人の利用者の Cx の往復（最大 5 秒）が、すべての利用者を待たせる。利用者が増えるほど、待ちが伸びる。 |
-| Call-ID ごと、Contact ごと | 認証の記録は秘密の識別子ごとに 1 つで、待っているあいだの最初の REGISTER は、別の Call-ID で届いても、それを置き換える。別の Contact の登録は、古い Contact を置き換える。期限の処理は Call-ID を持たない。どれも同じ利用者の記録を、別々のロックの下で読み書きすることになる。 |
+| Call-ID ごと、Contact ごと | 認証の記録はプライベートユーザ識別子ごとに 1 つで、待っているあいだの最初の REGISTER は、別の Call-ID で届いても、それを置き換える。別の Contact の登録は、古い Contact を置き換える。期限の処理は Call-ID を持たない。どれも同じ利用者の記録を、別々のロックの下で読み書きすることになる。 |
 | 書くときだけ取る | 読んで比べてから書くまでのあいだに、別の台が記録を変えられる。比べた値は、書くときにはもう古いかもしれない。 |
 
-ロックの範囲は、1 つの手順が読み書きする記録の範囲と同じにします。この実装では、それが秘密の識別子です。
+ロックの範囲は、1 つの手順が読み書きする記録の範囲と同じにします。この実装では、それがプライベートユーザ識別子です。
 
 ## この説明の根拠
 

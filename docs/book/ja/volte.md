@@ -222,11 +222,11 @@ volte10 のカードには USIM があり、ISIM がありません。USIM に�
 
 | 識別子 | 値 | 現れる場所 |
 | --- | --- | --- |
-| 秘密の識別子 | `001010000000010@ims.mnc001.mcc001.3gppnetwork.org` | Authorization の `username` と、Cx の User-Name |
-| 一時的な公開の識別子 | `sip:001010000000010@ims.mnc001.mcc001.3gppnetwork.org` | REGISTER の From と To、Cx の Public-Identity |
-| 既定の公開の識別子 | `sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org` | 200 OK の最初の P-Associated-URI と、そのあとの From と P-Asserted-Identity |
+| プライベートユーザ識別子 | `001010000000010@ims.mnc001.mcc001.3gppnetwork.org` | Authorization の `username` と、Cx の User-Name |
+| 一時的なパブリックユーザ識別子 | `sip:001010000000010@ims.mnc001.mcc001.3gppnetwork.org` | REGISTER の From と To、Cx の Public-Identity |
+| 既定のパブリックユーザ識別子 | `sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org` | 200 OK の最初の P-Associated-URI と、そのあとの From と P-Asserted-Identity |
 
-一時的な公開の識別子には IMSI が入っているので、この網の HSS はそれを規制しています。S-CSCF は 200 OK の P-Associated-URI に、規制されていない識別子だけを、既定の識別子を先頭にして並べます（TS 24.229 5.4.1.2.2F）。端末はその先頭を既定の識別子として覚え、通話とショートメッセージの From に使います。そのため、REGISTER のほかの要求に IMSI は現れません。
+一時的なパブリックユーザ識別子には IMSI が入っているので、この網の HSS はそれを規制しています。S-CSCF は 200 OK の P-Associated-URI に、規制されていない識別子だけを、既定の識別子を先頭にして並べます（TS 24.229 5.4.1.2.2F）。端末はその先頭を既定の識別子として覚え、通話とショートメッセージの From に使います。そのため、REGISTER のほかの要求に IMSI は現れません。
 
 ## 信号の経路を見張る Rx のセッション
 
