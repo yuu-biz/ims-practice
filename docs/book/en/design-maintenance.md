@@ -6,15 +6,49 @@ When the process of a node is stopped, when it disappears all at once, or when t
 
 This chapter compares four cases for five kinds of work: new registrations, new calls, calls in progress, Diameter requests in flight, and short messages held for delivery. The four cases are: taking the node out for maintenance, stopping it in order, its process disappearing, and losing the store.
 
-![New work is refused during shutdown. The role locks once no users remain or the deadline expires.](illustrations/design-maintenance.svg)
+The conclusions of this implementation come first. A node taken out refuses only new work, and serves what carries on the work it has begun, such as the requests within a dialog. When the process of a node is stopped or disappears, what remains is the state in a shared store and the requests that the other side sends again. When the store is lost, the registrations and the short messages it held are gone too. A call in progress at the MMTel AS stops with the process. The calls of an earlier process are ended with a BYE by an IBCF instance created again under the same name. This network has one instance of each role, so while a node is out, users see failures too.
 
-## The setups and what this chapter assumes
+The chapter goes through what the standards settle, the properties this implementation keeps, the operation that takes a node out and its answer, what each role refuses and carries on, the five kinds of work in the four cases, the order of an orderly stop, the ways to choose from, and the choices and limits of this implementation.
+
+Where state lives and how several instances take it over is in [What several nodes and failures hand over](design-shared-state.md); what happens when an application server does not answer is in [When an application server is not available](design-as-unavailable.md); and retransmitted and duplicated short messages are in [Retransmitted and duplicated SMS](design-sms-duplicates.md).
+
+## What the standards settle
+
+A design that takes nodes out can only choose on top of what the standards fix. The constraints that bear on this chapter are these.
+
+| What the standard says | What it means for the design |
+| --- | --- |
+| The values of the administrative and the operational state are those of TS 28.622 5.3.1 and 5.3.3, and the transitions follow ITU-T X.731 7.1.3 | Taking a node out, and the state that results, are told in these values and transitions |
+| The interface between the manager and the managed nodes is left to each product (TS 32.600 4.2.1.3) | The form of the maintenance API is this implementation's own |
+| The Retry-After of a 503 asks the client not to send that server another request for that many seconds (RFC 3261 21.5.4) | A refusal can tell the sender how long to avoid the instance |
+| A SIP sender tries the next server that DNS gave it on a 503, and when it cannot connect or no answer comes (RFC 3263 4.3) | A refused request, and one with no answer, can move to the next instance |
+| A proxy does not pass upstream a 503 it receives (RFC 3261 16.7 step 6) | A proxy tells upstream of a refusal downstream with another response |
+| A UE that gets a 503 with a Retry-After longer than its Timer F treats the P-CSCF as unavailable (TS 24.229 5.1.1.2.1) | Through the length of the Retry-After, a P-CSCF can send its UEs to register through another P-CSCF |
+| The party that gets a 481 ends the dialog (RFC 3261 12.2.1.2). A UAS that has restarted may accept and carry on a request for a dialog it does not know, or refuse it (12.2.2) | Whether an instance created again carries on the calls of a B2BUA or refuses them is a choice within the standard |
+| An IBCF that controls the transport plane can release a session itself (TS 24.229 5.10.2.4, 5.10.3.4) | The calls of an earlier process can be ended with a BYE from the records |
+| A DPR says that the node is about to disconnect (RFC 6733 5.4). With the Disconnect-Cause `REBOOTING`, the peer may connect again later (5.4.3) | A Diameter node can move its senders to the next instance by closing its connections, and come back later |
+| A request with no answer may be sent again to another peer with the T flag, and the receiver tells duplicates apart by the End-to-End Identifier and the Origin-Host (RFC 6733 5.5.4) | A request in flight moves to the next instance, and the same request may arrive twice |
+| DIAMETER_TOO_BUSY may be used only when a request names one server and that server cannot serve it (RFC 6733 7.1.3) | A request to the HSS that names no host cannot be refused with this answer |
+| A node takes connections on port 3868 at all times (RFC 6733 2.1) | To stop listening is to depart from the standard |
+| An IMS-AGW or MRFP tells its controllers that it goes out of service with a ServiceChange with the method `GRACEFUL` (TS 29.334 5.17.3.2, TS 23.333 8.30) | Taking a media relay out is, by the standard, told to its controllers over H.248 |
+
+The standards leave other things open: which work to refuse while out of service and which to carry on; what to count as users, and when to become `LOCKED`; whether a shut down has a deadline, and how long it is. This chapter compares the choices in that open part. A way that goes against the standard, such as answering DIAMETER_TOO_BUSY to requests that name no host, is not among them. Two points of this implementation still differ from the standard. The HSS and the SC stop listening while out of service, which is a deliberate departure. The media relay tells no controller that it is out of service, which is a simplification. Both are explained in the section on the choices of this implementation and its limits.
+
+## The properties this implementation keeps
+
+This implementation is built so that the following properties hold when a node is taken out, stopped or lost. Each section below is a mechanism that keeps one of them.
+
+1. **Only new work is refused, never what carries on the work begun.** A SIP role taken out still serves the requests within a dialog, such as the BYE of a call in progress: refusing it would keep that call from ending properly.
+2. **A refusal leaves the sender able to pick the next instance.** In SIP that is a 503 with Retry-After, in Diameter a DPR, and over the control of a media relay a 503 to `Add`.
+3. **`LOCKED` promises only what was counted.** A role counts what this process holds, not by searching the store, so that nothing walks all the subscribers. A deadline or a lock that cuts what is left makes it `LOCKED` as well.
+4. **Stopping does not break the state that the instances share.** An orderly stop ends the work that the roles do of their own accord, then the SIP stacks, then the Diameter connections.
+5. **What cannot be read is not taken for what is not there.** When the store cannot be read, the answer is 500 in SIP and DIAMETER_UNABLE_TO_COMPLY in Diameter.
+
+## The setups of this chapter
 
 There are two setups. In `deploy/compose` each role runs on one node and keeps its state in the memory of the process. With `deploy/redundancy/redundancy.yaml` on top, the roles that hold state keep it in a shared Valkey store, and a node created again under the same name finds there what its earlier process left.
 
 Every node of the Compose project serves a maintenance API on port 8085. The OAM server can send the same request to every node of a role. The API is this project's own: the interface between the manager and the managed nodes is left to each product (TS 32.600 4.2.1.3).
-
-Where state lives and how several instances take it over is in [What several nodes and failures hand over](design-shared-state.md); what happens when an application server does not answer is in [When an application server is not available](design-as-unavailable.md); and retransmitted and duplicated short messages are in [Retransmitted and duplicated SMS](design-sms-duplicates.md).
 
 ## Taking a node out of service, and the answer
 
@@ -25,6 +59,8 @@ Each role has two states. The administrative state is set by the operator, and t
 | `UNLOCKED` | May serve its users | At start, and on an unlock |
 | `SHUTTINGDOWN` | May serve only the users it has | On a shut down, while users are left |
 | `LOCKED` | Serves no one | On a lock; when a `SHUTTINGDOWN` role has no user left; when the deadline of a shut down has passed |
+
+![A role that gets a shut down refuses new work, and locks once no user is left or the deadline passes](illustrations/design-maintenance.svg)
 
 The operational state is `ENABLED` or `DISABLED`. The S-CSCF and the I-CSCF, for example, are `DISABLED` while no instance of the HSS takes their Cx requests.
 
@@ -184,7 +220,7 @@ After a shut down, a `SHUTTINGDOWN` HSS keeps its connections and answers the re
 
 Its peers have not been told to stop, though, and go on sending requests. While registrations keep arriving, the count may never reach zero. The deadline bounds that. When the deadline passes, or on a lock, the HSS closes its connections with requests still being answered. An answer that was on its way out is dropped, and the sender gets none.
 
-A sender left with a request that has no answer sends it again to the next instance once it learns that the connection has gone. That is the failover of RFC 6733 5.5.4, and the request sent again carries the T flag. `diameter.PeerGroup` of this project does so. A request that names one instance in Destination-Host cannot be sent elsewhere. The UAR, the LIR, the MAR, the SAR for an unregistered user and the Sh requests carry only a Destination-Realm, so any instance of the realm may take them.
+A sender left with a request that has no answer sends it again to the next instance once it learns that the connection has gone. That is the failover of RFC 6733 5.5.4, and the request sent again carries the T flag. `diameter.PeerGroup` of this project does so. A request that names one instance in Destination-Host cannot be sent elsewhere, since the group of the HSS instances holds no relay agent that would carry it on to the instance it names. The UAR, the LIR, the MAR, the SAR for an unregistered user and the Sh requests carry only a Destination-Realm, so any instance of the realm may take them.
 
 The Disconnect-Cause of the DPR is `REBOOTING`, which lets the peer connect again later (RFC 6733 5.4.3). An HSS that is unlocked gets its peers back at their next attempt.
 
@@ -247,7 +283,7 @@ The ways to take a node out fall into four. This implementation combines them pe
 
 **Letting the senders retry** has a constraint from the standard on how to refuse. An HSS that answered every new request with DIAMETER_TOO_BUSY can be imagined, but that answer may be used only when a request names one server and that server cannot serve it (RFC 6733 7.1.3). Most requests to the HSS name no host, so the answer would be wrong. That is why the HSS and the SC close their connections with a DPR.
 
-## The choice of this implementation and its limits
+## What this implementation chooses, and its limits
 
 - **The HSS and the SC do not listen on port 3868 while out of service.** RFC 6733 2.1 requires a node to take connections on this port at all times. This implementation departs from that, only while the node is out of service. The `REBOOTING` it sent says that the node is about to reboot (5.4.3), and a rebooting node holds no socket either, so a refused connection and another attempt after Tc are what the peer expects. It is a deliberate departure from the standard, not a choice the standard leaves open.
 - **The media relay tells no controller that it is out of service.** A real IMS-AGW or MRFP tells its controllers with a ServiceChange with the method `GRACEFUL`. Here a controller learns of it when its next `Add` is refused (a `SIMPLIFIED:` in the code; TS 29.334 5.17.3.2, TS 23.333 8.30).
@@ -257,7 +293,7 @@ The ways to take a node out fall into four. This implementation combines them pe
 - **This network has one instance of each role.** A refused sender has no next instance, so while a node is out, users see failures.
 - **The Compose scenarios check the behaviour with no work in progress.** `scripts/e2e-maintenance-sip.sh`, `scripts/e2e-maintenance-hss.sh` and `scripts/e2e-maintenance-sms.sh` take a node out while it has nothing in progress, and check in the capture that the node, `LOCKED` at once, refuses new work, and that it comes back after the unlock. `scripts/e2e-fault.sh` stops, kills and recreates the MMTel AS node, which holds no registration and no call, and checks that the fault agent works. What happens with work left is what the Go tests below check.
 
-## What this explanation rests on
+## What was checked
 
 The explanation of this chapter was checked against the following code and tests. Each test was run and passes as a Go test of this repository. The Compose scenarios were read, not run, for this chapter.
 
@@ -274,7 +310,5 @@ The explanation of this chapter was checked against the following code and tests
 - `TestACallGoesOnWhenItsRecordCannotBeWritten` and `TestAnInstanceThatCannotReadItsCallsDoesNotStart` in `internal/ibcf/storefailure_test.go`. A call goes on when the records after its answer cannot be written, and an instance that cannot read the records of its earlier process does not start.
 - `TestRegisterWhenTheStoreFails` in `internal/scscf/storefailure_test.go` and in `internal/pcscf/storefailure_test.go`, and `TestInviteWhenTheStoreFails` in `internal/pcscf/storefailure_test.go`. While the store cannot be used, a REGISTER, and an INVITE from the UE or to it, get 500 and go no further.
 - `TestRequestsWhoseSubscriberCannotBeRead` in `internal/hss/storefailure_test.go`. An HSS that cannot read its store answers each request with DIAMETER_UNABLE_TO_COMPLY.
-
-## If you want to run it yourself
 
 The steps to take each node out of service, and what a capture shows, are in these guide sections: [Take the S-CSCF out of service](../../guide/en/registration.md#take-the-s-cscf-out-of-service), [Take the P-CSCF out of service](../../guide/en/registration.md#take-the-p-cscf-out-of-service), [Take the I-CSCF out of service](../../guide/en/registration.md#take-the-i-cscf-out-of-service), [Take the HSS out of service](../../guide/en/registration.md#take-the-hss-out-of-service), [Take the MMTel AS out of service](../../guide/en/mmtel.md#take-the-mmtel-as-out-of-service), [Take the IP-SM-GW out of service](../../guide/en/sms.md#take-the-ip-sm-gw-out-of-service), [Take the Service Centre out of service](../../guide/en/sms.md#take-the-service-centre-out-of-service) and [Take a media relay out of service](../../guide/en/call.md#take-a-media-relay-out-of-service). What an IBCF instance that starts again does is in [When an IBCF instance starts again](../../guide/en/interconnect.md#when-an-ibcf-instance-starts-again). How to stop, kill and recreate a node with a fault is in [the README of deploy/chaos](../../../deploy/chaos/README.md).

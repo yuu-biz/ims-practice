@@ -4,19 +4,15 @@
 
 初回の登録か更新か、あるいはチャレンジへの認証応答が期限に間に合ったかは、CSeq だけでは決まりません。S-CSCF が照合するのは REGISTER の Call-ID、CSeq、Contact、有効期間、認証応答の nonce と、その利用者について保存した登録と認証待ちの記録です。
 
+この実装での結論を先に示します。
+
 - 順序は、同じ Call-ID の中の CSeq だけで比べます。比べるのは、保存した Contact と同じ Contact の登録を変える要求だけです。別の Call-ID、別の Contact、トランザクションの層が受け止める再送は、この比較の外にあります。
 - 期限は、記録が残っているかどうかではなく、記録に書いた時刻で決めます。認証応答を受け付ける期限（reg-await-auth）と、その記録を保存先に残す期限は、別の時刻です。期限を処理する仕組みが遅れても、要求を処理する側が時刻を自分で確かめるので、遅れた認証応答は受け付けられず、登録の期限が切れたあとの REGISTER は登録先を見つけません。
 - 読む、比べる、HSS に知らせる、書く、を 1 人の利用者について 1 つの手順にするのは、利用者ごとのロックです。このロックは、持ち主がリースの時間の中で仕事を終えるかぎりで効きます。リースを過ぎて動き出した持ち主の書き込みを止める仕組み（フェンシング）はありません。
 
-この章は [REGISTER が 2 回送られる理由](registration-two-registers.md)、[遅れて届いた登録の解除が、新しい登録を消さない理由](registration-stale-deregistration.md)、[登録の更新、解除、購読、網からの取り消し](registration-lifecycle.md) を前提にします。必要なところは、この章の中で言い直します。
+この章は、標準が決めていること、この実装が守る性質、要求を見分ける値と状態、順序の比較、2 つの期限、HSS と購読者に知らせる順、利用者ごとのロック、選べる方法、この実装の判断と限界の順に進みます。
 
-## この章で扱う構成
-
-例は、`deploy/compose` の構成で、SIP Digest で登録するソフトフォン型の UE です。この構成の S-CSCF は 1 台で、状態を自分のプロセスに置きます。後半では、S-CSCF の状態を共有の保存先（Valkey）に置き（`deploy/redundancy` の構成）、さらに同じ保存先を複数の台が分け合う場合を考えます。Compose の構成が動かす S-CSCF は 1 台です。複数の台の動きは、Go の試験が 2 つの台を 1 つの保存先の上で動かして確かめています。この実装の S-CSCF は、プライベートユーザ識別子 1 つにつき Contact を 1 つだけ保存します（reg-id を使わない場合の TS 24.229 5.4.1.2.2A）。
-
-時間の値は、断らないかぎりこの実装の既定値です。reg-await-auth は 4 分（TS 24.229 Table 7.8.1）、期限の来たものを探す見回りは 1 秒ごと、見つけた期限を 1 台が借りる時間（期限の借り）と利用者ごとのロックのリースは、どちらも 15 秒です。試験はこれらを短くして動かします。
-
-引く仕様の版は、TS 24.229 V18.11.0、TS 29.228 V18.0.0、RFC 3261 です。
+前提は [REGISTER が 2 回送られる理由](registration-two-registers.md)、[遅れて届いた登録の解除が、新しい登録を消さない理由](registration-stale-deregistration.md)、[登録の更新、解除、購読、網からの取り消し](registration-lifecycle.md) で、必要なところはこの章の中で言い直します。
 
 ## 標準が決めていること
 
@@ -37,6 +33,26 @@
 | IMS-AKA の仮の保護も同じ時間で切れる | TS 24.229 3.1、5.2.2.2 | 401 のときに UE と P-CSCF が張る仮のセキュリティアソシエーションは、SIP の上での寿命が reg-await-auth と同じです。 |
 
 標準が決めていないこともあります。タイマーをプロセスのタイマーで持つか、保存先に時刻として置くか。記録をいつまで残すか。複数の台が 1 つのレジストラとして働くとき、「不可分」をどう作るか。順序の古い要求にどの応答のコードを返すか。この章が比べるのは、この選べる部分です。最後のものは [遅れて届いた登録の解除が、新しい登録を消さない理由](registration-stale-deregistration.md) で見たとおりで、この実装は 500 を返します。
+
+標準に反する方法は、比べる選択肢に入れません。たとえば、Call-ID を見ずに CSeq だけで比べる方法です。標準の決まりから外れると何が起きるかは、比較の節で、その決まりが何を防いでいるかとして示します。
+
+## 守る性質
+
+この実装は、要求が遅れて届いても、期限の処理が遅れても、台が止まっても、次の性質を崩さないように作っています。以下の節は、どれもこの性質のどれかを守るための仕組みです。
+
+1. **順序の古い要求は登録を変えない。** 同じ Call-ID と Contact の要求では、保存した CSeq より大きいものだけが登録を変えます。断った要求は、HSS にも記録にも何も残しません。
+2. **受け付けるかどうかを、記録に書いた時刻で決める。** 記録が保存先に残っていることを、認証応答を受け付けてよいことや、登録先があることと取り違えません。
+3. **終わったことを HSS に伝えてから記録を消す。** 時間切れと期限切れの SAR は、HSS が応答するまで送り直します。送り直しは、記録を保存先に残す期限（`KeepUntil`）で止まります。期限切れの NOTIFY は、どの購読者にも多くて 1 回しか届きません。
+4. **認証の失敗で登録を消さない。** 時間切れや誤った認証応答のあとも、すでにある登録は自分の期限まで残ります。
+5. **1 人の利用者の手順を 1 つずつ進め、ほかの利用者を待たせない。** 読む、比べる、HSS に知らせる、書く、をプライベートユーザ識別子ごとのロックの下で行います。
+
+## この章で扱う構成
+
+例は、`deploy/compose` の構成で、SIP Digest で登録するソフトフォン型の UE です。この構成の S-CSCF は 1 台で、状態を自分のプロセスに置きます。後半では、S-CSCF の状態を共有の保存先（Valkey）に置き（`deploy/redundancy` の構成）、さらに同じ保存先を複数の台が分け合う場合を考えます。Compose の構成が動かす S-CSCF は 1 台です。複数の台の動きは、Go の試験が 2 つの台を 1 つの保存先の上で動かして確かめています。この実装の S-CSCF は、プライベートユーザ識別子 1 つにつき Contact を 1 つだけ保存します（reg-id を使わない場合の TS 24.229 5.4.1.2.2A）。
+
+時間の値は、断らないかぎりこの実装の既定値です。reg-await-auth は 4 分（TS 24.229 Table 7.8.1）、期限の来たものを探す見回りは 1 秒ごと、見つけた期限を 1 台が借りる時間（期限の借り）と利用者ごとのロックのリースは、どちらも 15 秒です。試験はこれらを短くして動かします。
+
+引く仕様の版は、TS 24.229 V18.11.0、TS 29.228 V18.0.0、RFC 3261 です。
 
 ## 要求を見分ける値と状態
 
@@ -95,15 +111,15 @@ S-CSCF が利用者ごとに持つ記録は 2 つです。どちらもプライ�
 
 **トランザクションの中の再送。** UDP で送られた同じ REGISTER の写しは、S-CSCF の登録の処理に届く前に、SIP のトランザクションの層が受け止めます。応答を返すまでは写しを捨て、最後の応答を返したあとは、写しが来るたびに同じ応答を送り直します（RFC 3261 17.2.2）。この状態はタイマー J のあいだ続き、UDP では 64×T1、つまり 32 秒です。そのあとで届いた写しは、新しいトランザクションとして登録の処理に届きます。SIP Digest の認証応答の写しは、待っているチャレンジが無いので、上のとおり新しい 401 を受けます。解除の写しは、消す登録が無いので 481 を受けます。比較まで進むのは、IMS-AKA の保護された再登録の写しです。その CSeq は保存した値と等しいので、比較で断られます。等しい CSeq も古いとみなすのは、このためでもあります。
 
-比べ方を変えると、何が起きるかも見ておきます。
+標準の比べ方は、実装が選べるものではありません。それでも、そこから外れると何が起きるかを見ると、決まりが何を防いでいるかが分かります。どの行も RFC 3261 10.3 の手順 7 に反します。
 
-| 比べ方 | 起きること |
+| 標準から外れた比べ方 | 起きること |
 | --- | --- |
 | Call-ID を見ずに CSeq だけを比べる | 起動し直して新しい Call-ID と CSeq 1 で登録し直す UE が、古い登録の期限まで断られ続ける。RFC 3261 10.3 は、Call-ID が違えば更新すると定めているので、標準に反する。 |
 | 等しい CSeq を新しいとみなす | タイマー J が切れたあとに届いた保護された再登録の写しが、もう一度実行され、HSS に RE_REGISTRATION の SAR がもう 1 つ届く。 |
 | 比べない | 遅れて届いた解除の章の場合になる。遅れた解除が新しい登録を消し、その UE に着信が届かなくなる。 |
 
-## 2 つの期限（受け付ける期限と残す期限）
+## 受け付ける期限と、記録を残す期限
 
 401 を返すとき、S-CSCF は `putChallenge` で認証の記録に 2 つの時刻を書きます。
 
@@ -160,7 +176,9 @@ func (s *SCSCF) putChallenge(ch Challenge) error {
 
 入力は、利用者のロックを取ったあとに読んだ認証の記録 `ch` です。`pending` は記録があったことを、`ch.Expires` は受け付ける期限を表します。今がその時刻を過ぎていれば、S-CSCF は `endRegAwaitAuth` で記録を消し、HSS に AUTHENTICATION_TIMEOUT を伝えます。期限の処理とは別の関数で、その違いはこのあとで見ます。そのうえで `pending` を偽にして、チャレンジを待っていない REGISTER として扱います。SIP Digest の REGISTER は認証応答を持っているので、S-CSCF は新しい MAR を送り、新しい nonce と `stale=true` を入れた 401 を返します（TS 24.229 5.4.1.2.2A の手順 1）。IMS-AKA の保護された認証応答は、チャレンジを待っていない保護された REGISTER として扱われ、登録の無い利用者なら 500 を受けます。
 
-期限を処理する側も、同じロックを取り、記録を読み直します。
+## 認証の時間切れを HSS に伝える順
+
+見回りが借りた認証の期限は、`regAwaitAuthExpired` が処理します。この関数も REGISTER の処理と同じロックを取り、記録を読み直します。
 
 [internal/scscf/scscf.go](../../../internal/scscf/scscf.go)
 
@@ -204,17 +222,19 @@ func answered(saa cx.ServerAssignmentAnswer, err error) bool {
 
 **送ってから消す理由。** 送り直してよいのは、同じ SAR を 2 回受けた HSS が、1 回受けたときと同じ状態になるからです。AUTHENTICATION_TIMEOUT を受けた HSS は、登録の状態を変えず、利用者が Not Registered なら S-CSCF の名前を消し、認証中の印が付いていれば外します（TS 29.228 6.1.2.1）。2 回目の SAR が届くころには、消すものも外すものも残っていません。反対に、送り直さなければ、認証応答の来なかったチャレンジのことを HSS に伝えるものはほかにありません。登録していない利用者なら、HSS は S-CSCF の名前と認証中の印を持ったままになります。そこで、記録を残したまま SAR を送り、HSS が応答してから消します。消してから送ると、SAR が届かなかったとき、次に期限を借りた台は記録を見つけられず、送り直せません。
 
-登録の期限を処理する `registrationExpired` も、SAR については同じ順です。購読者への NOTIFY と TIMEOUT_DEREGISTRATION の SAR を送り、HSS が応答したと `tellTimeoutDeregistration` が同じ `answered` で判断したときだけ、登録を消します。HSS は、知らされるまで利用者をこの S-CSCF に登録したままにし、ほかに HSS へ知らせるものはありません。2 回目の TIMEOUT_DEREGISTRATION の SAR を受けた HSS は、利用者がすでに Not Registered で S-CSCF の名前も無いことを見つけ、そのままにします（TS 29.228 6.1.2.1）。登録の期限では NOTIFY も送ります。期限切れの NOTIFY は、どの購読者にも多くて 1 回しか届きません。誰に知らせるかを登録から読まないからです。購読はそれぞれが別の記録で、`endRegistration` は、購読ごとに最後の NOTIFY を送る前に、その購読を保存先から消します。期限をもう一度処理すると、登録は残っていますが、知らせ終えた購読は残っていません。その代わり、送れなかった NOTIFY は失われます。消してから送るまでのあいだに台が止まったときや、NOTIFY を送れなかったときは、その購読者は期限切れを知らないままで、送り直しもありません。記録ごとの順は、外へ何を送るかで決まります。NOTIFY は購読者に 2 回届いてはいけないので、購読を消してから送ります。SAR は 2 回届いても結果が変わらないので、HSS が応答してから登録を消します。
-
 **送り直しが止まるとき。** 1 回の借りで送る SAR は 1 通なので、送り直しは期限の借りの 15 秒ごとに 1 回です。HSS が応答したときのほかに、送り直しは 2 つの場合に止まります。1 つは `KeepUntil` で、保存先が記録を忘れます。そのあとで期限を借りた台は記録を見つけず、何もせずにその期限を終えます。HSS が応答しないままでも、送る SAR の数には上限があり、期限の項目もいつまでも保存先に残ることはありません。もう 1 つは、利用者の REGISTER が記録を取り除いたときです。期限を過ぎた認証応答も、認証応答を持たない最初の REGISTER も、新しいチャレンジの記録を残すので、古い期限の nonce とは合いません。
 
-`internal/scscf/scscf_test.go` の 3 つの試験が、送り直しを確かめています。どれも reg-await-auth を 1 秒、期限の借りを 100 ミリ秒にして動かします。`TestTheSAROfAnAuthenticationTimeoutIsSentAgain` は、SAR が HSS に届かない場合と、HSS が SAR を受けて応答だけが失われる場合のどちらでも、S-CSCF が AUTHENTICATION_TIMEOUT の SAR を 2 回送ることを確かめます。どちらの場合も、最後に期限に処理を終えた印が付きます。そのときには、HSS は利用者を Not Registered として持ち、S-CSCF の名前も認証中の印も持たず、S-CSCF の保存先からは記録が消えています。`TestTheSAROfAnAuthenticationTimeoutAfterARefusal` は、最初の SAR に DIAMETER_UNABLE_TO_COMPLY が返ると SAR がもう 1 回送られ、DIAMETER_ERROR_USER_UNKNOWN が返ると送られないことを確かめます。`TestTheSAROfAnAuthenticationTimeoutStopsWithTheChallenge` は、HSS が何も応答しないあいだ SAR が送り直され、保存先が記録を忘れたあとはそれ以上送られず、期限に処理を終えた印が付くことを確かめます。`internal/scscf/storefailure_test.go` の `TestMemoryStoreForgetsAChallengePastItsKeepUntil` は、プロセスの中の Store が、`KeepUntil` を過ぎた記録を読んだときに捨てることを確かめます。
+`internal/scscf/scscf_test.go` の 3 つの試験が、送り直しを確かめています。どれも reg-await-auth を 1 秒、期限の借りを 100 ミリ秒にして動かします。
 
-登録にも `KeepUntil` があります。`register` は、それを `Expires` から reg-await-auth の後にします。チャレンジの記録と同じ上限です。保存先は、その時刻までの生存時間を記録に付けます。登録の SAR は、HSS が応答するか、保存先の登録が期限の切れたその登録でなくなるまで、借りのたびに 1 回送られます。遅くとも `KeepUntil` で止まります。利用者の REGISTER が新しい登録を書いていれば、その登録の SAR が HSS に利用者の状態を伝えています。HSS が自分で利用者の登録を解除したあとなら、RTR が記録を消しています。送り直した SAR が、利用者をほかの S-CSCF から取り上げることもありません。そのあいだに利用者がほかの S-CSCF で登録していれば、HSS は利用者をそちらに置いたまま、DIAMETER_ERROR_IDENTITY_ALREADY_REGISTERED を返します（TS 29.228 8.1.2）。これも認証応答なので、登録は保存先から消え、SAR はもう送られません。HSS が最後まで応答しないときは、借りが `KeepUntil` かそれより後に切れる試みが、最後の試みです（`lastAttempt`）。次に借りられるのは、保存先が登録を忘れたあとだからです。最後の試みは、自分で登録を消し、HSS に知らせられなかったことをログに出して、その期限を終えます。HSS は、その利用者についての次の SAR まで、利用者をこの S-CSCF に登録したままにするかもしれません。こうして、HSS に届かないときも、SAR の数には上限があります。借りが 15 秒なら 16 回ほどです。期限の切れた登録が、いつまでも保存先に残ることもありません。
+- `TestTheSAROfAnAuthenticationTimeoutIsSentAgain` は、SAR が HSS に届かない場合と、HSS が SAR を受けて応答だけが失われる場合のどちらでも、S-CSCF が AUTHENTICATION_TIMEOUT の SAR を 2 回送ることを確かめます。どちらの場合も、最後に期限に処理を終えた印が付きます。そのときには、HSS は利用者を Not Registered として持ち、S-CSCF の名前も認証中の印も持たず、S-CSCF の保存先からは記録が消えています。
+- `TestTheSAROfAnAuthenticationTimeoutAfterARefusal` は、最初の SAR に DIAMETER_UNABLE_TO_COMPLY が返ると SAR がもう 1 回送られ、DIAMETER_ERROR_USER_UNKNOWN が返ると送られないことを確かめます。
+- `TestTheSAROfAnAuthenticationTimeoutStopsWithTheChallenge` は、HSS が何も応答しないあいだ SAR が送り直され、保存先が記録を忘れたあとはそれ以上送られず、期限に処理を終えた印が付くことを確かめます。
 
-登録についても、ほかの試験が同じことを確かめています。`internal/scscf/scscf_test.go` の `TestTheSAROfATimeoutDeregistrationIsSentAgain` は、TIMEOUT_DEREGISTRATION の最初の SAR を、HSS へ届く前に失う場合と、HSS が受け取ったあとで失う場合を試します。どちらの場合も SAR は 2 回送られ、購読者には `expired` の NOTIFY が 1 つだけ届き、HSS では利用者が Not Registered で S-CSCF の名前も無くなり、登録は保存先から消えます。同じファイルの `TestARegistrationWhoseExpiryTheHSSHasNotHeardIsNoBinding` は、HSS が何も応答しないあいだ SAR が送り直されること、そのあいだ期限の切れた登録は保存先に残るが `RegistrationOf` は登録先を見つけないこと、HSS が応答すると登録が保存先から消えることを確かめます。`internal/scscf/registration_deadline_test.go` の `TestAnExpiryHandledAgainLeavesANewRegistration` は、SAR に応答の来なかった期限を処理し、利用者を登録し直してから、同じ期限をもう一度処理します。2 回目の TIMEOUT_DEREGISTRATION の SAR は出ず、新しい登録は保存先にも HSS にも残ります。`internal/scscf/scscf_test.go` の `TestAnotherSCSCFTookTheUserOver` のうち `expiry whose first SAR got no answer` の場合は、2 つの SAR のあいだに利用者をほかの S-CSCF で登録させます。2 回目の SAR は DIAMETER_ERROR_IDENTITY_ALREADY_REGISTERED を受け、HSS は利用者をほかの S-CSCF に置いたままにし、3 回目の SAR は出ません。`internal/kvstore/scscfstore` の `TestAnExpiryWhoseClaimRunsOutWhileItIsHandled` は、借りが切れるまで HSS に SAR を止めさせます。そのため、ほかの台が期限を借り直して SAR を送り直しますが、購読者に届く NOTIFY は 1 つだけです。上限は 3 つの試験が確かめます。`internal/scscf/scscf_test.go` の `TestTheSAROfATimeoutDeregistrationStopsAtTheKeepUntil` は、reg-await-auth を 1 秒にし、何も応答しない HSS を相手にします。`KeepUntil` は `Expires` の 1 秒後になり、SAR は何回か送られ、そのあとで登録が保存先から消え、SAR はもう送られず、期限に処理を終えた印が付きます。`internal/scscf/registration_deadline_test.go` の `TestTheLastAttemptOfAnExpiryRemovesTheRegistration` は、`KeepUntil` より前に切れる借りで処理させ、誤りが返って登録が残ることを確かめます。続けて `KeepUntil` に切れる借りで処理させ、SAR に応答が無くても登録が消えることを確かめます。`internal/kvstore/scscfstore` の `TestAnExpiryTheHSSNeverAnswersEndsAtItsKeepUntil` は、共有の保存先に置いた 2 台で同じことを確かめます。`internal/kvstore/storetest` の試験の `RegistrationUntilItsKeepUntil` は、どちらの Store も登録を `KeepUntil` まで持ち、そのあとは持たないことを確かめます。
+`internal/scscf/storefailure_test.go` の `TestMemoryStoreForgetsAChallengePastItsKeepUntil` は、プロセスの中の Store が、`KeepUntil` を過ぎた記録を読んだときに捨てることを確かめます。
 
-**期限を過ぎた認証応答では 1 回だけ送る。** REGISTER の処理が使う `endRegAwaitAuth` は、記録を先に消し、SAR を 1 回だけ送ります。
+## 期限を過ぎた認証応答では SAR を 1 回だけ送る
+
+REGISTER の処理が使う `endRegAwaitAuth` は、記録を先に消し、SAR を 1 回だけ送ります。
 
 [internal/scscf/scscf.go](../../../internal/scscf/scscf.go)
 
@@ -233,7 +253,30 @@ func (s *SCSCF) endRegAwaitAuth(ctx context.Context, ch Challenge) error {
 
 `internal/scscf/challenge_deadline_test.go` の `TestRegistrationRejectsExpiredChallengeBeforeSweep` が、期限を過ぎた認証応答の場合を確かめています。試験は reg-await-auth を 200 ミリ秒にし、見回りを 1 時間に 1 回にします。これで、見回りが記録を終わらせることはありません。`Expires` を過ぎてから正しい認証応答を送ると、結果は 401 で、新しい nonce と `stale=true` が入り、登録は作られません。そのあとで古い nonce の期限の処理を呼んでも、新しいチャレンジはそのまま残ります。新しいチャレンジに応答すると 200 OK になり、HSS が受けた SAR は AUTHENTICATION_TIMEOUT と `REGISTRATION` の 2 つだけです。`TestIMSAKARejectsExpiredChallengeBeforeSweep` は、IMS-AKA の保護された認証応答も 200 にならないことを確かめます。`internal/kvstore/scscfstore` の `TestAChallengePastItsExpiresIsNotAnswered` は、Valkey に置く Store の実装でも同じ結果になることを確かめます。
 
-**登録の期限も同じ考え方。** 登録の `Expires` を過ぎた登録も、見回りが終わらせるまでは保存先に残ります。期限を処理する台が、誰に知らせるかと、HSS が利用者をどの名前で持っているかを、その記録から読むためです。それでも、REGISTER を処理するときと、着信の宛先を探すときは、時刻で判断します。登録の手順は、1 つの関数を通して登録を読みます。
+## 登録の期限切れを HSS と購読者に伝える順
+
+登録の期限を処理する `registrationExpired` も、SAR については `regAwaitAuthExpired` と同じ順です。購読者への NOTIFY と TIMEOUT_DEREGISTRATION の SAR を送り、HSS が応答したと `tellTimeoutDeregistration` が同じ `answered` で判断したときだけ、登録を消します。HSS は、知らされるまで利用者をこの S-CSCF に登録したままにし、ほかに HSS へ知らせるものはありません。2 回目の TIMEOUT_DEREGISTRATION の SAR を受けた HSS は、利用者がすでに Not Registered で S-CSCF の名前も無いことを見つけ、そのままにします（TS 29.228 6.1.2.1）。登録の期限では NOTIFY も送ります。期限切れの NOTIFY は、どの購読者にも多くて 1 回しか届きません。誰に知らせるかを登録から読まないからです。購読はそれぞれが別の記録で、`endRegistration` は、購読ごとに最後の NOTIFY を送る前に、その購読を保存先から消します。期限をもう一度処理すると、登録は残っていますが、知らせ終えた購読は残っていません。その代わり、送れなかった NOTIFY は失われます。消してから送るまでのあいだに台が止まったときや、NOTIFY を送れなかったときは、その購読者は期限切れを知らないままで、送り直しもありません。記録ごとの順は、外へ何を送るかで決まります。NOTIFY は購読者に 2 回届いてはいけないので、購読を消してから送ります。SAR は 2 回届いても結果が変わらないので、HSS が応答してから登録を消します。
+
+登録にも `KeepUntil` があります。`register` は、それを `Expires` から reg-await-auth の後にします。チャレンジの記録と同じ上限です。保存先は、その時刻までの生存時間を記録に付けます。登録の SAR は、HSS が応答するか、保存先の登録が期限の切れたその登録でなくなるまで、借りのたびに 1 回送られます。遅くとも `KeepUntil` で止まります。利用者の REGISTER が新しい登録を書いていれば、その登録の SAR が HSS に利用者の状態を伝えています。HSS が自分で利用者の登録を解除したあとなら、RTR が記録を消しています。送り直した SAR が、利用者をほかの S-CSCF から取り上げることもありません。そのあいだに利用者がほかの S-CSCF で登録していれば、HSS は利用者をそちらに置いたまま、DIAMETER_ERROR_IDENTITY_ALREADY_REGISTERED を返します（TS 29.228 8.1.2）。これも HSS の応答なので、登録は保存先から消え、SAR はもう送られません。HSS が最後まで応答しないときは、借りが `KeepUntil` かそれより後に切れる試みが、最後の試みです（`lastAttempt`）。次に借りられるのは、保存先が登録を忘れたあとだからです。最後の試みは、自分で登録を消し、HSS に知らせられなかったことをログに出して、その期限を終えます。HSS は、その利用者についての次の SAR まで、利用者をこの S-CSCF に登録したままにするかもしれません。こうして、HSS に届かないときも、SAR の数には上限があります。借りが 15 秒なら 16 回ほどです。期限の切れた登録が、いつまでも保存先に残ることもありません。
+
+登録についても、ほかの試験が同じことを確かめています。
+
+- `internal/scscf/scscf_test.go` の `TestTheSAROfATimeoutDeregistrationIsSentAgain` は、TIMEOUT_DEREGISTRATION の最初の SAR を、HSS へ届く前に失う場合と、HSS が受け取ったあとで失う場合を試します。どちらの場合も SAR は 2 回送られ、購読者には `expired` の NOTIFY が 1 つだけ届き、HSS では利用者が Not Registered で S-CSCF の名前も無くなり、登録は保存先から消えます。
+- 同じファイルの `TestARegistrationWhoseExpiryTheHSSHasNotHeardIsNoBinding` は、HSS が何も応答しないあいだ SAR が送り直されること、そのあいだ期限の切れた登録は保存先に残るが `RegistrationOf` は登録先を見つけないこと、HSS が応答すると登録が保存先から消えることを確かめます。
+- `internal/scscf/registration_deadline_test.go` の `TestAnExpiryHandledAgainLeavesANewRegistration` は、SAR に応答の来なかった期限を処理し、利用者を登録し直してから、同じ期限をもう一度処理します。2 回目の TIMEOUT_DEREGISTRATION の SAR は出ず、新しい登録は保存先にも HSS にも残ります。
+- `internal/scscf/scscf_test.go` の `TestAnotherSCSCFTookTheUserOver` のうち `expiry whose first SAR got no answer` の場合は、2 つの SAR のあいだに利用者をほかの S-CSCF で登録させます。2 回目の SAR は DIAMETER_ERROR_IDENTITY_ALREADY_REGISTERED を受け、HSS は利用者をほかの S-CSCF に置いたままにし、3 回目の SAR は出ません。
+- `internal/kvstore/scscfstore` の `TestAnExpiryWhoseClaimRunsOutWhileItIsHandled` は、借りが切れるまで HSS に SAR を止めさせます。そのため、ほかの台が期限を借り直して SAR を送り直しますが、購読者に届く NOTIFY は 1 つだけです。
+
+送り直しの上限は、次の試験が確かめます。
+
+- `internal/scscf/scscf_test.go` の `TestTheSAROfATimeoutDeregistrationStopsAtTheKeepUntil` は、reg-await-auth を 1 秒にし、何も応答しない HSS を相手にします。`KeepUntil` は `Expires` の 1 秒後になり、SAR は何回か送られ、そのあとで登録が保存先から消え、SAR はもう送られず、期限に処理を終えた印が付きます。
+- `internal/scscf/registration_deadline_test.go` の `TestTheLastAttemptOfAnExpiryRemovesTheRegistration` は、`KeepUntil` より前に切れる借りで処理させ、誤りが返って登録が残ることを確かめます。続けて `KeepUntil` に切れる借りで処理させ、SAR に応答が無くても登録が消えることを確かめます。
+- `internal/kvstore/scscfstore` の `TestAnExpiryTheHSSNeverAnswersEndsAtItsKeepUntil` は、共有の保存先に置いた 2 台で同じことを確かめます。
+- `internal/kvstore/storetest` の試験の `RegistrationUntilItsKeepUntil` は、どちらの Store も登録を `KeepUntil` まで持ち、そのあとは持たないことを確かめます。
+
+## 期限の切れた登録は、残っていても登録先ではない
+
+登録の期限も、チャレンジと同じ考え方で扱います。`Expires` を過ぎた登録も、見回りが終わらせるまでは保存先に残ります。期限を処理する台が、誰に知らせるかと、HSS が利用者をどの名前で持っているかを、その記録から読むためです。それでも、REGISTER を処理するときと、着信の宛先を探すときは、時刻で判断します。登録の手順は、1 つの関数を通して登録を読みます。
 
 [internal/scscf/scscf.go](../../../internal/scscf/scscf.go)
 
@@ -274,6 +317,8 @@ func (s *Store) RegistrationOf(ctx context.Context, publicID string) (scscf.Regi
 パブリックユーザ識別子から登録を引く `RegistrationOf` は、保存先の時計で `Expires` を過ぎた登録を、無いものとして返します。`internal/scscf/session_test.go` の `TestTerminatingCallAfterTheExpiryDoesNotGoToTheContact` は、見回りを 1 時間に 1 回にして、期限を過ぎたがまだ残っている登録の利用者に着信を送ります。結果は 480 で、要求は期限の切れた Contact へ届きません。
 
 登録状態の購読を更新したあとの NOTIFY も、同じように時刻を確かめます（`internal/scscf/regevent.go` の `currentRegInfo`）。`internal/scscf/regevent_test.go` の `TestRegEventRefreshReportsTheBindingAsItIsThen` は、見回りを 1 時間に 1 回にして、P-CSCF の購読を登録の `Expires` の前とあとで更新します。前の更新では、NOTIFY は contact を `active` とし、残りの秒数を伝えます。あとの更新では、期限はまだ処理されていませんが、NOTIFY は contact を `terminated` の `expired` とし、購読を終わらせます。
+
+購読が更新されないまま自分の期限を迎えたときの最後の NOTIFY も、同じ関数で時刻を確かめます。同じファイルの `TestRegEventSubscriptionThatExpiresAfterTheBindingReportsTheExpiry` は、登録の `Expires` を過ぎ、見回りがまだその期限を処理していないときに、購読の期限を処理させます。最後の NOTIFY は、contact を `terminated` の `expired` と伝えます。
 
 登録の期限を処理する `registrationExpired` は、ロックを取ったあとで登録を読み直し、時刻をもう一度確かめます。`registration` を通さず、保存先から直接読みます。期限の切れた記録が要るのは、この処理だからです。
 
@@ -318,7 +363,7 @@ func (s *Store) RegistrationOf(ctx context.Context, publicID string) (scscf.Regi
 
 ## 読む、比べる、書くを 1 つの手順にする
 
-RFC 3261 10.3 は、1 つの REGISTER を不可分に処理するよう求めています。S-CSCF の 1 つの REGISTER は、次の順に進みます。登録の記録と認証の記録を読む。期限と順序を確かめる。HSS に MAR か SAR を送り、認証応答を待つ。記録を書く。200 OK を返し、購読者に NOTIFY を送る。TS 24.229 5.4.1.2.2A の手順 5 も、HSS への SAR を終えてから登録の情報を保存する順にしています。読んでから書くまでのあいだに、同じ利用者の別の要求や期限の処理が割り込むと、比較は古い値を相手にしたことになります。
+RFC 3261 10.3 は、1 つの REGISTER を不可分に処理するよう求めています。S-CSCF の 1 つの REGISTER は、次の順に進みます。登録の記録と認証の記録を読む。期限と順序を確かめる。HSS に MAR か SAR を送り、応答を待つ。記録を書く。200 OK を返し、購読者に NOTIFY を送る。TS 24.229 5.4.1.2.2A の手順 5 も、HSS への SAR を終えてから登録の情報を保存する順にしています。読んでから書くまでのあいだに、同じ利用者の別の要求や期限の処理が割り込むと、比較は古い値を相手にしたことになります。
 
 この実装は、REGISTER の処理の最初に、利用者ごとのロックを取ります。
 
@@ -400,9 +445,31 @@ func (l *Locker) release(key, version string) {
 
 起こりうる順序を、説明のための例で書きます。台 X が利用者のロックを取り、CSeq 5 の再登録を比べて SAR を送ったあとで、台 X のプロセスが 15 秒より長く止まります。リースが切れます。応答を受けない UE は、新しい REGISTER で登録し直します。台 Y がロックを取り、それを受け付けて、より大きい CSeq の登録を書きます。動き出した台 X は、CSeq 5 の登録をその上に書きます。保存した CSeq は 5 に戻り、期限と Contact も CSeq 5 のときのものになります。次に比べる相手は、いちばん新しい要求の値ではなくなります。台 X は、放すときに自分の版でなければ消さないので、台 Y のロックは消しません。それでも、書いたものは戻せません。この順序を起こす試験はありません。コードとコメントから読み取れる限界です。
 
-### 別の方法と、それが合う条件
+## 方法を比べる
 
-同じ性質を守る方法は、ほかにもあります。どれも標準の中の選択で、守れる範囲は方法ごとに違います。
+ここまでの仕組みは、標準が決めていない部分での選択です。以下の方法はどれも標準の中のもので、守れる性質の範囲が方法ごとに違います。標準のタイマーと合わない方法は、比べる選択肢に入れません。保存先に記録が残っているあいだは認証応答を受け付ける、という方法がそれに当たります。受け付ける期限が見回りの動く時刻で変わり、TS 24.229 のタイマーとも、IMS-AKA の仮のセキュリティアソシエーションの寿命とも合わなくなるからです（「受け付ける期限と、記録を残す期限」の節）。
+
+### 期限をどこに持つか
+
+| 方法 | 受け付ける期限を決めるもの | 期限を持つ台が止まったとき | 合う条件 |
+| --- | --- | --- | --- |
+| プロセスのタイマーで持つ | そのプロセスのタイマー | タイマーは台と一緒に消える。記録を共有していても、ほかの台はその期限が来たことを知らない | 台が 1 つで、止まったときの登録し直しを受け入れる構成 |
+| 保存先に時刻を書き、使う側がそのたびに確かめる（この実装） | 記録に書いた `Expires` | 期限の借りが切れたあとで、ほかの台が借り直して処理する | どの台にも同じ利用者の要求が届きうる構成 |
+
+この実装は、状態をプロセスに置く構成でも、時刻を記録に書いて見回りで処理します。プロセスの中の Store も、保存先の Store と同じように期限を借りて渡します。
+
+### 知らせることと、記録を消すことの順
+
+| 順 | 途中で台が止まったとき | 合う知らせ | この実装で使うもの |
+| --- | --- | --- | --- |
+| 送ってから消す | 記録が残るので、期限を借り直した台が送り直す。相手には 2 回届くことがある | 2 回受けても同じ状態になる知らせ | 時間切れと期限切れの SAR |
+| 消してから送る | 送れなかった知らせは失われる。2 回は届かない | 2 回届いてはいけない知らせ | 期限切れの NOTIFY。期限を過ぎた認証応答のときの SAR |
+
+期限を過ぎた認証応答の SAR を消してから送るのは、2 回届いてはいけないからではありません。続く MAR が HSS の状態を決め直すので、送り直す必要が無いからです。
+
+### 読む、比べる、書くを 1 つの手順にする方法
+
+利用者ごとのロックのほかにも、同じ性質を守る方法があります。
 
 | 方法 | 1 つの手順にできるもの | 要るもの | 失うもの、残る限界 | 合う条件 |
 | --- | --- | --- | --- | --- |
@@ -413,28 +480,39 @@ func (l *Locker) release(key, version string) {
 
 プロセスの中のロックは、3 つ目の方法の特別な形です。Compose の構成のように台が 1 つなら、すべての要求がその台に届くので、それで足ります。この実装は、どの台にも要求が届きうる構成を前提にし、1 つ目を選んでいます。4 つ目は作っていません。どの役割の Store も、版を条件にした書き込みを受け付けないからです。
 
-### ロックを粗くしたり細かくしたりすると
+### ロックの範囲
 
 | ロックの範囲 | 起きること |
 | --- | --- |
 | 役割全体で 1 つ | 正しさは保てるが、1 人の利用者の Cx の往復（最大 5 秒）が、すべての利用者を待たせる。利用者が増えるほど、待ちが伸びる。 |
 | Call-ID ごと、Contact ごと | 認証の記録はプライベートユーザ識別子ごとに 1 つで、待っているあいだの最初の REGISTER は、別の Call-ID で届いても、それを置き換える。別の Contact の登録は、古い Contact を置き換える。期限の処理は Call-ID を持たない。どれも同じ利用者の記録を、別々のロックの下で読み書きすることになる。 |
-| 書くときだけ取る | 読んで比べてから書くまでのあいだに、別の台が記録を変えられる。比べた値は、書くときにはもう古いかもしれない。 |
+| 書くときだけ取る | 読んで比べてから書くまでのあいだに、別の台が記録を変えられる。比べた値は、書くときにはもう古いかもしれない。RFC 3261 10.3 が求める不可分の処理にならない。 |
 
 ロックの範囲は、1 つの手順が読み書きする記録の範囲と同じにします。この実装では、それがプライベートユーザ識別子です。
 
-## 試験で確かめていること
+## この実装の判断と限界
+
+- 順序の古い要求には 500 を返し、何も変えません。順序を比べるのは、同じ Call-ID で、保存した Contact と同じ Contact の要求だけです。
+- 認証応答を受け付けるか、REGISTER が登録先を見つけるか、着信の宛先にするか、NOTIFY でどう伝えるかは、使う側が記録の時刻で確かめます。見回りは知らせることと片付けることだけを受け持ち、遅れても応答は変わりません。
+- 時間切れと期限切れの SAR は、HSS が応答するまで、期限の借りのたびに送り直します。上限は記録の `KeepUntil` です。最後の試みでも HSS が応答しなければ、S-CSCF は自分で登録を消します。そのときは、HSS がこの S-CSCF で登録したままの利用者を持ち続けることがあります。
+- 期限切れの NOTIFY は、購読を消してから送ります。2 回は届きませんが、送れなかった NOTIFY は送り直しません。
+- 期限を過ぎた認証応答では、AUTHENTICATION_TIMEOUT の SAR を 1 回だけ送り、その結果を読みません。
+- 利用者ごとのロックは、リースを延ばさず、フェンシングもありません。リースより長く止まった持ち主の書き込みは止められません。ロックの中で送る NOTIFY を区切るタイマーもありません。
+- 共有の保存先が止まるとロックを取れないので、どの利用者の REGISTER も 500 を受けます。
+- Compose の構成が動かす S-CSCF は 1 台です。複数の台の動きは、Go の試験が 1 つの保存先の上で 2 つの台を動かして確かめた範囲です。
+
+## 確かめた範囲
 
 この章の説明は、次のコードと試験に照らして確かめたものです。試験は、どれもこのリポジトリの Go の試験として通ることを確かめています。`internal/kvstore` の試験は、プロセスの中の保存先で動かしています。Valkey のサーバーでの実行は、環境変数 `KVSTORE_VALKEY_ADDR` があるときだけ行われ、この章を書くときには行っていません。
 
 - `internal/scscf/scscf_test.go` の `TestRegisterOutOfOrderLeavesTheBindingAlone`。同じ Call-ID で CSeq が大きくない解除、更新、`*` の解除が 500 を受け、登録と期限が変わらず、HSS に SAR が届かないこと。別の Call-ID の更新と、それより大きい CSeq の解除が通ること。
 - `internal/sip/stack_test.go` の `TestServerTransactionAbsorbsRetransmissions`。サーバーのトランザクションが再送を捨て、最後の応答を送り直すこと。
-- `internal/scscf/challenge_deadline_test.go` の `TestRegistrationRejectsExpiredChallengeBeforeSweep`、`TestExpiredChallengeKeepsTheRegistration`、`TestIMSAKARejectsExpiredChallengeBeforeSweep`。期限を過ぎた応答を受け付けないこと、登録を残すこと、そのあとで古い期限を処理しても HSS に時間切れを 2 回は伝えないこと。
-- `internal/kvstore/scscfstore` の `TestAChallengePastItsExpiresIsNotAnswered` と `TestARegistrationRefreshedBeforeItsExpiryIsHandled`。Valkey に置く Store の実装でも、期限を過ぎた応答を受け付けないこと。期限を借りた台が、更新された登録を終わらせないこと。
+- `internal/scscf/challenge_deadline_test.go` の `TestRegistrationRejectsExpiredChallengeBeforeSweep`、`TestExpiredChallengeKeepsTheRegistration`、`TestIMSAKARejectsExpiredChallengeBeforeSweep`。期限を過ぎた認証応答を受け付けないこと、登録を残すこと、そのあとで古い期限を処理しても HSS に時間切れを 2 回は伝えないこと。
+- `internal/kvstore/scscfstore` の `TestAChallengePastItsExpiresIsNotAnswered` と `TestARegistrationRefreshedBeforeItsExpiryIsHandled`。Valkey に置く Store の実装でも、期限を過ぎた認証応答を受け付けないこと。期限を借りた台が、更新された登録を終わらせないこと。
 - `internal/scscf/session_test.go` の `TestTerminatingCallAfterTheExpiryDoesNotGoToTheContact`。期限を過ぎた登録の Contact に着信を送らないこと。
-- `internal/scscf/regevent_test.go` の `TestRegEventRefreshReportsTheBindingAsItIsThen`。購読の更新のあとの NOTIFY が、期限の前は contact を `active` とし、期限のあとは `terminated` の `expired` として購読を終わらせること。
+- `internal/scscf/regevent_test.go` の `TestRegEventRefreshReportsTheBindingAsItIsThen` と `TestRegEventSubscriptionThatExpiresAfterTheBindingReportsTheExpiry`。購読の更新のあとの NOTIFY が、期限の前は contact を `active` とし、期限のあとは `terminated` の `expired` として購読を終わらせること。登録の期限のあと、見回りの前に購読の期限が来たときも、最後の NOTIFY が contact を `terminated` の `expired` とすること。
 - `internal/scscf/registration_deadline_test.go` の `TestRegisterAfterTheBindingExpiredStartsAfresh`、`TestDeregisterAfterTheBindingExpiredGets481`、`TestProtectedRegisterAfterTheBindingExpiredIsRefused`、`TestTheExpiryOfAReplacedBindingLeavesTheNewRegistration`。登録の期限が切れたあとの REGISTER が登録先を見つけず、新しい登録を作るか、481 か 500 を受けること。そのあとで処理する期限が、新しい登録を残すこと。
-- `internal/scscf/scscf_test.go` の `TestRegAwaitAuthExpiry`、`TestTheSAROfAnAuthenticationTimeoutIsSentAgain`、`TestTheSAROfAnAuthenticationTimeoutAfterARefusal`、`TestTheSAROfAnAuthenticationTimeoutStopsWithTheChallenge`、`TestFailedReauthenticationKeepsTheRegistrationExpiry`、`TestUsersDoNotWaitForEachOther`。認証応答の来ないチャレンジに AUTHENTICATION_TIMEOUT の SAR が出ること。HSS が応答しないときと DIAMETER_UNABLE_TO_COMPLY を返したときは SAR を送り直し、ほかの応答のあとと、保存先が記録を忘れたあとは送らないこと。誤った応答のあとも登録が期限まで残ること。利用者どうしが待たないこと。
+- `internal/scscf/scscf_test.go` の `TestRegAwaitAuthExpiry`、`TestTheSAROfAnAuthenticationTimeoutIsSentAgain`、`TestTheSAROfAnAuthenticationTimeoutAfterARefusal`、`TestTheSAROfAnAuthenticationTimeoutStopsWithTheChallenge`、`TestFailedReauthenticationKeepsTheRegistrationExpiry`、`TestUsersDoNotWaitForEachOther`。認証応答の来ないチャレンジに AUTHENTICATION_TIMEOUT の SAR が出ること。HSS が応答しないときと DIAMETER_UNABLE_TO_COMPLY を返したときは SAR を送り直し、ほかの応答のあとと、保存先が記録を忘れたあとは送らないこと。誤った認証応答のあとも登録が期限まで残ること。利用者どうしが待たないこと。
 - `internal/scscf/scscf_test.go` の `TestTheSAROfATimeoutDeregistrationIsSentAgain`、`TestARegistrationWhoseExpiryTheHSSHasNotHeardIsNoBinding`、`TestAnotherSCSCFTookTheUserOver`、`internal/scscf/registration_deadline_test.go` の `TestAnExpiryHandledAgainLeavesANewRegistration`、`internal/kvstore/scscfstore` の `TestAnExpiryWhoseClaimRunsOutWhileItIsHandled`。HSS が応答するまで TIMEOUT_DEREGISTRATION の SAR を送り直すこと。そのあいだ期限の切れた登録は保存先に残るが、登録先ではないこと。購読者に NOTIFY が 1 つだけ届くこと。送り直した SAR が、新しい登録も、ほかの S-CSCF への割り当ても消さないこと。
 - `internal/scscf/scscf_test.go` の `TestTheSAROfATimeoutDeregistrationStopsAtTheKeepUntil`、`internal/scscf/registration_deadline_test.go` の `TestTheLastAttemptOfAnExpiryRemovesTheRegistration`、`internal/kvstore/scscfstore` の `TestAnExpiryTheHSSNeverAnswersEndsAtItsKeepUntil`、`internal/kvstore/storetest` の `RegistrationUntilItsKeepUntil`。TIMEOUT_DEREGISTRATION の SAR の送り直しが登録の `KeepUntil` で止まり、登録が保存先から消え、期限に処理を終えた印が付くこと。
 - `internal/scscf/instances_test.go` の `TestAnotherInstanceNamesTheAssignedSCSCF`。別の台が期限を処理したあと、HSS が S-CSCF の名前を持たないこと。
@@ -443,8 +521,6 @@ func (l *Locker) release(key, version string) {
 
 フェンシングが無いことの影響は、コードとそのコメントから読み取ったもので、試験で起こしたものではありません。図のうち、登録の比較の図は説明のための例で、ロックの図はロックの考え方の模式図です。どちらもキャプチャではありません。
 
-## 手順書とスライドで見る
-
-認証のチャレンジと認証応答、reg-await-auth の扱いをキャプチャで見たいときは、手順書の [S-CSCF が UE に認証を求める](../../guide/ja/registration.md#6-s-cscf-が-ue-に認証を求める401) と [UE が認証の要求に応答する](../../guide/ja/registration.md#7-ue-が認証の要求に答える) に手順があります。状態を共有の保存先に置く構成は、手順書の [利用者の状態をノードの外の保存先に置く](../../guide/ja/README.md#利用者の状態をノードの外の保存先に置く) で起動できます。試験は、たとえば `go test ./internal/scscf -run 'TestRegistrationRejectsExpiredChallengeBeforeSweep|TestExpiredChallengeKeepsTheRegistration'` で動かせます。
+認証のチャレンジと認証応答、reg-await-auth の扱いをキャプチャで見たいときは、手順書の [S-CSCF が UE に認証を求める](../../guide/ja/registration.md#6-s-cscf-が-ue-に認証を求める401) と [UE が認証の要求に答える](../../guide/ja/registration.md#7-ue-が認証の要求に答える) に手順があります。状態を共有の保存先に置く構成は、手順書の [利用者の状態をノードの外の保存先に置く](../../guide/ja/README.md#利用者の状態をノードの外の保存先に置く) で起動できます。試験は、たとえば `go test ./internal/scscf -run 'TestRegistrationRejectsExpiredChallengeBeforeSweep|TestExpiredChallengeKeepsTheRegistration'` で動かせます。
 
 次の章では、状態を共有したときに、何を引き継げて、何を引き継げないかを見ます。[複数台と障害で引き継ぐもの](design-shared-state.md)
