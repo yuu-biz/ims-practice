@@ -274,6 +274,9 @@ func TestFilesThatTheTCETurnsDown(t *testing.T) {
 	otherSession.session = 0x20
 	otherSender := good
 	otherSender.senderType = "SCSCF"
+	// No file system here takes a name longer than 255 octets.
+	long := tracefile.Name{Start: good.start, SenderType: good.senderType, SenderName: strings.Repeat("p", 300),
+		TraceReference: good.ref, TraceRecordingSessionReference: good.session}.String()
 	for _, tt := range []struct {
 		name, fileName string
 		body           func(t *testing.T) []byte
@@ -290,6 +293,7 @@ func TestFilesThatTheTCETurnsDown(t *testing.T) {
 		{"a name of another Trace Reference", otherRef.name(), good.file, 551, "Trace Reference 00F11000012B"},
 		{"a name of another Trace Recording Session", otherSession.name(), good.file, 551, "Trace Recording Session Reference 20"},
 		{"a name of another sender type", otherSender.name(), good.file, 551, "sender type SCSCF"},
+		{"a name longer than a file name may be", long, good.file, 551, "255"},
 		{"a name with a slash", "x/" + good.name(), good.file, 553, "File name not allowed"},
 		{"a name with a backslash", `x\` + good.name(), good.file, 553, "File name not allowed"},
 	} {
@@ -396,6 +400,11 @@ func TestAFileIsReadUnderItsOwnTraceReference(t *testing.T) {
 	}
 	if a := send(n.http, http.MethodGet, MessagesPath(tracedHex, "A"+r.name())); a.status != http.StatusBadRequest {
 		t.Errorf("GET the messages of a name that is none = %d, want 400", a.status)
+	}
+	long := tracefile.Name{Start: recorded, SenderType: "PCSCF", SenderName: strings.Repeat("p", 300),
+		TraceReference: traced, TraceRecordingSessionReference: 1}.String()
+	if a := send(n.http, http.MethodGet, TraceSessionFilePath(tracedHex, long)); a.status != http.StatusBadRequest {
+		t.Errorf("GET a name longer than a file name may be = %d %s, want 400", a.status, a.body)
 	}
 }
 

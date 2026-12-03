@@ -1,9 +1,15 @@
 package tracefile
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
+
+// maxSenderName is the longest sender name that a name of 255 octets
+// leaves room for, with the sender type SCSCF and a Trace Recording
+// Session Reference of four digits: 255 - len("A20261203.101500+0900-SCSCF.") - len(".00F11000012A.FFFF").
+const maxSenderName = 255 - 28 - 18
 
 func sameTime(a, b time.Time) bool {
 	_, aOffset := a.Zone()
@@ -121,6 +127,45 @@ func TestNameValidateTurnsDownSenderFieldsThatBreakTheName(t *testing.T) {
 	}
 }
 
+// A file name is at most 255 octets, and the UTC offset of the time is
+// hours 00 to 23 and minutes 00 to 59 (B.1), which String writes
+// without seconds. Validate turns down a name that String would write
+// otherwise, and ParseName reads the longest one back.
+func TestNameValidateTurnsDownALongNameAndAnOffsetOutsideB1(t *testing.T) {
+	valid := Name{
+		Start:      time.Date(2026, 12, 3, 10, 15, 0, 0, time.FixedZone("", 9*60*60)),
+		SenderType: "SCSCF", SenderName: strings.Repeat("s", maxSenderName),
+		TraceReference:                 TraceReference{MCC: "001", MNC: "01"},
+		TraceRecordingSessionReference: 0xFFFF,
+	}
+	if err := valid.Validate(); err != nil {
+		t.Fatalf("a name of %d octets: %v", len(valid.String()), err)
+	}
+	if back, err := ParseName(valid.String()); err != nil || !sameName(back, valid) {
+		t.Errorf("a name of %d octets reads as %+v, %v", len(valid.String()), back, err)
+	}
+	for name, change := range map[string]func(n *Name){
+		"a name of 256 octets":   func(n *Name) { n.SenderName += "s" },
+		"an offset with seconds": func(n *Name) { n.Start = n.Start.In(time.FixedZone("", 9*60*60+30)) },
+		"an offset of 24 hours":  func(n *Name) { n.Start = n.Start.In(time.FixedZone("", 24*60*60)) },
+		"an offset of -24 hours": func(n *Name) { n.Start = n.Start.In(time.FixedZone("", -24*60*60)) },
+		"an offset of 25 hours":  func(n *Name) { n.Start = n.Start.In(time.FixedZone("", 25*60*60)) },
+	} {
+		n := valid
+		change(&n)
+		if err := n.Validate(); err == nil {
+			t.Errorf("%s is valid: %s", name, n)
+		}
+	}
+	for _, offset := range []int{23*60*60 + 59*60, -(23*60*60 + 59*60)} {
+		n := valid
+		n.Start = n.Start.In(time.FixedZone("", offset))
+		if err := n.Validate(); err != nil {
+			t.Errorf("the offset %s: %v", n.Start.Format("-0700"), err)
+		}
+	}
+}
+
 func TestParseNameTurnsDownOtherNames(t *testing.T) {
 	for _, s := range []string{
 		// Type B, several Trace Recording Sessions: the third example of
@@ -137,6 +182,13 @@ func TestParseNameTurnsDownOtherNames(t *testing.T) {
 		"A20261203.101500+0900-SCSCF.scscf-1.13F23200056.1F",  // 11 digits
 		"A20261303.101500+0900-SCSCF.scscf-1.00F11000012A.1F", // month 13
 		"A20261203.101500+09:00-SCSCF.scscf-1.00F11000012A.1F",
+		// B.1 gives the hours of the offset as 00 to 23 and its minutes as
+		// 00 to 59.
+		"A20261203.101500+2400-SCSCF.scscf-1.00F11000012A.1F",
+		"A20261203.101500-2400-SCSCF.scscf-1.00F11000012A.1F",
+		"A20261203.101500+0060-SCSCF.scscf-1.00F11000012A.1F",
+		// One octet longer than a file name may be.
+		"A20261203.101500+0900-SCSCF." + strings.Repeat("s", maxSenderName+1) + ".00F11000012A.FFFF",
 		"A20261203.101500+0900SCSCF.scscf-1.00F11000012A.1F",
 		"A20261203.101500+0900‑SCSCF.scscf-1.00F11000012A.1F", // U+2011 of the pattern of B.1
 		"A20261203.101500",

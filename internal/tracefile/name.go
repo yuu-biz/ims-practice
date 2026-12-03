@@ -28,6 +28,12 @@ type Name struct {
 // UTC.
 const startLayout = "20060102.150405-0700"
 
+// maxNameLength bounds a name, in octets. B.1 sets no length, but the
+// name is the name of a file, and the file systems of Linux (ext4, XFS,
+// Btrfs, tmpfs) take at most 255 octets for one. A longer name could
+// not be stored under its own name anywhere, however often it was sent.
+const maxNameLength = 255
+
 // String writes a valid name in the form of B.1:
 //
 //	A<Startdate>.<Starttime>-<SenderType>.<SenderName>.<TraceReference>.<TraceRecordingSessionReference>
@@ -58,7 +64,27 @@ func (n Name) check() error {
 	if err := checkSender("sender name", n.SenderName); err != nil {
 		return err
 	}
-	return n.TraceReference.check()
+	if err := checkOffset(n.Start); err != nil {
+		return err
+	}
+	if err := n.TraceReference.check(); err != nil {
+		return err
+	}
+	if l := len(n.String()); l > maxNameLength {
+		return fmt.Errorf("the name is %d octets long; a file name is at most %d", l, maxNameLength)
+	}
+	return nil
+}
+
+// checkOffset reports whether the UTC offset of t is one that B.1
+// writes: hours 00 to 23 and minutes 00 to 59, and so a whole number of
+// minutes under a day.
+func checkOffset(t time.Time) error {
+	_, offset := t.Zone()
+	if offset%60 != 0 || offset <= -24*60*60 || offset >= 24*60*60 {
+		return fmt.Errorf("the UTC offset %s is not hours 00 to 23 and minutes 00 to 59", time.Duration(offset)*time.Second)
+	}
+	return nil
 }
 
 // checkSender allows a sender field letters, digits, "-" and "_". A dot
@@ -99,6 +125,11 @@ func parseName(s string) (Name, error) {
 	start, err := time.Parse(startLayout, rest[:len(startLayout)])
 	if err != nil {
 		return Name{}, fmt.Errorf("no YYYYMMDD.HHMMSS+hhmm followed by -: %w", err)
+	}
+	// time.Parse takes 24 for the hours of the offset and 60 for its
+	// minutes, which B.1 does not.
+	if hhmm := rest[len(startLayout)-4 : len(startLayout)]; hhmm[:2] > "23" || hhmm[2:] > "59" {
+		return Name{}, fmt.Errorf("the UTC offset %s is not hours 00 to 23 and minutes 00 to 59", rest[len(startLayout)-5:len(startLayout)])
 	}
 	fields := strings.Split(rest[len(startLayout)+1:], ".")
 	if len(fields) != 4 {

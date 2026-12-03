@@ -6,7 +6,7 @@ This package names, writes and reads the trace files of TS 32.423. A network ele
 
 - `Encode` writes a `File` as that XML. The same `File` always gives the same bytes.
 - `Decode` reads the XML back into a `File`, and is also the check of a file. It turns down a file that breaks the schema of A.2.2, and its error names the element and the constraint that the file breaks.
-- `Name` and `ParseName` build and read the file name. `TraceReference` writes the Trace Reference of TS 32.422 5.6 as the 12 hex digits of the name, in the order of the examples of B.1.
+- `Name` and `ParseName` build and read the file name. A name is at most 255 octets: B.1 sets no length, but the file systems of Linux, such as ext4 and tmpfs, take no longer name for a file. The UTC offset of its time is hours 00 to 23 and minutes 00 to 59, as B.1 gives it. `TraceReference` writes the Trace Reference of TS 32.422 5.6 as the 12 hex digits of the name, in the order of the examples of B.1.
 - `Message.Raw` holds a SIP message as it crossed the wire. `Message.Name` reads its method, or its status code and reason phrase, which the file writes as the name of the message.
 
 The tests and the examples write files and read them back:
