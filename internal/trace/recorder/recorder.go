@@ -539,7 +539,7 @@ func (r *Recorder) startRecording(ctx context.Context, ref tracefile.TraceRefere
 		return g, version, err
 	}
 	rec := recording{name: name{TraceReference: ref, Reference: reference}, CallID: f.callID,
-		Method: f.cseq.Method, CSeq: f.cseq.Number, TraceCollectionEntityIPAddress: p.TraceCollectionEntityIPAddress,
+		Method: f.cseq.Method, CSeq: f.cseq.Number, FromTag: f.fromTag, TraceCollectionEntityIPAddress: p.TraceCollectionEntityIPAddress,
 		TraceDepth: p.TraceDepth, ListOfInterfaces: p.ListOfInterfaces, Started: f.time.UTC(), Guard: time.Now().Add(r.cfg.Guard).UTC()}
 	fail := func(err error) (guide, string, error) {
 		r.log.Warn("trace: the recording did not start: the store failed", "recording", rec.String(), "error", err.Error())
