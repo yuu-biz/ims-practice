@@ -11,6 +11,7 @@ const (
 	lostStore        = "store"
 	lostUnclassified = "unclassified"
 	lostHoldExpired  = "hold_expired"
+	lostHoldFull     = "hold_full"
 )
 
 // The values of the reply label of a send that failed: the class of the
@@ -26,6 +27,7 @@ const (
 // recorders of an S-CSCF and a P-CSCF in one node share them.
 type measures struct {
 	started, recorded, sent, usedUp *metrics.Counter
+	holdsNotOpened                  *metrics.Counter
 	lostMessages, failed            *metrics.Counter
 }
 
@@ -43,8 +45,8 @@ func newMeasures(reg *metrics.Registry) (*measures, error) {
 		return nil, err
 	}
 	if m.lostMessages, err = reg.NewCounter("ims_trace_messages_lost_total",
-		"Messages that no recording got, by why: the queue of the writer was full, the store failed (a recording that did not start counts its request here), the interface of the message could not be told, or the request never reached the role and its hold ran out.",
-		roles, metrics.Label{Name: "reason", Values: []string{lostQueueFull, lostStore, lostUnclassified, lostHoldExpired}}); err != nil {
+		"Messages that no recording got, by why: the queue of the writer was full, the store failed (a recording that did not start counts its request here), the interface of the message could not be told, the request never reached the role and its hold ran out, or the hold of its Call-ID kept as many messages as it may.",
+		roles, metrics.Label{Name: "reason", Values: []string{lostQueueFull, lostStore, lostUnclassified, lostHoldExpired, lostHoldFull}}); err != nil {
 		return nil, err
 	}
 	if m.sent, err = reg.NewCounter("ims_trace_files_sent_total",
@@ -58,6 +60,10 @@ func newMeasures(reg *metrics.Registry) (*measures, error) {
 	}
 	if m.usedUp, err = reg.NewCounter("ims_trace_recordings_used_up_total",
 		"Trace Recording Sessions that did not start because the Trace Session had given out every Trace Recording Session Reference (TS 32.422 5.7).", roles); err != nil {
+		return nil, err
+	}
+	if m.holdsNotOpened, err = reg.NewCounter("ims_trace_holds_not_opened_total",
+		"Requests that may start a recording and opened no hold, since as many holds were open as the node keeps; the messages of their Call-ID went to the writer without waiting for the role.", roles); err != nil {
 		return nil, err
 	}
 	return m, nil
