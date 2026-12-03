@@ -13,10 +13,14 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yuu-biz/ims-practice/internal/kvstore"
+	"github.com/yuu-biz/ims-practice/internal/kvstore/kvjson"
+	"github.com/yuu-biz/ims-practice/internal/trace"
 )
 
-// testNode is a node with a P-CSCF that counts its sessions and an
-// I-CSCF that has none, served over httptest.
+// testNode is a node with a P-CSCF that counts its sessions and takes
+// Trace Sessions, and an I-CSCF that has neither, served over httptest.
 type testNode struct {
 	node     *Node
 	handler  http.Handler
@@ -72,8 +76,9 @@ func newTestNode(t *testing.T) *testNode {
 		LogLevel: tn.level,
 		Functions: []Function{
 			{
-				Role:  "pcscf",
-				Users: func() int { return int(tn.sessions.Load()) },
+				Role:          "pcscf",
+				Users:         func() int { return int(tn.sessions.Load()) },
+				TraceSessions: trace.New(kvstore.NewMemoryStore(nil), kvjson.Config{}, trace.PCSCF),
 				OperationalState: func() OperationalState {
 					if tn.disabled.Load() {
 						return Disabled

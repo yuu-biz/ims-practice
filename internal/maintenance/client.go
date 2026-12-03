@@ -8,6 +8,9 @@ import (
 	"io"
 	"net/http"
 	"strings"
+
+	"github.com/yuu-biz/ims-practice/internal/trace"
+	"github.com/yuu-biz/ims-practice/internal/tracefile"
 )
 
 // Client calls the maintenance API of one node, as the OAM server
@@ -106,37 +109,89 @@ func (c *Client) SetAckStates(ctx context.Context, req AckStatesRequest) (AckSta
 	return change, err
 }
 
+// ActivateTraceSession is PUT
+// /maintenance/v1/functions/{role}/trace-sessions/{traceReference}. It
+// says whether the node started the Trace Session (201), rather than
+// found it active with the same parameters (200).
+func (c *Client) ActivateTraceSession(ctx context.Context, role string, ref tracefile.TraceReference, p trace.Parameters) (trace.Session, bool, error) {
+	var s trace.Session
+	status, err := c.send(ctx, http.MethodPut, TraceSessionPath(role, ref), p, &s)
+	return s, status == http.StatusCreated, err
+}
+
+// DeactivateTraceSession is DELETE
+// /maintenance/v1/functions/{role}/trace-sessions/{traceReference}.
+func (c *Client) DeactivateTraceSession(ctx context.Context, role string, ref tracefile.TraceReference) error {
+	_, err := c.send(ctx, http.MethodDelete, TraceSessionPath(role, ref), nil, nil)
+	return err
+}
+
+// TraceSession is GET
+// /maintenance/v1/functions/{role}/trace-sessions/{traceReference}.
+func (c *Client) TraceSession(ctx context.Context, role string, ref tracefile.TraceReference) (trace.Session, error) {
+	var s trace.Session
+	err := c.do(ctx, http.MethodGet, TraceSessionPath(role, ref), nil, &s)
+	return s, err
+}
+
+// TraceSessions is GET /maintenance/v1/functions/{role}/trace-sessions,
+// with q as its query: one page of the active Trace Sessions of the
+// role. The next page is the one with After set to the Next of this one.
+func (c *Client) TraceSessions(ctx context.Context, role string, q TraceSessionsQuery) (TraceSessionList, error) {
+	path := TraceSessionsPath(role)
+	if v := q.Query().Encode(); v != "" {
+		path += "?" + v
+	}
+	var l TraceSessionList
+	err := c.do(ctx, http.MethodGet, path, nil, &l)
+	return l, err
+}
+
 func (c *Client) do(ctx context.Context, method, path string, body, answer any) error {
+	_, err := c.send(ctx, method, path, body, answer)
+	return err
+}
+
+// send sends the request and decodes the body of a success into
+// answer, or none with a nil answer. It returns the status of a
+// success, any 2xx, and an APIError for the rest.
+func (c *Client) send(ctx context.Context, method, path string, body, answer any) (int, error) {
 	var reader io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		reader = bytes.NewReader(b)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, reader)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return responseError(resp)
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return resp.StatusCode, responseError(resp)
 	}
-	return json.NewDecoder(resp.Body).Decode(answer)
+	if answer == nil {
+		return resp.StatusCode, nil
+	}
+	return resp.StatusCode, json.NewDecoder(resp.Body).Decode(answer)
 }
 
 // APIError is an answer of the API that is not a success. StatusCode
 // tells the cases apart: 400 for a request the node refuses, 404 for a
-// role it does not run or an alarm that is not in its list, 409 for a transition that X.731 does not allow
-// or a stale configuration generation, 500 when the node fails.
+// role it does not run, an alarm that is not in its list, a role
+// without Trace Sessions or a Trace Session that the role does not
+// hold, 409 for a transition that X.731 does not allow, a stale
+// configuration generation, or an activation that a Trace Session of
+// the role conflicts with, 500 when the node fails.
 type APIError struct {
 	StatusCode int
 	Message    string

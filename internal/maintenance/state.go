@@ -91,6 +91,10 @@ type Function struct {
 	// later transition, and must not wait for a session to end. Without
 	// it the role reads ManagedFunction.AdministrativeState.
 	AdministrativeStateChanged func(from, to AdministrativeState)
+	// TraceSessions are the Trace Sessions of a role that the element
+	// manager activates and deactivates. Without them the paths of the
+	// Trace Sessions of the role answer 404.
+	TraceSessions TraceSessions
 }
 
 // ManagedFunction is the administrative state of one role of the node,

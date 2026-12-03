@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+
+	"github.com/yuu-biz/ims-practice/internal/trace"
+	"github.com/yuu-biz/ims-practice/internal/tracefile"
 )
 
 // maxRequestBody bounds the body of a request; the largest, a
@@ -109,6 +112,69 @@ func (n *Node) Handler() http.Handler {
 		writeJSON(w, http.StatusOK, a)
 	})
 
+	mux.HandleFunc("GET "+traceSessionsPattern, func(w http.ResponseWriter, r *http.Request) {
+		role := r.PathValue("role")
+		if _, err := n.traceSessions(role); err != nil {
+			writeError(w, err)
+			return
+		}
+		q, err := ParseTraceSessionsQuery(r.URL.Query())
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		list, err := n.TraceSessions(r.Context(), role, q)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, list)
+	})
+	mux.HandleFunc("PUT "+traceSessionPattern, func(w http.ResponseWriter, r *http.Request) {
+		role, ref, ok := n.traceSessionOf(w, r)
+		if !ok {
+			return
+		}
+		var p trace.Parameters
+		if err := readJSON(w, r, &p); err != nil {
+			writeError(w, err)
+			return
+		}
+		s, created, err := n.ActivateTraceSession(r.Context(), role, ref, p)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		status := http.StatusOK
+		if created {
+			status = http.StatusCreated
+		}
+		writeJSON(w, status, s)
+	})
+	mux.HandleFunc("GET "+traceSessionPattern, func(w http.ResponseWriter, r *http.Request) {
+		role, ref, ok := n.traceSessionOf(w, r)
+		if !ok {
+			return
+		}
+		s, err := n.TraceSession(r.Context(), role, ref)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, s)
+	})
+	mux.HandleFunc("DELETE "+traceSessionPattern, func(w http.ResponseWriter, r *http.Request) {
+		role, ref, ok := n.traceSessionOf(w, r)
+		if !ok {
+			return
+		}
+		if err := n.DeactivateTraceSession(r.Context(), role, ref); err != nil {
+			writeError(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+
 	// The patterns without a method take the methods that the ones
 	// above do not, so that a 405 has a JSON body like every other
 	// error.
@@ -120,6 +186,8 @@ func (n *Node) Handler() http.Handler {
 		AlarmsPath:                 "GET, HEAD, PATCH",
 		AlarmEventsPath:            "GET, HEAD",
 		ackStatePattern:            "PUT",
+		traceSessionsPattern:       "GET, HEAD",
+		traceSessionPattern:        "DELETE, GET, HEAD, PUT",
 	} {
 		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Allow", allow)
@@ -130,6 +198,24 @@ func (n *Node) Handler() http.Handler {
 		writeJSON(w, http.StatusNotFound, ErrorBody{Error: "no such resource: " + r.URL.Path})
 	})
 	return mux
+}
+
+// traceSessionOf reads the role and the Trace Reference of the path of
+// a Trace Session. For a role without Trace Sessions it answers 404,
+// and then for a Trace Reference that does not read 400, and returns
+// false.
+func (n *Node) traceSessionOf(w http.ResponseWriter, r *http.Request) (string, tracefile.TraceReference, bool) {
+	role := r.PathValue("role")
+	if _, err := n.traceSessions(role); err != nil {
+		writeError(w, err)
+		return "", tracefile.TraceReference{}, false
+	}
+	ref, err := parseTraceReference(r.PathValue("traceReference"))
+	if err != nil {
+		writeError(w, err)
+		return "", tracefile.TraceReference{}, false
+	}
+	return role, ref, true
 }
 
 // readJSON decodes the body of r into v, refusing unknown fields and
@@ -161,11 +247,12 @@ func writeError(w http.ResponseWriter, err error) {
 	case errors.As(err, &refused):
 		status = http.StatusBadRequest
 		body.Settings = refused.Settings
-	case errors.Is(err, ErrInvalidRequest):
+	case errors.Is(err, ErrInvalidRequest), errors.Is(err, trace.ErrInvalidParameters):
 		status = http.StatusBadRequest
-	case errors.Is(err, ErrUnknownFunction), errors.Is(err, ErrUnknownAlarm):
+	case errors.Is(err, ErrUnknownFunction), errors.Is(err, ErrUnknownAlarm),
+		errors.Is(err, ErrNoTraceSessions), errors.Is(err, trace.ErrNotFound):
 		status = http.StatusNotFound
-	case errors.Is(err, ErrInvalidTransition), errors.Is(err, ErrStaleGeneration):
+	case errors.Is(err, ErrInvalidTransition), errors.Is(err, ErrStaleGeneration), errors.Is(err, trace.ErrConflict):
 		status = http.StatusConflict
 	}
 	writeJSON(w, status, body)
