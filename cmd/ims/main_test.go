@@ -678,7 +678,8 @@ func TestMaintenanceAPIShutsThePCSCFDown(t *testing.T) {
 	cfg := config.Config{Node: "ims", Roles: []config.Role{config.RolePCSCF, config.RoleSCSCF}, HomeDomain: domain,
 		Maintenance: &config.Maintenance{Listen: l.Addr().String()},
 		PCSCF: &config.PCSCF{SIP: config.SIP{Listen: netip.MustParseAddrPort("0.0.0.0:5060"), Host: "pcscf." + domain},
-			VisitedNetworkID: domain, ProtectedServerPort: 5064},
+			VisitedNetworkID: domain, ProtectedServerPort: 5064,
+			Trace: &config.Trace{FTPUser: "trace", FTPPassword: "test-password-trace"}},
 		SCSCF: &config.SCSCF{SIP: config.SIP{Listen: netip.MustParseAddrPort("0.0.0.0:5060"), Host: "scscf." + domain},
 			MinExpires: time.Minute, MaxExpires: time.Hour}}
 	roles := []managedRole{
@@ -720,8 +721,12 @@ func TestMaintenanceAPIShutsThePCSCFDown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := `"pcscf":{"sip":{"listen":"0.0.0.0:5060","host":"pcscf.` + domain + `"},"visited_network_id":"` + domain + `","sec_agree":{"protected_server_port":5064}}`; !strings.Contains(string(conf.Configuration), want) {
+	if want := `"pcscf":{"sip":{"listen":"0.0.0.0:5060","host":"pcscf.` + domain + `"},"visited_network_id":"` + domain + `","sec_agree":{"protected_server_port":5064},` +
+		`"trace":{"ftp_user":"trace","ftp_password":"` + maintenance.RedactedValue + `"}}`; !strings.Contains(string(conf.Configuration), want) {
 		t.Errorf("configuration %s, want %s in it", conf.Configuration, want)
+	}
+	if strings.Contains(string(conf.Configuration), "test-password-trace") {
+		t.Errorf("configuration %s shows the password of the TCE", conf.Configuration)
 	}
 	f, err := oam.SetAdministrativeState(ctx, string(config.RolePCSCF), maintenance.AdministrativeStateRequest{AdministrativeState: maintenance.ShuttingDown})
 	if err != nil || f.AdministrativeState != maintenance.Locked {

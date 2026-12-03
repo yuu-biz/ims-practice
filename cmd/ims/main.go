@@ -72,6 +72,7 @@ import (
 	"github.com/yuu-biz/ims-practice/internal/smsc"
 	"github.com/yuu-biz/ims-practice/internal/tce"
 	"github.com/yuu-biz/ims-practice/internal/trace"
+	"github.com/yuu-biz/ims-practice/internal/trace/recorder"
 	"github.com/yuu-biz/ims-practice/internal/xcap"
 )
 
@@ -273,9 +274,11 @@ func run(configPath string, log *slog.Logger, level *slog.LevelVar) error {
 	// clientPort it binds the protected client port of TS 33.203 7.1
 	// beside the port it listens on, and the requests to a peer that
 	// protected reports on leave from there.
-	startProtectedSIP := func(role config.Role, c config.SIP, clientPort uint16, protected func(netip.AddrPort) bool, stack sip.Config) (*sip.Stack, error) {
+	// observe sees every message of the stack beside the HEP agent, as
+	// the recorder of a subscriber trace does; nil for none.
+	startProtectedSIP := func(role config.Role, c config.SIP, clientPort uint16, protected func(netip.AddrPort) bool, observe sip.Observer, stack sip.Config) (*sip.Stack, error) {
 		roleLog := log.With("role", role)
-		transport, err := sip.ListenProtected(c.Listen.String(), clientPort, protected, roleLog, agent.SIP(string(role)))
+		transport, err := sip.ListenProtected(c.Listen.String(), clientPort, protected, roleLog, sip.Observers(agent.SIP(string(role)), observe))
 		if err != nil {
 			return nil, err
 		}
@@ -293,7 +296,7 @@ func run(configPath string, log *slog.Logger, level *slog.LevelVar) error {
 	// the port they listen on, which is every stack but the protected
 	// one of a P-CSCF with ESP.
 	startSIPWith := func(role config.Role, c config.SIP, stack sip.Config) (*sip.Stack, error) {
-		return startProtectedSIP(role, c, 0, nil, stack)
+		return startProtectedSIP(role, c, 0, nil, nil, stack)
 	}
 	startSIP := func(role config.Role, c config.SIP, onRequest func(*sip.ServerTransaction), onACK func(*sip.Message)) (*sip.Stack, error) {
 		return startSIPWith(role, c, sip.Config{OnRequest: onRequest, OnACK: onACK})
@@ -383,7 +386,17 @@ func run(configPath string, log *slog.Logger, level *slog.LevelVar) error {
 			pc.HostAccess = &pcscf.HostAccess{Gateway: h.Gateway, Address: h.Address}
 		}
 		roleLog := log.With("role", config.RolePCSCF)
-		pc.TraceSessions = traceSessions(stores, trace.PCSCF, roleLog)
+		traceKV, traceCfg := traceStore(stores, roleLog)
+		pc.TraceSessions = trace.New(traceKV, traceCfg, trace.PCSCF)
+		if t := c.Trace; t != nil {
+			// The host name tells the instances of the node apart in the
+			// keys of the messages that each of them stores.
+			instance, _ := os.Hostname()
+			pc.Recording = &recorder.Config{SenderName: cfg.Node, Instance: instance, Store: traceKV, KV: traceCfg,
+				FTPUser: t.FTPUser, FTPPassword: t.FTPPassword}
+		} else if cfg.Maintenance != nil {
+			roleLog.Warn("pcscf.trace is not set: the maintenance API takes Trace Sessions, and the P-CSCF records nothing for them")
+		}
 		var relays []pcscf.MediaRelay
 		if m := c.MediaController; m != nil {
 			controller, stop, err := startMediaController(*m, c.SIP.Host, roleLog, cancel)
@@ -417,7 +430,7 @@ func run(configPath string, log *slog.Logger, level *slog.LevelVar) error {
 			p.SetPolicyControl(client)
 			roleLog.Info("policy control over Rx")
 		}
-		stack, err := startSIPWith(config.RolePCSCF, c.SIP,
+		stack, err := startProtectedSIP(config.RolePCSCF, c.SIP, 0, nil, p.TraceObserver(),
 			sip.Config{Admit: p.AdmitUnprotected, OnRequest: p.OnRequest, OnACK: p.OnACK, OnCANCEL: p.OnCANCEL})
 		if err != nil {
 			return err
@@ -431,7 +444,7 @@ func run(configPath string, log *slog.Logger, level *slog.LevelVar) error {
 			// leave from the protected client port, which the security
 			// associations of each UE are bound to.
 			protected := config.SIP{Listen: netip.AddrPortFrom(c.SIP.Listen.Addr(), port), Host: c.SIP.Host}
-			stack, err := startProtectedSIP(config.RolePCSCF, protected, c.ProtectedClientPort, p.ProtectedPeer,
+			stack, err := startProtectedSIP(config.RolePCSCF, protected, c.ProtectedClientPort, p.ProtectedPeer, p.TraceObserver(),
 				sip.Config{Admit: p.AdmitProtected, OnRequest: p.OnProtectedRequest,
 					OnACK: p.OnProtectedACK, OnCANCEL: p.OnProtectedCANCEL})
 			if err != nil {
@@ -990,15 +1003,22 @@ func pcscfStore(stores roleStores, log *slog.Logger) pcscf.Store {
 }
 
 // traceSessions is where a role of type ne keeps the Trace Sessions
-// that the element manager activates on it (TS 32.422 4.1.1.5): in the
-// shared store beside the rest of its state, or in a store of the
-// process when the role keeps its state there, so that the maintenance
-// API of a node without a store section still takes them.
+// that the element manager activates on it (TS 32.422 4.1.1.5).
 func traceSessions(stores roleStores, ne trace.NEType, log *slog.Logger) *trace.Sessions {
+	kv, cfg := traceStore(stores, log)
+	return trace.New(kv, cfg, ne)
+}
+
+// traceStore is where a role keeps its Trace Sessions and the
+// recordings of its subscriber trace: in the shared store beside the
+// rest of its state, or in a store of the process when the role keeps
+// its state there, so that the maintenance API of a node without a
+// store section still takes them.
+func traceStore(stores roleStores, log *slog.Logger) (kvstore.Store, kvjson.Config) {
 	if kv, cfg, ok := stores.adapter(log); ok {
-		return trace.New(kv, cfg, ne)
+		return kv, cfg
 	}
-	return trace.New(kvstore.NewMemoryStore(nil), kvjson.Config{Log: log}, ne)
+	return kvstore.NewMemoryStore(nil), kvjson.Config{Log: log}
 }
 
 // scscfStore is where the S-CSCF keeps its registrar state: the
@@ -1420,6 +1440,14 @@ type pcscfView struct {
 	H248             *h248View       `json:"h248,omitempty"`
 	HostAccess       *hostAccessView `json:"host_access,omitempty"`
 	SecAgree         *secAgreeView   `json:"sec_agree,omitempty"`
+	Trace            *traceView      `json:"trace,omitempty"`
+}
+
+// traceView is the trace section of a role: the account of the TCE.
+// The password is a secret, so the API shows only whether it is set.
+type traceView struct {
+	FTPUser     string             `json:"ftp_user"`
+	FTPPassword maintenance.Secret `json:"ftp_password"`
 }
 
 type h248View struct {
@@ -1573,6 +1601,9 @@ func newConfigurationView(cfg config.Config) configurationView {
 				v.PCSCF.SecAgree.ESP = &espView{ProtectedClientPort: int(c.ProtectedClientPort),
 					Confidentiality: c.Confidentiality, WiresharkSAFile: c.WiresharkSAFile}
 			}
+		}
+		if t := c.Trace; t != nil {
+			v.PCSCF.Trace = &traceView{FTPUser: t.FTPUser, FTPPassword: maintenance.Redacted(t.FTPPassword)}
 		}
 	}
 	if c := cfg.ICSCF; c != nil {
