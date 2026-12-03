@@ -9,8 +9,8 @@
 # the listener of its maintenance API, on the port MetricsPort in
 # deploy/observability/prometheus.go. The P-CSCF, the I-CSCF, the
 # S-CSCF, the HSS, the MMTel AS, the IP-SM-GW, the Service Centre and
-# the OAM serve it. The nodes of the MRFC, the media relay and the MRFP
-# have that listener for their maintenance API and count no
+# the OAM serve it. The nodes of the MRFC, the media relay, the MRFP and
+# the TCE have that listener for their maintenance API and count no
 # measurement, so they are up with nothing to scrape. The EPC and the
 # Lab have no such listener and show as down, here and in the "Up"
 # panel of the Grafana dashboard.
@@ -58,6 +58,8 @@ scrape_configs:
         labels: {node: lab}
       - targets: ["oam:8085"]
         labels: {node: oam}
+      - targets: ["tce:8085"]
+        labels: {node: tce}
   # END generated
 
   # Prometheus itself, so that the setup can be checked before any IMS

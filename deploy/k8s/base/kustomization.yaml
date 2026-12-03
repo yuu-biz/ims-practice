@@ -23,6 +23,7 @@ resources:
   - epc.yaml
   - lab.yaml
   - oam.yaml
+  - tce.yaml
   - ue.yaml
 # The role configuration files, copied from deploy/compose by
 # "go generate ./deploy/k8s/..." and changed only where Kubernetes needs
@@ -55,3 +56,5 @@ configMapGenerator:
     files: [node.yaml=config/lab.yaml]
   - name: oam-config
     files: [node.yaml=config/oam.yaml]
+  - name: tce-config
+    files: [node.yaml=config/tce.yaml]

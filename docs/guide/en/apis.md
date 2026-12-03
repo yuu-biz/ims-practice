@@ -40,6 +40,7 @@ An error has the body of TS 32.158 6.6, with its `type` and `reason`. Package `m
 | The maintenance API of a node: the state of its roles, the drain, the configuration, the level of the log and the alarm list | Each node, on its maintenance listener | [`internal/maintenance/openapi.yaml`](../../../internal/maintenance/openapi.yaml) |
 | The OAM API: every node together, the configuration history, the subscriptions, the test users and the backups | The `oam` role | [`internal/oam/openapi.yaml`](../../../internal/oam/openapi.yaml) |
 | The provisioning API of the HSS | The `hss` role, on its provisioning listener | [`internal/hss/openapi.yaml`](../../../internal/hss/openapi.yaml) |
+| The API of the TCE: it takes the trace files of TS 32.423, lists those of a Trace Reference, serves each as it came and its messages as SIP text, and deletes those of a Trace Reference | The `tce` role | [`internal/tce/openapi.yaml`](../../../internal/tce/openapi.yaml) |
 | The Lab API: the messages, calls and registrations of the HEP copies, and the routes that the Lab passes on to the HSS, the EPC stub, the fault agent and the UE simulators | The `lab` role | [`internal/lab/openapi.yaml`](../../../internal/lab/openapi.yaml) |
 | The control API of the UE simulator | `ue serve` | [`internal/ue/openapi.yaml`](../../../internal/ue/openapi.yaml) |
 | The control API of the media relay, each call of which stands for an H.248 command | The IMS-AGW, the TrGW and the MRFP | [`internal/agw/openapi.yaml`](../../../internal/agw/openapi.yaml) |

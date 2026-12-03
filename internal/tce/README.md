@@ -2,14 +2,14 @@
 
 [日本語](README.ja.md)
 
-This package is the TCE (Trace Collection Entity) of TS 32.421 4.2. A network element that traces a user records the signalling messages of that user, and sends each Trace Recording Session as one trace file of TS 32.423 to the TCE. The file is the XML of Annex A, and its name follows B.1 (package `tracefile`). The TCE checks each file, keeps it, and serves it back to whoever reads the trace.
+This package is the TCE (Trace Collection Entity) of TS 32.421 4.2, which runs as the role `tce` of the `ims` command (`deploy/compose/tce.yaml`). A network element that traces a user records the signalling messages of that user, and sends each Trace Recording Session as one trace file of TS 32.423 to the TCE. The file is the XML of Annex A, and its name follows B.1 (package `tracefile`). The TCE checks each file, keeps it, and serves it back to whoever reads the trace.
 
 - `PUT /tce/v1/files/{fileName}` takes a file. The TCE checks it against the schema of TS 32.423 A.2.2, and checks that its name gives the Trace Reference, the Trace Recording Session Reference and the sender type that the file holds. The same octets under a name that the TCE holds already are a file sent again, and are answered 200. Other octets under that name are answered 409, and the file of that name stays.
-- The files are in one directory per Trace Reference, `<Trace Reference>/<file name>` in the directory that `New` is given. A file is written whole to a temporary file and then linked to its name, which never replaces a file. Of two instances that store the same name at once, the first wins, so several instances of the TCE can share one directory.
+- The files are in one directory per Trace Reference, `<Trace Reference>/<file name>` in the directory `tce.data_dir` of the configuration. A file is written whole to a temporary file and then linked to its name, which never replaces a file. Of two instances that store the same name at once, the first wins, so several instances of the TCE can share one directory.
 - `GET /tce/v1/trace-sessions/{traceReference}/files` lists the files of a Trace Reference, `.../files/{fileName}` gives a file as it was received, and `.../files/{fileName}/messages` gives its messages as JSON, each with its SIP text. `DELETE /tce/v1/trace-sessions/{traceReference}` removes the files of a Trace Reference.
 - [`openapi.yaml`](openapi.yaml) describes the API, and the tests check the handler against it.
 
-`Function` tells the maintenance API of a node about the TCE. The TCE carries no call and no registration, so there is nothing to drain: a shut down locks it at once. While it is locked it takes no file and answers 503, and it goes on serving the files it holds.
+The node of the TCE has the maintenance API, and the OAM lists it in its inventory. The TCE carries no call and no registration, so there is nothing to drain: a shut down locks it at once. While it is locked it takes no file and answers 503, and it goes on serving the files it holds.
 
 ```sh
 go test ./internal/tce

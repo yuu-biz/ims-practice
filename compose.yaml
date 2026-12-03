@@ -22,6 +22,8 @@ volumes:
   # What the OAM keeps itself. "docker compose down -v" removes it with
   # the project, as the guides do when they finish.
   oam:
+  # The trace files that the TCE keeps, removed in the same way.
+  tce:
 
 networks:
   ims:
@@ -210,6 +212,26 @@ services:
     networks:
       ims:
         ipv4_address: 172.28.0.65
+
+  # The TCE, the Trace Collection Entity. It takes the trace files of TS
+  # 32.423, one per Trace Recording Session, and keeps them by their
+  # Trace Reference.
+  tce:
+    <<: *ims-node
+    hostname: tce
+    volumes:
+      - ./deploy/compose/tce.yaml:/etc/ims/node.yaml:ro
+      # The trace files. A volume rather than a directory of the host, so
+      # that the signalling of the traced users stays readable by the TCE
+      # alone.
+      - tce:/var/lib/ims/tce
+    # No port on the host. The API hands out the signalling of the traced
+    # users and asks for no password, so it is reachable from this
+    # network only:
+    #   docker compose exec tce wget -qO - http://127.0.0.1:8080/tce/v1/trace-sessions/00F110000001/files
+    networks:
+      ims:
+        ipv4_address: 172.28.0.67
 
   # A stand-in for the OSS, the operator's network manager, which the
   # OAM tells of the alarms of the nodes. "oss serve" takes the alarm

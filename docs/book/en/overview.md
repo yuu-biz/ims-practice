@@ -110,7 +110,7 @@ The package `config`, which reads the configuration, has the list of the roles i
 [internal/config/config.go](../../../internal/config/config.go)
 
 ```go
-var knownRoles = []Role{RoleHSS, RoleICSCF, RoleSCSCF, RolePCSCF, RoleAGW, RoleLab, RoleOAM, RoleIPSMGW, RoleSC, RoleEPC, RoleMMTel, RoleMRFP, RoleMRFC, RoleIBCF, RoleFault, RoleDEA}
+var knownRoles = []Role{RoleHSS, RoleICSCF, RoleSCSCF, RolePCSCF, RoleAGW, RoleLab, RoleOAM, RoleIPSMGW, RoleSC, RoleEPC, RoleMMTel, RoleMRFP, RoleMRFC, RoleIBCF, RoleFault, RoleDEA, RoleTCE}
 
 // Config is a node's validated configuration. Each role's section is
 // set exactly when the node has that role.

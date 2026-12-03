@@ -10,7 +10,7 @@
 ; Service itself.
 $ORIGIN ims.mnc001.mcc001.3gppnetwork.org.
 $TTL 60
-@         IN SOA dns hostmaster 7 3600 600 86400 60
+@         IN SOA dns hostmaster 8 3600 600 86400 60
 @         IN NS  dns
 
 ; RFC 3263 4.1: the P-CSCF asks for NAPTR records of the domain in the
@@ -41,6 +41,8 @@ pcrf      IN CNAME pcrf.ims.svc.cluster.local.
 ; which the MRFC controls.
 mrfc      IN CNAME mrfc.ims.svc.cluster.local.
 mrfp      IN CNAME mrfp.ims.svc.cluster.local.
+; The TCE, which the OAM reaches by this name.
+tce       IN CNAME tce.ims.svc.cluster.local.
 
 ; The subdomain of the conference URIs, public service identities that
 ; the MMTel AS hosts (TS 23.228 5.4.12.3). As for the home domain, NAPTR

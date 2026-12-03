@@ -1,0 +1,28 @@
+# The TCE, the Trace Collection Entity of TS 32.421 4.2. It takes the
+# trace files of TS 32.423 that the network elements send it, keeps them
+# by their Trace Reference, and serves them back.
+node: tce
+roles: [tce]
+home_domain: ims.mnc001.mcc001.3gppnetwork.org
+tce:
+  # The API under /tce/v1/. No specification gives a port for it; 8080
+  # is this project's choice, the port the OAM serves its own API on, in
+  # its own container. The API asks for no password and hands out the
+  # signalling of the traced users, so this port is not published on
+  # the host: a request comes from inside the network of the IMS nodes.
+  http_listen: 0.0.0.0:8080
+  # Where the TCE keeps the trace files, one directory per Trace
+  # Reference. compose.yaml gives it a named volume, so a restarted
+  # container finds them again. Several TCE instances may share the
+  # directory: a file is linked to its name, which never replaces a
+  # file, so the first of two writers wins.
+  data_dir: /var/lib/ims/tce
+# The maintenance listener: the maintenance API under /maintenance/v1/,
+# through which an operator locks the TCE so that it takes no trace
+# file, and /metrics for Prometheus to scrape. The TCE counts no
+# measurement of its own, so that page is empty, and the target shows as
+# up. No specification gives a port for the listener; 8085 is this
+# project's choice. The API asks for no password, so the port is not
+# published outside the network of the IMS nodes.
+maintenance:
+  listen: 0.0.0.0:8085

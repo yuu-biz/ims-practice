@@ -108,6 +108,14 @@ cluster that keeps them past one Pod mounts a volume of its own here
 instead.`,
 	},
 	{
+		File: "tce.yaml",
+		Key:  "tce.data_dir",
+		Comment: `A directory of the Pod. tce.yaml (the Deployment) gives it an
+emptyDir, so the trace files live as long as the Pod. A cluster that
+keeps them past one Pod, or runs several Pods of the TCE, mounts a
+volume that the Pods share here instead.`,
+	},
+	{
 		File: "epc.yaml",
 		Key:  "epc.pcscf_addresses",
 		Comment: `Handed to the UE in the PCO, the first one preferred (TS 24.229
