@@ -23,6 +23,7 @@ import (
 	"github.com/yuu-biz/ims-practice/internal/metrics"
 	"github.com/yuu-biz/ims-practice/internal/policy"
 	"github.com/yuu-biz/ims-practice/internal/sip"
+	"github.com/yuu-biz/ims-practice/internal/trace"
 )
 
 // Locator finds where to send a request for a SIP URI (RFC 3263).
@@ -60,6 +61,11 @@ type Config struct {
 	// Metrics is where the P-CSCF registers its counters (metrics.go).
 	// Nil gives it a registry of its own, which nothing serves.
 	Metrics *metrics.Registry
+	// TraceSessions are the Trace Sessions that the element manager
+	// activates on the P-CSCF, kept where every instance of the P-CSCF
+	// reads them. Nil leaves the P-CSCF without them, and the
+	// maintenance API answers 404 for them.
+	TraceSessions *trace.Sessions
 }
 
 // Association is the IP association of TS 24.229 5.2.2.3 for SIP Digest

@@ -71,6 +71,7 @@ import (
 	"github.com/yuu-biz/ims-practice/internal/sipdns"
 	"github.com/yuu-biz/ims-practice/internal/smsc"
 	"github.com/yuu-biz/ims-practice/internal/tce"
+	"github.com/yuu-biz/ims-practice/internal/trace"
 	"github.com/yuu-biz/ims-practice/internal/xcap"
 )
 
@@ -381,6 +382,7 @@ func run(configPath string, log *slog.Logger, level *slog.LevelVar) error {
 			pc.HostAccess = &pcscf.HostAccess{Gateway: h.Gateway, Address: h.Address}
 		}
 		roleLog := log.With("role", config.RolePCSCF)
+		pc.TraceSessions = traceSessions(stores, trace.PCSCF, roleLog)
 		var relays []pcscf.MediaRelay
 		if m := c.MediaController; m != nil {
 			controller, stop, err := startMediaController(*m, c.SIP.Host, roleLog, cancel)
@@ -984,6 +986,18 @@ func pcscfStore(stores roleStores, log *slog.Logger) pcscf.Store {
 		return pcscfstore.New(kv, cfg)
 	}
 	return pcscf.NewMemoryStore()
+}
+
+// traceSessions is where a role of type ne keeps the Trace Sessions
+// that the element manager activates on it (TS 32.422 4.1.1.5): in the
+// shared store beside the rest of its state, or in a store of the
+// process when the role keeps its state there, so that the maintenance
+// API of a node without a store section still takes them.
+func traceSessions(stores roleStores, ne trace.NEType, log *slog.Logger) *trace.Sessions {
+	if kv, cfg, ok := stores.adapter(log); ok {
+		return trace.New(kv, cfg, ne)
+	}
+	return trace.New(kvstore.NewMemoryStore(nil), kvjson.Config{Log: log}, ne)
 }
 
 // scscfStore is where the S-CSCF keeps its registrar state: the

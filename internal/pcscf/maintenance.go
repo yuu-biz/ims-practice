@@ -35,9 +35,15 @@ const retryAfter = 300
 // DNS for each REGISTER, so it is ENABLED while the node runs. Its users
 // are the IP associations of the UEs that use this instance (admissions):
 // a shut down waits until the Store forgets the last of them, after the
-// UE has registered through another P-CSCF or deregistered.
+// UE has registered through another P-CSCF or deregistered. With
+// Config.TraceSessions the element manager activates and deactivates
+// Trace Sessions on the P-CSCF (TS 32.422 4.1.1.5, 4.1.3.4).
 func (p *PCSCF) Function() maintenance.Function {
-	return maintenance.Function{Role: role, Users: p.admissions.users}
+	f := maintenance.Function{Role: role, Users: p.admissions.users}
+	if p.cfg.TraceSessions != nil {
+		f.TraceSessions = p.cfg.TraceSessions
+	}
+	return f
 }
 
 // Manage gives the P-CSCF the administrative state that the maintenance
