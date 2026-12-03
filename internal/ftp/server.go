@@ -84,8 +84,12 @@ const maxAcceptPause = time.Second
 // of its own, until Close, after which it returns net.ErrClosed. An
 // accept that fails for a while, such as when the process is out of
 // file descriptors, is tried again after a pause; any other failure of
-// l ends Serve with it.
+// l ends Serve with it. l is a TCP listener: PASV and EPSV name the
+// address and port of the control connection.
 func (s *Server) Serve(l net.Listener) error {
+	if _, ok := l.Addr().(*net.TCPAddr); !ok {
+		return fmt.Errorf("ftp: the listener is %s, not TCP", l.Addr().Network())
+	}
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()

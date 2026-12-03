@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -606,6 +607,30 @@ func TestServeOutlastsATemporaryAcceptError(t *testing.T) {
 			default:
 			}
 		})
+	}
+}
+
+// TestServeTakesATCPListenerOnly: PASV and EPSV name the address and
+// port of the control connection, which only TCP has, so Serve turns
+// down a listener of another kind at once.
+func TestServeTakesATCPListenerOnly(t *testing.T) {
+	l, err := net.Listen("unix", filepath.Join(t.TempDir(), "ftp.sock"))
+	if err != nil {
+		t.Skipf("no Unix domain socket here: %v", err)
+	}
+	defer l.Close()
+	s := &Server{User: user, Password: password, MaxFileSize: limit, Log: quiet(),
+		Store: func(string, []byte) Reply { return Reply{226, "ok"} }}
+	defer s.Close()
+	done := make(chan error, 1)
+	go func() { done <- s.Serve(l) }()
+	select {
+	case err := <-done:
+		if err == nil || errors.Is(err, net.ErrClosed) {
+			t.Errorf("Serve of a Unix domain socket = %v, want an error that says why", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("Serve took a Unix domain socket")
 	}
 }
 
