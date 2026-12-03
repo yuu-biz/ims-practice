@@ -18,6 +18,13 @@ scscf:
   # expiry below min_expires gets 423 (RFC 3261 10.3); 0 deregisters.
   min_expires: 60
   max_expires: 3600
+  # The subscriber trace: the S-CSCF records the signalling of the users
+  # that the OAM has it trace, and sends each recording to the TCE that
+  # the trace names, over FTP on port 21, with this account. It is the
+  # test account of the tce node.
+  trace:
+    ftp_user: trace
+    ftp_password: test-password-trace
 diameter:
   origin_host: scscf.ims.mnc001.mcc001.3gppnetwork.org
   origin_realm: ims.mnc001.mcc001.3gppnetwork.org

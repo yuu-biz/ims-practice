@@ -315,6 +315,7 @@ func run(configPath string, log *slog.Logger, level *slog.LevelVar) error {
 		if err != nil {
 			return err
 		}
+		traceKV, traceCfg := traceStore(stores, roleLog)
 		s, err := scscf.New(scscf.Config{
 			ServerName:    c.SIP.URI(),
 			Host:          c.SIP.Host,
@@ -325,7 +326,8 @@ func run(configPath string, log *slog.Logger, level *slog.LevelVar) error {
 			IBCF:          c.IBCF,
 			UserLocks:     stores.locks(config.RoleSCSCF, roleLog),
 			Metrics:       registry,
-			TraceSessions: traceSessions(stores, trace.SCSCF, roleLog),
+			TraceSessions: trace.New(traceKV, traceCfg, trace.SCSCF),
+			Recording:     traceRecording(cfg, config.RoleSCSCF, c.Trace, traceKV, traceCfg, roleLog),
 		}, hss, node, scscfStore(stores, roleLog), resolver, roleLog)
 		if err != nil {
 			return err
@@ -335,7 +337,8 @@ func run(configPath string, log *slog.Logger, level *slog.LevelVar) error {
 		work = append(work, s.Close)
 		scscfRole.Store(s)
 		managed = append(managed, managedRole{function: s.Function(hss.Available), manage: s.Manage, diameterPeers: hss.Peers()})
-		stack, err := startSIPWith(config.RoleSCSCF, c.SIP, sip.Config{OnRequest: s.OnRequest, OnACK: s.OnACK, OnCANCEL: s.OnCANCEL})
+		stack, err := startProtectedSIP(config.RoleSCSCF, c.SIP, 0, nil, s.TraceObserver(),
+			sip.Config{OnRequest: s.OnRequest, OnACK: s.OnACK, OnCANCEL: s.OnCANCEL})
 		if err != nil {
 			return err
 		}
@@ -388,15 +391,7 @@ func run(configPath string, log *slog.Logger, level *slog.LevelVar) error {
 		roleLog := log.With("role", config.RolePCSCF)
 		traceKV, traceCfg := traceStore(stores, roleLog)
 		pc.TraceSessions = trace.New(traceKV, traceCfg, trace.PCSCF)
-		if t := c.Trace; t != nil {
-			// The host name tells the instances of the node apart in the
-			// keys of the messages that each of them stores.
-			instance, _ := os.Hostname()
-			pc.Recording = &recorder.Config{SenderName: cfg.Node, Instance: instance, Store: traceKV, KV: traceCfg,
-				FTPUser: t.FTPUser, FTPPassword: t.FTPPassword}
-		} else if cfg.Maintenance != nil {
-			roleLog.Warn("pcscf.trace is not set: the maintenance API takes Trace Sessions, and the P-CSCF records nothing for them")
-		}
+		pc.Recording = traceRecording(cfg, config.RolePCSCF, c.Trace, traceKV, traceCfg, roleLog)
 		var relays []pcscf.MediaRelay
 		if m := c.MediaController; m != nil {
 			controller, stop, err := startMediaController(*m, c.SIP.Host, roleLog, cancel)
@@ -1002,13 +997,6 @@ func pcscfStore(stores roleStores, log *slog.Logger) pcscf.Store {
 	return pcscf.NewMemoryStore()
 }
 
-// traceSessions is where a role of type ne keeps the Trace Sessions
-// that the element manager activates on it (TS 32.422 4.1.1.5).
-func traceSessions(stores roleStores, ne trace.NEType, log *slog.Logger) *trace.Sessions {
-	kv, cfg := traceStore(stores, log)
-	return trace.New(kv, cfg, ne)
-}
-
 // traceStore is where a role keeps its Trace Sessions and the
 // recordings of its subscriber trace: in the shared store beside the
 // rest of its state, or in a store of the process when the role keeps
@@ -1019,6 +1007,24 @@ func traceStore(stores roleStores, log *slog.Logger) (kvstore.Store, kvjson.Conf
 		return kv, cfg
 	}
 	return kvstore.NewMemoryStore(nil), kvjson.Config{Log: log}
+}
+
+// traceRecording is what the recorder of a subscriber trace of role
+// takes from the configuration: the account of t, its trace section,
+// and the store of its Trace Sessions. A role without the section
+// records nothing; a node with a maintenance API says so at start, as
+// that API takes Trace Sessions all the same.
+func traceRecording(cfg config.Config, role config.Role, t *config.Trace, kv kvstore.Store, kc kvjson.Config, log *slog.Logger) *recorder.Config {
+	if t == nil {
+		if cfg.Maintenance != nil {
+			log.Warn(string(role) + ".trace is not set: the maintenance API takes Trace Sessions, and the role records nothing for them")
+		}
+		return nil
+	}
+	// The host name tells the instances of the node apart in the keys of
+	// the messages that each of them stores.
+	instance, _ := os.Hostname()
+	return &recorder.Config{SenderName: cfg.Node, Instance: instance, Store: kv, KV: kc, FTPUser: t.FTPUser, FTPPassword: t.FTPPassword}
 }
 
 // scscfStore is where the S-CSCF keeps its registrar state: the
@@ -1484,10 +1490,11 @@ type scscfEntry struct {
 }
 
 type scscfView struct {
-	SIP        sipView `json:"sip"`
-	MinExpires int     `json:"min_expires"`
-	MaxExpires int     `json:"max_expires"`
-	IBCF       string  `json:"ibcf,omitempty"`
+	SIP        sipView    `json:"sip"`
+	MinExpires int        `json:"min_expires"`
+	MaxExpires int        `json:"max_expires"`
+	IBCF       string     `json:"ibcf,omitempty"`
+	Trace      *traceView `json:"trace,omitempty"`
 }
 
 type mmtelView struct {
@@ -1620,6 +1627,9 @@ func newConfigurationView(cfg config.Config) configurationView {
 		}
 		if c.IBCF.Host != "" {
 			v.SCSCF.IBCF = c.IBCF.String()
+		}
+		if t := c.Trace; t != nil {
+			v.SCSCF.Trace = &traceView{FTPUser: t.FTPUser, FTPPassword: maintenance.Redacted(t.FTPPassword)}
 		}
 	}
 	if c := cfg.MMTel; c != nil {

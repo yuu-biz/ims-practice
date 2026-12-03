@@ -159,6 +159,10 @@ type SCSCF struct {
 	// through (TS 24.229 5.4.3.2 steps 11 and 12). Its zero value has no
 	// host, and such a request goes to the other network directly.
 	IBCF sip.URI
+	// Trace, when set, has the S-CSCF record the signalling of the users
+	// that its Trace Sessions trace, and send the files to the TCE with
+	// this account. Nil records nothing.
+	Trace *Trace
 }
 
 // AGW is the configuration of the agw role, the media relay.
@@ -430,10 +434,11 @@ type rawICSCF struct {
 }
 
 type rawSCSCF struct {
-	SIP        rawSIP `yaml:"sip"`
-	MinExpires int    `yaml:"min_expires"`
-	MaxExpires int    `yaml:"max_expires"`
-	IBCF       string `yaml:"ibcf"`
+	SIP        rawSIP    `yaml:"sip"`
+	MinExpires int       `yaml:"min_expires"`
+	MaxExpires int       `yaml:"max_expires"`
+	IBCF       string    `yaml:"ibcf"`
+	Trace      *rawTrace `yaml:"trace"`
 }
 
 type rawHSS struct {
@@ -669,6 +674,13 @@ func (raw *rawSCSCF) validate() (SCSCF, error) {
 		if c.IBCF, err = parseSIPURI(raw.IBCF); err != nil {
 			return SCSCF{}, fmt.Errorf("ibcf: %w", err)
 		}
+	}
+	if raw.Trace != nil {
+		t, err := raw.Trace.validate()
+		if err != nil {
+			return SCSCF{}, err
+		}
+		c.Trace = &t
 	}
 	return c, nil
 }
