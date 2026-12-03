@@ -27,6 +27,7 @@ import (
 	"github.com/yuu-biz/ims-practice/internal/reginfo"
 	"github.com/yuu-biz/ims-practice/internal/sip"
 	"github.com/yuu-biz/ims-practice/internal/sipdns"
+	"github.com/yuu-biz/ims-practice/internal/trace"
 )
 
 // HSS is how the S-CSCF reaches the HSS over Cx.
@@ -83,6 +84,11 @@ type Config struct {
 	// ones (ims.Sessions). Nil gives it a registry of its own, which
 	// nothing serves.
 	Metrics *metrics.Registry
+	// TraceSessions are the Trace Sessions that the element manager
+	// activates on the S-CSCF, kept where every instance of the S-CSCF
+	// reads them. Nil leaves the S-CSCF without them, and the
+	// maintenance API answers 404 for them.
+	TraceSessions *trace.Sessions
 }
 
 // role is the name of the role in the configuration file: the value of
