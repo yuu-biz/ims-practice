@@ -76,8 +76,15 @@ func (s *Server) timeout() time.Duration {
 	return DefaultTimeout
 }
 
+// maxAcceptPause bounds the pause of Serve after an accept that failed
+// for a while, as Serve of net/http does.
+const maxAcceptPause = time.Second
+
 // Serve answers each control connection that l accepts, in a goroutine
-// of its own, until Close, after which it returns net.ErrClosed.
+// of its own, until Close, after which it returns net.ErrClosed. An
+// accept that fails for a while, such as when the process is out of
+// file descriptors, is tried again after a pause; any other failure of
+// l ends Serve with it.
 func (s *Server) Serve(l net.Listener) error {
 	s.mu.Lock()
 	if s.closed {
@@ -87,6 +94,7 @@ func (s *Server) Serve(l net.Listener) error {
 	}
 	s.listener = l
 	s.mu.Unlock()
+	var pause time.Duration
 	for {
 		conn, err := l.Accept()
 		s.mu.Lock()
@@ -99,8 +107,20 @@ func (s *Server) Serve(l net.Listener) error {
 		}
 		if err != nil {
 			s.mu.Unlock()
-			return err
+			// The errors that Serve of net/http waits out: those that the
+			// net package calls temporary, EMFILE and ENFILE among them.
+			// Ending Serve on one would stop the node for a shortage that
+			// the end of other sessions relieves.
+			var nerr net.Error
+			if !errors.As(err, &nerr) || !nerr.Temporary() {
+				return err
+			}
+			pause = min(max(2*pause, 5*time.Millisecond), maxAcceptPause)
+			s.Log.Warn("ftp accept failed, trying again", "error", err.Error(), "pause", pause.String())
+			time.Sleep(pause)
+			continue
 		}
+		pause = 0
 		ss := &session{server: s, conn: conn, ascii: true}
 		if s.sessions == nil {
 			s.sessions = map[*session]struct{}{}
