@@ -1095,3 +1095,37 @@ func lastOf(ct *sip.ClientTransaction) *sip.Message {
 	}
 	return last
 }
+
+// TestARequestWithOrigTellsNoApplicationServer: an I-CSCF puts "orig" on
+// the URI of the S-CSCF for a request that an application server or an
+// IBCF at the entry of the network sent it (TS 24.229 5.3.2.1A), so the
+// parameter does not tell that the node before the S-CSCF is an
+// application server. The request and the rest of its transaction with
+// the I-CSCF are in the recording on Mw, and so is a later message of
+// the I-CSCF.
+func TestARequestWithOrigTellsNoApplicationServer(t *testing.T) {
+	t.Parallel()
+	tr := newTracing(t, kvstore.NewMemoryStore(nil), Config{}, nil, nil)
+	tr.registerUser(sip.NewCallID())
+	tr.activate(t, aliceTrace, impu)
+	m := messageTo(impu, impu2, "<sip:scscf."+domain+":5060;lr;orig>")
+	ct, err := tr.icscf.SendRequest(m, sip.Destination{Transport: sip.UDP, Addr: tr.scscf.LocalAddr()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := lastOf(ct); r == nil || r.StatusCode != 200 {
+		t.Fatalf("the MESSAGE with orig from the I-CSCF got %v, want 200", r)
+	}
+	holds(t, tr.files(t, aliceTrace, 1, 15*time.Second)[0], tr.wire.of(m.Get("Call-ID"), time.Time{}))
+	at := tr.icscf.LocalAddr()
+	raw := "MESSAGE sip:" + impu2[len("sip:"):] + " SIP/2.0\r\nVia: SIP/2.0/UDP " + at.String() + ";branch=z9hG4bK" + sip.NewTag() +
+		"\r\nFrom: <" + impu + ">;tag=1\r\nTo: <" + impu2 + ">\r\nCall-ID: " + sip.NewCallID() + "\r\nCSeq: 1 MESSAGE\r\nContent-Length: 0\r\n\r\n"
+	later, err := sip.Parse([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := sip.Capture{Transport: sip.UDP, Message: later, Wire: []byte(raw), Time: time.Now(), Source: at, Destination: tr.scscf.LocalAddr()}
+	if got, ok := tr.role.recordedInterface(t.Context(), c); got != trace.Mw || !ok {
+		t.Errorf("a later request of the I-CSCF is %q, %v; want Mw", got, ok)
+	}
+}
