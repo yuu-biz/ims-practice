@@ -2,9 +2,11 @@
 // that several OAM instances share it: the subscriptions of the OSSs to
 // the alarm notifications (oam.NtfSubscriptionStore), which the OSS
 // creates through one instance and another instance may send the
-// notifications of, and the watches of the nodes
+// notifications of, the watches of the nodes
 // (oam.AlarmWatchStore), which decide which instance sends the
-// notifications of each node, and how far it has sent them.
+// notifications of each node, and how far it has sent them, and the
+// trace jobs (oam.TraceJobStore), which an operator may make through one
+// instance and deactivate through another.
 //
 // The subscriptions are one item:
 //
@@ -14,7 +16,8 @@
 // follows the number of OSSs: a change reads the set and writes it back
 // with a compare and swap, so that the bound holds when two instances
 // create subscriptions at once, and a read of every subscription is one
-// read. The items of the watches are listed in watch.go.
+// read. The items of the watches are listed in watch.go, and those of
+// the trace jobs in trace.go.
 package oamstore
 
 import (
