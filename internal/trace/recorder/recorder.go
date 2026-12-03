@@ -448,13 +448,24 @@ func (r *Recorder) start(ctx context.Context, f facts, served []string) ([]entry
 			ok = false
 		}
 	}
+	return r.taking(g, f), ok
+}
+
+// taking are the live recordings of g that take a message with f. One
+// that has been exported would have taken it, so the message counts as
+// lost.
+func (r *Recorder) taking(g guide, f facts) []entry {
 	var entries []entry
 	for _, e := range g.Entries {
-		if g.takes(e, f) {
+		switch {
+		case !g.takes(e, f):
+		case e.ExportedAt.IsZero():
 			entries = append(entries, e)
+		default:
+			r.counted.lost(r.cfg.NE.Role, lostLate)
 		}
 	}
-	return entries, ok
+	return entries
 }
 
 // sessionsOf are the active Trace Sessions that trace the identities of
@@ -582,7 +593,7 @@ func (r *Recorder) write() {
 // that recording.
 func (r *Recorder) store(ctx context.Context, it item) {
 	if it.fromRole {
-		r.storeAll(ctx, it.entries, it.message)
+		r.storeAll(ctx, it.callID, it.entries, it.message)
 		return
 	}
 	g, _, err := r.readGuide(ctx, it.callID)
@@ -590,33 +601,61 @@ func (r *Recorder) store(ctx context.Context, it item) {
 		r.counted.lost(r.cfg.NE.Role, lostStore)
 		return
 	}
-	var taking, ending []entry
+	var ending []entry
 	for _, e := range g.Entries {
-		if g.takes(e, it.facts) {
-			taking = append(taking, e)
-		}
-		if e.EndsAt.IsZero() && g.belongs(e, it.facts) && ends(e.Recording, it.facts) {
+		if e.EndsAt.IsZero() && e.ExportedAt.IsZero() && g.belongs(e, it.facts) && ends(e.Recording, it.facts) {
 			ending = append(ending, e)
 		}
 	}
-	r.storeAll(ctx, taking, it.message)
+	r.storeAll(ctx, it.callID, r.taking(g, it.facts), it.message)
 	for _, e := range ending {
 		r.end(ctx, it.callID, e.Recording.name)
 	}
 }
 
-// storeAll writes m to the recording of each of entries.
-func (r *Recorder) storeAll(ctx context.Context, entries []entry, m message) {
+// storeAll writes m to the recordings of entries, of the Call-ID
+// callID, and then reads the guide again. An instance may have begun to
+// export a recording since the guide was read, and read its messages
+// before this one came: a recording that the guide no longer holds
+// alive did not get m, which takes its element and its message out
+// again, and counts as lost. One that the guide still holds alive was
+// marked exported, if at all, after m was written, and so the export
+// reads m.
+func (r *Recorder) storeAll(ctx context.Context, callID string, entries []entry, m message) {
 	if len(entries) == 0 {
 		return
 	}
 	m.Raw = zeroKeys(m.Raw)
+	type written struct {
+		name    name
+		element string
+	}
+	var done []written
 	for _, e := range entries {
-		if err := r.storeIn(ctx, e, m); err != nil {
+		element, err := r.storeIn(ctx, e, m)
+		if err != nil {
 			r.counted.lost(r.cfg.NE.Role, lostStore)
 			continue
 		}
-		r.counted.recorded.Inc(r.cfg.NE.Role)
+		done = append(done, written{e.Recording.name, element})
+	}
+	if len(done) == 0 {
+		return
+	}
+	g, _, err := r.readGuide(ctx, callID)
+	for _, w := range done {
+		if i := g.index(w.name); err != nil || (i >= 0 && g.Entries[i].ExportedAt.IsZero()) {
+			r.counted.recorded.Inc(r.cfg.NE.Role)
+			continue
+		}
+		r.counted.lost(r.cfg.NE.Role, lostLate)
+		if err := r.c.Remove(ctx, r.messageKey(w.name, w.element)); err != nil {
+			r.log.Warn("trace: a message that came after its recording was exported stays until its time to live", "recording", w.name.String(), "error", err.Error())
+			continue
+		}
+		if err := r.c.RemoveFromIndex(ctx, r.messagesIndex(w.name), w.element); err != nil {
+			r.log.Warn("trace: the element of a message that came after its recording was exported stays in its index", "recording", w.name.String(), "error", err.Error())
+		}
 	}
 }
 
@@ -624,14 +663,14 @@ func (r *Recorder) storeAll(ctx context.Context, entries []entry, m message) {
 // then the message. The first message also gives the recording the time
 // that names its file, which only the write that finds the recording as
 // it started can give it.
-func (r *Recorder) storeIn(ctx context.Context, e entry, m message) error {
+func (r *Recorder) storeIn(ctx context.Context, e entry, m message) (string, error) {
 	n := e.Recording.name
 	element := kvjson.Member(fmt.Sprintf("%020d", m.Time.UnixNano()), r.cfg.Instance, strconv.FormatUint(r.seq.Add(1), 10))
 	if err := r.c.AddToIndex(ctx, r.messagesIndex(n), element); err != nil {
-		return err
+		return "", err
 	}
 	if err := kvjson.Write(ctx, r.c, r.messageKey(n, element), m, r.keep()); err != nil {
-		return err
+		return "", err
 	}
 	first := e.Recording
 	first.FirstMessage = m.Time
@@ -640,7 +679,7 @@ func (r *Recorder) storeIn(ctx context.Context, e entry, m message) error {
 		r.log.Warn("trace: the time of the first message of a recording was not written; the export writes it",
 			"recording", n.String(), "error", err.Error())
 	}
-	return nil
+	return element, nil
 }
 
 // end ends the recording n of the Call-ID: it moves its export to its
@@ -656,7 +695,7 @@ func (r *Recorder) end(ctx context.Context, callID string, n name) {
 	}
 	err := r.changeGuide(ctx, callID, func(g *guide) bool {
 		i := g.index(n)
-		if i < 0 || !g.Entries[i].EndsAt.IsZero() {
+		if i < 0 || !g.Entries[i].EndsAt.IsZero() || !g.Entries[i].ExportedAt.IsZero() {
 			return false
 		}
 		g.Entries[i].EndsAt = endsAt
