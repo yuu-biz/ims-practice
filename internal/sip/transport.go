@@ -66,6 +66,30 @@ type Capture struct {
 // so it must not block.
 type Observer func(Capture)
 
+// Observers is one Observer that hands each capture to every observer
+// of list in turn, such as the copy to a HEP collector and the recorder
+// of a subscriber trace. The nil ones are left out, and with none left
+// Observers is nil, which observes nothing.
+func Observers(list ...Observer) Observer {
+	var each []Observer
+	for _, o := range list {
+		if o != nil {
+			each = append(each, o)
+		}
+	}
+	switch len(each) {
+	case 0:
+		return nil
+	case 1:
+		return each[0]
+	}
+	return func(c Capture) {
+		for _, o := range each {
+			o(c)
+		}
+	}
+}
+
 // TransportLayer is the transport layer of RFC 3261 18: UDP and TCP on
 // the same address and port. Every element implements both (18), and a
 // server that listens on a UDP port listens on the same TCP port
