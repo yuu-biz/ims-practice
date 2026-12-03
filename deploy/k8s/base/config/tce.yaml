@@ -3,22 +3,41 @@
 # deploy/k8s/changes.go. Change those, not this file.
 
 # The TCE, the Trace Collection Entity of TS 32.421 4.2. It takes the
-# trace files of TS 32.423 that the network elements send it, keeps them
-# by their Trace Reference, and serves them back.
+# trace files of TS 32.423 that the network elements send it over FTP,
+# keeps them by their Trace Reference, and serves them back.
 node: tce
 roles: [tce]
 home_domain: ims.mnc001.mcc001.3gppnetwork.org
 tce:
-  # The API under /tce/v1/. No specification gives a port for it; 8080
-  # is this project's choice, the port the OAM serves its own API on, in
-  # its own container. The API asks for no password and hands out the
-  # signalling of the traced users, so this port is not published on
-  # the host: a request comes from inside the network of the IMS nodes.
+  # The control connection of FTP, on port 21, which RFC 959 8 assigns
+  # to it, so that Wireshark decodes the commands and replies without
+  # settings. TS 32.421 5.5 has the trace files of file-based reporting
+  # carried over FTP or secure FTP; the TCE takes plain FTP, so that a
+  # capture shows each file. No port is published on the host: the files
+  # come from the network elements, inside the network of the IMS nodes.
+  ftp_listen: 0.0.0.0:21
+  # The data connection of each file comes to one of these ports of the
+  # ClusterIP of the Service in tce.yaml, which passes only the ports it
+  # lists; it lists each of these.
+  ftp_passive_ports:
+    min: 30000
+    max: 30009
+  # The one account of the network elements. Test values, like the
+  # passwords of the test subscribers in hss.yaml. FTP sends the password
+  # in the clear, so the capture shows it.
+  ftp_user: trace
+  ftp_password: test-password-trace
+  # The API under /tce/v1/, which lists the files, serves them and
+  # deletes them. No specification gives a port for it; 8080 is this
+  # project's choice, the port the OAM serves its own API on, in its own
+  # container. The API asks for no password and hands out the signalling
+  # of the traced users, so this port is not published on the host: a
+  # request comes from inside the network of the IMS nodes.
   http_listen: 0.0.0.0:8080
   # A directory of the Pod. tce.yaml (the Deployment) gives it an
   # emptyDir, so the trace files live as long as the Pod. A cluster that
-  # keeps them past one Pod, or runs several Pods of the TCE, mounts a
-  # volume that the Pods share here instead.
+  # keeps them past one Pod mounts a volume of its own here instead, which
+  # several TCEs, each behind a Service of its own, may share.
   data_dir: /var/lib/ims/tce
 # The maintenance listener: the maintenance API under /maintenance/v1/,
 # through which an operator locks the TCE so that it takes no trace

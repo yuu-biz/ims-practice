@@ -1,6 +1,7 @@
 package config
 
 import (
+	"net"
 	"os"
 	"slices"
 	"strings"
@@ -14,6 +15,10 @@ node: tce
 roles: [tce]
 home_domain: ims.mnc001.mcc001.3gppnetwork.org
 tce:
+  ftp_listen: 0.0.0.0:21
+  ftp_passive_ports: {min: 30000, max: 30009}
+  ftp_user: trace
+  ftp_password: test-password-trace
   http_listen: 0.0.0.0:8080
   data_dir: /var/lib/ims/tce
 maintenance: {listen: 0.0.0.0:8085}
@@ -24,7 +29,9 @@ func TestParseTCE(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := TCE{HTTPListen: "0.0.0.0:8080", DataDir: "/var/lib/ims/tce"}
+	want := TCE{FTPListen: "0.0.0.0:21", FTPPassiveMin: 30000, FTPPassiveMax: 30009,
+		FTPUser: "trace", FTPPassword: "test-password-trace",
+		HTTPListen: "0.0.0.0:8080", DataDir: "/var/lib/ims/tce"}
 	if cfg.TCE == nil || *cfg.TCE != want {
 		t.Errorf("tce = %+v, want %+v", cfg.TCE, want)
 	}
@@ -42,6 +49,16 @@ func TestParseRejectsTCE(t *testing.T) {
 		{"no directory", "  data_dir: /var/lib/ims/tce\n", "", "tce: data_dir"},
 		{"the maintenance listener on the port of the API", "{listen: 0.0.0.0:8085}", "{listen: 0.0.0.0:8080}",
 			"the API of the tce role and the maintenance listener both listen on port 8080"},
+		{"no FTP listener", "  ftp_listen: 0.0.0.0:21\n", "", "tce: ftp_listen"},
+		{"no passive ports", "  ftp_passive_ports: {min: 30000, max: 30009}\n", "", "tce: ftp_passive_ports: 0-0"},
+		{"passive ports the wrong way round", "{min: 30000, max: 30009}", "{min: 30009, max: 30000}", "tce: ftp_passive_ports: 30009-30000"},
+		{"the control port among the passive ports", "{min: 30000, max: 30009}", "{min: 20, max: 30}", "holds the port of ftp_listen"},
+		{"a passive port on the port of the API", "{min: 30000, max: 30009}", "{min: 8080, max: 8089}",
+			"the API of the tce role and a passive data port of the tce role both listen on port 8080"},
+		{"no user", "  ftp_user: trace\n", "", "tce: ftp_user"},
+		{"no password", "  ftp_password: test-password-trace\n", "", "tce: ftp_password"},
+		{"the FTP listener on the port of the API", "ftp_listen: 0.0.0.0:21", "ftp_listen: 0.0.0.0:8080",
+			"the FTP server of the tce role and the API of the tce role both listen on port 8080"},
 		{"a Diameter peer", "tce:\n", "diameter:\n  origin_host: a\n  origin_realm: b\ntce:\n", "diameter"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -56,11 +73,11 @@ func TestParseRejectsTCE(t *testing.T) {
 	}
 
 	// The section belongs to the role, both ways round.
-	roleOnly := strings.Replace(tceYAML, "tce:\n  http_listen: 0.0.0.0:8080\n  data_dir: /var/lib/ims/tce\n", "", 1)
+	roleOnly := tceYAML[:strings.Index(tceYAML, "tce:\n")] + tceYAML[strings.Index(tceYAML, "maintenance:"):]
 	if _, err := Parse(strings.NewReader(roleOnly)); err == nil || !strings.Contains(err.Error(), "tce: required for the tce role") {
 		t.Errorf("the tce role without its section: %v", err)
 	}
-	sectionOnly := labYAML + "tce:\n  http_listen: 0.0.0.0:8081\n  data_dir: /var/lib/ims/tce\n"
+	sectionOnly := labYAML + tceYAML[strings.Index(tceYAML, "tce:\n"):strings.Index(tceYAML, "maintenance:")]
 	if _, err := Parse(strings.NewReader(sectionOnly)); err == nil || !strings.Contains(err.Error(), "only the tce role") {
 		t.Errorf("the tce section on a node without the role: %v", err)
 	}
@@ -78,6 +95,10 @@ oam:
   nodes:
     - {name: hss, roles: [hss], maintenance: "http://hss:8085"}
 tce:
+  ftp_listen: 0.0.0.0:21
+  ftp_passive_ports: {min: 30000, max: 30009}
+  ftp_user: trace
+  ftp_password: test-password-trace
   http_listen: 0.0.0.0:8081
   data_dir: /var/lib/ims/tce
 `
@@ -100,10 +121,11 @@ func TestUnreadNamesTheStoreOfTheTCE(t *testing.T) {
 	}
 }
 
-// TestTCEConfigFollowsCompose: deploy/compose/tce.yaml loads, and its
-// data directory is where compose.yaml mounts a named volume into the
-// tce service, so that the files outlive the container. The service
-// publishes no port: the API asks for no password.
+// TestTCEConfigFollowsCompose: deploy/compose/tce.yaml loads, takes the
+// files over FTP on its standard port, and its data directory is where
+// compose.yaml mounts a named volume into the tce service, so that the
+// files outlive the container. The service publishes no port: the API
+// asks for no password.
 func TestTCEConfigFollowsCompose(t *testing.T) {
 	cfg, err := Load("../../deploy/compose/tce.yaml")
 	if err != nil {
@@ -111,6 +133,9 @@ func TestTCEConfigFollowsCompose(t *testing.T) {
 	}
 	if !slices.Equal(cfg.Roles, []Role{RoleTCE}) || cfg.Maintenance == nil {
 		t.Fatalf("roles = %v, maintenance %+v; want the tce role alone, with the maintenance API", cfg.Roles, cfg.Maintenance)
+	}
+	if _, port, _ := net.SplitHostPort(cfg.TCE.FTPListen); port != "21" {
+		t.Errorf("ftp_listen is %s, want port 21, the port of FTP (RFC 959 8)", cfg.TCE.FTPListen)
 	}
 	b, err := os.ReadFile("../../compose.yaml")
 	if err != nil {

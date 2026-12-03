@@ -9,15 +9,14 @@ const role = "tce"
 // Function is what the TCE tells the maintenance API of its node.
 //
 // It counts no users, so a shut down locks it at once: a trace file
-// comes whole in one request, and the TCE holds nothing between
-// requests that a later one goes on with, so there is nothing for a
-// drain to wait for. While it is not UNLOCKED it takes no trace file,
-// and answers 503, the status of a server that cannot handle the
-// request for now (RFC 9110 15.6.4). The 503 carries no Retry-After:
-// when to send a file again is the sender's to decide. The TCE goes on
-// serving the files it holds and deleting them, since those requests
-// come from the operator, not from the network elements whose files it
-// collects. It is ENABLED while the node runs.
+// comes whole in one STOR, and the TCE holds nothing between files that
+// a later one goes on with, so there is nothing for a drain to wait for.
+// While it is not UNLOCKED it takes no trace file, and ends each STOR
+// with 451, a transient negative reply (RFC 959 4.2), so that the
+// sender sends the file again later; when, is the sender's to decide.
+// The TCE goes on serving the files it holds and deleting them, since
+// those requests come from the operator, not from the network elements
+// whose files it collects. It is ENABLED while the node runs.
 func (t *TCE) Function() maintenance.Function {
 	return maintenance.Function{Role: role}
 }

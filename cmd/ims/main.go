@@ -31,6 +31,7 @@ import (
 	"github.com/yuu-biz/ims-practice/internal/diameter"
 	"github.com/yuu-biz/ims-practice/internal/epc"
 	"github.com/yuu-biz/ims-practice/internal/fault"
+	"github.com/yuu-biz/ims-practice/internal/ftp"
 	"github.com/yuu-biz/ims-practice/internal/h248"
 	"github.com/yuu-biz/ims-practice/internal/h248/mediactl"
 	"github.com/yuu-biz/ims-practice/internal/hepagent"
@@ -715,15 +716,29 @@ func run(configPath string, log *slog.Logger, level *slog.LevelVar) error {
 			return err
 		}
 		managed = append(managed, managedRole{function: collector.Function(), manage: collector.Manage})
-		// Close, not Shutdown, on the way out: a file whose PUT is cut
-		// short is never given its name, so no file is left half
-		// written, and the sender learns that the PUT failed.
+		// The network elements send the trace files over FTP. Close on
+		// the way out cuts an upload short; such a file never reaches the
+		// TCE, so no file is left half written, and its sender gets no
+		// 226 and sends it again.
+		files := collector.FTPServer(c.FTPUser, c.FTPPassword, ftp.PortRange{Min: c.FTPPassiveMin, Max: c.FTPPassiveMax})
+		l, err := net.Listen("tcp", c.FTPListen)
+		if err != nil {
+			return fmt.Errorf("tce FTP server: %w", err)
+		}
+		go func() {
+			if err := files.Serve(l); err != nil && !errors.Is(err, net.ErrClosed) {
+				roleLog.Error("tce FTP server failed", "error", err.Error())
+				cancel()
+			}
+		}()
+		defer files.Close()
+		// The HTTP API reads the files and deletes them.
 		api := &http.Server{Addr: c.HTTPListen, Handler: collector.Handler()}
 		if err := serveHTTP(api, "tce HTTP server", roleLog, cancel); err != nil {
 			return err
 		}
 		defer api.Close()
-		roleLog.Info("tce listening", "http", c.HTTPListen, "data_dir", c.DataDir)
+		roleLog.Info("tce listening", "ftp", c.FTPListen, "http", c.HTTPListen, "data_dir", c.DataDir)
 	}
 	if c := cfg.Maintenance; c != nil {
 		l, err := net.Listen("tcp", c.Listen)
@@ -1339,11 +1354,23 @@ type configurationView struct {
 	TCE    *tceView    `json:"tce,omitempty"`
 }
 
-// tceView is the TCE of the configuration view: where its API listens
-// and where it keeps the trace files.
+// tceView is the TCE of the configuration view: where it takes the
+// trace files over FTP and with which account, where its API listens,
+// and where it keeps the files. The password is a secret, so the API
+// shows only whether it is set.
 type tceView struct {
-	HTTPListen string `json:"http_listen"`
-	DataDir    string `json:"data_dir"`
+	FTPListen       string             `json:"ftp_listen"`
+	FTPPassivePorts tcePortsView       `json:"ftp_passive_ports"`
+	FTPUser         string             `json:"ftp_user"`
+	FTPPassword     maintenance.Secret `json:"ftp_password"`
+	HTTPListen      string             `json:"http_listen"`
+	DataDir         string             `json:"data_dir"`
+}
+
+// tcePortsView is the range of the passive data ports of the TCE.
+type tcePortsView struct {
+	Min int `json:"min"`
+	Max int `json:"max"`
 }
 
 // hssView is the HSS of the configuration view: where its provisioning
@@ -1583,7 +1610,12 @@ func newConfigurationView(cfg config.Config) configurationView {
 		slices.Sort(v.MRFP.Announcements)
 	}
 	if c := cfg.TCE; c != nil {
-		v.TCE = &tceView{HTTPListen: c.HTTPListen, DataDir: c.DataDir}
+		v.TCE = &tceView{
+			FTPListen:       c.FTPListen,
+			FTPPassivePorts: tcePortsView{Min: int(c.FTPPassiveMin), Max: int(c.FTPPassiveMax)},
+			FTPUser:         c.FTPUser, FTPPassword: maintenance.Redacted(c.FTPPassword),
+			HTTPListen: c.HTTPListen, DataDir: c.DataDir,
+		}
 	}
 	return v
 }

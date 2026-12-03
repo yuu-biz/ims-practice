@@ -4,6 +4,14 @@
 # Service has a ClusterIP, which stays the same while the Pods come and
 # go. The cluster picks that address; the Service does not fix it, so a
 # Service made again gets another one.
+#
+# The network elements send the trace files over FTP. An upload has two
+# connections, both to the ClusterIP: the control connection on port 21,
+# and the data connection of each file on the passive port that the TCE
+# names in its reply to EPSV. The Service passes only the ports it
+# lists, so it lists each port of ftp_passive_ports of config/tce.yaml.
+# It sends each connection to a Pod on its own, so the two connections
+# of one upload reach the same Pod only while there is one Pod.
 apiVersion: v1
 kind: Service
 metadata:
@@ -12,6 +20,42 @@ spec:
   selector:
     app.kubernetes.io/name: tce
   ports:
+    # The control connection of FTP (RFC 959 8).
+    - name: ftp
+      port: 21
+      protocol: TCP
+    # The data connections, one port of ftp_passive_ports each. A
+    # Service cannot name a range.
+    - name: ftp-data-30000
+      port: 30000
+      protocol: TCP
+    - name: ftp-data-30001
+      port: 30001
+      protocol: TCP
+    - name: ftp-data-30002
+      port: 30002
+      protocol: TCP
+    - name: ftp-data-30003
+      port: 30003
+      protocol: TCP
+    - name: ftp-data-30004
+      port: 30004
+      protocol: TCP
+    - name: ftp-data-30005
+      port: 30005
+      protocol: TCP
+    - name: ftp-data-30006
+      port: 30006
+      protocol: TCP
+    - name: ftp-data-30007
+      port: 30007
+      protocol: TCP
+    - name: ftp-data-30008
+      port: 30008
+      protocol: TCP
+    - name: ftp-data-30009
+      port: 30009
+      protocol: TCP
     # The API of the TCE, under /tce/v1/. It asks for no password and
     # hands out the signalling of the traced users, so nothing exposes it
     # outside the cluster.
@@ -29,6 +73,7 @@ kind: Deployment
 metadata:
   name: tce
 spec:
+  # One Pod: see the Service above.
   replicas: 1
   selector:
     matchLabels:
@@ -48,6 +93,9 @@ spec:
           image: ims-practice/ims:dev
           imagePullPolicy: IfNotPresent
           ports:
+            - name: ftp
+              containerPort: 21
+              protocol: TCP
             - name: http
               containerPort: 8080
               protocol: TCP
@@ -64,9 +112,10 @@ spec:
         - name: config
           configMap:
             name: tce-config
-        # The trace files. They live as long as the Pod here. Several
-        # Pods of the TCE may share a directory, so a cluster that runs
-        # more than one, or keeps the files past one Pod, mounts a volume
-        # that its Pods share here instead.
+        # The trace files. They live as long as the Pod here. A cluster
+        # that keeps them past one Pod mounts a volume of its own here
+        # instead. Several TCEs may share that volume, each behind a
+        # Service of its own, since the two connections of an upload
+        # have to reach the same Pod (see the Service above).
         - name: data
           emptyDir: {}

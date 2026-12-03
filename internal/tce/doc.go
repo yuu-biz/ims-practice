@@ -12,6 +12,32 @@
 // which activates the Trace Sessions. It carries no call and no
 // registration.
 //
+// The network elements send the files over FTP, as TS 32.421 5.5 asks
+// for file-based reporting (internal/ftp). The TCE has one account, that
+// of the tce section of the configuration. A network element logs in,
+// sends each file with STOR under its own name, the name of B.1 without
+// a directory, and quits. A file that comes whole goes to take, the one
+// way into the TCE whatever carries the file: take checks the name and
+// the file, stores the file, and tells what came of it. The reply that
+// ends the STOR is one that RFC 959 5.4 lists for STOR, and its first
+// digit tells the sender what to do (RFC 959 4.2): 2, the file is there;
+// 4, send it again later; 5, sending it again will not help.
+//
+//	226  stored, or held with the same octets already
+//	451  not stored now: the storage failed, or the operator has the TCE
+//	     out of service
+//	551  not a trace file that the TCE takes: the name is not that of a
+//	     file of type A, tracefile.Decode turns the file down, or the
+//	     Trace Reference, the Trace Recording Session Reference or the
+//	     sender type of the name is not that of the file
+//	552  the TCE holds another file under the name, which stays as it
+//	     is, or the file is larger than MaxFileSize
+//	553  before 150: the name holds a path separator
+//
+// STOR replaces a file of the same name (RFC 959 4.1.3). The TCE keeps
+// the first file of a name instead, and turns down the STOR of another
+// one, so that the action does not take place.
+//
 // The files are in the directory that New is given, data_dir of the tce
 // section of the node's configuration, one directory per Trace
 // Reference:
@@ -26,25 +52,13 @@
 // share one directory. Listing the files of a Trace Reference reads one
 // directory and no other.
 //
-// The bodies of the answers are JSON but for the file itself, which is
-// application/xml as it was received. Every error is
-// maintenance.ErrorBody, {"error": "..."}. Times are RFC 3339 in UTC.
-// openapi.yaml, next to this file, describes each path with its bodies
-// and answers in OpenAPI 3.1, and the tests check the handler against
-// it.
+// An HTTP API serves the files, to the OAM, and deletes them. Its bodies
+// are JSON but for the file itself, which is application/xml as it was
+// received. Every error is maintenance.ErrorBody, {"error": "..."}.
+// Times are RFC 3339 in UTC. openapi.yaml, next to this file, describes
+// each path with its bodies and answers in OpenAPI 3.1, and the tests
+// check the handler against it.
 //
-//	PUT    /tce/v1/files/{fileName}
-//	       The trace file, application/xml, of at most MaxFileSize
-//	       octets -> 201 StoredFile, with Location, when the TCE stores
-//	       it; 200 StoredFile when it holds a file of that name with the
-//	       same octets already. 409 when it holds a file of that name
-//	       with other octets, which stays as it is. 400 for a name that
-//	       is not that of a trace file of type A, or holds a path
-//	       separator, for a file that tracefile.Decode turns down, and
-//	       for a file whose Trace Reference, Trace Recording Session
-//	       Reference or sender type is not that of its name; nothing is
-//	       stored then. 413 for a larger body, 503 while the operator has
-//	       the TCE out of service.
 //	GET    /tce/v1/trace-sessions/{traceReference}/files
 //	       FileList: the files of the Trace Reference, the earliest
 //	       first. A Trace Reference with no file has an empty list, since
@@ -59,21 +73,15 @@
 //	       with its SIP text.
 //
 // A Trace Reference in a path is the 12 upper-case hex digits of the
-// file name, and a malformed one is 400. A file that the Trace
-// Reference does not hold is 404. An unknown path under /tce/v1/ is 404
-// and a method that a path does not take is 405 with Allow.
+// file name, and a malformed one is 400, as is a path whose file name is
+// not that of a trace file. A file that the Trace Reference does not
+// hold is 404. An unknown path under /tce/v1/ is 404 and a method that a
+// path does not take is 405 with Allow.
 //
 // The TCE keeps the files until they are deleted with their Trace
-// Reference. TS 32.423 B.2 leaves how a collector stores the files and
-// for how long to the product, and this one has no rule of its own.
-//
-// SIMPLIFIED: TS 32.421 5.5. The trace files come in an HTTP PUT, and
-// not over FTP or secure FTP, which 5.5 asks for in file-based
-// reporting. Secure FTP would encrypt each file, which the capture
-// would then not show, and FTP moves each file over a second
-// connection that the two ends set up for it; a PUT carries the file
-// on the one connection to the listener of the TCE, as the other
-// interfaces between the nodes and their management here do.
+// Reference. TS 32.423 B.2 leaves how the trace data is retrieved and
+// stored to the product, and this TCE has no rule of its own for how
+// long it keeps the files.
 //
 // SIMPLIFIED: TS 32.422 4.12. The TCE takes trace files only, and not
 // the Trace failure notification file, which a network element sends
@@ -83,12 +91,13 @@
 //
 // SIMPLIFIED: TS 32.600 4.2.1.1. Only operators with the right
 // authorisation may change the configuration of the network, and the
-// files of the TCE hold the signalling of the users it traces. The API
-// of the TCE has no authentication and no authorisation, and runs over
-// cleartext HTTP like every interface here, so that a capture shows the
-// requests, as the maintenance API does. It relies on its listener
+// files of the TCE hold the signalling of the users it traces. The HTTP
+// API of the TCE has no authentication and no authorisation, and runs
+// over cleartext HTTP like every interface here, so that a capture shows
+// the requests, as the maintenance API does. It relies on its listener
 // being reachable from the internal network of the nodes only, never
 // published on the host or to the internet: any client that reaches it
-// stores a trace file, reads the signalling of a traced user, and
-// deletes the files of a Trace Session.
+// reads the signalling of a traced user and deletes the files of a
+// Trace Session. The FTP server asks for its account, whose password
+// crosses the network in the clear, as FTP sends it.
 package tce

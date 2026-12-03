@@ -674,6 +674,7 @@ func (c Config) checkPorts() error {
 		{"the HTTP server of the lab role", c.Lab != nil, func() string { return c.Lab.HTTPListen }},
 		{"the HTTP server of the oam role", c.OAM != nil, func() string { return c.OAM.HTTPListen }},
 		{"the API of the fault role", c.Fault != nil, func() string { return c.Fault.HTTPListen }},
+		{"the FTP server of the tce role", c.TCE != nil, func() string { return c.TCE.FTPListen }},
 		{"the API of the tce role", c.TCE != nil, func() string { return c.TCE.HTTPListen }},
 		{"the maintenance listener", c.Maintenance != nil, func() string { return c.Maintenance.Listen }},
 	} {
@@ -683,6 +684,17 @@ func (c Config) checkPorts() error {
 		if addr, ok := listenAddress(l.address()); ok {
 			if err := listen(l.name, addr); err != nil {
 				return err
+			}
+		}
+	}
+	// The TCE listens for the data connections of FTP on the address of
+	// its FTP server, on each port of its range.
+	if c.TCE != nil {
+		if addr, ok := listenAddress(c.TCE.FTPListen); ok {
+			for port := int(c.TCE.FTPPassiveMin); port <= int(c.TCE.FTPPassiveMax); port++ {
+				if err := listen("a passive data port of the tce role", netip.AddrPortFrom(addr.Addr(), uint16(port))); err != nil {
+					return err
+				}
 			}
 		}
 	}

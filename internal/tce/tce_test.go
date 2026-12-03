@@ -3,8 +3,10 @@ package tce
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yuu-biz/ims-practice/internal/ftp"
 	"github.com/yuu-biz/ims-practice/internal/maintenance"
 	"github.com/yuu-biz/ims-practice/internal/openapitest"
 	"github.com/yuu-biz/ims-practice/internal/tracefile"
@@ -88,15 +91,62 @@ func (r recording) file(t *testing.T) []byte {
 
 func quiet() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
 
-// newTCE makes a TCE on dir and its handler, with every exchange
-// checked against openapi.yaml.
-func newTCE(t *testing.T, dir string) (*TCE, http.Handler) {
+// node is a TCE as a node runs it: its FTP server on a port of the
+// loopback that the system picks, and its HTTP handler, with every
+// exchange checked against openapi.yaml.
+type node struct {
+	tce  *TCE
+	ftp  string
+	http http.Handler
+}
+
+const (
+	account  = "trace"
+	password = "test-password-trace"
+)
+
+func newNode(t *testing.T, dir string) node {
 	t.Helper()
 	tce, err := New(dir, quiet())
 	if err != nil {
 		t.Fatal(err)
 	}
-	return tce, openapitest.Load(t, "openapi.yaml").Handler(t, tce.Handler())
+	server := tce.FTPServer(account, password, ftp.PortRange{})
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go server.Serve(l)
+	t.Cleanup(func() { server.Close() })
+	return node{tce: tce, ftp: l.Addr().String(), http: openapitest.Load(t, "openapi.yaml").Handler(t, tce.Handler())}
+}
+
+// upload sends file under name to the FTP server at addr, as a network
+// element does: it logs in, stores the file, and quits. It returns nil
+// for a STOR that ended in 226, and the *ftp.Error of any other reply.
+func upload(addr, name string, file []byte) error {
+	c, err := ftp.Dial(addr, 10*time.Second)
+	if err != nil {
+		return err
+	}
+	defer c.Quit()
+	if err := c.Login(account, password); err != nil {
+		return err
+	}
+	return c.Store(name, file)
+}
+
+// refused is the reply that turned the STOR down, or the zero Reply.
+func refused(t *testing.T, err error) ftp.Reply {
+	t.Helper()
+	var e *ftp.Error
+	if err != nil && !errors.As(err, &e) {
+		t.Fatalf("the upload failed without a reply: %v", err)
+	}
+	if e == nil {
+		return ftp.Reply{}
+	}
+	return e.Reply
 }
 
 type answer struct {
@@ -105,15 +155,8 @@ type answer struct {
 	body   []byte
 }
 
-func send(h http.Handler, method, path string, body []byte) answer {
-	var r io.Reader
-	if body != nil {
-		r = bytes.NewReader(body)
-	}
-	req := httptest.NewRequest(method, path, r)
-	if body != nil {
-		req.Header.Set("Content-Type", "application/xml")
-	}
+func send(h http.Handler, method, path string) answer {
+	req := httptest.NewRequest(method, path, nil)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	return answer{rec.Code, rec.Header(), rec.Body.Bytes()}
@@ -146,25 +189,21 @@ func entries(t *testing.T, dir string) []string {
 }
 
 // TestATraceFileIsKeptUnderItsTraceReference: a file that a network
-// element puts is in the directory of its Trace Reference under its
-// own name, octet for octet, and the TCE serves it back, lists it and
-// turns its messages back into SIP text.
+// element stores over FTP is in the directory of its Trace Reference
+// under its own name, octet for octet, and the HTTP API lists it, serves
+// it back octet for octet, and turns its messages back into SIP text.
 func TestATraceFileIsKeptUnderItsTraceReference(t *testing.T) {
 	dir := t.TempDir()
-	_, h := newTCE(t, dir)
+	n := newNode(t, dir)
 	rec := newRecording(0x1F, register, unauthorized)
 	name, file := rec.name(), rec.file(t)
 
-	put := send(h, http.MethodPut, FilePath(name), file)
-	if put.status != http.StatusCreated {
-		t.Fatalf("PUT = %d %s, want 201", put.status, put.body)
-	}
-	if got, want := put.header.Get("Location"), "/tce/v1/trace-sessions/00F11000012A/files/"+name; got != want {
-		t.Errorf("Location = %q, want %q", got, want)
+	if err := upload(n.ftp, name, file); err != nil {
+		t.Fatalf("STOR %s: %v", name, err)
 	}
 	stored, err := os.ReadFile(filepath.Join(dir, tracedHex, name))
 	if err != nil || !bytes.Equal(stored, file) {
-		t.Fatalf("the stored file is %q (%v), want the octets that were put", stored, err)
+		t.Fatalf("the stored file is %q (%v), want the octets that were sent", stored, err)
 	}
 	if got := entries(t, filepath.Join(dir, tracedHex)); !slices.Equal(got, []string{name}) {
 		t.Errorf("the directory holds %v, want the file alone", got)
@@ -174,20 +213,17 @@ func TestATraceFileIsKeptUnderItsTraceReference(t *testing.T) {
 		FileName: name, Start: recorded.UTC(), SenderType: "P-CSCF", SenderName: "pcscf-1",
 		TraceReference: tracedHex, TraceRecordingSessionReference: "1F", Size: int64(len(file)),
 	}
-	if got := decode[StoredFile](t, put); got != want {
-		t.Errorf("PUT answered %+v, want %+v", got, want)
-	}
-	list := decode[FileList](t, send(h, http.MethodGet, TraceSessionFilesPath(tracedHex), nil))
+	list := decode[FileList](t, send(n.http, http.MethodGet, TraceSessionFilesPath(tracedHex)))
 	if !slices.Equal(list.Files, []StoredFile{want}) {
 		t.Errorf("the list is %+v, want %+v", list.Files, want)
 	}
 
-	get := send(h, http.MethodGet, put.header.Get("Location"), nil)
+	get := send(n.http, http.MethodGet, TraceSessionFilePath(tracedHex, name))
 	if get.status != http.StatusOK || get.header.Get("Content-Type") != "application/xml" || !bytes.Equal(get.body, file) {
-		t.Errorf("GET = %d %s %q, want 200 and the file as it was put", get.status, get.header.Get("Content-Type"), get.body)
+		t.Errorf("GET = %d %s %q, want 200 and the file as it was sent", get.status, get.header.Get("Content-Type"), get.body)
 	}
 
-	messages := decode[MessageList](t, send(h, http.MethodGet, MessagesPath(tracedHex, name), nil))
+	messages := decode[MessageList](t, send(n.http, http.MethodGet, MessagesPath(tracedHex, name)))
 	wantMessages := []Message{
 		{Interface: "Gm", Name: "REGISTER", Time: recorded.Add(250 * time.Millisecond).UTC(),
 			Initiator: Endpoint{Address: "192.0.2.10:5060", Type: "UE"}, Target: Endpoint{Address: "192.0.2.20:5060", Type: "P-CSCF"}, SIP: register},
@@ -200,32 +236,26 @@ func TestATraceFileIsKeptUnderItsTraceReference(t *testing.T) {
 }
 
 // TestAFileOfAKnownNameIsKeptAsItWas: the same octets again are the
-// file that its sender sent once more, and other octets under the same
-// name are refused, and the file of that name stays as it was.
+// file that its sender sent once more, and end in 226. Other octets
+// under the same name end in 552, which tells the sender not to send
+// them again, and the file of that name stays as it was.
 func TestAFileOfAKnownNameIsKeptAsItWas(t *testing.T) {
 	dir := t.TempDir()
-	_, h := newTCE(t, dir)
+	n := newNode(t, dir)
 	first := newRecording(7, register, unauthorized)
 	name, file := first.name(), first.file(t)
-	if a := send(h, http.MethodPut, FilePath(name), file); a.status != http.StatusCreated {
-		t.Fatalf("the first PUT = %d %s, want 201", a.status, a.body)
-	}
-
-	again := send(h, http.MethodPut, FilePath(name), file)
-	if again.status != http.StatusOK || again.header.Get("Location") != "" {
-		t.Errorf("the same file again = %d, Location %q, want 200 without Location", again.status, again.header.Get("Location"))
-	}
-	if got := decode[StoredFile](t, again); got.FileName != name || got.Size != int64(len(file)) {
-		t.Errorf("the same file again answered %+v", got)
+	for range 2 {
+		if err := upload(n.ftp, name, file); err != nil {
+			t.Fatalf("STOR %s: %v", name, err)
+		}
 	}
 
 	shorter := newRecording(7, register).file(t)
-	conflict := send(h, http.MethodPut, FilePath(name), shorter)
-	if conflict.status != http.StatusConflict || !strings.Contains(decode[maintenance.ErrorBody](t, conflict).Error, name) {
-		t.Errorf("other octets under the name = %d %s, want 409 naming the file", conflict.status, conflict.body)
+	if r := refused(t, upload(n.ftp, name, shorter)); r.Code != 552 || !strings.Contains(r.Text, name) {
+		t.Errorf("other octets under the name = %v, want 552 naming the file", r)
 	}
 	if stored, _ := os.ReadFile(filepath.Join(dir, tracedHex, name)); !bytes.Equal(stored, file) {
-		t.Errorf("after the 409 the stored file is %q, want the first one", stored)
+		t.Errorf("after the 552 the stored file is %q, want the first one", stored)
 	}
 	if got := entries(t, filepath.Join(dir, tracedHex)); !slices.Equal(got, []string{name}) {
 		t.Errorf("the directory holds %v, want the first file alone", got)
@@ -233,9 +263,9 @@ func TestAFileOfAKnownNameIsKeptAsItWas(t *testing.T) {
 }
 
 // TestFilesThatTheTCETurnsDown: a file that breaks the schema, whose
-// name is not that of a trace file of type A or holds a path
-// separator, or whose name says another thing than the file, is
-// refused with 400, and nothing is stored.
+// name is not that of a trace file of type A, or whose name says another
+// thing than the file, ends in 551; a name with a path separator is
+// turned down with 553 before the file comes. Nothing is stored.
 func TestFilesThatTheTCETurnsDown(t *testing.T) {
 	good := newRecording(0x1F, register)
 	otherRef := good
@@ -245,33 +275,30 @@ func TestFilesThatTheTCETurnsDown(t *testing.T) {
 	otherSender := good
 	otherSender.senderType = "S-CSCF"
 	for _, tt := range []struct {
-		name, path string
-		body       func(t *testing.T) []byte
-		want       string
+		name, fileName string
+		body           func(t *testing.T) []byte
+		code           int
+		want           string
 	}{
-		{"a file that is not XML", FilePath(good.name()),
-			func(*testing.T) []byte { return []byte("REGISTER sip:ims SIP/2.0\r\n\r\n") }, "tracefile"},
-		{"a file that breaks the schema", FilePath(good.name()),
+		{"a file that is not XML", good.name(),
+			func(*testing.T) []byte { return []byte("REGISTER sip:ims SIP/2.0\r\n\r\n") }, 551, "tracefile"},
+		{"a file that breaks the schema", good.name(),
 			func(t *testing.T) []byte {
 				return bytes.Replace(good.file(t), []byte(`traceRecSessionRef="001F"`), []byte(`traceRecSessionRef="1F"`), 1)
-			}, "traceRecSessionRef"},
-		{"a name with a slash", FilePath("x%2F" + good.name()), good.file, "path separator"},
-		{"a name with a backslash", FilePath("x%5C" + good.name()), good.file, "path separator"},
-		{"a name of type B, several Trace Recording Sessions", FilePath("B" + strings.TrimPrefix(good.name(), "A")), good.file, "type A"},
-		{"a name of another Trace Reference", FilePath(otherRef.name()), good.file, "Trace Reference 00F11000012B"},
-		{"a name of another Trace Recording Session", FilePath(otherSession.name()), good.file, "Trace Recording Session Reference 20"},
-		{"a name of another sender type", FilePath(otherSender.name()), good.file, "sender type S-CSCF"},
+			}, 551, "traceRecSessionRef"},
+		{"a name of type B, several Trace Recording Sessions", "B" + strings.TrimPrefix(good.name(), "A"), good.file, 551, "type A"},
+		{"a name of another Trace Reference", otherRef.name(), good.file, 551, "Trace Reference 00F11000012B"},
+		{"a name of another Trace Recording Session", otherSession.name(), good.file, 551, "Trace Recording Session Reference 20"},
+		{"a name of another sender type", otherSender.name(), good.file, 551, "sender type S-CSCF"},
+		{"a name with a slash", "x/" + good.name(), good.file, 553, "File name not allowed"},
+		{"a name with a backslash", `x\` + good.name(), good.file, 553, "File name not allowed"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
-			_, h := newTCE(t, dir)
-			body := tt.body(t)
-			a := send(h, http.MethodPut, tt.path, body)
-			if a.status != http.StatusBadRequest {
-				t.Fatalf("PUT = %d %s, want 400", a.status, a.body)
-			}
-			if msg := decode[maintenance.ErrorBody](t, a).Error; !strings.Contains(msg, tt.want) {
-				t.Errorf("the error %q does not say %q", msg, tt.want)
+			n := newNode(t, dir)
+			r := refused(t, upload(n.ftp, tt.fileName, tt.body(t)))
+			if r.Code != tt.code || !strings.Contains(r.Text, tt.want) {
+				t.Errorf("STOR = %v, want %d saying %q", r, tt.code, tt.want)
 			}
 			for _, d := range []string{dir, filepath.Join(dir, tracedHex), filepath.Join(dir, "00F11000012B")} {
 				if got := entries(t, d); len(got) != 0 {
@@ -285,10 +312,10 @@ func TestFilesThatTheTCETurnsDown(t *testing.T) {
 // A file of no message is one that the schema allows, so the TCE takes
 // it: whether to send one is the sender's choice.
 func TestAFileWithoutMessagesIsAFile(t *testing.T) {
-	_, h := newTCE(t, t.TempDir())
+	n := newNode(t, t.TempDir())
 	empty := newRecording(0x1F)
-	if a := send(h, http.MethodPut, FilePath(empty.name()), empty.file(t)); a.status != http.StatusCreated {
-		t.Errorf("PUT of a file of no message = %d %s, want 201", a.status, a.body)
+	if err := upload(n.ftp, empty.name(), empty.file(t)); err != nil {
+		t.Errorf("STOR of a file of no message: %v", err)
 	}
 }
 
@@ -298,15 +325,15 @@ func TestAFileWithoutMessagesIsAFile(t *testing.T) {
 // no other, as often as it is sent.
 func TestTheFilesOfATraceReference(t *testing.T) {
 	dir := t.TempDir()
-	_, h := newTCE(t, dir)
+	n := newNode(t, dir)
 	later := newRecording(2, register)
 	later.start = recorded.Add(time.Minute)
 	earlier := newRecording(1, register)
 	elsewhere := newRecording(1, register)
 	elsewhere.ref = otherTrace
 	for _, r := range []recording{later, earlier, elsewhere} {
-		if a := send(h, http.MethodPut, FilePath(r.name()), r.file(t)); a.status != http.StatusCreated {
-			t.Fatalf("PUT %s = %d %s", r.name(), a.status, a.body)
+		if err := upload(n.ftp, r.name(), r.file(t)); err != nil {
+			t.Fatalf("STOR %s: %v", r.name(), err)
 		}
 	}
 	// A temporary file that a stopped instance left behind is no file of
@@ -317,7 +344,7 @@ func TestTheFilesOfATraceReference(t *testing.T) {
 
 	names := func(ref string) []string {
 		t.Helper()
-		a := send(h, http.MethodGet, TraceSessionFilesPath(ref), nil)
+		a := send(n.http, http.MethodGet, TraceSessionFilesPath(ref))
 		if a.status != http.StatusOK {
 			t.Fatalf("GET the list of %s = %d %s", ref, a.status, a.body)
 		}
@@ -333,12 +360,12 @@ func TestTheFilesOfATraceReference(t *testing.T) {
 	if got := names("00F11000FFFF"); len(got) != 0 {
 		t.Errorf("a Trace Reference with no file lists %v", got)
 	}
-	if a := send(h, http.MethodGet, TraceSessionFilesPath("00f11000012a"), nil); a.status != http.StatusBadRequest {
+	if a := send(n.http, http.MethodGet, TraceSessionFilesPath("00f11000012a")); a.status != http.StatusBadRequest {
 		t.Errorf("a Trace Reference in lower case = %d, want 400", a.status)
 	}
 
 	for range 2 {
-		if a := send(h, http.MethodDelete, TraceSessionPath(tracedHex), nil); a.status != http.StatusNoContent {
+		if a := send(n.http, http.MethodDelete, TraceSessionPath(tracedHex)); a.status != http.StatusNoContent {
 			t.Fatalf("DELETE = %d %s, want 204", a.status, a.body)
 		}
 	}
@@ -348,7 +375,7 @@ func TestTheFilesOfATraceReference(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, tracedHex)); !os.IsNotExist(err) {
 		t.Errorf("the directory of the Trace Reference stayed: %v", err)
 	}
-	if a := send(h, http.MethodGet, TraceSessionFilePath(tracedHex, earlier.name()), nil); a.status != http.StatusNotFound {
+	if a := send(n.http, http.MethodGet, TraceSessionFilePath(tracedHex, earlier.name())); a.status != http.StatusNotFound {
 		t.Errorf("GET a deleted file = %d, want 404", a.status)
 	}
 	if got := names("00F11000012B"); !slices.Equal(got, []string{elsewhere.name()}) {
@@ -359,13 +386,15 @@ func TestTheFilesOfATraceReference(t *testing.T) {
 // TestAFileIsReadUnderItsOwnTraceReference: the path of a file names
 // the Trace Reference that its name carries, and no other.
 func TestAFileIsReadUnderItsOwnTraceReference(t *testing.T) {
-	_, h := newTCE(t, t.TempDir())
+	n := newNode(t, t.TempDir())
 	r := newRecording(1, register)
-	send(h, http.MethodPut, FilePath(r.name()), r.file(t))
-	if a := send(h, http.MethodGet, TraceSessionFilePath("00F11000012B", r.name()), nil); a.status != http.StatusNotFound {
+	if err := upload(n.ftp, r.name(), r.file(t)); err != nil {
+		t.Fatal(err)
+	}
+	if a := send(n.http, http.MethodGet, TraceSessionFilePath("00F11000012B", r.name())); a.status != http.StatusNotFound {
 		t.Errorf("GET under another Trace Reference = %d, want 404", a.status)
 	}
-	if a := send(h, http.MethodGet, MessagesPath(tracedHex, "A"+r.name()), nil); a.status != http.StatusBadRequest {
+	if a := send(n.http, http.MethodGet, MessagesPath(tracedHex, "A"+r.name())); a.status != http.StatusBadRequest {
 		t.Errorf("GET the messages of a name that is none = %d, want 400", a.status)
 	}
 }
@@ -374,7 +403,7 @@ func TestAFileIsReadUnderItsOwnTraceReference(t *testing.T) {
 // message that is not UTF-8 reads as U+FFFD among the messages, while
 // the file keeps it.
 func TestTheMessagesOfABinaryBody(t *testing.T) {
-	_, h := newTCE(t, t.TempDir())
+	n := newNode(t, t.TempDir())
 	body := []byte{0x01, 0xFF, 0x41}
 	message := "MESSAGE sip:+12025550102@ims.mnc001.mcc001.3gppnetwork.org SIP/2.0\r\n" +
 		"Via: SIP/2.0/UDP 192.0.2.10:5060;branch=z9hG4bK-m1\r\n" +
@@ -384,25 +413,27 @@ func TestTheMessagesOfABinaryBody(t *testing.T) {
 		"Content-Length: 3\r\n\r\n" + string(body)
 	r := newRecording(1, message)
 	file := r.file(t)
-	send(h, http.MethodPut, FilePath(r.name()), file)
+	if err := upload(n.ftp, r.name(), file); err != nil {
+		t.Fatal(err)
+	}
 
-	got := decode[MessageList](t, send(h, http.MethodGet, MessagesPath(tracedHex, r.name()), nil)).Messages
+	got := decode[MessageList](t, send(n.http, http.MethodGet, MessagesPath(tracedHex, r.name()))).Messages
 	if len(got) != 1 || !strings.HasSuffix(got[0].SIP, "\r\n\r\n\x01�A") {
 		t.Errorf("the messages are %+q, want the body with U+FFFD for the octet 0xFF", got)
 	}
-	if a := send(h, http.MethodGet, TraceSessionFilePath(tracedHex, r.name()), nil); !bytes.Equal(a.body, file) {
-		t.Errorf("the file is %q, want every octet as it was put", a.body)
+	if a := send(n.http, http.MethodGet, TraceSessionFilePath(tracedHex, r.name())); !bytes.Equal(a.body, file) {
+		t.Errorf("the file is %q, want every octet as it was sent", a.body)
 	}
 }
 
-// TestAFileAboveTheBound is refused with 413, and nothing is stored.
+// TestAFileAboveTheBound ends in 552, and nothing is stored.
 func TestAFileAboveTheBound(t *testing.T) {
 	dir := t.TempDir()
-	_, h := newTCE(t, dir)
+	n := newNode(t, dir)
 	r := newRecording(1, register)
 	big := append(r.file(t), bytes.Repeat([]byte(" "), MaxFileSize)...)
-	if a := send(h, http.MethodPut, FilePath(r.name()), big); a.status != http.StatusRequestEntityTooLarge {
-		t.Errorf("PUT of %d octets = %d %s, want 413", len(big), a.status, a.body)
+	if got := refused(t, upload(n.ftp, r.name(), big)); got.Code != 552 {
+		t.Errorf("STOR of %d octets = %v, want 552", len(big), got)
 	}
 	if got := entries(t, dir); len(got) != 0 {
 		t.Errorf("the directory holds %v, want nothing", got)
@@ -410,32 +441,30 @@ func TestAFileAboveTheBound(t *testing.T) {
 }
 
 // TestTwoInstancesShareOneDirectory: two instances of the TCE on one
-// directory take the same name at once from many senders, half of them
-// with one file and half with another. The first file to arrive is
-// stored, whole, and kept; every sender of the same octets is told 200
-// and every sender of the others 409. What one instance stored the
-// other lists and serves.
+// directory take the same name at once from many senders, each in a
+// session of its own, half of them with one file and half with another.
+// The first file to arrive is stored, whole, and kept; every sender of
+// the same octets is told 226 and every sender of the others 552. What
+// one instance stored the other serves.
 func TestTwoInstancesShareOneDirectory(t *testing.T) {
 	dir := t.TempDir()
-	_, first := newTCE(t, dir)
-	_, second := newTCE(t, dir)
+	nodes := []node{newNode(t, dir), newNode(t, dir)}
 	r := newRecording(0x1F, register, unauthorized)
 	name := r.name()
 	files := [][]byte{r.file(t), newRecording(0x1F, register).file(t)}
 
 	const senders = 32
-	answers := make([]answer, senders)
+	results := make([]error, senders)
 	var wg sync.WaitGroup
 	start := make(chan struct{})
 	for i := range senders {
-		h := []http.Handler{first, second}[i%2]
 		wg.Go(func() {
 			<-start
-			answers[i] = send(h, http.MethodPut, FilePath(name), files[i/2%2])
+			results[i] = upload(nodes[i%2].ftp, name, files[i/2%2])
 		})
 	}
 	close(start)
-	wait(t, &wg, 10*time.Second, "the PUTs of the senders")
+	wait(t, &wg, 30*time.Second, "the uploads of the senders")
 
 	stored, err := os.ReadFile(filepath.Join(dir, tracedHex, name))
 	if err != nil {
@@ -444,25 +473,19 @@ func TestTwoInstancesShareOneDirectory(t *testing.T) {
 	if !bytes.Equal(stored, files[0]) && !bytes.Equal(stored, files[1]) {
 		t.Fatalf("the stored file is neither of the two files: %q", stored)
 	}
-	created := 0
-	for i, a := range answers {
+	for i, err := range results {
 		same := bytes.Equal(files[i/2%2], stored)
-		switch {
-		case a.status == http.StatusCreated && same:
-			created++
-		case a.status == http.StatusOK && same, a.status == http.StatusConflict && !same:
+		switch r := refused(t, err); {
+		case same && r.Code == 0, !same && r.Code == 552:
 		default:
-			t.Errorf("sender %d (the stored octets: %v) was answered %d %s", i, same, a.status, a.body)
+			t.Errorf("sender %d (the stored octets: %v) was answered %v", i, same, r)
 		}
-	}
-	if created != 1 {
-		t.Errorf("%d senders were answered 201, want 1", created)
 	}
 	if got := entries(t, filepath.Join(dir, tracedHex)); !slices.Equal(got, []string{name}) {
 		t.Errorf("the directory holds %v, want the one file and no temporary file", got)
 	}
-	for _, h := range []http.Handler{first, second} {
-		if a := send(h, http.MethodGet, TraceSessionFilePath(tracedHex, name), nil); !bytes.Equal(a.body, stored) {
+	for _, n := range nodes {
+		if a := send(n.http, http.MethodGet, TraceSessionFilePath(tracedHex, name)); !bytes.Equal(a.body, stored) {
 			t.Errorf("an instance serves %d %q, want the stored file", a.status, a.body)
 		}
 	}
@@ -474,18 +497,18 @@ func TestTwoInstancesShareOneDirectory(t *testing.T) {
 // the file is then either gone or there whole.
 func TestAFileThatComesWhileItsTraceReferenceIsDeleted(t *testing.T) {
 	dir := t.TempDir()
-	_, puts := newTCE(t, dir)
-	_, deletes := newTCE(t, dir)
+	stores, deletes := newNode(t, dir), newNode(t, dir)
 	r := newRecording(1, register, unauthorized)
 	name, file := r.name(), r.file(t)
 	for round := range 200 {
-		var put, del answer
+		var stored error
+		var del answer
 		var wg sync.WaitGroup
-		wg.Go(func() { put = send(puts, http.MethodPut, FilePath(name), file) })
-		wg.Go(func() { del = send(deletes, http.MethodDelete, TraceSessionPath(tracedHex), nil) })
-		wait(t, &wg, 10*time.Second, "a PUT and a DELETE")
-		if put.status != http.StatusCreated && put.status != http.StatusOK {
-			t.Fatalf("round %d: PUT = %d %s", round, put.status, put.body)
+		wg.Go(func() { stored = upload(stores.ftp, name, file) })
+		wg.Go(func() { del = send(deletes.http, http.MethodDelete, TraceSessionPath(tracedHex)) })
+		wait(t, &wg, 10*time.Second, "an upload and a DELETE")
+		if stored != nil {
+			t.Fatalf("round %d: STOR: %v", round, stored)
 		}
 		if del.status != http.StatusNoContent {
 			t.Fatalf("round %d: DELETE = %d %s", round, del.status, del.body)
@@ -504,19 +527,22 @@ func TestAFileThatComesWhileItsTraceReferenceIsDeleted(t *testing.T) {
 }
 
 // TestAShutDownTCETakesNoFile: there is nothing to drain, so a shut
-// down locks the TCE at once. It then refuses a file with 503 and
-// serves the files it holds, and once unlocked takes files again.
+// down locks the TCE at once. It then ends a STOR with 451, which tells
+// the sender to send the file again later, serves the files it holds,
+// and once unlocked takes files again.
 func TestAShutDownTCETakesNoFile(t *testing.T) {
-	tce, h := newTCE(t, t.TempDir())
+	n := newNode(t, t.TempDir())
 	api, err := maintenance.New(maintenance.Config{Node: "tce", LogLevel: new(slog.LevelVar),
-		Functions: []maintenance.Function{tce.Function()}, Configuration: func() any { return struct{}{} }})
+		Functions: []maintenance.Function{n.tce.Function()}, Configuration: func() any { return struct{}{} }})
 	if err != nil {
 		t.Fatal(err)
 	}
 	managed := api.ManagedFunction("tce")
-	tce.Manage(managed)
+	n.tce.Manage(managed)
 	kept := newRecording(1, register)
-	send(h, http.MethodPut, FilePath(kept.name()), kept.file(t))
+	if err := upload(n.ftp, kept.name(), kept.file(t)); err != nil {
+		t.Fatal(err)
+	}
 
 	if err := managed.ShutDown(0); err != nil || managed.AdministrativeState() != maintenance.Locked {
 		t.Fatalf("a shut down left the TCE %s (%v), want LOCKED at once", managed.AdministrativeState(), err)
@@ -524,16 +550,16 @@ func TestAShutDownTCETakesNoFile(t *testing.T) {
 	if users, counted := managed.Users(); counted {
 		t.Errorf("the TCE counts %d users, want none counted", users)
 	}
-	refused := newRecording(2, register)
-	if a := send(h, http.MethodPut, FilePath(refused.name()), refused.file(t)); a.status != http.StatusServiceUnavailable || a.header.Get("Retry-After") != "" {
-		t.Errorf("PUT to a locked TCE = %d, Retry-After %q, want 503 without it", a.status, a.header.Get("Retry-After"))
+	later := newRecording(2, register)
+	if r := refused(t, upload(n.ftp, later.name(), later.file(t))); r.Code != 451 || !strings.Contains(r.Text, "LOCKED") {
+		t.Errorf("STOR to a locked TCE = %v, want 451 saying that it is LOCKED", r)
 	}
-	if a := send(h, http.MethodGet, TraceSessionFilePath(tracedHex, kept.name()), nil); a.status != http.StatusOK {
+	if a := send(n.http, http.MethodGet, TraceSessionFilePath(tracedHex, kept.name())); a.status != http.StatusOK {
 		t.Errorf("GET from a locked TCE = %d, want 200", a.status)
 	}
 	managed.Unlock()
-	if a := send(h, http.MethodPut, FilePath(refused.name()), refused.file(t)); a.status != http.StatusCreated {
-		t.Errorf("PUT to an unlocked TCE = %d %s, want 201", a.status, a.body)
+	if err := upload(n.ftp, later.name(), later.file(t)); err != nil {
+		t.Errorf("STOR to an unlocked TCE: %v", err)
 	}
 }
 

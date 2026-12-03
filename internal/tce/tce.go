@@ -19,20 +19,18 @@ import (
 	"github.com/yuu-biz/ims-practice/internal/tracefile"
 )
 
-// The errors of the operations, which the handler turns into status
+// The errors of the reading side, which the handler turns into status
 // codes.
 var (
-	// ErrInvalidRequest is a file name, a Trace Reference or a file that
-	// the TCE cannot take as it is.
+	// ErrInvalidRequest is a file name or a Trace Reference that the TCE
+	// cannot take as it is.
 	ErrInvalidRequest = errors.New("invalid request")
 	// ErrNotFound is a file that the TCE does not hold.
 	ErrNotFound = errors.New("not found")
-	// ErrConflict is a file whose name the TCE holds with other octets.
-	ErrConflict = errors.New("conflict")
-	// ErrOutOfService is a file sent while the operator has the TCE
-	// shut down or locked.
-	ErrOutOfService = errors.New("out of service")
 )
+
+// errConflict is a file whose name the TCE holds with other octets.
+var errConflict = errors.New("conflict")
 
 // MaxFileSize bounds a trace file. A file holds each message in hex,
 // twice its size, so a call of a few dozen SIP messages comes to a few
@@ -108,36 +106,62 @@ type MessageList struct {
 	Messages []Message `json:"messages"`
 }
 
-// Put keeps body as the trace file fileName. It reports true when it
-// stored the file, and false when it held a file of that name with the
-// same octets already, which is a file that its sender sent again.
-func (t *TCE) Put(fileName string, body []byte) (StoredFile, bool, error) {
+// outcome is what came of taking a trace file. It is all that a
+// sender needs to learn: whether the file is there, whether to send it
+// again later, or whether never to send it again.
+type outcome int
+
+const (
+	// outcomeStored: the TCE stored the file.
+	outcomeStored outcome = iota + 1
+	// outcomeAlreadyStored: the TCE held the same octets under the name
+	// already, a file that its sender sent again.
+	outcomeAlreadyStored
+	// outcomeConflict: the TCE holds other octets under the name, and
+	// keeps them.
+	outcomeConflict
+	// outcomeNotAcceptable: the name is not that of a trace file of type
+	// A, or the file is not one that the TCE takes, or the two disagree.
+	outcomeNotAcceptable
+	// outcomeNotStored: the TCE did not store the file now, because its
+	// storage failed or the operator has it out of service. It may take
+	// the same file later.
+	outcomeNotStored
+)
+
+// take keeps file as the trace file fileName, unless the TCE holds a
+// file of that name already. It is the one way into the TCE: the FTP
+// server (ftp.go) calls it for every file that comes whole, and another
+// way to send files would call it too. The error says why for every
+// outcome but outcomeStored and outcomeAlreadyStored.
+func (t *TCE) take(fileName string, file []byte) (outcome, error) {
 	if m := t.managed.Load(); m != nil && m.AdministrativeState() != maintenance.Unlocked {
-		return StoredFile{}, false, fmt.Errorf("%w: the TCE is %s and takes no trace file", ErrOutOfService, m.AdministrativeState())
+		return outcomeNotStored, fmt.Errorf("the TCE is %s and takes no trace file", m.AdministrativeState())
 	}
 	name, err := parseFileName(fileName)
 	if err != nil {
-		return StoredFile{}, false, err
+		return outcomeNotAcceptable, err
 	}
-	file, err := tracefile.Decode(body)
+	decoded, err := tracefile.Decode(file)
 	if err != nil {
-		return StoredFile{}, false, fmt.Errorf("%w: %v", ErrInvalidRequest, err)
+		return outcomeNotAcceptable, err
 	}
-	if err := nameMatches(name, file); err != nil {
-		return StoredFile{}, false, fmt.Errorf("%w: file name %q: %v", ErrInvalidRequest, fileName, err)
+	if err := nameMatches(name, decoded); err != nil {
+		return outcomeNotAcceptable, fmt.Errorf("file name %q: %w", fileName, err)
 	}
-	created, err := t.store(name.TraceReference, fileName, body)
-	if errors.Is(err, ErrConflict) {
+	created, err := t.store(name.TraceReference, fileName, file)
+	switch {
+	case errors.Is(err, errConflict):
 		t.log.Warn("trace file refused: another file has its name", "file", fileName)
-		return StoredFile{}, false, err
+		return outcomeConflict, err
+	case err != nil:
+		t.log.Error("trace file not stored", "file", fileName, "error", err.Error())
+		return outcomeNotStored, fmt.Errorf("storing %s: %w", fileName, err)
+	case created:
+		t.log.Info("trace file stored", "file", fileName, "size", len(file))
+		return outcomeStored, nil
 	}
-	if err != nil {
-		return StoredFile{}, false, fmt.Errorf("tce: storing %s: %w", fileName, err)
-	}
-	if created {
-		t.log.Info("trace file stored", "file", fileName, "size", len(body))
-	}
-	return describe(fileName, name, int64(len(body))), created, nil
+	return outcomeAlreadyStored, nil
 }
 
 // parseFileName reads the name of a trace file of type A. The file is
@@ -148,13 +172,9 @@ func parseFileName(s string) (tracefile.Name, error) {
 	// field of a name holds. They are named here because they are what
 	// would take a file out of its directory.
 	if strings.ContainsAny(s, `/\`) {
-		return tracefile.Name{}, fmt.Errorf("%w: file name %q holds a path separator", ErrInvalidRequest, s)
+		return tracefile.Name{}, fmt.Errorf("file name %q holds a path separator", s)
 	}
-	n, err := tracefile.ParseName(s)
-	if err != nil {
-		return tracefile.Name{}, fmt.Errorf("%w: %v", ErrInvalidRequest, err)
-	}
-	return n, nil
+	return tracefile.ParseName(s)
 }
 
 // nameMatches tells whether the name of a file says what the file
@@ -186,7 +206,7 @@ const attempts = 3
 
 // store gives body the name fileName in the directory of ref, unless a
 // file has that name already, and reports whether it did. It returns
-// ErrConflict for a file of that name with other octets.
+// errConflict for a file of that name with other octets.
 func (t *TCE) store(ref tracefile.TraceReference, fileName string, body []byte) (bool, error) {
 	dir := filepath.Join(t.dir, ref.String())
 	var err error
@@ -245,7 +265,7 @@ func link(dir, fileName string, body []byte) (bool, error) {
 		return false, err
 	}
 	if !bytes.Equal(held, body) {
-		return false, fmt.Errorf("%w: the TCE holds a trace file %s with other octets, and keeps it", ErrConflict, fileName)
+		return false, fmt.Errorf("%w: the TCE holds a trace file %s with other octets, and keeps it", errConflict, fileName)
 	}
 	return false, nil
 }
@@ -302,7 +322,7 @@ func describe(fileName string, n tracefile.Name, size int64) StoredFile {
 func (t *TCE) Read(ref tracefile.TraceReference, fileName string) ([]byte, error) {
 	name, err := parseFileName(fileName)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %v", ErrInvalidRequest, err)
 	}
 	if name.TraceReference != ref {
 		return nil, fmt.Errorf("%w: the file %s is not one of the Trace Reference %s", ErrNotFound, fileName, ref)

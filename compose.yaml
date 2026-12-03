@@ -225,9 +225,10 @@ services:
       # that the signalling of the traced users stays readable by the TCE
       # alone.
       - tce:/var/lib/ims/tce
-    # No port on the host. The API hands out the signalling of the traced
-    # users and asks for no password, so it is reachable from this
-    # network only:
+    # No port on the host. The network elements send the trace files over
+    # FTP from this network, and the API hands out the signalling of the
+    # traced users and asks for no password, so both are reachable from
+    # this network only:
     #   docker compose exec tce wget -qO - http://127.0.0.1:8080/tce/v1/trace-sessions/00F110000001/files
     networks:
       ims:
