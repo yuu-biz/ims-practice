@@ -27,10 +27,10 @@ type facts struct {
 	iface  trace.Interface
 }
 
-// factsOf reads the facts of the message of c, which crossed the
-// interface iface; false when it has no Call-ID or no CSeq to place it
-// by.
-func factsOf(c sip.Capture, iface trace.Interface) (facts, bool) {
+// factsOf reads the facts of the message of c but its interface, which
+// the role tells only when a recording may take the message (classify);
+// false when it has no Call-ID or no CSeq to place it by.
+func factsOf(c sip.Capture) (facts, bool) {
 	m := c.Message
 	callID := m.Get("Call-ID")
 	cseq, err := sip.ParseCSeq(m.Get("CSeq"))
@@ -44,7 +44,6 @@ func factsOf(c sip.Capture, iface trace.Interface) (facts, bool) {
 		final:    c.Sent && !m.IsRequest() && m.StatusCode >= 200,
 		status:   m.StatusCode,
 		time:     c.Time,
-		iface:    iface,
 	}, true
 }
 
@@ -70,10 +69,17 @@ func mayStart(c sip.Capture) bool {
 // with f, e being one of the entries of g: whether the message belongs
 // to it (belongs), on an interface that it records.
 func (g guide) takes(e entry, f facts) bool {
-	return slices.Contains(e.Recording.ListOfInterfaces, f.iface) && g.belongs(e, f)
+	return slices.Contains(e.Recording.ListOfInterfaces, f.iface) && g.belongsTo(e, f)
 }
 
-// belongs reports whether a message with f is of the Trace Recording
+// belongs reports whether a message with f belongs to any recording of
+// g, live or exported: only then does the role have to tell its
+// interface.
+func (g guide) belongs(f facts) bool {
+	return slices.ContainsFunc(g.Entries, func(e entry) bool { return g.belongsTo(e, f) })
+}
+
+// belongsTo reports whether a message with f is of the Trace Recording
 // Session of e, whatever interface it crossed: it came at or after the
 // request that started the recording, not after its end, and its CSeq
 // belongs to it (cseqTakes). The interfaces decide only which of its
@@ -83,7 +89,7 @@ func (g guide) takes(e entry, f facts) bool {
 // A copy of the request that started the recording belongs to it
 // whenever it came: another instance may have received one before the
 // copy that started the recording, and lost the start to it.
-func (g guide) belongs(e entry, f facts) bool {
+func (g guide) belongsTo(e entry, f facts) bool {
 	switch {
 	case !e.EndsAt.IsZero() && f.time.After(e.EndsAt):
 		return false
@@ -93,7 +99,7 @@ func (g guide) belongs(e entry, f facts) bool {
 	return g.cseqTakes(e, f)
 }
 
-// cseqTakes is the part of belongs that the CSeq of the message decides.
+// cseqTakes is the part of belongsTo that the CSeq of the message decides.
 //
 // A request that may start a recording goes to one that a request of
 // its method and CSeq number started, and to no other: a second REGISTER

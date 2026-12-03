@@ -1,7 +1,9 @@
 package pcscf
 
 import (
+	"context"
 	"net/netip"
+	"slices"
 
 	"github.com/yuu-biz/ims-practice/internal/ims"
 	"github.com/yuu-biz/ims-practice/internal/sip"
@@ -82,35 +84,55 @@ func (p *PCSCF) recordTerminating(st *sip.ServerTransaction) {
 //
 // The address at the other end counts for a received request and a sent
 // response too, since that is where a UE behind NAT sends from. Over TCP
-// it is a port of the moment, which is why the Via comes first: a node
+// it is a port of the moment, which is why the Via counts too: a node
 // of the network that opened the connection names its listening port
 // there. The port does not tell either: the protected server port
 // carries Mw too, the REGISTER and its responses to the I-CSCF.
 //
+// The recorder asks on its writer or in Begin, where the P-CSCF may
+// wait for the store. A UE that registered through another instance of
+// the P-CSCF, as is usual with several, has its association in the
+// store and not in what this one holds (admissions), so a node at the
+// other end that admissions does not know is looked up in the store by
+// its address, the key of an association, which is what screen does for
+// a request of such a UE; one found there stays in admissions.
+//
 // This rests on how the screen of the P-CSCF tells the UEs from the
 // network, with both on one address and port (screen): a request from a
 // UE that the screen discards before the UE has an association counts
-// as Mw. So do the messages of a UE whose association this instance has
-// never read, as when another instance registered it.
-func (p *PCSCF) recordedInterface(c sip.Capture) (trace.Interface, bool) {
+// as Mw.
+func (p *PCSCF) recordedInterface(_ context.Context, c sip.Capture) (trace.Interface, bool) {
 	m := c.Message
-	toward := c.Source
-	if c.Sent {
-		toward = c.Destination
-	}
 	// The top Via names the node at the other end for these.
 	viaNamesPeer := m.IsRequest() != c.Sent
 	if cseq, err := sip.ParseCSeq(m.Get("CSeq")); err == nil && cseq.Method == sip.REGISTER && viaNamesPeer {
 		return trace.Gm, true
 	}
-	if p.admissions.isSource(toward) {
-		return trace.Gm, true
+	ends := []netip.AddrPort{c.Source}
+	if c.Sent {
+		ends[0] = c.Destination
 	}
 	if viaNamesPeer {
 		if v, err := sip.ParseVia(m.Get("Via")); err == nil {
-			if sentBy, err := netip.ParseAddrPort(v.SentBy()); err == nil && p.admissions.isSource(netip.AddrPortFrom(sentBy.Addr().Unmap(), sentBy.Port())) {
-				return trace.Gm, true
+			if sentBy, err := netip.ParseAddrPort(v.SentBy()); err == nil {
+				ends = append(ends, netip.AddrPortFrom(sentBy.Addr().Unmap(), sentBy.Port()))
 			}
+		}
+	}
+	if slices.ContainsFunc(ends, p.admissions.isSource) {
+		return trace.Gm, true
+	}
+	for _, at := range ends {
+		source := sip.Destination{Transport: sip.UDP, Addr: at}
+		err := p.admissions.lookUp("source "+source.String(), func() (Association, bool, error) {
+			return p.store.Association(context.Background(), source)
+		})
+		if err != nil {
+			p.log.Warn("trace: the interface of a message is not known: the store failed", "toward", at.String(), "error", err.Error())
+			return "", false
+		}
+		if p.admissions.isSource(at) {
+			return trace.Gm, true
 		}
 	}
 	return trace.Mw, true

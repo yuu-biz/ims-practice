@@ -39,6 +39,9 @@ type tracing struct {
 	sessions *trace.Sessions
 	tce      *tce.TCE
 	metrics  *metrics.Registry
+	// store is the Store of the P-CSCF, which another instance writes as
+	// well.
+	store *MemoryStore
 }
 
 var traced = tracefile.TraceReference{MCC: "001", MNC: "01", TraceID: [3]byte{0, 0, 1}}
@@ -47,7 +50,7 @@ func newTracing(t *testing.T) *tracing {
 	t.Helper()
 	discard := slog.New(slog.NewTextHandler(io.Discard, nil))
 	kv, kvcfg := kvstore.NewMemoryStore(nil), kvjson.Config{Prefix: "record-test:"}
-	h := &tracing{sessions: trace.New(kv, kvcfg, trace.PCSCF), metrics: metrics.NewRegistry()}
+	h := &tracing{sessions: trace.New(kv, kvcfg, trace.PCSCF), metrics: metrics.NewRegistry(), store: NewMemoryStore()}
 	collector, err := tce.New(t.TempDir(), discard)
 	if err != nil {
 		t.Fatal(err)
@@ -72,7 +75,7 @@ func newTracing(t *testing.T) *tracing {
 		TraceSessions: h.sessions,
 		Recording: &recorder.Config{SenderName: "pcscf", Instance: "test", Store: kv, KV: kvcfg,
 			FTPUser: "trace", FTPPassword: "test-password-trace", FTPPort: uint16(l.Addr().(*net.TCPAddr).Port)},
-	}, locate, NewMemoryStore(), nil, quiet())
+	}, locate, h.store, nil, quiet())
 	t.Cleanup(h.p.Close)
 	tr, err := sip.ListenObserved("127.0.0.1:0", quiet(), h.p.TraceObserver())
 	if err != nil {
@@ -215,5 +218,35 @@ func TestThePCSCFRecordsWhomItServes(t *testing.T) {
 	}
 	if got, want := h.file(t, traced, 1), []string{"Mw MESSAGE", "Gm MESSAGE", "Gm 200 OK", "Mw 200 OK"}; strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("the file of the request to the UE holds %q, want %q", got, want)
+	}
+}
+
+// TestThePCSCFTellsAUEThatAnotherInstanceRegistered: a request to a UE
+// that registered through another instance of the P-CSCF, whose IP
+// association this instance has never read, is recorded with Gm towards
+// the UE all the same: the recorder reads the association from the
+// store.
+func TestThePCSCFTellsAUEThatAnotherInstanceRegistered(t *testing.T) {
+	t.Parallel()
+	h := newTracing(t)
+	h.activate(t, traced, impu)
+	elsewhere := newStack(t, func(st *sip.ServerTransaction) { st.Respond(sip.NewResponse(st.Request, 200, sip.NewTag())) })
+	// Written by the other instance, so not in what this one holds of
+	// the associations.
+	if err := h.store.PutAssociation(t.Context(), Association{
+		Source:           sip.Destination{Transport: sip.UDP, Addr: elsewhere.LocalAddr()},
+		SentBy:           elsewhere.LocalAddr().String(),
+		Contact:          "sip:001010000000001@" + elsewhere.LocalAddr().String(),
+		PrivateIdentity:  impi,
+		PublicIdentities: []string{impu},
+		Expires:          time.Now().Add(time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	toUE := message("sip:001010000000001@"+elsewhere.LocalAddr().String(), "<sip:term@pcscf."+domain+":5060;lr>")
+	toUE.Add("P-Called-Party-ID", "<"+impu+">")
+	h.relay(t, h.network, toUE)
+	if got, want := h.file(t, traced, 0), []string{"Mw MESSAGE", "Gm MESSAGE", "Gm 200 OK", "Mw 200 OK"}; strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("the file holds %q, want %q", got, want)
 	}
 }

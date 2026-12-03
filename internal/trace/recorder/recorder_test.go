@@ -2,6 +2,7 @@ package recorder_test
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"log/slog"
@@ -77,6 +78,9 @@ func interfaceOf(c sip.Capture) (trace.Interface, bool) {
 	}
 	return "", false
 }
+
+// classifier is interfaceOf as a role gives it to its recorder.
+func classifier(_ context.Context, c sip.Capture) (trace.Interface, bool) { return interfaceOf(c) }
 
 // testTiming has a recording linger for a fifth of a second, so that a
 // test that waits past the end of a recording waits a little.
@@ -171,7 +175,7 @@ func (w *world) node(t *testing.T, instance string, kv kvstore.Store, timing rec
 	r, err := recorder.NewWithTiming(recorder.Config{
 		NE: trace.PCSCF, SenderName: sender, Instance: instance,
 		Sessions: trace.New(kv, w.cfg, trace.PCSCF), Store: kv, KV: w.cfg,
-		FTPUser: ftpUser, FTPPassword: ftpPassword, FTPPort: w.ftpPort, Interface: interfaceOf,
+		FTPUser: ftpUser, FTPPassword: ftpPassword, FTPPort: w.ftpPort, Interface: classifier,
 		Metrics: reg, Log: quiet(),
 	}, timing)
 	if err != nil {
@@ -669,7 +673,7 @@ func (w *world) nodeWithGuard(t *testing.T, guard time.Duration) *node {
 	r, err := recorder.NewWithTiming(recorder.Config{
 		NE: trace.PCSCF, SenderName: sender, Instance: "guarded",
 		Sessions: trace.New(w.kv, w.cfg, trace.PCSCF), Store: w.kv, KV: w.cfg,
-		FTPUser: ftpUser, FTPPassword: ftpPassword, FTPPort: w.ftpPort, Interface: interfaceOf, Guard: guard,
+		FTPUser: ftpUser, FTPPassword: ftpPassword, FTPPort: w.ftpPort, Interface: classifier, Guard: guard,
 		Metrics: reg, Log: quiet(),
 	}, w.timing)
 	if err != nil {
@@ -791,7 +795,7 @@ func TestACallThroughOneNodeTwice(t *testing.T) {
 // of the file name records nothing.
 func TestTheNodeNameMustNameAFile(t *testing.T) {
 	w := newWorld(t, kvstore.NewMemoryStore(nil))
-	_, err := recorder.New(recorder.Config{NE: trace.PCSCF, SenderName: "pcscf.ims", Sessions: w.sessions, Store: w.kv, KV: w.cfg, Interface: interfaceOf, Log: quiet()})
+	_, err := recorder.New(recorder.Config{NE: trace.PCSCF, SenderName: "pcscf.ims", Sessions: w.sessions, Store: w.kv, KV: w.cfg, Interface: classifier, Log: quiet()})
 	if err == nil {
 		t.Error("a recorder with the sender name pcscf.ims started")
 	}
