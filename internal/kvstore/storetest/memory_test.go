@@ -55,6 +55,17 @@ func TestOAMFileAlarmWatchStore(t *testing.T) {
 	})
 }
 
+// And so is the file store of the trace jobs of one OAM instance.
+func TestOAMFileTraceJobStore(t *testing.T) {
+	storetest.OAMTraceJobs(t, func(t *testing.T) (oam.TraceJobStore, oam.TraceJobStore) {
+		s, err := oam.NewFileTraceJobStore(filepath.Join(t.TempDir(), "trace"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s, s
+	})
+}
+
 func TestPCSCFMemoryStore(t *testing.T) {
 	storetest.PCSCF(t, func(*testing.T) (pcscf.Store, pcscf.Store) {
 		s := pcscf.NewMemoryStore()
