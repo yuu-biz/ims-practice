@@ -585,8 +585,8 @@ func (ss *session) cmdSTOR(name string) bool {
 		// 150 here would announce a data connection that never opens.
 		return ss.reply(425, "Can't open data connection: no PASV or EPSV came before STOR, and this server opens no data connection itself.")
 	}
-	defer l.Close()
 	if !ss.reply(150, "File status okay; about to open data connection.") {
+		l.Close()
 		return false
 	}
 	file, failed := ss.receive(l)
@@ -600,8 +600,10 @@ func (ss *session) cmdSTOR(name string) bool {
 // receive reads the file of a STOR from the data connection that comes
 // to l, to the end that the sender marks by closing the connection (RFC
 // 959 3.4.1). It returns the reply that ends the STOR when the file did
-// not come.
+// not come. It closes l, so that the port is free before Store takes
+// the file.
 func (ss *session) receive(l net.Listener) ([]byte, *Reply) {
+	defer l.Close()
 	timeout := ss.server.timeout()
 	port := l.Addr().(*net.TCPAddr).Port
 	conn, err := ss.acceptData(l.(*net.TCPListener), timeout)
