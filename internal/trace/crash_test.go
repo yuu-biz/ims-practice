@@ -194,23 +194,24 @@ func TestADeactivationInTheMiddleOfARecordingStartsNone(t *testing.T) {
 	})
 }
 
-// TestATargetOfATraceSessionOfAnotherSubscriberIsAMiss: an activation
-// that loses its Trace Reference to an activation for another
-// subscriber has written its target already. That target points at a
-// Trace Session that traces someone else, so it traces no one, and the
-// next activation for the subscriber takes it over.
-func TestATargetOfATraceSessionOfAnotherSubscriberIsAMiss(t *testing.T) {
+// TestAnActivationThatLosesItsTraceReferenceRemovesItsTarget: an
+// activation that loses its Trace Reference to an activation for
+// another subscriber has written its target already, and removes it
+// before it answers. The target of the Trace Session that won stays,
+// and the next activation for the subscriber starts as on an empty
+// store.
+func TestAnActivationThatLosesItsTraceReferenceRemovesItsTarget(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, in instances) {
 		// The first write of the activation is that of its target.
 		losing := in.on(storetest.BeforeWrite(in.kv, 1, func() { activate(t, in.b, reference(1), parameters(bob)) }))
 		if _, _, err := losing.Activate(t.Context(), reference(1), parameters(alice)); !errors.Is(err, trace.ErrParametersDiffer) {
 			t.Fatalf("the activation that lost = %v, want ErrParametersDiffer", err)
 		}
-		if target, _ := in.left(t, alice); target != reference(1).String() {
-			t.Fatalf("the activation that lost left the target %q, want %s", target, reference(1))
+		if target, _ := in.left(t, alice); target != "" {
+			t.Errorf("the activation that lost left the target %q, want none", target)
 		}
-		if got, ok := tracedBy(t, in.a, alice); ok {
-			t.Errorf("alice is traced by %s, which traces bob", got)
+		if target, members := in.left(t, bob); target != reference(1).String() || !slices.Equal(members, []string{reference(1).String()}) {
+			t.Errorf("the store holds the target %q for bob and the list %v, want %s in both", target, members, reference(1))
 		}
 		activate(t, in.a, reference(2), parameters(alice))
 		if got, ok := tracedBy(t, in.b, alice); !ok || got != reference(2) {
@@ -218,6 +219,24 @@ func TestATargetOfATraceSessionOfAnotherSubscriberIsAMiss(t *testing.T) {
 		}
 		if got, ok := tracedBy(t, in.b, bob); !ok || got != reference(1) {
 			t.Errorf("bob is traced by %v, %v; want %s", got, ok, reference(1))
+		}
+	})
+}
+
+// TestAnActivationThatLosesToOtherParametersForItsSubscriberKeepsTheTarget:
+// when the activation that won names the same subscriber with other
+// parameters, the target is that of the Trace Session that won, and
+// stays.
+func TestAnActivationThatLosesToOtherParametersForItsSubscriberKeepsTheTarget(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, in instances) {
+		other := parameters(alice)
+		other.TraceDepth = trace.MaximumWithoutVendorSpecificExtension
+		losing := in.on(storetest.BeforeWrite(in.kv, 1, func() { activate(t, in.b, reference(1), other) }))
+		if _, _, err := losing.Activate(t.Context(), reference(1), parameters(alice)); !errors.Is(err, trace.ErrParametersDiffer) {
+			t.Fatalf("the activation that lost = %v, want ErrParametersDiffer", err)
+		}
+		if got, ok := tracedBy(t, in.b, alice); !ok || got != reference(1) {
+			t.Errorf("alice is traced by %v, %v; want %s", got, ok, reference(1))
 		}
 	})
 }
