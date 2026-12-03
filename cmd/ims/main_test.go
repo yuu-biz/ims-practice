@@ -681,7 +681,7 @@ func TestMaintenanceAPIShutsThePCSCFDown(t *testing.T) {
 			VisitedNetworkID: domain, ProtectedServerPort: 5064,
 			Trace: &config.Trace{FTPUser: "trace", FTPPassword: "test-password-trace"}},
 		SCSCF: &config.SCSCF{SIP: config.SIP{Listen: netip.MustParseAddrPort("0.0.0.0:5060"), Host: "scscf." + domain},
-			MinExpires: time.Minute, MaxExpires: time.Hour}}
+			MinExpires: time.Minute, MaxExpires: time.Hour, Trace: &config.Trace{FTPUser: "trace", FTPPassword: "test-password-trace"}}}
 	roles := []managedRole{
 		{function: p.Function(), manage: p.Manage},
 		{function: s.Function(func() bool { return true }), manage: s.Manage},
@@ -722,6 +722,10 @@ func TestMaintenanceAPIShutsThePCSCFDown(t *testing.T) {
 		t.Fatal(err)
 	}
 	if want := `"pcscf":{"sip":{"listen":"0.0.0.0:5060","host":"pcscf.` + domain + `"},"visited_network_id":"` + domain + `","sec_agree":{"protected_server_port":5064},` +
+		`"trace":{"ftp_user":"trace","ftp_password":"` + maintenance.RedactedValue + `"}}`; !strings.Contains(string(conf.Configuration), want) {
+		t.Errorf("configuration %s, want %s in it", conf.Configuration, want)
+	}
+	if want := `"scscf":{"sip":{"listen":"0.0.0.0:5060","host":"scscf.` + domain + `"},"min_expires":60,"max_expires":3600,` +
 		`"trace":{"ftp_user":"trace","ftp_password":"` + maintenance.RedactedValue + `"}}`; !strings.Contains(string(conf.Configuration), want) {
 		t.Errorf("configuration %s, want %s in it", conf.Configuration, want)
 	}
@@ -1185,11 +1189,13 @@ func TestRoleStoresAreTheSharedStoreOfTheNode(t *testing.T) {
 			return err
 		}},
 		{string(config.RoleSCSCF) + " trace sessions", func(s roleStores) error {
-			_, _, err := traceSessions(s, trace.SCSCF, quiet()).List(ctx, "", 1)
+			kv, cfg := traceStore(s, quiet())
+			_, _, err := trace.New(kv, cfg, trace.SCSCF).List(ctx, "", 1)
 			return err
 		}},
 		{string(config.RolePCSCF) + " trace sessions", func(s roleStores) error {
-			_, _, err := traceSessions(s, trace.PCSCF, quiet()).List(ctx, "", 1)
+			kv, cfg := traceStore(s, quiet())
+			_, _, err := trace.New(kv, cfg, trace.PCSCF).List(ctx, "", 1)
 			return err
 		}},
 		{string(config.RoleMMTel), func(s roleStores) error {

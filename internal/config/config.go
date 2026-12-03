@@ -384,6 +384,11 @@ func (raw rawConfig) validate(dir string) (Config, error) {
 		if err != nil {
 			return Config{}, fmt.Errorf("scscf: %w", err)
 		}
+		if c.Trace != nil {
+			if err := checkSenderName(cfg.Node, "scscf.trace"); err != nil {
+				return Config{}, err
+			}
+		}
 		cfg.SCSCF = &c
 	}
 	if err := section("agw", raw.AGW != nil, cfg.HasRole(RoleAGW), "the agw role"); err != nil {
