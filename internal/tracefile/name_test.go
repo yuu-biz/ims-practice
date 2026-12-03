@@ -119,6 +119,12 @@ func TestNameValidateTurnsDownSenderFieldsThatBreakTheName(t *testing.T) {
 		if err := n.Validate(); err == nil {
 			t.Errorf("sender type %q and name %q are valid", c.senderType, c.senderName)
 		}
+		if CheckSender(c.senderType) == nil && CheckSender(c.senderName) == nil {
+			t.Errorf("CheckSender takes both %q and %q", c.senderType, c.senderName)
+		}
+	}
+	if err := CheckSender("pcscf_1-A"); err != nil {
+		t.Errorf("CheckSender(pcscf_1-A) = %v, want nil", err)
 	}
 	n := valid
 	n.TraceReference.MCC = "01"

@@ -173,11 +173,16 @@ type NEType struct {
 	// Interfaces are the interfaces of TS 32.422 5.5, the list of a Trace
 	// Session that names none.
 	Interfaces []Interface
+	// ElementType is the managedElementType of TS 32.622 6.1.5.1, which
+	// a trace file gives as its SenderType (TS 32.423 B.1): the name of
+	// the IOC of the function without "Function", SCSCF of
+	// SCSCFFunction and PCSCF of PCSCFFunction (TS 28.622 4.4.1).
+	ElementType string
 }
 
 var (
-	SCSCF = NEType{Name: "S-CSCF", Role: "scscf", Interfaces: []Interface{Mw, Mg, Mr, Mi}}
-	PCSCF = NEType{Name: "P-CSCF", Role: "pcscf", Interfaces: []Interface{Gm, Mw}}
+	SCSCF = NEType{Name: "S-CSCF", Role: "scscf", Interfaces: []Interface{Mw, Mg, Mr, Mi}, ElementType: "SCSCF"}
+	PCSCF = NEType{Name: "P-CSCF", Role: "pcscf", Interfaces: []Interface{Gm, Mw}, ElementType: "PCSCF"}
 )
 
 // ErrInvalidParameters is the answer to an activation whose parameters

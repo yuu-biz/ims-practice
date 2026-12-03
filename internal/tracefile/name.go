@@ -87,6 +87,16 @@ func checkOffset(t time.Time) error {
 	return nil
 }
 
+// CheckSender reports whether v may be the SenderType or the SenderName
+// of a name: letters, digits, "-" and "_", at least one. A node checks
+// its own name with it before it sends any file under that name.
+func CheckSender(v string) error {
+	if err := checkSender("sender", v); err != nil {
+		return fmt.Errorf("tracefile: %w", err)
+	}
+	return nil
+}
+
 // checkSender allows a sender field letters, digits, "-" and "_". A dot
 // would split the field in two, since dots separate the fields of the
 // name, and a "/" or "\" would take the file out of its directory. The
