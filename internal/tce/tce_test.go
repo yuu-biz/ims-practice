@@ -616,6 +616,37 @@ func TestAShutDownTCETakesNoFile(t *testing.T) {
 	}
 }
 
+// TestAStorageFailureNamesNoPath: when the directory of the TCE fails,
+// here because a file has taken its place, a STOR ends in 451, which
+// tells the sender to try again later, and each request of the API in
+// 500. No reply names where the directory is: that is for the log of
+// the node, not for whoever sends or reads a file.
+func TestAStorageFailureNamesNoPath(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "tce")
+	n := newNode(t, dir)
+	r := newRecording(1, register)
+	if err := os.Remove(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := refused(t, upload(n.ftp, r.name(), r.file(t))); got.Code != 451 || strings.Contains(got.Text, dir) {
+		t.Errorf("STOR = %v, want 451 without the path %s", got, dir)
+	}
+	for _, req := range []struct{ method, path string }{
+		{http.MethodGet, TraceSessionFilesPath(tracedHex)},
+		{http.MethodGet, TraceSessionFilePath(tracedHex, r.name())},
+		{http.MethodGet, MessagesPath(tracedHex, r.name())},
+		{http.MethodDelete, TraceSessionPath(tracedHex)},
+	} {
+		a := send(n.http, req.method, req.path)
+		if a.status != http.StatusInternalServerError || bytes.Contains(a.body, []byte(dir)) {
+			t.Errorf("%s %s = %d %s, want 500 without the path %s", req.method, req.path, a.status, a.body, dir)
+		}
+	}
+}
+
 // TestANewTCEMakesItsDirectory: the directory is made when the TCE
 // starts, so that one that cannot be made stops the start.
 func TestANewTCEMakesItsDirectory(t *testing.T) {
