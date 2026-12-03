@@ -85,7 +85,7 @@ func TestMaintenanceAPILocksTheTCE(t *testing.T) {
 	if err := c.Login("trace", "test-password-trace"); err != nil {
 		t.Fatal(err)
 	}
-	err = c.Store("A20261203.101500+0900-S-CSCF.scscf-1.00F11000012A.1F", []byte("<traceCollecFile/>"))
+	err = c.Store("A20261203.101500+0900-SCSCF.scscf-1.00F11000012A.1F", []byte("<traceCollecFile/>"))
 	if e := (*ftp.Error)(nil); !errors.As(err, &e) || e.Reply.Code != 451 {
 		t.Errorf("a trace file to the locked TCE = %v, want 451", err)
 	}

@@ -61,7 +61,7 @@ type recording struct {
 }
 
 func newRecording(session uint16, messages ...string) recording {
-	return recording{ref: traced, session: session, senderType: "P-CSCF", start: recorded, messages: messages}
+	return recording{ref: traced, session: session, senderType: "PCSCF", start: recorded, messages: messages}
 }
 
 func (r recording) name() string {
@@ -78,7 +78,7 @@ func (r recording) file(t *testing.T) []byte {
 			Interface: "Gm",
 			Time:      r.start.Add(time.Duration(i+1) * 250 * time.Millisecond),
 			Initiator: tracefile.Endpoint{Address: "192.0.2.10:5060", Type: "UE"},
-			Target:    tracefile.Endpoint{Address: "192.0.2.20:5060", Type: "P-CSCF"},
+			Target:    tracefile.Endpoint{Address: "192.0.2.20:5060", Type: "PCSCF"},
 			Raw:       []byte(m),
 		})
 	}
@@ -210,7 +210,7 @@ func TestATraceFileIsKeptUnderItsTraceReference(t *testing.T) {
 	}
 
 	want := StoredFile{
-		FileName: name, Start: recorded.UTC(), SenderType: "P-CSCF", SenderName: "pcscf-1",
+		FileName: name, Start: recorded.UTC(), SenderType: "PCSCF", SenderName: "pcscf-1",
 		TraceReference: tracedHex, TraceRecordingSessionReference: "1F", Size: int64(len(file)),
 	}
 	list := decode[FileList](t, send(n.http, http.MethodGet, TraceSessionFilesPath(tracedHex)))
@@ -226,9 +226,9 @@ func TestATraceFileIsKeptUnderItsTraceReference(t *testing.T) {
 	messages := decode[MessageList](t, send(n.http, http.MethodGet, MessagesPath(tracedHex, name)))
 	wantMessages := []Message{
 		{Interface: "Gm", Name: "REGISTER", Time: recorded.Add(250 * time.Millisecond).UTC(),
-			Initiator: Endpoint{Address: "192.0.2.10:5060", Type: "UE"}, Target: Endpoint{Address: "192.0.2.20:5060", Type: "P-CSCF"}, SIP: register},
+			Initiator: Endpoint{Address: "192.0.2.10:5060", Type: "UE"}, Target: Endpoint{Address: "192.0.2.20:5060", Type: "PCSCF"}, SIP: register},
 		{Interface: "Gm", Name: "401 Unauthorized", Time: recorded.Add(500 * time.Millisecond).UTC(),
-			Initiator: Endpoint{Address: "192.0.2.10:5060", Type: "UE"}, Target: Endpoint{Address: "192.0.2.20:5060", Type: "P-CSCF"}, SIP: unauthorized},
+			Initiator: Endpoint{Address: "192.0.2.10:5060", Type: "UE"}, Target: Endpoint{Address: "192.0.2.20:5060", Type: "PCSCF"}, SIP: unauthorized},
 	}
 	if !slices.Equal(messages.Messages, wantMessages) {
 		t.Errorf("the messages are\n%+v\nwant\n%+v", messages.Messages, wantMessages)
@@ -273,7 +273,7 @@ func TestFilesThatTheTCETurnsDown(t *testing.T) {
 	otherSession := good
 	otherSession.session = 0x20
 	otherSender := good
-	otherSender.senderType = "S-CSCF"
+	otherSender.senderType = "SCSCF"
 	for _, tt := range []struct {
 		name, fileName string
 		body           func(t *testing.T) []byte
@@ -289,7 +289,7 @@ func TestFilesThatTheTCETurnsDown(t *testing.T) {
 		{"a name of type B, several Trace Recording Sessions", "B" + strings.TrimPrefix(good.name(), "A"), good.file, 551, "type A"},
 		{"a name of another Trace Reference", otherRef.name(), good.file, 551, "Trace Reference 00F11000012B"},
 		{"a name of another Trace Recording Session", otherSession.name(), good.file, 551, "Trace Recording Session Reference 20"},
-		{"a name of another sender type", otherSender.name(), good.file, 551, "sender type S-CSCF"},
+		{"a name of another sender type", otherSender.name(), good.file, 551, "sender type SCSCF"},
 		{"a name with a slash", "x/" + good.name(), good.file, 553, "File name not allowed"},
 		{"a name with a backslash", `x\` + good.name(), good.file, 553, "File name not allowed"},
 	} {

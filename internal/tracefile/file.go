@@ -39,7 +39,11 @@ const (
 // Trace Recording Session that one network element recorded.
 type File struct {
 	// SenderType is the type of the network element that recorded the
-	// messages and sends the file, such as S-CSCF.
+	// messages and sends the file, such as SCSCF. B.1 takes it from the
+	// managedElementType of TS 32.622 6.1.5.1: the name of the IOC of the
+	// element without "Function", which makes SCSCF of SCSCFFunction and
+	// PCSCF of PCSCFFunction (TS 28.622 4.4.1). The file writes it as the
+	// elementType of fileSender too.
 	SenderType string
 	// BeginTime is the time of the first record in the file. The file
 	// writes the time of each message as the seconds after it.
@@ -81,13 +85,19 @@ type Message struct {
 
 // Endpoint is the network element that sent the message (the
 // initiator) or the one it was sent to (the target).
+//
+// SIMPLIFIED: TS 32.423 A.1. A.1 gives the content of initiator as the
+// LDN of the element that sent the message, and the content of target
+// as the LDN or the IP address of the element it was sent to; either
+// may be empty when it is the sender of the file or the mobile. The
+// network elements here are named by no Network Resource Model and so
+// have no LDN, and an Endpoint gives the element by its IP address and
+// port for both.
 type Endpoint struct {
-	// Address is the element's content. A.1 gives the initiator as the
-	// LDN of the element and the target as its LDN or IP address, and
-	// leaves either empty when it is the sender of the file or the
-	// mobile.
+	// Address is the IP address and port of the element, such as
+	// 192.0.2.20:5060.
 	Address string
-	// Type is the type of the element, such as P-CSCF, or empty when it
+	// Type is the type of the element, such as PCSCF, or empty when it
 	// is not known. The schema makes it an NCName.
 	Type string
 }
@@ -173,10 +183,16 @@ type traceSessionRef struct {
 // again from a different one by comparing them. Encode refuses a File
 // that Decode would turn down.
 //
-// It writes no ue element. A.1 lists the Public User Identity among
-// the identities of ue, but the schema makes the value a long, which a
-// SIP URI is not; the Trace Reference names the Trace Session, whose
-// activation names the traced user.
+// SIMPLIFIED: TS 32.441 5.1, TS 32.421 5.3.2. The file does not name
+// the traced user, although TS 32.441 5.1 asks the trace record files of
+// a subscriber trace to identify the subscriber, and TS 32.421 5.3.2 has
+// the trace data correlated by the Trace Reference and the Public User
+// Identity. The ue element of TS 32.423 A.1 is for that identity, and
+// A.1 lists the Public User Identity among its types, but the schema of
+// A.2.2 makes its value a long, which a SIP URI is not. Encode writes no
+// ue element. Whoever reads the files finds the user from the Trace
+// Reference, through the activation of the Trace Session that named
+// the user.
 func Encode(f File) ([]byte, error) {
 	s := f.Session
 	if err := s.TraceReference.check(); err != nil {

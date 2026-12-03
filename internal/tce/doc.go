@@ -83,11 +83,14 @@
 // stored to the product, and this TCE has no rule of its own for how
 // long it keeps the files.
 //
-// SIMPLIFIED: TS 32.422 4.12. The TCE takes trace files only, and not
-// the Trace failure notification file, which a network element sends
-// it when a Trace Session or a Trace Recording Session fails to start or
-// stop. No node here sends one: a failure to activate or deactivate goes
-// back to the OAM in the answer of the maintenance API.
+// SIMPLIFIED: TS 32.422 4.12, TS 32.421 5.3.1. The TCE takes trace
+// files only, and not the Trace failure notification file, which a
+// network element sends it when a Trace Session or a Trace Recording
+// Session fails to start or stop; TS 32.421 5.3.1 has the TCE told of a
+// failed activation with its cause. No node here sends one: a failure
+// to activate or deactivate goes back to the OAM in the answer of the
+// maintenance API, and a failure to start a recording shows only in
+// the metrics and the log of the node.
 //
 // SIMPLIFIED: TS 32.600 4.2.1.1. Only operators with the right
 // authorisation may change the configuration of the network, and the

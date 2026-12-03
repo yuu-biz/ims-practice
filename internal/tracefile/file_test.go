@@ -23,8 +23,8 @@ func sipMessage(startLine string, body []byte, headers ...string) []byte {
 
 var (
 	ue     = Endpoint{Address: "192.0.2.10:5060", Type: "UE"}
-	pcscf  = Endpoint{Address: "192.0.2.20:5060", Type: "P-CSCF"}
-	scscf  = Endpoint{Address: "192.0.2.30:5060", Type: "S-CSCF"}
+	pcscf  = Endpoint{Address: "192.0.2.20:5060", Type: "PCSCF"}
+	scscf  = Endpoint{Address: "192.0.2.30:5060", Type: "SCSCF"}
 	tokyo  = time.FixedZone("", 9*60*60)
 	begin  = time.Date(2026, 12, 3, 10, 15, 0, 0, tokyo)
 	impu   = "sip:001010000000001@ims.mnc001.mcc001.3gppnetwork.org"
@@ -58,7 +58,7 @@ func smsFile() File {
 	fromUE := "Via: SIP/2.0/UDP 192.0.2.10:5060;branch=z9hG4bK-ue"
 	fromPCSCF := "Via: SIP/2.0/UDP 192.0.2.20:5060;branch=z9hG4bK-pcscf"
 	return File{
-		SenderType: "P-CSCF",
+		SenderType: "PCSCF",
 		BeginTime:  begin,
 		Session: TraceRecordingSession{
 			Reference: 0x001F,
