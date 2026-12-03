@@ -57,6 +57,13 @@ func serve(t *testing.T, timeout time.Duration, reply Reply) (string, *stored) {
 			}
 			return Reply{226, "Closing data connection. Requested file action successful."}
 		}}
+	return run(t, s), got
+}
+
+// run serves s on a port of the loopback that the system picks, until
+// the test ends, and returns its address.
+func run(t *testing.T, s *Server) string {
+	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -78,7 +85,7 @@ func serve(t *testing.T, timeout time.Duration, reply Reply) (string, *stored) {
 			t.Errorf("Serve = %v, want net.ErrClosed after Close", err)
 		}
 	})
-	return l.Addr().String(), got
+	return l.Addr().String()
 }
 
 // control is a control connection that a test drives line by line, as
@@ -421,6 +428,97 @@ func TestAnIdleControlConnectionIsClosed(t *testing.T) {
 	_ = c.conn.SetReadDeadline(time.Now().Add(5 * time.Second))
 	if _, err := c.r.ReadByte(); err != io.EOF {
 		t.Errorf("after 421 the control connection reads %v, want its end", err)
+	}
+}
+
+// TestTheLoginHasADeadline: the login has to be over within the timeout
+// from the connect, and commands before it, which are each answered,
+// do not put that off.
+func TestTheLoginHasADeadline(t *testing.T) {
+	addr, _ := serve(t, 300*time.Millisecond, Reply{})
+	c := dialControl(t, addr)
+	end := time.Now().Add(5 * time.Second)
+	for {
+		r := c.send("NOOP")
+		if r.Code == 421 {
+			if !strings.Contains(r.Text, "no login within 300ms") {
+				t.Errorf("421 says %q, want the login awaited", r.Text)
+			}
+			break
+		}
+		if r.Code != 200 {
+			t.Fatalf("NOOP = %v, want 200", r)
+		}
+		if time.Now().After(end) {
+			t.Fatal("a peer that sends NOOP and never logs in still had its session after 5s")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	_ = c.conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, err := c.r.ReadByte(); err != io.EOF {
+		t.Errorf("after 421 the control connection reads %v, want its end", err)
+	}
+}
+
+// TestThreeWrongPasswordsCloseTheConnection: RFC 2577 5 asks a server
+// to close the control connection after a few wrong passwords, with
+// 421. Two are answered 530 and the right one still logs in; the third
+// wrong one on a connection is answered 421, and the server closes it.
+func TestThreeWrongPasswordsCloseTheConnection(t *testing.T) {
+	addr, _ := serve(t, 0, Reply{})
+	c := dialControl(t, addr)
+	for range 2 {
+		c.want("USER "+user, 331)
+		c.want("PASS wrong", 530)
+	}
+	c.login()
+
+	c = dialControl(t, addr)
+	for range 2 {
+		c.want("USER "+user, 331)
+		c.want("PASS wrong", 530)
+	}
+	c.want("USER "+user, 331)
+	if r := c.send("PASS wrong"); r.Code != 421 {
+		t.Fatalf("the third wrong PASS = %v, want 421", r)
+	}
+	_ = c.conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, err := c.r.ReadByte(); err != io.EOF {
+		t.Errorf("after 421 the control connection reads %v, want its end", err)
+	}
+}
+
+// TestTheSessionsAreBounded: a control connection above MaxSessions is
+// answered 421 in place of the greeting and closed, and one that comes
+// after a session ended is greeted again.
+func TestTheSessionsAreBounded(t *testing.T) {
+	s := &Server{User: user, Password: password, MaxFileSize: limit, MaxSessions: 2, Log: quiet(),
+		Store: func(string, []byte) Reply { return Reply{226, "ok"} }}
+	addr := run(t, s)
+	first := dialControl(t, addr)
+	dialControl(t, addr).want("NOOP", 200)
+
+	greeting := func() Reply {
+		t.Helper()
+		conn, err := net.DialTimeout("tcp", addr, 5*time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.Close() })
+		return (&control{t: t, conn: conn, r: bufio.NewReader(conn)}).read()
+	}
+	if r := greeting(); r.Code != 421 || !strings.Contains(r.Text, "2 sessions") {
+		t.Errorf("the third control connection is greeted %v, want 421 naming the bound", r)
+	}
+	first.want("QUIT", 221)
+	// The session of first ends just after its connection closes, so the
+	// next connection may still find two.
+	end := time.Now().Add(5 * time.Second)
+	for r := greeting(); r.Code != 220; r = greeting() {
+		if r.Code != 421 || time.Now().After(end) {
+			t.Fatalf("after a session ended, a control connection is greeted %v, want 220", r)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 

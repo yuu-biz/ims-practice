@@ -41,6 +41,10 @@
 // PASS, QUIT and NOOP before the login is answered 530, and PASS that
 // does not follow USER at once 503. USER is answered 331 whatever the name (RFC 2577 7), and
 // PASS 530 unless the name and the password are those of the account.
+// The third wrong PASS on a control connection is answered 421, and the
+// server closes the connection (RFC 2577 5). A control connection above
+// Server.MaxSessions is answered 421 in place of the greeting, and
+// closed.
 //
 // STOR takes a bare file name: the server has no directories, so a name
 // with / or \ is answered 553, file name not allowed, before 150. After
@@ -53,8 +57,9 @@
 //	552  the file is larger than Server.MaxFileSize
 //	     otherwise the reply of Server.Store for the whole file
 //
-// Every wait of the server is bounded by Server.Timeout: for the next
-// command, after which it answers 421 and closes the control
-// connection, for the data connection, and for each read on it. Every
-// step of the Client is bounded by the timeout of Dial.
+// Every wait of the server is bounded by Server.Timeout: for the login,
+// from the connect on, however many commands come before it, and for
+// the next command, after either of which it answers 421 and closes the
+// control connection; for the data connection, and for each read on
+// it. Every step of the Client is bounded by the timeout of Dial.
 package ftp
