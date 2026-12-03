@@ -213,6 +213,16 @@ func (s *admissions) admitsFrom(source sip.Destination, sentBy string, now time.
 	return ok && a.sentBy == sentBy && now.Before(a.expires)
 }
 
+// isSource reports whether addr is where an association has its UE,
+// over UDP or over TCP.
+func (s *admissions) isSource(addr netip.AddrPort) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, udp := s.bySource[sip.Destination{Transport: sip.UDP, Addr: addr}]
+	_, tcp := s.bySource[sip.Destination{Transport: sip.TCP, Addr: addr}]
+	return udp || tcp
+}
+
 // servesContact reports whether target is the contact of an
 // association. Its expiry is not checked, as associationOfContact does
 // not check it.

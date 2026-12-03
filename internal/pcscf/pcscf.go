@@ -24,6 +24,7 @@ import (
 	"github.com/yuu-biz/ims-practice/internal/policy"
 	"github.com/yuu-biz/ims-practice/internal/sip"
 	"github.com/yuu-biz/ims-practice/internal/trace"
+	"github.com/yuu-biz/ims-practice/internal/trace/recorder"
 )
 
 // Locator finds where to send a request for a SIP URI (RFC 3263).
@@ -66,6 +67,12 @@ type Config struct {
 	// reads them. Nil leaves the P-CSCF without them, and the
 	// maintenance API answers 404 for them.
 	TraceSessions *trace.Sessions
+	// Recording, when set with TraceSessions, has the P-CSCF record the
+	// signalling of the users that the Trace Sessions trace, and send
+	// the files to their TCE (record.go). The P-CSCF fills in the type of
+	// network element, the Trace Sessions, how it tells the interfaces
+	// apart, the metrics and the log. Nil records nothing.
+	Recording *recorder.Config
 }
 
 // Association is the IP association of TS 24.229 5.2.2.3 for SIP Digest
@@ -723,6 +730,9 @@ type PCSCF struct {
 	// measurements counts the registration procedures and the session
 	// establishments (metrics.go).
 	measurements *measurements
+	// recorder records the signalling of the users that the Trace
+	// Sessions trace; nil without Config.Recording (record.go).
+	recorder *recorder.Recorder
 	// managed is the administrative state that the maintenance API of
 	// the node keeps for the P-CSCF; nil without one (maintenance.go).
 	managed atomic.Pointer[maintenance.ManagedFunction]
@@ -795,6 +805,9 @@ func New(cfg Config, locator Locator, store Store, relays []MediaRelay, log *slo
 		ackWait: 64 * sip.DefaultTimers().T1, releasedKeep: sip.DefaultTimerC, subscriptionWait: subscriptionWait}
 	p.admissions = newAdmissions(p.associationGone)
 	p.store = indexedStore{Store: store, admissions: p.admissions}
+	if err := p.startRecorder(); err != nil {
+		return nil, err
+	}
 	p.stopSweep = p.sweep()
 	return p, nil
 }
@@ -809,6 +822,9 @@ func New(cfg Config, locator Locator, store Store, relays []MediaRelay, log *slo
 // (stopESP).
 func (p *PCSCF) Close() {
 	p.stopSweep()
+	if p.recorder != nil {
+		p.recorder.Close()
+	}
 	if p.cfg.ESP != nil {
 		p.stopESP()
 	}
@@ -891,9 +907,11 @@ func (p *PCSCF) register(st *sip.ServerTransaction, protected bool) {
 	req := st.Request
 	publicID, err := ims.PublicIdentity(req.Get("To"))
 	if err != nil {
+		p.record(st)
 		st.Respond(sip.NewResponse(req, 400, sip.NewTag()))
 		return
 	}
+	p.record(st, publicID)
 	privateID, creds, err := ims.PrivateIdentity(req, publicID)
 	if err != nil {
 		st.Respond(sip.NewResponse(req, 400, sip.NewTag()))

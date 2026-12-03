@@ -40,6 +40,10 @@ type measurements struct {
 	// procedure that the UE gives up after the 401 counts as an attempt
 	// with no success or failure, as at the S-CSCF.
 	challenged sync.Map // nonce -> *registrationProcedure
+	// withoutCalledParty counts the requests to a UE without a
+	// P-Called-Party-ID, which start no recording of a subscriber trace
+	// (record.go).
+	withoutCalledParty *metrics.Counter
 }
 
 func newMeasurements(reg *metrics.Registry) (*measurements, error) {
@@ -57,7 +61,13 @@ func newMeasurements(reg *metrics.Registry) (*measurements, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &measurements{registrations: registrations, registrationSetup: setup, sessions: sessions}, nil
+	withoutCalledParty, err := reg.NewCounter("ims_trace_requests_without_called_party_total",
+		"Requests without a To tag that the P-CSCF sent on to a UE without a P-Called-Party-ID, which names the user that a subscriber trace looks for; they start no Trace Recording Session.",
+		metrics.Label{Name: "role", Values: []string{role}})
+	if err != nil {
+		return nil, err
+	}
+	return &measurements{registrations: registrations, registrationSetup: setup, sessions: sessions, withoutCalledParty: withoutCalledParty}, nil
 }
 
 // sessionSucceeded counts a successful session establishment when resp,
