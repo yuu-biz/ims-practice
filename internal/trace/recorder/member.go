@@ -23,9 +23,10 @@ type facts struct {
 	// other than ACK and CANCEL: one that may start a recording, which
 	// the role hands to Begin.
 	starting bool
-	// final is a final response that the node sent, the kind of message
-	// that ends a recording.
+	// final is a final response, the kind of message that ends a
+	// recording, and sent tells that the node sent it.
 	final  bool
+	sent   bool
 	status int
 	time   time.Time
 	iface  trace.Interface
@@ -48,7 +49,8 @@ func factsOf(c sip.Capture) (facts, bool) {
 		cseq:     cseq,
 		fromTag:  fromTag,
 		starting: mayStart(c),
-		final:    c.Sent && !m.IsRequest() && m.StatusCode >= 200,
+		final:    !m.IsRequest() && m.StatusCode >= 200,
+		sent:     c.Sent,
 		status:   m.StatusCode,
 		time:     c.Time,
 	}, true
@@ -185,18 +187,26 @@ func (g guide) newestInvite(rec recording) name {
 
 // ends reports whether a message with f, which belongs to the recording
 // rec, ends it. A recording that an INVITE started ends with the final
-// response to a BYE, or with a final response other than 2xx to the
+// response to a BYE, which the node sends or, when it releases the call
+// itself, receives; or with a final response other than 2xx to the
 // INVITE that started it: a refused re-INVITE does not end it, nor does
 // the 2xx that sets the session up. Any other recording ends with the
 // final response to the request that started it. Only a response that
-// the node sends counts, so a 4xx that a fork receives ends nothing.
+// the node sends counts but for a BYE, so a 4xx that a fork receives
+// ends nothing.
 func ends(rec recording, f facts) bool {
 	if !f.final {
 		return false
 	}
 	cs := f.cseq
+	if rec.Method == sip.INVITE && cs.Method == sip.BYE {
+		return true
+	}
+	if !f.sent {
+		return false
+	}
 	if rec.Method == sip.INVITE {
-		return cs.Method == sip.BYE || (cs.Method == sip.INVITE && rec.numbers(f) && f.status >= 300)
+		return cs.Method == sip.INVITE && rec.numbers(f) && f.status >= 300
 	}
 	return cs.Method == rec.Method && rec.numbers(f)
 }

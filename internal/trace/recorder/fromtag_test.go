@@ -44,3 +44,23 @@ func TestARefusedReInviteOfTheCalleeEndsNothing(t *testing.T) {
 	want = append(want, w.bye(t, n, c, 2)...)
 	holds(t, w.files(t, aliceTrace, 1)[0], want)
 }
+
+// TestACallThatTheNodeReleasesEnds: a node that releases a call itself
+// sends the BYE both ways and receives the final responses; the final
+// response to a BYE ends the recording whichever way it went.
+func TestACallThatTheNodeReleasesEnds(t *testing.T) {
+	w := newWorld(t, kvstore.NewMemoryStore(nil))
+	w.activate(t, aliceTrace, alice)
+	n := w.node(t, "a", nil, w.timing)
+	c := newCall()
+	want := cat(w.originating(t, n, c, alice), w.ack(t, n, c, 1))
+	toCaller := c.fromCallee(t, sip.BYE, 1)
+	toCallee := c.request(t, sip.BYE, 2, pcscfAt, true)
+	want = append(want,
+		w.send(n, aliceUE, toCaller),
+		w.send(n, scscfAt, toCallee),
+		w.receive(n, aliceUE, sip.NewResponse(toCaller, 200, "")),
+		w.receive(n, scscfAt, sip.NewResponse(toCallee, 200, "")),
+	)
+	holds(t, w.files(t, aliceTrace, 1)[0], want)
+}
