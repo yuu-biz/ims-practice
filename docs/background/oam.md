@@ -14,7 +14,7 @@
 | TS 32.401 | V19.0.0 | Performance Management (PM); Concept and requirements | 4.2.2 |
 | TS 32.409 | V19.0.0 | Performance Management (PM); Performance measurements; IP Multimedia Subsystem (IMS) | 3.1、4.1.1.1、4.1.2.4、4.1.2.8。ほかは見出し。5 章の「役割ごとの指標の案」を足すときに、4.1.1 から 4.1.3、4.1.6 から 4.1.10、4.2.1、4.2.12、4.7.1 も読みました |
 | TS 32.454 | V19.0.0 | Key Performance Indicators (KPI) for the IP Multimedia Subsystem (IMS); Definitions | 5 章の見出し、5.1.1、5.2.1 |
-| TS 32.421 | V19.4.0 | Subscriber and equipment trace; Trace concepts and requirements | 4.1、4.3。加入者のトレースの調査で、3.1、4.2、5.1、5.2、5.3.1、5.3.2 を読みました |
+| TS 32.421 | V19.4.0 | Subscriber and equipment trace; Trace concepts and requirements | 4.1、4.3。加入者のトレースの調査で、3.1、4.2、5.1、5.2、5.3.1、5.3.2、5.5 を読みました |
 | TS 32.422 | V20.3.0 | Subscriber and equipment trace; Trace control and configuration management | 4.1.2.9 の先頭。加入者のトレースの調査で、4.1.1.1.1、4.1.1.1.2、4.1.1.3 から 4.1.1.5（Figure 4.1.1.5.1 を含む）、4.1.2.9 の全体、4.1.3.2 から 4.1.3.4（Figure 4.1.3.4.1 を含む）、4.2.1、4.2.2.1 から 4.2.2.5、4.2.3.5 の全体、4.2.4.1 から 4.2.4.5、4.2.5.5、4.2.5.6、4.12、4.13、5.1、5.3、5.4、5.5、5.6、5.7、5.9、5.9a、5.9b、5.9c、5.12、7.1.1（Figure 7.1.1-1 を含む）、Annex D の変更の履歴を読みました |
 | TS 32.423 | V20.1.0 | Subscriber and equipment trace; Trace data definition and management | 4 章の見出しと先頭。加入者のトレースの調査で、表紙の後ろの著作権の表示、4.1、4.7、4.8、4.9 の Cx の行、5.1、A.0、A.1（Table A.1-1、Table A.1-2）、A.2、A.2.1、A.2.2、B.0 から B.2、D.1.1、D.1.2 の先頭、Annex I を読みました。A.2.2 は V20.0.0、V19.6.0、V18.6.0 の書庫の本文とも比べました |
 | ETSI TS 132 423 | V19.6.0 | Telecommunication management; Subscriber and equipment trace; Trace data definition and management（3GPP TS 32.423 version 19.6.0 Release 19） | Important notice、Copyright Notification、A.2.2。加入者のトレースの調査のため |
@@ -51,6 +51,9 @@
 | TS 24.323 | V19.0.0 | 3GPP IP Multimedia Subsystem (IMS) service level tracing management object (MO) | 1 章、4 章、5.11 から 5.28。加入者のトレースの調査のため |
 | RFC 8497 | 2018 年 11 月 | Marking SIP Messages to Be Logged | 3.1、3.2、3.4.1 から 3.4.3、4.2、4.3、6、7.1。加入者のトレースの調査のため |
 | RFC 7989 | 2016 年 10 月 | End-to-End Session Identification in IP-Based Multimedia Communication Networks | 5 の Session-ID の ABNF。加入者のトレースの調査のため |
+| RFC 959 | 1985 年 10 月 | File Transfer Protocol (FTP) | 3.1.1.1、3.1.2.2、3.2、3.3、3.4.1、4.1.1 の USER と PASS、4.1.2 の PASV、4.1.3 の STOR、4.2、5.1、5.3.2 の文法、5.4、8。トレースのファイルを `tce` に運ぶため |
+| RFC 2428 | 1998 年 9 月 | FTP Extensions for IPv6 and NATs | 2、3、4。トレースのファイルを `tce` に運ぶため |
+| RFC 2577 | 1999 年 5 月 | FTP Security Considerations | 5、7、8。トレースのファイルを `tce` に運ぶため |
 
 加入者のトレースの調査では、仕様書のほかに、3GPP のサイトの「Legal Matters」（Copyright Authorization の節）と「Terms of Use」、3GPP の著作権の申請書（`3GPP-copyright-form2021.doc`）、3GPP Forge の `sa5/MnS`（ブランチ Rel-18、Rel-19、Rel-20 の `xsd/`、`README.md`、`xsd/README.md`、Rel-20 の木の全体）も読みました。XML Schema の仕様のある `www.w3.org` はプロキシに断られて（403）読めませんでした。
 
@@ -157,9 +160,10 @@ Prometheus については、公式の Go のクライアント（`github.com/pr
 - 深さの値は 9 つです（TS 32.422 5.3）。TS 32.421 4.1 の 6 つに、`MinimumOnlyVendorSpecificTraceRecord` などの 3 つを足したものです。Trace Session のすべての NE で同じ深さを使い、NE の種類ごとに Minimum、Medium、Maximum の少なくとも 1 つに対応します。TS 28.623 の値は 6 つで、2 つをどう対応させるかを書いた所は見つかりませんでした。
 - 記録するインタフェースは、S-CSCF が Mw、Mg、Mr、Mi、P-CSCF が Gm と Mw です（TS 32.422 5.5。TS 28.623 の一覧も同じ）。TS 32.421 5.2 は P-CSCF を Gm と Go としています。
 - 対象は ID の種類と値で示し、種類の 1 つが Public User Identity です（TS 32.422 5.12）。
-- ファイルでの報告では、NE は起動の指示に入った TCE の IP アドレスへ記録を送ります（TS 32.422 5.9）。NE がファイルを TCE に直接送るか、NE の管理の仕組みを通して送るかの 2 つがあり、いつ、なぜ送るかは製品に任されています（7.1.1）。
+- ファイルでの報告では、NE は起動の指示に入った TCE の IP アドレスへ記録を送ります（TS 32.422 5.9）。NE がファイルを TCE に直接送るか、NE の管理の仕組みを通して送るかの 2 つがあり、いつ、どの条件で送るかは製品に任されています（7.1.1）。
+- 運ぶプロトコルは製品に任されていません。TS 32.421 5.5 は記録の報告の要件を挙げ、記録の中身、ファイルの形式、ファイルを運ぶ仕組みは TS 32.423 で決めるとしたうえで、ファイルでの報告ではトレースの記録を FTP か secure FTP で運ぶとしています。
 - TS 32.423 の 4.7 と 4.8（S-CSCF と P-CSCF の記録の中身）は Void で、Minimum と Medium で記録する IE の表がありません。HSS には、Cx の要求と応答の表があります（4.9）。
-- 記録はファイルにもストリームにも出せ、符号化は XML か GPB です（TS 32.423 5.1）。XML のファイルは `traceCollecFile` の下に `fileHeader` と `traceRecSession` を持ちます。Maximum では `msg` の `rawMsg` に、符号化されたままのメッセージを 16 進で入れます（A.1、A.2.2、D.1.1）。ファイルの名前の決まりは B.1 にあり、取り出し方と保存の仕方は製品ごとで、取り出す周期にも決まりはありません（B.2）。
+- 記録はファイルにもストリームにも出せ、符号化は XML か GPB です（TS 32.423 5.1）。XML のファイルは `traceCollecFile` の下に `fileHeader` と `traceRecSession` を持ちます。Maximum では `msg` の `rawMsg` に、符号化されたままのメッセージを 16 進で入れます（A.1、A.2.2、D.1.1）。ファイルの名前の決まりは B.1 にあります。B.2（File transfer）は、データの取り出しと保存の仕組みを製品ごととし、取り出す周期にも決まりを置いていません。
 - XML のスキーマ（`traceData.xsd`）は A.2.2 の本文にだけあります。仕様書の書庫にも 3GPP Forge の `sa5/MnS` にも、スキーマのファイルはありません。本文をそのまま写したスキーマは libxml2 の `xmllint` では読み込めず、JDK の検査器では読み込めました。リポジトリに入れない理由と著作権の表示は、設計の記録に書きました。
 - Service Level Tracing の設定には、Cx の専用の AVP がありません。ユーザープロファイルの XML の `ServiceLevelTraceInfo` で S-CSCF に渡ります（TS 29.228 B.2.1、Annex E の Table E.2。中身の文法は TS 24.323）。プロファイルは SAA と PPR の User-Data で運ばれます（Table 6.1.2.2、Table 6.2.2.1）。SIP では Session-ID ヘッダの `logme` の印で、記録するダイアログを示します（RFC 8497 3.1、TS 24.229 4.8.1、5.1.2A.1.1、5.2.6.3.1、5.4.3.2）。S-CSCF から I-CSCF と P-CSCF へ 200 OK で引数を渡す決まり（TS 32.422 4.1.2.9.2）を運ぶ SIP のヘッダは、TS 24.229 の本文に見つかりませんでした。
 - GSMA の IR.92 Version 24.0 と NG.114 Version 11.0 は全文を文字で検索し、トレースの要件は見つかりませんでした（trace、tracing、TS 32.421 から TS 32.423、TS 24.323、RFC 8497 のどれも出てきません）。調べた国内標準（TTC）の文書は、事業者網どうしの接続を決めたものです（[profiles.md](profiles.md)）。
@@ -176,7 +180,7 @@ Prometheus については、公式の Go のクライアント（`github.com/pr
 | 指標 | TS 32.409、TS 32.454 | 測定の名前と数える時点、KPI の式 | 測定のジョブ、granularity period、XML のファイル |
 | プロビジョニング | Bulk CM（TS 32.600 7.1） | まとめて送り、結果を 1 件ずつ返す考え方 | Bulk CM IRP のファイルの形式 |
 | 設定の履歴と戻し | Bulk CM の fallback（7.1） | 1 つの操作で前の構成に戻す考え方 | なし |
-| 呼の解析 | トレース（TS 32.421、TS 32.422、TS 32.423） | 標準のトレースを、HEP の写しと並べて作る。管理からの起動（OAM から S-CSCF と P-CSCF へ）、Trace Reference と Trace Recording Session Reference、深さ Maximum、TS 32.423 の XML のファイル（[subscriber-trace.md](../design/subscriber-trace.md)） | シグナリングでの起動（Service Level Tracing を含む）、深さ Minimum と Medium、GPB のストリーム、Trace failure notification のファイル |
+| 呼の解析 | トレース（TS 32.421、TS 32.422、TS 32.423） | 標準のトレースを、HEP の写しと並べて作る。管理からの起動（OAM から S-CSCF と P-CSCF へ）、Trace Reference と Trace Recording Session Reference、深さ Maximum、TS 32.423 の XML のファイル、FTP での `tce` への送り（[subscriber-trace.md](../design/subscriber-trace.md)） | シグナリングでの起動（Service Level Tracing を含む）、深さ Minimum と Medium、GPB のストリーム、Trace failure notification のファイル |
 
 ## 2. OAM を作る前のコードとの差
 
