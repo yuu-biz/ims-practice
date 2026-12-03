@@ -286,6 +286,11 @@ type networkConfig struct {
 	traceSessions *trace.Sessions
 	recording     *recorder.Config
 	pcscfObserver sip.Observer
+	// scscfTraceSessions, scscfRecording and scscfObserver are the same
+	// for the S-CSCF.
+	scscfTraceSessions *trace.Sessions
+	scscfRecording     *recorder.Config
+	scscfObserver      sip.Observer
 }
 
 // The UEs of the EPC stub have loopback addresses of their own, as UEs
@@ -401,13 +406,15 @@ func startNetwork(t *testing.T, cfg networkConfig) testNetwork {
 	var scscfRole atomic.Pointer[scscf.SCSCF]
 	scscfNode, scscfPeer := connect("scscf", "scscf."+domain, func(m *diam.Message) *diam.Message { return scscfRole.Load().Handle(m) })
 	s, err := scscf.New(scscf.Config{ServerName: "sip:scscf." + domain + ":5060", Host: "scscf." + domain, Port: 5060,
-		HomeDomain: domain, MinExpires: minExpires, MaxExpires: maxExpires, Metrics: cfg.metrics}, scscfPeer, scscfNode, scscf.NewMemoryStore(), dns, quiet())
+		HomeDomain: domain, MinExpires: minExpires, MaxExpires: maxExpires, Metrics: cfg.metrics,
+		TraceSessions: cfg.scscfTraceSessions, Recording: cfg.scscfRecording}, scscfPeer, scscfNode, scscf.NewMemoryStore(), dns, quiet())
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(s.Close)
 	scscfRole.Store(s)
-	scscfStack := stackConfig(t, sip.Config{OnRequest: s.OnRequest, OnACK: s.OnACK, OnCANCEL: s.OnCANCEL})
+	scscfStack := observedStack(t, sip.Observers(s.TraceObserver(), cfg.scscfObserver),
+		sip.Config{OnRequest: s.OnRequest, OnACK: s.OnACK, OnCANCEL: s.OnCANCEL})
 	s.SetStack(scscfStack)
 	dns.add("scscf."+domain, scscfStack.LocalAddr())
 
