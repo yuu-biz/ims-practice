@@ -12,6 +12,7 @@ const (
 	lostUnclassified = "unclassified"
 	lostHoldExpired  = "hold_expired"
 	lostHoldFull     = "hold_full"
+	lostLate         = "late"
 )
 
 // The values of the reply label of a send that failed: the class of the
@@ -45,8 +46,8 @@ func newMeasures(reg *metrics.Registry) (*measures, error) {
 		return nil, err
 	}
 	if m.lostMessages, err = reg.NewCounter("ims_trace_messages_lost_total",
-		"Messages that no recording got, by why: the queue of the writer was full, the store failed (a recording that did not start counts its request here), the interface of the message could not be told, the request never reached the role and its hold ran out, or the hold of its Call-ID kept as many messages as it may.",
-		roles, metrics.Label{Name: "reason", Values: []string{lostQueueFull, lostStore, lostUnclassified, lostHoldExpired, lostHoldFull}}); err != nil {
+		"Messages that no recording got, by why: the queue of the writer was full, the store failed (a recording that did not start counts its request here), the interface of the message could not be told, the request never reached the role and its hold ran out, the hold of its Call-ID kept as many messages as it may, or the writer came to it after its recording had been exported.",
+		roles, metrics.Label{Name: "reason", Values: []string{lostQueueFull, lostStore, lostUnclassified, lostHoldExpired, lostHoldFull, lostLate}}); err != nil {
 		return nil, err
 	}
 	if m.sent, err = reg.NewCounter("ims_trace_files_sent_total",

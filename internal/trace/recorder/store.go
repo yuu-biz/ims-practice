@@ -91,11 +91,17 @@ type recording struct {
 
 // entry is one Trace Recording Session in the guide of a Call-ID: its
 // item as it was written when the recording started, with the version
-// that the write gave, and once a response has ended it, when it ends.
+// that the write gave, once a response has ended it, when it ends, and
+// once an instance has begun to export it, when.
+//
+// An exported entry stays for linger, so that a writer that comes to a
+// message of the recording late counts the message as lost; the next
+// write of the guide after that leaves it out.
 type entry struct {
-	Recording recording `json:"recording"`
-	Version   string    `json:"version"`
-	EndsAt    time.Time `json:"ends_at,omitzero"`
+	Recording  recording `json:"recording"`
+	Version    string    `json:"version"`
+	EndsAt     time.Time `json:"ends_at,omitzero"`
+	ExportedAt time.Time `json:"exported_at,omitzero"`
 }
 
 // guide is what the store holds for a Call-ID: the Trace Recording
@@ -141,10 +147,17 @@ func (r *Recorder) readGuide(ctx context.Context, callID string) (guide, string,
 }
 
 // writeGuide writes g as the guide of callID if the guide is still at
-// version, "" for none, and removes it when g holds nothing. It returns
+// version, "" for none, without the entries exported more than linger
+// ago, and removes it when that leaves nothing. It returns
 // kvstore.ErrConflict when another write came first.
 func (r *Recorder) writeGuide(ctx context.Context, callID, version string, g guide) (string, error) {
+	g.Entries = slices.DeleteFunc(slices.Clone(g.Entries), func(e entry) bool {
+		return !e.ExportedAt.IsZero() && time.Since(e.ExportedAt) > r.t.linger
+	})
 	if len(g.Entries) == 0 {
+		if version == "" {
+			return "", nil
+		}
 		return "", r.c.RemoveIf(ctx, r.guideKey(callID), version)
 	}
 	return kvjson.CompareAndSwap(ctx, r.c, r.guideKey(callID), version, g, r.keep())

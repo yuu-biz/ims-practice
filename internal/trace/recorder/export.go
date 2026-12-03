@@ -76,14 +76,14 @@ func (r *Recorder) export(ctx context.Context, e *export) error {
 	if err != nil {
 		return err
 	}
-	// Out of the guide first, so that the writers add no more to what
-	// this export reads.
+	// Marked exported first, so that the writers add no more to what
+	// this export reads, and count what comes late as lost.
 	err = r.changeGuide(ctx, rec.CallID, func(g *guide) bool {
 		i := g.index(n)
-		if i < 0 {
+		if i < 0 || !g.Entries[i].ExportedAt.IsZero() {
 			return false
 		}
-		g.Entries = append(g.Entries[:i], g.Entries[i+1:]...)
+		g.Entries[i].ExportedAt = time.Now().UTC()
 		return true
 	})
 	if err != nil {
@@ -162,13 +162,22 @@ func (r *Recorder) giveFirstMessage(ctx context.Context, n name, rec recording, 
 }
 
 // cleanUp removes the messages of the recording n and the elements of
-// its index, and then the recording.
+// its index, and then the recording. It reads the index again until it
+// is empty, for a writer that added to it after the export read it;
+// that writer finds the recording exported and takes its own out too,
+// should it add after the last read.
 func (r *Recorder) cleanUp(ctx context.Context, n name, elements []string) error {
-	for _, element := range elements {
-		if err := r.c.Remove(ctx, r.messageKey(n, element)); err != nil {
-			return err
+	for len(elements) > 0 {
+		for _, element := range elements {
+			if err := r.c.Remove(ctx, r.messageKey(n, element)); err != nil {
+				return err
+			}
+			if err := r.c.RemoveFromIndex(ctx, r.messagesIndex(n), element); err != nil {
+				return err
+			}
 		}
-		if err := r.c.RemoveFromIndex(ctx, r.messagesIndex(n), element); err != nil {
+		var err error
+		if elements, err = r.c.MembersAfter(ctx, r.messagesIndex(n), "", 1000); err != nil {
 			return err
 		}
 	}
