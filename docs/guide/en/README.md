@@ -68,7 +68,7 @@ The capture files stay in `captures/` until you delete them.
 | `agw` | 172.28.0.50 | Media relay in the IMS-AGW role, controlled by the P-CSCF. |
 | `lab` | 172.28.0.60 | The Lab at http://localhost:8080, and the HEP collector. |
 | `oam` | 172.28.0.65 | The OAM server, which operates the nodes through their maintenance API and the subscribers through the provisioning API of the HSS. |
-| `tce` | 172.28.0.67 | The TCE, the Trace Collection Entity, which takes the trace files of TS 32.423 and keeps them by their Trace Reference. |
+| `tce` | 172.28.0.67 | The TCE, the Trace Collection Entity, which takes the trace files of TS 32.423 over FTP and keeps them by their Trace Reference. |
 | `ipsmgw` | 172.28.0.70 | IP-SM-GW, the application server of SMS over IP. |
 | `sc` | 172.28.0.71 | Service Centre of SMS, which holds the short messages and delivers them. |
 | `mmtel` | 172.28.0.75 | MMTel AS, the application server of the supplementary services. |

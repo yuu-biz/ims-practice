@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -16,18 +15,13 @@ import (
 // The paths of the API (see the package documentation).
 const (
 	PathPrefix        = "/tce/v1/"
-	FilesPath         = PathPrefix + "files"
 	TraceSessionsPath = PathPrefix + "trace-sessions"
 
-	filePattern         = FilesPath + "/{fileName}"
 	sessionPattern      = TraceSessionsPath + "/{traceReference}"
 	sessionFilesPattern = sessionPattern + "/files"
 	sessionFilePattern  = sessionFilesPattern + "/{fileName}"
 	messagesPattern     = sessionFilePattern + "/messages"
 )
-
-// FilePath is where a network element puts the trace file fileName.
-func FilePath(fileName string) string { return FilesPath + "/" + fileName }
 
 // TraceSessionPath is the path of the files of the Trace Reference ref,
 // in its 12 hex digits, which a DELETE removes.
@@ -48,40 +42,14 @@ func MessagesPath(ref, fileName string) string {
 }
 
 // Handler serves the API at the paths of the package documentation.
+// It reads and deletes the files; they come over FTP (FTPServer).
 func (t *TCE) Handler() http.Handler {
 	rt := newRoutes()
-	rt.handle(http.MethodPut, filePattern, t.putFile)
 	rt.handle(http.MethodGet, sessionFilesPattern, t.listFiles)
 	rt.handle(http.MethodDelete, sessionPattern, t.deleteFiles)
 	rt.handle(http.MethodGet, sessionFilePattern, t.getFile)
 	rt.handle(http.MethodGet, messagesPattern, t.getMessages)
 	return rt.handler()
-}
-
-func (t *TCE) putFile(w http.ResponseWriter, r *http.Request) {
-	fileName := r.PathValue("fileName")
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxFileSize))
-	var tooLarge *http.MaxBytesError
-	if errors.As(err, &tooLarge) {
-		writeJSON(w, http.StatusRequestEntityTooLarge, maintenance.ErrorBody{
-			Error: fmt.Sprintf("a trace file of more than %d octets is not taken", MaxFileSize)})
-		return
-	}
-	if err != nil {
-		writeError(w, fmt.Errorf("%w: body: %v", ErrInvalidRequest, err))
-		return
-	}
-	stored, created, err := t.Put(fileName, body)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	if !created {
-		writeJSON(w, http.StatusOK, stored)
-		return
-	}
-	w.Header().Set("Location", TraceSessionFilePath(stored.TraceReference, stored.FileName))
-	writeJSON(w, http.StatusCreated, stored)
 }
 
 func (t *TCE) listFiles(w http.ResponseWriter, r *http.Request) {
@@ -203,10 +171,6 @@ func writeError(w http.ResponseWriter, err error) {
 		status = http.StatusBadRequest
 	case errors.Is(err, ErrNotFound):
 		status = http.StatusNotFound
-	case errors.Is(err, ErrConflict):
-		status = http.StatusConflict
-	case errors.Is(err, ErrOutOfService):
-		status = http.StatusServiceUnavailable
 	}
 	writeJSON(w, status, maintenance.ErrorBody{Error: err.Error()})
 }

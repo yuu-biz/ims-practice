@@ -3,14 +3,15 @@ info:
   title: API of the Trace Collection Entity
   version: 1.0.0
   description: |
-    The TCE takes the trace files of TS 32.423 that the network elements
-    send it, one file per Trace Recording Session, keeps them by their
-    Trace Reference, and serves them to the OAM.
+    The TCE keeps the trace files of TS 32.423 that the network elements
+    send it, one file per Trace Recording Session, by their Trace
+    Reference. This API reads them, for the OAM, and deletes them. The
+    files themselves come over FTP, as TS 32.421 5.5 asks for file-based
+    reporting; the API takes none.
 
-    This API is this project's own. TS 32.423 B.2 leaves how a collector
-    takes and stores the files to the product, and TS 32.422 7.1.1 when a
-    network element sends them. The file is the XML of TS 32.423 Annex A,
-    and its name follows B.1.
+    This API is this project's own. TS 32.423 B.2 leaves how the trace
+    data is retrieved and stored to the product. The file is the XML of
+    TS 32.423 Annex A, and its name follows B.1.
 
     A Trace Reference in a path is the 12 upper-case hex digits that a
     file name carries: the PLMN in 3 octets of BCD, then the Trace ID.
@@ -19,78 +20,6 @@ info:
     answers 404, and a method that a path does not take 405 with Allow,
     both with Error too. Times are RFC 3339 in UTC.
 paths:
-  /tce/v1/files/{fileName}:
-    put:
-      operationId: putTraceFile
-      summary: Take a trace file.
-      description: |
-        The name of a file is the name of B.1 of type A, one Trace
-        Recording Session from one sender, as tracefile.Name writes it.
-        The TCE checks the file against the schema of TS 32.423 A.2.2,
-        and checks that the Trace Reference, the Trace Recording Session
-        Reference and the sender type of the name are those of the file.
-        A file sent again with the same octets is answered 200, so a
-        sender that did not learn whether a PUT arrived may send it once
-        more.
-      parameters:
-        - $ref: '#/components/parameters/fileName'
-      requestBody:
-        required: true
-        description: The trace file, of at most 4194304 octets (4 MiB).
-        content:
-          application/xml:
-            schema:
-              type: string
-      responses:
-        '201':
-          description: The TCE stored the file.
-          headers:
-            Location:
-              description: The path of the stored file.
-              required: true
-              schema:
-                type: string
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StoredFile'
-        '200':
-          description: The TCE holds a file of this name with the same octets already, and changed nothing.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StoredFile'
-        '400':
-          description: |
-            The name is not that of a trace file of type A, or holds a
-            path separator; the file breaks the schema or holds what this
-            implementation does not write; or the name gives another
-            Trace Reference, Trace Recording Session Reference or sender
-            type than the file. Nothing is stored.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '409':
-          description: The TCE holds a file of this name with other octets. That file stays as it is.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '413':
-          description: The body is larger than 4194304 octets. Nothing is stored.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '500':
-          $ref: '#/components/responses/InternalError'
-        '503':
-          description: The operator has the TCE shut down or locked through the maintenance API of its node, so it takes no file now.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
   /tce/v1/trace-sessions/{traceReference}:
     delete:
       operationId: deleteTraceSession

@@ -68,7 +68,7 @@ docker compose --profile ue --profile phones --profile volte --profile oss down 
 | `agw` | 172.28.0.50 | IMS-AGW の役割のメディア中継。P-CSCF が制御します。 |
 | `lab` | 172.28.0.60 | http://localhost:8080 のラボと、HEP の収集先。 |
 | `oam` | 172.28.0.65 | OAM のサーバー。ノードを保守用の API で、加入者を HSS のプロビジョニングの API で操作します。 |
-| `tce` | 172.28.0.67 | TCE（Trace Collection Entity）。TS 32.423 のトレースのファイルを受け、Trace Reference ごとに置きます。 |
+| `tce` | 172.28.0.67 | TCE（Trace Collection Entity）。TS 32.423 のトレースのファイルを FTP で受け、Trace Reference ごとに置きます。 |
 | `ipsmgw` | 172.28.0.70 | IP-SM-GW。SMS over IP のアプリケーションサーバーです。 |
 | `sc` | 172.28.0.71 | SMS のサービスセンタ。ショートメッセージを預かり、配達します。 |
 | `mmtel` | 172.28.0.75 | MMTel AS。付加サービスのアプリケーションサーバーです。 |
