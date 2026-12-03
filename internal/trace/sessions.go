@@ -174,7 +174,12 @@ func (s *Sessions) Activate(ctx context.Context, ref tracefile.TraceReference, p
 // an activation with the parameters p, or nil when it is active with
 // them. An activation of a deactivated Trace Session removes the target
 // and the member of the list that it or an earlier one wrote, since
-// nothing else would.
+// nothing else would. One that finds name active for another subscriber
+// removes the target that it or an earlier one wrote for its own, if
+// the target still points at name: that target would otherwise stay in
+// the store until the next activation for the subscriber. The member of
+// the list belongs to the active Trace Session, and so does the target
+// when both name one subscriber.
 func (s *Sessions) refuse(ctx context.Context, name string, held item, p Parameters) error {
 	switch {
 	case held.State == Deactivated:
@@ -183,6 +188,11 @@ func (s *Sessions) refuse(ctx context.Context, name string, held item, p Paramet
 		}
 		return fmt.Errorf("%w: %s", ErrDeactivated, name)
 	case !held.Parameters.equal(p):
+		if held.Parameters.target() != p.target() {
+			if err := s.c.RemoveIndexIf(ctx, s.targetKey(p.target()), name); err != nil {
+				return err
+			}
+		}
 		return fmt.Errorf("%w: %s", ErrParametersDiffer, name)
 	}
 	return nil
