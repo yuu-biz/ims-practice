@@ -186,7 +186,6 @@ func (r *Recorder) changeGuide(ctx context.Context, callID string, change func(*
 	return kvjson.ErrGaveUp
 }
 
-// index is where the guide holds n, or -1.
 func (g guide) index(n name) int {
 	return slices.IndexFunc(g.Entries, func(e entry) bool { return e.Recording.name == n })
 }
