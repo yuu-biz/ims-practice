@@ -16,12 +16,15 @@ const (
 )
 
 // The values of the reply label of a send that failed: the class of the
-// FTP reply that refused it (RFC 959 4.2), or none when no reply came,
-// because the TCE could not be reached or did not answer in time.
+// FTP reply that refused it (RFC 959 4.2), unexpected for a reply of
+// another class where another one was due, such as a 3xx in place of
+// 226, or none when no reply came, because the TCE could not be reached
+// or did not answer in time.
 const (
-	replyTransient = "4xx"
-	replyPermanent = "5xx"
-	replyNone      = "none"
+	replyTransient  = "4xx"
+	replyPermanent  = "5xx"
+	replyUnexpected = "unexpected"
+	replyNone       = "none"
 )
 
 // measures are what the recorders of a node count, by role. The
@@ -55,8 +58,8 @@ func newMeasures(reg *metrics.Registry) (*measures, error) {
 		return nil, err
 	}
 	if m.failed, err = reg.NewCounter("ims_trace_file_sends_failed_total",
-		"Sends of a trace file that failed, by the class of the FTP reply that refused it, or none when no reply came; a 4xx or none is sent again, a 5xx is not.",
-		roles, metrics.Label{Name: "reply", Values: []string{replyTransient, replyPermanent, replyNone}}); err != nil {
+		"Sends of a trace file that failed, by the class of the FTP reply that refused it, unexpected for a 1xx, 2xx or 3xx where another reply was due, or none when no reply came; a 5xx is not sent again, the others are.",
+		roles, metrics.Label{Name: "reply", Values: []string{replyTransient, replyPermanent, replyUnexpected, replyNone}}); err != nil {
 		return nil, err
 	}
 	if m.usedUp, err = reg.NewCounter("ims_trace_recordings_used_up_total",

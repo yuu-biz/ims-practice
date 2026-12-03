@@ -51,22 +51,25 @@ func (w *world) message(t *testing.T, n *node) {
 // STOR decides (RFC 959 4.2). 226 is a file sent. A 4xx is sent again
 // after a wait, at most five times in all, and the file is dropped
 // then; a 5xx is never sent again. Each failure counts by the class of
-// its reply. Whatever the end, the recording leaves nothing behind.
+// its reply, and a reply of another class than those counts apart. Whatever the end, the recording leaves nothing behind.
 func TestTheRepliesOfTheTCE(t *testing.T) {
 	for _, tt := range []struct {
 		name  string
 		codes []int
 		// stors is how many STORs come, sent counts the 226, and failed
 		// the 4xx and the 5xx.
-		stors, sent, transient, permanent int
+		stors, sent, transient, permanent, unexpected int
 	}{
-		{"226", []int{226}, 1, 1, 0, 0},
-		{"451 and then 226", []int{451, 226}, 2, 1, 1, 0},
-		{"425 and 426 and then 226", []int{425, 426, 226}, 3, 1, 2, 0},
-		{"451 every time", []int{451}, 5, 0, 5, 0},
-		{"551", []int{551}, 1, 0, 0, 1},
-		{"552", []int{552}, 1, 0, 0, 1},
-		{"553", []int{553}, 1, 0, 0, 1},
+		{"226", []int{226}, 1, 1, 0, 0, 0},
+		{"451 and then 226", []int{451, 226}, 2, 1, 1, 0, 0},
+		{"425 and 426 and then 226", []int{425, 426, 226}, 3, 1, 2, 0, 0},
+		{"451 every time", []int{451}, 5, 0, 5, 0, 0},
+		{"551", []int{551}, 1, 0, 0, 1, 0},
+		{"552", []int{552}, 1, 0, 0, 1, 0},
+		{"553", []int{553}, 1, 0, 0, 1, 0},
+		// A reply of neither class, where 226 should come, is sent again
+		// as a 4xx is, and counted apart.
+		{"350 and then 226", []int{350, 226}, 2, 1, 0, 0, 1},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			w := newWorld(t, kvstore.NewMemoryStore(nil))
@@ -77,6 +80,7 @@ func TestTheRepliesOfTheTCE(t *testing.T) {
 			w.message(t, n)
 			n.await(t, "ims_trace_file_sends_failed_total", `role="pcscf",reply="4xx"`, float64(tt.transient))
 			n.await(t, "ims_trace_file_sends_failed_total", `role="pcscf",reply="5xx"`, float64(tt.permanent))
+			n.await(t, "ims_trace_file_sends_failed_total", `role="pcscf",reply="unexpected"`, float64(tt.unexpected))
 			n.await(t, "ims_trace_files_sent_total", `role="pcscf"`, float64(tt.sent))
 			awaitGone(t, w, "0")
 			if got := s.count(); got != tt.stors {
