@@ -26,6 +26,7 @@ import (
 	"github.com/yuu-biz/ims-practice/internal/maintenance"
 	"github.com/yuu-biz/ims-practice/internal/metrics"
 	"github.com/yuu-biz/ims-practice/internal/sip"
+	"github.com/yuu-biz/ims-practice/internal/sipdns"
 	"github.com/yuu-biz/ims-practice/internal/tce"
 	"github.com/yuu-biz/ims-practice/internal/trace"
 	"github.com/yuu-biz/ims-practice/internal/trace/recorder"
@@ -828,6 +829,31 @@ func TestAViaThatNamesAHostTellsTheNode(t *testing.T) {
 			t.Errorf("%s: %q, %v; want %q, %v", tt.name, got, ok, tt.want, tt.ok)
 		}
 	}
+	// A sent-by without a port is looked up by the SRV records of its
+	// transport, as for a response (RFC 3263 5), and not as the host at
+	// the port of SIP, which here has no address.
+	tr.role.resolver = srvOnly{host: asHost, at: asAt}
+	if got, ok := tr.role.recordedInterface(t.Context(), capture(false, request(asHost))); got != isc || !ok {
+		t.Errorf("a request of the server with a sent-by without a port: %q, %v; want %q, true", got, ok, isc)
+	}
+}
+
+// srvOnly is a resolver that finds host only by its SRV records, when
+// it is asked without a port.
+type srvOnly struct {
+	host string
+	at   netip.AddrPort
+}
+
+func (r srvOnly) Locate(_ context.Context, host string, port int, _ sip.Transport) ([]sip.Destination, error) {
+	if host == r.host && port == 0 {
+		return []sip.Destination{{Transport: sip.UDP, Addr: r.at}}, nil
+	}
+	return nil, errors.New("no address record for " + host)
+}
+
+func (srvOnly) ENUM(context.Context, string, string) (string, error) {
+	return "", sipdns.ErrNoENUMRecord
 }
 
 // TestEveryAnswerOfTheSCSCFReachesTheRecorder: the S-CSCF hands every
