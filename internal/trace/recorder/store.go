@@ -71,8 +71,11 @@ type recording struct {
 	// Method and CSeq are those of the request that started it, which
 	// decide which messages it holds and which response ends it
 	// (member.go).
-	Method                         sip.Method        `json:"method"`
-	CSeq                           uint32            `json:"cseq"`
+	Method sip.Method `json:"method"`
+	CSeq   uint32     `json:"cseq"`
+	// FromTag is the tag of the From of that request, which tells the
+	// CSeq numbers of its UA from those of the other (member.go).
+	FromTag                        string            `json:"from_tag,omitzero"`
 	TraceCollectionEntityIPAddress netip.Addr        `json:"trace_collection_entity_ip_address"`
 	TraceDepth                     trace.Depth       `json:"trace_depth"`
 	ListOfInterfaces               []trace.Interface `json:"list_of_interfaces"`

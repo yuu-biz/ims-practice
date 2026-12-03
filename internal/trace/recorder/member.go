@@ -15,6 +15,10 @@ import (
 type facts struct {
 	callID string
 	cseq   sip.CSeq
+	// fromTag is the tag of From, which tells whose CSeq numbers cseq
+	// counts in: each UA of a dialog numbers its own requests (RFC 3261
+	// 12), and a response carries the From of its request.
+	fromTag string
 	// starting is a request without a To tag that the node received,
 	// other than ACK and CANCEL: one that may start a recording, which
 	// the role hands to Begin.
@@ -37,9 +41,12 @@ func factsOf(c sip.Capture) (facts, bool) {
 	if callID == "" || err != nil {
 		return facts{}, false
 	}
+	from, _ := sip.ParseNameAddr(m.Get("From"))
+	fromTag, _ := from.Params.Get("tag")
 	return facts{
 		callID:   callID,
 		cseq:     cseq,
+		fromTag:  fromTag,
 		starting: mayStart(c),
 		final:    c.Sent && !m.IsRequest() && m.StatusCode >= 200,
 		status:   m.StatusCode,
@@ -100,6 +107,10 @@ func (g guide) belongsTo(e entry, f facts) bool {
 }
 
 // cseqTakes is the part of belongsTo that the CSeq of the message decides.
+// A CSeq is that of the request that started a recording only with the
+// From tag of that request: the other UA of the dialog counts its own
+// requests (RFC 3261 12), and a re-INVITE of the callee may have the
+// number of the INVITE of the caller.
 //
 // A request that may start a recording goes to one that a request of
 // its method and CSeq number started, and to no other: a second REGISTER
@@ -124,20 +135,26 @@ func (g guide) belongsTo(e entry, f facts) bool {
 func (g guide) cseqTakes(e entry, f facts) bool {
 	rec, cs := e.Recording, f.cseq
 	if f.starting {
-		return cs.Method == rec.Method && cs.Number == rec.CSeq
+		return cs.Method == rec.Method && rec.numbers(f)
 	}
 	if rec.Method != sip.INVITE {
-		return cs.Number == rec.CSeq && (cs.Method == rec.Method || cs.Method == sip.CANCEL)
+		return rec.numbers(f) && (cs.Method == rec.Method || cs.Method == sip.CANCEL)
 	}
 	if cs.Method == sip.INVITE || cs.Method == sip.ACK || cs.Method == sip.CANCEL {
-		if cs.Number == rec.CSeq {
+		if rec.numbers(f) {
 			return true
 		}
-		if slices.ContainsFunc(g.invites(rec), func(o entry) bool { return o.Recording.CSeq == cs.Number }) {
+		if slices.ContainsFunc(g.invites(rec), func(o entry) bool { return o.Recording.numbers(f) }) {
 			return false
 		}
 	}
 	return g.newestInvite(rec) == rec.name
+}
+
+// numbers reports whether the CSeq number of f is that of the request
+// that started rec, in the numbers of the same UA.
+func (rec recording) numbers(f facts) bool {
+	return f.cseq.Number == rec.CSeq && f.fromTag == rec.FromTag
 }
 
 // invites are the entries of the recordings that INVITEs of the Trace
@@ -179,7 +196,7 @@ func ends(rec recording, f facts) bool {
 	}
 	cs := f.cseq
 	if rec.Method == sip.INVITE {
-		return cs.Method == sip.BYE || (cs.Method == sip.INVITE && cs.Number == rec.CSeq && f.status >= 300)
+		return cs.Method == sip.BYE || (cs.Method == sip.INVITE && rec.numbers(f) && f.status >= 300)
 	}
-	return cs.Method == rec.Method && cs.Number == rec.CSeq
+	return cs.Method == rec.Method && rec.numbers(f)
 }
