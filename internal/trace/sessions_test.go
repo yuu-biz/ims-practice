@@ -115,6 +115,9 @@ func TestActivateTakesWhatTheNetworkElementRecords(t *testing.T) {
 	target := func(identity string) func(*trace.Parameters) {
 		return func(p *trace.Parameters) { p.TraceTarget.TraceTargetValueList = []string{identity} }
 	}
+	tce := func(addr string) func(*trace.Parameters) {
+		return func(p *trace.Parameters) { p.TraceCollectionEntityIPAddress = netip.MustParseAddr(addr) }
+	}
 	forEachBackend(t, func(t *testing.T, in instances) {
 		for _, c := range []struct {
 			name   string
@@ -152,6 +155,12 @@ func TestActivateTakesWhatTheNetworkElementRecords(t *testing.T) {
 				p.TriggeringEvents = []trace.TriggeringEvent{trace.SIPSessionOrStandaloneTransaction, trace.SIPSessionOrStandaloneTransaction}
 			}},
 			{"no TCE address", trace.PCSCF, func(p *trace.Parameters) { p.TraceCollectionEntityIPAddress = netip.Addr{} }},
+			{"a TCE address with a zone", trace.PCSCF, tce("fe80::1%eth0")},
+			{"the unspecified IPv4 address", trace.PCSCF, tce("0.0.0.0")},
+			{"the unspecified IPv6 address", trace.PCSCF, tce("::")},
+			{"the unspecified IPv4 address mapped", trace.PCSCF, tce("::ffff:0.0.0.0")},
+			{"an IPv4 multicast address", trace.PCSCF, tce("224.0.0.1")},
+			{"an IPv6 multicast address", trace.PCSCF, tce("ff02::1")},
 			{"an MDT job", trace.PCSCF, func(p *trace.Parameters) { p.JobType = "IMMEDIATE_MDT_AND_TRACE" }},
 			{"no job type", trace.PCSCF, func(p *trace.Parameters) { p.JobType = "" }},
 			{"streaming", trace.PCSCF, func(p *trace.Parameters) { p.TraceReportingFormat = "STREAMING" }},
@@ -249,6 +258,27 @@ func TestActivateKeepsTheParametersAsTheNetworkElementRecordsThem(t *testing.T) 
 			if ref, ok := tracedBy(t, s, alice); !ok || ref != reference(1) {
 				t.Errorf("%s: alice is traced by %v, %v; want %s", c.ne.Name, ref, ok, reference(1))
 			}
+		}
+	})
+}
+
+// TestATCEAddressIsKeptUnmapped: the IPv4-mapped IPv6 address of the
+// TCE is kept as the IPv4 address, and an activation that writes the
+// address either way is the same activation.
+func TestATCEAddressIsKeptUnmapped(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, in instances) {
+		mapped := parameters(alice)
+		mapped.TraceCollectionEntityIPAddress = netip.MustParseAddr("::ffff:192.0.2.80")
+		want := netip.MustParseAddr("192.0.2.80")
+		session, created, err := in.a.Activate(t.Context(), reference(1), mapped)
+		if err != nil || !created || session.TraceCollectionEntityIPAddress != want {
+			t.Fatalf("Activate with %s = %+v, %v, %v; want created with %s", mapped.TraceCollectionEntityIPAddress, session, created, err, want)
+		}
+		if got, err := in.b.Session(t.Context(), reference(1)); err != nil || got.TraceCollectionEntityIPAddress != want {
+			t.Errorf("Session = %+v, %v; want %s", got, err, want)
+		}
+		if _, created, err := in.b.Activate(t.Context(), reference(1), parameters(alice)); err != nil || created {
+			t.Errorf("the activation again with %s = %v, %v; want it to stand", want, created, err)
 		}
 	})
 }

@@ -906,7 +906,11 @@ components:
         type: string
         enum: [SIPSESSION_STANDALONETRANSACTION]
     TraceCollectionEntityIPAddress:
-      description: The IPv4 or IPv6 address of the Trace Collection Entity, where the recordings go in files (TS 32.422 5.9).
+      description: |
+        The IPv4 or IPv6 address of the Trace Collection Entity, where the
+        recordings go in files (TS 32.422 5.9). An IPv4-mapped IPv6 address
+        is kept as the IPv4 address. An address with a zone, the unspecified
+        address and a multicast address are refused.
       type: string
     JobType:
       description: The Job Type of TS 32.422 5.9a.
