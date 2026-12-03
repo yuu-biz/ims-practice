@@ -55,6 +55,7 @@ func (s *SCSCF) session(st *sip.ServerTransaction) {
 	}
 	out := st.Request.Clone()
 	if err := sip.DecrementMaxForwards(out); err != nil {
+		s.record(st)
 		s.respond(st, 483, nil)
 		return
 	}
@@ -107,6 +108,9 @@ func onBehalf(top sip.URI) bool {
 // user, NOTE 24; TS 23.228 5.4.12.5 c for a PSI). A UE that has no
 // registration here may originate nothing.
 func (s *SCSCF) originating(st *sip.ServerTransaction, out *sip.Message, behalf bool, log *slog.Logger) {
+	if behalf {
+		s.heardFromApplicationServer(st)
+	}
 	// Step 0 does not apply: the P-CSCF handles P-Served-User at the
 	// edge of the trust domain, and removes one that came from the UE.
 	// Step 1: P-Served-User names the served user when a node of the
@@ -117,9 +121,11 @@ func (s *SCSCF) originating(st *sip.ServerTransaction, out *sip.Message, behalf 
 	// from a node that does not follow the rules (NOTE 5, NOTE 6).
 	served, err := ims.ServedUser(out)
 	if err != nil {
+		s.record(st)
 		s.respond(st, 403, nil)
 		return
 	}
+	s.record(st, served)
 	// Steps 3 and 6: the ordered list of criteria, and the icid-value.
 	d := OriginalDialog{ServedUser: served, Invoked: -1, ICID: icidOf(out)}
 	var identities, barredIDs []string
@@ -254,9 +260,11 @@ func (s *SCSCF) terminating(st *sip.ServerTransaction, out *sip.Message, log *sl
 	// Step 1: the served user is the one in the Request-URI.
 	callee, err := ims.CanonicalURI(out.RequestURI)
 	if err != nil {
+		s.record(st)
 		s.respond(st, 404, nil)
 		return
 	}
+	s.record(st, callee)
 	// Steps 1, 2A and 6: the saved Request-URI, the ordered list of
 	// criteria and the icid-value.
 	d := OriginalDialog{ServedUser: callee, Invoked: -1, RequestURI: out.RequestURI, ICID: icidOf(out)}

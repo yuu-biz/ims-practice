@@ -73,15 +73,20 @@ func (s *SCSCF) subscribe(st *sip.ServerTransaction) {
 	req := st.Request
 	log := s.log.With("call_id", req.Get("Call-ID"))
 	if !acceptsReginfo(req) {
+		s.record(st)
 		// RFC 3680 4.5: the NOTIFYs can only carry reginfo.
 		s.respond(st, 406, nil)
 		return
 	}
 	resource, err := ims.CanonicalURI(req.RequestURI)
 	if err != nil {
+		s.record(st)
 		s.respond(st, 400, nil)
 		return
 	}
+	// The S-CSCF serves the SUBSCRIBE for the user whose registration is
+	// the resource, whom the Request-URI names.
+	s.record(st, resource)
 	ctx := context.Background()
 	// Step 0.
 	reg, ok, err := s.store.RegistrationOf(ctx, resource)

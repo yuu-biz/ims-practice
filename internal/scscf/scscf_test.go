@@ -228,6 +228,9 @@ type harness struct {
 	contactParams string
 	// extra are header fields that every REGISTER carries besides.
 	extra []sip.HeaderField
+	// observe sees every message of the S-CSCF beside its recorder, and
+	// those of each instance that anotherInstance starts.
+	observe sip.Observer
 }
 
 func newHarness(t *testing.T, cfg Config) *harness {
@@ -252,6 +255,13 @@ func hssProfile(criteria ...ifc.InitialFilterCriteria) hss.Config {
 // newHarnessWithHSS is newHarnessWith with the HSS stub configured as
 // hssCfg says, and holding subs. The harness registers the first one.
 func newHarnessWithHSS(t *testing.T, cfg Config, resolver Resolver, hssCfg hss.Config, subs ...hss.Subscription) *harness {
+	t.Helper()
+	return newObservedHarness(t, cfg, resolver, hssCfg, nil, subs...)
+}
+
+// newObservedHarness is newHarnessWithHSS with observe seeing every
+// message of the S-CSCF.
+func newObservedHarness(t *testing.T, cfg Config, resolver Resolver, hssCfg hss.Config, observe sip.Observer, subs ...hss.Subscription) *harness {
 	t.Helper()
 	identity := diameter.Identity{OriginHost: "hss." + domain, OriginRealm: domain}
 	subscribers, err := hss.NewMemoryStore(subs...)
@@ -289,14 +299,22 @@ func newHarnessWithHSS(t *testing.T, cfg Config, resolver Resolver, hssCfg hss.C
 		t.Fatal(err)
 	}
 	t.Cleanup(s.Close)
-	stack := newStack(t, s.OnRequest)
+	stack := newObservedStack(t, sip.Observers(s.TraceObserver(), observe), s.OnRequest)
 	s.SetStack(stack)
-	return &harness{t: t, hss: f, scscf: stack, role: s, store: store, failing: failing, ue: newStack(t, func(*sip.ServerTransaction) {})}
+	return &harness{t: t, hss: f, scscf: stack, role: s, store: store, failing: failing, ue: newStack(t, func(*sip.ServerTransaction) {}),
+		observe: observe}
 }
 
 func newStack(t *testing.T, onRequest func(*sip.ServerTransaction)) *sip.Stack {
 	t.Helper()
-	tr, err := sip.Listen("127.0.0.1:0", quiet())
+	return newObservedStack(t, nil, onRequest)
+}
+
+// newObservedStack is newStack with observe seeing every message of its
+// transport.
+func newObservedStack(t *testing.T, observe sip.Observer, onRequest func(*sip.ServerTransaction)) *sip.Stack {
+	t.Helper()
+	tr, err := sip.ListenObserved("127.0.0.1:0", quiet(), observe)
 	if err != nil {
 		t.Fatal(err)
 	}

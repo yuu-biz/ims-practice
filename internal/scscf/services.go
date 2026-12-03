@@ -108,6 +108,7 @@ func (s *SCSCF) invoke(st *sip.ServerTransaction, out *sip.Message, d OriginalDi
 		sip.AddRecordRoute(toAS, s.ownURI())
 	}
 	log.Info("invoking the application server", "priority", d.Criteria[i].Priority, "session_case", d.SessionCase.String(), "served_user", d.ServedUser)
+	s.reachingApplicationServer(server, log)
 
 	provisional := false
 	relay := s.onResponses(st, d.direction())
@@ -181,16 +182,23 @@ func (s *SCSCF) fromApplicationServer(st *sip.ServerTransaction, out *sip.Messag
 	ctx := context.Background()
 	d, ok, err := s.store.OriginalDialog(ctx, id)
 	if err != nil {
+		s.record(st)
 		s.storeFailed(st, err, log)
 		return
 	}
 	if !ok {
+		s.record(st)
 		// The identifier has expired, or was never given out. Where the
 		// evaluation stood is lost.
 		log.Info("request with an unknown original dialog identifier")
 		s.respond(st, 500, nil)
 		return
 	}
+	// The S-CSCF gave the identifier to an application server, and serves
+	// the request for the user of the original dialog, as it did before
+	// the server had it.
+	s.heardFromApplicationServer(st)
+	s.record(st, d.ServedUser)
 	d.Returned = true
 	if err := s.store.PutOriginalDialog(ctx, d); err != nil {
 		s.storeFailed(st, err, log)
