@@ -156,7 +156,7 @@ func (t *TCE) take(fileName string, file []byte) (outcome, error) {
 		return outcomeConflict, err
 	case err != nil:
 		t.log.Error("trace file not stored", "file", fileName, "error", err.Error())
-		return outcomeNotStored, fmt.Errorf("storing %s: %w", fileName, err)
+		return outcomeNotStored, fmt.Errorf("storing %s: %w", fileName, withoutPath(err))
 	case created:
 		t.log.Info("trace file stored", "file", fileName, "size", len(file))
 		return outcomeStored, nil
@@ -290,7 +290,7 @@ func (t *TCE) Files(ref tracefile.TraceReference) (FileList, error) {
 		return list, nil
 	}
 	if err != nil {
-		return FileList{}, fmt.Errorf("tce: listing %s: %w", ref, err)
+		return FileList{}, t.storageError("listing "+ref.String(), err)
 	}
 	for _, e := range entries {
 		if !e.Type().IsRegular() || strings.HasPrefix(e.Name(), ".") {
@@ -307,7 +307,7 @@ func (t *TCE) Files(ref tracefile.TraceReference) (FileList, error) {
 			continue // deleted since the directory was read
 		}
 		if err != nil {
-			return FileList{}, fmt.Errorf("tce: listing %s: %w", ref, err)
+			return FileList{}, t.storageError("listing "+ref.String(), err)
 		}
 		list.Files = append(list.Files, describe(e.Name(), name, info.Size()))
 	}
@@ -343,7 +343,7 @@ func (t *TCE) Read(ref tracefile.TraceReference, fileName string) ([]byte, error
 		return nil, fmt.Errorf("%w: no trace file %s", ErrNotFound, fileName)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("tce: reading %s: %w", fileName, err)
+		return nil, t.storageError("reading "+fileName, err)
 	}
 	return b, nil
 }
@@ -393,8 +393,31 @@ func (t *TCE) Delete(ref tracefile.TraceReference) error {
 		}
 	}
 	if err != nil {
-		return fmt.Errorf("tce: deleting %s: %w", ref, err)
+		return t.storageError("deleting "+ref.String(), err)
 	}
 	t.log.Info("trace files deleted", "trace_reference", ref.String())
 	return nil
+}
+
+// storageError logs err, an error of the file system, and returns it
+// for a reply without the paths that it names. Whoever sends or reads a
+// file has no need to learn where the TCE keeps its files; the log of
+// the node tells the operator.
+func (t *TCE) storageError(doing string, err error) error {
+	t.log.Error("trace file storage failed", "doing", doing, "error", err.Error())
+	return fmt.Errorf("tce: %s: %w", doing, withoutPath(err))
+}
+
+// withoutPath is an error of the os package without the paths that it
+// names: the operation and the error of the system call alone.
+func withoutPath(err error) error {
+	var path *fs.PathError
+	var link *os.LinkError
+	switch {
+	case errors.As(err, &path):
+		return fmt.Errorf("%s: %w", path.Op, path.Err)
+	case errors.As(err, &link):
+		return fmt.Errorf("%s: %w", link.Op, link.Err)
+	}
+	return err
 }
