@@ -642,6 +642,52 @@ func TestADataConnectionFromAnotherAddress(t *testing.T) {
 	}
 }
 
+// TestThePassivePortsOfTheRange: with a range of one port, PASV or EPSV
+// of a second session while the first holds the port is answered 425,
+// whose first digit tells the user to try again, and the session goes
+// on. Once the transfer of the first session ends, the port is free,
+// and the second gets it.
+func TestThePassivePortsOfTheRange(t *testing.T) {
+	free, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := free.Addr().(*net.TCPAddr).Port
+	free.Close()
+	s := &Server{User: user, Password: password, MaxFileSize: limit, Log: quiet(),
+		PassivePorts: PortRange{uint16(port), uint16(port)},
+		Store:        func(string, []byte) Reply { return Reply{226, "ok"} }}
+	addr := run(t, s)
+	want := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+
+	first := dialControl(t, addr)
+	first.login()
+	if r := first.send("EPSV"); r.Code == 425 {
+		t.Skipf("another process took port %d: %v", port, r)
+	} else if got, err := epsvPort(r.Text); err != nil || got != port {
+		t.Fatalf("EPSV = %v, want port %d of the range", r, port)
+	}
+	second := dialControl(t, addr)
+	second.login()
+	for _, cmd := range []string{"EPSV", "PASV"} {
+		if r := second.send(cmd); r.Code != 425 || !strings.Contains(r.Text, "no passive port is free") {
+			t.Errorf("%s while the one port is taken = %v, want 425 saying that no port is free", cmd, r)
+		}
+	}
+	second.want("NOOP", 200)
+
+	data := dialData(t, want)
+	first.want("STOR A.x", 150)
+	data.Write([]byte("x"))
+	data.Close()
+	if r := first.read(); r.Code != 226 {
+		t.Fatalf("the end of STOR = %v, want 226", r)
+	}
+	if got := second.epsv(); got != want {
+		t.Errorf("EPSV after the transfer = %s, want the freed port %s", got, want)
+	}
+}
+
 // TestCloseCutsAnUploadShort: Close ends a session that is in the
 // middle of a file, and the part of the file that came never reaches
 // Store.
