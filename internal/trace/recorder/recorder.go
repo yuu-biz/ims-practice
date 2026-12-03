@@ -108,8 +108,10 @@ type Config struct {
 	FTPUser, FTPPassword string
 	// Interface tells which interface a message crossed, from its
 	// capture, or false when the role cannot tell. Only the role knows
-	// its neighbours.
-	Interface func(sip.Capture) (trace.Interface, bool)
+	// its neighbours. The recorder asks only for a message that a
+	// recording may take, on the writer or in Begin, where it may wait
+	// for the store.
+	Interface func(context.Context, sip.Capture) (trace.Interface, bool)
 	// Guard is how long a recording lasts at most; zero means
 	// DefaultGuard. Tests shorten it.
 	Guard time.Duration
@@ -210,6 +212,9 @@ func (r *Recorder) keep() time.Duration { return r.cfg.Guard + keepMargin }
 // item is one message on its way to the writer.
 type item struct {
 	facts
+	capture sip.Capture
+	// message is what the store keeps of capture, once classify has told
+	// its interface.
 	message message
 	// fromRole marks a request that Begin queued, with the recordings
 	// that take it in entries: Begin has read the guide already. The
@@ -296,13 +301,12 @@ func (r *Recorder) observe(c sip.Capture) {
 		r.open(keyOf(c.Message))
 		return
 	}
-	iface, ok := r.cfg.Interface(c)
-	f, placed := factsOf(c, iface)
-	if !ok || !placed {
+	f, placed := factsOf(c)
+	if !placed {
 		r.counted.lost(r.cfg.NE.Role, lostUnclassified)
 		return
 	}
-	it := item{facts: f, message: messageOf(c, iface)}
+	it := item{facts: f, capture: c}
 	r.holds.mu.Lock()
 	defer r.holds.mu.Unlock()
 	switch h := r.holds.byCall[f.callID]; {
@@ -404,19 +408,16 @@ func (r *Recorder) enqueue(it item) {
 // request, and fails nothing: a recording that does not start is
 // logged and counted.
 func (r *Recorder) Begin(c sip.Capture, served []string) {
+	ctx := context.Background()
 	var queued []item
-	iface, classified := r.cfg.Interface(c)
-	f, placed := factsOf(c, iface)
-	if classified && placed {
-		entries, ok := r.start(context.Background(), f, served)
-		if !ok {
-			r.counted.lost(r.cfg.NE.Role, lostStore)
-		}
-		if len(entries) > 0 {
-			queued = append(queued, item{facts: f, message: messageOf(c, iface), fromRole: true, entries: entries})
-		}
-	} else {
+	if f, placed := factsOf(c); !placed {
 		r.counted.lost(r.cfg.NE.Role, lostUnclassified)
+	} else if g, ok := r.start(ctx, f, served); !ok {
+		r.counted.lost(r.cfg.NE.Role, lostStore)
+	} else if it := (item{facts: f, capture: c, fromRole: true}); g.belongs(f) && r.classify(ctx, &it) {
+		if it.entries = r.taking(g, it.facts); len(it.entries) > 0 {
+			queued = append(queued, it)
+		}
 	}
 	r.holds.mu.Lock()
 	defer r.holds.mu.Unlock()
@@ -427,14 +428,14 @@ func (r *Recorder) Begin(c sip.Capture, served []string) {
 }
 
 // start reads the guide of the Call-ID of f, starts the recordings that
-// served call for, and returns those of the guide that take the
-// request; false when the store failed.
-func (r *Recorder) start(ctx context.Context, f facts, served []string) ([]entry, bool) {
+// served call for, and returns the guide as it then is; false when the
+// store failed.
+func (r *Recorder) start(ctx context.Context, f facts, served []string) (guide, bool) {
 	g, version, err := r.readGuide(ctx, f.callID)
 	if err != nil {
 		r.log.Warn("trace: the request is not recorded: the guide of its Call-ID could not be read",
 			"call_id", f.callID, "error", err.Error())
-		return nil, false
+		return guide{}, false
 	}
 	ok := true
 	for _, s := range r.sessionsOf(ctx, served, &ok) {
@@ -448,7 +449,19 @@ func (r *Recorder) start(ctx context.Context, f facts, served []string) ([]entry
 			ok = false
 		}
 	}
-	return r.taking(g, f), ok
+	return g, ok
+}
+
+// classify has the role tell the interface of it, and gives it the
+// message to store; false, and counted, when the role cannot tell.
+func (r *Recorder) classify(ctx context.Context, it *item) bool {
+	iface, ok := r.cfg.Interface(ctx, it.capture)
+	if !ok {
+		r.counted.lost(r.cfg.NE.Role, lostUnclassified)
+		return false
+	}
+	it.iface, it.message = iface, messageOf(it.capture, iface)
+	return true
 }
 
 // taking are the live recordings of g that take a message with f. One
@@ -601,13 +614,18 @@ func (r *Recorder) store(ctx context.Context, it item) {
 		r.counted.lost(r.cfg.NE.Role, lostStore)
 		return
 	}
+	if !g.belongs(it.facts) {
+		return
+	}
 	var ending []entry
 	for _, e := range g.Entries {
-		if e.EndsAt.IsZero() && e.ExportedAt.IsZero() && g.belongs(e, it.facts) && ends(e.Recording, it.facts) {
+		if e.EndsAt.IsZero() && e.ExportedAt.IsZero() && g.belongsTo(e, it.facts) && ends(e.Recording, it.facts) {
 			ending = append(ending, e)
 		}
 	}
-	r.storeAll(ctx, it.callID, r.taking(g, it.facts), it.message)
+	if r.classify(ctx, &it) {
+		r.storeAll(ctx, it.callID, r.taking(g, it.facts), it.message)
+	}
 	for _, e := range ending {
 		r.end(ctx, it.callID, e.Recording.name)
 	}
