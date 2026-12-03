@@ -387,8 +387,6 @@ func (r *Recorder) closeLocked(k requestKey) bool {
 	return true
 }
 
-// enqueue hands it to the writer, or counts it lost when the queue is
-// full.
 func (r *Recorder) enqueue(it item) {
 	select {
 	case r.queue <- it:
@@ -634,14 +632,13 @@ func (r *Recorder) store(ctx context.Context, it item) {
 	}
 }
 
-// storeAll writes m to the recordings of entries, of the Call-ID
-// callID, and then reads the guide again. An instance may have begun to
-// export a recording since the guide was read, and read its messages
-// before this one came: a recording that the guide no longer holds
-// alive did not get m, which takes its element and its message out
-// again, and counts as lost. One that the guide still holds alive was
-// marked exported, if at all, after m was written, and so the export
-// reads m.
+// storeAll reads the guide again once it has written m. An instance may
+// have begun to export a recording since the guide was read, and read
+// its messages before this one came: a recording that the guide no
+// longer holds alive did not get m, which takes its element and its
+// message out again, and counts as lost. One that the guide still holds
+// alive was marked exported, if at all, after m was written, and so the
+// export reads m.
 func (r *Recorder) storeAll(ctx context.Context, callID string, entries []entry, m message) {
 	if len(entries) == 0 {
 		return
