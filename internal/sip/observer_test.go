@@ -182,3 +182,20 @@ func TestCaptureTimeKeepsTheOrderOfTheWire(t *testing.T) {
 		t.Errorf("the request crossed the wire at %v, its response at %v; want the request first", request.Time, response.Time)
 	}
 }
+
+// Observers hands each capture to every observer it was given, in
+// their order, and is nil when it has none but nil ones.
+func TestObserversHandEachCaptureToEveryObserver(t *testing.T) {
+	if Observers() != nil || Observers(nil, nil) != nil {
+		t.Error("Observers of no observer is not nil")
+	}
+	var seen []string
+	observer := func(name string) Observer {
+		return func(c Capture) { seen = append(seen, name+" "+c.Message.Get("Call-ID")) }
+	}
+	o := Observers(observer("hep"), nil, observer("trace"))
+	o(Capture{Message: &Message{Method: OPTIONS, Headers: []HeaderField{{Name: "Call-ID", Value: "c1"}}}})
+	if want := []string{"hep c1", "trace c1"}; strings.Join(seen, ",") != strings.Join(want, ",") {
+		t.Errorf("the observers saw %q, want %q", seen, want)
+	}
+}
