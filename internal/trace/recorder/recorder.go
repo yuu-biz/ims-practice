@@ -2,6 +2,7 @@ package recorder
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -148,9 +149,11 @@ type Recorder struct {
 
 	queue chan item
 	holds holds
-	// seq numbers the messages that this instance stores, in the keys of
-	// their elements.
-	seq atomic.Uint64
+	// self names this process in the elements of the messages it stores:
+	// Config.Instance, and a part of its own, so that two processes under
+	// one host name write apart. seq numbers those messages.
+	self string
+	seq  atomic.Uint64
 
 	stop      chan struct{}
 	writing   sync.WaitGroup
@@ -188,7 +191,7 @@ func newRecorder(cfg Config, t timing) (*Recorder, error) {
 	}
 	r := &Recorder{cfg: cfg, t: t, c: kvjson.New(cfg.Store, cfg.KV, cfg.NE.Role), log: cfg.Log, counted: counted,
 		queue: make(chan item, queueSize), holds: holds{byCall: map[string]*hold{}, seen: recent{at: map[requestKey]time.Time{}}},
-		stop: make(chan struct{})}
+		self: cfg.Instance + "-" + rand.Text()[:8], stop: make(chan struct{})}
 	r.writing.Go(r.write)
 	r.stopSweep = r.sweep()
 	return r, nil
@@ -683,7 +686,7 @@ func (r *Recorder) storeAll(ctx context.Context, callID string, entries []entry,
 // it started can give it.
 func (r *Recorder) storeIn(ctx context.Context, e entry, m message) (string, error) {
 	n := e.Recording.name
-	element := kvjson.Member(fmt.Sprintf("%020d", m.Time.UnixNano()), r.cfg.Instance, strconv.FormatUint(r.seq.Add(1), 10))
+	element := kvjson.Member(fmt.Sprintf("%020d", m.Time.UnixNano()), r.self, strconv.FormatUint(r.seq.Add(1), 10))
 	if err := r.c.AddToIndex(ctx, r.messagesIndex(n), element); err != nil {
 		return "", err
 	}

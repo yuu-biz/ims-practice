@@ -1,6 +1,7 @@
 package recorder_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"slices"
@@ -282,4 +283,31 @@ func TestAnExportThatStoppedIsDoneAgain(t *testing.T) {
 			})
 		})
 	}
+}
+
+// TestTwoProcessesOfOneHostKeepTheirMessagesApart: two instances that
+// run on one host, under one host name, may store a message each with
+// the same time and the same count of their own; both stay in the
+// recording.
+func TestTwoProcessesOfOneHostKeepTheirMessagesApart(t *testing.T) {
+	w := newWorld(t, kvstore.NewMemoryStore(nil))
+	w.activate(t, aliceTrace, alice)
+	a := w.node(t, "host", nil, w.timing)
+	b := w.node(t, "host", nil, w.timing)
+	c := newCall()
+	m := c.request(t, sip.MESSAGE, 1, aliceUE, false)
+	start := w.receive(a, aliceUE, m)
+	a.r.Begin(start, []string{alice})
+	a.await(t, "ims_trace_messages_recorded_total", `role="pcscf"`, 1)
+	// The first message that b stores, at the time of the first one of a.
+	same := sip.Capture{Transport: sip.UDP, Sent: true, Source: pcscfAt, Destination: scscfAt, Message: m.Clone(), Wire: m.Bytes(), Time: start.Time}
+	b.r.Observer()(same)
+	b.await(t, "ims_trace_messages_recorded_total", `role="pcscf"`, 1)
+	ok := w.send(a, aliceUE, c.response(m, 200))
+	// The two of the same time come in either order.
+	f := w.files(t, aliceTrace, 1)[0]
+	if got := f.Session.Messages; len(got) == 3 && !bytes.Equal(got[0].Raw, start.Wire) {
+		f.Session.Messages[0], f.Session.Messages[1] = got[1], got[0]
+	}
+	holds(t, f, []sip.Capture{start, same, ok})
 }
