@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/netip"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -111,6 +112,9 @@ func listed(t *testing.T, s *trace.Sessions) []tracefile.TraceReference {
 // parameter that the network element does not take is turned down with
 // the reason, and leaves no Trace Session.
 func TestActivateTakesWhatTheNetworkElementRecords(t *testing.T) {
+	target := func(identity string) func(*trace.Parameters) {
+		return func(p *trace.Parameters) { p.TraceTarget.TraceTargetValueList = []string{identity} }
+	}
 	forEachBackend(t, func(t *testing.T, in instances) {
 		for _, c := range []struct {
 			name   string
@@ -122,6 +126,19 @@ func TestActivateTakesWhatTheNetworkElementRecords(t *testing.T) {
 			{"two identities", trace.PCSCF, func(p *trace.Parameters) { p.TraceTarget.TraceTargetValueList = []string{alice, bob} }},
 			{"an identity that is not a URI", trace.PCSCF, func(p *trace.Parameters) { p.TraceTarget.TraceTargetValueList = []string{"alice"} }},
 			{"a SIP URI without a user", trace.PCSCF, func(p *trace.Parameters) { p.TraceTarget.TraceTargetValueList = []string{"sip:" + domain} }},
+			{"an empty user part", trace.PCSCF, target("sip:@" + domain)},
+			{"a space at the end", trace.PCSCF, target(alice + " ")},
+			{"a tab in the user part", trace.PCSCF, target("sip:00101\t0000000001@" + domain)},
+			{"a control character", trace.PCSCF, target(alice + "\x7f")},
+			{"a password", trace.PCSCF, target("sip:001010000000001:secret@" + domain)},
+			{"an empty password", trace.PCSCF, target("sip:001010000000001:@" + domain)},
+			{"a URI parameter", trace.PCSCF, target(alice + ";transport=tcp")},
+			{"user=phone", trace.PCSCF, target("sip:+819012345678@" + domain + ";user=phone")},
+			{"a header", trace.PCSCF, target(alice + "?Subject=x")},
+			{"a tel URI with a parameter", trace.PCSCF, target("tel:+819012345678;ext=12")},
+			{"a character outside the user", trace.PCSCF, target(`sip:"alice"@` + domain)},
+			{"a broken escape", trace.PCSCF, target("sip:alice%4@" + domain)},
+			{"an identity of 513 octets", trace.PCSCF, target(identityOfLength(513))},
 			{"depth Minimum", trace.PCSCF, func(p *trace.Parameters) { p.TraceDepth = "Minimum" }},
 			{"depth Medium", trace.SCSCF, func(p *trace.Parameters) { p.TraceDepth = "MediumWithoutVendorSpecificExtension" }},
 			{"no depth", trace.PCSCF, func(p *trace.Parameters) { p.TraceDepth = "" }},
@@ -140,7 +157,9 @@ func TestActivateTakesWhatTheNetworkElementRecords(t *testing.T) {
 			{"streaming", trace.PCSCF, func(p *trace.Parameters) { p.TraceReportingFormat = "STREAMING" }},
 		} {
 			t.Run(c.name, func(t *testing.T) {
-				s := trace.New(in.kv, in.cfg, c.ne)
+				// Each case has a store of its own, so that one taken by
+				// mistake does not turn down the next.
+				s := trace.New(in.kv, kvjson.Config{Prefix: storetest.Prefix()}, c.ne)
 				p := parameters(alice)
 				c.change(&p)
 				if _, _, err := s.Activate(t.Context(), reference(1), p); !errors.Is(err, trace.ErrInvalidParameters) {
@@ -153,6 +172,42 @@ func TestActivateTakesWhatTheNetworkElementRecords(t *testing.T) {
 					t.Errorf("%s traces alice after the refusal", ref)
 				}
 			})
+		}
+	})
+}
+
+// identityOfLength is a SIP URI of n octets in the domain of the test.
+func identityOfLength(n int) string {
+	return "sip:" + strings.Repeat("1", n-len("sip:@"+domain)) + "@" + domain
+}
+
+// TestActivateTakesEveryPublicIdentityThatTheURIAllows: an identity is
+// taken when the URI is one, whatever the user part holds of what RFC
+// 3261 allows in it, and the subscriber is found by the canonical form.
+func TestActivateTakesEveryPublicIdentityThatTheURIAllows(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, in instances) {
+		for i, c := range []struct{ identity, canonical string }{
+			{"sip:a%3Ab@" + domain, "sip:a%3Ab@" + domain},
+			{"sip:a%3A@" + domain, "sip:a%3A@" + domain},
+			{"sip:%61lice@" + domain, "sip:alice@" + domain},
+			{"sip:+81-90-1234-5678;phone-context=" + domain + "@" + domain, "sip:+81-90-1234-5678;phone-context=" + domain + "@" + domain},
+			{"sip:a&b=c+d$e,f?g/h-_.!~*'()@" + domain, "sip:a&b=c+d$e,f?g/h-_.!~*'()@" + domain},
+			{"SIPS:alice@" + domain + ":5061", "sips:alice@" + domain},
+			{"tel:+81-90-1234-5678", "tel:+819012345678"},
+			{identityOfLength(512), identityOfLength(512)},
+		} {
+			ref := reference(byte(1 + i))
+			session, created, err := in.a.Activate(t.Context(), ref, parameters(c.identity))
+			if err != nil || !created {
+				t.Errorf("Activate %q = %v, %v; want created", c.identity, created, err)
+				continue
+			}
+			if !slices.Equal(session.TraceTarget.TraceTargetValueList, []string{c.canonical}) {
+				t.Errorf("Activate %q traces %v, want %s", c.identity, session.TraceTarget.TraceTargetValueList, c.canonical)
+			}
+			if got, ok := tracedBy(t, in.b, c.canonical); !ok || got != ref {
+				t.Errorf("%s is traced by %v, %v; want %s", c.canonical, got, ok, ref)
+			}
 		}
 	})
 }
