@@ -8,9 +8,11 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -536,6 +538,74 @@ func TestCloseCutsAnUploadShort(t *testing.T) {
 	}
 	if _, calls := got.get(""); calls != 0 {
 		t.Errorf("Store was called %d times", calls)
+	}
+}
+
+// failingListener fails its first Accept calls with err, and accepts
+// from then on.
+type failingListener struct {
+	net.Listener
+	mu       sync.Mutex
+	failures int
+	err      error
+}
+
+func (l *failingListener) Accept() (net.Conn, error) {
+	l.mu.Lock()
+	if l.failures > 0 {
+		l.failures--
+		l.mu.Unlock()
+		return nil, l.err
+	}
+	l.mu.Unlock()
+	return l.Listener.Accept()
+}
+
+// TestServeOutlastsATemporaryAcceptError: an accept that fails because
+// the process is out of file descriptors for a while does not end
+// Serve, which greets the next control connection; any other failure of
+// the listener ends Serve with that error.
+func TestServeOutlastsATemporaryAcceptError(t *testing.T) {
+	emfile := &net.OpError{Op: "accept", Net: "tcp", Err: os.NewSyscallError("accept", syscall.EMFILE)}
+	broken := errors.New("the listener broke")
+	for _, tt := range []struct {
+		name string
+		err  error
+		// ends is whether Serve returns err.
+		ends bool
+	}{
+		{"EMFILE", emfile, false},
+		{"another error", broken, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			l, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			s := &Server{User: user, Password: password, MaxFileSize: limit, Log: quiet(),
+				Store: func(string, []byte) Reply { return Reply{226, "ok"} }}
+			done := make(chan error, 1)
+			go func() { done <- s.Serve(&failingListener{Listener: l, failures: 3, err: tt.err}) }()
+			defer s.Close()
+			if tt.ends {
+				select {
+				case err := <-done:
+					if !errors.Is(err, broken) {
+						t.Errorf("Serve = %v, want the error of the listener", err)
+					}
+				case <-time.After(5 * time.Second):
+					t.Error("Serve did not return within 5s after the listener broke")
+				}
+				return
+			}
+			c := dialControl(t, l.Addr().String())
+			c.want("NOOP", 200)
+			select {
+			case err := <-done:
+				t.Errorf("Serve returned %v", err)
+			default:
+			}
+		})
 	}
 }
 
