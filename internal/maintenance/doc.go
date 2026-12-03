@@ -107,7 +107,12 @@
 // this side of the API and the S-CSCF or the P-CSCF on the other. The
 // role keeps its Trace Sessions where every instance of it reads them
 // (internal/trace), and the API knows only the parameters and the
-// answers (TraceSessions).
+// answers (TraceSessions). The paths of the Trace Sessions answer
+// whatever the administrative state of the role: the instances of the
+// role share the store of its Trace Sessions, and the element manager
+// sends each activation and deactivation to every instance, so a locked
+// instance that turned one down would answer for the same Trace
+// Sessions otherwise than the others.
 //
 // The alarm list follows TS 28.111 6 and 7.3: an alarm is a record of
 // the attributes of 7.4.1, the node, its role and a peer as the object
