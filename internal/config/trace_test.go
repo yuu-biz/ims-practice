@@ -91,12 +91,14 @@ func TestParseTraceRejects(t *testing.T) {
 
 // TestTheTraceAccountIsTheOneOfTheTCE: every deployment gives the
 // P-CSCF and the S-CSCF the account that its tce node takes, so that the
-// files of a trace get there.
+// files of a trace get there. Network A of the interconnection is the
+// network of compose.yaml, with its tce node.
 func TestTheTraceAccountIsTheOneOfTheTCE(t *testing.T) {
 	for tce, nodes := range map[string][]string{
 		"../../deploy/compose/tce.yaml": {"../../deploy/compose/pcscf.yaml", "../../deploy/compose/scscf.yaml",
 			"../../deploy/redundancy/pcscf.yaml", "../../deploy/redundancy/scscf.yaml",
-			"../../deploy/esp/pcscf.yaml", "../../deploy/esp/pcscf-encryption.yaml", "../../deploy/h248/pcscf.yaml"},
+			"../../deploy/esp/pcscf.yaml", "../../deploy/esp/pcscf-encryption.yaml", "../../deploy/h248/pcscf.yaml",
+			"../../deploy/interconnect/a/scscf.yaml"},
 		"../../deploy/k8s/base/config/tce.yaml": {"../../deploy/k8s/base/config/pcscf.yaml", "../../deploy/k8s/base/config/scscf.yaml"},
 	} {
 		collector, err := Load(tce)
