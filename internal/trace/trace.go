@@ -216,8 +216,9 @@ func (ne NEType) check(p Parameters) (Parameters, error) {
 		return invalid("triggering_events %q: an IMS network element has one triggering event, %s",
 			p.TriggeringEvents, SIPSessionOrStandaloneTransaction)
 	}
-	if !p.TraceCollectionEntityIPAddress.IsValid() {
-		return invalid("trace_collection_entity_ip_address is required, an IPv4 or an IPv6 address")
+	tce, err := collectionEntityAddress(p.TraceCollectionEntityIPAddress)
+	if err != nil {
+		return invalid("trace_collection_entity_ip_address %v", err)
 	}
 	if p.JobType != TraceOnly {
 		return invalid("job_type %q: a Trace Session here is %s", p.JobType, TraceOnly)
@@ -227,7 +228,30 @@ func (ne NEType) check(p Parameters) (Parameters, error) {
 	}
 	p.TraceTarget.TraceTargetValueList = []string{identity}
 	p.ListOfInterfaces = interfaces
+	p.TraceCollectionEntityIPAddress = tce
 	return p, nil
+}
+
+// collectionEntityAddress returns the address of the Trace Collection
+// Entity as the network element keeps it, or why it is not one that
+// every instance of the role can send the files to. An IPv4-mapped IPv6
+// address is the IPv4 address, so that two activations that write one
+// address apart are the same parameters.
+func collectionEntityAddress(addr netip.Addr) (netip.Addr, error) {
+	switch {
+	case !addr.IsValid():
+		return netip.Addr{}, errors.New("is required, an IPv4 or an IPv6 address")
+	case addr.Zone() != "":
+		return netip.Addr{}, fmt.Errorf("%s has a zone, which names a link of one host only, and every instance of the role sends the files", addr)
+	}
+	addr = addr.Unmap()
+	switch {
+	case addr.IsUnspecified():
+		return netip.Addr{}, fmt.Errorf("%s is the unspecified address, which names no host", addr)
+	case addr.IsMulticast():
+		return netip.Addr{}, fmt.Errorf("%s is a multicast address, and FTP sends a file over TCP to one host", addr)
+	}
+	return addr, nil
 }
 
 // maxIdentityLength bounds a public user identity, in octets. No
