@@ -125,7 +125,7 @@ func (n *Node) Handler() http.Handler {
 		}
 		list, err := n.TraceSessions(r.Context(), role, q)
 		if err != nil {
-			writeError(w, err)
+			n.writeTraceError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, list)
@@ -142,7 +142,7 @@ func (n *Node) Handler() http.Handler {
 		}
 		s, created, err := n.ActivateTraceSession(r.Context(), role, ref, p)
 		if err != nil {
-			writeError(w, err)
+			n.writeTraceError(w, r, err)
 			return
 		}
 		status := http.StatusOK
@@ -158,7 +158,7 @@ func (n *Node) Handler() http.Handler {
 		}
 		s, err := n.TraceSession(r.Context(), role, ref)
 		if err != nil {
-			writeError(w, err)
+			n.writeTraceError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, s)
@@ -169,7 +169,7 @@ func (n *Node) Handler() http.Handler {
 			return
 		}
 		if err := n.DeactivateTraceSession(r.Context(), role, ref); err != nil {
-			writeError(w, err)
+			n.writeTraceError(w, r, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -240,6 +240,14 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 
 // writeError answers an error of the operations with its status.
 func writeError(w http.ResponseWriter, err error) {
+	status, body := errorAnswer(err)
+	writeJSON(w, status, body)
+}
+
+// errorAnswer is the status and the body of the answer to err. An error
+// that none of the operations names, such as a failure of a store, is
+// 500.
+func errorAnswer(err error) (int, ErrorBody) {
 	status := http.StatusInternalServerError
 	body := ErrorBody{Error: err.Error()}
 	var refused *SettingsRefusedError
@@ -254,6 +262,18 @@ func writeError(w http.ResponseWriter, err error) {
 		status = http.StatusNotFound
 	case errors.Is(err, ErrInvalidTransition), errors.Is(err, ErrStaleGeneration), errors.Is(err, trace.ErrConflict):
 		status = http.StatusConflict
+	}
+	return status, body
+}
+
+// writeTraceError answers an error of the Trace Sessions of a role as
+// writeError does. A 500 there is a failure of the store of the role,
+// which the element manager can only send its request again for, so the
+// node also logs it for its operator.
+func (n *Node) writeTraceError(w http.ResponseWriter, r *http.Request, err error) {
+	status, body := errorAnswer(err)
+	if status == http.StatusInternalServerError {
+		n.log.Error("maintenance API failed", "method", r.Method, "path", r.URL.Path, "error", err.Error())
 	}
 	writeJSON(w, status, body)
 }
