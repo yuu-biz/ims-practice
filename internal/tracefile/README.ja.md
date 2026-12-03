@@ -1,0 +1,25 @@
+# トレースのファイル
+
+[English](README.md)
+
+このパッケージは TS 32.423 のトレースのファイルを書いて読み、ファイルの名前を組み立てて読みます。利用者を Maximum の深さでトレースする網のノードは、その利用者の信号のメッセージを、送受信したときのままの形で記録します（TS 32.421 4.1）。そのメッセージを Trace Recording Session ごとに 1 つのファイルにまとめ、Trace Collection Entity に送ります。ファイルは TS 32.423 Annex A の XML で、名前は B.1 に従います。
+
+- `Encode` は `File` をこの XML に書きます。同じ `File` からは、いつも同じバイト列ができます。
+- `Decode` は XML を読んで `File` に戻し、ファイルの検査も兼ねます。A.2.2 のスキーマに反するファイルを受け付けず、どの要素がどの制約に反したかをエラーで示します。
+- `Name` と `ParseName` はファイルの名前を組み立てて読みます。`TraceReference` は TS 32.422 5.6 の Trace Reference を、名前の中の 16 進の 12 桁として書きます。桁の順は B.1 の例に合わせます。
+- `Message.Raw` は SIP のメッセージを送受信したときのままの形で持ちます。`Message.Name` はそのメソッド、または状態コードと理由句を読みます。ファイルはこれをメッセージの名前として書きます。
+
+試験と例は、ファイルを書いて読み直します。
+
+```sh
+go test ./internal/tracefile
+go doc ./internal/tracefile
+```
+
+## このパッケージで簡略化していること
+
+どの行の場所にも、コードに `SIMPLIFIED:` のコメントがあります。
+
+| 場所 | 省いたこと | 理由 |
+| --- | --- | --- |
+| `Decode`、TS 32.423 A.1、A.2.2 | `Encode` が書かない形のファイルを読むこと。スキーマはそうした形も認めています。`Decode` は、`Encode` がいつも書く任意の部分の欠けたファイルを受け付けません。その部分は、`traceRecSession`、`fileSender` の `elementType`、`traceRecSession` の `stime`、各 `msg` の `initiator`、`target`、`rawMsg` です。次のものを含むファイルも受け付けません。2 つ以上の `traceRecSession`、別の `fileFormatVersion`、UTC からの時差の無い時刻、`vendorSpecific` が true の `msg`、SIP 2.0 でないプロトコルの `rawMsg`、任意の要素 `ue`、`pOPLMN`、`proxy`、`ie`、`ieGroup`、`meas`、任意の属性 `vendorName`、`elementDn`、`dnPrefix`、`NumOfTargets`。 | `Encode` はファイルをこの 1 つの形で書きます。そのため、`Decode` が受け付けたファイルの中身は、すべて返す `File` に入っています。 |

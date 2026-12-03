@@ -1,0 +1,275 @@
+// Package tracefile names, writes and reads the trace files of TS
+// 32.423: the XML file of Annex A that holds the messages of one Trace
+// Recording Session, and its name of B.1.
+//
+// A network element traced at depth Maximum records the signalling
+// messages of the traced user as they crossed the wire (TS 32.421 4.1),
+// and sends the Trace Collection Entity one file per Trace Recording
+// Session. Encode writes such a file and Decode reads it back. Decode
+// is also the check of a file: it turns down a file that breaks the
+// schema of A.2.2, or that holds what Encode does not write.
+package tracefile
+
+import (
+	"encoding/xml"
+	"fmt"
+	"strconv"
+	"time"
+	"unicode"
+
+	"github.com/yuu-biz/ims-practice/internal/sip"
+)
+
+// namespace is the target namespace of the schema (A.2.2).
+const namespace = "http://www.3gpp.org/ftp/specs/archive/32_series/32.423#traceData"
+
+// fileFormatVersion is the abridged number and version of TS 32.423
+// V20.1.0, made by the rule that A.1 gives for fileFormatVersion: the
+// third number of the version is dropped with its dot.
+const fileFormatVersion = "32.423 V20.1"
+
+// protocol and version name SIP 2.0 (RFC 3261 7.1) in rawMsg. TS 32.423
+// gives no values for SIP, so these are this implementation's choice.
+const (
+	protocol = "SIP"
+	version  = "2.0"
+)
+
+// File is the content of one trace file of type A: the messages of one
+// Trace Recording Session that one network element recorded.
+type File struct {
+	// SenderType is the type of the network element that recorded the
+	// messages and sends the file, such as S-CSCF.
+	SenderType string
+	// BeginTime is the time of the first record in the file. The file
+	// writes the time of each message as the seconds after it.
+	BeginTime time.Time
+	Session   TraceRecordingSession
+}
+
+// TraceRecordingSession is what one network element records of one SIP
+// session or standalone transaction of the traced user (TS 32.422 5.1).
+type TraceRecordingSession struct {
+	// Reference is the Trace Recording Session Reference, 2 octets (TS
+	// 32.422 5.7). It tells the recording apart from the others of the
+	// same Trace Session.
+	Reference uint16
+	// Start is the start time of the call.
+	Start    time.Time
+	Messages []Message
+	// TraceReference names the Trace Session that the recording belongs
+	// to.
+	TraceReference TraceReference
+}
+
+// Message is one recorded signalling message.
+type Message struct {
+	// Interface is the interface the message crossed, such as Gm or Mw
+	// (TS 32.422 5.5). The file writes it in the function attribute.
+	Interface string
+	// Time is when the message crossed the wire. The file carries it to
+	// the millisecond, as A.1 gives changeTime in seconds and
+	// milliseconds.
+	Time      time.Time
+	Initiator Endpoint
+	Target    Endpoint
+	// Raw is the message as it was sent or received, so string(Raw) is
+	// its SIP text. At depth Maximum the file holds it in encoded form
+	// (A.1).
+	Raw []byte
+}
+
+// Endpoint is the network element that sent the message (the
+// initiator) or the one it was sent to (the target).
+type Endpoint struct {
+	// Address is the element's content. A.1 gives the initiator as the
+	// LDN of the element and the target as its LDN or IP address, and
+	// leaves either empty when it is the sender of the file or the
+	// mobile.
+	Address string
+	// Type is the type of the element, such as P-CSCF, or empty when it
+	// is not known. The schema makes it an NCName.
+	Type string
+}
+
+// Name is the message name of the file (msg/@name): the method of a
+// request, or the status code and reason phrase of a response, as the
+// start line of Raw gives them.
+func (m Message) Name() (string, error) {
+	p, err := sip.Parse(m.Raw)
+	if err != nil {
+		return "", fmt.Errorf("the raw message is not a SIP message: %w", err)
+	}
+	if p.IsRequest() {
+		return string(p.Method), nil
+	}
+	if p.Reason == "" {
+		return strconv.Itoa(p.StatusCode), nil
+	}
+	return strconv.Itoa(p.StatusCode) + " " + p.Reason, nil
+}
+
+// The types below are the elements of the schema of A.2.2 that Encode
+// writes, with the names of the schema, in its order. The elements are
+// in the namespace of the schema and the attributes in none: the root
+// declares the namespace as the default, and the elements below take it
+// from there.
+type traceCollecFile struct {
+	XMLName         xml.Name        `xml:"http://www.3gpp.org/ftp/specs/archive/32_series/32.423#traceData traceCollecFile"`
+	FileHeader      fileHeader      `xml:"fileHeader"`
+	TraceRecSession traceRecSession `xml:"traceRecSession"`
+}
+
+type fileHeader struct {
+	FileFormatVersion string      `xml:"fileFormatVersion,attr"`
+	FileSender        fileSender  `xml:"fileSender"`
+	TraceCollec       traceCollec `xml:"traceCollec"`
+}
+
+type fileSender struct {
+	ElementType string `xml:"elementType,attr"`
+}
+
+type traceCollec struct {
+	BeginTime string `xml:"beginTime,attr"`
+}
+
+type traceRecSession struct {
+	TraceRecSessionRef string          `xml:"traceRecSessionRef,attr"`
+	Stime              string          `xml:"stime,attr"`
+	Msg                []msg           `xml:"msg"`
+	TraceSessionRef    traceSessionRef `xml:"traceSessionRef"`
+}
+
+type msg struct {
+	Function       string   `xml:"function,attr"`
+	Name           string   `xml:"name,attr"`
+	ChangeTime     string   `xml:"changeTime,attr"`
+	VendorSpecific bool     `xml:"vendorSpecific,attr"`
+	Initiator      endpoint `xml:"initiator"`
+	Target         endpoint `xml:"target"`
+	RawMsg         rawMsg   `xml:"rawMsg"`
+}
+
+type endpoint struct {
+	Type    string `xml:"type,attr,omitempty"`
+	Content string `xml:",chardata"`
+}
+
+type rawMsg struct {
+	Protocol string `xml:"protocol,attr"`
+	Version  string `xml:"version,attr"`
+	Hex      string `xml:",chardata"`
+}
+
+type traceSessionRef struct {
+	MCC     string `xml:"MCC"`
+	MNC     string `xml:"MNC"`
+	TraceID string `xml:"TRACE_ID"`
+}
+
+// Encode writes f as the XML of A.2.2 in UTF-8. The same File always
+// gives the same bytes, so a collector can tell a file that is sent
+// again from a different one by comparing them. Encode refuses a File
+// that Decode would turn down.
+//
+// It writes no ue element. A.1 lists the Public User Identity among
+// the identities of ue, but the schema makes the value a long, which a
+// SIP URI is not; the Trace Reference names the Trace Session, whose
+// activation names the traced user.
+func Encode(f File) ([]byte, error) {
+	s := f.Session
+	if err := s.TraceReference.check(); err != nil {
+		return nil, fmt.Errorf("tracefile: %w", err)
+	}
+	// The schema makes the MNC a positive integer, so an MNC of zeros
+	// cannot be written.
+	if n, _ := strconv.Atoi(s.TraceReference.MNC); n == 0 {
+		return nil, fmt.Errorf("tracefile: MNC %q is not a positive integer, which the schema requires", s.TraceReference.MNC)
+	}
+	file := traceCollecFile{
+		FileHeader: fileHeader{
+			FileFormatVersion: fileFormatVersion,
+			FileSender:        fileSender{ElementType: f.SenderType},
+			TraceCollec:       traceCollec{BeginTime: formatDateTime(f.BeginTime)},
+		},
+		TraceRecSession: traceRecSession{
+			// The schema makes the reference hexBinary of at most 2
+			// octets, which takes an even number of hex digits; A.1
+			// writes it without filler digits. The file follows the
+			// schema with all 4 digits, and the file name follows A.1
+			// and B.1.
+			TraceRecSessionRef: fmt.Sprintf("%04X", s.Reference),
+			Stime:              formatDateTime(s.Start),
+			TraceSessionRef: traceSessionRef{
+				MCC: s.TraceReference.MCC,
+				// A.1 writes the MNC without a filler digit, and the
+				// schema reads it as a number, for which 01 and 001 are
+				// the same. The digits are written as they are, so that a
+				// reader knows a two-digit MNC from a three-digit one.
+				MNC:     s.TraceReference.MNC,
+				TraceID: fmt.Sprintf("%X", s.TraceReference.TraceID[:]),
+			},
+		},
+	}
+	for i, m := range s.Messages {
+		x, err := encodeMsg(f.BeginTime, m)
+		if err != nil {
+			return nil, fmt.Errorf("tracefile: message %d: %w", i+1, err)
+		}
+		file.TraceRecSession.Msg = append(file.TraceRecSession.Msg, x)
+	}
+	body, err := xml.MarshalIndent(file, "", "  ")
+	if err != nil {
+		return nil, fmt.Errorf("tracefile: %w", err)
+	}
+	return append([]byte(xml.Header), append(body, '\n')...), nil
+}
+
+func encodeMsg(begin time.Time, m Message) (msg, error) {
+	name, err := m.Name()
+	if err != nil {
+		return msg{}, err
+	}
+	since := m.Time.Sub(begin)
+	if since < 0 {
+		return msg{}, fmt.Errorf("its time %s is before the begin time %s", formatDateTime(m.Time), formatDateTime(begin))
+	}
+	for _, e := range []Endpoint{m.Initiator, m.Target} {
+		if e.Type != "" && !isNCName(e.Type) {
+			return msg{}, fmt.Errorf("the endpoint type %q is not an NCName", e.Type)
+		}
+	}
+	ms := since.Milliseconds()
+	return msg{
+		Function:       m.Interface,
+		Name:           name,
+		ChangeTime:     fmt.Sprintf("%d.%03d", ms/1000, ms%1000),
+		VendorSpecific: false,
+		Initiator:      endpoint{Type: m.Initiator.Type, Content: m.Initiator.Address},
+		Target:         endpoint{Type: m.Target.Type, Content: m.Target.Address},
+		RawMsg:         rawMsg{Protocol: protocol, Version: version, Hex: fmt.Sprintf("%X", m.Raw)},
+	}, nil
+}
+
+// formatDateTime writes an XML Schema dateTime with the UTC offset of
+// the time's location, as A.1 gives beginTime ("2001-09-11T09:30:47-05:00").
+func formatDateTime(t time.Time) string { return t.Format(time.RFC3339Nano) }
+
+// isNCName tells whether s is a non-colonised name (Namespaces in XML
+// 1.0, section 3). The check covers the ASCII range exactly and lets
+// other letters through.
+func isNCName(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i, r := range s {
+		switch {
+		case r == '_' || unicode.IsLetter(r):
+		case i > 0 && (r == '-' || r == '.' || unicode.IsDigit(r)):
+		default:
+			return false
+		}
+	}
+	return true
+}
