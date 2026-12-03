@@ -175,6 +175,7 @@ BESIDE_THE_CODE = [
     ("internal/nhss/README.md", "internal/nhss/README.ja.md"),
     ("internal/sbi/README.md", "internal/sbi/README.ja.md"),
     ("internal/sgd/README.md", "internal/sgd/README.ja.md"),
+    ("internal/tce/README.md", "internal/tce/README.ja.md"),
     ("internal/tracefile/README.md", "internal/tracefile/README.ja.md"),
 ]
 

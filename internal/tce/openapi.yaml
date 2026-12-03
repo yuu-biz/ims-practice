@@ -1,0 +1,294 @@
+openapi: 3.1.0
+info:
+  title: API of the Trace Collection Entity
+  version: 1.0.0
+  description: |
+    The TCE takes the trace files of TS 32.423 that the network elements
+    send it, one file per Trace Recording Session, keeps them by their
+    Trace Reference, and serves them to the OAM.
+
+    This API is this project's own. TS 32.423 B.2 leaves how a collector
+    takes and stores the files to the product, and TS 32.422 7.1.1 when a
+    network element sends them. The file is the XML of TS 32.423 Annex A,
+    and its name follows B.1.
+
+    A Trace Reference in a path is the 12 upper-case hex digits that a
+    file name carries: the PLMN in 3 octets of BCD, then the Trace ID.
+
+    Every error has the body Error. A path that the API does not have
+    answers 404, and a method that a path does not take 405 with Allow,
+    both with Error too. Times are RFC 3339 in UTC.
+paths:
+  /tce/v1/files/{fileName}:
+    put:
+      operationId: putTraceFile
+      summary: Take a trace file.
+      description: |
+        The name of a file is the name of B.1 of type A, one Trace
+        Recording Session from one sender, as tracefile.Name writes it.
+        The TCE checks the file against the schema of TS 32.423 A.2.2,
+        and checks that the Trace Reference, the Trace Recording Session
+        Reference and the sender type of the name are those of the file.
+        A file sent again with the same octets is answered 200, so a
+        sender that did not learn whether a PUT arrived may send it once
+        more.
+      parameters:
+        - $ref: '#/components/parameters/fileName'
+      requestBody:
+        required: true
+        description: The trace file, of at most 4194304 octets (4 MiB).
+        content:
+          application/xml:
+            schema:
+              type: string
+      responses:
+        '201':
+          description: The TCE stored the file.
+          headers:
+            Location:
+              description: The path of the stored file.
+              required: true
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoredFile'
+        '200':
+          description: The TCE holds a file of this name with the same octets already, and changed nothing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoredFile'
+        '400':
+          description: |
+            The name is not that of a trace file of type A, or holds a
+            path separator; the file breaks the schema or holds what this
+            implementation does not write; or the name gives another
+            Trace Reference, Trace Recording Session Reference or sender
+            type than the file. Nothing is stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The TCE holds a file of this name with other octets. That file stays as it is.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: The body is larger than 4194304 octets. Nothing is stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          description: The operator has the TCE shut down or locked through the maintenance API of its node, so it takes no file now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /tce/v1/trace-sessions/{traceReference}:
+    delete:
+      operationId: deleteTraceSession
+      summary: Remove every file of a Trace Reference.
+      description: A Trace Reference that has no file is removed all the same, so a delete may be sent again.
+      parameters:
+        - $ref: '#/components/parameters/traceReference'
+      responses:
+        '204':
+          description: The TCE holds no file of the Trace Reference now.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /tce/v1/trace-sessions/{traceReference}/files:
+    get:
+      operationId: listTraceFiles
+      summary: The files of a Trace Reference.
+      description: |
+        The earliest first, by the time of the name. A Trace Reference
+        that has no file yet answers an empty list: a Trace Session whose
+        network elements have recorded nothing yet is no error.
+      parameters:
+        - $ref: '#/components/parameters/traceReference'
+      responses:
+        '200':
+          description: The files.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /tce/v1/trace-sessions/{traceReference}/files/{fileName}:
+    get:
+      operationId: getTraceFile
+      summary: A trace file, as the TCE received it.
+      parameters:
+        - $ref: '#/components/parameters/traceReference'
+        - $ref: '#/components/parameters/fileName'
+      responses:
+        '200':
+          description: The file, every octet as it came.
+          content:
+            application/xml:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /tce/v1/trace-sessions/{traceReference}/files/{fileName}/messages:
+    get:
+      operationId: getTraceMessages
+      summary: The messages of a trace file, each with its SIP text.
+      description: |
+        The rawMsg of each msg of the file holds the message in hex, as
+        it crossed the wire; here it is the text of the SIP message. JSON
+        text is UTF-8, so an octet of the message that is not a part of
+        UTF-8, as in a binary body, reads as U+FFFD (the replacement
+        character). The file itself keeps every octet.
+      parameters:
+        - $ref: '#/components/parameters/traceReference'
+        - $ref: '#/components/parameters/fileName'
+      responses:
+        '200':
+          description: The messages, in the order of the file.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+components:
+  parameters:
+    traceReference:
+      name: traceReference
+      in: path
+      required: true
+      description: The Trace Reference, as the file names carry it, such as 00F11000012A for MCC 001, MNC 01 and Trace ID 00012A.
+      schema:
+        $ref: '#/components/schemas/TraceReference'
+    fileName:
+      name: fileName
+      in: path
+      required: true
+      description: The name of a trace file of type A (TS 32.423 B.1), such as A20261203.101500+0900-S-CSCF.scscf-1.00F11000012A.1F.
+      schema:
+        type: string
+        pattern: '^A[0-9]{8}\.[0-9]{6}[+-][0-9]{4}-[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[0-9A-F]{12}\.(0|[1-9A-F][0-9A-F]{0,3})$'
+  responses:
+    BadRequest:
+      description: The Trace Reference or the file name of the path is malformed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: The TCE holds no such file of the Trace Reference.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InternalError:
+      description: The TCE could not read or write its directory, or a stored file no longer reads.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Error:
+      $ref: '../maintenance/openapi.yaml#/components/schemas/Error'
+    TraceReference:
+      type: string
+      pattern: '^[0-9A-F]{12}$'
+    StoredFile:
+      type: object
+      required: [file_name, start, sender_type, sender_name, trace_reference, trace_recording_session_reference, size]
+      properties:
+        file_name:
+          type: string
+        start:
+          description: The time of the first record of the file, to the second as the name gives it.
+          type: string
+          format: date-time
+        sender_type:
+          description: The type of the network element that recorded the file, such as S-CSCF.
+          type: string
+        sender_name:
+          description: The network element of that type, such as scscf-1.
+          type: string
+        trace_reference:
+          $ref: '#/components/schemas/TraceReference'
+        trace_recording_session_reference:
+          description: The Trace Recording Session Reference in upper-case hex without leading zeros, as the name writes it.
+          type: string
+          pattern: '^(0|[1-9A-F][0-9A-F]{0,3})$'
+        size:
+          description: The number of octets of the file.
+          type: integer
+          minimum: 0
+      additionalProperties: false
+    FileList:
+      type: object
+      required: [files]
+      properties:
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/StoredFile'
+      additionalProperties: false
+    Endpoint:
+      type: object
+      required: [address]
+      properties:
+        address:
+          description: The address of the element, or empty for the sender of the file and for the mobile.
+          type: string
+        type:
+          description: The type of the element, such as P-CSCF, when it is known.
+          type: string
+      additionalProperties: false
+    Message:
+      type: object
+      required: [interface, name, time, initiator, target, sip]
+      properties:
+        interface:
+          description: The interface the message crossed, such as Gm or Mw (TS 32.422 5.5).
+          type: string
+        name:
+          description: The method of a request, or the status code and reason phrase of a response.
+          type: string
+        time:
+          description: When the message crossed the wire, to the millisecond.
+          type: string
+          format: date-time
+        initiator:
+          $ref: '#/components/schemas/Endpoint'
+        target:
+          $ref: '#/components/schemas/Endpoint'
+        sip:
+          description: The SIP message as it crossed the wire, with U+FFFD for each octet that is not UTF-8.
+          type: string
+      additionalProperties: false
+    MessageList:
+      type: object
+      required: [messages]
+      properties:
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/Message'
+      additionalProperties: false
