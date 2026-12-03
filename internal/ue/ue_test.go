@@ -41,6 +41,8 @@ import (
 	"github.com/yuu-biz/ims-practice/internal/scscf"
 	"github.com/yuu-biz/ims-practice/internal/sip"
 	"github.com/yuu-biz/ims-practice/internal/sipdns"
+	"github.com/yuu-biz/ims-practice/internal/trace"
+	"github.com/yuu-biz/ims-practice/internal/trace/recorder"
 	"github.com/yuu-biz/ims-practice/internal/ue"
 )
 
@@ -68,7 +70,14 @@ var timers = diameter.Timers{Watchdog: time.Minute, Reconnect: time.Second, Answ
 
 func stackConfig(t *testing.T, cfg sip.Config) *sip.Stack {
 	t.Helper()
-	tr, err := sip.Listen("127.0.0.1:0", quiet())
+	return observedStack(t, nil, cfg)
+}
+
+// observedStack is stackConfig with observe seeing every message of the
+// stack.
+func observedStack(t *testing.T, observe sip.Observer, cfg sip.Config) *sip.Stack {
+	t.Helper()
+	tr, err := sip.ListenObserved("127.0.0.1:0", quiet(), observe)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,6 +280,12 @@ type networkConfig struct {
 	// client, for a test that changes when the PCRF's answers reach the
 	// P-CSCF.
 	policyControl func(policy.PolicyControl) policy.PolicyControl
+	// traceSessions and recording, when set, have the P-CSCF record the
+	// signalling of the users that the Trace Sessions trace, and
+	// pcscfObserver sees every message of both ports of the P-CSCF.
+	traceSessions *trace.Sessions
+	recording     *recorder.Config
+	pcscfObserver sip.Observer
 }
 
 // The UEs of the EPC stub have loopback addresses of their own, as UEs
@@ -408,19 +423,31 @@ func startNetwork(t *testing.T, cfg networkConfig) testNetwork {
 	dns.add(domain, icscfStack.LocalAddr())
 
 	pcscfStore, pcscfLog := pcscf.NewMemoryStore(), &regEventLog{}
-	protectedTransport, err := sip.Listen("127.0.0.1:0", quiet())
+	// The protected port is in the configuration of the P-CSCF, and the
+	// observer of its transport is the P-CSCF's, so the transport hands
+	// its messages on to the observer once there is one.
+	var observing atomic.Pointer[sip.Observer]
+	observe := func(c sip.Capture) {
+		if o := observing.Load(); o != nil {
+			(*o)(c)
+		}
+	}
+	protectedTransport, err := sip.ListenObserved("127.0.0.1:0", quiet(), observe)
 	if err != nil {
 		t.Fatal(err)
 	}
 	protectedPort := protectedTransport.LocalAddr().Port()
 	p, err := pcscf.New(pcscf.Config{Host: "pcscf." + domain, Port: 5060, ProtectedServerPort: int(protectedPort), VisitedNetworkID: domain,
-		Metrics: cfg.metrics},
+		Metrics: cfg.metrics, TraceSessions: cfg.traceSessions, Recording: cfg.recording},
 		dns, pcscfStore, nil, slog.New(regEventHandler{log: pcscfLog}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(p.Close)
-	pcscfStack := stackConfig(t, sip.Config{Admit: p.AdmitUnprotected, OnRequest: p.OnRequest, OnACK: p.OnACK, OnCANCEL: p.OnCANCEL})
+	if o := sip.Observers(p.TraceObserver(), cfg.pcscfObserver); o != nil {
+		observing.Store(&o)
+	}
+	pcscfStack := observedStack(t, observe, sip.Config{Admit: p.AdmitUnprotected, OnRequest: p.OnRequest, OnACK: p.OnACK, OnCANCEL: p.OnCANCEL})
 	var epcAPI string
 	if cfg.epc {
 		epcAPI = startEPC(t, p, pcscfStack.LocalAddr().Addr(), cfg)
