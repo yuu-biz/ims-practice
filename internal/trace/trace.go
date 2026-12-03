@@ -205,7 +205,7 @@ func (ne NEType) check(p Parameters) (Parameters, error) {
 	case len(t.TraceTargetValueList) != 1:
 		return invalid("trace_target_value_list holds %d public user identities, and a Trace Session here traces one", len(t.TraceTargetValueList))
 	}
-	identity, err := publicIdentity(p.TraceTarget.TraceTargetValueList[0])
+	identity, err := PublicIdentity(p.TraceTarget.TraceTargetValueList[0])
 	if err != nil {
 		return invalid("trace_target_value_list: %v", err)
 	}
@@ -221,7 +221,7 @@ func (ne NEType) check(p Parameters) (Parameters, error) {
 		return invalid("triggering_events %q: an IMS network element has one triggering event, %s",
 			p.TriggeringEvents, SIPSessionOrStandaloneTransaction)
 	}
-	tce, err := collectionEntityAddress(p.TraceCollectionEntityIPAddress)
+	tce, err := CollectionEntityAddress(p.TraceCollectionEntityIPAddress)
 	if err != nil {
 		return invalid("trace_collection_entity_ip_address %v", err)
 	}
@@ -237,12 +237,12 @@ func (ne NEType) check(p Parameters) (Parameters, error) {
 	return p, nil
 }
 
-// collectionEntityAddress returns the address of the Trace Collection
+// CollectionEntityAddress returns the address of the Trace Collection
 // Entity as the network element keeps it, or why it is not one that
 // every instance of the role can send the files to. An IPv4-mapped IPv6
 // address is the IPv4 address, so that two activations that write one
 // address apart are the same parameters.
-func collectionEntityAddress(addr netip.Addr) (netip.Addr, error) {
+func CollectionEntityAddress(addr netip.Addr) (netip.Addr, error) {
 	switch {
 	case !addr.IsValid():
 		return netip.Addr{}, errors.New("is required, an IPv4 or an IPv6 address")
@@ -267,12 +267,12 @@ func collectionEntityAddress(addr netip.Addr) (netip.Addr, error) {
 // 2.3.4), with a user part as long again.
 const maxIdentityLength = 512
 
-// publicIdentity returns the public user identity s in the form
+// PublicIdentity returns the public user identity s in the form
 // ims.CanonicalURI gives, or why a Trace Session does not trace it. The
 // canonical form leaves out what s names beyond the user and the host,
 // so an identity with a password, parameters or headers is refused
 // rather than traced as another URI than the one sent.
-func publicIdentity(s string) (string, error) {
+func PublicIdentity(s string) (string, error) {
 	if len(s) > maxIdentityLength {
 		return "", fmt.Errorf("a public user identity of %d octets, longer than %d", len(s), maxIdentityLength)
 	}
