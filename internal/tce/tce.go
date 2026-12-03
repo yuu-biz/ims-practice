@@ -47,15 +47,38 @@ type TCE struct {
 }
 
 // New makes a TCE that keeps its files under dir, which it makes if
-// there is none, so that a directory that cannot be written to stops
-// the node at the start rather than at the first file.
+// there is none, and checks that dir takes a file and a hard link to
+// it, so that a directory that the TCE cannot store files in stops the
+// node at the start rather than at the first file.
 func New(dir string, log *slog.Logger) (*TCE, error) {
 	// The files hold the signalling of the traced users, so the
 	// directory is the TCE's own.
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("tce: %w", err)
 	}
+	if err := probe(dir); err != nil {
+		return nil, fmt.Errorf("tce: %w", err)
+	}
 	return &TCE{dir: dir, log: log}, nil
+}
+
+// probe creates a file in dir and links it to a second name, the two
+// steps by which link stores a trace file, and removes both. Their
+// names start with a dot, as those of the temporary files of link do.
+func probe(dir string) error {
+	f, err := os.CreateTemp(dir, ".probe-")
+	if err != nil {
+		return fmt.Errorf("the directory %s takes no file: %w", dir, err)
+	}
+	defer os.Remove(f.Name())
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("the directory %s takes no file: %w", dir, err)
+	}
+	linked := f.Name() + ".link"
+	if err := os.Link(f.Name(), linked); err != nil {
+		return fmt.Errorf("the directory %s takes no hard link, with which the TCE gives each trace file its name: %w", dir, err)
+	}
+	return os.Remove(linked)
 }
 
 // StoredFile is a trace file that the TCE holds: the fields of its name

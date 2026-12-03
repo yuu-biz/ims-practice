@@ -664,6 +664,34 @@ func TestANewTCEMakesItsDirectory(t *testing.T) {
 	if _, err := New(filepath.Join(file, "tce"), quiet()); err == nil {
 		t.Error("a TCE under a file started")
 	}
+	// The start leaves the directory as it found it.
+	if _, err := New(dir, quiet()); err != nil {
+		t.Fatal(err)
+	}
+	if got := entries(t, dir); len(got) != 0 {
+		t.Errorf("after the start the directory holds %v, want nothing", got)
+	}
+}
+
+// TestANewTCEStopsOnADirectoryThatTakesNoFile: the TCE stores a file by
+// creating it and linking it to its name. An existing directory that
+// takes no file stops the start, with an error that says so, rather
+// than the first trace file.
+func TestANewTCEStopsOnADirectoryThatTakesNoFile(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(dir, 0o700) })
+	if f, err := os.CreateTemp(dir, ".probe-"); err == nil {
+		f.Close()
+		os.Remove(f.Name())
+		t.Skip("this process writes to a directory of mode 0500, as root does")
+	}
+	_, err := New(dir, quiet())
+	if err == nil || !strings.Contains(err.Error(), "takes no file") {
+		t.Errorf("New on a directory of mode 0500 = %v, want an error that it takes no file", err)
+	}
 }
 
 // wait waits for wg, and fails t when it takes longer than d.
