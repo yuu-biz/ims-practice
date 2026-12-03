@@ -55,6 +55,7 @@ import (
 	"github.com/yuu-biz/ims-practice/internal/sip"
 	"github.com/yuu-biz/ims-practice/internal/sms"
 	"github.com/yuu-biz/ims-practice/internal/smsc"
+	"github.com/yuu-biz/ims-practice/internal/trace"
 )
 
 const (
@@ -1176,6 +1177,10 @@ func TestRoleStoresAreTheSharedStoreOfTheNode(t *testing.T) {
 		{string(config.RolePCSCF), func(s roleStores) error {
 			ue := sip.Destination{Transport: sip.UDP, Addr: netip.MustParseAddrPort("172.28.0.100:5060")}
 			_, _, err := pcscfStore(s, quiet()).Association(ctx, ue)
+			return err
+		}},
+		{string(config.RolePCSCF) + " trace sessions", func(s roleStores) error {
+			_, _, err := traceSessions(s, trace.PCSCF, quiet()).List(ctx, "", 1)
 			return err
 		}},
 		{string(config.RoleMMTel), func(s roleStores) error {
