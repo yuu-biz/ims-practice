@@ -689,6 +689,51 @@ func TestThePassivePortsOfTheRange(t *testing.T) {
 	}
 }
 
+// TestThePassivePortIsFreeOnceTheFileCame: the passive port of a STOR
+// is free as soon as the file came, while Store still takes it, so that
+// another session gets the port of a range of one.
+func TestThePassivePortIsFreeOnceTheFileCame(t *testing.T) {
+	free, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := free.Addr().(*net.TCPAddr).Port
+	free.Close()
+	storing, release := make(chan struct{}), make(chan struct{})
+	s := &Server{User: user, Password: password, MaxFileSize: limit, Log: quiet(),
+		PassivePorts: PortRange{uint16(port), uint16(port)},
+		Store: func(string, []byte) Reply {
+			close(storing)
+			<-release
+			return Reply{226, "ok"}
+		}}
+	addr := run(t, s)
+	first := dialControl(t, addr)
+	first.login()
+	if r := first.send("EPSV"); r.Code == 425 {
+		t.Skipf("another process took port %d: %v", port, r)
+	}
+	data := dialData(t, net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	first.want("STOR A.x", 150)
+	data.Write([]byte("x"))
+	data.Close()
+	select {
+	case <-storing:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Store was not called within 5s")
+	}
+	second := dialControl(t, addr)
+	second.login()
+	r := second.send("EPSV")
+	close(release)
+	if got, err := epsvPort(r.Text); r.Code != 229 || err != nil || got != port {
+		t.Errorf("EPSV while Store takes the file of another session = %v, want port %d", r, port)
+	}
+	if r := first.read(); r.Code != 226 {
+		t.Errorf("the end of STOR = %v, want 226", r)
+	}
+}
+
 // TestCloseCutsAnUploadShort: Close ends a session that is in the
 // middle of a file, and the part of the file that came never reaches
 // Store.
