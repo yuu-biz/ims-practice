@@ -434,6 +434,7 @@ NODES = {
     "lab": ("internal/lab",),
     "oam": ("internal/oam", "internal/kvstore/oamstore"),
     "fault": ("internal/fault",),
+    "tce": ("internal/tce",),
     "dns": (),
     "ue": ("cmd/ue",),
     "oss": ("cmd/oss",),

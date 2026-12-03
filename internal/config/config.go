@@ -68,9 +68,13 @@ const (
 	// the network through which Diameter enters and leaves it (GSMA IR.88
 	// 3.1.3.2).
 	RoleDEA Role = "dea"
+	// RoleTCE is the Trace Collection Entity, which keeps the trace files
+	// that the network elements send it (TS 32.421 4.2). It sends no
+	// signalling.
+	RoleTCE Role = "tce"
 )
 
-var knownRoles = []Role{RoleHSS, RoleICSCF, RoleSCSCF, RolePCSCF, RoleAGW, RoleLab, RoleOAM, RoleIPSMGW, RoleSC, RoleEPC, RoleMMTel, RoleMRFP, RoleMRFC, RoleIBCF, RoleFault, RoleDEA}
+var knownRoles = []Role{RoleHSS, RoleICSCF, RoleSCSCF, RolePCSCF, RoleAGW, RoleLab, RoleOAM, RoleIPSMGW, RoleSC, RoleEPC, RoleMMTel, RoleMRFP, RoleMRFC, RoleIBCF, RoleFault, RoleDEA, RoleTCE}
 
 // Config is a node's validated configuration. Each role's section is
 // set exactly when the node has that role.
@@ -113,6 +117,7 @@ type Config struct {
 	Lab   *Lab
 	OAM   *OAM
 	Fault *Fault
+	TCE   *TCE
 }
 
 // Diameter is the node's Diameter identity and connections.
@@ -219,6 +224,7 @@ type rawConfig struct {
 	Lab   *rawLab   `yaml:"lab"`
 	OAM   *rawOAM   `yaml:"oam"`
 	Fault *rawFault `yaml:"fault"`
+	TCE   *rawTCE   `yaml:"tce"`
 }
 
 type rawDiameter struct {
@@ -514,6 +520,17 @@ func (raw rawConfig) validate(dir string) (Config, error) {
 		cfg.Fault = &c
 	}
 
+	if err := section("tce", raw.TCE != nil, cfg.HasRole(RoleTCE), "the tce role"); err != nil {
+		return Config{}, err
+	}
+	if raw.TCE != nil {
+		c, err := raw.TCE.validate()
+		if err != nil {
+			return Config{}, fmt.Errorf("tce: %w", err)
+		}
+		cfg.TCE = &c
+	}
+
 	if err := section("dea", raw.DEA != nil, cfg.HasRole(RoleDEA), "the dea role"); err != nil {
 		return Config{}, err
 	}
@@ -657,6 +674,7 @@ func (c Config) checkPorts() error {
 		{"the HTTP server of the lab role", c.Lab != nil, func() string { return c.Lab.HTTPListen }},
 		{"the HTTP server of the oam role", c.OAM != nil, func() string { return c.OAM.HTTPListen }},
 		{"the API of the fault role", c.Fault != nil, func() string { return c.Fault.HTTPListen }},
+		{"the API of the tce role", c.TCE != nil, func() string { return c.TCE.HTTPListen }},
 		{"the maintenance listener", c.Maintenance != nil, func() string { return c.Maintenance.Listen }},
 	} {
 		if !l.set {

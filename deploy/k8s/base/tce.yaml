@@ -1,0 +1,72 @@
+# The TCE, the Trace Collection Entity. A Deployment, like the OAM
+# (oam.yaml): it keeps no identity a peer depends on. The activation of
+# a Trace Session names the TCE by an IP address (TS 32.422 5.9), so its
+# Service has a ClusterIP, which stays the same while the Pods come and
+# go. The cluster picks that address; the Service does not fix it, so a
+# Service made again gets another one.
+apiVersion: v1
+kind: Service
+metadata:
+  name: tce
+spec:
+  selector:
+    app.kubernetes.io/name: tce
+  ports:
+    # The API of the TCE, under /tce/v1/. It asks for no password and
+    # hands out the signalling of the traced users, so nothing exposes it
+    # outside the cluster.
+    - name: http
+      port: 8080
+      protocol: TCP
+    # The maintenance API, which the OAM reaches at the name of the TCE
+    # in the home network domain, a CNAME of this Service.
+    - name: maintenance
+      port: 8085
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tce
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tce
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tce
+    spec:
+      terminationGracePeriodSeconds: 10
+      dnsConfig:
+        options:
+          - name: ndots
+            value: "1"
+      containers:
+        - name: ims
+          image: ims-practice/ims:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+            - name: maintenance
+              containerPort: 8085
+              protocol: TCP
+          volumeMounts:
+            - name: config
+              mountPath: /etc/ims
+              readOnly: true
+            - name: data
+              mountPath: /var/lib/ims/tce
+      volumes:
+        - name: config
+          configMap:
+            name: tce-config
+        # The trace files. They live as long as the Pod here. Several
+        # Pods of the TCE may share a directory, so a cluster that runs
+        # more than one, or keeps the files past one Pod, mounts a volume
+        # that its Pods share here instead.
+        - name: data
+          emptyDir: {}

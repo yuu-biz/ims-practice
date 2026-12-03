@@ -68,6 +68,7 @@ The capture files stay in `captures/` until you delete them.
 | `agw` | 172.28.0.50 | Media relay in the IMS-AGW role, controlled by the P-CSCF. |
 | `lab` | 172.28.0.60 | The Lab at http://localhost:8080, and the HEP collector. |
 | `oam` | 172.28.0.65 | The OAM server, which operates the nodes through their maintenance API and the subscribers through the provisioning API of the HSS. |
+| `tce` | 172.28.0.67 | The TCE, the Trace Collection Entity, which takes the trace files of TS 32.423 and keeps them by their Trace Reference. |
 | `ipsmgw` | 172.28.0.70 | IP-SM-GW, the application server of SMS over IP. |
 | `sc` | 172.28.0.71 | Service Centre of SMS, which holds the short messages and delivers them. |
 | `mmtel` | 172.28.0.75 | MMTel AS, the application server of the supplementary services. |
@@ -118,7 +119,7 @@ Some packages under `internal` are in the repository but in none of the nodes ab
 
 ### The HTTP APIs
 
-Besides SIP and Diameter, the nodes talk HTTP: the maintenance API of each node, the OAM API and the interface of the OAM towards an OSS, the provisioning API of the HSS, the Lab, the UE simulators and the media relays. [The HTTP APIs](apis.md) tells which of them follow a 3GPP specification and which are this project's own, each with its OpenAPI file.
+Besides SIP and Diameter, the nodes talk HTTP: the maintenance API of each node, the OAM API and the interface of the OAM towards an OSS, the provisioning API of the HSS, the API of the TCE, the Lab, the UE simulators and the media relays. [The HTTP APIs](apis.md) tells which of them follow a 3GPP specification and which are this project's own, each with its OpenAPI file.
 
 ## Other ways to run it
 

@@ -53,6 +53,7 @@ docker compose up -d --build
 | ラボ | `lab` | 172.28.0.60 | |
 | OAM のサーバー | `oam` | 172.28.0.65 | |
 | OSS の代わり | `oss` | 172.28.0.66 | `oss` |
+| TCE（Trace Collection Entity） | `tce` | 172.28.0.67 | |
 | IP-SM-GW | `ipsmgw` | 172.28.0.70 | |
 | SMS のサービスセンタ | `sc` | 172.28.0.71 | |
 | MMTel AS | `mmtel` | 172.28.0.75 | |

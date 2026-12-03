@@ -69,6 +69,7 @@ import (
 	"github.com/yuu-biz/ims-practice/internal/sip"
 	"github.com/yuu-biz/ims-practice/internal/sipdns"
 	"github.com/yuu-biz/ims-practice/internal/smsc"
+	"github.com/yuu-biz/ims-practice/internal/tce"
 	"github.com/yuu-biz/ims-practice/internal/xcap"
 )
 
@@ -707,6 +708,23 @@ func run(configPath string, log *slog.Logger, level *slog.LevelVar) error {
 		stop := startFaultAgent(ctx, api, *c, roleLog, cancel)
 		defer stop()
 	}
+	if c := cfg.TCE; c != nil {
+		roleLog := log.With("role", config.RoleTCE)
+		collector, err := tce.New(c.DataDir, roleLog)
+		if err != nil {
+			return err
+		}
+		managed = append(managed, managedRole{function: collector.Function(), manage: collector.Manage})
+		// Close, not Shutdown, on the way out: a file whose PUT is cut
+		// short is never given its name, so no file is left half
+		// written, and the sender learns that the PUT failed.
+		api := &http.Server{Addr: c.HTTPListen, Handler: collector.Handler()}
+		if err := serveHTTP(api, "tce HTTP server", roleLog, cancel); err != nil {
+			return err
+		}
+		defer api.Close()
+		roleLog.Info("tce listening", "http", c.HTTPListen, "data_dir", c.DataDir)
+	}
 	if c := cfg.Maintenance; c != nil {
 		l, err := net.Listen("tcp", c.Listen)
 		if err != nil {
@@ -1318,6 +1336,14 @@ type configurationView struct {
 	SC     *scView     `json:"sc,omitempty"`
 	AGW    *agwView    `json:"agw,omitempty"`
 	MRFP   *agwView    `json:"mrfp,omitempty"`
+	TCE    *tceView    `json:"tce,omitempty"`
+}
+
+// tceView is the TCE of the configuration view: where its API listens
+// and where it keeps the trace files.
+type tceView struct {
+	HTTPListen string `json:"http_listen"`
+	DataDir    string `json:"data_dir"`
 }
 
 // hssView is the HSS of the configuration view: where its provisioning
@@ -1555,6 +1581,9 @@ func newConfigurationView(cfg config.Config) configurationView {
 			v.MRFP.Announcements = append(v.MRFP.Announcements, name)
 		}
 		slices.Sort(v.MRFP.Announcements)
+	}
+	if c := cfg.TCE; c != nil {
+		v.TCE = &tceView{HTTPListen: c.HTTPListen, DataDir: c.DataDir}
 	}
 	return v
 }

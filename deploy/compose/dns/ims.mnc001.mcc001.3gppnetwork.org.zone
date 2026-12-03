@@ -2,7 +2,7 @@
 ; format of TS 23.003. MCC 001 and MNC 01 are test values.
 $ORIGIN ims.mnc001.mcc001.3gppnetwork.org.
 $TTL 60
-@         IN SOA dns hostmaster 7 3600 600 86400 60
+@         IN SOA dns hostmaster 8 3600 600 86400 60
 @         IN NS  dns
 
 ; RFC 3263 4.1: the P-CSCF asks for NAPTR records of the domain in the
@@ -34,6 +34,8 @@ pcrf      IN A     172.28.0.80
 ; which the MRFC controls.
 mrfc      IN A     172.28.0.85
 mrfp      IN A     172.28.0.86
+; The TCE, which the OAM reaches by this name.
+tce       IN A     172.28.0.67
 
 ; The subdomain of the conference URIs, public service identities that
 ; the MMTel AS hosts (TS 23.228 5.4.12.3). As for the home domain, NAPTR

@@ -12,8 +12,9 @@
 // which activates the Trace Sessions. It carries no call and no
 // registration.
 //
-// The files are in the directory that New is given, one directory per
-// Trace Reference:
+// The files are in the directory that New is given, data_dir of the tce
+// section of the node's configuration, one directory per Trace
+// Reference:
 //
 //	<directory>/<Trace Reference>/<file name>
 //

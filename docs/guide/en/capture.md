@@ -53,6 +53,7 @@ The nodes use these addresses. The Service column is the name in `compose.yaml`.
 | Lab | `lab` | 172.28.0.60 | |
 | OAM server | `oam` | 172.28.0.65 | |
 | OSS stand-in | `oss` | 172.28.0.66 | `oss` |
+| TCE, the Trace Collection Entity | `tce` | 172.28.0.67 | |
 | IP-SM-GW | `ipsmgw` | 172.28.0.70 | |
 | Service Centre of SMS | `sc` | 172.28.0.71 | |
 | MMTel AS | `mmtel` | 172.28.0.75 | |

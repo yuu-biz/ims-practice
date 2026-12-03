@@ -422,7 +422,7 @@ The directories, the nodes and their addresses, the lists of packages, the handl
 | `scscf` | 172.28.0.30 | `scscf` | `scscf.yaml` |
 | `pcscf` | 172.28.0.40 | `pcscf` | `pcscf.yaml` |
 | `agw` | 172.28.0.50 | `agw` | `agw.yaml` |
-| `lab`, `oam` | 172.28.0.60, 65 | `lab`, `oam` | `lab.yaml`, `oam.yaml` |
+| `lab`, `oam`, `tce` | 172.28.0.60, 65, 67 | `lab`, `oam`, `tce` | `lab.yaml`, `oam.yaml`, `tce.yaml` |
 | `ipsmgw`, `sc`, `mmtel` | 172.28.0.70, 71, 75 | `ipsmgw`, `sc`, `mmtel` | `ipsmgw.yaml`, `sc.yaml`, `mmtel.yaml` |
 | `epc`, `mrfc`, `mrfp` | 172.28.0.80, 85, 86 | `epc`, `mrfc`, `mrfp` | `epc.yaml`, `mrfc.yaml`, `mrfp.yaml` |
 | `ue`, `ue2`, `ue3` | 172.28.0.100, 101, 103 | `cmd/ue` | command line |

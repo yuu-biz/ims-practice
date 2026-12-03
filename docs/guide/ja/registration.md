@@ -512,7 +512,7 @@ HSS は、変更の push を設定と一緒に置きます。push は、一度�
 
 このポートはホストのどのアドレスにもありません。この API はノードの設定を変え、どの加入の資格情報も入っている書庫を渡します。そのうえパスワードを求めません。そのため以下の要求は、ノードの保守用の API への要求と同じく、OAM のコンテナの中から送ります。
 
-`deploy/compose/oam.yaml` に書いた一覧には、保守用の API を出す 10 台が入っています。3 つの CSCF、HSS、MMTel AS、MRFC、IP-SM-GW、サービスセンタと、2 つのメディア中継のノードです。1 回の要求で全台の状態を読めます。
+`deploy/compose/oam.yaml` に書いた一覧には、保守用の API を出す 11 台が入っています。3 つの CSCF、HSS、MMTel AS、MRFC、IP-SM-GW、サービスセンタ、2 つのメディア中継のノードと、トレースのファイルを置く TCE です。1 回の要求で全台の状態を読めます。
 
 ```sh
 docker compose exec oam wget -qO - http://127.0.0.1:8080/oam/v1/state

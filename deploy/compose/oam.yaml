@@ -72,6 +72,9 @@ oam:
     - name: mrfp
       roles: [mrfp]
       maintenance: http://mrfp.ims.mnc001.mcc001.3gppnetwork.org:8085
+    - name: tce
+      roles: [tce]
+      maintenance: http://tce.ims.mnc001.mcc001.3gppnetwork.org:8085
 # The maintenance listener of the node: /metrics for Prometheus to
 # scrape, where the OAM counts the alarm notifications it sent to the
 # OSSs and whether each was delivered. The OAM role has no maintenance

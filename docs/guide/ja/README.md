@@ -68,6 +68,7 @@ docker compose --profile ue --profile phones --profile volte --profile oss down 
 | `agw` | 172.28.0.50 | IMS-AGW の役割のメディア中継。P-CSCF が制御します。 |
 | `lab` | 172.28.0.60 | http://localhost:8080 のラボと、HEP の収集先。 |
 | `oam` | 172.28.0.65 | OAM のサーバー。ノードを保守用の API で、加入者を HSS のプロビジョニングの API で操作します。 |
+| `tce` | 172.28.0.67 | TCE（Trace Collection Entity）。TS 32.423 のトレースのファイルを受け、Trace Reference ごとに置きます。 |
 | `ipsmgw` | 172.28.0.70 | IP-SM-GW。SMS over IP のアプリケーションサーバーです。 |
 | `sc` | 172.28.0.71 | SMS のサービスセンタ。ショートメッセージを預かり、配達します。 |
 | `mmtel` | 172.28.0.75 | MMTel AS。付加サービスのアプリケーションサーバーです。 |
@@ -118,7 +119,7 @@ UE はプロファイルに入れてあるので、`docker compose up` では起
 
 ### HTTP の API
 
-ノードは、SIP と Diameter のほかに HTTP でも話します。各ノードの保守の API、OAM の API と OSS に向けた OAM のインタフェース、HSS のプロビジョニングの API、ラボ、UE シミュレータ、メディア中継ノードの API です。どれが 3GPP の仕様に従い、どれがこのプロジェクト独自のものかを、それぞれの OpenAPI のファイルとともに [HTTP の API](apis.md) に並べています。
+ノードは、SIP と Diameter のほかに HTTP でも話します。各ノードの保守の API、OAM の API と OSS に向けた OAM のインタフェース、HSS のプロビジョニングの API、TCE の API、ラボ、UE シミュレータ、メディア中継ノードの API です。どれが 3GPP の仕様に従い、どれがこのプロジェクト独自のものかを、それぞれの OpenAPI のファイルとともに [HTTP の API](apis.md) に並べています。
 
 ## ほかの動かし方
 
