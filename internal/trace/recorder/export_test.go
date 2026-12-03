@@ -32,3 +32,22 @@ func NewWithTiming(cfg Config, t Timing) (*Recorder, error) {
 // ZeroKeys is zeroKeys, for the forms of WWW-Authenticate that no
 // message of the network has.
 var ZeroKeys = zeroKeys
+
+// Holds reports what the holds of r keep: the requests whose hold is
+// open, the Call-IDs they hold, and the requests remembered so that
+// their copies open no hold.
+func Holds(r *Recorder) (requests, calls, seen int) {
+	r.holds.mu.Lock()
+	defer r.holds.mu.Unlock()
+	for _, h := range r.holds.byCall {
+		requests += len(h.open)
+	}
+	return requests, len(r.holds.byCall), len(r.holds.seen.at)
+}
+
+// The bounds of the holds.
+const (
+	MaxHolds = maxHolds
+	MaxHeld  = maxHeld
+	MaxSeen  = maxSeen
+)

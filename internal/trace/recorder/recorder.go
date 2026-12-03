@@ -59,6 +59,20 @@ const (
 	// queueSize bounds the messages that wait for the writer. A call is
 	// a few dozen messages at the P-CSCF, far fewer than this.
 	queueSize = 4096
+	// maxHolds bounds the requests whose hold is open at once. A request
+	// that the role takes up holds its Call-ID while the role works out
+	// whom it is for; one that the role never gets, until holdLimit. Any
+	// source may send such requests, before any screen, so without a
+	// bound a flood of them would fill the memory of the process.
+	maxHolds = 1024
+	// maxHeld bounds the messages that one hold keeps: those of its
+	// Call-ID that cross the node while the role works, the 100 (Trying)
+	// and the other leg of a call, a few of them.
+	maxHeld = 64
+	// maxSeen bounds the requests that the holds remember for as long as
+	// copies of them may come (retransmissions), far more than a node
+	// of the size of this network receives in that time.
+	maxSeen = 8192
 	// maxAttempts bounds the rounds of a write that other instances keep
 	// overtaking, as kvjson.Modify does.
 	maxAttempts = 100
@@ -171,7 +185,7 @@ func newRecorder(cfg Config, t timing) (*Recorder, error) {
 		return nil, err
 	}
 	r := &Recorder{cfg: cfg, t: t, c: kvjson.New(cfg.Store, cfg.KV, cfg.NE.Role), log: cfg.Log, counted: counted,
-		queue: make(chan item, queueSize), holds: holds{byCall: map[string]*hold{}, seen: map[requestKey]bool{}},
+		queue: make(chan item, queueSize), holds: holds{byCall: map[string]*hold{}, seen: recent{at: map[requestKey]time.Time{}}},
 		stop: make(chan struct{})}
 	r.writing.Go(r.write)
 	r.stopSweep = r.sweep()
@@ -219,13 +233,50 @@ func keyOf(m *sip.Message) requestKey {
 // holds are the Call-IDs whose messages wait in this process for the
 // role to hand over a request of theirs (doc.go). Like a transaction,
 // a hold lasts no longer than one request takes, and holds nothing that
-// another instance needs.
+// another instance needs. Each part of it is bounded: the open requests
+// by maxHolds, the messages of one hold by maxHeld, the requests
+// remembered by maxSeen.
 type holds struct {
 	mu     sync.Mutex
 	byCall map[string]*hold
-	// seen are the requests that opened a hold, for as long as copies of
-	// them may come.
-	seen map[requestKey]bool
+	// requests counts the open requests of byCall.
+	requests int
+	// seen are the requests that came to open a hold, for as long as
+	// copies of them may come.
+	seen recent
+}
+
+// recent remembers at most maxSeen requests, each for retransmissions
+// after it came, and forgets the oldest to remember another.
+type recent struct {
+	at map[requestKey]time.Time
+	// ring holds the requests in the order they came; next is where the
+	// next one goes, in place of the oldest once the ring is full.
+	ring []remembered
+	next int
+}
+
+type remembered struct {
+	key requestKey
+	at  time.Time
+}
+
+func (s *recent) has(k requestKey, now time.Time, window time.Duration) bool {
+	at, ok := s.at[k]
+	return ok && now.Sub(at) < window
+}
+
+func (s *recent) add(k requestKey, now time.Time) {
+	if len(s.ring) < maxSeen {
+		s.ring = append(s.ring, remembered{key: k, at: now})
+	} else {
+		if old := s.ring[s.next]; s.at[old.key].Equal(old.at) {
+			delete(s.at, old.key)
+		}
+		s.ring[s.next] = remembered{key: k, at: now}
+		s.next = (s.next + 1) % maxSeen
+	}
+	s.at[k] = now
 }
 
 type hold struct {
@@ -254,11 +305,14 @@ func (r *Recorder) observe(c sip.Capture) {
 	it := item{facts: f, message: messageOf(c, iface)}
 	r.holds.mu.Lock()
 	defer r.holds.mu.Unlock()
-	if h := r.holds.byCall[f.callID]; h != nil {
+	switch h := r.holds.byCall[f.callID]; {
+	case h == nil:
+		r.enqueue(it)
+	case len(h.held) >= maxHeld:
+		r.counted.lost(r.cfg.NE.Role, lostHoldFull)
+	default:
 		h.held = append(h.held, it)
-		return
 	}
-	r.enqueue(it)
 }
 
 func messageOf(c sip.Capture, iface trace.Interface) message {
@@ -267,7 +321,10 @@ func messageOf(c sip.Capture, iface trace.Interface) message {
 }
 
 // open opens the hold of the Call-ID of k for the request k, unless a
-// copy of it opened one already.
+// copy of it came already. With maxHolds requests open, it opens none:
+// the messages of the Call-ID go to the queue as they come, and the
+// request still comes from Begin, but a message that comes before
+// Begin has started the recording misses it.
 //
 // SIMPLIFIED: TS 32.421 5.1. At depth Maximum the trace takes every
 // signalling message of the traced user whole, and a copy of a request
@@ -278,15 +335,16 @@ func messageOf(c sip.Capture, iface trace.Interface) message {
 func (r *Recorder) open(k requestKey) {
 	r.holds.mu.Lock()
 	defer r.holds.mu.Unlock()
-	if r.holds.seen[k] {
+	now := time.Now()
+	if r.holds.seen.has(k, now, r.t.retransmissions) {
 		return
 	}
-	r.holds.seen[k] = true
-	time.AfterFunc(r.t.retransmissions, func() {
-		r.holds.mu.Lock()
-		delete(r.holds.seen, k)
-		r.holds.mu.Unlock()
-	})
+	r.holds.seen.add(k, now)
+	if r.holds.requests >= maxHolds {
+		r.counted.holdsNotOpened.Inc(r.cfg.NE.Role)
+		return
+	}
+	r.holds.requests++
 	h := r.holds.byCall[k.callID]
 	if h == nil {
 		h = &hold{open: map[requestKey]bool{}}
@@ -312,6 +370,7 @@ func (r *Recorder) closeLocked(k requestKey) bool {
 		return false
 	}
 	delete(h.open, k)
+	r.holds.requests--
 	if len(h.open) == 0 {
 		delete(r.holds.byCall, k.callID)
 		for _, it := range h.held {
