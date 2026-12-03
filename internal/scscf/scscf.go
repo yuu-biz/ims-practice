@@ -22,12 +22,14 @@ import (
 	"github.com/yuu-biz/ims-practice/internal/cx"
 	"github.com/yuu-biz/ims-practice/internal/diameter"
 	"github.com/yuu-biz/ims-practice/internal/ims"
+	"github.com/yuu-biz/ims-practice/internal/kvstore/kvjson"
 	"github.com/yuu-biz/ims-practice/internal/maintenance"
 	"github.com/yuu-biz/ims-practice/internal/metrics"
 	"github.com/yuu-biz/ims-practice/internal/reginfo"
 	"github.com/yuu-biz/ims-practice/internal/sip"
 	"github.com/yuu-biz/ims-practice/internal/sipdns"
 	"github.com/yuu-biz/ims-practice/internal/trace"
+	"github.com/yuu-biz/ims-practice/internal/trace/recorder"
 )
 
 // HSS is how the S-CSCF reaches the HSS over Cx.
@@ -89,6 +91,12 @@ type Config struct {
 	// reads them. Nil leaves the S-CSCF without them, and the
 	// maintenance API answers 404 for them.
 	TraceSessions *trace.Sessions
+	// Recording, when set with TraceSessions, has the S-CSCF record the
+	// signalling of the users that the Trace Sessions trace, and send
+	// the files to their TCE (record.go). The S-CSCF fills in the type of
+	// network element, the Trace Sessions, how it tells the interfaces
+	// apart, the metrics and the log. Nil records nothing.
+	Recording *recorder.Config
 }
 
 // role is the name of the role in the configuration file: the value of
@@ -131,6 +139,13 @@ type SCSCF struct {
 	// managed is the administrative state that the maintenance API of
 	// the node keeps for the S-CSCF; nil without one.
 	managed atomic.Pointer[maintenance.ManagedFunction]
+	// recorder records the signalling of the users that the Trace
+	// Sessions trace; nil without Config.Recording (record.go). peers is
+	// where the S-CSCF keeps for it the addresses of the application
+	// servers, for peerLifetime each.
+	recorder     *recorder.Recorder
+	peers        *kvjson.Client
+	peerLifetime time.Duration
 }
 
 // New returns an S-CSCF and starts its sweep, which handles the expiries
@@ -172,6 +187,9 @@ func New(cfg Config, hss HSS, node *diameter.Node, store Store, resolver Resolve
 	}
 	s := &SCSCF{cfg: cfg, hss: hss, node: node, store: store, resolver: resolver, log: log, users: cfg.UserLocks,
 		registrations: registrations, sessions: sessions, measured: measured}
+	if err := s.startRecorder(); err != nil {
+		return nil, err
+	}
 	s.stopSweep = s.sweep()
 	return s, nil
 }
@@ -181,8 +199,15 @@ func New(cfg Config, hss HSS, node *diameter.Node, store Store, resolver Resolve
 // NOTIFYs and the SARs of the expiries it claimed go out. A node calls
 // it before it closes the stack and the Cx connections of the S-CSCF.
 // An expiry that this instance had claimed and not handled is handled
-// by another instance of the S-CSCF once the claim runs out.
-func (s *SCSCF) Close() { s.stopSweep() }
+// by another instance of the S-CSCF once the claim runs out. The
+// recorder stops alike: a recording that this instance was exporting is
+// exported by another one.
+func (s *SCSCF) Close() {
+	s.stopSweep()
+	if s.recorder != nil {
+		s.recorder.Close()
+	}
+}
 
 // lockFailed answers a request whose user the S-CSCF could not lock
 // (500, RFC 3261 21.5.1). Another instance may be handling the user, so
@@ -246,9 +271,11 @@ func (s *SCSCF) register(st *sip.ServerTransaction) {
 	req := st.Request
 	publicID, err := ims.PublicIdentity(req.Get("To"))
 	if err != nil {
+		s.record(st)
 		s.respond(st, 400, nil)
 		return
 	}
+	s.record(st, publicID)
 	privateID, creds, err := ims.PrivateIdentity(req, publicID)
 	if err != nil {
 		s.respond(st, 400, nil)

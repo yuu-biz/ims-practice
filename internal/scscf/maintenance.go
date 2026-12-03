@@ -69,9 +69,11 @@ func (s *SCSCF) carriesOn(req *sip.Message) bool {
 // refuse answers a request that would start something new while the
 // S-CSCF is not UNLOCKED: 503 (Service Unavailable) with Retry-After
 // (RFC 3261 21.5.4). The client sends the request to the next instance
-// (RFC 3263 4.3).
+// (RFC 3263 4.3). The S-CSCF has not read whom the request is for, so
+// the recorder gets it with no one.
 func (s *SCSCF) refuse(st *sip.ServerTransaction) {
 	s.log.Info("refused while not unlocked", "method", string(st.Request.Method), "call_id", st.Request.Get("Call-ID"))
+	s.record(st)
 	s.respond(st, 503, func(r *sip.Message) { r.Add("Retry-After", strconv.Itoa(retryAfter)) })
 }
 

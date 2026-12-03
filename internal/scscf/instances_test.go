@@ -47,7 +47,7 @@ func anotherInstanceWith(t *testing.T, h *harness, change func(*Config)) *harnes
 		t.Fatal(err)
 	}
 	t.Cleanup(s.Close)
-	stack := newStack(t, s.OnRequest)
+	stack := newObservedStack(t, sip.Observers(s.TraceObserver(), h.observe), s.OnRequest)
 	s.SetStack(stack)
 	other := *h
 	other.scscf, other.role = stack, s
