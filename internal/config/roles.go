@@ -93,6 +93,10 @@ type PCSCF struct {
 	// see what the ESP carries. The keys are in the clear, so only a
 	// deployment of test subscribers names such a file.
 	WiresharkSAFile string
+	// Trace, when set, has the P-CSCF record the signalling of the users
+	// that its Trace Sessions trace, and send the files to the TCE with
+	// this account. Nil records nothing.
+	Trace *Trace
 }
 
 type HostAccess struct {
@@ -413,6 +417,7 @@ type rawPCSCF struct {
 			WiresharkSAFile     string `yaml:"wireshark_sa_file"`
 		} `yaml:"esp"`
 	} `yaml:"sec_agree"`
+	Trace *rawTrace `yaml:"trace"`
 }
 
 type rawICSCF struct {
@@ -602,6 +607,13 @@ func (raw *rawPCSCF) validate() (PCSCF, error) {
 				c.WiresharkSAFile = file
 			}
 		}
+	}
+	if raw.Trace != nil {
+		t, err := raw.Trace.validate()
+		if err != nil {
+			return PCSCF{}, err
+		}
+		c.Trace = &t
 	}
 	return c, nil
 }

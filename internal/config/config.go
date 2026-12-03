@@ -359,6 +359,11 @@ func (raw rawConfig) validate(dir string) (Config, error) {
 		if err != nil {
 			return Config{}, fmt.Errorf("pcscf: %w", err)
 		}
+		if c.Trace != nil {
+			if err := checkSenderName(cfg.Node, "pcscf.trace"); err != nil {
+				return Config{}, err
+			}
+		}
 		cfg.PCSCF = &c
 	}
 	if err := section("icscf", raw.ICSCF != nil, cfg.HasRole(RoleICSCF), "the icscf role"); err != nil {

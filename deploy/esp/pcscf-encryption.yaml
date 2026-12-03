@@ -55,6 +55,13 @@ pcscf:
       # keys of this deployment's test subscribers are in it in the
       # clear; a network of real subscribers writes no such file.
       wireshark_sa_file: /captures/esp_sa
+  # The subscriber trace: the P-CSCF records the signalling of the users
+  # that the OAM has it trace, and sends each recording to the TCE that
+  # the trace names, over FTP on port 21, with this account. It is the
+  # test account of the tce node.
+  trace:
+    ftp_user: trace
+    ftp_password: test-password-trace
 # Rx to the PCRF stub in the epc node. The PCRF knows only
 # the UEs that attached to the EPC stub; for any other UE, such as a
 # softphone on the host, it answers IP-CAN_SESSION_NOT_AVAILABLE, and the
