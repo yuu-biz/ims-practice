@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -926,6 +927,103 @@ func stalledServer(t *testing.T) string {
 		}
 	}()
 	return l.Addr().String()
+}
+
+// lineRecorder is a server that greets each control connection, keeps
+// every line that it is sent, and answers USER with 331, PASS with 230
+// and any other line with 200.
+type lineRecorder struct {
+	mu    sync.Mutex
+	lines []string
+}
+
+func (rec *lineRecorder) sent() []string {
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	return slices.Clone(rec.lines)
+}
+
+func recordLines(t *testing.T) (string, *lineRecorder) {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	rec := &lineRecorder{}
+	go func() {
+		for {
+			conn, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer conn.Close()
+				io.WriteString(conn, "220 ready\r\n")
+				r := bufio.NewReader(conn)
+				for {
+					line, err := r.ReadString('\n')
+					if err != nil {
+						return
+					}
+					rec.mu.Lock()
+					rec.lines = append(rec.lines, strings.TrimSuffix(line, "\r\n"))
+					rec.mu.Unlock()
+					switch {
+					case strings.HasPrefix(line, "USER "):
+						io.WriteString(conn, "331 password\r\n")
+					case strings.HasPrefix(line, "PASS "):
+						io.WriteString(conn, "230 in\r\n")
+					default:
+						io.WriteString(conn, "200 ok\r\n")
+					}
+				}
+			}()
+		}
+	}()
+	return l.Addr().String(), rec
+}
+
+// TestTheClientSendsNoSecondCommand: CR or LF would end the command
+// line, and what follows would be a command of its own; NUL is no
+// character of the Telnet stream. The client turns down a user name, a
+// password or a file name that holds one, before it sends anything.
+func TestTheClientSendsNoSecondCommand(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		call func(t *testing.T, c *Client) error
+		// before is what the server has to have been sent, the login of
+		// a Store.
+		before []string
+	}{
+		{"user name with CRLF", func(_ *testing.T, c *Client) error { return c.Login(user+"\r\nNOOP", password) }, nil},
+		{"user name with LF", func(_ *testing.T, c *Client) error { return c.Login(user+"\nNOOP", password) }, nil},
+		{"password with CR", func(_ *testing.T, c *Client) error { return c.Login(user, password+"\rNOOP") }, nil},
+		{"password with NUL", func(_ *testing.T, c *Client) error { return c.Login(user, password+"\x00") }, nil},
+		{"file name with CRLF", func(t *testing.T, c *Client) error {
+			if err := c.Login(user, password); err != nil {
+				t.Fatal(err)
+			}
+			return c.Store("A.x\r\nNOOP", []byte("x"))
+		}, []string{"USER " + user, "PASS " + password}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			addr, rec := recordLines(t)
+			c, err := Dial(addr, 5*time.Second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := tt.call(t, c); err == nil {
+				t.Error("the call went through")
+			}
+			// QUIT comes after whatever the call sent; the server answers
+			// it 200, which Quit turns down.
+			c.Quit()
+			if got, want := rec.sent(), append(slices.Clone(tt.before), "QUIT"); !slices.Equal(got, want) {
+				t.Errorf("the server was sent %q, want %q", got, want)
+			}
+		})
+	}
 }
 
 // TestTheReplyToEPSV: the port is read from between the delimiters of
