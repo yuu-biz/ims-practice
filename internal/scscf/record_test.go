@@ -959,6 +959,16 @@ func TestEveryAnswerOfTheSCSCFReachesTheRecorder(t *testing.T) {
 	} else if r := lastOf(ct); r == nil || r.StatusCode != 500 {
 		t.Errorf("a request back from an application server with an identifier that the S-CSCF did not give got %v, want 500", r)
 	}
+	// Nor can it tell whom a request back from an application server is
+	// for while the store does not give it the original dialog.
+	tr.failing.fail("OriginalDialog")
+	unread := messageTo(impu, impu2, "<sip:scscf."+domain+":5060;lr;odi=any>")
+	if ct, err := server.SendRequest(unread, sip.Destination{Transport: sip.UDP, Addr: tr.scscf.LocalAddr()}); err != nil {
+		t.Fatal(err)
+	} else if r := lastOf(ct); r == nil || r.StatusCode != 500 {
+		t.Errorf("a request back from an application server while the store fails got %v, want 500", r)
+	}
+	tr.failing.repair()
 	for _, tt := range []struct {
 		name   string
 		m      *sip.Message
@@ -1302,5 +1312,123 @@ func TestALookupThatGetsNoAnswerEndsInTime(t *testing.T) {
 	})
 	within("keeping the address of an application server", func() {
 		tr.role.reachingApplicationServer(sip.URI{Scheme: "sip", Host: asHost, Port: 5060}, quiet())
+	})
+}
+
+// recordRoutingAS is an application server that acts as a proxy and
+// stays on the path of the dialogs it creates, with a Record-Route of
+// its own (TS 24.229 5.7.4). It takes requests at the address of its
+// stack and sends each one, ACKs too, to the S-CSCF at *next along the
+// rest of its Route, with sentBy, another address at which it listens,
+// in its Via.
+func recordRoutingAS(t *testing.T, host, sentBy string, next *atomic.Pointer[netip.AddrPort]) *sip.Stack {
+	t.Helper()
+	own, err := ims.LooseRoute("sip:" + host + ":5060")
+	if err != nil {
+		t.Fatal(err)
+	}
+	onward := func(m *sip.Message) *sip.Message {
+		out := m.Clone()
+		sip.PopOwnRoute(out, own)
+		if err := sip.DecrementMaxForwards(out); err != nil {
+			return nil
+		}
+		return out
+	}
+	tr, err := sip.Listen("127.0.0.1:0", quiet())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var as *sip.Stack
+	as, err = sip.NewStack(tr, sip.Config{SentBy: sentBy,
+		OnRequest: func(st *sip.ServerTransaction) {
+			out := onward(st.Request)
+			if out == nil {
+				st.Respond(sip.NewResponse(st.Request, 483, sip.NewTag()))
+				return
+			}
+			if !ims.IsInDialog(out) && ims.CreatesDialog(out.Method) {
+				sip.AddRecordRoute(out, own)
+			}
+			final, err := st.Proxy(out, sip.Destination{Transport: sip.UDP, Addr: *next.Load()})
+			ims.Finish(st, final, err)
+		},
+		OnACK: func(ack *sip.Message) {
+			if out := onward(ack); out != nil {
+				as.SendACK(out, sip.Destination{Transport: sip.UDP, Addr: *next.Load()})
+			}
+		},
+	}, quiet())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(as.Close)
+	return as
+}
+
+// TestTwoInstancesTellAnApplicationServerAlike: one instance of the
+// S-CSCF invokes an application server that stays on the path of the
+// call, and the BYE comes to the other instance, which sends it to the
+// server, gets its response, and gets the BYE back from the server. The
+// other instance never reached the server itself, and the server names
+// another address in its Via, which the first instance kept when the
+// INVITE came back. Both instances tell every message with the server
+// as one on ISC, from the store that they share, and the file holds none
+// of them.
+func TestTwoInstancesTellAnApplicationServerAlike(t *testing.T) {
+	t.Parallel()
+	forEachStore(t, func(t *testing.T, kv kvstore.Store) {
+		const host = "proxy-as." + domain
+		tr := newTracing(t, kv, Config{}, []ifc.InitialFilterCriteria{callCriterion(0, ifc.OriginatingRegistered, "sip:"+host+":5060")}, nil)
+		tr.farEnd()
+		second := metrics.NewRegistry()
+		other := anotherInstanceWith(t, tr.harness, func(c *Config) {
+			c.Host, c.Metrics, c.Recording = "scscf."+domain, second, tr.recording(kv)
+		})
+		named := newStack(t, func(*sip.ServerTransaction) {})
+		var next atomic.Pointer[netip.AddrPort]
+		first := tr.scscf.LocalAddr()
+		next.Store(&first)
+		as := recordRoutingAS(t, host, named.LocalAddr().String(), &next)
+		tr.resolver.hosts[host] = as.LocalAddr()
+		tr.registerUser(sip.NewCallID())
+		tr.activate(t, aliceTrace, impu)
+
+		invite := newRequest(sip.INVITE, impu2, orig, impu)
+		invite.Add("Contact", "<"+ueContact+">")
+		ct, err := tr.ue.SendRequest(invite, sip.Destination{Transport: sip.UDP, Addr: first})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ok *sip.Message
+		for r := range ct.Responses() {
+			if r.StatusCode >= 200 {
+				ok = r
+				break
+			}
+		}
+		if ok == nil || ok.StatusCode != 200 {
+			t.Fatalf("the INVITE got %v, want 200", ok)
+		}
+		if err := tr.ue.SendACK(inDialog(t, invite, ok, sip.ACK, 1), sip.Destination{Transport: sip.UDP, Addr: first}); err != nil {
+			t.Fatal(err)
+		}
+		at := other.scscf.LocalAddr()
+		next.Store(&at)
+		if r := other.send(inDialog(t, invite, ok, sip.BYE, 2)); r.StatusCode != 200 {
+			t.Fatalf("the BYE at the second instance got %d", r.StatusCode)
+		}
+		f := tr.files(t, aliceTrace, 1, 15*time.Second)[0]
+		all := tr.wire.of(invite.Get("Call-ID"), time.Time{})
+		fromTheServer := 0
+		for _, c := range all {
+			if !c.Sent && c.Destination == at && (c.Source == as.LocalAddr() || otherEnd(c) == named.LocalAddr()) {
+				fromTheServer++
+			}
+		}
+		if fromTheServer < 2 {
+			t.Fatalf("the second instance got %d messages from the server, want its response to the BYE and the BYE", fromTheServer)
+		}
+		holds(t, f, tr.wire.of(invite.Get("Call-ID"), time.Time{}, as.LocalAddr(), named.LocalAddr()))
 	})
 }
