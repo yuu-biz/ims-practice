@@ -30,9 +30,17 @@ const assigned = "sip:scscf." + domain + ":5060"
 // instance in place of the first.
 func anotherInstance(t *testing.T, h *harness) *harness {
 	t.Helper()
+	return anotherInstanceWith(t, h, func(*Config) {})
+}
+
+// anotherInstanceWith is anotherInstance with the configuration of the
+// first instance as change leaves it.
+func anotherInstanceWith(t *testing.T, h *harness, change func(*Config)) *harness {
+	t.Helper()
 	const host = "scscf-2." + domain
 	cfg := h.role.cfg
 	cfg.Host, cfg.ServerName, cfg.Metrics = host, "sip:"+host+":5060", nil
+	change(&cfg)
 	node := diameter.NewNode(diameter.Identity{OriginHost: host, OriginRealm: domain}, []uint32{diameter.ApplicationIDCx}, diameter.Timers{}, quiet())
 	s, err := New(cfg, h.hss, node, h.failing, h.role.resolver, quiet())
 	if err != nil {

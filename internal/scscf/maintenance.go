@@ -26,9 +26,11 @@ const retryAfter = 30
 // Function is what the S-CSCF tells the maintenance API of its node. It
 // cannot work while no instance of the HSS takes its Cx requests, which
 // hssAvailable tells, and its users are the transactions it is serving:
-// a shut down waits for them to end.
+// a shut down waits for them to end. With Config.TraceSessions the
+// element manager activates and deactivates Trace Sessions on the
+// S-CSCF (TS 32.422 4.1.1.5, 4.1.3.4).
 func (s *SCSCF) Function(hssAvailable func() bool) maintenance.Function {
-	return maintenance.Function{
+	f := maintenance.Function{
 		Role: role,
 		OperationalState: func() maintenance.OperationalState {
 			if hssAvailable() {
@@ -38,6 +40,10 @@ func (s *SCSCF) Function(hssAvailable func() bool) maintenance.Function {
 		},
 		Users: func() int { return int(s.transactions.Load()) },
 	}
+	if s.cfg.TraceSessions != nil {
+		f.TraceSessions = s.cfg.TraceSessions
+	}
+	return f
 }
 
 // Manage gives the S-CSCF the administrative state that the maintenance

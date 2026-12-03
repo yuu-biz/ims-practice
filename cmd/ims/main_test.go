@@ -1179,6 +1179,10 @@ func TestRoleStoresAreTheSharedStoreOfTheNode(t *testing.T) {
 			_, _, err := pcscfStore(s, quiet()).Association(ctx, ue)
 			return err
 		}},
+		{string(config.RoleSCSCF) + " trace sessions", func(s roleStores) error {
+			_, _, err := traceSessions(s, trace.SCSCF, quiet()).List(ctx, "", 1)
+			return err
+		}},
 		{string(config.RolePCSCF) + " trace sessions", func(s roleStores) error {
 			_, _, err := traceSessions(s, trace.PCSCF, quiet()).List(ctx, "", 1)
 			return err

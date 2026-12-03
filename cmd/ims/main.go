@@ -313,15 +313,16 @@ func run(configPath string, log *slog.Logger, level *slog.LevelVar) error {
 			return err
 		}
 		s, err := scscf.New(scscf.Config{
-			ServerName: c.SIP.URI(),
-			Host:       c.SIP.Host,
-			Port:       int(c.SIP.Listen.Port()),
-			HomeDomain: cfg.HomeDomain,
-			MinExpires: c.MinExpires,
-			MaxExpires: c.MaxExpires,
-			IBCF:       c.IBCF,
-			UserLocks:  stores.locks(config.RoleSCSCF, roleLog),
-			Metrics:    registry,
+			ServerName:    c.SIP.URI(),
+			Host:          c.SIP.Host,
+			Port:          int(c.SIP.Listen.Port()),
+			HomeDomain:    cfg.HomeDomain,
+			MinExpires:    c.MinExpires,
+			MaxExpires:    c.MaxExpires,
+			IBCF:          c.IBCF,
+			UserLocks:     stores.locks(config.RoleSCSCF, roleLog),
+			Metrics:       registry,
+			TraceSessions: traceSessions(stores, trace.SCSCF, roleLog),
 		}, hss, node, scscfStore(stores, roleLog), resolver, roleLog)
 		if err != nil {
 			return err
