@@ -363,16 +363,17 @@ func TestCommandsTheServerDoesNotBuild(t *testing.T) {
 }
 
 // TestSTORWithoutADataConnection: a STOR that no PASV or EPSV came
-// before is answered 150 and then 425, since the server does not open a
-// data connection itself.
+// before is answered 425 at once, without the 150 that announces a data
+// connection, since the server does not open one itself. The session
+// goes on.
 func TestSTORWithoutADataConnection(t *testing.T) {
 	addr, got := serve(t, 0, Reply{})
 	c := dialControl(t, addr)
 	c.login()
-	c.want("STOR A.x", 150)
-	if r := c.read(); r.Code != 425 || !strings.Contains(r.Text, "PASV or EPSV") {
-		t.Errorf("the end of STOR = %v, want 425 asking for PASV or EPSV", r)
+	if r := c.send("STOR A.x"); r.Code != 425 || !strings.Contains(r.Text, "PASV or EPSV") {
+		t.Errorf("STOR = %v, want 425 asking for PASV or EPSV", r)
 	}
+	c.want("NOOP", 200)
 	if _, calls := got.get(""); calls != 0 {
 		t.Errorf("Store was called %d times", calls)
 	}

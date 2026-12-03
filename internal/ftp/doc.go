@@ -47,12 +47,14 @@
 // closed.
 //
 // STOR takes a bare file name: the server has no directories, so a name
-// with / or \ is answered 553, file name not allowed, before 150. After
-// 150 the server waits for the data connection and reads the file. The
-// STOR then ends in one of the replies that RFC 959 5.4 lists for it
-// after 150:
+// with / or \ is answered 553, file name not allowed, before 150. A STOR
+// that no PASV or EPSV came before is answered 425, can't open data
+// connection, before 150 as well, since no data connection can come.
+// After 150 the server waits for the data connection and reads the
+// file. The STOR then ends in one of the replies that RFC 959 5.4 lists
+// for it after 150:
 //
-//	425  no data connection came (none was set up, or none came in time)
+//	425  no data connection came in time
 //	426  the data connection broke, no data came for a while, or the
 //	     file did not come whole in time
 //	552  the file is larger than Server.MaxFileSize

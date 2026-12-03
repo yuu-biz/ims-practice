@@ -575,10 +575,18 @@ func (ss *session) cmdSTOR(name string) bool {
 	if strings.ContainsAny(name, `/\`) {
 		return ss.reply(553, "Requested action not taken. File name not allowed: the server has no directories, so a name holds no / or \\.")
 	}
+	l := ss.takePassive()
+	if l == nil {
+		// No data connection can come, so the 425 comes at once. RFC
+		// 959 5.4 lists 425 for STOR among the replies after 150, but a
+		// 150 here would announce a data connection that never opens.
+		return ss.reply(425, "Can't open data connection: no PASV or EPSV came before STOR, and this server opens no data connection itself.")
+	}
+	defer l.Close()
 	if !ss.reply(150, "File status okay; about to open data connection.") {
 		return false
 	}
-	file, failed := ss.receive()
+	file, failed := ss.receive(l)
 	if failed != nil {
 		return ss.reply(failed.Code, failed.Text)
 	}
@@ -591,16 +599,12 @@ func (ss *session) cmdSTOR(name string) bool {
 	return ss.reply(r.Code, r.Text)
 }
 
-// receive reads the file of a STOR from its data connection, to the end
-// that the sender marks by closing the connection (RFC 959 3.4.1). It
-// returns the reply that ends the STOR when the file did not come.
-func (ss *session) receive() ([]byte, *Reply) {
+// receive reads the file of a STOR from the data connection that comes
+// to l, to the end that the sender marks by closing the connection (RFC
+// 959 3.4.1). It returns the reply that ends the STOR when the file did
+// not come.
+func (ss *session) receive(l net.Listener) ([]byte, *Reply) {
 	timeout := ss.server.timeout()
-	l := ss.takePassive()
-	if l == nil {
-		return nil, &Reply{425, "Can't open data connection: no PASV or EPSV came before STOR, and this server opens no data connection itself."}
-	}
-	defer l.Close()
 	port := l.Addr().(*net.TCPAddr).Port
 	conn, err := ss.acceptData(l.(*net.TCPListener), timeout)
 	if err != nil {
