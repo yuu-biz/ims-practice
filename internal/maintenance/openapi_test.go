@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/yuu-biz/ims-practice/internal/openapitest"
+	"github.com/yuu-biz/ims-practice/internal/tracefile"
 )
 
 // checkedHandler is the handler of n with every exchange checked
@@ -26,6 +27,11 @@ func TestOpenAPI(t *testing.T) {
 	h := doc.Handler(t, tn.node.Handler())
 	mustRaise(t, tn.node, Alarm{AlarmIdentity: pcrfDown, PerceivedSeverity: Major, AdditionalText: "no answer to 3 DWR"})
 	id := alarms(t, tn, AlarmFilter{}).AlarmRecords[0].AlarmID
+	traceRef := tracefile.TraceReference{MCC: "001", MNC: "01", TraceID: [3]byte{0, 0, 1}}
+	otherTraceRef := tracefile.TraceReference{MCC: "001", MNC: "01", TraceID: [3]byte{0, 0, 2}}
+	const traceBody = `{"trace_target": {"trace_target_type": "PUBLIC_ID", "trace_target_value_list": ["sip:001010000000001@ims.mnc001.mcc001.3gppnetwork.org"]},
+		"trace_depth": "Maximum", "list_of_interfaces": ["Gm"], "triggering_events": ["SIPSESSION_STANDALONETRANSACTION"],
+		"trace_collection_entity_ip_address": "192.0.2.80", "job_type": "TRACE_ONLY", "trace_reporting_format": "FILE_BASED"}`
 
 	for _, r := range []struct {
 		method, path, body string
@@ -72,6 +78,35 @@ func TestOpenAPI(t *testing.T) {
 		{"PUT", AckStatePath(id), `{"ack_state": "UNACKNOWLEDGED"}`, 400},
 		{"PUT", AckStatePath(id), `{"ack_state": "UNACKNOWLEDGED", "operator": ""}`, 400},
 		{"PUT", AckStatePath("0000000000000000"), `{"ack_state": "ACKNOWLEDGED", "operator": "alice"}`, 404},
+		{"PUT", TraceSessionPath("pcscf", traceRef), traceBody, 201},
+		{"PUT", TraceSessionPath("pcscf", traceRef), traceBody, 200},
+		{"PUT", TraceSessionPath("pcscf", traceRef), strings.Replace(traceBody, `"Maximum"`, `"MaximumWithoutVendorSpecificExtension"`, 1), 409},
+		{"PUT", TraceSessionPath("pcscf", otherTraceRef), traceBody, 409},
+		{"PUT", TraceSessionPath("pcscf", otherTraceRef), strings.Replace(traceBody, `"Maximum"`, `"Minimum"`, 1), 400},
+		{"PUT", TraceSessionPath("pcscf", otherTraceRef), strings.Replace(traceBody, `"Gm"`, `"Mr"`, 1), 400},
+		{"PUT", TraceSessionPath("pcscf", otherTraceRef), strings.Replace(traceBody, `"192.0.2.80"`, `"tce"`, 1), 400},
+		{"PUT", TraceSessionPath("pcscf", otherTraceRef), strings.Replace(traceBody, `"job_type"`, `"trace_reference": "00F110000001", "job_type"`, 1), 400},
+		{"PUT", TraceSessionsPath("pcscf") + "/00f110000002", traceBody, 400},
+		{"PUT", TraceSessionsPath("pcscf") + "/A0F110000002", traceBody, 400},
+		{"PUT", TraceSessionPath("icscf", otherTraceRef), traceBody, 404},
+		{"PUT", TraceSessionPath("mgcf", otherTraceRef), traceBody, 404},
+		{"GET", TraceSessionsPath("pcscf"), "", 200},
+		{"GET", TraceSessionsPath("pcscf") + "?limit=1&after=00F110000000", "", 200},
+		{"GET", TraceSessionsPath("pcscf") + "?limit=0", "", 400},
+		{"GET", TraceSessionsPath("pcscf") + "?limit=1001", "", 400},
+		{"GET", TraceSessionsPath("pcscf") + "?after=1", "", 400},
+		{"GET", TraceSessionsPath("pcscf") + "?page=2", "", 400},
+		{"GET", TraceSessionsPath("icscf"), "", 404},
+		{"GET", TraceSessionPath("pcscf", traceRef), "", 200},
+		{"GET", TraceSessionPath("pcscf", otherTraceRef), "", 404},
+		{"GET", TraceSessionsPath("pcscf") + "/00F11", "", 400},
+		{"DELETE", TraceSessionPath("pcscf", traceRef), "", 204},
+		{"DELETE", TraceSessionPath("pcscf", traceRef), "", 204},
+		{"DELETE", TraceSessionPath("pcscf", otherTraceRef), "", 204},
+		{"DELETE", TraceSessionsPath("pcscf") + "/00F11", "", 400},
+		{"DELETE", TraceSessionPath("icscf", traceRef), "", 404},
+		{"GET", TraceSessionPath("pcscf", traceRef), "", 200},
+		{"PUT", TraceSessionPath("pcscf", traceRef), traceBody, 409},
 		{"GET", PathPrefix + "counters", "", 404},
 		{"DELETE", StatePath, "", 405},
 	} {

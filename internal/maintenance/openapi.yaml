@@ -6,13 +6,16 @@ info:
     The part of the maintenance API that every role shares: the state of
     the node and of each of its roles, the administrative state with the
     drain, the configuration with the settings that change while the
-    node runs, the level of the log and the alarm list. The OAM server
-    calls it on the maintenance listener of each node.
+    node runs, the level of the log, the alarm list, and the Trace
+    Sessions of the roles that take them, the S-CSCF and the P-CSCF.
+    The OAM server calls it on the maintenance listener of each node.
 
     This API is this project's own. 3GPP leaves the interface between
     the element manager and the network element to each product (TS
-    32.600 4.2.1.3); the state attributes are those of TS 28.622 5.3 and
-    the alarm records those of TS 28.111 7.4.1.
+    32.600 4.2.1.3); the state attributes are those of TS 28.622 5.3,
+    the alarm records those of TS 28.111 7.4.1, and the parameters of a
+    Trace Session those of the management based activation of TS 32.422
+    4.1.1.5, under the names of the attributes of TS 28.622 4.3.30.
 
     Every error has the body Error. A path that the API does not have
     answers 404, and a method that a path does not take 405 with Allow,
@@ -72,6 +75,145 @@ paths:
                 $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/InternalError'
+  /maintenance/v1/functions/{role}/trace-sessions:
+    get:
+      operationId: listTraceSessions
+      summary: One page of the active Trace Sessions of a role, in the order of their Trace References.
+      description: |
+        The Trace Sessions that the element manager has activated on the
+        role and not deactivated (TS 32.422 4.1.1.5, 4.1.3.4). A page may
+        hold fewer Trace Sessions than its limit with pages left; the
+        next page starts at next.
+      parameters:
+        - $ref: '#/components/parameters/role'
+        - name: after
+          in: query
+          description: The Trace Reference that the page before ended at, its next.
+          schema:
+            $ref: '#/components/schemas/TraceReference'
+        - name: limit
+          in: query
+          description: How many members of the list of the role the page reads; at most 1000, which is also the page without a limit.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+      responses:
+        '200':
+          description: The page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TraceSessionList'
+        '400':
+          description: An unknown query parameter, or a value out of range.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/NoTraceSessions'
+        '500':
+          $ref: '#/components/responses/StoreFailure'
+  /maintenance/v1/functions/{role}/trace-sessions/{traceReference}:
+    put:
+      operationId: activateTraceSession
+      summary: Activate a Trace Session on a role (TS 32.422 4.1.1.5).
+      description: |
+        The role starts the Trace Session and keeps its parameters where
+        every instance of the role reads them. The same parameters sent
+        again change nothing and answer 200, whatever the Trace Session
+        has recorded since.
+      parameters:
+        - $ref: '#/components/parameters/role'
+        - $ref: '#/components/parameters/traceReference'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TraceSessionParameters'
+      responses:
+        '200':
+          description: The Trace Session was active with the same parameters already.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TraceSession'
+        '201':
+          description: The role started the Trace Session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TraceSession'
+        '400':
+          description: |
+            The Trace Reference or the body does not parse, or names a
+            parameter that the role does not take, such as an interface
+            that it does not record; the error says which and why.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/NoTraceSessions'
+        '409':
+          description: |
+            The Trace Reference is active with other parameters, or has
+            been deactivated, or another Trace Session of the role traces
+            the subscriber.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/StoreFailure'
+    get:
+      operationId: getTraceSession
+      summary: A Trace Session of a role, active or deactivated.
+      description: |
+        A deactivated Trace Session shows, with its target only, for a
+        day after its deactivation.
+      parameters:
+        - $ref: '#/components/parameters/role'
+        - $ref: '#/components/parameters/traceReference'
+      responses:
+        '200':
+          description: The Trace Session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TraceSession'
+        '400':
+          $ref: '#/components/responses/BadTraceReference'
+        '404':
+          description: The node runs no such role, the role takes no Trace Sessions, or it holds none under the Trace Reference.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/StoreFailure'
+    delete:
+      operationId: deactivateTraceSession
+      summary: Deactivate a Trace Session of a role (TS 32.422 4.1.3.4).
+      description: |
+        The role starts no more Trace Recording Sessions of it, and turns
+        down an activation of the Trace Reference for a day. A Trace
+        Session that the role does not hold is deactivated all the same,
+        so that an activation that arrives later is turned down too.
+      parameters:
+        - $ref: '#/components/parameters/role'
+        - $ref: '#/components/parameters/traceReference'
+      responses:
+        '204':
+          description: The Trace Session is deactivated.
+        '400':
+          $ref: '#/components/responses/BadTraceReference'
+        '404':
+          $ref: '#/components/responses/NoTraceSessions'
+        '500':
+          $ref: '#/components/responses/StoreFailure'
   /maintenance/v1/config:
     get:
       operationId: getConfiguration
@@ -288,6 +430,21 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 components:
+  parameters:
+    role:
+      name: role
+      in: path
+      required: true
+      description: The role, as the node's configuration names it, such as scscf.
+      schema:
+        type: string
+    traceReference:
+      name: traceReference
+      in: path
+      required: true
+      description: The Trace Reference of the Trace Session.
+      schema:
+        $ref: '#/components/schemas/TraceReference'
   responses:
     BadRequest:
       description: A body that does not parse, with an unknown field, or with a value out of range.
@@ -297,6 +454,24 @@ components:
             $ref: '#/components/schemas/Error'
     InternalError:
       description: The node could not build the answer, such as a summary of a role that holds a secret.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NoTraceSessions:
+      description: The node runs no such role, or the role takes no Trace Sessions.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    BadTraceReference:
+      description: The path names no Trace Reference of 12 upper-case hex digits.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    StoreFailure:
+      description: The role could not read or write its store.
       content:
         application/json:
           schema:
@@ -675,4 +850,129 @@ components:
           description: The system that the operator changes it through; the record keeps it as ack_system_id.
           type: string
           maxLength: 256
+      additionalProperties: false
+    TraceReference:
+      description: |
+        The Trace Reference of TS 32.422 5.6 as TS 32.423 B.1 writes it:
+        the MCC and the MNC in 3 octets of BCD, then the Trace ID of 3
+        octets, in 12 upper-case hex digits.
+      type: string
+      pattern: '^[0-9A-F]{12}$'
+    TraceTarget:
+      description: The traceTarget of TS 28.622 4.3.30, with the attributes of 4.3.76.
+      type: object
+      required: [trace_target_type, trace_target_value_list]
+      properties:
+        trace_target_type:
+          description: A public user identity, the target of a management based activation to an S-CSCF or a P-CSCF (TS 28.622 4.4.1).
+          type: string
+          enum: [PUBLIC_ID]
+        trace_target_value_list:
+          description: One public user identity, a SIP URI or a tel URI.
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            type: string
+      additionalProperties: false
+    TraceDepth:
+      description: |
+        The Trace Depth of TS 32.422 5.3. The roles record whole messages
+        in their encoded form; the other values of 5.3 are refused.
+      type: string
+      enum: [Maximum, MaximumWithoutVendorSpecificExtension]
+    TraceInterfaces:
+      description: |
+        The interfaces of TS 32.422 5.5 to record: Mw, Mg, Mr and Mi for
+        the S-CSCF, Gm and Mw for the P-CSCF. An interface that the role
+        does not record is refused. Left out or empty, every interface of
+        the role.
+      type: array
+      uniqueItems: true
+      items:
+        type: string
+        enum: [Gm, Mw, Mg, Mr, Mi]
+    TriggeringEvents:
+      description: The triggering event of an IMS network element (TS 32.422 5.1), in the spelling of TS 28.623.
+      type: array
+      minItems: 1
+      maxItems: 1
+      items:
+        type: string
+        enum: [SIPSESSION_STANDALONETRANSACTION]
+    TraceCollectionEntityIPAddress:
+      description: The IPv4 or IPv6 address of the Trace Collection Entity, where the recordings go in files (TS 32.422 5.9).
+      type: string
+    JobType:
+      description: The Job Type of TS 32.422 5.9a.
+      type: string
+      enum: [TRACE_ONLY]
+    TraceReportingFormat:
+      description: The traceReportingFormat of TS 28.622 4.3.30, in the spelling of TS 28.623.
+      type: string
+      enum: [FILE_BASED]
+    TraceSessionParameters:
+      description: |
+        The trace control and configuration parameters of a Trace
+        Session in a management based activation (TS 32.422 4.1.1.5),
+        under the names of the attributes of TS 28.622.
+      type: object
+      required: [trace_target, trace_depth, triggering_events, trace_collection_entity_ip_address, job_type, trace_reporting_format]
+      properties:
+        trace_target:
+          $ref: '#/components/schemas/TraceTarget'
+        trace_depth:
+          $ref: '#/components/schemas/TraceDepth'
+        list_of_interfaces:
+          $ref: '#/components/schemas/TraceInterfaces'
+        triggering_events:
+          $ref: '#/components/schemas/TriggeringEvents'
+        trace_collection_entity_ip_address:
+          $ref: '#/components/schemas/TraceCollectionEntityIPAddress'
+        job_type:
+          $ref: '#/components/schemas/JobType'
+        trace_reporting_format:
+          $ref: '#/components/schemas/TraceReportingFormat'
+      additionalProperties: false
+    TraceSession:
+      description: |
+        A Trace Session as the role keeps it: the target in its
+        canonical form, and the interfaces in the order of TS 32.422 5.5,
+        every one of the role when the activation named none. A
+        deactivated Trace Session keeps its target only, and none when
+        it was deactivated before it was activated.
+      type: object
+      required: [trace_reference, state]
+      properties:
+        trace_reference:
+          $ref: '#/components/schemas/TraceReference'
+        state:
+          type: string
+          enum: [ACTIVE, DEACTIVATED]
+        trace_target:
+          $ref: '#/components/schemas/TraceTarget'
+        trace_depth:
+          $ref: '#/components/schemas/TraceDepth'
+        list_of_interfaces:
+          $ref: '#/components/schemas/TraceInterfaces'
+        triggering_events:
+          $ref: '#/components/schemas/TriggeringEvents'
+        trace_collection_entity_ip_address:
+          $ref: '#/components/schemas/TraceCollectionEntityIPAddress'
+        job_type:
+          $ref: '#/components/schemas/JobType'
+        trace_reporting_format:
+          $ref: '#/components/schemas/TraceReportingFormat'
+      additionalProperties: false
+    TraceSessionList:
+      type: object
+      required: [trace_sessions]
+      properties:
+        trace_sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/TraceSession'
+        next:
+          description: The after of the next page; absent on the last page.
+          $ref: '#/components/schemas/TraceReference'
       additionalProperties: false

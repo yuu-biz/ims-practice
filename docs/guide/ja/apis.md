@@ -37,7 +37,7 @@ Ut は XCAP で、XML の API です。その下に並べたほかの API は、
 
 | API | 応じるもの | OpenAPI のファイル |
 | --- | --- | --- |
-| ノードの保守の API。役割の状態、ドレイン、設定、ログのレベル、アラームの一覧 | 各ノードの保守用のリスナー | [`internal/maintenance/openapi.yaml`](../../../internal/maintenance/openapi.yaml) |
+| ノードの保守の API。役割の状態、ドレイン、設定、ログのレベル、アラームの一覧、S-CSCF と P-CSCF の Trace Session | 各ノードの保守用のリスナー | [`internal/maintenance/openapi.yaml`](../../../internal/maintenance/openapi.yaml) |
 | OAM の API。全ノードの操作、設定の履歴、加入、試験用の利用者、バックアップ | `oam` の役割 | [`internal/oam/openapi.yaml`](../../../internal/oam/openapi.yaml) |
 | HSS のプロビジョニングの API | `hss` の役割のプロビジョニング用のリスナー | [`internal/hss/openapi.yaml`](../../../internal/hss/openapi.yaml) |
 | TCE の API。FTP で届いた TS 32.423 のトレースのファイルを Trace Reference ごとに一覧にし、ファイルを受けたままの形とメッセージの SIP の文で返し、Trace Reference ごとに消す | `tce` の役割 | [`internal/tce/openapi.yaml`](../../../internal/tce/openapi.yaml) |

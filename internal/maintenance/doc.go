@@ -1,8 +1,9 @@
 // Package maintenance is the part of the maintenance API of a node
 // that every role shares: the node's state, the administrative state
 // of each role with the drain, the node's configuration with the
-// settings that change while it runs, the level of the node's log, and
-// the node's alarm list. The OAM server uses it through Client. A node
+// settings that change while it runs, the level of the node's log, the
+// node's alarm list, and the Trace Sessions of the roles that take
+// them. The OAM server uses it through Client. A node
 // serves it on its maintenance listener (cmd/ims) for the roles that
 // supply a Function, which cmd/ims gathers from each role it runs.
 //
@@ -17,7 +18,7 @@
 //
 // What differs between the roles comes from callbacks that the role
 // supplies (Function): its operational state, how many users it still
-// serves, and the news of each transition. The
+// serves, the news of each transition, and its Trace Sessions. The
 // node supplies the view of its configuration, in which every secret is
 // a Secret, and the settings that may change (NewSetting). The node
 // holds only the administrative state of its roles and the
@@ -80,6 +81,34 @@
 //	     and more than white space, and the system the operator works
 //	     through. 404 for an id that is not in the list.
 //
+//	GET  /maintenance/v1/functions/{role}/trace-sessions[?after=R][&limit=N]
+//	     TraceSessionList: at most N (1000 at most and by default)
+//	     members of the list of the active Trace Sessions of the role,
+//	     after the Trace Reference R, with next for the after of the
+//	     next page.
+//	PUT  /maintenance/v1/functions/{role}/trace-sessions/{traceReference}
+//	     trace.Parameters -> trace.Session. 201 when the role starts
+//	     the Trace Session, 200 when it is active with the same
+//	     parameters already. 400 for a parameter that the role does not
+//	     take, 409 when the Trace Reference is active with other
+//	     parameters or has been deactivated, or another Trace Session
+//	     traces the subscriber.
+//	GET  /maintenance/v1/functions/{role}/trace-sessions/{traceReference}
+//	     trace.Session: active, or deactivated for a day after its
+//	     deactivation. 404 for one that the role does not hold.
+//	DELETE /maintenance/v1/functions/{role}/trace-sessions/{traceReference}
+//	     204, also for one that the role does not hold.
+//	     The paths of the Trace Sessions answer 404 for a role that the
+//	     node does not run or that has no Trace Sessions, and 400 for a
+//	     Trace Reference that is not 12 upper-case hex digits.
+//
+// A Trace Session is the management based activation of TS 32.422
+// 4.1.1.5 and its deactivation of 4.1.3.4, with the element manager on
+// this side of the API and the S-CSCF or the P-CSCF on the other. The
+// role keeps its Trace Sessions where every instance of it reads them
+// (internal/trace), and the API knows only the parameters and the
+// answers (TraceSessions).
+//
 // The alarm list follows TS 28.111 6 and 7.3: an alarm is a record of
 // the attributes of 7.4.1, the node, its role and a peer as the object
 // instance (AlarmIdentity). The role raises an alarm when it detects a
@@ -111,9 +140,9 @@
 // authorisation may change the configuration of a network element.
 // This API has no authentication and no authorisation, and runs over
 // cleartext HTTP like every interface here, so that a capture shows
-// the requests. It relies on the
-// maintenance listener being reachable from the internal network of
-// the nodes and the OAM server only, never published on the host or
-// to the internet; Operator in a request is what the caller says, not
-// a checked identity.
+// the requests. Whoever reaches it may also activate a Trace Session
+// of any subscriber. It relies on the maintenance listener being
+// reachable from the internal network of the nodes and the OAM server
+// only, never published on the host or to the internet; Operator in a
+// request is what the caller says, not a checked identity.
 package maintenance
