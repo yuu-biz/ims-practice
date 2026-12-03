@@ -111,6 +111,7 @@ func (p *PCSCF) session(st *sip.ServerTransaction) {
 		}()
 	}
 	if err := sip.DecrementMaxForwards(out); err != nil {
+		p.record(st)
 		st.Respond(sip.NewResponse(req, 483, sip.NewTag()))
 		return
 	}
@@ -135,10 +136,12 @@ func (p *PCSCF) initial(st *sip.ServerTransaction, out *sip.Message, l leg, log 
 	if l == originating {
 		a, ok, err := p.association(st, "")
 		if err != nil {
+			p.record(st)
 			st.Respond(storeFailed(req, err, log))
 			return
 		}
 		if !ok {
+			p.record(st)
 			// screen let the request in, so the association was there when
 			// the request arrived. It has ended since, or the Admit of the
 			// stack is not the P-CSCF's; either way the P-CSCF cannot serve
@@ -148,6 +151,8 @@ func (p *PCSCF) initial(st *sip.ServerTransaction, out *sip.Message, l leg, log 
 			return
 		}
 		ue = a
+		// The caller is the user whom the P-CSCF asserts.
+		p.record(st, assertedIdentities(req, a)...)
 		crossBoundary(out, requestFromUE)
 		// Step 1 has already removed the P-CSCF's own Route. Step 2 ii:
 		// the rest must be the Service-Route of the registration; option
@@ -180,14 +185,17 @@ func (p *PCSCF) initial(st *sip.ServerTransaction, out *sip.Message, l leg, log 
 	} else {
 		a, ok, err := p.associationOfContact(out.RequestURI)
 		if err != nil {
+			p.record(st)
 			st.Respond(storeFailed(req, err, log))
 			return
 		}
 		if !ok {
+			p.record(st)
 			log.Info("no registration for the contact", "contact", out.RequestURI)
 			st.Respond(sip.NewResponse(req, 480, sip.NewTag()))
 			return
 		}
+		p.recordTerminating(st)
 		if a.SignallingLost {
 			// 5.2.6.4.3 item 1, 5.2.6.4.7 item 1.
 			log.Info("the signalling bearer of the UE is lost", "contact", out.RequestURI)
