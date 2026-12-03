@@ -25,13 +25,13 @@ var registerHex = fmt.Sprintf("%X", register)
 var handWritten = `<?xml version="1.0" encoding="UTF-8"?>
 <traceCollecFile xmlns="http://www.3gpp.org/ftp/specs/archive/32_series/32.423#traceData">
   <fileHeader fileFormatVersion="32.423 V20.1">
-    <fileSender elementType="P-CSCF"/>
+    <fileSender elementType="PCSCF"/>
     <traceCollec beginTime="2026-12-03T10:15:00+09:00"/>
   </fileHeader>
   <traceRecSession traceRecSessionRef="001F" stime="2026-12-03T10:15:00+09:00">
     <msg function="Gm" name="REGISTER" changeTime="0.250" vendorSpecific="false">
       <initiator type="UE">192.0.2.10:5060</initiator>
-      <target type="P-CSCF">192.0.2.20:5060</target>
+      <target type="PCSCF">192.0.2.20:5060</target>
       <rawMsg protocol="SIP" version="2.0">` + registerHex + `</rawMsg>
     </msg>
     <traceSessionRef>
@@ -44,7 +44,7 @@ var handWritten = `<?xml version="1.0" encoding="UTF-8"?>
 `
 
 var handWrittenFile = File{
-	SenderType: "P-CSCF",
+	SenderType: "PCSCF",
 	BeginTime:  begin,
 	Session: TraceRecordingSession{
 		Reference: 0x1F,
@@ -101,7 +101,7 @@ func part(open, close string) string {
 
 func TestDecodeTurnsDownWhatBreaksAConstraint(t *testing.T) {
 	const (
-		sender = `<fileSender elementType="P-CSCF"/>`
+		sender = `<fileSender elementType="PCSCF"/>`
 		collec = `<traceCollec beginTime="2026-12-03T10:15:00+09:00"/>`
 		plmn   = `<pOPLMN><MCC>001</MCC><MNC>01</MNC></pOPLMN>`
 		ref    = `<traceSessionRef><MCC>001</MCC><MNC>01</MNC><TRACE_ID>00012A</TRACE_ID></traceSessionRef>`
@@ -109,7 +109,7 @@ func TestDecodeTurnsDownWhatBreaksAConstraint(t *testing.T) {
 	msgPart := part("<msg ", "</msg>")
 	refPart := part("<traceSessionRef>", "</traceSessionRef>")
 	initiator := `<initiator type="UE">192.0.2.10:5060</initiator>`
-	target := `<target type="P-CSCF">192.0.2.20:5060</target>`
+	target := `<target type="PCSCF">192.0.2.20:5060</target>`
 	raw := `<rawMsg protocol="SIP" version="2.0">` + registerHex + `</rawMsg>`
 	hello := fmt.Sprintf("%X", "hello\r\n\r\n")
 	for _, c := range []struct {
@@ -143,10 +143,10 @@ func TestDecodeTurnsDownWhatBreaksAConstraint(t *testing.T) {
 		{"no protocol", ` protocol="SIP"`, "", "protocol"},
 		{"no version", ` version="2.0"`, "", "version"},
 		{"no stime", ` stime="2026-12-03T10:15:00+09:00"`, "", "stime"},
-		{"no elementType", ` elementType="P-CSCF"`, "", "elementType"},
+		{"no elementType", ` elementType="PCSCF"`, "", "elementType"},
 		{"an attribute given twice", ` changeTime="0.250"`, ` changeTime="0.250" changeTime="0.250"`, "twice"},
 		{"vendorName", ` fileFormatVersion=`, ` vendorName="example" fileFormatVersion=`, "vendorName"},
-		{"elementDn", sender, `<fileSender elementDn="ManagedElement=pcscf" elementType="P-CSCF"/>`, "elementDn"},
+		{"elementDn", sender, `<fileSender elementDn="ManagedElement=pcscf" elementType="PCSCF"/>`, "elementDn"},
 		{"dnPrefix", ` traceRecSessionRef=`, ` dnPrefix="DC=ims.example" traceRecSessionRef=`, "dnPrefix"},
 		{"NumOfTargets", ` version="2.0"`, ` version="2.0" NumOfTargets="1"`, "NumOfTargets"},
 		{"xsi:schemaLocation", `#traceData">`, `#traceData" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="x y">`, "schemaLocation"},
@@ -192,7 +192,7 @@ func TestDecodeTurnsDownWhatBreaksAConstraint(t *testing.T) {
 
 		// The content of the elements.
 		{"text between elements", `<fileHeader fileFormatVersion="32.423 V20.1">`, `<fileHeader fileFormatVersion="32.423 V20.1">x`, "text"},
-		{"fileSender with content", sender, `<fileSender elementType="P-CSCF"> </fileSender>`, "content"},
+		{"fileSender with content", sender, `<fileSender elementType="PCSCF"> </fileSender>`, "content"},
 
 		// The document.
 		{"another namespace", `#traceData"`, `#trace"`, "namespace"},

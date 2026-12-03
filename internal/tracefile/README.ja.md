@@ -22,4 +22,6 @@ go doc ./internal/tracefile
 
 | 場所 | 省いたこと | 理由 |
 | --- | --- | --- |
+| `Encode`、TS 32.441 5.1、TS 32.421 5.3.2 | ファイルの中で、トレースした利用者を示すこと。TS 32.441 5.1 は加入者のトレースでは記録のファイルに加入者を示すよう求め、TS 32.421 5.3.2 はトレースのデータを Trace Reference と Public User Identity で結び付けるとしています。ファイルに `ue` の要素はありません。 | TS 32.423 A.1 の `ue` の要素はこの識別子のためのものですが、A.2.2 のスキーマはその値を数にしていて、SIP の URI は入りません。ファイルを読む側は、Trace Reference から、利用者を指定した Trace Session の起動をたどって利用者を知ります。 |
+| `Endpoint`、TS 32.423 A.1 | `initiator` と `target` に要素の LDN を書くこと。A.1 は、`initiator` の中身をメッセージを送った要素の LDN とし、`target` の中身を送り先の要素の LDN か IP アドレスとしています。ファイルはどちらも要素の IP アドレスとポートで示します。 | この構成の網のノードはどの Network Resource Model にも名前を持たず、LDN がありません。 |
 | `Decode`、TS 32.423 A.1、A.2.2 | `Encode` が書かない形のファイルを読むこと。スキーマはそうした形も認めています。`Decode` は、`Encode` がいつも書く任意の部分の欠けたファイルを受け付けません。その部分は、`traceRecSession`、`fileSender` の `elementType`、`traceRecSession` の `stime`、各 `msg` の `initiator`、`target`、`rawMsg` です。次のものを含むファイルも受け付けません。2 つ以上の `traceRecSession`、別の `fileFormatVersion`、UTC からの時差の無い時刻、`vendorSpecific` が true の `msg`、SIP 2.0 でないプロトコルの `rawMsg`、任意の要素 `ue`、`pOPLMN`、`proxy`、`ie`、`ieGroup`、`meas`、任意の属性 `vendorName`、`elementDn`、`dnPrefix`、`NumOfTargets`。 | `Encode` はファイルをこの 1 つの形で書きます。そのため、`Decode` が受け付けたファイルの中身は、すべて返す `File` に入っています。 |

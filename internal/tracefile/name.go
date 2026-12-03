@@ -64,8 +64,8 @@ func (n Name) check() error {
 // checkSender allows a sender field letters, digits, "-" and "_". A dot
 // would split the field in two, since dots separate the fields of the
 // name, and a "/" or "\" would take the file out of its directory. The
-// Starttime has a fixed length, so the hyphen in a type such as S-CSCF
-// is not mistaken for the one that ends the Starttime.
+// Starttime has a fixed length, so a hyphen in a sender field is not
+// mistaken for the one that ends the Starttime.
 func checkSender(what, v string) error {
 	if v == "" {
 		return fmt.Errorf("the %s is empty", what)

@@ -184,9 +184,10 @@ func parseFileName(s string) (tracefile.Name, error) {
 // would put the file among the records of another Trace Session.
 //
 // The time of the name is not compared. The sender names a file by the
-// time it received the request that started the recording, so that a
-// file it writes again has the same name; the first message of the file
-// may be later.
+// time of the first message it stored for the recording, and keeps that
+// name when it writes the file again; by then the file may have lost
+// that message, and the clocks of two instances that recorded the
+// messages may differ.
 func nameMatches(n tracefile.Name, f tracefile.File) error {
 	switch {
 	case n.TraceReference != f.Session.TraceReference:

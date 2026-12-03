@@ -35,22 +35,22 @@ func TestNameRoundTrips(t *testing.T) {
 		// sender type has a hyphen of its own.
 		{Name{
 			Start:      time.Date(2026, 12, 3, 10, 15, 0, 0, time.FixedZone("", -3*60*60)),
-			SenderType: "S-CSCF", SenderName: "scscf-1",
+			SenderType: "SCSCF", SenderName: "scscf-1",
 			TraceReference:                 testPLMN,
 			TraceRecordingSessionReference: 0x1F,
-		}, "A20261203.101500-0300-S-CSCF.scscf-1.00F11000012A.1F"},
+		}, "A20261203.101500-0300-SCSCF.scscf-1.00F11000012A.1F"},
 		{Name{
 			Start:      time.Date(2026, 12, 3, 1, 15, 0, 0, time.UTC),
-			SenderType: "P-CSCF", SenderName: "pcscf_a",
+			SenderType: "PCSCF", SenderName: "pcscf_a",
 			TraceReference:                 testPLMN,
 			TraceRecordingSessionReference: 0,
-		}, "A20261203.011500+0000-P-CSCF.pcscf_a.00F11000012A.0"},
+		}, "A20261203.011500+0000-PCSCF.pcscf_a.00F11000012A.0"},
 		{Name{
 			Start:      time.Date(2026, 12, 3, 10, 15, 0, 0, time.FixedZone("", 9*60*60+30*60)),
-			SenderType: "P-CSCF", SenderName: "pcscf",
+			SenderType: "PCSCF", SenderName: "pcscf",
 			TraceReference:                 testPLMN,
 			TraceRecordingSessionReference: 0xFFFF,
-		}, "A20261203.101500+0930-P-CSCF.pcscf.00F11000012A.FFFF"},
+		}, "A20261203.101500+0930-PCSCF.pcscf.00F11000012A.FFFF"},
 	} {
 		if err := c.name.Validate(); err != nil {
 			t.Errorf("%s: %v", c.want, err)
@@ -69,11 +69,11 @@ func TestNameRoundTrips(t *testing.T) {
 
 // B.1 lets a zero offset have either sign.
 func TestParseNameTakesAZeroOffsetWithEitherSign(t *testing.T) {
-	plus, err := ParseName("A20261203.011500+0000-P-CSCF.pcscf.00F11000012A.1")
+	plus, err := ParseName("A20261203.011500+0000-PCSCF.pcscf.00F11000012A.1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	minus, err := ParseName("A20261203.011500-0000-P-CSCF.pcscf.00F11000012A.1")
+	minus, err := ParseName("A20261203.011500-0000-PCSCF.pcscf.00F11000012A.1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,10 +85,10 @@ func TestParseNameTakesAZeroOffsetWithEitherSign(t *testing.T) {
 func TestNameCarriesTheTimeToTheSecond(t *testing.T) {
 	n := Name{
 		Start:      time.Date(2026, 12, 3, 10, 15, 0, 999_000_000, time.UTC),
-		SenderType: "P-CSCF", SenderName: "pcscf",
+		SenderType: "PCSCF", SenderName: "pcscf",
 		TraceReference: TraceReference{MCC: "001", MNC: "01"},
 	}
-	if got, want := n.String(), "A20261203.101500+0000-P-CSCF.pcscf.00F110000000.0"; got != want {
+	if got, want := n.String(), "A20261203.101500+0000-PCSCF.pcscf.00F110000000.0"; got != want {
 		t.Errorf("name is %s, want %s", got, want)
 	}
 }
@@ -96,16 +96,16 @@ func TestNameCarriesTheTimeToTheSecond(t *testing.T) {
 func TestNameValidateTurnsDownSenderFieldsThatBreakTheName(t *testing.T) {
 	valid := Name{
 		Start:      time.Date(2026, 12, 3, 10, 15, 0, 0, time.UTC),
-		SenderType: "S-CSCF", SenderName: "scscf-1",
+		SenderType: "SCSCF", SenderName: "scscf-1",
 		TraceReference: TraceReference{MCC: "001", MNC: "01"},
 	}
 	for _, c := range []struct{ senderType, senderName string }{
-		{"S-CSCF", "scscf.ims.example"}, // a dot would add a field
+		{"SCSCF", "scscf.ims.example"}, // a dot would add a field
 		{"S.CSCF", "scscf-1"},
-		{"S-CSCF", "../scscf"}, // a path out of the directory
-		{"S-CSCF", `scscf\1`},
-		{"S-CSCF", "scscf 1"},
-		{"S-CSCF", ""},
+		{"SCSCF", "../scscf"}, // a path out of the directory
+		{"SCSCF", `scscf\1`},
+		{"SCSCF", "scscf 1"},
+		{"SCSCF", ""},
 		{"", "scscf-1"},
 	} {
 		n := valid
@@ -126,19 +126,19 @@ func TestParseNameTurnsDownOtherNames(t *testing.T) {
 		// Type B, several Trace Recording Sessions: the third example of
 		// B.1.
 		"B20030115.170000-0300-RNC.RNC02.4358070034D7",
-		"A20261203.101500+0900-S-CSCF.scscf-1.00F11000012A.1f",    // a lower-case hex letter
-		"A20261203.101500+0900-S-CSCF.scscf-1.00F11000012A.01F",   // a filler digit
-		"A20261203.101500+0900-S-CSCF.scscf-1.00F11000012A.10000", // more than 2 octets
-		"A20261203.101500+0900-S-CSCF.scscf-1.00F11000012A.",
-		"A20261203.101500+0900-S-CSCF.scscf-1.00F11000012A",
-		"A20261203.101500+0900-S-CSCF.scscf.ims.00F11000012A.1F",
-		"A20261203.101500+0900-S-CSCF.a/b.00F11000012A.1F",
-		"A20261203.101500+0900-S-CSCF..00F11000012A.1F",
-		"A20261203.101500+0900-S-CSCF.scscf-1.13F23200056.1F",  // 11 digits
-		"A20261303.101500+0900-S-CSCF.scscf-1.00F11000012A.1F", // month 13
-		"A20261203.101500+09:00-S-CSCF.scscf-1.00F11000012A.1F",
-		"A20261203.101500+0900S-CSCF.scscf-1.00F11000012A.1F",
-		"A20261203.101500+0900‑S-CSCF.scscf-1.00F11000012A.1F", // U+2011 of the pattern of B.1
+		"A20261203.101500+0900-SCSCF.scscf-1.00F11000012A.1f",    // a lower-case hex letter
+		"A20261203.101500+0900-SCSCF.scscf-1.00F11000012A.01F",   // a filler digit
+		"A20261203.101500+0900-SCSCF.scscf-1.00F11000012A.10000", // more than 2 octets
+		"A20261203.101500+0900-SCSCF.scscf-1.00F11000012A.",
+		"A20261203.101500+0900-SCSCF.scscf-1.00F11000012A",
+		"A20261203.101500+0900-SCSCF.scscf.ims.00F11000012A.1F",
+		"A20261203.101500+0900-SCSCF.a/b.00F11000012A.1F",
+		"A20261203.101500+0900-SCSCF..00F11000012A.1F",
+		"A20261203.101500+0900-SCSCF.scscf-1.13F23200056.1F",  // 11 digits
+		"A20261303.101500+0900-SCSCF.scscf-1.00F11000012A.1F", // month 13
+		"A20261203.101500+09:00-SCSCF.scscf-1.00F11000012A.1F",
+		"A20261203.101500+0900SCSCF.scscf-1.00F11000012A.1F",
+		"A20261203.101500+0900‑SCSCF.scscf-1.00F11000012A.1F", // U+2011 of the pattern of B.1
 		"A20261203.101500",
 		"",
 	} {
