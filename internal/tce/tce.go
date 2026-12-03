@@ -288,20 +288,44 @@ func link(dir, fileName string, body []byte) (bool, error) {
 	}
 	final := filepath.Join(dir, fileName)
 	err = os.Link(tmp.Name(), final)
-	if err == nil {
-		return true, nil
-	}
-	if !errors.Is(err, fs.ErrExist) {
+	created := err == nil
+	if !created && !errors.Is(err, fs.ErrExist) {
 		return false, err
 	}
-	held, err := os.ReadFile(final)
+	if !created {
+		held, err := os.ReadFile(final)
+		if err != nil {
+			return false, err
+		}
+		if !bytes.Equal(held, body) {
+			return false, fmt.Errorf("%w: the TCE holds a trace file %s with other octets, and keeps it", errConflict, fileName)
+		}
+	}
+	// The name is in the directory, but a loss of power can still take
+	// it away until the directory itself is on the disk, and the reply
+	// that the TCE has the file waits for that; a name that another
+	// instance linked may not be there yet either. The directory of the
+	// Trace Reference may be new, so its parent is synced as well.
+	if err := syncDir(dir); err != nil {
+		return false, err
+	}
+	if err := syncDir(filepath.Dir(dir)); err != nil {
+		return false, err
+	}
+	return created, nil
+}
+
+// syncDir writes the entries of the directory dir to the disk.
+func syncDir(dir string) error {
+	d, err := os.Open(dir)
 	if err != nil {
-		return false, err
+		return err
 	}
-	if !bytes.Equal(held, body) {
-		return false, fmt.Errorf("%w: the TCE holds a trace file %s with other octets, and keeps it", errConflict, fileName)
+	err = d.Sync()
+	if cerr := d.Close(); err == nil {
+		err = cerr
 	}
-	return false, nil
+	return err
 }
 
 // Files lists the files of ref, the earliest first. It reads the one
