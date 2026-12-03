@@ -1,6 +1,13 @@
 package maintenance
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"slices"
 	"strings"
@@ -114,6 +121,69 @@ func TestTraceSessionsThroughTheClient(t *testing.T) {
 	for _, want := range []string{`"msg":"Trace Session activated"`, `"msg":"Trace Session deactivated"`, `"trace_reference":"00F110000001"`} {
 		if !strings.Contains(log, want) {
 			t.Errorf("the log lacks %s:\n%s", want, log)
+		}
+	}
+}
+
+// failingTraceSessions are Trace Sessions whose store fails every
+// operation with err.
+type failingTraceSessions struct{ err error }
+
+func (f failingTraceSessions) Activate(context.Context, tracefile.TraceReference, trace.Parameters) (trace.Session, bool, error) {
+	return trace.Session{}, false, f.err
+}
+
+func (f failingTraceSessions) Deactivate(context.Context, tracefile.TraceReference) error {
+	return f.err
+}
+
+func (f failingTraceSessions) Session(context.Context, tracefile.TraceReference) (trace.Session, error) {
+	return trace.Session{}, f.err
+}
+
+func (f failingTraceSessions) List(context.Context, string, int) ([]trace.Session, string, error) {
+	return nil, "", f.err
+}
+
+// TestAFailureOfTheStoreOfTheTraceSessionsIsLogged: each path of the
+// Trace Sessions answers a failure of the store with 500 and the
+// failure, as the other paths do, and the node logs it.
+func TestAFailureOfTheStoreOfTheTraceSessionsIsLogged(t *testing.T) {
+	failure := errors.New("the store cannot be reached")
+	var log bytes.Buffer
+	node, err := New(Config{
+		Node:          "pcscf-1",
+		Instance:      "pcscf-1-7d9f",
+		LogLevel:      new(slog.LevelVar),
+		Functions:     []Function{{Role: "pcscf", TraceSessions: failingTraceSessions{failure}}},
+		Configuration: func() any { return map[string]any{} },
+		Clock:         newFakeClock(),
+		Log:           slog.New(slog.NewJSONHandler(&log, nil)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := checkedHandler(t, node)
+	body, err := json.Marshal(traceParameters(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []struct{ method, path, body string }{
+		{"PUT", TraceSessionPath("pcscf", traceReference(1)), string(body)},
+		{"GET", TraceSessionPath("pcscf", traceReference(1)), ""},
+		{"DELETE", TraceSessionPath("pcscf", traceReference(1)), ""},
+		{"GET", TraceSessionsPath("pcscf"), ""},
+	} {
+		log.Reset()
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(r.method, r.path, strings.NewReader(r.body)))
+		if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), failure.Error()) {
+			t.Errorf("%s %s = %d %s, want 500 with %q", r.method, r.path, rec.Code, rec.Body, failure)
+		}
+		for _, want := range []string{`"level":"ERROR"`, `"msg":"maintenance API failed"`, `"method":"` + r.method + `"`, `"path":"` + r.path + `"`, `"error":"` + failure.Error() + `"`} {
+			if !strings.Contains(log.String(), want) {
+				t.Errorf("%s %s: the log lacks %s:\n%s", r.method, r.path, want, log.String())
+			}
 		}
 	}
 }
