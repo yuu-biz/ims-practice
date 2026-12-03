@@ -67,12 +67,19 @@ type Message struct {
 	// Headers keeps every row in the order it was received or added.
 	Headers []HeaderField
 	Body    []byte
+
+	// received is how a request came off the wire, as the transport
+	// layer recorded it, for the server transaction that it creates
+	// (ServerTransaction.Received). It is nil for every other message.
+	received *Capture
 }
 
 func (m *Message) IsRequest() bool { return m.Method != "" }
 
 // Clone returns a copy that shares nothing with m, so that one goroutine
-// can keep a message while another changes the original.
+// can keep a message while another changes the original. The copy of a
+// received request keeps how the request came off the wire, which is
+// never changed.
 func (m *Message) Clone() *Message {
 	c := *m
 	c.Headers = append([]HeaderField(nil), m.Headers...)
