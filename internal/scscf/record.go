@@ -142,8 +142,9 @@ func (s *SCSCF) recordedInterface(ctx context.Context, c sip.Capture) (trace.Int
 // peerAddresses are the addresses of the node at the other end of the
 // message of c: the address that the transport sent it to or received
 // it from, and for a received request and a sent response the address
-// of the node that the top Via names too, by its sent-by: an address, or
-// a host name, which DNS resolves as for a response (RFC 3263 5). Over
+// of the node that the top Via names too, by its sent-by: an address,
+// with the port of SIP when it has none, or a host name, which DNS
+// resolves as for a response (RFC 3263 5). Over
 // TCP the address of the peer is a port of the moment when the node at
 // the other end opened the connection, and behind the NAT of a service
 // address it is that of the node itself, so the Via counts too.
@@ -160,14 +161,14 @@ func (s *SCSCF) peerAddresses(ctx context.Context, c sip.Capture) ([]netip.AddrP
 	if err != nil {
 		return nil, err
 	}
-	port := v.Port
-	if port == 0 {
-		port = 5060
-	}
 	if addr, err := netip.ParseAddr(v.Host); err == nil {
+		port := v.Port
+		if port == 0 {
+			port = 5060
+		}
 		return append(peers, netip.AddrPortFrom(addr.Unmap(), uint16(port))), nil
 	}
-	targets, err := s.resolver.Locate(ctx, v.Host, port, sip.Transport(v.Transport))
+	targets, err := s.resolver.Locate(ctx, v.Host, v.Port, sip.Transport(v.Transport))
 	if err != nil {
 		return nil, err
 	}
