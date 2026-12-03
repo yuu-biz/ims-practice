@@ -37,8 +37,10 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/yuu-biz/ims-practice/internal/ims"
+	"github.com/yuu-biz/ims-practice/internal/sip"
 	"github.com/yuu-biz/ims-practice/internal/tracefile"
 )
 
@@ -198,9 +200,9 @@ func (ne NEType) check(p Parameters) (Parameters, error) {
 	case len(t.TraceTargetValueList) != 1:
 		return invalid("trace_target_value_list holds %d public user identities, and a Trace Session here traces one", len(t.TraceTargetValueList))
 	}
-	identity, err := ims.CanonicalURI(p.TraceTarget.TraceTargetValueList[0])
-	if err != nil || strings.Contains(identity, ":@") {
-		return invalid("trace_target_value_list: %q is not a SIP URI with a user part or a tel URI", p.TraceTarget.TraceTargetValueList[0])
+	identity, err := publicIdentity(p.TraceTarget.TraceTargetValueList[0])
+	if err != nil {
+		return invalid("trace_target_value_list: %v", err)
 	}
 	if p.TraceDepth != Maximum && p.TraceDepth != MaximumWithoutVendorSpecificExtension {
 		return invalid("trace_depth %q: the %s records %s or %s, whole messages in their encoded form",
@@ -226,6 +228,92 @@ func (ne NEType) check(p Parameters) (Parameters, error) {
 	p.TraceTarget.TraceTargetValueList = []string{identity}
 	p.ListOfInterfaces = interfaces
 	return p, nil
+}
+
+// maxIdentityLength bounds a public user identity, in octets. No
+// standard that this package follows bounds a SIP URI or a tel URI. The
+// identity names a key of the store and comes back in every answer that
+// shows the Trace Session, so a bound keeps both small. 512 octets hold
+// a host as long as the longest domain name, 255 octets (RFC 1035
+// 2.3.4), with a user part as long again.
+const maxIdentityLength = 512
+
+// publicIdentity returns the public user identity s in the form
+// ims.CanonicalURI gives, or why a Trace Session does not trace it. The
+// canonical form leaves out what s names beyond the user and the host,
+// so an identity with a password, parameters or headers is refused
+// rather than traced as another URI than the one sent.
+func publicIdentity(s string) (string, error) {
+	if len(s) > maxIdentityLength {
+		return "", fmt.Errorf("a public user identity of %d octets, longer than %d", len(s), maxIdentityLength)
+	}
+	// RFC 3261 19.1.2: a URI holds no unescaped space or control
+	// character.
+	if strings.IndexFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) >= 0 {
+		return "", fmt.Errorf("%q holds white space or a control character, which a URI does not", s)
+	}
+	if _, ok := ims.TelNumber(s); ok {
+		if strings.Contains(s, ";") {
+			return "", fmt.Errorf("%q has parameters, and the target is the number alone", s)
+		}
+	} else {
+		u, err := sip.ParseURI(s)
+		if err != nil {
+			return "", fmt.Errorf("%q is not a SIP URI or a tel URI", s)
+		}
+		// The user part is cut off at the last "@", as sip.ParseURI does,
+		// since a user may hold ";" and "?".
+		host := s[strings.LastIndexByte(s, '@')+1:]
+		switch {
+		case strings.Contains(host, "?"):
+			return "", fmt.Errorf("%q has headers, and the target is the user and the host alone", s)
+		case strings.Contains(host, ";"):
+			return "", fmt.Errorf("%q has URI parameters, and the target is the user and the host alone", s)
+		case u.User == "":
+			return "", fmt.Errorf("%q has no user part", s)
+		case strings.Contains(u.User, ":"):
+			// RFC 3261 25.1: ":" is not in the user, and starts the
+			// password in the userinfo. An escaped one, %3A, is part of
+			// the user.
+			return "", fmt.Errorf("%q has a password", s)
+		case !isUser(u.User):
+			return "", fmt.Errorf("%q has a user part %q that is not the user of RFC 3261 25.1", s, u.User)
+		}
+	}
+	identity, err := ims.CanonicalURI(s)
+	if err != nil {
+		return "", fmt.Errorf("%q: %v", s, err)
+	}
+	return identity, nil
+}
+
+// isUser reports whether user is the user of RFC 3261 25.1: unreserved
+// characters, escapes and user-unreserved characters, at least one. A
+// telephone-subscriber in the user part is written within the same
+// characters (RFC 3261 19.1.2).
+func isUser(user string) bool {
+	if user == "" {
+		return false
+	}
+	for i := 0; i < len(user); i++ {
+		switch c := user[i]; {
+		case c == '%':
+			if i+2 >= len(user) || !isHexDigit(user[i+1]) || !isHexDigit(user[i+2]) {
+				return false
+			}
+			i += 2
+		case 'a' <= c && c <= 'z', 'A' <= c && c <= 'Z', '0' <= c && c <= '9':
+		case strings.IndexByte("-_.!~*'()", c) >= 0: // mark
+		case strings.IndexByte("&=+$,;?/", c) >= 0: // user-unreserved
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func isHexDigit(c byte) bool {
+	return '0' <= c && c <= '9' || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F'
 }
 
 // interfaces returns the interfaces of list in the order of
