@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/yuu-biz/ims-practice/internal/sip"
 )
@@ -181,7 +182,10 @@ type traceSessionRef struct {
 // Encode writes f as the XML of A.2.2 in UTF-8. The same File always
 // gives the same bytes, so a collector can tell a file that is sent
 // again from a different one by comparing them. Encode refuses a File
-// that Decode would turn down.
+// that Decode would turn down, or would read back as another File, so
+// that Decode reads back all that Encode writes: the time of a message
+// to the millisecond after the begin time, as A.1 gives changeTime,
+// and in the UTC offset of the begin time.
 //
 // SIMPLIFIED: TS 32.441 5.1, TS 32.421 5.3.2. The file does not name
 // the traced user, although TS 32.441 5.1 asks the trace record files of
@@ -195,6 +199,15 @@ type traceSessionRef struct {
 // the user.
 func Encode(f File) ([]byte, error) {
 	s := f.Session
+	if err := checkText("sender type", f.SenderType); err != nil {
+		return nil, fmt.Errorf("tracefile: %w", err)
+	}
+	if err := checkDateTime("begin time", f.BeginTime); err != nil {
+		return nil, fmt.Errorf("tracefile: %w", err)
+	}
+	if err := checkDateTime("start time", s.Start); err != nil {
+		return nil, fmt.Errorf("tracefile: %w", err)
+	}
 	if err := s.TraceReference.check(); err != nil {
 		return nil, fmt.Errorf("tracefile: %w", err)
 	}
@@ -247,13 +260,27 @@ func encodeMsg(begin time.Time, m Message) (msg, error) {
 	if err != nil {
 		return msg{}, err
 	}
-	since := m.Time.Sub(begin)
-	if since < 0 {
+	if m.Time.Before(begin) {
 		return msg{}, fmt.Errorf("its time %s is before the begin time %s", formatDateTime(m.Time), formatDateTime(begin))
+	}
+	since := m.Time.Sub(begin).Truncate(time.Millisecond)
+	if since > maxChangeTime {
+		return msg{}, fmt.Errorf("its time %s is more than %s after the begin time %s", formatDateTime(m.Time), maxChangeTime, formatDateTime(begin))
+	}
+	if err := checkMessageTime(begin.Add(since)); err != nil {
+		return msg{}, err
 	}
 	for _, e := range []Endpoint{m.Initiator, m.Target} {
 		if e.Type != "" && !isNCName(e.Type) {
 			return msg{}, fmt.Errorf("the endpoint type %q is not an NCName", e.Type)
+		}
+	}
+	for _, t := range []struct{ what, text string }{
+		{"interface", m.Interface}, {"name", name},
+		{"initiator", m.Initiator.Address}, {"target", m.Target.Address},
+	} {
+		if err := checkText(t.what, t.text); err != nil {
+			return msg{}, err
 		}
 	}
 	ms := since.Milliseconds()
@@ -271,6 +298,49 @@ func encodeMsg(begin time.Time, m Message) (msg, error) {
 // formatDateTime writes an XML Schema dateTime with the UTC offset of
 // the time's location, as A.1 gives beginTime ("2001-09-11T09:30:47-05:00").
 func formatDateTime(t time.Time) string { return t.Format(time.RFC3339Nano) }
+
+// checkDateTime reports whether a dateTime carries t as it is: the year
+// of t in its own UTC offset is 1 to 9999, the four digits of the year
+// of a dateTime, which has no year 0; and the offset is one of B.1,
+// hours 00 to 23 and minutes 00 to 59, as the name of the file gives
+// it, since a dateTime writes the offset in hours and minutes alone.
+func checkDateTime(what string, t time.Time) error {
+	if y := t.Year(); y < 1 || y > 9999 {
+		return fmt.Errorf("the %s %s is not in the years 1 to 9999", what, formatDateTime(t))
+	}
+	if err := checkOffset(t); err != nil {
+		return fmt.Errorf("the %s %s: %w", what, formatDateTime(t), err)
+	}
+	return nil
+}
+
+// checkMessageTime reports whether the time of a message, the begin
+// time and the changeTime after it, is in the years 1 to 9999 in UTC.
+// A reader gives the time of a message in UTC, as RFC 3339 does, with
+// four digits of year; the HTTP API of the TCE does.
+func checkMessageTime(t time.Time) error {
+	if y := t.UTC().Year(); y < 1 || y > 9999 {
+		return fmt.Errorf("its time %s is not in the years 1 to 9999 in UTC", t.UTC().Format(time.RFC3339Nano))
+	}
+	return nil
+}
+
+// checkText reports whether s reads back as it is from the text of an
+// XML document: UTF-8 of the characters of the Char production of XML
+// 1.0, which leaves out the control characters but tab, line feed and
+// carriage return, and U+FFFE and U+FFFF. encoding/xml writes U+FFFD in
+// place of an octet that is not UTF-8 and of any other character.
+func checkText(what, s string) error {
+	if !utf8.ValidString(s) {
+		return fmt.Errorf("the %s %q is not UTF-8", what, s)
+	}
+	for _, r := range s {
+		if !(r == 0x09 || r == 0x0A || r == 0x0D || 0x20 <= r && r <= 0xD7FF || 0xE000 <= r && r <= 0xFFFD || 0x10000 <= r && r <= 0x10FFFF) {
+			return fmt.Errorf("the %s %q holds %U, which XML does not allow", what, s, r)
+		}
+	}
+	return nil
+}
 
 // isNCName tells whether s is a non-colonised name (Namespaces in XML
 // 1.0, section 3). The check covers the ASCII range exactly and lets
