@@ -27,6 +27,10 @@ func TestConformance(t *testing.T) {
 				cfg := kvjson.Config{Prefix: storetest.Prefix()}
 				return oamstore.New(kv, cfg), oamstore.New(kv, cfg)
 			})
+			storetest.OAMTraceJobs(t, func(*testing.T) (oam.TraceJobStore, oam.TraceJobStore) {
+				cfg := kvjson.Config{Prefix: storetest.Prefix()}
+				return oamstore.New(kv, cfg), oamstore.New(kv, cfg)
+			})
 		})
 	}
 }
