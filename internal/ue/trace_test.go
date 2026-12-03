@@ -206,8 +206,8 @@ func servedFor(s seen, call []seen) []string {
 
 // heldBy are the messages of the Call-ID that the recording that start
 // begins holds: from start, of its transaction, or of its dialog when
-// an INVITE started it, until T4 after the final response that the
-// P-CSCF sent and that ends it.
+// an INVITE started it, until T4 after the final response that ends it,
+// one that the P-CSCF sent, or one to a BYE either way.
 func heldBy(start seen, call []seen) []seen {
 	const t4 = 5 * time.Second
 	belongs := func(s seen) bool {
@@ -220,11 +220,17 @@ func heldBy(start seen, call []seen) []seen {
 		return true
 	}
 	ends := func(s seen) bool {
-		if !s.sent || s.request || s.status < 200 {
+		if s.request || s.status < 200 {
+			return false
+		}
+		if start.cseq.Method == sip.INVITE && s.cseq.Method == sip.BYE {
+			return true
+		}
+		if !s.sent {
 			return false
 		}
 		if start.cseq.Method == sip.INVITE {
-			return s.cseq.Method == sip.BYE || (s.cseq == start.cseq && s.status >= 300)
+			return s.cseq == start.cseq && s.status >= 300
 		}
 		return s.cseq == start.cseq
 	}
