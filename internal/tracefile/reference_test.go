@@ -1,6 +1,9 @@
 package tracefile
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+)
 
 // The worked examples of TS 32.423 B.1 are the test vectors for the
 // order of the digits. For MCC 405 B.1 gives only the octets of the
@@ -64,6 +67,26 @@ func TestTraceReferenceValidateTurnsDownOtherDigits(t *testing.T) {
 	}
 	if err := (TraceReference{MCC: "001", MNC: "01"}).Validate(); err != nil {
 		t.Error(err)
+	}
+}
+
+// JSON carries a Trace Reference as the 12 hex digits of String, and
+// reads no other spelling back.
+func TestTraceReferenceInJSON(t *testing.T) {
+	ref := TraceReference{MCC: "001", MNC: "01", TraceID: [3]byte{0x00, 0x01, 0x2A}}
+	b, err := json.Marshal(ref)
+	if err != nil || string(b) != `"00F11000012A"` {
+		t.Fatalf("Marshal = %s, %v; want \"00F11000012A\"", b, err)
+	}
+	var back TraceReference
+	if err := json.Unmarshal(b, &back); err != nil || back != ref {
+		t.Errorf("Unmarshal = %+v, %v; want %+v", back, err, ref)
+	}
+	if err := json.Unmarshal([]byte(`"00f11000012a"`), &back); err == nil {
+		t.Errorf("lower-case hex reads as %+v", back)
+	}
+	if b, err := json.Marshal(TraceReference{MCC: "1", MNC: "01"}); err == nil {
+		t.Errorf("an MCC of one digit marshals as %s", b)
 	}
 }
 

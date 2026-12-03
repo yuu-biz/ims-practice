@@ -64,6 +64,27 @@ func (r TraceReference) String() string {
 	return b.String()
 }
 
+// MarshalText writes the Trace Reference as String does, so that JSON
+// carries it as those 12 hex digits. It fails for one that Validate
+// turns down, whose String would not read back.
+func (r TraceReference) MarshalText() ([]byte, error) {
+	if err := r.Validate(); err != nil {
+		return nil, err
+	}
+	return []byte(r.String()), nil
+}
+
+// UnmarshalText reads what MarshalText writes, as ParseTraceReference
+// does.
+func (r *TraceReference) UnmarshalText(text []byte) error {
+	parsed, err := ParseTraceReference(string(text))
+	if err != nil {
+		return err
+	}
+	*r = parsed
+	return nil
+}
+
 // ParseTraceReference reads the 12 hex digits that String writes. It
 // reads capitals only, as B.1 writes them in its examples, so that a
 // Trace Reference has one spelling.
