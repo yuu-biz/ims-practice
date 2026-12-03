@@ -264,8 +264,10 @@ func (r *Recorder) send(ctx context.Context, e *export, rec recording, messages 
 		r.counted.failed.Inc(role, replyPermanent)
 		r.log.Warn("trace: the TCE refused the file, which is dropped", "file", n.String(), "tce", tce.String(), "error", sendErr.Error())
 		return false, nil
-	case errors.As(sendErr, &refused):
+	case errors.As(sendErr, &refused) && refused.Reply.Code/100 == 4:
 		r.counted.failed.Inc(role, replyTransient)
+	case errors.As(sendErr, &refused):
+		r.counted.failed.Inc(role, replyUnexpected)
 	default:
 		r.counted.failed.Inc(role, replyNone)
 	}
