@@ -458,13 +458,13 @@ func (t *TCE) storageError(doing string, err error) error {
 // withoutPath is an error of the os package without the paths that it
 // names: the operation and the error of the system call alone.
 func withoutPath(err error) error {
-	var path *fs.PathError
-	var link *os.LinkError
+	var pathErr *fs.PathError
+	var linkErr *os.LinkError
 	switch {
-	case errors.As(err, &path):
-		return fmt.Errorf("%s: %w", path.Op, path.Err)
-	case errors.As(err, &link):
-		return fmt.Errorf("%s: %w", link.Op, link.Err)
+	case errors.As(err, &pathErr):
+		return fmt.Errorf("%s: %w", pathErr.Op, pathErr.Err)
+	case errors.As(err, &linkErr):
+		return fmt.Errorf("%s: %w", linkErr.Op, linkErr.Err)
 	}
 	return err
 }
