@@ -3,6 +3,7 @@ package tracefile
 import (
 	"fmt"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -221,5 +222,51 @@ func TestDecodeTurnsDownWhatBreaksAConstraint(t *testing.T) {
 		if !strings.Contains(err.Error(), c.mentions) {
 			t.Errorf("%s: the error %q does not name %s", c.name, err, c.mentions)
 		}
+	}
+}
+
+// shortestMsg is the shortest msg that Decode takes: four elements,
+// with a SIP message of one character of method and one of URI.
+var shortestMsg = `<msg function="" name="X" changeTime="0" vendorSpecific="0"><initiator/><target/><rawMsg protocol="SIP" version="2.0">` +
+	fmt.Sprintf("%X", "X a SIP/2.0\r\n\r\n") + `</rawMsg></msg>`
+
+// shortestFile is the shortest file that Decode takes, with n messages
+// of shortestMsg.
+func shortestFile(n int) string {
+	return `<traceCollecFile xmlns="http://www.3gpp.org/ftp/specs/archive/32_series/32.423#traceData">` +
+		`<fileHeader fileFormatVersion="32.423 V20.1"><fileSender elementType=""/><traceCollec beginTime="2026-12-03T10:15:00Z"/></fileHeader>` +
+		`<traceRecSession traceRecSessionRef="001F" stime="2026-12-03T10:15:00Z">` + strings.Repeat(shortestMsg, n) +
+		`<traceSessionRef><MCC>001</MCC><MNC>01</MNC><TRACE_ID>00012A</TRACE_ID></traceSessionRef></traceRecSession></traceCollecFile>`
+}
+
+// TestDecodeBoundsTheElements: a file of a million empty elements, one
+// for each four octets, is turned down before Decode has built them
+// all, at a cost in memory of a few dozen times its size, as is a file
+// of more elements than its size allows; the shortest file that Decode
+// takes, which has more than 32 octets for each element, is read.
+func TestDecodeBoundsTheElements(t *testing.T) {
+	for _, n := range []int{0, 1, 1000} {
+		file := shortestFile(n)
+		if elements := 9 + 4*n; len(file) < 32*elements {
+			t.Errorf("the shortest file of %d messages has %d octets for %d elements", n, len(file), elements)
+		}
+		f, err := Decode([]byte(file))
+		if err != nil || len(f.Session.Messages) != n {
+			t.Errorf("the shortest file of %d messages: %d messages, %v", n, len(f.Session.Messages), err)
+		}
+	}
+
+	empty := []byte(`<traceCollecFile xmlns="http://www.3gpp.org/ftp/specs/archive/32_series/32.423#traceData">` +
+		strings.Repeat("<a/>", 1<<20) + `</traceCollecFile>`)
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	_, err := Decode(empty)
+	runtime.ReadMemStats(&after)
+	if err == nil || !strings.Contains(err.Error(), "elements") {
+		t.Errorf("a file of a million empty elements: %v, want the bound on the elements named", err)
+	}
+	if spent := after.TotalAlloc - before.TotalAlloc; spent > 64*uint64(len(empty)) {
+		t.Errorf("a file of %d octets cost %d MiB to turn down, more than 64 times its size", len(empty), spent>>20)
 	}
 }
