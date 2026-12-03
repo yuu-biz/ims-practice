@@ -416,6 +416,47 @@ func TestADataConnectionThatStalls(t *testing.T) {
 	c.want("NOOP", 200)
 }
 
+// TestATransferThatTrickles: a sender that sends an octet now and then,
+// each within the timeout, is cut off with 426 once the file has taken
+// longer than a whole file may, and the part that came never reaches
+// Store.
+func TestATransferThatTrickles(t *testing.T) {
+	const timeout = 200 * time.Millisecond
+	addr, got := serve(t, timeout, Reply{})
+	c := dialControl(t, addr)
+	c.login()
+	data := dialData(t, c.epsv())
+	c.want("STOR A.x", 150)
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		for {
+			select {
+			case <-stop:
+				return
+			case <-time.After(timeout / 2):
+			}
+			if _, err := data.Write([]byte("a")); err != nil {
+				return
+			}
+		}
+	}()
+	// The timeout, and the time that a file of limit octets, 64 KiB,
+	// takes at 64 KiB a second.
+	const bound = timeout + time.Second
+	start := time.Now()
+	r := c.read()
+	if want := fmt.Sprintf("did not come whole within %s", bound); r.Code != 426 || !strings.Contains(r.Text, want) {
+		t.Errorf("the end of STOR = %v, want 426 saying %q", r, want)
+	}
+	if d := time.Since(start); d < bound-timeout {
+		t.Errorf("the transfer was cut off after %s, before its bound of %s", d, bound)
+	}
+	if _, calls := got.get(""); calls != 0 {
+		t.Errorf("Store was called %d times", calls)
+	}
+}
+
 // TestAnIdleControlConnectionIsClosed: no command within the timeout is
 // answered 421, and the server closes the control connection.
 func TestAnIdleControlConnectionIsClosed(t *testing.T) {

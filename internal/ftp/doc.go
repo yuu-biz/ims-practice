@@ -53,7 +53,8 @@
 // after 150:
 //
 //	425  no data connection came (none was set up, or none came in time)
-//	426  the data connection broke, or no data came for a while
+//	426  the data connection broke, no data came for a while, or the
+//	     file did not come whole in time
 //	552  the file is larger than Server.MaxFileSize
 //	     otherwise the reply of Server.Store for the whole file
 //
@@ -61,5 +62,7 @@
 // from the connect on, however many commands come before it, and for
 // the next command, after either of which it answers 421 and closes the
 // control connection; for the data connection, and for each read on
-// it. Every step of the Client is bounded by the timeout of Dial.
+// it. The whole file has to come within Server.Timeout and the time
+// that a file of Server.MaxFileSize octets takes at 64 KiB a second.
+// Every step of the Client is bounded by the timeout of Dial.
 package ftp

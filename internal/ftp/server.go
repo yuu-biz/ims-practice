@@ -612,9 +612,13 @@ func (ss *session) receive() ([]byte, *Reply) {
 	}
 	defer ss.setData(nil)
 	limit := ss.server.MaxFileSize
-	file, err := io.ReadAll(io.LimitReader(deadlineReader{conn, timeout}, int64(limit)+1))
+	bound := transferBound(timeout, limit)
+	end := time.Now().Add(bound)
+	file, err := io.ReadAll(io.LimitReader(deadlineReader{conn, timeout, end}, int64(limit)+1))
 	var nerr net.Error
 	switch {
+	case errors.As(err, &nerr) && nerr.Timeout() && !time.Now().Before(end):
+		return nil, &Reply{426, fmt.Sprintf("Connection closed; transfer aborted: the file did not come whole within %s.", bound)}
 	case errors.As(err, &nerr) && nerr.Timeout():
 		return nil, &Reply{426, fmt.Sprintf("Connection closed; transfer aborted: no data came for %s.", timeout)}
 	case err != nil:
@@ -677,15 +681,34 @@ func (ss *session) close() {
 	}
 }
 
+// slowRate is the rate of a slow link, 64 KiB a second (512 kbit/s), in
+// octets a second.
+const slowRate = 64 << 10
+
+// transferBound is how long the whole of a file may take to come over
+// its data connection: the timeout, and the time that a file of
+// maxFileSize octets takes at slowRate. A deadline for each read alone
+// would let a sender that sends an octet within each timeout hold the
+// data connection and its passive port for as long as it liked.
+func transferBound(timeout time.Duration, maxFileSize int) time.Duration {
+	return timeout + time.Duration(maxFileSize)*time.Second/slowRate
+}
+
 // deadlineReader gives each read its own deadline, so that a transfer
-// that stalls fails, however long the file.
+// that stalls fails, however long the file, and lets no read go past
+// end, the bound of the whole transfer.
 type deadlineReader struct {
 	conn    net.Conn
 	timeout time.Duration
+	end     time.Time
 }
 
 func (r deadlineReader) Read(p []byte) (int, error) {
-	if err := r.conn.SetReadDeadline(time.Now().Add(r.timeout)); err != nil {
+	deadline := time.Now().Add(r.timeout)
+	if r.end.Before(deadline) {
+		deadline = r.end
+	}
+	if err := r.conn.SetReadDeadline(deadline); err != nil {
 		return 0, err
 	}
 	return r.conn.Read(p)
