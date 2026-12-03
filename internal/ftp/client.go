@@ -55,8 +55,15 @@ func Dial(address string, timeout time.Duration) (*Client, error) {
 	return c, nil
 }
 
-// Login logs in with USER and PASS.
+// Login logs in with USER and PASS. A user name or a password that
+// holds CR, LF or NUL is turned down before anything is sent.
 func (c *Client) Login(user, password string) error {
+	if err := checkArgument("user name", user); err != nil {
+		return err
+	}
+	if err := checkArgument("password", password); err != nil {
+		return err
+	}
 	r, err := c.command("USER "+user, "USER "+user)
 	if err != nil {
 		return err
@@ -80,8 +87,12 @@ func (c *Client) Login(user, password string) error {
 
 // Store sends file under name with STOR, in TYPE I, so that the server
 // gets every octet as it is, over a data connection that EPSV sets up. A
-// reply that refuses the STOR comes back as an *Error.
+// reply that refuses the STOR comes back as an *Error. A name that holds
+// CR, LF or NUL is turned down before anything is sent.
 func (c *Client) Store(name string, file []byte) error {
+	if err := checkArgument("file name", name); err != nil {
+		return err
+	}
 	if err := c.expect("TYPE I", 200); err != nil {
 		return err
 	}
@@ -130,6 +141,19 @@ func (c *Client) Store(name string, file []byte) error {
 		return &Error{Command: stor, Reply: r}
 	case sent != nil:
 		return fmt.Errorf("ftp: sending %s: %w", name, sent)
+	}
+	return nil
+}
+
+// checkArgument turns down an argument of a command that holds CR or
+// LF, which RFC 959 5.3.2 keeps out of every argument: either ends the
+// command line, and what came after it would reach the server as a
+// command of its own. It turns down NUL as well, which no file name
+// holds, and at which a server that keeps its strings in C would read
+// the argument as ended.
+func checkArgument(what, v string) error {
+	if strings.ContainsAny(v, "\r\n\x00") {
+		return fmt.Errorf("ftp: the %s holds CR, LF or NUL, which an argument of a command may not hold", what)
 	}
 	return nil
 }
