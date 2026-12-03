@@ -10,7 +10,7 @@ FTP uses two connections. The control connection, to port 21 of the server, carr
 | --- | --- | --- |
 | | `220` | The server greets the client. |
 | `USER trace` | `331` | The name of the account. The server answers 331 to any name, so that the reply does not tell which names exist. |
-| `PASS ...` | `230` or `530` | The password, in the clear. 530 when the name or the password is wrong. |
+| `PASS ...` | `230` or `530` | The password, in the clear. 530 when the name or the password is wrong. The third wrong password on a connection is answered 421, and the server closes the connection. |
 | `TYPE I` | `200` | The file goes octet for octet. Without it, the file goes as ASCII text, whose lines the server turns from CRLF to LF. |
 | `EPSV` | `229` | The server listens on a port for the data connection and names the port in the reply. The client connects to that port on the address of the control connection. |
 | `STOR <name>` | `150`, then `226` | The client sends the file and closes the data connection. The last reply says how the server took the file. |
@@ -20,7 +20,7 @@ The server also takes `PASV`, the older command for the same thing, whose reply 
 
 A `STOR` ends in one of the replies that RFC 959 lists for it. The server itself answers 553 for a name with `/` or `\`, since it has no directories, 425 when no data connection comes, 426 when the data connection breaks or stalls, and 552 for a file larger than its bound. For a file that came whole, the program that runs the server picks the reply: the first digit 2 when it has the file, 4 when the sender may try again later, and 5 when it never will take the file.
 
-Each wait of the server, for a command, for the data connection, and for data on it, has a time limit; a silent control connection is answered 421 and closed. Each step of the client has a time limit too.
+Each wait of the server has a time limit: for the login, counted from the connect however many commands come before it, for a command, for the data connection, and for data on it. A control connection that does not log in within the limit, or that stays silent, is answered 421 and closed. The server takes at most 64 control connections at once, and answers one more with 421 in place of the greeting. Each step of the client has a time limit too.
 
 ```sh
 go test ./internal/ftp

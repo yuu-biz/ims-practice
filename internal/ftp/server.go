@@ -34,6 +34,20 @@ type PortRange struct{ Min, Max uint16 }
 // DefaultTimeout bounds each wait of a Server whose Timeout is zero.
 const DefaultTimeout = 30 * time.Second
 
+// DefaultMaxSessions bounds the control connections at once of a Server
+// whose MaxSessions is zero. The network here is sized for ten calls at
+// once, and the P-CSCF and the S-CSCF of either side may each record a
+// call and send its file, so some forty uploads may be under way at the
+// same moment. The bound leaves room above that, and keeps peers that
+// never log in from holding the memory and the file descriptors of the
+// node.
+const DefaultMaxSessions = 64
+
+// maxWrongPasswords is how many wrong passwords one control connection
+// may send before the server closes it: the fewest of the 3 to 5 that
+// RFC 2577 5 suggests.
+const maxWrongPasswords = 3
+
 // maxLine bounds a command line, CRLF included. The longest line here is
 // STOR with the name of a trace file, well under it.
 const maxLine = 512
@@ -57,10 +71,14 @@ type Server struct {
 	// RFC 959 5.4 lists after 150 for STOR (see the package
 	// documentation).
 	Store func(name string, file []byte) Reply
-	// Timeout bounds each wait of the server: for the next command, for
-	// the data connection to come, and for each read on it.
+	// Timeout bounds each wait of the server: for the login from the
+	// connect, for the next command, for the data connection to come,
+	// and for each read on it.
 	Timeout time.Duration
-	Log     *slog.Logger
+	// MaxSessions bounds the control connections at once. One above it
+	// is answered 421 in place of the greeting, and closed.
+	MaxSessions int
+	Log         *slog.Logger
 
 	mu       sync.Mutex
 	listener net.Listener
@@ -74,6 +92,13 @@ func (s *Server) timeout() time.Duration {
 		return s.Timeout
 	}
 	return DefaultTimeout
+}
+
+func (s *Server) maxSessions() int {
+	if s.MaxSessions > 0 {
+		return s.MaxSessions
+	}
+	return DefaultMaxSessions
 }
 
 // maxAcceptPause bounds the pause of Serve after an accept that failed
@@ -125,6 +150,12 @@ func (s *Server) Serve(l net.Listener) error {
 			continue
 		}
 		pause = 0
+		if limit := s.maxSessions(); len(s.sessions) >= limit {
+			s.mu.Unlock()
+			s.Log.Warn("ftp control connection refused: too many sessions", "peer", conn.RemoteAddr().String(), "sessions", limit)
+			refuse(conn, s.timeout(), Reply{421, fmt.Sprintf("Service not available, closing control connection: %d sessions are open, the most that this server takes.", limit)})
+			continue
+		}
 		ss := &session{server: s, conn: conn, ascii: true}
 		if s.sessions == nil {
 			s.sessions = map[*session]struct{}{}
@@ -140,6 +171,14 @@ func (s *Server) Serve(l net.Listener) error {
 			s.mu.Unlock()
 		}()
 	}
+}
+
+// refuse answers a control connection that the server does not take
+// with r, which RFC 959 5.4 lists for the connection, and closes it.
+func refuse(conn net.Conn, timeout time.Duration, r Reply) {
+	_ = conn.SetWriteDeadline(time.Now().Add(timeout))
+	_, _ = fmt.Fprintf(conn, "%s\r\n", r)
+	conn.Close()
 }
 
 // Close stops the server. It closes the listener and every connection,
@@ -177,6 +216,8 @@ type session struct {
 	r      *bufio.Reader
 	login  login
 	user   string
+	// wrongPasswords counts the PASS commands that did not log in.
+	wrongPasswords int
 	// ascii is TYPE A, the default type (RFC 959 3.1.1.1); otherwise
 	// TYPE I.
 	ascii bool
@@ -239,11 +280,19 @@ func (ss *session) serve() {
 	defer ss.close()
 	ss.r = bufio.NewReaderSize(ss.conn, maxLine)
 	timeout := ss.server.timeout()
+	// The login has to be over within the timeout from the connect,
+	// whatever commands come before it, so that a peer that never logs
+	// in does not keep its session by sending NOOP.
+	loginBy := time.Now().Add(timeout)
 	if !ss.reply(220, "Service ready for new user.") {
 		return
 	}
 	for {
-		_ = ss.conn.SetReadDeadline(time.Now().Add(timeout))
+		deadline := time.Now().Add(timeout)
+		if ss.login != loggedIn {
+			deadline = loginBy
+		}
+		_ = ss.conn.SetReadDeadline(deadline)
 		line, err := ss.readLine()
 		var nerr net.Error
 		switch {
@@ -252,6 +301,9 @@ func (ss *session) serve() {
 				return
 			}
 			continue
+		case errors.As(err, &nerr) && nerr.Timeout() && ss.login != loggedIn:
+			ss.reply(421, fmt.Sprintf("Service not available, closing control connection: no login within %s.", timeout))
+			return
 		case errors.As(err, &nerr) && nerr.Timeout():
 			ss.reply(421, fmt.Sprintf("Service not available, closing control connection: no command came within %s.", timeout))
 			return
@@ -339,7 +391,14 @@ func (ss *session) cmdPASS(arg string) bool {
 		return ss.reply(230, "User logged in, proceed.")
 	}
 	ss.login = notLoggedIn
-	ss.server.Log.Warn("ftp login refused", "user", ss.user, "peer", ss.conn.RemoteAddr().String())
+	ss.wrongPasswords++
+	ss.server.Log.Warn("ftp login refused", "user", ss.user, "peer", ss.conn.RemoteAddr().String(), "attempt", ss.wrongPasswords)
+	if ss.wrongPasswords == maxWrongPasswords {
+		// RFC 2577 5: after a few wrong passwords the server closes the
+		// control connection, and says so with 421 first.
+		ss.reply(421, fmt.Sprintf("Service not available, closing control connection: %d wrong logins.", maxWrongPasswords))
+		return false
+	}
 	return ss.reply(530, "Not logged in: the user name or the password is wrong.")
 }
 
