@@ -330,17 +330,22 @@ func decodeFileHeader(n *node) (senderType string, begin time.Time, err error) {
 
 // dateTimeForm is the part of the forms of an XML Schema dateTime that
 // Encode writes: a year of four digits, and a UTC offset, which A.1
-// gives beginTime.
-var dateTimeForm = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$`)
+// gives beginTime, of hours 00 to 23 and minutes 00 to 59, as B.1 gives
+// it. time.Parse takes an offset of 24 hours, and one of 60 minutes,
+// which it reads as an hour.
+var dateTimeForm = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$`)
 
 func parseDateTime(n *node, name, v string) (time.Time, error) {
 	v = collapse(v)
 	if !dateTimeForm.MatchString(v) {
-		return time.Time{}, n.errorf("%s %q is not a date and time with its UTC offset", name, v)
+		return time.Time{}, n.errorf("%s %q is not a date and time with its UTC offset of hours 00 to 23 and minutes 00 to 59", name, v)
 	}
 	t, err := time.Parse(time.RFC3339Nano, v)
 	if err != nil {
 		return time.Time{}, n.errorf("%s %q: %v", name, v, err)
+	}
+	if err := checkDateTime(name, t); err != nil {
+		return time.Time{}, n.errorf("%v", err)
 	}
 	return t, nil
 }
@@ -475,6 +480,9 @@ func decodeMsg(n *node, begin time.Time) (Message, error) {
 		return Message{}, err
 	}
 	m := Message{Interface: a["function"], Time: begin.Add(since)}
+	if err := checkMessageTime(m.Time); err != nil {
+		return Message{}, n.errorf("%v", err)
+	}
 	if m.Initiator, err = decodeEndpoint(initiator); err != nil {
 		return Message{}, err
 	}
@@ -498,8 +506,11 @@ func decodeMsg(n *node, begin time.Time) (Message, error) {
 // NaN, which are no time difference.
 var floatForm = regexp.MustCompile(`^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$`)
 
-// maxSeconds keeps a changeTime within a time.Duration.
+// maxSeconds keeps a changeTime within a time.Duration, some 292 years.
 const maxSeconds = float64(math.MaxInt64 / int64(time.Second))
+
+// maxChangeTime is the longest changeTime that Decode reads.
+const maxChangeTime = time.Duration(maxSeconds) * time.Second
 
 // parseChangeTime reads the seconds after beginTime, to the millisecond
 // as A.1 gives them.
