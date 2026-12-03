@@ -423,9 +423,24 @@ func TestTheSCSCFRecordsWhomItServes(t *testing.T) {
 // status of the second. It reports the Call-ID of each new leg.
 func b2bua(t *testing.T, scscf netip.AddrPort) (*sip.Stack, <-chan string) {
 	t.Helper()
+	return b2buaNaming(t, scscf, "")
+}
+
+// b2buaNaming is b2bua with sentBy in the Via of what the server sends,
+// another address at which it listens; empty means the address of its
+// stack.
+func b2buaNaming(t *testing.T, scscf netip.AddrPort, sentBy string) (*sip.Stack, <-chan string) {
+	t.Helper()
 	legs := make(chan string, 4)
 	var as *sip.Stack
-	as = newStack(t, func(st *sip.ServerTransaction) {
+	tr, err := sip.Listen("127.0.0.1:0", quiet())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sentBy == "" {
+		sentBy = tr.LocalAddr().String()
+	}
+	as, err = sip.NewStack(tr, sip.Config{SentBy: sentBy, OnRequest: func(st *sip.ServerTransaction) {
 		in := st.Request
 		routes := in.GetAll("Route")
 		leg := &sip.Message{Method: in.Method, RequestURI: in.RequestURI}
@@ -448,7 +463,11 @@ func b2bua(t *testing.T, scscf netip.AddrPort) (*sip.Stack, <-chan string) {
 			}
 		}
 		st.Respond(sip.NewResponse(in, status, sip.NewTag()))
-	})
+	}}, quiet())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(as.Close)
 	return as, legs
 }
 
@@ -829,6 +848,48 @@ func TestAViaThatNamesAHostTellsTheNode(t *testing.T) {
 			t.Errorf("%s: %q, %v; want %q, %v", tt.name, got, ok, tt.want, tt.ok)
 		}
 	}
+	// The store keeps the address at which the server listens, and that
+	// address is at the other end of every message with the server, over
+	// UDP and over TCP: as the Via of a request of the server and of the
+	// response to it, whatever port of the moment its connection comes
+	// from, and as the peer of a request to the server and of its
+	// response.
+	ofTheServer := request(asAt.String())
+	toTheServer := strings.Replace(ofTheServer, "Via: SIP/2.0/TCP "+asAt.String(), "Via: SIP/2.0/TCP "+tr.scscf.LocalAddr().String(), 1)
+	ok200 := func(req string) string {
+		return strings.Replace(req, "MESSAGE sip:"+impu2[len("sip:"):], "SIP/2.0 200 OK", 1)
+	}
+	moment := netip.MustParseAddrPort("127.0.0.1:40001")
+	for _, transport := range []sip.Transport{sip.UDP, sip.TCP} {
+		// The port that a connection of the server comes from; over UDP the
+		// server sends from where it listens.
+		from := asAt
+		if transport == sip.TCP {
+			from = moment
+		}
+		for _, d := range []struct {
+			name  string
+			sent  bool
+			raw   string
+			other netip.AddrPort
+		}{
+			{"a request that the server sends", false, ofTheServer, from},
+			{"the response that the S-CSCF sends to it", true, ok200(ofTheServer), from},
+			{"a request that the S-CSCF sends to the server", true, toTheServer, asAt},
+			{"the response of the server to it", false, ok200(toTheServer), asAt},
+		} {
+			c := capture(d.sent, strings.ReplaceAll(d.raw, "SIP/2.0/TCP", "SIP/2.0/"+string(transport)))
+			c.Transport = transport
+			if d.sent {
+				c.Destination = d.other
+			} else {
+				c.Source = d.other
+			}
+			if got, ok := tr.role.recordedInterface(t.Context(), c); got != isc || !ok {
+				t.Errorf("%s over %s: %q, %v; want %q", d.name, transport, got, ok, isc)
+			}
+		}
+	}
 	// A sent-by without a port is looked up by the SRV records of its
 	// transport, as for a response (RFC 3263 5), and not as the host at
 	// the port of SIP, which here has no address.
@@ -1127,5 +1188,68 @@ func TestARequestWithOrigTellsNoApplicationServer(t *testing.T) {
 	c := sip.Capture{Transport: sip.UDP, Message: later, Wire: []byte(raw), Time: time.Now(), Source: at, Destination: tr.scscf.LocalAddr()}
 	if got, ok := tr.role.recordedInterface(t.Context(), c); got != trace.Mw || !ok {
 		t.Errorf("a later request of the I-CSCF is %q, %v; want Mw", got, ok)
+	}
+}
+
+// TestAnApplicationServerThatSendsFromAnotherAddress: an application
+// server whose Via names an address other than the one that its server
+// name resolves to sends a leg of its own back with the original dialog
+// identifier, over TCP from a port of the moment. The S-CSCF knows the
+// server there only from that request, and the recording of the leg
+// holds no message on ISC.
+func TestAnApplicationServerThatSendsFromAnotherAddress(t *testing.T) {
+	t.Parallel()
+	tr := newTracing(t, kvstore.NewMemoryStore(nil), Config{}, []ifc.InitialFilterCriteria{messageCriterion(mmtelURI)}, nil)
+	other := newStack(t, func(*sip.ServerTransaction) {})
+	as, legs := b2buaNaming(t, tr.scscf.LocalAddr(), other.LocalAddr().String())
+	tr.resolver.hosts[mmtelHost] = as.LocalAddr()
+	tr.registerUser(sip.NewCallID())
+	tr.activate(t, aliceTrace, impu)
+	m := messageTo(impu, impu2, orig)
+	m.Body = bytes.Repeat([]byte("large "), 300)
+	if r := tr.send(m); r.StatusCode != 200 {
+		t.Fatalf("the MESSAGE got %d", r.StatusCode)
+	}
+	leg := <-legs
+	files := tr.files(t, aliceTrace, 2, 15*time.Second)
+	if c := tr.wire.first(t, leg); c.Transport != sip.TCP || c.Source == as.LocalAddr() || otherEnd(c) != other.LocalAddr() {
+		t.Fatalf("the leg came over %s from %s naming %s, want TCP from a port of the moment naming %s", c.Transport, c.Source, otherEnd(c), other.LocalAddr())
+	}
+	holds(t, files[1], tr.wire.of(leg, time.Time{}, as.LocalAddr(), other.LocalAddr()))
+}
+
+// TestAPortOfTheMomentIsNoApplicationServer: the S-CSCF does not keep the
+// port that a TCP connection of an application server came from. Another
+// node may come from that address and port later, here a CSCF with a Via
+// of its own, and its messages stay on Mw.
+func TestAPortOfTheMomentIsNoApplicationServer(t *testing.T) {
+	t.Parallel()
+	tr := newTracing(t, kvstore.NewMemoryStore(nil), Config{}, []ifc.InitialFilterCriteria{messageCriterion(mmtelURI)}, nil)
+	as, legs := b2bua(t, tr.scscf.LocalAddr())
+	tr.resolver.hosts[mmtelHost] = as.LocalAddr()
+	tr.registerUser(sip.NewCallID())
+	tr.activate(t, aliceTrace, impu)
+	m := messageTo(impu, impu2, orig)
+	m.Body = bytes.Repeat([]byte("large "), 300)
+	if r := tr.send(m); r.StatusCode != 200 {
+		t.Fatalf("the MESSAGE got %d", r.StatusCode)
+	}
+	c := tr.wire.first(t, <-legs)
+	if c.Transport != sip.TCP || c.Source == as.LocalAddr() {
+		t.Fatalf("the leg came over %s from %s, want TCP from a port of the moment", c.Transport, c.Source)
+	}
+	key := tr.role.peers.Key("trace-application-server", c.Source.String())
+	if _, err := tr.kv.Get(t.Context(), key); !errors.Is(err, kvstore.ErrNotFound) {
+		t.Errorf("the store holds %s, the port of the moment of the server, as an application server: %v", c.Source, err)
+	}
+	raw := "MESSAGE sip:" + impu2[len("sip:"):] + " SIP/2.0\r\nVia: SIP/2.0/TCP 192.0.2.77:5060;branch=z9hG4bK" + sip.NewTag() +
+		"\r\nFrom: <" + impu + ">;tag=1\r\nTo: <" + impu2 + ">\r\nCall-ID: " + sip.NewCallID() + "\r\nCSeq: 1 MESSAGE\r\nContent-Length: 0\r\n\r\n"
+	later, err := sip.Parse([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cscf := sip.Capture{Transport: sip.TCP, Message: later, Wire: []byte(raw), Time: time.Now(), Source: c.Source, Destination: tr.scscf.LocalAddr()}
+	if got, ok := tr.role.recordedInterface(t.Context(), cscf); got != trace.Mw || !ok {
+		t.Errorf("a request of a CSCF from that port is %q, %v; want Mw", got, ok)
 	}
 }

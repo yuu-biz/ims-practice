@@ -95,15 +95,25 @@ func (s *SCSCF) record(st *sip.ServerTransaction, served ...string) {
 // an MGCF to reach, so Mr, Mi and Mg do not arise.
 //
 // The node is named by addresses (peerAddresses). The IBCF is the host
-// of Config.IBCF as DNS resolves it. An application server is named only
-// by the filter criteria of each user, in the profiles from the HSS, so
-// no list of them exists that a lookup would not have to walk; instead
-// every instance keeps in the store the addresses of the servers it
-// reaches and that reach it (reachingApplicationServer,
+// of Config.IBCF as DNS resolves it. An application server is named
+// only by the filter criteria of each user, in the profiles from the
+// HSS, so no list of them exists that a lookup would not have to walk;
+// instead every instance keeps in the store the addresses of the
+// servers it reaches and that reach it (reachingApplicationServer,
 // heardFromApplicationServer), each by its own key, and this reads the
 // key of each address. Every instance thus tells alike, whichever of
 // them invoked the server, and a response that comes to another
 // instance than the request left from is told as well.
+//
+// The store keeps addresses at which a server listens alone, and one
+// of them is among the peer addresses of every message with the server.
+// A request that the S-CSCF sends goes to one. Its responses come from
+// it: over TCP on the connection that the S-CSCF opened, and over UDP
+// from the address and port that took the request, since the S-CSCF
+// asks for rport (RFC 3581 4). A request that the server sends, and the
+// response to it, carry the Via of the server, from whatever port of
+// the moment a TCP connection that the server opened comes. Such a port
+// is never kept: another node may come from it later.
 //
 // It returns false when the store or DNS fails, as the recorder then
 // counts the message.
@@ -141,22 +151,31 @@ func (s *SCSCF) recordedInterface(ctx context.Context, c sip.Capture) (trace.Int
 
 // peerAddresses are the addresses of the node at the other end of the
 // message of c: the address that the transport sent it to or received
-// it from, and for a received request and a sent response the address
-// of the node that the top Via names too, by its sent-by: an address,
-// with the port of SIP when it has none, or a host name, which DNS
-// resolves as for a response (RFC 3263 5). Over
-// TCP the address of the peer is a port of the moment when the node at
-// the other end opened the connection, and behind the NAT of a service
-// address it is that of the node itself, so the Via counts too.
+// it from, and for a received request and a sent response those of the
+// node that the top Via names too (viaAddresses). Over TCP the address
+// of the peer is a port of the moment when the node at the other end
+// opened the connection, and behind the NAT of a service address it is
+// that of the node itself, so the Via counts too.
 func (s *SCSCF) peerAddresses(ctx context.Context, c sip.Capture) ([]netip.AddrPort, error) {
 	peers := []netip.AddrPort{unmapped(c.Source)}
 	if c.Sent {
 		peers[0] = unmapped(c.Destination)
 	}
-	m := c.Message
-	if m.IsRequest() == c.Sent {
+	if c.Message.IsRequest() == c.Sent {
 		return peers, nil
 	}
+	named, err := s.viaAddresses(ctx, c.Message)
+	if err != nil {
+		return nil, err
+	}
+	return append(peers, named...), nil
+}
+
+// viaAddresses are the addresses at which the node that the top Via of
+// m names listens, by its sent-by: an address, with the port of SIP
+// when it has none, or a host name, which DNS resolves as for a
+// response (RFC 3263 5).
+func (s *SCSCF) viaAddresses(ctx context.Context, m *sip.Message) ([]netip.AddrPort, error) {
 	v, err := sip.ParseVia(m.Get("Via"))
 	if err != nil {
 		return nil, err
@@ -166,16 +185,17 @@ func (s *SCSCF) peerAddresses(ctx context.Context, c sip.Capture) ([]netip.AddrP
 		if port == 0 {
 			port = 5060
 		}
-		return append(peers, netip.AddrPortFrom(addr.Unmap(), uint16(port))), nil
+		return []netip.AddrPort{netip.AddrPortFrom(addr.Unmap(), uint16(port))}, nil
 	}
 	targets, err := s.resolver.Locate(ctx, v.Host, v.Port, sip.Transport(v.Transport))
 	if err != nil {
 		return nil, err
 	}
+	var named []netip.AddrPort
 	for _, d := range targets {
-		peers = append(peers, unmapped(d.Addr))
+		named = append(named, unmapped(d.Addr))
 	}
-	return peers, nil
+	return named, nil
 }
 
 func unmapped(at netip.AddrPort) netip.AddrPort {
@@ -193,13 +213,14 @@ func (s *SCSCF) reachingApplicationServer(server sip.URI, log *slog.Logger) {
 	if s.recorder == nil {
 		return
 	}
-	targets, err := ims.Targets(context.Background(), s.resolver, server)
+	ctx := context.Background()
+	targets, err := ims.Targets(ctx, s.resolver, server)
 	if err != nil {
 		log.Warn("trace: the address of an application server is not kept: it could not be resolved", "error", err.Error())
 		return
 	}
 	for _, d := range targets {
-		s.keepApplicationServer(unmapped(d.Addr))
+		s.keepApplicationServer(ctx, unmapped(d.Addr))
 	}
 }
 
@@ -207,8 +228,9 @@ func (s *SCSCF) reachingApplicationServer(server sip.URI, log *slog.Logger) {
 // st as those of an application server: the request carries the URI of
 // the S-CSCF on top of Route with an original dialog identifier that the
 // store holds, one that the S-CSCF gave only to an application server
-// (TS 24.229 5.4.3.4). It runs before record, which tells the interface
-// of the request.
+// (TS 24.229 5.4.3.4). It keeps the addresses that the top Via names,
+// not the source of the request: over TCP that is a port of the moment.
+// It runs before record, which tells the interface of the request.
 //
 // The parameter "orig" does not tell an application server: an I-CSCF,
 // and an IBCF at the entry of the network, put it on the URI of the
@@ -221,19 +243,20 @@ func (s *SCSCF) heardFromApplicationServer(st *sip.ServerTransaction) {
 	if !ok {
 		return
 	}
-	peers, err := s.peerAddresses(context.Background(), c)
+	ctx := context.Background()
+	named, err := s.viaAddresses(ctx, c.Message)
 	if err != nil {
 		s.log.Warn("trace: the address of an application server is not kept: it could not be resolved", "error", err.Error())
 		return
 	}
-	for _, at := range peers {
-		s.keepApplicationServer(at)
+	for _, at := range named {
+		s.keepApplicationServer(ctx, at)
 	}
 }
 
-func (s *SCSCF) keepApplicationServer(at netip.AddrPort) {
+func (s *SCSCF) keepApplicationServer(ctx context.Context, at netip.AddrPort) {
 	key := s.peers.Key("trace-application-server", at.String())
-	if err := kvjson.Write(context.Background(), s.peers, key, applicationServer{}, s.peerLifetime); err != nil {
+	if err := kvjson.Write(ctx, s.peers, key, applicationServer{}, s.peerLifetime); err != nil {
 		s.log.Warn("trace: the address of an application server is not kept: the store failed; a message with it may be taken for one on Mw",
 			"address", at.String(), "error", err.Error())
 	}
