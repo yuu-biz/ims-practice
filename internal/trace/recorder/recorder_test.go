@@ -501,12 +501,20 @@ func TestTheMessagesOfAStartGetThere(t *testing.T) {
 	w := newWorld(t, kvstore.NewMemoryStore(nil))
 	w.activate(t, aliceTrace, alice)
 	n := w.node(t, "a", nil, w.timing)
+	// A message of another recording, queued behind the 100, tells when
+	// the writer has come to the 100, had the 100 been queued: the writer
+	// takes the queue in order.
+	other := newCall()
+	m := other.request(t, sip.MESSAGE, 1, aliceUE, false)
+	n.r.Begin(w.receive(n, aliceUE, m), []string{alice})
+	n.await(t, "ims_trace_messages_recorded_total", `role="pcscf"`, 1)
+
 	c := newCall()
 	invite := c.request(t, sip.INVITE, 1, aliceUE, false)
 	start := w.receive(n, aliceUE, invite)
 	trying := w.send(n, aliceUE, c.response(invite, 100))
-	// The writer would have stored the 100 by now, had it not waited.
-	time.Sleep(50 * time.Millisecond)
+	w.send(n, scscfAt, m.Clone())
+	n.await(t, "ims_trace_messages_recorded_total", `role="pcscf"`, 2)
 	n.r.Begin(start, []string{alice})
 	want := []sip.Capture{start, trying, w.send(n, scscfAt, invite.Clone()),
 		w.receive(n, scscfAt, c.response(invite, 486)), w.send(n, aliceUE, c.response(invite, 486))}

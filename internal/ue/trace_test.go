@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -20,6 +21,7 @@ import (
 	"github.com/yuu-biz/ims-practice/internal/ims"
 	"github.com/yuu-biz/ims-practice/internal/kvstore"
 	"github.com/yuu-biz/ims-practice/internal/kvstore/kvjson"
+	"github.com/yuu-biz/ims-practice/internal/metrics"
 	"github.com/yuu-biz/ims-practice/internal/sip"
 	"github.com/yuu-biz/ims-practice/internal/tce"
 	"github.com/yuu-biz/ims-practice/internal/trace"
@@ -326,7 +328,8 @@ func TestThePCSCFRecordsTheSignallingOfItsTargets(t *testing.T) {
 		}
 	}
 	w := &wire{}
-	n := startNetwork(t, networkConfig{minExpires: time.Second, maxExpires: time.Hour, subscriptions: subs,
+	reg := metrics.NewRegistry()
+	n := startNetwork(t, networkConfig{minExpires: time.Second, maxExpires: time.Hour, subscriptions: subs, metrics: reg,
 		criteria: []ifc.InitialFilterCriteria{moSMSCriterion()}, traceSessions: sessions, pcscfObserver: w.observe,
 		recording: &recorder.Config{SenderName: "pcscf", Instance: "test", Store: kv, KV: kvcfg,
 			FTPUser: "trace", FTPPassword: "test-password-trace", FTPPort: uint16(l.Addr().(*net.TCPAddr).Port)}})
@@ -413,7 +416,7 @@ func TestThePCSCFRecordsTheSignallingOfItsTargets(t *testing.T) {
 	if len(want) < 10 {
 		t.Fatalf("the test expects %d recordings, too few for what it played", len(want))
 	}
-	got := awaitFiles(t, collector, targets, len(want))
+	got := awaitFiles(t, collector, targets, len(want), reg)
 	messages := 0
 	for _, r := range want {
 		messages += len(r.held)
@@ -474,9 +477,10 @@ func fileKey(f tracefile.File) string {
 }
 
 // awaitFiles waits until the TCE holds want files of the Trace
-// Sessions, which come T4 after the end of each recording, and a little
-// longer for any more that would come.
-func awaitFiles(t *testing.T, collector *tce.TCE, targets map[string]tracefile.TraceReference, want int) []tracefile.File {
+// Sessions, which come T4 after the end of each recording, and until the
+// P-CSCF, which counts in reg, has sent a file for every recording that
+// it started, so that no other file is still to come.
+func awaitFiles(t *testing.T, collector *tce.TCE, targets map[string]tracefile.TraceReference, want int, reg *metrics.Registry) []tracefile.File {
 	t.Helper()
 	read := func() []tracefile.File {
 		var files []tracefile.File
@@ -499,13 +503,31 @@ func awaitFiles(t *testing.T, collector *tce.TCE, targets map[string]tracefile.T
 		}
 		return files
 	}
+	count := func(name string) int {
+		var b bytes.Buffer
+		if err := reg.WriteText(&b); err != nil {
+			t.Fatal(err)
+		}
+		for line := range strings.Lines(b.String()) {
+			if v, ok := strings.CutPrefix(line, name+`{role="pcscf"} `); ok {
+				n, err := strconv.Atoi(strings.TrimSpace(v))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return n
+			}
+		}
+		return 0
+	}
 	deadline := time.Now().Add(30 * time.Second)
-	for len(read()) < want {
+	for {
+		started, sent := count("ims_trace_recordings_started_total"), count("ims_trace_files_sent_total")
+		if files := read(); len(files) >= want && sent == started {
+			return files
+		}
 		if time.Now().After(deadline) {
-			t.Fatalf("the TCE holds %d files after 30s, want %d", len(read()), want)
+			t.Fatalf("after 30s the TCE holds %d files, want %d; the P-CSCF started %d recordings and sent %d files", len(read()), want, started, sent)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	time.Sleep(2 * time.Second)
-	return read()
 }
