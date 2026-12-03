@@ -252,21 +252,23 @@ func TestAnUploadWithPASV(t *testing.T) {
 	c.want("QUIT", 221)
 }
 
-// TestTypeAIsTheDefault: without TYPE I, a file comes as NVT-ASCII, and
-// Store has it with LF at the end of each line in place of CRLF.
-func TestTypeAIsTheDefault(t *testing.T) {
+// TestTypeAKeepsTheOctets: TYPE A is the default type, in which a file
+// comes as NVT-ASCII with CRLF at the end of each line. Store has the
+// octets of the file as they came all the same, CR and bare LF alike.
+func TestTypeAKeepsTheOctets(t *testing.T) {
 	addr, got := serve(t, 0, Reply{})
 	c := dialControl(t, addr)
 	c.login()
 	data := dialData(t, c.epsv())
 	c.want("STOR A.ascii", 150)
-	data.Write([]byte("<a>\r\n<b/>\r\n</a>\r\n"))
+	file := []byte("<a>\r\n<b/>\n</a>\r\n")
+	data.Write(file)
 	data.Close()
 	if r := c.read(); r.Code != 226 {
 		t.Fatalf("the end of STOR = %v, want 226", r)
 	}
-	if b, _ := got.get("A.ascii"); string(b) != "<a>\n<b/>\n</a>\n" {
-		t.Errorf("Store was handed %q, want the lines with LF", b)
+	if b, _ := got.get("A.ascii"); !bytes.Equal(b, file) {
+		t.Errorf("Store was handed %q, want %q as it came", b, file)
 	}
 	c.want("TYPE A N", 200)
 }

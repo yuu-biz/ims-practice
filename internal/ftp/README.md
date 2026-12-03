@@ -11,7 +11,7 @@ FTP uses two connections. The control connection, to port 21 of the server, carr
 | | `220` | The server greets the client. |
 | `USER trace` | `331` | The name of the account. The server answers 331 to any name, so that the reply does not tell which names exist. |
 | `PASS ...` | `230` or `530` | The password, in the clear. 530 when the name or the password is wrong. The third wrong password on a connection is answered 421, and the server closes the connection. |
-| `TYPE I` | `200` | The file goes octet for octet. Without it, the file goes as ASCII text, whose lines the server turns from CRLF to LF. |
+| `TYPE I` | `200` | The file goes octet for octet. Without it, the file goes as ASCII text, whose lines end in CRLF; this server keeps the octets as they come all the same. |
 | `EPSV` | `229` | The server listens on a port for the data connection and names the port in the reply. The client connects to that port on the address of the control connection. |
 | `STOR <name>` | `150`, then `226` | The client sends the file and closes the data connection. The last reply says how the server took the file. |
 | `QUIT` | `221` | The server closes the control connection. |
@@ -35,3 +35,4 @@ The code has a `SIMPLIFIED:` comment at each of these places.
 | --- | --- | --- |
 | Package `ftp`, RFC 959 5.1, 3.2 | The commands `PORT` and `RETR`, which the minimum implementation asks of every server, and `EPRT`. With `PORT` the server opens the data connection to the client, as it does to a default port when no `PORT` came; with `RETR` it sends a file. The server answers them 502, command not implemented. | The server takes files in, and the client always opens the data connection, with `EPSV`, which RFC 2428 4 asks of a client whose two connections go between the same two hosts. Whatever stands in front of the server then has to pass the ports of the server alone. Nothing here reads a file back over FTP. |
 | Package `ftp`, RFC 959 5.1, 3.1.2.2 | The record structure, `STRU R`, which the minimum implementation asks for ASCII files. The server answers it 504. | A file here is one stream of octets, of the file structure. |
+| Package `ftp`, RFC 959 3.1.1.1, 3.4 | The conversion of a file that comes in `TYPE A`, the default type, from ASCII text whose lines end in CRLF to the form of the host, such as LF at the end of each line. The server hands on the octets as they came in either type. | A trace file is kept octet for octet, so that the TCE can tell a file sent again from another one by its octets. The client of this package sends `TYPE I`. |
