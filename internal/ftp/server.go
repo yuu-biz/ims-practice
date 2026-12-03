@@ -2,7 +2,6 @@ package ftp
 
 import (
 	"bufio"
-	"bytes"
 	"crypto/subtle"
 	"errors"
 	"fmt"
@@ -156,7 +155,7 @@ func (s *Server) Serve(l net.Listener) error {
 			refuse(conn, s.timeout(), Reply{421, fmt.Sprintf("Service not available, closing control connection: %d sessions are open, the most that this server takes.", limit)})
 			continue
 		}
-		ss := &session{server: s, conn: conn, ascii: true}
+		ss := &session{server: s, conn: conn}
 		if s.sessions == nil {
 			s.sessions = map[*session]struct{}{}
 		}
@@ -218,9 +217,6 @@ type session struct {
 	user   string
 	// wrongPasswords counts the PASS commands that did not log in.
 	wrongPasswords int
-	// ascii is TYPE A, the default type (RFC 959 3.1.1.1); otherwise
-	// TYPE I.
-	ascii bool
 	// epsvAll is set by EPSV ALL, after which EPSV alone opens a data
 	// connection (RFC 2428 3).
 	epsvAll bool
@@ -412,13 +408,20 @@ func (ss *session) cmdNOOP(string) bool { return ss.reply(200, "Command okay.") 
 // typeCode is the argument of TYPE (RFC 959 5.3.2).
 var typeCode = regexp.MustCompile(`^(?:[AE](?: [NTC])?|I|L [0-9]+)$`)
 
+// cmdTYPE takes TYPE A N, the default type, and TYPE I.
+//
+// SIMPLIFIED: RFC 959 3.1.1.1, 3.4. In TYPE A a file crosses as
+// NVT-ASCII, with CRLF at the end of each line, and the receiver
+// converts it to its own form, such as LF at the end of each line.
+// This server leaves the conversion out, and hands on the octets of a
+// file as they came in either type: a trace file is kept octet for
+// octet, so that the TCE can tell a file sent again from another one by
+// its octets, and the Client of this package sends TYPE I.
 func (ss *session) cmdTYPE(arg string) bool {
 	switch arg = strings.ToUpper(arg); {
 	case arg == "A" || arg == "A N":
-		ss.ascii = true
 		return ss.reply(200, "Command okay: TYPE A, ASCII Non-print.")
 	case arg == "I":
-		ss.ascii = false
 		return ss.reply(200, "Command okay: TYPE I, image.")
 	case typeCode.MatchString(arg):
 		return ss.reply(504, "Command not implemented for that parameter: TYPE takes A N and I.")
@@ -589,11 +592,6 @@ func (ss *session) cmdSTOR(name string) bool {
 	file, failed := ss.receive(l)
 	if failed != nil {
 		return ss.reply(failed.Code, failed.Text)
-	}
-	if ss.ascii {
-		// NVT-ASCII ends a line with CRLF; a file of this host ends one
-		// with LF (RFC 959 3.1.1.1).
-		file = bytes.ReplaceAll(file, []byte("\r\n"), []byte("\n"))
 	}
 	r := ss.server.Store(name, file)
 	return ss.reply(r.Code, r.Text)

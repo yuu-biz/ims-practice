@@ -34,8 +34,9 @@
 // Beyond the commands of an upload, the server carries out those of the
 // minimum implementation of RFC 959 5.1 that it builds: NOOP,
 // MODE S, STRU F, and TYPE A N, the default type, in which a file comes
-// as NVT-ASCII with CRLF at the end of each line, and is handed on with
-// LF in its place (RFC 959 3.1.1.1). ALLO is answered 202. The other
+// as NVT-ASCII with CRLF at the end of each line (RFC 959 3.1.1.1). The
+// server hands on the octets of a file as they came, whatever the type.
+// ALLO is answered 202. The other
 // commands of RFC 959 4.1 and of RFC 2428 are answered 502, command not
 // implemented, and every other word 500. A command other than USER,
 // PASS, QUIT and NOOP before the login is answered 530, and PASS that
