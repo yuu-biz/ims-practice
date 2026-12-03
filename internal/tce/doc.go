@@ -27,9 +27,10 @@
 //	451  not stored now: the storage failed, or the operator has the TCE
 //	     out of service
 //	551  not a trace file that the TCE takes: the name is not that of a
-//	     file of type A, tracefile.Decode turns the file down, or the
-//	     Trace Reference, the Trace Recording Session Reference or the
-//	     sender type of the name is not that of the file
+//	     file of type A, or its time in UTC is outside the years 1 to
+//	     9999, which the API can give; tracefile.Decode turns the file
+//	     down; or the Trace Reference, the Trace Recording Session
+//	     Reference or the sender type of the name is not that of the file
 //	552  the TCE holds another file under the name, which stays as it
 //	     is, or the file is larger than MaxFileSize
 //	553  before 150: the name holds a path separator

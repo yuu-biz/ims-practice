@@ -174,7 +174,17 @@ func parseFileName(s string) (tracefile.Name, error) {
 	if strings.ContainsAny(s, `/\`) {
 		return tracefile.Name{}, fmt.Errorf("file name %q holds a path separator", s)
 	}
-	return tracefile.ParseName(s)
+	n, err := tracefile.ParseName(s)
+	if err != nil {
+		return tracefile.Name{}, err
+	}
+	// The API gives the time of a file in UTC, in RFC 3339, whose year
+	// has four digits. A name of the year 9999 or 0001 can be outside
+	// them in UTC, by its offset.
+	if y := n.Start.UTC().Year(); y < 1 || y > 9999 {
+		return tracefile.Name{}, fmt.Errorf("file name %q: its time %s is not in the years 1 to 9999 in UTC", s, n.Start.UTC().Format(time.RFC3339))
+	}
+	return n, nil
 }
 
 // nameMatches tells whether the name of a file says what the file
@@ -288,7 +298,7 @@ func (t *TCE) Files(ref tracefile.TraceReference) (FileList, error) {
 		}
 		// A name that the TCE did not give, such as that of a file
 		// copied there by hand, is not one of the trace files.
-		name, err := tracefile.ParseName(e.Name())
+		name, err := parseFileName(e.Name())
 		if err != nil || name.TraceReference != ref {
 			continue
 		}

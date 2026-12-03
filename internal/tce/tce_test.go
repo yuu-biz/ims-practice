@@ -435,6 +435,50 @@ func TestTheMessagesOfABinaryBody(t *testing.T) {
 	}
 }
 
+// TestATimeThatTheAPICannotGive: the API gives the time of a file in
+// UTC, in RFC 3339, whose year has four digits. A name whose time in
+// UTC is outside the years 1 to 9999, though not as the name writes it,
+// ends in 551, and the list of the Trace Reference reads as before.
+func TestATimeThatTheAPICannotGive(t *testing.T) {
+	n := newNode(t, t.TempDir())
+	kept := newRecording(1, register)
+	if err := upload(n.ftp, kept.name(), kept.file(t)); err != nil {
+		t.Fatal(err)
+	}
+	for _, start := range []time.Time{
+		time.Date(9999, 12, 31, 23, 59, 59, 0, time.FixedZone("", -5*60*60)),
+		time.Date(1, 1, 1, 0, 30, 0, 0, time.FixedZone("", 60*60)),
+	} {
+		r := newRecording(2, register)
+		r.start = start
+		name := tracefile.Name{Start: start, SenderType: r.senderType, SenderName: "pcscf-1",
+			TraceReference: r.ref, TraceRecordingSessionReference: r.session}.String()
+		// The file itself is one of the year 2026, which Encode writes.
+		if got := refused(t, upload(n.ftp, name, newRecording(2, register).file(t))); got.Code != 551 || !strings.Contains(got.Text, "1 to 9999") {
+			t.Errorf("STOR %s = %v, want 551 naming the years", name, got)
+		}
+	}
+	a := send(n.http, http.MethodGet, TraceSessionFilesPath(tracedHex))
+	if list := decode[FileList](t, a); a.status != http.StatusOK || len(list.Files) != 1 || list.Files[0].FileName != kept.name() {
+		t.Errorf("the list is %d %s, want the one file of the year 2026", a.status, a.body)
+	}
+}
+
+// TestAnAnswerThatCannotBeWrittenAsJSON: a body that encoding/json
+// cannot write, such as a time past the year 9999, is answered 500 with
+// an ErrorBody, and not with the status of the operation and no body.
+func TestAnAnswerThatCannotBeWrittenAsJSON(t *testing.T) {
+	rec := httptest.NewRecorder()
+	writeJSON(rec, http.StatusOK, FileList{Files: []StoredFile{{Start: time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)}}})
+	a := answer{rec.Code, rec.Header(), rec.Body.Bytes()}
+	if a.status != http.StatusInternalServerError || a.header.Get("Content-Type") != "application/json" {
+		t.Errorf("the answer is %d %s, want 500 and JSON", a.status, a.header.Get("Content-Type"))
+	}
+	if body := decode[maintenance.ErrorBody](t, a); body.Error == "" {
+		t.Errorf("the ErrorBody %s says nothing", a.body)
+	}
+}
+
 // TestAFileAboveTheBound ends in 552, and nothing is stored.
 func TestAFileAboveTheBound(t *testing.T) {
 	dir := t.TempDir()

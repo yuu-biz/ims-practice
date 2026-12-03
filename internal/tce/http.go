@@ -157,10 +157,18 @@ func (rt *routes) handler() http.Handler {
 	return rt.mux
 }
 
+// writeJSON answers with v as JSON. It encodes v first, so that a body
+// that cannot be written is answered 500 with an ErrorBody, and not with
+// status and no body.
 func writeJSON(w http.ResponseWriter, status int, v any) {
+	body, err := json.Marshal(v)
+	if err != nil {
+		status = http.StatusInternalServerError
+		body, _ = json.Marshal(maintenance.ErrorBody{Error: "tce: writing the answer as JSON: " + err.Error()})
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
+	_, _ = w.Write(append(body, '\n'))
 }
 
 // writeError answers an error of the operations with its status.
