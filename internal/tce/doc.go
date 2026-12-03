@@ -50,8 +50,11 @@
 // and then given its name, so that a reader never sees part of a file,
 // and a file once named is never replaced: the first of two writers
 // wins, whichever process it is in. Several instances of the TCE may so
-// share one directory. Listing the files of a Trace Reference reads one
-// directory and no other.
+// share one directory. The file and then its directory are written to
+// the disk before the reply that the TCE has the file, so that a loss
+// of power does not take away a file that its sender was told is there.
+// Listing the files of a Trace Reference reads one directory and no
+// other.
 //
 // An HTTP API serves the files, to the OAM, and deletes them. Its bodies
 // are JSON but for the file itself, which is application/xml as it was
