@@ -3,6 +3,7 @@ package ftp
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -914,6 +915,55 @@ func TestTheClientWaitsNoLongerThanItsTimeout(t *testing.T) {
 	}
 	if d := time.Since(start); d > 10*time.Second {
 		t.Errorf("Store took %s", d)
+	}
+}
+
+// The context of DialContext bounds the whole session: a step ends at
+// its deadline, however long the timeout of a step, and once it is done
+// no step waits.
+func TestTheClientWaitsNoLongerThanItsContext(t *testing.T) {
+	silent, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer silent.Close()
+	go func() {
+		for {
+			conn, err := silent.Accept()
+			if err != nil {
+				return
+			}
+			defer conn.Close()
+		}
+	}()
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if _, err := DialContext(ctx, silent.Addr().String(), time.Minute); err == nil {
+		t.Error("DialContext to a silent server succeeded")
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("DialContext with 200ms left took %s", d)
+	}
+
+	addr := stalledServer(t)
+	ctx, cancel = context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	c, err := DialContext(ctx, addr, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Quit()
+	if err := c.Login(user, password); err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(200*time.Millisecond, cancel)
+	start = time.Now()
+	if err := c.Store("A.x", make([]byte, 64<<20)); err == nil {
+		t.Error("Store to a server that reads nothing succeeded")
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("Store took %s after its context ended at 200ms", d)
 	}
 }
 

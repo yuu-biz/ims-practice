@@ -146,3 +146,53 @@ func awaitGone(t *testing.T, w *world, reference string) {
 	}
 	w.left(t, reference)
 }
+
+// TestASendEndsWithinItsClaim: a TCE that takes a connection and sends
+// no greeting would hold each step of a send for the timeout of the
+// step, longer than the claim of the export lasts. The send ends within
+// the claim all the same, so no two sends of one file ever run at once,
+// however often the export comes round.
+func TestASendEndsWithinItsClaim(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, w *world) {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { l.Close() })
+		var mu sync.Mutex
+		open, most := 0, 0
+		go func() {
+			for {
+				c, err := l.Accept()
+				if err != nil {
+					return
+				}
+				mu.Lock()
+				open++
+				most = max(most, open)
+				mu.Unlock()
+				go func() {
+					// The client closes the connection when it gives up.
+					c.Read(make([]byte, 1))
+					c.Close()
+					mu.Lock()
+					open--
+					mu.Unlock()
+				}()
+			}
+		}()
+		w.ftpPort = uint16(l.Addr().(*net.TCPAddr).Port)
+		w.timing.FTPTimeout = 5 * time.Second
+		w.timing.Lease = 600 * time.Millisecond
+		w.activate(t, aliceTrace, alice)
+		n := w.node(t, "a", nil, w.timing)
+		w.message(t, n)
+		n.await(t, "ims_trace_file_sends_failed_total", `role="pcscf",reply="none"`, 5)
+		awaitGone(t, w, "0")
+		mu.Lock()
+		defer mu.Unlock()
+		if most != 1 {
+			t.Errorf("%d sends of the file ran at once, want 1", most)
+		}
+	})
+}

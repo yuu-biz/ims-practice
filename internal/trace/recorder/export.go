@@ -247,7 +247,13 @@ func (r *Recorder) send(ctx context.Context, e *export, rec recording, messages 
 		return false, nil
 	}
 	tce := netip.AddrPortFrom(rec.TraceCollectionEntityIPAddress, r.cfg.FTPPort)
-	sendErr := r.upload(tce.String(), n.String(), body)
+	// The send has two thirds of the claim, so that it ends within the
+	// claim, however slow the TCE, and leaves the store the rest to clean
+	// up in. Another instance claims the export only once the claim has
+	// run out, so no two sends of one file run at once.
+	sendCtx, cancel := context.WithDeadline(ctx, e.claim.Until.Add(-r.t.lease/3))
+	defer cancel()
+	sendErr := r.upload(sendCtx, tce.String(), n.String(), body)
 	var refused *ftp.Error
 	switch {
 	case sendErr == nil:
@@ -287,9 +293,9 @@ func (r *Recorder) send(ctx context.Context, e *export, rec recording, messages 
 }
 
 // upload logs in to the FTP server at address, stores file under name,
-// and quits.
-func (r *Recorder) upload(address, name string, file []byte) error {
-	c, err := ftp.Dial(address, r.t.ftpTimeout)
+// and quits, all within ctx.
+func (r *Recorder) upload(ctx context.Context, address, name string, file []byte) error {
+	c, err := ftp.DialContext(ctx, address, r.t.ftpTimeout)
 	if err != nil {
 		return err
 	}
