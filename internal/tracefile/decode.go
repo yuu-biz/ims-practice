@@ -23,7 +23,9 @@ import (
 // the 2 octets of traceRecSessionRef. It also turns down what Encode
 // does not write, so that all a file holds is in the File that Decode
 // returns. The error names the element and says which constraint the
-// file breaks.
+// file breaks. A file of more elements than one for each 32 octets,
+// more than a trace file holds, is turned down as soon as the decoder
+// comes to the element past that bound.
 //
 // SIMPLIFIED: TS 32.423 A.1 and A.2.2. Decode reads only the form of
 // the file that Encode writes, although the schema allows more. It
@@ -63,17 +65,58 @@ func (n *node) errorf(format string, a ...any) error {
 	return fmt.Errorf("%s: %s", n.path, fmt.Sprintf(format, a...))
 }
 
+// octetsPerElement bounds the elements of a file that Decode builds
+// before it checks them: at most one for each 32 octets of the file. A
+// file that Decode takes has fewer. Its shortest msg, four elements with
+// a SIP message of one character of method and one of URI, takes 163
+// octets, and the rest of the file, nine elements, at least 420. The
+// decoder stops at the element past the bound, so that a file of many
+// small elements costs memory in proportion to its size, and not to the
+// number of its elements.
+const octetsPerElement = 32
+
+// errTooManyElements is the element past the bound.
+var errTooManyElements = errors.New("too many elements")
+
+// elementBound hands on the tokens of d, and fails at the start of the
+// element after the left that it may hand on.
+type elementBound struct {
+	d    *xml.Decoder
+	left int
+}
+
+func (e *elementBound) Token() (xml.Token, error) {
+	// RawToken leaves the names as they are written: the decoder that
+	// reads from elementBound translates them, and checks that the
+	// elements nest.
+	t, err := e.d.RawToken()
+	if _, ok := t.(xml.StartElement); ok {
+		if e.left == 0 {
+			return nil, errTooManyElements
+		}
+		e.left--
+	}
+	return t, err
+}
+
 // parseDocument reads b into a tree of elements. It checks that b is
 // one root element with nothing but whitespace, comments and processing
 // instructions around it: xml.Unmarshal reads the first element and
 // skips what comes before and after it.
 func parseDocument(b []byte) (*node, error) {
-	d := xml.NewDecoder(bytes.NewReader(b))
+	limit := len(b) / octetsPerElement
+	d := xml.NewTokenDecoder(&elementBound{d: xml.NewDecoder(bytes.NewReader(b)), left: limit})
+	tooMany := func() error {
+		return fmt.Errorf("more than %d elements in %d octets, one for each %d octets, more than a trace file holds", limit, len(b), octetsPerElement)
+	}
 	var root *node
 	for {
 		token, err := d.Token()
 		if err == io.EOF {
 			break
+		}
+		if errors.Is(err, errTooManyElements) {
+			return nil, tooMany()
 		}
 		if err != nil {
 			return nil, fmt.Errorf("not well-formed XML: %w", err)
@@ -84,7 +127,11 @@ func parseDocument(b []byte) (*node, error) {
 				return nil, fmt.Errorf("a second root element %s", t.Name.Local)
 			}
 			root = new(node)
-			if err := d.DecodeElement(root, &t); err != nil {
+			err := d.DecodeElement(root, &t)
+			if errors.Is(err, errTooManyElements) {
+				return nil, tooMany()
+			}
+			if err != nil {
 				return nil, fmt.Errorf("not well-formed XML: %w", err)
 			}
 			root.path = t.Name.Local
