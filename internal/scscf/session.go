@@ -108,9 +108,6 @@ func onBehalf(top sip.URI) bool {
 // user, NOTE 24; TS 23.228 5.4.12.5 c for a PSI). A UE that has no
 // registration here may originate nothing.
 func (s *SCSCF) originating(st *sip.ServerTransaction, out *sip.Message, behalf bool, log *slog.Logger) {
-	if behalf {
-		s.heardFromApplicationServer(st)
-	}
 	// Step 0 does not apply: the P-CSCF handles P-Served-User at the
 	// edge of the trust domain, and removes one that came from the UE.
 	// Step 1: P-Served-User names the served user when a node of the

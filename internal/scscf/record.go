@@ -98,8 +98,8 @@ func (s *SCSCF) record(st *sip.ServerTransaction, served ...string) {
 // of Config.IBCF as DNS resolves it. An application server is named only
 // by the filter criteria of each user, in the profiles from the HSS, so
 // no list of them exists that a lookup would not have to walk; instead
-// every instance keeps in the store the addresses at which it reached
-// one or from which one reached it (reachingApplicationServer,
+// every instance keeps in the store the addresses of the servers it
+// reaches and that reach it (reachingApplicationServer,
 // heardFromApplicationServer), each by its own key, and this reads the
 // key of each address. Every instance thus tells alike, whichever of
 // them invoked the server, and a response that comes to another
@@ -206,9 +206,13 @@ func (s *SCSCF) reachingApplicationServer(server sip.URI, log *slog.Logger) {
 // heardFromApplicationServer keeps the addresses of the node that sent
 // st as those of an application server: the request carries the URI of
 // the S-CSCF on top of Route with an original dialog identifier that the
-// S-CSCF gave to an application server, or with "orig", which only an
-// application server puts there (TS 24.229 5.4.3.4, 5.7.3). It runs
-// before record, which tells the interface of the request.
+// store holds, one that the S-CSCF gave only to an application server
+// (TS 24.229 5.4.3.4). It runs before record, which tells the interface
+// of the request.
+//
+// The parameter "orig" does not tell an application server: an I-CSCF,
+// and an IBCF at the entry of the network, put it on the URI of the
+// S-CSCF too (TS 24.229 5.3.2.1A, 7.2A.6.3).
 func (s *SCSCF) heardFromApplicationServer(st *sip.ServerTransaction) {
 	if s.recorder == nil {
 		return
