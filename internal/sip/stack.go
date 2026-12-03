@@ -572,6 +572,21 @@ type ServerTransaction struct {
 	success atomic.Int32
 }
 
+// Received is the request as the transport layer read it off the wire:
+// the same Capture that the Observer of the transport saw, whose Wire is
+// the request before received and rport went into its top Via. It
+// reports false for a request that no transport layer read.
+//
+// A TU that records the signalling of a user, which only it can tell
+// from the request, hands this on to its recorder, so that the request
+// is recorded as it crossed the wire (internal/trace/recorder).
+func (st *ServerTransaction) Received() (Capture, bool) {
+	if st.Request.received == nil {
+		return Capture{}, false
+	}
+	return *st.Request.received, true
+}
+
 // Cancelled is closed when a CANCEL for this request arrives before its
 // final response. The stack has answered the CANCEL with 200 already. A
 // UAS then answers an INVITE with 487 (Request Terminated), and does

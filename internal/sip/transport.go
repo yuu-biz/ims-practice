@@ -526,13 +526,19 @@ func responseDestination(resp *Message) (netip.AddrPort, error) {
 	return netip.AddrPortFrom(ip, uint16(port)), nil
 }
 
-// record logs c and hands it to observe, if there is one.
+// record logs c and hands it to observe, if there is one. A received
+// request keeps c, which its server transaction gives out
+// (ServerTransaction.Received).
 func record(log *slog.Logger, observe Observer, c Capture) {
 	direction := "recv"
 	if c.Sent {
 		direction = "send"
 	}
 	logMessage(log, c.Transport, direction, c.Message, c.Source, c.Destination, c.Time)
+	if !c.Sent && c.Message.IsRequest() {
+		kept := c
+		c.Message.received = &kept
+	}
 	if observe != nil {
 		observe(c)
 	}
