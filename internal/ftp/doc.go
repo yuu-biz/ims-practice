@@ -67,5 +67,6 @@
 // control connection; for the data connection, and for each read on
 // it. The whole file has to come within Server.Timeout and the time
 // that a file of Server.MaxFileSize octets takes at 64 KiB a second.
-// Every step of the Client is bounded by the timeout of Dial.
+// Every step of the Client is bounded by the timeout of Dial, and with
+// DialContext the whole session by the deadline of the context.
 package ftp

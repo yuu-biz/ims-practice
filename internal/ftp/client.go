@@ -2,6 +2,7 @@ package ftp
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -12,11 +13,16 @@ import (
 
 // Client is the user side of FTP for uploads: it logs in, stores files
 // by name, and quits. Each step, from connecting to the reply of QUIT,
-// fails when it takes longer than the timeout that Dial was given.
+// fails when it takes longer than the timeout that Dial was given, or
+// goes on past the deadline of the context of DialContext.
 type Client struct {
 	conn    net.Conn
 	r       *bufio.Reader
 	timeout time.Duration
+	ctx     context.Context
+	// stop ends the watch on ctx, which cuts a step short once ctx is
+	// done.
+	stop func() bool
 }
 
 // Error is a reply that turned a command down. Its first digit tells the
@@ -34,11 +40,21 @@ func (e *Error) Error() string { return "ftp: " + e.Command + ": " + e.Reply.Str
 // Dial opens the control connection to the server at address and waits
 // for its greeting.
 func Dial(address string, timeout time.Duration) (*Client, error) {
-	conn, err := net.DialTimeout("tcp", address, timeout)
+	return DialContext(context.Background(), address, timeout)
+}
+
+// DialContext is Dial for a session that ends with ctx: no step of the
+// Client waits past the deadline of ctx, and a step under way when ctx
+// is done ends then, so that the whole of an upload fits in the time
+// that its caller has.
+func DialContext(ctx context.Context, address string, timeout time.Duration) (*Client, error) {
+	d := net.Dialer{Timeout: timeout}
+	conn, err := d.DialContext(ctx, "tcp", address)
 	if err != nil {
 		return nil, fmt.Errorf("ftp: connecting to %s: %w", address, err)
 	}
-	c := &Client{conn: conn, r: bufio.NewReader(conn), timeout: timeout}
+	c := &Client{conn: conn, r: bufio.NewReader(conn), timeout: timeout, ctx: ctx}
+	c.stop = context.AfterFunc(ctx, func() { conn.SetDeadline(time.Now()) })
 	r, err := c.read("the greeting")
 	// 120 says that the server will be ready later, and the 220 follows
 	// (RFC 959 5.4).
@@ -49,10 +65,25 @@ func Dial(address string, timeout time.Duration) (*Client, error) {
 		err = &Error{Command: "the greeting", Reply: r}
 	}
 	if err != nil {
+		c.stop()
 		conn.Close()
 		return nil, err
 	}
 	return c, nil
+}
+
+// deadline is when the step that starts now has to end: after the
+// timeout of a step, or at the deadline of the context, whichever comes
+// first, and at once when the context is done.
+func (c *Client) deadline() time.Time {
+	if c.ctx.Err() != nil {
+		return time.Now()
+	}
+	d := time.Now().Add(c.timeout)
+	if end, ok := c.ctx.Deadline(); ok && end.Before(d) {
+		d = end
+	}
+	return d
 }
 
 // Login logs in with USER and PASS. A user name or a password that
@@ -110,11 +141,13 @@ func (c *Client) Store(name string, file []byte) error {
 		return err
 	}
 	address := net.JoinHostPort(c.conn.RemoteAddr().(*net.TCPAddr).IP.String(), strconv.Itoa(port))
-	data, err := net.DialTimeout("tcp", address, c.timeout)
+	dialer := net.Dialer{Deadline: c.deadline()}
+	data, err := dialer.DialContext(c.ctx, "tcp", address)
 	if err != nil {
 		return fmt.Errorf("ftp: opening the data connection to %s: %w", address, err)
 	}
 	defer data.Close()
+	defer context.AfterFunc(c.ctx, func() { data.SetDeadline(time.Now()) })()
 	stor := "STOR " + name
 	r, err = c.command(stor, stor)
 	if err != nil {
@@ -161,6 +194,7 @@ func checkArgument(what, v string) error {
 // Quit sends QUIT and closes the control connection, which it closes
 // whatever the server answers.
 func (c *Client) Quit() error {
+	defer c.stop()
 	defer c.conn.Close()
 	return c.expect("QUIT", 221)
 }
@@ -171,7 +205,7 @@ func (c *Client) send(data net.Conn, file []byte) error {
 	const part = 64 << 10
 	for len(file) > 0 {
 		n := min(len(file), part)
-		if err := data.SetWriteDeadline(time.Now().Add(c.timeout)); err != nil {
+		if err := data.SetWriteDeadline(c.deadline()); err != nil {
 			return err
 		}
 		if _, err := data.Write(file[:n]); err != nil {
@@ -196,7 +230,7 @@ func (c *Client) expect(cmd string, code int) error {
 // command sends a command line and reads its reply. shown is the command
 // as errors name it.
 func (c *Client) command(line, shown string) (Reply, error) {
-	if err := c.conn.SetWriteDeadline(time.Now().Add(c.timeout)); err != nil {
+	if err := c.conn.SetWriteDeadline(c.deadline()); err != nil {
 		return Reply{}, err
 	}
 	if _, err := c.conn.Write([]byte(line + "\r\n")); err != nil {
@@ -209,7 +243,7 @@ func (c *Client) command(line, shown string) (Reply, error) {
 // first line of several has a hyphen after the code, and the last one
 // the same code and a space.
 func (c *Client) read(what string) (Reply, error) {
-	if err := c.conn.SetReadDeadline(time.Now().Add(c.timeout)); err != nil {
+	if err := c.conn.SetReadDeadline(c.deadline()); err != nil {
 		return Reply{}, err
 	}
 	line, err := c.line(what)
