@@ -30,6 +30,16 @@ const (
 	mx  trace.Interface = "Mx"
 )
 
+// lookupWithin bounds the DNS lookups and the store operations with
+// which the S-CSCF tells the interface of a message, and those with
+// which it keeps the address of an application server. Those of the
+// signalling run while the hold of the request is open, which closes
+// after 5 s whatever the role still has to do, and those of the writer
+// hold up every message behind them. A DNS server and a store that
+// answer at all answer in milliseconds; one second leaves most of the
+// hold to the role and to the start of the recording.
+const lookupWithin = time.Second
+
 // applicationServerMargin is how long beyond the guard timer of a
 // recording the S-CSCF keeps an address of an application server: the
 // T4 that a recording takes messages after its end, and the wait of a
@@ -95,15 +105,16 @@ func (s *SCSCF) record(st *sip.ServerTransaction, served ...string) {
 // an MGCF to reach, so Mr, Mi and Mg do not arise.
 //
 // The node is named by addresses (peerAddresses). The IBCF is the host
-// of Config.IBCF as DNS resolves it. An application server is named
-// only by the filter criteria of each user, in the profiles from the
-// HSS, so no list of them exists that a lookup would not have to walk;
-// instead every instance keeps in the store the addresses of the
-// servers it reaches and that reach it (reachingApplicationServer,
-// heardFromApplicationServer), each by its own key, and this reads the
-// key of each address. Every instance thus tells alike, whichever of
-// them invoked the server, and a response that comes to another
-// instance than the request left from is told as well.
+// of Config.IBCF as DNS resolves it; when it does not resolve, no
+// message is told, since one with the IBCF would be taken for Mw. An
+// application server is named only by the filter criteria of each user,
+// in the profiles from the HSS, so no list of them exists that a lookup
+// would not have to walk; instead every instance keeps in the store the
+// addresses of the servers it reaches and that reach it
+// (reachingApplicationServer, heardFromApplicationServer), each by its
+// own key, and this reads the key of each address. Every instance thus
+// tells alike, whichever of them invoked the server, and a response that
+// comes to another instance than the request left from is told as well.
 //
 // The store keeps addresses at which a server listens alone, and one
 // of them is among the peer addresses of every message with the server.
@@ -115,9 +126,12 @@ func (s *SCSCF) record(st *sip.ServerTransaction, served ...string) {
 // the moment a TCP connection that the server opened comes. Such a port
 // is never kept: another node may come from it later.
 //
-// It returns false when the store or DNS fails, as the recorder then
-// counts the message.
+// Its lookups take lookupWithin at most, all of them together. It
+// returns false when the store or DNS fails or takes longer, as the
+// recorder then counts the message.
 func (s *SCSCF) recordedInterface(ctx context.Context, c sip.Capture) (trace.Interface, bool) {
+	ctx, cancel := context.WithTimeout(ctx, lookupWithin)
+	defer cancel()
 	peers, err := s.peerAddresses(ctx, c)
 	if err != nil {
 		s.log.Warn("trace: the interface of a message is not known: the node at the other end could not be resolved", "error", err.Error())
@@ -207,13 +221,15 @@ func unmapped(at netip.AddrPort) netip.AddrPort {
 // (recordedInterface), before the S-CSCF sends the request there: the
 // responses of the server may come before the writer of the recorder
 // sees the request go out. It looks the name up in DNS as the S-CSCF
-// does to send the request, and a failure leaves the request to fail
+// does to send the request, within lookupWithin, as this is the
+// signalling of the request, and a failure leaves the request to fail
 // there.
 func (s *SCSCF) reachingApplicationServer(server sip.URI, log *slog.Logger) {
 	if s.recorder == nil {
 		return
 	}
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), lookupWithin)
+	defer cancel()
 	targets, err := ims.Targets(ctx, s.resolver, server)
 	if err != nil {
 		log.Warn("trace: the address of an application server is not kept: it could not be resolved", "error", err.Error())
@@ -230,7 +246,8 @@ func (s *SCSCF) reachingApplicationServer(server sip.URI, log *slog.Logger) {
 // store holds, one that the S-CSCF gave only to an application server
 // (TS 24.229 5.4.3.4). It keeps the addresses that the top Via names,
 // not the source of the request: over TCP that is a port of the moment.
-// It runs before record, which tells the interface of the request.
+// It runs before record, which tells the interface of the request, and
+// within lookupWithin, as this is the signalling of the request.
 //
 // The parameter "orig" does not tell an application server: an I-CSCF,
 // and an IBCF at the entry of the network, put it on the URI of the
@@ -243,7 +260,8 @@ func (s *SCSCF) heardFromApplicationServer(st *sip.ServerTransaction) {
 	if !ok {
 		return
 	}
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), lookupWithin)
+	defer cancel()
 	named, err := s.viaAddresses(ctx, c.Message)
 	if err != nil {
 		s.log.Warn("trace: the address of an application server is not kept: it could not be resolved", "error", err.Error())

@@ -1253,3 +1253,54 @@ func TestAPortOfTheMomentIsNoApplicationServer(t *testing.T) {
 		t.Errorf("a request of a CSCF from that port is %q, %v; want Mw", got, ok)
 	}
 }
+
+// silent is a DNS that never answers: a lookup ends when its context
+// does.
+type silent struct{}
+
+func (silent) Locate(ctx context.Context, _ string, _ int, _ sip.Transport) ([]sip.Destination, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func (silent) ENUM(ctx context.Context, _, _ string) (string, error) {
+	<-ctx.Done()
+	return "", ctx.Err()
+}
+
+// TestALookupThatGetsNoAnswerEndsInTime: with a DNS that does not answer,
+// the S-CSCF gives up telling the interface of a message after
+// lookupWithin and leaves the message untold, rather than holding up the
+// writer of the recorder; and it gives up keeping the address of an
+// application server, rather than holding up the request to it.
+func TestALookupThatGetsNoAnswerEndsInTime(t *testing.T) {
+	t.Parallel()
+	tr := newTracing(t, kvstore.NewMemoryStore(nil), Config{}, nil, nil)
+	tr.role.resolver = silent{}
+	raw := "MESSAGE sip:" + impu2[len("sip:"):] + " SIP/2.0\r\nVia: SIP/2.0/UDP pcscf." + domain + ":5060;branch=z9hG4bK" + sip.NewTag() +
+		"\r\nFrom: <" + impu + ">;tag=1\r\nTo: <" + impu2 + ">\r\nCall-ID: " + sip.NewCallID() + "\r\nCSeq: 1 MESSAGE\r\nContent-Length: 0\r\n\r\n"
+	m, err := sip.Parse([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := sip.Capture{Transport: sip.UDP, Message: m, Wire: []byte(raw), Time: time.Now(),
+		Source: netip.MustParseAddrPort("127.0.0.1:5061"), Destination: tr.scscf.LocalAddr()}
+	within := func(what string, f func()) {
+		t.Helper()
+		done := make(chan struct{})
+		go func() { defer close(done); f() }()
+		select {
+		case <-done:
+		case <-time.After(lookupWithin + 2*time.Second):
+			t.Fatalf("%s took longer than %v with a DNS that does not answer", what, lookupWithin+2*time.Second)
+		}
+	}
+	within("telling the interface", func() {
+		if got, ok := tr.role.recordedInterface(context.Background(), c); ok {
+			t.Errorf("the interface is %q with a DNS that does not answer, want none", got)
+		}
+	})
+	within("keeping the address of an application server", func() {
+		tr.role.reachingApplicationServer(sip.URI{Scheme: "sip", Host: asHost, Port: 5060}, quiet())
+	})
+}
