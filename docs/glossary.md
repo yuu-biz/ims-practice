@@ -403,6 +403,7 @@ This glossary lists the abbreviations used in this project. Each entry has an En
 | OpenAPI | OpenAPI Specification | A format in which an HTTP API is described: its paths, methods, parameters, bodies and answers, with JSON Schema for the bodies. 3GPP defines the APIs of the SBI in OpenAPI files. This project describes its own HTTP APIs in OpenAPI 3.1, one file next to the code of each. | HTTP の API を記述する形式。経路、方法、パラメーター、本文、応答を書き、本文の形は JSON Schema で書く。3GPP は SBI の API を OpenAPI のファイルで定める。このプロジェクトは、独自の HTTP の API を OpenAPI 3.1 で記述し、API ごとに 1 つのファイルをコードの隣に置いている。 |
 | ID | Identifier | A value that names one thing among others. | ほかと区別して 1 つのものを指す値。 |
 | ASCII | American Standard Code for Information Interchange | The 7-bit character set of English letters, digits and symbols. | 英字、数字、記号の 7 ビットの文字集合。 |
+| CRLF / LF | Carriage Return and Line Feed / Line Feed | The two characters that end a line of text in SIP, FTP and other protocols of the internet, and the one character that ends a line of a text file on Linux. | SIP や FTP などのインターネットのプロトコルで文の行を終える 2 文字と、Linux のテキストのファイルで行を終える 1 文字。 |
 | UTC | Coordinated Universal Time | The time standard that the world's clocks are set to. | 世界の時計の基準になる時刻。 |
 | POSIX | Portable Operating System Interface | The standard interface of Unix-like systems (IEEE 1003.1), including its shell. | Unix 系のシステムの標準のインタフェース（IEEE 1003.1）。シェルも含む。 |
 | CI | Continuous integration | Building and testing every change automatically. | 変更のたびにビルドと試験を自動で行うこと。 |
