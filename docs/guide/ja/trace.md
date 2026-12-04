@@ -305,7 +305,7 @@ docker compose up -d --no-deps oam
 2. Wireshark で、`sip.Call-ID == "<Call-ID>"` を当てると、その Call-ID の線の上のメッセージが見えます。`udp.dstport == 9060 && udp contains "<Call-ID>"` を当てると、その HEP の写しが見えます。Wireshark には HEP を解析する機能が無いので、2 つ目のフィルタは写しのバイト列の中に Call-ID を探します。
 3. 見比べます。キャプチャには S-CSCF と MMTel AS のあいだの INVITE がありますが、S-CSCF のファイルにはありません。AS が戻すレグは Call-ID が違い、別のファイルに入っています。UE 2 から UE 3 への呼はキャプチャと HEP の写しにはあり、どのファイルにもありません。
 
-鍵にも違いが表れます。[VoLTE の呼の流れ](volte.md) のような IMS-AKA の登録では、S-CSCF が P-CSCF に送る 401 の WWW-Authenticate のヘッダに `ck` と `ik` があります。HEP の写しとキャプチャには値がそのまま入り、その 401 を記録したトレースのファイルでは、同じ数の 0 に置き換わります。これを行うのは [`internal/trace/recorder/keys.go`](../../../internal/trace/recorder/keys.go) の関数 `zeroKeys` で、メッセージのほかのバイトが元のままであることは [`internal/trace/recorder/recorder_test.go`](../../../internal/trace/recorder/recorder_test.go) の試験 `TestZeroKeys` が確かめます。
+鍵にも違いが表れます。[VoLTE の呼の流れ](volte.md) のような IMS-AKA の登録では、S-CSCF が P-CSCF に送る 401 の WWW-Authenticate のヘッダに `ck` と `ik` があります。HEP の写しとキャプチャには値がそのまま入り、その 401 を記録したトレースのファイルでは、同じ数の 0 に置き換わります。これを行うのは [`internal/trace/recorder/keys.go`](../../../internal/trace/recorder/keys.go) の関数 `ZeroKeys` で、メッセージのほかのバイトが元のままであることは [`internal/trace/recorder/recorder_test.go`](../../../internal/trace/recorder/recorder_test.go) の試験 `TestZeroKeys` が確かめます。
 
 ## Wireshark の表示フィルタ
 

@@ -650,7 +650,7 @@ func (r *Recorder) storeAll(ctx context.Context, callID string, entries []entry,
 	if len(entries) == 0 {
 		return
 	}
-	m.Raw = zeroKeys(m.Raw)
+	m.Raw = ZeroKeys(m.Raw)
 	type written struct {
 		name    name
 		element string

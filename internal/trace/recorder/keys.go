@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// zeroKeys returns raw, a SIP message as it crossed the wire, with the
+// ZeroKeys returns raw, a SIP message as it crossed the wire, with the
 // value of each ck and ik auth-param of its WWW-Authenticate header
 // fields written as as many "0" as it has octets. Every other octet
 // stays as it was, so the length of the message, and with it its
@@ -19,7 +19,7 @@ import (
 // for 0 in place of the keys that a trace record would carry, since the
 // TCE may lie outside the security domain of the operator. It names the
 // keys of EPS and 5GS; the same reason holds for CK and IK.
-func zeroKeys(raw []byte) []byte {
+func ZeroKeys(raw []byte) []byte {
 	head := raw
 	if end := bytes.Index(raw, []byte("\r\n\r\n")); end >= 0 {
 		head = raw[:end+2]

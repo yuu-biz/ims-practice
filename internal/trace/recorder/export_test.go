@@ -29,10 +29,6 @@ func NewWithTiming(cfg Config, t Timing) (*Recorder, error) {
 	return newRecorder(cfg, d)
 }
 
-// ZeroKeys is zeroKeys, for the forms of WWW-Authenticate that no
-// message of the network has.
-var ZeroKeys = zeroKeys
-
 // Holds reports what the holds of r keep: the requests whose hold is
 // open, the Call-IDs they hold, and the requests remembered so that
 // their copies open no hold.
