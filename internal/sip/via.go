@@ -37,18 +37,40 @@ func ParseVia(value string) (Via, error) {
 		strings.TrimSpace(parts[1]) != "2.0" {
 		return Via{}, fmt.Errorf("sip: Via %q is not SIP/2.0", value)
 	}
-	fields := strings.Fields(parts[2])
-	if len(fields) < 2 {
+	// via-parm = sent-protocol LWS sent-by.
+	rest := strings.TrimSpace(parts[2])
+	gap := strings.IndexAny(rest, " \t")
+	if gap < 0 {
 		return Via{}, fmt.Errorf("sip: Via %q has no sent-by", value)
 	}
-	// COLON in sent-by may also have whitespace around it.
-	sentBy := strings.Join(fields[1:], "")
-	v := Via{Transport: strings.ToUpper(fields[0]), Params: parseParams(params)}
+	v := Via{Transport: strings.ToUpper(rest[:gap]), Params: parseParams(params)}
+	sentBy := withoutSpaceAroundColon(strings.TrimSpace(rest[gap:]))
 	var err error
 	if v.Host, v.Port, err = splitHostPort(sentBy); err != nil {
 		return Via{}, fmt.Errorf("sip: Via %q: %w", value, err)
 	}
 	return v, nil
+}
+
+// withoutSpaceAroundColon takes out the whitespace that sent-by = host [
+// COLON port ] allows, with COLON = SWS ":" SWS (RFC 3261 25.1): on
+// either side of the colon before the port, and nowhere else. The colons
+// in an IPv6 reference are not COLON, so whitespace in brackets stays
+// and the brackets then hold no IPv6 address.
+func withoutSpaceAroundColon(sentBy string) string {
+	from := 0
+	if strings.HasPrefix(sentBy, "[") {
+		from = strings.IndexByte(sentBy, ']') + 1
+		if from == 0 {
+			return sentBy
+		}
+	}
+	colon := strings.IndexByte(sentBy[from:], ':')
+	if colon < 0 {
+		return sentBy
+	}
+	colon += from
+	return strings.TrimRight(sentBy[:colon], " \t") + ":" + strings.TrimLeft(sentBy[colon+1:], " \t")
 }
 
 func (v Via) String() string {

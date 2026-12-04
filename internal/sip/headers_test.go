@@ -170,6 +170,12 @@ func TestParseVia(t *testing.T) {
 			Via{Transport: "TCP", Host: "pcscf.example", Port: 5060, Params: Params{{"branch", "z9hG4bK2"}}}},
 		{"SIP/2.0/UDP [2001:db8::10]:5060;branch=z9hG4bK3",
 			Via{Transport: "UDP", Host: "2001:db8::10", Port: 5060, Params: Params{{"branch", "z9hG4bK3"}}}},
+		// COLON = SWS ":" SWS, after an IPv6 reference too, and LWS may be
+		// a tab.
+		{"SIP/2.0/UDP [2001:db8::10] :\t5060;branch=z9hG4bK4",
+			Via{Transport: "UDP", Host: "2001:db8::10", Port: 5060, Params: Params{{"branch", "z9hG4bK4"}}}},
+		{"SIP/2.0/UDP\tpcscf.example\t: 5060;branch=z9hG4bK5",
+			Via{Transport: "UDP", Host: "pcscf.example", Port: 5060, Params: Params{{"branch", "z9hG4bK5"}}}},
 	}
 	for _, tt := range tests {
 		got, err := ParseVia(tt.in)
@@ -186,7 +192,11 @@ func TestParseVia(t *testing.T) {
 	for _, bad := range []string{"", "SIP/2.0/UDP", "SIP/1.0/UDP host", "HTTP/2.0/UDP host",
 		"SIP/2.0/UDP [192.0.2.10]:5060;branch=z9hG4bK1", "SIP/2.0/TCP [pcscf.example];branch=z9hG4bK2",
 		"SIP/2.0/UDP pcscf.example:;branch=z9hG4bK3", "SIP/2.0/UDP [2001:db8::10]:;branch=z9hG4bK4",
-		"SIP/2.0/UDP ue@192.0.2.10:5060;branch=z9hG4bK5", "SIP/2.0/UDP <pcscf.example>;branch=z9hG4bK6"} {
+		"SIP/2.0/UDP ue@192.0.2.10:5060;branch=z9hG4bK5", "SIP/2.0/UDP <pcscf.example>;branch=z9hG4bK6",
+		// Whitespace goes around the colon before the port alone, not
+		// into a host, an IPv6 reference or a port.
+		"SIP/2.0/UDP pcscf .example:5060;branch=z9hG4bK7", "SIP/2.0/UDP [2001:db8:: 10]:5060;branch=z9hG4bK8",
+		"SIP/2.0/UDP [ 2001:db8::10 ];branch=z9hG4bK9", "SIP/2.0/UDP pcscf.example:50 60;branch=z9hG4bKa"} {
 		if _, err := ParseVia(bad); err == nil {
 			t.Errorf("ParseVia(%q) succeeded", bad)
 		}
