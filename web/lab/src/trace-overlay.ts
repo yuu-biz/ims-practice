@@ -59,7 +59,10 @@ export function overlayNotes(overlay: TraceOverlay, ladder: Ladder): string[] {
   const held = copies.filter((m) => (marked.get(m.id)?.recorded.length ?? 0) > 0).length;
   const files = overlay.files.length === 1 ? "1 trace file holds" : `${overlay.files.length} trace files hold`;
   const notes = [
-    `${files} ${held} of the ${copies.length} copies on this ladder. The badge at the end of an arrow is that node's copy: the interface it was recorded on, or "no file".`,
+    `${files} ${held} of the ${copies.length} copies on this ladder. The badge at the end of an arrow is that node's copy: the interface it was recorded on, or "no file".` +
+      (overlay.incomplete === ""
+        ? ""
+        : ` The Lab did not read every file that may hold these copies, so "no file" means in none of the files that it read.`),
   ];
   const late = copies.filter((m) => !marked.has(m.id)).length;
   if (late > 0) {
@@ -101,4 +104,24 @@ export function describeCopy(mark: CopyMark, overlay: TraceOverlay): { who: stri
       ];
     }),
   };
+}
+
+// Reads numbers the reads of the trace files of a ladder, so that the
+// page draws the answer of the latest alone: two reads may answer in
+// either order. Cancelling makes every read under way stale.
+export class Reads {
+  private last = 0;
+
+  begin(): number {
+    this.last += 1;
+    return this.last;
+  }
+
+  cancel(): void {
+    this.last += 1;
+  }
+
+  latest(read: number): boolean {
+    return read === this.last;
+  }
 }
