@@ -363,6 +363,16 @@ func (s *SCSCF) routeTerminating(st *sip.ServerTransaction, out *sip.Message, d 
 	for i := len(reg.Path) - 1; i >= 0; i-- {
 		out.Prepend("Route", reg.Path[i])
 	}
+	// The next hop is now what the registration stored, the Path or else
+	// the contact, not what the caller wrote. One that does not read is
+	// no fault of the caller: the callee cannot be reached, which gets
+	// the 404 of a next hop that leads nowhere rather than the 400 of
+	// forward.
+	if _, err := sip.NextHop(out); errors.Is(err, sip.ErrMalformedNextHop) {
+		log.Warn("the Path of the registration does not read", "callee", d.ServedUser, "path", reg.Path, "error", err.Error())
+		s.respond(st, 404, nil)
+		return
+	}
 	log.Info("routing to the contact", "callee", d.ServedUser, "contact", reg.Contact)
 	s.forward(st, out, s.onResponses(st, ims.TerminatingSession), log)
 }
