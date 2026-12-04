@@ -4,12 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"net/http/httptest"
 	"net/netip"
 	"slices"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/yuu-biz/ims-practice/internal/kvstore"
+	"github.com/yuu-biz/ims-practice/internal/kvstore/kvjson"
+	"github.com/yuu-biz/ims-practice/internal/maintenance"
 	"github.com/yuu-biz/ims-practice/internal/oam"
 	"github.com/yuu-biz/ims-practice/internal/trace"
 	"github.com/yuu-biz/ims-practice/internal/tracefile"
@@ -30,6 +36,7 @@ func OAMTraceJobs(t *testing.T, newPair func(t *testing.T) (oam.TraceJobStore, o
 		{"ATargetIsWrittenAtItsVersion", oamTargetVersions},
 		{"OfTwoClaimsOfOneTargetOneWins", oamTargetConcurrentClaims},
 		{"TheTargetsOfTwoSubscribersAreApart", oamTargetsApart},
+		{"TwoJobsOfOneSubscriberOnOneTraceReferenceMakeOne", oamJobsOfOneSubscriberOnOneTraceReference},
 	})
 }
 
@@ -381,5 +388,180 @@ func oamTargetsApart(t *testing.T, a, b oam.TraceJobStore) {
 		if err != nil || got.TraceReference != traceReference(uint32(20+i)) {
 			t.Errorf("TraceTarget(%s) = %+v, %v", id, got, err)
 		}
+	}
+}
+
+// oamJobsOfOneSubscriberOnOneTraceReference: two OAM instances, one on a
+// and one on b, make a job of one subscriber at once and choose the same
+// Trace Reference, in this order. a claims the subscriber. b finds the
+// claim naming no job, as an instance that stopped leaves it, and takes
+// it over for the same Trace Reference. a writes the job, which b then
+// cannot: b chooses another Trace Reference and finds the subscriber
+// held by the job of a. Then a writes the claim again. One of the two
+// makes the job, and the other is refused.
+func oamJobsOfOneSubscriberOnOneTraceReference(t *testing.T, a, b oam.TraceJobStore) {
+	ctx := context.Background()
+	node, sessions := traceNode(t)
+	aClaimed, bTookOver, aWroteJob, bAnswered := newStep(), newStep(), newStep(), newStep()
+	storeA := steppedTraceJobs{TraceJobStore: a,
+		before: func(write, version string) {
+			switch {
+			case write == "job":
+				bTookOver.await(t, "b takes the claim over")
+			case write == "target" && version != "":
+				bAnswered.await(t, "b answers")
+			}
+		},
+		after: func(write, version string) {
+			switch {
+			case write == "target" && version == "":
+				aClaimed.reach()
+			case write == "job":
+				aWroteJob.reach()
+			}
+		}}
+	storeB := steppedTraceJobs{TraceJobStore: b,
+		before: func(write, _ string) {
+			if write == "job" {
+				aWroteJob.await(t, "a writes the job")
+			}
+		},
+		after: func(write, _ string) {
+			if write == "target" {
+				bTookOver.reach()
+			}
+		}}
+	var instances []*oam.Server
+	for i, store := range []oam.TraceJobStore{storeA, storeB} {
+		s, err := oam.New(oam.Config{Name: fmt.Sprintf("oam-%d", i+1),
+			Nodes: []oam.Endpoint{{Name: "scscf-1", Roles: []string{"scscf"}, URL: node.URL}},
+			PLMN:  oam.PLMN{MCC: "001", MNC: "01"}, TCE: "http://192.0.2.80:8080",
+			TraceJobs: store, TraceID: countingTraceIDs()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		instances = append(instances, s)
+	}
+	req := oam.TraceJobRequest{
+		TraceTarget:          trace.Target{TraceTargetType: trace.PublicID, TraceTargetValueList: []string{tracedUser}},
+		TraceDepth:           trace.Maximum,
+		TriggeringEvents:     []trace.TriggeringEvent{trace.SIPSessionOrStandaloneTransaction},
+		JobType:              trace.TraceOnly,
+		TraceReportingFormat: trace.FileBased,
+	}
+	type answer struct {
+		job oam.TraceJob
+		err error
+	}
+	answers := make(chan answer, 2)
+	go func() {
+		job, err := instances[0].CreateTraceJob(ctx, req)
+		answers <- answer{job, err}
+	}()
+	aClaimed.await(t, "a claims the subscriber")
+	go func() {
+		job, err := instances[1].CreateTraceJob(ctx, req)
+		bAnswered.reach()
+		answers <- answer{job, err}
+	}()
+	var made []oam.TraceJob
+	for range 2 {
+		ans := <-answers
+		switch {
+		case ans.err == nil:
+			made = append(made, ans.job)
+		case !errors.Is(ans.err, oam.ErrConflict):
+			t.Errorf("CreateTraceJob: %v", ans.err)
+		}
+	}
+	if len(made) != 1 {
+		t.Fatalf("%d jobs made of one subscriber, want 1", len(made))
+	}
+	ref := made[0].TraceReference
+	if held, _, err := b.TraceTarget(ctx, tracedUser); err != nil || held.TraceReference != ref {
+		t.Errorf("the subscriber is held by %+v, %v; want the job made, %s", held, err, ref)
+	}
+	if refs, _ := listJobs(t, a, "", 10); !slices.Equal(refs, []string{ref.String()}) {
+		t.Errorf("the store holds the jobs %v, want %s alone", refs, ref)
+	}
+	if list, _, err := sessions.List(ctx, "", 10); err != nil || len(list) != 1 || list[0].TraceReference != ref {
+		t.Errorf("the node holds %+v, %v; want the Trace Session of %s alone", list, err, ref)
+	}
+}
+
+// traceNode is an S-CSCF that serves the maintenance API with Trace
+// Sessions of its own.
+func traceNode(t *testing.T) (*httptest.Server, *trace.Sessions) {
+	t.Helper()
+	sessions := trace.New(kvstore.NewMemoryStore(nil), kvjson.Config{}, trace.SCSCF)
+	n, err := maintenance.New(maintenance.Config{
+		Node: "scscf-1", Instance: "scscf-1", LogLevel: new(slog.LevelVar),
+		Functions:     []maintenance.Function{{Role: "scscf", Users: func() int { return 0 }, TraceSessions: sessions}},
+		Configuration: func() any { return map[string]string{"node": "scscf-1"} },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := httptest.NewServer(n.Handler())
+	t.Cleanup(s.Close)
+	return s, sessions
+}
+
+// countingTraceIDs is a Trace ID of each call, 1, 2, 3 and so on: two
+// instances that each have one choose the same Trace IDs in the same
+// order.
+func countingTraceIDs() func() [3]byte {
+	var n atomic.Uint32
+	return func() [3]byte {
+		v := n.Add(1)
+		return [3]byte{byte(v >> 16), byte(v >> 8), byte(v)}
+	}
+}
+
+// steppedTraceJobs calls before ahead of each write of a new job ("job")
+// and of each write of a trace target ("target"), with the version that
+// the write names, and after after each of them that succeeded.
+type steppedTraceJobs struct {
+	oam.TraceJobStore
+	before, after func(write, version string)
+}
+
+func (s steppedTraceJobs) PutTraceJob(ctx context.Context, job oam.TraceJob, version string) (string, error) {
+	if version != "" {
+		return s.TraceJobStore.PutTraceJob(ctx, job, version)
+	}
+	s.before("job", version)
+	next, err := s.TraceJobStore.PutTraceJob(ctx, job, version)
+	if err == nil {
+		s.after("job", version)
+	}
+	return next, err
+}
+
+func (s steppedTraceJobs) PutTraceTarget(ctx context.Context, identity string, target oam.TraceTarget, version string) (string, error) {
+	s.before("target", version)
+	next, err := s.TraceJobStore.PutTraceTarget(ctx, identity, target, version)
+	if err == nil {
+		s.after("target", version)
+	}
+	return next, err
+}
+
+// step is a point that one instance reaches and another waits for.
+type step struct {
+	reached chan struct{}
+	once    sync.Once
+}
+
+func newStep() *step { return &step{reached: make(chan struct{})} }
+
+func (s *step) reach() { s.once.Do(func() { close(s.reached) }) }
+
+// await waits until the step is reached, and fails the test after 10s.
+func (s *step) await(t *testing.T, what string) {
+	select {
+	case <-s.reached:
+	case <-time.After(10 * time.Second):
+		t.Errorf("still waiting after 10s: %s", what)
 	}
 }
