@@ -434,3 +434,29 @@ func TestAnAnswerOfTheTCEIsReadToItsBoundAlone(t *testing.T) {
 		t.Errorf("readBounded read %d octets for a bound of %d", body.read, limit)
 	}
 }
+
+// TestTheOAMFollowsNoRedirectOfTheTCE: an answer of the TCE that sends
+// the OAM elsewhere is a failure of the TCE, and the OAM does not go
+// there.
+func TestTheOAMFollowsNoRedirectOfTheTCE(t *testing.T) {
+	ts, tceServer, _ := newFileServer(t)
+	job := ts.createJob(t, traceJobBody(tracedUser))
+	name, _ := tceServer.putFile(t, job.TraceReference, 1)
+	var reached atomic.Int32
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		reached.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"files": []}`))
+	}))
+	t.Cleanup(elsewhere.Close)
+	tceServer.setAnswer(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, elsewhere.URL+r.URL.Path, http.StatusFound)
+	})
+	jobPath := "/oam/v1/trace-jobs/" + job.TraceReference.String()
+	for _, path := range []string{"/files", "/files/" + name, "/files/" + name + "/messages"} {
+		mustCall(t, ts, "GET", jobPath+path, http.StatusBadGateway)
+	}
+	if n := reached.Load(); n != 0 {
+		t.Errorf("the OAM followed %d redirects of the TCE", n)
+	}
+}
