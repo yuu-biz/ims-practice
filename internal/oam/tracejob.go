@@ -253,7 +253,10 @@ func checkTraceJobRequest(req TraceJobRequest) (trace.Parameters, error) {
 // form is the one each node keeps (trace.PublicIdentity), and each node
 // checks it again with that rule when it comes, so it must read again as
 // itself: a form that the rule refuses would make a job that no node
-// ever activates.
+// ever activates. One such is an identity close to the length bound of
+// the rule whose host is an IPv4-mapped address in hexadecimal, such as
+// [::ffff:c000:201]: the canonical form writes the low 32 bits in dotted
+// decimal, [::ffff:192.0.2.1], and can be longer than the bound.
 func targetIdentity(s string) (string, error) {
 	identity, err := trace.PublicIdentity(s)
 	if err != nil {
