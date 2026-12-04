@@ -51,12 +51,26 @@ func (h *harness) registeredWithoutMSISDN() *sip.Message {
 	h.t.Helper()
 	h.thirdPartyRegisterWith(3600, "")
 	subscribe := h.subscribed()
-	h.send(notify(subscribe, 1, "active;expires=3761", regDoc(reginfo.Active, reginfo.Active, "+g.3gpp.smsip")))
-	want := update{sh.UserIdentity{PublicIdentity: alice}, number}
-	if got := h.nextUpdate(); got != want {
-		h.t.Fatalf("PUR = %+v, want %+v", got, want)
-	}
+	h.registeredBy(notify(subscribe, 1, "active;expires=3761", regDoc(reginfo.Active, reginfo.Active, "+g.3gpp.smsip")),
+		update{sh.UserIdentity{PublicIdentity: alice}, number})
 	return subscribe
+}
+
+// registeredBy sends the NOTIFY n, the first to say that Alice takes
+// short messages, checks that its PUR is pur, and returns once the
+// IP-SM-GW is done with it. The PUR reaching the HSS is not that: once
+// the HSS has answered it, the IP-SM-GW takes its unreachable flag for
+// her, set or not (TS 23.040 3.2.6 item 2c, regevent.go). A flag that a
+// test put before that take would go with it.
+func (h *harness) registeredBy(n *sip.Message, pur update) {
+	h.t.Helper()
+	takes := h.flagTakes.Load()
+	h.send(n)
+	if got := h.nextUpdate(); got != pur {
+		h.t.Fatalf("PUR = %+v, want %+v", got, pur)
+	}
+	waitFor(h.t, func() bool { return h.flagTakes.Load() > takes },
+		"the IP-SM-GW to take the unreachable flag of the user after the HSS answered the PUR")
 }
 
 // subscribed is the SUBSCRIBE that a third-party REGISTER made the
@@ -372,14 +386,11 @@ func TestTheRegistrationOfAUserItCouldNotReach(t *testing.T) {
 	if err := store.PutNotReachable(t.Context(), alice, time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
+	// The IP-SM-GW notes the registration before it sends the PUR, and
+	// takes its flag once the HSS has answered the PUR. registered returns
+	// after that take, so the read here, which takes the flag too, comes
+	// after it.
 	h.registered()
-	// The IP-SM-GW answers the NOTIFY and sends the PUR before it takes
-	// its flag, and notes the registration once it has: the flag is read
-	// after that, since reading it takes it.
-	waitFor(t, func() bool {
-		sub, ok, err := store.RegSubscriptionOf(t.Context(), alice)
-		return err == nil && ok && sub.Available
-	}, "the IP-SM-GW to note the registration")
 
 	if set, err := store.TakeNotReachable(t.Context(), alice); err != nil || set {
 		t.Errorf("the flag of the user after the registration = %v, %v; want it clear", set, err)

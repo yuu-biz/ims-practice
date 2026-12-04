@@ -245,6 +245,23 @@ type harness struct {
 	// names leads the IP-SM-GWs of the harness to the entry point and the
 	// S-CSCF.
 	names locator
+	// flagTakes counts the takes of the unreachable flag that the
+	// IP-SM-GW of the harness has made (takeCountingStore).
+	flagTakes *atomic.Int64
+}
+
+// takeCountingStore is the Store of the IP-SM-GW of a harness. It counts
+// each TakeNotReachable once the take is done, so that a test can tell
+// when the IP-SM-GW has taken the flag; the test's own takes go to the
+// Store beneath and are not counted.
+type takeCountingStore struct {
+	ipsmgw.Store
+	takes *atomic.Int64
+}
+
+func (s takeCountingStore) TakeNotReachable(ctx context.Context, publicID string) (bool, error) {
+	defer s.takes.Add(1)
+	return s.Store.TakeNotReachable(ctx, publicID)
 }
 
 func newHarness(t *testing.T, store ipsmgw.Store, reportTimeout time.Duration, answer func(*sip.Message) int) *harness {
@@ -272,9 +289,11 @@ func newHarnessParts(t *testing.T, store ipsmgw.Store, reportTimeout time.Durati
 		hss: &fakeHSS{updates: make(chan update, 10), notifications: make(chan notification, 10),
 			deliveryReports: make(chan sgd.ReportSMDeliveryStatusRequest, 10),
 			imsi:            map[string]string{alice: aliceIMSI}, msisdn: map[string]string{}},
-		received: make(chan *sip.Message, 10),
-		atSCSCF:  make(chan *sip.Message, 10),
+		received:  make(chan *sip.Message, 10),
+		atSCSCF:   make(chan *sip.Message, 10),
+		flagTakes: &atomic.Int64{},
 	}
+	store = takeCountingStore{Store: store, takes: h.flagTakes}
 	h.scscf = newStack(t, sip.Timers{}, func(st *sip.ServerTransaction) {
 		h.atSCSCF <- st.Request
 		st.Respond(sip.NewResponse(st.Request, 200, sip.NewTag()))
