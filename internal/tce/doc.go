@@ -78,7 +78,8 @@
 //	       a Trace Session that has recorded nothing yet is no error.
 //	DELETE /tce/v1/trace-sessions/{traceReference}
 //	       Removes every file of the Trace Reference -> 204, also when
-//	       there was none.
+//	       there was none. A file that another instance stores after
+//	       the delete read the files stays, whole.
 //	GET    /tce/v1/trace-sessions/{traceReference}/files/{fileName}
 //	       The file as it was received, application/xml.
 //	GET    /tce/v1/trace-sessions/{traceReference}/files/{fileName}/messages

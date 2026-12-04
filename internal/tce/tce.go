@@ -44,6 +44,11 @@ type TCE struct {
 	dir     string
 	managed atomic.Pointer[maintenance.ManagedFunction]
 	log     *slog.Logger
+
+	// beforeRemovingDirectory, when set, runs in Delete after it has
+	// removed what it read and before it removes the directory. A test
+	// stores a file there, as another instance can.
+	beforeRemovingDirectory func()
 }
 
 // New makes a TCE that keeps its files under dir, which it makes if
@@ -242,9 +247,16 @@ func nameMatches(n tracefile.Name, f tracefile.File) error {
 	return nil
 }
 
-// attempts bounds how often an operation starts over because a delete
-// of the same Trace Reference removed its directory, or put a file in
-// it, while it ran.
+// attempts bounds how often store starts over because a delete of the
+// same Trace Reference ran meanwhile. A delete reads the directory once,
+// removes what it read, and then removes the directory (Delete), so it
+// fails at most two attempts of a store: the one whose temporary file,
+// or whose file under the name, the delete read and removed, and the
+// next, whose directory the delete removed before the temporary file
+// was made. The third attempt stores the file. When
+// several deletes, or other stores of the same name, run at once, the
+// attempts can run out; the store then fails, and the sender sends the
+// file again later.
 const attempts = 3
 
 // store gives body the name fileName in the directory of ref, unless a
@@ -256,9 +268,9 @@ func (t *TCE) store(ref tracefile.TraceReference, fileName string, body []byte) 
 	for range attempts {
 		var created bool
 		created, err = link(dir, fileName, body)
-		// The directory went while the file was on its way into it:
-		// a delete of the Trace Reference ran meanwhile. The file
-		// arrived after the delete, so it is kept.
+		// The directory, or the temporary file in it, went while the
+		// file was on its way: a delete of the Trace Reference ran
+		// meanwhile. The file arrives after the delete, so it is kept.
 		if !errors.Is(err, fs.ErrNotExist) {
 			return created, err
 		}
@@ -469,20 +481,38 @@ func (t *TCE) Messages(ref tracefile.TraceReference, fileName string) (MessageLi
 	return list, nil
 }
 
-// Delete removes every file of ref. Removing a Trace Reference that has
-// none succeeds, so that a delete may be sent again.
+// Delete removes every file of ref: it reads the directory of ref,
+// removes each entry that it read, and then the directory. Removing a
+// Trace Reference that has none succeeds, so that a delete may be sent
+// again.
+//
+// Another instance may store a file of ref while the delete runs. A file
+// stored before the delete read the directory goes. One that comes after
+// the read stays, whole, and keeps the directory: it arrived after the
+// delete, as a file sent a moment later would. The delete has removed
+// every file that it found, and succeeds. Reading the directory again
+// would not end the race, since a file can come at any time.
 func (t *TCE) Delete(ref tracefile.TraceReference) error {
 	dir := filepath.Join(t.dir, ref.String())
-	var err error
-	for range attempts {
-		err = os.RemoveAll(dir)
-		// A file came into the directory after its files were removed
-		// and before the directory was: the removal takes it too.
-		if !errors.Is(err, syscall.ENOTEMPTY) {
-			break
+	entries, err := os.ReadDir(dir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return t.storageError("deleting "+ref.String(), err)
+	}
+	for _, e := range entries {
+		// Every entry goes: a temporary file that a crash left behind,
+		// or a directory made there by hand, as well as the files.
+		if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
+			return t.storageError("deleting "+ref.String(), err)
 		}
 	}
-	if err != nil {
+	if t.beforeRemovingDirectory != nil {
+		t.beforeRemovingDirectory()
+	}
+	switch err := os.Remove(dir); {
+	case errors.Is(err, syscall.ENOTEMPTY):
+		t.log.Info("trace files deleted; a file that came meanwhile is kept", "trace_reference", ref.String())
+		return nil
+	case err != nil && !errors.Is(err, fs.ErrNotExist):
 		return t.storageError("deleting "+ref.String(), err)
 	}
 	t.log.Info("trace files deleted", "trace_reference", ref.String())

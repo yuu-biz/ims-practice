@@ -63,12 +63,17 @@ paths:
     delete:
       operationId: deleteTraceSession
       summary: Remove every file of a Trace Reference.
-      description: A Trace Reference that has no file is removed all the same, so a delete may be sent again.
+      description: |
+        A Trace Reference that has no file is removed all the same, so a
+        delete may be sent again. Several instances of the TCE may share
+        the files: a file that one of them stores while another deletes
+        the Trace Reference, after the delete read the files, stays,
+        whole, as a file that came a moment after the delete would.
       parameters:
         - $ref: '#/components/parameters/traceReference'
       responses:
         '204':
-          description: The TCE holds no file of the Trace Reference now.
+          description: Every file of the Trace Reference that the TCE held when the delete read them is gone.
         '400':
           $ref: '#/components/responses/BadRequest'
         '500':
