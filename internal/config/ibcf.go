@@ -88,6 +88,9 @@ func (raw rawPooledSIP) validate() (SIP, string, error) {
 		if strings.Contains(raw.Pool, ":") {
 			return SIP{}, "", errors.New("sip.pool: a name without a port")
 		}
+		if !isHostName(raw.Pool) {
+			return SIP{}, "", fmt.Errorf("sip.pool: %q is not a host name", raw.Pool)
+		}
 	}
 	return s, raw.Pool, nil
 }

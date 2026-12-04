@@ -244,6 +244,57 @@ func TestParseRejects(t *testing.T) {
 	}
 }
 
+// TestParseRefusesAHostThatIsNoHostName: a role builds its own URI, Via,
+// Record-Route and Contact from sip.host, and every role builds URIs of
+// the network from home_domain. A value that a SIP URI does not read back
+// as one host keeps the node from starting, with an error that names the
+// key and the value, rather than giving the node an own URI that does not
+// read or that names another host.
+func TestParseRefusesAHostThatIsNoHostName(t *testing.T) {
+	const host = "scscf.ims.mnc001.mcc001.3gppnetwork.org"
+	const domain = "ims.mnc001.mcc001.3gppnetwork.org"
+	for _, tt := range []struct{ key, value, want string }{
+		{"sip.host", `"[` + host + `]"`, `sip.host: "[` + host + `]" is not a host name`},
+		{"sip.host", `"[192.0.2.1]"`, `sip.host: "[192.0.2.1]" must be a name that DNS resolves, not an address`},
+		{"sip.host", `"[2001:db8::1]"`, `sip.host: "[2001:db8::1]" must be a name that DNS resolves, not an address`},
+		{"sip.host", host + ":5070", `sip.host: "` + host + `:5070" is not a host name`},
+		{"sip.host", `"` + host + `:"`, `sip.host: "` + host + `:" is not a host name`},
+		{"sip.host", `"` + host + `;lr"`, `sip.host: "` + host + `;lr" is not a host name`},
+		{"sip.host", `"scscf@` + host + `"`, `sip.host: "scscf@` + host + `" is not a host name`},
+		{"sip.host", `"scscf ims.example"`, `sip.host: "scscf ims.example" is not a host name`},
+		{"home_domain", `"[` + domain + `]"`, `home_domain: "[` + domain + `]" is not a host name`},
+		{"home_domain", `"` + domain + `:5060"`, `home_domain: "` + domain + `:5060" is not a host name`},
+	} {
+		t.Run(tt.key+" "+tt.value, func(t *testing.T) {
+			yaml := scscfYAML
+			if tt.key == "sip.host" {
+				yaml = strings.Replace(yaml, "host: "+host, "host: "+tt.value, 1)
+			} else {
+				yaml = strings.Replace(yaml, "home_domain: "+domain, "home_domain: "+tt.value, 1)
+			}
+			if yaml == scscfYAML {
+				t.Fatalf("the %s of scscfYAML is not in it", tt.key)
+			}
+			_, err := Parse(strings.NewReader(yaml))
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("error = %v, want it to say %q", err, tt.want)
+			}
+		})
+	}
+	// A name of one label, as a Compose service has, and one with an
+	// underscore, which DNS resolves, are names.
+	for _, name := range []string{"scscf", "scscf_1.ims.mnc001.mcc001.3gppnetwork.org"} {
+		cfg, err := Parse(strings.NewReader(strings.Replace(scscfYAML, "host: "+host, "host: "+name, 1)))
+		if err != nil {
+			t.Errorf("sip.host %s: %v", name, err)
+			continue
+		}
+		if got, want := cfg.SCSCF.SIP.URI(), "sip:"+name+":5060"; got != want {
+			t.Errorf("URI() = %q, want %q", got, want)
+		}
+	}
+}
+
 // combinedYAML is one node with every role: the CSCFs reach the
 // HSS role over Diameter like separate nodes would.
 const combinedYAML = `

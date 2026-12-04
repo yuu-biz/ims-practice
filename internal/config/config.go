@@ -298,6 +298,11 @@ func (raw rawConfig) validate(dir string) (Config, error) {
 	if raw.HomeDomain == "" {
 		return Config{}, errors.New("home_domain: required")
 	}
+	// The roles build URIs of the network from it, such as the conference
+	// factory URI (ims.ConferenceFactoryURI).
+	if !isHostName(raw.HomeDomain) {
+		return Config{}, fmt.Errorf("home_domain: %q is not a host name", raw.HomeDomain)
+	}
 	cfg := Config{Node: raw.Node, Roles: roles, HomeDomain: raw.HomeDomain}
 	if raw.DNSServer != "" {
 		if err := checkHostPort(raw.DNSServer); err != nil {

@@ -526,8 +526,14 @@ func (raw rawSIP) validate() (SIP, error) {
 	if raw.Host == "" {
 		return SIP{}, errors.New("sip.host: required")
 	}
-	if net.ParseIP(raw.Host) != nil {
-		return SIP{}, errors.New("sip.host: must be a name that DNS resolves, not an address")
+	if net.ParseIP(strings.Trim(raw.Host, "[]")) != nil {
+		return SIP{}, fmt.Errorf("sip.host: %q must be a name that DNS resolves, not an address", raw.Host)
+	}
+	// The role builds its own URI, Via, Record-Route and Contact from the
+	// host, so a host that does not read back as itself would give it
+	// none it can use.
+	if !isHostName(raw.Host) {
+		return SIP{}, fmt.Errorf("sip.host: %q is not a host name", raw.Host)
 	}
 	if raw.TransactionTimeout < 0 {
 		return SIP{}, fmt.Errorf("sip.transaction_timeout: %v is negative", raw.TransactionTimeout)
@@ -1308,12 +1314,19 @@ func (raw *rawMMTel) validate(homeDomain string) (MMTel, error) {
 // public service identity takes a domain that the operator of the home
 // network defines (TS 23.003 13.5), with no port and no address.
 func checkSubdomain(name, homeDomain string) error {
-	u, err := sip.ParseURI("sip:" + name)
 	switch {
-	case err != nil || u.Port != 0 || u.User != "" || u.Host != name:
+	case !isHostName(name):
 		return fmt.Errorf("%q is not a host name", name)
 	case homeDomain == "" || !strings.HasSuffix(strings.ToLower(name), "."+strings.ToLower(homeDomain)):
 		return fmt.Errorf("%q is not a subdomain of the home domain %q", name, homeDomain)
 	}
 	return nil
+}
+
+// isHostName reports whether a SIP URI reads name as its host and as
+// nothing else: no user, port, parameters or headers, and none of what
+// the SIP parser refuses in a host.
+func isHostName(name string) bool {
+	u, err := sip.ParseURI("sip:" + name)
+	return err == nil && u.Host == name
 }
