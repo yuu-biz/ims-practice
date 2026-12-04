@@ -16,6 +16,13 @@ import (
 // user of the network if the brackets were dropped.
 var notIPv6References = []string{"[" + domain + "]", "[192.0.2.1]"}
 
+// unreadableHosts are the hostports of notIPv6References and the home
+// domain with a colon that no port follows, which hostport = host [ ":"
+// port ] with port = 1*DIGIT (RFC 3261 25.1) does not hold either. Read
+// as the home domain without a port, that URI would name a user of the
+// network.
+var unreadableHosts = append([]string{domain + ":"}, notIPv6References...)
+
 // finalResponse sends req from s to dst and returns the status code of
 // its final response.
 func finalResponse(t *testing.T, s *sip.Stack, dst netip.AddrPort, req *sip.Message) int {
@@ -90,12 +97,14 @@ func TestARegisterWithAHostInBracketsThatIsNoIPv6AddressGets400(t *testing.T) {
 
 // TestARequestURIWithAHostInBracketsThatIsNoIPv6AddressGets400: an INVITE
 // or a MESSAGE whose Request-URI has a host in brackets that is no IPv6
-// address does not read as a SIP URI. Whether it comes from a UE through
-// its P-CSCF, or from another network to the I-CSCF or the S-CSCF, the
-// CSCF that routes by the Request-URI cannot proxy it (RFC 3261 16.3 item
-// 1) and turns it away with 400 (21.4.1), and the callee sees nothing of
-// it. A Request-URI that reads but names no user still gets 404, and the
-// same request to the callee's identity reaches the callee.
+// address, or a colon after its host that no port follows
+// (unreadableHosts), does not read as a SIP URI. Whether it comes from a
+// UE through its P-CSCF, or from another network to the I-CSCF or the
+// S-CSCF, the CSCF that routes by the Request-URI cannot proxy it (RFC
+// 3261 16.3 item 1) and turns it away with 400 (21.4.1), and the callee
+// sees nothing of it. A Request-URI that reads but names no user still
+// gets 404, and the same request to the callee's identity reaches the
+// callee.
 func TestARequestURIWithAHostInBracketsThatIsNoIPv6AddressGets400(t *testing.T) {
 	n := networkWith(t, time.Second, time.Hour)
 	caller := newParty(t, n.pcscf, impi, impu, password)
@@ -154,7 +163,7 @@ func TestARequestURIWithAHostInBracketsThatIsNoIPv6AddressGets400(t *testing.T) 
 				if got := finalResponse(t, entry.from, entry.addr, request(nobody)); got != 404 {
 					t.Errorf("%s to %s, who is no user, got %d, want 404", method, nobody, got)
 				}
-				for _, host := range notIPv6References {
+				for _, host := range unreadableHosts {
 					uri := "sip:001010000000002@" + host
 					m := request(uri)
 					if got := finalResponse(t, entry.from, entry.addr, m); got != 400 {
