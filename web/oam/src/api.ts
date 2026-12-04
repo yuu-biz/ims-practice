@@ -342,6 +342,130 @@ export interface AlarmFilter {
   min_severity: MinSeverity | null;
 }
 
+// --- Trace jobs: TS 28.622 4.3.30 ---
+
+// The values that a trace job takes, with the names of TS 28.623: one
+// type of target for the S-CSCF and the P-CSCF (TS 28.622 4.4.1), the
+// depths of TS 32.422 5.3 that record whole messages, the one
+// triggering event of an IMS network element (TS 32.422 5.1), and the
+// interfaces of TS 32.422 5.5.
+export const traceJobStates = ["ACTIVE", "DEACTIVATED"] as const;
+export type TraceJobState = (typeof traceJobStates)[number];
+export const traceTargetTypes = ["PUBLIC_ID"] as const;
+export const traceDepths = ["Maximum", "MaximumWithoutVendorSpecificExtension"] as const;
+export type TraceDepth = (typeof traceDepths)[number];
+export const traceInterfaces = ["Gm", "Mw", "Mg", "Mr", "Mi"] as const;
+export type TraceInterface = (typeof traceInterfaces)[number];
+export const triggeringEvents = ["SIPSESSION_STANDALONETRANSACTION"] as const;
+export const jobTypes = ["TRACE_ONLY"] as const;
+export const traceReportingFormats = ["FILE_BASED"] as const;
+
+// The roles that a trace job goes to, with the interfaces that each
+// records (TS 32.422 5.5). A job whose interfaces a role records none
+// of leaves the role out.
+export const traceRoleInterfaces = {
+  scscf: ["Mw", "Mg", "Mr", "Mi"],
+  pcscf: ["Gm", "Mw"],
+} as const satisfies Record<string, readonly TraceInterface[]>;
+export type TracedRole = keyof typeof traceRoleInterfaces;
+const tracedRoles = Object.keys(traceRoleInterfaces) as TracedRole[];
+
+// oam.TraceJob: what the job traces, the parameters that every
+// activation sends, and what each node answered.
+export interface TraceJob {
+  // The MCC and the MNC of the OAM's PLMN, then the Trace ID, in 12
+  // upper-case hex digits (TS 32.422 5.6).
+  trace_reference: string;
+  state: TraceJobState;
+  // One public user identity, in the form that the nodes keep.
+  trace_target: { trace_target_type: (typeof traceTargetTypes)[number]; trace_target_value_list: [string] };
+  trace_depth: TraceDepth;
+  // Empty for every interface that each role records.
+  list_of_interfaces: TraceInterface[];
+  triggering_events: (typeof triggeringEvents)[number][];
+  trace_collection_entity_ip_address: string;
+  job_type: (typeof jobTypes)[number];
+  trace_reporting_format: (typeof traceReportingFormats)[number];
+  operator: string;
+  created_at: string;
+  deactivated_at: string | null;
+  nodes: TraceJobNode[];
+}
+
+// oam.TraceJobNode: a role of a node that the job goes to, fixed when
+// the job was made. A request that the node has not answered yet has
+// no step.
+export interface TraceJobNode {
+  node: string;
+  role: TracedRole;
+  url: string;
+  activation: TraceJobStep | null;
+  deactivation: TraceJobStep | null;
+}
+
+// oam.TraceJobStep: the answer to the last activation or deactivation.
+// not_in_inventory says that the OAM sent nothing, as the inventory no
+// longer has the node with the role: an activation that failed (with an
+// error), or a deactivation that counts as done (without one).
+export interface TraceJobStep {
+  at: string;
+  error: NodeError | null;
+  not_in_inventory: boolean;
+}
+
+export interface TraceJobList {
+  trace_jobs: TraceJob[];
+  // The after of the next page; null on the last one.
+  next: string | null;
+}
+
+// What the operator chooses of a new job. The OAM chooses the Trace
+// Reference and puts in the address of the TCE.
+export interface TraceJobRequest {
+  identity: string;
+  depth: TraceDepth;
+  // Empty for every interface that each role records.
+  interfaces: readonly TraceInterface[];
+  operator: string;
+}
+
+// tce.StoredFile: a trace file of TS 32.423 that a node sent the TCE,
+// one Trace Recording Session from one sender. The name (B.1) carries
+// the rest.
+export interface TraceFile {
+  file_name: string;
+  // The first record, to the second.
+  start: string;
+  // The managedElementType of the sender, such as SCSCF or PCSCF.
+  sender_type: string;
+  sender_name: string;
+  trace_reference: string;
+  // Upper-case hex without leading zeros, as the name writes it.
+  trace_recording_session_reference: string;
+  // Octets.
+  size: number;
+}
+
+// tce.Message: a msg of the file, with its rawMsg as SIP text.
+export interface TraceMessage {
+  interface: string;
+  // The method of a request, or the status code and reason phrase of a
+  // response.
+  name: string;
+  // To the millisecond.
+  time: string;
+  initiator: TraceEndpoint;
+  target: TraceEndpoint;
+  sip: string;
+}
+
+// The address may be empty for the mobile (TS 32.423 A.1); the type
+// is empty when the node did not know it.
+export interface TraceEndpoint {
+  address: string;
+  type: string;
+}
+
 // The target of an operation on nodes: one node, or every node of a
 // role.
 export type Scope = { kind: "node"; node: string } | { kind: "role"; role: string };
@@ -645,6 +769,60 @@ export async function putAckState(node: string, alarmID: string, state: AckState
   return parseFanOut(await sendJSON("PUT", path, { ack_state: state, operator }), (v) => parseAlarmRecord(v, node));
 }
 
+// --- Trace jobs ---
+
+// One page of the jobs, in the order of their Trace References. A page
+// may hold fewer than limit jobs with pages left.
+export async function fetchTraceJobs(after: string | null, limit: number): Promise<TraceJobList> {
+  const q = new URLSearchParams({ limit: String(limit) });
+  if (after !== null) q.set("after", after);
+  return parseTraceJobList(await getJSON(`trace-jobs?${q.toString()}`));
+}
+
+// Making the job activates it on every S-CSCF and P-CSCF that records an
+// interface of it; the answer says what each node answered.
+export async function createTraceJob(req: TraceJobRequest): Promise<TraceJob> {
+  const body: Record<string, unknown> = {
+    trace_target: { trace_target_type: "PUBLIC_ID", trace_target_value_list: [req.identity] },
+    trace_depth: req.depth,
+  };
+  if (req.interfaces.length > 0) body["list_of_interfaces"] = req.interfaces;
+  Object.assign(body, { triggering_events: triggeringEvents, job_type: jobTypes[0], trace_reporting_format: traceReportingFormats[0] });
+  return parseTraceJob(await sendJSON("POST", "trace-jobs", withOperator(body, req.operator)));
+}
+
+// The job stays, DEACTIVATED, with its files.
+export async function deactivateTraceJob(ref: string, operator: string): Promise<TraceJob> {
+  return parseTraceJob(await sendJSON("POST", `${traceJobPath(ref)}/deactivate`, withOperator({}, operator)));
+}
+
+// The activation of an active job, or the deactivation of a deactivated
+// one, to each node that has not answered it with success.
+export async function resendTraceJob(ref: string, operator: string): Promise<TraceJob> {
+  return parseTraceJob(await sendJSON("POST", `${traceJobPath(ref)}/resend`, withOperator({}, operator)));
+}
+
+// Removes a job that every node has deactivated, and its files in the
+// TCE; any other job is a 409 HttpError.
+export async function deleteTraceJob(ref: string): Promise<void> {
+  await send("DELETE", traceJobPath(ref));
+}
+
+// The files of the job, the earliest first, which the OAM reads from
+// the TCE: none before a node has sent one.
+export async function fetchTraceFiles(ref: string): Promise<TraceFile[]> {
+  return parseTraceFileList(await getJSON(`${traceJobPath(ref)}/files`));
+}
+
+export async function fetchTraceMessages(ref: string, fileName: string): Promise<TraceMessage[]> {
+  return parseTraceMessageList(await getJSON(`${traceFilePath(ref, fileName)}/messages`));
+}
+
+// The XML of the file, every octet as the TCE received it.
+export async function fetchTraceFile(ref: string, fileName: string): Promise<Blob> {
+  return (await send("GET", traceFilePath(ref, fileName))).blob();
+}
+
 // --- Streams ---
 
 // readStream calls onLine with each line of an application/x-ndjson
@@ -693,6 +871,16 @@ function scopePath(scope: Scope): string {
 // A private identity has the form user@realm, so it must be escaped.
 function subscriptionPath(impi: string): string {
   return `subscriptions/${encodeURIComponent(impi)}`;
+}
+
+// A file name holds the UTC offset of its start, such as +0900, and a
+// "+" in a path is no space but must be escaped all the same.
+function traceJobPath(ref: string): string {
+  return `trace-jobs/${encodeURIComponent(ref)}`;
+}
+
+function traceFilePath(ref: string, fileName: string): string {
+  return `${traceJobPath(ref)}/files/${encodeURIComponent(fileName)}`;
 }
 
 function dryRunQuery(dryRun: boolean): string {
@@ -983,6 +1171,99 @@ function parseFeatureState(value: unknown): FeatureState {
   };
 }
 
+// The Trace Reference of a path, as TS 32.423 B.1 writes it, and the
+// name of a trace file of type A with its Trace Recording Session
+// Reference (internal/tce/openapi.yaml).
+const traceReferencePattern = /^[0-9A-F]{12}$/;
+const traceSessionPattern = /^(0|[1-9A-F][0-9A-F]{0,3})$/;
+const traceFileNamePattern = /^A[0-9]{8}\.[0-9]{6}[+-][0-9]{4}-[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[0-9A-F]{12}\.(0|[1-9A-F][0-9A-F]{0,3})$/;
+
+export function parseTraceJobList(value: unknown): TraceJobList {
+  const o = object(value);
+  return {
+    trace_jobs: array(o, "trace_jobs").map(parseTraceJob),
+    next: o["next"] == null ? null : matching(o, "next", traceReferencePattern),
+  };
+}
+
+export function parseTraceJob(value: unknown): TraceJob {
+  const o = object(value);
+  const t = object(o["trace_target"]);
+  const identities = strings(t["trace_target_value_list"], "trace_target_value_list");
+  const [identity] = identities;
+  if (identity === undefined || identities.length !== 1) throw new Error("trace_target_value_list: expected one public user identity");
+  const events = valuesOf(o, "triggering_events", triggeringEvents);
+  if (events.length !== 1) throw new Error("triggering_events: expected one triggering event");
+  return {
+    trace_reference: matching(o, "trace_reference", traceReferencePattern),
+    state: oneOf(o, "state", traceJobStates),
+    trace_target: { trace_target_type: oneOf(t, "trace_target_type", traceTargetTypes), trace_target_value_list: [identity] },
+    trace_depth: oneOf(o, "trace_depth", traceDepths),
+    list_of_interfaces: valuesOf(o, "list_of_interfaces", traceInterfaces),
+    triggering_events: events,
+    trace_collection_entity_ip_address: string(o, "trace_collection_entity_ip_address"),
+    job_type: oneOf(o, "job_type", jobTypes),
+    trace_reporting_format: oneOf(o, "trace_reporting_format", traceReportingFormats),
+    operator: optionalString(o, "operator") ?? "",
+    created_at: string(o, "created_at"),
+    deactivated_at: optionalString(o, "deactivated_at"),
+    nodes: array(o, "nodes").map((v) => {
+      const n = object(v);
+      return {
+        node: string(n, "node"),
+        role: oneOf(n, "role", tracedRoles),
+        url: string(n, "url"),
+        activation: n["activation"] == null ? null : parseTraceJobStep(n["activation"]),
+        deactivation: n["deactivation"] == null ? null : parseTraceJobStep(n["deactivation"]),
+      };
+    }),
+  };
+}
+
+function parseTraceJobStep(value: unknown): TraceJobStep {
+  const o = object(value);
+  return {
+    at: string(o, "at"),
+    error: o["error"] == null ? null : parseNodeError(o["error"]),
+    not_in_inventory: o["not_in_inventory"] == null ? false : boolean(o, "not_in_inventory"),
+  };
+}
+
+export function parseTraceFileList(value: unknown): TraceFile[] {
+  return array(object(value), "files").map((v) => {
+    const o = object(v);
+    const size = number(o, "size");
+    if (!Number.isInteger(size) || size < 0) throw new Error("size: expected a number of octets");
+    return {
+      file_name: matching(o, "file_name", traceFileNamePattern),
+      start: string(o, "start"),
+      sender_type: string(o, "sender_type"),
+      sender_name: string(o, "sender_name"),
+      trace_reference: matching(o, "trace_reference", traceReferencePattern),
+      trace_recording_session_reference: matching(o, "trace_recording_session_reference", traceSessionPattern),
+      size,
+    };
+  });
+}
+
+export function parseTraceMessageList(value: unknown): TraceMessage[] {
+  const endpoint = (v: unknown): TraceEndpoint => {
+    const e = object(v);
+    return { address: string(e, "address"), type: optionalString(e, "type") ?? "" };
+  };
+  return array(object(value), "messages").map((v) => {
+    const o = object(v);
+    return {
+      interface: string(o, "interface"),
+      name: string(o, "name"),
+      time: string(o, "time"),
+      initiator: endpoint(o["initiator"]),
+      target: endpoint(o["target"]),
+      sip: string(o, "sip"),
+    };
+  });
+}
+
 type JsonObject = Record<string, unknown>;
 
 function object(value: unknown): JsonObject {
@@ -1043,4 +1324,19 @@ function oneOf<T extends string>(o: JsonObject, key: string, values: readonly T[
   const v = string(o, key);
   if (!(values as readonly string[]).includes(v)) throw new Error(`${key}: unexpected value ${JSON.stringify(v)}`);
   return v as T;
+}
+
+// A list of values of an enumeration.
+function valuesOf<T extends string>(o: JsonObject, key: string, values: readonly T[]): T[] {
+  const list = strings(o[key], key);
+  for (const v of list) {
+    if (!(values as readonly string[]).includes(v)) throw new Error(`${key}: unexpected value ${JSON.stringify(v)}`);
+  }
+  return list as T[];
+}
+
+function matching(o: JsonObject, key: string, pattern: RegExp): string {
+  const v = string(o, key);
+  if (!pattern.test(v)) throw new Error(`${key}: unexpected value ${JSON.stringify(v)}`);
+  return v;
 }
