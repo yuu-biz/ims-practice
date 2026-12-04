@@ -52,6 +52,15 @@ import (
 // margin on either side.
 var traceWindowMargin = sip.DefaultTimers().T4 + time.Second
 
+// longestRecording is the longest a file can run, from its first message
+// to its last: the guard timer ends a recording that no response has
+// ended (TS 32.422 5.1), recorder.DefaultGuard after it starts. The
+// nodes run with that default, which no setting of a node changes. A
+// file that holds a message of the time t so starts no earlier than t
+// less this, and the Lab, which keeps only its latest copies, may have
+// dropped the first copies of a long call.
+const longestRecording = recorder.DefaultGuard
+
 // overlayWithin bounds the whole of one request for an overlay.
 const overlayWithin = 10 * time.Second
 
@@ -196,9 +205,14 @@ func (l *Lab) traceOverlay(ctx context.Context, callIDs []string) (TraceOverlay,
 	return out, nil
 }
 
-// readTraceFiles reads the files of the TCE that start between first
-// and last, widened by traceWindowMargin, and keeps those that hold a
-// message of callIDs. It says which bound stopped it, if one did.
+// readTraceFiles reads the files of the TCE that may hold a message of
+// the copies between first and last, and keeps those that hold a
+// message of callIDs. Those are the files that start among the copies,
+// widened by traceWindowMargin, and the files of a recording that began
+// before the first copy that the Lab keeps, up to longestRecording
+// earlier. It reads them the nearest first, so that the files of the
+// copies come before those of copies that the Lab may have dropped. It
+// says which bound stopped it, if one did.
 func (l *Lab) readTraceFiles(ctx context.Context, callIDs []string, first, last time.Time) ([]heldFile, string, error) {
 	refs, more, err := l.tce.traceReferences(ctx)
 	if err != nil {
@@ -208,7 +222,8 @@ func (l *Lab) readTraceFiles(ctx context.Context, callIDs []string, first, last 
 	if more {
 		incomplete = fmt.Sprintf("The TCE keeps the files of more than %d Trace Sessions; the Lab looked at the first %d of them.", maxTraceSessions, maxTraceSessions)
 	}
-	from, to := first.Add(-traceWindowMargin), last.Add(traceWindowMargin)
+	among, to := first.Add(-traceWindowMargin), last.Add(traceWindowMargin)
+	from := among.Add(-longestRecording)
 	var candidates []tce.StoredFile
 	for _, ref := range refs {
 		files, err := l.tce.files(ctx, ref)
@@ -221,15 +236,16 @@ func (l *Lab) readTraceFiles(ctx context.Context, callIDs []string, first, last 
 			}
 		}
 	}
+	before := func(f tce.StoredFile) time.Duration { return max(0, among.Sub(f.Start)) }
 	slices.SortFunc(candidates, func(a, b tce.StoredFile) int {
-		return cmp.Or(a.Start.Compare(b.Start), strings.Compare(a.FileName, b.FileName))
+		return cmp.Or(cmp.Compare(before(a), before(b)), a.Start.Compare(b.Start), strings.Compare(a.FileName, b.FileName))
 	})
 
 	var held []heldFile
 	budget := int64(maxTraceOctets)
 	for i, f := range candidates {
 		if i == maxTraceFiles {
-			incomplete = fmt.Sprintf("%d files may hold messages of this ladder; the Lab read the first %d of them.", len(candidates), maxTraceFiles)
+			incomplete = fmt.Sprintf("%d files may hold messages of this ladder; the Lab read the %d that start nearest to its copies.", len(candidates), maxTraceFiles)
 			break
 		}
 		ref, err := tracefile.ParseTraceReference(f.TraceReference)
@@ -238,7 +254,7 @@ func (l *Lab) readTraceFiles(ctx context.Context, callIDs []string, first, last 
 		}
 		b, err := l.tce.file(ctx, ref, f.FileName, min(tce.MaxFileSize, budget))
 		if errors.Is(err, errOverBudget) {
-			incomplete = fmt.Sprintf("The files that may hold messages of this ladder come to more than %d MiB; the Lab read the first %d of them.", maxTraceOctets>>20, i)
+			incomplete = fmt.Sprintf("The files that may hold messages of this ladder come to more than %d MiB; the Lab read the %d that start nearest to its copies.", maxTraceOctets>>20, i)
 			break
 		}
 		if err != nil {

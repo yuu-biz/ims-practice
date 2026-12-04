@@ -460,7 +460,7 @@ func TestTheOverlayReadsABoundedNumberOfFiles(t *testing.T) {
 		}})
 	}
 	o := h.overlay(callID)
-	if want := fmt.Sprintf("%d files may hold messages of this ladder; the Lab read the first %d of them.", maxTraceFiles+1, maxTraceFiles); o.Incomplete != want {
+	if want := fmt.Sprintf("%d files may hold messages of this ladder; the Lab read the %d that start nearest to its copies.", maxTraceFiles+1, maxTraceFiles); o.Incomplete != want {
 		t.Errorf("incomplete is %q, want %q", o.Incomplete, want)
 	}
 	if len(o.Files) != maxTraceFiles {
@@ -469,6 +469,88 @@ func TestTheOverlayReadsABoundedNumberOfFiles(t *testing.T) {
 	received := copyAt(t, h.copiesOf(callID), pcscf, ue1, pcscf, "INVITE")
 	if got := inOverlay(t, o, received.ID).Recorded; len(got) != maxTraceFiles {
 		t.Errorf("the INVITE is recorded in %d files, want each of the %d files read", len(got), maxTraceFiles)
+	}
+}
+
+// A file starts with the first message of its recording, which may be
+// long gone from the Lab when the call is long: the Lab still finds the
+// file from the copies it keeps, and lists the messages it no longer
+// has.
+func TestTheOverlayFindsTheFileOfACallWhoseFirstCopiesAreGone(t *testing.T) {
+	c := newCollector(t)
+	h := newHarness(t, Config{TCE: c.url, MaxMessages: 2})
+	const callID = "call-long@172.28.0.100"
+	inv := invite(callID)
+	bye := request(callID, "BYE", 2, "callee1")
+	h.hop(ue1, pcscf, inv)
+	h.clock = h.clock.Add(50 * time.Minute)
+	h.hop(ue1, pcscf, bye)
+	ended := recorded(trace.PCSCF, trace.Gm, ue1, pcscf, bye)
+	ended.Time = start.Add(50 * time.Minute)
+	name := c.send(traceFile{ne: trace.PCSCF, ref: traced, start: start, messages: []tracefile.Message{
+		recorded(trace.PCSCF, trace.Gm, ue1, pcscf, inv), ended,
+	}})
+
+	o := h.overlay(callID)
+	copies := h.copiesOf(callID)
+	if len(copies) != 2 || !strings.HasPrefix(copies[0].Summary, "BYE") {
+		t.Fatalf("the Lab keeps %v, want the two copies of the BYE alone", copies)
+	}
+	received := copyAt(t, copies, pcscf, ue1, pcscf, "BYE")
+	if got := inOverlay(t, o, received.ID).Recorded; !slices.Equal(got, []Recording{{name, 1, "Gm"}}) {
+		t.Errorf("the BYE that the P-CSCF received is recorded in %v, want message 1 of %s", got, name)
+	}
+	if len(o.Unmatched) != 1 || o.Unmatched[0].Name != "INVITE" || o.Unmatched[0].Index != 0 {
+		t.Errorf("the messages that no copy is are %+v, want the INVITE, which the Lab no longer keeps", o.Unmatched)
+	}
+}
+
+// The window of the files that may hold the copies: a file that starts
+// up to the longest recording, T4 and a second before the first copy,
+// or T4 and a second after the last, and no file outside it. The files
+// that start among the copies are read first.
+func TestTheOverlayReadsTheFilesOfItsWindowTheNearestFirst(t *testing.T) {
+	c := newCollector(t)
+	h := newHarness(t, Config{TCE: c.url})
+	const callID = "call-window@172.28.0.100"
+	inv := invite(callID)
+	h.hop(ue1, pcscf, inv)
+	holding := func(session uint16, at time.Time) string {
+		return c.send(traceFile{ne: trace.PCSCF, ref: traced, session: session, start: at, messages: []tracefile.Message{
+			recorded(trace.PCSCF, trace.Gm, ue1, pcscf, inv),
+		}})
+	}
+	// The copies are at start + 1 ms and start + 2 ms; the names of the
+	// files give the second.
+	earliest := holding(1, start.Add(-longestRecording-traceWindowMargin+time.Second))
+	holding(2, start.Add(-longestRecording-traceWindowMargin-time.Second))
+	latest := holding(3, start.Add(traceWindowMargin))
+	holding(4, start.Add(traceWindowMargin+time.Second))
+	o := h.overlay(callID)
+	var files []string
+	for _, f := range o.Files {
+		files = append(files, f.FileName)
+	}
+	if want := []string{latest, earliest}; !slices.Equal(files, want) {
+		t.Errorf("the files are %v, want %v, the one among the copies first", files, want)
+	}
+
+	// More files of the hour before than one overlay reads, and the file
+	// that starts with the call: that one is read.
+	c2 := newCollector(t)
+	h2 := newHarness(t, Config{TCE: c2.url})
+	h2.hop(ue1, pcscf, inv)
+	for i := range maxTraceFiles {
+		c2.send(traceFile{ne: trace.PCSCF, ref: traced, session: uint16(i), start: start.Add(-30 * time.Minute), messages: []tracefile.Message{
+			recorded(trace.PCSCF, trace.Gm, ue1, pcscf, userRequest("REGISTER", "sip:"+domain, fmt.Sprintf("register-%d", i))),
+		}})
+	}
+	call := c2.send(traceFile{ne: trace.PCSCF, ref: traced, session: 99, start: start, messages: []tracefile.Message{
+		recorded(trace.PCSCF, trace.Gm, ue1, pcscf, inv),
+	}})
+	o = h2.overlay(callID)
+	if len(o.Files) != 1 || o.Files[0].FileName != call || o.Incomplete == "" {
+		t.Errorf("the overlay holds %+v, incomplete %q; want the file of the call, and that the bound stopped the reading", o.Files, o.Incomplete)
 	}
 }
 
@@ -491,7 +573,7 @@ func TestTheOverlayStopsAtItsOctets(t *testing.T) {
 		}})
 	}
 	o := h.overlay(callID)
-	if want := fmt.Sprintf("The files that may hold messages of this ladder come to more than %d MiB; the Lab read the first %d of them.", maxTraceOctets>>20, files-1); o.Incomplete != want {
+	if want := fmt.Sprintf("The files that may hold messages of this ladder come to more than %d MiB; the Lab read the %d that start nearest to its copies.", maxTraceOctets>>20, files-1); o.Incomplete != want {
 		t.Errorf("incomplete is %q, want %q", o.Incomplete, want)
 	}
 	if len(o.Files) != files-1 || len(o.Unmatched) != files-1 {
