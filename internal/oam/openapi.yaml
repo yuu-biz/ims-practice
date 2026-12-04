@@ -704,9 +704,11 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '409':
           description: |
-            Another job traces the subscriber, or was made for it at the
-            same moment; or another request deactivated and removed the
-            job while this one activated it.
+            Another job traces the subscriber, or another request claimed
+            it at the same moment; or another request deactivated and
+            removed the job while this one activated it. Of three or more
+            requests for one subscriber at once, all may be refused and
+            no job made; a request after them makes it.
           content:
             application/json:
               schema:
