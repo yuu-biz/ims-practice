@@ -29,6 +29,13 @@ func TestParseURI(t *testing.T) {
 		{"sip:alice?day=tuesday@atlanta.com", URI{Scheme: "sip", User: "alice?day=tuesday", Host: "atlanta.com"}},
 		{"sip:alice?day=tuesday@atlanta.com?subject=hello", URI{Scheme: "sip", User: "alice?day=tuesday", Host: "atlanta.com",
 			Headers: "subject=hello"}},
+		// A name of one label, such as a Compose service, one in upper
+		// case and one with the dot of the root after it (hostname in RFC
+		// 3261 25.1), and one with an underscore, which the grammar does
+		// not hold but DNS resolves, all read as they are.
+		{"sip:pcscf:5060", URI{Scheme: "sip", Host: "pcscf", Port: 5060}},
+		{"sip:alice@ATLANTA.example.COM.", URI{Scheme: "sip", User: "alice", Host: "ATLANTA.example.COM."}},
+		{"sip:pcscf_1.example.com", URI{Scheme: "sip", Host: "pcscf_1.example.com"}},
 	}
 	for _, tt := range tests {
 		got, err := ParseURI(tt.in)
@@ -76,6 +83,20 @@ func TestParseURIRejects(t *testing.T) {
 		"sip:host:", "sip:alice@host:;transport=tcp", "sip:[2001:db8::1]:", "sip:host:+5060"} {
 		if _, err := ParseURI(s); err == nil {
 			t.Errorf("ParseURI(%q) succeeded", s)
+		}
+	}
+}
+
+// TestParseURIRejectsCharactersNoHostHas: no hostname or IPv4address
+// (RFC 3261 25.1) has whitespace, a control character, "<", ">" or a
+// quote, and each would change how the message around the URI reads.
+func TestParseURIRejectsCharactersNoHostHas(t *testing.T) {
+	for _, s := range []string{
+		"sip:alice@atlanta com", "sip:alice@atlanta\tcom:5060", "sip:alice@atlanta.com\r\n", "sip:alice@atl\x00anta.com",
+		"sip:alice@atl\x7fanta.com", "sip:alice@atlanta.com>", "sip:alice@<atlanta.com", `sip:alice@atlanta".com`,
+	} {
+		if u, err := ParseURI(s); err == nil {
+			t.Errorf("ParseURI(%q) = %+v, want an error", s, u)
 		}
 	}
 }
@@ -164,7 +185,8 @@ func TestParseVia(t *testing.T) {
 	// hold an IPv6 address alone, as those of a SIP URI do.
 	for _, bad := range []string{"", "SIP/2.0/UDP", "SIP/1.0/UDP host", "HTTP/2.0/UDP host",
 		"SIP/2.0/UDP [192.0.2.10]:5060;branch=z9hG4bK1", "SIP/2.0/TCP [pcscf.example];branch=z9hG4bK2",
-		"SIP/2.0/UDP pcscf.example:;branch=z9hG4bK3", "SIP/2.0/UDP [2001:db8::10]:;branch=z9hG4bK4"} {
+		"SIP/2.0/UDP pcscf.example:;branch=z9hG4bK3", "SIP/2.0/UDP [2001:db8::10]:;branch=z9hG4bK4",
+		"SIP/2.0/UDP ue@192.0.2.10:5060;branch=z9hG4bK5", "SIP/2.0/UDP <pcscf.example>;branch=z9hG4bK6"} {
 		if _, err := ParseVia(bad); err == nil {
 			t.Errorf("ParseVia(%q) succeeded", bad)
 		}
@@ -360,6 +382,8 @@ func TestMalformedSIPURI(t *testing.T) {
 		"sip:ue@192.0.2.1:abc":              true,
 		"sip:ue@example.com:":               true,
 		"sip:ue@[2001:db8::1]:":             true,
+		"sip:ue@example.com>":               true,
+		"sip:ue@pcscf_1.example.com":        false,
 		"sip:":                              true,
 		"sip:ue@":                           true,
 		"SIPS:ue@[192.0.2.1]":               true,
