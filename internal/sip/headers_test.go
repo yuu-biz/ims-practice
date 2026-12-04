@@ -178,6 +178,10 @@ func TestParseVia(t *testing.T) {
 			Via{Transport: "UDP", Host: "pcscf.example", Port: 5060, Params: Params{{"branch", "z9hG4bK5"}}}},
 		{"SIP/2.0/UDP [2001:db8::10];received=2001:db8::99;branch=z9hG4bK6",
 			Via{Transport: "UDP", Host: "2001:db8::10", Params: Params{{"received", "2001:db8::99"}, {"branch", "z9hG4bK6"}}}},
+		// An IPv6 address in received is taken in brackets too, and kept
+		// without them (RFC 5118 4.5).
+		{"SIP/2.0/UDP 192.0.2.10;received=[2001:db8::99];branch=z9hG4bK7",
+			Via{Transport: "UDP", Host: "192.0.2.10", Params: Params{{"received", "2001:db8::99"}, {"branch", "z9hG4bK7"}}}},
 	}
 	for _, tt := range tests {
 		got, err := ParseVia(tt.in)
@@ -199,10 +203,13 @@ func TestParseVia(t *testing.T) {
 		// into a host, an IPv6 reference or a port.
 		"SIP/2.0/UDP pcscf .example:5060;branch=z9hG4bK7", "SIP/2.0/UDP [2001:db8:: 10]:5060;branch=z9hG4bK8",
 		"SIP/2.0/UDP [ 2001:db8::10 ];branch=z9hG4bK9", "SIP/2.0/UDP pcscf.example:50 60;branch=z9hG4bKa",
-		// via-received is an IPv4address or an IPv6address, which has
-		// neither brackets nor a zone (RFC 5954 4.1).
+		// via-received is an IPv4address or an IPv6address, which has no
+		// zone (RFC 5954 4.1). Brackets are taken around an IPv6 address
+		// alone (RFC 5118 4.5).
 		"SIP/2.0/UDP 192.0.2.10;received=fe80::1%eth0", "SIP/2.0/UDP 192.0.2.10;received=fe80::1%25eth0",
-		"SIP/2.0/UDP 192.0.2.10;received=[2001:db8::99]", "SIP/2.0/UDP 192.0.2.10;received=ue.example",
+		"SIP/2.0/UDP 192.0.2.10;received=[fe80::1%eth0]", "SIP/2.0/UDP 192.0.2.10;received=ue.example",
+		"SIP/2.0/UDP 192.0.2.10;received=[ue.example]", "SIP/2.0/UDP 192.0.2.10;received=[192.0.2.99]",
+		"SIP/2.0/UDP 192.0.2.10;received=[]", "SIP/2.0/UDP 192.0.2.10;received=[2001:db8::99",
 		"SIP/2.0/UDP 192.0.2.10;received"} {
 		if _, err := ParseVia(bad); err == nil {
 			t.Errorf("ParseVia(%q) succeeded", bad)
@@ -222,6 +229,26 @@ func TestViaString(t *testing.T) {
 	v.Params.Set("received", "2001:db8::99")
 	if got, want := v.String(), "SIP/2.0/UDP [2001:db8::10]:5060;branch=z9hG4bK3;rport=40000;received=2001:db8::99"; got != want {
 		t.Errorf("String() = %q, want %q", got, want)
+	}
+}
+
+// Stacks write an IPv6 address in received with brackets or without
+// (RFC 5118 4.5). Both read as the same Via, which goes out again
+// without them.
+func TestViaWithReceivedIPv6InEitherForm(t *testing.T) {
+	want := "SIP/2.0/UDP [2001:db8::9:1];received=2001:db8::9:255;branch=z9hG4bKas3"
+	for _, in := range []string{
+		"SIP/2.0/UDP [2001:db8::9:1];received=[2001:db8::9:255];branch=z9hG4bKas3",
+		"SIP/2.0/UDP [2001:db8::9:1];received=2001:db8::9:255;branch=z9hG4bKas3",
+	} {
+		v, err := ParseVia(in)
+		if err != nil {
+			t.Errorf("ParseVia(%q): %v", in, err)
+			continue
+		}
+		if got := v.String(); got != want {
+			t.Errorf("ParseVia(%q).String() = %q, want %q", in, got, want)
+		}
 	}
 }
 

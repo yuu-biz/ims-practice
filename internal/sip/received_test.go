@@ -79,3 +79,23 @@ func TestARequestThatNoTransportReadHasNoCapture(t *testing.T) {
 		t.Errorf("Received = %+v, want none", c)
 	}
 }
+
+// A downstream node may write received into this stack's Via with the
+// IPv6 address in brackets (RFC 5118 4.5). The response still goes to
+// its client transaction, which matches it by branch and sent-by.
+func TestAResponseWithReceivedInBracketsReachesItsTransaction(t *testing.T) {
+	client := newStack(t, testTimers, ignoreRequests)
+	peer := rawSocket(t)
+	ct, err := client.SendRequest(registerRequest(), udpTo(addrOf(peer)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp := NewResponse(readDatagram(t, peer), 200, "x")
+	resp.SetFirst("Via", resp.Get("Via")+";received=[2001:db8::9:255]")
+	peer.WriteToUDPAddrPort(resp.Bytes(), client.transport.LocalAddr())
+
+	got := collect(t, ct)
+	if len(got) != 1 || got[0].StatusCode != 200 || ct.Err() != nil {
+		t.Fatalf("responses = %v, err = %v; want the 200", got, ct.Err())
+	}
+}
