@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/yuu-biz/ims-practice/internal/maintenance"
@@ -29,8 +30,9 @@ func TestOpenAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	tceServer := newTestTCE(t)
 	c := traceConfig(t, nil)
-	c.HSSProvisioning, c.History, c.Backups = newRealHSS(t).URL, history, backups
+	c.HSSProvisioning, c.History, c.Backups, c.TCE = newRealHSS(t).URL, history, backups, tceServer.server.URL
 	c.Nodes = []Endpoint{{Name: "hss-1", Roles: []string{"hss"}, URL: hssNode.server.URL}}
 	ts := newTestServer(t, c, pcscf, scscf.fakeNode)
 	send := func(method, path, body string, status int) []byte {
@@ -145,8 +147,19 @@ func TestOpenAPI(t *testing.T) {
 	send("DELETE", v1+"subscriptions/"+impi, "", 200)
 	send("DELETE", v1+"subscriptions/"+impi, "", 404)
 	send("DELETE", v1+"subscriptions/"+impi+"?dry_run=maybe", "", 400)
-	job := decodeAs[TraceJob](t, send("POST", v1+"trace-jobs", traceJobBody(tracedUser, `, "operator": "test-operator"`), 201))
+	// The job goes to the S-CSCF alone, which deactivates it, so that it
+	// can be removed.
+	job := decodeAs[TraceJob](t, send("POST", v1+"trace-jobs", traceJobBody(tracedUser, `, "list_of_interfaces": ["Mi"], "operator": "test-operator"`), 201))
 	ref := job.TraceReference.String()
+	name, _ := tceServer.putFile(t, job.TraceReference, 1)
+	send("GET", v1+"trace-jobs/"+ref+"/files", "", 200)
+	send("GET", v1+"trace-jobs/00F110FFFFFF/files", "", 404)
+	send("GET", v1+"trace-jobs/"+ref+"/files/"+name, "", 200)
+	send("GET", v1+"trace-jobs/"+ref+"/files/no-trace-file", "", 400)
+	send("GET", v1+"trace-jobs/"+ref+"/files/"+strings.TrimSuffix(name, ".1")+".2", "", 404)
+	send("GET", v1+"trace-jobs/"+ref+"/files/"+name+"/messages", "", 200)
+	send("GET", v1+"trace-jobs/"+ref+"/files/no-trace-file/messages", "", 400)
+	send("DELETE", v1+"trace-jobs/"+ref, "", 409)
 	send("POST", v1+"trace-jobs", traceJobBody(tracedUser), 409)
 	send("POST", v1+"trace-jobs", traceJobBody(tracedUser2, `, "trace_reference": "00F110000001"`), 400)
 	send("GET", v1+"trace-jobs?limit=10", "", 200)
@@ -160,6 +173,9 @@ func TestOpenAPI(t *testing.T) {
 	send("POST", v1+"trace-jobs/"+ref+"/deactivate", "", 200)
 	send("POST", v1+"trace-jobs/"+ref+"/deactivate", `{"op": "test-operator"}`, 400)
 	send("POST", v1+"trace-jobs/00F110FFFFFF/deactivate", "", 404)
+	send("DELETE", v1+"trace-jobs/"+ref, "", 204)
+	send("DELETE", v1+"trace-jobs/"+ref, "", 404)
+	send("DELETE", v1+"trace-jobs/00F11000000", "", 400)
 
 	send("GET", v1+"counters", "", http.StatusNotFound)
 	send("DELETE", v1+"inventory", "", http.StatusMethodNotAllowed)

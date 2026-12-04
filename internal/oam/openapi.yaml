@@ -19,8 +19,8 @@ info:
 
     Every error has the body Error of the maintenance API. A path that
     the API does not have answers 404, and a method that a path does not
-    take 405 with Allow, both with Error too. 502 means that the HSS or
-    a node did not answer or failed; 503 that the OAM has no HSS
+    take 405 with Allow, both with Error too. 502 means that the HSS, a
+    node or the TCE did not answer or failed; 503 that the OAM has no HSS
     provisioning API, history, backup store or HSS node, or nothing
     that the trace jobs need. Times are RFC 3339.
 
@@ -735,6 +735,112 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/Unavailable'
+    delete:
+      operationId: deleteTraceJob
+      summary: Remove a trace job that every node has deactivated, with its files in the TCE.
+      description: |
+        The files of the Trace Reference go first, then the job. A job
+        that is active, or that a node has not deactivated yet, stays:
+        409, so that no node records for a job that is gone.
+      parameters:
+        - $ref: '#/components/parameters/traceReference'
+      responses:
+        '204':
+          description: The job and its files are gone.
+        '400':
+          $ref: '#/components/responses/BadTraceReference'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The job is active, or a node has not deactivated it yet.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '502':
+          $ref: '#/components/responses/TCEFailed'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /oam/v1/trace-jobs/{traceReference}/files:
+    get:
+      operationId: listTraceJobFiles
+      summary: The files of a trace job, as the TCE lists them.
+      description: |
+        The earliest first. A job whose nodes have sent no file yet has an
+        empty list. The OAM reads the list from the TCE at each request,
+        and notifies no OSS of a new file.
+      parameters:
+        - $ref: '#/components/parameters/traceReference'
+      responses:
+        '200':
+          description: The files.
+          content:
+            application/json:
+              schema:
+                $ref: '../tce/openapi.yaml#/components/schemas/FileList'
+        '400':
+          $ref: '#/components/responses/BadTraceReference'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '502':
+          $ref: '#/components/responses/TCEFailed'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /oam/v1/trace-jobs/{traceReference}/files/{fileName}:
+    get:
+      operationId: getTraceJobFile
+      summary: A file of a trace job, as the TCE received it.
+      parameters:
+        - $ref: '#/components/parameters/traceReference'
+        - $ref: '#/components/parameters/fileName'
+      responses:
+        '200':
+          description: The XML of TS 32.423 Annex A, every octet as it came.
+          content:
+            application/xml:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadFile'
+        '404':
+          $ref: '#/components/responses/NoFile'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '502':
+          $ref: '#/components/responses/TCEFailed'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /oam/v1/trace-jobs/{traceReference}/files/{fileName}/messages:
+    get:
+      operationId: getTraceJobMessages
+      summary: The messages of a file of a trace job, each with its SIP text.
+      description: |
+        As the TCE gives them: an octet of a message that is not a part of
+        UTF-8 reads as U+FFFD, and the file itself keeps every octet.
+      parameters:
+        - $ref: '#/components/parameters/traceReference'
+        - $ref: '#/components/parameters/fileName'
+      responses:
+        '200':
+          description: The messages, in the order of the file.
+          content:
+            application/json:
+              schema:
+                $ref: '../tce/openapi.yaml#/components/schemas/MessageList'
+        '400':
+          $ref: '#/components/responses/BadFile'
+        '404':
+          $ref: '#/components/responses/NoFile'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '502':
+          $ref: '#/components/responses/TCEFailed'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /oam/v1/trace-jobs/{traceReference}/deactivate:
     post:
       operationId: deactivateTraceJob
@@ -826,6 +932,13 @@ components:
       description: The Trace Reference of the job, such as 00F11000012A for MCC 001, MNC 01 and Trace ID 00012A.
       schema:
         $ref: '../maintenance/openapi.yaml#/components/schemas/TraceReference'
+    fileName:
+      name: fileName
+      in: path
+      required: true
+      description: The name of a trace file of type A (TS 32.423 B.1), as the list of the files of the job gives it.
+      schema:
+        type: string
     dry_run:
       name: dry_run
       in: query
@@ -927,6 +1040,24 @@ components:
             $ref: '#/components/schemas/TraceJob'
     BadTraceReference:
       description: The path names no Trace Reference of 12 upper-case hex digits.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    BadFile:
+      description: The path names no Trace Reference of 12 upper-case hex digits, or a file name that the TCE does not take.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NoFile:
+      description: No such trace job, or the TCE holds no such file of it.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    TCEFailed:
+      description: The TCE did not answer, or failed.
       content:
         application/json:
           schema:

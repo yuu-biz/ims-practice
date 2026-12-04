@@ -211,7 +211,7 @@ func (ts *testServer) call(t *testing.T, method, path, body string) (int, []byte
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ct := resp.Header.Get("Content-Type"); method != http.MethodHead && !strings.HasPrefix(ct, "application/") {
+	if ct := resp.Header.Get("Content-Type"); method != http.MethodHead && resp.StatusCode != http.StatusNoContent && !strings.HasPrefix(ct, "application/") {
 		t.Errorf("%s %s: Content-Type %q", method, path, ct)
 	}
 	return resp.StatusCode, b

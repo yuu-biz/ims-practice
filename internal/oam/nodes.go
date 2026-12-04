@@ -161,6 +161,7 @@ func (s *Server) Handler() http.Handler {
 	s.alertingToneRoutes(rt)
 	s.alarmRoutes(rt)
 	s.traceJobRoutes(rt)
+	s.traceFileRoutes(rt)
 	h := rt.handler()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.ServeHTTP(w, r.WithContext(context.WithoutCancel(r.Context())))

@@ -316,6 +316,26 @@
 //	     TraceJobAction (or no body) -> TraceJob: sends the activation
 //	     of an active job, or the deactivation of a deactivated one, to
 //	     each node that has not answered it with success.
+//	DELETE /oam/v1/trace-jobs/{traceReference}
+//	     -> 204: removes the files of the job from the TCE, then the
+//	     job. 409 for a job that is active, or that a node has not
+//	     deactivated yet.
+//
+// The nodes send the files of a job to the TCE, and the OAM reads them
+// there (Config.TCE), as the browser of the screen of the OAM does not
+// reach the TCE. The answers are those of the API of the TCE
+// (internal/tce): 404 for a job that does not exist or a file that the
+// TCE does not hold, 400 for a file name that the TCE does not take,
+// 502 when the TCE does not answer or fails.
+//
+//	GET  /oam/v1/trace-jobs/{traceReference}/files
+//	     tce.FileList: the files of the job, the earliest first; empty
+//	     before a node has sent one.
+//	GET  /oam/v1/trace-jobs/{traceReference}/files/{fileName}
+//	     The file as the TCE received it, application/xml.
+//	GET  /oam/v1/trace-jobs/{traceReference}/files/{fileName}/messages
+//	     tce.MessageList: the messages of the file, each with its SIP
+//	     text.
 //
 // Status codes: 400 for a body that does not parse, has an unknown
 // field or a value out of range, or a path whose Trace Reference is not
@@ -325,8 +345,9 @@
 // record that the HSS refuses because one of its identities belongs to
 // another subscription, a rollback in conflict (with
 // ErrorBody.settings), a restore of a backup that did not complete, or a
-// trace job of a subscriber that another job traces; 502 when the HSS or
-// a node does not answer or fails, or the name of the TCE does not
+// trace job of a subscriber that another job traces, or the removal of
+// a job that is not deactivated on every node; 502 when the HSS, a node
+// or the TCE does not answer or fails, or the name of the TCE does not
 // resolve; 503 when the OAM has no HSS provisioning API, history, backup
 // store or HSS node, or no store of trace jobs, PLMN or TCE.
 //
