@@ -791,10 +791,16 @@ func TestTheSCSCFTellsTheInterfaceByTheNodeAtTheOtherEnd(t *testing.T) {
 	if r := tr.send(away); r.StatusCode != 200 {
 		t.Fatalf("the MESSAGE to another network got %d", r.StatusCode)
 	}
-	all := tr.wire.of(away.Get("Call-ID"), time.Time{})
-	held := tr.wire.of(away.Get("Call-ID"), time.Time{}, ibcf.LocalAddr())
-	if len(held) != 2 || len(all) != 4 {
-		t.Fatalf("the MESSAGE crossed the S-CSCF in %d messages, %d of them with the P-CSCF; want 4 and 2", len(all), len(held))
+	// The transport hands a message that it sends to the observers once it
+	// has gone out, so the 200 can reach the P-CSCF before the S-CSCF has
+	// observed it.
+	var all, held []sip.Capture
+	if !came(5*time.Second, func() bool {
+		all = tr.wire.of(away.Get("Call-ID"), time.Time{})
+		held = tr.wire.of(away.Get("Call-ID"), time.Time{}, ibcf.LocalAddr())
+		return len(held) == 2 && len(all) == 4
+	}) {
+		t.Fatalf("the MESSAGE crossed the S-CSCF in %d messages after 5s, %d of them with the P-CSCF; want 4 and 2", len(all), len(held))
 	}
 	holds(t, tr.files(t, aliceTrace, 1, 15*time.Second)[0], held)
 
