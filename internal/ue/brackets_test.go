@@ -88,14 +88,15 @@ func TestARegisterWithAHostInBracketsThatIsNoIPv6AddressGets400(t *testing.T) {
 	}
 }
 
-// TestARequestURIWithAHostInBracketsThatIsNoIPv6AddressReachesNoUser: an
-// INVITE or a MESSAGE whose Request-URI has a host in brackets that is
-// no IPv6 address names no public identity. Whether it comes from a UE
-// through its P-CSCF, or from another network to the I-CSCF or the
-// S-CSCF, the CSCF that routes by the Request-URI turns it away with
-// 404 and the callee sees nothing of it, while the same request to the
-// callee's identity reaches the callee.
-func TestARequestURIWithAHostInBracketsThatIsNoIPv6AddressReachesNoUser(t *testing.T) {
+// TestARequestURIWithAHostInBracketsThatIsNoIPv6AddressGets400: an INVITE
+// or a MESSAGE whose Request-URI has a host in brackets that is no IPv6
+// address does not read as a SIP URI. Whether it comes from a UE through
+// its P-CSCF, or from another network to the I-CSCF or the S-CSCF, the
+// CSCF that routes by the Request-URI cannot proxy it (RFC 3261 16.3 item
+// 1) and turns it away with 400 (21.4.1), and the callee sees nothing of
+// it. A Request-URI that reads but names no user still gets 404, and the
+// same request to the callee's identity reaches the callee.
+func TestARequestURIWithAHostInBracketsThatIsNoIPv6AddressGets400(t *testing.T) {
 	n := networkWith(t, time.Second, time.Hour)
 	caller := newParty(t, n.pcscf, impi, impu, password)
 	callee := newParty(t, n.pcscf, impi2, impu2, password2)
@@ -110,10 +111,13 @@ func TestARequestURIWithAHostInBracketsThatIsNoIPv6AddressReachesNoUser(t *testi
 		from   *sip.Stack
 		addr   netip.AddrPort
 		routes []string
+		// malformed is what the entry answers a Request-URI that does
+		// not read.
+		malformed int
 	}{
-		{"from the caller's P-CSCF", caller.ua.Stack(), n.pcscf, append([]string{"<sip:pcscf." + domain + ":5060;lr>"}, caller.reg.ServiceRoute...)},
-		{"at the I-CSCF", peer, n.dns.hosts[domain], nil},
-		{"at the S-CSCF", peer, n.dns.hosts["scscf."+domain], nil},
+		{"from the caller's P-CSCF", caller.ua.Stack(), n.pcscf, append([]string{"<sip:pcscf." + domain + ":5060;lr>"}, caller.reg.ServiceRoute...), 400},
+		{"at the I-CSCF", peer, n.dns.hosts[domain], nil, 404},
+		{"at the S-CSCF", peer, n.dns.hosts["scscf."+domain], nil, 400},
 	}
 	reached := func(callID string) bool {
 		for _, m := range callee.wire.calls() {
@@ -149,16 +153,66 @@ func TestARequestURIWithAHostInBracketsThatIsNoIPv6AddressReachesNoUser(t *testi
 				if !reached(m.Get("Call-ID")) {
 					t.Fatalf("%s to %s did not reach the callee", method, impu2)
 				}
+				nobody := "sip:001010000000009@" + domain
+				if got := finalResponse(t, entry.from, entry.addr, request(nobody)); got != 404 {
+					t.Errorf("%s to %s, who is no user, got %d, want 404", method, nobody, got)
+				}
 				for _, host := range notIPv6References {
 					uri := "sip:001010000000002@" + host
 					m := request(uri)
-					if got := finalResponse(t, entry.from, entry.addr, m); got != 404 {
-						t.Errorf("%s to %s got %d, want 404", method, uri, got)
+					if got := finalResponse(t, entry.from, entry.addr, m); got != entry.malformed {
+						t.Errorf("%s to %s got %d, want %d", method, uri, got, entry.malformed)
 					}
 					if reached(m.Get("Call-ID")) {
 						t.Errorf("%s to %s reached the callee", method, uri)
 					}
 				}
+			}
+		})
+	}
+}
+
+// TestTheSCSCFAnswers400WhenTheNextHopDoesNotRead: the S-CSCF routes a
+// request by its top Route, or by its Request-URI when there is no Route
+// (RFC 3261 16.6 step 7), and that URI must read (16.3 item 1). An
+// initial request or a request within a dialog whose next hop has a host
+// in brackets that is no IPv6 address gets 400 (21.4.1). A next hop that
+// reads but that DNS does not find still gets 404.
+func TestTheSCSCFAnswers400WhenTheNextHopDoesNotRead(t *testing.T) {
+	n := networkWith(t, time.Second, time.Hour)
+	newParty(t, n.pcscf, impi2, impu2, password2)
+	peer := stack(t, func(*sip.ServerTransaction) {})
+	const unreadable, nowhere = "[192.0.2.1]", "nowhere.invalid"
+	for _, tt := range []struct {
+		name       string
+		inDialog   bool
+		requestURI string
+		route      string
+		want       int
+	}{
+		{"an initial INVITE whose top Route does not read", false, impu2, "<sip:" + unreadable + ";lr>", 400},
+		{"a BYE whose Request-URI does not read", true, "sip:ue@" + unreadable, "", 400},
+		{"a BYE whose top Route does not read", true, "sip:ue@" + nowhere, "<sip:" + unreadable + ";lr>", 400},
+		{"an initial INVITE whose top Route DNS does not find", false, impu2, "<sip:" + nowhere + ";lr>", 404},
+		{"a BYE whose Request-URI DNS does not find", true, "sip:ue@" + nowhere, "", 404},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			method, to := sip.INVITE, "<"+impu2+">"
+			if tt.inDialog {
+				method, to = sip.BYE, to+";tag="+sip.NewTag()
+			}
+			m := &sip.Message{Method: method, RequestURI: tt.requestURI}
+			m.Add("Max-Forwards", "70")
+			if tt.route != "" {
+				m.Add("Route", tt.route)
+			}
+			m.Add("From", "<"+impu+">;tag="+sip.NewTag())
+			m.Add("To", to)
+			m.Add("Call-ID", sip.NewCallID())
+			m.Add("CSeq", "1 "+string(method))
+			m.Add("Contact", "<sip:peer@"+peer.LocalAddr().String()+">")
+			if got := finalResponse(t, peer, n.dns.hosts["scscf."+domain], m); got != tt.want {
+				t.Errorf("got %d, want %d", got, tt.want)
 			}
 		})
 	}

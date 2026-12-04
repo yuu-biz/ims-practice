@@ -254,11 +254,18 @@ func assertAlias(out *sip.Message, identities []string, homeDomain string) {
 // the unregistered state (TERMINATING_UNREGISTERED), from the profile
 // that the S-CSCF takes from the HSS for it (unregistered.go).
 func (s *SCSCF) terminating(st *sip.ServerTransaction, out *sip.Message, log *slog.Logger) {
-	// Step 1: the served user is the one in the Request-URI.
+	// Step 1: the served user is the one in the Request-URI. A SIP URI
+	// there that does not read is a request the S-CSCF cannot proxy (RFC
+	// 3261 16.3 item 1), which names no code for it: 400 (21.4.1) says
+	// what is wrong. Any other URI that names no identity reaches no user.
 	callee, err := ims.CanonicalURI(out.RequestURI)
 	if err != nil {
 		s.record(st)
-		s.respond(st, 404, nil)
+		code := 404
+		if sip.MalformedSIPURI(out.RequestURI) {
+			code = 400
+		}
+		s.respond(st, code, nil)
 		return
 	}
 	s.record(st, callee)
@@ -362,12 +369,17 @@ func (s *SCSCF) routeTerminating(st *sip.ServerTransaction, out *sip.Message, d 
 
 // forward sends out to its next hop: the top Route, or else the
 // Request-URI (RFC 3261 16.6 steps 6 and 7). answer, when not nil, sees
-// each response before it goes back.
+// each response before it goes back. A next hop that does not read gets
+// 400, as in terminating; one that reads but leads nowhere gets 404.
 func (s *SCSCF) forward(st *sip.ServerTransaction, out *sip.Message, answer func(*sip.Message), log *slog.Logger) {
 	targets, err := s.nextHop(out)
 	if err != nil {
 		log.Warn("cannot route the request", "error", err.Error())
-		s.respond(st, 404, nil)
+		code := 404
+		if errors.Is(err, sip.ErrMalformedNextHop) {
+			code = 400
+		}
+		s.respond(st, code, nil)
 		return
 	}
 	final, err := st.ProxyWith(out, answer, targets...)
