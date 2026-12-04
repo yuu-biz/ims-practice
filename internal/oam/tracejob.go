@@ -178,10 +178,7 @@ func checkTraceJobRequest(req TraceJobRequest) (trace.Parameters, error) {
 		return invalid("trace_target.trace_target_value_list holds %d public user identities, and a job traces one: "+
 			"the files do not name the subscriber, and the job is what tells whose they are", len(t.TraceTargetValueList))
 	}
-	identity, err := trace.PublicIdentity(req.TraceTarget.TraceTargetValueList[0])
-	if err == nil {
-		err = checkPublicIdentity(identity)
-	}
+	identity, err := targetIdentity(req.TraceTarget.TraceTargetValueList[0])
 	if err != nil {
 		return invalid("trace_target.trace_target_value_list: %v", err)
 	}
@@ -226,6 +223,27 @@ func checkTraceJobRequest(req TraceJobRequest) (trace.Parameters, error) {
 		p.ListOfInterfaces = req.ListOfInterfaces
 	}
 	return p, nil
+}
+
+// targetIdentity returns the public user identity s in the form that
+// the OAM keeps and sends, or why the OAM traces no such subscriber. The
+// form is the one each node keeps (trace.PublicIdentity), and each node
+// checks it again with that rule when it comes, so it must read again as
+// itself: a form that the rule refuses would make a job that no node
+// ever activates. The canonical form of a SIP URI with an IPv6 host is
+// one such, as ims.CanonicalURI writes the host without its brackets.
+func targetIdentity(s string) (string, error) {
+	identity, err := trace.PublicIdentity(s)
+	if err != nil {
+		return "", err
+	}
+	if again, err := trace.PublicIdentity(identity); err != nil || again != identity {
+		return "", fmt.Errorf("%q has the canonical form %q, which the nodes do not take as a public user identity", s, identity)
+	}
+	if err := checkPublicIdentity(identity); err != nil {
+		return "", err
+	}
+	return identity, nil
 }
 
 // traceJobsAvailable says why the OAM makes no trace jobs, if it does
