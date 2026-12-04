@@ -443,6 +443,7 @@ func TestATraceJobRequestIsChecked(t *testing.T) {
 		{"a real number", tracedUser, "tel:+81312345678", "test data"},
 		{"a number of another PLMN", tracedUser, "sip:440101234567890@ims.mnc001.mcc001.3gppnetwork.org", "test data"},
 		{"an identity with a parameter", tracedUser, tracedUser + ";transport=tcp", "URI parameters"},
+		{"an IPv6 host, which the canonical form writes without brackets", tracedUser, "sip:001010000000001@[2001:db8::1]", "the nodes do not take"},
 		{"another depth", `"Maximum"`, `"Minimum"`, "trace_depth"},
 		{"an interface of neither role", `"job_type"`, `"list_of_interfaces": ["Cx"], "job_type"`, "list_of_interfaces"},
 		{"an interface twice", `"job_type"`, `"list_of_interfaces": ["Mw", "Mw"], "job_type"`, "twice"},
@@ -988,5 +989,62 @@ func waitUntil(t *testing.T, what string, cond func() bool) {
 			t.Fatalf("still waiting after 10s: %s", what)
 		}
 		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// TestTheOAMMakesNoJobThatANodeRefuses drives a spread of public user
+// identities through the check of the OAM and, for each that the OAM
+// takes, through the activation of a real Trace Session of the S-CSCF
+// and of the P-CSCF with the parameters that the OAM would send. An
+// identity that the OAM takes and a node refuses would make a job that
+// no node ever activates.
+func TestTheOAMMakesNoJobThatANodeRefuses(t *testing.T) {
+	schemes := []string{"sip:", "SIP:", "sips:", "tel:"}
+	users := []string{"001010000000001", "+12025550101", "alice", "Alice", "a%3Ab", "a%2Bb", "%41lice", "a;b", "a:pw", "", "+81312345678"}
+	hosts := []string{"ims.mnc001.mcc001.3gppnetwork.org", "IMS.Example", "192.0.2.1", "192.0.2.1:5060", "[2001:db8::1]",
+		"[2001:db8::1]:5060", "[::ffff:192.0.2.1]", "host.example;transport=tcp", "host.example?x=y", "host.example:5060"}
+	var identities []string
+	for _, scheme := range schemes {
+		if scheme == "tel:" {
+			for _, n := range []string{"+12025550101", "+1-202-555-0101", "+1.202.555.0101", "+12025550101;phone-context=x", "+81312345678", "2025550101", "+1202555010a"} {
+				identities = append(identities, scheme+n)
+			}
+			continue
+		}
+		for _, user := range users {
+			for _, host := range hosts {
+				identities = append(identities, scheme+user+"@"+host)
+			}
+		}
+	}
+	ref := tracefile.TraceReference{MCC: "001", MNC: "01", TraceID: [3]byte{0, 0, 1}}
+	var taken, refused int
+	sawIPv6Refused := false
+	for _, identity := range identities {
+		req := decodeAs[TraceJobRequest](t, []byte(traceJobBody("x")))
+		req.TraceTarget.TraceTargetValueList = []string{identity}
+		p, err := checkTraceJobRequest(req)
+		if err != nil {
+			refused++
+			sawIPv6Refused = sawIPv6Refused || strings.Contains(identity, "[2001:db8::1]")
+			continue
+		}
+		taken++
+		p.TraceCollectionEntityIPAddress = netip.MustParseAddr("192.0.2.80")
+		job := TraceJob{TraceReference: ref, Parameters: p}
+		for _, ne := range tracedRoles {
+			sessions := trace.New(kvstore.NewMemoryStore(nil), kvjson.Config{}, ne)
+			s, _, err := sessions.Activate(context.Background(), ref, job.parametersOf(ne.Role))
+			if err != nil {
+				t.Errorf("the OAM takes %q as %q, which the %s refuses: %v", identity, job.target(), ne.Name, err)
+				continue
+			}
+			if got := s.TraceTarget.TraceTargetValueList[0]; got != job.target() {
+				t.Errorf("the OAM keeps %q as %q and the %s as %q", identity, job.target(), ne.Name, got)
+			}
+		}
+	}
+	if taken == 0 || refused == 0 || !sawIPv6Refused {
+		t.Errorf("of %d identities the OAM took %d and refused %d, and an IPv6 host was refused: %v", len(identities), taken, refused, sawIPv6Refused)
 	}
 }
