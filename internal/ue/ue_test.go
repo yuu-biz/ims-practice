@@ -574,6 +574,24 @@ func newUEAsking(t *testing.T, pcscfAddr netip.AddrPort, pass string, expires ti
 	return ue.New(cfg, s, ue.NewContact(cfg, s.LocalAddr()), quiet())
 }
 
+// TestRegistrationOfAnIPv6Host: a public identity whose host is an IPv6
+// address registers under another text of the same address (RFC 5954
+// 4.2), with the HSS on a store of its own and on a shared one, and the
+// S-CSCF lists the identity as the HSS holds it.
+func TestRegistrationOfAnIPv6Host(t *testing.T) {
+	const provisioned = "sip:001010000000002@[2001:db8::1]"
+	for name, instances := range map[string]int{"one HSS": 1, "two HSS instances on a shared store": 2} {
+		t.Run(name, func(t *testing.T) {
+			n := startNetwork(t, networkConfig{minExpires: time.Second, maxExpires: time.Hour, hssInstances: instances,
+				subscriptions: []hss.Subscription{{PrivateIdentity: impi2, PublicIdentities: []string{provisioned}, Password: password2}}})
+			p := newParty(t, n.pcscf, impi2, "sip:001010000000002@[2001:DB8:0::1]", password2)
+			if !slices.Equal(p.reg.PublicIdentities, []string{provisioned}) {
+				t.Errorf("P-Associated-URI = %v, want %s", p.reg.PublicIdentities, provisioned)
+			}
+		})
+	}
+}
+
 func TestRegisterRefreshAndDeregisterThroughTheWholeIMS(t *testing.T) {
 	addr := network(t, time.Second)
 	u := newUE(t, addr, password)
