@@ -1,6 +1,7 @@
 package sip
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -49,6 +50,14 @@ func sameHostPort(a, b URI) bool {
 	return strings.EqualFold(a.Host, b.Host) && port(a) == port(b)
 }
 
+// ErrMalformedNextHop reports that NextHop cannot read what it routes
+// by: the top Route value is no name-addr, or it holds a sip or sips URI
+// that does not read (MalformedSIPURI), or, with no Route, the
+// Request-URI is such a URI. Every part of a request that a proxy
+// forwards it by must be well-formed (RFC 3261 16.3 item 1). A URI of
+// another scheme reads, so NextHop reports it with ErrNotSIPURI instead.
+var ErrMalformedNextHop = errors.New("sip: the next hop does not read")
+
 // NextHop is the URI whose address, port and transport the request goes
 // to (RFC 3261 16.6 step 7): the top Route value if there is one,
 // otherwise the Request-URI. The caller looks the address up as RFC
@@ -62,9 +71,9 @@ func NextHop(req *Message) (URI, error) {
 	if route := req.Get("Route"); route != "" {
 		na, err := ParseNameAddr(route)
 		if err != nil {
-			return URI{}, err
+			return URI{}, fmt.Errorf("%w: %w", ErrMalformedNextHop, err)
 		}
-		u, err := ParseURI(na.URI)
+		u, err := parseHop(na.URI)
 		if err != nil {
 			return URI{}, err
 		}
@@ -73,7 +82,17 @@ func NextHop(req *Message) (URI, error) {
 		}
 		return u, nil
 	}
-	return ParseURI(req.RequestURI)
+	return parseHop(req.RequestURI)
+}
+
+// parseHop is ParseURI with a URI that does not read reported as
+// ErrMalformedNextHop.
+func parseHop(s string) (URI, error) {
+	u, err := ParseURI(s)
+	if err != nil && !errors.Is(err, ErrNotSIPURI) {
+		return URI{}, fmt.Errorf("%w: %w", ErrMalformedNextHop, err)
+	}
+	return u, err
 }
 
 // AddRecordRoute puts own on top of the Record-Route values, with lr
