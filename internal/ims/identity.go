@@ -4,7 +4,6 @@
 package ims
 
 import (
-	"fmt"
 	"net/netip"
 	"strconv"
 	"strings"
@@ -61,16 +60,9 @@ func CanonicalURI(uri string) (string, error) {
 		return "", err
 	}
 	host := strings.ToLower(u.Host)
-	// sip.ParseURI drops the brackets, and only a host that it read in
-	// brackets holds ":", so this checks the bracketed text that holds
-	// ":". Netip reads such a text as an IPv6 address or not at all. Text
-	// in brackets without ":", such as [192.0.2.1], comes from
-	// sip.ParseURI as a name or an IPv4 address, and is written as one.
-	if strings.Contains(host, ":") {
-		addr, err := netip.ParseAddr(host)
-		if err != nil || addr.Zone() != "" {
-			return "", fmt.Errorf("%q: the host [%s] is not an IPv6 address", uri, u.Host)
-		}
+	// sip.ParseURI takes only an IPv6 address in brackets, and gives it
+	// without them.
+	if addr, err := netip.ParseAddr(host); err == nil && addr.Is6() {
 		host = "[" + addr.String() + "]"
 	}
 	return u.Scheme + ":" + unescapeUnreserved(u.User) + "@" + host, nil

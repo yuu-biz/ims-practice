@@ -107,15 +107,16 @@ func TestCanonicalURIOfAnotherHost(t *testing.T) {
 	}
 }
 
-// TestCanonicalURIOfAMalformedIPv6Reference: a host in brackets that
-// holds ":" but is no IPv6 address of RFC 3986 (RFC 5954 4.1) has no
-// canonical form, nor has one with a zone, which the IPv6reference of a
-// SIP URI does not hold. Nor has a URI that sip.ParseURI refuses.
+// TestCanonicalURIOfAMalformedIPv6Reference: a host in brackets that is
+// no IPv6 address of RFC 3986 (RFC 5954 4.1), such as a name, an IPv4
+// address or an address with a zone, is no IPv6reference (RFC 3261
+// 25.1), and the URI has no canonical form.
 func TestCanonicalURIOfAMalformedIPv6Reference(t *testing.T) {
 	for _, in := range []string{
 		"sip:alice@[]", "sip:alice@[2001:db8::1", "sip:alice@[2001:db8::1]x", "sip:alice@2001:db8::1",
 		"sip:alice@[1:2:3:4:5:6:7:8:9]", "sip:alice@[2001:db8:::1]", "sip:alice@[2001:db8::g]",
 		"sip:alice@[2001:db8:::192.0.2.1]", "sip:alice@[::ffff:192.0.2.256]", "sip:alice@[fe80::1%25eth0]",
+		"sip:alice@[192.0.2.1]", "sip:alice@[" + domain + "]",
 	} {
 		if got, err := CanonicalURI(in); err == nil {
 			t.Errorf("CanonicalURI(%q) = %q, want an error", in, got)
@@ -123,21 +124,8 @@ func TestCanonicalURIOfAMalformedIPv6Reference(t *testing.T) {
 		if PublicIdentityKey(in) != in {
 			t.Errorf("PublicIdentityKey(%q) = %q, want the identity itself", in, PublicIdentityKey(in))
 		}
-	}
-}
-
-// TestCanonicalURIOfBracketsWithoutAColon pins what a host in brackets
-// without ":" gives. It is no IPv6reference (RFC 3261 25.1), but
-// sip.ParseURI takes it and drops the brackets, so CanonicalURI sees a
-// name or an IPv4 address and writes it as one.
-func TestCanonicalURIOfBracketsWithoutAColon(t *testing.T) {
-	tests := map[string]string{
-		"sip:alice@[192.0.2.1]":   "sip:alice@192.0.2.1",
-		"sip:alice@[example.com]": "sip:alice@example.com",
-	}
-	for in, want := range tests {
-		if got, err := CanonicalURI(in); err != nil || got != want {
-			t.Errorf("CanonicalURI(%q) = %q, %v; want %q", in, got, err, want)
+		if SamePublicIdentity(in, in) {
+			t.Errorf("SamePublicIdentity(%q, itself) = true, want false", in)
 		}
 	}
 }
