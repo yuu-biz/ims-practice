@@ -59,6 +59,46 @@ type Capture struct {
 	Time time.Time
 }
 
+// Ends gives the two ends of c as the addresses of the two hosts. A
+// dual-stack socket reports an IPv4 address as ::ffff:a.b.c.d, which
+// comes back as a.b.c.d. A UDP socket that listens on every interface,
+// such as 0.0.0.0:5060, reports that address as the node's own end,
+// which names no host; that end becomes the address that the host sends
+// from toward the other end, with the port of the socket. Finding it
+// connects a UDP socket, which only looks up the route and sends
+// nothing. When the lookup fails, the end stays as the socket reports
+// it. The own end of a TCP connection is always the address of the
+// host.
+func (c Capture) Ends() (source, destination netip.AddrPort) {
+	source, destination = unmap(c.Source), unmap(c.Destination)
+	if c.Sent {
+		return sendingAddr(source, destination), destination
+	}
+	return source, sendingAddr(destination, source)
+}
+
+// unmap turns an IPv4 address in the form ::ffff:a.b.c.d back into
+// a.b.c.d.
+func unmap(a netip.AddrPort) netip.AddrPort {
+	return netip.AddrPortFrom(a.Addr().Unmap(), a.Port())
+}
+
+// sendingAddr is local, an address of this host, or, when local is the
+// address of a socket that listens on every interface, the address the
+// host sends from toward remote.
+func sendingAddr(local, remote netip.AddrPort) netip.AddrPort {
+	if !local.Addr().IsUnspecified() {
+		return local
+	}
+	c, err := net.DialUDP("udp", nil, net.UDPAddrFromAddrPort(remote))
+	if err != nil {
+		return local
+	}
+	defer c.Close()
+	ip := c.LocalAddr().(*net.UDPAddr).AddrPort().Addr().Unmap()
+	return netip.AddrPortFrom(ip, local.Port())
+}
+
 // Observer sees every message that the transport layer sends or
 // receives, for example to copy it to a HEP collector. A message that
 // is sent is seen once it has gone out, and one that failed to go out
