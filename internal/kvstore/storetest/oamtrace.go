@@ -37,6 +37,7 @@ func OAMTraceJobs(t *testing.T, newPair func(t *testing.T) (oam.TraceJobStore, o
 		{"OfTwoClaimsOfOneTargetOneWins", oamTargetConcurrentClaims},
 		{"TheTargetsOfTwoSubscribersAreApart", oamTargetsApart},
 		{"TwoJobsOfOneSubscriberOnOneTraceReferenceMakeOne", oamJobsOfOneSubscriberOnOneTraceReference},
+		{"ThreeJobsOfOneSubscriberMakeAtMostOne", oamThreeJobsOfOneSubscriber},
 	})
 }
 
@@ -489,6 +490,117 @@ func oamJobsOfOneSubscriberOnOneTraceReference(t *testing.T, a, b oam.TraceJobSt
 	}
 }
 
+// oamThreeJobsOfOneSubscriber: three OAM instances make a job of one
+// subscriber at once. c0 and c2 choose the same Trace Reference, and c1
+// another, and their calls to the store come in this order. c2 claims
+// the subscriber; c1 finds no job and takes the claim over; c2 writes its
+// job; c0, also finding no job of c1 yet, takes the claim over with the
+// Trace Reference of c2; c2 had read the claim naming that of c1 and
+// lost; c0 cannot write its job, and finds that of c2 holding the
+// subscriber; c1 finds the claim naming the Trace Reference of c2 and
+// loses; c2 removes its job. All three are refused and no job is made.
+//
+// The test asserts at most one job, not exactly one: the procedure makes
+// exactly one job of two requests at once, but three of which two choose
+// one Trace Reference may all be refused, as here. What holds in every
+// order is the other half: at most one job is made, the node holds the
+// Trace Session of that job alone, and the store holds no job but that
+// one, which the trace target names.
+func oamThreeJobsOfOneSubscriber(t *testing.T, a, b oam.TraceJobStore) {
+	ctx := context.Background()
+	node, sessions := traceNode(t)
+	sched := newSchedule(t,
+		scheduled{0, "read target"},
+		scheduled{2, "read target"},
+		scheduled{2, "write target"},
+		scheduled{1, "read target"},
+		scheduled{1, "read job"},
+		scheduled{1, "write target"},
+		scheduled{2, "write job"},
+		scheduled{0, "write target"},
+		scheduled{0, "read target"},
+		scheduled{0, "read job"},
+		scheduled{2, "read target"},
+		scheduled{0, "write target"},
+		scheduled{0, "write job"},
+		scheduled{0, "read target"},
+		scheduled{0, "read job"},
+		scheduled{1, "write job"},
+		scheduled{1, "read target"},
+		scheduled{1, "delete job"},
+		scheduled{2, "delete job"},
+	)
+	firstIDs := []uint32{1, 3, 1}
+	var instances []*oam.Server
+	for i, store := range []oam.TraceJobStore{a, b, a} {
+		// Each caller chooses its first Trace ID, then IDs of its own.
+		var n atomic.Uint32
+		traceID := func() [3]byte {
+			v := firstIDs[i]
+			if k := n.Add(1); k > 1 {
+				v = uint32(0x10*(i+1)) + k
+			}
+			return [3]byte{byte(v >> 16), byte(v >> 8), byte(v)}
+		}
+		s, err := oam.New(oam.Config{Name: fmt.Sprintf("oam-%d", i+1),
+			Nodes: []oam.Endpoint{{Name: "scscf-1", Roles: []string{"scscf"}, URL: node.URL}},
+			PLMN:  oam.PLMN{MCC: "001", MNC: "01"}, TCE: "http://192.0.2.80:8080",
+			TraceJobs: scheduledTraceJobs{TraceJobStore: store, schedule: sched, caller: i}, TraceID: traceID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		instances = append(instances, s)
+	}
+	req := oam.TraceJobRequest{
+		TraceTarget:          trace.Target{TraceTargetType: trace.PublicID, TraceTargetValueList: []string{tracedUser}},
+		TraceDepth:           trace.Maximum,
+		TriggeringEvents:     []trace.TriggeringEvent{trace.SIPSessionOrStandaloneTransaction},
+		JobType:              trace.TraceOnly,
+		TraceReportingFormat: trace.FileBased,
+	}
+	errs := make([]error, len(instances))
+	jobs := make([]oam.TraceJob, len(instances))
+	var wg sync.WaitGroup
+	for i, s := range instances {
+		wg.Go(func() {
+			jobs[i], errs[i] = s.CreateTraceJob(ctx, req)
+			sched.finish(i)
+		})
+	}
+	wg.Wait()
+	var made []string
+	for i, err := range errs {
+		switch {
+		case err == nil:
+			made = append(made, jobs[i].TraceReference.String())
+		case !errors.Is(err, oam.ErrConflict):
+			t.Errorf("CreateTraceJob of c%d: %v", i, err)
+		}
+	}
+	if len(made) > 1 {
+		t.Fatalf("jobs %v made of one subscriber, want at most one", made)
+	}
+	if refs, _ := listJobs(t, a, "", 10); !slices.Equal(refs, made) {
+		t.Errorf("the store holds the jobs %v, want those made, %v", refs, made)
+	}
+	if len(made) == 1 {
+		if held, _, err := b.TraceTarget(ctx, tracedUser); err != nil || held.TraceReference.String() != made[0] {
+			t.Errorf("the subscriber is held by %+v, %v; want the job made, %s", held, err, made[0])
+		}
+	}
+	list, _, err := sessions.List(ctx, "", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var activated []string
+	for _, s := range list {
+		activated = append(activated, s.TraceReference.String())
+	}
+	if !slices.Equal(activated, made) {
+		t.Errorf("the node holds the Trace Sessions %v, want those of the jobs made, %v", activated, made)
+	}
+}
+
 // traceNode is an S-CSCF that serves the maintenance API with Trace
 // Sessions of its own.
 func traceNode(t *testing.T) (*httptest.Server, *trace.Sessions) {
@@ -564,4 +676,127 @@ func (s *step) await(t *testing.T, what string) {
 	case <-time.After(10 * time.Second):
 		t.Errorf("still waiting after 10s: %s", what)
 	}
+}
+
+// schedule lets the calls of several callers to a store through one at
+// a time, in the order of its steps. A caller that makes a call other
+// than its next step, or ends with steps left, ends the schedule, and
+// the calls go on in any order; a wait of more than 10s fails the test
+// and ends it too.
+type schedule struct {
+	t     *testing.T
+	mu    sync.Mutex
+	steps []scheduled
+	// moved is closed, and made anew, each time the schedule moves on.
+	moved chan struct{}
+	ended bool
+}
+
+// scheduled is a step of a schedule: the caller, and the call it makes.
+type scheduled struct {
+	caller int
+	call   string
+}
+
+func newSchedule(t *testing.T, steps ...scheduled) *schedule {
+	return &schedule{t: t, steps: steps, moved: make(chan struct{})}
+}
+
+// moveOn tells the waiting callers that the schedule moved; mu is held.
+func (s *schedule) moveOn() {
+	close(s.moved)
+	s.moved = make(chan struct{})
+}
+
+// end lets every call through in any order; mu is held.
+func (s *schedule) end(format string, a ...any) {
+	if !s.ended {
+		s.t.Logf("the schedule ends with %d steps left: "+format, append([]any{len(s.steps)}, a...)...)
+		s.ended = true
+		s.moveOn()
+	}
+}
+
+// do makes the call of caller, f, at its turn.
+func (s *schedule) do(caller int, call string, f func()) {
+	timeout := time.After(10 * time.Second)
+	for {
+		s.mu.Lock()
+		switch {
+		case s.ended || len(s.steps) == 0:
+			s.mu.Unlock()
+			f()
+			return
+		case s.steps[0].caller == caller && s.steps[0].call == call:
+			f()
+			s.steps = s.steps[1:]
+			s.moveOn()
+			s.mu.Unlock()
+			return
+		case s.steps[0].caller == caller:
+			s.end("c%d makes the call %q, where the schedule has %q", caller, call, s.steps[0].call)
+			s.mu.Unlock()
+			f()
+			return
+		}
+		moved := s.moved
+		s.mu.Unlock()
+		select {
+		case <-moved:
+		case <-timeout:
+			s.mu.Lock()
+			if !s.ended {
+				s.t.Errorf("still waiting after 10s: c%d to %s, while the schedule has c%d to %s next", caller, call, s.steps[0].caller, s.steps[0].call)
+			}
+			s.end("a wait timed out")
+			s.mu.Unlock()
+		}
+	}
+}
+
+// finish says that caller made its last call.
+func (s *schedule) finish(caller int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if slices.ContainsFunc(s.steps, func(st scheduled) bool { return st.caller == caller }) {
+		s.end("c%d made no more calls", caller)
+	}
+}
+
+// scheduledTraceJobs makes each call of caller to the store wait for its
+// turn in the schedule.
+type scheduledTraceJobs struct {
+	oam.TraceJobStore
+	schedule *schedule
+	caller   int
+}
+
+func (s scheduledTraceJobs) TraceJob(ctx context.Context, ref tracefile.TraceReference) (job oam.TraceJob, version string, err error) {
+	s.schedule.do(s.caller, "read job", func() { job, version, err = s.TraceJobStore.TraceJob(ctx, ref) })
+	return job, version, err
+}
+
+func (s scheduledTraceJobs) PutTraceJob(ctx context.Context, job oam.TraceJob, version string) (next string, err error) {
+	s.schedule.do(s.caller, "write job", func() { next, err = s.TraceJobStore.PutTraceJob(ctx, job, version) })
+	return next, err
+}
+
+func (s scheduledTraceJobs) DeleteTraceJob(ctx context.Context, ref tracefile.TraceReference, version string) (err error) {
+	s.schedule.do(s.caller, "delete job", func() { err = s.TraceJobStore.DeleteTraceJob(ctx, ref, version) })
+	return err
+}
+
+func (s scheduledTraceJobs) TraceTarget(ctx context.Context, identity string) (target oam.TraceTarget, version string, err error) {
+	s.schedule.do(s.caller, "read target", func() { target, version, err = s.TraceJobStore.TraceTarget(ctx, identity) })
+	return target, version, err
+}
+
+func (s scheduledTraceJobs) PutTraceTarget(ctx context.Context, identity string, target oam.TraceTarget, version string) (next string, err error) {
+	s.schedule.do(s.caller, "write target", func() { next, err = s.TraceJobStore.PutTraceTarget(ctx, identity, target, version) })
+	return next, err
+}
+
+func (s scheduledTraceJobs) DeleteTraceTarget(ctx context.Context, identity, version string) (err error) {
+	s.schedule.do(s.caller, "delete target", func() { err = s.TraceJobStore.DeleteTraceTarget(ctx, identity, version) })
+	return err
 }
