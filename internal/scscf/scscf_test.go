@@ -1292,6 +1292,60 @@ func TestRegisterWithAContactThatIsNoSIPURIGets400(t *testing.T) {
 	}
 }
 
+// TestEveryContactOfARegisterIsRead: RFC 3261 10.3 step 7 takes each
+// contact of a REGISTER, whether the contacts come in one Contact header
+// field or in several (7.3.1), and the request is processed whole or not
+// at all. A malformed SIP URI among them gets the REGISTER 400 wherever it
+// stands, and the HSS is asked nothing. Two good contacts register as
+// before: the S-CSCF binds the first one alone, and the 200 lists it.
+func TestEveryContactOfARegisterIsRead(t *testing.T) {
+	const bad, good = "sip:ue@[192.0.2.10]:5060", "sip:ue2@192.0.2.20:5060"
+	for _, c := range []struct {
+		name string
+		// contact is the first Contact, and second a header field of its
+		// own after it, or "" for none.
+		contact, second string
+	}{
+		{"a good row, then a bad one", ueContact, "<" + bad + ">;expires=600000"},
+		{"a bad row, then a good one", bad, "<" + good + ">;expires=600000"},
+		{"one row, good then bad", ueContact + ">;expires=600000, <" + bad, ""},
+		{"one row, bad then good", bad + ">;expires=600000, <" + good, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness(t, Config{})
+			h.contact = c.contact
+			if c.second != "" {
+				h.extra = []sip.HeaderField{{Name: "Contact", Value: c.second}}
+			}
+			if r := h.register(sip.NewCallID(), 1, 600000, initial); r.StatusCode != 400 {
+				t.Fatalf("REGISTER got %d, want 400", r.StatusCode)
+			}
+			if _, ok, err := h.store.Registration(context.Background(), impi); err != nil || ok {
+				t.Fatalf("the refused registration is stored (%v, %v)", ok, err)
+			}
+			if got := h.hss.requestRouting(); len(got) != 0 {
+				t.Fatalf("Cx requests %v: a refused REGISTER must send none", got)
+			}
+		})
+	}
+
+	h := newHarness(t, Config{})
+	h.extra = []sip.HeaderField{{Name: "Contact", Value: "<" + good + ">;expires=600000"}}
+	callID := sip.NewCallID()
+	r := h.register(callID, 1, 600000, initial)
+	auth, _ := answer(t, r, password, "ip-assoc-pending")
+	r = h.register(callID, 2, 600000, auth)
+	if r.StatusCode != 200 {
+		t.Fatalf("REGISTER with two good contacts got %d, want 200", r.StatusCode)
+	}
+	if got := r.GetAll("Contact"); len(got) != 1 || !strings.HasPrefix(got[0], "<"+ueContact+">") {
+		t.Errorf("the 200 lists the contacts %q, want the first one alone", got)
+	}
+	if stored, ok, _ := h.store.Registration(context.Background(), impi); !ok || stored.Contact != ueContact {
+		t.Errorf("stored contact = %q, want the first one, %s", stored.Contact, ueContact)
+	}
+}
+
 func TestOldNonceWithTheRightPasswordIsStale(t *testing.T) {
 	h := newHarness(t, Config{})
 	callID := sip.NewCallID()
