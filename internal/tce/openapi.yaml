@@ -5,7 +5,7 @@ info:
   description: |
     The TCE keeps the trace files of TS 32.423 that the network elements
     send it, one file per Trace Recording Session, by their Trace
-    Reference. This API reads them, for the OAM, and deletes them. The
+    Reference. This API reads them, for the OAM and the Lab, and deletes them. The
     files themselves come over FTP, as TS 32.421 5.5 asks for file-based
     reporting; the API takes none.
 
@@ -20,6 +20,45 @@ info:
     answers 404, and a method that a path does not take 405 with Allow,
     both with Error too. Times are RFC 3339 in UTC.
 paths:
+  /tce/v1/trace-sessions:
+    get:
+      operationId: listTraceSessions
+      summary: One page of the Trace References that the TCE keeps files of, in their order.
+      description: |
+        The TCE keeps the files of each Trace Reference in a directory of
+        its own, and the list names those directories, reading none of
+        them. A Trace Reference whose first file is still being written
+        may be listed while it has no file yet. A page holds at most
+        limit Trace References; a page of as many as its limit names
+        next, and the next page starts after it.
+      parameters:
+        - name: after
+          in: query
+          description: The Trace Reference that the page before ended at, its next.
+          schema:
+            $ref: '#/components/schemas/TraceReference'
+        - name: limit
+          in: query
+          description: How many Trace References the page holds at most; at most 1000, which is also the page without a limit.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+      responses:
+        '200':
+          description: The page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TraceReferenceList'
+        '400':
+          description: A parameter of the query is malformed or unknown, or given twice.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /tce/v1/trace-sessions/{traceReference}:
     delete:
       operationId: deleteTraceSession
@@ -169,6 +208,18 @@ components:
           description: The number of octets of the file.
           type: integer
           minimum: 0
+      additionalProperties: false
+    TraceReferenceList:
+      type: object
+      required: [trace_references]
+      properties:
+        trace_references:
+          type: array
+          items:
+            $ref: '#/components/schemas/TraceReference'
+        next:
+          description: The after of the next page; absent on the last page.
+          $ref: '#/components/schemas/TraceReference'
       additionalProperties: false
     FileList:
       type: object
