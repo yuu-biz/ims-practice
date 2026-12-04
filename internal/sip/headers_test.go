@@ -36,6 +36,9 @@ func TestParseURI(t *testing.T) {
 		{"sip:pcscf:5060", URI{Scheme: "sip", Host: "pcscf", Port: 5060}},
 		{"sip:alice@ATLANTA.example.COM.", URI{Scheme: "sip", User: "alice", Host: "ATLANTA.example.COM."}},
 		{"sip:pcscf_1.example.com", URI{Scheme: "sip", Host: "pcscf_1.example.com"}},
+		// user-unreserved allows "," (RFC 3261 25.1), and the user is cut
+		// off before the host is read.
+		{"sip:alice,bob@atlanta.com", URI{Scheme: "sip", User: "alice,bob", Host: "atlanta.com"}},
 	}
 	for _, tt := range tests {
 		got, err := ParseURI(tt.in)
@@ -88,12 +91,14 @@ func TestParseURIRejects(t *testing.T) {
 }
 
 // TestParseURIRejectsCharactersNoHostHas: no hostname or IPv4address
-// (RFC 3261 25.1) has whitespace, a control character, "<", ">" or a
-// quote, and each would change how the message around the URI reads.
+// (RFC 3261 25.1) has whitespace, a control character, "<", ">", a
+// quote or a comma, and each would change how the message around the
+// URI reads.
 func TestParseURIRejectsCharactersNoHostHas(t *testing.T) {
 	for _, s := range []string{
 		"sip:alice@atlanta com", "sip:alice@atlanta\tcom:5060", "sip:alice@atlanta.com\r\n", "sip:alice@atl\x00anta.com",
 		"sip:alice@atl\x7fanta.com", "sip:alice@atlanta.com>", "sip:alice@<atlanta.com", `sip:alice@atlanta".com`,
+		"sip:atlanta,biloxi.com", "sip:alice@atlanta.com,:5060",
 	} {
 		if u, err := ParseURI(s); err == nil {
 			t.Errorf("ParseURI(%q) = %+v, want an error", s, u)
@@ -427,6 +432,7 @@ func TestMalformedSIPURI(t *testing.T) {
 		"sip:ue@example.com:":               true,
 		"sip:ue@[2001:db8::1]:":             true,
 		"sip:ue@example.com>":               true,
+		"sip:ue@pcscf,scscf.example.com":    true,
 		"sip:ue@pcscf_1.example.com":        false,
 		"sip:":                              true,
 		"sip:ue@":                           true,

@@ -141,11 +141,13 @@ func splitHostPort(hostport string) (host string, port int, err error) {
 // IPv4address has (RFC 3261 25.1) and that the text around a host reads
 // as a meaning of its own: whitespace and control characters end a start
 // line or a header field value, "<" and ">" bound a name-addr, a quote
-// starts a quoted string, and "@" ends the userinfo. A name outside the
+// starts a quoted string, "@" ends the userinfo, and "," separates the
+// values of a header field such as Via or Contact (RFC 3261 7.3.1), so a
+// host with one would be read back as two values. A name outside the
 // grammar in other ways, such as one with an underscore, still reads as
 // one host and is left to DNS.
 func notInAnyHost(r rune) bool {
-	return r <= ' ' || r == 0x7f || strings.ContainsRune(`<>"@`, r)
+	return r <= ' ' || r == 0x7f || strings.ContainsRune(`<>"@,`, r)
 }
 
 // joinHostPort writes host and, when it is not 0, port. An IPv6 address

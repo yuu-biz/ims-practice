@@ -262,6 +262,9 @@ func TestParseRefusesAHostThatIsNoHostName(t *testing.T) {
 		{"sip.host", `"` + host + `;lr"`, `sip.host: "` + host + `;lr" is not a host name`},
 		{"sip.host", `"scscf@` + host + `"`, `sip.host: "scscf@` + host + `" is not a host name`},
 		{"sip.host", `"scscf ims.example"`, `sip.host: "scscf ims.example" is not a host name`},
+		// The own Via would split at the comma into two values.
+		{"sip.host", `"scscf,ims.example"`, `sip.host: "scscf,ims.example" is not a host name`},
+		{"home_domain", `"ims,example"`, `home_domain: "ims,example" is not a host name`},
 		{"home_domain", `"[` + domain + `]"`, `home_domain: "[` + domain + `]" is not a host name`},
 		{"home_domain", `"` + domain + `:5060"`, `home_domain: "` + domain + `:5060" is not a host name`},
 	} {
