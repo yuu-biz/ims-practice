@@ -644,6 +644,52 @@ func TestAFileThatComesWhileItsTraceReferenceIsDeleted(t *testing.T) {
 	}
 }
 
+// TestAFileThatComesAfterTheDeleteReadTheDirectory: a file that one
+// instance stores after the delete on another instance has read and
+// removed the files of the Trace Reference, and before it removes the
+// directory, stays, whole, and the delete answers 204. The file stored
+// before the delete is gone. A second delete removes the one that came.
+func TestAFileThatComesAfterTheDeleteReadTheDirectory(t *testing.T) {
+	dir := t.TempDir()
+	stores, deletes := newNode(t, dir), newNode(t, dir)
+	before, during := newRecording(1, register), newRecording(2, register, unauthorized)
+	if err := upload(stores.ftp, before.name(), before.file(t)); err != nil {
+		t.Fatal(err)
+	}
+	var stored error
+	deletes.tce.beforeRemovingDirectory = func() {
+		deletes.tce.beforeRemovingDirectory = nil
+		stored = upload(stores.ftp, during.name(), during.file(t))
+	}
+	if a := send(deletes.http, http.MethodDelete, TraceSessionPath(tracedHex)); a.status != http.StatusNoContent {
+		t.Fatalf("DELETE = %d %s, want 204", a.status, a.body)
+	}
+	if stored != nil {
+		t.Fatalf("STOR during the delete: %v", stored)
+	}
+	if got := entries(t, filepath.Join(dir, tracedHex)); !slices.Equal(got, []string{during.name()}) {
+		t.Errorf("the directory holds %v, want the file that came during the delete alone", got)
+	}
+	for _, n := range []node{stores, deletes} {
+		if a := send(n.http, http.MethodGet, TraceSessionFilePath(tracedHex, during.name())); !bytes.Equal(a.body, during.file(t)) {
+			t.Errorf("the file that came during the delete is served %d %q", a.status, a.body)
+		}
+		if a := send(n.http, http.MethodGet, TraceSessionFilePath(tracedHex, before.name())); a.status != http.StatusNotFound {
+			t.Errorf("the file stored before the delete is served %d, want 404", a.status)
+		}
+		if a := send(n.http, http.MethodGet, TraceSessionsPath); !slices.Equal(decode[TraceReferenceList](t, a).TraceReferences, []string{tracedHex}) {
+			t.Errorf("the Trace References are %s, want the one that has a file", a.body)
+		}
+	}
+
+	if a := send(deletes.http, http.MethodDelete, TraceSessionPath(tracedHex)); a.status != http.StatusNoContent {
+		t.Fatalf("the second DELETE = %d %s, want 204", a.status, a.body)
+	}
+	if _, err := os.Stat(filepath.Join(dir, tracedHex)); !os.IsNotExist(err) {
+		t.Errorf("after the second delete the directory stayed: %v", err)
+	}
+}
+
 // TestAShutDownTCETakesNoFile: there is nothing to drain, so a shut
 // down locks the TCE at once. It then ends a STOR with 451, which tells
 // the sender to send the file again later, serves the files it holds,
