@@ -31,6 +31,7 @@ AI エージェント（Claude Code、Codex、Cursor など）がこのリポジ
 | `scripts/e2e-interconnect.sh` | 2 つの網の相互接続 |
 | `scripts/e2e-h248.sh` | H.248 でのメディア中継ノードの制御（`deploy/h248/`） |
 | `scripts/e2e-oam.sh` | OAM からの運用（ノードの状態、加入者の一括の登録、バックアップと復元） |
+| `scripts/e2e-trace.sh` | OAM から起動した加入者のトレースが、対象の利用者の呼だけを記録し、`tce` に FTP で送ること |
 | `scripts/e2e-fm.sh` | OAM から OSS への警報の通知と、警報の確認 |
 | `scripts/e2e-observability.sh` | ノードの指標と、Prometheus と Grafana での見え方（`deploy/observability/`） |
 | `scripts/e2e-maintenance-sip.sh` | 保守用の API で、登録と通話の信号が通るノードを運用から外し、戻すこと |
