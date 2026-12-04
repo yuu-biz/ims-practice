@@ -179,6 +179,17 @@ func TestReceivedHasNoZone(t *testing.T) {
 	}
 }
 
+// received and rport win over sent-by (RFC 3581 4), and received may
+// hold an IPv6 address in brackets (RFC 5118 4.5).
+func TestResponseDestinationTakesReceivedInBrackets(t *testing.T) {
+	resp := &Message{StatusCode: 200, Reason: "OK"}
+	resp.Add("Via", "SIP/2.0/UDP [2001:db8::9:1]:5060;received=[2001:db8::9:255];rport=40000;branch=z9hG4bK1")
+	got, err := responseDestination(resp)
+	if want := netip.MustParseAddrPort("[2001:db8::9:255]:40000"); err != nil || got != want {
+		t.Errorf("responseDestination = %v, %v; want %v", got, err, want)
+	}
+}
+
 // A node listens on ":5060", which Go opens as a dual-stack socket when
 // the host has IPv6. An IPv4 peer must still appear as an IPv4 address,
 // in received and as the destination of the response.

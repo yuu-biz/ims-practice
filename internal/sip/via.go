@@ -55,9 +55,23 @@ func ParseVia(value string) (Via, error) {
 	// the IPv6address of RFC 3986 does not have (RFC 5954 4.1). Each
 	// reader of received gets it from here and reads it with netip, which
 	// would take a zone besides.
+	//
+	// Stacks differ on brackets around an IPv6 address in received, so
+	// RFC 5118 4.5 asks a receiver to take it with or without them and a
+	// sender to write none. An IPv6 address in brackets is kept without
+	// them: the readers of received, and the Via that this stack writes
+	// from v, then have the form of RFC 3261 25.1.
 	if received, ok := v.Params.Get("received"); ok {
-		if addr, err := netip.ParseAddr(received); err != nil || addr.Zone() != "" {
+		text := received
+		inBrackets := strings.HasPrefix(text, "[") && strings.HasSuffix(text, "]")
+		if inBrackets {
+			text = text[1 : len(text)-1]
+		}
+		if addr, err := netip.ParseAddr(text); err != nil || addr.Zone() != "" || inBrackets && !addr.Is6() {
 			return Via{}, fmt.Errorf("sip: Via %q: received %q is not an IP address", value, received)
+		}
+		if inBrackets {
+			v.Params.Set("received", text)
 		}
 	}
 	return v, nil
