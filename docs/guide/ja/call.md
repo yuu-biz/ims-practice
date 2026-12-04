@@ -169,7 +169,7 @@ I-CSCF はその S-CSCF を Route の一番上に入れて INVITE を転送し�
 
 UE 2 が未登録なら、HSS は DIAMETER_ERROR_IDENTITY_NOT_REGISTERED で応答し、I-CSCF は 480 を返します。存在しない利用者なら DIAMETER_ERROR_USER_UNKNOWN になり、I-CSCF は 404 を返します。
 
-SIP URI として読めない Request-URI、たとえば角括弧の中のホストが IPv6 アドレスでないものは、HSS に問い合わせる前に断られます。その Request-URI で宛先を決める CSCF が、400（Bad Request、RFC 3261 21.4.1）を返します。UE 1 の INVITE なら発信側の S-CSCF、ほかの網から届いた要求なら I-CSCF か着信側の S-CSCF です。先頭の Route が読めないときも、同じく 400 です。RFC 3261 16.3 の 1 は、転送に使う部分の構文が誤っている要求をプロキシがエラーの応答で断るとしていますが、応答コードは決めていません。400 はこの実装の選択です。
+SIP URI として読めない Request-URI、たとえば角括弧の中のホストが IPv6 アドレスでないものは、HSS に問い合わせる前に断られます。その Request-URI で宛先を決める CSCF が、400（Bad Request、RFC 3261 21.4.1）を返します。UE 1 の INVITE なら発信側の S-CSCF、ほかの網から届いた要求なら I-CSCF か着信側の S-CSCF です。要求の送り手が書いた先頭の Route が読めないときも、同じく 400 です。CSCF が登録のときに保存した Service-Route や Path が読めないのは要求の誤りではないので、この 400 にはならず、宛先に届かないときと同じ応答になります。RFC 3261 16.3 の 1 は、転送に使う部分の構文が誤っている要求をプロキシがエラーの応答で断るとしていますが、応答コードは決めていません。400 はこの実装の選択です。
 
 未登録でも、未登録の状態のサービスを持つ利用者には、HSS は代わりに能力（Server-Capabilities）を付けた DIAMETER_UNREGISTERED_SERVICE（2003）で応答します（TS 29.228 6.1.4.1）。未登録の状態のサービスとは、MMTel AS の着信転送（[MMTel AS の付加サービス](mmtel.md)）のように、session case が TERMINATING_UNREGISTERED の iFC です。I-CSCF は初回の登録と同じように S-CSCF を選び、その S-CSCF が UNREGISTERED_USER の SAR で利用者のプロファイルを取ってきて、そのサービスを動かします（TS 24.229 5.4.3.3）。どのサービスも呼を引き受けなければ、S-CSCF が 480 を返します。`deploy/compose/hss.yaml` の試験用の加入者には、どれもそのようなサービスがあります。TERMINATING_UNREGISTERED の場合に MMTel AS を呼ぶ iFC です。着信転送を設定していなければ、AS は INVITE をそのまま送り返し、S-CSCF が 480 を返します。
 
