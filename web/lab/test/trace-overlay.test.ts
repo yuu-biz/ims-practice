@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fetchTraceOverlay, HttpError, parseTraceOverlay, traceOverlayAvailable, type TraceOverlay } from "../src/api.ts";
 import { buildLadder, type Arrow, type Ladder } from "../src/ladder.ts";
-import { badgeText, copyMarks, describeCopy, marksAnything, overlayNotes, unmatchedLines } from "../src/trace-overlay.ts";
+import { badgeText, copyMarks, describeCopy, marksAnything, overlayNotes, Reads, unmatchedLines } from "../src/trace-overlay.ts";
 import { callCallId, callMessages, callOverlay, hosts, noTraceFile, pcscfTraceFile, scscfTraceFile } from "./fixtures.ts";
 
 const copies = callMessages.filter((m) => m.call_id === callCallId);
@@ -63,8 +63,11 @@ describe("the marks of the trace files on a ladder", () => {
     expect(overlayNotes(earlier, ladder)).toContain(
       "2 copies came after the files were read, and have no badge. Read the files again to mark them.",
     );
-    const cut = { ...overlay, incomplete: "33 files may hold messages of this ladder; the Lab read the first 32 of them." };
-    expect(overlayNotes(cut, ladder)).toContain(cut.incomplete);
+    const cut = { ...overlay, incomplete: "33 files may hold messages of this ladder; the Lab read the 32 that start nearest to its copies." };
+    const notes = overlayNotes(cut, ladder);
+    expect(notes).toContain(cut.incomplete);
+    expect(notes[0]).toMatch(/so "no file" means in none of the files that it read\.$/);
+    expect(overlayNotes(overlay, ladder)[0]).not.toMatch(/files that it read/);
   });
 
   it("lists the messages of the files that no copy is", () => {
@@ -92,6 +95,17 @@ describe("the marks of the trace files on a ladder", () => {
     expect(describeCopy(lost, overlay)).toEqual({ who: "S-CSCF (send)", lines: ["Not in a trace file."] });
     expect(describeCopy({ ...lost, trace: undefined }, overlay).lines).toEqual(["Came after the files were read."]);
     expect(scscfTraceFile.sender_type).toBe("SCSCF");
+  });
+});
+
+describe("the reads of the trace files", () => {
+  it("draws the answer of the latest read alone", () => {
+    const reads = new Reads();
+    const first = reads.begin();
+    const second = reads.begin();
+    expect([reads.latest(first), reads.latest(second)]).toEqual([false, true]);
+    reads.cancel();
+    expect(reads.latest(second)).toBe(false);
   });
 });
 

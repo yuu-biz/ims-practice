@@ -31,7 +31,7 @@ import { mountFaultPanel } from "./fault-panel.ts";
 import { buildLadder, type Ladder } from "./ladder.ts";
 import { arrowKey, renderDetail, renderLadder } from "./ladder-svg.ts";
 import { ladderText } from "./ladder-text.ts";
-import { marksAnything, overlayNotes, unmatchedLines } from "./trace-overlay.ts";
+import { marksAnything, overlayNotes, Reads, unmatchedLines } from "./trace-overlay.ts";
 import { mountUEPanel } from "./ue-cards.ts";
 
 const view = {
@@ -64,6 +64,9 @@ const traceControl = byId<HTMLSpanElement>("ladder-trace-control");
 const traceBox = byId<HTMLInputElement>("ladder-trace");
 const traceRefresh = byId<HTMLButtonElement>("ladder-trace-refresh");
 const traceNote = byId<HTMLDivElement>("ladder-trace-note");
+// The reads of the trace files. Switching the overlay, or another
+// ladder, makes the reads that are under way stale.
+const traceReads = new Reads();
 const registrationsTable = byId<HTMLTableElement>("registrations");
 const subscribersTable = byId<HTMLTableElement>("subscribers");
 
@@ -221,6 +224,7 @@ function drawLadder(): void {
 // setTrace switches the overlay of the trace files on or off for the
 // ladder now drawn. Off, the ladder is the one of the copies alone.
 function setTrace(on: boolean): void {
+  traceReads.cancel();
   view.traceOn = on;
   view.overlay = null;
   traceBox.checked = on;
@@ -233,25 +237,27 @@ function setTrace(on: boolean): void {
 // file holds. The server reads the files from the TCE for each request
 // and keeps none of them, so the page asks when the reader switches the
 // overlay on and when the reader asks again, and at no other time.
+// Only the answer of the latest read is drawn, and the reader can ask
+// again once it has come: an earlier read may answer after a later one.
 async function readTraceFiles(): Promise<void> {
-  const callId = view.selectedCallId;
-  if (callId === null || !view.traceOn) return;
+  if (view.selectedCallId === null || !view.traceOn) return;
+  const read = traceReads.begin();
   traceRefresh.disabled = true;
   traceNote.hidden = false;
   traceNote.replaceChildren(el("p", { className: "note" }, "Reading the trace files of the TCE..."));
   try {
     const overlay = await fetchTraceOverlay(view.selectedLegs);
-    if (view.selectedCallId !== callId || !view.traceOn) return;
+    if (!traceReads.latest(read)) return;
     view.overlay = overlay;
     drawLadder();
   } catch (error) {
-    if (view.selectedCallId !== callId || !view.traceOn) return;
+    if (!traceReads.latest(read)) return;
     view.overlay = null;
     drawLadder();
     traceNote.hidden = false;
     traceNote.replaceChildren(el("p", { className: "note error" }, `Could not read the trace files: ${describe(error)}`));
   } finally {
-    traceRefresh.disabled = false;
+    if (traceReads.latest(read)) traceRefresh.disabled = false;
   }
 }
 
