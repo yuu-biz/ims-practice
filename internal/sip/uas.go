@@ -130,11 +130,9 @@ func (ua *UA) receiveInvite(st *ServerTransaction) {
 	if ua.refuseUnknownExtensions(st) {
 		return
 	}
-	if target, err := contactURI(req); err != nil || MalformedSIPURI(target) {
+	if _, err := requestTarget(req); err != nil {
 		// RFC 3261 8.1.1.8: an INVITE MUST carry a Contact, or no
-		// request of the dialog could reach the caller. Its URI is the
-		// remote target of the dialog (12.1.1), so a malformed one is no
-		// header field that the UAS can ignore (8.2.2, 21.4.1).
+		// request of the dialog could reach the caller.
 		ua.respondOwn(st, NewResponse(req, 400, NewTag()))
 		return
 	}

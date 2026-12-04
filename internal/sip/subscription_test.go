@@ -27,6 +27,7 @@ type testNotifier struct {
 	notifyFirst bool   // send the first NOTIFY before the 200
 	noNotify    bool   // answer 200 and never NOTIFY
 	refuse      int    // answer the initial SUBSCRIBE with this code
+	contact     string // the Contact of each NOTIFY in place of the subscription's
 
 	mu  sync.Mutex
 	sub NotifierSubscription
@@ -100,6 +101,9 @@ func (n *testNotifier) terminate(reason string) {
 
 func (n *testNotifier) notifyLocked() *ClientTransaction {
 	req := n.sub.NewNotify(state, time.Now())
+	if n.contact != "" {
+		req.Set("Contact", n.contact)
+	}
 	if n.recordRoute != "" {
 		req.Add("Record-Route", n.recordRoute)
 	}
@@ -268,6 +272,31 @@ func TestSubscriptionWithoutANotifyEndsWithTimerN(t *testing.T) {
 	}
 	if !errors.Is(sub.Err(), ErrNoNotify) {
 		t.Errorf("Err = %v, want ErrNoNotify", sub.Err())
+	}
+}
+
+// TestAFirstNotifyWhoseContactDoesNotReadCreatesNoDialog: the first
+// NOTIFY creates the dialog of the subscription, with its Contact URI as
+// the remote target (RFC 3261 12.1.1). A sip URI there that does not
+// read gets 400, so no dialog is made and the subscriber hears of no
+// NOTIFY; with none that it takes, Timer N ends the subscription.
+func TestAFirstNotifyWhoseContactDoesNotReadCreatesNoDialog(t *testing.T) {
+	n := newTestNotifier(t)
+	n.contact = "<sip:notifier@192.0.2.10:99999>"
+	r := subscribeRequest()
+	ua, got := subscriberUA(t, n, &r)
+	sub, err := ua.Subscribe(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitEnded(t, sub)
+	if !errors.Is(sub.Err(), ErrNoNotify) {
+		t.Errorf("Err = %v, want ErrNoNotify", sub.Err())
+	}
+	select {
+	case n := <-got:
+		t.Errorf("the subscriber took the NOTIFY: %+v", n.State)
+	default:
 	}
 }
 

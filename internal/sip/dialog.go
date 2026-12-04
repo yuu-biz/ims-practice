@@ -135,7 +135,7 @@ func NewUASDialog(invite, resp *Message) (Dialog, error) {
 	if err != nil {
 		return Dialog{}, err
 	}
-	target, err := contactURI(invite)
+	target, err := requestTarget(invite)
 	if err != nil {
 		return Dialog{}, err
 	}
@@ -194,7 +194,7 @@ func NewSubscriberDialog(subscribe *Message) (Dialog, error) {
 // Record-Route lists the proxies nearest to the subscriber first, as at
 // any UAS (RFC 3261 12.1.1). On an error nothing changes.
 func (d *Dialog) ReceiveFirstNotify(notify *Message) error {
-	target, err := contactURI(notify)
+	target, err := requestTarget(notify)
 	if err != nil {
 		return err
 	}
@@ -251,6 +251,27 @@ func contactURI(m *Message) (string, error) {
 		return "", fmt.Errorf("sip: Contact: %w", err)
 	}
 	return na.URI, nil
+}
+
+// errMalformedTarget reports a request whose Contact holds a sip or sips
+// URI that does not read (MalformedSIPURI).
+var errMalformedTarget = errors.New("sip: Contact: the URI does not read")
+
+// requestTarget is contactURI for req, a request that creates a dialog
+// or refreshes its remote target. The URI becomes the remote target,
+// where every later request of the dialog is sent (RFC 3261 12.1.1,
+// 12.2.2), so one of the sip or sips scheme that does not read is no
+// header field that the UAS can ignore (8.2.2): the request fails, and
+// its sender gets 400 (21.4.1). A URI of another scheme is taken.
+func requestTarget(req *Message) (string, error) {
+	target, err := contactURI(req)
+	if err != nil {
+		return "", err
+	}
+	if MalformedSIPURI(target) {
+		return "", fmt.Errorf("%w: %q", errMalformedTarget, target)
+	}
+	return target, nil
 }
 
 // recordRouteURIs is the URIs of every Record-Route value of m, in the
