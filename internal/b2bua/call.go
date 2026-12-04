@@ -24,12 +24,13 @@ type Call struct {
 	// callerTurns orders the caller's requests.
 	callerTurns *turns
 
-	// answered is set once the callee's 2xx has come, and confirmed once
-	// the caller has acknowledged the 2xx that the Call passed on: only
-	// from then on are both dialogs of the call confirmed, and the role
-	// gets them (keepDialogs).
+	// answered is set once the callee's 2xx has come, and confirmed is
+	// closed once the caller has acknowledged the 2xx that the Call passed
+	// on: only from then on are both dialogs of the call confirmed, the
+	// role gets them (keepDialogs), and a re-INVITE of the callee goes on
+	// to the caller (callerAcknowledged).
 	answered  atomic.Bool
-	confirmed atomic.Bool
+	confirmed chan struct{}
 	// outReady is closed once there is an outgoing leg, or once the
 	// role has said that there will be none (NoLeg).
 	outReady chan struct{}
@@ -67,7 +68,7 @@ type Call struct {
 // Attempt or NoLeg next.
 func New(in *sip.IncomingCall, hooks Hooks, log *slog.Logger) *Call {
 	c := &Call{in: in, hooks: hooks, log: log, callerTurns: newTurns(), outReady: make(chan struct{}),
-		early: earlyDialogs{last: map[string]*sip.Message{}}}
+		confirmed: make(chan struct{}), early: earlyDialogs{last: map[string]*sip.Message{}}}
 	in.Handle(c.fromCaller)
 	in.RelayPRACK()
 	// The final response of a re-INVITE that a side cancels is the one of
@@ -281,7 +282,7 @@ func (c *Call) Answer(out *sip.OutgoingCall, resp *sip.Message) {
 		out.Bye()
 		return
 	}
-	c.confirmed.Store(true)
+	close(c.confirmed)
 	if len(ack.Body) > 0 {
 		// The 2xx carried the callee's offer, after an INVITE without
 		// one, and the caller's ACK the answer (RFC 3261 13.2.2.4).
@@ -344,7 +345,7 @@ func (c *Call) keepDialogs() {
 	c.mu.Lock()
 	out := c.out
 	c.mu.Unlock()
-	if out == nil || !c.confirmed.Load() || ended(c.in.Done()) || ended(out.Done()) {
+	if out == nil || !ended(c.confirmed) || ended(c.in.Done()) || ended(out.Done()) {
 		// After the session, the dialogs carry only the subscriptions
 		// that outlive it, and the role has let the call go.
 		return
@@ -547,7 +548,33 @@ func (c *Call) fromCallee(r *sip.InDialogRequest, out *sip.OutgoingCall, t *turn
 		// 200 and the PRACK ends here.
 		return
 	}
+	if req.Method == sip.INVITE && !c.callerAcknowledged(inDone, outDone) {
+		rejectEnded(r)
+		return
+	}
 	c.forward(r, c.in, ToCaller, finish)
+}
+
+// callerAcknowledged waits, for a re-INVITE of the callee, until the
+// caller has acknowledged the 2xx that the Call passed on. The callee may
+// send one as soon as its own 2xx has the ACK, which the UA of out sends
+// before the role has the 2xx, so the caller may not have that 2xx yet.
+// Until the caller's ACK has come, the INVITE of the caller's leg is in
+// progress, and a UA waits for an INVITE in progress within a dialog to
+// be over before it sends one there (RFC 3261 14.1). Sent before, the
+// re-INVITE would fail, and the callee would get a refusal for one that
+// crossed nothing of the caller. It gives up when in or out, the ends of
+// the two legs, is closed, and then reports false; out is nil when the
+// outgoing leg has not been sent yet.
+func (c *Call) callerAcknowledged(in, out <-chan struct{}) bool {
+	select {
+	case <-c.confirmed:
+		return true
+	case <-in:
+		return false
+	case <-out:
+		return false
+	}
 }
 
 // ends are what ends the wait of req, a request within a dialog of

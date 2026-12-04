@@ -1109,8 +1109,8 @@ func (n *network) waitAcknowledged(t *testing.T, instance string) {
 // it, and the caller's goes to the IBCF of its own network. Until the
 // ACK of its 2xx has come, the UA counts the INVITE transaction as in
 // progress and sends no re-INVITE in the dialog (RFC 3261 14.1): the
-// callee refuses to send one, and an IBCF answers one 491 (Request
-// Pending).
+// callee refuses to send one, and an IBCF holds one that the callee's
+// side sends until then.
 func (p *pair) waitAnswerAcknowledged(t *testing.T, accepted <-chan error) {
 	t.Helper()
 	select {
