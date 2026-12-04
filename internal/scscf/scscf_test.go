@@ -1237,6 +1237,61 @@ func TestRegisterWithoutContactFetchesTheBinding(t *testing.T) {
 	}
 }
 
+// TestRegisterWithAContactThatIsNoSIPURIGets400: a Contact that names
+// the sip scheme but does not read as a SIP URI is malformed (RFC 3261
+// 25.1, 21.4.1), and the S-CSCF could neither reach the UE at it nor
+// hand it to the P-CSCF. The registrar answers 400 to the initial
+// registration, the re-registration and the deregistration alike, asks
+// the HSS nothing, and the binding that the user holds stays as it was.
+func TestRegisterWithAContactThatIsNoSIPURIGets400(t *testing.T) {
+	for _, contact := range []string{
+		"sip:ue@[192.0.2.10]:5060",
+		"sip:ue@[" + domain + "]",
+		"sip:ue@[2001:db8::1:5060",
+		"sip:ue@192.0.2.10:99999",
+	} {
+		t.Run(contact, func(t *testing.T) {
+			h := newHarness(t, Config{})
+			ctx := context.Background()
+			callID := sip.NewCallID()
+
+			h.contact = contact
+			if r := h.register(callID, 1, 600000, initial); r.StatusCode != 400 {
+				t.Fatalf("initial registration got %d, want 400", r.StatusCode)
+			}
+			if _, ok, err := h.store.Registration(ctx, impi); err != nil || ok {
+				t.Fatalf("the refused registration is stored (%v, %v)", ok, err)
+			}
+			if got := h.hss.requestRouting(); len(got) != 0 {
+				t.Fatalf("Cx requests %v: a refused REGISTER must send none", got)
+			}
+
+			h.contact = ""
+			r := h.register(callID, 2, 600000, initial)
+			auth, _ := answer(t, r, password, "ip-assoc-pending")
+			if r := h.register(callID, 3, 600000, auth); r.StatusCode != 200 {
+				t.Fatalf("registration of %s got %d, want 200", ueContact, r.StatusCode)
+			}
+			stored, _, _ := h.store.Registration(ctx, impi)
+
+			h.contact = contact
+			protected := `Digest username="` + impi + `", realm="` + domain + `", nonce="", uri="sip:` + domain + `", response="", integrity-protected="ip-assoc-yes"`
+			for _, expires := range []int{600000, 0} {
+				if r := h.register(callID, 4, expires, protected); r.StatusCode != 400 {
+					t.Errorf("REGISTER with Expires %d got %d, want 400", expires, r.StatusCode)
+				}
+			}
+			after, ok, err := h.store.Registration(ctx, impi)
+			if err != nil || !ok || after.Contact != stored.Contact || !after.Expires.Equal(stored.Expires) || after.CSeq != stored.CSeq {
+				t.Errorf("registration after the refusals = %+v, %v, %v; want %+v", after, ok, err, stored)
+			}
+			if got := h.hss.assignments(); !slices.Equal(got, []cx.ServerAssignmentType{cx.AssignRegistration}) {
+				t.Errorf("SARs = %v: a refused REGISTER must send none", got)
+			}
+		})
+	}
+}
+
 func TestOldNonceWithTheRightPasswordIsStale(t *testing.T) {
 	h := newHarness(t, Config{})
 	callID := sip.NewCallID()

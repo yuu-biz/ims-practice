@@ -55,6 +55,17 @@ func ParseURI(s string) (URI, error) {
 	return u, nil
 }
 
+// MalformedSIPURI reports a URI that names the sip or sips scheme and
+// yet does not read as a SIP or SIPS URI: one with a host in brackets
+// that is no IPv6 address, or with a bracket left open, which is neither
+// a SIP-URI nor an absoluteURI (RFC 3261 25.1), or one with a port above
+// 65535, which names no port that a request can go to. A URI of another
+// scheme is not one.
+func MalformedSIPURI(s string) bool {
+	_, err := ParseURI(s)
+	return err != nil && !errors.Is(err, ErrNotSIPURI)
+}
+
 func (u URI) String() string {
 	var b strings.Builder
 	b.WriteString(u.Scheme)
