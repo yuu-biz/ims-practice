@@ -558,14 +558,17 @@ func (c *Call) fromCallee(r *sip.InDialogRequest, out *sip.OutgoingCall, t *turn
 // callerAcknowledged waits, for a re-INVITE of the callee, until the
 // caller has acknowledged the 2xx that the Call passed on. The callee may
 // send one as soon as its own 2xx has the ACK, which the UA of out sends
-// before the role has the 2xx, so the caller may not have that 2xx yet.
-// Until the caller's ACK has come, the INVITE of the caller's leg is in
-// progress, and a UA waits for an INVITE in progress within a dialog to
-// be over before it sends one there (RFC 3261 14.1). Sent before, the
-// re-INVITE would fail, and the callee would get a refusal for one that
-// crossed nothing of the caller. It gives up when in or out, the ends of
-// the two legs, is closed, and then reports false; out is nil when the
-// outgoing leg has not been sent yet.
+// before the role has the 2xx. Until the Call has passed the 2xx on, the
+// INVITE server transaction of the caller's leg is in progress, and a UA
+// waits for it to be over before it sends an INVITE within the dialog
+// (RFC 3261 14.1). After the 2xx, the UA of that leg sends none until the
+// caller's ACK has come (sip.CallDialog.ReInviteWith): the ACK carries
+// the answer to an offer in the 2xx (RFC 3261 13.2.2.4), and without it
+// the UA ends the session (13.3.1.4). Sent before, the re-INVITE would
+// fail, and the callee would get a refusal for one that crossed nothing
+// of the caller. It gives up when in or out, the ends of the two legs, is
+// closed, and then reports false; out is nil when the outgoing leg has
+// not been sent yet.
 func (c *Call) callerAcknowledged(in, out <-chan struct{}) bool {
 	select {
 	case <-c.confirmed:
