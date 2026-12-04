@@ -489,6 +489,10 @@ else
 	fail=1
 fi
 
+# Every display filter that the guide shows its readers finds something
+# in this capture, but the one that must find nothing.
+guide_filters docs/guide/en/trace.md
+
 if [ "$fail" -ne 0 ]; then
 	docker compose logs --no-color pcscf scscf tce oam | grep -E '"level":"(WARN|ERROR)"' | tail -n 40
 fi
