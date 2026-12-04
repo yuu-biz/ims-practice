@@ -40,13 +40,13 @@ That the Lab asks for no password is a trade-off of a network for learning, whic
 | --- | --- |
 | UE simulators | One card per UE simulator: its public identity (IMPU), whether it is registered, its current call and the session of that call, its answer policy, the short messages it sent and received, and its supplementary services. The buttons and forms drive the UE. |
 | Calls | One row per call, with its caller, callee, state and final status code, and the number of its dialogs. Select a Call-ID to draw the ladder of the whole call. |
-| Ladder diagram | The SIP and Cx messages of the selected call or registration, one column per node. Select an arrow to see the whole message and the clauses of the specifications that describe it. For a MESSAGE that carries a short message, the details also show its RP and TP fields, its text and its body in hex. **Copy as text** writes the whole ladder out as monospace text. |
+| Ladder diagram | The SIP and Cx messages of the selected call or registration, one column per node. Select an arrow to see the whole message and the clauses of the specifications that describe it. For a MESSAGE that carries a short message, the details also show its RP and TP fields, its text and its body in hex. **Copy as text** writes the whole ladder out as monospace text. **Trace files** marks the copies that a file of a subscriber trace holds. |
 | Registrations | One row per public identity that the Lab saw register, with its contact, expiry and S-CSCF. Select an identity to draw the ladder of its last REGISTER. The REGISTER that the S-CSCF sends to an application server for the user (a third-party REGISTER, whose From is the S-CSCF) makes no row and changes none; its messages are in the capture under their own Call-ID. |
 | Subscribers (HSS) | One row per subscription that the HSS holds, with its public identities and the barred ones among them, whether it is marked as a test user, the service profile it gets and its alerting tone. The panel changes none of them: an operator provisions a subscription from the OAM. |
 | Access network (EPC) | One row per UE that is attached to the EPC stub, with the address the stub gave it, its EPS bearers and the Rx sessions of its calls. The buttons start the procedures that the network initiates: deactivating a bearer and detaching the UE. |
 | Faults | The faults that the fault agent holds, and a form that injects one. The panel is off until that agent runs. |
 
-The Lab knows only what the nodes tell it. Each node, and each UE simulator, sends a copy of every SIP and Diameter message it sends or receives to the Lab over HEP (see "Copies for the Lab (HEP)" in [the capture guide](capture.md)). The Lab builds the registrations and the calls from those copies alone and never asks a node for its state. Three panels are the exception: the UE cards show what each UE reports through its control API, and the access network and fault panels what the EPC stub and the fault agent report through theirs. None of the three is built from the copies, so for a moment a UE card and the Registrations panel can disagree.
+The Lab knows only what the nodes tell it. Each node, and each UE simulator, sends a copy of every SIP and Diameter message it sends or receives to the Lab over HEP (see "Copies for the Lab (HEP)" in [the capture guide](capture.md)). The Lab builds the registrations, the calls and their ladders from those copies alone and never asks a node for its state. The trace files that the switch **Trace files** reads change none of that: they only mark copies that are already on the ladder. Three panels are the exception: the UE cards show what each UE reports through its control API, and the access network and fault panels what the EPC stub and the fault agent report through theirs. None of the three is built from the copies, so for a moment a UE card and the Registrations panel can disagree.
 
 ## How the ladder is built
 
@@ -61,6 +61,57 @@ Select a Cx or Rx arrow: its details say under **Link to this ladder** that the 
 A call through the MMTel AS is more than one dialog. The AS is a routeing B2BUA (TS 24.229 5.7.5): it answers the INVITE that the S-CSCF sends it and sends a new INVITE of its own, with a Call-ID of its own. A call from UE 1 to UE 2 is therefore three dialogs: UE 1 with its AS, that AS with the AS of UE 2, and that AS with UE 2. A diverted call has more. Inside the network each dialog carries the same icid-value in P-Charging-Vector, which the caller's P-CSCF puts in and each AS keeps (TS 24.229 5.2.6.3.3 step 7, 5.7.5.1). The P-CSCF removes the header from what it sends to a UE. The Lab lists the dialogs with one icid-value as one call: the row shows the caller's dialog, its Call-ID, state and status, and the Dialogs column counts them. The ladder draws all of them, with a column for the MMTel AS. Select an arrow to see which Call-ID it belongs to. Diverted calls and the other services are in [the MMTel guide](mmtel.md).
 
 A node can send a message to itself, as the S-CSCF does when it serves both the caller and the callee. The ladder draws that as an arrow that turns back to the same column. The capture on the Docker network does not have that message, because it never leaves the container. It is the one kind of message that the Lab shows and the pcap does not.
+
+## Mark the copies that a subscriber trace recorded
+
+A subscriber trace has the S-CSCF and the P-CSCF record the messages of one user and send them as files to the TCE, the Trace Collection Entity ([Trace the signalling of one subscriber](trace.md)). The HEP copies hold every message of every node, and the trace holds what those two nodes recorded for that user. The switch **Trace files** beside **Copy as text** puts the two side by side: it marks, on the ladder that the copies draw, each copy that a trace file holds, and the interface that the node recorded it on. The ladder stays as the copies make it. No arrow is added, removed or moved.
+
+The switch is there when the Lab has a TCE to read, the `tce` entry of the `lab` section of its configuration, which `deploy/compose/lab.yaml` sets. Without that entry the page shows no switch, and the Lab works as before.
+
+To try it, run the trace job and the call of steps 1 to 4 of [Trace the signalling of one subscriber](trace.md#run-it), then:
+
+1. In **Calls**, select the Call-ID of UE 1's call. The ladder has every dialog of the call, through the MMTel AS.
+2. Tick **Trace files**. The Lab reads the files from the TCE and draws a badge under each end of each arrow, for the copy of the node at that end.
+3. Select an arrow. Under **Trace files**, the details say, of each copy, the file that holds it, where in the file the message is, and the Trace Reference and the Trace Recording Session Reference of the file.
+
+The switch starts off for each ladder you select. The Lab reads the files when you tick it and when you press **Read the files again**, and at no other time. A file reaches the TCE T4 (5 s) after its recording ends, so a call that has just ended may have no file yet: the line under the switch then says `No trace file of the TCE covers this ladder yet.`, and the ladder is the one without the switch. The same line comes for a call of a user that no trace job names.
+
+### How to read the badges
+
+A filled badge names the interface on which a node recorded its copy: `Gm` between the UE and the P-CSCF, `Mw` between the CSCFs. When two files hold the same copy, as when the node records the call for two traced users, the badge counts them, as `Mw ×2`. A dashed `no file` badge is a copy that no trace file holds.
+
+The details give the reason for a `no file` where the copy shows it:
+
+- `Here only the S-CSCF and the P-CSCF record a trace, and another node made this copy.` A UE, the I-CSCF, the HSS or the MMTel AS records no trace in this network.
+- `TS 32.422 5.5 lists Gm and Mw for the P-CSCF, and no Diameter interface.`, and the same with Mw, Mg, Mr and Mi for the S-CSCF. A Cx or Rx copy of those two nodes is on no interface that they record.
+
+For any other copy the details say only `Not in a trace file.` Such a copy is of the S-CSCF or the P-CSCF, and the file does not say why it is missing: the copy may be on ISC, which TS 32.422 5.5 does not list for the S-CSCF; it may be of a leg that the node serves for another user, who is not traced; it may be a request that the transaction layer took in as a retransmission, which the recorder never sees; or the recorder may have lost it, because its queue was full or its store failed. A trace file does not mark what the recorder lost, so the Lab cannot tell a lost message from one on an interface that the Trace Session leaves out. The metrics of the node count the losses.
+
+Under the ladder, the Lab also lists each message of the files that is no copy on the ladder, with its file and its place in the file. Such a message has no copy when the node's HEP copy of it was lost on the way to the Lab, or when the Lab no longer keeps it: the Lab keeps the last 10,000 copies.
+
+### An example from one run
+
+This is what the switch showed for UE 1's call in one run of `scripts/e2e-trace.sh`, the call of [Trace the signalling of one subscriber](trace.md). The first arrows of the ladder, and the badge under each end:
+
+| Arrow | Under the sender's end | Under the receiver's end |
+| --- | --- | --- |
+| UE 1 to P-CSCF, INVITE | UE: `no file` | P-CSCF: `Gm` |
+| P-CSCF to S-CSCF, INVITE | P-CSCF: `Mw` | S-CSCF: `Mw` |
+| S-CSCF to MMTel AS, INVITE | S-CSCF: `no file` | MMTel AS: `no file` |
+| MMTel AS to S-CSCF, INVITE of the AS's own dialog | MMTel AS: `no file` | S-CSCF: `no file` |
+| S-CSCF to I-CSCF, INVITE | S-CSCF: `Mw` | I-CSCF: `no file` |
+| I-CSCF to HSS, LIR | I-CSCF: `no file` | HSS: `no file` |
+| S-CSCF to P-CSCF, INVITE of UE 2's leg | S-CSCF: `no file` | P-CSCF: `no file` |
+
+Of the 210 copies of the call, 55 were in 3 files: the P-CSCF's file of the call, and the S-CSCF's two, one for UE 1's leg and one for the leg that UE 1's MMTel AS sends back with a Call-ID of its own ([What one call leaves in the TCE](trace.md#what-one-call-leaves-in-the-tce)). The S-CSCF's copies on ISC, to and from the MMTel AS, are in no file, and neither are the copies of UE 2's leg, which the S-CSCF and the P-CSCF serve for UE 2. The Cx messages of the I-CSCF and the HSS are in no file either. No message of the files was missing from the ladder. UE 2's call to UE 3, which does not involve UE 1, showed `No trace file of the TCE covers this ladder yet.`
+
+### How the Lab finds a copy in a file
+
+The page asks the Lab, `GET /api/trace-overlay` with the Call-IDs of the ladder, and the Lab asks the TCE. The TCE is on no address of the host, and the page never reaches it. The Lab lists the Trace References that the TCE keeps files of, and the files of each. It reads the files whose name starts within T4 and a second of the copies of the ladder: a file is named after its first message, to the second, by the clock of the node that recorded it. It keeps the messages of the files with a Call-ID of the ladder, and reads nothing of any other file.
+
+A copy and a message of a file come from the same capture at the same node, so the Lab pairs a message with the copy that the same node made of it, going the same way between the same two ends, with the same octets. One message differs: the 401 of IMS AKA, whose `ck` and `ik` the file holds as zeros (TS 32.423 4.1). The Lab writes the same zeros into the copy before it compares, with the function that writes them into the file, `ZeroKeys` in [`internal/trace/recorder/keys.go`](../../../internal/trace/recorder/keys.go). The times are no key: the file gives each message to the millisecond, the copy to the microsecond. When a node sent the same octets twice between the same ends, as a retransmission, the copies and the messages pair in their order of time. The rule is in [`internal/lab/overlay.go`](../../../internal/lab/overlay.go), and the test `TestTheLabFindsTheTraceFilesOnItsCopies` in [`internal/ue/labtrace_test.go`](../../../internal/ue/labtrace_test.go) runs the whole network to show that every message of the files of a call and of an IMS AKA registration is a copy of the Lab.
+
+The Lab keeps nothing of the files between two requests, and its answer says only where each copy is in which file, not what a file holds. One request reads at most the first 100 Trace References of the TCE, and 32 of their files, as many octets as four files of the largest size that the TCE takes (4,194,304 octets each); each request to the TCE ends within 5 seconds, and all of them within 10. When a bound stops the reading, the line under the switch says which.
 
 ## Copy the ladder as text
 
@@ -224,7 +275,7 @@ The agent checks every request and the panel shows what it answers. Asking for a
 Three interfaces here come from no 3GPP or IETF specification, and none of them is part of the IMS:
 
 - The HEP copies. HEP is the protocol of the Homer project for collecting signaling. The capture holds the copies as UDP packets to port 9060 besides the real messages.
-- The HTTP API of the Lab, listed in the package comment of `internal/lab/lab.go` and described in OpenAPI in [`internal/lab/openapi.yaml`](../../../internal/lab/openapi.yaml).
+- The HTTP API of the Lab, listed in the package comment of `internal/lab/lab.go` and described in OpenAPI in [`internal/lab/openapi.yaml`](../../../internal/lab/openapi.yaml). Its overlay of the trace files reads the API of the TCE, which is this project's own too ([`internal/tce/openapi.yaml`](../../../internal/tce/openapi.yaml)); the trace files themselves are those of TS 32.423.
 - The control API of the UE simulator (`ue serve`), listed in the comment of `Phone.Handler` in `internal/ue/phone_http.go` and described in [`internal/ue/openapi.yaml`](../../../internal/ue/openapi.yaml), and for the supplementary services in the comment of `SupplementaryServices.Handler` in `internal/ue/xcap.go`. "Drive a UE over HTTP" in [the call guide](call.md) uses it directly.
 
 What you see in the ladder, though, is the signaling of the IMS as the specifications define it. [The HTTP APIs](apis.md) lists every HTTP API of the project, with the specification each follows or the OpenAPI file of this project that describes it.

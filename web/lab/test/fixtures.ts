@@ -4,7 +4,17 @@
 // shortened. Each hop is reported by both nodes, as the Lab server
 // returns it.
 
-import type { Call, Message, Protocol, Registration, SpecRef, Subscriber } from "../src/api.ts";
+import type {
+  Call,
+  CopyInTrace,
+  Message,
+  Protocol,
+  Registration,
+  SpecRef,
+  Subscriber,
+  TraceFile,
+  TraceOverlay,
+} from "../src/api.ts";
 
 const domain = "ims.mnc001.mcc001.3gppnetwork.org";
 
@@ -301,3 +311,62 @@ export const subscribers: Subscriber[] = [1, 2, 3, 4].map((n) => ({
   effective_service_profile: "default",
   customized_alerting_tone: n === 2 ? { tone: "cat1", active: false } : null,
 }));
+
+// The trace files of the call when user 1 is traced: the P-CSCF and the
+// S-CSCF each wrote one, as docs/guide/en/trace.md shows them.
+const traceReference = "00F1102CEE64";
+const traceFile = (senderType: string, senderName: string): TraceFile => ({
+  file_name: `A20261119.090100+0000-${senderType}.${senderName}.${traceReference}.3`,
+  start: "2026-11-19T09:01:00Z",
+  sender_type: senderType,
+  sender_name: senderName,
+  trace_reference: traceReference,
+  trace_recording_session_reference: "3",
+});
+export const pcscfTraceFile = traceFile("PCSCF", "pcscf");
+export const scscfTraceFile = traceFile("SCSCF", "scscf");
+
+// What GET /api/trace-overlay answers for copies of the call, worked out
+// as the server would from such files. Each SIP copy of the P-CSCF and
+// the S-CSCF is in its node's file, on Gm when the other end is a UE and
+// on Mw otherwise, but for the 100 Trying that the S-CSCF sent the
+// I-CSCF: a node may lose a message without its file saying so. The
+// P-CSCF file also holds a 200 OK to the BYE that no copy is.
+export function callOverlay(copies: readonly Message[]): TraceOverlay {
+  const ue = new Set<string>([hosts.ue1, hosts.ue2]);
+  const index = new Map<string, number>();
+  const lost = copies.find((m) => m.node === "scscf" && m.summary.startsWith("100 ") && m.dst.startsWith(`${hosts.icscf}:`));
+  const marks: CopyInTrace[] = copies.map((m) => {
+    const file = m.node === "pcscf" ? pcscfTraceFile : m.node === "scscf" ? scscfTraceFile : null;
+    if (file === null) return { id: m.id, recorded: [], reason: "Here only the S-CSCF and the P-CSCF record a trace, and another node made this copy." };
+    if (m.protocol === "diameter") {
+      const listed = m.node === "pcscf" ? "Gm and Mw for the P-CSCF" : "Mw, Mg, Mr and Mi for the S-CSCF";
+      return { id: m.id, recorded: [], reason: `TS 32.422 5.5 lists ${listed}, and no Diameter interface.` };
+    }
+    if (m === lost) return { id: m.id, recorded: [], reason: "" };
+    const at = index.get(file.file_name) ?? 0;
+    index.set(file.file_name, at + 1);
+    const other = (m.direction === "send" ? m.dst : m.src).split(":")[0] ?? "";
+    return { id: m.id, recorded: [{ file_name: file.file_name, index: at, interface: ue.has(other) ? "Gm" : "Mw" }], reason: "" };
+  });
+  return {
+    files: [pcscfTraceFile, scscfTraceFile],
+    copies: marks,
+    unmatched: [
+      {
+        file_name: pcscfTraceFile.file_name,
+        index: index.get(pcscfTraceFile.file_name) ?? 0,
+        interface: "Mw",
+        name: "200 OK",
+        time: "2026-11-19T09:01:00.420Z",
+        initiator: `${hosts.scscf}:5060`,
+        target: `${hosts.pcscf}:5060`,
+      },
+    ],
+    incomplete: "",
+  };
+}
+
+// The overlay of copies that no file holds, such as those of a user who
+// is not traced, or of a recording that has not ended yet.
+export const noTraceFile: TraceOverlay = { files: [], copies: [], unmatched: [], incomplete: "" };

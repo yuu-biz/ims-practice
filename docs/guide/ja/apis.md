@@ -40,8 +40,8 @@ Ut は XCAP で、XML の API です。その下に並べたほかの API は、
 | ノードの保守の API。役割の状態、ドレイン、設定、ログのレベル、アラームの一覧、S-CSCF と P-CSCF の Trace Session | 各ノードの保守用のリスナー | [`internal/maintenance/openapi.yaml`](../../../internal/maintenance/openapi.yaml) |
 | OAM の API。全ノードの操作、設定の履歴、加入、試験用の利用者、バックアップ、トレースのジョブ | `oam` の役割 | [`internal/oam/openapi.yaml`](../../../internal/oam/openapi.yaml) |
 | HSS のプロビジョニングの API | `hss` の役割のプロビジョニング用のリスナー | [`internal/hss/openapi.yaml`](../../../internal/hss/openapi.yaml) |
-| TCE の API。FTP で届いた TS 32.423 のトレースのファイルを Trace Reference ごとに一覧にし、ファイルを受けたままの形とメッセージの SIP の文で返し、Trace Reference ごとに消す | `tce` の役割 | [`internal/tce/openapi.yaml`](../../../internal/tce/openapi.yaml) |
-| ラボの API。HEP の写しから得たメッセージ、通話、登録と、ラボが HSS、EPC スタブ、障害のエージェント、UE シミュレータに取り次ぐ経路 | `lab` の役割 | [`internal/lab/openapi.yaml`](../../../internal/lab/openapi.yaml) |
+| TCE の API。持っているファイルの Trace Reference を一覧にし、FTP で届いた TS 32.423 のトレースのファイルを Trace Reference ごとに一覧にし、ファイルを受けたままの形とメッセージの SIP の文で返し、Trace Reference ごとに消す | `tce` の役割 | [`internal/tce/openapi.yaml`](../../../internal/tce/openapi.yaml) |
+| ラボの API。HEP の写しから得たメッセージ、通話、登録と、そのうち TCE のトレースのファイルにある写し、ラボが HSS、EPC スタブ、障害のエージェント、UE シミュレータに取り次ぐ経路 | `lab` の役割 | [`internal/lab/openapi.yaml`](../../../internal/lab/openapi.yaml) |
 | UE シミュレータの制御の API | `ue serve` | [`internal/ue/openapi.yaml`](../../../internal/ue/openapi.yaml) |
 | メディア中継ノードの制御の API。呼び出しのそれぞれが H.248 のコマンドに当たる | IMS-AGW、TrGW、MRFP | [`internal/agw/openapi.yaml`](../../../internal/agw/openapi.yaml) |
 
