@@ -548,14 +548,17 @@ func (c *Call) fromCallee(r *sip.InDialogRequest, out *sip.OutgoingCall, t *turn
 		// 200 and the PRACK ends here.
 		return
 	}
-	if req.Method == sip.INVITE && !c.callerAcknowledged(inDone, outDone) {
-		rejectEnded(r)
+	if req.Method == sip.INVITE && !c.callerAcknowledged(r, inDone, outDone) {
+		// Nothing of the re-INVITE has gone to the caller, so the B2BUA
+		// answers it itself: 487 for a leg that has ended (rejectEnded),
+		// and for a CANCEL (RFC 3261 9.2).
+		r.Reject(487)
 		return
 	}
 	c.forward(r, c.in, ToCaller, finish)
 }
 
-// callerAcknowledged waits, for a re-INVITE of the callee, until the
+// callerAcknowledged waits, for r, a re-INVITE of the callee, until the
 // caller has acknowledged the 2xx that the Call passed on. The callee may
 // send one as soon as its own 2xx has the ACK, which the UA of out sends
 // before the role has the 2xx. Until the Call has passed the 2xx on, the
@@ -566,13 +569,18 @@ func (c *Call) fromCallee(r *sip.InDialogRequest, out *sip.OutgoingCall, t *turn
 // the answer to an offer in the 2xx (RFC 3261 13.2.2.4), and without it
 // the UA ends the session (13.3.1.4). Sent before, the re-INVITE would
 // fail, and the callee would get a refusal for one that crossed nothing
-// of the caller. It gives up when in or out, the ends of the two legs, is
-// closed, and then reports false; out is nil when the outgoing leg has
-// not been sent yet.
-func (c *Call) callerAcknowledged(in, out <-chan struct{}) bool {
+// of the caller. It gives up, and reports false, when the callee cancels
+// r, or when in or out, the ends of the two legs, is closed; out is nil
+// when the outgoing leg has not been sent yet. The UA of out leaves the
+// answer to a cancelled re-INVITE to the Call, since a relayed one ends
+// with the final response of the other leg (Invitation.RelayReInviteCancel,
+// reinvite.go); none of r has gone to the caller yet.
+func (c *Call) callerAcknowledged(r *sip.InDialogRequest, in, out <-chan struct{}) bool {
 	select {
 	case <-c.confirmed:
 		return true
+	case <-r.Cancelled():
+		return false
 	case <-in:
 		return false
 	case <-out:

@@ -173,3 +173,28 @@ func TestTheCalleesHeldReInviteEndsWithADeclinedAnswer(t *testing.T) {
 		t.Errorf("the caller got %v, want no re-INVITE in a call that it never had", c.callerWire.requests())
 	}
 }
+
+// The callee cancels the re-INVITE that the B2BUA holds. Nothing of it
+// has gone to the caller, so the B2BUA answers it 487 at once (RFC 3261
+// 9.2), though the caller has not acknowledged the 2xx, and the caller
+// gets neither the re-INVITE nor a CANCEL.
+func TestTheCancelOfTheCalleesHeldReInvite(t *testing.T) {
+	c := holdReInvite(t, &hooks{})
+	if err := c.in.CancelReInvite(cancelReason.Header()); err != nil {
+		t.Fatalf("the callee's CANCEL: %v", err)
+	}
+	r := within(t, "the final response to the held re-INVITE that the callee cancelled", c.reinvited)
+	if r.err != nil || r.resp.StatusCode != 487 {
+		t.Errorf("the cancelled re-INVITE got %s, want 487", status(r))
+	}
+	c.release()
+	if _, final := finalOf(t, c.out); final.StatusCode != 200 {
+		t.Fatalf("the call got %d", final.StatusCode)
+	}
+	if err := c.out.Bye(); err != nil {
+		t.Fatalf("the caller's BYE: %v", err)
+	}
+	if c.callerWire.has(sip.INVITE) || c.callerWire.has(sip.CANCEL) {
+		t.Errorf("the caller got %v, want neither the re-INVITE that the callee cancelled nor a CANCEL", c.callerWire.requests())
+	}
+}
