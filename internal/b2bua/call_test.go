@@ -2,6 +2,7 @@ package b2bua_test
 
 import (
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -231,6 +232,58 @@ func TestDialogsKeptOnlyOnceTheCallerAcknowledged(t *testing.T) {
 	}
 	if !until(5*time.Second, func() bool { return h.keptCount() > 0 }) {
 		t.Error("the role never kept the dialogs after the ACK")
+	}
+	out.Bye()
+}
+
+// The callee sends a re-INVITE as soon as its 2xx has the ACK, which the
+// B2BUA sends on the callee's leg before it passes the 2xx on, and the
+// role is still preparing that 2xx for the caller. The INVITE of the
+// caller's leg is in progress until the caller has acknowledged the 2xx,
+// and a UA sends no INVITE in a dialog while one is (RFC 3261 14.1): the
+// re-INVITE waits in the B2BUA for that ACK, then reaches the caller,
+// and the callee gets the caller's answer.
+func TestTheCalleesReInviteRightAfterItsACK(t *testing.T) {
+	var reinvited atomic.Bool
+	h := &hooks{}
+	h.answer = func() {
+		// The role takes its time over the 2xx, until the callee's
+		// re-INVITE has its final response, or for overtake if that
+		// re-INVITE waits for the caller's ACK.
+		until(overtake, reinvited.Load)
+	}
+	calleeOffer := sip.Body{Type: "application/sdp", Content: []byte("v=0\r\no=callee 1 2 IN IP4 127.0.0.1\r\n")}
+	results := make(chan result, 1)
+	callee := newUA(t, "callee", func(in *sip.IncomingCall) {
+		go func() {
+			if _, err := in.Accept(answer); err != nil {
+				results <- result{err: err}
+				return
+			}
+			resp, err := in.ReInvite(calleeOffer)
+			reinvited.Store(true)
+			results <- result{resp: resp, err: err}
+		}()
+	})
+	b2b := newB2BUA(t, h, contactOf(t, callee))
+	offers := make(chan *sip.Message, 1)
+	caller := newUA(t, "caller", func(in *sip.IncomingCall) { in.Reject(480) })
+	out, err := caller.Invite(invitation(t, b2b, answerOffers(offers)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, final := finalOf(t, out); final.StatusCode != 200 {
+		t.Fatalf("the call got %d", final.StatusCode)
+	}
+	r := within(t, "the final response to the callee's re-INVITE", results)
+	if r.err != nil {
+		t.Fatalf("the callee's re-INVITE: %v", r.err)
+	}
+	if r.resp.StatusCode != 200 || string(r.resp.Body) != string(callerSession(2).Content) {
+		t.Fatalf("the callee's re-INVITE got %d with %q, want 200 with the caller's answer", r.resp.StatusCode, r.resp.Body)
+	}
+	if got := within(t, "the callee's re-INVITE at the caller", offers); string(got.Body) != string(calleeOffer.Content) {
+		t.Errorf("the caller got a re-INVITE with %q, want the callee's offer", got.Body)
 	}
 	out.Bye()
 }
