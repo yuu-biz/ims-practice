@@ -51,6 +51,7 @@ type seen struct {
 	wire      []byte
 	callID    string
 	cseq      sip.CSeq
+	branch    string // of the top Via, which a request and its responses share
 	request   bool
 	status    int
 	toTag     bool
@@ -98,6 +99,9 @@ func (w *wire) observe(c sip.Capture) {
 		status: m.StatusCode, to: m.Get("To"), called: m.Get("P-Called-Party-ID"), transport: c.Transport,
 		stamped: !c.Sent && m.IsRequest() && !bytes.Equal(c.Wire, m.Bytes())}
 	s.cseq, _ = sip.ParseCSeq(m.Get("CSeq"))
+	if v, err := sip.ParseVia(m.Get("Via")); err == nil {
+		s.branch = v.Branch()
+	}
 	if to, err := sip.ParseNameAddr(s.to); err == nil {
 		_, s.toTag = to.Params.Get("tag")
 	}
@@ -138,6 +142,50 @@ func (w *wire) all() []seen {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return slices.Clone(w.seen)
+}
+
+// settled waits until w holds both ends of every transaction of the
+// node: the final response that the node sent to each request that it
+// received, and the request that it sent for each response that it
+// received. The transport hands a message that it sends to the
+// observers once it has gone out, so the peer, and in the end the UE,
+// can act on it before the node has observed it.
+func (w *wire) settled(t *testing.T, node string, within time.Duration) []seen {
+	t.Helper()
+	type transaction struct {
+		callID, branch string
+		cseq           sip.CSeq
+	}
+	deadline := time.Now().Add(within)
+	for {
+		all := w.all()
+		requested, answered := map[transaction]bool{}, map[transaction]bool{}
+		for _, s := range all {
+			switch {
+			case s.sent && s.request:
+				requested[transaction{s.callID, s.branch, s.cseq}] = true
+			case s.sent && s.status >= 200:
+				answered[transaction{s.callID, s.branch, s.cseq}] = true
+			}
+		}
+		var open []string
+		for _, s := range all {
+			at := transaction{s.callID, s.branch, s.cseq}
+			switch {
+			case !s.sent && s.request && s.cseq.Method != sip.ACK && !answered[at]:
+				open = append(open, s.String()+" without the final response that the "+node+" sent")
+			case !s.sent && !s.request && !requested[at]:
+				open = append(open, s.String()+" without the request that the "+node+" sent")
+			}
+		}
+		if len(open) == 0 {
+			return all
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("after %v the wire of the %s holds\n%s", within, node, strings.Join(open, "\n"))
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 // keys matches the values of ck and ik, which the files hold as zeros.
@@ -523,7 +571,7 @@ func TestTheCSCFsRecordTheSignallingOfTheirTargets(t *testing.T) {
 	wanted := map[string][]recording{}
 	expecting := 0
 	for _, node := range nodes {
-		wanted[node.sender] = node.expected(node.wire.all(), targets)
+		wanted[node.sender] = node.expected(node.wire.settled(t, node.sender, 10*time.Second), targets)
 		expecting += len(wanted[node.sender])
 	}
 	got := awaitFiles(t, collector, targets, expecting, reg)
