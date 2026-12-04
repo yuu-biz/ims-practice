@@ -126,6 +126,12 @@ func TestInviteWithAMalformedContactGets400(t *testing.T) {
 		t.Fatalf("INVITE with a SIP URI in Contact got %d, want the 486 of the user", got)
 	}
 	<-calls
+	// A Contact of another scheme is no malformed SIP URI, and the UAS
+	// takes the INVITE.
+	if got := invite("<tel:+12025550100>"); got != 486 {
+		t.Fatalf("INVITE with a tel URI in Contact got %d, want the 486 of the user", got)
+	}
+	<-calls
 	for _, contact := range []string{
 		"",
 		"<sip:caller@[192.0.2.10]:5060>",
