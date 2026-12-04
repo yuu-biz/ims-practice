@@ -252,3 +252,99 @@ func TestRemoveATraceJob(t *testing.T) {
 	}
 	mustCall(t, ts, "DELETE", "/oam/v1/trace-jobs/00f110000001", http.StatusBadRequest)
 }
+
+// TestANodeOutOfTheInventoryCountsAsDeactivated: a P-CSCF of a job never
+// answers its deactivation. Until the operator takes it out of the
+// inventory it holds the subscriber, and the job cannot be removed; once
+// another instance with an inventory without it, or without it as a
+// P-CSCF, deactivates the job, the OAM sends it nothing, its deactivation
+// counts as done, and the subscriber and the job are free. Back in the
+// inventory, it is sent the deactivation again.
+func TestANodeOutOfTheInventoryCountsAsDeactivated(t *testing.T) {
+	tceServer := newTestTCE(t)
+	scscf, pcscf := newTracedNode(t, "scscf-1", "scscf"), newTracedNode(t, "pcscf-1", "pcscf")
+	c := traceConfig(t, nil)
+	c.TCE = tceServer.server.URL
+	ts := newTraceServer(t, c, scscf, pcscf)
+	job := ts.createJob(t, traceJobBody(tracedUser))
+	jobPath := "/oam/v1/trace-jobs/" + job.TraceReference.String()
+	pcscf.stop()
+	ts.jobAction(t, job.TraceReference, "deactivate", 200)
+	// In the inventory and down, the node holds the subscriber.
+	if status, b := ts.call(t, "POST", "/oam/v1/trace-jobs", traceJobBody(tracedUser)); status != http.StatusConflict {
+		t.Errorf("a job of the subscriber while pcscf-1 is down = %d %s, want 409", status, b)
+	}
+	mustCall(t, ts, "DELETE", jobPath, http.StatusConflict)
+
+	for _, inventory := range []struct {
+		name  string
+		nodes []Endpoint
+	}{
+		{"without the node", []Endpoint{scscf.endpoint()}},
+		{"with the node in another role", []Endpoint{scscf.endpoint(), {Name: "pcscf-1", Roles: []string{"agw"}, URL: pcscf.server.URL}}},
+	} {
+		t.Run(inventory.name, func(t *testing.T) {
+			ref := job.TraceReference
+			if inventory.name != "without the node" {
+				// A job of its own, deactivated on scscf-1 alone.
+				pcscf.down.Store(false)
+				ref = ts.createJob(t, traceJobBody(tracedUser2)).TraceReference
+				pcscf.stop()
+				ts.jobAction(t, ref, "deactivate", 200)
+			}
+			other := c
+			other.Nodes = inventory.nodes
+			later := newTestServer(t, other)
+			_, from := pcscf.sent("", 0)
+			got := later.jobAction(t, ref, "resend", 200)
+			n := got.Nodes[1]
+			if n.Node != "pcscf-1" || !n.Deactivation.NotInInventory || n.Deactivation.Error != nil || !got.deactivated() {
+				t.Errorf("after the resend without pcscf-1: %+v, %+v", n, n.Deactivation)
+			}
+			if sent, _ := pcscf.sent("DELETE", from); len(sent) != 0 {
+				t.Errorf("pcscf-1, out of the inventory, was sent %v", sent)
+			}
+			mustCall(t, later, "DELETE", "/oam/v1/trace-jobs/"+ref.String(), http.StatusNoContent)
+		})
+	}
+	ts.createJob(t, traceJobBody(tracedUser))
+}
+
+// TestAnActiveJobSendsNothingToANodeOutOfTheInventory: the resend of an
+// active job sends no activation to a node that the inventory no longer
+// has, and shows the node as failed; back in the inventory, the node is
+// sent the activation and the deactivation again.
+func TestAnActiveJobSendsNothingToANodeOutOfTheInventory(t *testing.T) {
+	scscf, pcscf := newTracedNode(t, "scscf-1", "scscf"), newTracedNode(t, "pcscf-1", "pcscf")
+	c := traceConfig(t, nil)
+	pcscf.setRefuse(func(method, _ string) int {
+		if method == "PUT" {
+			return http.StatusServiceUnavailable
+		}
+		return 0
+	})
+	ts := newTraceServer(t, c, scscf, pcscf)
+	job := ts.createJob(t, traceJobBody(tracedUser))
+	pcscf.setRefuse(nil)
+	without := c
+	without.Nodes = []Endpoint{scscf.endpoint()}
+	later := newTestServer(t, without)
+	_, from := pcscf.sent("", 0)
+	got := later.jobAction(t, job.TraceReference, "resend", 200)
+	if n := got.Nodes[1]; !n.Activation.NotInInventory || n.Activation.Error == nil {
+		t.Errorf("the activation of pcscf-1 out of the inventory: %+v", n.Activation)
+	}
+	if sent, _ := pcscf.sent("PUT", from); len(sent) != 0 {
+		t.Errorf("pcscf-1, out of the inventory, was sent %v", sent)
+	}
+	// Deactivated without pcscf-1, the job frees the subscriber; back in
+	// the inventory, pcscf-1 is sent the deactivation.
+	later.jobAction(t, job.TraceReference, "deactivate", 200)
+	got = ts.jobAction(t, job.TraceReference, "resend", 200)
+	if dels, _ := pcscf.sent("DELETE", from); len(dels) != 1 {
+		t.Errorf("pcscf-1, back in the inventory, got %d deactivations, want 1", len(dels))
+	}
+	if n := got.Nodes[1]; n.Deactivation.NotInInventory || !n.Deactivation.succeeded() {
+		t.Errorf("the deactivation of pcscf-1 back in the inventory: %+v", n.Deactivation)
+	}
+}

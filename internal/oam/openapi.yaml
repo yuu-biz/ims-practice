@@ -848,7 +848,9 @@ paths:
       description: |
         The job becomes DEACTIVATED and stays, and the deactivation goes
         to every node of the job that has not answered one with success;
-        a deactivated job is never activated again. Once every node has
+        a deactivated job is never activated again. A node of the job
+        that the inventory no longer has with its role is sent nothing,
+        and its deactivation counts as done. Once every node has
         deactivated it, the subscriber may have a new job. The same
         request again does what the resend does.
       parameters:
@@ -1876,6 +1878,13 @@ components:
           $ref: '#/components/schemas/Time'
         error:
           $ref: '#/components/schemas/NodeError'
+        not_in_inventory:
+          description: |
+            The OAM sent nothing, as the inventory no longer has the node
+            with the role: an activation that failed, or a deactivation
+            that counts as done. A node that comes back into the inventory
+            is sent the deactivation again.
+          type: boolean
       additionalProperties: false
     TraceJobList:
       type: object

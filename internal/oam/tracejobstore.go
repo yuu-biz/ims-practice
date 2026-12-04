@@ -64,9 +64,18 @@ type TraceJobNode struct {
 type TraceJobStep struct {
 	At    time.Time  `json:"at"`
 	Error *NodeError `json:"error,omitempty"`
+	// NotInInventory says that the OAM sent nothing, as the inventory no
+	// longer has the node with the role: an activation that failed, or a
+	// deactivation that counts as done, since the OAM operates the node
+	// no more.
+	NotInInventory bool `json:"not_in_inventory,omitempty"`
 }
 
 func (s *TraceJobStep) succeeded() bool { return s != nil && s.Error == nil }
+
+// answered says that the node itself answered with success, which a
+// deactivation counted as done for a node out of the inventory is not.
+func (s *TraceJobStep) answered() bool { return s.succeeded() && !s.NotInInventory }
 
 // TraceTarget is what the store holds for a subscriber while a trace
 // job traces them, so that one subscriber has one job at a time: the
