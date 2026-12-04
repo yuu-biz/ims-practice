@@ -340,3 +340,36 @@ func TestIntegrityProtectedAndAUTS(t *testing.T) {
 		t.Errorf("String() = %s", fresh.String())
 	}
 }
+
+// TestMalformedSIPURI: the sip and sips URIs that ParseURI refuses are
+// reported, whatever the case of the scheme; a URI that reads, and one
+// of another scheme, are not.
+func TestMalformedSIPURI(t *testing.T) {
+	for uri, want := range map[string]bool{
+		"sip:ue@[192.0.2.1]":                true,
+		"sip:ue@[example.com]":              true,
+		"sip:ue@[2001:db8::1":               true,
+		"sip:ue@[2001:db8::1]x":             true,
+		"sip:ue@[fe80::1%25eth0]":           true,
+		"sip:ue@192.0.2.1:0":                true,
+		"sip:ue@192.0.2.1:65536":            true,
+		"sip:ue@192.0.2.1:abc":              true,
+		"sip:":                              true,
+		"sip:ue@":                           true,
+		"SIPS:ue@[192.0.2.1]":               true,
+		"sip:ue@192.0.2.1:5060":             false,
+		"sip:ue@[2001:db8::1]:5060":         false,
+		"sips:ue@example.com;transport=tls": false,
+		"SIP:ue@192.0.2.1":                  false,
+		"sip:192.0.2.1:65535":               false,
+		"tel:+12025550100":                  false,
+		"mailto:ue@example.com":             false,
+		"urn:service:sos":                   false,
+		"":                                  false,
+		"*":                                 false,
+	} {
+		if got := MalformedSIPURI(uri); got != want {
+			t.Errorf("MalformedSIPURI(%q) = %v, want %v", uri, got, want)
+		}
+	}
+}
