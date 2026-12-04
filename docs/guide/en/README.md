@@ -18,6 +18,7 @@ These guides run the IMS on your machine and follow its messages in a capture, o
 8. [Connect two IMS networks](interconnect.md). The IBCF and the TrGW at the border, topology hiding, the interconnect profiles, and the short messages between the networks through the Diameter Edge Agents.
 9. [Watch the IMS in the Lab](lab.md). The ladder diagrams of the HEP copies, the subscribers, UE simulators driven from the browser, the bearers of the access network, and faults on purpose.
 10. [Hand the alarms to an OSS](oss.md). The OAM towards the operator's network management: the alarm list of the whole network, its acknowledgement, and the notifications of each alarm, as 3GPP defines them.
+11. [Trace the signalling of one subscriber](trace.md). A subscriber trace that the OAM activates on the S-CSCF and the P-CSCF: the files of TS 32.423 that the two send to the TCE over FTP, which hold the calls of that subscriber and nobody else's, and how they differ from the HEP copies.
 
 The [glossary](../../glossary.md) explains the abbreviations.
 

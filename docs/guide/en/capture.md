@@ -153,6 +153,10 @@ The HEP encoding leaves out two parts of the specification:
 | HEP3 rev. 37, Generic chunk types | IPv6 addresses (chunks 0x0005 and 0x0006). | Every node here has an IPv4 address. |
 | docs/HEP3-extended-packet-length.md in the HEP repository | The 32-bit length for packets over 65535 octets. | SIP and Diameter messages here stay far below that size. |
 
+## Trace files to the TCE (FTP)
+
+While a trace job of the OAM is active, the S-CSCF and the P-CSCF send each recording of the traced subscriber as one file to the TCE at 172.28.0.67, over FTP in the clear: the commands go on a control connection to port 21, and the file on a data connection to a port from 30000 to 30009 that the TCE names. Wireshark decodes both without settings, and the filter `ftp || ftp-data` shows them. [Trace the signalling of one subscriber](trace.md) follows a trace from its activation to the files.
+
 ## Stop the system
 
 - To stop the nodes and the UEs of every profile and keep the images, run `docker compose --profile ue --profile phones --profile volte down -v --remove-orphans`. The other guides end with the same command, so the next guide starts without a new build.

@@ -105,7 +105,7 @@ DOCUMENTS = re.compile(r"\.md$|^docs/|^LICENSE|^NOTICE$")
 COMPOSE_GUIDES = re.compile(r"^docs/guide/(en|ja)/(capture|README)\.md$")
 # The English guides whose display filters an end-to-end script runs
 # (scripts/guide_filters.py --check holds this list to the scripts).
-SCENARIO_GUIDES = re.compile(r"^docs/guide/en/(capture|interconnect|mmtel|mrf|oss|sms|volte)\.md$")
+SCENARIO_GUIDES = re.compile(r"^docs/guide/en/(capture|interconnect|mmtel|mrf|oss|sms|trace|volte)\.md$")
 # What the tests of the slide generator read and check that the paths it
 # names exist.
 CITING = ("docs/book", "slides/decks")
