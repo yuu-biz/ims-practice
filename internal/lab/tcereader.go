@@ -44,6 +44,10 @@ const (
 	// 4000 files, more than one subscriber's calls and registrations at
 	// the scale of this network.
 	maxFileListBody = 1 << 20
+	// maxErrorText bounds what the Lab keeps of the body of an answer
+	// that is not 200, for its log and its own answer: the error text of
+	// the TCE is one line.
+	maxErrorText = 200
 )
 
 // errOverBudget is a file longer than what is left of maxTraceOctets.
@@ -110,7 +114,8 @@ func (r *tceReader) files(ctx context.Context, ref tracefile.TraceReference) ([]
 }
 
 // file reads the file fileName of ref, as the TCE received it, when it
-// is at most limit octets long; errOverBudget when it is longer.
+// is at most limit octets long; errOverBudget when it is longer, and
+// errGone when the TCE no longer holds it.
 func (r *tceReader) file(ctx context.Context, ref tracefile.TraceReference, fileName string, limit int64) ([]byte, error) {
 	b, err := r.get(ctx, tce.TraceSessionFilePath(url.PathEscape(ref.String()), url.PathEscape(fileName)), limit)
 	if errors.Is(err, errTooLong) {
@@ -130,8 +135,13 @@ func (r *tceReader) getJSON(ctx context.Context, path string, limit int64, v any
 	return nil
 }
 
-// errTooLong is an answer of the TCE longer than its bound.
-var errTooLong = errors.New("the answer of the TCE is too long")
+var (
+	// errTooLong is an answer of the TCE longer than its bound.
+	errTooLong = errors.New("the answer of the TCE is too long")
+	// errGone is a 404 of the TCE to a path that it listed, such as a
+	// file of a Trace Reference that the OAM deleted since.
+	errGone = errors.New("the TCE no longer holds it")
+)
 
 // get reads the body of the answer to GET path, at most limit octets,
 // within tceCallWithin.
@@ -147,12 +157,22 @@ func (r *tceReader) get(ctx context.Context, path string, limit int64) ([]byte, 
 		return nil, fmt.Errorf("the TCE did not answer GET %s: %v", path, err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorText+1))
+		text := strings.TrimSpace(strings.ToValidUTF8(string(b), "\uFFFD"))
+		if len(b) > maxErrorText {
+			text = strings.ToValidUTF8(text[:maxErrorText], "") + "..."
+		}
+		err := fmt.Errorf("the TCE answered GET %s with %d: %s", path, resp.StatusCode, text)
+		if resp.StatusCode == http.StatusNotFound {
+			err = fmt.Errorf("%w: %v", errGone, err)
+		}
+		return nil, err
+	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	switch {
 	case err != nil:
 		return nil, fmt.Errorf("reading the answer of the TCE to GET %s: %v", path, err)
-	case resp.StatusCode != http.StatusOK:
-		return nil, fmt.Errorf("the TCE answered GET %s with %d: %s", path, resp.StatusCode, strings.TrimSpace(string(b)))
 	case int64(len(b)) > limit:
 		return nil, fmt.Errorf("GET %s: %w: more than %d octets", path, errTooLong, limit)
 	}

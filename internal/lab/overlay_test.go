@@ -31,15 +31,21 @@ type collector struct {
 	t   *testing.T
 	ftp string
 	url string
+	// dir is the directory that the TCE keeps its files in.
+	dir string
 
 	mu    sync.Mutex
 	paths []string
+	// answer, when set, answers a request in place of the TCE when it
+	// reports that it did.
+	answer func(http.ResponseWriter, *http.Request) bool
 }
 
 func newCollector(t *testing.T) *collector {
 	t.Helper()
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
-	held, err := tce.New(t.TempDir(), quiet)
+	dir := t.TempDir()
+	held, err := tce.New(dir, quiet)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,11 +57,15 @@ func newCollector(t *testing.T) *collector {
 	}
 	go server.Serve(l)
 	t.Cleanup(func() { server.Close() })
-	c := &collector{t: t, ftp: l.Addr().String()}
+	c := &collector{t: t, ftp: l.Addr().String(), dir: dir}
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c.mu.Lock()
 		c.paths = append(c.paths, r.URL.EscapedPath())
+		answer := c.answer
 		c.mu.Unlock()
+		if answer != nil && answer(w, r) {
+			return
+		}
 		held.Handler().ServeHTTP(w, r)
 	}))
 	t.Cleanup(api.Close)
@@ -629,6 +639,9 @@ func TestTheOverlayLooksAtABoundedNumberOfTraceSessions(t *testing.T) {
 
 // The names that the TCE gives go into the paths of the Lab's requests
 // as path segments, escaped, and a TCE that does not answer is a 502.
+// The TCE answers 404 to this file, which it listed: the file is gone,
+// as when the OAM deleted its job since, and is no file of the
+// overlay.
 func TestTheOverlayEscapesWhatTheTCEGives(t *testing.T) {
 	var paths []string
 	tceAPI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -645,8 +658,8 @@ func TestTheOverlayEscapesWhatTheTCEGives(t *testing.T) {
 	defer tceAPI.Close()
 	h := newHarness(t, Config{TCE: tceAPI.URL})
 	h.hop(ue1, pcscf, invite("call-1@172.28.0.100"))
-	if status, body := h.status("/api/trace-overlay?call_id=call-1@172.28.0.100"); status != http.StatusBadGateway || !strings.Contains(body, "404") {
-		t.Errorf("the overlay = %d %s, want 502 with the 404 of the TCE", status, body)
+	if o := h.overlay("call-1@172.28.0.100"); len(o.Files) != 0 {
+		t.Errorf("the overlay holds %+v, want no file: the TCE no longer holds the one it listed", o.Files)
 	}
 	want := tce.TraceSessionFilePath(traced.String(), "..%2F..%2Fx%3Fy%23z")
 	if !slices.Contains(paths, want) {
@@ -657,4 +670,103 @@ func TestTheOverlayEscapesWhatTheTCEGives(t *testing.T) {
 	if status, _ := h.status("/api/trace-overlay?call_id=call-1@172.28.0.100"); status != http.StatusBadGateway {
 		t.Errorf("the overlay with the TCE gone = %d, want 502", status)
 	}
+}
+
+// What one file or one list of the TCE does to the overlay: a file that
+// the TCE listed and no longer holds is skipped, a list of files over its
+// bound is said in the answer, and the overlay goes on with the other
+// files. A file that does not read, an answer that is not 200 and a
+// redirect end the overlay with 502, and the Lab keeps a short part of
+// the body of an answer that is not 200.
+func TestTheOverlayOfFilesThatTheTCECannotGive(t *testing.T) {
+	const callID = "call-faults@172.28.0.100"
+	inv := invite(callID)
+	setup := func(t *testing.T) (*collector, *harness, string, string) {
+		c := newCollector(t)
+		h := newHarness(t, Config{TCE: c.url})
+		h.hop(ue1, pcscf, inv)
+		kept := c.send(traceFile{ne: trace.PCSCF, ref: traced, session: 1, start: start, messages: []tracefile.Message{
+			recorded(trace.PCSCF, trace.Gm, ue1, pcscf, inv),
+		}})
+		other := c.send(traceFile{ne: trace.PCSCF, ref: tracedOther, session: 2, start: start, messages: []tracefile.Message{
+			recorded(trace.PCSCF, trace.Gm, ue1, pcscf, inv),
+		}})
+		return c, h, kept, other
+	}
+	answering := func(c *collector, path string, answer func(http.ResponseWriter)) {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.answer = func(w http.ResponseWriter, r *http.Request) bool {
+			if r.URL.Path != path {
+				return false
+			}
+			answer(w)
+			return true
+		}
+	}
+	fileNames := func(o TraceOverlay) []string {
+		var names []string
+		for _, f := range o.Files {
+			names = append(names, f.FileName)
+		}
+		return names
+	}
+
+	t.Run("a file that is gone", func(t *testing.T) {
+		c, h, kept, other := setup(t)
+		answering(c, tce.TraceSessionFilePath(tracedOther.String(), other), func(w http.ResponseWriter) {
+			writeJSON(w, http.StatusNotFound, apiError{"tce: no trace file " + other})
+		})
+		if o := h.overlay(callID); !slices.Equal(fileNames(o), []string{kept}) || o.Incomplete != "" {
+			t.Errorf("the overlay holds %v, incomplete %q; want %s alone", fileNames(o), o.Incomplete, kept)
+		}
+	})
+	t.Run("a list of files over its bound", func(t *testing.T) {
+		c, h, kept, _ := setup(t)
+		answering(c, tce.TraceSessionFilesPath(tracedOther.String()), func(w http.ResponseWriter) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write(bytes.Repeat([]byte(" "), maxFileListBody+1))
+		})
+		o := h.overlay(callID)
+		want := fmt.Sprintf("The list of the files of the Trace Reference %s is longer than the 1024 KiB that the Lab reads of one; the Lab read none of its files.", tracedOther)
+		if !slices.Equal(fileNames(o), []string{kept}) || o.Incomplete != want {
+			t.Errorf("the overlay holds %v, incomplete %q; want %s, and %q", fileNames(o), o.Incomplete, kept, want)
+		}
+	})
+	t.Run("a file that does not read", func(t *testing.T) {
+		c, h, _, other := setup(t)
+		answering(c, tce.TraceSessionFilePath(tracedOther.String(), other), func(w http.ResponseWriter) {
+			w.Header().Set("Content-Type", "application/xml")
+			_, _ = w.Write([]byte("<traceCollecFile/>"))
+		})
+		if status, body := h.status("/api/trace-overlay?call_id=" + url.QueryEscape(callID)); status != http.StatusBadGateway || !strings.Contains(body, "does not read") {
+			t.Errorf("the overlay = %d %s, want 502", status, body)
+		}
+	})
+	t.Run("an answer that is not 200", func(t *testing.T) {
+		c, h, _, _ := setup(t)
+		answering(c, tce.TraceSessionsPath, func(w http.ResponseWriter) {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write(bytes.Repeat([]byte("x"), 1<<20))
+		})
+		status, body := h.status("/api/trace-overlay?call_id=" + url.QueryEscape(callID))
+		if status != http.StatusBadGateway || !strings.Contains(body, "with 500: "+strings.Repeat("x", maxErrorText)+"...") || len(body) > 2*maxErrorText+200 {
+			t.Errorf("the overlay = %d with a body of %d octets, want 502 with %d octets of the answer of the TCE: %.300s", status, len(body), maxErrorText, body)
+		}
+	})
+	t.Run("a redirect", func(t *testing.T) {
+		c, h, _, _ := setup(t)
+		elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			t.Errorf("the Lab followed the redirect of the TCE to %s", r.URL)
+			writeJSON(w, http.StatusOK, tce.TraceReferenceList{TraceReferences: []string{}})
+		}))
+		defer elsewhere.Close()
+		answering(c, tce.TraceSessionsPath, func(w http.ResponseWriter) {
+			w.Header().Set("Location", elsewhere.URL+tce.TraceSessionsPath)
+			w.WriteHeader(http.StatusFound)
+		})
+		if status, body := h.status("/api/trace-overlay?call_id=" + url.QueryEscape(callID)); status != http.StatusBadGateway || !strings.Contains(body, "302") {
+			t.Errorf("the overlay = %d %s, want 502 with the 302 of the TCE", status, body)
+		}
+	})
 }
