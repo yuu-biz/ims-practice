@@ -176,6 +176,8 @@ func TestParseVia(t *testing.T) {
 			Via{Transport: "UDP", Host: "2001:db8::10", Port: 5060, Params: Params{{"branch", "z9hG4bK4"}}}},
 		{"SIP/2.0/UDP\tpcscf.example\t: 5060;branch=z9hG4bK5",
 			Via{Transport: "UDP", Host: "pcscf.example", Port: 5060, Params: Params{{"branch", "z9hG4bK5"}}}},
+		{"SIP/2.0/UDP [2001:db8::10];received=2001:db8::99;branch=z9hG4bK6",
+			Via{Transport: "UDP", Host: "2001:db8::10", Params: Params{{"received", "2001:db8::99"}, {"branch", "z9hG4bK6"}}}},
 	}
 	for _, tt := range tests {
 		got, err := ParseVia(tt.in)
@@ -196,7 +198,12 @@ func TestParseVia(t *testing.T) {
 		// Whitespace goes around the colon before the port alone, not
 		// into a host, an IPv6 reference or a port.
 		"SIP/2.0/UDP pcscf .example:5060;branch=z9hG4bK7", "SIP/2.0/UDP [2001:db8:: 10]:5060;branch=z9hG4bK8",
-		"SIP/2.0/UDP [ 2001:db8::10 ];branch=z9hG4bK9", "SIP/2.0/UDP pcscf.example:50 60;branch=z9hG4bKa"} {
+		"SIP/2.0/UDP [ 2001:db8::10 ];branch=z9hG4bK9", "SIP/2.0/UDP pcscf.example:50 60;branch=z9hG4bKa",
+		// via-received is an IPv4address or an IPv6address, which has
+		// neither brackets nor a zone (RFC 5954 4.1).
+		"SIP/2.0/UDP 192.0.2.10;received=fe80::1%eth0", "SIP/2.0/UDP 192.0.2.10;received=fe80::1%25eth0",
+		"SIP/2.0/UDP 192.0.2.10;received=[2001:db8::99]", "SIP/2.0/UDP 192.0.2.10;received=ue.example",
+		"SIP/2.0/UDP 192.0.2.10;received"} {
 		if _, err := ParseVia(bad); err == nil {
 			t.Errorf("ParseVia(%q) succeeded", bad)
 		}

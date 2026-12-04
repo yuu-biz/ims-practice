@@ -3,6 +3,7 @@ package sip
 import (
 	"fmt"
 	"math"
+	"net/netip"
 	"strconv"
 	"strings"
 )
@@ -48,6 +49,16 @@ func ParseVia(value string) (Via, error) {
 	var err error
 	if v.Host, v.Port, err = splitHostPort(sentBy); err != nil {
 		return Via{}, fmt.Errorf("sip: Via %q: %w", value, err)
+	}
+	// via-received = "received" EQUAL (IPv4address / IPv6address) (RFC
+	// 3261 25.1): an address with no brackets, and with no zone, which
+	// the IPv6address of RFC 3986 does not have (RFC 5954 4.1). Each
+	// reader of received gets it from here and reads it with netip, which
+	// would take a zone besides.
+	if received, ok := v.Params.Get("received"); ok {
+		if addr, err := netip.ParseAddr(received); err != nil || addr.Zone() != "" {
+			return Via{}, fmt.Errorf("sip: Via %q: received %q is not an IP address", value, received)
+		}
 	}
 	return v, nil
 }

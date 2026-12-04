@@ -150,6 +150,35 @@ func TestReceiveRecordsTheSourceInTheTopVia(t *testing.T) {
 	}
 }
 
+// TestReceivedHasNoZone: a request from a link-local IPv6 address comes
+// from a source with the zone of its link, which via-received has no room
+// for (RFC 3261 25.1, RFC 5954 4.1). The address goes into received
+// without it, and the Via still reads. The host this runs on need not
+// have IPv6, so the source is given to stampVia, as Receive gives it.
+func TestReceivedHasNoZone(t *testing.T) {
+	src := netip.MustParseAddrPort("[fe80::1%eth0]:40000")
+	for via, want := range map[string]string{
+		"SIP/2.0/UDP [fe80::1]:5060;branch=z9hG4bK1;rport": "SIP/2.0/UDP [fe80::1]:5060;branch=z9hG4bK1;rport=40000;received=fe80::1",
+		"SIP/2.0/UDP ue.example:5060;branch=z9hG4bK2":      "SIP/2.0/UDP ue.example:5060;branch=z9hG4bK2;received=fe80::1",
+		// The sent-by is the source but for the zone.
+		"SIP/2.0/UDP [fe80::1]:5060;branch=z9hG4bK3": "SIP/2.0/UDP [fe80::1]:5060;branch=z9hG4bK3",
+	} {
+		m, err := Parse([]byte(requestWithVia(via)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := stampVia(m, src); err != nil {
+			t.Fatalf("stampVia(%q): %v", via, err)
+		}
+		if got := m.Get("Via"); got != want {
+			t.Errorf("top Via = %q, want %q", got, want)
+		}
+		if _, err := ParseVia(m.Get("Via")); err != nil {
+			t.Errorf("the Via written does not read: %v", err)
+		}
+	}
+}
+
 // A node listens on ":5060", which Go opens as a dual-stack socket when
 // the host has IPv6. An IPv4 peer must still appear as an IPv4 address,
 // in received and as the destination of the response.
@@ -188,6 +217,9 @@ func TestReceiveSkipsDatagramsThatAreNotSIP(t *testing.T) {
 		// A sent-by in brackets that is no IPv6 address, which is no
 		// sent-by (RFC 3261 25.1).
 		"OPTIONS sip:a SIP/2.0\r\nVia: SIP/2.0/UDP [127.0.0.1]:5060;branch=z9hG4bKbad\r\nCall-ID: x\r\nCSeq: 1 OPTIONS\r\nContent-Length: 0\r\n\r\n",
+		// A received with a zone, which via-received does not hold
+		// (RFC 3261 25.1, RFC 5954 4.1).
+		"OPTIONS sip:a SIP/2.0\r\nVia: SIP/2.0/UDP 127.0.0.1:5060;received=fe80::1%eth0;branch=z9hG4bKzone\r\nCall-ID: x\r\nCSeq: 1 OPTIONS\r\nContent-Length: 0\r\n\r\n",
 		requestWithVia("SIP/2.0/UDP 127.0.0.1:5060;branch=z9hG4bKok"),
 	} {
 		peer.WriteToUDPAddrPort([]byte(d), server.LocalAddr())

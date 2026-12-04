@@ -536,16 +536,20 @@ func stampVia(req *Message, src netip.AddrPort) error {
 	if err != nil {
 		return err
 	}
-	received := src.Addr().String()
+	// The source of a request from a link-local IPv6 address carries the
+	// zone of the link it came over, which received has no room for (RFC
+	// 3261 25.1, RFC 5954 4.1) and which names an interface of this host
+	// alone. The address goes in without it.
+	source := src.Addr().WithZone("")
 	if rport, ok := v.Params.Get("rport"); ok && rport == "" {
 		// RFC 3581 4: fill in rport, and add received even when it
 		// equals the sent-by host.
 		v.Params.Set("rport", strconv.Itoa(int(src.Port())))
-		v.Params.Set("received", received)
-	} else if sentBy, err := netip.ParseAddr(v.Host); err != nil || sentBy.Unmap() != src.Addr() {
+		v.Params.Set("received", source.String())
+	} else if sentBy, err := netip.ParseAddr(v.Host); err != nil || sentBy.Unmap() != source {
 		// RFC 3261 18.2.1: add received when sent-by is a domain name
 		// or an address other than the source.
-		v.Params.Set("received", received)
+		v.Params.Set("received", source.String())
 	} else {
 		return nil
 	}
@@ -561,7 +565,11 @@ func stampVia(req *Message, src netip.AddrPort) error {
 // implemented, and neither is the last bullet, which resolves a sent-by
 // domain name with RFC 3263 5. Neither case arises: no node sends
 // multicast, and Receive adds received to every request whose sent-by
-// is a domain name.
+// is a domain name. Nor does a response that goes where its Via says,
+// as every response over UDP does, reach a link-local IPv6 address:
+// received holds that address without its zone (stampVia), and the
+// address alone names no link to send on. No node here is reached over
+// a link-local address.
 func responseDestination(resp *Message) (netip.AddrPort, error) {
 	v, err := ParseVia(resp.Get("Via"))
 	if err != nil {
