@@ -163,8 +163,9 @@ type tracing struct {
 	resolver literals
 	icscf    *sip.Stack
 	pcscf    *sip.Stack
-	// atICSCF, when set, handles what reaches the I-CSCF.
-	atICSCF func(st *sip.ServerTransaction)
+	// atICSCF, when set, handles what reaches the I-CSCF. A test sets it
+	// while the stack of the I-CSCF, which reads it, is running.
+	atICSCF atomic.Pointer[func(st *sip.ServerTransaction)]
 }
 
 // newTracing starts an S-CSCF configured as cfg says that keeps its
@@ -192,8 +193,8 @@ func newTracing(t *testing.T, kv kvstore.Store, cfg Config, criteria []ifc.Initi
 
 	answer := func(st *sip.ServerTransaction) { st.Respond(sip.NewResponse(st.Request, 200, sip.NewTag())) }
 	tr.icscf = newStack(t, func(st *sip.ServerTransaction) {
-		if tr.atICSCF != nil {
-			tr.atICSCF(st)
+		if handle := tr.atICSCF.Load(); handle != nil {
+			(*handle)(st)
 			return
 		}
 		answer(st)
@@ -580,7 +581,7 @@ func TestBothUsersOfACallAtOneSCSCF(t *testing.T) {
 		hss.Subscription{PrivateIdentity: impi, PublicIdentities: []string{impu, telURI}, Password: password},
 		hss.Subscription{PrivateIdentity: impi2, PublicIdentities: []string{impu2}, Password: "test-password-2"})
 	scscfAt := tr.scscf.LocalAddr()
-	tr.atICSCF = func(st *sip.ServerTransaction) {
+	handle := func(st *sip.ServerTransaction) {
 		out := st.Request.Clone()
 		if err := sip.DecrementMaxForwards(out); err != nil {
 			st.Respond(sip.NewResponse(st.Request, 483, sip.NewTag()))
@@ -589,6 +590,7 @@ func TestBothUsersOfACallAtOneSCSCF(t *testing.T) {
 		final, err := st.ProxyWith(out, nil, sip.Destination{Transport: sip.UDP, Addr: scscfAt})
 		ims.Finish(st, final, err)
 	}
+	tr.atICSCF.Store(&handle)
 	tr.registerUser(sip.NewCallID())
 	tr.registerAs(t, impi2, impu2, "test-password-2")
 	tr.activate(t, aliceTrace, impu)
@@ -1006,7 +1008,7 @@ func TestEveryAnswerOfTheSCSCFReachesTheRecorder(t *testing.T) {
 // a BYE with 200.
 func (tr *tracing) farEnd() {
 	at := tr.icscf.LocalAddr()
-	tr.atICSCF = func(st *sip.ServerTransaction) {
+	handle := func(st *sip.ServerTransaction) {
 		r := sip.NewResponse(st.Request, 200, sip.NewTag())
 		if st.Request.Method == sip.INVITE {
 			for _, rr := range st.Request.GetAll("Record-Route") {
@@ -1016,6 +1018,7 @@ func (tr *tracing) farEnd() {
 		}
 		st.Respond(r)
 	}
+	tr.atICSCF.Store(&handle)
 }
 
 // inDialog is the request of method that the caller sends within the
