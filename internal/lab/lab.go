@@ -56,9 +56,13 @@
 //	    page asks so to learn whether the overlay is available. 503
 //	    when no TCE is configured; 502 when the TCE does not answer,
 //	    within tceCallWithin for each request and overlayWithin for
-//	    them all. A bound of what one overlay reads (maxTraceSessions,
-//	    maxTraceFiles, maxTraceOctets) that stops the Lab before it has
-//	    read every file that may hold a copy is said in the answer.
+//	    them all, answers with anything but 200, or gives a file that
+//	    does not read. A bound of what one overlay reads
+//	    (maxTraceSessions, maxFileListBody, maxTraceFiles,
+//	    maxTraceOctets) that stops the Lab before it has read every
+//	    file that may hold a copy is said in the answer. A file that
+//	    the TCE listed and then answers 404 to is gone, and no file of
+//	    the overlay.
 //	GET /api/subscribers
 //	    The subscriptions of the HSS, forwarded to the listing of the
 //	    HSS provisioning API (GET /subscriptions), whose answer comes

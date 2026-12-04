@@ -218,15 +218,19 @@ func (l *Lab) readTraceFiles(ctx context.Context, callIDs []string, first, last 
 	if err != nil {
 		return nil, "", err
 	}
-	incomplete := ""
+	var incomplete []string
 	if more {
-		incomplete = fmt.Sprintf("The TCE keeps the files of more than %d Trace Sessions; the Lab looked at the first %d in the order of their Trace References, which is not the order in which they were made.", maxTraceSessions, maxTraceSessions)
+		incomplete = append(incomplete, fmt.Sprintf("The TCE keeps the files of more than %d Trace Sessions; the Lab looked at the first %d in the order of their Trace References, which is not the order in which they were made.", maxTraceSessions, maxTraceSessions))
 	}
 	among, to := first.Add(-traceWindowMargin), last.Add(traceWindowMargin)
 	from := among.Add(-longestRecording)
 	var candidates []tce.StoredFile
 	for _, ref := range refs {
 		files, err := l.tce.files(ctx, ref)
+		if errors.Is(err, errTooLong) {
+			incomplete = append(incomplete, fmt.Sprintf("The list of the files of the Trace Reference %s is longer than the %d KiB that the Lab reads of one; the Lab read none of its files.", ref, maxFileListBody>>10))
+			continue
+		}
 		if err != nil {
 			return nil, "", err
 		}
@@ -245,7 +249,7 @@ func (l *Lab) readTraceFiles(ctx context.Context, callIDs []string, first, last 
 	budget := int64(maxTraceOctets)
 	for i, f := range candidates {
 		if i == maxTraceFiles {
-			incomplete = fmt.Sprintf("%d files may hold messages of this ladder; the Lab read the %d that start nearest to its copies.", len(candidates), maxTraceFiles)
+			incomplete = append(incomplete, fmt.Sprintf("%d files may hold messages of this ladder; the Lab read the %d that start nearest to its copies.", len(candidates), maxTraceFiles))
 			break
 		}
 		ref, err := tracefile.ParseTraceReference(f.TraceReference)
@@ -254,8 +258,13 @@ func (l *Lab) readTraceFiles(ctx context.Context, callIDs []string, first, last 
 		}
 		b, err := l.tce.file(ctx, ref, f.FileName, min(tce.MaxFileSize, budget))
 		if errors.Is(err, errOverBudget) {
-			incomplete = fmt.Sprintf("The files that may hold messages of this ladder come to more than %d MiB; the Lab read the %d that start nearest to its copies.", maxTraceOctets>>20, i)
+			incomplete = append(incomplete, fmt.Sprintf("The files that may hold messages of this ladder come to more than %d MiB; the Lab read the %d that start nearest to its copies.", maxTraceOctets>>20, i))
 			break
+		}
+		// A file that the TCE listed and no longer holds, as when the OAM
+		// has deleted its job since, is no file of the TCE.
+		if errors.Is(err, errGone) {
+			continue
 		}
 		if err != nil {
 			return nil, "", err
@@ -275,7 +284,7 @@ func (l *Lab) readTraceFiles(ctx context.Context, callIDs []string, first, last 
 			held = append(held, h)
 		}
 	}
-	return held, incomplete, nil
+	return held, strings.Join(incomplete, " "), nil
 }
 
 // copyKey is what a copy and a message of a file share when the file
