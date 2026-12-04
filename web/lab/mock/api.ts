@@ -1,12 +1,14 @@
 // A stand-in for the Lab server's HTTP API, served by the Vite dev
 // server from the test fixtures. MOCK_PROVISIONING=off makes the
 // subscriber list answer 503, as the server does when
-// lab.hss_provisioning is not set. The UE simulators are in ues.ts, the
-// EPC stub and the fault agent in chaos.ts.
+// lab.hss_provisioning is not set, and MOCK_TCE=off does the same to the
+// overlay of the trace files, as without lab.tce. The trace files hold
+// the call and not the registration. The UE simulators are in ues.ts,
+// the EPC stub and the fault agent in chaos.ts.
 
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
-import { allMessages, calls, registrations, subscribers } from "../test/fixtures.ts";
+import { allMessages, callCallId, callOverlay, calls, noTraceFile, registrations, subscribers } from "../test/fixtures.ts";
 import { handleChaos } from "./chaos.ts";
 import { handleUE } from "./ues.ts";
 
@@ -20,6 +22,7 @@ const lateAfterMs = 5000;
 
 export function mockApi(): Plugin {
   const provisioning = process.env["MOCK_PROVISIONING"] !== "off";
+  const tce = process.env["MOCK_TCE"] !== "off";
   let captured = allMessages;
 
   function events(req: IncomingMessage, res: ServerResponse): void {
@@ -65,6 +68,14 @@ export function mockApi(): Plugin {
     }
 
     if (req.method === "GET" && path === "/events") return events(req, res);
+
+    // The files cover the copies that are there when the page asks.
+    if (req.method === "GET" && path === "/trace-overlay") {
+      if (!tce) return json(res, 503, { error: "no TCE is configured" });
+      const callIds = url.searchParams.getAll("call_id");
+      if (!callIds.includes(callCallId)) return json(res, 200, noTraceFile);
+      return json(res, 200, callOverlay(captured.filter((m) => callIds.includes(m.call_id))));
+    }
 
     // The subscriptions as the HSS holds them. The Lab changes none of
     // them: an operator provisions a subscription through the OAM.

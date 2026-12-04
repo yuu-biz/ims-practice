@@ -401,6 +401,63 @@ export interface Fault {
   ended_at: string;
 }
 
+// A trace file that the TCE keeps: the fields of its name (TS 32.423
+// B.1) and its size.
+export interface TraceFile {
+  file_name: string;
+  // The time of the first record of the file, to the second.
+  start: string;
+  // The type of the network element that recorded it, PCSCF or SCSCF.
+  sender_type: string;
+  sender_name: string;
+  trace_reference: string;
+  trace_recording_session_reference: string;
+}
+
+// One file that holds a copy, with the interface that the node recorded
+// the message on.
+export interface Recording {
+  file_name: string;
+  // The place of the message in the file, from 0.
+  index: number;
+  interface: string;
+}
+
+// What the trace files hold of one copy, by the id of the copy.
+export interface CopyInTrace {
+  id: number;
+  // Empty when no file holds the copy.
+  recorded: Recording[];
+  // Why no file holds the copy, where the server can tell; empty
+  // otherwise.
+  reason: string;
+}
+
+// A message of a trace file that no copy of the ladder is.
+export interface RecordedMessage {
+  file_name: string;
+  index: number;
+  interface: string;
+  name: string;
+  time: string;
+  initiator: string;
+  target: string;
+}
+
+// The overlay of the trace files on a ladder. The ladder is still built
+// from the copies alone; the overlay only says which of them a file
+// holds.
+export interface TraceOverlay {
+  // Empty when no file holds a message of the ladder; copies is then
+  // empty too.
+  files: TraceFile[];
+  copies: CopyInTrace[];
+  unmatched: RecordedMessage[];
+  // Which bound stopped the server before it read every file that may
+  // hold a copy; empty when none did.
+  incomplete: string;
+}
+
 export class HttpError extends Error {
   readonly status: number;
 
@@ -422,6 +479,26 @@ export function fetchRegistrations(): Promise<Registration[]> {
 export function fetchCallMessages(callIds: readonly string[]): Promise<Message[]> {
   const query = callIds.map((id) => `call_id=${encodeURIComponent(id)}`).join("&");
   return getList(`/api/messages?${query}`, parseMessage);
+}
+
+// Which copies of these Call-IDs a trace file of the TCE holds. The
+// server answers 503 when it has no TCE.
+export async function fetchTraceOverlay(callIds: readonly string[]): Promise<TraceOverlay> {
+  const query = callIds.map((id) => `call_id=${encodeURIComponent(id)}`).join("&");
+  return parseTraceOverlay(await (await send(`/api/trace-overlay?${query}`)).json());
+}
+
+// Whether the server can overlay the trace files: the overlay of no
+// copy, which reads nothing from the TCE, answers 200, and a server
+// without a TCE answers 503.
+export async function traceOverlayAvailable(): Promise<boolean> {
+  try {
+    await fetchTraceOverlay([]);
+    return true;
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 503) return false;
+    throw error;
+  }
 }
 
 // The Call-IDs whose messages make the ladder of callId: every dialog of
@@ -622,6 +699,51 @@ export function parseMessage(value: unknown): Message {
     payload: string(o, "payload"),
     refs: array(o, "refs").map(parseSpecRef),
     sms: o["sms"] === undefined || o["sms"] === null ? null : parseShortMessage(o["sms"]),
+  };
+}
+
+export function parseTraceOverlay(value: unknown): TraceOverlay {
+  const o = object(value);
+  return {
+    files: array(o, "files").map((v) => {
+      const f = object(v);
+      return {
+        file_name: string(f, "file_name"),
+        start: string(f, "start"),
+        sender_type: string(f, "sender_type"),
+        sender_name: string(f, "sender_name"),
+        trace_reference: string(f, "trace_reference"),
+        trace_recording_session_reference: string(f, "trace_recording_session_reference"),
+      };
+    }),
+    copies: array(o, "copies").map((v) => {
+      const c = object(v);
+      return {
+        id: number(c, "id"),
+        recorded: array(c, "recorded").map((r) => {
+          const recording = object(r);
+          return {
+            file_name: string(recording, "file_name"),
+            index: number(recording, "index"),
+            interface: string(recording, "interface"),
+          };
+        }),
+        reason: optionalString(c, "reason") ?? "",
+      };
+    }),
+    unmatched: array(o, "unmatched").map((v) => {
+      const m = object(v);
+      return {
+        file_name: string(m, "file_name"),
+        index: number(m, "index"),
+        interface: string(m, "interface"),
+        name: string(m, "name"),
+        time: string(m, "time"),
+        initiator: string(m, "initiator"),
+        target: string(m, "target"),
+      };
+    }),
+    incomplete: optionalString(o, "incomplete") ?? "",
   };
 }
 

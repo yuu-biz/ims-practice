@@ -1,8 +1,9 @@
 // Draws a Ladder as SVG, and the details of one arrow for the side panel.
 
-import type { Message, ShortMessage } from "./api.ts";
+import type { Message, ShortMessage, TraceOverlay } from "./api.ts";
 import { clock, el } from "./dom.ts";
 import { columnLabel, inferredLink, type Arrow, type Ladder } from "./ladder.ts";
+import { badgeText, copyMarks, describeCopy, marksAnything, type CopyMark } from "./trace-overlay.ts";
 
 const svgNs = "http://www.w3.org/2000/svg";
 
@@ -10,6 +11,11 @@ const timeWidth = 80;
 const columnWidth = 180;
 const headerHeight = 44;
 const rowHeight = 28;
+// A row with the badges of the trace files under its arrow.
+const markedRowHeight = 44;
+// Where the arrow of a row runs, from the top of the row.
+const wireOffset = 20;
+const badgeHeight = 15;
 // Average width of a label character at 12px, to cut labels that would
 // run past the arrow.
 const charWidth = 6.6;
@@ -17,9 +23,19 @@ const charWidth = 6.6;
 // The key of an arrow that survives a redraw: the id of its first copy.
 export const arrowKey = (arrow: Arrow): number => arrow.messages[0]?.id ?? -1;
 
-export function renderLadder(ladder: Ladder, selectedKey: number | null, onSelect: (arrow: Arrow) => void): SVGSVGElement {
+// With an overlay that holds a file, each copy gets a badge under its
+// end of the arrow; without one, the ladder is drawn from the copies
+// alone, as it always is.
+export function renderLadder(
+  ladder: Ladder,
+  selectedKey: number | null,
+  onSelect: (arrow: Arrow) => void,
+  overlay: TraceOverlay | null = null,
+): SVGSVGElement {
+  const marked = marksAnything(overlay) ? overlay : null;
+  const rowStep = marked ? markedRowHeight : rowHeight;
   const width = timeWidth + columnWidth * ladder.columns.length;
-  const height = headerHeight + rowHeight * ladder.arrows.length + 12;
+  const height = headerHeight + rowStep * ladder.arrows.length + 12;
   const x = new Map(ladder.columns.map((c, i) => [c.host, timeWidth + columnWidth * (i + 0.5)]));
   const start = Date.parse(ladder.arrows[0]?.messages[0]?.time ?? "");
 
@@ -37,24 +53,27 @@ export function renderLadder(ladder: Ladder, selectedKey: number | null, onSelec
 
   const groups: SVGGElement[] = [];
   ladder.arrows.forEach((arrow, row) => {
-    const top = headerHeight + rowHeight * row;
-    const y = top + rowHeight - 8;
+    const top = headerHeight + rowStep * row;
+    const y = top + wireOffset;
     const x1 = x.get(arrow.from) ?? 0;
     const x2 = x.get(arrow.to) ?? 0;
     const elapsed = (Date.parse(arrow.messages[0]?.time ?? "") - start) / 1000;
 
+    const marks = marked ? copyMarks(arrow, marked) : [];
+    const said = marks.map((m) => `${columnLabel({ host: "", node: m.copy.node || undefined })}: ${badgeText(m) ?? "not read"}`);
     const group = svgElement("g", {
       class: `arrow ${arrow.protocol}`,
       tabindex: 0,
       role: "button",
       "aria-pressed": String(arrowKey(arrow) === selectedKey),
-      "aria-label": `${arrow.summary}, ${arrow.from} to ${arrow.to}`,
+      "aria-label": `${arrow.summary}, ${arrow.from} to ${arrow.to}${said.length > 0 ? `, trace files: ${said.join(", ")}` : ""}`,
     });
     group.append(
-      svgElement("rect", { x: 0, y: top, width, height: rowHeight, class: "band" }),
+      svgElement("rect", { x: 0, y: top, width, height: rowStep, class: "band" }),
       svgElement("title", {}, `${arrow.summary}\n${arrow.messages[0]?.src} -> ${arrow.messages[0]?.dst}`),
       svgElement("text", { x: 4, y, class: "time" }, Number.isNaN(elapsed) ? "" : `+${elapsed.toFixed(3)}s`),
       ...wire(arrow, x1, x2, y),
+      ...badges(marks, x1, x2, y + 5),
     );
     const select = () => {
       for (const g of groups) g.setAttribute("aria-pressed", String(g === group));
@@ -94,6 +113,36 @@ function wire(arrow: Arrow, x1: number, x2: number, y: number): SVGElement[] {
   ];
 }
 
+// The badges of the copies of an arrow, each under the end of the
+// arrow where its node stands, inside the arrow; both to the left of the
+// lifeline for an arrow that turns back to its own column.
+function badges(marks: CopyMark[], x1: number, x2: number, top: number): SVGElement[] {
+  const out: SVGElement[] = [];
+  let loopRight = x1 - 6;
+  for (const mark of marks) {
+    const text = badgeText(mark);
+    if (text === null) continue;
+    const w = text.length * charWidth + 10;
+    let left: number;
+    if (x1 === x2) {
+      left = loopRight - w;
+      loopRight = left - 4;
+    } else if (mark.end === "from") {
+      left = x2 > x1 ? x1 + 6 : x1 - 6 - w;
+    } else {
+      left = x2 > x1 ? x2 - 12 - w : x2 + 12;
+    }
+    const kind = mark.trace?.recorded.length ? "recorded" : "none";
+    const g = svgElement("g", { class: `badge ${kind}` });
+    g.append(
+      svgElement("rect", { x: left, y: top, width: w, height: badgeHeight, rx: 3 }),
+      svgElement("text", { x: left + w / 2, y: top + badgeHeight - 4, "text-anchor": "middle" }, text),
+    );
+    out.push(g);
+  }
+  return out;
+}
+
 function fit(label: string, width: number): string {
   const max = Math.max(4, Math.floor(width / charWidth));
   return label.length <= max ? label : `${label.slice(0, max - 1)}…`;
@@ -129,9 +178,10 @@ function svgElement<K extends keyof SVGElementTagNameMap>(
   return element;
 }
 
-// The side panel for one arrow: where it went, who reported it, its spec
+// The side panel for one arrow: where it went, who reported it, what
+// the trace files hold of each copy when they are overlaid, its spec
 // references and its payload.
-export function renderDetail(arrow: Arrow, ladder: Ladder): Node[] {
+export function renderDetail(arrow: Arrow, ladder: Ladder, overlay: TraceOverlay | null = null): Node[] {
   const first = arrow.messages[0] as Message;
   const label = (host: string) => {
     const column = ladder.columns.find((c) => c.host === host);
@@ -161,11 +211,28 @@ export function renderDetail(arrow: Arrow, ladder: Ladder): Node[] {
         : []),
       ...(link === null ? [] : [el("dt", {}, "Link to this ladder"), el("dd", {}, link)]),
     ),
+    ...(marksAnything(overlay) ? renderTraceFiles(arrow, overlay) : []),
     el("h4", {}, "Spec references"),
     refs.length > 0 ? el("ul", {}, ...refs) : el("p", { className: "note" }, "None given."),
     ...(first.sms === null ? [] : renderShortMessage(first.sms)),
     el("h4", {}, "Payload"),
     el("pre", {}, readablePayload(first)),
+  ];
+}
+
+// Of each copy of the arrow, the trace files that hold it, or that none
+// does.
+function renderTraceFiles(arrow: Arrow, overlay: TraceOverlay): Node[] {
+  return [
+    el("h4", {}, "Trace files"),
+    el(
+      "dl",
+      { className: "trace-files" },
+      ...copyMarks(arrow, overlay).flatMap((mark) => {
+        const { who, lines } = describeCopy(mark, overlay);
+        return [el("dt", {}, who), ...lines.map((line) => el("dd", {}, line))];
+      }),
+    ),
   ];
 }
 

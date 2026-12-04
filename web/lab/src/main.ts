@@ -3,9 +3,10 @@
 // subscriptions the HSS holds, and for a selected call or registration
 // a ladder diagram of its SIP and Cx messages with each message's
 // payload and spec
-// references. Through the server it also drives the UE simulators, the
-// procedures that the EPC stub starts on its own, and the faults of the
-// fault agent.
+// references. When the reader asks, it marks on the ladder the copies
+// that a trace file of the TCE holds. Through the server it also drives
+// the UE simulators, the procedures that the EPC stub starts on its own,
+// and the faults of the fault agent.
 
 import "./style.css";
 import {
@@ -13,13 +14,16 @@ import {
   fetchCalls,
   fetchRegistrations,
   fetchSubscribers,
+  fetchTraceOverlay,
   HttpError,
   ladderCallIds,
   parseMessage,
+  traceOverlayAvailable,
   type Call,
   type Message,
   type Registration,
   type Subscriber,
+  type TraceOverlay,
 } from "./api.ts";
 import { byId, clock, el, fillTable, type Child } from "./dom.ts";
 import { mountEPCPanel } from "./epc-panel.ts";
@@ -27,6 +31,7 @@ import { mountFaultPanel } from "./fault-panel.ts";
 import { buildLadder, type Ladder } from "./ladder.ts";
 import { arrowKey, renderDetail, renderLadder } from "./ladder-svg.ts";
 import { ladderText } from "./ladder-text.ts";
+import { marksAnything, overlayNotes, unmatchedLines } from "./trace-overlay.ts";
 import { mountUEPanel } from "./ue-cards.ts";
 
 const view = {
@@ -40,6 +45,10 @@ const view = {
   // The ladder now drawn, which the Copy as text button writes out.
   ladder: { columns: [], arrows: [] } as Ladder,
   selectedArrow: null as number | null,
+  // The trace files over the ladder: off for each ladder until the
+  // reader switches them on, and read again only when the reader asks.
+  traceOn: false,
+  overlay: null as TraceOverlay | null,
   // The HSS subscriptions last loaded, which give the UE panel the tel
   // URI to call.
   subscribers: [] as Subscriber[],
@@ -51,6 +60,10 @@ const detailBox = byId<HTMLElement>("detail");
 const copyButton = byId<HTMLButtonElement>("ladder-copy");
 const copyNote = byId<HTMLSpanElement>("ladder-copy-note");
 const ladderTextBox = byId<HTMLPreElement>("ladder-text");
+const traceControl = byId<HTMLSpanElement>("ladder-trace-control");
+const traceBox = byId<HTMLInputElement>("ladder-trace");
+const traceRefresh = byId<HTMLButtonElement>("ladder-trace-refresh");
+const traceNote = byId<HTMLDivElement>("ladder-trace-note");
 const registrationsTable = byId<HTMLTableElement>("registrations");
 const subscribersTable = byId<HTMLTableElement>("subscribers");
 
@@ -111,7 +124,11 @@ function callRow(call: Call): (string | Node)[] {
 async function selectCall(dialogCallId: string): Promise<void> {
   const legs = ladderCallIds(view.calls, dialogCallId);
   const callId = legs[0] ?? dialogCallId;
-  if (view.selectedCallId !== callId) view.selectedArrow = null;
+  if (view.selectedCallId !== callId) {
+    view.selectedArrow = null;
+    setTrace(false);
+  }
+  traceBox.disabled = false;
   copyNote.textContent = "";
   ladderTextBox.hidden = true;
   view.selectedCallId = callId;
@@ -164,27 +181,103 @@ function drawLadder(): void {
   // The ladder of a call that goes on grows; the text shown for copying
   // grows with it.
   if (!ladderTextBox.hidden) ladderTextBox.textContent = ladderText(ladder);
+  const overlay = view.traceOn ? view.overlay : null;
   const legend = el(
     "p",
     { className: "legend" },
     el("span", { className: "sip" }, "SIP"),
     el("span", { className: "diameter" }, "Diameter (Cx)"),
+    ...(marksAnything(overlay)
+      ? [
+          el("span", {}, el("span", { className: "badge-key recorded" }, "Gm"), " in a trace file, on that interface"),
+          el("span", {}, el("span", { className: "badge-key none" }, "no file"), " in none"),
+        ]
+      : []),
   );
   ladderBox.replaceChildren(
     legend,
-    renderLadder(ladder, view.selectedArrow, (arrow) => {
-      view.selectedArrow = arrowKey(arrow);
-      detailBox.replaceChildren(...renderDetail(arrow, ladder));
-      detailBox.hidden = false;
-    }),
+    renderLadder(
+      ladder,
+      view.selectedArrow,
+      (arrow) => {
+        view.selectedArrow = arrowKey(arrow);
+        detailBox.replaceChildren(...renderDetail(arrow, ladder, overlay));
+        detailBox.hidden = false;
+      },
+      overlay,
+    ),
   );
   const selected = ladder.arrows.find((a) => arrowKey(a) === view.selectedArrow);
   detailBox.hidden = selected === undefined;
-  if (selected) detailBox.replaceChildren(...renderDetail(selected, ladder));
+  if (selected) detailBox.replaceChildren(...renderDetail(selected, ladder, overlay));
+  showTraceNotes(ladder, overlay);
   showNote(
     "ladder-note",
     `${ladder.arrows.length} messages. Select an arrow to see its payload and spec references.`,
     false,
+  );
+}
+
+// setTrace switches the overlay of the trace files on or off for the
+// ladder now drawn. Off, the ladder is the one of the copies alone.
+function setTrace(on: boolean): void {
+  view.traceOn = on;
+  view.overlay = null;
+  traceBox.checked = on;
+  traceRefresh.hidden = !on;
+  traceNote.hidden = true;
+  traceNote.replaceChildren();
+}
+
+// readTraceFiles asks the server which copies of the ladder a trace
+// file holds. The server reads the files from the TCE for each request
+// and keeps none of them, so the page asks when the reader switches the
+// overlay on and when the reader asks again, and at no other time.
+async function readTraceFiles(): Promise<void> {
+  const callId = view.selectedCallId;
+  if (callId === null || !view.traceOn) return;
+  traceRefresh.disabled = true;
+  traceNote.hidden = false;
+  traceNote.replaceChildren(el("p", { className: "note" }, "Reading the trace files of the TCE..."));
+  try {
+    const overlay = await fetchTraceOverlay(view.selectedLegs);
+    if (view.selectedCallId !== callId || !view.traceOn) return;
+    view.overlay = overlay;
+    drawLadder();
+  } catch (error) {
+    if (view.selectedCallId !== callId || !view.traceOn) return;
+    view.overlay = null;
+    drawLadder();
+    traceNote.hidden = false;
+    traceNote.replaceChildren(el("p", { className: "note error" }, `Could not read the trace files: ${describe(error)}`));
+  } finally {
+    traceRefresh.disabled = false;
+  }
+}
+
+// The notes under the ladder of what the trace files cover, and the
+// messages of the files that no copy on the ladder is.
+function showTraceNotes(ladder: Ladder, overlay: TraceOverlay | null): void {
+  if (overlay === null) {
+    if (!view.traceOn) traceNote.hidden = true;
+    return;
+  }
+  const unmatched = unmatchedLines(overlay);
+  traceNote.hidden = false;
+  traceNote.replaceChildren(
+    ...overlayNotes(overlay, ladder).map((text, i) =>
+      el("p", { className: i > 0 && text === overlay.incomplete ? "note error" : "note" }, text),
+    ),
+    ...(unmatched.length === 0
+      ? []
+      : [
+          el(
+            "p",
+            { className: "note" },
+            `${unmatched.length === 1 ? "1 message" : `${unmatched.length} messages`} of the files ${unmatched.length === 1 ? "is" : "are"} no copy on this ladder:`,
+          ),
+          el("ul", { className: "unmatched" }, ...unmatched.map((line) => el("li", {}, line))),
+        ]),
   );
 }
 
@@ -311,6 +404,21 @@ function listen(): void {
 }
 
 copyButton.addEventListener("click", () => void copyLadderAsText());
+traceBox.addEventListener("change", () => {
+  setTrace(traceBox.checked);
+  if (traceBox.checked) void readTraceFiles();
+  else drawLadder();
+});
+traceRefresh.addEventListener("click", () => void readTraceFiles());
+// The switch is there only when the server has a TCE to read.
+void traceOverlayAvailable().then(
+  (available) => {
+    traceControl.hidden = !available;
+  },
+  () => {
+    traceControl.hidden = true;
+  },
+);
 
 const renderUEPanel = mountUEPanel(byId("ues"), byId("ues-note"), {
   subscribers: () => view.subscribers,

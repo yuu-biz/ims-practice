@@ -315,6 +315,7 @@ td .muted {
 
 .ladder-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.75rem;
   align-items: center;
   margin: 0.5rem 0;
@@ -432,9 +433,61 @@ td .muted {
   fill: var(--diameter);
 }
 
+/* The badges of the trace files: under each end of an arrow, the copy
+   of the node at that end. A filled badge names the interface that a
+   trace file has the copy on; a dashed one says that no file has it. */
+.ladder .badge text {
+  font: 11px var(--mono);
+}
+
+.ladder .badge.recorded rect {
+  fill: var(--accent);
+}
+
+.ladder .badge.recorded text {
+  fill: var(--panel);
+  font-weight: 600;
+}
+
+.ladder .badge.none rect {
+  fill: var(--panel);
+  stroke: var(--muted);
+  stroke-dasharray: 3 2;
+}
+
+.ladder .badge.none text {
+  fill: var(--muted);
+}
+
+/* Shown only when the server has a TCE: the rule leaves the hidden
+   attribute to hide it. */
+.ladder-trace:not([hidden]) {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.trace-notes {
+  margin: 0 0 0.5rem;
+}
+
+.trace-notes .note {
+  margin: 0.15rem 0;
+}
+
+.trace-notes .unmatched {
+  margin: 0.15rem 0 0.5rem;
+  padding-left: 1.25rem;
+  color: var(--muted);
+  font: 0.8rem var(--mono);
+  overflow-wrap: anywhere;
+}
+
 .legend {
   display: flex;
-  gap: 1.25rem;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.25rem;
   margin: 0 0 0.5rem;
   color: var(--muted);
   font-size: 0.85rem;
@@ -453,6 +506,27 @@ td .muted {
 .legend .diameter::before {
   border-top: 2px dashed var(--diameter);
 }
+
+.legend .badge-key {
+  display: inline-block;
+  padding: 0 0.35rem;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  font: 600 11px/1.4 var(--mono);
+  vertical-align: 1px;
+}
+
+.legend .badge-key.recorded {
+  background: var(--accent);
+  color: var(--panel);
+}
+
+.legend .badge-key.none {
+  border: 1px dashed var(--muted);
+  color: var(--muted);
+  font-weight: 400;
+}
+
 
 .detail {
   position: sticky;
@@ -505,4 +579,25 @@ td .muted {
   background: var(--bg);
   font: 12px/1.4 var(--mono);
   white-space: pre;
+}
+
+/* Each copy of the arrow, then what the trace files hold of it, one
+   line each. */
+.detail dl.trace-files {
+  display: block;
+}
+
+.detail .trace-files dt {
+  margin-top: 0.4rem;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.detail .trace-files dt:first-child {
+  margin-top: 0;
+}
+
+.detail .trace-files dd {
+  margin-left: 0.75rem;
+  font-family: var(--sans);
 }

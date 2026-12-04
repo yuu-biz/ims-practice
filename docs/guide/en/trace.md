@@ -295,7 +295,7 @@ The nodes of this network send a HEP copy of every message to the Lab (see [Copi
 | What it holds | Every SIP and Diameter message: Cx, Rx and ISC too. | The interfaces of TS 32.422 5.5 alone, which are Gm and Mw at the P-CSCF and Mw, Mg, Mr and Mi at the S-CSCF. In this network that is Gm and Mw at the P-CSCF and Mw alone at the S-CSCF: no message here crosses Mg, Mr or Mi. No Diameter. |
 | Form | HEP3 over UDP to port 9060. | The XML of TS 32.423, over FTP to the TCE. |
 | The standard | Outside 3GPP. | TS 32.421, TS 32.422 and TS 32.423. |
-| Who reads it | The ladder and the registrations of the Lab. | The files of a job in the OAM. |
+| Who reads it | The ladder and the registrations of the Lab. | The files of a job in the OAM. The Lab reads them too, to mark on its ladder the copies that a file holds. |
 | Keys | The `ck` and `ik` of IMS AKA as they are. | The values of `ck` and `ik` as zeros. |
 | When it loses something | A copy is dropped when the queue of the sender is full. | A message is lost when the queue of the recorder is full, when the store fails, or when the node cannot tell its interface; a file when every attempt to send it fails or the TCE turns it down. A request that the transaction layer took in as a retransmission is never recorded. |
 
@@ -304,6 +304,8 @@ To read one call both ways:
 1. Take the Call-ID of a message of a file, from the messages of step 5, or from the INVITE of UE 1 in the capture.
 2. In Wireshark, `sip.Call-ID == "<Call-ID>"` shows the messages of that Call-ID on the wire, and `udp.dstport == 9060 && udp contains "<Call-ID>"` shows the HEP copies of them. Wireshark has no HEP dissector, so the second filter finds the Call-ID in the bytes of the copies.
 3. Compare. The capture has the INVITE between the S-CSCF and the MMTel AS; the file of the S-CSCF does not. The leg that the AS sends back has another Call-ID, and it is in another file. UE 2's call to UE 3 is in the capture and in the HEP copies, and in no file.
+
+The Lab does the comparison on its ladder: tick **Trace files** above the ladder of the call, and each copy that a file holds gets a badge with its interface, and every other copy a `no file`. [Mark the copies that a subscriber trace recorded](lab.md#mark-the-copies-that-a-subscriber-trace-recorded) says how to read it, with this call as its example.
 
 The keys show the other difference. In an IMS AKA registration, as in [The VoLTE call flow](volte.md), the 401 that the S-CSCF sends to the P-CSCF has `ck` and `ik` in its WWW-Authenticate header field. The HEP copy and the capture have the values; a trace file of that 401 has the same number of zeros in their place. The function `ZeroKeys` in [`internal/trace/recorder/keys.go`](../../../internal/trace/recorder/keys.go) does it, and its test `TestZeroKeys` in [`internal/trace/recorder/recorder_test.go`](../../../internal/trace/recorder/recorder_test.go) checks that the other octets of the message stay as they were.
 
@@ -319,10 +321,10 @@ The keys show the other difference. In an IMS AKA registration, as in [The VoLTE
 | `ftp.response.code == 226` | The TCE has the file. |
 | `ftp-data` | The data connections, which carry the XML of each file. |
 | `ftp.response.code >= 400` | A reply that refuses a login or a file. It must find nothing. |
-| `http.request.uri contains "/tce/v1/trace-sessions/"` | The OAM reading the files of a job from the TCE. |
+| `http.request.uri contains "/tce/v1/trace-sessions/"` | The OAM reading the files of a job from the TCE, and the Lab reading them for its ladder. |
 | `udp.dstport == 9060 && udp contains "<Call-ID>"` | The HEP copies of the messages of one Call-ID. |
 
-`scripts/e2e-trace.sh` runs the steps of this guide on its own: UE 1's call, UE 2's call to UE 3, the deactivation and a call after it. It checks the 13 files of the table, their interfaces and their messages, that no file holds a Call-ID of UE 2's call, and the activation, the call, the upload and the deactivation in the capture. In that capture it checks what each row of this table finds, and runs the filters of the table themselves too: a filter that finds no frame fails the run, and so does one that finds a frame when its row says it must find nothing. It leaves the capture in `captures/`, and the files, their messages and the logs of the UEs in `e2e-out/trace/`.
+`scripts/e2e-trace.sh` runs the steps of this guide on its own: UE 1's call, UE 2's call to UE 3, the deactivation and a call after it. It checks the 13 files of the table, their interfaces and their messages, that no file holds a Call-ID of UE 2's call, what the Lab marks on the ladders of the two calls, and the activation, the call, the upload and the deactivation in the capture. In that capture it checks what each row of this table finds, and runs the filters of the table themselves too: a filter that finds no frame fails the run, and so does one that finds a frame when its row says it must find nothing. It leaves the capture in `captures/`, and the files, their messages, what the Lab marked and the logs of the UEs in `e2e-out/trace/`.
 
 ## Where the code is
 
