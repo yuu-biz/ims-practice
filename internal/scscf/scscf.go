@@ -286,7 +286,7 @@ func (s *SCSCF) register(st *sip.ServerTransaction) {
 		integrity = creds.IntegrityProtected()
 	}
 	seconds, wildcard, err := sip.RequestedExpires(req)
-	if err != nil {
+	if err != nil || unreadableContact(req) {
 		s.respond(st, 400, nil)
 		return
 	}
@@ -1276,6 +1276,19 @@ func bindingParams(params sip.Params) sip.Params {
 		}
 	}
 	return kept
+}
+
+// unreadableContact reports a REGISTER whose Contact names a sip or sips
+// URI that does not read as one (sip.MalformedSIPURI), which the S-CSCF
+// cannot bind and answers with 400 (RFC 3261 21.4.1): the binding is
+// where the S-CSCF sends the requests to the user, and the P-CSCF binds
+// the registration to the contact address (TS 24.229 5.2.2.1).
+// A URI of another scheme is left alone, since a Contact may hold any
+// scheme (RFC 3261 10.2.1). "*" and a Contact that is no name-addr are
+// for RequestedExpires to refuse.
+func unreadableContact(req *sip.Message) bool {
+	contact, err := sip.ParseNameAddr(req.Get("Contact"))
+	return err == nil && sip.MalformedSIPURI(contact.URI)
 }
 
 func sameURI(a, b string) bool {
