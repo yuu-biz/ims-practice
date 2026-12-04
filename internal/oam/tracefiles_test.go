@@ -2,6 +2,7 @@ package oam
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -346,5 +347,90 @@ func TestAnActiveJobSendsNothingToANodeOutOfTheInventory(t *testing.T) {
 	}
 	if n := got.Nodes[1]; n.Deactivation.NotInInventory || !n.Deactivation.succeeded() {
 		t.Errorf("the deactivation of pcscf-1 back in the inventory: %+v", n.Deactivation)
+	}
+}
+
+// TestTheAnswersOfTheTCEAreBounded: the OAM reads at most a bound of
+// each answer of the TCE, and an answer beyond it is a 502, not one that
+// it holds in memory whole. An answer at the bound passes.
+func TestTheAnswersOfTheTCEAreBounded(t *testing.T) {
+	ts, tceServer, _ := newFileServer(t)
+	job := ts.createJob(t, traceJobBody(tracedUser))
+	name, _ := tceServer.putFile(t, job.TraceReference, 1)
+	jobPath := "/oam/v1/trace-jobs/" + job.TraceReference.String()
+	// A message list of many messages, far longer than a short bound and
+	// within the bound of the OAM.
+	var many tce.MessageList
+	for range 400 {
+		many.Messages = append(many.Messages, tce.Message{Interface: "Gm", Name: "REGISTER", Time: time.Unix(0, 0).UTC(),
+			Initiator: tce.Endpoint{Address: "192.0.2.10:5060"}, Target: tce.Endpoint{Address: "192.0.2.20:5060"}, SIP: traceRegister})
+	}
+	manyBody, err := json.Marshal(many)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		name, path string
+		body       []byte
+		want       int
+	}{
+		{"a file at the bound", "/files/" + name, []byte(strings.Repeat("x", tce.MaxFileSize)), http.StatusOK},
+		{"a file beyond the bound", "/files/" + name, []byte(strings.Repeat("x", tce.MaxFileSize+1)), http.StatusBadGateway},
+		{"many messages", "/files/" + name + "/messages", manyBody, http.StatusOK},
+		{"messages beyond the bound", "/files/" + name + "/messages", []byte(strings.Repeat(" ", maxMessagesBody+1)), http.StatusBadGateway},
+		{"a list beyond the bound", "/files", []byte(strings.Repeat(" ", maxFileListBody+1)), http.StatusBadGateway},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tceServer.setAnswer(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write(tt.body)
+			})
+			status, b := ts.call(t, "GET", jobPath+tt.path, "")
+			if status != tt.want {
+				t.Errorf("= %d (%d octets), want %d", status, len(b), tt.want)
+			}
+			if status == http.StatusOK && len(b) < len(tt.body)-1 {
+				t.Errorf("the answer is %d octets of %d", len(b), len(tt.body))
+			}
+		})
+	}
+}
+
+// TestEverySegmentToTheTCEIsEscaped: a file name with a slash in it stays
+// one segment of the path to the TCE, for the messages too.
+func TestEverySegmentToTheTCEIsEscaped(t *testing.T) {
+	ts, tceServer, _ := newFileServer(t)
+	job := ts.createJob(t, traceJobBody(tracedUser))
+	name, _ := tceServer.putFile(t, job.TraceReference, 1)
+	jobPath := "/oam/v1/trace-jobs/" + job.TraceReference.String()
+	for _, path := range []string{"/files/" + job.TraceReference.String() + "%2F" + name, "/files/" + job.TraceReference.String() + "%2F" + name + "/messages"} {
+		if status, b := ts.call(t, "GET", jobPath+path, ""); status != http.StatusBadRequest {
+			t.Errorf("GET %s = %d %s, want the 400 of the TCE for a name that is no file name", path, status, b)
+		}
+	}
+}
+
+// endless is a body that never ends, which counts what is read of it.
+type endless struct{ read int64 }
+
+func (e *endless) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = 'x'
+	}
+	e.read += int64(len(p))
+	return len(p), nil
+}
+
+// TestAnAnswerOfTheTCEIsReadToItsBoundAlone: of an answer that never
+// ends, the OAM reads one octet past its bound and stops, so that the
+// answer takes no more memory than the bound.
+func TestAnAnswerOfTheTCEIsReadToItsBoundAlone(t *testing.T) {
+	const limit = 1 << 10
+	body := &endless{}
+	if _, err := readBounded(&http.Response{Body: io.NopCloser(body)}, limit); !errors.Is(err, ErrUpstream) {
+		t.Errorf("readBounded of an endless answer: %v, want ErrUpstream", err)
+	}
+	if body.read > limit+1 {
+		t.Errorf("readBounded read %d octets for a bound of %d", body.read, limit)
 	}
 }
