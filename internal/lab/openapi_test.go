@@ -11,8 +11,8 @@ import (
 )
 
 // TestOpenAPI sends a request to each operation of openapi.yaml, through
-// a Lab whose HSS, EPC stub, fault agent and UE simulator are fakes that
-// answer 200 with an empty JSON object. What the Lab derives from the
+// a Lab whose HSS, EPC stub, fault agent, TCE and UE simulator are fakes
+// that answer 200 with an empty JSON object. What the Lab derives from the
 // messages is checked by the other tests, whose harness checks every
 // exchange against the document too.
 //
@@ -28,6 +28,7 @@ func TestOpenAPI(t *testing.T) {
 		HSSProvisioning: backend(),
 		EPC:             backend(),
 		FaultAgent:      backend(),
+		TCE:             backend(),
 		UEs:             []UESimulator{{"phone1", backend()}},
 	})
 	h.along(toCallee, invite("call-api@172.28.0.100"))
@@ -78,6 +79,8 @@ func TestOpenAPI(t *testing.T) {
 	send("GET", "/api/calls", "", 200)
 	send("GET", "/api/registrations", "", 200)
 	send("GET", "/api/events", "", 200)
+	send("GET", "/api/trace-overlay?call_id=call-api@172.28.0.100", "", 200)
+	send("GET", "/api/trace-overlay?call_id=%zz", "", 400)
 	send("GET", "/api/subscribers", "", 200)
 	send("GET", "/api/epc/ues", "", 200)
 	send("GET", "/api/epc/ues/001010000000001", "", 200)

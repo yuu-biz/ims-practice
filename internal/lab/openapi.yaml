@@ -5,7 +5,9 @@ info:
   description: |
     The Lab collects the HEP copies that the nodes send of every SIP and
     Diameter message, derives the calls and the registrations from the
-    SIP messages alone, and serves them to its web UI. It also forwards
+    SIP messages alone, and serves them to its web UI. With a TCE, it
+    marks on the copies of a ladder those that the trace files of a
+    subscriber trace hold, and changes nothing of the ladder. It also forwards
     the requests of the UI to the HSS provisioning API, the EPC stub, the
     fault agent and the UE simulators. This API is this project's own.
 
@@ -106,6 +108,53 @@ paths:
           description: The events.
           content:
             text/event-stream: {}
+  /api/trace-overlay:
+    get:
+      operationId: getTraceOverlay
+      summary: Which copies of some Call-IDs a trace file of the TCE holds.
+      description: |
+        The copies are those that /api/messages gives for the same
+        call_id. The Lab reads, from the TCE, the files that start close
+        enough to the times of the copies to hold one, and keeps nothing
+        of them. A file holds a copy when the file is of the node that
+        made the copy, and one of its messages went the same way between
+        the same two ends with the same octets, the values of ck and ik
+        as zeros, as a file holds them (TS 32.423 4.1). The answer tells
+        where each copy is, and not what a file holds. The ladder is
+        built from the copies alone, whatever the answer says.
+
+        With no call_id the answer is the overlay of no copy, and the
+        Lab reads nothing from the TCE: a page asks so to learn whether
+        the overlay is available. A bound of what one overlay reads
+        that stops the Lab before it has read every file that may hold
+        a copy is said in incomplete.
+      parameters:
+        - name: call_id
+          in: query
+          description: Mark the copies of this Call-ID; may be given several times.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The overlay.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TraceOverlay'
+        '400':
+          $ref: '#/components/responses/Error'
+        '502':
+          description: The TCE did not answer in time, or not with what its API gives.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: No TCE is configured.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/subscribers:
     get:
       operationId: getSubscribers
@@ -425,6 +474,96 @@ components:
     Time:
       type: string
       format: date-time
+    TraceOverlay:
+      type: object
+      required: [files, copies, unmatched]
+      properties:
+        files:
+          description: |
+            The trace files that hold a message of the Call-IDs, the
+            earliest first, as the TCE lists them. Empty when none does:
+            no recording of them has ended yet, or none of their users is
+            traced. copies is then empty too.
+          type: array
+          items:
+            $ref: '../tce/openapi.yaml#/components/schemas/StoredFile'
+        copies:
+          description: Of each copy of the Call-IDs, in the order of /api/messages, whether a file holds it.
+          type: array
+          items:
+            $ref: '#/components/schemas/CopyInTrace'
+        unmatched:
+          description: The messages of the files that no copy is, as one whose copy was lost on its way to the Lab.
+          type: array
+          items:
+            $ref: '#/components/schemas/RecordedMessage'
+        incomplete:
+          description: Which bound of one overlay stopped the Lab before it read every file that may hold a copy; absent when it read them all.
+          type: string
+      additionalProperties: false
+    CopyInTrace:
+      type: object
+      required: [id, recorded]
+      properties:
+        id:
+          description: The id of the copy in /api/messages.
+          type: integer
+          minimum: 0
+        recorded:
+          description: |
+            The files that hold the copy, each with the interface that
+            the node recorded it on. Two files hold the same copy when
+            the node records the call for two Trace Sessions.
+          type: array
+          items:
+            type: object
+            required: [file_name, index, interface]
+            properties:
+              file_name:
+                type: string
+              index:
+                description: The place of the message in the file, from 0, as the messages of the file are listed by the TCE.
+                type: integer
+                minimum: 0
+              interface:
+                description: Such as Gm or Mw (TS 32.422 5.5).
+                type: string
+            additionalProperties: false
+        reason:
+          description: |
+            Why no file holds the copy, when the Lab can tell from the
+            copy alone: it is of a node that records no trace here, or
+            Diameter at a node that records one. Absent otherwise: a
+            node records no message of an interface that its Trace
+            Session leaves out, and loses one when its queue is full or
+            its store fails, and a file shows neither.
+          type: string
+      additionalProperties: false
+    RecordedMessage:
+      description: A message of a trace file that no copy is.
+      type: object
+      required: [file_name, index, interface, name, time, initiator, target]
+      properties:
+        file_name:
+          type: string
+        index:
+          description: The place of the message in its file, from 0.
+          type: integer
+          minimum: 0
+        interface:
+          type: string
+        name:
+          description: The method of a request, or the status code and reason phrase of a response.
+          type: string
+        time:
+          $ref: '#/components/schemas/Time'
+        initiator:
+          description: The IP address and port of the end that sent the message.
+          type: string
+        target:
+          description: The IP address and port of the end that received it.
+          type: string
+      additionalProperties: false
     Message:
       description: One captured copy of a SIP or Diameter message.
       type: object
