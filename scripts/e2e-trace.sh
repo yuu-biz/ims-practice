@@ -8,11 +8,13 @@
 # the files through the OAM API: exactly the files that one call of
 # UE 1 makes in this deployment, from the P-CSCF on Gm and Mw, from the
 # S-CSCF on Mw, with nothing between the S-CSCF and an application
-# server (ISC), and no message of UE 2's call.
-# After the OAM deactivates the job, a call of UE 1 adds no file. The
-# capture shows the activation, the call, the upload of the files over
-# FTP and the deactivation, and the HEP copies of UE 2's call that the
-# trace left out.
+# server (ISC), and no message of UE 2's call. The Lab reads the same
+# files from the TCE and marks the copies of its ladder of UE 1's call
+# that a file holds, on Gm and Mw, none on Cx or ISC, and no copy of
+# UE 2's call. After the OAM deactivates the job, a call of UE 1 adds
+# no file. The capture shows the activation, the call, the upload of
+# the files over FTP and the deactivation, and the HEP copies of UE 2's
+# call that the trace left out.
 #
 # The deployment is the one of compose.yaml. Neither the OAM API nor the
 # API of the TCE is published on the host, so every request goes from
@@ -70,6 +72,7 @@ pcscf=172.28.0.40
 scscf=172.28.0.30
 oam=172.28.0.65
 tce=172.28.0.67
+lab=172.28.0.60
 
 # A file of a Trace Recording Session reaches the TCE T4, 5 s, after
 # the response that ended the recording, once an instance of the role
@@ -431,6 +434,98 @@ else
 	fail=1
 fi
 
+# The Lab reads the files from the TCE and marks, on the copies of a
+# ladder, those that a file holds; the ladder stays as the copies make
+# it. Of UE 1's call, the P-CSCF's copies are in its file on Gm and Mw,
+# the S-CSCF's on Mw. No copy on Cx, nor on ISC between the S-CSCF and
+# the MMTel AS, is in a file: TS 32.422 5.5 lists neither for the
+# S-CSCF or the P-CSCF. No file covers UE 2's call to UE 3.
+echo "the trace files on the ladders of the Lab"
+invite1="$(call_id_of "$out/ue1-call.log" INVITE)" || true
+# lab_overlay CALL-ID OUT keeps in OUT the legs of the call that has the
+# Call-ID among its dialogs, the overlay of the trace files on them, and
+# their copies, as the page of the Lab reads them.
+lab_overlay() {
+	"$python" - "$1" "$2" <<'PY'
+import json, sys, urllib.parse, urllib.request
+call_id, out = sys.argv[1], sys.argv[2]
+get = lambda path: json.load(urllib.request.urlopen("http://localhost:8080" + path, timeout=30))
+legs = next((c["legs"] for c in get("/api/calls") if call_id in c["legs"]), [call_id])
+query = urllib.parse.urlencode([("call_id", leg) for leg in legs])
+with open(out, "w") as f:
+    json.dump({"legs": legs, "overlay": get("/api/trace-overlay?" + query), "copies": get("/api/messages?" + query)}, f, indent=1)
+PY
+}
+# overlay_check FILE target|other prints what the overlay in FILE shows,
+# a FAIL line for each check that it does not pass.
+overlay_check() {
+	"$python" - "$1" "$2" <<'PY'
+import json, sys
+seen = json.load(open(sys.argv[1]))
+overlay, copies, mode = seen["overlay"], seen["copies"], sys.argv[2]
+if mode == "other":
+    if overlay["files"] or overlay["copies"] or not copies:
+        print("FAIL the overlay of UE 2's call to UE 3 is %d files and %d marked copies, of %d copies; want no file" % (len(overlay["files"]), len(overlay["copies"]), len(copies)))
+    else:
+        print("ok   no trace file covers UE 2's call to UE 3, and the Lab draws its %d copies as they are" % len(copies))
+    sys.exit()
+host = lambda address: address.rsplit(":", 1)[0]
+own = lambda c: host(c["src"] if c["direction"] == "send" else c["dst"])
+mmtel = {own(c) for c in copies if c["node"] == "mmtel"}
+marks = {c["id"]: c for c in overlay["copies"]}
+if overlay.get("incomplete"):
+    print("FAIL the overlay is incomplete: " + overlay["incomplete"])
+senders = sorted({f["sender_type"] for f in overlay["files"]})
+if senders != ["PCSCF", "SCSCF"]:
+    print("FAIL the files of UE 1's call are of %s, want the P-CSCF and the S-CSCF" % senders)
+for m in overlay["unmatched"]:
+    print("FAIL %s, message %d, %s on %s, %s -> %s, is no copy of the Lab" % (m["file_name"], m["index"], m["name"], m["interface"], m["initiator"], m["target"]))
+interfaces, recorded, cx, isc = {"pcscf": set(), "scscf": set()}, 0, 0, 0
+for c in copies:
+    mark = marks.get(c["id"])
+    if mark is None:
+        print("FAIL the overlay says nothing of the %s's copy of %s" % (c["node"], c["summary"]))
+        continue
+    on = {r["interface"] for r in mark["recorded"]}
+    if c["protocol"] == "diameter":
+        cx += 1
+        if on or not mark.get("reason"):
+            print("FAIL the %s's copy of %s is in a file on %s, or has no reason: %s" % (c["node"], c["summary"], sorted(on), mark))
+        continue
+    if c["node"] == "mmtel" or (c["node"] == "scscf" and {host(c["src"]), host(c["dst"])} & mmtel):
+        isc += 1
+        if on:
+            print("FAIL the %s's copy of %s, %s -> %s, on ISC is in a file on %s" % (c["node"], c["summary"], c["src"], c["dst"], sorted(on)))
+        continue
+    if on:
+        recorded += 1
+        if c["node"] in interfaces:
+            interfaces[c["node"]] |= on
+        else:
+            print("FAIL the %s, which records no trace, has its copy of %s in a file" % (c["node"], c["summary"]))
+if interfaces["pcscf"] != {"Gm", "Mw"} or interfaces["scscf"] != {"Mw"}:
+    print("FAIL the copies are in the files on %s at the P-CSCF and %s at the S-CSCF, want Gm and Mw, and Mw" % (sorted(interfaces["pcscf"]), sorted(interfaces["scscf"])))
+else:
+    print("ok   %d of the %d copies of UE 1's call are in %d trace files: the P-CSCF's on Gm and Mw, the S-CSCF's on Mw" % (recorded, len(copies), len(overlay["files"])))
+if cx and isc:
+    print("ok   none of the %d copies on Cx and the %d on ISC is in a file" % (cx, isc))
+else:
+    print("FAIL the ladder of UE 1's call has %d copies on Cx and %d on ISC, so the check looks for nothing" % (cx, isc))
+PY
+}
+if [ -z "$invite1" ] || [ -z "$invite2" ] || ! lab_overlay "$invite1" "$out/lab-overlay-ue1.json" ||
+	! lab_overlay "$invite2" "$out/lab-overlay-ue2.json"; then
+	echo "FAIL the Lab did not answer the overlay of the calls ${invite1:-(UE 1 logged no INVITE)} and ${invite2:-(UE 2 logged no INVITE)}"
+	fail=1
+else
+	for check in "$out/lab-overlay-ue1.json target" "$out/lab-overlay-ue2.json other"; do
+		# shellcheck disable=SC2086 # the file and the mode, two words
+		result="$(overlay_check $check)" || result="FAIL the overlay in ${check% *} could not be read"
+		echo "$result"
+		grep -q '^FAIL' <<<"$result" && fail=1
+	done
+fi
+
 echo "deactivate the job"
 answer="$(oam_request POST "/oam/v1/trace-jobs/$ref/deactivate" '{"operator":"e2e"}')" || true
 body <<<"$answer" >"$out/job-deactivated.json"
@@ -576,14 +671,20 @@ else
 	fail=1
 fi
 
-# No FTP reply refused a login or a file, and the OAM read the files of
-# the job from the TCE over HTTP: the two rows of the guide's table of
-# filters that the checks above do not read already.
+# No FTP reply refused a login or a file, and the OAM and the Lab read
+# the files of the job from the TCE over HTTP: the two rows of the
+# guide's table of filters that the checks above do not read already.
 none "FTP replies that refuse a login or a file" 'ftp.response.code >= 400'
 if [ "$(count "http.request.method == \"GET\" && http.request.uri contains \"/tce/v1/trace-sessions/$ref/files\" && ip.src == $oam && ip.dst == $tce")" -ge 1 ]; then
 	echo "ok   the OAM read the files of the job from the TCE over HTTP"
 else
 	echo "FAIL no HTTP request of the OAM for the files of $ref at the TCE in the capture"
+	fail=1
+fi
+if [ "$(count "http.request.method == \"GET\" && http.request.uri contains \"/tce/v1/trace-sessions/$ref/files/\" && ip.src == $lab && ip.dst == $tce")" -ge 1 ]; then
+	echo "ok   the Lab read the trace files from the TCE over HTTP"
+else
+	echo "FAIL no HTTP request of the Lab for a file of $ref at the TCE in the capture"
 	fail=1
 fi
 
