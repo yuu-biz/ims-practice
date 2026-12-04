@@ -140,7 +140,8 @@ func TestRemovedOptionTagsStayOffTheMessagesOfACallThatLeaves(t *testing.T) {
 			}
 			// The callee's re-INVITE below goes the other way, so it waits
 			// until the callee and each IBCF have the ACK of their 2xx to
-			// the caller's (RFC 3261 14.1).
+			// the caller's, as a UA sends no re-INVITE before the ACK of its
+			// 2xx (sip.CallDialog.ReInviteWith).
 			select {
 			case err := <-reinviteAccepted:
 				if err != nil {
@@ -226,7 +227,8 @@ func TestRemovedOptionTagsStayOffTheMessagesOfACallThatComesIn(t *testing.T) {
 				t.Fatalf("the INVITE got %d, want 200", ok.StatusCode)
 			}
 			// The callee's re-INVITE goes once each UA has the ACK of its
-			// 2xx, as a UA waits for it before it sends one (RFC 3261 14.1).
+			// 2xx, as a UA waits for it before it sends one
+			// (sip.CallDialog.ReInviteWith).
 			p.waitAnswerAcknowledged(t, accepted)
 			if resp, err := in.ReInvite(p.a.offer(t, sdp.VoLTECodecs(), 2, "")); err != nil || resp.StatusCode != 200 {
 				t.Fatalf("the callee's re-INVITE got %v %v, want 200", resp, err)

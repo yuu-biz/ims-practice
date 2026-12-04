@@ -148,9 +148,9 @@ func TestRejectedOfferGoesBackToTheLastOfferAndAnswer(t *testing.T) {
 	c := newUpCall(t, h)
 	farMoved := netip.MustParseAddrPort("192.0.2.99:6004")
 	// Accept returns once the far end has the ACK of its 200. Until then
-	// its INVITE server transaction is not done, and it may not send a
-	// re-INVITE of its own (RFC 3261 14.1). The ACK and the next re-INVITE
-	// of the UE cross the P-CSCF apart, so the far end waits for it below.
+	// it sends no re-INVITE of its own (sip.CallDialog.ReInviteWith). The
+	// ACK and the next re-INVITE of the UE cross the P-CSCF apart, so the
+	// far end waits for it below.
 	acked := make(chan struct{})
 	c.in.Handle(func(r *sip.InDialogRequest) {
 		r.Accept(sdpBody(sdp.Offer("3", farMoved)))

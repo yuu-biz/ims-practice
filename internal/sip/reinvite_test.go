@@ -318,8 +318,8 @@ func TestReINVITEBeforeTheACKOfThe2xx(t *testing.T) {
 			t.Fatalf("re-INVITE %q before the ACK got %s, want 200", resp.Get("CSeq"), startLine(resp))
 		}
 	}
-	// 14.1 still keeps the UAS from sending an INVITE of its own before
-	// the ACKs.
+	// The UAS still sends no INVITE of its own before the ACKs of its
+	// 2xx (ReInviteWith).
 	if _, err := (<-calls).ReInvite(holdOffer); !errors.Is(err, ErrInviteInProgress) {
 		t.Errorf("ReInvite of the UAS before the ACKs: %v, want ErrInviteInProgress", err)
 	}

@@ -710,8 +710,10 @@ func (d *CallDialog) ReInviteWith(re ReInvitation) (*Message, error) {
 	case d.sessionEnded:
 		err = ErrCallEnded
 	case d.invite != noInvite || d.awaitsACK():
-		// 14.1: the UAS waits for the ACK of its 2xx, by which its INVITE
-		// server transaction is confirmed, before it sends an INVITE.
+		// 14.1: no INVITE while another INVITE transaction is in progress
+		// within the dialog. The UAS also waits for the ACK of its 2xx,
+		// which carries the answer to an offer in the 2xx (13.2.2.4), and
+		// without which the UA ends the session (13.3.1.4).
 		err = ErrInviteInProgress
 	case offers:
 		err = d.offerEvent(OfferSent)

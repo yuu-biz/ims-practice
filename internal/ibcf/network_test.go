@@ -907,9 +907,9 @@ func TestRestartedInstanceEndsACallAtItsNewTarget(t *testing.T) {
 	}
 	// The ACK of the 2xx goes hop by hop: each IBCF sends its own as the
 	// 2xx reaches it, and the caller's comes last, to network A's IBCF.
-	// Until its ACK has come, a UA has the INVITE transaction in progress
-	// and sends no re-INVITE in the dialog (RFC 3261 14.1): the callee
-	// refuses to send one, and an IBCF answers one 491 (Request Pending).
+	// Until its ACK has come, a UA sends no re-INVITE in the dialog
+	// (sip.CallDialog.ReInviteWith): the callee refuses to send one, and
+	// an IBCF holds one that the callee's side sends until then.
 	select {
 	case err := <-acked:
 		if err != nil {
