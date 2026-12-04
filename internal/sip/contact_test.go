@@ -85,3 +85,60 @@ func TestAnswerWithTheContactOfAnotherLeg(t *testing.T) {
 	}
 	waitDone(t, in.Done(), "focus")
 }
+
+// TestInviteWithAMalformedContactGets400: the UAS keeps the Contact URI
+// of an INVITE as the remote target of the dialog (RFC 3261 12.1.1) and
+// sends its BYE there. An INVITE without a Contact (8.1.1.8), or with a
+// sip URI there that does not read as one, gets 400 (21.4.1), and the
+// user of the UA sees no call; one with a SIP URI is taken.
+func TestInviteWithAMalformedContactGets400(t *testing.T) {
+	// Room for every INVITE of the test, so that the UA answers each.
+	calls := make(chan *IncomingCall, 5)
+	calleeUA := newUA(t, testTimers, callee, func(c *IncomingCall) {
+		calls <- c
+		c.Reject(486)
+	})
+	tr := listenLayer(t, testLogger(t))
+	caller, err := NewStack(tr, Config{SentBy: tr.LocalAddr().String(), Timers: testTimers, OnRequest: func(*ServerTransaction) {}}, testLogger(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(caller.Close)
+	invite := func(contact string) int {
+		t.Helper()
+		m := inviteRequest()
+		m.RequestURI = calleeUA.cfg.Contact
+		m.Remove("Contact")
+		if contact != "" {
+			m.Add("Contact", contact)
+		}
+		ct, err := caller.SendRequest(m, Destination{Transport: UDP, Addr: calleeUA.Stack().LocalAddr()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		code := 0
+		for r := range ct.Responses() {
+			code = r.StatusCode
+		}
+		return code
+	}
+	if got := invite("<sip:" + caller.LocalAddr().String() + ">"); got != 486 {
+		t.Fatalf("INVITE with a SIP URI in Contact got %d, want the 486 of the user", got)
+	}
+	<-calls
+	for _, contact := range []string{
+		"",
+		"<sip:caller@[192.0.2.10]:5060>",
+		"<sip:caller@[2001:db8::1:5060>",
+		"<sip:caller@192.0.2.10:99999>",
+	} {
+		if got := invite(contact); got != 400 {
+			t.Errorf("INVITE with Contact %q got %d, want 400", contact, got)
+		}
+	}
+	select {
+	case c := <-calls:
+		t.Errorf("the user saw the call with Contact %q", c.Request.Get("Contact"))
+	default:
+	}
+}
