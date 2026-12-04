@@ -45,11 +45,33 @@ func MessagesPath(ref, fileName string) string {
 // It reads and deletes the files; they come over FTP (FTPServer).
 func (t *TCE) Handler() http.Handler {
 	rt := newRoutes()
+	rt.handle(http.MethodGet, TraceSessionsPath, t.listTraceSessions)
 	rt.handle(http.MethodGet, sessionFilesPattern, t.listFiles)
 	rt.handle(http.MethodDelete, sessionPattern, t.deleteFiles)
 	rt.handle(http.MethodGet, sessionFilePattern, t.getFile)
 	rt.handle(http.MethodGet, messagesPattern, t.getMessages)
 	return rt.handler()
+}
+
+// listTraceSessions answers a page of the Trace References, which the
+// query asks for as a page of the Trace Sessions of the maintenance API
+// is asked for: after and limit.
+func (t *TCE) listTraceSessions(w http.ResponseWriter, r *http.Request) {
+	q, err := maintenance.ParseTraceSessionsQuery(r.URL.Query())
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, maintenance.ErrorBody{Error: err.Error()})
+		return
+	}
+	limit := q.Limit
+	if limit == 0 {
+		limit = maintenance.MaxTraceSessionsLimit
+	}
+	list, err := t.TraceReferences(q.After, limit)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
 }
 
 func (t *TCE) listFiles(w http.ResponseWriter, r *http.Request) {

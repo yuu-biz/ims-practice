@@ -40,7 +40,10 @@ func TestOpenAPI(t *testing.T) {
 		{"PUT", TraceSessionFilePath(tracedHex, name), 405},
 		{"POST", TraceSessionFilesPath(tracedHex), 405},
 		{"PUT", PathPrefix + "files/" + name, 404},
-		{"GET", PathPrefix + "trace-sessions", 404},
+		{"GET", TraceSessionsPath, 200},
+		{"GET", TraceSessionsPath + "?limit=0", 400},
+		{"POST", TraceSessionsPath, 405},
+		{"GET", PathPrefix + "trace-sessions/", 404},
 	} {
 		if a := send(h, step.method, step.path); a.status != step.status {
 			t.Errorf("%s %s = %d %s, want %d", step.method, step.path, a.status, a.body, step.status)

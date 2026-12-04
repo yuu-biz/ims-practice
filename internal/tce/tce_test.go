@@ -387,6 +387,71 @@ func TestTheFilesOfATraceReference(t *testing.T) {
 	}
 }
 
+// TestTheTraceReferencesOfTheFiles: the TCE lists, a page at a time and
+// in their order, the Trace References that it keeps files of, and no
+// other name of its directory.
+func TestTheTraceReferencesOfTheFiles(t *testing.T) {
+	dir := t.TempDir()
+	n := newNode(t, dir)
+	page := func(query string) TraceReferenceList {
+		t.Helper()
+		a := send(n.http, http.MethodGet, TraceSessionsPath+query)
+		if a.status != http.StatusOK {
+			t.Fatalf("GET %s = %d %s", TraceSessionsPath+query, a.status, a.body)
+		}
+		return decode[TraceReferenceList](t, a)
+	}
+	if got := page(""); got.TraceReferences == nil || len(got.TraceReferences) != 0 || got.Next != "" {
+		t.Errorf("a TCE with no file lists %+v, want an empty list", got)
+	}
+
+	refs := []string{"00F11000012A", "00F11000012B", "00F110FFFFFF"}
+	for _, hex := range refs {
+		ref, err := tracefile.ParseTraceReference(hex)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := newRecording(1, register)
+		r.ref = ref
+		if err := upload(n.ftp, r.name(), r.file(t)); err != nil {
+			t.Fatalf("STOR %s: %v", r.name(), err)
+		}
+	}
+	// Names that the TCE did not give are no Trace References: a
+	// directory in lower case, one of another name, and a file.
+	for _, d := range []string{"00f11000012c", "notes", ".partial"} {
+		if err := os.Mkdir(filepath.Join(dir, d), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "00F11000012D"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := page(""); !slices.Equal(got.TraceReferences, refs) || got.Next != "" {
+		t.Errorf("the list is %+v, want %v and no next page", got, refs)
+	}
+	first := page("?limit=2")
+	if !slices.Equal(first.TraceReferences, refs[:2]) || first.Next != refs[1] {
+		t.Fatalf("the first page of 2 is %+v, want %v and next %s", first, refs[:2], refs[1])
+	}
+	if got := page("?limit=2&after=" + first.Next); !slices.Equal(got.TraceReferences, refs[2:]) || got.Next != "" {
+		t.Errorf("the second page of 2 is %+v, want %v and no next page", got, refs[2:])
+	}
+	// A page of exactly its limit names the next, which is empty.
+	if got := page("?limit=1&after=" + refs[1]); got.Next != refs[2] {
+		t.Errorf("the last page of 1 is %+v, want next %s", got, refs[2])
+	}
+	if got := page("?after=" + refs[2]); len(got.TraceReferences) != 0 || got.Next != "" {
+		t.Errorf("the page after the last is %+v, want an empty list", got)
+	}
+	for _, query := range []string{"?limit=0", "?limit=1001", "?after=00f11000012a", "?limit=1&limit=2", "?from=00F11000012A"} {
+		if a := send(n.http, http.MethodGet, TraceSessionsPath+query); a.status != http.StatusBadRequest {
+			t.Errorf("GET %s = %d %s, want 400", query, a.status, a.body)
+		}
+	}
+}
+
 // TestAFileIsReadUnderItsOwnTraceReference: the path of a file names
 // the Trace Reference that its name carries, and no other.
 func TestAFileIsReadUnderItsOwnTraceReference(t *testing.T) {

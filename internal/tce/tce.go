@@ -101,6 +101,15 @@ type FileList struct {
 	Files []StoredFile `json:"files"`
 }
 
+// TraceReferenceList is one page of the Trace References that the TCE
+// keeps files of, in their order.
+type TraceReferenceList struct {
+	TraceReferences []string `json:"trace_references"`
+	// Next is where the next page starts: the last Trace Reference of a
+	// page that holds as many as its limit, "" on the last page.
+	Next string `json:"next,omitempty"`
+}
+
 // Message is one message of a trace file, with its SIP text.
 type Message struct {
 	// Interface is the interface the message crossed, such as Gm.
@@ -361,6 +370,40 @@ func (t *TCE) Files(ref tracefile.TraceReference) (FileList, error) {
 	slices.SortFunc(list.Files, func(a, b StoredFile) int {
 		return cmp.Or(a.Start.Compare(b.Start), strings.Compare(a.FileName, b.FileName))
 	})
+	return list, nil
+}
+
+// TraceReferences lists the Trace References that the TCE keeps files
+// of, at most limit of them, in their order, starting after after, or
+// at the first for "". It reads the names in the one directory that
+// holds a directory per Trace Reference, and reads none of those: a
+// name stands for a Trace Reference whether or not a file has been
+// given its name in it yet, as when the first file of the Trace
+// Reference is still being written. There are as many names as Trace
+// References with files, which the OAM removes with their jobs.
+func (t *TCE) TraceReferences(after string, limit int) (TraceReferenceList, error) {
+	list := TraceReferenceList{TraceReferences: []string{}}
+	entries, err := os.ReadDir(t.dir)
+	if err != nil {
+		return TraceReferenceList{}, t.storageError("listing the Trace References", err)
+	}
+	// os.ReadDir gives the names in their order, which is that of the
+	// Trace References.
+	for _, e := range entries {
+		name := e.Name()
+		if !e.IsDir() || name <= after {
+			continue
+		}
+		// A directory that the TCE did not make is no Trace Reference.
+		if _, err := tracefile.ParseTraceReference(name); err != nil {
+			continue
+		}
+		list.TraceReferences = append(list.TraceReferences, name)
+		if len(list.TraceReferences) == limit {
+			list.Next = name
+			break
+		}
+	}
 	return list, nil
 }
 

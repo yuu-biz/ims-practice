@@ -56,13 +56,22 @@
 // Listing the files of a Trace Reference reads one directory and no
 // other.
 //
-// An HTTP API serves the files, to the OAM, and deletes them. Its bodies
-// are JSON but for the file itself, which is application/xml as it was
-// received. Every error is maintenance.ErrorBody, {"error": "..."}.
-// Times are RFC 3339 in UTC. openapi.yaml, next to this file, describes
-// each path with its bodies and answers in OpenAPI 3.1, and the tests
-// check the handler against it.
+// An HTTP API serves the files, to the OAM and to the Lab, and deletes
+// them. Its bodies are JSON but for the file itself, which is
+// application/xml as it was received. Every error is
+// maintenance.ErrorBody, {"error": "..."}. Times are RFC 3339 in UTC.
+// openapi.yaml, next to this file, describes each path with its bodies
+// and answers in OpenAPI 3.1, and the tests check the handler against
+// it.
 //
+//	GET    /tce/v1/trace-sessions[?after=<Trace Reference>][&limit=<n>]
+//	       TraceReferenceList: one page of the Trace References that the
+//	       TCE keeps files of, in their order, at most limit of them (1
+//	       to maintenance.MaxTraceSessionsLimit, which is also the page
+//	       without a limit). A page of as many as its limit names the
+//	       next, which starts after it. Listing them reads the names of
+//	       the directory that holds a directory per Trace Reference, and
+//	       none of those directories.
 //	GET    /tce/v1/trace-sessions/{traceReference}/files
 //	       FileList: the files of the Trace Reference, the earliest
 //	       first. A Trace Reference with no file has an empty list, since
