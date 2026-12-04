@@ -1,0 +1,164 @@
+package ue_test
+
+import (
+	"context"
+	"net/netip"
+	"testing"
+	"time"
+
+	"github.com/yuu-biz/ims-practice/internal/sip"
+	"github.com/yuu-biz/ims-practice/internal/ue"
+)
+
+// Brackets hold an IPv6 address alone (RFC 3261 25.1, IPv6reference), so
+// a URI with a name or an IPv4 address in brackets is no SIP URI. These
+// are such hosts: one is the home domain, so that the URI would name a
+// user of the network if the brackets were dropped.
+var notIPv6References = []string{"[" + domain + "]", "[192.0.2.1]"}
+
+// finalResponse sends req from s to dst and returns the status code of
+// its final response.
+func finalResponse(t *testing.T, s *sip.Stack, dst netip.AddrPort, req *sip.Message) int {
+	t.Helper()
+	ct, err := s.SendRequest(req, sip.Destination{Transport: sip.UDP, Addr: dst})
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := 0
+	for r := range ct.Responses() {
+		if r.StatusCode >= 200 {
+			code = r.StatusCode
+		}
+	}
+	if code == 0 {
+		t.Fatalf("%s got no final response: %v", req.Method, ct.Err())
+	}
+	return code
+}
+
+// TestARegisterWithAHostInBracketsThatIsNoIPv6AddressGets400: each CSCF
+// takes the public identity from the To URI (TS 24.229 5.2.2.1, 5.3.1.2,
+// 5.4.1.2.1), and the P-CSCF finds the I-CSCF from the Request-URI. A
+// REGISTER that has a host in brackets there that is no IPv6 address
+// cannot be understood, and gets 400 (RFC 3261 21.4.1) where the same
+// REGISTER with the host out of brackets is challenged.
+func TestARegisterWithAHostInBracketsThatIsNoIPv6AddressGets400(t *testing.T) {
+	n := networkWith(t, time.Second, time.Hour)
+	c := stack(t, func(*sip.ServerTransaction) {})
+	nodes := []struct {
+		name string
+		addr netip.AddrPort
+		// requestURI tells whether the node reads the Request-URI.
+		requestURI bool
+	}{
+		{"P-CSCF", n.pcscf, true},
+		{"I-CSCF", n.dns.hosts[domain], false},
+		{"S-CSCF", n.dns.hosts["scscf."+domain], false},
+	}
+	register := func(requestURI, to string) *sip.Message {
+		m := &sip.Message{Method: sip.REGISTER, RequestURI: requestURI}
+		m.Add("Max-Forwards", "70")
+		m.Add("From", "<"+to+">;tag="+sip.NewTag())
+		m.Add("To", "<"+to+">")
+		m.Add("Call-ID", sip.NewCallID())
+		m.Add("CSeq", "1 REGISTER")
+		m.Add("Contact", "<sip:ue@"+c.LocalAddr().String()+">;expires=600")
+		m.Add("P-Visited-Network-ID", domain)
+		return m
+	}
+	for _, node := range nodes {
+		t.Run(node.name, func(t *testing.T) {
+			if got := finalResponse(t, c, node.addr, register("sip:"+domain, impu)); got != 401 {
+				t.Fatalf("REGISTER for %s got %d, want 401", impu, got)
+			}
+			for _, host := range notIPv6References {
+				to := "sip:001010000000001@" + host
+				if got := finalResponse(t, c, node.addr, register("sip:"+domain, to)); got != 400 {
+					t.Errorf("REGISTER with To %s got %d, want 400", to, got)
+				}
+				if !node.requestURI {
+					continue
+				}
+				if got := finalResponse(t, c, node.addr, register("sip:"+host, impu)); got != 400 {
+					t.Errorf("REGISTER with Request-URI sip:%s got %d, want 400", host, got)
+				}
+			}
+		})
+	}
+}
+
+// TestARequestURIWithAHostInBracketsThatIsNoIPv6AddressReachesNoUser: an
+// INVITE or a MESSAGE whose Request-URI has a host in brackets that is
+// no IPv6 address names no public identity. Whether it comes from a UE
+// through its P-CSCF, or from another network to the I-CSCF or the
+// S-CSCF, the CSCF that routes by the Request-URI turns it away with
+// 404 and the callee sees nothing of it, while the same request to the
+// callee's identity reaches the callee.
+func TestARequestURIWithAHostInBracketsThatIsNoIPv6AddressReachesNoUser(t *testing.T) {
+	n := networkWith(t, time.Second, time.Hour)
+	caller := newParty(t, n.pcscf, impi, impu, password)
+	callee := newParty(t, n.pcscf, impi2, impu2, password2)
+	go func() {
+		for ic := range callee.calls {
+			go callee.ue.Answer(context.Background(), ic, callee.media, ue.Speech{}, ue.AnswerOptions{Reject: 486})
+		}
+	}()
+	peer := stack(t, func(*sip.ServerTransaction) {})
+	entries := []struct {
+		name   string
+		from   *sip.Stack
+		addr   netip.AddrPort
+		routes []string
+	}{
+		{"from the caller's P-CSCF", caller.ua.Stack(), n.pcscf, append([]string{"<sip:pcscf." + domain + ":5060;lr>"}, caller.reg.ServiceRoute...)},
+		{"at the I-CSCF", peer, n.dns.hosts[domain], nil},
+		{"at the S-CSCF", peer, n.dns.hosts["scscf."+domain], nil},
+	}
+	reached := func(callID string) bool {
+		for _, m := range callee.wire.calls() {
+			if m.message.Get("Call-ID") == callID {
+				return true
+			}
+		}
+		return false
+	}
+	for _, entry := range entries {
+		t.Run(entry.name, func(t *testing.T) {
+			for _, method := range []sip.Method{sip.INVITE, sip.MESSAGE} {
+				request := func(requestURI string) *sip.Message {
+					m := &sip.Message{Method: method, RequestURI: requestURI}
+					m.Add("Max-Forwards", "70")
+					for _, r := range entry.routes {
+						m.Add("Route", r)
+					}
+					m.Add("From", "<"+impu+">;tag="+sip.NewTag())
+					m.Add("To", "<"+requestURI+">")
+					m.Add("Call-ID", sip.NewCallID())
+					m.Add("CSeq", "1 "+string(method))
+					if method == sip.INVITE {
+						m.Add("Contact", "<"+caller.contact.URI()+">")
+					} else {
+						m.Add("Content-Type", "text/plain")
+						m.Body = []byte("hello")
+					}
+					return m
+				}
+				m := request(impu2)
+				finalResponse(t, entry.from, entry.addr, m)
+				if !reached(m.Get("Call-ID")) {
+					t.Fatalf("%s to %s did not reach the callee", method, impu2)
+				}
+				for _, host := range notIPv6References {
+					uri := "sip:001010000000002@" + host
+					m := request(uri)
+					if got := finalResponse(t, entry.from, entry.addr, m); got != 404 {
+						t.Errorf("%s to %s got %d, want 404", method, uri, got)
+					}
+					if reached(m.Get("Call-ID")) {
+						t.Errorf("%s to %s reached the callee", method, uri)
+					}
+				}
+			}
+		})
+	}
+}

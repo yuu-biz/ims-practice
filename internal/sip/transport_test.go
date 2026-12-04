@@ -185,6 +185,9 @@ func TestReceiveSkipsDatagramsThatAreNotSIP(t *testing.T) {
 	for _, d := range []string{
 		"\x00\x01 not sip",
 		"OPTIONS sip:a SIP/2.0\r\nCall-ID: x\r\n\r\n", // no Via
+		// A sent-by in brackets that is no IPv6 address, which is no
+		// sent-by (RFC 3261 25.1).
+		"OPTIONS sip:a SIP/2.0\r\nVia: SIP/2.0/UDP [127.0.0.1]:5060;branch=z9hG4bKbad\r\nCall-ID: x\r\nCSeq: 1 OPTIONS\r\nContent-Length: 0\r\n\r\n",
 		requestWithVia("SIP/2.0/UDP 127.0.0.1:5060;branch=z9hG4bKok"),
 	} {
 		peer.WriteToUDPAddrPort([]byte(d), server.LocalAddr())

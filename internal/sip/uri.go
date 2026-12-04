@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"strconv"
 	"strings"
 )
@@ -84,6 +85,14 @@ func splitHostPort(hostport string) (host string, port int, err error) {
 			return "", 0, errors.New("unterminated IPv6 reference")
 		}
 		host = hostport[1:end]
+		// IPv6reference = "[" IPv6address "]" (RFC 3261 25.1), and
+		// IPv6address is the rule of RFC 3986 (RFC 5954 4.1), which has
+		// no zone. Only an IPv6 address goes in brackets, so an IPv4
+		// address or a name there is no host at all. Netip reads the RFC
+		// 3986 rule, with a zone besides.
+		if addr, err := netip.ParseAddr(host); err != nil || !addr.Is6() || addr.Zone() != "" {
+			return "", 0, fmt.Errorf("[%s] is not an IPv6 reference", host)
+		}
 		after := hostport[end+1:]
 		if after != "" {
 			var ok bool

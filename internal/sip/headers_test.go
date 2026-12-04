@@ -50,6 +50,11 @@ func TestURIString(t *testing.T) {
 		"sip:alice;day=tuesday@atlanta.com",
 		"sips:bob@biloxi.com?subject=project%20x",
 		"sip:alice?day=tuesday@atlanta.com?subject=hello",
+		// An IPv6 reference keeps the text it came in, and an IPv4
+		// address in its last 32 bits is an IPv6 address (RFC 5954 4.1).
+		"sip:alice@[2001:DB8:0::A]:5060",
+		"sip:alice@[::ffff:192.0.2.1]",
+		"sip:[::1]",
 	} {
 		u, err := ParseURI(s)
 		if err != nil {
@@ -68,6 +73,22 @@ func TestParseURIRejects(t *testing.T) {
 	for _, s := range []string{"sip:", "sip:host:0", "sip:host:99999", "sip:[2001:db8::1"} {
 		if _, err := ParseURI(s); err == nil {
 			t.Errorf("ParseURI(%q) succeeded", s)
+		}
+	}
+}
+
+// TestParseURIRejectsBracketsWithoutAnIPv6Address: IPv6reference is
+// "[" IPv6address "]" (RFC 3261 25.1), with the IPv6address of RFC 3986
+// (RFC 5954 4.1), so neither a name, nor an IPv4 address, nor an
+// address with a zone goes in brackets.
+func TestParseURIRejectsBracketsWithoutAnIPv6Address(t *testing.T) {
+	for _, s := range []string{
+		"sip:alice@[192.0.2.1]", "sip:alice@[192.0.2.1]:5060", "sip:alice@[" + imsDomain + "]", "sip:[" + imsDomain + "]:5060",
+		"sip:alice@[]", "sip:alice@[12345..01]", "sip:alice@[2001:db8:::192.0.2.1]", "sip:alice@[::ffff:192.0.2.256]",
+		"sip:alice@[fe80::1%eth0]", "sip:alice@[fe80::1%25eth0]", "sip:alice@[2001:db8::1]x", "sip:alice@[2001:db8::1]]",
+	} {
+		if u, err := ParseURI(s); err == nil {
+			t.Errorf("ParseURI(%q) = %+v, want an error", s, u)
 		}
 	}
 }
@@ -136,7 +157,10 @@ func TestParseVia(t *testing.T) {
 			t.Errorf("ParseVia(%q) = %+v, want %+v", tt.in, got, tt.want)
 		}
 	}
-	for _, bad := range []string{"", "SIP/2.0/UDP", "SIP/1.0/UDP host", "HTTP/2.0/UDP host"} {
+	// sent-by = host [ COLON port ] (RFC 3261 25.1), so its brackets
+	// hold an IPv6 address alone, as those of a SIP URI do.
+	for _, bad := range []string{"", "SIP/2.0/UDP", "SIP/1.0/UDP host", "HTTP/2.0/UDP host",
+		"SIP/2.0/UDP [192.0.2.10]:5060;branch=z9hG4bK1", "SIP/2.0/TCP [pcscf.example];branch=z9hG4bK2"} {
 		if _, err := ParseVia(bad); err == nil {
 			t.Errorf("ParseVia(%q) succeeded", bad)
 		}
