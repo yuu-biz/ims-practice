@@ -4,7 +4,7 @@
 
 The capture and the HEP copies of the Lab hold every message of every user. An operator who has to look into the calls of one subscriber, after a complaint for example, asks the network for that subscriber's signalling alone. 3GPP calls this a subscriber trace. The operator activates it from the management system, the network elements that serve the subscriber record the subscriber's messages, and they send what they recorded as files to a collector. In this network the OAM activates the trace on the S-CSCF and the P-CSCF, the two record, and they send the files over FTP to the `tce` node. The operator reads the files through the OAM.
 
-The guide follows these editions: TS 32.421 V19.4.0 (the requirements of trace), TS 32.422 V20.3.0 (its control and configuration), TS 32.423 V20.1.0 (the trace data and its files), TS 32.441 V19.0.0 (the requirements of trace management) and TS 28.622 V20.4.0 (the trace job of the management services). Clause numbers below refer to those editions.
+The guide follows these editions: TS 32.421 V19.4.0 (the requirements of trace), TS 32.422 V20.3.0 (its control and configuration), TS 32.423 V20.1.0 (the trace data and its files), TS 32.441 V19.0.0 (the requirements of trace management), TS 28.622 V20.4.0 (the trace job of the management services), TS 24.229 V20.1.0 and TS 24.323 V19.0.0 (service level tracing, which this network does not implement). The spellings of the values of a trace job are those of the OpenAPI file `TS28623_TraceControlNrm.yaml` 19.5.0 in the archive of TS 28.623 V20.3.0. Clause numbers below refer to those editions.
 
 ## Before you start
 
@@ -48,9 +48,10 @@ UE 1, subscriber 1, is the target. It calls UE 2 and hangs up. The drawing leave
    |-INVITE----->|             |             |             |  (3) the P-CSCF starts a recording
    |             |-INVITE----->|             |             |  (3) the S-CSCF starts a recording
    |<============|=============|             |             |  183, PRACK, 180, 200, ACK, recorded (4)
-   |-BYE-------->|-BYE-------->|             |             |
-   |             |<-200 (BYE)--|             |             |  (5) the S-CSCF's recording ends
-   |<-200 (BYE)--|             |             |             |  (5) the P-CSCF's recording ends
+   |-BYE-------->|-BYE-------->|             |             |  the S-CSCF sends the BYE on to the MMTel AS
+   |             |             |             |             |  (5) the 200 (BYE) of the MMTel AS ends the S-CSCF's recording
+   |             |<-200 (BYE)--|             |             |  (5) this 200 ends the P-CSCF's recording
+   |<-200 (BYE)--|             |             |             |  within T4, so still recorded
    |             |   T4, 5 s later           |             |
    |             |-FTP STOR ...-PCSCF.pcscf.00F1102CEE64.3->|  (6)
    |             |<------------------------226-------------|
@@ -63,11 +64,11 @@ UE 1, subscriber 1, is the target. It calls UE 2 and hangs up. The drawing leave
 ```
 
 1. The operator makes a trace job on the OAM: the target, the depth, and the interfaces if not all of them. Making the job is the activation, as making a `TraceJob` is in TS 28.622 4.3.30. The OAM chooses the Trace Reference and writes the job in its own store.
-2. The OAM sends the activation to every node of its inventory with the role `scscf` or `pcscf`, with `PUT /maintenance/v1/functions/{role}/trace-sessions/{traceReference}`. Each node keeps the Trace Session in the store of its role, so that every instance of the role reads it (TS 32.422 4.1.1.5).
+2. The OAM sends the activation to every node of its inventory with the role `scscf` or `pcscf`, with `PUT /maintenance/v1/functions/{role}/trace-sessions/{traceReference}`. Each node starts the Trace Session and saves its parameters (TS 32.422 4.1.1.5). This project saves them in the store of the role, so that every instance of the role reads them.
 3. The first INVITE of UE 1 starts a recording at the P-CSCF and at the S-CSCF, each with a Trace Recording Session Reference of its own. TS 32.422 5.1 starts a recording with an initial SIP request that matches the start condition. Which requests match is this project's rule: a request outside a dialog that serves the target.
 4. Each node keeps every message of that Call-ID that it sends or receives on the interfaces of the trace, in the store of its role.
-5. The final response to the BYE that a node sends ends its recording (TS 32.422 5.1). The recording still takes the messages of the call for T4, 5 seconds (RFC 3261 17.1.2.2), for those that cross the node a moment late.
-6. Then one instance of the role writes the recording as an XML file of TS 32.423 Annex A, names it after B.1, and sends it to the TCE over FTP, with `STOR` (TS 32.421 5.5). The TCE answers 226 once it has the file. When to send is left to the product (TS 32.422 7.1.1); here a node sends each file when its recording ends.
+5. A recording that an INVITE started ends with the first final response to a BYE that the node sends or receives: at the P-CSCF the 200 (BYE) that comes from the S-CSCF, at the S-CSCF the 200 (BYE) that comes back from the MMTel AS. It also ends when the node sends a final response of 300 or more to that INVITE, as for a call that is turned down. A recording that another request started, such as a REGISTER, ends with the final response that the node sends to that request. Every recording ends an hour after it started at the latest. The recording still takes the messages of its Call-ID for T4, 5 seconds (RFC 3261 17.1.2.2), for those that cross the node a moment late, such as the 200 (BYE) that the P-CSCF sends on to UE 1. TS 32.422 5.1 ends a recording with the sending of a final response to a BYE or another request, the expiry of a timer, or a stop event that the management system sets; the rule above is this project's, and it also counts a final response to a BYE that the node receives, since a node that releases a call itself only receives one.
+6. Then one instance of the role writes the recording as an XML file of TS 32.423 Annex A, names it after B.1, and sends it to the TCE over FTP (TS 32.421 5.5), with the command `STOR` (RFC 959 4.1.3). The TCE answers 226 once it has the file. When to send is left to the product (TS 32.422 7.1.1); here a node sends each file once its recording has ended, T4 after the response that ended it.
 7. The operator opens the job, and the OAM reads its files from the TCE.
 8. The operator deactivates the job. The OAM sends `DELETE` on the same path to the same nodes, which start no recording for it from then on.
 
@@ -84,7 +85,7 @@ The OAM API is on no address of the host, since it asks for no password, so the 
      nc -w 5 127.0.0.1 8080'
    ```
 
-   The names of the attributes are those of the `TraceJob` of TS 28.622 4.3.30, in small letters with `_`. `SIPSESSION_STANDALONETRANSACTION` is the one triggering event of an IMS network element (TS 32.422 5.1), and `TRACE_ONLY` and `FILE_BASED` say that the job is a trace whose records come as files. Without `list_of_interfaces`, each role records every interface that TS 32.422 5.5 lists for it. The answer is 201 with the job:
+   The names of the attributes are those of TS 28.622, in small letters with `_`: of the `TraceJob` (4.3.30), and `trace_depth`, `list_of_interfaces` and `triggering_events`, which TS 28.622 puts in the `traceConfig` of the job (4.3.57) and this body has at its top level. The values are spelled as in the OpenAPI file of TS 28.623. `SIPSESSION_STANDALONETRANSACTION` is its spelling of the one triggering event of an IMS network element, which TS 32.422 5.1 calls "SIP session or standalone transaction", and `TRACE_ONLY` and `FILE_BASED` say that the job is a trace whose records come as files. Without `list_of_interfaces`, each role records every interface that TS 32.422 5.5 lists for it. The answer is 201 with the job:
 
    ```json
    {"trace_reference":"00F1102CEE64","state":"ACTIVE",
@@ -156,7 +157,7 @@ The OAM API is on no address of the host, since it asks for no password, so the 
 6. The file itself, as the TCE took it, is the same path without `/messages`:
 
    ```sh
-   docker compose exec oam wget -qO - \
+   docker compose exec -T oam wget -qO - \
      http://127.0.0.1:8080/oam/v1/trace-jobs/00F1102CEE64/files/A20261204.043206+0000-PCSCF.pcscf.00F1102CEE64.3 >trace.xml
    ```
 
@@ -265,7 +266,7 @@ The `ue call` of step 3 registers UE 1, subscribes to its registration state, ma
 - The MMTel AS is a B2BUA, so one call has a Call-ID on each leg. The S-CSCF records UE 1's leg and the leg that UE 1's AS sends back, because it serves UE 1 on both. It does not record the leg that UE 2's AS makes towards UE 2: there it serves UE 2.
 - No message of a file is between the S-CSCF and the MMTel AS or the IP-SM-GW. That is ISC, which TS 32.422 5.5 does not list for the S-CSCF. Diameter, Cx and Rx, is not on the list either.
 - The S-CSCF records Mw alone. Of its interfaces Mw, Mg, Mr and Mi (TS 32.422 5.5), this network has only Mw: it has no BGCF and no MGCF, and the MMTel AS reaches the MRFC itself.
-- The NOTIFYs of the subscriptions are in no file. A recording that a SUBSCRIBE started ends with the response to that SUBSCRIBE, as the table of simplifications says.
+- The NOTIFYs of the subscriptions are in no file. A recording that a SUBSCRIBE started ends with the final response that the node sends to that SUBSCRIBE, as the table of simplifications says.
 
 ## What the standard fixes and what this project chose
 
@@ -276,10 +277,11 @@ The `ue call` of step 3 registers UE 1, subscribes to its registration state, ma
 | SenderName in the file name | The identifier of the NE that recorded and sent the file (TS 32.423 B.1). | The `node` name of the node's configuration, `scscf` and `pcscf`. The instances of a role that share one store record into the same recordings, so together they are one NE, and any of them may send the file. |
 | Keys in a file | 0 in place of the keys of TS 33.401 6.2 and TS 33.501 6.2.2.1, which are the keys of EPS and 5GS, since the TCE may lie outside the secure domain of the operator (TS 32.423 4.1). | The same rule for `ck` and `ik`, the keys of IMS AKA in the 401 that the S-CSCF sends to the P-CSCF: their values become zeros of the same length. The reason of 4.1 holds for them too. |
 | The depth | Maximum records the messages whole; Minimum and Medium record a decoded part of them (TS 32.421 4.1). TS 32.423 chapter 4 lists the parts to record for many types of NE, none for the S-CSCF or the P-CSCF, and 4.7 and 4.8 are Void. | `Maximum`, and `MaximumWithoutVendorSpecificExtension`, which records the same here. |
-| Which request starts a recording, and which response ends it | An initial request that matches the start condition starts it; the final response to a BYE or another request, a timer, or a stop condition ends it (TS 32.422 5.1). The conditions are left to the management system, and no specification gives a rule to match a SIP request with. | A request outside a dialog that serves the target starts it. The identity compared is the To of a REGISTER; at the P-CSCF otherwise the identity that it asserts for a request from the UE, or the P-Called-Party-ID of a request to the UE; at the S-CSCF otherwise the served user. A recording of an INVITE ends with the final response to the BYE, one of another request with the final response to that request, and every recording after an hour at the latest. |
+| Which request starts a recording, and which response ends it | An initial SIP request that matches the start event starts it; the sending of a final response to a BYE or another request, the expiry of a timer, or a stop event ends it (TS 32.422 5.1). For the activation by the management system, which this network uses, 5.1 leaves those events to the management system through the Trace IRP, and the Trace IRP points back to TS 32.422 for their values (TS 32.442 5.5.1): neither gives a rule to match a SIP request with. Service level tracing has such a rule: a start trigger of From, To, ICSI, IARI, method and time (TS 24.323 5.11 to 5.18), which configures a UE or an S-CSCF, and with which logging begins with the initial request that creates a dialog (TS 24.229 4.8.1). This network does not implement service level tracing. | This project's rule. A request outside a dialog that serves the target starts it. The identity compared is the To of a REGISTER; at the P-CSCF otherwise the identity that it asserts for a request from the UE, or the P-Called-Party-ID of a request to the UE; at the S-CSCF otherwise the served user. A recording of an INVITE ends with the first final response to a BYE that the node sends or receives, or with a final response of 300 or more that the node sends to that INVITE; one of another request with the final response that the node sends to that request; every recording after an hour at the latest. |
 | What `rawMsg` holds for SIP | The message in hex (TS 32.423 A.1). TS 32.423 says nothing else of SIP. | `protocol="SIP"`, `version="2.0"`, and the octets as they crossed the wire. |
 | When a file is sent | Left to the product (TS 32.422 7.1.1). | T4 after the response that ended the recording, by one instance of the role. |
 | How the TCE keeps and serves the files | Left to the product (TS 32.423 B.2). | One directory per Trace Reference, and an HTTP API that lists, serves and deletes the files, which the OAM reads for the operator. |
+| How a trace job is deactivated | The MnS consumer deletes the `TraceJob` (TS 28.622 4.3.30.1). | The deactivation keeps the job, in the state `DEACTIVATED`, so that its files can still be read; removing it is a step of its own. |
 | The traced user in the file | The trace record files identify the subscriber (TS 32.441 5.1). TS 32.423 A.1 lists the Public User Identity as a type of the `ue` element, but the schema of A.2.2 makes its value a number. | No `ue` element: a SIP URI is not a number. The OAM job ties the Trace Reference to the subscriber. |
 
 ## The trace and the HEP copies side by side
@@ -290,7 +292,7 @@ The nodes of this network send a HEP copy of every message to the Lab (see [Copi
 | --- | --- | --- |
 | Who chooses | Nobody at the node. A node with a `hep` section sends every message, and the Lab sorts them by Call-ID. | The NE, which records the calls and transactions of the target that the OAM named. |
 | When it arrives | At once, as each message is sent or received. | When the recording ends: one file, T4 after the response that ended it. |
-| What it holds | Every SIP and Diameter message: Cx, Rx and ISC too. | The interfaces of TS 32.422 5.5 alone: Gm and Mw at the P-CSCF, Mw, Mg, Mr and Mi at the S-CSCF. No Diameter. |
+| What it holds | Every SIP and Diameter message: Cx, Rx and ISC too. | The interfaces of TS 32.422 5.5 alone, which are Gm and Mw at the P-CSCF and Mw, Mg, Mr and Mi at the S-CSCF. In this network that is Gm and Mw at the P-CSCF and Mw alone at the S-CSCF: no message here crosses Mg, Mr or Mi. No Diameter. |
 | Form | HEP3 over UDP to port 9060. | The XML of TS 32.423, over FTP to the TCE. |
 | The standard | Outside 3GPP. | TS 32.421, TS 32.422 and TS 32.423. |
 | Who reads it | The ladder and the registrations of the Lab. | The files of a job in the OAM. |
@@ -320,7 +322,7 @@ The keys show the other difference. In an IMS AKA registration, as in [The VoLTE
 | `http.request.uri contains "/tce/v1/trace-sessions/"` | The OAM reading the files of a job from the TCE. |
 | `udp.dstport == 9060 && udp contains "<Call-ID>"` | The HEP copies of the messages of one Call-ID. |
 
-`scripts/e2e-trace.sh` runs the steps of this guide on its own: UE 1's call, UE 2's call to UE 3, the deactivation and a call after it. It checks the 13 files of the table, their interfaces and their messages, that no file holds a Call-ID of UE 2's call, and the activation, the call, the upload and the deactivation in the capture, and it runs every filter of this table against that capture: a filter that finds no frame fails the run, and so does one that finds a frame when its row says it must find nothing. It leaves the capture in `captures/`, and the files, their messages and the logs of the UEs in `e2e-out/trace/`.
+`scripts/e2e-trace.sh` runs the steps of this guide on its own: UE 1's call, UE 2's call to UE 3, the deactivation and a call after it. It checks the 13 files of the table, their interfaces and their messages, that no file holds a Call-ID of UE 2's call, and the activation, the call, the upload and the deactivation in the capture. In that capture it checks what each row of this table finds, and runs the filters of the table themselves too: a filter that finds no frame fails the run, and so does one that finds a frame when its row says it must find nothing. It leaves the capture in `captures/`, and the files, their messages and the logs of the UEs in `e2e-out/trace/`.
 
 ## Where the code is
 
@@ -331,6 +333,12 @@ The keys show the other difference. In an IMS AKA registration, as in [The VoLTE
 - [`internal/tracefile`](../../../internal/tracefile): the names, the XML and the checks of the files of TS 32.423.
 - [`internal/tce`](../../../internal/tce) and [`internal/ftp`](../../../internal/ftp): the TCE and its FTP server.
 - [`web/oam/src/trace-panel.ts`](../../../web/oam/src/trace-panel.ts): the Subscriber trace part of the OAM screen.
+
+The configuration that the trace takes:
+
+- The `trace` section of the S-CSCF in [`deploy/compose/scscf.yaml`](../../../deploy/compose/scscf.yaml), and of the P-CSCF in [`deploy/compose/pcscf.yaml`](../../../deploy/compose/pcscf.yaml): the account, `ftp_user` and `ftp_password`, with which the node sends its files to the TCE. A node without it takes Trace Sessions over its maintenance API all the same, records nothing for them, and says so in a warning when it starts.
+- `plmn` and `tce` in the `oam` section of [`deploy/compose/oam.yaml`](../../../deploy/compose/oam.yaml): the MCC and the MNC that begin every Trace Reference, and the URL of the API of the TCE, whose address the OAM puts in each job as the address of the TCE. Without either, the OAM answers every request about trace jobs with 503.
+- The `tce` section in [`deploy/compose/tce.yaml`](../../../deploy/compose/tce.yaml): the FTP listener on port 21, the ports of the data connections, the account, the HTTP listener of the API and the directory of the files.
 
 ## What this project simplifies
 
