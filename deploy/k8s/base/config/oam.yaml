@@ -46,7 +46,7 @@ oam:
   # that the name resolves to when a job is made is where the S-CSCF and
   # the P-CSCF send the files of that job over FTP, and the job keeps it.
   # The trace jobs are kept in data_dir, with the subscriptions of the
-  # OSSs.
+  # OSSs, for this one OAM instance.
   tce: http://tce.ims.mnc001.mcc001.3gppnetwork.org:8080
   # The inventory: every node of this deployment that serves the
   # maintenance API, by the name it has in the home network domain. The

@@ -36,10 +36,11 @@ type OAM struct {
 	// instances that share one directory see the same history and the
 	// same backups. When the node has no shared store (Config.Store of
 	// kind valkey), the subscriptions of the OSSs to the alarm
-	// notifications, and how far the alarm notifications of each node
-	// have been sent, are in this directory too. Those files serve one
-	// OAM instance only: several instances that take subscriptions and
-	// send notifications share the store section instead.
+	// notifications, how far the alarm notifications of each node have
+	// been sent, and the trace jobs, are in this directory too. Those
+	// files serve one OAM instance only: several instances that take
+	// subscriptions, send notifications or make trace jobs share the
+	// store section instead.
 	DataDir string
 	// SubNetwork names the SubNetwork whose alarm list the OAM offers to
 	// an OSS through the 3GPP management services, such as ims: the
@@ -65,7 +66,8 @@ type OAM struct {
 	// or the address that its name resolves to when a job is made, which
 	// the job keeps. Empty leaves the trace jobs unavailable. The trace
 	// jobs are kept where the subscriptions to the alarm notifications
-	// are: in the shared store of the node, or in DataDir.
+	// are: in the shared store of the node, or, for one OAM instance
+	// alone, in DataDir.
 	TCE string
 }
 

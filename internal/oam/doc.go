@@ -26,7 +26,11 @@
 // (BackupStore), which the instances then share: the file stores of
 // this package on one shared volume, or a shared database behind the
 // same interfaces. The trace jobs are in a store of their own
-// (TraceJobStore), which several instances share on internal/kvstore. A drain, a configuration change and a restore that
+// (TraceJobStore). Its files (FileTraceJobStore) serve one OAM instance
+// alone, and several instances share internal/kvstore instead: two
+// instances on one directory of those files could each make a job of
+// one Trace Reference, or of one subscriber, and nothing stops a second
+// one. A drain, a configuration change and a restore that
 // two instances run at once are settled by the nodes and the HSS, which
 // check the generation, the administrative state and each record. The
 // subscriptions of the OSSs and the watches of the nodes for the alarm

@@ -17,10 +17,12 @@ oam:
   # changes, exports and removes subscriptions.
   hss_provisioning: http://hss.ims.mnc001.mcc001.3gppnetwork.org:8081
   # Where the OAM keeps what it holds itself: the history of the
-  # configuration changes it made, the backups, the subscriptions of
-  # the OSSs to the alarm notifications, how far the notifications of
-  # each node have been sent, and the trace jobs, which one OAM instance
-  # keeps here when the node has no shared store. compose.yaml gives
+  # configuration changes it made, the backups, and, as the node has no
+  # shared store, the subscriptions of the OSSs to the alarm
+  # notifications, how far the notifications of each node have been
+  # sent, and the trace jobs. Those last three serve this one OAM
+  # instance: several instances keep them in a shared store (a store
+  # section) instead, never in one directory. compose.yaml gives
   # it a named volume, so a restarted container finds them again. A
   # backup holds the long-term key, OPc and the passwords of every
   # subscription, so the directory is the OAM's own, readable by
@@ -47,7 +49,7 @@ oam:
   # that the name resolves to when a job is made is where the S-CSCF and
   # the P-CSCF send the files of that job over FTP, and the job keeps it.
   # The trace jobs are kept in data_dir, with the subscriptions of the
-  # OSSs.
+  # OSSs, for this one OAM instance.
   tce: http://tce.ims.mnc001.mcc001.3gppnetwork.org:8080
   # The inventory: every node of this deployment that serves the
   # maintenance API, by the name it has in the home network domain. The
