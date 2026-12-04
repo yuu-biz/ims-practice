@@ -298,6 +298,36 @@ func TestTerminatingCallFollowsThePath(t *testing.T) {
 	}
 }
 
+// TestAStoredPathThatDoesNotReadIsNoFaultOfTheCaller: the S-CSCF sends a
+// terminating request along the Path that it stored at registration
+// (TS 24.229 5.4.3.3). When the stored Path does not read, the caller's
+// request is not malformed: it gets the 404 of a callee who cannot be
+// reached, and nothing goes on. A request whose own Request-URI does not
+// read still gets 400 (RFC 3261 21.4.1).
+func TestAStoredPathThatDoesNotReadIsNoFaultOfTheCaller(t *testing.T) {
+	h, _, pcscf := registeredHarness(t)
+	reg, ok, err := h.store.Registration(context.Background(), impi)
+	if err != nil || !ok {
+		t.Fatalf("Registration = %v, %v", ok, err)
+	}
+	reg.Path = []string{"<sip:term@[192.0.2.1];lr>"}
+	if err := h.store.PutRegistration(context.Background(), reg); err != nil {
+		t.Fatal(err)
+	}
+	route := "<sip:scscf." + domain + ":5060;lr>"
+	if r := h.invite(impu, route, ""); r.StatusCode != 404 {
+		t.Errorf("INVITE to %s got %d, want 404", impu, r.StatusCode)
+	}
+	if r := h.invite("sip:001010000000001@[192.0.2.1]", route, ""); r.StatusCode != 400 {
+		t.Errorf("INVITE whose Request-URI does not read got %d, want 400", r.StatusCode)
+	}
+	select {
+	case got := <-pcscf:
+		t.Errorf("the P-CSCF got %s %s", got.Method, got.RequestURI)
+	default:
+	}
+}
+
 // TestTerminatingCallAfterTheExpiryDoesNotGoToTheContact: the
 // registration has expired, and no sweep has come round to end it yet.
 // From its Expires on the callee is not registered, so the call does
