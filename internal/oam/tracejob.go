@@ -36,7 +36,12 @@ import (
 // the job and before any activation, and removed once every node has
 // deactivated the job. Two activations of one subscriber that reach a
 // node at once may both succeed there, so the OAM sends no second one
-// while a first job holds the subscriber.
+// while a first job holds the subscriber. An activation that is still on
+// its way to a node when its job is deactivated there, and the
+// subscriber given to another job, does no harm either: the node refuses
+// an activation of a Trace Reference that it has deactivated for as long
+// as its marker of the deactivation lasts, a day (internal/trace), far
+// longer than any request of the OAM is on its way.
 //
 // The steps of making a job, and what is left when the OAM stops between
 // two of them:
@@ -364,7 +369,15 @@ func (s *Server) CreateTraceJob(ctx context.Context, req TraceJobRequest) (Trace
 		return TraceJob{}, err
 	}
 	s.log.Info("trace job created", "trace_reference", job.TraceReference.String(), "nodes", len(job.Nodes), "operator", req.Operator)
-	return s.pushTraceJob(ctx, job)
+	job, err = s.pushTraceJob(ctx, job)
+	if errors.Is(err, ErrNotFound) {
+		// Another request deactivated the job on every node, and removed
+		// it, before this one wrote what the nodes answered: there is no
+		// job to answer with.
+		return TraceJob{}, fmt.Errorf("%w: trace job %s was deactivated and removed by another request while this one activated it",
+			ErrConflict, job.TraceReference)
+	}
+	return job, err
 }
 
 // makeTraceJob writes the job and the trace target of its subscriber,

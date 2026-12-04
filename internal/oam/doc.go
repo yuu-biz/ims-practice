@@ -354,8 +354,9 @@
 // record that the HSS refuses because one of its identities belongs to
 // another subscription, a rollback in conflict (with
 // ErrorBody.settings), a restore of a backup that did not complete, or a
-// trace job of a subscriber that another job traces, or the removal of
-// a job that is not deactivated on every node; 502 when the HSS, a node
+// trace job of a subscriber that another job traces or that another
+// request removed while it was made, or the removal of a job that is not
+// deactivated on every node; 502 when the HSS, a node
 // or the TCE does not answer or fails, or the name of the TCE does not
 // resolve; 503 when the OAM has no HSS provisioning API, history, backup
 // store or HSS node, or no store of trace jobs, PLMN or TCE.

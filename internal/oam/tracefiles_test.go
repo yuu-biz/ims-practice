@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/yuu-biz/ims-practice/internal/maintenance"
 	"github.com/yuu-biz/ims-practice/internal/tce"
+	"github.com/yuu-biz/ims-practice/internal/trace"
 	"github.com/yuu-biz/ims-practice/internal/tracefile"
 )
 
@@ -458,5 +460,76 @@ func TestTheOAMFollowsNoRedirectOfTheTCE(t *testing.T) {
 	}
 	if n := reached.Load(); n != 0 {
 		t.Errorf("the OAM followed %d redirects of the TCE", n)
+	}
+}
+
+// TestAnActivationOnItsWayAfterTheDeactivationIsRefused: the activation of
+// a job is held on its way to the P-CSCF, while another instance
+// deactivates the job there, and may make a new job of the subscriber.
+// The activation, when it comes, is refused by the node, which keeps the
+// marker of the deactivation: the first Trace Session stays deactivated,
+// and the second active. When the other instance has removed the first
+// job too, its creation answers 409, as there is no job to answer with.
+func TestAnActivationOnItsWayAfterTheDeactivationIsRefused(t *testing.T) {
+	for _, tt := range []struct{ another, removed bool }{{false, false}, {true, false}, {true, true}} {
+		another, removed := tt.another, tt.removed
+		t.Run(fmt.Sprintf("another=%v,removed=%v", another, removed), func(t *testing.T) {
+			tceServer := newTestTCE(t)
+			pcscf := newTracedNode(t, "pcscf-1", "pcscf")
+			c := traceConfig(t, nil)
+			c.TCE = tceServer.server.URL
+			a, b := newTraceServer(t, c, pcscf), newTraceServer(t, c, pcscf)
+			held := make(chan struct{})
+			var puts atomic.Int32
+			pcscf.setRefuse(func(method, _ string) int {
+				if method == "PUT" && puts.Add(1) == 1 {
+					<-held
+				}
+				return 0
+			})
+			type answer struct {
+				status int
+				body   []byte
+			}
+			created := make(chan answer, 1)
+			go func() {
+				status, body := a.call(t, "POST", "/oam/v1/trace-jobs", traceJobBody(tracedUser))
+				created <- answer{status, body}
+			}()
+			waitUntil(t, "the activation reaches the node", func() bool { return puts.Load() == 1 })
+			list := decodeAs[TraceJobList](t, mustCall(t, b, "GET", "/oam/v1/trace-jobs", 200))
+			if len(list.TraceJobs) != 1 {
+				t.Fatalf("the jobs while the activation is on its way: %+v", list.TraceJobs)
+			}
+			first := list.TraceJobs[0].TraceReference
+			b.jobAction(t, first, "deactivate", 200)
+			if removed {
+				mustCall(t, b, "DELETE", "/oam/v1/trace-jobs/"+first.String(), http.StatusNoContent)
+			}
+			var second TraceJob
+			if another {
+				second = b.createJob(t, traceJobBody(tracedUser))
+			}
+			close(held)
+			got := <-created
+
+			if s, err := pcscf.session(t, "pcscf", first); err != nil || s.State != trace.Deactivated {
+				t.Errorf("the first Trace Session on the node: %+v, %v; want it deactivated", s, err)
+			}
+			if s, err := pcscf.session(t, "pcscf", second.TraceReference); another && (err != nil || s.State != trace.Active) {
+				t.Errorf("the second Trace Session on the node: %+v, %v; want it active", s, err)
+			}
+			if removed {
+				if got.status != http.StatusConflict || !strings.Contains(string(got.body), "removed") {
+					t.Errorf("the creation of the removed job = %d %s, want 409", got.status, got.body)
+				}
+				return
+			}
+			job := decodeAs[TraceJob](t, got.body)
+			if got.status != http.StatusCreated || job.State != trace.Deactivated ||
+				job.Nodes[0].Activation.Error == nil || job.Nodes[0].Activation.Error.StatusCode != http.StatusConflict {
+				t.Errorf("the creation = %d %+v, want 201 with the job deactivated and the 409 of the node", got.status, job.Nodes)
+			}
+		})
 	}
 }
