@@ -39,8 +39,15 @@ func PublicIdentity(to string) (string, error) {
 //
 // An IPv6 host keeps its brackets, without which the form is no SIP URI
 // (RFC 3261 25.1, IPv6reference). Two texts of one IPv6 address are the
-// same host (RFC 5954 4.2), so the address is written in the one text of
-// RFC 5952 4, as RFC 5954 5 asks.
+// same host (RFC 5954 4.2), so each address is written in a single text,
+// following RFC 5952 4 as RFC 5954 5 asks: in lower case, without
+// leading zeros, and with the longest run of zero fields, the first of
+// equal runs, shortened to "::". The low 32 bits are in dotted decimal
+// for an IPv4-mapped address (::ffff:0:0/96) alone. Any other address,
+// one with an IPv4 address embedded under another prefix included, is in
+// hexadecimal, although RFC 5952 5 recommends or allows the dotted form
+// for some of them: what two identities compare by is that the text is
+// one per address.
 func CanonicalURI(uri string) (string, error) {
 	if number, ok := TelNumber(uri); ok {
 		aus, err := sipdns.ApplicationUniqueString(number)
@@ -54,10 +61,14 @@ func CanonicalURI(uri string) (string, error) {
 		return "", err
 	}
 	host := strings.ToLower(u.Host)
-	// Only an IPv6reference puts ":" in the host that sip.ParseURI reads.
+	// sip.ParseURI drops the brackets, and only a host that it read in
+	// brackets holds ":", so this checks the bracketed text that holds
+	// ":". Netip reads such a text as an IPv6 address or not at all. Text
+	// in brackets without ":", such as [192.0.2.1], comes from
+	// sip.ParseURI as a name or an IPv4 address, and is written as one.
 	if strings.Contains(host, ":") {
 		addr, err := netip.ParseAddr(host)
-		if err != nil || !addr.Is6() || addr.Zone() != "" {
+		if err != nil || addr.Zone() != "" {
 			return "", fmt.Errorf("%q: the host [%s] is not an IPv6 address", uri, u.Host)
 		}
 		host = "[" + addr.String() + "]"

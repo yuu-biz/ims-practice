@@ -54,19 +54,24 @@ func TestCanonicalURI(t *testing.T) {
 // these are.
 func TestCanonicalURIOfAnIPv6Host(t *testing.T) {
 	tests := map[string]string{
-		"sip:alice@[2001:db8::1]":                     "sip:alice@[2001:db8::1]",
-		"sip:alice@[2001:db8::1]:5060":                "sip:alice@[2001:db8::1]",
-		"sip:+12025550101@[2001:db8::1];user=phone":   "sip:+12025550101@[2001:db8::1]",
-		"sips:alice@[2001:db8::1];transport=tcp?x=y":  "sips:alice@[2001:db8::1]",
-		"SIP:%41lice@[2001:DB8::A]":                   "sip:Alice@[2001:db8::a]",
-		"sip:alice@[2001:0db8::0001]":                 "sip:alice@[2001:db8::1]",   // 4.1
-		"sip:alice@[2001:db8:0:0:0:0:2:1]":            "sip:alice@[2001:db8::2:1]", // 4.2.1
-		"sip:alice@[2001:db8::0:1]":                   "sip:alice@[2001:db8::1]",
-		"sip:alice@[2001:db8::1:1:1:1:1]":             "sip:alice@[2001:db8:0:1:1:1:1:1]", // 4.2.2
-		"sip:alice@[2001:0:0:1:0:0:0:1]":              "sip:alice@[2001:0:0:1::1]",        // 4.2.3
-		"sip:alice@[2001:db8:0:0:1:0:0:1]":            "sip:alice@[2001:db8::1:0:0:1]",
-		"sip:alice@[0:0:0:0:0:FFFF:192.0.2.1]":        "sip:alice@[::ffff:192.0.2.1]", // 5
-		"sip:alice@[::ffff:c000:201]":                 "sip:alice@[::ffff:192.0.2.1]",
+		"sip:alice@[2001:db8::1]":                    "sip:alice@[2001:db8::1]",
+		"sip:alice@[2001:db8::1]:5060":               "sip:alice@[2001:db8::1]",
+		"sip:+12025550101@[2001:db8::1];user=phone":  "sip:+12025550101@[2001:db8::1]",
+		"sips:alice@[2001:db8::1];transport=tcp?x=y": "sips:alice@[2001:db8::1]",
+		"SIP:%41lice@[2001:DB8::A]":                  "sip:Alice@[2001:db8::a]",
+		"sip:alice@[2001:0db8::0001]":                "sip:alice@[2001:db8::1]",   // 4.1
+		"sip:alice@[2001:db8:0:0:0:0:2:1]":           "sip:alice@[2001:db8::2:1]", // 4.2.1
+		"sip:alice@[2001:db8::0:1]":                  "sip:alice@[2001:db8::1]",
+		"sip:alice@[2001:db8::1:1:1:1:1]":            "sip:alice@[2001:db8:0:1:1:1:1:1]", // 4.2.2
+		"sip:alice@[2001:0:0:1:0:0:0:1]":             "sip:alice@[2001:0:0:1::1]",        // 4.2.3
+		"sip:alice@[2001:db8:0:0:1:0:0:1]":           "sip:alice@[2001:db8::1:0:0:1]",
+		"sip:alice@[0:0:0:0:0:FFFF:192.0.2.1]":       "sip:alice@[::ffff:192.0.2.1]", // 5
+		"sip:alice@[::ffff:c000:201]":                "sip:alice@[::ffff:192.0.2.1]",
+		"sip:alice@[::ffff:192.0.2.1]":               "sip:alice@[::ffff:192.0.2.1]",
+		// Only an IPv4-mapped address has the dotted form: 64:ff9b::/96
+		// and ::/96 embed an IPv4 address too, and are in hexadecimal.
+		"sip:alice@[64:ff9b::192.0.2.33]":             "sip:alice@[64:ff9b::c000:221]",
+		"sip:alice@[::192.0.2.1]":                     "sip:alice@[::c000:201]",
 		"sip:alice@[::1]":                             "sip:alice@[::1]",
 		"sip:001010000000001@[2001:db8::1]:5060;lr=1": "sip:001010000000001@[2001:db8::1]",
 	}
@@ -102,9 +107,10 @@ func TestCanonicalURIOfAnotherHost(t *testing.T) {
 	}
 }
 
-// TestCanonicalURIOfAMalformedIPv6Reference: a host in brackets that is
-// no IPv6 address of RFC 3986 (RFC 5954 4.1) has no canonical form, nor
-// has a zone, which the IPv6reference of a SIP URI does not hold.
+// TestCanonicalURIOfAMalformedIPv6Reference: a host in brackets that
+// holds ":" but is no IPv6 address of RFC 3986 (RFC 5954 4.1) has no
+// canonical form, nor has one with a zone, which the IPv6reference of a
+// SIP URI does not hold. Nor has a URI that sip.ParseURI refuses.
 func TestCanonicalURIOfAMalformedIPv6Reference(t *testing.T) {
 	for _, in := range []string{
 		"sip:alice@[]", "sip:alice@[2001:db8::1", "sip:alice@[2001:db8::1]x", "sip:alice@2001:db8::1",
@@ -116,6 +122,22 @@ func TestCanonicalURIOfAMalformedIPv6Reference(t *testing.T) {
 		}
 		if PublicIdentityKey(in) != in {
 			t.Errorf("PublicIdentityKey(%q) = %q, want the identity itself", in, PublicIdentityKey(in))
+		}
+	}
+}
+
+// TestCanonicalURIOfBracketsWithoutAColon pins what a host in brackets
+// without ":" gives. It is no IPv6reference (RFC 3261 25.1), but
+// sip.ParseURI takes it and drops the brackets, so CanonicalURI sees a
+// name or an IPv4 address and writes it as one.
+func TestCanonicalURIOfBracketsWithoutAColon(t *testing.T) {
+	tests := map[string]string{
+		"sip:alice@[192.0.2.1]":   "sip:alice@192.0.2.1",
+		"sip:alice@[example.com]": "sip:alice@example.com",
+	}
+	for in, want := range tests {
+		if got, err := CanonicalURI(in); err != nil || got != want {
+			t.Errorf("CanonicalURI(%q) = %q, %v; want %q", in, got, err, want)
 		}
 	}
 }
