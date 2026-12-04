@@ -12,6 +12,7 @@ description: IMS の仕組みを説明する解説動画（日本語字幕、BGM
 - 制作キット `video/`（以下「キット」）の `README.ja.md`（英語版は `README.md`）。コマンドの一覧です。
 - キットの `src/timeline.ts` の型（`Episode`、`SceneSrc`、`Cue`、`Pace`）。台本はこの形で書きます。
 - 手本の回 `episodes/registration/`。台本 `script.ts`、舞台 `topology.ts`、場面のコード `scenes/`。この回の構成は `storyboard.md` に、画面の主張ごとの根拠は `evidence.md` にあります。
+- 2 つ目の回 `episodes/invite/`（発信の INVITE、3 場面）。このスキルだけを読んだエージェントが作った試作で、内容は人が読み直していません。役割が 2 行に並ぶ舞台、往復で車線を変える信号（`route()` の区間ごとの `lane`）、DNS の問い合わせの描き方の例です。根拠の表（`evidence.md`）は主張ごとに「標準」「実装」「模式」「実測」のどれかを付け、ファイルと行か条項を書く形で、新しい回もこの形をまねます。
 - 場面の組み方、カメラ、動きの順序、読める大きさ: [scene-direction.md](../ims-visual-learning/scene-direction.md) の 1、2、4、5、6、7 節。3、8、9 節はスライドの生成器の決まりなので、動画には当てません。
 - 台本と場面のコードの書き方、使える部品: [authoring.md](authoring.md)。
 
