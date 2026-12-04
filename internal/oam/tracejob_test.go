@@ -1048,3 +1048,72 @@ func TestTheOAMMakesNoJobThatANodeRefuses(t *testing.T) {
 		t.Errorf("of %d identities the OAM took %d and refused %d, and an IPv6 host was refused: %v", len(identities), taken, refused, sawIPv6Refused)
 	}
 }
+
+// TestAListWithoutALimitHoldsEveryJobOfAPage: without limit, a page holds
+// up to 1000 jobs.
+func TestAListWithoutALimitHoldsEveryJobOfAPage(t *testing.T) {
+	ts := newTraceServer(t, traceConfig(t, nil), newTracedNode(t, "scscf-1", "scscf"))
+	for i := range 3 {
+		ts.createJob(t, traceJobBody(fmt.Sprintf("sip:00101000000000%d@ims.mnc001.mcc001.3gppnetwork.org", i+1)))
+	}
+	if page := decodeAs[TraceJobList](t, mustCall(t, ts, "GET", "/oam/v1/trace-jobs", 200)); len(page.TraceJobs) != 3 || page.Next != "" {
+		t.Errorf("a page without a limit = %d jobs, next %q; want 3 and no next", len(page.TraceJobs), page.Next)
+	}
+}
+
+// TestADeactivationAgainKeepsItsTime: the time of the deactivation is that
+// of the first; deactivating again later does not move it.
+func TestADeactivationAgainKeepsItsTime(t *testing.T) {
+	var mu sync.Mutex
+	now := testTime
+	c := traceConfig(t, nil)
+	c.Now = func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	ts := newTraceServer(t, c, newTracedNode(t, "scscf-1", "scscf"))
+	job := ts.createJob(t, traceJobBody(tracedUser))
+	mu.Lock()
+	now = now.Add(time.Minute)
+	first := now
+	mu.Unlock()
+	ts.jobAction(t, job.TraceReference, "deactivate", 200)
+	mu.Lock()
+	now = now.Add(time.Hour)
+	mu.Unlock()
+	if got := ts.jobAction(t, job.TraceReference, "deactivate", 200); !got.DeactivatedAt.Equal(first) {
+		t.Errorf("deactivated_at = %v after the second deactivation, want the first, %v", got.DeactivatedAt, first)
+	}
+}
+
+// TestAClaimThatLosesARoundTriesAgain: another instance claims the
+// subscriber between the read and the write of a claim, for a job that it
+// never writes. The claim reads again, finds that claim holds nothing,
+// and takes it over.
+func TestAClaimThatLosesARoundTriesAgain(t *testing.T) {
+	node := newTracedNode(t, "scscf-1", "scscf")
+	c := traceConfig(t, nil)
+	inner := c.TraceJobs
+	var once sync.Once
+	c.TraceJobs = beforeTargetWrite{TraceJobStore: inner, hook: func() {
+		once.Do(func() {
+			other := tracefile.TraceReference{MCC: "001", MNC: "01", TraceID: [3]byte{0xff, 0xff, 0xfe}}
+			if _, err := inner.PutTraceTarget(context.Background(), tracedUser, TraceTarget{TraceReference: other}, ""); err != nil {
+				t.Error(err)
+			}
+		})
+	}}
+	ts := newTraceServer(t, c, node)
+	job := ts.createJob(t, traceJobBody(tracedUser))
+	if held, _, err := inner.TraceTarget(context.Background(), tracedUser); err != nil || held.TraceReference != job.TraceReference {
+		t.Errorf("the subscriber is held by %+v, %v; want the new job %s", held, err, job.TraceReference)
+	}
+}
+
+// beforeTargetWrite calls hook before each write of a trace target.
+type beforeTargetWrite struct {
+	TraceJobStore
+	hook func()
+}
+
+func (s beforeTargetWrite) PutTraceTarget(ctx context.Context, identity string, target TraceTarget, version string) (string, error) {
+	s.hook()
+	return s.TraceJobStore.PutTraceTarget(ctx, identity, target, version)
+}
