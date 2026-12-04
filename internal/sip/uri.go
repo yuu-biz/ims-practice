@@ -56,12 +56,13 @@ func ParseURI(s string) (URI, error) {
 }
 
 // MalformedSIPURI reports a URI of the sip or sips scheme that ParseURI
-// refuses: one with no host, with a host in brackets that is no IPv6
-// address or that carries a zone, with a bracket left open, with anything
-// but a port after the closing bracket, or with a colon after the host
-// that no port follows, or a port that does not read as a number from 1
-// to 65535. A host in brackets that is no IPv6 address
-// is neither a SIP-URI nor an absoluteURI (RFC 3261 25.1). The grammar
+// refuses: one with no host, with a host that holds a character no host
+// has (notInAnyHost), with a host in brackets that is no IPv6 address or
+// that carries a zone, with a bracket left open, with anything but a
+// port after the closing bracket, with a colon after the host that no
+// port follows, or with a port that does not read as a number from 1 to
+// 65535. A host in brackets that is no IPv6 address is neither a SIP-URI
+// nor an absoluteURI (RFC 3261 25.1). The grammar
 // takes any digits as a port, but no request can be sent to port 0 or to
 // one above 65535. It checks no more than ParseURI does, so a URI that it
 // does not report may still break the grammar. A URI of another scheme is
@@ -117,6 +118,9 @@ func splitHostPort(hostport string) (host string, port int, err error) {
 		}
 	} else {
 		host, portText, hasPort = strings.Cut(hostport, ":")
+		if strings.ContainsFunc(host, notInAnyHost) {
+			return "", 0, fmt.Errorf("%q is not a host", host)
+		}
 	}
 	if host == "" {
 		return "", 0, errors.New("empty host")
@@ -131,6 +135,17 @@ func splitHostPort(hostport string) (host string, port int, err error) {
 		return "", 0, fmt.Errorf("malformed port %q", portText)
 	}
 	return host, port, nil
+}
+
+// notInAnyHost reports a character that neither hostname nor
+// IPv4address has (RFC 3261 25.1) and that the text around a host reads
+// as a meaning of its own: whitespace and control characters end a start
+// line or a header field value, "<" and ">" bound a name-addr, a quote
+// starts a quoted string, and "@" ends the userinfo. A name outside the
+// grammar in other ways, such as one with an underscore, still reads as
+// one host and is left to DNS.
+func notInAnyHost(r rune) bool {
+	return r <= ' ' || r == 0x7f || strings.ContainsRune(`<>"@`, r)
 }
 
 // joinHostPort writes host and, when it is not 0, port. An IPv6 address
