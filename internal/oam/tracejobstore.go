@@ -141,8 +141,12 @@ type TraceJobStore interface {
 // Trace References.
 //
 // One OAM instance only: several instances that share the directory
-// would each compare and write under their own lock. They share a
-// kvstore.Store instead (internal/kvstore/oamstore).
+// would each compare and write under their own lock, and could each
+// make a job of one Trace Reference, or of one subscriber. Nothing stops
+// a second instance on the directory, as nothing does for the other
+// file stores of one instance (FileNtfSubscriptionStore,
+// FileAlarmWatchStore). Several instances share a kvstore.Store instead
+// (internal/kvstore/oamstore).
 type FileTraceJobStore struct {
 	jobs, targets string
 	mu            sync.Mutex
