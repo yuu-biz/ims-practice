@@ -464,7 +464,7 @@ func (s *Server) holdTraceTarget(ctx context.Context, identity string, ref trace
 		held, version, err := s.traceJobs.TraceTarget(ctx, identity)
 		switch {
 		case errors.Is(err, ErrNotFound), err == nil && held.TraceReference != ref:
-			return fmt.Errorf("%w: another trace job was made for %s at the same moment", ErrConflict, identity)
+			return fmt.Errorf("%w: while trace job %s was made, another request claimed %s, or freed it", ErrConflict, ref, identity)
 		case err != nil:
 			return err
 		}
