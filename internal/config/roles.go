@@ -821,6 +821,12 @@ type Lab struct {
 	// runs only with deploy/chaos/agent.yaml; empty leaves the fault
 	// endpoints unavailable.
 	FaultAgent string
+	// TCE is the URL of the API of the Trace Collection Entity, such as
+	// http://tce:8080, in the form of oam.tce. The Lab reads the trace
+	// files there, and marks on the copies of a ladder those that a file
+	// holds. Empty leaves the overlay unavailable, and the Lab as it is
+	// without one.
+	TCE string
 	// UEs are the UE simulators ("ue serve") that the web UI drives, in
 	// the order it shows them.
 	UEs []UESimulator
@@ -845,6 +851,7 @@ type rawLab struct {
 	HSSProvisioning string `yaml:"hss_provisioning"`
 	EPC             string `yaml:"epc"`
 	FaultAgent      string `yaml:"fault_agent"`
+	TCE             string `yaml:"tce"`
 	UEs             []struct {
 		Name    string `yaml:"name"`
 		Control string `yaml:"control"`
@@ -868,7 +875,12 @@ func (raw *rawLab) validate() (Lab, error) {
 	if raw.FaultAgent != "" && !strings.HasPrefix(raw.FaultAgent, "http://") {
 		return Lab{}, fmt.Errorf("fault_agent: %q is not an http:// URL", raw.FaultAgent)
 	}
-	d := Lab{HEPListen: raw.HEPListen, HTTPListen: raw.HTTPListen, HSSProvisioning: raw.HSSProvisioning, EPC: raw.EPC, FaultAgent: raw.FaultAgent}
+	if raw.TCE != "" {
+		if err := checkHTTPURL(raw.TCE); err != nil {
+			return Lab{}, fmt.Errorf("tce: %w", err)
+		}
+	}
+	d := Lab{HEPListen: raw.HEPListen, HTTPListen: raw.HTTPListen, HSSProvisioning: raw.HSSProvisioning, EPC: raw.EPC, FaultAgent: raw.FaultAgent, TCE: raw.TCE}
 	names := map[string]bool{}
 	for i, u := range raw.UEs {
 		if !isUEName(u.Name) {

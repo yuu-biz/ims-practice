@@ -893,6 +893,7 @@ lab:
   hss_provisioning: http://hss:8081
   epc: http://epc:8080
   fault_agent: http://fault-agent:8080
+  tce: http://tce:8080
   ues:
     - {name: phone1, control: "http://phone1:8090"}
     - {name: phone2, control: "http://172.28.0.111:8090"}
@@ -906,7 +907,7 @@ func TestParseLab(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := Lab{HEPListen: ":9060", HTTPListen: ":8080", HSSProvisioning: "http://hss:8081", EPC: "http://epc:8080",
-		FaultAgent: "http://fault-agent:8080", UEs: []UESimulator{
+		FaultAgent: "http://fault-agent:8080", TCE: "http://tce:8080", UEs: []UESimulator{
 			{Name: "phone1", Control: "http://phone1:8090"},
 			{Name: "phone2", Control: "http://172.28.0.111:8090"},
 		},
@@ -920,8 +921,8 @@ func TestParseLab(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Lab.HSSProvisioning != "" || cfg.Lab.EPC != "" || cfg.Lab.FaultAgent != "" || cfg.Lab.UEs != nil || cfg.Lab.NodeAddresses != nil {
-		t.Errorf("lab = %+v without hss_provisioning, epc, fault_agent, ues and node_addresses", cfg.Lab)
+	if cfg.Lab.HSSProvisioning != "" || cfg.Lab.EPC != "" || cfg.Lab.FaultAgent != "" || cfg.Lab.TCE != "" || cfg.Lab.UEs != nil || cfg.Lab.NodeAddresses != nil {
+		t.Errorf("lab = %+v without hss_provisioning, epc, fault_agent, tce, ues and node_addresses", cfg.Lab)
 	}
 
 	tests := []struct {
@@ -935,6 +936,8 @@ func TestParseLab(t *testing.T) {
 		{"provisioning not a URL", "http://hss:8081", "hss:8081", "hss_provisioning"},
 		{"EPC not a URL", "http://epc:8080", "epc:8080", "epc:"},
 		{"fault agent not a URL", "http://fault-agent:8080", "fault-agent:8080", "fault_agent:"},
+		{"TCE not a URL", "http://tce:8080", "tce:8080", "tce:"},
+		{"TCE with a query", "http://tce:8080", "http://tce:8080/?files", "tce:"},
 		{"UE without a name", "name: phone1, ", "", "ues[0].name"},
 		{"UE name with a slash", "name: phone1", "name: ue/a", "ues[0].name"},
 		{"UE name used twice", "name: phone2", "name: phone1", `ues[1].name: "phone1" is used twice`},
