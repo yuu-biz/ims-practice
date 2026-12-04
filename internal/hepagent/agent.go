@@ -5,7 +5,6 @@ package hepagent
 
 import (
 	"log/slog"
-	"net"
 	"net/netip"
 	"time"
 
@@ -51,10 +50,15 @@ func (a *Agent) SIP(node string) sip.Observer {
 		return nil
 	}
 	return func(c sip.Capture) {
+		// HEP has no way to say "any address", and the collector pairs
+		// a copy that one node sent with the copy that the other node
+		// received by their addresses, so each end is the address of
+		// its host.
+		source, destination := c.Ends()
 		p := hep.Packet{
 			IPProtocol:     hep.IPProtocolUDP,
-			Source:         unmap(c.Source),
-			Destination:    unmap(c.Destination),
+			Source:         source,
+			Destination:    destination,
 			Time:           c.Time,
 			ProtocolType:   hep.ProtocolTypeSIP,
 			CaptureAgentID: a.id,
@@ -64,11 +68,6 @@ func (a *Agent) SIP(node string) sip.Observer {
 		}
 		if c.Transport == sip.TCP {
 			p.IPProtocol = hep.IPProtocolTCP
-		}
-		if c.Sent {
-			p.Source = sendingAddr(p.Source, p.Destination)
-		} else {
-			p.Destination = sendingAddr(p.Destination, p.Source)
 		}
 		a.send(p)
 	}
@@ -112,23 +111,4 @@ func (a *Agent) send(p hep.Packet) {
 // listen address of 0.0.0.0, and HEP here carries IPv4 only.
 func unmap(a netip.AddrPort) netip.AddrPort {
 	return netip.AddrPortFrom(a.Addr().Unmap(), a.Port())
-}
-
-// sendingAddr is the local address of a UDP socket that listens on
-// every interface, such as 0.0.0.0:5060: the address the host sends
-// from toward remote. HEP has no way to say "any address", and the
-// collector pairs a copy that one node sent with the copy that the
-// other node received by their addresses. Connecting a UDP socket only
-// looks up the route; nothing is sent.
-func sendingAddr(local, remote netip.AddrPort) netip.AddrPort {
-	if !local.Addr().IsUnspecified() {
-		return local
-	}
-	c, err := net.DialUDP("udp", nil, net.UDPAddrFromAddrPort(remote))
-	if err != nil {
-		return local
-	}
-	defer c.Close()
-	ip := c.LocalAddr().(*net.UDPAddr).AddrPort().Addr().Unmap()
-	return netip.AddrPortFrom(ip, local.Port())
 }
