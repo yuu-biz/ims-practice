@@ -22,6 +22,11 @@ lab:
   # puts the Lab on the network chaos where this address is; without it
   # the page says that the agent is not running.
   fault_agent: http://172.28.9.10:8080
+  # The TCE, whose trace files the Lab reads, to mark on the copies of a
+  # ladder those that a subscriber trace recorded. The ladder stays as
+  # the copies make it. The Lab only reads the files, and its answers
+  # say where a copy is in a file, not what the file holds.
+  tce: http://tce.ims.mnc001.mcc001.3gppnetwork.org:8080
   # The UE simulators of the phones and volte profiles in compose.yaml.
   # Without its profile the web UI shows a UE as not reachable.
   ues:
