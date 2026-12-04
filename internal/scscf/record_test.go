@@ -412,8 +412,10 @@ func TestTheSCSCFRecordsWhomItServes(t *testing.T) {
 	if got := count(t, tr.metrics, "ims_trace_recordings_started_total", ""); got != 4 {
 		t.Errorf("recordings started = %v, want 4", got)
 	}
-	if got := count(t, tr.metrics, "ims_trace_files_sent_total", ""); got != 4 {
-		t.Errorf("files that the TCE took with 226 = %v, want 4", got)
+	// The TCE holds a file before its 226 reaches the S-CSCF, which
+	// counts the file only once it has read the 226.
+	if !came(5*time.Second, func() bool { return count(t, tr.metrics, "ims_trace_files_sent_total", "") == 4 }) {
+		t.Errorf("files that the TCE took with 226 = %v after 5s, want 4", count(t, tr.metrics, "ims_trace_files_sent_total", ""))
 	}
 }
 
@@ -1096,9 +1098,16 @@ func TestTwoInstancesRecordOneCall(t *testing.T) {
 		}
 		holds(t, f, held)
 		started := count(t, tr.metrics, "ims_trace_recordings_started_total", "") + count(t, second, "ims_trace_recordings_started_total", "")
-		sent := count(t, tr.metrics, "ims_trace_files_sent_total", "") + count(t, second, "ims_trace_files_sent_total", "")
-		if started != 1 || sent != 1 {
-			t.Errorf("the instances started %v recordings and sent %v files, want 1 and 1", started, sent)
+		if started != 1 {
+			t.Errorf("the instances started %v recordings, want 1", started)
+		}
+		// The instance that sent the file counts it once it has read the
+		// 226, after the TCE holds the file.
+		sent := func() float64 {
+			return count(t, tr.metrics, "ims_trace_files_sent_total", "") + count(t, second, "ims_trace_files_sent_total", "")
+		}
+		if !came(5*time.Second, func() bool { return sent() == 1 }) {
+			t.Errorf("the instances sent %v files after 5s, want 1", sent())
 		}
 	})
 }
