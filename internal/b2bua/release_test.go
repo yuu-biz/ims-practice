@@ -257,20 +257,19 @@ func TestReleaseBeforeTheCallerHasThe2xx(t *testing.T) {
 	caller := newUA(t, "caller", func(in *sip.IncomingCall) { in.Reject(480) })
 	outs := make(chan *sip.OutgoingCall, 1)
 	finals := make(chan *sip.Message, 1)
+	// over is closed once the caller's INVITE has its final response, or
+	// once its responses end without one, as they do when the caller's UA
+	// closes after the test.
+	over := make(chan struct{})
 	h.answer = func() {
 		// The caller's INFO in its early dialog crosses the callee's 2xx,
 		// and the role releases the call for it. The 2xx waits here until
-		// the caller's INVITE has its final response, or for a while if it
-		// gets none.
+		// the caller's INVITE has its final response.
 		out := <-outs
 		if resp, err := out.Send("INFO", sip.Body{}); err != nil || resp.StatusCode != 500 {
 			t.Errorf("the caller's INFO got %v %v, want the role's 500", resp, err)
 		}
-		select {
-		case f := <-finals:
-			finals <- f
-		case <-time.After(2 * time.Second):
-		}
+		<-over
 	}
 	out, err := caller.Invite(invitation(t, b2b, nil))
 	if err != nil {
@@ -278,6 +277,7 @@ func TestReleaseBeforeTheCallerHasThe2xx(t *testing.T) {
 	}
 	outs <- out
 	go func() {
+		defer close(over)
 		for resp := range out.Responses() {
 			if resp.StatusCode >= 200 {
 				finals <- resp
