@@ -2,6 +2,7 @@ package b2bua_test
 
 import (
 	"errors"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -320,23 +321,46 @@ func TestRefusedPRACKEndsTheINVITE(t *testing.T) {
 }
 
 // A release before the callee's answer, whose 2xx crosses the CANCEL:
-// the caller has its 500, and the callee's call ends all the same, with
-// the CANCEL, or with a BYE once its 2xx has its ACK (RFC 3261 15).
+// the caller has its 500, and the callee's 2xx still gets its ACK and
+// then a BYE, as the B2BUA has given the call up (RFC 3261 13.2.2.4,
+// 15). The B2BUA cancels only once the release has given the caller's
+// INVITE its 500, and the callee answers as that CANCEL comes: the
+// goroutine that receives the CANCEL holds it until the 200 has gone
+// out, so that the callee's UA reads it with the INVITE answered, and
+// it changes nothing (9.2).
 func TestCalleeAnswerCrossingTheCancelOfARelease(t *testing.T) {
-	answerNow := make(chan struct{})
-	h := &hooks{request: func(req *sip.Message, d b2bua.Direction) *b2bua.Refusal {
-		if req.Method != "INFO" {
-			return nil
+	h := &hooks{request: releaseINFO}
+	cancelCame, okSent := make(chan struct{}), make(chan struct{})
+	var cancelOnce, okOnce sync.Once
+	var okLate atomic.Bool
+	observe := func(c sip.Capture) {
+		cseq, _ := sip.ParseCSeq(c.Message.Get("CSeq"))
+		switch {
+		case c.Sent && c.Message.StatusCode == 200 && cseq.Method == sip.INVITE:
+			okOnce.Do(func() { close(okSent) })
+		case !c.Sent && c.Message.Method == sip.CANCEL:
+			cancelOnce.Do(func() {
+				close(cancelCame)
+				select {
+				case <-okSent:
+				case <-time.After(5 * time.Second):
+					okLate.Store(true)
+				}
+			})
 		}
-		close(answerNow)
-		return &b2bua.Refusal{Status: 500, Release: true}
-	}}
+	}
 	calls := make(chan *sip.IncomingCall, 1)
-	callee := newUA(t, "callee", func(in *sip.IncomingCall) {
+	acked := make(chan error, 1)
+	callee := observedUA(t, "callee", timers, observe, func(in *sip.IncomingCall) {
 		calls <- in
 		in.Progress(180, sip.Body{})
-		<-answerNow
-		in.Accept(answer)
+		select {
+		case <-cancelCame:
+		case <-in.Done():
+			return
+		}
+		_, err := in.Accept(answer)
+		acked <- err
 	})
 	b2b := newB2BUA(t, h, contactOf(t, callee))
 	caller := newUA(t, "caller", func(in *sip.IncomingCall) { in.Reject(480) })
@@ -354,12 +378,11 @@ func TestCalleeAnswerCrossingTheCancelOfARelease(t *testing.T) {
 	if _, final := finalOf(t, out); final.StatusCode != 500 {
 		t.Errorf("the INVITE got %d, want 500", final.StatusCode)
 	}
-	select {
-	case <-in.Done():
-	case <-time.After(5 * time.Second):
-		t.Fatal("the callee's call did not end")
+	if err := within(t, "ACK at the callee", acked); err != nil {
+		t.Errorf("the callee's 2xx got no ACK: %v", err)
 	}
-	if m := in.EndedBy(); !errors.Is(in.Err(), sip.ErrCancelled) && (m == nil || m.Method != sip.BYE) {
-		t.Errorf("the callee's call ended with %v by %v, want a CANCEL or a BYE", in.Err(), m)
+	if okLate.Load() {
+		t.Error("the callee's 200 had not gone out 5 s after the CANCEL came, so its UA read the CANCEL first")
 	}
+	endedByBYE(t, "the callee's call", in.Done(), in.EndedBy)
 }

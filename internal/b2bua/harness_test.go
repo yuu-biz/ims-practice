@@ -41,6 +41,14 @@ func startUA(t *testing.T, user string, tm sip.Timers, w *wire, onCall func(*sip
 	if w != nil {
 		observe = w.observe
 	}
+	return observedUA(t, user, tm, observe, onCall)
+}
+
+// observedUA is startUA with observe seeing each message that the UA
+// sends or receives, on the goroutine that sends or receives it: a
+// received message reaches the UA only once observe has returned.
+func observedUA(t *testing.T, user string, tm sip.Timers, observe sip.Observer, onCall func(*sip.IncomingCall)) *sip.UA {
+	t.Helper()
 	tl, err := sip.ListenObserved("127.0.0.1:0", discard, observe)
 	if err != nil {
 		t.Fatal(err)
