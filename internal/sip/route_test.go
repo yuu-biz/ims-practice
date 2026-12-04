@@ -1,6 +1,7 @@
 package sip
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 )
@@ -86,8 +87,42 @@ func TestNextHop(t *testing.T) {
 
 	tel := inviteRequest()
 	tel.RequestURI = "tel:+0010000000002"
-	if _, err := NextHop(tel); err == nil {
-		t.Error("a tel Request-URI without Route gave no error")
+	if _, err := NextHop(tel); err == nil || errors.Is(err, ErrMalformedNextHop) {
+		t.Errorf("a tel Request-URI without Route gave %v, want an error that is not ErrMalformedNextHop", err)
+	}
+}
+
+// TestNextHopTellsAURIThatDoesNotReadApart: a proxy answers a request
+// whose next hop does not read apart from one whose next hop reads but
+// cannot be reached, so NextHop reports the first with
+// ErrMalformedNextHop, and nothing else with it.
+func TestNextHopTellsAURIThatDoesNotReadApart(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		requestURI string
+		route      string
+		malformed  bool
+	}{
+		{"a Request-URI with a host in brackets that is no IPv6 address", "sip:ue@[192.0.2.1]", "", true},
+		{"a Request-URI with port 0", "sip:ue@192.0.2.1:0", "", true},
+		{"a top Route with a host in brackets that is no IPv6 address", "sip:ue@" + imsDomain, "<sip:[" + imsDomain + "];lr>", true},
+		{"a top Route that is no name-addr", "sip:ue@" + imsDomain, "<sip:scscf." + imsDomain + ";lr", true},
+		{"a Request-URI of another scheme", "mailto:ue@" + imsDomain, "", false},
+		{"a top Route of another scheme", "sip:ue@" + imsDomain, "<tel:+12025550100;lr>", false},
+		{"a top Route without lr", "sip:ue@" + imsDomain, "<sip:proxy." + imsDomain + ">", false},
+		{"a malformed Request-URI under a top Route that reads", "sip:ue@[192.0.2.1]", "<sip:scscf." + imsDomain + ";lr>", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			req := inviteRequest()
+			req.RequestURI = tt.requestURI
+			if tt.route != "" {
+				req.Add("Route", tt.route)
+			}
+			_, err := NextHop(req)
+			if got := errors.Is(err, ErrMalformedNextHop); got != tt.malformed {
+				t.Errorf("NextHop gave %v; ErrMalformedNextHop %v, want %v", err, got, tt.malformed)
+			}
+		})
 	}
 }
 
