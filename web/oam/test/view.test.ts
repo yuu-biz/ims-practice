@@ -46,6 +46,7 @@ import {
   canRemoveTraceJob,
   describeEndpoint,
   describeTraceJobState,
+  describeTraceJobTimes,
   describeTraceRecording,
   describeTraceStep,
   firstListed,
@@ -424,16 +425,16 @@ describe("trace jobs", () => {
 
   it("gives a line for each node, its deactivation once the job is deactivated", () => {
     expect(traceNodeLines(failed)).toEqual([
-      { text: "pcscf-1 (pcscf): activated 2026-12-03 01:20:00 UTC", ok: true },
-      { text: expect.stringMatching(/^pcscf-2 \(pcscf\): activation failed 2026-12-03 01:20:05 UTC: Put .*context deadline exceeded$/), ok: false },
+      { text: "pcscf-1 (pcscf)\nactivated 2026-12-03 01:20:00 UTC", ok: true },
+      { text: expect.stringMatching(/^pcscf-2 \(pcscf\)\nactivation failed 2026-12-03 01:20:05 UTC: Put .*context deadline exceeded$/), ok: false },
     ]);
     expect(traceNodeLines(deactivated).map((l) => l.text)).toEqual([
-      "pcscf-1 (pcscf): activated 2026-12-02 23:00:00 UTC; deactivated 2026-12-03 00:30:00 UTC",
-      "pcscf-3 (pcscf): activated 2026-12-02 23:00:00 UTC; deactivation counts as done 2026-12-03 00:30:00 UTC: no longer in the inventory, so nothing was sent",
-      "cscf-1 (scscf): activated 2026-12-02 23:00:00 UTC; deactivated 2026-12-03 00:30:00 UTC",
+      "pcscf-1 (pcscf)\nactivated 2026-12-02 23:00:00 UTC\ndeactivated 2026-12-03 00:30:00 UTC",
+      "pcscf-3 (pcscf)\nactivated 2026-12-02 23:00:00 UTC\ndeactivation counts as done 2026-12-03 00:30:00 UTC: no longer in the inventory, so nothing was sent",
+      "cscf-1 (scscf)\nactivated 2026-12-02 23:00:00 UTC\ndeactivated 2026-12-03 00:30:00 UTC",
     ]);
     const just: TraceJob = { ...active, state: "DEACTIVATED" };
-    expect(traceNodeLines(just)[0]).toEqual({ text: "pcscf-1 (pcscf): activated 2026-12-03 01:10:00 UTC; deactivation: no answer yet", ok: false });
+    expect(traceNodeLines(just)[0]).toEqual({ text: "pcscf-1 (pcscf)\nactivated 2026-12-03 01:10:00 UTC\ndeactivation: no answer yet", ok: false });
   });
 
   it("states the job with the nodes that have not answered its request", () => {
@@ -443,6 +444,9 @@ describe("trace jobs", () => {
     expect(describeTraceJobState({ ...active, state: "DEACTIVATED" })).toBe("DEACTIVATED\nnot deactivated on 3 of 3");
     expect(describeTraceRecording(failed)).toBe("MaximumWithoutVendorSpecificExtension\nGm\nfiles to the TCE at 192.0.2.67");
     expect(describeTraceRecording(active)).toContain("every interface of each role");
+    expect(describeTraceJobTimes(active)).toBe("made 2026-12-03 01:10:00 UTC\nby test-operator");
+    expect(describeTraceJobTimes(failed)).toBe("made 2026-12-03 01:20:00 UTC");
+    expect(describeTraceJobTimes(deactivated)).toBe("made 2026-12-02 23:00:00 UTC\nby test-operator\ndeactivated 2026-12-03 00:30:00 UTC");
   });
 
   it("confirms a deactivation and a resend with the nodes that they reach", () => {

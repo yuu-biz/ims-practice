@@ -10,6 +10,7 @@ import { mountBackupsPanel } from "./backups-panel.ts";
 import { mountConfigPanel } from "./config-panel.ts";
 import { mountNodesPanel } from "./nodes-panel.ts";
 import { mountSubscribersPanel } from "./subscribers-panel.ts";
+import { mountTracePanel } from "./trace-panel.ts";
 
 const operatorInput = byId<HTMLInputElement>("operator");
 // Who asks, for the OAM's log and history. The OAM records it as given:
@@ -41,6 +42,7 @@ async function start(): Promise<void> {
   const alarms = mountAlarmsPanel(byId("alarms-panel"), operator);
   mountConfigPanel(byId("config"), inventory, operator);
   mountSubscribersPanel(byId("subscribers"), operator);
+  mountTracePanel(byId("trace"), inventory, operator);
   mountBackupsPanel(byId("backups"), operator);
   await Promise.all([nodes.refresh(), alarms.refresh()]);
 }
