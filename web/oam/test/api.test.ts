@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   batches,
   createBackup,
+  createTraceJob,
+  deactivateTraceJob,
   deleteSubscription,
+  deleteTraceJob,
   fetchAlarms,
   fetchBackups,
   fetchConfiguration,
@@ -12,7 +15,15 @@ import {
   fetchState,
   fetchSubscription,
   fetchTestUsers,
+  fetchTraceFile,
+  fetchTraceFiles,
+  fetchTraceJobs,
+  fetchTraceMessages,
   HttpError,
+  parseTraceFileList,
+  parseTraceJob,
+  parseTraceJobList,
+  parseTraceMessageList,
   patchConfiguration,
   provision,
   putAckState,
@@ -22,6 +33,7 @@ import {
   putSubscription,
   putTestUser,
   readStream,
+  resendTraceJob,
   restoreBackup,
   rollbackChange,
   rollbackChangeSet,
@@ -46,6 +58,13 @@ import {
   state,
   subscription,
   testUsers,
+  traceFiles,
+  traceJob,
+  traceJobDeactivated,
+  traceJobFailed,
+  traceJobList,
+  traceMessages,
+  traceTarget2,
 } from "./fixtures.ts";
 
 interface Asked {
@@ -466,5 +485,198 @@ describe("backups", () => {
   it("refuses to restore a backup that did not complete", async () => {
     serve(409, JSON.stringify({ error: `conflict: backup ${failedBackup.id} is failed, not completed` }));
     await expect(restoreBackup(failedBackup.id, false, "", () => {})).rejects.toHaveProperty("status", 409);
+  });
+});
+
+describe("trace jobs", () => {
+  const fileName = traceFiles.files[0]!.file_name;
+
+  it("reads a page of the jobs, with what each node answered", async () => {
+    const asked = serve(200, JSON.stringify(traceJobList));
+    const page = await fetchTraceJobs(null, 20);
+    expect(asked[0]?.url).toBe("/oam/v1/trace-jobs?limit=20");
+    expect(page.next).toBe("00F110000013");
+    const [active, failed, deactivated] = page.trace_jobs;
+    expect(active).toMatchObject({ trace_reference: "00F110000011", state: "ACTIVE", list_of_interfaces: [], operator: "test-operator", deactivated_at: null });
+    expect(active?.nodes.map((n) => [n.node, n.role, n.activation?.error, n.deactivation])).toEqual([
+      ["pcscf-1", "pcscf", null, null],
+      ["pcscf-2", "pcscf", null, null],
+      ["cscf-1", "scscf", null, null],
+    ]);
+    expect(failed?.list_of_interfaces).toEqual(["Gm"]);
+    expect(failed?.operator).toBe("");
+    expect(failed?.nodes[1]?.activation).toEqual({
+      at: "2026-12-03T01:20:05.1Z",
+      error: { status_code: null, error: expect.stringContaining("context deadline exceeded"), settings: {} },
+      not_in_inventory: false,
+    });
+    expect(deactivated?.nodes[1]?.deactivation).toEqual({ at: "2026-12-03T00:30:00.1Z", error: null, not_in_inventory: true });
+    expect(deactivated?.deactivated_at).toBe("2026-12-03T00:30:00Z");
+  });
+
+  it("asks for the page after the one before, and reads the last page without next", async () => {
+    const asked = serve(200, JSON.stringify({ trace_jobs: null }));
+    expect(await fetchTraceJobs("00F110000013", 20)).toEqual({ trace_jobs: [], next: null });
+    expect(asked[0]?.url).toBe("/oam/v1/trace-jobs?limit=20&after=00F110000013");
+  });
+
+  it("makes a job of every interface, with the values that a job here has", async () => {
+    const asked = serve(201, JSON.stringify(traceJob));
+    const job = await createTraceJob({ identity: traceJob.trace_target.trace_target_value_list[0]!, depth: "Maximum", interfaces: [], operator: "test-operator" });
+    expect(job.trace_reference).toBe("00F110000011");
+    expect(asked[0]?.method).toBe("POST");
+    expect(asked[0]?.url).toBe("/oam/v1/trace-jobs");
+    expect(JSON.parse(asked[0]?.body ?? "")).toEqual({
+      trace_target: { trace_target_type: "PUBLIC_ID", trace_target_value_list: [traceJob.trace_target.trace_target_value_list[0]] },
+      trace_depth: "Maximum",
+      triggering_events: ["SIPSESSION_STANDALONETRANSACTION"],
+      job_type: "TRACE_ONLY",
+      trace_reporting_format: "FILE_BASED",
+      operator: "test-operator",
+    });
+  });
+
+  it("makes a job of the interfaces chosen, without an operator when none is given", async () => {
+    const asked = serve(201, JSON.stringify(traceJobFailed));
+    await createTraceJob({ identity: traceTarget2, depth: "MaximumWithoutVendorSpecificExtension", interfaces: ["Gm"], operator: "" });
+    const body = JSON.parse(asked[0]?.body ?? "") as Record<string, unknown>;
+    expect(body["list_of_interfaces"]).toEqual(["Gm"]);
+    expect(body["trace_depth"]).toBe("MaximumWithoutVendorSpecificExtension");
+    expect("operator" in body).toBe(false);
+  });
+
+  it("reports the OAM's reason when it refuses a job", async () => {
+    serve(409, JSON.stringify({ error: "conflict: trace job 00F110000011 traces sip:+12025550101@ims.mnc001.mcc001.3gppnetwork.org" }));
+    await expect(createTraceJob({ identity: "x", depth: "Maximum", interfaces: [], operator: "" })).rejects.toEqual(
+      new HttpError(409, "conflict: trace job 00F110000011 traces sip:+12025550101@ims.mnc001.mcc001.3gppnetwork.org"),
+    );
+  });
+
+  it("deactivates and resends a job, with the operator", async () => {
+    const asked = serve(200, JSON.stringify(traceJobDeactivated));
+    expect((await deactivateTraceJob("00F110000013", "op")).state).toBe("DEACTIVATED");
+    await resendTraceJob("00F110000013", "");
+    expect(asked).toEqual([
+      { url: "/oam/v1/trace-jobs/00F110000013/deactivate", method: "POST", body: '{"operator":"op"}' },
+      { url: "/oam/v1/trace-jobs/00F110000013/resend", method: "POST", body: "{}" },
+    ]);
+  });
+
+  it("removes a job, and reports the 409 of one that a node has not deactivated", async () => {
+    const asked = serve(204, () => null as unknown as BodyInit);
+    await deleteTraceJob("00F110000013");
+    expect(asked[0]).toEqual({ url: "/oam/v1/trace-jobs/00F110000013", method: "DELETE", body: null });
+    serve(409, JSON.stringify({ error: "conflict: trace job 00F110000011 is active; deactivate it first" }));
+    await expect(deleteTraceJob("00F110000011")).rejects.toHaveProperty("status", 409);
+  });
+
+  it("lists the files of a job, and an empty list for one with none yet", async () => {
+    const asked = serve(200, JSON.stringify(traceFiles));
+    const files = await fetchTraceFiles("00F110000011");
+    expect(asked[0]?.url).toBe("/oam/v1/trace-jobs/00F110000011/files");
+    expect(files.map((f) => [f.sender_type, f.sender_name, f.trace_recording_session_reference])).toEqual([
+      ["PCSCF", "pcscf-1", "1"],
+      ["SCSCF", "cscf-1", "1"],
+      ["SCSCF", "cscf-1", "2"],
+    ]);
+    expect(files[0]).toEqual(traceFiles.files[0]);
+    serve(200, JSON.stringify({ files: [] }));
+    expect(await fetchTraceFiles("00F110000012")).toEqual([]);
+  });
+
+  it("escapes the + of a file name in the path of its messages and of its XML", async () => {
+    const asked = serve(200, JSON.stringify(traceMessages));
+    const messages = await fetchTraceMessages("00F110000011", fileName);
+    expect(asked[0]?.url).toBe("/oam/v1/trace-jobs/00F110000011/files/A20261203.101500%2B0900-PCSCF.pcscf-1.00F110000011.1/messages");
+    expect(messages.map((m) => [m.interface, m.name, m.initiator.type, m.target.type])).toEqual([
+      ["Gm", "INVITE", "UE", "PCSCF"],
+      ["Gm", "100 Trying", "PCSCF", "UE"],
+      ["Mw", "INVITE", "", ""],
+    ]);
+    expect(messages[0]?.sip).toBe(traceMessages.messages[0]?.sip);
+    const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<traceCollecFile/>\n';
+    const fileAsked = serve(200, xml);
+    expect(await (await fetchTraceFile("00F110000011", fileName)).text()).toBe(xml);
+    expect(fileAsked[0]).toEqual({ url: "/oam/v1/trace-jobs/00F110000011/files/A20261203.101500%2B0900-PCSCF.pcscf-1.00F110000011.1", method: "GET", body: null });
+  });
+
+  it("escapes a Trace Reference in the path", async () => {
+    const asked = serve(200, JSON.stringify({ files: [] }));
+    await fetchTraceFiles("00F1/../x");
+    expect(asked[0]?.url).toBe("/oam/v1/trace-jobs/00F1%2F..%2Fx/files");
+  });
+
+  it("passes on the 502 of a TCE that did not answer", async () => {
+    serve(502, JSON.stringify({ error: "upstream failed: the TCE: no answer within 5s" }));
+    await expect(fetchTraceMessages("00F110000011", fileName)).rejects.toEqual(new HttpError(502, "upstream failed: the TCE: no answer within 5s"));
+  });
+});
+
+describe("trace answers that are refused", () => {
+  const without = (o: Record<string, unknown>, key: string) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== key));
+  const job = traceJobDeactivated as Record<string, unknown>;
+
+  it("refuses a job without a required attribute", () => {
+    for (const key of ["trace_reference", "state", "trace_target", "trace_depth", "triggering_events", "trace_collection_entity_ip_address", "job_type", "trace_reporting_format", "created_at"]) {
+      expect(() => parseTraceJob(without(job, key)), key).toThrow();
+    }
+    expect(() => parseTraceJob({ ...job, nodes: [without(traceJobDeactivated.nodes[0]!, "role")] })).toThrow(/role/);
+    expect(() => parseTraceJob({ ...job, nodes: [{ ...traceJobDeactivated.nodes[0], deactivation: {} }] })).toThrow(/at/);
+    expect(() => parseTraceJob({ ...job, nodes: [{ ...traceJobFailed.nodes[1], activation: { at: "2026-12-03T01:20:05Z", error: {} } }] })).toThrow(/error/);
+  });
+
+  it("refuses a job with an attribute of the wrong type", () => {
+    expect(() => parseTraceJob({ ...job, operator: 7 })).toThrow(/operator/);
+    expect(() => parseTraceJob({ ...job, nodes: {} })).toThrow(/nodes/);
+    expect(() => parseTraceJob({ ...job, trace_target: { trace_target_type: "PUBLIC_ID", trace_target_value_list: "tel:+12025550103" } })).toThrow(/trace_target_value_list/);
+    expect(() => parseTraceJob({ ...job, nodes: [{ ...traceJobDeactivated.nodes[1], deactivation: { at: "2026-12-03T00:30:00Z", not_in_inventory: "yes" } }] })).toThrow(/not_in_inventory/);
+  });
+
+  it("refuses a job with a value that the API does not have", () => {
+    expect(() => parseTraceJob({ ...job, state: "SUSPENDED" })).toThrow(/state/);
+    expect(() => parseTraceJob({ ...job, trace_depth: "Medium" })).toThrow(/trace_depth/);
+    expect(() => parseTraceJob({ ...job, list_of_interfaces: ["Gm", "Cx"] })).toThrow(/list_of_interfaces/);
+    expect(() => parseTraceJob({ ...job, triggering_events: ["MO_MT_CALLS"] })).toThrow(/triggering_events/);
+    expect(() => parseTraceJob({ ...job, job_type: "IMMEDIATE_MDT_ONLY" })).toThrow(/job_type/);
+    expect(() => parseTraceJob({ ...job, trace_reporting_format: "STREAMING" })).toThrow(/trace_reporting_format/);
+    expect(() => parseTraceJob({ ...job, trace_target: { trace_target_type: "IMSI", trace_target_value_list: ["001010000000003"] } })).toThrow(/trace_target_type/);
+    expect(() => parseTraceJob({ ...job, nodes: [{ ...traceJobDeactivated.nodes[0], role: "icscf" }] })).toThrow(/role/);
+    expect(() => parseTraceJob({ ...job, trace_reference: "00f110000013" })).toThrow(/trace_reference/);
+  });
+
+  it("refuses a target of other than one public user identity", () => {
+    expect(() => parseTraceJob({ ...job, trace_target: { trace_target_type: "PUBLIC_ID", trace_target_value_list: [] } })).toThrow(/one public user identity/);
+    expect(() => parseTraceJob({ ...job, trace_target: { trace_target_type: "PUBLIC_ID", trace_target_value_list: ["tel:+12025550103", "tel:+12025550105"] } })).toThrow(/one public user identity/);
+    expect(() => parseTraceJob({ ...job, triggering_events: [] })).toThrow(/triggering_events/);
+  });
+
+  it("refuses a page whose next is no Trace Reference", () => {
+    expect(() => parseTraceJobList({ trace_jobs: [], next: 12 })).toThrow(/next/);
+    expect(() => parseTraceJobList({ trace_jobs: [], next: "../files" })).toThrow(/next/);
+    expect(() => parseTraceJobList({ trace_jobs: {} })).toThrow(/trace_jobs/);
+  });
+
+  it("refuses a file without a required attribute, of the wrong type, or with a name of no trace file", () => {
+    const file = traceFiles.files[0] as Record<string, unknown>;
+    for (const key of ["file_name", "start", "sender_type", "sender_name", "trace_reference", "trace_recording_session_reference", "size"]) {
+      expect(() => parseTraceFileList({ files: [without(file, key)] }), key).toThrow(new RegExp(key));
+    }
+    expect(() => parseTraceFileList({ files: [{ ...file, size: "9630" }] })).toThrow(/size/);
+    expect(() => parseTraceFileList({ files: [{ ...file, size: -1 }] })).toThrow(/size/);
+    expect(() => parseTraceFileList({ files: [{ ...file, size: 1.5 }] })).toThrow(/size/);
+    expect(() => parseTraceFileList({ files: [{ ...file, file_name: "../../etc/passwd" }] })).toThrow(/file_name/);
+    expect(() => parseTraceFileList({ files: [{ ...file, trace_recording_session_reference: "01" }] })).toThrow(/trace_recording_session_reference/);
+    expect(() => parseTraceFileList({ files: "none" })).toThrow(/files/);
+  });
+
+  it("refuses a message without a required attribute or of the wrong type", () => {
+    const message = traceMessages.messages[0] as Record<string, unknown>;
+    for (const key of ["interface", "name", "time", "sip"]) {
+      expect(() => parseTraceMessageList({ messages: [without(message, key)] }), key).toThrow(new RegExp(key));
+    }
+    expect(() => parseTraceMessageList({ messages: [without(message, "initiator")] })).toThrow();
+    expect(() => parseTraceMessageList({ messages: [{ ...message, target: {} }] })).toThrow(/address/);
+    expect(() => parseTraceMessageList({ messages: [{ ...message, target: { address: "192.0.2.20:5060", type: 1 } }] })).toThrow(/type/);
+    expect(() => parseTraceMessageList({ messages: [{ ...message, sip: ["INVITE"] }] })).toThrow(/sip/);
   });
 });

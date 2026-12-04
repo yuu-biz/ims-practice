@@ -352,3 +352,166 @@ export const alarms = {
 export function ndjson(lines: readonly unknown[]): string {
   return lines.map((l) => JSON.stringify(l) + "\n").join("");
 }
+
+// --- Trace jobs ---
+
+// The Trace References of the test PLMN 001/01: the MCC and the MNC in 3
+// octets of BCD (00F110), then the Trace ID.
+export const traceTarget1 = `sip:+12025550101@${realm}`;
+export const traceTarget2 = "tel:+12025550102";
+export const traceTarget3 = `sip:+12025550103@${realm}`;
+
+const traceParameters = {
+  trace_depth: "Maximum",
+  triggering_events: ["SIPSESSION_STANDALONETRANSACTION"],
+  trace_collection_entity_ip_address: "192.0.2.67",
+  job_type: "TRACE_ONLY",
+  trace_reporting_format: "FILE_BASED",
+};
+
+const at = (time: string) => ({ at: time });
+
+// An active job that every S-CSCF and P-CSCF activated, with every
+// interface of each role.
+export const traceJob = {
+  trace_reference: "00F110000011",
+  state: "ACTIVE",
+  trace_target: { trace_target_type: "PUBLIC_ID", trace_target_value_list: [traceTarget1] },
+  ...traceParameters,
+  operator: "test-operator",
+  created_at: "2026-12-03T01:10:00.123456789Z",
+  nodes: [
+    { node: "pcscf-1", role: "pcscf", url: "http://pcscf-1:8085", activation: at("2026-12-03T01:10:00.2Z") },
+    { node: "pcscf-2", role: "pcscf", url: "http://pcscf-2:8085", activation: at("2026-12-03T01:10:00.2Z") },
+    { node: "cscf-1", role: "scscf", url: "http://cscf-1:8085", activation: at("2026-12-03T01:10:00.2Z") },
+  ],
+};
+
+// An active job of Gm only, which only the P-CSCFs record: pcscf-2 did
+// not answer its activation.
+export const traceJobFailed = {
+  trace_reference: "00F110000012",
+  state: "ACTIVE",
+  trace_target: { trace_target_type: "PUBLIC_ID", trace_target_value_list: [traceTarget2] },
+  ...traceParameters,
+  trace_depth: "MaximumWithoutVendorSpecificExtension",
+  list_of_interfaces: ["Gm"],
+  created_at: "2026-12-03T01:20:00Z",
+  nodes: [
+    { node: "pcscf-1", role: "pcscf", url: "http://pcscf-1:8085", activation: at("2026-12-03T01:20:00.1Z") },
+    {
+      node: "pcscf-2",
+      role: "pcscf",
+      url: "http://pcscf-2:8085",
+      activation: { at: "2026-12-03T01:20:05.1Z", error: { error: 'Put "http://pcscf-2:8085/maintenance/v1/functions/pcscf/trace-sessions/00F110000012": context deadline exceeded' } },
+    },
+  ],
+};
+
+// A deactivated job that every node has deactivated: pcscf-3 left the
+// inventory after the activation, so the OAM sent it nothing and counts
+// its deactivation as done.
+export const traceJobDeactivated = {
+  trace_reference: "00F110000013",
+  state: "DEACTIVATED",
+  trace_target: { trace_target_type: "PUBLIC_ID", trace_target_value_list: [traceTarget3] },
+  ...traceParameters,
+  operator: "test-operator",
+  created_at: "2026-12-02T23:00:00Z",
+  deactivated_at: "2026-12-03T00:30:00Z",
+  nodes: [
+    { node: "pcscf-1", role: "pcscf", url: "http://pcscf-1:8085", activation: at("2026-12-02T23:00:00.1Z"), deactivation: at("2026-12-03T00:30:00.1Z") },
+    { node: "pcscf-3", role: "pcscf", url: "http://pcscf-3:8085", activation: at("2026-12-02T23:00:00.1Z"), deactivation: { at: "2026-12-03T00:30:00.1Z", not_in_inventory: true } },
+    { node: "cscf-1", role: "scscf", url: "http://cscf-1:8085", activation: at("2026-12-02T23:00:00.1Z"), deactivation: at("2026-12-03T00:30:00.1Z") },
+  ],
+};
+
+export const traceJobList = { trace_jobs: [traceJob, traceJobFailed, traceJobDeactivated], next: "00F110000013" };
+
+// The files of traceJob: one call, which the P-CSCF recorded in one
+// Trace Recording Session and the S-CSCF in two, as the MMTel AS sent
+// the call back to it. The names carry the UTC offset of the nodes,
+// +0900.
+export const traceFiles = {
+  files: [
+    {
+      file_name: "A20261203.101500+0900-PCSCF.pcscf-1.00F110000011.1",
+      start: "2026-12-03T01:15:00Z",
+      sender_type: "PCSCF",
+      sender_name: "pcscf-1",
+      trace_reference: "00F110000011",
+      trace_recording_session_reference: "1",
+      size: 9630,
+    },
+    {
+      file_name: "A20261203.101500+0900-SCSCF.cscf-1.00F110000011.1",
+      start: "2026-12-03T01:15:00Z",
+      sender_type: "SCSCF",
+      sender_name: "cscf-1",
+      trace_reference: "00F110000011",
+      trace_recording_session_reference: "1",
+      size: 5120,
+    },
+    {
+      file_name: "A20261203.101501+0900-SCSCF.cscf-1.00F110000011.2",
+      start: "2026-12-03T01:15:01Z",
+      sender_type: "SCSCF",
+      sender_name: "cscf-1",
+      trace_reference: "00F110000011",
+      trace_recording_session_reference: "2",
+      size: 4211,
+    },
+  ],
+};
+
+// The addresses of the documentation range of RFC 5737: the UE, the
+// P-CSCF and the S-CSCF.
+export const traceAddresses = { ue: "192.0.2.10:5060", pcscf: "192.0.2.20:5060", scscf: "192.0.2.30:5060" };
+
+const callID = "a84b4c76e66710@192.0.2.10";
+
+// A SIP message as it crossed the wire, with CRLF line ends.
+export function sipText(startLine: string, headers: readonly string[], body = ""): string {
+  return [startLine, ...headers, `Content-Length: ${new TextEncoder().encode(body).length}`, "", body].join("\r\n");
+}
+
+const sdp = ["v=0", "o=- 1 1 IN IP4 192.0.2.10", "s=-", "c=IN IP4 192.0.2.10", "t=0 0", "m=audio 49170 RTP/AVP 0", "a=rtpmap:0 PCMU/8000", ""].join("\r\n");
+const dialog = (cseq: string) => [`From: <${traceTarget1}>;tag=1928301774`, `To: <tel:+12025550104>`, `Call-ID: ${callID}`, `CSeq: ${cseq}`];
+
+// The first messages of the call in the P-CSCF's file: the INVITE from
+// the UE on Gm, its 100 Trying, and the INVITE on to the S-CSCF on Mw.
+export const traceMessages = {
+  messages: [
+    {
+      interface: "Gm",
+      name: "INVITE",
+      time: "2026-12-03T01:15:00.120Z",
+      initiator: { address: traceAddresses.ue, type: "UE" },
+      target: { address: traceAddresses.pcscf, type: "PCSCF" },
+      sip: sipText("INVITE tel:+12025550104 SIP/2.0", ["Via: SIP/2.0/UDP 192.0.2.10:5060;branch=z9hG4bK776asdhds", "Max-Forwards: 70", ...dialog("1 INVITE"), `Contact: <sip:+12025550101@192.0.2.10:5060>`, "Content-Type: application/sdp"], sdp),
+    },
+    {
+      interface: "Gm",
+      name: "100 Trying",
+      time: "2026-12-03T01:15:00.121Z",
+      initiator: { address: traceAddresses.pcscf, type: "PCSCF" },
+      target: { address: traceAddresses.ue, type: "UE" },
+      sip: sipText("SIP/2.0 100 Trying", ["Via: SIP/2.0/UDP 192.0.2.10:5060;branch=z9hG4bK776asdhds", ...dialog("1 INVITE")]),
+    },
+    {
+      interface: "Mw",
+      name: "INVITE",
+      time: "2026-12-03T01:15:00.125Z",
+      initiator: { address: traceAddresses.pcscf },
+      target: { address: traceAddresses.scscf },
+      sip: sipText("INVITE tel:+12025550104 SIP/2.0", [
+        "Via: SIP/2.0/UDP 192.0.2.20:5060;branch=z9hG4bKnashds8",
+        "Via: SIP/2.0/UDP 192.0.2.10:5060;branch=z9hG4bK776asdhds",
+        "Max-Forwards: 69",
+        `P-Asserted-Identity: <${traceTarget1}>`,
+        ...dialog("1 INVITE"),
+        "Content-Type: application/sdp",
+      ], sdp),
+    },
+  ],
+};
