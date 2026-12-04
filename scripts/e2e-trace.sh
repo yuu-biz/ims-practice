@@ -7,7 +7,8 @@
 # one TS 32.423 file per Trace Recording Session, and the checks read
 # the files through the OAM API: exactly the files that one call of
 # UE 1 makes in this deployment, from the P-CSCF on Gm and Mw, from the
-# S-CSCF on Mw, with no Cx, Rx or ISC, and no message of UE 2's call.
+# S-CSCF on Mw, with nothing between the S-CSCF and an application
+# server (ISC), and no message of UE 2's call.
 # After the OAM deactivates the job, a call of UE 1 adds no file. The
 # capture shows the activation, the call, the upload of the files over
 # FTP and the deactivation, and the HEP copies of UE 2's call that the
@@ -28,22 +29,33 @@ fi
 
 docker compose up -d --build
 
+# wait_for_open SERVICE [PEERS] waits until the node has opened its
+# Diameter connections to PEERS peers, one by default. A connection
+# comes back to I-Open after each answer to a watchdog request, so the
+# peers are counted, not the lines.
 wait_for_open() {
-	local service="$1"
-	# Up to two minutes: a node that tried before the HSS listened
+	local service="$1" peers="${2:-1}" opened=0
+	# Up to two minutes: a node that tried before its peer listened
 	# tries again after Tc, 30 s (RFC 6733 2.1).
 	for _ in $(seq 1 120); do
-		if grep -q '"to":"I-Open (OKAY)"' <<<"$(docker compose logs --no-color "$service" 2>/dev/null)"; then
+		opened="$(docker compose logs --no-color "$service" 2>/dev/null | grep '"to":"I-Open (OKAY)"' |
+			grep -o '"peer":"[^"]*"' | sort -u | wc -l || true)"
+		if [ "${opened:-0}" -ge "$peers" ]; then
 			return 0
 		fi
 		sleep 1
 	done
-	echo "FAIL $service never opened its Diameter connection" >&2
+	echo "FAIL $service opened ${opened:-none} of its $peers Diameter connections within 120 s" >&2
 	exit 1
 }
 wait_for_open icscf
 wait_for_open scscf
 wait_for_open mmtel
+# The S-CSCF registers UE 1 at the IP-SM-GW too, and the IP-SM-GW then
+# subscribes to UE 1's registration state: one of the files that the
+# checks expect. So the IP-SM-GW has to run, with its connections to the
+# HSS and the SC open, before UE 1 registers.
+wait_for_open ipsmgw 2
 wait_for_oam || exit 1
 
 domain=ims.mnc001.mcc001.3gppnetwork.org
@@ -87,7 +99,11 @@ for node in inventory["nodes"]:
     for role in node["roles"]:
         if role in ("scscf", "pcscf"):
             print("%s:%s" % (node["name"], role))
-' | sort)"
+' | sort)" || true
+if [ -z "$want_nodes" ]; then
+	echo "FAIL the inventory of the OAM lists no S-CSCF or P-CSCF: $(oam_request GET /oam/v1/inventory | tail -n 1)"
+	exit 1
+fi
 
 # job_nodes reads a trace job and prints, for each node that it went to,
 # "node:role" and what the node answered to STEP (activation or
@@ -112,16 +128,20 @@ all_ok() { [ "$(sed 's/$/ ok/' <<<"$1")" = "$2" ]; }
 
 echo "activate a trace job for $target"
 request="$(printf '{"trace_target":{"trace_target_type":"PUBLIC_ID","trace_target_value_list":["%s"]},"trace_depth":"Maximum","triggering_events":["SIPSESSION_STANDALONETRANSACTION"],"job_type":"TRACE_ONLY","trace_reporting_format":"FILE_BASED","operator":"e2e"}' "$target")"
-answer="$(oam_request POST /oam/v1/trace-jobs "$request")"
+answer="$(oam_request POST /oam/v1/trace-jobs "$request")" || true
 if [ "$(oam_status <<<"$answer")" != 201 ]; then
 	echo "FAIL the OAM did not make the job: $(tail -n 1 <<<"$answer")"
 	exit 1
 fi
 body <<<"$answer" >"$out/job.json"
-ref="$("$python" -c 'import json, sys; print(json.load(sys.stdin)["trace_reference"])' <"$out/job.json")"
+ref="$("$python" -c 'import json, sys; print(json.load(sys.stdin)["trace_reference"])' <"$out/job.json" 2>/dev/null)" || true
+if [ -z "$ref" ]; then
+	echo "FAIL the job that the OAM made has no Trace Reference: $(cat "$out/job.json")"
+	exit 1
+fi
 echo "ok   the OAM made the job $ref"
-activated="$(job_nodes activation <"$out/job.json")"
-if [ -n "$want_nodes" ] && all_ok "$want_nodes" "$activated"; then
+activated="$(job_nodes activation <"$out/job.json")" || true
+if all_ok "$want_nodes" "$activated"; then
 	echo "ok   every S-CSCF and P-CSCF of the inventory activated the Trace Session: $(tr '\n' ' ' <<<"$want_nodes")"
 else
 	echo "FAIL the activation, node by node:"
@@ -155,8 +175,8 @@ call_ids() { grep -o '"call_id":"[^"]*"' "$1" | cut -d'"' -f4 | sort -u; }
 # call_id_of LOG METHOD prints the Call-ID of the first request of that
 # method that the UE sent.
 call_id_of() {
-	grep '"msg":"sip message"' "$1" | grep '"direction":"send"' | grep "\"method\":\"$2\"" |
-		grep -o '"call_id":"[^"]*"' | cut -d'"' -f4 | first_line
+	{ grep '"msg":"sip message"' "$1" | grep '"direction":"send"' | grep "\"method\":\"$2\"" |
+		grep -o '"call_id":"[^"]*"' | cut -d'"' -f4 || true; } | first_line
 }
 
 echo "UE 1, the target, calls UE 2"
@@ -177,6 +197,9 @@ else
 	echo "FAIL UE 2's call: $(grep -E '"msg":"(call progress|ue failed)"' "$out/ue2-call.log" | tail -n 2)"
 	fail=1
 fi
+# A file of UE 2's call, had a node recorded it, would be in the TCE by
+# then.
+leak_visible=$((SECONDS + files_within))
 mv e2e-out/ims-practice-trace-ue3.log "$out/ue3-answer.log" 2>/dev/null || true
 
 # The files that one call of UE 1 makes in this deployment, as
@@ -231,23 +254,55 @@ else
 fi
 
 # The files as the TCE took them, and their messages, for the checks
-# and for the CI artifact. The requests go through "docker compose
-# exec", which reads the input of the script, so the names are read
-# into an array first.
-oam_request GET "/oam/v1/trace-jobs/$ref/files" | body >"$out/files.json"
-"$python" -c '
+# and for the CI artifact.
+#
+# fetch_files DIR reads the list of the files of the job into
+# DIR/files.json and DIR/files.txt, and the messages of each file into
+# DIR/messages/, and leaves the names in the array names. The requests
+# go through "docker compose exec", which reads the input of the
+# script, so the names are read into the array first.
+fetch_files() {
+	local dir="$1" name
+	mkdir -p "$dir/messages"
+	{ oam_request GET "/oam/v1/trace-jobs/$ref/files" || true; } | body >"$dir/files.json"
+	"$python" -c '
 import json, sys
 for f in json.load(sys.stdin)["files"]:
     print(f["file_name"])
-' <"$out/files.json" >"$out/files.txt"
-mapfile -t names <"$out/files.txt"
-mkdir -p "$out/messages"
+' <"$dir/files.json" >"$dir/files.txt" 2>/dev/null || : >"$dir/files.txt"
+	mapfile -t names <"$dir/files.txt"
+	for name in "${names[@]}"; do
+		{ oam_request GET "/oam/v1/trace-jobs/$ref/files/$name/messages" || true; } | body >"$dir/messages/$name.json"
+	done
+}
+# call_ids_in DIR prints the Call-IDs of the messages of the files in
+# DIR/messages/, each once, or fails.
+call_ids_in() {
+	"$python" -c '
+import json, pathlib, re, sys
+ids = set()
+for path in pathlib.Path(sys.argv[1]).glob("*.json"):
+    for message in json.loads(path.read_text())["messages"]:
+        m = re.search(r"^(?:Call-ID|i)[ \t]*:[ \t]*(\S+)", message["sip"], re.M | re.I)
+        if m:
+            ids.add(m.group(1))
+print("\n".join(sorted(ids)))
+' "$1/messages"
+}
+fetch_files "$out"
 for name in "${names[@]}"; do
-	oam_request GET "/oam/v1/trace-jobs/$ref/files/$name/messages" | body >"$out/messages/$name.json"
-	oam_request GET "/oam/v1/trace-jobs/$ref/files/$name" | body >"$out/$name.xml"
+	{ oam_request GET "/oam/v1/trace-jobs/$ref/files/$name" || true; } | body >"$out/$name.xml"
 done
+if [ "${#names[@]}" -eq 0 ]; then
+	echo "FAIL the OAM lists no file of the job $ref: $(tail -c 300 "$out/files.json")"
+	fail=1
+fi
 
-pcap="$(docker compose exec -T capture sh -c 'ls -t /captures/ims-*.pcap | head -n 1' | tr -d '\r')"
+pcap="$(docker compose exec -T capture sh -c 'ls -t /captures/ims-*.pcap | head -n 1' | tr -d '\r')" || true
+if [ -z "$pcap" ]; then
+	echo "FAIL the capture container holds no pcap file in /captures"
+	exit 1
+fi
 echo "reading $pcap"
 last=0
 
@@ -268,21 +323,18 @@ node_of() {
 	"$scscf") echo scscf ;;
 	172.28.0.70) echo ipsmgw ;;
 	172.28.0.75) echo mmtel ;;
+	"") echo unknown ;;
 	*) echo "$1" ;;
 	esac
 }
 : >"$out/call-ids.txt"
-for id in $("$python" -c '
-import json, pathlib, re, sys
-ids = set()
-for path in pathlib.Path(sys.argv[1]).glob("*.json"):
-    for message in json.loads(path.read_text())["messages"]:
-        m = re.search(r"^(?:Call-ID|i)[ \t]*:[ \t]*(\S+)", message["sip"], re.M | re.I)
-        if m:
-            ids.add(m.group(1))
-print("\n".join(sorted(ids)))
-' "$out/messages"); do
-	echo "$id $(node_of "$(tshark_fields "sip.Call-ID == \"$id\"" ip.src | first_line)")" >>"$out/call-ids.txt"
+if ! ids="$(call_ids_in "$out")"; then
+	echo "FAIL the messages of the files could not be read in $out/messages"
+	fail=1
+fi
+for id in $ids; do
+	src="$(tshark_fields "sip.Call-ID == \"$id\"" ip.src | first_line)" || src=""
+	echo "$id $(node_of "$src")" >>"$out/call-ids.txt"
 done
 
 # trace_summary prints one line for each file: its sender type and
@@ -295,10 +347,11 @@ done
 # - each end the address and port of a host: no unspecified address,
 #   such as the 0.0.0.0 of a socket that listens on every interface,
 #   and no IPv4 address in its IPv6 form;
-# - no message to or from the HSS (Cx), the PCRF of the EPC stub (Rx),
-#   the MMTel AS or the IP-SM-GW (ISC): the files hold the interfaces of
-#   TS 32.422 5.5 alone;
-# - interfaces Gm and Mw at the P-CSCF, Mw alone at the S-CSCF.
+# - no message to or from the MMTel AS or the IP-SM-GW: ISC is not an
+#   interface of TS 32.422 5.5 (the recorder sees SIP alone, so Cx and
+#   Rx cannot be in a file to begin with);
+# - every message on an interface that its sender records here: Gm and
+#   Mw at the P-CSCF, Mw alone at the S-CSCF.
 trace_summary() {
 	"$python" -c '
 import ipaddress, json, pathlib, re, sys
@@ -307,8 +360,7 @@ files = json.loads(pathlib.Path(sys.argv[1]).read_text())["files"]
 messages = pathlib.Path(sys.argv[2])
 nodes = dict(line.split() for line in pathlib.Path(sys.argv[3]).read_text().splitlines() if line)
 target = sys.argv[4]
-not_recorded = {"172.28.0.10": "the HSS (Cx)", "172.28.0.80": "the PCRF (Rx)",
-                "172.28.0.75": "the MMTel AS (ISC)", "172.28.0.70": "the IP-SM-GW (ISC)"}
+not_recorded = {"172.28.0.75": "the MMTel AS (ISC)", "172.28.0.70": "the IP-SM-GW (ISC)"}
 recorded = {"PCSCF": {"Gm", "Mw"}, "SCSCF": {"Mw"}}
 
 def header(sip, names):
@@ -338,7 +390,7 @@ for f in files:
             if address.is_unspecified or getattr(address, "ipv4_mapped", None):
                 print("FAIL %s: %s has the end %s, which is no address of a host" % (name, m["name"], end))
     if not interfaces <= recorded.get(f["sender_type"], set()):
-        print("FAIL %s: interfaces %s" % (name, ",".join(sorted(interfaces))))
+        print("FAIL %s: on the interfaces %s" % (name, ",".join(sorted(interfaces))))
     cseq = header(msgs[0]["sip"], "CSeq").split()
     lines.append("%s %s %s CSeq=%s call-id-of=%s interfaces=%s" % (
         f["sender_type"], f["sender_name"], cseq[1], cseq[0],
@@ -346,7 +398,10 @@ for f in files:
 print("\n".join(sorted(lines)))
 ' "$out/files.json" "$out/messages" "$out/call-ids.txt" "$number"
 }
-summary="$(trace_summary)"
+if ! summary="$(trace_summary)"; then
+	echo "FAIL the files of $out could not be summed up; trace_summary ended with an error"
+	fail=1
+fi
 grep '^FAIL' <<<"$summary" && fail=1
 files="$(grep -v '^FAIL' <<<"$summary" || true)"
 printf '%s\n' "$files" >"$out/summary.txt"
@@ -358,41 +413,26 @@ else
 	diff <(echo "$want_files") <(echo "$files") | sed 's/^/     /' || true
 	fail=1
 fi
-grep -q '^PCSCF .* interfaces=Gm,Mw$' <<<"$files" && grep -q '^SCSCF .* interfaces=Mw$' <<<"$files" &&
-	echo "ok   the P-CSCF recorded Gm and Mw, the S-CSCF Mw alone, and no file holds Cx, Rx or ISC"
-grep -q 'which is no address of a host' <<<"$summary" ||
-	echo "ok   every end of every message is the address and port of a host"
-
-# Nothing of UE 2's call is in a file: no Call-ID that UE 2 or UE 3
-# logged for it, and none of a SIP message that names UE 3, such as the
-# legs that the MMTel AS made for the call.
-others="$(
-	call_ids "$out/ue2-call.log"
-	call_ids "$out/ue3-answer.log"
-	tshark_fields 'sip contains "+12025550103"' sip.Call-ID
-)"
-others="$(sort -u <<<"$others" | awk NF)"
-in_files="$(cut -d' ' -f1 "$out/call-ids.txt")"
-leaked="$(comm -12 <(echo "$others") <(sort -u <<<"$in_files"))"
-if [ -n "$others" ] && [ -z "$leaked" ]; then
-	echo "ok   none of the $(wc -l <<<"$others" | tr -d ' ') Call-IDs of UE 2's call to UE 3 is in a file"
-else
-	echo "FAIL Call-IDs of UE 2's call are in the files: ${leaked:-no Call-ID of that call found}"
-	fail=1
+if [ -n "$files" ] && ! grep -q -e ': on the interfaces ' -e '(ISC)' <<<"$summary"; then
+	echo "ok   every message is on an interface that its sender records here, Gm and Mw at the P-CSCF and Mw at the S-CSCF, and none is ISC"
 fi
+if [ -n "$files" ] && ! grep -q 'which is no address of a host' <<<"$summary"; then
+	echo "ok   every end of every message is the address and port of a host"
+fi
+
 # The HEP copies hold every message of every node, UE 2's call too: the
 # lab chooses nothing, the trace does. Wireshark has no HEP dissector,
 # so the check reads the bytes of the copies to the lab.
-invite2="$(call_id_of "$out/ue2-call.log" INVITE)"
+invite2="$(call_id_of "$out/ue2-call.log" INVITE)" || true
 if [ -n "$invite2" ] && [ "$(count "udp.dstport == 9060 && udp contains \"$invite2\"")" -gt 0 ]; then
-	echo "ok   the HEP copies in the capture hold UE 2's call, $invite2, which no file holds"
+	echo "ok   the HEP copies in the capture hold UE 2's call, $invite2"
 else
 	echo "FAIL no HEP copy of UE 2's call in the capture: ${invite2:-UE 2 logged no INVITE}"
 	fail=1
 fi
 
 echo "deactivate the job"
-answer="$(oam_request POST "/oam/v1/trace-jobs/$ref/deactivate" '{"operator":"e2e"}')"
+answer="$(oam_request POST "/oam/v1/trace-jobs/$ref/deactivate" '{"operator":"e2e"}')" || true
 body <<<"$answer" >"$out/job-deactivated.json"
 state="$("$python" -c 'import json, sys; print(json.load(sys.stdin).get("state", ""))' <"$out/job-deactivated.json" 2>/dev/null || true)"
 deactivated="$(job_nodes deactivation <"$out/job-deactivated.json" 2>/dev/null || true)"
@@ -415,19 +455,50 @@ fi
 rm -f e2e-out/ims-practice-trace-ue2-again.log
 # A file of this call would have come within files_within.
 sleep "$files_within"
-if [ "$(file_names)" = "$(cat "$out/files.txt")" ]; then
+fetch_files "$out/final"
+if [ "${#names[@]}" -eq "$want_count" ] && cmp -s "$out/files.txt" "$out/final/files.txt"; then
 	echo "ok   $files_within s after the call, the TCE holds the same $want_count files"
 else
-	echo "FAIL the files changed after the deactivation (< before, > now):"
-	diff "$out/files.txt" <(file_names) | sed 's/^/     /' || true
+	echo "FAIL the files changed after the deactivation, or are not the $want_count of UE 1's call (< before, > now):"
+	diff "$out/files.txt" "$out/final/files.txt" | sed 's/^/     /' || true
 	fail=1
+fi
+
+# Nothing of UE 2's call is in a file: no Call-ID that UE 2 or UE 3
+# logged for it, and none of a SIP message that names UE 3, such as the
+# legs that the MMTel AS made for the call. The check reads the files
+# that the TCE holds once a file of that call would have come.
+while [ "$SECONDS" -lt "$leak_visible" ]; do sleep 1; done
+others="$(
+	call_ids "$out/ue2-call.log"
+	call_ids "$out/ue3-answer.log"
+	tshark_fields 'sip contains "+12025550103"' sip.Call-ID
+)" || others=""
+others="$(sort -u <<<"$others" | awk NF)"
+if ! in_files="$(call_ids_in "$out/final")"; then
+	echo "FAIL the messages of the files could not be read in $out/final/messages"
+	fail=1
+fi
+leaked="$(comm -12 <(echo "$others") <(sort -u <<<"$in_files"))"
+if [ -z "$others" ]; then
+	echo "FAIL the Call-IDs of UE 2's call to UE 3 are unknown: no UE logged one, and no SIP frame names UE 3"
+	fail=1
+elif [ -z "$in_files" ]; then
+	echo "FAIL the files of the job hold no Call-ID at all, so nothing can be told of UE 2's call"
+	fail=1
+elif [ -n "$leaked" ]; then
+	echo "FAIL the files hold Call-IDs of UE 2's call to UE 3, which does not involve the target: $(tr '\n' ' ' <<<"$leaked")"
+	fail=1
+else
+	echo "ok   none of the $(wc -l <<<"$others" | tr -d ' ') Call-IDs of UE 2's call to UE 3 is in a file, $files_within s after that call"
 fi
 
 same_nodes
 
 # The capture: the OAM activates the Trace Session on the P-CSCF and the
-# S-CSCF over their maintenance API, port 8085, which Wireshark does not
-# decode as HTTP, so the checks read the bytes of the requests; UE 1's
+# S-CSCF over their maintenance API, port 8085, which not every
+# Wireshark decodes as HTTP, so the checks read the bytes of the
+# requests; UE 1's
 # call; the file of the call, which the P-CSCF sends T4 after the 200 OK
 # to the BYE, over FTP; and the deactivation.
 await "the 200 OK to UE 1's last deregistration" "sip.Status-Code == 200 && sip.CSeq.method == \"REGISTER\" && sip.CSeq.seq == 3 && ip.src == $pcscf && ip.dst == $ue1ip" 2
@@ -441,15 +512,26 @@ expect "PUT of the Trace Session OAM -> P-CSCF" "$maintenance && ip.dst == $pcsc
 [ "$put_scscf" -le "$last" ] || last="$put_scscf"
 expect "INVITE UE 1 -> P-CSCF" "sip.Method == \"INVITE\" && ip.src == $ue1ip && ip.dst == $pcscf"
 call1="$(field sip.Call-ID)"
+if [ -z "$call1" ]; then
+	echo "FAIL no INVITE of UE 1 in the capture, so the checks of its call look for nothing"
+	fail=1
+fi
 expect "BYE UE 1 -> P-CSCF" "sip.Method == \"BYE\" && sip.Call-ID == \"$call1\" && ip.src == $ue1ip"
 expect "200 OK to the BYE P-CSCF -> UE 1" "sip.Status-Code == 200 && sip.CSeq.method == \"BYE\" && sip.Call-ID == \"$call1\" && ip.dst == $ue1ip"
 bye_ok="$(field frame.time_epoch)"
-call_file="$(grep -l "$call1" "$out"/messages/*PCSCF*.json 2>/dev/null | first_line)"
+call_file="$( { grep -l -F "${call1:-no Call-ID}" "$out"/messages/*PCSCF*.json 2>/dev/null || true; } | first_line)"
 call_file="$(basename "${call_file%.json}")"
+if [ -z "$call_file" ]; then
+	echo "FAIL no file of the P-CSCF in $out/messages holds the Call-ID ${call1:-(none)} of UE 1's call"
+	fail=1
+fi
 expect "STOR of the file of the call P-CSCF -> TCE" "ftp.request.command == \"STOR\" && ftp.request.arg == \"$call_file\" && ip.src == $pcscf && ip.dst == $tce"
 stor="$(field frame.time_epoch)"
 stream="$(field tcp.stream)"
 expect "226 TCE -> P-CSCF: the TCE has the file" "ftp.response.code == 226 && ip.src == $tce && tcp.stream == ${stream:-0}"
+mark
+expect "DELETE of the Trace Session OAM -> S-CSCF" "$maintenance && ip.dst == $scscf && tcp contains \"DELETE /maintenance/v1/functions/scscf/trace-sessions/$ref \""
+back
 expect "DELETE of the Trace Session OAM -> P-CSCF" "$maintenance && ip.dst == $pcscf && tcp contains \"DELETE /maintenance/v1/functions/pcscf/trace-sessions/$ref \""
 # T4 after the 200 OK to the BYE the recording ends; only then does a
 # node send its file.
@@ -469,23 +551,39 @@ for name in "${names[@]}"; do
 	*-PCSCF.*) from="$pcscf" ;;
 	*) from="$scscf" ;;
 	esac
-	stream="$(tshark_fields "ftp.request.command == \"STOR\" && ftp.request.arg == \"$name\" && ip.src == $from && ip.dst == $tce" tcp.stream | first_line)"
+	stream="$(tshark_fields "ftp.request.command == \"STOR\" && ftp.request.arg == \"$name\" && ip.src == $from && ip.dst == $tce" tcp.stream | first_line)" || stream=""
+	# Each count must come out as the number that holds: a count that
+	# tshark could not make is empty, and fails the test as well.
 	if [ -z "$stream" ]; then
 		echo "FAIL no STOR of $name in the capture"
 		fail=1
-	elif [ "$(count "ftp.response.code == 226 && tcp.stream == $stream && ip.src == $tce")" -ne 1 ] ||
-		[ "$(count "ftp.request.command == \"PASS\" && tcp.stream == $stream")" -ne 1 ] ||
-		[ "$(count "ftp-data.command == \"STOR $name\" && ip.src == $from && ip.dst == $tce && tcp.dstport >= 30000 && tcp.dstport <= 30009")" -eq 0 ]; then
-		echo "FAIL the upload of $name: no login, no 226, or no data connection"
+	elif [ "$(count "ftp.response.code == 226 && tcp.stream == $stream && ip.src == $tce")" -eq 1 ] &&
+		[ "$(count "ftp.request.command == \"PASS\" && tcp.stream == $stream")" -eq 1 ] &&
+		[ "$(count "ftp.response.code == 229 && tcp.stream == $stream && ip.src == $tce")" -eq 1 ] &&
+		[ "$(count "ftp-data.command == \"STOR $name\" && ip.src == $from && ip.dst == $tce && tcp.dstport >= 30000 && tcp.dstport <= 30009")" -ge 1 ]; then
+		:
+	else
+		echo "FAIL the upload of $name: no login, no reply 229 to EPSV, no 226, or no data connection"
 		fail=1
 	fi
 done
-stored="$(tshark_fields 'ftp.request.command == "STOR"' ftp.request.arg | sort -u)"
-if [ "$stored" = "$(sort "$out/files.txt")" ]; then
+stored="$(tshark_fields 'ftp.request.command == "STOR"' ftp.request.arg | sort -u)" || stored=""
+if [ -n "$stored" ] && [ "$(wc -l <"$out/final/files.txt")" -eq "$want_count" ] && [ "$stored" = "$(sort "$out/final/files.txt")" ]; then
 	echo "ok   each of the $want_count files went over FTP to the TCE, which answered 226, and no other file did"
 else
 	echo "FAIL the files sent over FTP are not those of the TCE (< in the TCE, > in a STOR):"
-	diff <(sort "$out/files.txt") <(echo "$stored") | sed 's/^/     /' || true
+	diff <(sort "$out/final/files.txt") <(echo "$stored") | sed 's/^/     /' || true
+	fail=1
+fi
+
+# No FTP reply refused a login or a file, and the OAM read the files of
+# the job from the TCE over HTTP: the two rows of the guide's table of
+# filters that the checks above do not read already.
+none "FTP replies that refuse a login or a file" 'ftp.response.code >= 400'
+if [ "$(count "http.request.method == \"GET\" && http.request.uri contains \"/tce/v1/trace-sessions/$ref/files\" && ip.src == $oam && ip.dst == $tce")" -ge 1 ]; then
+	echo "ok   the OAM read the files of the job from the TCE over HTTP"
+else
+	echo "FAIL no HTTP request of the OAM for the files of $ref at the TCE in the capture"
 	fail=1
 fi
 
