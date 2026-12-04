@@ -70,7 +70,10 @@ func TestParseURIRejects(t *testing.T) {
 	if _, err := ParseURI("tel:+0010000000001"); !errors.Is(err, ErrNotSIPURI) {
 		t.Errorf("tel URI: err = %v, want ErrNotSIPURI", err)
 	}
-	for _, s := range []string{"sip:", "sip:host:0", "sip:host:99999", "sip:[2001:db8::1"} {
+	// port = 1*DIGIT (RFC 3261 25.1), so a colon needs a digit after it,
+	// and a port has no sign.
+	for _, s := range []string{"sip:", "sip:host:0", "sip:host:99999", "sip:[2001:db8::1",
+		"sip:host:", "sip:alice@host:;transport=tcp", "sip:[2001:db8::1]:", "sip:host:+5060"} {
 		if _, err := ParseURI(s); err == nil {
 			t.Errorf("ParseURI(%q) succeeded", s)
 		}
@@ -160,7 +163,8 @@ func TestParseVia(t *testing.T) {
 	// sent-by = host [ COLON port ] (RFC 3261 25.1), so its brackets
 	// hold an IPv6 address alone, as those of a SIP URI do.
 	for _, bad := range []string{"", "SIP/2.0/UDP", "SIP/1.0/UDP host", "HTTP/2.0/UDP host",
-		"SIP/2.0/UDP [192.0.2.10]:5060;branch=z9hG4bK1", "SIP/2.0/TCP [pcscf.example];branch=z9hG4bK2"} {
+		"SIP/2.0/UDP [192.0.2.10]:5060;branch=z9hG4bK1", "SIP/2.0/TCP [pcscf.example];branch=z9hG4bK2",
+		"SIP/2.0/UDP pcscf.example:;branch=z9hG4bK3", "SIP/2.0/UDP [2001:db8::10]:;branch=z9hG4bK4"} {
 		if _, err := ParseVia(bad); err == nil {
 			t.Errorf("ParseVia(%q) succeeded", bad)
 		}
@@ -354,6 +358,8 @@ func TestMalformedSIPURI(t *testing.T) {
 		"sip:ue@192.0.2.1:0":                true,
 		"sip:ue@192.0.2.1:65536":            true,
 		"sip:ue@192.0.2.1:abc":              true,
+		"sip:ue@example.com:":               true,
+		"sip:ue@[2001:db8::1]:":             true,
 		"sip:":                              true,
 		"sip:ue@":                           true,
 		"SIPS:ue@[192.0.2.1]":               true,

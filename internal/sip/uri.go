@@ -58,8 +58,9 @@ func ParseURI(s string) (URI, error) {
 // MalformedSIPURI reports a URI of the sip or sips scheme that ParseURI
 // refuses: one with no host, with a host in brackets that is no IPv6
 // address or that carries a zone, with a bracket left open, with anything
-// but a port after the closing bracket, or with a port that does not read
-// as a number from 1 to 65535. A host in brackets that is no IPv6 address
+// but a port after the closing bracket, or with a colon after the host
+// that no port follows, or a port that does not read as a number from 1
+// to 65535. A host in brackets that is no IPv6 address
 // is neither a SIP-URI nor an absoluteURI (RFC 3261 25.1). The grammar
 // takes any digits as a port, but no request can be sent to port 0 or to
 // one above 65535. It checks no more than ParseURI does, so a URI that it
@@ -93,7 +94,7 @@ func splitHostPort(hostport string) (host string, port int, err error) {
 	if hostport == "" {
 		return "", 0, errors.New("empty host")
 	}
-	portText := ""
+	portText, hasPort := "", false
 	if strings.HasPrefix(hostport, "[") {
 		end := strings.IndexByte(hostport, ']')
 		if end < 0 {
@@ -110,22 +111,23 @@ func splitHostPort(hostport string) (host string, port int, err error) {
 		}
 		after := hostport[end+1:]
 		if after != "" {
-			var ok bool
-			if portText, ok = strings.CutPrefix(after, ":"); !ok {
+			if portText, hasPort = strings.CutPrefix(after, ":"); !hasPort {
 				return "", 0, fmt.Errorf("unexpected %q after IPv6 reference", after)
 			}
 		}
 	} else {
-		host, portText, _ = strings.Cut(hostport, ":")
+		host, portText, hasPort = strings.Cut(hostport, ":")
 	}
 	if host == "" {
 		return "", 0, errors.New("empty host")
 	}
-	if portText == "" {
+	if !hasPort {
 		return host, 0, nil
 	}
+	// port = 1*DIGIT (RFC 3261 25.1): a colon with no digit after it, or
+	// with a sign, which Atoi would take, is no port.
 	port, err = strconv.Atoi(portText)
-	if err != nil || port <= 0 || port > 65535 {
+	if err != nil || port <= 0 || port > 65535 || strings.Trim(portText, "0123456789") != "" {
 		return "", 0, fmt.Errorf("malformed port %q", portText)
 	}
 	return host, port, nil
