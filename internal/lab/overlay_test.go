@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -19,6 +20,7 @@ import (
 	"time"
 
 	"github.com/yuu-biz/ims-practice/internal/ftp"
+	"github.com/yuu-biz/ims-practice/internal/hep"
 	"github.com/yuu-biz/ims-practice/internal/tce"
 	"github.com/yuu-biz/ims-practice/internal/trace"
 	"github.com/yuu-biz/ims-practice/internal/tracefile"
@@ -769,4 +771,43 @@ func TestTheOverlayOfFilesThatTheTCECannotGive(t *testing.T) {
 			t.Errorf("the overlay = %d %s, want 502 with the 302 of the TCE", status, body)
 		}
 	})
+}
+
+// Two instances of one role, here two S-CSCFs, send each other a message
+// that the network element records twice: as the instance that sent it,
+// and as the one that received it. Both copies have the role, the two
+// ends and the octets of both messages; their directions tell which is
+// which. The time cannot: a HEP copy gives the microsecond, so two
+// copies of one microsecond are in the order that they reached the Lab,
+// and the file orders its messages to the nanosecond.
+func TestTheOverlayPairsTheCopiesOfTwoInstancesByTheirDirection(t *testing.T) {
+	c := newCollector(t)
+	h := newHarness(t, Config{TCE: c.url})
+	const callID = "call-instances@172.28.0.100"
+	scscfA, scscfB := scscf, node{"scscf", netip.MustParseAddrPort("172.28.0.31:5060")}
+	bye := request(callID, "BYE", 2, "callee1")
+	at := start.Add(time.Second)
+	for _, captor := range []node{scscfB, scscfA} {
+		h.l.ingest(hep.Packet{IPProtocol: hep.IPProtocolUDP, Source: scscfA.addr, Destination: scscfB.addr, Time: at,
+			ProtocolType: hep.ProtocolTypeSIP, CorrelationID: callID, NodeName: captor.name, Payload: []byte(bye)}, captor.addr.Addr())
+	}
+	sent := recorded(trace.SCSCF, trace.Mw, scscfA, scscfB, bye)
+	received := sent
+	received.Initiator.Type, received.Target.Type = "", trace.SCSCF.ElementType
+	name := c.send(traceFile{ne: trace.SCSCF, ref: traced, start: start, messages: []tracefile.Message{sent, received}})
+
+	o := h.overlay(callID)
+	copies := h.copiesOf(callID)
+	if len(copies) != 2 || copies[0].Direction != DirectionRecv {
+		t.Fatalf("the copies are %+v, want the receiving instance's first", copies)
+	}
+	for _, m := range copies {
+		want := []Recording{{name, 0, "Mw"}}
+		if m.Direction == DirectionRecv {
+			want = []Recording{{name, 1, "Mw"}}
+		}
+		if got := inOverlay(t, o, m.ID).Recorded; !slices.Equal(got, want) {
+			t.Errorf("the copy of the %s S-CSCF is recorded in %v, want %v", map[Direction]string{DirectionSend: "sending", DirectionRecv: "receiving"}[m.Direction], got, want)
+		}
+	}
 }
