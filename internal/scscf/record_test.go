@@ -960,7 +960,11 @@ func TestEveryAnswerOfTheSCSCFReachesTheRecorder(t *testing.T) {
 	noIdentity := messageTo(impu, impu2, orig)
 	noIdentity.Remove("P-Asserted-Identity")
 	unknownDialog := messageTo(impu, impu2, "<sip:scscf."+domain+":5060;lr;odi=unknown>")
-	traced := register("<"+impu+">", "forever")
+	// An expires parameter that does not read counts as 3600 (RFC 3261
+	// 10.2), so the interval that does not read is in Expires.
+	traced := register("<"+impu+">", "600000")
+	traced.Set("Contact", "<"+ueContact+">")
+	traced.Add("Expires", "forever")
 	// The identifier names no original dialog, so the S-CSCF takes the
 	// node that sent it for no application server.
 	server := newStack(t, func(*sip.ServerTransaction) {})
