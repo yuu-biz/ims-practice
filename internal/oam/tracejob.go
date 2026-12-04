@@ -277,14 +277,15 @@ func (s *Server) traceJobNodes(list []trace.Interface) []TraceJobNode {
 }
 
 // endpointOf is where a request of a job goes for n: the URL that the
-// inventory has for the node now, or the one it had when the job was
-// made, for a node that has left the inventory since.
-func (s *Server) endpointOf(n TraceJobNode) Endpoint {
-	url := n.URL
-	if e, ok := s.byName[n.Node]; ok {
-		url = e.URL
+// inventory has for the node now. ok is false when the inventory no
+// longer has the node with the role of n: the OAM operates it no more,
+// and sends it nothing.
+func (s *Server) endpointOf(n TraceJobNode) (e Endpoint, ok bool) {
+	node, ok := s.byName[n.Node]
+	if !ok || !slices.Contains(node.Roles, n.Role) {
+		return Endpoint{}, false
 	}
-	return Endpoint{Name: n.Node, Roles: []string{n.Role}, URL: url}
+	return Endpoint{Name: n.Node, Roles: []string{n.Role}, URL: node.URL}, true
 }
 
 // tceAddress is the IP address of the TCE that a new job sends the
@@ -481,16 +482,31 @@ func (s *Server) changeTraceJob(ctx context.Context, ref tracefile.TraceReferenc
 // deactivation of a deactivated one. It writes what each node answered
 // to the job, and once every node has deactivated a deactivated job,
 // frees its subscriber. It returns the job as it is then.
+//
+// A node that the inventory no longer has with its role is sent nothing:
+// its activation fails, and its deactivation counts as done, so that a
+// node that the operator took out of the inventory, which may never
+// answer again, does not hold the subscriber for good. A node that is in
+// the inventory and does not answer holds it until it answers. One that
+// comes back into the inventory is sent the deactivation again.
 func (s *Server) pushTraceJob(ctx context.Context, job TraceJob) (TraceJob, error) {
 	activate := job.State == trace.Active
-	var pending []TraceJobNode
+	var pending, gone []TraceJobNode
+	var targets []Endpoint
 	for _, n := range job.Nodes {
 		step := n.Deactivation
 		if activate {
 			step = n.Activation
 		}
-		if !step.succeeded() {
+		e, managed := s.endpointOf(n)
+		switch {
+		case !managed && activate && (step == nil || !step.NotInInventory),
+			!managed && !activate && !step.succeeded():
+			gone = append(gone, n)
+		case managed && activate && !step.succeeded(),
+			managed && !activate && !step.answered():
 			pending = append(pending, n)
+			targets = append(targets, e)
 		}
 	}
 	if activate && len(pending) > 0 {
@@ -505,28 +521,39 @@ func (s *Server) pushTraceJob(ctx context.Context, job TraceJob) (TraceJob, erro
 				ErrConflict, job.TraceReference)
 		}
 	}
-	if len(pending) > 0 {
-		targets := make([]Endpoint, len(pending))
-		for i, n := range pending {
-			targets[i] = s.endpointOf(n)
+	if len(pending)+len(gone) > 0 {
+		var answers FanOut[struct{}]
+		if len(targets) > 0 {
+			answers = fanOut(ctx, s, targets, func(ctx context.Context, c *maintenance.Client, e Endpoint) (struct{}, error) {
+				if activate {
+					_, _, err := c.ActivateTraceSession(ctx, e.Roles[0], job.TraceReference, job.parametersOf(e.Roles[0]))
+					return struct{}{}, err
+				}
+				return struct{}{}, c.DeactivateTraceSession(ctx, e.Roles[0], job.TraceReference)
+			})
 		}
-		answers := fanOut(ctx, s, targets, func(ctx context.Context, c *maintenance.Client, e Endpoint) (struct{}, error) {
-			if activate {
-				_, _, err := c.ActivateTraceSession(ctx, e.Roles[0], job.TraceReference, job.parametersOf(e.Roles[0]))
-				return struct{}{}, err
-			}
-			return struct{}{}, c.DeactivateTraceSession(ctx, e.Roles[0], job.TraceReference)
-		})
 		at := s.now().UTC()
+		type function struct{ node, role string }
+		steps := map[function]*TraceJobStep{}
+		for k, a := range answers.Nodes {
+			steps[function{pending[k].Node, pending[k].Role}] = &TraceJobStep{At: at, Error: a.Error}
+		}
+		for _, n := range gone {
+			step := &TraceJobStep{At: at, NotInInventory: true}
+			if activate {
+				step.Error = &NodeError{Error: fmt.Sprintf("the inventory has no node %s with the role %s, so the OAM sent nothing", n.Node, n.Role)}
+			}
+			steps[function{n.Node, n.Role}] = step
+		}
 		var err error
 		job, err = s.changeTraceJob(ctx, job.TraceReference, func(j *TraceJob) bool {
-			for k, a := range answers.Nodes {
-				i := slices.IndexFunc(j.Nodes, func(n TraceJobNode) bool { return n.Node == pending[k].Node && n.Role == pending[k].Role })
-				step := &TraceJobStep{At: at, Error: a.Error}
+			for i, n := range j.Nodes {
+				step, ok := steps[function{n.Node, n.Role}]
 				switch {
+				case !ok:
 				case activate:
 					j.Nodes[i].Activation = step
-				case !j.Nodes[i].Deactivation.succeeded():
+				case !n.Deactivation.answered():
 					// A node that answered a deactivation with success has
 					// the Trace Session deactivated for good, whatever an
 					// earlier deactivation that ends later says.

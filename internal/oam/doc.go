@@ -289,16 +289,21 @@
 // and its attributes never change. A deactivated job stays, so that its
 // files can still be read. The OAM puts in what the consumer that asks
 // for a Trace Session puts in in TS 28.622 4.3.30.1: the Trace
-// Reference, of the PLMN of the OAM (Config.PLMN) and a Trace ID that it
-// chooses, and the address of the TCE (Config.TCE). A job traces one
+// Reference, of the PLMN of the OAM (Config.PLMN) and a Trace ID that
+// it chooses, and the address of the TCE (Config.TCE). A job traces one
 // public user identity, which must be test data as the identities of a
 // subscription are, and a subscriber has one job until every node has
-// deactivated it. The job keeps what each node answered, and a node that
-// failed is sent the same request again by the resend. Activating and
-// deactivating a job is no configuration change of a node, and the
-// history does not record it. Like the rest of the API, the trace jobs
-// ask for no authentication (the SIMPLIFIED below): any client that
-// reaches the listener may trace a test subscriber.
+// deactivated it. The job keeps what each node answered, and a node
+// that failed is sent the same request again by the resend. A node that
+// the inventory no longer has with its role is sent nothing: its
+// activation fails, and its deactivation counts as done, so that a node
+// that the operator took out of the inventory does not hold the
+// subscriber for good; a node of the inventory that does not answer
+// holds it until it answers. Activating and deactivating a job is no
+// configuration change of a node, and the history does not record it.
+// Like the rest of the API, the trace jobs ask for no authentication
+// (the SIMPLIFIED below): any client that reaches the listener may
+// trace a test subscriber.
 //
 //	POST /oam/v1/trace-jobs
 //	     TraceJobRequest -> 201 TraceJob: the job, with what each node
