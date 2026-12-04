@@ -111,13 +111,10 @@ func TestARequestURIWithAHostInBracketsThatIsNoIPv6AddressGets400(t *testing.T) 
 		from   *sip.Stack
 		addr   netip.AddrPort
 		routes []string
-		// malformed is what the entry answers a Request-URI that does
-		// not read.
-		malformed int
 	}{
-		{"from the caller's P-CSCF", caller.ua.Stack(), n.pcscf, append([]string{"<sip:pcscf." + domain + ":5060;lr>"}, caller.reg.ServiceRoute...), 400},
-		{"at the I-CSCF", peer, n.dns.hosts[domain], nil, 404},
-		{"at the S-CSCF", peer, n.dns.hosts["scscf."+domain], nil, 400},
+		{"from the caller's P-CSCF", caller.ua.Stack(), n.pcscf, append([]string{"<sip:pcscf." + domain + ":5060;lr>"}, caller.reg.ServiceRoute...)},
+		{"at the I-CSCF", peer, n.dns.hosts[domain], nil},
+		{"at the S-CSCF", peer, n.dns.hosts["scscf."+domain], nil},
 	}
 	reached := func(callID string) bool {
 		for _, m := range callee.wire.calls() {
@@ -160,8 +157,8 @@ func TestARequestURIWithAHostInBracketsThatIsNoIPv6AddressGets400(t *testing.T) 
 				for _, host := range notIPv6References {
 					uri := "sip:001010000000002@" + host
 					m := request(uri)
-					if got := finalResponse(t, entry.from, entry.addr, m); got != entry.malformed {
-						t.Errorf("%s to %s got %d, want %d", method, uri, got, entry.malformed)
+					if got := finalResponse(t, entry.from, entry.addr, m); got != 400 {
+						t.Errorf("%s to %s got %d, want 400", method, uri, got)
 					}
 					if reached(m.Get("Call-ID")) {
 						t.Errorf("%s to %s reached the callee", method, uri)

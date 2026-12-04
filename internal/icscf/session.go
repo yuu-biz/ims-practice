@@ -73,9 +73,17 @@ func (i *ICSCF) session(st *sip.ServerTransaction) {
 		return
 	}
 
+	// A SIP URI that does not read is a request the I-CSCF cannot proxy
+	// (RFC 3261 16.3 item 1), which names no code for it: 400 (21.4.1)
+	// says what is wrong. Any other URI that names no identity reaches no
+	// user.
 	callee, err := ims.CanonicalURI(out.RequestURI)
 	if err != nil {
-		st.Respond(sip.NewResponse(req, 404, sip.NewTag()))
+		code := 404
+		if sip.MalformedSIPURI(out.RequestURI) {
+			code = 400
+		}
+		st.Respond(sip.NewResponse(req, code, sip.NewTag()))
 		return
 	}
 	answer, err := i.hss.Request(context.Background(), cx.LocationInfoRequest{
