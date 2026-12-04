@@ -1117,3 +1117,27 @@ func (s beforeTargetWrite) PutTraceTarget(ctx context.Context, identity string, 
 	s.hook()
 	return s.TraceJobStore.PutTraceTarget(ctx, identity, target, version)
 }
+
+// TestTheOperatorOfAJobIsBounded: a name of the operator of up to 256
+// characters, which the job keeps, and none longer.
+func TestTheOperatorOfAJobIsBounded(t *testing.T) {
+	ts := newTraceServer(t, traceConfig(t, nil), newTracedNode(t, "scscf-1", "scscf"))
+	long := strings.Repeat("ä", maxOperator)
+	job := ts.createJob(t, traceJobBody(tracedUser, `, "operator": "`+long+`"`))
+	if job.Operator != long {
+		t.Errorf("the job keeps the operator %q", job.Operator)
+	}
+	path := "/oam/v1/trace-jobs/" + job.TraceReference.String()
+	for _, r := range []struct{ method, path, body string }{
+		{"POST", "/oam/v1/trace-jobs", traceJobBody(tracedUser2, `, "operator": "`+long+`x"`)},
+		{"POST", path + "/resend", `{"operator": "` + long + `x"}`},
+		{"POST", path + "/deactivate", `{"operator": "` + long + `x"}`},
+	} {
+		if status, b := ts.call(t, r.method, r.path, r.body); status != http.StatusBadRequest || !strings.Contains(string(b), "operator") {
+			t.Errorf("%s %s with an operator of %d characters = %d %s, want 400", r.method, r.path, maxOperator+1, status, b)
+		}
+	}
+	if got := decodeAs[TraceJob](t, mustCall(t, ts, "GET", path, 200)); got.State != trace.Active {
+		t.Errorf("the refused deactivation deactivated the job: %s", got.State)
+	}
+}

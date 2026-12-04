@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/yuu-biz/ims-practice/internal/maintenance"
 	"github.com/yuu-biz/ims-practice/internal/trace"
@@ -74,6 +75,20 @@ var errTraceGaveUp = errors.New("the trace jobs kept changing under the write")
 // B.1).
 type PLMN struct {
 	MCC, MNC string
+}
+
+// maxOperator bounds the operator of a trace job, in characters, as the
+// maintenance API bounds that of an acknowledgement. No standard gives
+// it a length; a person is named in far fewer, and the job keeps the
+// name, which comes back in each page of up to 1000 jobs.
+const maxOperator = 256
+
+// checkOperator says why the OAM does not take operator, if it does not.
+func checkOperator(operator string) error {
+	if utf8.RuneCountInString(operator) > maxOperator {
+		return fmt.Errorf("%w: operator is longer than %d characters", ErrInvalidRequest, maxOperator)
+	}
+	return nil
 }
 
 // tracedRoles are the network elements that take a management based
@@ -211,6 +226,9 @@ func checkTraceJobRequest(req TraceJobRequest) (trace.Parameters, error) {
 	}
 	if req.TraceReportingFormat != trace.FileBased {
 		return invalid("trace_reporting_format %q: a job here reports in files, %s", req.TraceReportingFormat, trace.FileBased)
+	}
+	if err := checkOperator(req.Operator); err != nil {
+		return trace.Parameters{}, err
 	}
 	p := trace.Parameters{
 		TraceTarget:          trace.Target{TraceTargetType: trace.PublicID, TraceTargetValueList: []string{identity}},
@@ -604,6 +622,9 @@ func (s *Server) DeactivateTraceJob(ctx context.Context, ref tracefile.TraceRefe
 	if err := s.traceJobsAvailable(); err != nil {
 		return TraceJob{}, err
 	}
+	if err := checkOperator(operator); err != nil {
+		return TraceJob{}, err
+	}
 	job, err := s.changeTraceJob(ctx, ref, func(j *TraceJob) bool {
 		if j.State == trace.Deactivated {
 			return false
@@ -625,6 +646,9 @@ func (s *Server) DeactivateTraceJob(ctx context.Context, ref tracefile.TraceRefe
 // time.
 func (s *Server) ResendTraceJob(ctx context.Context, ref tracefile.TraceReference, operator string) (TraceJob, error) {
 	if err := s.traceJobsAvailable(); err != nil {
+		return TraceJob{}, err
+	}
+	if err := checkOperator(operator); err != nil {
 		return TraceJob{}, err
 	}
 	job, _, err := s.traceJob(ctx, ref)
