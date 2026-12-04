@@ -3,8 +3,9 @@
 // that loses a user at each read of the state, configuration changes
 // with a history and rollbacks that can conflict, a bulk provisioning
 // that answers each line as it reads it, backups and restores that
-// stream their steps, and alarm lists in which the media relay alarm of
-// pcscf-1 clears 20 s after the first read. hss-2 never answers. It keeps everything in
+// stream their steps, alarm lists in which the media relay alarm of
+// pcscf-1 clears 20 s after the first read, and trace jobs with their
+// files (trace.ts). hss-2 never answers. It keeps everything in
 // memory and is for `npm run dev` and the browser check (mock/serve.ts)
 // only. MOCK_DELAY_MS slows each streamed line, so that the streaming
 // can be watched.
@@ -24,6 +25,7 @@ import {
   realm,
   subscription,
 } from "../test/fixtures.ts";
+import { createMockTrace } from "./trace.ts";
 
 type Json = Record<string, unknown>;
 
@@ -75,6 +77,7 @@ export function createMockOAM(): (req: IncomingMessage, res: ServerResponse, pat
   at("hss-1").state = nodeState<MockFunction>("hss", "hss-1", [{ role: "hss", administrative_state: "UNLOCKED", operational_state: "ENABLED" }], 5);
 
   const history: Record_[] = [structuredClone(changeRecord)];
+  const trace = createMockTrace();
   // The credentials of each subscription stay here, as in the HSS; no
   // answer shows them.
   const subscriptions = new Map<string, Json>([
@@ -471,6 +474,12 @@ export function createMockOAM(): (req: IncomingMessage, res: ServerResponse, pat
       if (method === "GET" && route === "inventory") return json(res, 200, inventory);
       if (method === "GET" && route === "state") return json(res, 200, fanOut(nodes, readState));
       if (method === "GET" && route === "alarms") return json(res, 200, readAlarms(url.searchParams));
+      const traced = await trace(method, route, url.searchParams, body);
+      if (traced !== null) {
+        if (traced.xml !== undefined) return void res.writeHead(200, { "Content-Type": "application/xml" }).end(traced.xml);
+        if (traced.status === 204) return void res.writeHead(204).end();
+        return json(res, traced.status, traced.json);
+      }
 
       const ts = targets(route);
       if (ts !== null) {

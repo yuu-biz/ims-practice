@@ -153,6 +153,7 @@ tr.failed td {
 
 .state-UNLOCKED,
 .state-ENABLED,
+.trace-ACTIVE,
 .result-created,
 .result-updated,
 .result-deleted,
@@ -160,7 +161,12 @@ tr.failed td {
   color: var(--ok);
 }
 
+.trace-DEACTIVATED {
+  color: var(--muted);
+}
+
 .state-SHUTTINGDOWN,
+.trace-pending,
 .job-running {
   color: var(--warn);
 }
@@ -200,6 +206,61 @@ tr.failed td {
 #alarms td:nth-child(-n + 3),
 #alarms td:nth-child(n + 8):nth-child(-n + 10) {
   white-space: pre;
+}
+
+/* The job of the files shown. */
+tr.selected > td {
+  background: var(--selected);
+}
+
+/* The answers of the nodes are the widest column of a job: a reason
+   may hold a URL, which breaks anywhere, but the column keeps room for a
+   line of a node. */
+#trace-jobs .steps {
+  min-width: 18rem;
+  margin: 0;
+}
+
+#trace-jobs .steps li + li {
+  margin-top: 0.3rem;
+}
+
+/* What the job records and when it changed, under the subscriber and
+   the state. */
+#trace-jobs .aside {
+  margin-top: 0.2rem;
+  color: var(--muted);
+}
+
+/* A time and the operator stay whole. */
+#trace-jobs td:nth-child(3) .aside {
+  white-space: pre;
+}
+
+#trace-jobs .actions {
+  display: grid;
+  gap: 0.3rem;
+}
+
+/* A subscriber's URI and a file name are long words, which would push a
+   narrow page sideways. */
+.trace-detail {
+  overflow-wrap: anywhere;
+}
+
+.trace-detail th {
+  overflow-wrap: normal;
+}
+
+/* A long header of a narrow column wraps rather than widen it. */
+table.wrap-head th {
+  white-space: normal;
+}
+
+/* The SIP text of a message spans the row and scrolls inside itself, so
+   that a long header line does not widen the table. */
+tr.sip > td {
+  max-width: 0;
 }
 
 /* The additional text is the one free text of a record. */

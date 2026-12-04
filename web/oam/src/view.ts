@@ -496,14 +496,15 @@ export function describeTraceStep(request: TraceRequest, step: TraceJobStep | nu
   return { text: `${done} ${at}`, ok: true };
 }
 
-// One line for each node of the job: its activation, and its
-// deactivation once the job is deactivated or the node has answered one.
+// One entry for each node of the job, a line for each step: its
+// activation, and its deactivation once the job is deactivated or the
+// node has answered one.
 export function traceNodeLines(job: TraceJob): { text: string; ok: boolean }[] {
   return job.nodes.map((n) => {
     const steps = [describeTraceStep("activation", n.activation)];
     if (job.state === "DEACTIVATED" || n.deactivation !== null) steps.push(describeTraceStep("deactivation", n.deactivation));
     const relevant = job.state === "ACTIVE" ? steps[0]! : steps[1]!;
-    return { text: `${n.node} (${n.role}): ${steps.map((s) => s.text).join("; ")}`, ok: relevant.ok };
+    return { text: [`${n.node} (${n.role})`, ...steps.map((s) => s.text)].join("\n"), ok: relevant.ok };
   });
 }
 
@@ -514,6 +515,13 @@ export function describeTraceJobState(job: TraceJob): string {
   const pending = job.nodes.filter((n) => !succeeded(request === "activation" ? n.activation : n.deactivation)).length;
   if (pending === 0) return job.state;
   return `${job.state}\n${request === "activation" ? "not activated" : "not deactivated"} on ${pending} of ${job.nodes.length}`;
+}
+
+// When the job was made and by whom, and when it was deactivated.
+export function describeTraceJobTimes(job: TraceJob): string {
+  const lines = [`made ${formatTime(job.created_at)}${job.operator === "" ? "" : `\nby ${job.operator}`}`];
+  if (job.deactivated_at !== null) lines.push(`deactivated ${formatTime(job.deactivated_at)}`);
+  return lines.join("\n");
 }
 
 export function describeTraceInterfaces(interfaces: readonly TraceInterface[]): string {
