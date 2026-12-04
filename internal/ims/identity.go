@@ -4,6 +4,8 @@
 package ims
 
 import (
+	"fmt"
+	"net/netip"
 	"strconv"
 	"strings"
 
@@ -34,6 +36,11 @@ func PublicIdentity(to string) (string, error) {
 // no escaping is the same as the character itself (19.1.4 again), and
 // is written unescaped. A tel URI compares by its digits, without the
 // visual separators and without case (RFC 3966 4).
+//
+// An IPv6 host keeps its brackets, without which the form is no SIP URI
+// (RFC 3261 25.1, IPv6reference). Two texts of one IPv6 address are the
+// same host (RFC 5954 4.2), so the address is written in the one text of
+// RFC 5952 4, as RFC 5954 5 asks.
 func CanonicalURI(uri string) (string, error) {
 	if number, ok := TelNumber(uri); ok {
 		aus, err := sipdns.ApplicationUniqueString(number)
@@ -46,7 +53,16 @@ func CanonicalURI(uri string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return u.Scheme + ":" + unescapeUnreserved(u.User) + "@" + strings.ToLower(u.Host), nil
+	host := strings.ToLower(u.Host)
+	// Only an IPv6reference puts ":" in the host that sip.ParseURI reads.
+	if strings.Contains(host, ":") {
+		addr, err := netip.ParseAddr(host)
+		if err != nil || !addr.Is6() || addr.Zone() != "" {
+			return "", fmt.Errorf("%q: the host [%s] is not an IPv6 address", uri, u.Host)
+		}
+		host = "[" + addr.String() + "]"
+	}
+	return u.Scheme + ":" + unescapeUnreserved(u.User) + "@" + host, nil
 }
 
 // PublicIdentityKey is the key under which a public identity is kept

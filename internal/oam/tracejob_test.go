@@ -256,6 +256,32 @@ func TestATraceJobGoesToEveryScscfAndPcscfAndToNoOtherRole(t *testing.T) {
 	}
 }
 
+// TestATraceJobOfAnIPv6Host: the OAM takes an identity whose host is an
+// IPv6 address and keeps it in canonical form, with the brackets of the
+// host, and each node activates its Trace Session for that form.
+func TestATraceJobOfAnIPv6Host(t *testing.T) {
+	scscf, pcscf := newTracedNode(t, "scscf-1", "scscf"), newTracedNode(t, "pcscf-1", "pcscf")
+	ts := newTraceServer(t, traceConfig(t, nil), scscf, pcscf)
+	job := ts.createJob(t, traceJobBody("sip:001010000000001@[2001:DB8:0::1]:5060"))
+	want := []string{"sip:001010000000001@[2001:db8::1]"}
+	if !slices.Equal(job.TraceTarget.TraceTargetValueList, want) || len(failedSteps(job, false)) != 0 {
+		t.Fatalf("the job traces %v, failed on %v; want %v, activated", job.TraceTarget.TraceTargetValueList, failedSteps(job, false), want)
+	}
+	for _, n := range []*tracedNode{scscf, pcscf} {
+		s, err := n.session(t, n.roles[0], job.TraceReference)
+		if err != nil || s.State != trace.Active || !slices.Equal(s.TraceTarget.TraceTargetValueList, want) {
+			t.Errorf("%s holds %+v, %v", n.name, s, err)
+		}
+		if puts, _ := n.sent("PUT", 0); len(puts) != 1 {
+			t.Errorf("%s got %d activations, want 1", n.name, len(puts))
+		}
+	}
+	// The same subscriber written another way is the same target.
+	if status, b := ts.call(t, "POST", "/oam/v1/trace-jobs", traceJobBody("sip:001010000000001@[2001:db8::0:1]")); status != http.StatusConflict {
+		t.Errorf("a second job of the subscriber = %d %s, want 409", status, b)
+	}
+}
+
 // mustCall sends a request and fails the test unless the status is want.
 func mustCall(t *testing.T, ts *testServer, method, path string, want int) []byte {
 	t.Helper()
@@ -443,7 +469,6 @@ func TestATraceJobRequestIsChecked(t *testing.T) {
 		{"a real number", tracedUser, "tel:+81312345678", "test data"},
 		{"a number of another PLMN", tracedUser, "sip:440101234567890@ims.mnc001.mcc001.3gppnetwork.org", "test data"},
 		{"an identity with a parameter", tracedUser, tracedUser + ";transport=tcp", "URI parameters"},
-		{"an IPv6 host, which the canonical form writes without brackets", tracedUser, "sip:001010000000001@[2001:db8::1]", "the nodes do not take"},
 		{"another depth", `"Maximum"`, `"Minimum"`, "trace_depth"},
 		{"an interface of neither role", `"job_type"`, `"list_of_interfaces": ["Cx"], "job_type"`, "list_of_interfaces"},
 		{"an interface twice", `"job_type"`, `"list_of_interfaces": ["Mw", "Mw"], "job_type"`, "twice"},
@@ -1019,17 +1044,17 @@ func TestTheOAMMakesNoJobThatANodeRefuses(t *testing.T) {
 	}
 	ref := tracefile.TraceReference{MCC: "001", MNC: "01", TraceID: [3]byte{0, 0, 1}}
 	var taken, refused int
-	sawIPv6Refused := false
+	sawIPv6Taken := false
 	for _, identity := range identities {
 		req := decodeAs[TraceJobRequest](t, []byte(traceJobBody("x")))
 		req.TraceTarget.TraceTargetValueList = []string{identity}
 		p, err := checkTraceJobRequest(req)
 		if err != nil {
 			refused++
-			sawIPv6Refused = sawIPv6Refused || strings.Contains(identity, "[2001:db8::1]")
 			continue
 		}
 		taken++
+		sawIPv6Taken = sawIPv6Taken || strings.Contains(identity, "[2001:db8::1]")
 		p.TraceCollectionEntityIPAddress = netip.MustParseAddr("192.0.2.80")
 		job := TraceJob{TraceReference: ref, Parameters: p}
 		for _, ne := range tracedRoles {
@@ -1044,8 +1069,8 @@ func TestTheOAMMakesNoJobThatANodeRefuses(t *testing.T) {
 			}
 		}
 	}
-	if taken == 0 || refused == 0 || !sawIPv6Refused {
-		t.Errorf("of %d identities the OAM took %d and refused %d, and an IPv6 host was refused: %v", len(identities), taken, refused, sawIPv6Refused)
+	if taken == 0 || refused == 0 || !sawIPv6Taken {
+		t.Errorf("of %d identities the OAM took %d and refused %d, and an IPv6 host was taken: %v", len(identities), taken, refused, sawIPv6Taken)
 	}
 }
 

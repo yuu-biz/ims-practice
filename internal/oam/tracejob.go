@@ -253,8 +253,7 @@ func checkTraceJobRequest(req TraceJobRequest) (trace.Parameters, error) {
 // form is the one each node keeps (trace.PublicIdentity), and each node
 // checks it again with that rule when it comes, so it must read again as
 // itself: a form that the rule refuses would make a job that no node
-// ever activates. The canonical form of a SIP URI with an IPv6 host is
-// one such, as ims.CanonicalURI writes the host without its brackets.
+// ever activates.
 func targetIdentity(s string) (string, error) {
 	identity, err := trace.PublicIdentity(s)
 	if err != nil {
