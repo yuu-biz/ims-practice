@@ -179,10 +179,19 @@ func (p *PCSCF) initial(st *sip.ServerTransaction, out *sip.Message, l leg, log 
 		}
 		if err != nil {
 			log.Warn("cannot route the request", "error", err.Error())
-			st.Respond(sip.NewResponse(req, 504, sip.NewTag()))
+			st.Respond(sip.NewResponse(req, unroutable(err, 504), sip.NewTag()))
 			return
 		}
 	} else {
+		// The Request-URI of a request to the UE is a contact that the UE
+		// registered. A SIP URI there that does not read is none, and
+		// gets 400 as in unroutable.
+		if sip.MalformedSIPURI(out.RequestURI) {
+			p.record(st)
+			log.Info("the Request-URI does not read", "request_uri", out.RequestURI)
+			st.Respond(sip.NewResponse(req, 400, sip.NewTag()))
+			return
+		}
 		a, ok, err := p.associationOfContact(out.RequestURI)
 		if err != nil {
 			p.record(st)
@@ -265,7 +274,7 @@ func (p *PCSCF) subsequent(st *sip.ServerTransaction, out *sip.Message, log *slo
 	}
 	if err != nil {
 		log.Warn("cannot route the request", "error", err.Error())
-		st.Respond(sip.NewResponse(st.Request, 404, sip.NewTag()))
+		st.Respond(sip.NewResponse(st.Request, unroutable(err, 404), sip.NewTag()))
 		return
 	}
 	request, response := requestFromUE, responseToUE
@@ -1048,6 +1057,17 @@ func byeEndsDialog(final *sip.Message, err error) bool {
 	}
 	code := final.StatusCode
 	return code < 300 || code == 481 || code == 408
+}
+
+// unroutable is the status code for a request that the P-CSCF cannot
+// route for err. A next hop that does not read makes it a request that a
+// proxy cannot proxy (RFC 3261 16.3 item 1), which names no code for it:
+// 400 (21.4.1) says what is wrong. Any other failure gets code.
+func unroutable(err error, code int) int {
+	if errors.Is(err, sip.ErrMalformedNextHop) {
+		return 400
+	}
+	return code
 }
 
 // nextHop gives the targets of the top Route or the Request-URI, except
