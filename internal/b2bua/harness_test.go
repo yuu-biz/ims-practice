@@ -77,12 +77,25 @@ type wire struct {
 	mu   sync.Mutex
 	seen map[string]bool
 	got  []*sip.Message
+	// responses, when set, gets each response that the node receives,
+	// for a test that waits for one (firstResponse). A response that
+	// finds it full is dropped, so that the transport never waits.
+	responses chan *sip.Message
 }
 
 func newWire() *wire { return &wire{seen: map[string]bool{}} }
 
 func (w *wire) observe(c sip.Capture) {
-	if c.Sent || !c.Message.IsRequest() {
+	if c.Sent {
+		return
+	}
+	if !c.Message.IsRequest() {
+		if w.responses != nil {
+			select {
+			case w.responses <- c.Message:
+			default:
+			}
+		}
 		return
 	}
 	v, _ := sip.ParseVia(c.Message.Get("Via"))
