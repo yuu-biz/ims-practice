@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -581,35 +583,47 @@ func TestTheOverlayStopsAtItsOctets(t *testing.T) {
 	}
 }
 
-// A TCE that keeps the files of more Trace Sessions than one overlay
-// looks at: the answer says so.
+// A TCE that keeps the files of as many Trace Sessions as one overlay
+// looks at, and of one more: only the second says that the Lab did not
+// look at them all. The directories stand for the Trace References, as
+// in the TCE.
 func TestTheOverlayLooksAtABoundedNumberOfTraceSessions(t *testing.T) {
-	refs := make([]string, maxTraceSessions)
-	for i := range refs {
-		refs[i] = tracefile.TraceReference{MCC: "001", MNC: "01", TraceID: [3]byte{0, byte(i >> 8), byte(i)}}.String()
-	}
-	var lists []string
-	tceAPI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.URL.Path == tce.TraceSessionsPath:
-			if r.URL.Query().Get("limit") != fmt.Sprint(maxTraceSessions) {
-				t.Errorf("the Lab asks for the page %s", r.URL.RawQuery)
-			}
-			writeJSON(w, http.StatusOK, tce.TraceReferenceList{TraceReferences: refs, Next: refs[len(refs)-1]})
-		default:
-			lists = append(lists, r.URL.Path)
-			writeJSON(w, http.StatusOK, tce.FileList{Files: []tce.StoredFile{}})
+	for _, n := range []int{maxTraceSessions, maxTraceSessions + 1} {
+		dir := t.TempDir()
+		held, err := tce.New(dir, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		if err != nil {
+			t.Fatal(err)
 		}
-	}))
-	defer tceAPI.Close()
-	h := newHarness(t, Config{TCE: tceAPI.URL})
-	h.hop(ue1, pcscf, invite("call-1@172.28.0.100"))
-	o := h.overlay("call-1@172.28.0.100")
-	if want := fmt.Sprintf("The TCE keeps the files of more than %d Trace Sessions; the Lab looked at the first %d of them.", maxTraceSessions, maxTraceSessions); o.Incomplete != want {
-		t.Errorf("incomplete is %q, want %q", o.Incomplete, want)
-	}
-	if len(lists) != maxTraceSessions {
-		t.Errorf("the Lab read %d lists of files, want %d", len(lists), maxTraceSessions)
+		for i := range n {
+			ref := tracefile.TraceReference{MCC: "001", MNC: "01", TraceID: [3]byte{0, byte(i >> 8), byte(i)}}
+			if err := os.Mkdir(filepath.Join(dir, ref.String()), 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var mu sync.Mutex
+		lists := 0
+		tceAPI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasSuffix(r.URL.Path, "/files") {
+				mu.Lock()
+				lists++
+				mu.Unlock()
+			}
+			held.Handler().ServeHTTP(w, r)
+		}))
+		h := newHarness(t, Config{TCE: tceAPI.URL})
+		h.hop(ue1, pcscf, invite("call-1@172.28.0.100"))
+		o := h.overlay("call-1@172.28.0.100")
+		tceAPI.Close()
+		want := ""
+		if n > maxTraceSessions {
+			want = fmt.Sprintf("The TCE keeps the files of more than %d Trace Sessions; the Lab looked at the first %d in the order of their Trace References, which is not the order in which they were made.", maxTraceSessions, maxTraceSessions)
+		}
+		if o.Incomplete != want {
+			t.Errorf("with %d Trace References, incomplete is %q, want %q", n, o.Incomplete, want)
+		}
+		if lists != maxTraceSessions {
+			t.Errorf("with %d Trace References, the Lab read %d lists of files, want %d", n, lists, maxTraceSessions)
+		}
 	}
 }
 
