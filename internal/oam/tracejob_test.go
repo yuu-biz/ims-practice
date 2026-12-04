@@ -460,9 +460,14 @@ func TestATraceJobRequestIsChecked(t *testing.T) {
 	scscf, pcscf := newTracedNode(t, "scscf-1", "scscf"), newTracedNode(t, "pcscf-1", "pcscf")
 	ts := newTraceServer(t, traceConfig(t, nil), scscf, pcscf)
 	valid := traceJobBody(tracedUser)
+	// 512 octets, the bound of trace.PublicIdentity. The canonical form
+	// writes the IPv4-mapped host as [::ffff:192.0.2.1], one octet longer,
+	// which the nodes would refuse as too long.
+	longMapped := "sip:" + strings.Repeat("a", 490) + "@[::ffff:c000:201]"
 	for _, tt := range []struct {
 		name, old, new, wantErr string
 	}{
+		{"a canonical form longer than the bound", tracedUser, longMapped, "the nodes do not take"},
 		{"a target of another type", `"PUBLIC_ID"`, `"IMSI"`, "trace_target_type"},
 		{"two identities", `["` + tracedUser + `"]`, `["` + tracedUser + `", "` + tracedUser2 + `"]`, "a job traces one"},
 		{"no identity", `["` + tracedUser + `"]`, `[]`, "a job traces one"},
