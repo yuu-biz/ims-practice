@@ -56,11 +56,18 @@ import (
 //     the OAM chooses another one and goes back to 1. Left alone, the job
 //     has no answer of any node: resending it activates it, and
 //     deactivating it frees the subscriber.
-//  3. The trace target is written again at the version that 1 left. An
-//     OAM instance that took the target over between 1 and 2, having
-//     found no job, has moved the version on, so this write fails, and
-//     this job is removed without an activation: the other one traces
-//     the subscriber. Left alone after 3, the job is as after 2.
+//  3. The trace target is read again and, if it still names the Trace
+//     Reference of the job, written again at the version read. An OAM
+//     instance that took the target over between 1 and 2, having found
+//     no job, made it name the Trace Reference that it chose. If that is
+//     another one, this job is removed without an activation: the other
+//     one traces the subscriber. If it is the same one, the target names
+//     this job, the one job that the Trace Reference can have, and the
+//     other instance, which cannot write its job, chooses again and
+//     finds the subscriber held. The write moves the version on, so that
+//     an instance that read the target before the job was there, and
+//     would take it over, fails, reads again, and finds the job. Left
+//     alone after 3, the job is as after 2.
 //  4. The activation goes to every node, and what each answered is
 //     written to the job. Left alone, some nodes have the Trace Session
 //     and the job does not say so: resending the job activates it on
@@ -389,27 +396,28 @@ func (s *Server) makeTraceJob(ctx context.Context, job *TraceJob) error {
 	identity := job.target()
 	for range maxTraceAttempts {
 		job.TraceReference = tracefile.TraceReference{MCC: s.plmn.MCC, MNC: s.plmn.MNC, TraceID: s.traceID()}
-		claim, err := s.claimTraceTarget(ctx, identity, job.TraceReference)
-		if err != nil {
+		if err := s.claimTraceTarget(ctx, identity, job.TraceReference); err != nil {
 			return err
 		}
 		version, err := s.traceJobs.PutTraceJob(ctx, *job, "")
 		if errors.Is(err, ErrStale) {
-			// Another job has the Trace Reference. The next round finds the
-			// claim naming that job, which traces another subscriber, and
-			// takes it over for its own Trace Reference.
+			// Another job has the Trace Reference. If it traces another
+			// subscriber, the next round finds the claim naming it and takes
+			// the claim over for another Trace Reference. If it traces this
+			// one, another request chose the same Trace Reference and wrote
+			// its job first, and the next round finds that job holding the
+			// subscriber.
 			continue
 		}
 		if err != nil {
 			return err
 		}
-		_, err = s.traceJobs.PutTraceTarget(ctx, identity, TraceTarget{TraceReference: job.TraceReference}, claim)
-		if errors.Is(err, ErrStale) {
+		err = s.holdTraceTarget(ctx, identity, job.TraceReference)
+		if errors.Is(err, ErrConflict) {
 			if err := s.traceJobs.DeleteTraceJob(ctx, job.TraceReference, version); err != nil {
 				s.log.Warn("a trace job that lost its subscriber to another stays, never activated",
 					"trace_reference", job.TraceReference.String(), "error", err.Error())
 			}
-			return fmt.Errorf("%w: another trace job was made for %s at the same moment", ErrConflict, identity)
 		}
 		return err
 	}
@@ -417,33 +425,54 @@ func (s *Server) makeTraceJob(ctx context.Context, job *TraceJob) error {
 }
 
 // claimTraceTarget writes the trace target of identity, naming ref, if
-// the subscriber has none, or one that holds no more (step 1), and
-// returns its version. It is ErrConflict when a job traces the
-// subscriber.
-func (s *Server) claimTraceTarget(ctx context.Context, identity string, ref tracefile.TraceReference) (string, error) {
+// the subscriber has none, or one that holds no more (step 1). It is
+// ErrConflict when a job traces the subscriber.
+func (s *Server) claimTraceTarget(ctx context.Context, identity string, ref tracefile.TraceReference) error {
 	for range maxTraceAttempts {
 		held, version, err := s.traceJobs.TraceTarget(ctx, identity)
 		switch {
 		case errors.Is(err, ErrNotFound):
 			version = ""
 		case err != nil:
-			return "", err
+			return err
 		default:
 			holds, err := s.targetHolds(ctx, identity, held)
 			if err != nil {
-				return "", err
+				return err
 			}
 			if holds {
-				return "", fmt.Errorf("%w: %s is the target of trace job %s, which is active or not deactivated on every node yet",
+				return fmt.Errorf("%w: %s is the target of trace job %s, which is active or not deactivated on every node yet",
 					ErrConflict, identity, held.TraceReference)
 			}
 		}
-		claim, err := s.traceJobs.PutTraceTarget(ctx, identity, TraceTarget{TraceReference: ref}, version)
-		if !errors.Is(err, ErrStale) {
-			return claim, err
+		if _, err := s.traceJobs.PutTraceTarget(ctx, identity, TraceTarget{TraceReference: ref}, version); !errors.Is(err, ErrStale) {
+			return err
 		}
 	}
-	return "", errTraceGaveUp
+	return errTraceGaveUp
+}
+
+// holdTraceTarget writes the trace target of identity again, at the
+// version that it has, if it names ref, the Trace Reference of a job just
+// written (step 3). It is ErrConflict when the target names another
+// Trace Reference, or none. What decides is the Trace Reference, not the
+// version that the claim left: another request that chose the same Trace
+// Reference may have written the target since, and the target still
+// names this job, as no other job can have ref.
+func (s *Server) holdTraceTarget(ctx context.Context, identity string, ref tracefile.TraceReference) error {
+	for range maxTraceAttempts {
+		held, version, err := s.traceJobs.TraceTarget(ctx, identity)
+		switch {
+		case errors.Is(err, ErrNotFound), err == nil && held.TraceReference != ref:
+			return fmt.Errorf("%w: another trace job was made for %s at the same moment", ErrConflict, identity)
+		case err != nil:
+			return err
+		}
+		if _, err := s.traceJobs.PutTraceTarget(ctx, identity, held, version); !errors.Is(err, ErrStale) {
+			return err
+		}
+	}
+	return errTraceGaveUp
 }
 
 // targetHolds says whether the trace target held still keeps identity
