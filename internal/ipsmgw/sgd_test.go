@@ -138,10 +138,7 @@ func (h *harness) registered() *sip.Message {
 	h.t.Helper()
 	h.thirdPartyRegister(3600)
 	subscribe := h.subscribed()
-	h.send(notify(subscribe, 1, "active;expires=3761", regDoc(reginfo.Active, reginfo.Active, "+g.3gpp.smsip")))
-	if got := h.nextUpdate(); got != registered {
-		h.t.Fatalf("PUR = %+v, want %+v", got, registered)
-	}
+	h.registeredBy(notify(subscribe, 1, "active;expires=3761", regDoc(reginfo.Active, reginfo.Active, "+g.3gpp.smsip")), registered)
 	return subscribe
 }
 
@@ -643,6 +640,14 @@ func TestMTForwardShortMessageForAUserWhoTakesNone(t *testing.T) {
 	if got := h.nextUpdate(); got != unregistered {
 		t.Fatalf("PUR = %+v, want %+v", got, unregistered)
 	}
+	// The subscription says that she takes none only once the HSS has
+	// answered the PUR (regevent.go); a TFR before that would still find
+	// her taking short messages, as one that the HSS sent before the PUR
+	// would.
+	waitFor(t, func() bool {
+		sub, ok, err := store.RegSubscriptionOf(t.Context(), alice)
+		return err == nil && ok && !sub.Available
+	}, "the IP-SM-GW to note that the user takes no short messages over IP")
 
 	tfa, err := sc.forward(aliceIMSI, marshal(t, deliver))
 	if err != nil {
