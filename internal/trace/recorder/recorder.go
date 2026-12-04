@@ -322,8 +322,15 @@ func (r *Recorder) observe(c sip.Capture) {
 	}
 }
 
+// messageOf is what the store keeps of c. TS 32.423 A.1 names the
+// network element at each end of a message, and a socket that listens
+// on every interface reports its own end as 0.0.0.0 or ::, which names
+// no host, so each end is the address of its host (sip.Capture.Ends).
+// The instance that took the message finds its own end now: the
+// instance that writes the file may run on another host.
 func messageOf(c sip.Capture, iface trace.Interface) message {
-	return message{Sent: c.Sent, Transport: c.Transport, Source: c.Source, Destination: c.Destination,
+	source, destination := c.Ends()
+	return message{Sent: c.Sent, Transport: c.Transport, Source: source, Destination: destination,
 		Interface: iface, Time: c.Time.UTC(), Raw: c.Wire}
 }
 
