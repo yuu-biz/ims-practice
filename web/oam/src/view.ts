@@ -22,6 +22,16 @@ import {
   type Scope,
   type Step,
   type SubscriptionRecord,
+  traceRoleInterfaces,
+  type TraceDepth,
+  type TracedRole,
+  type TraceEndpoint,
+  type TraceFile,
+  type TraceInterface,
+  type TraceJob,
+  type TraceJobNode,
+  type TraceJobStep,
+  type TraceMessage,
 } from "./api.ts";
 
 // "2026-11-20T09:00:00.123456789Z" -> "2026-11-20 09:00:00 UTC". A time
@@ -408,4 +418,192 @@ export function describeAck(r: AlarmRecord): string {
   const who = [r.ack_user_id === "" ? "" : `by ${r.ack_user_id}`, r.ack_system_id === "" ? "" : `via ${r.ack_system_id}`].filter((s) => s !== "").join(" ");
   const state = r.ack_state === "ACKNOWLEDGED" ? "yes" : changed ? "no, taken back" : "no";
   return [state, who, changed ? formatTime(r.ack_time!) : ""].filter((s) => s !== "").join("\n");
+}
+
+// --- Trace jobs ---
+
+// "2026-12-03T01:15:00.120Z" -> "2026-12-03 01:15:00.120 UTC": the
+// messages of a trace file are timed to the millisecond.
+export function formatMilliTime(time: string): string {
+  const ms = Date.parse(time);
+  if (Number.isNaN(ms)) return time;
+  return new Date(ms).toISOString().replace("T", " ").replace(/Z$/, " UTC");
+}
+
+// The request that a job sends its nodes: the activation while it is
+// active, the deactivation once it is deactivated.
+export type TraceRequest = "activation" | "deactivation";
+
+const succeeded = (s: TraceJobStep | null): boolean => s !== null && s.error === null;
+// A deactivation that counts as done because the node left the
+// inventory is not an answer of the node: it goes again to a node that
+// is back.
+const answered = (s: TraceJobStep | null): boolean => succeeded(s) && !s!.not_in_inventory;
+
+// The roles of the inventory that a new job goes to: every S-CSCF and
+// P-CSCF, less a role that records none of the interfaces chosen.
+export function traceJobTargets(inventory: readonly Endpoint[], interfaces: readonly TraceInterface[]): { node: string; role: TracedRole }[] {
+  const roles = Object.keys(traceRoleInterfaces) as TracedRole[];
+  return inventory.flatMap((e) =>
+    roles
+      .filter((role) => e.roles.includes(role) && (interfaces.length === 0 || interfaces.some((i) => (traceRoleInterfaces[role] as readonly string[]).includes(i))))
+      .map((role) => ({ node: e.name, role })),
+  );
+}
+
+// "pcscf-1 (pcscf), cscf-1 (scscf)"
+export function describeTraceNodes(nodes: readonly { node: string; role: string }[]): string {
+  return nodes.map((n) => `${n.node} (${n.role})`).join(", ");
+}
+
+// Which nodes a request of the job reaches, as the OAM decides: those
+// that have not answered it with success and that the inventory still
+// has with the role (send), and those that it no longer has, which the
+// OAM sends nothing and marks (skip).
+export function traceReach(job: TraceJob, request: TraceRequest, inventory: readonly Endpoint[]): { send: TraceJobNode[]; skip: TraceJobNode[] } {
+  const send: TraceJobNode[] = [];
+  const skip: TraceJobNode[] = [];
+  for (const n of job.nodes) {
+    const managed = inventory.some((e) => e.name === n.node && e.roles.includes(n.role));
+    if (request === "activation") {
+      if (managed && !succeeded(n.activation)) send.push(n);
+      if (!managed && n.activation?.not_in_inventory !== true) skip.push(n);
+    } else {
+      if (managed && !answered(n.deactivation)) send.push(n);
+      if (!managed && !succeeded(n.deactivation)) skip.push(n);
+    }
+  }
+  return { send, skip };
+}
+
+// A job may be removed once it is deactivated on every node, so that no
+// node records for a job that is gone.
+export function canRemoveTraceJob(job: TraceJob): boolean {
+  return job.state === "DEACTIVATED" && job.nodes.every((n) => succeeded(n.deactivation));
+}
+
+// What a node answered to the request, and whether that is done.
+export function describeTraceStep(request: TraceRequest, step: TraceJobStep | null): { text: string; ok: boolean } {
+  const done = request === "activation" ? "activated" : "deactivated";
+  if (step === null) return { text: `${request}: no answer yet`, ok: false };
+  const at = formatTime(step.at);
+  if (step.not_in_inventory) {
+    return step.error === null
+      ? { text: `${request} counts as done ${at}: no longer in the inventory, so nothing was sent`, ok: true }
+      : { text: `${request} failed ${at}: no longer in the inventory, so nothing was sent`, ok: false };
+  }
+  if (step.error !== null) return { text: `${request} failed ${at}: ${describeNodeError(step.error)}`, ok: false };
+  return { text: `${done} ${at}`, ok: true };
+}
+
+// One line for each node of the job: its activation, and its
+// deactivation once the job is deactivated or the node has answered one.
+export function traceNodeLines(job: TraceJob): { text: string; ok: boolean }[] {
+  return job.nodes.map((n) => {
+    const steps = [describeTraceStep("activation", n.activation)];
+    if (job.state === "DEACTIVATED" || n.deactivation !== null) steps.push(describeTraceStep("deactivation", n.deactivation));
+    const relevant = job.state === "ACTIVE" ? steps[0]! : steps[1]!;
+    return { text: `${n.node} (${n.role}): ${steps.map((s) => s.text).join("; ")}`, ok: relevant.ok };
+  });
+}
+
+// "ACTIVE", or with the nodes that have not answered the request of the
+// state with success.
+export function describeTraceJobState(job: TraceJob): string {
+  const request: TraceRequest = job.state === "ACTIVE" ? "activation" : "deactivation";
+  const pending = job.nodes.filter((n) => !succeeded(request === "activation" ? n.activation : n.deactivation)).length;
+  if (pending === 0) return job.state;
+  return `${job.state}\n${request === "activation" ? "not activated" : "not deactivated"} on ${pending} of ${job.nodes.length}`;
+}
+
+export function describeTraceInterfaces(interfaces: readonly TraceInterface[]): string {
+  return interfaces.length === 0 ? "every interface of each role" : interfaces.join(", ");
+}
+
+// What the job records, and where the files go.
+export function describeTraceRecording(job: TraceJob): string {
+  return `${job.trace_depth}\n${describeTraceInterfaces(job.list_of_interfaces)}\nfiles to the TCE at ${job.trace_collection_entity_ip_address}`;
+}
+
+// What the operator confirms before a new job is made, or why nothing
+// is asked: a job needs its subscriber, and a node that records it.
+export function newTraceJobConfirmation(
+  identity: string,
+  depth: TraceDepth,
+  interfaces: readonly TraceInterface[],
+  inventory: readonly Endpoint[],
+): { scope: string[] } | { refused: string } {
+  if (identity.trim() === "") return { refused: "Enter the public user identity of the subscriber to trace." };
+  const targets = traceJobTargets(inventory, interfaces);
+  if (targets.length === 0) return { refused: "No S-CSCF or P-CSCF of the inventory records these interfaces." };
+  return {
+    scope: [
+      `Subscriber ${identity.trim()}`,
+      `Depth ${depth}`,
+      `Interfaces: ${describeTraceInterfaces(interfaces)}`,
+      `The activation goes to ${targets.length} ${targets.length === 1 ? "node" : "nodes"}: ${describeTraceNodes(targets)}`,
+      "Each records the subscriber's SIP sessions and standalone transactions, and sends each recording to the TCE as a file when it ends",
+    ],
+  };
+}
+
+// What the operator confirms before the deactivation or the resend of
+// a job: the nodes that it reaches, and those that the OAM marks without
+// sending anything.
+export function traceActionConfirmation(job: TraceJob, action: "deactivate" | "resend", inventory: readonly Endpoint[]): string[] {
+  const request: TraceRequest = action === "deactivate" || job.state === "DEACTIVATED" ? "deactivation" : "activation";
+  const { send, skip } = traceReach(job, request, inventory);
+  const last = (n: TraceJobNode) => describeTraceStep(request, request === "activation" ? n.activation : n.deactivation).text;
+  const lines = [`Trace job ${job.trace_reference} of ${job.trace_target.trace_target_value_list[0]}`];
+  lines.push(send.length === 0 ? `The ${request} goes to no node` : `The ${request} goes to ${send.length} ${send.length === 1 ? "node" : "nodes"}:`);
+  lines.push(...send.map((n) => `${n.node} (${n.role}), now: ${last(n)}`));
+  if (skip.length > 0) {
+    const effect = request === "activation" ? "its activation fails" : "its deactivation counts as done";
+    lines.push(`No longer in the inventory, so sent nothing (${effect}): ${describeTraceNodes(skip)}`);
+  }
+  if (action === "deactivate") lines.push("The job stays in the list, DEACTIVATED, with its files; once every node has deactivated it, a new job may trace the subscriber");
+  return lines;
+}
+
+export function removeTraceJobConfirmation(job: TraceJob): string[] {
+  return [
+    `Trace job ${job.trace_reference} of ${job.trace_target.trace_target_value_list[0]}, deactivated on every node`,
+    "Every file of the job in the TCE is removed too",
+  ];
+}
+
+// jobs with job in it: in place of the job of the same Trace Reference,
+// or in the order of the Trace References. A job past the last one
+// listed goes in only when the list is complete; otherwise a later page
+// has it.
+export function upsertTraceJob(jobs: readonly TraceJob[], job: TraceJob, complete: boolean): TraceJob[] {
+  if (jobs.some((j) => j.trace_reference === job.trace_reference)) return jobs.map((j) => (j.trace_reference === job.trace_reference ? job : j));
+  const last = jobs.at(-1);
+  if (!complete && (last === undefined || job.trace_reference > last.trace_reference)) return [...jobs];
+  // Trace References are of one length and case, so they sort as text.
+  return [...jobs, job].sort((a, b) => (a.trace_reference < b.trace_reference ? -1 : 1));
+}
+
+// The columns of a file of a job: the sender's type and name, the Trace
+// Recording Session Reference, the start, and the octets.
+export function traceFileRow(f: TraceFile): string[] {
+  return [f.sender_type, f.sender_name, f.trace_recording_session_reference, formatTime(f.start), String(f.size)];
+}
+
+// "192.0.2.10:5060 (UE)"; the type alone for the mobile without an
+// address.
+export function describeEndpoint(e: TraceEndpoint): string {
+  if (e.address === "") return e.type === "" ? "(no address)" : e.type;
+  return e.type === "" ? e.address : `${e.address} (${e.type})`;
+}
+
+// The columns of a message: its time, its interface, who sent it to
+// whom, and its method or status.
+export function traceMessageRow(m: TraceMessage): string[] {
+  return [formatMilliTime(m.time), m.interface, `${describeEndpoint(m.initiator)} → ${describeEndpoint(m.target)}`, m.name];
+}
+
+// The first maxListed of a list, and how many the screen leaves out.
+export function firstListed<T>(list: readonly T[]): { shown: T[]; hidden: number } {
+  return { shown: list.slice(0, maxListed), hidden: Math.max(0, list.length - maxListed) };
 }

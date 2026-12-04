@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { parseAlarms, parseChangeRecord, parseFanOut, parseManifest, parseNodeState, parseOutcome, parseStreamLine, type Endpoint, type Outcome } from "../src/api.ts";
+import {
+  parseAlarms,
+  parseChangeRecord,
+  parseFanOut,
+  parseManifest,
+  parseNodeState,
+  parseOutcome,
+  parseStreamLine,
+  parseTraceFileList,
+  parseTraceJob,
+  parseTraceMessageList,
+  type Endpoint,
+  type Outcome,
+  type TraceJob,
+} from "../src/api.ts";
 import {
   ackAction,
   ackConfirmation,
@@ -29,6 +43,22 @@ import {
   columnNotes,
   scopeNodes,
   settingEdits,
+  canRemoveTraceJob,
+  describeEndpoint,
+  describeTraceJobState,
+  describeTraceRecording,
+  describeTraceStep,
+  firstListed,
+  formatMilliTime,
+  newTraceJobConfirmation,
+  removeTraceJobConfirmation,
+  traceActionConfirmation,
+  traceFileRow,
+  traceJobTargets,
+  traceMessageRow,
+  traceNodeLines,
+  traceReach,
+  upsertTraceJob,
   type RecordFields,
 } from "../src/view.ts";
 import {
@@ -44,6 +74,11 @@ import {
   restoreLines,
   rollbackConflict,
   state,
+  traceFiles,
+  traceJob,
+  traceJobDeactivated,
+  traceJobFailed,
+  traceMessages,
 } from "./fixtures.ts";
 
 const nodes: Endpoint[] = inventory.nodes;
@@ -304,5 +339,170 @@ describe("alarms", () => {
     expect(describeAck(acknowledged!)).toBe("yes\nby test-operator via oam\n2026-11-20 09:05:00 UTC");
     const takenBack = { ...acknowledged!, ack_state: "UNACKNOWLEDGED" as const, ack_user_id: "night-operator", ack_system_id: "oss-1", ack_time: "2026-11-20T09:07:00Z" };
     expect(describeAck(takenBack)).toBe("no, taken back\nby night-operator via oss-1\n2026-11-20 09:07:00 UTC");
+  });
+});
+
+describe("trace jobs", () => {
+  const active = parseTraceJob(traceJob);
+  const failed = parseTraceJob(traceJobFailed);
+  const deactivated = parseTraceJob(traceJobDeactivated);
+  const names = (list: readonly { node: string; role: string }[]) => list.map((n) => `${n.node} ${n.role}`);
+
+  it("sends a new job to each S-CSCF and P-CSCF that records an interface of it", () => {
+    expect(names(traceJobTargets(nodes, []))).toEqual(["pcscf-1 pcscf", "pcscf-2 pcscf", "cscf-1 scscf"]);
+    expect(names(traceJobTargets(nodes, ["Gm"]))).toEqual(["pcscf-1 pcscf", "pcscf-2 pcscf"]);
+    expect(names(traceJobTargets(nodes, ["Mg", "Mi"]))).toEqual(["cscf-1 scscf"]);
+    expect(names(traceJobTargets(nodes, ["Mw"]))).toEqual(["pcscf-1 pcscf", "pcscf-2 pcscf", "cscf-1 scscf"]);
+    expect(traceJobTargets(nodes.filter((n) => n.roles.includes("hss")), [])).toEqual([]);
+  });
+
+  it("asks to confirm a new job with its nodes, and nothing without a subscriber or a node", () => {
+    expect(newTraceJobConfirmation("  ", "Maximum", [], nodes)).toHaveProperty("refused");
+    expect(newTraceJobConfirmation("tel:+12025550102", "Maximum", ["Mg"], nodes.filter((n) => n.name !== "cscf-1"))).toEqual({
+      refused: "No S-CSCF or P-CSCF of the inventory records these interfaces.",
+    });
+    const asked = newTraceJobConfirmation(" tel:+12025550102 ", "MaximumWithoutVendorSpecificExtension", ["Gm"], nodes);
+    expect("scope" in asked && asked.scope.slice(0, 4)).toEqual([
+      "Subscriber tel:+12025550102",
+      "Depth MaximumWithoutVendorSpecificExtension",
+      "Interfaces: Gm",
+      "The activation goes to 2 nodes: pcscf-1 (pcscf), pcscf-2 (pcscf)",
+    ]);
+    const all = newTraceJobConfirmation("tel:+12025550102", "Maximum", [], nodes);
+    expect("scope" in all && all.scope[2]).toBe("Interfaces: every interface of each role");
+  });
+
+  it("reaches the nodes that have not answered the request with success", () => {
+    expect(names(traceReach(failed, "activation", nodes).send)).toEqual(["pcscf-2 pcscf"]);
+    expect(names(traceReach(active, "activation", nodes).send)).toEqual([]);
+    // The first deactivation goes to every node.
+    expect(names(traceReach(active, "deactivation", nodes).send)).toEqual(["pcscf-1 pcscf", "pcscf-2 pcscf", "cscf-1 scscf"]);
+    // pcscf-3 left the inventory: its deactivation counts as done.
+    expect(traceReach(deactivated, "deactivation", nodes)).toEqual({ send: [], skip: [] });
+  });
+
+  it("sends nothing to a node that left the inventory, and again to one that is back", () => {
+    const gone = nodes.filter((n) => n.name !== "pcscf-2");
+    expect(names(traceReach(failed, "activation", gone).skip)).toEqual(["pcscf-2 pcscf"]);
+    expect(traceReach(failed, "activation", gone).send).toEqual([]);
+    const back = [...nodes, { name: "pcscf-3", roles: ["pcscf"], url: "http://pcscf-3:8085" }];
+    expect(names(traceReach(deactivated, "deactivation", back).send)).toEqual(["pcscf-3 pcscf"]);
+    const marked: TraceJob = { ...failed, nodes: failed.nodes.map((n) => (n.node === "pcscf-2" ? { ...n, activation: { at: "2026-12-03T01:30:00Z", error: { status_code: null, error: "gone", settings: {} }, not_in_inventory: true } } : n)) };
+    expect(traceReach(marked, "activation", gone)).toEqual({ send: [], skip: [] });
+  });
+
+  it("removes a job only once every node has deactivated it", () => {
+    expect(canRemoveTraceJob(deactivated)).toBe(true);
+    expect(canRemoveTraceJob(active)).toBe(false);
+    const halfway: TraceJob = { ...active, state: "DEACTIVATED", nodes: active.nodes.map((n, i) => (i === 0 ? { ...n, deactivation: { at: "2026-12-03T02:00:00Z", error: null, not_in_inventory: false } } : n)) };
+    expect(canRemoveTraceJob(halfway)).toBe(false);
+    expect(canRemoveTraceJob({ ...active, nodes: [] })).toBe(false);
+    // The resend of a deactivated job sends the deactivation again.
+    expect(traceActionConfirmation(halfway, "resend", nodes).slice(1, 4)).toEqual([
+      "The deactivation goes to 2 nodes:",
+      "pcscf-2 (pcscf), now: deactivation: no answer yet",
+      "cscf-1 (scscf), now: deactivation: no answer yet",
+    ]);
+  });
+
+  it("describes what each node answered", () => {
+    expect(describeTraceStep("activation", null)).toEqual({ text: "activation: no answer yet", ok: false });
+    expect(describeTraceStep("deactivation", deactivated.nodes[0]!.deactivation)).toEqual({ text: "deactivated 2026-12-03 00:30:00 UTC", ok: true });
+    expect(describeTraceStep("deactivation", deactivated.nodes[1]!.deactivation)).toEqual({
+      text: "deactivation counts as done 2026-12-03 00:30:00 UTC: no longer in the inventory, so nothing was sent",
+      ok: true,
+    });
+    expect(describeTraceStep("activation", { at: "2026-12-03T01:30:00Z", error: { status_code: null, error: "the inventory has no node pcscf-2", settings: {} }, not_in_inventory: true })).toEqual({
+      text: "activation failed 2026-12-03 01:30:00 UTC: no longer in the inventory, so nothing was sent",
+      ok: false,
+    });
+    expect(describeTraceStep("activation", { at: "2026-12-03T01:30:00Z", error: { status_code: 400, error: "list_of_interfaces: Mg", settings: {} }, not_in_inventory: false })).toEqual({
+      text: "activation failed 2026-12-03 01:30:00 UTC: 400: list_of_interfaces: Mg",
+      ok: false,
+    });
+  });
+
+  it("gives a line for each node, its deactivation once the job is deactivated", () => {
+    expect(traceNodeLines(failed)).toEqual([
+      { text: "pcscf-1 (pcscf): activated 2026-12-03 01:20:00 UTC", ok: true },
+      { text: expect.stringMatching(/^pcscf-2 \(pcscf\): activation failed 2026-12-03 01:20:05 UTC: Put .*context deadline exceeded$/), ok: false },
+    ]);
+    expect(traceNodeLines(deactivated).map((l) => l.text)).toEqual([
+      "pcscf-1 (pcscf): activated 2026-12-02 23:00:00 UTC; deactivated 2026-12-03 00:30:00 UTC",
+      "pcscf-3 (pcscf): activated 2026-12-02 23:00:00 UTC; deactivation counts as done 2026-12-03 00:30:00 UTC: no longer in the inventory, so nothing was sent",
+      "cscf-1 (scscf): activated 2026-12-02 23:00:00 UTC; deactivated 2026-12-03 00:30:00 UTC",
+    ]);
+    const just: TraceJob = { ...active, state: "DEACTIVATED" };
+    expect(traceNodeLines(just)[0]).toEqual({ text: "pcscf-1 (pcscf): activated 2026-12-03 01:10:00 UTC; deactivation: no answer yet", ok: false });
+  });
+
+  it("states the job with the nodes that have not answered its request", () => {
+    expect(describeTraceJobState(active)).toBe("ACTIVE");
+    expect(describeTraceJobState(failed)).toBe("ACTIVE\nnot activated on 1 of 2");
+    expect(describeTraceJobState(deactivated)).toBe("DEACTIVATED");
+    expect(describeTraceJobState({ ...active, state: "DEACTIVATED" })).toBe("DEACTIVATED\nnot deactivated on 3 of 3");
+    expect(describeTraceRecording(failed)).toBe("MaximumWithoutVendorSpecificExtension\nGm\nfiles to the TCE at 192.0.2.67");
+    expect(describeTraceRecording(active)).toContain("every interface of each role");
+  });
+
+  it("confirms a deactivation and a resend with the nodes that they reach", () => {
+    const off = traceActionConfirmation(active, "deactivate", nodes);
+    expect(off.slice(0, 5)).toEqual([
+      "Trace job 00F110000011 of sip:+12025550101@ims.mnc001.mcc001.3gppnetwork.org",
+      "The deactivation goes to 3 nodes:",
+      "pcscf-1 (pcscf), now: deactivation: no answer yet",
+      "pcscf-2 (pcscf), now: deactivation: no answer yet",
+      "cscf-1 (scscf), now: deactivation: no answer yet",
+    ]);
+    expect(off.at(-1)).toMatch(/stays in the list/);
+    const again = traceActionConfirmation(failed, "resend", nodes);
+    expect(again[1]).toBe("The activation goes to 1 node:");
+    expect(again[2]).toMatch(/^pcscf-2 \(pcscf\), now: activation failed .*context deadline exceeded$/);
+    expect(traceActionConfirmation(failed, "resend", nodes.filter((n) => n.name !== "pcscf-2")).slice(1)).toEqual([
+      "The activation goes to no node",
+      "No longer in the inventory, so sent nothing (its activation fails): pcscf-2 (pcscf)",
+    ]);
+    expect(removeTraceJobConfirmation(deactivated)[1]).toBe("Every file of the job in the TCE is removed too");
+  });
+
+  it("puts a job in the list in the order of the Trace References, or leaves it to a later page", () => {
+    const refs = (jobs: readonly TraceJob[]) => jobs.map((j) => j.trace_reference);
+    const made = { ...active, trace_reference: "00F110000005" };
+    expect(refs(upsertTraceJob([active, deactivated], made, false))).toEqual(["00F110000005", "00F110000011", "00F110000013"]);
+    const later = { ...active, trace_reference: "00F1100000FF" };
+    expect(refs(upsertTraceJob([active, deactivated], later, false))).toEqual(["00F110000011", "00F110000013"]);
+    expect(refs(upsertTraceJob([active, deactivated], later, true))).toEqual(["00F110000011", "00F110000013", "00F1100000FF"]);
+    expect(refs(upsertTraceJob([], later, true))).toEqual(["00F1100000FF"]);
+    const changed = upsertTraceJob([active, failed], { ...active, state: "DEACTIVATED" }, false);
+    expect(changed.map((j) => [j.trace_reference, j.state])).toEqual([
+      ["00F110000011", "DEACTIVATED"],
+      ["00F110000012", "ACTIVE"],
+    ]);
+  });
+
+  it("shows each file with its sender and its Trace Recording Session Reference", () => {
+    expect(parseTraceFileList(traceFiles).map(traceFileRow)).toEqual([
+      ["PCSCF", "pcscf-1", "1", "2026-12-03 01:15:00 UTC", "9630"],
+      ["SCSCF", "cscf-1", "1", "2026-12-03 01:15:00 UTC", "5120"],
+      ["SCSCF", "cscf-1", "2", "2026-12-03 01:15:01 UTC", "4211"],
+    ]);
+  });
+
+  it("shows each message with its time to the millisecond, who sent it to whom, and its name", () => {
+    expect(parseTraceMessageList(traceMessages).map(traceMessageRow)).toEqual([
+      ["2026-12-03 01:15:00.120 UTC", "Gm", "192.0.2.10:5060 (UE) → 192.0.2.20:5060 (PCSCF)", "INVITE"],
+      ["2026-12-03 01:15:00.121 UTC", "Gm", "192.0.2.20:5060 (PCSCF) → 192.0.2.10:5060 (UE)", "100 Trying"],
+      ["2026-12-03 01:15:00.125 UTC", "Mw", "192.0.2.20:5060 → 192.0.2.30:5060", "INVITE"],
+    ]);
+    expect(describeEndpoint({ address: "", type: "UE" })).toBe("UE");
+    expect(describeEndpoint({ address: "", type: "" })).toBe("(no address)");
+    expect(formatMilliTime("2026-12-03T10:15:00.120+09:00")).toBe("2026-12-03 01:15:00.120 UTC");
+  });
+
+  it("lists the first messages of a long recording and counts the rest", () => {
+    const many = Array.from({ length: maxListed + 7 }, (_, i) => i);
+    const { shown, hidden } = firstListed(many);
+    expect([shown.length, shown[0], shown.at(-1), hidden]).toEqual([maxListed, 0, maxListed - 1, 7]);
+    expect(firstListed([1, 2])).toEqual({ shown: [1, 2], hidden: 0 });
   });
 });
