@@ -103,9 +103,9 @@ web UI always shows them as not reachable.`,
 		File: "oam.yaml",
 		Key:  "oam.data_dir",
 		Comment: `A directory of the Pod. oam.yaml (the Deployment) gives it an
-emptyDir, so the history and the backups live as long as the Pod. A
-cluster that keeps them past one Pod mounts a volume of its own here
-instead.`,
+emptyDir, so the history, the backups and the trace jobs live as long
+as the Pod. A cluster that keeps them past one Pod mounts a volume of
+its own here instead.`,
 	},
 	{
 		File: "tce.yaml",

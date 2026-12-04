@@ -1269,9 +1269,26 @@ func oamHandler(server *oam.Server) http.Handler {
 // notification.
 func newOAM(node string, c config.OAM, stores roleStores, registry *metrics.Registry, log *slog.Logger) (*oam.Server, error) {
 	cfg := oam.Config{Name: node, HSSProvisioning: c.HSSProvisioning, SubNetwork: c.SubNetwork, MnSRoot: c.MnSRoot,
-		MaxNtfSubscriptions: c.MaxNtfSubscriptions, Metrics: registry, Log: log}
+		MaxNtfSubscriptions: c.MaxNtfSubscriptions, TCE: c.TCE, Metrics: registry, Log: log}
 	for _, n := range c.Nodes {
 		cfg.Nodes = append(cfg.Nodes, oam.Endpoint{Name: n.Name, Roles: n.Roles, URL: n.Maintenance})
+	}
+	if c.PLMN != nil {
+		cfg.PLMN = oam.PLMN{MCC: c.PLMN.MCC, MNC: c.PLMN.MNC}
+	}
+	// The trace jobs are where the subscriptions of the OSSs are: in the
+	// shared store, which several instances share, or in the directory
+	// of one instance.
+	if c.PLMN != nil || c.TCE != "" {
+		if kv, kvCfg, ok := stores.adapter(log); ok {
+			cfg.TraceJobs = oamstore.New(kv, kvCfg)
+		} else if c.DataDir != "" {
+			jobs, err := oam.NewFileTraceJobStore(c.DataDir)
+			if err != nil {
+				return nil, fmt.Errorf("oam: the trace jobs: %w", err)
+			}
+			cfg.TraceJobs = jobs
+		}
 	}
 	if c.DataDir != "" {
 		history, err := oam.NewFileChangeStore(filepath.Join(c.DataDir, "config-history.jsonl"))

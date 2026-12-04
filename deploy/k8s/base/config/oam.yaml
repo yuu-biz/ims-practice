@@ -21,9 +21,9 @@ oam:
   # changes, exports and removes subscriptions.
   hss_provisioning: http://hss.ims.mnc001.mcc001.3gppnetwork.org:8081
   # A directory of the Pod. oam.yaml (the Deployment) gives it an
-  # emptyDir, so the history and the backups live as long as the Pod. A
-  # cluster that keeps them past one Pod mounts a volume of its own here
-  # instead.
+  # emptyDir, so the history, the backups and the trace jobs live as long
+  # as the Pod. A cluster that keeps them past one Pod mounts a volume of
+  # its own here instead.
   data_dir: /var/lib/ims/oam
   # The alarm list of every node, offered to an OSS by the 3GPP
   # management services: the network is the SubNetwork ims, whose
@@ -33,6 +33,21 @@ oam:
   # path that TS 32.158 4.4.2 gives the management services.
   subnetwork: ims
   mns_root: http://oam:8080/3GPPManagement
+  # The PLMN of the OAM, the test PLMN 001/01: each Trace Reference that
+  # the OAM hands out for a trace job begins with its MCC and MNC (TS
+  # 32.422 5.6). It is written here rather than read from home_domain,
+  # whose MNC label has three digits for a two-digit MNC too, while a
+  # Trace Reference tells the two apart.
+  plmn:
+    mcc: "001"
+    mnc: "01"
+  # The API of the TCE, which the OAM reads the files of a trace job from
+  # for the operator, as a browser does not reach the TCE. The address
+  # that the name resolves to when a job is made is where the S-CSCF and
+  # the P-CSCF send the files of that job over FTP, and the job keeps it.
+  # The trace jobs are kept in data_dir, with the subscriptions of the
+  # OSSs.
+  tce: http://tce.ims.mnc001.mcc001.3gppnetwork.org:8080
   # The inventory: every node of this deployment that serves the
   # maintenance API, by the name it has in the home network domain. The
   # name of a node here is what the OAM API calls it, as in
