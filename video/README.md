@@ -12,7 +12,7 @@ The first episode is "What registering with IMS means" (`episodes/registration/`
 - Python 3.10 or later with NumPy (for the sound)
 - ffmpeg with libx264 and AAC
 - The fonts come from the npm packages `@fontsource/biz-udpgothic` and `@fontsource/biz-udgothic` (SIL OFL 1.1), installed by `npm ci`. The BIZ UD fonts that ship with Windows are under Microsoft's product terms, so the kit does not use them.
-- Windows and PowerShell 7, only to make a scratch narration
+- a speech synthesiser, to make the narration with one (see Adding narration)
 
 ```sh
 npm ci
@@ -67,7 +67,7 @@ A cue's length is its `hold` if it has one. Otherwise it is the longest of:
 
 When one cue's length changes, the times of all later cues move with it. The drawing code reads times by beat name, so it needs no change.
 
-Narration files set the lengths even when `--voice on` does not mix them in. With files present, `speakCps` has no effect, so change the overall speed by recording again (for the scratch voice, `scratch_voice.ps1 -Rate 3 -All`). The files are not in Git, so keep the folder of files with a frozen video.
+Narration files set the lengths even when `--voice on` does not mix them in. With files present, `speakCps` has no effect, so change the overall speed by speaking the lines again (`node tools/voice.ts --engine <name> --opt <speed setting> --all`). The files are not in Git, so keep the folder of files with a frozen video.
 
 ```sh
 node tools/pace.ts            # cues with the most spare time first; every cue goes to out/pace.csv
@@ -78,9 +78,47 @@ node tools/pace.ts --suggest  # a proposed min per cue, from where its motion en
 
 1. `node src/export.ts` writes the narration script `out/narration.md` and the list of voice files per cue, `out/voice.json`.
    A reading for one place is written as ruby in the caption or `say`: `網《もう》` (the run of kanji before 《 is the base) or `｜S-CSCF《エス シーエスシーエフ》` (｜ marks where the base starts). The screen and `narration.md` show the base, and speech synthesis gets the reading. The episode's `readings` dictionary applies to the rest of the text.
-2. To measure lengths with a scratch voice, run `pwsh tools/scratch_voice.ps1`. Whether the Windows voices may be used in a published video has not been checked, so use them only to measure timing and to listen.
-3. Put the real voice under the `file` name in `voice.json` (16-bit PCM WAV). The name is derived from the text passed to speech synthesis (with the reading dictionary applied), so only cues whose text or reading changed need recording again.
+2. To make the voice with a speech synthesiser, run `node tools/voice.ts --engine <name>`. It speaks only the lines that have no voice file yet; `--all` speaks them all again. The engines are listed in `tools/voices.local.json` (not in Git; copy `tools/voices.example.json` and fill in where the engines are) with their command, options and environment variables. `--opt speaker=2` changes an option for one run.
+3. To record a person, put each recording under the `file` name in `voice.json` (16-bit PCM WAV). The name is derived from the text passed to speech synthesis (with the reading dictionary applied), so only cues whose text or reading changed need recording again.
 4. Export again and each cue's length fits its voice. Building with `--voice on` mixes the voice in and lowers the music under it.
+
+### Connecting a speech synthesiser
+
+An engine can be any command that is called in one fixed way. `tools/voice.ts` calls the command with the path of a jobs file at the end. The jobs file is `{"options": {...}, "lines": [{"text": "the text to speak", "file": "the WAV to write"}]}`, and the command writes a WAV (any sample rate and format) to `file` for each of `lines`. `tools/voice.ts` then treats every engine the same way. It trims the silence at both ends, sets every clip to the same loudness, and puts it in the voice folder as mono 48 kHz 16-bit PCM. `engine.json` in the folder records the engine, its options and how long the synthesis took. One folder holds the voice of one engine with one set of options.
+
+`tools/voices/` has commands that connect these engines. None of them contains the engine itself. Before publishing, check the terms of the voice you use and how it must be credited.
+
+| Command | Engine | Main options |
+| --- | --- | --- |
+| `voicevox.py` | VOICEVOX (its HTTP API; needs only the standard library) | `url`, `run` (the engine's `run.exe`, started for this run when nothing answers), `speaker` (style id), `speedScale` |
+| `irodori.py` | Irodori-TTS (runs with the Python of its checkout) | `repo`, `checkpoint`, `caption` (a description of the voice), `ref` (a WAV of the voice to follow), `seed`, `args` |
+| `voxcpm2.py` | VoxCPM2 (voxcpm) | `control` (a description of the voice), `ref` (a WAV of the voice to follow), `seed`, `cfg`, `steps` |
+| `drama3.py` | Drama-3-Japanese on speech.cpp (starts `speech serve` once and sends each line to its HTTP API; needs only the standard library) | `exe`, `model`, `voice` (a voice file made with `speech voice`), `prefix` (a bracketed direction put before each line), `seed`, `tries`, `device`, `args`, `dllpath`. The model's licence allows only non-commercial research and personal use, so do not use it in a published video |
+| `windows.ps1` | Windows voices | `voice`, `rate`. Whether they may be used in a published video has not been checked, so use them only to measure timing and to listen |
+
+Give `ref` only a recording you may use this way, such as your own voice or a voice made with the same engine.
+
+An engine that makes a voice from a description may change the voice a little from line to line. To keep it the same, write one sentence in the option `reference`. `tools/voice.ts` first has the engine speak that sentence once, into `reference/reference.wav`, and then passes that voice as `ref` for every line. The voice is still the one the description made, and it stays the same across lines. Changing the `reference` sentence makes a different voice, so every line is made again.
+
+`tools/voice.ts` itself handles these options, so they work the same for every engine.
+
+| Option | What it does |
+| --- | --- |
+| `text` | Tidies what the engine reads. `brackets` reads （ ） as a pause. `joinkana` drops the spaces inside a run of katakana (`ピー シーエスシーエフ`), which some engines read as long pauses. Steps join with `+` |
+| `takes` | Speaks every line this many times, with the seeds `seed`, `seed + 1`, and so on. A speech recognizer writes down each take, and the take closest to the line, with the fewest pauses the text gives no reason for, is kept. `takes.json` in the folder lists every take and the one kept |
+| `clean` | `declick` removes short clicks. `tail` cuts what follows the last voiced sound, such as a breath or a stray consonant. Steps join with `+` |
+
+The recognizer for `takes` is the entry `asr` in `tools/voices.local.json`. It is a command that gets the WAV files at the end and prints one JSON line per file, with `file` and `text`. A recognizer hears the words but not clicks, unnatural pauses or intonation, so a person still listens to the result.
+
+To hear the same lines in several voices, make each voice in its own `--voice-dir` and write a page that compares them.
+
+```sh
+node tools/voice.ts --engine voicevox --scenes S09 --voice-dir out/voice/compare/voicevox
+node tools/voice.ts --engine irodori --scenes S09 --voice-dir out/voice/compare/irodori
+node tools/voice_compare.ts --scenes S09 --dirs voicevox=out/voice/compare/voicevox,irodori=out/voice/compare/irodori --out out/compare/index.html
+```
+
+The page plays the voices side by side for each line, and lists each voice's length, characters per second, the scene lengths that voice gives, and how long the synthesis took. Whether a voice is easy to listen to and reads the terms right is for a person to hear.
 
 ## Looking at the result
 

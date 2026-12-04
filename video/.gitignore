@@ -2,3 +2,4 @@ node_modules/
 out/
 frames/
 tools/env.local.sh
+tools/voices.local.json

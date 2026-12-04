@@ -12,7 +12,7 @@
 - Python 3.10 以上と NumPy（音の合成）
 - ffmpeg（libx264 と AAC を含むもの）
 - フォントは npm の `@fontsource/biz-udpgothic` と `@fontsource/biz-udgothic`（SIL OFL 1.1）。`npm ci` で入る。Windows に同梱の BIZ UD フォントは Microsoft の製品条件のファイルなので使わない。
-- 仮の読み上げを作るときだけ、Windows と PowerShell 7
+- 読み上げを音声合成で作るときは、その音声合成（下の「読み上げを合わせる」）
 
 ```sh
 npm ci
@@ -67,7 +67,7 @@ cue の長さは、`hold` を書いた cue を除き、次のうち最も長い�
 
 1 つの cue の長さが変わると、そのあとの cue の時刻がすべてずれて付いてきます。描画のコードは beat の名前で時刻を読むので、直す必要はありません。
 
-読み上げのファイルは `--voice on` で混ぜないときも長さを決めます。ファイルがあると `speakCps` は効かないので、全体の速さは読み直して変えます（仮の声なら `scratch_voice.ps1 -Rate 3 -All`）。ファイルは Git に入らないので、凍結した版はファイルのフォルダーを動画と一緒に保管します。
+読み上げのファイルは `--voice on` で混ぜないときも長さを決めます。ファイルがあると `speakCps` は効かないので、全体の速さは読み直して変えます（`node tools/voice.ts --engine <名前> --opt <速さの設定> --all`）。ファイルは Git に入らないので、凍結した版はファイルのフォルダーを動画と一緒に保管します。
 
 ```sh
 node tools/pace.ts            # 間が余っている cue を多い順に。out/pace.csv に全 cue
@@ -78,9 +78,47 @@ node tools/pace.ts --suggest  # 動きの終わりから、cue ごとの min の
 
 1. `node src/export.ts` が、読み上げ原稿 `out/narration.md` と、cue ごとの声のファイルの一覧 `out/voice.json` を書きます。
    1 か所だけの読みは、字幕か `say` にルビの形で書きます。`網《もう》`（《 の前に続く漢字が対象）か、`｜S-CSCF《エス シーエスシーエフ》`（｜ から対象）です。画面と `narration.md` には対象の字が出て、音声合成には読みが渡ります。回の `readings` の辞書は、それ以外の部分に当たります。
-2. 仮の声で長さを測るときは `pwsh tools/scratch_voice.ps1` を流します。Windows の音声は公開する動画に使えるかを確かめていないので、尺を測ることと聞いてみることにだけ使います。
-3. 本番の声は `voice.json` の `file` の名前（16 ビット PCM の WAV）で置きます。名前は音声合成に渡す文（読みの辞書を当てた文）から決まるので、文か読みを直した cue だけ録り直しになります。
+2. 音声合成で作るときは `node tools/voice.ts --engine <名前>` を流します。声のファイルがまだ無い文だけを読み、`--all` で全部を読み直します。エンジンは `tools/voices.local.json`（Git に入れない。`tools/voices.example.json` を写して、エンジンの場所を書く）に、コマンドと設定と環境変数で並べます。`--opt speaker=2` のように、設定を 1 回だけ変えられます。
+3. 人が録るときは、`voice.json` の `file` の名前（16 ビット PCM の WAV）で置きます。名前は音声合成に渡す文（読みの辞書を当てた文）から決まるので、文か読みを直した cue だけ録り直しになります。
 4. もう一度書き出すと、cue の長さが声の長さに合います。`--voice on` で作ると、声が混ざり、BGM は声の下で下がります。
+
+### 音声合成をつなぐ
+
+エンジンには決まった形で呼べるコマンドなら何でも使えます。`tools/voice.ts` は、コマンドの最後に作業のファイルのパスを付けて呼びます。作業のファイルは `{"options": {...}, "lines": [{"text": "読む文", "file": "書く WAV"}]}` の形で、コマンドは `lines` の 1 つごとに `file` へ WAV（標本化の周波数と形式は問わない）を書きます。書き終わった声には、どのエンジンでも同じ処理をかけます。両端の無音を切って同じ音量にそろえ、モノラル 48 kHz の 16 ビット PCM にして声のフォルダーに置き、エンジンと設定と合成にかかった時間をフォルダーの `engine.json` に残します。1 つのフォルダーに置くのは、1 つのエンジンと 1 つの設定の声だけです。
+
+`tools/voices/` に、次のエンジンをつなぐコマンドがあります。どれもエンジンそのものは含みません。公開する前に、使う声の利用条件とクレジットの書き方を確かめます。
+
+| コマンド | エンジン | 主な設定 |
+| --- | --- | --- |
+| `voicevox.py` | VOICEVOX（HTTP の API。標準のライブラリだけで動く） | `url`、`run`（エンジンの `run.exe`。応答が無ければ、その回だけ起こす）、`speaker`（スタイルの ID）、`speedScale` |
+| `irodori.py` | Irodori-TTS（そのチェックアウトの Python で動かす） | `repo`、`checkpoint`、`caption`（声の説明）、`ref`（真似る声の WAV）、`seed`、`args` |
+| `voxcpm2.py` | VoxCPM2（voxcpm） | `control`（声の説明）、`ref`（真似る声の WAV）、`seed`、`cfg`、`steps` |
+| `drama3.py` | speech.cpp で動かす Drama-3-Japanese（`speech serve` を一度起こし、その HTTP の API へ 1 行ずつ送る。標準のライブラリだけで動く） | `exe`、`model`、`voice`（`speech voice` で作った声のファイル）、`prefix`（各行の前に置く、角かっこの演技の指示）、`seed`、`tries`、`device`、`args`、`dllpath`。モデルのライセンスが非商用の研究と個人の利用だけを認めているので、公開する動画には使わない |
+| `windows.ps1` | Windows の音声 | `voice`、`rate`。公開する動画に使えるかを確かめていないので、尺を測ることと聞いてみることにだけ使う |
+
+`ref` に渡せるのは、使ってよいと分かっている録音（自分の声や、同じエンジンで作った声）だけです。
+
+声の説明から声を作るエンジンでは、説明だけだと文ごとに声が少し変わることがあります。声をそろえるには、設定の `reference` に 1 つの文を書きます。`tools/voice.ts` は、まずその文を一度だけ読ませて `reference/reference.wav` に置き、そのあとのすべての文にその声を `ref` として渡すので、説明から作った声のまま、文をまたいで声がそろいます。`reference` の文を変えると別の声になるので、全部を作り直すことになります。
+
+次の設定は `tools/voice.ts` が自分で扱うので、どのエンジンでも同じように効きます。
+
+| 設定 | すること |
+| --- | --- |
+| `text` | エンジンに読ませる文を整える。`brackets` は （ ） を間として読ませる。`joinkana` はカタカナの連なりの中の空白（`ピー シーエスシーエフ`）を詰める。この空白を長い間として読むエンジンがある。手順は `+` でつなぐ |
+| `takes` | 各行をこの数だけ、種を `seed`、`seed + 1` と変えて読ませる。音声認識でそれぞれを書き起こし、台本にいちばん近く、文に理由の無い間がいちばん少ないものを残す。フォルダーの `takes.json` に、すべての読みの結果と、どれを残したかを書く |
+| `clean` | `declick` は短い「プツッ」という音を除く。`tail` は、最後の声のあとに残った息や子音のような音を切る。手順は `+` でつなぐ |
+
+`takes` の音声認識は `tools/voices.local.json` の `asr` の項目です。最後に WAV のファイルを受け取り、ファイルごとに `file` と `text` を持つ JSON を 1 行ずつ出すコマンドを書きます。音声認識が聞き取るのは言葉だけで、「プツッ」という音、不自然な間、抑揚は分からないので、できた声は人が聴いて確かめます。
+
+同じ文をいくつかの声で聴き比べるときは、声ごとに `--voice-dir` を分けて作り、比べるページを書き出します。
+
+```sh
+node tools/voice.ts --engine voicevox --scenes S09 --voice-dir out/voice/compare/voicevox
+node tools/voice.ts --engine irodori --scenes S09 --voice-dir out/voice/compare/irodori
+node tools/voice_compare.ts --scenes S09 --dirs voicevox=out/voice/compare/voicevox,irodori=out/voice/compare/irodori --out out/compare/index.html
+```
+
+このページでは文ごとに声を並べて再生でき、声の長さ、1 秒の字数、その声で決まる場面の長さ、合成の時間も表で見られます。聞きやすさや読みの正しさは、人が聞いて確かめます。
 
 ## 見る
 

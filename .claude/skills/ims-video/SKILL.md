@@ -51,7 +51,7 @@ cue の長さは、`hold` を書いた cue を除き、次のうち最も長い�
 
 | したいこと | 声のファイルが無いとき | 声のファイルがあるとき |
 | --- | --- | --- |
-| 全体を速く、遅くする | 回の `pace.speakCps`（試すだけなら `--pace speakCps=7`） | 速く読んで録り直す（仮の声なら `scratch_voice.ps1 -Rate 3 -All`）。`speakCps` は効かない |
+| 全体を速く、遅くする | 回の `pace.speakCps`（試すだけなら `--pace speakCps=7`） | 速く読んで作り直す（`node tools/voice.ts --engine <名前> --opt <速さの設定> --all`）。`speakCps` は効かない |
 | 読み終わってから次の cue までの間を変える | 回の `pace.pause`。1 か所だけなら、その cue の `pause`。字幕も同じだけ長く出る | 同じ |
 | 字幕が消えてから次の字幕が出るまでの空白を変える | 回の `pace.gap`。1 か所だけなら、その cue の `gap` | 同じ |
 | 動きを見せる時間を確保する | その cue の `min`。`node tools/pace.ts --suggest` が動きの終わりから案を出す | 同じ |
@@ -64,8 +64,8 @@ S09〜S10 で測った例（`node tools/check.ts --scenes S09,S10` の秒）を�
 読み上げは次の順で合わせます。
 
 1. `node src/export.ts --episode <name> --out out/<name>` が、読み上げ原稿 `narration.md` と、声のファイルの一覧 `voice.json` を書きます。読みの文は字幕と同じで、違う読みにしたい cue だけ `say` を書きます。音声合成の読み違いは、どこでも同じ読みなら回の `readings` で（`S-CSCF` など）、文脈で読みが変わる語は字幕か `say` の中のルビ（`網《もう》`、`｜S-CSCF《エス シーエスシーエフ》`）で直します。画面と読み上げ原稿にはルビの対象の字だけが出ます。
-2. 仮の声で長さを測るときは `pwsh tools/scratch_voice.ps1 -List out/<name>/voice.json` を流します。Windows の音声（Haruka、速さ 1）は 1 秒におよそ 5 字で、`pace.speakCps` の見積もりより遅めです。この音声は公開する動画に使えるかを確かめていないので、尺を測ることと聞いてみることにだけ使います。
-3. 本番の声（人の録音か、公開に使える条件の音声合成）は、`voice.json` の `file` の名前で置きます。名前は音声合成に渡す文（読みの辞書を当てた文）から決まるので、文か読みを直した cue だけ録り直しになります。使われなくなった古いファイルは `tools/check.ts` が挙げます。
+2. 音声合成で声を作るときは `node tools/voice.ts --episode <name> --engine <エンジン>` を流します。エンジンは `tools/voices.local.json` に並べたもので、つなぎ方はキットの README の「音声合成をつなぐ」にあります。声を選ぶ前に、同じ文をいくつかの声で作り、`node tools/voice_compare.ts` のページで人に聴き比べてもらいます。声の説明から声を作るエンジン（Irodori-TTS、VoxCPM2）は、設定の `reference` に 1 文を書き、その声を全部の文の参照にします。説明だけだと、文ごとに声が少し変わることがあるためです。読み違えたり途中で止まったりする行が多いエンジンでは、`--opt takes=3,clean=declick+tail` で各行を 3 本作って音声認識で選び、「プツッ」という音と文末の息を除きます。音声認識は言葉しか聞き取らないので、間と抑揚は人が聴いて確かめます。Drama-3 はモデルのライセンスが非商用に限られるので、公開する動画には使いません。Windows の音声は、公開する動画に使えるかを確かめていないので、尺を測ることと聞いてみることにだけ使います。
+3. 人の録音は、`voice.json` の `file` の名前で置きます。名前は音声合成に渡す文（読みの辞書を当てた文）から決まるので、文か読みを直した cue だけ録り直しになります。使われなくなった古いファイルは `tools/check.ts` が挙げます。
 4. `bash tools/build.sh out/<name>.mp4 --episode <name> --voice on` で、声を混ぜて作ります（BGM は声の下で下がります）。`build.sh` は最初に `out/<name>/` へ書き出し直すので、声を置いたあとのビルドでは cue の長さが声に合います。
 
 `node tools/pace.ts --episode <name>` は、cue ごとに長さと必要な時間（動きの終わりと見る時間、読み、字幕）を並べ、間が余っている cue を多い順に出します。どこがだれるかを探すときの入口です。
