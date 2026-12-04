@@ -66,10 +66,10 @@ func (i *ICSCF) session(st *sip.ServerTransaction) {
 
 	// Step 3: the subdomains of public service identities are in DNS,
 	// which leads to the AS that hosts them (TS 23.228 5.4.12.3 b).
-	if host, ok := i.psiSubdomain(out.RequestURI); ok {
+	if u, host, ok := i.psiSubdomain(out.RequestURI); ok {
 		log.Info("the Request-URI is in a subdomain of public service identities, routing by DNS without the HSS",
 			"request_uri", out.RequestURI, "subdomain", host)
-		i.toPSIHost(st, out, log)
+		i.toPSIHost(st, out, u, log)
 		return
 	}
 
@@ -190,34 +190,30 @@ func (i *ICSCF) sessionSucceeded(st *sip.ServerTransaction) func(*sip.Message) {
 }
 
 // psiSubdomain is the subdomain of public service identities that the
-// host of uri is, when it is one that the I-CSCF has configured.
-func (i *ICSCF) psiSubdomain(uri string) (string, bool) {
+// host of uri is, when it is one that the I-CSCF has configured, and uri
+// as it reads.
+func (i *ICSCF) psiSubdomain(uri string) (sip.URI, string, bool) {
 	u, err := sip.ParseURI(uri)
 	if err != nil {
-		return "", false
+		return sip.URI{}, "", false
 	}
 	host := strings.TrimSuffix(u.Host, ".")
 	for _, d := range i.cfg.PSISubdomains {
 		if strings.EqualFold(host, d) {
-			return d, true
+			return u, d, true
 		}
 	}
-	return "", false
+	return sip.URI{}, "", false
 }
 
-// toPSIHost forwards out to where DNS resolves its Request-URI: the AS
+// toPSIHost forwards out to where DNS resolves its Request-URI, u: the AS
 // that hosts the public service identity (TS 24.229 5.3.2.1, "in case
 // the I-CSCF is able to resolve the Request-URI into the IP address of
 // the AS hosting the PSI"). The request goes with an icid-value and this
 // network as its orig-ioi (step 1). A response that brings a term-ioi
 // goes back with the orig-ioi of the request and this network as its
 // term-ioi, in place of the IOIs that the AS wrote.
-func (i *ICSCF) toPSIHost(st *sip.ServerTransaction, out *sip.Message, log *slog.Logger) {
-	u, err := sip.ParseURI(out.RequestURI)
-	if err != nil {
-		st.Respond(sip.NewResponse(st.Request, 404, sip.NewTag()))
-		return
-	}
+func (i *ICSCF) toPSIHost(st *sip.ServerTransaction, out *sip.Message, u sip.URI, log *slog.Logger) {
 	targets, err := ims.Targets(context.Background(), i.locator, u)
 	if err != nil {
 		// 5.3.2.1 names no response for it; the PSI has no host to
