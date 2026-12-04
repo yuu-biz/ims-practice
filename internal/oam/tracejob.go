@@ -57,21 +57,33 @@ import (
 //     has no answer of any node: resending it activates it, and
 //     deactivating it frees the subscriber.
 //  3. The trace target is read again and, if it still names the Trace
-//     Reference of the job, written again at the version read. An OAM
-//     instance that took the target over between 1 and 2, having found
-//     no job, made it name the Trace Reference that it chose. If that is
-//     another one, this job is removed without an activation: the other
-//     one traces the subscriber. If it is the same one, the target names
-//     this job, the one job that the Trace Reference can have, and the
-//     other instance, which cannot write its job, chooses again and
-//     finds the subscriber held. The write moves the version on, so that
-//     an instance that read the target before the job was there, and
-//     would take it over, fails, reads again, and finds the job. Left
-//     alone after 3, the job is as after 2.
+//     Reference of the job, written again at the version read; if it
+//     names another one, or none, this job is removed without an
+//     activation. An OAM instance that took the target over between 1
+//     and 2, having found no job, made it name the Trace Reference that
+//     it chose. When that is the Trace Reference of this job, the target
+//     names this job, the one job of the Trace Reference, and the other
+//     instance, which cannot write its job, chooses again and finds the
+//     subscriber held. The write moves the version on, so that an
+//     instance that read the target before the job was there, and would
+//     take it over, fails, reads again, and finds the job. Left alone
+//     after 3, the job is as after 2.
 //  4. The activation goes to every node, and what each answered is
 //     written to the job. Left alone, some nodes have the Trace Session
 //     and the job does not say so: resending the job activates it on
 //     those that have no answer, and is no harm on the others.
+//
+// Of the creations of one subscriber at once, in any order, at most one
+// makes its job and activates it, and of two, exactly one does. Of three
+// or more, of which two choose the same Trace Reference, all may be
+// refused and none make a job, as the read of 3 decides for its own
+// moment alone. One of the two reads at 3 that the target names the
+// Trace Reference of a third, and so removes its job; before it does,
+// the other of the two writes the target back to the Trace Reference
+// that they share, finds that job, and yields to it; and the third reads
+// at 3 that the target names the Trace Reference of the two, and removes
+// its job too. The target is left naming no job, and the
+// next creation takes it over.
 
 // maxTraceAttempts bounds the rounds of a write to the trace jobs that
 // other writers keep overtaking, and the Trace References that a new job
@@ -457,8 +469,11 @@ func (s *Server) claimTraceTarget(ctx context.Context, identity string, ref trac
 // written (step 3). It is ErrConflict when the target names another
 // Trace Reference, or none. What decides is the Trace Reference, not the
 // version that the claim left: another request that chose the same Trace
-// Reference may have written the target since, and the target still
-// names this job, as no other job can have ref.
+// Reference may have written the target since, and a target read naming
+// ref names this job, the one job of ref while it is there. That holds
+// for the moment of the read alone: a target read naming another Trace
+// Reference may come back to ref afterwards, which can leave three or
+// more creations at once all refused (the comment above the steps).
 func (s *Server) holdTraceTarget(ctx context.Context, identity string, ref tracefile.TraceReference) error {
 	for range maxTraceAttempts {
 		held, version, err := s.traceJobs.TraceTarget(ctx, identity)
