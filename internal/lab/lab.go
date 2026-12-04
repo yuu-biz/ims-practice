@@ -1,7 +1,9 @@
 // Package lab is the lab role. It collects the
 // HEP copies that the nodes send of every SIP and Diameter message,
 // derives the calls and the registrations from the SIP messages alone,
-// and serves them to the web UI over HTTP.
+// and serves them to the web UI over HTTP. With a TCE, it also marks on
+// the copies of a ladder those that the trace files of a subscriber
+// trace hold, without changing the ladder.
 //
 // The HTTP API answers JSON. Times are RFC 3339 with nanoseconds, in
 // UTC. openapi.yaml, next to this file, describes each route with its
@@ -43,6 +45,20 @@
 //	    {"registration": {...}}: the entry that changed, as its list has
 //	    it. A browser that falls behind misses events and can reload the
 //	    lists.
+//	GET /api/trace-overlay[?call_id=<id>...]
+//	    TraceOverlay: of the copies that /api/messages gives for the
+//	    call_ids, those that a trace file of the TCE holds, with the
+//	    interface it was recorded on and the file, and the messages of
+//	    the files that no copy is. The Lab reads the files from the
+//	    TCE on each request and keeps nothing of them; the answer holds
+//	    no message of a file, only where its messages are. It reads
+//	    nothing with no call_id, and answers the overlay of no copy: a
+//	    page asks so to learn whether the overlay is available. 503
+//	    when no TCE is configured; 502 when the TCE does not answer,
+//	    within tceCallWithin for each request and overlayWithin for
+//	    them all. A bound of what one overlay reads (maxTraceSessions,
+//	    maxTraceFiles, maxTraceOctets) that stops the Lab before it has
+//	    read every file that may hold a copy is said in the answer.
 //	GET /api/subscribers
 //	    The subscriptions of the HSS, forwarded to the listing of the
 //	    HSS provisioning API (GET /subscriptions), whose answer comes
@@ -123,6 +139,9 @@ type Config struct {
 	// FaultAgent is the URL of the API of the fault agent, whose faults
 	// the Lab passes on, or "".
 	FaultAgent string
+	// TCE is the URL of the API of the Trace Collection Entity, whose
+	// trace files the Lab marks on the copies of a ladder, or "".
+	TCE string
 	// UEs are the UE simulators that the web UI drives.
 	UEs []UESimulator
 	// NodeAddresses are the addresses of a node, by its name, besides the
@@ -138,7 +157,9 @@ type Lab struct {
 	subscribers http.Handler
 	epc         http.Handler
 	faults      http.Handler
-	ues         *ueSimulators
+	// tce is nil without Config.TCE.
+	tce *tceReader
+	ues *ueSimulators
 	// nodeAddresses is Config.NodeAddresses.
 	nodeAddresses map[string][]netip.Addr
 	log           *slog.Logger
@@ -161,11 +182,15 @@ func New(cfg Config, log *slog.Logger) (*Lab, error) {
 	if err != nil {
 		return nil, err
 	}
+	tce, err := newTCEReader(cfg.TCE)
+	if err != nil {
+		return nil, err
+	}
 	ues, err := newUESimulators(cfg.UEs, log)
 	if err != nil {
 		return nil, err
 	}
-	return &Lab{store: newStore(cfg.MaxMessages), events: newBroker(), subscribers: subscribers, epc: epc, faults: faults, ues: ues,
+	return &Lab{store: newStore(cfg.MaxMessages), events: newBroker(), subscribers: subscribers, epc: epc, faults: faults, tce: tce, ues: ues,
 		nodeAddresses: cfg.NodeAddresses, log: log}, nil
 }
 
@@ -195,6 +220,7 @@ func (l *Lab) Handler() http.Handler {
 		writeJSON(w, http.StatusOK, l.store.registrationList())
 	})
 	mux.HandleFunc("GET /api/events", l.streamEvents)
+	mux.HandleFunc("GET /api/trace-overlay", l.getTraceOverlay)
 	mux.Handle("GET /api/subscribers", l.subscribers)
 	for _, route := range epcRoutes {
 		mux.Handle(route, l.epc)
