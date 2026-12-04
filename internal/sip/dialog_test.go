@@ -186,6 +186,35 @@ func TestReINVITERefreshesTheRemoteTarget(t *testing.T) {
 	}
 }
 
+// TestATargetRefreshWhoseContactDoesNotReadChangesNothing: each target
+// refresh request with a sip URI in Contact that does not read is
+// refused, and a refused request changes no state of the dialog (RFC
+// 3261 12.2.2): neither the remote target nor the remote sequence
+// number. A Contact URI of another scheme reads, and becomes the target.
+func TestATargetRefreshWhoseContactDoesNotReadChangesNothing(t *testing.T) {
+	for _, method := range []Method{INVITE, UPDATE, SUBSCRIBE, NOTIFY} {
+		invite := dialogInvite()
+		d, err := NewUASDialog(invite, dialogResponse(invite, 200))
+		if err != nil {
+			t.Fatal(err)
+		}
+		before := d
+		req := &Message{Method: method, RequestURI: calleeAt}
+		req.Add("CSeq", "2 "+string(method))
+		req.Add("Contact", "<sip:moved@192.0.2.10:99999>")
+		if err := d.ReceiveRequest(req); err == nil {
+			t.Errorf("%s with a Contact that does not read was taken", method)
+		}
+		if !reflect.DeepEqual(d, before) {
+			t.Errorf("%s with a Contact that does not read changed the dialog to %+v", method, d)
+		}
+		req.Set("Contact", "<tel:+12025550100>")
+		if err := d.ReceiveRequest(req); err != nil || d.RemoteTarget != "tel:+12025550100" {
+			t.Errorf("%s with a tel URI in Contact: err = %v, remote target %s", method, err, d.RemoteTarget)
+		}
+	}
+}
+
 func TestA2xxRecomputesOnlyTheRouteSet(t *testing.T) {
 	invite := dialogInvite()
 	d, err := NewUACDialog(invite, dialogResponse(invite, 183))

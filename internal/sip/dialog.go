@@ -379,8 +379,10 @@ var ErrOutOfOrder = errors.New("sip: request out of order within the dialog")
 // ReceiveRequest is RFC 3261 12.2.2 for req, a request within the
 // dialog that the UAS is about to accept: the CSeq number must not go
 // down, and it becomes the remote sequence number. A target refresh
-// request with a Contact also replaces the remote target. On an error
-// nothing changes, since a rejected request changes no state.
+// request with a Contact also replaces the remote target, and one whose
+// Contact is a sip URI that does not read is refused (requestTarget).
+// On an error nothing changes, since a rejected request changes no state
+// (RFC 3261 12.2.2).
 //
 // The ACK for a 2xx is not a request that goes through here: it carries
 // the INVITE's CSeq number, which the requests after the INVITE have
@@ -393,13 +395,19 @@ func (d *Dialog) ReceiveRequest(req *Message) error {
 	if d.RemoteSeq != 0 && cseq.Number < d.RemoteSeq {
 		return ErrOutOfOrder
 	}
-	d.RemoteSeq = cseq.Number
+	target := d.RemoteTarget
 	// The target refresh requests: re-INVITE (RFC 3261 12.2), UPDATE
 	// (RFC 3311 5.1), and SUBSCRIBE and NOTIFY (RFC 6665 3.1, 3.2).
 	if req.Method == INVITE || req.Method == UPDATE || req.Method == SUBSCRIBE || req.Method == NOTIFY {
-		if target, err := contactURI(req); err == nil {
-			d.RemoteTarget = target
+		t, err := requestTarget(req)
+		switch {
+		case errors.Is(err, errMalformedTarget):
+			return err
+		case err == nil:
+			target = t
 		}
 	}
+	d.RemoteSeq = cseq.Number
+	d.RemoteTarget = target
 	return nil
 }
