@@ -20,6 +20,8 @@ type digestUA struct {
 	password, callID string
 	cseq, nc         int
 	challenge        *sip.Challenge
+	// final is the last final response to a REGISTER.
+	final *sip.Message
 }
 
 // register sends a REGISTER with contact and, if it is challenged,
@@ -27,14 +29,21 @@ type digestUA struct {
 // response.
 func (u *digestUA) register(contact string) int {
 	u.t.Helper()
-	code := u.send(contact)
+	return u.registerWith(sip.HeaderField{Name: "Contact", Value: contact})
+}
+
+// registerWith is register with fields in place of the Contact, so that
+// a test can leave the Contact out or add an Expires.
+func (u *digestUA) registerWith(fields ...sip.HeaderField) int {
+	u.t.Helper()
+	code := u.send(fields)
 	if code == 401 {
-		code = u.send(contact)
+		code = u.send(fields)
 	}
 	return code
 }
 
-func (u *digestUA) send(contact string) int {
+func (u *digestUA) send(fields []sip.HeaderField) int {
 	u.t.Helper()
 	u.cseq++
 	m := &sip.Message{Method: sip.REGISTER, RequestURI: "sip:" + domain}
@@ -43,7 +52,9 @@ func (u *digestUA) send(contact string) int {
 	m.Add("To", "<"+u.public+">")
 	m.Add("Call-ID", u.callID)
 	m.Add("CSeq", strconv.Itoa(u.cseq)+" REGISTER")
-	m.Add("Contact", contact)
+	for _, f := range fields {
+		m.Add(f.Name, f.Value)
+	}
 	c := sip.Credentials{Username: u.private, Realm: domain, URI: "sip:" + domain}
 	if u.challenge != nil {
 		u.nc++
@@ -65,6 +76,7 @@ func (u *digestUA) send(contact string) int {
 	if final == nil {
 		u.t.Fatalf("REGISTER got no final response: %v", ct.Err())
 	}
+	u.final = final
 	if final.StatusCode == 401 {
 		ch, err := sip.ParseChallenge(final.Get("WWW-Authenticate"))
 		if err != nil {
@@ -129,6 +141,55 @@ func TestARegisterWhoseContactIsNoSIPURIChangesNoRegistration(t *testing.T) {
 			peer := stack(t, func(*sip.ServerTransaction) {})
 			if got := finalResponse(t, peer, n.dns.hosts["scscf."+domain], m); got != 200 {
 				t.Errorf("MESSAGE to the registered user got %d, want the 200 of the UE", got)
+			}
+		})
+	}
+}
+
+// TestAMalformedExpiresParameterRegistersForAnHour runs the whole IMS:
+// an expires parameter of the Contact that does not read counts as 3600
+// (RFC 3261 10.2), so the I-CSCF asks the HSS for a REGISTRATION and the
+// S-CSCF binds the contact for an hour, whether the user was registered
+// or not, and says so in the expires of the Contact of the 200.
+func TestAMalformedExpiresParameterRegistersForAnHour(t *testing.T) {
+	for _, value := range []string{"abc", "-5"} {
+		t.Run(value, func(t *testing.T) {
+			n := networkWith(t, time.Second, 2*time.Hour)
+			device := stack(t, func(*sip.ServerTransaction) {})
+			pcscf := sip.Destination{Transport: sip.UDP, Addr: n.pcscf}
+			contact := "<sip:ue@192.0.2.10:5060>"
+			granted := func(u *digestUA) string {
+				na, err := sip.ParseNameAddr(u.final.Get("Contact"))
+				if err != nil {
+					t.Fatalf("Contact of the 200: %v", err)
+				}
+				v, _ := na.Params.Get("expires")
+				return v
+			}
+
+			unregistered := &digestUA{t: t, s: device, pcscf: pcscf, private: impi2, public: impu2, password: password2, callID: sip.NewCallID()}
+			if got := unregistered.register(contact + ";expires=" + value); got != 200 {
+				t.Fatalf("initial registration got %d, want 200", got)
+			}
+			if got := granted(unregistered); got != "3600" {
+				t.Errorf("the 200 grants expires=%s, want 3600", got)
+			}
+			if state := registrationState(t, n, impi2); state != "Registered" {
+				t.Errorf("the HSS has the user as %q", state)
+			}
+
+			registered := &digestUA{t: t, s: device, pcscf: pcscf, private: impi, public: impu, password: password, callID: sip.NewCallID()}
+			if got := registered.register(contact + ";expires=600"); got != 200 {
+				t.Fatalf("registration got %d, want 200", got)
+			}
+			if got := registered.register(contact + ";expires=" + value); got != 200 {
+				t.Fatalf("re-registration got %d, want 200", got)
+			}
+			if got := granted(registered); got != "3600" {
+				t.Errorf("the 200 of the re-registration grants expires=%s, want 3600", got)
+			}
+			if state := registrationState(t, n, impi); state != "Registered" {
+				t.Errorf("the HSS has the registered user as %q", state)
 			}
 		})
 	}

@@ -11,10 +11,23 @@ import (
 // step 7).
 const NoExpires = -1
 
+// malformedExpires is the interval of a Contact expires parameter that
+// does not read (RFC 3261 10.2).
+const malformedExpires = 3600
+
 // RequestedExpires reads the interval a REGISTER asks for, in seconds:
 // the expires parameter of the Contact, or else the Expires header (RFC
-// 3261 10.2.1.1). wildcard reports "Contact: *", which RFC 3261 10.3
-// step 6 allows only with Expires 0.
+// 3261 10.2.1.1, 10.3 step 7). wildcard reports "Contact: *", which RFC
+// 3261 10.3 step 6 allows only with Expires 0.
+//
+// An expires parameter whose value is not delta-seconds (RFC 3261 25.1:
+// digits only, so an empty value, a sign or any other character) is
+// malformed and counts as 3600 (RFC 3261 10.2). One above 2**32-1 counts
+// as 2**32-1, which 10.2 allows (ParseDeltaSeconds). The 3600 is written
+// for the parameter only: neither 10.3 nor 20.19 gives a rule for an
+// Expires header that does not read, so that one is an error, which the
+// registrar answers with 400. When the parameter is there, the header is
+// not read at all.
 func RequestedExpires(req *Message) (seconds int, wildcard bool, err error) {
 	contact := strings.TrimSpace(req.Get("Contact"))
 	if contact == "*" {
@@ -26,7 +39,10 @@ func RequestedExpires(req *Message) (seconds int, wildcard bool, err error) {
 		}
 		if v, ok := na.Params.Get("expires"); ok {
 			n, err := ParseDeltaSeconds(v)
-			return int(n), false, err
+			if err != nil {
+				return malformedExpires, false, nil
+			}
+			return int(n), false, nil
 		}
 	}
 	if v := req.Get("Expires"); v != "" {
