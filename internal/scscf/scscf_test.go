@@ -1238,9 +1238,12 @@ func TestRegisterWithoutContactFetchesTheBinding(t *testing.T) {
 }
 
 // TestRegisterWithAContactThatIsNoSIPURIGets400: a Contact that names
-// the sip scheme but does not read as a SIP URI is malformed (RFC 3261
-// 25.1, 21.4.1), and the S-CSCF could neither reach the UE at it nor
-// hand it to the P-CSCF. The registrar answers 400 to the initial
+// the sip scheme but that the parser refuses cannot be bound: the S-CSCF
+// could neither reach the UE at it nor hand it to the P-CSCF. A host in
+// brackets that is no IPv6 address, or a bracket left open, is malformed
+// (RFC 3261 25.1, 21.4.1); the grammar takes any digits as a port, but no
+// request can be sent to one above 65535, and the parser refuses such a
+// port wherever it reads a URI. The registrar answers 400 to the initial
 // registration, the re-registration and the deregistration alike, asks
 // the HSS nothing, and the binding that the user holds stays as it was.
 func TestRegisterWithAContactThatIsNoSIPURIGets400(t *testing.T) {
