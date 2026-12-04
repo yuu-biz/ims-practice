@@ -471,7 +471,7 @@ SCENARIOS = {
     "maintenance-sip": {"ue", "pcscf", "icscf", "scscf", "hss", "mmtel", "agw", "mrfc", "mrfp"},
     "maintenance-sms": {"ue", "pcscf", "icscf", "scscf", "hss", "ipsmgw", "sc"},
     "maintenance-hss": {"ue", "hss", "icscf", "scscf", "ipsmgw", "mmtel", "sc"},
-    "trace": {"oam", "tce", "ue", "pcscf", "icscf", "scscf", "mmtel", "ipsmgw"},
+    "trace": {"oam", "tce", "lab", "ue", "pcscf", "icscf", "scscf", "mmtel", "ipsmgw"},
 }
 SCRIPT = re.compile(r"^\s*(?:\.\s+)?(scripts/[\w-]+\.sh)\b", re.M)
 DEPLOYMENT = re.compile(r"\bdeploy/(\w+)")
