@@ -1787,7 +1787,9 @@ components:
         trace_reporting_format:
           $ref: '../maintenance/openapi.yaml#/components/schemas/TraceReportingFormat'
         operator:
+          description: Who asks for the job, which the job keeps.
           type: string
+          maxLength: 256
       additionalProperties: false
     TraceJobInterfaces:
       description: |
@@ -1805,6 +1807,7 @@ components:
       properties:
         operator:
           type: string
+          maxLength: 256
       additionalProperties: false
     TraceJob:
       description: |
@@ -1838,6 +1841,7 @@ components:
           $ref: '../maintenance/openapi.yaml#/components/schemas/TraceReportingFormat'
         operator:
           type: string
+          maxLength: 256
         created_at:
           $ref: '#/components/schemas/Time'
         deactivated_at:
