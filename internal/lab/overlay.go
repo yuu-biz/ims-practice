@@ -220,7 +220,7 @@ func (l *Lab) readTraceFiles(ctx context.Context, callIDs []string, first, last 
 	}
 	incomplete := ""
 	if more {
-		incomplete = fmt.Sprintf("The TCE keeps the files of more than %d Trace Sessions; the Lab looked at the first %d of them.", maxTraceSessions, maxTraceSessions)
+		incomplete = fmt.Sprintf("The TCE keeps the files of more than %d Trace Sessions; the Lab looked at the first %d in the order of their Trace References, which is not the order in which they were made.", maxTraceSessions, maxTraceSessions)
 	}
 	among, to := first.Add(-traceWindowMargin), last.Add(traceWindowMargin)
 	from := among.Add(-longestRecording)

@@ -36,8 +36,8 @@ const (
 	// overlay reads, so four files of the largest size that the TCE
 	// takes.
 	maxTraceOctets = 4 * tce.MaxFileSize
-	// maxReferenceListBody bounds a page of Trace References: 12 digits
-	// and 3 octets of JSON each.
+	// maxReferenceListBody bounds a page of Trace References, one more
+	// than maxTraceSessions: 12 digits and 3 octets of JSON each.
 	maxReferenceListBody = 4 << 10
 	// maxFileListBody bounds the list of the files of one Trace
 	// Reference. An entry is about 250 octets, so the bound holds some
@@ -76,13 +76,20 @@ func newTCEReader(base string) (*tceReader, error) {
 	}}, nil
 }
 
-// traceReferences reads the first page of the Trace References that
-// the TCE keeps files of, and whether the TCE keeps files of more.
+// traceReferences reads the first maxTraceSessions of the Trace
+// References that the TCE keeps files of, and whether it keeps files of
+// more. A page names a next page whenever it is full, also when no
+// Trace Reference is left for it, so the Lab asks for one more than it
+// reads and looks at whether the TCE gave it.
 func (r *tceReader) traceReferences(ctx context.Context) ([]tracefile.TraceReference, bool, error) {
 	var page tce.TraceReferenceList
-	path := tce.TraceSessionsPath + "?limit=" + strconv.Itoa(maxTraceSessions)
+	path := tce.TraceSessionsPath + "?limit=" + strconv.Itoa(maxTraceSessions+1)
 	if err := r.getJSON(ctx, path, maxReferenceListBody, &page); err != nil {
 		return nil, false, err
+	}
+	more := len(page.TraceReferences) > maxTraceSessions
+	if more {
+		page.TraceReferences = page.TraceReferences[:maxTraceSessions]
 	}
 	refs := make([]tracefile.TraceReference, 0, len(page.TraceReferences))
 	for _, s := range page.TraceReferences {
@@ -92,7 +99,7 @@ func (r *tceReader) traceReferences(ctx context.Context) ([]tracefile.TraceRefer
 		}
 		refs = append(refs, ref)
 	}
-	return refs, page.Next != "", nil
+	return refs, more, nil
 }
 
 // files reads the list of the files of ref.
