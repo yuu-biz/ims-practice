@@ -148,3 +148,28 @@ func TestInviteWithAMalformedContactGets400(t *testing.T) {
 	default:
 	}
 }
+
+// TestATargetRefreshWhoseContactDoesNotReadGets400: a target refresh
+// request replaces the remote target with its Contact URI (RFC 3261
+// 12.2.2). A sip URI there that does not read would leave the dialog
+// with a target that no later request can be sent to, so the UPDATE
+// gets 400 and, as a rejected request, changes nothing: the BYE still
+// goes to the target that the 2xx of the INVITE gave.
+func TestATargetRefreshWhoseContactDoesNotReadGets400(t *testing.T) {
+	callerUA := newUA(t, testTimers, "001010000000001", noCalls)
+	out, p := rawAnswer(t, callerUA, Invitation{})
+	p.request(UPDATE, Body{}, HeaderField{Name: "Contact", Value: "<sip:moved@192.0.2.10:99999>"})
+	if resp := readDatagram(t, p.peer); resp.StatusCode != 400 {
+		t.Fatalf("UPDATE got %s, want 400", startLine(resp))
+	}
+	done := make(chan error, 1)
+	go func() { done <- out.Bye() }()
+	bye := readDatagram(t, p.peer)
+	if bye.Method != BYE || bye.RequestURI != p.target {
+		t.Fatalf("got %s %s, want the BYE at %s", startLine(bye), bye.RequestURI, p.target)
+	}
+	p.respond(bye, 200, Body{})
+	if err := <-done; err != nil {
+		t.Errorf("Bye: %v", err)
+	}
+}
