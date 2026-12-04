@@ -2,13 +2,16 @@ package oam
 
 import (
 	"cmp"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
@@ -17,6 +20,7 @@ import (
 
 	"github.com/yuu-biz/ims-practice/internal/maintenance"
 	"github.com/yuu-biz/ims-practice/internal/metrics"
+	"github.com/yuu-biz/ims-practice/internal/tracefile"
 )
 
 // PathPrefix is where the OAM API lives. A role mounts Handler under
@@ -85,8 +89,8 @@ type Config struct {
 	// http.DefaultClient. Its own Timeout, if any, applies on top of
 	// NodeTimeout.
 	HTTPClient *http.Client
-	// NodeTimeout bounds each call to one node or to the HSS; 0 for
-	// DefaultNodeTimeout.
+	// NodeTimeout bounds each call to one node, to the HSS or to the TCE,
+	// and the lookup of the name of the TCE; 0 for DefaultNodeTimeout.
 	NodeTimeout time.Duration
 	// NodeConcurrency bounds how many nodes one operation calls at
 	// once; 0 for DefaultNodeConcurrency.
@@ -142,11 +146,35 @@ type Config struct {
 	// Metrics is where the OAM counts the notifications it sends; nil
 	// for a registry of its own, which nothing serves.
 	Metrics *metrics.Registry
+
+	// PLMN is the network of the OAM, whose MCC and MNC begin each Trace
+	// Reference of a trace job (TS 32.422 5.6). The OAM is the one
+	// management system of the PLMN that hands out Trace References, so
+	// a Trace ID unique within the PLMN makes the Trace Reference unique
+	// everywhere, with no prefix of a consumer before it. The zero PLMN
+	// for an OAM without trace jobs.
+	PLMN PLMN
+	// TCE is the base URL of the API of the Trace Collection Entity,
+	// such as http://tce:8080, which the OAM reads the trace files from;
+	// empty for an OAM without trace jobs. The nodes send the files to
+	// its host, the IP address of the URL, or the address that its name
+	// resolves to when a job is made, which the job keeps.
+	TCE string
+	// TraceJobs keeps the trace jobs; nil for an OAM without them.
+	TraceJobs TraceJobStore
+	// LookupNetIP resolves the name of the TCE; nil for
+	// net.DefaultResolver.LookupNetIP.
+	LookupNetIP func(ctx context.Context, network, host string) ([]netip.Addr, error)
+	// TraceID chooses the Trace ID of a new trace job; nil for 3 random
+	// octets. Two instances that choose the same one make one job with
+	// it, and the other chooses again.
+	TraceID func() [3]byte
 }
 
 // Server is the OAM server. It keeps no state of its own about
-// the nodes or the subscribers: every answer comes from the nodes and
-// the HSS when it is asked for. It is safe for concurrent use.
+// the nodes, and about the subscribers only the trace jobs, which are in
+// their store: every other answer comes from the nodes and the HSS when
+// it is asked for. It is safe for concurrent use.
 type Server struct {
 	name            string
 	nodes           []Endpoint
@@ -188,6 +216,12 @@ type Server struct {
 	// started is when the server was made: the lastModification of an
 	// alarm list that no node answered for.
 	started time.Time
+
+	plmn        PLMN
+	tce         *tceClient
+	traceJobs   TraceJobStore
+	lookupNetIP func(ctx context.Context, network, host string) ([]netip.Addr, error)
+	traceID     func() [3]byte
 }
 
 // New checks c and makes the OAM server.
@@ -220,6 +254,16 @@ func New(c Config) (*Server, error) {
 		backups:                 c.Backups,
 		history:                 c.History,
 		exportPageSize:          defaultExportPageSize,
+		plmn:                    c.PLMN,
+		traceJobs:               c.TraceJobs,
+		lookupNetIP:             c.LookupNetIP,
+		traceID:                 c.TraceID,
+	}
+	if s.lookupNetIP == nil {
+		s.lookupNetIP = net.DefaultResolver.LookupNetIP
+	}
+	if s.traceID == nil {
+		s.traceID = randomTraceID
 	}
 	if s.httpClient == nil {
 		s.httpClient = http.DefaultClient
@@ -267,6 +311,22 @@ func New(c Config) (*Server, error) {
 		}
 		s.hss = &hssClient{base: strings.TrimSuffix(c.HSSProvisioning, "/"), http: s.httpClient}
 		s.sections = append(s.sections, hssSubscriptions{s})
+	}
+	if c.PLMN != (PLMN{}) {
+		if err := (tracefile.TraceReference{MCC: c.PLMN.MCC, MNC: c.PLMN.MNC}).Validate(); err != nil {
+			return nil, fmt.Errorf("oam: PLMN: %w", err)
+		}
+		// A trace file carries the MNC as a positive integer (TS 32.423
+		// A.2.2), so no node could write a file of a Trace Reference with
+		// an MNC of zeros.
+		if strings.Trim(c.PLMN.MNC, "0") == "" {
+			return nil, fmt.Errorf("oam: PLMN: MNC %q is not a positive integer, which a trace file carries", c.PLMN.MNC)
+		}
+	}
+	if c.TCE != "" {
+		if s.tce, err = newTCEClient(c.TCE, s.httpClient); err != nil {
+			return nil, err
+		}
 	}
 	for _, sec := range c.Sections {
 		if !isDottedName(sec.Name()) {
