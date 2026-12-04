@@ -5,11 +5,13 @@ info:
   description: |
     The OAM server operates every node of the network together through
     the maintenance API of each node, and the subscriptions through the
-    provisioning API of the HSS. It keeps no state of the nodes and none
-    of the subscribers: every answer comes from them when it is asked
-    for. This API is this project's own: the OAM is the element manager
-    of TS 32.101 and TS 32.102, and TS 32.600 4.2.1.3 leaves the
-    interface between it and the nodes to each product.
+    provisioning API of the HSS. It keeps no state of the nodes, and of
+    the subscribers only the trace jobs that it makes: every other answer
+    comes from them when it is asked for. This API is this project's own:
+    the OAM is the element manager of TS 32.101 and TS 32.102, and TS
+    32.600 4.2.1.3 leaves the interface between it and the nodes to each
+    product. The trace jobs borrow the names of the attributes of the
+    TraceJob of TS 28.622 4.3.30, and are not the API of TS 28.623.
 
     An operation on a node or a role goes to every node of it, and its
     answer is a fan-out: one entry for each node, with the node's answer
@@ -19,8 +21,8 @@ info:
     the API does not have answers 404, and a method that a path does not
     take 405 with Allow, both with Error too. 502 means that the HSS or
     a node did not answer or failed; 503 that the OAM has no HSS
-    provisioning API, history, backup store or HSS node. Times are RFC
-    3339.
+    provisioning API, history, backup store or HSS node, or nothing
+    that the trace jobs need. Times are RFC 3339.
 
     The answers that stream (application/x-ndjson) have one StreamLine
     per line.
@@ -644,6 +646,150 @@ paths:
                 $ref: '#/components/schemas/Error'
         '503':
           $ref: '#/components/responses/Unavailable'
+  /oam/v1/trace-jobs:
+    get:
+      operationId: listTraceJobs
+      summary: One page of the trace jobs, in the order of their Trace References.
+      description: |
+        Active and deactivated jobs alike. A page may hold fewer jobs
+        than its limit with pages left; the next page starts at next.
+      parameters:
+        - name: after
+          in: query
+          description: The Trace Reference that the page before ended at, its next.
+          schema:
+            $ref: '../maintenance/openapi.yaml#/components/schemas/TraceReference'
+        - name: limit
+          in: query
+          description: How many jobs the page reads; at most 1000, which is also the page without a limit.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+      responses:
+        '200':
+          description: The page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TraceJobList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    post:
+      operationId: createTraceJob
+      summary: Make a trace job, which activates its Trace Session on every S-CSCF and P-CSCF.
+      description: |
+        A management based activation (TS 32.422 4.1.1.5): the OAM chooses
+        the Trace Reference and puts in the address of the TCE, then sends
+        the activation to every node of the inventory with a role that
+        records an interface of the job. The answer says what each node
+        answered; a node that failed is sent the activation again by the
+        resend. A job traces one subscriber, and a subscriber has one job
+        until every node has deactivated it. The attributes of a job
+        never change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TraceJobRequest'
+      responses:
+        '201':
+          $ref: '#/components/responses/TraceJob'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: Another job traces the subscriber, or was made for it at the same moment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '502':
+          description: The name of the TCE does not resolve to an address that a node sends the files to.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /oam/v1/trace-jobs/{traceReference}:
+    get:
+      operationId: getTraceJob
+      summary: A trace job, with what each node answered.
+      parameters:
+        - $ref: '#/components/parameters/traceReference'
+      responses:
+        '200':
+          $ref: '#/components/responses/TraceJob'
+        '400':
+          $ref: '#/components/responses/BadTraceReference'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /oam/v1/trace-jobs/{traceReference}/deactivate:
+    post:
+      operationId: deactivateTraceJob
+      summary: Deactivate a trace job, on every node that it was activated on.
+      description: |
+        The job becomes DEACTIVATED and stays, and the deactivation goes
+        to every node of the job that has not answered one with success;
+        a deactivated job is never activated again. Once every node has
+        deactivated it, the subscriber may have a new job. The same
+        request again does what the resend does.
+      parameters:
+        - $ref: '#/components/parameters/traceReference'
+      requestBody:
+        $ref: '#/components/requestBodies/TraceJobAction'
+      responses:
+        '200':
+          $ref: '#/components/responses/TraceJob'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /oam/v1/trace-jobs/{traceReference}/resend:
+    post:
+      operationId: resendTraceJob
+      summary: Send a trace job again to the nodes that have not answered it with success.
+      description: |
+        The activation of an active job, the deactivation of a
+        deactivated one. A node may get either more than once, and the
+        second changes nothing. 409 for an active job that another job
+        took its subscriber from while it was made, which no node is sent.
+      parameters:
+        - $ref: '#/components/parameters/traceReference'
+      requestBody:
+        $ref: '#/components/requestBodies/TraceJobAction'
+      responses:
+        '200':
+          $ref: '#/components/responses/TraceJob'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The active job does not hold its subscriber.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
 components:
   parameters:
     node:
@@ -673,6 +819,13 @@ components:
       description: The private identity of the subscription.
       schema:
         type: string
+    traceReference:
+      name: traceReference
+      in: path
+      required: true
+      description: The Trace Reference of the job, such as 00F11000012A for MCC 001, MNC 01 and Trace ID 00012A.
+      schema:
+        $ref: '../maintenance/openapi.yaml#/components/schemas/TraceReference'
     dry_run:
       name: dry_run
       in: query
@@ -698,6 +851,12 @@ components:
         application/json:
           schema:
             $ref: '../maintenance/openapi.yaml#/components/schemas/ConfigurationChangeRequest'
+    TraceJobAction:
+      description: May be left out.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/TraceJobAction'
     Rollback:
       description: May be left out.
       content:
@@ -760,6 +919,18 @@ components:
           schema:
             description: A line.
             $ref: '#/components/schemas/StreamLine'
+    TraceJob:
+      description: The trace job.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/TraceJob'
+    BadTraceReference:
+      description: The path names no Trace Reference of 12 upper-case hex digits.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
     BadRequest:
       description: A body that does not parse, has an unknown field or a value out of range.
       content:
@@ -767,7 +938,7 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     NotFound:
-      description: No such node, role, subscription, record, backup or feature.
+      description: No such node, role, subscription, record, backup, feature or trace job.
       content:
         application/json:
           schema:
@@ -782,7 +953,7 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     InternalError:
-      description: The OAM could not read its own store.
+      description: The OAM could not read or write its own store.
       content:
         application/json:
           schema:
@@ -794,7 +965,10 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     Unavailable:
-      description: The OAM has no HSS provisioning API, history, backup store or HSS node.
+      description: |
+        The OAM has no HSS provisioning API, history, backup store or HSS
+        node; or, for a trace job, no store of trace jobs, no PLMN, no
+        TCE, or no node of a role that records an interface of the job.
       content:
         application/json:
           schema:
@@ -1453,4 +1627,134 @@ components:
           type: string
         comment:
           type: string
+      additionalProperties: false
+    TraceJobRequest:
+      description: |
+        What the operator chooses of a trace job, with the names of the
+        attributes of the TraceJob of TS 28.622 4.3.30. The Trace
+        Reference and the address of the TCE are the OAM's: a request
+        with either is refused.
+      type: object
+      required: [trace_target, trace_depth, triggering_events, job_type, trace_reporting_format]
+      properties:
+        trace_target:
+          description: |
+            One public user identity, which must be test data: a number in
+            it is a test IMSI of PLMN 001/01 or a fictional NANP number of
+            555-0100 to 555-0199.
+          $ref: '../maintenance/openapi.yaml#/components/schemas/TraceTarget'
+        trace_depth:
+          $ref: '../maintenance/openapi.yaml#/components/schemas/TraceDepth'
+        list_of_interfaces:
+          $ref: '#/components/schemas/TraceJobInterfaces'
+        triggering_events:
+          $ref: '../maintenance/openapi.yaml#/components/schemas/TriggeringEvents'
+        job_type:
+          $ref: '../maintenance/openapi.yaml#/components/schemas/JobType'
+        trace_reporting_format:
+          $ref: '../maintenance/openapi.yaml#/components/schemas/TraceReportingFormat'
+        operator:
+          type: string
+      additionalProperties: false
+    TraceJobInterfaces:
+      description: |
+        Interfaces of TS 32.422 5.5: Mw, Mg, Mr and Mi of the S-CSCF, Gm
+        and Mw of the P-CSCF. Each role records those of the list that it
+        has, and a role that has none of them is left out of the job.
+        Left out, every interface of each role.
+      type: array
+      uniqueItems: true
+      items:
+        type: string
+        enum: [Gm, Mw, Mg, Mr, Mi]
+    TraceJobAction:
+      type: object
+      properties:
+        operator:
+          type: string
+      additionalProperties: false
+    TraceJob:
+      description: |
+        A trace job: its Trace Reference, whether it is active, the
+        parameters that every activation sends, and the nodes that it goes
+        to with what each answered. The target is in its canonical form,
+        and list_of_interfaces as the operator listed it.
+      type: object
+      required: [trace_reference, state, trace_target, trace_depth, triggering_events, trace_collection_entity_ip_address, job_type, trace_reporting_format, created_at, nodes]
+      properties:
+        trace_reference:
+          $ref: '../maintenance/openapi.yaml#/components/schemas/TraceReference'
+        state:
+          description: ACTIVE from the creation of the job, DEACTIVATED once it is deactivated.
+          type: string
+          enum: [ACTIVE, DEACTIVATED]
+        trace_target:
+          $ref: '../maintenance/openapi.yaml#/components/schemas/TraceTarget'
+        trace_depth:
+          $ref: '../maintenance/openapi.yaml#/components/schemas/TraceDepth'
+        list_of_interfaces:
+          $ref: '#/components/schemas/TraceJobInterfaces'
+        triggering_events:
+          $ref: '../maintenance/openapi.yaml#/components/schemas/TriggeringEvents'
+        trace_collection_entity_ip_address:
+          description: Where the nodes send the trace files, the IP address of the host of the TCE when the job was made.
+          $ref: '../maintenance/openapi.yaml#/components/schemas/TraceCollectionEntityIPAddress'
+        job_type:
+          $ref: '../maintenance/openapi.yaml#/components/schemas/JobType'
+        trace_reporting_format:
+          $ref: '../maintenance/openapi.yaml#/components/schemas/TraceReportingFormat'
+        operator:
+          type: string
+        created_at:
+          $ref: '#/components/schemas/Time'
+        deactivated_at:
+          $ref: '#/components/schemas/Time'
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/TraceJobNode'
+      additionalProperties: false
+    TraceJobNode:
+      description: |
+        A role of a node of the inventory that the job goes to, with what
+        the node answered to the last activation and the last
+        deactivation that the OAM sent it. A request that it has not
+        answered yet has no entry.
+      type: object
+      required: [node, role, url]
+      properties:
+        node:
+          type: string
+        role:
+          type: string
+          enum: [scscf, pcscf]
+        url:
+          description: The URL of the node's maintenance listener when the job was made.
+          type: string
+        activation:
+          $ref: '#/components/schemas/TraceJobStep'
+        deactivation:
+          $ref: '#/components/schemas/TraceJobStep'
+      additionalProperties: false
+    TraceJobStep:
+      description: When the node answered, and why the request failed if it did.
+      type: object
+      required: [at]
+      properties:
+        at:
+          $ref: '#/components/schemas/Time'
+        error:
+          $ref: '#/components/schemas/NodeError'
+      additionalProperties: false
+    TraceJobList:
+      type: object
+      required: [trace_jobs]
+      properties:
+        trace_jobs:
+          type: array
+          items:
+            $ref: '#/components/schemas/TraceJob'
+        next:
+          description: The after of the next page; absent on the last page.
+          $ref: '../maintenance/openapi.yaml#/components/schemas/TraceReference'
       additionalProperties: false

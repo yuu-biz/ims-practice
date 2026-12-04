@@ -7,8 +7,8 @@
 // The OAM is the element manager of TS 32.101 and TS 32.102: the
 // interface between it and the nodes is this project's own, as TS
 // 32.600 4.2.1.3 leaves that interface to each product. It keeps no
-// state of the nodes and none of the subscribers: every answer comes
-// from the nodes when it is asked for.
+// state of the nodes, and of the subscribers only the trace jobs that it
+// makes: every other answer comes from the nodes when it is asked for.
 //
 // The nodes are an inventory that the configuration gives (Endpoint):
 // a name, the roles and the URL of the maintenance listener. Several
@@ -25,7 +25,8 @@
 // stores, the configuration history (ChangeStore) and the backups
 // (BackupStore), which the instances then share: the file stores of
 // this package on one shared volume, or a shared database behind the
-// same interfaces. A drain, a configuration change and a restore that
+// same interfaces. The trace jobs are in a store of their own
+// (TraceJobStore), which several instances share on internal/kvstore. A drain, a configuration change and a restore that
 // two instances run at once are settled by the nodes and the HSS, which
 // check the generation, the administrative state and each record. The
 // subscriptions of the OSSs and the watches of the nodes for the alarm
@@ -277,15 +278,57 @@
 //	       steps, an outcome per record, then the Summary. 409 for a
 //	       backup that did not complete.
 //
+// A trace job is the management based activation of TS 32.422 4.1.1.5:
+// the OAM activates a Trace Session for one subscriber on every S-CSCF
+// and P-CSCF of the inventory, which record the signalling of the
+// subscriber and send it to the TCE in files of TS 32.423
+// (internal/trace, internal/tce). This API is this project's own, not
+// one of 3GPP: its attributes have the names of the TraceJob,
+// TraceConfig and TraceTarget of TS 28.622 4.3.30, 4.3.57 and 4.3.76,
+// and it claims no conformance to TS 28.623. Making a job activates it,
+// and its attributes never change. A deactivated job stays, so that its
+// files can still be read. The OAM puts in what the consumer that asks
+// for a Trace Session puts in in TS 28.622 4.3.30.1: the Trace
+// Reference, of the PLMN of the OAM (Config.PLMN) and a Trace ID that it
+// chooses, and the address of the TCE (Config.TCE). A job traces one
+// public user identity, which must be test data as the identities of a
+// subscription are, and a subscriber has one job until every node has
+// deactivated it. The job keeps what each node answered, and a node that
+// failed is sent the same request again by the resend. Activating and
+// deactivating a job is no configuration change of a node, and the
+// history does not record it. Like the rest of the API, the trace jobs
+// ask for no authentication (the SIMPLIFIED below): any client that
+// reaches the listener may trace a test subscriber.
+//
+//	POST /oam/v1/trace-jobs
+//	     TraceJobRequest -> 201 TraceJob: the job, with what each node
+//	     answered to its activation.
+//	GET  /oam/v1/trace-jobs[?after=R][&limit=n]
+//	     TraceJobList: a page of the jobs in the order of their Trace
+//	     References, at most n of them (1000 without a limit), after R.
+//	GET  /oam/v1/trace-jobs/{traceReference}
+//	     TraceJob.
+//	POST /oam/v1/trace-jobs/{traceReference}/deactivate
+//	     TraceJobAction (or no body) -> TraceJob: deactivates the job,
+//	     and sends the deactivation to every node of the job that has
+//	     not answered one with success.
+//	POST /oam/v1/trace-jobs/{traceReference}/resend
+//	     TraceJobAction (or no body) -> TraceJob: sends the activation
+//	     of an active job, or the deactivation of a deactivated one, to
+//	     each node that has not answered it with success.
+//
 // Status codes: 400 for a body that does not parse, has an unknown
-// field or a value out of range; 404 for a node, role, subscription,
-// record, backup or feature that does not exist, or an unknown path;
+// field or a value out of range, or a path whose Trace Reference is not
+// 12 upper-case hex digits; 404 for a node, role, subscription, record,
+// backup, feature or trace job that does not exist, or an unknown path;
 // 405 with Allow for a method that a path does not take; 409 for a
 // record that the HSS refuses because one of its identities belongs to
 // another subscription, a rollback in conflict (with
-// ErrorBody.settings) or a restore of a backup that did not complete;
-// 502 when the HSS or a node does not answer or fails; 503 when the OAM
-// has no HSS provisioning API, history, backup store or HSS node.
+// ErrorBody.settings), a restore of a backup that did not complete, or a
+// trace job of a subscriber that another job traces; 502 when the HSS or
+// a node does not answer or fails, or the name of the TCE does not
+// resolve; 503 when the OAM has no HSS provisioning API, history, backup
+// store or HSS node, or no store of trace jobs, PLMN or TCE.
 //
 // SIMPLIFIED: TS 32.600 4.2.1.1. Only operators with the right
 // authorisation may change the configuration of the network. The OAM
