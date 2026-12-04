@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -1484,6 +1485,80 @@ func TestOAMRoleServesItsAPIAndScreen(t *testing.T) {
 
 	if status, body = get(withData + "/"); status != http.StatusOK || !strings.Contains(strings.ToLower(body), "<html") {
 		t.Errorf("the OAM screen is %d %s, want 200 and a page", status, body)
+	}
+}
+
+// TestOAMRoleKeepsItsTraceJobs: with a PLMN and a TCE in its
+// configuration, the oam role makes trace jobs, and keeps them in the
+// files of its data directory, or in the shared store when the node has
+// one. Without a place to keep them, without the PLMN or without the
+// TCE, it makes none.
+func TestOAMRoleKeepsItsTraceJobs(t *testing.T) {
+	sessions := trace.New(kvstore.NewMemoryStore(nil), kvjson.Config{}, trace.SCSCF)
+	node, err := maintenance.New(maintenance.Config{Node: "scscf", Instance: "scscf-0", LogLevel: new(slog.LevelVar),
+		Functions:     []maintenance.Function{{Role: "scscf", Users: func() int { return 0 }, TraceSessions: sessions}},
+		Configuration: func() any { return map[string]string{"node": "scscf"} }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	scscf := httptest.NewServer(node.Handler())
+	t.Cleanup(scscf.Close)
+	base := config.OAM{Nodes: []config.OAMNode{{Name: "scscf", Roles: []string{"scscf"}, Maintenance: scscf.URL}},
+		PLMN: &config.OAMPLMN{MCC: "001", MNC: "01"}, TCE: "http://192.0.2.80:8080"}
+	post := func(c config.OAM, stores roleStores, user int) (int, oam.TraceJob) {
+		t.Helper()
+		server, err := newOAM("oam", c, stores, metrics.NewRegistry(), quiet())
+		if err != nil {
+			t.Fatal(err)
+		}
+		listener := httptest.NewServer(oamHandler(server))
+		t.Cleanup(listener.Close)
+		resp, err := http.Post(listener.URL+oam.PathPrefix+"trace-jobs", "application/json", strings.NewReader(fmt.Sprintf(
+			`{"trace_target": {"trace_target_type": "PUBLIC_ID", "trace_target_value_list": ["sip:00101000000000%d@`+domain+`"]},
+			"trace_depth": "Maximum", "triggering_events": ["SIPSESSION_STANDALONETRANSACTION"],
+			"job_type": "TRACE_ONLY", "trace_reporting_format": "FILE_BASED"}`, user)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var job oam.TraceJob
+		if resp.StatusCode == http.StatusCreated {
+			if err := json.NewDecoder(resp.Body).Decode(&job); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return resp.StatusCode, job
+	}
+
+	withData := base
+	withData.DataDir = t.TempDir()
+	status, job := post(withData, roleStores{}, 1)
+	if status != http.StatusCreated || job.TraceReference.MCC != "001" || job.TraceReference.MNC != "01" ||
+		job.TraceCollectionEntityIPAddress != netip.MustParseAddr("192.0.2.80") {
+		t.Fatalf("a job of an OAM with a data directory: %d %+v", status, job)
+	}
+	if _, err := os.Stat(filepath.Join(withData.DataDir, "trace-jobs", job.TraceReference.String()+".json")); err != nil {
+		t.Errorf("the job in the data directory: %v", err)
+	}
+	if s, err := sessions.Session(t.Context(), job.TraceReference); err != nil || s.State != trace.Active {
+		t.Errorf("the S-CSCF holds %+v, %v", s, err)
+	}
+
+	shared := kvstore.NewMemoryStore(nil)
+	status, job = post(base, roleStores{kv: shared, section: config.Store{Kind: config.StoreValkey}}, 2)
+	if status != http.StatusCreated {
+		t.Fatalf("a job of an OAM with a shared store: %d", status)
+	}
+	if _, _, err := oamstore.New(shared, kvjson.Config{}).TraceJob(t.Context(), job.TraceReference); err != nil {
+		t.Errorf("the job in the shared store: %v", err)
+	}
+
+	noPLMN, noTCE := withData, withData
+	noPLMN.PLMN, noTCE.TCE = nil, ""
+	for name, c := range map[string]config.OAM{"no place for the jobs": base, "no PLMN": noPLMN, "no TCE": noTCE} {
+		if status, _ := post(c, roleStores{}, 3); status != http.StatusServiceUnavailable {
+			t.Errorf("a job of an OAM with %s: %d, want 503", name, status)
+		}
 	}
 }
 

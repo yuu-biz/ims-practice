@@ -17,6 +17,10 @@ oam:
   subnetwork: ims
   mns_root: http://oam:8080/3GPPManagement
   max_ntf_subscriptions: 4
+  plmn:
+    mcc: "001"
+    mnc: "01"
+  tce: http://tce:8080
   nodes:
     - {name: hss, roles: [hss], maintenance: "http://hss:8085"}
     - {name: pcscf-1, roles: [pcscf, agw], maintenance: "http://172.28.0.40:8085"}
@@ -34,6 +38,8 @@ func TestParseOAM(t *testing.T) {
 		SubNetwork:          "ims",
 		MnSRoot:             "http://oam:8080/3GPPManagement",
 		MaxNtfSubscriptions: 4,
+		PLMN:                &OAMPLMN{MCC: "001", MNC: "01"},
+		TCE:                 "http://tce:8080",
 		Nodes: []OAMNode{
 			{Name: "hss", Roles: []string{"hss"}, Maintenance: "http://hss:8085"},
 			{Name: "pcscf-1", Roles: []string{"pcscf", "agw"}, Maintenance: "http://172.28.0.40:8085"},
@@ -43,17 +49,28 @@ func TestParseOAM(t *testing.T) {
 		t.Errorf("oam = %+v, want %+v", cfg.OAM, want)
 	}
 
-	// Without the HSS, the directory and the 3GPP management services
-	// the role still starts: it then operates the nodes and leaves the
-	// subscriptions, the history, the backups and the northbound
-	// unavailable.
+	// Without the HSS, the directory, the 3GPP management services, the
+	// PLMN and the TCE the role still starts: it then operates the nodes
+	// and leaves the subscriptions, the history, the backups, the
+	// northbound and the trace jobs unavailable.
 	optional := strings.Replace(oamYAML, "  hss_provisioning: http://hss:8081\n  data_dir: /var/lib/ims/oam\n  subnetwork: ims\n  mns_root: http://oam:8080/3GPPManagement\n  max_ntf_subscriptions: 4\n", "", 1)
+	optional = strings.Replace(optional, "  plmn:\n    mcc: \"001\"\n    mnc: \"01\"\n  tce: http://tce:8080\n", "", 1)
 	cfg, err = Parse(strings.NewReader(optional))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.OAM.HSSProvisioning != "" || cfg.OAM.DataDir != "" || cfg.OAM.SubNetwork != "" || cfg.OAM.MnSRoot != "" || len(cfg.OAM.Nodes) != 2 {
-		t.Errorf("oam = %+v without hss_provisioning and data_dir", cfg.OAM)
+	if cfg.OAM.HSSProvisioning != "" || cfg.OAM.DataDir != "" || cfg.OAM.SubNetwork != "" || cfg.OAM.MnSRoot != "" ||
+		cfg.OAM.PLMN != nil || cfg.OAM.TCE != "" || len(cfg.OAM.Nodes) != 2 {
+		t.Errorf("oam = %+v without hss_provisioning, data_dir, plmn and tce", cfg.OAM)
+	}
+	// An MCC and an MNC that YAML reads as numbers keep their digits.
+	unquoted := strings.Replace(oamYAML, "    mcc: \"001\"\n    mnc: \"01\"\n", "    mcc: 001\n    mnc: 01\n", 1)
+	if cfg, err := Parse(strings.NewReader(unquoted)); err != nil || *cfg.OAM.PLMN != (OAMPLMN{MCC: "001", MNC: "01"}) {
+		t.Errorf("plmn without quotes = %+v, %v", cfg.OAM.PLMN, err)
+	}
+	three := strings.Replace(oamYAML, `mnc: "01"`, `mnc: "001"`, 1)
+	if cfg, err := Parse(strings.NewReader(three)); err != nil || cfg.OAM.PLMN.MNC != "001" {
+		t.Errorf("a three-digit MNC: %+v, %v", cfg.OAM.PLMN, err)
 	}
 
 	tests := []struct {
@@ -80,6 +97,16 @@ func TestParseOAM(t *testing.T) {
 		{"mns_root with a query", "/3GPPManagement", "/3GPPManagement?x=1", "mns_root"},
 		{"mns_root over https", "http://oam:8080/3GPP", "https://oam:8080/3GPP", "mns_root"},
 		{"a negative bound of subscriptions", "max_ntf_subscriptions: 4", "max_ntf_subscriptions: -1", "max_ntf_subscriptions"},
+		{"an MCC of two digits", `mcc: "001"`, `mcc: "01"`, "plmn: MCC"},
+		{"an MCC of letters", `mcc: "001"`, `mcc: "abc"`, "plmn: MCC"},
+		{"an MNC of one digit", `mnc: "01"`, `mnc: "1"`, "plmn: MCC"},
+		{"an MNC of four digits", `mnc: "01"`, `mnc: "0101"`, "plmn: MCC"},
+		{"an MNC of zeros", `mnc: "01"`, `mnc: "00"`, "plmn.mnc"},
+		{"a PLMN without an MNC", "    mnc: \"01\"\n", "", "plmn: MCC"},
+		{"a TCE that is no URL", "tce: http://tce:8080", "tce: tce:8080", "tce:"},
+		{"a TCE over https", "tce: http://tce:8080", "tce: https://tce:8080", "not an http:// URL"},
+		{"a TCE at a multicast address", "tce: http://tce:8080", "tce: http://224.0.0.1:8080", "multicast"},
+		{"a TCE at the unspecified address", "tce: http://tce:8080", "tce: http://0.0.0.0:8080", "unspecified"},
 		{"section without its role", "roles: [oam]", "roles: [lab]\nlab: {hep_listen: \":9060\", http_listen: \":8080\"}", "oam: only the oam role"},
 	}
 	for _, tt := range tests {

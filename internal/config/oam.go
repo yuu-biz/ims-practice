@@ -3,11 +3,14 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"slices"
+	"strings"
 
 	"github.com/yuu-biz/ims-practice/internal/maintenance"
 	"github.com/yuu-biz/ims-practice/internal/mns"
+	"github.com/yuu-biz/ims-practice/internal/trace"
 )
 
 // OAM is the configuration of the oam role: the OAM server, which
@@ -50,6 +53,26 @@ type OAM struct {
 	// MaxNtfSubscriptions bounds the subscriptions of the OSSs to the
 	// alarm notifications; 0 for the default of the OAM server.
 	MaxNtfSubscriptions int
+	// PLMN is the network of the OAM, whose MCC and MNC begin each Trace
+	// Reference that the OAM hands out for a trace job (TS 32.422 5.6).
+	// It is written apart from the home network domain, whose MNC label
+	// has three digits also for an MNC of two, while a Trace Reference
+	// tells the two apart. Nil leaves the trace jobs unavailable.
+	PLMN *OAMPLMN
+	// TCE is the URL of the API of the Trace Collection Entity, such as
+	// http://tce:8080, from which the OAM reads the trace files of its
+	// jobs. Its host is where the nodes send the files: its IP address,
+	// or the address that its name resolves to when a job is made, which
+	// the job keeps. Empty leaves the trace jobs unavailable. The trace
+	// jobs are kept where the subscriptions to the alarm notifications
+	// are: in the shared store of the node, or in DataDir.
+	TCE string
+}
+
+// OAMPLMN is a PLMN by its MCC, three decimal digits, and its MNC, two or
+// three, as a Trace Reference carries them (TS 32.423 B.1).
+type OAMPLMN struct {
+	MCC, MNC string
 }
 
 // OAMNode is one node of the inventory. Several nodes may have the same
@@ -76,7 +99,12 @@ type rawOAM struct {
 	SubNetwork          string `yaml:"subnetwork"`
 	MnSRoot             string `yaml:"mns_root"`
 	MaxNtfSubscriptions int    `yaml:"max_ntf_subscriptions"`
-	Nodes               []struct {
+	PLMN                *struct {
+		MCC string `yaml:"mcc"`
+		MNC string `yaml:"mnc"`
+	} `yaml:"plmn"`
+	TCE   string `yaml:"tce"`
+	Nodes []struct {
 		Name        string   `yaml:"name"`
 		Roles       []string `yaml:"roles"`
 		Maintenance string   `yaml:"maintenance"`
@@ -101,6 +129,24 @@ func (raw *rawOAM) validate() (OAM, error) {
 	}
 	if err := checkMnS(raw.SubNetwork, raw.MnSRoot); err != nil {
 		return OAM{}, err
+	}
+	if raw.PLMN != nil {
+		if !isDigits(raw.PLMN.MCC, 3, 3) || !isDigits(raw.PLMN.MNC, 2, 3) {
+			return OAM{}, fmt.Errorf("plmn: MCC %q and MNC %q must be three digits and two or three digits", raw.PLMN.MCC, raw.PLMN.MNC)
+		}
+		// A trace file carries the MNC as a positive integer (TS 32.423
+		// A.2.2), so no node could write a file of a Trace Reference with
+		// an MNC of zeros.
+		if strings.Trim(raw.PLMN.MNC, "0") == "" {
+			return OAM{}, fmt.Errorf("plmn.mnc: %q is no positive integer, which is how a trace file carries the MNC", raw.PLMN.MNC)
+		}
+		c.PLMN = &OAMPLMN{MCC: raw.PLMN.MCC, MNC: raw.PLMN.MNC}
+	}
+	if raw.TCE != "" {
+		if err := checkTCE(raw.TCE); err != nil {
+			return OAM{}, fmt.Errorf("tce: %w", err)
+		}
+		c.TCE = raw.TCE
 	}
 	names := map[string]bool{}
 	for i, n := range raw.Nodes {
@@ -150,6 +196,21 @@ func checkMnS(subNetwork, root string) error {
 	}
 	if err := checkHTTPURL(root); err != nil {
 		return fmt.Errorf("mns_root: %w", err)
+	}
+	return nil
+}
+
+// checkTCE checks the URL of the TCE: an http URL, whose host, when it
+// is an IP address, is one that a node sends trace files to.
+func checkTCE(s string) error {
+	if err := checkHTTPURL(s); err != nil {
+		return err
+	}
+	u, _ := url.Parse(s)
+	if a, err := netip.ParseAddr(u.Hostname()); err == nil {
+		if _, err := trace.CollectionEntityAddress(a); err != nil {
+			return fmt.Errorf("%q: the address %v", s, err)
+		}
 	}
 	return nil
 }
