@@ -335,7 +335,10 @@ guide_filters() {
 		done
 		if [ -n "$unreadable" ]; then
 			echo "FAIL $where $filter: tshark cannot read this filter"
-			pcap="$unreadable" frames_passing "$filter" 2>&1 >/dev/null | sed 's/^/     /'
+			# This shows what tshark says of the filter. tshark fails
+			# again, as it did above, and with pipefail that failure
+			# would end the run here, before the filters after this one.
+			pcap="$unreadable" frames_passing "$filter" 2>&1 >/dev/null | sed 's/^/     /' || true
 			fail=1
 			continue
 		fi
