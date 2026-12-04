@@ -156,6 +156,8 @@ The I-CSCF puts that S-CSCF on top of Route and forwards the INVITE. It does not
 
 If UE 2 were not registered, the HSS would answer DIAMETER_ERROR_IDENTITY_NOT_REGISTERED and the I-CSCF 480. An unknown user gives DIAMETER_ERROR_USER_UNKNOWN and 404.
 
+A Request-URI that does not read as a SIP URI, such as one with a host in brackets that is no IPv6 address, is turned away before any query to the HSS. The CSCF that routes by that Request-URI answers 400 (Bad Request, RFC 3261 21.4.1): the caller's S-CSCF for UE 1's INVITE, and the I-CSCF or the callee's S-CSCF for a request from another network. A top Route that does not read gets the same 400. Under RFC 3261 16.3 item 1, a proxy answers with an error a request that is malformed in a part it forwards the request by. The RFC names no response code for it, and 400 is the choice of this implementation.
+
 A user who is not registered but has services for that state, an iFC with the session case TERMINATING_UNREGISTERED such as the call forwarding of the MMTel AS ([Supplementary services with the MMTel AS](mmtel.md)), gets DIAMETER_UNREGISTERED_SERVICE (2003) with capabilities instead (TS 29.228 6.1.4.1). The I-CSCF then picks an S-CSCF as for a first registration, and that S-CSCF takes the user profile with a SAR of UNREGISTERED_USER and runs those services (TS 24.229 5.4.3.3). When none of them takes the call, the S-CSCF answers 480. Every test subscriber of `deploy/compose/hss.yaml` has such a service: the iFC of the MMTel AS for TERMINATING_UNREGISTERED. Unless call forwarding is set up, the AS sends the INVITE back unchanged, and the S-CSCF answers 480.
 
 ### 6. The callee's S-CSCF sends the INVITE along the Path
