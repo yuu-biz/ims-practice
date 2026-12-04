@@ -668,3 +668,28 @@ func TestARegEventSubscriptionOutlivesTheStackThatStops(t *testing.T) {
 		t.Errorf("the subscription left the store within %v of the stop of the stack", watch)
 	}
 }
+
+// TestARegEventSubscribeWhoseContactDoesNotReadGets400: the Contact URI
+// of the SUBSCRIBE is the remote target of the subscription's dialog,
+// where every NOTIFY goes (RFC 3261 12.1.1), so a sip
+// URI there that does not read gets 400 (RFC 3261 21.4.1) instead of a
+// subscription whose NOTIFYs could reach no one.
+func TestARegEventSubscribeWhoseContactDoesNotReadGets400(t *testing.T) {
+	h := newSubscriberHarness(t, Config{})
+	h.registerUser(sip.NewCallID())
+	for _, contact := range []string{"<sip:term@192.0.2.10:99999>", "<sip:term@[192.0.2.10]:5060>"} {
+		m := &sip.Message{Method: sip.SUBSCRIBE, RequestURI: impu}
+		m.Add("Max-Forwards", "70")
+		m.Add("From", "<"+pcscfURI+">;tag="+sip.NewTag())
+		m.Add("To", "<"+impu+">")
+		m.Add("Call-ID", sip.NewCallID())
+		m.Add("CSeq", "1 SUBSCRIBE")
+		m.Add("Contact", contact)
+		m.Add("Event", regEventPackage)
+		m.Add("Expires", "600")
+		m.Add("P-Asserted-Identity", pcscfPath)
+		if got := h.send(m); got.StatusCode != 400 {
+			t.Errorf("SUBSCRIBE with Contact %s got %d, want 400", contact, got.StatusCode)
+		}
+	}
+}
