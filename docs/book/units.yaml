@@ -904,6 +904,10 @@ units:
       - internal/hss/hss.go:locationInfo
       - internal/pcscf/setup.go:forward
       - internal/pcscf/session.go:byeEndsDialog
+      - internal/scscf/session.go:terminating
+      - internal/scscf/session.go:forward
+      - internal/pcscf/session.go:initial
+      - internal/pcscf/session.go:subsequent
     tests:
       - internal/ue/call_test.go:TestBusyCallee
       - internal/ue/call_test.go:TestCallToAnUnregisteredCallee
@@ -916,8 +920,10 @@ units:
       - internal/pcscf/session_test.go:TestOriginatingCallGoesThroughTheRelay
       - internal/pcscf/session_test.go:TestBYEThatIsRejectedKeepsTheMedia
       - internal/pcscf/session_test.go:TestBYEAnswered481EndsTheMedia
+      - internal/ue/brackets_test.go:TestARequestURIWithAHostInBracketsThatIsNoIPv6AddressGets400
+      - internal/pcscf/brackets_test.go:TestARequestWhoseNextHopDoesNotReadGets400
     standards:
-      - RFC 3261 9.1, 9.2, 12.2.2, 13.3.1.1, 15.1.1, 15.1.2, 16.6 step 11, 16.7 step 2, 16.8, 16.10
+      - RFC 3261 9.1, 9.2, 12.2.2, 13.3.1.1, 15.1.1, 15.1.2, 16.3, 16.6 step 11, 16.7 step 2, 16.8, 16.10, 21.4.1, 21.4.5
       - RFC 3326 2
       - TS 24.229 V18.11.0 5.1.5, 5.3.2.1, 5.4.3.3
       - TS 29.228 V18.0.0 6.1.4.1

@@ -273,6 +273,7 @@ MMTel AS では、受けた側のダイアログが CANCEL で終わると、送
 | HSS が知らない着信者 | I-CSCF の `session` | LIA が成功でない | 404 Not Found | `TestCallToAnUnknownCalleeGets404` |
 | 未登録で、未登録のサービスも無い | I-CSCF の `session` | LIA が DIAMETER_ERROR_IDENTITY_NOT_REGISTERED | 480 Temporarily Unavailable | `TestCallToAnUnregisteredCalleeGets480` |
 | 未登録で、未登録のサービスがある | S-CSCF の `routeUnregistered` | どの AS も呼を引き受けない | 480 Temporarily Unavailable | `TestUnregisteredCalleeServices` |
+| SIP URI として読めない Request-URI | I-CSCF の `session`、S-CSCF の `terminating` と `forward`、P-CSCF の `initial` と `subsequent` | Request-URI が `sip.MalformedSIPURI` に当たるか、要求の送り手が書いた先頭の Route か Request-URI が読めず、`sip.NextHop` が `sip.ErrMalformedNextHop` を返す | 400 Bad Request | `TestARequestURIWithAHostInBracketsThatIsNoIPv6AddressGets400`、`TestARequestWhoseNextHopDoesNotReadGets400` |
 
 ENUM の場合は、前の章で見た `routeOriginating` の部分が 404 を返します。HSS が知らない着信者と、未登録の着信者は、I-CSCF の次の部分が分けます。
 
@@ -393,6 +394,7 @@ MMTel AS も、自分の 2 つのダイアログを終えます。UE 1 の BYE �
 | PRACK が来ないとき | RFC 3262 3 は、UAS が 5xx で断るよう勧める | UE は 500 で断る |
 | 鳴り続ける UE | RFC 3261 13.3.1.1 は、応答に時間のかかる UAS に、プロキシが INVITE を打ち切らないよう 1 分ごとに暫定応答を送ることを求める | UE は 1 分ごとに 180 を送る |
 | プロキシの Timer C | RFC 3261 16.6 の手順 11 は、Timer C を 3 分より長くすることを求める | 3 分 30 秒 |
+| Request-URI を読めない要求への応答 | RFC 3261 16.3 の 1 は、転送に使う部分の構文が誤っている要求を、プロキシがエラーの応答で断るとする。応答コードは決めていない | その Request-URI で宛先を決める CSCF が 400 Bad Request（RFC 3261 21.4.1）を返す。読めても利用者を指さない Request-URI は 404 Not Found（21.4.5）のまま |
 
 このほかに、P-CSCF がダイアログの記録を保存先に置くこと、S-CSCF の `OriginalDialog` が 4 分で消えること、鳴っているあいだに着信者の側で切ると 603 Decline になることも、この実装の選択です。図は、この構成の動きを手順書から描いた模式図で、段の順は一例です。
 
@@ -409,6 +411,7 @@ MMTel AS も、自分の 2 つのダイアログを終えます。UE 1 の BYE �
 - `internal/ue/call_test.go` の `TestBusyCallee`、`TestCallToAnUnregisteredCallee`、`TestCallerGivesUpOnACalleeThatDoesNotAnswer`。IMS の全体を 1 つのプロセスで動かし、それぞれ 486、480、CANCEL のあとの 487 で通話が終わることを確かめています。この試験の網には MMTel AS が無く、未登録の着信者に未登録のサービスも無いので、480 を返すのは I-CSCF です。
 - `internal/icscf/icscf_test.go` の `TestCallToAnUnregisteredCalleeGets480` と `TestCallToAnUnknownCalleeGets404`。LIA が未登録を示すと 480、利用者がいないと 404 になることを確かめています。
 - `internal/scscf/unregistered_test.go` の `TestUnregisteredCalleeServices`。TERMINATING_UNREGISTERED の iFC の AS が INVITE をそのまま送り返すと、S-CSCF が 480 を返すことを確かめています。`internal/scscf/session_test.go` の `TestOriginatingCallToANumberWithoutENUMGets404` は、ENUM のレコードが無い番号が 404 になることを確かめています。
+- `internal/ue/brackets_test.go` の `TestARequestURIWithAHostInBracketsThatIsNoIPv6AddressGets400`。IMS 全体を 1 つのプロセスで動かし、角括弧の中のホストが IPv6 アドレスでない Request-URI の INVITE と MESSAGE が、発信側の S-CSCF、I-CSCF、着信側の S-CSCF のどこで断られても 400 になり、着信者に届かないことと、利用者を指さない Request-URI が 404 になることを確かめています。`internal/pcscf/brackets_test.go` の `TestARequestWhoseNextHopDoesNotReadGets400` は、P-CSCF でも同じ 400 になることを、UE からの要求、ダイアログの中の要求、UE への要求について確かめています。
 
 図は、この構成の動きを手順書から描いた模式図で、キャプチャそのものではありません。
 
