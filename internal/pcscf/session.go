@@ -178,8 +178,17 @@ func (p *PCSCF) initial(st *sip.ServerTransaction, out *sip.Message, l leg, log 
 			targets, err = ims.Targets(context.Background(), p.locator, u)
 		}
 		if err != nil {
+			// Every Route is now the Service-Route that the P-CSCF stored,
+			// so of what the request is routed by only the Request-URI is
+			// the UE's. One that does not read gets 400 as in unroutable;
+			// a stored Service-Route that does not read is no fault of the
+			// UE, and gets the 504 of any next hop that cannot be reached.
 			log.Warn("cannot route the request", "error", err.Error())
-			st.Respond(sip.NewResponse(req, unroutable(err, 504), sip.NewTag()))
+			code := 504
+			if sip.MalformedSIPURI(out.RequestURI) {
+				code = 400
+			}
+			st.Respond(sip.NewResponse(req, code, sip.NewTag()))
 			return
 		}
 	} else {

@@ -93,3 +93,53 @@ func TestARequestWhoseNextHopDoesNotReadGets400(t *testing.T) {
 		})
 	}
 }
+
+// TestAStoredServiceRouteThatDoesNotReadIsNoFaultOfTheUE: the P-CSCF
+// routes a request from the UE along the Service-Route that it stored
+// at registration, whatever Route the UE put in. When that Service-Route
+// does not read, the request is not malformed: a request with a
+// Request-URI that reads gets the 504 of a next hop that cannot be
+// reached, and only one whose own Request-URI does not read gets 400.
+func TestAStoredServiceRouteThatDoesNotReadIsNoFaultOfTheUE(t *testing.T) {
+	scscf := newStack(t, func(st *sip.ServerTransaction) {
+		t.Errorf("the S-CSCF got %s %s", st.Request.Method, st.Request.RequestURI)
+		st.Respond(sip.NewResponse(st.Request, 200, sip.NewTag()))
+	})
+	locate := locatorFunc(func(string) []sip.Destination {
+		return []sip.Destination{{Transport: sip.UDP, Addr: scscf.LocalAddr()}}
+	})
+	store := NewMemoryStore()
+	p := newPCSCF(t, Config{Host: "pcscf." + domain, Port: 5060, VisitedNetworkID: domain}, locate, store, nil, quiet())
+	pcscfStack := newPCSCFStack(t, p)
+	p.SetStack(pcscfStack)
+	ue := newStack(t, func(*sip.ServerTransaction) {})
+	store.PutAssociation(context.Background(), Association{
+		Source:           sip.Destination{Transport: sip.UDP, Addr: ue.LocalAddr()},
+		SentBy:           ue.LocalAddr().String(),
+		Contact:          "sip:001010000000001@" + ue.LocalAddr().String(),
+		PrivateIdentity:  impi,
+		PublicIdentities: []string{impu},
+		ServiceRoute:     []string{"<sip:orig@[192.0.2.1];lr>"},
+		Expires:          time.Now().Add(time.Hour),
+	})
+	own := "<sip:pcscf." + domain + ":5060;lr>"
+	for _, tt := range []struct {
+		name string
+		m    *sip.Message
+		want int
+	}{
+		{"a MESSAGE to a user of the home domain", message("sip:001010000000002@"+domain, own), 504},
+		{"an INVITE to a user of the home domain", invite("sip:001010000000002@"+domain, own), 504},
+		{"a MESSAGE whose Request-URI does not read", message("sip:001010000000002@[192.0.2.1]", own), 400},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ct, err := ue.SendRequest(tt.m, sip.Destination{Transport: sip.UDP, Addr: pcscfStack.LocalAddr()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r := final(t, ct.Responses(), 3*time.Second); r.StatusCode != tt.want {
+				t.Errorf("got %d, want %d", r.StatusCode, tt.want)
+			}
+		})
+	}
+}
