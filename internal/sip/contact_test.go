@@ -89,8 +89,8 @@ func TestAnswerWithTheContactOfAnotherLeg(t *testing.T) {
 // TestInviteWithAMalformedContactGets400: the UAS keeps the Contact URI
 // of an INVITE as the remote target of the dialog (RFC 3261 12.1.1) and
 // sends its BYE there. An INVITE without a Contact (8.1.1.8), or with a
-// sip URI there that does not read as one, gets 400 (21.4.1), and the
-// user of the UA sees no call; one with a SIP URI is taken.
+// sip URI there that MalformedSIPURI reports, gets 400, and the user of
+// the UA sees no call; one with a SIP URI is taken.
 func TestInviteWithAMalformedContactGets400(t *testing.T) {
 	// Room for every INVITE of the test, so that the UA answers each.
 	calls := make(chan *IncomingCall, 5)

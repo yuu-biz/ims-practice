@@ -77,11 +77,11 @@ func (u *digestUA) send(contact string) int {
 
 // TestARegisterWhoseContactIsNoSIPURIChangesNoRegistration runs the
 // whole IMS: a REGISTER whose Contact names the sip scheme but does not
-// read as a SIP URI gets 400 from the S-CSCF (RFC 3261 21.4.1), which the
-// P-CSCF and the I-CSCF pass back. A user who is not registered stays so
-// at the HSS and gets no IP association at the P-CSCF. A registered
-// user keeps the binding of the contact that it registered, so that a
-// MESSAGE to the user still reaches the UE there.
+// read as a SIP URI gets 400 from the S-CSCF, which the P-CSCF and the
+// I-CSCF pass back. A user who is not registered stays so at the HSS
+// and gets no IP association at the P-CSCF. A registered user keeps the
+// binding of the contact that it registered, so that a MESSAGE to the
+// user still reaches the UE there.
 func TestARegisterWhoseContactIsNoSIPURIChangesNoRegistration(t *testing.T) {
 	for _, form := range []struct {
 		name    string
