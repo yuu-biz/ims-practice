@@ -703,7 +703,10 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
         '409':
-          description: Another job traces the subscriber, or was made for it at the same moment.
+          description: |
+            Another job traces the subscriber, or was made for it at the
+            same moment; or another request deactivated and removed the
+            job while this one activated it.
           content:
             application/json:
               schema:
