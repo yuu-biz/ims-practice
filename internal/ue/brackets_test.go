@@ -37,8 +37,9 @@ func finalResponse(t *testing.T, s *sip.Stack, dst netip.AddrPort, req *sip.Mess
 }
 
 // TestARegisterWithAHostInBracketsThatIsNoIPv6AddressGets400: each CSCF
-// takes the public identity from the To URI (TS 24.229 5.2.2.1, 5.3.1.2,
-// 5.4.1.2.1), and the P-CSCF finds the I-CSCF from the Request-URI. A
+// takes the public identity from the To URI, as the I-CSCF and the
+// S-CSCF are to (TS 24.229 5.3.1.2, 5.4.1.2.1), and the P-CSCF finds the
+// I-CSCF from the Request-URI. A
 // REGISTER that has a host in brackets there that is no IPv6 address
 // cannot be understood, and gets 400 (RFC 3261 21.4.1) where the same
 // REGISTER with the host out of brackets is challenged.
