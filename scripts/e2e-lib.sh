@@ -290,10 +290,18 @@ none() {
 # the checks of the flow, which have waited for the last frames they
 # read; tcpdump writes the frames in the order they crossed the bridge,
 # so every frame before those is in the file too.
+#
+# The loop reads the filters on descriptor 3, not on its standard input.
+# "docker compose exec -T" passes its standard input on to the command
+# in the container and reads it to the end, so on the standard input it
+# would take every filter after the first one; and so would any other
+# command that reads its standard input, in the loop now or added later.
+# The count of filters checked against the count of filters read catches
+# whatever else leaves the loop early.
 guide_filters() {
 	local guide="$1" filters version where expect filter frames n found capture unreadable
 	shift
-	local captures=("$@") nothing in
+	local captures=("$@") nothing in rows checked=0
 	[ "${#captures[@]}" -gt 0 ] || captures=("$pcap")
 	read -r -a nothing <<<"${none_in:-${captures[*]}}"
 	if ! filters="$("$python" scripts/guide_filters.py "$guide")"; then
@@ -301,9 +309,11 @@ guide_filters() {
 		fail=1
 		return
 	fi
+	rows="$(awk 'NF { n++ } END { print n + 0 }' <<<"$filters")"
 	version="$(docker compose exec -T capture tshark --version | tr -d '\r' | first_line)"
 	echo "the display filters of $guide, read by the capture image's $version in ${captures[*]}"
-	while IFS=' ' read -r where expect filter; do
+	while IFS=' ' read -r -u 3 where expect filter; do
+		checked=$((checked + 1))
 		case "$expect" in
 		none) in=("${nothing[@]}") ;;
 		template) in=("${captures[0]}") ;;
@@ -354,7 +364,13 @@ guide_filters() {
 			fail=1
 			;;
 		esac
-	done <<<"$filters"
+	done 3<<<"$filters"
+	if [ "$checked" -eq "$rows" ]; then
+		echo "ok   $guide: all $rows display filters checked"
+	else
+		echo "FAIL $guide: checked $checked display filters, but scripts/guide_filters.py gives $rows"
+		fail=1
+	fi
 }
 
 # frames_passing FILTER prints the number of each frame of the capture
