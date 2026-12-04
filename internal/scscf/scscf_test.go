@@ -1295,6 +1295,31 @@ func TestRegisterWithAContactThatIsNoSIPURIGets400(t *testing.T) {
 	}
 }
 
+// TestRegisterBindsAContactOfAnotherSchemeOrInIPv6: the check of the
+// Contact refuses only a sip URI that does not read. A Contact may hold
+// any scheme (RFC 3261 10.2.1), and an IPv6 address in brackets is a
+// host of a SIP URI (25.1), so both are challenged and bound.
+func TestRegisterBindsAContactOfAnotherSchemeOrInIPv6(t *testing.T) {
+	for _, contact := range []string{"tel:+12025550100", "sip:ue@[2001:db8::1]:5060"} {
+		t.Run(contact, func(t *testing.T) {
+			h := newHarness(t, Config{})
+			h.contact = contact
+			callID := sip.NewCallID()
+			r := h.register(callID, 1, 600000, initial)
+			if r.StatusCode != 401 {
+				t.Fatalf("initial registration got %d, want 401", r.StatusCode)
+			}
+			auth, _ := answer(t, r, password, "ip-assoc-pending")
+			if r := h.register(callID, 2, 600000, auth); r.StatusCode != 200 {
+				t.Fatalf("registration got %d, want 200", r.StatusCode)
+			}
+			if stored, ok, _ := h.store.Registration(context.Background(), impi); !ok || stored.Contact != contact {
+				t.Errorf("stored contact = %q, want %s", stored.Contact, contact)
+			}
+		})
+	}
+}
+
 // TestEveryContactOfARegisterIsRead: RFC 3261 10.3 step 7 takes each
 // contact of a REGISTER, whether the contacts come in one Contact header
 // field or in several (7.3.1), and the request is processed whole or not
