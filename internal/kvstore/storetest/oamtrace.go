@@ -37,7 +37,8 @@ func OAMTraceJobs(t *testing.T, newPair func(t *testing.T) (oam.TraceJobStore, o
 		{"OfTwoClaimsOfOneTargetOneWins", oamTargetConcurrentClaims},
 		{"TheTargetsOfTwoSubscribersAreApart", oamTargetsApart},
 		{"TwoJobsOfOneSubscriberOnOneTraceReferenceMakeOne", oamJobsOfOneSubscriberOnOneTraceReference},
-		{"ThreeJobsOfOneSubscriberMakeAtMostOne", oamThreeJobsOfOneSubscriber},
+		{"ThreeJobsOfOneSubscriberMakeOne", oamThreeJobsOfOneSubscriber},
+		{"ItemsWithoutAClaimAreNoAttemptsOwn", oamItemsWithoutAClaim},
 	})
 }
 
@@ -396,20 +397,22 @@ func oamTargetsApart(t *testing.T, a, b oam.TraceJobStore) {
 // and one on b, make a job of one subscriber at once and choose the same
 // Trace Reference, in this order. a claims the subscriber. b finds the
 // claim naming no job, as an instance that stopped leaves it, and takes
-// it over for the same Trace Reference. a writes the job, which b then
-// cannot: b chooses another Trace Reference and finds the subscriber
-// held by the job of a. Then a writes the claim again. One of the two
-// makes the job, and the other is refused.
+// it over for the same Trace Reference with a claim of its own. a writes
+// the job, which b then cannot: b chooses another Trace Reference, finds
+// that the job of a is not the one that the claim names, takes the claim
+// over again and makes its job. Then a reads the claim again, which
+// names the job of b. One of the two makes the job, and the other is
+// refused.
 func oamJobsOfOneSubscriberOnOneTraceReference(t *testing.T, a, b oam.TraceJobStore) {
 	ctx := context.Background()
 	node, sessions := traceNode(t)
 	aClaimed, bTookOver, aWroteJob, bAnswered := newStep(), newStep(), newStep(), newStep()
 	storeA := steppedTraceJobs{TraceJobStore: a,
-		before: func(write, version string) {
+		before: func(call, _ string) {
 			switch {
-			case write == "job":
+			case call == "job":
 				bTookOver.await(t, "b takes the claim over")
-			case write == "target" && version != "":
+			case call == "read target" && aWroteJob.done():
 				bAnswered.await(t, "b answers")
 			}
 		},
@@ -496,16 +499,13 @@ func oamJobsOfOneSubscriberOnOneTraceReference(t *testing.T, a, b oam.TraceJobSt
 // the subscriber; c1 finds no job and takes the claim over; c2 writes its
 // job; c0, also finding no job of c1 yet, takes the claim over with the
 // Trace Reference of c2; c2 had read the claim naming that of c1 and
-// lost; c0 cannot write its job, and finds that of c2 holding the
-// subscriber; c1 finds the claim naming the Trace Reference of c2 and
-// loses; c2 removes its job. All three are refused and no job is made.
-//
-// The test asserts at most one job, not exactly one: the procedure makes
-// exactly one job of two requests at once, but three of which two choose
-// one Trace Reference may all be refused, as here. What holds in every
-// order is the other half: at most one job is made, the node holds the
-// Trace Session of that job alone, and the store holds no job but that
-// one, which the trace target names.
+// lost; c0 cannot write its job, chooses another Trace Reference, and
+// finds the job of c2 under the Trace Reference that the claim names,
+// with a claim value other than the claim's; c1 finds the claim naming
+// the Trace Reference of c2 and loses; c2 removes its job. The job of c2
+// is not the one that the claim names, so c0 takes the claim over and
+// makes its job: one of the three is made, and the other two are
+// refused.
 func oamThreeJobsOfOneSubscriber(t *testing.T, a, b oam.TraceJobStore) {
 	ctx := context.Background()
 	node, sessions := traceNode(t)
@@ -529,6 +529,10 @@ func oamThreeJobsOfOneSubscriber(t *testing.T, a, b oam.TraceJobStore) {
 		scheduled{1, "read target"},
 		scheduled{1, "delete job"},
 		scheduled{2, "delete job"},
+		scheduled{0, "write target"},
+		scheduled{0, "write job"},
+		scheduled{0, "read target"},
+		scheduled{0, "write target"},
 	)
 	firstIDs := []uint32{1, 3, 1}
 	var instances []*oam.Server
@@ -577,16 +581,14 @@ func oamThreeJobsOfOneSubscriber(t *testing.T, a, b oam.TraceJobStore) {
 			t.Errorf("CreateTraceJob of c%d: %v", i, err)
 		}
 	}
-	if len(made) > 1 {
-		t.Fatalf("jobs %v made of one subscriber, want at most one", made)
+	if len(made) != 1 {
+		t.Fatalf("jobs %v made of one subscriber, want one", made)
 	}
 	if refs, _ := listJobs(t, a, "", 10); !slices.Equal(refs, made) {
-		t.Errorf("the store holds the jobs %v, want those made, %v", refs, made)
+		t.Errorf("the store holds the jobs %v, want the one made, %v", refs, made)
 	}
-	if len(made) == 1 {
-		if held, _, err := b.TraceTarget(ctx, tracedUser); err != nil || held.TraceReference.String() != made[0] {
-			t.Errorf("the subscriber is held by %+v, %v; want the job made, %s", held, err, made[0])
-		}
+	if held, _, err := b.TraceTarget(ctx, tracedUser); err != nil || held.TraceReference.String() != made[0] {
+		t.Errorf("the subscriber is held by %+v, %v; want the job made, %s", held, err, made[0])
 	}
 	list, _, err := sessions.List(ctx, "", 10)
 	if err != nil {
@@ -598,6 +600,120 @@ func oamThreeJobsOfOneSubscriber(t *testing.T, a, b oam.TraceJobStore) {
 	}
 	if !slices.Equal(activated, made) {
 		t.Errorf("the node holds the Trace Sessions %v, want those of the jobs made, %v", activated, made)
+	}
+}
+
+// oamItemsWithoutAClaim: a trace target and a job that the previous code
+// wrote have no claim, and read back without one. An attempt, which has
+// a claim, never takes a target without one for its own: here an OAM of
+// the previous code takes the target over for the same Trace Reference
+// between the job of the attempt and its step 3, and the attempt removes
+// its job and is refused, with no activation sent. A target and a job
+// that both have no claim, as the previous code left them, still hold
+// the subscriber: a new job of the subscriber is refused, the old job is
+// resent, and its deactivation frees the subscriber.
+func oamItemsWithoutAClaim(t *testing.T, a, b oam.TraceJobStore) {
+	ctx := context.Background()
+	node, sessions := traceNode(t)
+	ref := traceReference(1)
+	var takeOver sync.Once
+	storeA := steppedTraceJobs{TraceJobStore: a,
+		before: func(string, string) {},
+		after: func(write, _ string) {
+			if write != "job" {
+				return
+			}
+			takeOver.Do(func() {
+				_, version, err := b.TraceTarget(ctx, tracedUser)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				if _, err := b.PutTraceTarget(ctx, tracedUser, oam.TraceTarget{TraceReference: ref}, version); err != nil {
+					t.Error(err)
+				}
+			})
+		}}
+	s := newTraceOAM(t, storeA, node.URL, fixedTraceIDs(1))
+	if _, err := s.CreateTraceJob(ctx, traceJobRequestOf(tracedUser)); !errors.Is(err, oam.ErrConflict) {
+		t.Errorf("CreateTraceJob whose target was taken over without a claim: %v, want ErrConflict", err)
+	}
+	if held, _, err := a.TraceTarget(ctx, tracedUser); err != nil || held != (oam.TraceTarget{TraceReference: ref}) {
+		t.Errorf("the target without a claim reads %+v, %v; want %+v", held, err, oam.TraceTarget{TraceReference: ref})
+	}
+	if refs, _ := listJobs(t, a, "", 10); len(refs) != 0 {
+		t.Errorf("the store holds the jobs %v, want none", refs)
+	}
+	if list, _, err := sessions.List(ctx, "", 10); err != nil || len(list) != 0 {
+		t.Errorf("the node holds %+v, %v; want no Trace Session", list, err)
+	}
+
+	const user = "sip:001010000000002@ims.mnc001.mcc001.3gppnetwork.org"
+	old := traceJob(5, user)
+	putJob(t, b, old, "")
+	if _, err := b.PutTraceTarget(ctx, user, oam.TraceTarget{TraceReference: old.TraceReference}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := readJob(t, a, old.TraceReference); !sameJSON(t, got, old) {
+		t.Errorf("the job without a claim reads %+v, want %+v", got, old)
+	}
+	s = newTraceOAM(t, a, node.URL, fixedTraceIDs(6, 7))
+	if _, err := s.CreateTraceJob(ctx, traceJobRequestOf(user)); !errors.Is(err, oam.ErrConflict) {
+		t.Errorf("CreateTraceJob of the subscriber of the job without a claim: %v, want ErrConflict", err)
+	}
+	if _, err := s.ResendTraceJob(ctx, old.TraceReference, ""); err != nil {
+		t.Errorf("ResendTraceJob of the job without a claim: %v", err)
+	}
+	if got, err := sessions.Session(ctx, old.TraceReference); err != nil || got.State != trace.Active {
+		t.Errorf("the node holds %+v, %v; want the Trace Session of the job without a claim", got, err)
+	}
+	if _, err := s.DeactivateTraceJob(ctx, old.TraceReference, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := b.TraceTarget(ctx, user); !errors.Is(err, oam.ErrNotFound) {
+		t.Errorf("the target of the deactivated job: %v, want ErrNotFound", err)
+	}
+	if _, err := s.CreateTraceJob(ctx, traceJobRequestOf(user)); err != nil {
+		t.Errorf("CreateTraceJob after the deactivation: %v", err)
+	}
+}
+
+// newTraceOAM is an OAM instance on store that operates node, an S-CSCF,
+// and chooses the Trace IDs of traceID.
+func newTraceOAM(t *testing.T, store oam.TraceJobStore, node string, traceID func() [3]byte) *oam.Server {
+	t.Helper()
+	s, err := oam.New(oam.Config{Name: "oam",
+		Nodes: []oam.Endpoint{{Name: "scscf-1", Roles: []string{"scscf"}, URL: node}},
+		PLMN:  oam.PLMN{MCC: "001", MNC: "01"}, TCE: "http://192.0.2.80:8080",
+		TraceJobs: store, TraceID: traceID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// fixedTraceIDs is the Trace IDs of ids, one for each call, and after
+// them 0x100 and the number of the call.
+func fixedTraceIDs(ids ...uint32) func() [3]byte {
+	var n atomic.Uint32
+	return func() [3]byte {
+		k := n.Add(1) - 1
+		v := 0x100 + k
+		if int(k) < len(ids) {
+			v = ids[k]
+		}
+		return [3]byte{byte(v >> 16), byte(v >> 8), byte(v)}
+	}
+}
+
+// traceJobRequestOf asks for a job of identity.
+func traceJobRequestOf(identity string) oam.TraceJobRequest {
+	return oam.TraceJobRequest{
+		TraceTarget:          trace.Target{TraceTargetType: trace.PublicID, TraceTargetValueList: []string{identity}},
+		TraceDepth:           trace.Maximum,
+		TriggeringEvents:     []trace.TriggeringEvent{trace.SIPSessionOrStandaloneTransaction},
+		JobType:              trace.TraceOnly,
+		TraceReportingFormat: trace.FileBased,
 	}
 }
 
@@ -630,12 +746,18 @@ func countingTraceIDs() func() [3]byte {
 	}
 }
 
-// steppedTraceJobs calls before ahead of each write of a new job ("job")
-// and of each write of a trace target ("target"), with the version that
-// the write names, and after after each of them that succeeded.
+// steppedTraceJobs calls before ahead of each write of a new job ("job"),
+// of each write of a trace target ("target"), with the version that the
+// write names, and of each read of a trace target ("read target"); and
+// after after each of the writes that succeeded.
 type steppedTraceJobs struct {
 	oam.TraceJobStore
-	before, after func(write, version string)
+	before, after func(call, version string)
+}
+
+func (s steppedTraceJobs) TraceTarget(ctx context.Context, identity string) (oam.TraceTarget, string, error) {
+	s.before("read target", "")
+	return s.TraceJobStore.TraceTarget(ctx, identity)
 }
 
 func (s steppedTraceJobs) PutTraceJob(ctx context.Context, job oam.TraceJob, version string) (string, error) {
@@ -668,6 +790,16 @@ type step struct {
 func newStep() *step { return &step{reached: make(chan struct{})} }
 
 func (s *step) reach() { s.once.Do(func() { close(s.reached) }) }
+
+// done says whether the step is reached.
+func (s *step) done() bool {
+	select {
+	case <-s.reached:
+		return true
+	default:
+		return false
+	}
+}
 
 // await waits until the step is reached, and fails the test after 10s.
 func (s *step) await(t *testing.T, what string) {

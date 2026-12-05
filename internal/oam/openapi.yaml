@@ -706,9 +706,9 @@ paths:
           description: |
             Another job traces the subscriber, or another request claimed
             it at the same moment; or another request deactivated and
-            removed the job while this one activated it. Of three or more
-            requests for one subscriber at once, all may be refused and
-            no job made; a request after them makes it.
+            removed the job while this one activated it. Of the requests
+            for one subscriber at once, one makes its job and the others
+            are refused.
           content:
             application/json:
               schema:

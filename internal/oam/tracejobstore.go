@@ -43,6 +43,19 @@ type TraceJob struct {
 	// Trace Session on, in the order of the inventory, fixed when the job
 	// is made.
 	Nodes []TraceJobNode `json:"nodes"`
+	// Claim is the random value that the attempt that made the job chose,
+	// which the trace target of the subscriber names with the Trace
+	// Reference while the job holds the subscriber. Two attempts that
+	// choose one Trace Reference are told apart by it. The store keeps
+	// it, and the API leaves it out (withoutClaim): it means nothing to
+	// the operator. A job that the previous code wrote has none.
+	Claim string `json:"claim,omitempty"`
+}
+
+// withoutClaim is the job as the API shows it.
+func (j TraceJob) withoutClaim() TraceJob {
+	j.Claim = ""
+	return j
 }
 
 // TraceJobNode is a role of a node of the inventory that a trace job
@@ -79,9 +92,18 @@ func (s *TraceJobStep) answered() bool { return s.succeeded() && !s.NotInInvento
 
 // TraceTarget is what the store holds for a subscriber while a trace
 // job traces them, so that one subscriber has one job at a time: the
-// Trace Reference of the job.
+// Trace Reference and the claim of the job.
 type TraceTarget struct {
 	TraceReference tracefile.TraceReference `json:"trace_reference"`
+	// Claim is that of the job; a target that the previous code wrote
+	// has none, which is the claim of no job that this code makes.
+	Claim string `json:"claim,omitempty"`
+}
+
+// names says whether the target is that of job: the target names its
+// Trace Reference and its claim.
+func (t TraceTarget) names(job TraceJob) bool {
+	return t.TraceReference == job.TraceReference && t.Claim == job.Claim
 }
 
 // ErrStale is the answer of a TraceJobStore to a write at a version that
