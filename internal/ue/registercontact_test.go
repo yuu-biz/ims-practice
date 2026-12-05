@@ -3,6 +3,7 @@ package ue_test
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -314,5 +315,60 @@ func TestAFetchDoesNotReadItsExpiresThroughTheWholeIMS(t *testing.T) {
 		if state := registrationState(t, n, impi); state != "Registered" {
 			t.Errorf("after the fetch with %v the HSS has the registered user as %q", expires, state)
 		}
+	}
+}
+
+// TestRouteValuesThatAUEWritesInItsREGISTERDecideNoRoute runs the whole
+// IMS: a UE writes in its REGISTER a Path and a Service-Route that do
+// not read. The routes that the CSCFs store come from their own SIP
+// URIs, which the configuration has checked: the P-CSCF puts its Path
+// on top of what the UE wrote (TS 24.229 5.2.2.1 item 1, RFC 3327 5.2),
+// so the stored Path takes the next hop from it, and the S-CSCF answers
+// with its own URI as the Service-Route, the only one that the P-CSCF
+// stores (5.4.1.2.2F item c, 5.2.2.1). A MESSAGE that the UE sends to itself along
+// the Service-Route goes out through the P-CSCF and the S-CSCF and
+// comes back along the Path, and gets the UE's 200.
+func TestRouteValuesThatAUEWritesInItsREGISTERDecideNoRoute(t *testing.T) {
+	n := networkWith(t, time.Second, time.Hour)
+	received := make(chan *sip.Message, 1)
+	device := stack(t, func(st *sip.ServerTransaction) {
+		received <- st.Request
+		st.Respond(sip.NewResponse(st.Request, 200, sip.NewTag()))
+	})
+	pcscf := sip.Destination{Transport: sip.UDP, Addr: n.pcscf}
+	u := &digestUA{t: t, s: device, pcscf: pcscf, private: impi, public: impu, password: password, callID: sip.NewCallID()}
+	bad := "<sip:ue@[192.0.2.1];lr>"
+	if got := u.registerWith(
+		sip.HeaderField{Name: "Contact", Value: "<sip:ue@" + device.LocalAddr().String() + ">;expires=600"},
+		sip.HeaderField{Name: "Path", Value: bad},
+		sip.HeaderField{Name: "Service-Route", Value: bad},
+	); got != 200 {
+		t.Fatalf("registration got %d, want 200", got)
+	}
+	serviceRoute := u.final.GetAll("Service-Route")
+	if want := []string{"<sip:orig@scscf." + domain + ":5060;lr>"}; !slices.Equal(serviceRoute, want) {
+		t.Fatalf("Service-Route of the 200 = %q, want %q", serviceRoute, want)
+	}
+	m := &sip.Message{Method: sip.MESSAGE, RequestURI: impu}
+	m.Add("Max-Forwards", "70")
+	for _, r := range serviceRoute {
+		m.Add("Route", r)
+	}
+	m.Add("From", "<"+impu+">;tag="+sip.NewTag())
+	m.Add("To", "<"+impu+">")
+	m.Add("Call-ID", sip.NewCallID())
+	m.Add("CSeq", "1 MESSAGE")
+	m.Add("Content-Type", "text/plain")
+	m.Body = []byte("hello")
+	if got := finalResponse(t, device, n.pcscf, m); got != 200 {
+		t.Errorf("MESSAGE from the UE to itself got %d, want the 200 of the UE", got)
+	}
+	select {
+	case got := <-received:
+		if got.Method != sip.MESSAGE {
+			t.Errorf("the UE got %s, want the MESSAGE", got.Method)
+		}
+	default:
+		t.Error("the MESSAGE did not reach the UE")
 	}
 }
