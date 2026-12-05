@@ -33,6 +33,8 @@ func OAMTraceJobs(t *testing.T, newPair func(t *testing.T) (oam.TraceJobStore, o
 		{"ARemovalTakesTheVersionItRead", oamJobRemoval},
 		{"TheListIsOrderedAndPaged", oamJobList},
 		{"TheListLeavesOutARemovedJob", oamJobListAfterRemoval},
+		{"AJobRemovedAndMadeAgainIsListedOnce", oamJobListAfterRemakes},
+		{"ARefusedJobTakesNoPlaceInAPage", oamJobListAfterRefusal},
 		{"ATargetIsWrittenAtItsVersion", oamTargetVersions},
 		{"OfTwoClaimsOfOneTargetOneWins", oamTargetConcurrentClaims},
 		{"TheTargetsOfTwoSubscribersAreApart", oamTargetsApart},
@@ -216,16 +218,16 @@ func oamJobRemoval(t *testing.T, a, b oam.TraceJobStore) {
 	job := traceJob(6, tracedUser)
 	first := putJob(t, a, job, "")
 	second := putJob(t, a, job, first)
-	if err := b.DeleteTraceJob(ctx, job.TraceReference, first); !errors.Is(err, oam.ErrStale) {
+	if err := b.DeleteTraceJob(ctx, job, first); !errors.Is(err, oam.ErrStale) {
 		t.Errorf("a removal at the version before: %v, want ErrStale", err)
 	}
-	if err := b.DeleteTraceJob(ctx, job.TraceReference, second); err != nil {
+	if err := b.DeleteTraceJob(ctx, job, second); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := a.TraceJob(ctx, job.TraceReference); !errors.Is(err, oam.ErrNotFound) {
 		t.Errorf("TraceJob after the removal: %v, want ErrNotFound", err)
 	}
-	if err := a.DeleteTraceJob(ctx, job.TraceReference, second); !errors.Is(err, oam.ErrStale) {
+	if err := a.DeleteTraceJob(ctx, job, second); !errors.Is(err, oam.ErrStale) {
 		t.Errorf("a second removal: %v, want ErrStale", err)
 	}
 	// The Trace Reference is free again.
@@ -295,12 +297,84 @@ func oamJobListAfterRemoval(t *testing.T, a, b oam.TraceJobStore) {
 	for _, id := range []uint32{1, 2, 3} {
 		versions[id] = putJob(t, a, traceJob(id, tracedUser), "")
 	}
-	if err := b.DeleteTraceJob(ctx, traceReference(2), versions[2]); err != nil {
+	if err := b.DeleteTraceJob(ctx, traceJob(2, tracedUser), versions[2]); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{traceReference(1).String(), traceReference(3).String()}
 	if refs, _ := listJobs(t, a, "", 10); !slices.Equal(refs, want) {
 		t.Errorf("after a removal: %v, want %v", refs, want)
+	}
+}
+
+// claimedJob is traceJob with a claim, as an attempt makes it.
+func claimedJob(id uint32, claim string) oam.TraceJob {
+	job := traceJob(id, tracedUser)
+	job.Claim = claim
+	return job
+}
+
+// allPages reads every page of limit jobs.
+func allPages(t *testing.T, s oam.TraceJobStore, limit int) []oam.TraceJob {
+	t.Helper()
+	var all []oam.TraceJob
+	after := ""
+	for pages := 0; ; pages++ {
+		if pages > 10 {
+			t.Fatalf("still paging after %d pages: %v", pages, jobRefs(all))
+		}
+		jobs, next, err := s.TraceJobs(context.Background(), after, limit)
+		if err != nil {
+			t.Fatalf("TraceJobs(%q, %d): %v", after, limit, err)
+		}
+		all = append(all, jobs...)
+		if next == "" {
+			return all
+		}
+		after = next
+	}
+}
+
+// oamJobListAfterRemakes: the job of Trace Reference 2 is removed and
+// made again by another attempt, twice. Every page size lists it once,
+// as the last job made.
+func oamJobListAfterRemakes(t *testing.T, a, b oam.TraceJobStore) {
+	ctx := context.Background()
+	putJob(t, a, claimedJob(1, "ONE"), "")
+	putJob(t, a, claimedJob(3, "ONE"), "")
+	job := claimedJob(2, "ONE")
+	version := putJob(t, a, job, "")
+	for _, claim := range []string{"TWO", "THREE"} {
+		if err := b.DeleteTraceJob(ctx, job, version); err != nil {
+			t.Fatal(err)
+		}
+		job = claimedJob(2, claim)
+		version = putJob(t, b, job, "")
+	}
+	want := []string{traceReference(1).String(), traceReference(2).String(), traceReference(3).String()}
+	for limit := 1; limit <= 4; limit++ {
+		jobs := allPages(t, a, limit)
+		if !slices.Equal(jobRefs(jobs), want) {
+			t.Errorf("pages of %d: %v, want %v", limit, jobRefs(jobs), want)
+			continue
+		}
+		if jobs[1].Claim != "THREE" {
+			t.Errorf("pages of %d list the job of claim %q, want the last one made", limit, jobs[1].Claim)
+		}
+	}
+}
+
+// oamJobListAfterRefusal: a job refused for a Trace Reference that
+// another job has leaves the list as it was, so a page of two holds both
+// jobs.
+func oamJobListAfterRefusal(t *testing.T, a, b oam.TraceJobStore) {
+	putJob(t, a, claimedJob(1, "ONE"), "")
+	putJob(t, a, claimedJob(2, "ONE"), "")
+	if _, err := b.PutTraceJob(context.Background(), claimedJob(1, "TWO"), ""); !errors.Is(err, oam.ErrStale) {
+		t.Fatalf("a second job of the Trace Reference: %v, want ErrStale", err)
+	}
+	want := []string{traceReference(1).String(), traceReference(2).String()}
+	if refs, _ := listJobs(t, a, "", 2); !slices.Equal(refs, want) {
+		t.Errorf("a page of 2 = %v, want %v", refs, want)
 	}
 }
 
@@ -399,25 +473,23 @@ func oamTargetsApart(t *testing.T, a, b oam.TraceJobStore) {
 // Trace Reference, in this order. a claims the subscriber. b finds the
 // claim naming no job, as an instance that stopped leaves it, and takes
 // it over for the same Trace Reference with a claim of its own. a writes
-// the job, which b then cannot: b chooses another Trace Reference, finds
+// the job. From then on, a and b go on in any order. a reads the claim
+// again, finds that it names an attempt of b, and removes its job. b
+// writes its job: if the removal came first, under the same Trace
+// Reference; if not, it cannot, chooses another Trace Reference, finds
 // that the job of a is not the one that the claim names, takes the claim
-// over again and makes its job. Then a reads the claim again, which
-// names the job of b. One of the two makes the job, and the other is
-// refused. The test asserts that, not which of the two: comparing the
-// Trace Reference alone also makes one job here, that of a. The tests of
-// three jobs and of items without a claim are the ones that need the
-// claim.
+// over again and makes its job. One of the two makes the job, the other
+// is refused, and the list holds the job made, also when b made it of
+// the Trace Reference that a was removing. The tests of three jobs and of
+// items without a claim are the ones that need the claim.
 func oamJobsOfOneSubscriberOnOneTraceReference(t *testing.T, a, b oam.TraceJobStore) {
 	ctx := context.Background()
 	node, sessions := traceNode(t)
-	aClaimed, bTookOver, aWroteJob, bAnswered := newStep(), newStep(), newStep(), newStep()
+	aClaimed, bTookOver, aWroteJob := newStep(), newStep(), newStep()
 	storeA := steppedTraceJobs{TraceJobStore: a,
 		before: func(call, _ string) {
-			switch {
-			case call == "job":
+			if call == "job" {
 				bTookOver.await(t, "b takes the claim over")
-			case call == "read target" && aWroteJob.done():
-				bAnswered.await(t, "b answers")
 			}
 		},
 		after: func(write, version string) {
@@ -469,7 +541,6 @@ func oamJobsOfOneSubscriberOnOneTraceReference(t *testing.T, a, b oam.TraceJobSt
 	aClaimed.await(t, "a claims the subscriber")
 	go func() {
 		job, err := instances[1].CreateTraceJob(ctx, req)
-		bAnswered.reach()
 		answers <- answer{job, err}
 	}()
 	var made []oam.TraceJob
@@ -997,8 +1068,8 @@ func (s scheduledTraceJobs) PutTraceJob(ctx context.Context, job oam.TraceJob, v
 	return next, err
 }
 
-func (s scheduledTraceJobs) DeleteTraceJob(ctx context.Context, ref tracefile.TraceReference, version string) (err error) {
-	s.schedule.do(s.caller, "delete job", func() { err = s.TraceJobStore.DeleteTraceJob(ctx, ref, version) })
+func (s scheduledTraceJobs) DeleteTraceJob(ctx context.Context, job oam.TraceJob, version string) (err error) {
+	s.schedule.do(s.caller, "delete job", func() { err = s.TraceJobStore.DeleteTraceJob(ctx, job, version) })
 	return err
 }
 

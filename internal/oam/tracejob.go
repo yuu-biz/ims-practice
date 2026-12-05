@@ -437,7 +437,7 @@ func (s *Server) makeTraceJob(ctx context.Context, job *TraceJob) error {
 		}
 		err = s.holdTraceTarget(ctx, *job)
 		if errors.Is(err, ErrConflict) {
-			if err := s.traceJobs.DeleteTraceJob(ctx, job.TraceReference, version); err != nil {
+			if err := s.traceJobs.DeleteTraceJob(ctx, *job, version); err != nil {
 				s.log.Warn("a trace job that lost its subscriber to another stays, never activated",
 					"trace_reference", job.TraceReference.String(), "error", err.Error())
 			}

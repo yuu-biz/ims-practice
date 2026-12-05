@@ -122,7 +122,7 @@ func (s *Server) DeleteTraceJob(ctx context.Context, ref tracefile.TraceReferenc
 		if err := removable(job); err != nil {
 			return err
 		}
-		if err := s.traceJobs.DeleteTraceJob(ctx, ref, version); !errors.Is(err, ErrStale) {
+		if err := s.traceJobs.DeleteTraceJob(ctx, job, version); !errors.Is(err, ErrStale) {
 			if err == nil {
 				s.log.Info("trace job removed", "trace_reference", ref.String())
 			}
