@@ -274,7 +274,7 @@ MMTel AS では、受けた側のダイアログが CANCEL で終わると、送
 | 未登録で、未登録のサービスも無い | I-CSCF の `session` | LIA が DIAMETER_ERROR_IDENTITY_NOT_REGISTERED | 480 Temporarily Unavailable | `TestCallToAnUnregisteredCalleeGets480` |
 | 未登録で、未登録のサービスがある | S-CSCF の `routeUnregistered` | どの AS も呼を引き受けない | 480 Temporarily Unavailable | `TestUnregisteredCalleeServices` |
 | SIP URI として読めない Request-URI | I-CSCF の `session`、S-CSCF の `terminating` と `forward`、P-CSCF の `initial` と `subsequent` | Request-URI が `sip.MalformedRequestURI` に当たる（読めない SIP URI か、スキームの無い文字列）か、要求の送り手が書いた先頭の Route か Request-URI が読めず、`sip.NextHop` が `sip.ErrMalformedNextHop` を返す | 400 Bad Request | `TestARequestURIWithAHostInBracketsThatIsNoIPv6AddressGets400`、`TestARequestWhoseNextHopDoesNotReadGets400`、`TestARequestURIWithNoSchemeGets400` |
-| CSCF が宛先を決めないスキームの Request-URI | I-CSCF の `session`、S-CSCF の `terminating` と `forward` | Request-URI が `ims.UnsupportedScheme` に当たる。URI として読めるが、SIP URI でも SIPS URI でも tel URI でもない。`forward` がこの応答を返すのは Route が残っていないときだけ | 416 Unsupported URI Scheme | `TestARequestURIOfAnotherSchemeGets416`、`TestACallToAnotherSchemeThroughTheAS` |
+| CSCF が宛先を決めないスキームの Request-URI | I-CSCF の `session`、S-CSCF の `terminating` と `forward`、P-CSCF の `initial` と `subsequent` | Request-URI が `ims.UnsupportedScheme` に当たる。URI として読めるが、SIP URI でも SIPS URI でも tel URI でもない。`forward` と `subsequent`、それに UE からの要求での `initial` がこの応答を返すのは、Route が残っておらず、Request-URI で宛先を決めるときだけ | 416 Unsupported URI Scheme | `TestARequestURIOfAnotherSchemeGets416`、`TestACallToAnotherSchemeThroughTheAS`、`TestARequestURIOfAnotherSchemeGets416AtThePCSCF` |
 
 ENUM の場合は、前の章で見た `routeOriginating` の部分が 404 を返します。HSS が知らない着信者と、未登録の着信者は、I-CSCF の次の部分が分けます。
 

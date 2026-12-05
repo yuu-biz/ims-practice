@@ -40,6 +40,32 @@ func TestARequestWhoseNextHopDoesNotReadGets400(t *testing.T) {
 	}
 }
 
+// TestARequestURIOfAnotherSchemeGets416AtThePCSCF: where the P-CSCF
+// routes by the Request-URI, a URI of a scheme that it does not route
+// gets 416 (RFC 3261 16.3 item 2), and nothing goes on. That is a request
+// from the UE when the registration gave no Service-Route, or one within
+// a dialog that has no Route. A request to the UE is for a contact that
+// the UE registered, which is a SIP URI (TS 24.229 5.1.1.2.1 item c), so
+// one of another scheme gets 416 too. A tel URI is no such scheme: it
+// keeps the 504, 404 or 480 of a request that leads nowhere. With a
+// Route, the request goes along the Route whatever its Request-URI.
+func TestARequestURIOfAnotherSchemeGets416AtThePCSCF(t *testing.T) {
+	h := newRegisteredUE(t)
+	const other, tel = "mailto:001010000000002@" + domain, "tel:+12025550102"
+	for _, tt := range []nextHopCase{
+		{"a MESSAGE from the UE to another scheme", h.ue, message(other), 416},
+		{"an INVITE from the UE to another scheme", h.ue, invite(other), 416},
+		{"a BYE from the UE to another scheme", h.ue, byeTo(other, ""), 416},
+		{"a MESSAGE to the UE for another scheme", h.network, message(other, pathToUE), 416},
+		{"a MESSAGE from the UE to a tel URI", h.ue, message(tel), 504},
+		{"a BYE from the UE to a tel URI", h.ue, byeTo(tel, ""), 404},
+		{"a MESSAGE to the UE for a tel URI", h.network, message(tel, pathToUE), 480},
+		{"a BYE from the UE to another scheme along a Route", h.ue, byeTo(other, "<sip:"+domain+";lr>"), 200},
+	} {
+		h.check(t, tt)
+	}
+}
+
 // pathToUE is the top Route of a request from the network to the UE: the
 // entry of the P-CSCF in the Path of the registration.
 const pathToUE = "<sip:term@pcscf." + domain + ":5060;lr>"
