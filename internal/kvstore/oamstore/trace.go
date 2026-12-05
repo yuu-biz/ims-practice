@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/yuu-biz/ims-practice/internal/kvstore"
 	"github.com/yuu-biz/ims-practice/internal/kvstore/kvjson"
@@ -16,13 +17,27 @@ import (
 //	trace-job:<Trace Reference>       oam.TraceJob, no time to live
 //	trace-target:<public identity>    oam.TraceTarget of a subscriber that a job traces, no time to live
 //
-// and the sorted index trace-jobs of the Trace References of the jobs,
-// which the list reads a page at a time. A new job is added to the index
-// before it is written, and taken out of it after it is removed, so that
-// the index holds every job: a member whose job is not there, as an
-// instance that stopped between the two writes leaves, is skipped.
+// and the sorted index trace-jobs, which the list reads a page at a
+// time. A job is in it as its Trace Reference and its claim
+// (traceJobMember), so that the removal of a job takes out its own
+// member and not that of a newer job of the same Trace Reference. A new
+// job is added to the index before it is written, and taken out of it
+// after it is removed, so that the index holds the member of every job
+// for as long as the job is there. The list reads the job of each Trace
+// Reference of a page once, whatever claim its members name: a member
+// whose job is not there, as an instance that stopped between the two
+// writes of a removal leaves, adds nothing, and a page that ends at such
+// a member of a Trace Reference whose job is there has read that job,
+// which the next page, past every member of the Trace Reference, does
+// not read again.
 
 const traceJobsIndex = "trace-jobs"
+
+// claimSeparator comes between the Trace Reference and the claim in a
+// member of the index. Every member of a Trace Reference begins with its
+// 12 hex digits, so the members of one Trace Reference come together, in
+// the order of the Trace References.
+const claimSeparator = ":"
 
 var _ oam.TraceJobStore = (*Store)(nil)
 
@@ -31,6 +46,27 @@ func (s *Store) traceJobKey(ref tracefile.TraceReference) string {
 }
 
 func (s *Store) traceTargetKey(identity string) string { return s.c.Key("trace-target", identity) }
+
+// traceJobMember is the member of job in the index. A job without a
+// claim, which the code before the claim wrote, is its Trace Reference
+// alone, as that code made it.
+func traceJobMember(job oam.TraceJob) string {
+	if job.Claim == "" {
+		return job.TraceReference.String()
+	}
+	return job.TraceReference.String() + claimSeparator + job.Claim
+}
+
+// pastTraceReference is where the page after the Trace Reference after
+// starts in the index: ";" is the byte after claimSeparator, so every
+// member of after comes before it, and every member of a later Trace
+// Reference after it.
+func pastTraceReference(after string) string {
+	if after == "" {
+		return ""
+	}
+	return after + ";"
+}
 
 // storeError is the error of the interface for that of the store.
 func storeError(err error) error {
@@ -50,32 +86,51 @@ func (s *Store) TraceJob(ctx context.Context, ref tracefile.TraceReference) (oam
 }
 
 func (s *Store) PutTraceJob(ctx context.Context, job oam.TraceJob, version string) (string, error) {
-	if version == "" {
-		if err := s.c.AddToIndex(ctx, traceJobsIndex, job.TraceReference.String()); err != nil {
+	key := s.traceJobKey(job.TraceReference)
+	if version != "" {
+		next, err := kvjson.CompareAndSwap(ctx, s.c, key, version, job, 0)
+		return next, storeError(err)
+	}
+	member := traceJobMember(job)
+	if err := s.c.AddToIndex(ctx, traceJobsIndex, member); err != nil {
+		return "", err
+	}
+	next, err := kvjson.CompareAndSwap(ctx, s.c, key, "", job, 0)
+	if errors.Is(err, kvstore.ErrConflict) && job.Claim != "" {
+		// Another job has the Trace Reference. The member names this one,
+		// which no one writes, and would take a place in a page for good.
+		// A job without a claim shares its member with any other such job
+		// of its Trace Reference, so that member stays.
+		if err := s.c.RemoveFromIndex(ctx, traceJobsIndex, member); err != nil {
 			return "", err
 		}
 	}
-	next, err := kvjson.CompareAndSwap(ctx, s.c, s.traceJobKey(job.TraceReference), version, job, 0)
 	return next, storeError(err)
 }
 
-func (s *Store) DeleteTraceJob(ctx context.Context, ref tracefile.TraceReference, version string) error {
-	if err := s.c.RemoveIf(ctx, s.traceJobKey(ref), version); err != nil {
+func (s *Store) DeleteTraceJob(ctx context.Context, job oam.TraceJob, version string) error {
+	if err := s.c.RemoveIf(ctx, s.traceJobKey(job.TraceReference), version); err != nil {
 		return storeError(err)
 	}
-	return s.c.RemoveFromIndex(ctx, traceJobsIndex, ref.String())
+	return s.c.RemoveFromIndex(ctx, traceJobsIndex, traceJobMember(job))
 }
 
 func (s *Store) TraceJobs(ctx context.Context, after string, limit int) ([]oam.TraceJob, string, error) {
-	names, err := s.c.MembersAfter(ctx, traceJobsIndex, after, limit)
+	members, err := s.c.MembersAfter(ctx, traceJobsIndex, pastTraceReference(after), limit)
 	if err != nil {
 		return nil, "", err
 	}
 	jobs := []oam.TraceJob{}
-	for _, name := range names {
+	last := ""
+	for _, member := range members {
+		name, _, _ := strings.Cut(member, claimSeparator)
+		if name == last {
+			continue
+		}
+		last = name
 		ref, err := tracefile.ParseTraceReference(name)
 		if err != nil {
-			return nil, "", fmt.Errorf("oamstore: the index of the trace jobs holds %q: %w", name, err)
+			return nil, "", fmt.Errorf("oamstore: the index of the trace jobs holds %q: %w", member, err)
 		}
 		job, _, err := s.TraceJob(ctx, ref)
 		if errors.Is(err, oam.ErrNotFound) {
@@ -86,9 +141,11 @@ func (s *Store) TraceJobs(ctx context.Context, after string, limit int) ([]oam.T
 		}
 		jobs = append(jobs, job)
 	}
+	// The next page starts past every member of the Trace Reference that
+	// this one ends at, whose job this page has read.
 	next := ""
-	if limit > 0 && len(names) == limit {
-		next = names[len(names)-1]
+	if limit > 0 && len(members) == limit {
+		next = last
 	}
 	return jobs, next, nil
 }

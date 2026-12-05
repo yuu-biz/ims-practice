@@ -127,8 +127,10 @@ type TraceJobStore interface {
 	// PutTraceJob writes job, under its Trace Reference, if the job there
 	// is at version, and returns the new version.
 	PutTraceJob(ctx context.Context, job TraceJob, version string) (string, error)
-	// DeleteTraceJob removes the job of ref if it is at version.
-	DeleteTraceJob(ctx context.Context, ref tracefile.TraceReference, version string) error
+	// DeleteTraceJob removes job, which the caller read or wrote at
+	// version, if it is still at version. The store tells the job from
+	// another of its Trace Reference by its claim.
+	DeleteTraceJob(ctx context.Context, job TraceJob, version string) error
 	// TraceJobs reads one page of the jobs in the order of their Trace
 	// References: the jobs whose Trace References, in their 12 hex
 	// digits, come after after, at most limit of them (none for a limit
@@ -271,10 +273,10 @@ func (f *FileTraceJobStore) PutTraceJob(_ context.Context, job TraceJob, version
 	return putFileItem(f.jobPath(job.TraceReference), job, version)
 }
 
-func (f *FileTraceJobStore) DeleteTraceJob(_ context.Context, ref tracefile.TraceReference, version string) error {
+func (f *FileTraceJobStore) DeleteTraceJob(_ context.Context, job TraceJob, version string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return deleteFileItem[TraceJob](f.jobPath(ref), version)
+	return deleteFileItem[TraceJob](f.jobPath(job.TraceReference), version)
 }
 
 func (f *FileTraceJobStore) TraceJobs(_ context.Context, after string, limit int) ([]TraceJob, string, error) {
