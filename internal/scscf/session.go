@@ -168,9 +168,15 @@ func (s *SCSCF) originating(st *sip.ServerTransaction, out *sip.Message, behalf 
 
 // routeOriginating is steps 10 to 15 of TS 24.229 5.4.3.2, once no
 // application server is left to invoke: the request goes to where its
-// Route or its Request-URI says. The S-CSCF looks at the scheme of the
-// Request-URI only here, after the filter criteria (step 5 and NOTE
-// 11), so an application server sees the request whatever the scheme.
+// Route or its Request-URI says.
+//
+// TS 24.229 has the S-CSCF deal with the outgoing Request-URI in step 10
+// only when no application server takes the request (step 5 and NOTE
+// 11), and names no check of its scheme there. RFC 3261 16.3 has a
+// proxy check the scheme before it forwards. So when to check is this
+// implementation's choice: the S-CSCF checks the scheme only here, in
+// forward, after the filter criteria, so that an application server may
+// take a request to a scheme that the S-CSCF does not route.
 //
 // SIMPLIFIED: TS 24.229 5.4.3.2 step 10. A pres: or an im: URI is not
 // forwarded as RFC 3861 says, by the SRV records of its domain, and a
@@ -179,6 +185,10 @@ func (s *SCSCF) originating(st *sip.ServerTransaction, out *sip.Message, behalf 
 // does not route (forward). No user of this project has a presentity or
 // an instant inbox that such a URI would name, and the project has no
 // emergency service, which a service URN such as urn:service:sos names.
+// A service URN is not routable, and a proxy translates it to a URI that
+// is (RFC 5031 1). TS 24.229 has a proxy support sending 416 (Table
+// A.164 item 26) and foresees a 416 for a request to an emergency service
+// URN (5.11.3 NOTE 1).
 func (s *SCSCF) routeOriginating(st *sip.ServerTransaction, out *sip.Message, log *slog.Logger) {
 	// Step 10: a tel URI is translated with ENUM, and so is a SIP URI of
 	// a global number with user=phone in the home domain, as the step

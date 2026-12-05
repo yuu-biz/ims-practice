@@ -9,12 +9,15 @@ import (
 
 // TestACallToAnotherSchemeThroughTheAS: the filter criteria of
 // deploy/compose/hss.yaml send every INVITE of a registered caller to
-// the MMTel AS, which the S-CSCF matches before it routes the request
-// by its Request-URI (TS 24.229 5.4.3.2 step 5 and NOTE 11). The AS
-// sends the call on with the Request-URI as it came, and the S-CSCF,
-// which routes SIP and tel URIs only, answers a URI of another scheme
-// with 416 (RFC 3261 16.3 item 2). The AS passes that answer back to
-// the caller. A tel URI of a user still reaches the user.
+// the MMTel AS. The S-CSCF checks the scheme of the Request-URI only
+// after the filter criteria, which is this implementation's choice: TS
+// 24.229 has it deal with the outgoing Request-URI when no application
+// server takes the request (5.4.3.2 step 5 and NOTE 11). The AS sends
+// the call on with the Request-URI as it came, and the S-CSCF, which
+// routes SIP, SIPS and tel URIs only, answers a URI of another scheme
+// with 416, as RFC 3261 16.3 item 2 says a proxy SHOULD. The AS passes
+// that answer back to the caller. A tel URI of a user still reaches the
+// user.
 func TestACallToAnotherSchemeThroughTheAS(t *testing.T) {
 	n := startNetwork(t, nil)
 	caller, callee := n.subscriber(1, true), n.subscriber(2, true)
