@@ -13,8 +13,9 @@ import (
 // registration gave no Service-Route, and a request within a dialog the
 // same way (RFC 3261 16.6 step 7). A request to the UE goes to the
 // contact in its Request-URI. When that URI is a SIP URI with a host in
-// brackets that is no IPv6 address, the P-CSCF cannot proxy the request
-// (16.3 item 1) and answers 400 (21.4.1), sending nothing on. A next hop
+// brackets that is no IPv6 address, or text with no scheme, which is no
+// Request-URI at all (25.1), the P-CSCF cannot proxy the request (16.3
+// item 1) and answers 400 (21.4.1), sending nothing on. A next hop
 // that reads still goes on, or gets 504, 404 or 480 when it leads
 // nowhere.
 func TestARequestWhoseNextHopDoesNotReadGets400(t *testing.T) {
@@ -69,6 +70,9 @@ func TestARequestWhoseNextHopDoesNotReadGets400(t *testing.T) {
 		{"a BYE from the UE whose Request-URI does not read", ue, bye(unreadable, ""), 400},
 		{"a BYE from the UE whose top Route does not read", ue, bye("sip:001010000000002@"+domain, "<sip:[192.0.2.1];lr>"), 400},
 		{"a MESSAGE to the UE whose Request-URI does not read", network, message(unreadable, toUE), 400},
+		{"a MESSAGE from the UE whose Request-URI has no scheme", ue, message("foo"), 400},
+		{"an INVITE from the UE whose Request-URI has no scheme", ue, invite("foo"), 400},
+		{"a MESSAGE to the UE whose Request-URI has no scheme", network, message("foo", toUE), 400},
 		{"a MESSAGE from the UE to a user of the home domain", ue, message("sip:001010000000002@" + domain), 200},
 		{"a MESSAGE from the UE to a domain that DNS does not find", ue, message("sip:001010000000002@nowhere.invalid"), 504},
 		{"a BYE from the UE to a domain that DNS does not find", ue, bye("sip:001010000000002@nowhere.invalid", ""), 404},
