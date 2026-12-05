@@ -126,7 +126,8 @@ func (c *call) Done() <-chan struct{} { return c.done }
 // call ended the normal way, with a final response other than 2xx or
 // with a BYE. Otherwise it is ErrCancelled, ErrNoACK, the error of the
 // INVITE client transaction such as ErrTimeout, a 2xx that created no
-// dialog, or ErrStackClosed when the UA closed.
+// dialog, ErrUnreadableTarget for a 2xx whose Contact gave the dialog a
+// target that does not read, or ErrStackClosed when the UA closed.
 func (c *call) Err() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -504,19 +505,45 @@ func (d *CallDialog) byeOwn(reason error) error {
 func (d *CallDialog) bye(reason error, headers []HeaderField) error {
 	c := d.c
 	c.mu.Lock()
+	req, pending, err := d.endWithBye(reason, headers)
+	c.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	return d.sendBye(req, pending)
+}
+
+// abandon is RFC 3261 13.2.2.4 for a dialog that the UA does not go on
+// with after it has acknowledged the 2xx: the session ends at once, with
+// reason, and the BYE goes out after. c.mu is held.
+func (d *CallDialog) abandon(reason error) {
+	c := d.c
+	req, pending, err := d.endWithBye(reason, c.ua.own(BYE, false, reason))
+	if err != nil {
+		return
+	}
+	c.ua.spawn(func() {
+		if err := d.sendBye(req, pending); err != nil {
+			c.ua.log.Warn("BYE for an abandoned dialog failed", "call_id", req.Get("Call-ID"), "error", err.Error())
+		}
+	})
+}
+
+// endWithBye is the part of bye that changes the state: it builds the
+// BYE and ends the session, and returns the BYE with the requests of the
+// peer that wait for their final response. c.mu is held.
+func (d *CallDialog) endWithBye(reason error, headers []HeaderField) (*Message, []*InDialogRequest, error) {
+	c := d.c
 	select {
 	case <-c.done:
-		c.mu.Unlock()
-		return ErrCallEnded
+		return nil, nil, ErrCallEnded
 	default:
 	}
 	switch {
 	case d.dialog == nil || d.dialog.State != DialogConfirmed:
-		c.mu.Unlock()
-		return errNoConfirmedDialog
+		return nil, nil, errNoConfirmedDialog
 	case d.sessionEnded:
-		c.mu.Unlock()
-		return ErrCallEnded
+		return nil, nil, ErrCallEnded
 	}
 	if d.pendingACK != nil {
 		// RFC 3261 13.2.2.4: a UAC that ends a dialog whose 2xx carried
@@ -534,8 +561,12 @@ func (d *CallDialog) bye(reason error, headers []HeaderField) error {
 	if d == c.kept {
 		c.end("BYE sent", reason)
 	}
-	c.mu.Unlock()
+	return req, pending, nil
+}
 
+// sendBye sends req, the BYE of endWithBye, and then answers pending.
+func (d *CallDialog) sendBye(req *Message, pending []*InDialogRequest) error {
+	c := d.c
 	ct, err := c.send(req)
 	// RFC 3261 15.1.1: the session is over once the BYE has gone to the
 	// client transaction, so the requests that were waiting are answered

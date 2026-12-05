@@ -490,8 +490,9 @@ func (f *conference) inviteMRFC(offer sip.Body) (*sip.OutgoingCall, *sip.Message
 			final = resp
 		}
 	}
-	if final == nil {
-		return out, nil, out.Err()
+	// A 2xx that set up no dialog has ended out already (sip.OutgoingCall.Err).
+	if err := out.Err(); final == nil || err != nil {
+		return out, nil, err
 	}
 	return out, final, nil
 }
@@ -980,6 +981,14 @@ func (f *conference) inviteUser(rt sip.ReferTo, referredBy string) int {
 		f.log.Info("the invited user declined", "status", answered.StatusCode)
 		media.Bye()
 		return answered.StatusCode
+	case out.Err() != nil:
+		// The 2xx set up no dialog, such as one whose Contact does not
+		// read (sip.ErrUnreadableTarget), and the UA has ended the leg
+		// already. The REFER ends with 500, as for any failure of the
+		// focus itself.
+		f.log.Info("the invited user's 2xx set up no dialog", "error", out.Err().Error())
+		media.Bye()
+		return 500
 	}
 	// The user's answer goes to the MRFC in the ACK of its 200, and the
 	// MRFP then mixes the user in (RFC 3725 4.1 has the same order).

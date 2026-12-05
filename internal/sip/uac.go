@@ -601,7 +601,9 @@ func (d *CallDialog) PRACK(resp *Message, body Body, headers ...HeaderField) (*M
 // 2xx gets the same ACK again. The call goes on in the dialog of the
 // first 2xx. When a second UAS answers too, its 2xx gets its ACK and
 // then a BYE, as the RFC asks for a dialog that the UAC does not want.
-// receive2xx reports whether resp is the first 2xx, to pass on.
+// So does a first 2xx that leaves the dialog with a remote target that
+// does not read, and the call ends with ErrUnreadableTarget. receive2xx
+// reports whether resp is the first 2xx, to pass on.
 func (c *OutgoingCall) receive2xx(resp *Message) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -655,6 +657,11 @@ func (c *OutgoingCall) receive2xx(resp *Message) bool {
 		// 7.4: the Min-SE learned from a 422 to the INVITE does not
 		// carry over into the dialog.
 		d.setSession(SessionTimer{}.After2xx(resp))
+	}
+	// The call ends before the user has the 2xx, so that a user that
+	// reads Done on the 2xx finds it ended.
+	if first && d.abandonUnreadable() {
+		return first
 	}
 	if !first || c.cancelled {
 		// RFC 3261 15: with cancelled, the callee accepted while the

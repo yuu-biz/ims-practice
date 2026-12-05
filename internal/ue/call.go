@@ -251,6 +251,12 @@ func (u *UE) Call(ctx context.Context, ua *sip.UA, reg Registration, target stri
 	if final.StatusCode >= 300 {
 		return &CallFailed{StatusCode: final.StatusCode, Reason: final.Reason}
 	}
+	if err := call.Err(); err != nil {
+		// The 2xx set up no dialog to talk in, such as one whose Contact
+		// does not read (sip.ErrUnreadableTarget), and the UA has ended
+		// the call already.
+		return fmt.Errorf("the 2xx to the INVITE set up no call: %w", err)
+	}
 	if cancelled {
 		// RFC 3261 15: the 2xx crossed the CANCEL. The UA ends the call
 		// with a BYE, so there is no audio to play.
