@@ -97,6 +97,11 @@ func (c *call) reserveMedia(name string, repeat int) (*mrfMedia, error) {
 				continue
 			case resp.StatusCode >= 300:
 				return nil, fmt.Errorf("mmtel: the MRFC answered %d %s", resp.StatusCode, resp.Get("Warning"))
+			case out.Err() != nil:
+				// The 200 set up no dialog, such as one whose Contact does
+				// not read (sip.ErrUnreadableTarget), and the UA has ended
+				// the call already.
+				return nil, fmt.Errorf("mmtel: the 200 of the MRFC set up no dialog: %w", out.Err())
 			}
 			offer, err := sdp.Parse(resp.Body)
 			if err != nil || offer.AudioMedia() == nil {

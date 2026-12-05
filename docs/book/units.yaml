@@ -910,6 +910,10 @@ units:
       - internal/pcscf/session.go:subsequent
       - internal/sip/uri.go:MalformedRequestURI
       - internal/ims/identity.go:UnsupportedScheme
+      - internal/sip/uac.go:receive2xx
+      - internal/sip/indialog.go:abandonUnreadable
+      - internal/sip/uri.go:MalformedSIPURI
+      - internal/b2bua/call.go:Answer
     tests:
       - internal/ue/call_test.go:TestBusyCallee
       - internal/ue/call_test.go:TestCallToAnUnregisteredCallee
@@ -929,8 +933,15 @@ units:
       - internal/mmtel/requesturischeme_network_test.go:TestACallToAnotherSchemeThroughTheAS
       - internal/pcscf/brackets_test.go:TestARequestURIOfAnotherSchemeGets416AtThePCSCF
       - internal/ue/requesturischeme_test.go:TestARequestWithinADialogWithARouteGoesAlongItWhateverItsRequestURI
+      - internal/sip/contact2xx_test.go:TestA2xxWhoseContactDoesNotReadIsAcknowledgedAndThenEndedWithABYE
+      - internal/sip/contact2xx_test.go:TestA2xxWhoseContactDoesNotReadWithoutARouteSetSendsNothing
+      - internal/sip/contact2xx_test.go:TestA2xxToATargetRefreshWhoseContactDoesNotReadEndsTheCall
+      - internal/sip/contact2xx_test.go:TestA2xxWhoseContactReadsKeepsTheCall
+      - internal/sip/contact2xx_test.go:TestA2xxWithoutAContactCreatesNoDialog
+      - internal/ue/contact2xx_test.go:TestA2xxWhoseContactDoesNotReadThroughTheWholeIMS
+      - internal/b2bua/contact_test.go:TestA2xxWhoseContactDoesNotReadReleasesTheCall
     standards:
-      - RFC 3261 9.1, 9.2, 12.2.2, 13.3.1.1, 15.1.1, 15.1.2, 16.3, 16.6 step 11, 16.7 step 2, 16.8, 16.10, 21.4.1, 21.4.5, 21.4.14, 25.1
+      - RFC 3261 9.1, 9.2, 12.1.2, 12.2.1.1, 12.2.1.2, 12.2.2, 13.2.2.4, 13.3.1.1, 13.3.1.4, 15.1.1, 15.1.2, 16.3, 16.6 step 11, 16.7 step 2, 16.8, 16.10, 21.4.1, 21.4.5, 21.4.14, 25.1
       - RFC 3326 2
       - TS 24.229 V20.1.0 5.1.1.2.1, 5.1.5, 5.3.2.1, 5.4.3.2 steps 5 and 10, 5.4.3.3, 5.11.3, Table A.164
       - TS 23.003 V20.1.0 13.4

@@ -437,7 +437,10 @@ func (d *CallDialog) lost(req, final *Message) {
 //
 // A final response other than 2xx leaves the session unchanged (5.3).
 // After a 491 (Request Pending), the offer crossed one of the peer; the
-// user may try again after GlareDelay.
+// user may try again after GlareDelay. In a confirmed dialog, a 2xx
+// whose Contact gives the dialog a remote target that does not read has
+// the UA end the call with a BYE (ErrUnreadableTarget); Update still
+// returns the 2xx.
 func (d *CallDialog) Update(body Body, headers ...HeaderField) (*Message, error) {
 	c := d.c
 	c.mu.Lock()
@@ -474,6 +477,9 @@ func (d *CallDialog) Update(body Body, headers ...HeaderField) (*Message, error)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	d.answered(resp, offers)
+	if resp != nil && resp.StatusCode < 300 && d.dialog.State == DialogConfirmed {
+		d.abandonUnreadable()
+	}
 	return resp, err
 }
 
@@ -488,6 +494,24 @@ func (d *CallDialog) pendingPRACK() *provisionals {
 		}
 	}
 	return nil
+}
+
+// abandonUnreadable ends the dialog with a BYE when the 2xx that has just
+// come to an INVITE, a re-INVITE or an UPDATE of this UA left it with a
+// remote target that does not read (ErrUnreadableTarget): the target
+// comes from a Contact in the responses of the peer (RFC 3261 12.1.2,
+// 12.2.1.2), which a UAC cannot refuse. The ACK of a 2xx to an INVITE
+// has gone first (13.2.2.4, 14.1), to the first Route; without a route
+// set neither it nor the BYE can go anywhere (12.2.1.1), and the call
+// ends all the same. It reports whether the dialog ended. c.mu is held.
+func (d *CallDialog) abandonUnreadable() bool {
+	err := d.dialog.unreadableTarget()
+	if err == nil {
+		return false
+	}
+	d.c.ua.log.Warn("2xx leaves a remote target that does not read", "call_id", d.dialog.ID.CallID, "error", err.Error())
+	d.abandon(err)
+	return true
 }
 
 // answered makes the changes of state that the final response to a
@@ -697,7 +721,10 @@ func (d *CallDialog) ReInvite(body Body, headers ...HeaderField) (*Message, erro
 //
 // A final response other than 2xx leaves the session as it was. After a
 // 491 (Request Pending), the re-INVITE crossed one of the peer; the
-// user may try again after GlareDelay.
+// user may try again after GlareDelay. A 2xx whose Contact gives the
+// dialog a remote target that does not read gets its ACK, and the UA
+// then ends the call with a BYE (ErrUnreadableTarget); ReInviteWith
+// still returns the 2xx.
 func (d *CallDialog) ReInviteWith(re ReInvitation) (*Message, error) {
 	c := d.c
 	c.mu.Lock()
@@ -786,6 +813,7 @@ func (d *CallDialog) ReInviteWith(re ReInvitation) (*Message, error) {
 	d.answered(final, offers && !reinvite.described)
 	if accepted && d.dialog.State == DialogConfirmed {
 		d.acknowledge(cseq.Number, offerIn2xx, final.Body)
+		d.abandonUnreadable()
 	}
 	c.mu.Unlock()
 

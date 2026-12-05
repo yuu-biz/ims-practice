@@ -257,6 +257,27 @@ func contactURI(m *Message) (string, error) {
 // URI that does not read (MalformedSIPURI).
 var errMalformedTarget = errors.New("sip: Contact: the URI does not read")
 
+// ErrUnreadableTarget is why a call ends when a 2xx to an INVITE, a
+// re-INVITE or an UPDATE of this UA leaves the dialog with a remote
+// target that is a sip or sips URI that does not read (MalformedSIPURI).
+// The UAC cannot refuse a 2xx as a UAS refuses such a request, and it
+// takes the target from the Contact of the 2xx (RFC 3261 12.1.2,
+// 12.2.1.2). Every later request of the dialog carries that URI as its
+// Request-URI (12.2.1.1), which no proxy can route by (16.3 item 1), so
+// the UA acknowledges the 2xx and then ends the dialog with a BYE
+// (13.2.2.4).
+var ErrUnreadableTarget = errors.New("sip: the remote target does not read")
+
+// unreadableTarget is ErrUnreadableTarget with the remote target of d,
+// nil when the target reads. A target of another scheme, such as a tel
+// URI, reads.
+func (d *Dialog) unreadableTarget() error {
+	if MalformedSIPURI(d.RemoteTarget) {
+		return fmt.Errorf("%w: %q", ErrUnreadableTarget, d.RemoteTarget)
+	}
+	return nil
+}
+
 // requestTarget is contactURI for req, a request that creates a dialog
 // or refreshes its remote target. The URI becomes the remote target,
 // where every later request of the dialog is sent (RFC 3261 12.1.1,

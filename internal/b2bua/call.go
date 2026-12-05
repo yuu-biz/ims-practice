@@ -258,6 +258,15 @@ func (c *Call) RelayProvisional(out *sip.OutgoingCall, resp *sip.Message) {
 // (subscription.go).
 func (c *Call) Answer(out *sip.OutgoingCall, resp *sip.Message) {
 	c.answered.Store(true)
+	if err := out.Err(); err != nil {
+		// The 2xx left out no dialog to go on in, such as one whose
+		// Contact does not read (sip.ErrUnreadableTarget), and the UA has
+		// ended out already. The caller gets 500 in the place of the 2xx,
+		// as for a 2xx that the role cannot pass on.
+		c.rejectINVITE()
+		c.log.Info("call released: the callee's 2xx set up no dialog", "error", err.Error())
+		return
+	}
 	toCaller, session := c.answerFrom(resp)
 	m, ok := c.hooks.Answer(toCaller, session)
 	if !ok {
