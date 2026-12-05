@@ -144,6 +144,16 @@ func (h *fakeHome) notify(t *testing.T, sub *sip.NotifierSubscription, pcscf *si
 // 4.1.3).
 func (h *fakeHome) notifyState(t *testing.T, sub *sip.NotifierSubscription, pcscf *sip.Stack, doc reginfo.Document, subscriptionState string) *sip.Message {
 	t.Helper()
+	return h.notifyWith(t, sub, pcscf, doc, func(req *sip.Message) {
+		if subscriptionState != "" {
+			req.Set("Subscription-State", subscriptionState)
+		}
+	})
+}
+
+// notifyWith is notify with edit applied to the NOTIFY before it goes.
+func (h *fakeHome) notifyWith(t *testing.T, sub *sip.NotifierSubscription, pcscf *sip.Stack, doc reginfo.Document, edit func(*sip.Message)) *sip.Message {
+	t.Helper()
 	doc.State = reginfo.Full
 	body, err := doc.Marshal()
 	if err != nil {
@@ -152,9 +162,7 @@ func (h *fakeHome) notifyState(t *testing.T, sub *sip.NotifierSubscription, pcsc
 	h.mu.Lock()
 	req := sub.NewNotify(sip.Body{Type: reginfo.ContentType, Content: body}, time.Now())
 	h.mu.Unlock()
-	if subscriptionState != "" {
-		req.Set("Subscription-State", subscriptionState)
-	}
+	edit(req)
 	req.Add("P-Charging-Vector", "icid-value=x;orig-ioi=home.example.org")
 	ct, err := h.stack.SendRequest(req, sip.Destination{Transport: sip.UDP, Addr: pcscf.LocalAddr()})
 	if err != nil {
@@ -1018,4 +1026,44 @@ func TestTheEndOfAContactTakesOnlyItsOwnSecurityAssociations(t *testing.T) {
 		t.Fatalf("the NOTIFY that ends the new contact was answered %d (%v)", status, err)
 	}
 	h.noSecurityAssociations("the network ended the new contact")
+}
+
+// TestARegEventNotifyWhoseContactDoesNotReadGets400: the Contact of a
+// NOTIFY is the remote target of the subscription's dialog, set by the
+// first NOTIFY and refreshed by each later one (RFC 3261 12.1.1, 12.2.2).
+// A sip URI there that does not read gets 400 and changes nothing: a
+// first NOTIFY like that makes no dialog, and a later one leaves the
+// target that the dialog has.
+func TestARegEventNotifyWhoseContactDoesNotReadGets400(t *testing.T) {
+	f := newRegEventFixture(t, nil, 0)
+	f.register(t, "1")
+	f.nextSubscribe(t, "initial SUBSCRIBE")
+	sub := <-f.home.accepted
+	doc := registration(reginfo.Active, reginfo.Active, reginfo.Registered)
+	unreadable := func(req *sip.Message) { req.Set("Contact", "<sip:scscf@192.0.2.10:99999>") }
+	stored := func() sip.Dialog {
+		t.Helper()
+		s, ok, err := f.store.RegSubscription(context.Background(), impi)
+		if err != nil || !ok {
+			t.Fatalf("the subscription = %v, %v", ok, err)
+		}
+		return s.Dialog
+	}
+
+	if resp := f.home.notifyWith(t, sub, f.stack, doc, unreadable); resp.StatusCode != 400 {
+		t.Errorf("first NOTIFY with a Contact that does not read got %d, want 400", resp.StatusCode)
+	}
+	if d := stored(); d.ID.RemoteTag != "" {
+		t.Errorf("the refused first NOTIFY made a dialog: %+v", d)
+	}
+	if resp := f.home.notify(t, sub, f.stack, doc); resp.StatusCode != 200 {
+		t.Fatalf("first NOTIFY got %d, want 200", resp.StatusCode)
+	}
+	before := stored()
+	if resp := f.home.notifyWith(t, sub, f.stack, doc, unreadable); resp.StatusCode != 400 {
+		t.Errorf("NOTIFY within the dialog with a Contact that does not read got %d, want 400", resp.StatusCode)
+	}
+	if d := stored(); d.RemoteTarget != before.RemoteTarget || d.RemoteSeq != before.RemoteSeq {
+		t.Errorf("the refused NOTIFY changed the dialog to target %s, seq %d; want %s, %d", d.RemoteTarget, d.RemoteSeq, before.RemoteTarget, before.RemoteSeq)
+	}
 }
