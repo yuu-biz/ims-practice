@@ -3,10 +3,15 @@ package scscf
 import (
 	"context"
 	"errors"
+	"io"
+	"log/slog"
+	"net"
 	"net/netip"
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/miekg/dns"
 
 	"github.com/yuu-biz/ims-practice/internal/sip"
 	"github.com/yuu-biz/ims-practice/internal/sipdns"
@@ -185,6 +190,85 @@ func TestOriginatingCallToANumberWithoutENUMGets404(t *testing.T) {
 	h, _, _ := registeredHarness(t)
 	if r := h.invite("tel:+12025550198", orig, impu); r.StatusCode != 404 {
 		t.Fatalf("got %d, want 404", r.StatusCode)
+	}
+}
+
+// dnsENUM is fakeResolver with the ENUM client of sipdns in place of its
+// table, asking a DNS server that holds records.
+type dnsENUM struct {
+	fakeResolver
+	client *sipdns.Resolver
+}
+
+func (d dnsENUM) ENUM(ctx context.Context, number, suffix string) (string, error) {
+	return d.client.ENUM(ctx, number, suffix)
+}
+
+// enumClient serves records over DNS on loopback and returns an ENUM
+// client of sipdns that asks that server.
+func enumClient(t *testing.T, records ...string) *sipdns.Resolver {
+	t.Helper()
+	var rrs []dns.RR
+	for _, record := range records {
+		rr, err := dns.NewRR(record)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rrs = append(rrs, rr)
+	}
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &dns.Server{PacketConn: pc, Handler: dns.HandlerFunc(func(w dns.ResponseWriter, req *dns.Msg) {
+		resp := new(dns.Msg)
+		resp.SetReply(req)
+		for _, rr := range rrs {
+			if rr.Header().Rrtype == req.Question[0].Qtype && dns.CanonicalName(rr.Header().Name) == dns.CanonicalName(req.Question[0].Name) {
+				resp.Answer = append(resp.Answer, rr)
+			}
+		}
+		w.WriteMsg(resp)
+	})}
+	go srv.ActivateAndServe()
+	t.Cleanup(func() { srv.Shutdown() })
+	client, err := sipdns.NewResolver(pc.LocalAddr().String(), []sip.Transport{sip.UDP}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return client
+}
+
+// TestOriginatingCallToANumberWhoseENUMRecordIsNoSIPURIGets404: the
+// caller's tel URI is well-formed, and the ENUM record of the number
+// gives a URI that does not read as a SIP URI. The translation of TS
+// 24.229 5.4.3.2 step 10 has failed, as for a number without a record,
+// so the caller gets the same 404, not the 400 of a request that is
+// malformed. A Request-URI that the caller wrote and that does not read
+// still gets 400 (RFC 3261 21.4.1). Neither goes on.
+func TestOriginatingCallToANumberWhoseENUMRecordIsNoSIPURIGets404(t *testing.T) {
+	icscfStack, icscfGot := nextHop(t)
+	resolver := dnsENUM{
+		fakeResolver: fakeResolver{hosts: map[string]netip.AddrPort{domain: icscfStack.LocalAddr()}},
+		client:       enumClient(t, `3.0.1.0.5.5.5.2.0.2.1.e164.arpa. 60 IN NAPTR 10 100 "u" "E2U+sip" "!^.*$!sip:+12025550103@[192.0.2.1]!" .`),
+	}
+	h := newHarnessWith(t, Config{}, resolver)
+	callID := sip.NewCallID()
+	r := h.register(callID, 1, 600000, initial)
+	auth, _ := answer(t, r, password, "ip-assoc-pending")
+	if r := h.register(callID, 2, 600000, auth); r.StatusCode != 200 {
+		t.Fatalf("registration got %d", r.StatusCode)
+	}
+	if r := h.invite("tel:+12025550103", orig, impu); r.StatusCode != 404 {
+		t.Errorf("INVITE to a number whose ENUM record is no SIP URI got %d, want 404", r.StatusCode)
+	}
+	if r := h.invite("sip:+12025550103@[192.0.2.1]", orig, impu); r.StatusCode != 400 {
+		t.Errorf("INVITE whose Request-URI does not read got %d, want 400", r.StatusCode)
+	}
+	select {
+	case got := <-icscfGot:
+		t.Errorf("the I-CSCF got %s %s", got.Method, got.RequestURI)
+	default:
 	}
 }
 
