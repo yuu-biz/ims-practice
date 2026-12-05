@@ -262,7 +262,8 @@ var errMalformedTarget = errors.New("sip: Contact: the URI does not read")
 // target that is a sip or sips URI that does not read (MalformedSIPURI).
 // The UAC cannot refuse a 2xx as a UAS refuses such a request, and it
 // takes the target from the Contact of the 2xx (RFC 3261 12.1.2,
-// 12.2.1.2). Every later request of the dialog carries that URI as its
+// 12.2.1.2; RFC 6141 4.7 and 4.9 for a 2xx that confirms an early
+// dialog). Every later request of the dialog carries that URI as its
 // Request-URI (12.2.1.1), which no proxy can route by (16.3 item 1), so
 // the UA acknowledges the 2xx and then ends the dialog with a BYE
 // (13.2.2.4).
@@ -323,8 +324,10 @@ func tagOf(value string) string {
 
 // confirmByUAC is RFC 3261 13.2.2.4: a 2xx for an early dialog makes it
 // confirmed, and the route set is recomputed from the Record-Route of
-// the 2xx. Nothing else is: requests sent within the early dialog have
-// already moved the sequence numbers on.
+// the 2xx. The 2xx also refreshes the remote target with its Contact,
+// as a 2xx to a target refresh request does, which RFC 6141 4.7 and 4.9
+// apply to the early dialogs of an initial INVITE. The sequence numbers
+// stay: requests sent within the early dialog have already moved them on.
 func (d *Dialog) confirmByUAC(invite, ok *Message) error {
 	confirmed, err := NewUACDialog(invite, ok)
 	if err != nil {
@@ -332,6 +335,7 @@ func (d *Dialog) confirmByUAC(invite, ok *Message) error {
 	}
 	d.State = DialogConfirmed
 	d.RouteSet = confirmed.RouteSet
+	d.RemoteTarget = confirmed.RemoteTarget
 	return nil
 }
 

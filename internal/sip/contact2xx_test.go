@@ -245,3 +245,72 @@ func TestA2xxToATargetRefreshWhoseContactDoesNotReadEndsTheCall(t *testing.T) {
 		})
 	}
 }
+
+// TestThe2xxSetsTheTargetOfTheEarlyDialog: a 180 creates the early
+// dialog with its Contact as the remote target (RFC 3261 12.1.2), and
+// the 2xx that confirms the dialog refreshes that target with its own
+// Contact (RFC 6141 4.7 and 4.9). So a 180 whose Contact does not read
+// followed by a 200 whose Contact reads gives a call that goes on, with
+// the ACK and the BYE at the Contact of the 200; the other way round
+// the call ends with ErrUnreadableTarget after the ACK and a BYE.
+func TestThe2xxSetsTheTargetOfTheEarlyDialog(t *testing.T) {
+	const unreadable = "sip:callee@[192.0.2.10]:5060"
+	for _, tt := range []struct {
+		name      string
+		ringing   string
+		answering string
+		ends      bool
+	}{
+		{"a 200 that reads after a 180 that does not", unreadable, "", false},
+		{"a 200 that does not read after a 180 that does", "", unreadable, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			callerUA := newUA(t, testTimers, "001010000000001", noCalls)
+			peer := rawSocket(t)
+			out, invite := inviteRaw(t, callerUA, peer)
+			at := "sip:" + callee + "@" + addrOf(peer).String()
+			ringing, answering := tt.ringing, tt.answering
+			if ringing == "" {
+				ringing = at
+			}
+			if answering == "" {
+				answering = at
+			}
+			ring := forked(invite, 180, "callee", ringing, 0)
+			ring.Add("Record-Route", peerRoute(peer))
+			send(t, peer, ring, callerUA.Stack())
+			if r := <-out.Responses(); r.StatusCode != 180 {
+				t.Fatalf("got %s, want the 180", startLine(r))
+			}
+			answer2xx(t, peer, callerUA, invite, answering, true)
+			if ack := readDatagram(t, peer); ack.Method != ACK || ack.RequestURI != answering {
+				t.Fatalf("got %s %s, want ACK %s", startLine(ack), ack.RequestURI, answering)
+			}
+			if tt.ends {
+				if bye := readDatagram(t, peer); bye.Method != BYE || bye.RequestURI != answering {
+					t.Fatalf("got %s %s, want BYE %s", startLine(bye), bye.RequestURI, answering)
+				}
+				waitDone(t, out.Done(), "caller")
+				if !errors.Is(out.Err(), ErrUnreadableTarget) {
+					t.Errorf("the call ended with %v, want ErrUnreadableTarget", out.Err())
+				}
+				return
+			}
+			select {
+			case <-out.Done():
+				t.Fatalf("the call ended with %v", out.Err())
+			default:
+			}
+			done := make(chan error, 1)
+			go func() { done <- out.Bye() }()
+			bye := readDatagram(t, peer)
+			if bye.Method != BYE || bye.RequestURI != answering {
+				t.Fatalf("got %s %s, want BYE %s", startLine(bye), bye.RequestURI, answering)
+			}
+			send(t, peer, NewResponse(bye, 200, ""), callerUA.Stack())
+			if err := <-done; err != nil {
+				t.Errorf("Bye: %v", err)
+			}
+		})
+	}
+}
