@@ -550,19 +550,25 @@ func TestRegEventSubscriptionThatExpiresAfterTheBindingReportsTheExpiry(t *testi
 // returns the final response.
 func (h *harness) subscribeWithin(notify *sip.Message, expires int) *sip.Message {
 	h.t.Helper()
-	contact, err := sip.ParseNameAddr(notify.Get("Contact"))
+	return h.subscribeWithinFrom(notify, expires, "<"+pcscfURI+">")
+}
+
+// subscribeWithinFrom is subscribeWithin with contact as the Contact.
+func (h *harness) subscribeWithinFrom(notify *sip.Message, expires int, contact string) *sip.Message {
+	h.t.Helper()
+	target, err := sip.ParseNameAddr(notify.Get("Contact"))
 	if err != nil {
 		h.t.Fatal(err)
 	}
 	cseq, _ := sip.ParseCSeq(notify.Get("CSeq"))
-	m := &sip.Message{Method: sip.SUBSCRIBE, RequestURI: contact.URI}
+	m := &sip.Message{Method: sip.SUBSCRIBE, RequestURI: target.URI}
 	m.Add("Max-Forwards", "70")
 	m.Add("From", notify.Get("To"))
 	m.Add("To", notify.Get("From"))
 	m.Add("Call-ID", notify.Get("Call-ID"))
 	// Past any CSeq of the subscriber's own.
 	m.Add("CSeq", strconv.Itoa(int(cseq.Number)+100)+" SUBSCRIBE")
-	m.Add("Contact", "<"+pcscfURI+">")
+	m.Add("Contact", contact)
 	m.Add("Event", regEventPackage)
 	m.Add("Expires", strconv.Itoa(expires))
 	return h.send(m)
@@ -691,5 +697,23 @@ func TestARegEventSubscribeWhoseContactDoesNotReadGets400(t *testing.T) {
 		if got := h.send(m); got.StatusCode != 400 {
 			t.Errorf("SUBSCRIBE with Contact %s got %d, want 400", contact, got.StatusCode)
 		}
+	}
+}
+
+// TestARegEventRefreshWhoseContactDoesNotReadGets400: a SUBSCRIBE within
+// the dialog refreshes the remote target of the subscription (RFC 3261
+// 12.2.2), so one whose Contact is a sip URI that does not read gets 400
+// and changes nothing: a refresh with a Contact that reads still gets
+// 200 after it.
+func TestARegEventRefreshWhoseContactDoesNotReadGets400(t *testing.T) {
+	h := newSubscriberHarness(t, Config{})
+	h.registerUser(sip.NewCallID())
+	_, got := h.subscribe(pcscfPath, "")
+	n, _ := nextNotify(t, got)
+	if r := h.subscribeWithinFrom(n.Request, 3600, "<sip:term@192.0.2.10:99999>"); r.StatusCode != 400 {
+		t.Errorf("refresh with a Contact that does not read got %d, want 400", r.StatusCode)
+	}
+	if r := h.subscribeWithin(n.Request, 3600); r.StatusCode != 200 {
+		t.Errorf("refresh after it got %d, want 200", r.StatusCode)
 	}
 }

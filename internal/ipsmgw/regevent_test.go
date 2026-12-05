@@ -791,3 +791,34 @@ func TestANotifyToAnotherIPSMGWStopsTimerN(t *testing.T) {
 	a.noUpdate()
 	b.noUpdate()
 }
+
+// TestARegEventNotifyWhoseContactDoesNotReadGets400: the Contact of a
+// NOTIFY is the remote target of the subscription's dialog, set by the
+// first NOTIFY and refreshed by each later one (RFC 3261 12.1.1, 12.2.2).
+// A sip URI there that does not read gets 400 and tells the HSS nothing;
+// the NOTIFY that reads, after it, is taken as usual.
+func TestARegEventNotifyWhoseContactDoesNotReadGets400(t *testing.T) {
+	h := newHarness(t, ipsmgw.NewMemoryStore(), time.Minute, answerOK)
+	h.thirdPartyRegister(3600)
+	subscribe := h.subscribed()
+	unreadable := func(n *sip.Message) *sip.Message {
+		n.Set("Contact", "<sip:"+scscfHost+":99999>")
+		return n
+	}
+	doc := regDoc(reginfo.Active, reginfo.Active, "+g.3gpp.smsip")
+	if resp := h.send(unreadable(notify(subscribe, 1, "active;expires=3761", doc))); resp.StatusCode != 400 {
+		t.Errorf("first NOTIFY with a Contact that does not read got %d, want 400", resp.StatusCode)
+	}
+	h.noUpdate()
+	if resp := h.send(notify(subscribe, 2, "active;expires=3761", doc)); resp.StatusCode != 200 {
+		t.Fatalf("first NOTIFY got %d, want 200", resp.StatusCode)
+	}
+	if got := h.nextUpdate(); got != registered {
+		t.Errorf("PUR = %+v, want %+v", got, registered)
+	}
+	terminated := regDoc(reginfo.Terminated, reginfo.Terminated)
+	if resp := h.send(unreadable(notify(subscribe, 3, "terminated;reason=noresource", terminated))); resp.StatusCode != 400 {
+		t.Errorf("NOTIFY within the dialog with a Contact that does not read got %d, want 400", resp.StatusCode)
+	}
+	h.noUpdate()
+}
