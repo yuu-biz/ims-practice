@@ -99,8 +99,11 @@ func (s *Store) PutTraceJob(ctx context.Context, job oam.TraceJob, version strin
 	if errors.Is(err, kvstore.ErrConflict) && job.Claim != "" {
 		// Another job has the Trace Reference. The member names this one,
 		// which no one writes, and would take a place in a page for good.
-		// A job without a claim shares its member with any other such job
-		// of its Trace Reference, so that member stays.
+		// It is not the member of the job that is there, as a claim is used
+		// for one creation only (oam.TraceJobStore); a second creation of
+		// the same job would take out the member of the first. A job
+		// without a claim shares its member with any other such job of its
+		// Trace Reference, so that member stays.
 		if err := s.c.RemoveFromIndex(ctx, traceJobsIndex, member); err != nil {
 			return "", err
 		}
@@ -130,7 +133,9 @@ func (s *Store) TraceJobs(ctx context.Context, after string, limit int) ([]oam.T
 		last = name
 		ref, err := tracefile.ParseTraceReference(name)
 		if err != nil {
-			return nil, "", fmt.Errorf("oamstore: the index of the trace jobs holds %q: %w", member, err)
+			// err names the part before the claim alone: a claim reaches no
+			// answer and no log.
+			return nil, "", fmt.Errorf("oamstore: a member of the index of the trace jobs does not read: %w", err)
 		}
 		job, _, err := s.TraceJob(ctx, ref)
 		if errors.Is(err, oam.ErrNotFound) {

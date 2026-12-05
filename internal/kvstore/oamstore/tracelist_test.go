@@ -3,6 +3,7 @@ package oamstore_test
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -178,6 +179,27 @@ func TestAJobListedByTheTraceReferenceAloneIsListed(t *testing.T) {
 			}
 			if got := listed(t, s, 1); !slices.Equal(got, []string{entry(made[0]), entry(made[1])}) {
 				t.Errorf("the new jobs: %v, want %v", got, []string{entry(made[0]), entry(made[1])})
+			}
+		})
+	}
+}
+
+// TestAMemberThatDoesNotReadKeepsItsClaimOutOfTheError: the list fails
+// on a member of the index that names no Trace Reference, and its error,
+// which an answer and a log may carry, names the member without its
+// claim.
+func TestAMemberThatDoesNotReadKeepsItsClaimOutOfTheError(t *testing.T) {
+	for _, backend := range storetest.Backends() {
+		t.Run(backend.Name, func(t *testing.T) {
+			ctx := context.Background()
+			kv := backend.New(t)
+			cfg := kvjson.Config{Prefix: storetest.Prefix()}
+			if err := kvjson.New(kv, cfg, "oam").AddToIndex(ctx, "trace-jobs", "NOTAREF:SECRETCLAIM"); err != nil {
+				t.Fatal(err)
+			}
+			_, _, err := oamstore.New(kv, cfg).TraceJobs(ctx, "", 10)
+			if err == nil || !strings.Contains(err.Error(), "NOTAREF") || strings.Contains(err.Error(), "SECRETCLAIM") {
+				t.Errorf("TraceJobs over a member that does not read: %v; want an error that names NOTAREF and not the claim", err)
 			}
 		})
 	}
