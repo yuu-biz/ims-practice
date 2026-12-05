@@ -194,3 +194,91 @@ func TestAMalformedExpiresParameterRegistersForAnHour(t *testing.T) {
 		})
 	}
 }
+
+// TestARegisterWhoseIntervalDoesNotReadGetsTheSame400WhetherRegisteredOrNot
+// runs the whole IMS: a REGISTER whose interval cannot be read, from a
+// Contact with no URI, a "*" without Expires or an Expires that does not
+// read, gets 400 from the I-CSCF before it asks the HSS, so the answer
+// does not depend on whether the user is registered, and the
+// registration state of the user does not change.
+func TestARegisterWhoseIntervalDoesNotReadGetsTheSame400WhetherRegisteredOrNot(t *testing.T) {
+	contact := "<sip:ue@192.0.2.10:5060>"
+	for _, form := range []struct {
+		name   string
+		fields []sip.HeaderField
+	}{
+		{"a Contact with no URI", []sip.HeaderField{{Name: "Contact", Value: "<>;expires=600"}}},
+		{"* without Expires", []sip.HeaderField{{Name: "Contact", Value: "*"}}},
+		{"an Expires that is no number", []sip.HeaderField{{Name: "Contact", Value: contact}, {Name: "Expires", Value: "abc"}}},
+	} {
+		t.Run(form.name, func(t *testing.T) {
+			n := networkWith(t, time.Second, time.Hour)
+			device := stack(t, func(*sip.ServerTransaction) {})
+			pcscf := sip.Destination{Transport: sip.UDP, Addr: n.pcscf}
+
+			unregistered := &digestUA{t: t, s: device, pcscf: pcscf, private: impi2, public: impu2, password: password2, callID: sip.NewCallID()}
+			if got := unregistered.registerWith(form.fields...); got != 400 {
+				t.Errorf("REGISTER of a user who is not registered got %d, want 400", got)
+			}
+			if state := registrationState(t, n, impi2); state != "Not Registered" {
+				t.Errorf("the HSS has the user who was not registered as %q", state)
+			}
+
+			registered := &digestUA{t: t, s: device, pcscf: pcscf, private: impi, public: impu, password: password, callID: sip.NewCallID()}
+			if got := registered.register(contact + ";expires=600"); got != 200 {
+				t.Fatalf("registration got %d, want 200", got)
+			}
+			if got := registered.registerWith(form.fields...); got != 400 {
+				t.Errorf("REGISTER of a registered user got %d, want 400", got)
+			}
+			if state := registrationState(t, n, impi); state != "Registered" {
+				t.Errorf("the HSS has the registered user as %q", state)
+			}
+		})
+	}
+}
+
+// TestARegisterThatFetchesOrRemovesEveryBindingThroughTheWholeIMS: a
+// REGISTER without a Contact fetches the bindings and changes none (RFC
+// 3261 10.2.3), so it gets 200 whether the user is registered or not. A
+// "*" with an Expires of 0 removes every binding (10.2.2): it deregisters
+// a registered user, and for a user who is not registered the HSS
+// answers the DE_REGISTRATION of the I-CSCF that the user is not
+// registered, which gets 403 (TS 29.228 6.1.1.1, TS 24.229 5.3.1.3).
+// The removal comes before the fetch: the challenge of the fetch leaves
+// the S-CSCF at the HSS with authentication pending, and the HSS then
+// answers a DE_REGISTRATION with that S-CSCF.
+func TestARegisterThatFetchesOrRemovesEveryBindingThroughTheWholeIMS(t *testing.T) {
+	n := networkWith(t, time.Second, time.Hour)
+	device := stack(t, func(*sip.ServerTransaction) {})
+	pcscf := sip.Destination{Transport: sip.UDP, Addr: n.pcscf}
+	removeAll := []sip.HeaderField{{Name: "Contact", Value: "*"}, {Name: "Expires", Value: "0"}}
+
+	unregistered := &digestUA{t: t, s: device, pcscf: pcscf, private: impi2, public: impu2, password: password2, callID: sip.NewCallID()}
+	if got := unregistered.registerWith(removeAll...); got != 403 {
+		t.Errorf("removal of every binding of a user who is not registered got %d, want 403", got)
+	}
+	if got := unregistered.registerWith(); got != 200 {
+		t.Errorf("fetch of a user who is not registered got %d, want 200", got)
+	}
+	if state := registrationState(t, n, impi2); state != "Not Registered" {
+		t.Errorf("the HSS has the user who was not registered as %q", state)
+	}
+
+	registered := &digestUA{t: t, s: device, pcscf: pcscf, private: impi, public: impu, password: password, callID: sip.NewCallID()}
+	if got := registered.register("<sip:ue@192.0.2.10:5060>;expires=600"); got != 200 {
+		t.Fatalf("registration got %d, want 200", got)
+	}
+	if got := registered.registerWith(); got != 200 {
+		t.Errorf("fetch of a registered user got %d, want 200", got)
+	}
+	if state := registrationState(t, n, impi); state != "Registered" {
+		t.Errorf("after the fetch the HSS has the user as %q", state)
+	}
+	if got := registered.registerWith(removeAll...); got != 200 {
+		t.Errorf("removal of every binding of a registered user got %d, want 200", got)
+	}
+	if state := registrationState(t, n, impi); state != "Not Registered" {
+		t.Errorf("after the removal the HSS has the user as %q", state)
+	}
+}
