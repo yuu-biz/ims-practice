@@ -681,3 +681,72 @@ func leaveWithTheSubscription(t *testing.T, as testAS, ua *sip.UA, out *sip.Outg
 		}
 	}
 }
+
+// refresh sends a SUBSCRIBE within the dialog of the subscription that
+// notify belongs to, with cseq and contact, and returns the status code
+// of the final response.
+func (b *bareSubscriber) refresh(focusURI string, notify *sip.Message, cseq int, contact string) int {
+	b.t.Helper()
+	to, _ := sip.ParseNameAddr(notify.Get("From"))
+	tag, _ := to.Params.Get("tag")
+	self := b.conn.LocalAddr().String()
+	subscribe := fmt.Sprintf("SUBSCRIBE %[1]s SIP/2.0\r\n"+
+		"Via: SIP/2.0/UDP %[2]s;branch=z9hG4bK-refresh-%[3]d\r\n"+
+		"Max-Forwards: 70\r\n"+
+		"From: %[4]s\r\n"+
+		"To: <%[1]s>;tag=%[5]s\r\n"+
+		"Call-ID: %[6]s\r\n"+
+		"CSeq: %[3]d SUBSCRIBE\r\n"+
+		"Contact: %[7]s\r\n"+
+		"Event: %[8]s\r\n"+
+		"Accept: %[9]s\r\n"+
+		"Expires: 600\r\n"+
+		"Content-Length: 0\r\n\r\n",
+		focusURI, self, cseq, notify.Get("To"), tag, notify.Get("Call-ID"), contact, confinfo.EventPackage, confinfo.ContentType)
+	if _, err := b.conn.WriteToUDPAddrPort([]byte(subscribe), b.focus); err != nil {
+		b.t.Fatal(err)
+	}
+	b.conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	buf := make([]byte, 65535)
+	for {
+		n, err := b.conn.Read(buf)
+		if err != nil {
+			b.t.Fatalf("no final response to the SUBSCRIBE with CSeq %d: %v", cseq, err)
+		}
+		m, err := sip.Parse(buf[:n])
+		if err != nil || m.IsRequest() || m.StatusCode < 200 {
+			continue
+		}
+		if got, err := sip.ParseCSeq(m.Get("CSeq")); err == nil && got.Number == uint32(cseq) {
+			return m.StatusCode
+		}
+	}
+}
+
+// TestARefreshWhoseContactDoesNotReadGets400AtTheFocus: a SUBSCRIBE
+// within the dialog refreshes its remote target (RFC 3261 12.2.2), so one
+// whose Contact is a sip URI that does not read is refused with 400 and
+// changes nothing: the subscription stays, and a refresh with a Contact
+// that reads gets 200. One with a CSeq below the last gets 500, as
+// 12.2.2 says.
+func TestARefreshWhoseContactDoesNotReadGets400AtTheFocus(t *testing.T) {
+	mrfc := startConferenceMRFC(t)
+	as := startAS(t, noServices{}, mmtel.Config{MRFC: "sip:" + contactOf(t, mrfc.ua)})
+	_, focus, notifications := aliceConference(t, as, func(c *sip.IncomingCall) { c.Reject(480) })
+	receive(t, notifications, "first NOTIFY to alice")
+	x := subscribeBare(t, as, "xavier", focus.URI)
+	first := x.awaitNotify("first NOTIFY to xavier")
+	x.answer(first, 200)
+	for i, contact := range []string{"<sip:xavier@192.0.2.10:99999>", "<sip:xavier@[192.0.2.10]:5060>"} {
+		if got := x.refresh(focus.URI, first, 2+i, contact); got != 400 {
+			t.Errorf("refresh with Contact %s got %d, want 400", contact, got)
+		}
+	}
+	own := "<sip:xavier@" + x.conn.LocalAddr().String() + ">"
+	if got := x.refresh(focus.URI, first, 5, own); got != 200 {
+		t.Errorf("refresh with a Contact that reads got %d, want 200", got)
+	}
+	if got := x.refresh(focus.URI, first, 4, own); got != 500 {
+		t.Errorf("refresh with a CSeq below the last one got %d, want 500", got)
+	}
+}

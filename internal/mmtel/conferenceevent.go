@@ -1,6 +1,7 @@
 package mmtel
 
 import (
+	"errors"
 	"slices"
 	"strconv"
 	"time"
@@ -137,11 +138,18 @@ func (f *conference) subscribe(st *sip.ServerTransaction) {
 		}
 		f.mu.Unlock()
 		switch {
-		case err == sip.ErrBadEvent:
+		case errors.Is(err, sip.ErrBadEvent):
 			st.Respond(sip.NewResponse(req, 489, ""))
 			return
-		case err != nil:
+		case errors.Is(err, sip.ErrOutOfOrder):
+			// RFC 3261 12.2.2: a CSeq below the last one gets 500.
 			st.Respond(sip.NewResponse(req, 500, ""))
+			return
+		case err != nil:
+			// A part of the request does not read, such as a sip URI in
+			// Contact that would be the target of every NOTIFY (RFC 3261
+			// 21.4.1).
+			st.Respond(sip.NewResponse(req, 400, ""))
 			return
 		}
 		st.Respond(ok)
