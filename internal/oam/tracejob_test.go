@@ -840,7 +840,8 @@ func TestAnOAMThatStoppedWhileItMadeAJobLeavesAWayOut(t *testing.T) {
 		p.TraceCollectionEntityIPAddress = netip.MustParseAddr("192.0.2.80")
 		return TraceJob{TraceReference: tracefile.TraceReference{MCC: "001", MNC: "01", TraceID: [3]byte{0, 0, id}},
 			State: trace.Active, Parameters: p, CreatedAt: testTime,
-			Nodes: []TraceJobNode{{Node: "scscf-1", Role: "scscf", URL: "http://scscf-1:8085"}}}
+			Nodes: []TraceJobNode{{Node: "scscf-1", Role: "scscf", URL: "http://scscf-1:8085"}},
+			Claim: fmt.Sprintf("claim-%d", id)}
 	}
 	setUp := func(t *testing.T) (*testServer, *tracedNode, TraceJobStore) {
 		node := newTracedNode(t, "scscf-1", "scscf")
@@ -849,7 +850,8 @@ func TestAnOAMThatStoppedWhileItMadeAJobLeavesAWayOut(t *testing.T) {
 	}
 	claim := func(t *testing.T, store TraceJobStore, id byte) {
 		t.Helper()
-		if _, err := store.PutTraceTarget(ctx, tracedUser, TraceTarget{TraceReference: job(id).TraceReference}, ""); err != nil {
+		j := job(id)
+		if _, err := store.PutTraceTarget(ctx, tracedUser, TraceTarget{TraceReference: j.TraceReference, Claim: j.Claim}, ""); err != nil {
 			t.Fatal(err)
 		}
 	}

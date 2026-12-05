@@ -237,7 +237,11 @@ func TestRemoveATraceJob(t *testing.T) {
 	// An OAM that stopped after every node deactivated the job, and
 	// before it freed the subscriber, left the trace target, which the
 	// removal takes too.
-	if _, err := ts.oam.traceJobs.PutTraceTarget(context.Background(), tracedUser, TraceTarget{TraceReference: job.TraceReference}, ""); err != nil {
+	stored, _, err := ts.oam.traceJobs.TraceJob(context.Background(), job.TraceReference)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ts.oam.traceJobs.PutTraceTarget(context.Background(), tracedUser, TraceTarget{TraceReference: job.TraceReference, Claim: stored.Claim}, ""); err != nil {
 		t.Fatal(err)
 	}
 	mustCall(t, ts, "DELETE", jobPath, http.StatusNoContent)

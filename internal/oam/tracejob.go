@@ -43,47 +43,54 @@ import (
 // as its marker of the deactivation lasts, a day (internal/trace), far
 // longer than any request of the OAM is on its way.
 //
+// Each attempt to make a job chooses a Trace Reference and a claim, a
+// random value of its own, and writes both to the trace target and to
+// the job. The target names a job when it names the Trace Reference and
+// the claim of the job. Two attempts that choose the same Trace
+// Reference are so two owners: the target that one of them wrote does
+// not name the job of the other.
+//
 // The steps of making a job, and what is left when the OAM stops between
 // two of them:
 //
-//  1. The trace target of the subscriber is written, naming the new
-//     Trace Reference, only if the subscriber has none, or has one that
-//     names no job, a job of another subscriber, or a job that every node
-//     has deactivated: such a target is what an OAM that stopped left
-//     behind, and the next job of the subscriber takes it over. Left
-//     alone, it names no job, and the next job takes it over.
+//  1. The trace target of the subscriber is written, naming the Trace
+//     Reference and the claim of the attempt, only if the subscriber has
+//     none, or has one that names no job: no job has its Trace
+//     Reference, or the job that has it has another claim, traces
+//     another subscriber, or is deactivated on every node. Such a target
+//     is what an attempt that lost or an OAM that stopped left behind,
+//     and the next job of the subscriber takes it over. Left alone, it
+//     names no job, and the next job takes it over.
 //  2. The job is written, only if its Trace Reference is free; otherwise
-//     the OAM chooses another one and goes back to 1. Left alone, the job
-//     has no answer of any node: resending it activates it, and
-//     deactivating it frees the subscriber.
-//  3. The trace target is read again and, if it still names the Trace
-//     Reference of the job, written again at the version read; if it
-//     names another one, or none, this job is removed without an
-//     activation. An OAM instance that took the target over between 1
-//     and 2, having found no job, made it name the Trace Reference that
-//     it chose. When that is the Trace Reference of this job, the target
-//     names this job, the one job of the Trace Reference, and the other
-//     instance, which cannot write its job, chooses again and finds the
-//     subscriber held. The write moves the version on, so that an
-//     instance that read the target before the job was there, and would
-//     take it over, fails, reads again, and finds the job. Left alone
-//     after 3, the job is as after 2.
-//  4. The activation goes to every node, and what each answered is
+//     the OAM chooses another Trace Reference and claim and goes back to
+//     1. Left alone, the job has no answer of any node: resending it
+//     activates it, and deactivating it frees the subscriber.
+//  3. The trace target is read again and, if it still names the job,
+//     written again at the version read; if it names another job, or
+//     none, this job is removed without an activation. An OAM instance
+//     that took the target over between 1 and 2, having found no job,
+//     made it name its own attempt, with the same Trace Reference or
+//     another, and this job has lost. The write moves the version on, so
+//     that an instance that read the target before the job was there,
+//     and would take it over, fails, reads again, and finds the job.
+//     Left alone after 3, the job is as after 2.
+//  4. The trace target is read again and, if it still names the job,
+//     the activation goes to every node, and what each answered is
 //     written to the job. Left alone, some nodes have the Trace Session
 //     and the job does not say so: resending the job activates it on
 //     those that have no answer, and is no harm on the others.
 //
-// Of the creations of one subscriber at once, in any order, at most one
-// makes its job and activates it, and of two, exactly one does. Of three
-// or more, of which two choose the same Trace Reference, all may be
-// refused and none make a job, as the read of 3 decides for its own
-// moment alone. One of the two reads at 3 that the target names the
-// Trace Reference of a third, and so removes its job; before it does,
-// the other of the two writes the target back to the Trace Reference
-// that they share, finds that job, and yields to it; and the third reads
-// at 3 that the target names the Trace Reference of the two, and removes
-// its job too. The target is left naming no job, and the
-// next creation takes it over.
+// Of the creations of one subscriber at once, in any order, exactly one
+// makes its job and activates it, unless another request deactivates the
+// job. After the write of 3, no one writes the target until every node
+// has deactivated the job: a write at a version read before it fails, a
+// claim that reads the target after it finds the job, and the write of 3
+// of another attempt needs the target to name that attempt. So at most
+// one attempt passes 3. And one does: from the last write of the target
+// on, the target holds the claim of the attempt that wrote it, which no
+// other attempt writes. That attempt wrote its job, as one that cannot
+// chooses again and writes the target once more, so its read at 3 finds
+// its own claim.
 
 // maxTraceAttempts bounds the rounds of a write to the trace jobs that
 // other writers keep overtaking, and the Trace References that a new job
@@ -405,10 +412,12 @@ func (s *Server) CreateTraceJob(ctx context.Context, req TraceJobRequest) (Trace
 // steps 1 to 3 of the comment above, with the Trace Reference that it
 // chooses.
 func (s *Server) makeTraceJob(ctx context.Context, job *TraceJob) error {
-	identity := job.target()
 	for range maxTraceAttempts {
 		job.TraceReference = tracefile.TraceReference{MCC: s.plmn.MCC, MNC: s.plmn.MNC, TraceID: s.traceID()}
-		if err := s.claimTraceTarget(ctx, identity, job.TraceReference); err != nil {
+		// 128 random bits: two attempts that chose one Trace Reference for
+		// one subscriber at once do not choose one claim too.
+		job.Claim = rand.Text()
+		if err := s.claimTraceTarget(ctx, *job); err != nil {
 			return err
 		}
 		version, err := s.traceJobs.PutTraceJob(ctx, *job, "")
@@ -417,14 +426,15 @@ func (s *Server) makeTraceJob(ctx context.Context, job *TraceJob) error {
 			// subscriber, the next round finds the claim naming it and takes
 			// the claim over for another Trace Reference. If it traces this
 			// one, another request chose the same Trace Reference and wrote
-			// its job first, and the next round finds that job holding the
-			// subscriber.
+			// its job first: the next round finds that job holding the
+			// subscriber if the target names it, and takes the target over
+			// if not.
 			continue
 		}
 		if err != nil {
 			return err
 		}
-		err = s.holdTraceTarget(ctx, identity, job.TraceReference)
+		err = s.holdTraceTarget(ctx, *job)
 		if errors.Is(err, ErrConflict) {
 			if err := s.traceJobs.DeleteTraceJob(ctx, job.TraceReference, version); err != nil {
 				s.log.Warn("a trace job that lost its subscriber to another stays, never activated",
@@ -436,10 +446,11 @@ func (s *Server) makeTraceJob(ctx context.Context, job *TraceJob) error {
 	return fmt.Errorf("oam: no free Trace Reference in %d tries", maxTraceAttempts)
 }
 
-// claimTraceTarget writes the trace target of identity, naming ref, if
-// the subscriber has none, or one that holds no more (step 1). It is
-// ErrConflict when a job traces the subscriber.
-func (s *Server) claimTraceTarget(ctx context.Context, identity string, ref tracefile.TraceReference) error {
+// claimTraceTarget writes the trace target of the subscriber of job,
+// naming the job, if the subscriber has none, or one that holds no more
+// (step 1). It is ErrConflict when a job traces the subscriber.
+func (s *Server) claimTraceTarget(ctx context.Context, job TraceJob) error {
+	identity := job.target()
 	for range maxTraceAttempts {
 		held, version, err := s.traceJobs.TraceTarget(ctx, identity)
 		switch {
@@ -457,33 +468,30 @@ func (s *Server) claimTraceTarget(ctx context.Context, identity string, ref trac
 					ErrConflict, identity, held.TraceReference)
 			}
 		}
-		if _, err := s.traceJobs.PutTraceTarget(ctx, identity, TraceTarget{TraceReference: ref}, version); !errors.Is(err, ErrStale) {
+		target := TraceTarget{TraceReference: job.TraceReference, Claim: job.Claim}
+		if _, err := s.traceJobs.PutTraceTarget(ctx, identity, target, version); !errors.Is(err, ErrStale) {
 			return err
 		}
 	}
 	return errTraceGaveUp
 }
 
-// holdTraceTarget writes the trace target of identity again, at the
-// version that it has, if it names ref, the Trace Reference of a job just
-// written (step 3). It is ErrConflict when the target names another
-// Trace Reference, or none. What decides is the Trace Reference, not the
-// version that the claim left: another request that chose the same Trace
-// Reference may have written the target since, and a target read naming
-// ref names this job, the one job of ref while it is there. That holds
-// for the moment of the read alone: a target read naming another Trace
-// Reference may come back to ref afterwards, which can leave three or
-// more creations at once all refused (the comment above the steps).
-func (s *Server) holdTraceTarget(ctx context.Context, identity string, ref tracefile.TraceReference) error {
+// holdTraceTarget writes the trace target of the subscriber of job
+// again, at the version that it has, if it names the job (step 3). It is
+// ErrConflict when the target names another job, or none. The claim
+// decides, not the version that step 1 left: another attempt that chose
+// the same Trace Reference may have taken the target over since, and the
+// target then names the Trace Reference of the job but not the job.
+func (s *Server) holdTraceTarget(ctx context.Context, job TraceJob) error {
 	for range maxTraceAttempts {
-		held, version, err := s.traceJobs.TraceTarget(ctx, identity)
+		held, version, err := s.traceJobs.TraceTarget(ctx, job.target())
 		switch {
-		case errors.Is(err, ErrNotFound), err == nil && held.TraceReference != ref:
-			return fmt.Errorf("%w: while trace job %s was made, another request claimed %s, or freed it", ErrConflict, ref, identity)
+		case errors.Is(err, ErrNotFound), err == nil && !held.names(job):
+			return fmt.Errorf("%w: while trace job %s was made, another request claimed %s, or freed it", ErrConflict, job.TraceReference, job.target())
 		case err != nil:
 			return err
 		}
-		if _, err := s.traceJobs.PutTraceTarget(ctx, identity, held, version); !errors.Is(err, ErrStale) {
+		if _, err := s.traceJobs.PutTraceTarget(ctx, job.target(), held, version); !errors.Is(err, ErrStale) {
 			return err
 		}
 	}
@@ -491,8 +499,9 @@ func (s *Server) holdTraceTarget(ctx context.Context, identity string, ref trace
 }
 
 // targetHolds says whether the trace target held still keeps identity
-// from another job: whether its job is there, traces identity and is not
-// deactivated on every node.
+// from another job: whether the job of its Trace Reference is there, is
+// the job that it names, traces identity and is not deactivated on every
+// node.
 func (s *Server) targetHolds(ctx context.Context, identity string, held TraceTarget) (bool, error) {
 	job, _, err := s.traceJobs.TraceJob(ctx, held.TraceReference)
 	switch {
@@ -501,7 +510,7 @@ func (s *Server) targetHolds(ctx context.Context, identity string, held TraceTar
 	case err != nil:
 		return false, err
 	}
-	return job.target() == identity && !job.deactivated(), nil
+	return held.names(job) && job.target() == identity && !job.deactivated(), nil
 }
 
 // releaseTraceTarget removes the trace target of the subscriber of the
@@ -515,7 +524,7 @@ func (s *Server) releaseTraceTarget(ctx context.Context, job TraceJob) error {
 		if err != nil {
 			return err
 		}
-		if held.TraceReference != job.TraceReference {
+		if !held.names(job) {
 			return nil
 		}
 		if err := s.traceJobs.DeleteTraceTarget(ctx, job.target(), version); !errors.Is(err, ErrStale) {
@@ -593,7 +602,7 @@ func (s *Server) pushTraceJob(ctx context.Context, job TraceJob) (TraceJob, erro
 		if err != nil && !errors.Is(err, ErrNotFound) {
 			return job, err
 		}
-		if err != nil || held.TraceReference != job.TraceReference {
+		if err != nil || !held.names(job) {
 			return job, fmt.Errorf("%w: trace job %s does not hold its subscriber, whom another job may trace; deactivate it",
 				ErrConflict, job.TraceReference)
 		}
@@ -741,7 +750,7 @@ func (s *Server) traceJobRoutes(rt *routes) {
 			writeError(w, err)
 			return
 		}
-		writeJSON(w, http.StatusCreated, job)
+		writeJSON(w, http.StatusCreated, job.withoutClaim())
 	})
 	rt.handle(http.MethodGet, jobs, func(w http.ResponseWriter, r *http.Request) {
 		q, err := maintenance.ParseTraceSessionsQuery(r.URL.Query())
@@ -754,6 +763,9 @@ func (s *Server) traceJobRoutes(rt *routes) {
 			writeError(w, err)
 			return
 		}
+		for i, job := range list.TraceJobs {
+			list.TraceJobs[i] = job.withoutClaim()
+		}
 		writeJSON(w, http.StatusOK, list)
 	})
 	rt.handle(http.MethodGet, one, s.withTraceReference(func(w http.ResponseWriter, r *http.Request, ref tracefile.TraceReference) {
@@ -762,7 +774,7 @@ func (s *Server) traceJobRoutes(rt *routes) {
 			writeError(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, job)
+		writeJSON(w, http.StatusOK, job.withoutClaim())
 	}))
 	for _, action := range []struct {
 		name string
@@ -780,7 +792,7 @@ func (s *Server) traceJobRoutes(rt *routes) {
 				writeError(w, err)
 				return
 			}
-			writeJSON(w, http.StatusOK, job)
+			writeJSON(w, http.StatusOK, job.withoutClaim())
 		}))
 	}
 }
