@@ -3,6 +3,7 @@ package sip
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -217,26 +218,60 @@ func TestATargetRefreshWhoseContactDoesNotReadChangesNothing(t *testing.T) {
 
 // TestA2xxRecomputesTheRouteSetAndTheTarget: the 2xx that confirms an
 // early dialog gives it the route set of its Record-Route (RFC 3261
-// 13.2.2.4) and the remote target of its Contact (RFC 6141 4.7, 4.9),
-// and leaves the sequence numbers as the early dialog moved them.
+// 13.2.2.4), reversed so that the proxy nearest to the UAC comes first
+// (12.1.2), and the remote target of its Contact (RFC 6141 4.7, 4.9),
+// and leaves the sequence numbers as the early dialog moved them. Here
+// the 183 recorded only the proxy nearest to the callee, as a proxy
+// that mirrors Record-Route in the 2xx only does (13.2.2.4), and the
+// next request goes along the route set of the 2xx.
 func TestA2xxRecomputesTheRouteSetAndTheTarget(t *testing.T) {
 	invite := dialogInvite()
-	d, err := NewUACDialog(invite, dialogResponse(invite, 183))
+	progress := dialogResponse(invite, 183)
+	progress.Remove("Record-Route")
+	progress.Add("Record-Route", "<"+nearCallee+">")
+	d, err := NewUACDialog(invite, progress)
 	if err != nil {
 		t.Fatal(err)
 	}
 	d.NewRequest("PRACK")
 	ok := dialogResponse(invite, 200)
-	ok.Remove("Record-Route")
-	ok.Add("Record-Route", "<"+nearCaller+">")
 	const moved = "sip:moved@192.0.2.10:5060"
 	ok.Set("Contact", "<"+moved+">")
 	if err := d.confirmByUAC(ok); err != nil {
 		t.Fatal(err)
 	}
-	if d.State != DialogConfirmed || !reflect.DeepEqual(d.RouteSet, []string{nearCaller}) || d.LocalSeq != 2 || d.RemoteTarget != moved {
-		t.Errorf("after the 2xx: %s, route set %q, local seq %d, remote target %s; want Confirmed, the 2xx's route, 2, %s",
-			d.State, d.RouteSet, d.LocalSeq, d.RemoteTarget, moved)
+	wantRoutes := []string{nearCaller, nearCallee}
+	if d.State != DialogConfirmed || !reflect.DeepEqual(d.RouteSet, wantRoutes) || d.LocalSeq != 2 || d.RemoteTarget != moved {
+		t.Errorf("after the 2xx: %s, route set %q, local seq %d, remote target %s; want Confirmed, %q, 2, %s",
+			d.State, d.RouteSet, d.LocalSeq, d.RemoteTarget, wantRoutes, moved)
+	}
+	bye := d.NewRequest(BYE)
+	if got, want := bye.GetAll("Route"), []string{"<" + nearCaller + ">", "<" + nearCallee + ">"}; !reflect.DeepEqual(got, want) || bye.RequestURI != moved {
+		t.Errorf("BYE %s with Route %q, want BYE %s with Route %q", bye.RequestURI, got, moved, want)
+	}
+}
+
+// TestA2xxWhoseRecordRouteDoesNotReadLeavesTheEarlyDialog: a 2xx whose
+// Record-Route does not parse gives no route set to recompute (RFC 3261
+// 13.2.2.4), so confirmByUAC fails and the early dialog stays as it
+// was: its state, route set and remote target.
+func TestA2xxWhoseRecordRouteDoesNotReadLeavesTheEarlyDialog(t *testing.T) {
+	invite := dialogInvite()
+	d, err := NewUACDialog(invite, dialogResponse(invite, 183))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := d
+	before.RouteSet = slices.Clone(d.RouteSet)
+	ok := dialogResponse(invite, 200)
+	ok.Remove("Record-Route")
+	ok.Add("Record-Route", "<"+nearCaller)
+	ok.Set("Contact", "<sip:moved@192.0.2.10:5060>")
+	if err := d.confirmByUAC(ok); err == nil {
+		t.Fatal("a 2xx whose Record-Route does not parse confirmed the dialog")
+	}
+	if !reflect.DeepEqual(d, before) {
+		t.Errorf("after the 2xx: %+v\nwant the early dialog %+v", d, before)
 	}
 }
 
