@@ -342,8 +342,9 @@ func (d *Dialog) confirmByUAC(invite, ok *Message) error {
 }
 
 // refreshTarget is RFC 3261 12.2.1.2 for resp, a 2xx to a target refresh
-// request that this UA sent: its Contact, if it has one, is the remote
-// target from now on. This implementation reads "if present" as a
+// request that this UA sent, and RFC 6141 4.7 for a reliable provisional
+// response to one: its Contact, if it has one, is the remote target from
+// now on. This implementation reads "if present" as a
 // Contact that holds a URI: one with a sip or sips URI that does not
 // read still gives the dialog that URI, which then ends the dialog
 // (CallDialog.abandonUnreadable), while one that is no name-addr at all

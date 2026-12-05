@@ -276,8 +276,8 @@ func (c *OutgoingCall) deliver(resp *Message) {
 
 // receiveProvisional is RFC 3261 13.2.2.1: a 101-199 response with a To
 // tag creates an early dialog, one for each tag. A reliable response
-// also gets a PRACK within its dialog. It reports whether to pass resp
-// on.
+// also refreshes the remote target of its early dialog and gets a PRACK
+// within it. It reports whether to pass resp on.
 func (c *OutgoingCall) receiveProvisional(resp *Message) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -312,6 +312,13 @@ func (c *OutgoingCall) receiveProvisional(resp *Message) bool {
 	}
 	if reliable && !d.reliableInOrder(resp) {
 		return false
+	}
+	if reliable && d.dialog.State == DialogEarly {
+		// RFC 6141 4.7 and 4.9: a reliable provisional response refreshes
+		// the target of the early dialog, before its PRACK is built
+		// (RFC 3262 4). An unreliable one leaves the target as the
+		// response that created the dialog set it.
+		d.dialog.refreshTarget(resp)
 	}
 	d.sessionReceived(resp, reliable)
 	if resp.Allows(UPDATE) {
