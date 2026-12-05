@@ -28,6 +28,8 @@ jobs:
   # - web/lab and web/oam run their own job and the scenario that reads
   #   their page; deploy/cloud and deploy/k8s run the cloud or the
   #   kustomize job and the go job, whose tests read them.
+  # - The video kit (video/) runs the video job,
+  #   but its .md files run the slide-tests job as other documents do.
   # - deploy/compose checks the tables of docs/guide/*/capture.md and
   #   docs/guide/*/README.md against compose.yaml. A change of one of
   #   them runs that test in the compose-docs job.
@@ -48,6 +50,7 @@ jobs:
       web_oam: ${{ steps.diff.outputs.web_oam }}
       cloud: ${{ steps.diff.outputs.cloud }}
       kustomize: ${{ steps.diff.outputs.kustomize }}
+      video: ${{ steps.diff.outputs.video }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -202,6 +205,24 @@ jobs:
       - run: npm ci --no-fund --no-audit
       - run: npm test
       - run: npm run build
+
+  # The video kit: types, the script check of every episode and the
+  # tests of the timeline. Nothing is rendered.
+  video:
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.video == 'true'
+    defaults:
+      run:
+        working-directory: video
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.13.1
+      - run: npm ci --no-fund --no-audit
+      - run: npx tsc -p .
+      - run: npm test
 
   # The end-to-end jobs build their own images and take nothing from the
   # go job, so they start beside it rather than after it. all-passed
@@ -846,7 +867,7 @@ jobs:
   # since every job would then be skipped and so pass.
   all-passed:
     runs-on: ubuntu-latest
-    needs: [changes, docs, go, slide-tests, compose-docs, web-lab, web-oam, e2e, e2e-registration, e2e-oam, e2e-fm, e2e-admission, e2e-call, e2e-lab, e2e-sms, e2e-volte, e2e-esp, e2e-esp-encryption, e2e-mmtel, e2e-mrf, e2e-interconnect, e2e-h248, e2e-observability, e2e-maintenance-sip, e2e-maintenance-sms, e2e-maintenance-hss, e2e-trace, e2e-redundancy-registration-sms, e2e-redundancy-call-mrf, e2e-fault, cloud, kustomize]
+    needs: [changes, docs, go, slide-tests, compose-docs, web-lab, web-oam, e2e, e2e-registration, e2e-oam, e2e-fm, e2e-admission, e2e-call, e2e-lab, e2e-sms, e2e-volte, e2e-esp, e2e-esp-encryption, e2e-mmtel, e2e-mrf, e2e-interconnect, e2e-h248, e2e-observability, e2e-maintenance-sip, e2e-maintenance-sms, e2e-maintenance-hss, e2e-trace, e2e-redundancy-registration-sms, e2e-redundancy-call-mrf, e2e-fault, cloud, kustomize, video]
     if: always()
     steps:
       - name: no job failed or was cancelled

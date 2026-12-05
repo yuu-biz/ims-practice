@@ -1,0 +1,20 @@
+{
+  "name": "ims-video",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Kit for IMS explainer videos with Japanese captions, synthesised music and optional narration. Frames drawn by our own code on a 2D canvas, encoded by ffmpeg; one folder per episode under episodes/.",
+  "license": "Apache-2.0",
+  "scripts": {
+    "test": "node --test \"test/*.test.ts\""
+  },
+  "dependencies": {
+    "@fontsource/biz-udgothic": "5.3.0",
+    "@fontsource/biz-udpgothic": "5.3.0",
+    "@napi-rs/canvas": "1.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.0.10",
+    "typescript": "5.8.3"
+  }
+}

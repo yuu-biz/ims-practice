@@ -55,6 +55,9 @@ The rules, of which the first that matches a path applies:
               build embeds the placeholder in internal/lab/web, and no
               Go test reads web/.
   web/oam/    the same for the OAM screen: web-oam and e2e-oam.
+  video/      the video kit, other than its .md files: the video job.
+              The kit imports nothing from the rest of the repository,
+              and nothing imports it.
   deploy/cloud/
               the cloud job, and every Go package: the tests of
               deploy/k8s compare the manifests with these files, and
@@ -109,8 +112,10 @@ SCENARIO_GUIDES = re.compile(r"^docs/guide/en/(capture|interconnect|mmtel|mrf|os
 # What the tests of the slide generator read and check that the paths it
 # names exist.
 CITING = ("docs/book", "slides/decks")
+# The kit that renders explainer videos, with its own Node project.
+VIDEO_KIT = "video/"
 
-OUTPUTS = ("go_packages", "slides", "compose_docs", "guides", "scenarios", "web_lab", "web_oam", "cloud", "kustomize")
+OUTPUTS = ("go_packages", "slides", "compose_docs", "guides", "scenarios", "web_lab", "web_oam", "cloud", "kustomize", "video")
 ALL_PACKAGES = "./..."
 
 
@@ -125,7 +130,7 @@ class Selection:
 
     def everything(self):
         self.all_packages = True
-        self.flags.update({"slides", "scenarios", "web_lab", "web_oam", "cloud", "kustomize"})
+        self.flags.update({"slides", "scenarios", "web_lab", "web_oam", "cloud", "kustomize", "video"})
 
     def outputs(self):
         if self.all_packages:
@@ -203,6 +208,9 @@ def classify(path, root, selection):
                 selection.guides.append(stem)
             reason += f", and the end-to-end jobs that run the filters of {stem}"
         return "document", reason
+    if path.startswith(VIDEO_KIT):
+        selection.flags.add("video")
+        return "video", "the video kit: the video job"
     if path.startswith("web/lab/"):
         selection.flags.add("web_lab")
         return "web", "the Lab's web UI: web-lab and e2e-lab"
@@ -647,6 +655,7 @@ LOCAL = {
     "compose-docs": lambda outputs, job, base: [f"{GO} test -timeout 500s ./deploy/compose/..."],
     "web-lab": lambda outputs, job, base: ["(cd web/lab && npm ci && npm test && npm run build)"],
     "web-oam": lambda outputs, job, base: ["(cd web/oam && npm ci && npm test && npm run build)"],
+    "video": lambda outputs, job, base: [f"(cd {VIDEO_KIT} && npm ci && npx tsc -p . && npm test)"],
     "cloud": lambda outputs, job, base: cloud_commands(job),
     "kustomize": lambda outputs, job, base: re.findall(r"^\s+- run: (deploy/k8s/\S+.*)$", job, re.M),
 }
