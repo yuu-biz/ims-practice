@@ -76,12 +76,24 @@ func (i *ICSCF) session(st *sip.ServerTransaction) {
 	// A SIP URI that does not read, or text with no scheme, which is no
 	// Request-URI at all (RFC 3261 25.1), is a request the I-CSCF cannot
 	// proxy (16.3 item 1), which names no code for it: 400 (21.4.1) says
-	// what is wrong. Any other URI that names no identity reaches no user.
+	// what is wrong. The query to the HSS takes a public user identity,
+	// which is a SIP or a tel URI (TS 23.003 13.4), so a URI of another
+	// scheme gets 416 (RFC 3261 16.3 item 2). Any other URI that names no
+	// identity reaches no user.
+	//
+	// SIMPLIFIED: TS 24.229 5.3.2.1 step 1 a. A pres: or an im: URI is not
+	// translated to a public user identity, and gets the 416 of any other
+	// scheme. The clause does not say how to translate one, and no user of
+	// this project has a presentity or an instant inbox that one would
+	// name.
 	callee, err := ims.CanonicalURI(out.RequestURI)
 	if err != nil {
 		code := 404
-		if sip.MalformedRequestURI(out.RequestURI) {
+		switch {
+		case sip.MalformedRequestURI(out.RequestURI):
 			code = 400
+		case ims.UnsupportedScheme(out.RequestURI):
+			code = 416
 		}
 		st.Respond(sip.NewResponse(req, code, sip.NewTag()))
 		return

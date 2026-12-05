@@ -4,6 +4,7 @@
 package ims
 
 import (
+	"errors"
 	"net/netip"
 	"strconv"
 	"strings"
@@ -66,6 +67,19 @@ func CanonicalURI(uri string) (string, error) {
 		host = "[" + addr.String() + "]"
 	}
 	return u.Scheme + ":" + unescapeUnreserved(u.User) + "@" + host, nil
+}
+
+// UnsupportedScheme reports a Request-URI that reads as a URI
+// (sip.MalformedRequestURI does not report it) but is neither a SIP, a
+// SIPS nor a tel URI. A public user identity is a SIP or a tel URI (TS
+// 23.003 13.4), and the CSCFs route by no other scheme, so the CSCF that
+// would route by such a URI answers 416 (RFC 3261 16.3 item 2, 21.4.14).
+func UnsupportedScheme(uri string) bool {
+	if _, err := sip.ParseURI(uri); !errors.Is(err, sip.ErrNotSIPURI) {
+		return false
+	}
+	scheme, _, _ := strings.Cut(uri, ":")
+	return !strings.EqualFold(scheme, "tel")
 }
 
 // PublicIdentityKey is the key under which a public identity is kept

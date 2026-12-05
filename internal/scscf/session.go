@@ -168,7 +168,17 @@ func (s *SCSCF) originating(st *sip.ServerTransaction, out *sip.Message, behalf 
 
 // routeOriginating is steps 10 to 15 of TS 24.229 5.4.3.2, once no
 // application server is left to invoke: the request goes to where its
-// Route or its Request-URI says.
+// Route or its Request-URI says. The S-CSCF looks at the scheme of the
+// Request-URI only here, after the filter criteria (step 5 and NOTE
+// 11), so an application server sees the request whatever the scheme.
+//
+// SIMPLIFIED: TS 24.229 5.4.3.2 step 10. A pres: or an im: URI is not
+// forwarded as RFC 3861 says, by the SRV records of its domain, and a
+// service URN, which the step keeps in the Request-URI, is not routed
+// either: with no Route, they get the 416 of any scheme that the S-CSCF
+// does not route (forward). No user of this project has a presentity or
+// an instant inbox that such a URI would name, and the project has no
+// emergency service, which a service URN such as urn:service:sos names.
 func (s *SCSCF) routeOriginating(st *sip.ServerTransaction, out *sip.Message, log *slog.Logger) {
 	// Step 10: a tel URI is translated with ENUM, and so is a SIP URI of
 	// a global number with user=phone in the home domain, as the step
@@ -258,13 +268,19 @@ func (s *SCSCF) terminating(st *sip.ServerTransaction, out *sip.Message, log *sl
 	// there that does not read, or text with no scheme, which is no
 	// Request-URI at all (RFC 3261 25.1), is a request the S-CSCF cannot
 	// proxy (16.3 item 1), which names no code for it: 400 (21.4.1) says
-	// what is wrong. Any other URI that names no identity reaches no user.
+	// what is wrong. A served user is a public user identity, which is a
+	// SIP or a tel URI (TS 23.003 13.4), so a URI of another scheme gets
+	// 416 (RFC 3261 16.3 item 2). Any other URI that names no identity
+	// reaches no user.
 	callee, err := ims.CanonicalURI(out.RequestURI)
 	if err != nil {
 		s.record(st)
 		code := 404
-		if sip.MalformedRequestURI(out.RequestURI) {
+		switch {
+		case sip.MalformedRequestURI(out.RequestURI):
 			code = 400
+		case ims.UnsupportedScheme(out.RequestURI):
+			code = 416
 		}
 		s.respond(st, code, nil)
 		return
@@ -381,14 +397,20 @@ func (s *SCSCF) routeTerminating(st *sip.ServerTransaction, out *sip.Message, d 
 // forward sends out to its next hop: the top Route, or else the
 // Request-URI (RFC 3261 16.6 steps 6 and 7). answer, when not nil, sees
 // each response before it goes back. A next hop that does not read gets
-// 400, as in terminating; one that reads but leads nowhere gets 404.
+// 400, as in terminating. With no Route, a Request-URI of a scheme that
+// the S-CSCF does not route gets 416, as in terminating; a tel URI there
+// is one that step 10 of TS 24.229 5.4.3.2 did not translate. A next hop
+// that reads but leads nowhere gets 404.
 func (s *SCSCF) forward(st *sip.ServerTransaction, out *sip.Message, answer func(*sip.Message), log *slog.Logger) {
 	targets, err := s.nextHop(out)
 	if err != nil {
 		log.Warn("cannot route the request", "error", err.Error())
 		code := 404
-		if errors.Is(err, sip.ErrMalformedNextHop) {
+		switch {
+		case errors.Is(err, sip.ErrMalformedNextHop):
 			code = 400
+		case out.Get("Route") == "" && ims.UnsupportedScheme(out.RequestURI):
+			code = 416
 		}
 		s.respond(st, code, nil)
 		return
