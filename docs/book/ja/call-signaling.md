@@ -273,7 +273,8 @@ MMTel AS では、受けた側のダイアログが CANCEL で終わると、送
 | HSS が知らない着信者 | I-CSCF の `session` | LIA が成功でない | 404 Not Found | `TestCallToAnUnknownCalleeGets404` |
 | 未登録で、未登録のサービスも無い | I-CSCF の `session` | LIA が DIAMETER_ERROR_IDENTITY_NOT_REGISTERED | 480 Temporarily Unavailable | `TestCallToAnUnregisteredCalleeGets480` |
 | 未登録で、未登録のサービスがある | S-CSCF の `routeUnregistered` | どの AS も呼を引き受けない | 480 Temporarily Unavailable | `TestUnregisteredCalleeServices` |
-| SIP URI として読めない Request-URI | I-CSCF の `session`、S-CSCF の `terminating` と `forward`、P-CSCF の `initial` と `subsequent` | Request-URI が `sip.MalformedSIPURI` に当たるか、要求の送り手が書いた先頭の Route か Request-URI が読めず、`sip.NextHop` が `sip.ErrMalformedNextHop` を返す | 400 Bad Request | `TestARequestURIWithAHostInBracketsThatIsNoIPv6AddressGets400`、`TestARequestWhoseNextHopDoesNotReadGets400` |
+| SIP URI として読めない Request-URI | I-CSCF の `session`、S-CSCF の `terminating` と `forward`、P-CSCF の `initial` と `subsequent` | Request-URI が `sip.MalformedRequestURI` に当たる（読めない SIP URI か、スキームの無い文字列）か、要求の送り手が書いた先頭の Route か Request-URI が読めず、`sip.NextHop` が `sip.ErrMalformedNextHop` を返す | 400 Bad Request | `TestARequestURIWithAHostInBracketsThatIsNoIPv6AddressGets400`、`TestARequestWhoseNextHopDoesNotReadGets400`、`TestARequestURIWithNoSchemeGets400` |
+| CSCF が宛先を決めないスキームの Request-URI | I-CSCF の `session`、S-CSCF の `terminating` と `forward` | Request-URI が `ims.UnsupportedScheme` に当たる。URI として読めるが、SIP URI でも SIPS URI でも tel URI でもない。`forward` がこの応答を返すのは Route が残っていないときだけ | 416 Unsupported URI Scheme | `TestARequestURIOfAnotherSchemeGets416`、`TestACallToAnotherSchemeThroughTheAS` |
 
 ENUM の場合は、前の章で見た `routeOriginating` の部分が 404 を返します。HSS が知らない着信者と、未登録の着信者は、I-CSCF の次の部分が分けます。
 
@@ -310,6 +311,8 @@ ENUM の場合は、前の章で見た `routeOriginating` の部分が 404 を�
 選ばれた S-CSCF は、Server-Assignment-Type が UNREGISTERED_USER の SAR で利用者のプロファイルを受け取り、未登録の状態の iFC で MMTel AS に送ります（TS 24.229 5.4.3.3）。着信転送を設定していないので、AS は INVITE をそのまま送り返します。送る先の登録が無いので、S-CSCF の `routeUnregistered` が 480 を返します。
 
 応答を作ったノードは、その応答を運ぶ最初のパケットの送信元で分かります。このとき注意が要るのは MMTel AS です。AS は受けた応答を、自分の受けた側のダイアログに写して送り直します。そのため、キャプチャで AS から出た 480 を見つけても、作ったのは AS とは限りません。上の例で最初に 480 を送ったのは、S-CSCF から AS へのパケットです。ENUM の 404 も、S-CSCF が AS の新しい INVITE に応答したものです。
+
+ほかのスキームの Request-URI への 416 も、同じように AS を通ります。発信側の S-CSCF は Request-URI を見る前に iFC を当てるので（TS 24.229 5.4.3.2 の手順 5 と NOTE 11）、UE 1 の `mailto:` への INVITE は MMTel AS に届きます。この 416 は S-CSCF が AS の新しい INVITE に応答したもので、プロキシが理解しないスキームに返すと RFC 3261 16.3 の 2 が決めている応答です。CSCF が宛先を決めるのは、公開ユーザー識別子の 2 つの形である SIP URI と tel URI だけです（TS 23.003 13.4）。
 
 ![ENUM のレコードが無い番号では、S-CSCF が AS の新しい INVITE に 404 を返す](figures/05-call.unknown-number.r404.svg)
 
@@ -394,7 +397,7 @@ MMTel AS も、自分の 2 つのダイアログを終えます。UE 1 の BYE �
 | PRACK が来ないとき | RFC 3262 3 は、UAS が 5xx で断るよう勧める | UE は 500 で断る |
 | 鳴り続ける UE | RFC 3261 13.3.1.1 は、応答に時間のかかる UAS に、プロキシが INVITE を打ち切らないよう 1 分ごとに暫定応答を送ることを求める | UE は 1 分ごとに 180 を送る |
 | プロキシの Timer C | RFC 3261 16.6 の手順 11 は、Timer C を 3 分より長くすることを求める | 3 分 30 秒 |
-| Request-URI を読めない要求への応答 | RFC 3261 16.3 の 1 は、転送に使う部分の構文が誤っている要求を、プロキシがエラーの応答で断るとする。応答コードは決めていない | その Request-URI で宛先を決める CSCF が 400 Bad Request（RFC 3261 21.4.1）を返す。読めても利用者を指さない Request-URI は 404 Not Found（21.4.5）のまま |
+| Request-URI を読めない要求への応答 | RFC 3261 16.3 の 1 は、転送に使う部分の構文が誤っている要求を、プロキシがエラーの応答で断るとし、応答コードは決めていない。スキームの無い文字列は Request-URI ではない（25.1） | その Request-URI で宛先を決める CSCF が 400 Bad Request（RFC 3261 21.4.1）を返す。読めても利用者を指さない Request-URI は 404 Not Found（21.4.5）のまま。CSCF が宛先を決めないスキームの Request-URI には、16.3 の 2 が決める 416 を返す |
 
 このほかに、P-CSCF がダイアログの記録を保存先に置くこと、S-CSCF の `OriginalDialog` が 4 分で消えること、鳴っているあいだに着信者の側で切ると 603 Decline になることも、この実装の選択です。図は、この構成の動きを手順書から描いた模式図で、段の順は一例です。
 
@@ -412,6 +415,7 @@ MMTel AS も、自分の 2 つのダイアログを終えます。UE 1 の BYE �
 - `internal/icscf/icscf_test.go` の `TestCallToAnUnregisteredCalleeGets480` と `TestCallToAnUnknownCalleeGets404`。LIA が未登録を示すと 480、利用者がいないと 404 になることを確かめています。
 - `internal/scscf/unregistered_test.go` の `TestUnregisteredCalleeServices`。TERMINATING_UNREGISTERED の iFC の AS が INVITE をそのまま送り返すと、S-CSCF が 480 を返すことを確かめています。`internal/scscf/session_test.go` の `TestOriginatingCallToANumberWithoutENUMGets404` は、ENUM のレコードが無い番号が 404 になることを確かめています。
 - `internal/ue/brackets_test.go` の `TestARequestURIWithAHostInBracketsThatIsNoIPv6AddressGets400`。IMS 全体を 1 つのプロセスで動かし、角括弧の中のホストが IPv6 アドレスでない Request-URI の INVITE と MESSAGE が、発信側の S-CSCF、I-CSCF、着信側の S-CSCF のどこで断られても 400 になり、着信者に届かないことと、利用者を指さない Request-URI が 404 になることを確かめています。`internal/pcscf/brackets_test.go` の `TestARequestWhoseNextHopDoesNotReadGets400` は、P-CSCF でも同じ 400 になることを、UE からの要求、ダイアログの中の要求、UE への要求について確かめています。
+- `internal/ue/requesturischeme_test.go` の `TestARequestURIOfAnotherSchemeGets416` と `TestARequestURIWithNoSchemeGets400`。IMS 全体を 1 つのプロセスで動かし、`mailto:`、`im:`、`pres:`、`http:` の Request-URI の INVITE と MESSAGE が 416 に、スキームの無い文字列のものが 400 になることを、発信側の S-CSCF、I-CSCF、着信側の S-CSCF のそれぞれで確かめています。どれも着信者には届きません。ダイアログの中の BYE を S-CSCF に送っても同じ応答になることを確かめています。`internal/mmtel/requesturischeme_network_test.go` の `TestACallToAnotherSchemeThroughTheAS` は、`deploy/compose/hss.yaml` の iFC で、UE 1 の `mailto:` への INVITE が MMTel AS に届き、416 が UE 1 に返ることを確かめています。
 
 図は、この構成の動きを手順書から描いた模式図で、キャプチャそのものではありません。
 
