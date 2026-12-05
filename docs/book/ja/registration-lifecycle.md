@@ -337,7 +337,7 @@ I-CSCF は、Expires が 0 の REGISTER なので、UAR の User-Authorization-T
 	}
 ```
 
-数でない Expires や、Expires 0 を伴わない `*` のように、読めない期間は 0 でも 0 以外でもありません。そのため I-CSCF は HSS に問い合わせずに 400 を返します（RFC 3261 16.3）。期間が読めない REGISTER は、利用者が登録していてもいなくても同じ応答を受けます。数でない Contact の `expires` パラメータはこれに当たりません。3600 として扱うので（RFC 3261 10.2）、その REGISTER は 1 時間の登録として進みます。
+TS 29.228 が UAR の種類を決めているのは、期間が 0 のときと 0 でないときだけです。読めない Expires や、Expires 0 を伴わない `*` のように読めない期間には種類が無く、そうした REGISTER にどう応答するかを決めた文書もありません。HSS に問い合わせる前に 400 を返すのは、この実装の選択です。I-CSCF は REGISTER が書いていない期間を HSS に伝えず、その REGISTER は利用者が登録していてもいなくても同じ応答を受けます。読めない Contact の `expires` パラメータは別の場合です。RFC 3261 10.2 は 3600 として扱うよう勧めている（`SHOULD`）ので、その REGISTER は 1 時間の登録として進みます。このときも Expires ヘッダよりパラメータが優先されるので（RFC 3261 10.3 の手順 7）、`Expires: 0` と一緒に `;expires="0"` を付けた Contact は、登録の解除ではなく 1 時間の登録になります。
 
 Expires が 0 の解除は、DE_REGISTRATION（1）の UAR になります（TS 29.228 6.1.1）。HSS は担当の S-CSCF の名前を返し、I-CSCF はそこへ REGISTER を送ります。S-CSCF の `register` では、Expires が 0 の要求を、認証を求める前に次の分かれ道で扱います。
 
@@ -520,8 +520,8 @@ UE は `event` を見て、次の動きを決めます。`ue serve` では次の
 | 別の Contact の再登録 | `accept` | 新しい登録先に置き換える | 新しい id の `registered` と、古い登録先の `unregistered` | TS 24.229 5.4.2.1.2 |
 | 認証応答が誤っている | S-CSCF の `register` | 最初の登録なら HSS が担当を消す。再登録なら登録は残る | 403、AUTHENTICATION_FAILURE の SAR | TS 24.229 5.4.1.2.3B、TS 29.228 6.1.2.1 |
 | REGISTER に Contact が無い | I-CSCF の `register` から `accept`、`answerQuery` | 無い | Expires に何が入っていても `REGISTRATION` の UAR。保存した Contact と残りの期限の 200 OK。SAR、NOTIFY、第三者 REGISTER は無い | RFC 3261 10.2.3、10.3 |
-| Contact のある REGISTER の期間が読めない。name-addr でない Contact、Expires 0 を伴わない `*`、`expires` パラメータが無く Expires が読めない | I-CSCF の `register` | 無い | 400。UAR は送らない | RFC 3261 16.3、21.4.1、TS 29.228 6.1.1 |
-| REGISTER の Contact の `expires` パラメータが読めない | `sip.RequestedExpires` | 3600 として登録先を作る | `REGISTRATION` の UAR と、`expires=3600` の 200 OK | RFC 3261 10.2 |
+| Contact のある REGISTER の期間が読めない。name-addr でない Contact、Expires 0 を伴わない `*`、`expires` パラメータが無く Expires が読めない | I-CSCF の `register` | 無い | 400。UAR は送らない | この実装の選択。TS 29.228 6.1.1 はこの場合の UAR の種類を決めていない（RFC 3261 21.4.1） |
+| REGISTER の Contact の `expires` パラメータが読めない | `sip.RequestedExpires` | 3600 として登録先を作る | `REGISTRATION` の UAR と、`expires=3600` の 200 OK。S-CSCF の上限のほうが短ければその値 | RFC 3261 10.2（`SHOULD`） |
 | 解除で、登録が無いか期限が過ぎた | S-CSCF の `register` | 無い | 481 | TS 24.229 5.4.1.4.1 |
 | 解除で、`ip-assoc-yes` がある | S-CSCF の `register` | 無い | チャレンジし直さずに `deregister` へ | TS 24.229 5.4.1.4.1 |
 | 解除で、`ip-assoc-yes` が無い | S-CSCF の `register` | チャレンジを保存する | 401 | TS 24.229 5.4.1.4.1 |

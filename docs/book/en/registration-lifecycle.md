@@ -337,7 +337,7 @@ The I-CSCF changes the User-Authorization-Type of the UAR, since the REGISTER ha
 	}
 ```
 
-An interval that does not read, such as an Expires that is no number or a `*` without an Expires of 0, is neither zero nor anything else, so the I-CSCF answers 400 without asking the HSS (RFC 3261 16.3). Such a REGISTER gets the same answer whether the user is registered or not. An `expires` parameter of the Contact that is no number is not one of them: it counts as 3600 (RFC 3261 10.2), so the REGISTER goes on as a registration for an hour.
+TS 29.228 gives the UAR a type for an interval of zero and for one that is not. It gives none for an interval that cannot be read, such as an Expires that does not read or a `*` without an Expires of 0, and no text names the response to such a REGISTER. Answering it with 400 before the HSS is asked is the choice of this implementation: the I-CSCF claims no interval that the REGISTER did not state, and the REGISTER gets the same answer whether the user is registered or not. An `expires` parameter of the Contact that does not read is another case. RFC 3261 10.2 recommends (`SHOULD`) taking it as 3600, so the REGISTER goes on as a registration for an hour. The parameter still decides over the Expires header (RFC 3261 10.3 step 7), so a Contact with `;expires="0"` beside an `Expires: 0` registers for an hour instead of deregistering.
 
 The deregistration with an Expires of 0 gets a UAR with DE_REGISTRATION (1) (TS 29.228 6.1.1). The HSS returns the name of the serving S-CSCF, and the I-CSCF sends the REGISTER there. In `register` of the S-CSCF, a request with an Expires of 0 takes this branch before any challenge.
 
@@ -520,8 +520,8 @@ The iFC of this setup is SESSION_CONTINUED, so the case of the last row does not
 | A re-registration of another Contact | `accept` | The new binding replaces the old | `registered` with a new id, and `unregistered` for the old binding | TS 24.229 5.4.2.1.2 |
 | The answer is wrong | `register` of the S-CSCF | At an initial registration the HSS removes the serving S-CSCF. At a re-registration the registration stays | 403, a SAR with AUTHENTICATION_FAILURE | TS 24.229 5.4.1.2.3B, TS 29.228 6.1.2.1 |
 | The REGISTER has no Contact | `register` of the I-CSCF, then `accept` and `answerQuery` | None | A UAR with `REGISTRATION` whatever the Expires holds, and a 200 OK with the stored Contact and the expiry left. No SAR, no NOTIFY, no third-party REGISTER | RFC 3261 10.2.3, 10.3 |
-| The interval of a REGISTER with a Contact cannot be read: a Contact that is no name-addr, a `*` without an Expires of 0, or an Expires that does not read with no `expires` parameter | `register` of the I-CSCF | None | 400, with no UAR | RFC 3261 16.3, 21.4.1, TS 29.228 6.1.1 |
-| The `expires` parameter of the Contact of a REGISTER does not read | `sip.RequestedExpires` | The binding, as for 3600 | A UAR with `REGISTRATION`, and a 200 OK with `expires=3600` | RFC 3261 10.2 |
+| The interval of a REGISTER with a Contact cannot be read: a Contact that is no name-addr, a `*` without an Expires of 0, or an Expires that does not read with no `expires` parameter | `register` of the I-CSCF | None | 400, with no UAR | A choice of this implementation: TS 29.228 6.1.1 names no UAR type for it (RFC 3261 21.4.1) |
+| The `expires` parameter of the Contact of a REGISTER does not read | `sip.RequestedExpires` | The binding, as for 3600 | A UAR with `REGISTRATION`, and a 200 OK with `expires=3600`, or the S-CSCF's maximum if that is shorter | RFC 3261 10.2 (`SHOULD`) |
 | A deregistration with no registration, or one past its expiry | `register` of the S-CSCF | None | 481 | TS 24.229 5.4.1.4.1 |
 | A deregistration with `ip-assoc-yes` | `register` of the S-CSCF | None | On to `deregister` without a new challenge | TS 24.229 5.4.1.4.1 |
 | A deregistration without `ip-assoc-yes` | `register` of the S-CSCF | A challenge is stored | 401 | TS 24.229 5.4.1.4.1 |
