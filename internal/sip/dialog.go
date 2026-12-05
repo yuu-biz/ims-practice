@@ -326,18 +326,22 @@ func tagOf(value string) string {
 
 // confirmByUAC is RFC 3261 13.2.2.4: a 2xx for an early dialog makes it
 // confirmed, and the route set is recomputed from the Record-Route of
-// the 2xx. The 2xx also refreshes the remote target with its Contact,
-// as a 2xx to a target refresh request does, which RFC 6141 4.7 and 4.9
-// apply to the early dialogs of an initial INVITE. The sequence numbers
-// stay: requests sent within the early dialog have already moved them on.
-func (d *Dialog) confirmByUAC(invite, ok *Message) error {
-	confirmed, err := NewUACDialog(invite, ok)
+// the 2xx. The 2xx also refreshes the remote target with its Contact, if
+// it has one, as a 2xx to a target refresh request does, which RFC 6141
+// 4.7 and 4.9 apply to the early dialogs of an initial INVITE: without
+// one the target of the early dialog stays. The sequence numbers stay:
+// requests sent within the early dialog have already moved them on. On
+// an error nothing changes.
+func (d *Dialog) confirmByUAC(ok *Message) error {
+	routes, err := recordRouteURIs(ok)
 	if err != nil {
 		return err
 	}
+	// As in NewUACDialog, the proxy nearest to the UAC comes first.
+	slices.Reverse(routes)
 	d.State = DialogConfirmed
-	d.RouteSet = confirmed.RouteSet
-	d.RemoteTarget = confirmed.RemoteTarget
+	d.RouteSet = routes
+	d.refreshTarget(ok)
 	return nil
 }
 
@@ -349,9 +353,12 @@ func (d *Dialog) confirmByUAC(invite, ok *Message) error {
 // read still gives the dialog that URI, which then ends the dialog
 // (CallDialog.abandonUnreadable), while one that is no name-addr at all
 // holds no URI to take, and the target stays as it was. The 2xx to the
-// INVITE is read the same way: a Contact with no URI in it makes no
-// dialog (NewUACDialog), and one with a URI that does not read makes a
-// dialog that the UA then ends.
+// INVITE is read the same way: a Contact with no URI in it leaves the
+// target of the early dialog that the 2xx confirms (confirmByUAC), and
+// makes no dialog when there is none to confirm (NewUACDialog), as a
+// 2xx that creates a dialog has no other target to give it; one with a
+// URI that does not read gives the dialog that URI, and the UA then
+// ends it.
 func (d *Dialog) refreshTarget(resp *Message) {
 	if target, err := contactURI(resp); err == nil {
 		d.RemoteTarget = target
