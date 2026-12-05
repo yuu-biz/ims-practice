@@ -397,7 +397,7 @@ UE が `+g.3gpp.smsip` を付けずに登録したときは、PUR は送られ�
 
 ## バインディングを取得する
 
-登録済みの UE は、S-CSCF が自分について何を持っているかを問い合わせられます。Contact の無い REGISTER を送ります（RFC 3261 10.2.3、TS 24.229 5.1.1.4.1）。S-CSCF は、ほかの REGISTER と同じように認証してから、持っている Contact と、その有効期間の残りを Contact の `expires` に入れて 200 OK を返します（RFC 3261 10.3 の手順 8）。この REGISTER の Expires ヘッダは有効期間ではないので、S-CSCF は読みません。
+登録済みの UE は、S-CSCF が自分について何を持っているかを問い合わせられます。Contact の無い REGISTER を送ります（RFC 3261 10.2.3、TS 24.229 5.1.1.4.1）。S-CSCF は、ほかの REGISTER と同じように認証してから、持っている Contact と、その有効期間の残りを Contact の `expires` に入れて 200 OK を返します（RFC 3261 10.3 の手順 8）。この REGISTER の Expires ヘッダは有効期間ではないので、S-CSCF は読みません。I-CSCF も読まず、Expires に何が入っていても `User-Authorization-Type` を **`REGISTRATION`**（0）にした UAR を送ります。
 
 取得では、何も変わりません。S-CSCF は Contact とその期限をそのままにし、HSS への SAR も、NOTIFY も、第三者 REGISTER も送りません。HSS と購読者が知ることが無いためです。
 

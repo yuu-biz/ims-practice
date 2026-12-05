@@ -283,7 +283,7 @@ Contact の無い REGISTER は、登録を変えません。S-CSCF が利用者�
 	}
 ```
 
-`answerQuery` は、保存した Contact と、その期限の残りを Contact の `expires` に入れた 200 OK を返します（RFC 3261 10.3 の手順 8）。登録が無い利用者には、Contact の無い 200 OK を返し、登録先を作りません。どちらの場合も、登録先の Contact も期限も変えず、HSS への SAR も、NOTIFY も、第三者 REGISTER も送りません。HSS と購読者に知らせる変化が無いからです。この要求の Expires ヘッダは期間ではないので、S-CSCF は読みません。P-CSCF も、この 200 OK を UE に渡し、IP の対応付けはそのままにします。
+`answerQuery` は、保存した Contact と、その期限の残りを Contact の `expires` に入れた 200 OK を返します（RFC 3261 10.3 の手順 8）。登録が無い利用者には、Contact の無い 200 OK を返し、登録先を作りません。どちらの場合も、登録先の Contact も期限も変えず、HSS への SAR も、NOTIFY も、第三者 REGISTER も送りません。HSS と購読者に知らせる変化が無いからです。この要求の Expires ヘッダは期間ではないので、S-CSCF は読みません。I-CSCF もこのヘッダを読まず、何が入っていても `REGISTRATION` の UAR で HSS に問い合わせます。P-CSCF も、この 200 OK を UE に渡し、IP の対応付けはそのままにします。
 
 ## 登録はどう終わるのか
 
@@ -322,16 +322,18 @@ I-CSCF は、Expires が 0 の REGISTER なので、UAR の User-Authorization-T
 [internal/icscf/icscf.go](../../../internal/icscf/icscf.go)
 
 ```go
-	seconds, _, err := sip.RequestedExpires(req)
-	if err != nil {
-		st.Respond(sip.NewResponse(req, 400, sip.NewTag()))
-		return
-	}
-	// TS 29.228 6.1.1: DE_REGISTRATION when the REGISTER asks for an
-	// interval of zero.
 	uat := cx.Registration
-	if seconds == 0 {
-		uat = cx.DeRegistration
+	if req.Get("Contact") != "" {
+		seconds, _, err := sip.RequestedExpires(req)
+		if err != nil {
+			st.Respond(sip.NewResponse(req, 400, sip.NewTag()))
+			return
+		}
+		// TS 29.228 6.1.1: DE_REGISTRATION when the REGISTER asks for an
+		// interval of zero.
+		if seconds == 0 {
+			uat = cx.DeRegistration
+		}
 	}
 ```
 
@@ -517,8 +519,8 @@ UE は `event` を見て、次の動きを決めます。`ue serve` では次の
 | 同じ Contact の再登録 | `accept` | 期限を延ばす。contact の id は引き継ぐ | RE_REGISTRATION の SAR、`refreshed` の NOTIFY | TS 24.229 5.4.2.1.2 |
 | 別の Contact の再登録 | `accept` | 新しい登録先に置き換える | 新しい id の `registered` と、古い登録先の `unregistered` | TS 24.229 5.4.2.1.2 |
 | 認証応答が誤っている | S-CSCF の `register` | 最初の登録なら HSS が担当を消す。再登録なら登録は残る | 403、AUTHENTICATION_FAILURE の SAR | TS 24.229 5.4.1.2.3B、TS 29.228 6.1.2.1 |
-| REGISTER に Contact が無い | `accept` から `answerQuery` | 無い | 保存した Contact と残りの期限の 200 OK。SAR、NOTIFY、第三者 REGISTER は無い | RFC 3261 10.2.3、10.3 |
-| REGISTER の期間が読めない。name-addr でない Contact、Expires 0 を伴わない `*`、`expires` パラメータが無く Expires が読めない | I-CSCF の `register` | 無い | 400。UAR は送らない | RFC 3261 16.3、21.4.1、TS 29.228 6.1.1 |
+| REGISTER に Contact が無い | I-CSCF の `register` から `accept`、`answerQuery` | 無い | Expires に何が入っていても `REGISTRATION` の UAR。保存した Contact と残りの期限の 200 OK。SAR、NOTIFY、第三者 REGISTER は無い | RFC 3261 10.2.3、10.3 |
+| Contact のある REGISTER の期間が読めない。name-addr でない Contact、Expires 0 を伴わない `*`、`expires` パラメータが無く Expires が読めない | I-CSCF の `register` | 無い | 400。UAR は送らない | RFC 3261 16.3、21.4.1、TS 29.228 6.1.1 |
 | REGISTER の Contact の `expires` パラメータが読めない | `sip.RequestedExpires` | 3600 として登録先を作る | `REGISTRATION` の UAR と、`expires=3600` の 200 OK | RFC 3261 10.2 |
 | 解除で、登録が無いか期限が過ぎた | S-CSCF の `register` | 無い | 481 | TS 24.229 5.4.1.4.1 |
 | 解除で、`ip-assoc-yes` がある | S-CSCF の `register` | 無い | チャレンジし直さずに `deregister` へ | TS 24.229 5.4.1.4.1 |
@@ -582,7 +584,7 @@ UE は自分を登録するので、REGISTER の From と To は同じ識別子�
 - `internal/scscf/regevent_test.go` の `TestRegistrationTerminationByTheHSS` と `TestRegistrationTerminationReasons`。PERMANENT_TERMINATION の RTR で `rejected`、SERVER_CHANGE で `deactivated` の NOTIFY になること、RTA が DIAMETER_SUCCESS で SAR を送らないこと、扱わない Reason-Code に DIAMETER_UNABLE_TO_COMPLY を返すことを確かめています。登録が残っているあいだは、`ip-assoc-yes` の無い解除の要求が 401 を受けることも、この試験が確かめています。
 - `internal/ue/regevent_test.go` の `TestRemovedSubscriptionIsDeregisteredThroughTheWholeIMS`。HSS から加入を削除すると、UE に `rejected` の NOTIFY が届き、そのあとの REGISTER が 403 になることを確かめています。
 - `internal/scscf/scscf_test.go` の `TestFailedReauthenticationKeepsTheRegistrationExpiry`。再登録で認証応答を誤ると 403 になり、登録は期限まで残ることを確かめています。
-- 同じファイルの `TestRegisterWithoutContactFetchesTheBinding`。Contact の無い REGISTER が認証されること、保存した Contact と期限を返して変えないこと、SAR を送らないこと、登録の無い利用者には Contact の無い 200 OK を返すことを確かめています。
+- 同じファイルの `TestRegisterWithoutContactFetchesTheBinding`。Contact の無い REGISTER が認証されること、保存した Contact と期限を返して変えないこと、SAR を送らないこと、登録の無い利用者には Contact の無い 200 OK を返すことを確かめています。読めない Expires があっても同じです。`internal/ue/registercontact_test.go` の `TestAFetchDoesNotReadItsExpiresThroughTheWholeIMS` は IMS 全体を動かし、Contact の無い REGISTER が、Expires が 0 でも、読めなくても、無くても、利用者が登録していてもいなくても 200 を受け、登録の状態が変わらないことを確かめています。
 - `internal/icscf/expiry_test.go` の `TestARegisterWhoseIntervalDoesNotReadGets400WithoutAUAR` と `TestTheIntervalOfARegisterPicksTheUserAuthorizationType`。期間が読めない REGISTER が、登録している利用者でもしていない利用者でも 400 を受け、UAR を送らないことを確かめています。期間が 0 なら DE_REGISTRATION の UAR に、ほかの期間か期間が無いときは `REGISTRATION` の UAR になることも確かめています。読めない `expires` パラメータが 3600 になることと、`expires` パラメータがあれば読めない Expires より優先されることも確かめています。`internal/ue/registercontact_test.go` の `TestARegisterWhoseIntervalDoesNotReadGetsTheSame400WhetherRegisteredOrNot` は IMS 全体を動かし、この 400 で登録の状態が変わらないことを確かめています。同じファイルの `TestAMalformedExpiresParameterRegistersForAnHour` は読めない `expires` パラメータの REGISTER で、前に登録していてもいなくても利用者が登録され、200 OK が `expires=3600` を返すことを確かめています。
 - `internal/lab/registrations_test.go` の `TestRegistration` と `TestThirdPartyRegisterIsNoRegistrationOfTheUE`。ラボが 200 OK と NOTIFY から識別子ごとの行を作ることと、第三者 REGISTER が行を変えないことを確かめています。
 

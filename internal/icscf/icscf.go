@@ -148,31 +148,42 @@ func (i *ICSCF) register(st *sip.ServerTransaction) {
 		st.Respond(sip.NewResponse(req, 400, sip.NewTag()))
 		return
 	}
-	// TS 29.228 table 6.1.1.1 picks the UAR from the interval that the
-	// REGISTER asks for, zero or not. An interval that cannot be read is
-	// neither: a Contact that is no name-addr, "*" without an Expires of 0
-	// (RFC 3261 10.2.2), or an Expires that does not read where no expires
-	// parameter decides (an expires parameter that does not read counts
-	// as 3600, sip.RequestedExpires). Taking it as either would claim what
-	// the REGISTER does not ask. This implementation counts the interval
-	// among the parts that the I-CSCF forwards by and that have to read
-	// (RFC 3261 16.3 item 1), so such a REGISTER gets 400 (21.4.1) before
-	// the HSS is asked, whether the user is registered or not.
+	// A REGISTER without a Contact fetches the bindings and changes none
+	// (RFC 3261 10.2.3). TS 24.229 3.1 reads the registration expiration
+	// interval as RFC 3261 says, and a registrar does not read one for
+	// such a REGISTER (10.3 step 6). So a fetch asks for no interval, and
+	// goes to the HSS as a REGISTRATION, like the reregistration whose
+	// procedure it follows (TS 24.229 5.1.1.4.1), whatever its Expires
+	// holds.
+	//
+	// Any other REGISTER asks for an interval, from which TS 29.228 table
+	// 6.1.1.1 picks the UAR, zero or not. The table names none for an
+	// interval that cannot be read: a Contact that is no name-addr, "*"
+	// without an Expires of 0 (RFC 3261 10.2.2), or an Expires that does
+	// not read where no expires parameter decides (an expires parameter
+	// that does not read counts as 3600, sip.RequestedExpires). Taking it
+	// as either would claim what the REGISTER does not ask. This
+	// implementation counts the interval among the parts that the I-CSCF
+	// acts on and that have to read (RFC 3261 16.3 item 1), so such a
+	// REGISTER gets 400 (21.4.1) before the HSS is asked, whether the user
+	// is registered or not.
 	//
 	// The Contact URI is no such part, and is the S-CSCF's to refuse. So
 	// one that does not read, with an interval of zero, still goes to the
 	// HSS as a DE_REGISTRATION: a user who is not registered gets the 403
 	// of that, and a registered user the 400 of the S-CSCF.
-	seconds, _, err := sip.RequestedExpires(req)
-	if err != nil {
-		st.Respond(sip.NewResponse(req, 400, sip.NewTag()))
-		return
-	}
-	// TS 29.228 6.1.1: DE_REGISTRATION when the REGISTER asks for an
-	// interval of zero.
 	uat := cx.Registration
-	if seconds == 0 {
-		uat = cx.DeRegistration
+	if req.Get("Contact") != "" {
+		seconds, _, err := sip.RequestedExpires(req)
+		if err != nil {
+			st.Respond(sip.NewResponse(req, 400, sip.NewTag()))
+			return
+		}
+		// TS 29.228 6.1.1: DE_REGISTRATION when the REGISTER asks for an
+		// interval of zero.
+		if seconds == 0 {
+			uat = cx.DeRegistration
+		}
 	}
 	log := i.log.With("private_identity", privateID, "public_identity", publicID, "call_id", req.Get("Call-ID"))
 
