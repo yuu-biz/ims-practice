@@ -363,9 +363,13 @@ A UE that registers without `+g.3gpp.smsip` gets no PUR: the NOTIFY tells the IP
 
 A registered UE can ask what the S-CSCF holds for it: it sends a REGISTER without a Contact (RFC 3261 10.2.3, TS 24.229 5.1.1.4.1). The S-CSCF authenticates it like any other REGISTER, and then answers 200 OK with the contact it holds and what is left of its interval, as `expires` in Contact (RFC 3261 10.3 step 8). The Expires header field of such a REGISTER is not an interval, so the S-CSCF ignores it. So does the I-CSCF: it sends a UAR with `User-Authorization-Type` **`REGISTRATION`** (0) whatever the Expires holds.
 
-A fetch changes nothing. The S-CSCF keeps the contact and the time it expires, and sends no SAR to the HSS, no NOTIFY and no third-party REGISTER. The HSS and the subscribers have nothing to learn.
+For a registered user, a fetch changes nothing. The S-CSCF keeps the contact and the time it expires, and sends no SAR to the HSS, no NOTIFY and no third-party REGISTER. The HSS and the subscribers have nothing to learn.
 
-A user who is not registered gets 200 OK without a Contact after the same authentication. The S-CSCF makes no binding for it (RFC 3261 10.3 step 6).
+A user who is not registered gets 200 OK without a Contact after the same authentication. The S-CSCF makes no binding for it (RFC 3261 10.3 step 6), and sends no SAR. The HSS still keeps something of the fetch: the challenge. A REGISTER that answers no challenge is a first registration to the S-CSCF (TS 24.229 5.4.1.2.1), so the S-CSCF sends a MAR, and the HSS stores the S-CSCF's name and marks the authentication as pending, as in step 5 (TS 29.228 6.3.1). Only a SAR takes the mark away: one that registers the user, or one that tells of an authentication that failed or timed out (TS 29.228 6.1.2.1). This authentication succeeded and registered nothing, so no SAR follows the 200 OK, and the HSS keeps the name with the user Not Registered. When the UE does not answer the challenge, the SAR with `AUTHENTICATION_TIMEOUT` at the end of reg-await-auth clears both, as in step 6.
+
+A REGISTER with `Contact: *` and Expires 0 after such a fetch gets 481 Call/Transaction Does Not Exist, where before the fetch it got 403 Forbidden. The I-CSCF's UAR with `DE_REGISTRATION` finds the mark set, so the HSS answers with the stored name (TS 29.228 6.1.1.1 step 6), and the S-CSCF has no contact to remove (TS 24.229 5.4.1.4.1 item 1). The next registration of the user goes to that S-CSCF, and its SAR clears the mark.
+
+TS 24.229 5.1.1.4.1 has a UE fetch its bindings only after its initial registration, and names nothing for a fetch from a user who is not registered. This implementation adds no handling for it: what the HSS keeps follows from the steps above.
 
 ## Deregistration
 

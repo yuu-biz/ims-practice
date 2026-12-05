@@ -58,6 +58,14 @@ func TestRegistrationSurvivesTheLossOfAnHSSInstance(t *testing.T) {
 // the subscription of privateID.
 func registrationState(t *testing.T, n testNetwork, privateID string) string {
 	t.Helper()
+	state, _ := subscriptionState(t, n, privateID)
+	return state
+}
+
+// subscriptionState is registrationState with the S-CSCF name that the
+// HSS holds for the subscription, "" for none.
+func subscriptionState(t *testing.T, n testNetwork, privateID string) (state, serverName string) {
+	t.Helper()
 	w := httptest.NewRecorder()
 	n.provisioning.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/subscriptions/"+privateID, nil))
 	if w.Code != http.StatusOK {
@@ -65,9 +73,10 @@ func registrationState(t *testing.T, n testNetwork, privateID string) string {
 	}
 	var got struct {
 		RegistrationState string `json:"registration_state"`
+		ServerName        string `json:"server_name"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
 		t.Fatalf("%s: %v", w.Body, err)
 	}
-	return got.RegistrationState
+	return got.RegistrationState, got.ServerName
 }

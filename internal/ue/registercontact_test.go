@@ -284,6 +284,48 @@ func TestARegisterThatFetchesOrRemovesEveryBindingThroughTheWholeIMS(t *testing.
 	}
 }
 
+// TestAFetchByAUserWhoIsNotRegisteredLeavesTheSCSCFAtTheHSS runs the
+// whole IMS. The S-CSCF challenges a REGISTER without a Contact from a
+// user who is not registered as any unprotected REGISTER (TS 24.229
+// 5.4.1.2.1): its MAR has the HSS store the S-CSCF name and set the
+// authentication pending flag (TS 29.228 6.3.1 step 5). After the
+// challenge response the fetch gets 200 and no SAR follows, since no
+// binding was made (RFC 3261 10.3 step 6), so the HSS keeps that name
+// with the user Not Registered. A "*" with an Expires of 0 then gets the
+// stored S-CSCF name in the UAA of the I-CSCF (TS 29.228 6.1.1.1 step
+// 6), and the S-CSCF, which has no contact to remove, answers 481 (TS
+// 24.229 5.4.1.4.1 item 1), where the same REGISTER before the fetch
+// got 403. A registration afterwards goes to that S-CSCF as usual.
+func TestAFetchByAUserWhoIsNotRegisteredLeavesTheSCSCFAtTheHSS(t *testing.T) {
+	n := networkWith(t, time.Second, time.Hour)
+	device := stack(t, func(*sip.ServerTransaction) {})
+	pcscf := sip.Destination{Transport: sip.UDP, Addr: n.pcscf}
+	removeAll := []sip.HeaderField{{Name: "Contact", Value: "*"}, {Name: "Expires", Value: "0"}}
+	u := &digestUA{t: t, s: device, pcscf: pcscf, private: impi2, public: impu2, password: password2, callID: sip.NewCallID()}
+	if got := u.registerWith(removeAll...); got != 403 {
+		t.Errorf("removal before the fetch got %d, want 403", got)
+	}
+	if state, name := subscriptionState(t, n, impi2); state != "Not Registered" || name != "" {
+		t.Errorf("before the fetch the HSS has the user as %q at %q, want Not Registered and no S-CSCF", state, name)
+	}
+	if got := u.registerWith(); got != 200 {
+		t.Fatalf("fetch got %d, want 200", got)
+	}
+	state, name := subscriptionState(t, n, impi2)
+	if state != "Not Registered" || name == "" {
+		t.Errorf("after the fetch the HSS has the user as %q at %q, want Not Registered with the S-CSCF of the challenge", state, name)
+	}
+	if got := u.registerWith(removeAll...); got != 481 {
+		t.Errorf("removal after the fetch got %d, want 481", got)
+	}
+	if got := u.register("<sip:ue@192.0.2.10:5060>;expires=600"); got != 200 {
+		t.Fatalf("registration after the fetch got %d, want 200", got)
+	}
+	if state, after := subscriptionState(t, n, impi2); state != "Registered" || after != name {
+		t.Errorf("after the registration the HSS has the user as %q at %q, want Registered at %q", state, after, name)
+	}
+}
+
 // TestAFetchDoesNotReadItsExpiresThroughTheWholeIMS: a REGISTER without
 // a Contact fetches the bindings and changes none (RFC 3261 10.2.3), and
 // asks for no interval, so neither the I-CSCF nor the S-CSCF reads its

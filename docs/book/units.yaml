@@ -220,9 +220,12 @@ units:
       - internal/scscf/scscf.go:answerQuery
     tests:
       - internal/scscf/scscf_test.go:TestRegisterWithoutContactFetchesTheBinding
+      - internal/ue/registercontact_test.go:TestAFetchDoesNotReadItsExpiresThroughTheWholeIMS
+      - internal/ue/registercontact_test.go:TestAFetchByAUserWhoIsNotRegisteredLeavesTheSCSCFAtTheHSS
     standards:
-      - RFC 3261 10.2.3, 10.3 step 8
-      - TS 24.229 V18.11.0 5.1.1.4.1
+      - RFC 3261 10.2.3, 10.3 steps 6 and 8
+      - TS 24.229 V20.1.0 5.1.1.4.1, 5.4.1.2.1, 5.4.1.4.1
+      - TS 29.228 V20.0.0 6.1.1.1, 6.1.2.1, 6.3.1
     evidence: [code, test]
     verified: e78e1059d44bb0b663f931ca5c9af698432261ce
   - id: registration-lab-view

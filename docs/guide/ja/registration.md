@@ -399,9 +399,13 @@ UE が `+g.3gpp.smsip` を付けずに登録したときは、PUR は送られ�
 
 登録済みの UE は、S-CSCF が自分について何を持っているかを問い合わせられます。Contact の無い REGISTER を送ります（RFC 3261 10.2.3、TS 24.229 5.1.1.4.1）。S-CSCF は、ほかの REGISTER と同じように認証してから、持っている Contact と、その有効期間の残りを Contact の `expires` に入れて 200 OK を返します（RFC 3261 10.3 の手順 8）。この REGISTER の Expires ヘッダは有効期間ではないので、S-CSCF は読みません。I-CSCF も読まず、Expires に何が入っていても `User-Authorization-Type` を **`REGISTRATION`**（0）にした UAR を送ります。
 
-取得では、何も変わりません。S-CSCF は Contact とその期限をそのままにし、HSS への SAR も、NOTIFY も、第三者 REGISTER も送りません。HSS と購読者が知ることが無いためです。
+登録している利用者では取得で何も変わりません。S-CSCF は Contact とその期限をそのままにし、HSS への SAR も、NOTIFY も、第三者 REGISTER も送りません。HSS と購読者が知ることが無いためです。
 
-登録していない利用者には、同じ認証のあとで、Contact の無い 200 OK を返します。S-CSCF はその利用者のバインディングを作りません（RFC 3261 10.3 の手順 6）。
+登録していない利用者には、同じ認証のあとで、Contact の無い 200 OK を返します。S-CSCF はその利用者のバインディングを作らず（RFC 3261 10.3 の手順 6）、SAR も送りません。それでも HSS には、取得のときのチャレンジが残ります。チャレンジに答えていない REGISTER は S-CSCF にとって最初の登録なので（TS 24.229 5.4.1.2.1）、S-CSCF は MAR を送り、HSS は手順 5 と同じく S-CSCF の名前を記録して認証中の印を付けます（TS 29.228 6.3.1）。この印を消すのは SAR だけで、利用者を登録する SAR か、認証の失敗か時間切れを知らせる SAR です（TS 29.228 6.1.2.1）。この認証は成功し、何も登録していないので、200 OK のあとに SAR は続かず、HSS は利用者を Not Registered のまま、名前を持ち続けます。UE がチャレンジに答えなければ、手順 6 のとおり、reg-await-auth が切れたときの `AUTHENTICATION_TIMEOUT` の SAR で両方とも消えます。
+
+この取得のあとで `Contact: *` と Expires 0 の REGISTER を送ると、取得の前には 403 Forbidden だったものが、481 Call/Transaction Does Not Exist になります。I-CSCF の `DE_REGISTRATION` の UAR で、HSS は印が付いているのを見て、記録した名前を返し（TS 29.228 6.1.1.1 の手順 6）、S-CSCF には消す Contact が無いためです（TS 24.229 5.4.1.4.1 の 1）。利用者が次に登録すると、その S-CSCF に届き、その SAR で印が消えます。
+
+TS 24.229 5.1.1.4.1 は、UE がバインディングを取得するのを最初の登録のあとに限っていて、登録していない利用者の取得には何も定めていません。この実装もそのための扱いを足していません。HSS に残るものは上の手順から決まります。
 
 ## 登録の解除
 
