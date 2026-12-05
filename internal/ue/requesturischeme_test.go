@@ -136,6 +136,25 @@ func withinADialogAtTheSCSCF(t *testing.T, cases []requestURICase) {
 	}
 }
 
+// TestARequestURIOfAnotherSchemeGets416: a Request-URI is a SIP or SIPS
+// URI or an absoluteURI of any scheme (RFC 3261 25.1). The CSCFs route
+// SIP and tel URIs only, since a public user identity is one of the two
+// (TS 23.003 13.4). An INVITE or a MESSAGE to a URI of another scheme,
+// pres: and im: among them, gets 416 from the CSCF that would route by
+// it (RFC 3261 16.3 item 2, 21.4.14): the caller's S-CSCF for a request
+// from the UE, and the I-CSCF or the callee's S-CSCF for a request from
+// another network. A request within a dialog to such a URI gets 416 from
+// the S-CSCF as well.
+func TestARequestURIOfAnotherSchemeGets416(t *testing.T) {
+	requestURIsThroughEachCSCF(t, []requestURICase{
+		{"mailto:001010000000002@" + domain, 416},
+		{"im:001010000000002@" + domain, 416},
+		{"pres:001010000000002@" + domain, 416},
+		{"http://" + domain + "/", 416},
+	})
+	withinADialogAtTheSCSCF(t, []requestURICase{{"mailto:ue@" + domain, 416}})
+}
+
 // TestARequestURIWithNoSchemeGets400: a Request-URI is a SIP or SIPS URI
 // or an absoluteURI, and all three start with a scheme (RFC 3261 25.1).
 // Text with no scheme is no Request-URI at all, which the CSCF that
