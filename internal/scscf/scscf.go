@@ -635,14 +635,24 @@ func (s *SCSCF) bindingResponse(reg Registration, expires time.Duration, c sip.C
 // bindings for it, and step 8 answers with the bindings as they are, each
 // with the time it has left: the stored contact and expiry stay, and a user
 // who is not registered gets a 200 without a Contact, with no binding
-// made for it. TS 24.229 5.1.1.4.1 lets a UE fetch the bindings this way
-// after the initial registration.
+// made for it. TS 24.229 5.1.1.4.1 says that a UE can fetch the bindings
+// this way at any time after the initial registration.
 //
-// Nothing changes in the registration, so no SAR goes out: the SAR
-// tells the HSS of a change in the registration state of the user, and
-// there is none. For the same reason there are no third-party REGISTERs
-// to the application servers, and no NOTIFYs to the subscribers to the
-// registration, who learn of changes only.
+// Nothing changes in the registration, so there are no third-party
+// REGISTERs to the application servers, and no NOTIFYs to the
+// subscribers to the registration, who learn of changes only.
+//
+// SIMPLIFIED: TS 24.229 5.4.1.2.2 step 5 and 5.4.1.2.2A step 5. The SAR
+// that follows the check of the answer to the challenge is not sent for
+// a REGISTER without a Contact. The steps make no exception for it, but
+// the REGISTER changes no binding (RFC 3261 10.3 step 6): for a user who
+// is not registered the SAR would carry REGISTRATION and have the HSS
+// hold as registered a user with no binding here, and for a registered
+// user RE_REGISTRATION would change nothing that the HSS keeps. Without
+// it, the HSS keeps for a user who is not registered the name of this
+// S-CSCF and the authentication pending flag that the MAR of the
+// challenge set (TS 29.228 6.3.1), so a later deregistration of every
+// contact gets 481 here and not 403 at the I-CSCF.
 func (s *SCSCF) answerQuery(st *sip.ServerTransaction, reg Registration, registered bool, c sip.Credentials, ch Challenge, log *slog.Logger) {
 	left := time.Until(reg.Expires)
 	if !registered || left <= 0 {
