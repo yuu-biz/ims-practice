@@ -255,14 +255,15 @@ func assertAlias(out *sip.Message, identities []string, homeDomain string) {
 // that the S-CSCF takes from the HSS for it (unregistered.go).
 func (s *SCSCF) terminating(st *sip.ServerTransaction, out *sip.Message, log *slog.Logger) {
 	// Step 1: the served user is the one in the Request-URI. A SIP URI
-	// there that does not read is a request the S-CSCF cannot proxy (RFC
-	// 3261 16.3 item 1), which names no code for it: 400 (21.4.1) says
+	// there that does not read, or text with no scheme, which is no
+	// Request-URI at all (RFC 3261 25.1), is a request the S-CSCF cannot
+	// proxy (16.3 item 1), which names no code for it: 400 (21.4.1) says
 	// what is wrong. Any other URI that names no identity reaches no user.
 	callee, err := ims.CanonicalURI(out.RequestURI)
 	if err != nil {
 		s.record(st)
 		code := 404
-		if sip.MalformedSIPURI(out.RequestURI) {
+		if sip.MalformedRequestURI(out.RequestURI) {
 			code = 400
 		}
 		s.respond(st, code, nil)

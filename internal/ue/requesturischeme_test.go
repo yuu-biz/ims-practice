@@ -1,0 +1,148 @@
+package ue_test
+
+import (
+	"context"
+	"net/netip"
+	"testing"
+	"time"
+
+	"github.com/yuu-biz/ims-practice/internal/hss"
+	"github.com/yuu-biz/ims-practice/internal/sip"
+	"github.com/yuu-biz/ims-practice/internal/ue"
+)
+
+// telURI2 is the number of the second test user, an alias of impu2 in
+// the subscriptions of requestURIsThroughEachCSCF.
+const telURI2 = "tel:+12025550102"
+
+// requestURICase is a Request-URI and the final response that an
+// initial request to it gets.
+type requestURICase struct {
+	uri  string
+	want int
+}
+
+// requestURIsThroughEachCSCF sends an INVITE and a MESSAGE to each case's
+// Request-URI from a UE through its P-CSCF, and from another network to
+// the I-CSCF and to the S-CSCF, and checks the final response and that
+// the callee saw nothing of it. As controls, a SIP URI of no user gets
+// 404, and the callee's SIP URI reaches the callee, as its tel URI does
+// where no ENUM lookup comes first.
+func requestURIsThroughEachCSCF(t *testing.T, cases []requestURICase) {
+	t.Helper()
+	n := startNetwork(t, networkConfig{minExpires: time.Second, maxExpires: time.Hour, subscriptions: []hss.Subscription{
+		{PrivateIdentity: impi, PublicIdentities: []string{impu}, Password: password},
+		{PrivateIdentity: impi2, PublicIdentities: []string{impu2, telURI2}, Password: password2},
+	}})
+	caller := newParty(t, n.pcscf, impi, impu, password)
+	callee := newParty(t, n.pcscf, impi2, impu2, password2)
+	go func() {
+		for ic := range callee.calls {
+			go callee.ue.Answer(context.Background(), ic, callee.media, ue.Speech{}, ue.AnswerOptions{Reject: 486})
+		}
+	}()
+	peer := stack(t, func(*sip.ServerTransaction) {})
+	entries := []struct {
+		name   string
+		from   *sip.Stack
+		addr   netip.AddrPort
+		routes []string
+		// tel tells whether the tel URI reaches the callee from here. The
+		// originating S-CSCF looks a tel URI up in ENUM first, which has no
+		// records in this network.
+		tel bool
+	}{
+		{"from the caller's P-CSCF", caller.ua.Stack(), n.pcscf, append([]string{"<sip:pcscf." + domain + ":5060;lr>"}, caller.reg.ServiceRoute...), false},
+		{"at the I-CSCF", peer, n.dns.hosts[domain], nil, true},
+		{"at the S-CSCF", peer, n.dns.hosts["scscf."+domain], nil, true},
+	}
+	reached := func(callID string) bool {
+		for _, m := range callee.wire.calls() {
+			if m.message.Get("Call-ID") == callID {
+				return true
+			}
+		}
+		return false
+	}
+	for _, entry := range entries {
+		t.Run(entry.name, func(t *testing.T) {
+			for _, method := range []sip.Method{sip.INVITE, sip.MESSAGE} {
+				request := func(requestURI string) *sip.Message {
+					m := &sip.Message{Method: method, RequestURI: requestURI}
+					m.Add("Max-Forwards", "70")
+					for _, r := range entry.routes {
+						m.Add("Route", r)
+					}
+					m.Add("From", "<"+impu+">;tag="+sip.NewTag())
+					m.Add("To", "<"+impu2+">")
+					m.Add("Call-ID", sip.NewCallID())
+					m.Add("CSeq", "1 "+string(method))
+					if method == sip.INVITE {
+						m.Add("Contact", "<"+caller.contact.URI()+">")
+					} else {
+						m.Add("Content-Type", "text/plain")
+						m.Body = []byte("hello")
+					}
+					return m
+				}
+				callees := []string{impu2}
+				if entry.tel {
+					callees = append(callees, telURI2)
+				}
+				for _, uri := range callees {
+					m := request(uri)
+					finalResponse(t, entry.from, entry.addr, m)
+					if !reached(m.Get("Call-ID")) {
+						t.Errorf("%s to %s did not reach the callee", method, uri)
+					}
+				}
+				nobody := "sip:001010000000009@" + domain
+				if got := finalResponse(t, entry.from, entry.addr, request(nobody)); got != 404 {
+					t.Errorf("%s to %s, who is no user, got %d, want 404", method, nobody, got)
+				}
+				for _, tt := range cases {
+					m := request(tt.uri)
+					if got := finalResponse(t, entry.from, entry.addr, m); got != tt.want {
+						t.Errorf("%s to %s got %d, want %d", method, tt.uri, got, tt.want)
+					}
+					if reached(m.Get("Call-ID")) {
+						t.Errorf("%s to %s reached the callee", method, tt.uri)
+					}
+				}
+			}
+		})
+	}
+}
+
+// withinADialogAtTheSCSCF sends the S-CSCF a BYE to each case's
+// Request-URI with no Route, which it routes by that URI (RFC 3261 16.6
+// step 7), and checks the final response.
+func withinADialogAtTheSCSCF(t *testing.T, cases []requestURICase) {
+	t.Helper()
+	n := networkWith(t, time.Second, time.Hour)
+	peer := stack(t, func(*sip.ServerTransaction) {})
+	for _, tt := range cases {
+		t.Run(tt.uri, func(t *testing.T) {
+			m := &sip.Message{Method: sip.BYE, RequestURI: tt.uri}
+			m.Add("Max-Forwards", "70")
+			m.Add("From", "<"+impu+">;tag="+sip.NewTag())
+			m.Add("To", "<"+impu2+">;tag="+sip.NewTag())
+			m.Add("Call-ID", sip.NewCallID())
+			m.Add("CSeq", "1 BYE")
+			if got := finalResponse(t, peer, n.dns.hosts["scscf."+domain], m); got != tt.want {
+				t.Errorf("got %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestARequestURIWithNoSchemeGets400: a Request-URI is a SIP or SIPS URI
+// or an absoluteURI, and all three start with a scheme (RFC 3261 25.1).
+// Text with no scheme is no Request-URI at all, which the CSCF that
+// routes by it cannot proxy (16.3 item 1): it gets 400 (21.4.1), as a
+// SIP URI that does not read does, initial or within a dialog. A tel URI
+// within a dialog still gets 404.
+func TestARequestURIWithNoSchemeGets400(t *testing.T) {
+	requestURIsThroughEachCSCF(t, []requestURICase{{"foo", 400}})
+	withinADialogAtTheSCSCF(t, []requestURICase{{"foo", 400}, {telURI2, 404}})
+}

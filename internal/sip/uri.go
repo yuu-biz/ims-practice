@@ -27,13 +27,20 @@ type URI struct {
 	Headers string // the part after "?", as written
 }
 
-// ErrNotSIPURI reports a URI whose scheme is neither sip nor sips.
+// ErrNotSIPURI reports a URI whose scheme is neither sip nor sips. Text
+// that has no scheme is no URI of any kind, and ParseURI reports it with
+// another error.
 var ErrNotSIPURI = errors.New("sip: not a sip or sips URI")
 
 func ParseURI(s string) (URI, error) {
 	scheme, rest, ok := strings.Cut(s, ":")
+	// A URI of any scheme is scheme ":" and at least one character
+	// (absoluteURI in RFC 3261 25.1), and a SIP URI is one too.
+	if !ok || !isScheme(scheme) || rest == "" {
+		return URI{}, fmt.Errorf("sip: %q is no URI", s)
+	}
 	scheme = strings.ToLower(scheme)
-	if !ok || (scheme != "sip" && scheme != "sips") {
+	if scheme != "sip" && scheme != "sips" {
 		return URI{}, fmt.Errorf("%w: %q", ErrNotSIPURI, s)
 	}
 	u := URI{Scheme: scheme}
@@ -66,10 +73,36 @@ func ParseURI(s string) (URI, error) {
 // takes any digits as a port, but no request can be sent to port 0 or to
 // one above 65535. It checks no more than ParseURI does, so a URI that it
 // does not report may still break the grammar. A URI of another scheme is
-// not one.
+// not one, and nor is text with no scheme.
 func MalformedSIPURI(s string) bool {
+	scheme, _, ok := strings.Cut(s, ":")
+	if scheme = strings.ToLower(scheme); !ok || (scheme != "sip" && scheme != "sips") {
+		return false
+	}
+	_, err := ParseURI(s)
+	return err != nil
+}
+
+// MalformedRequestURI reports a Request-URI that does not read: a sip or
+// sips URI that MalformedSIPURI reports, or text with no scheme. A
+// Request-URI is a SIP-URI, a SIPS-URI or an absoluteURI (RFC 3261 25.1),
+// and all three start with a scheme, so such text is no Request-URI at
+// all. A URI of another scheme reads.
+func MalformedRequestURI(s string) bool {
 	_, err := ParseURI(s)
 	return err != nil && !errors.Is(err, ErrNotSIPURI)
+}
+
+// isScheme reports whether s is scheme = ALPHA *( ALPHA / DIGIT / "+" /
+// "-" / "." ) (RFC 3261 25.1).
+func isScheme(s string) bool {
+	for i, c := range s {
+		alpha := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+		if !alpha && (i == 0 || !(c >= '0' && c <= '9' || c == '+' || c == '-' || c == '.')) {
+			return false
+		}
+	}
+	return s != ""
 }
 
 func (u URI) String() string {
