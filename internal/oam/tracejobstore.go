@@ -125,7 +125,10 @@ type TraceJobStore interface {
 	// there is none.
 	TraceJob(ctx context.Context, ref tracefile.TraceReference) (TraceJob, string, error)
 	// PutTraceJob writes job, under its Trace Reference, if the job there
-	// is at version, and returns the new version.
+	// is at version, and returns the new version. A job with a claim is
+	// made, with version "", once: its claim is drawn for that one
+	// creation and never used for another, as the store tells the jobs of
+	// one Trace Reference apart by it.
 	PutTraceJob(ctx context.Context, job TraceJob, version string) (string, error)
 	// DeleteTraceJob removes job, which the caller read or wrote at
 	// version, if it is still at version. The store tells the job from
@@ -134,8 +137,11 @@ type TraceJobStore interface {
 	// TraceJobs reads one page of the jobs in the order of their Trace
 	// References: the jobs whose Trace References, in their 12 hex
 	// digits, come after after, at most limit of them (none for a limit
-	// below one), and the after of the next page, "" on the last one. A page may hold fewer jobs than
-	// limit with pages left, as it leaves out what a removal left behind.
+	// below one), and the after of the next page, "" on the last one. A
+	// store may count limit in entries of its own, of which a job may
+	// have more than one, or a removal or a creation that stopped may
+	// have left one with no job: a page may then hold fewer jobs than
+	// limit, or none, with pages left.
 	TraceJobs(ctx context.Context, after string, limit int) ([]TraceJob, string, error)
 	// TraceTarget reads the trace target of the public user identity, in
 	// its canonical form, and its version; ErrNotFound when there is
