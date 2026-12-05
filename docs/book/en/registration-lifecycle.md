@@ -322,15 +322,22 @@ The I-CSCF changes the User-Authorization-Type of the UAR, since the REGISTER ha
 [internal/icscf/icscf.go](../../../internal/icscf/icscf.go)
 
 ```go
+	seconds, _, err := sip.RequestedExpires(req)
+	if err != nil {
+		st.Respond(sip.NewResponse(req, 400, sip.NewTag()))
+		return
+	}
 	// TS 29.228 6.1.1: DE_REGISTRATION when the REGISTER asks for an
 	// interval of zero.
 	uat := cx.Registration
-	if seconds, _, _ := sip.RequestedExpires(req); seconds == 0 {
+	if seconds == 0 {
 		uat = cx.DeRegistration
 	}
 ```
 
-This is a UAR with DE_REGISTRATION (1) (TS 29.228 6.1.1). The HSS returns the name of the serving S-CSCF, and the I-CSCF sends the REGISTER there. In `register` of the S-CSCF, a request with an Expires of 0 takes this branch before any challenge.
+An interval that does not read, such as an Expires that is no number or a `*` without an Expires of 0, is neither zero nor anything else, so the I-CSCF answers 400 without asking the HSS (RFC 3261 16.3). Such a REGISTER gets the same answer whether the user is registered or not. An `expires` parameter of the Contact that is no number is not one of them: it counts as 3600 (RFC 3261 10.2), so the REGISTER goes on as a registration for an hour.
+
+The deregistration with an Expires of 0 gets a UAR with DE_REGISTRATION (1) (TS 29.228 6.1.1). The HSS returns the name of the serving S-CSCF, and the I-CSCF sends the REGISTER there. In `register` of the S-CSCF, a request with an Expires of 0 takes this branch before any challenge.
 
 [internal/scscf/scscf.go](../../../internal/scscf/scscf.go)
 
@@ -511,6 +518,8 @@ The iFC of this setup is SESSION_CONTINUED, so the case of the last row does not
 | A re-registration of another Contact | `accept` | The new binding replaces the old | `registered` with a new id, and `unregistered` for the old binding | TS 24.229 5.4.2.1.2 |
 | The answer is wrong | `register` of the S-CSCF | At an initial registration the HSS removes the serving S-CSCF. At a re-registration the registration stays | 403, a SAR with AUTHENTICATION_FAILURE | TS 24.229 5.4.1.2.3B, TS 29.228 6.1.2.1 |
 | The REGISTER has no Contact | `accept`, then `answerQuery` | None | A 200 OK with the stored Contact and the expiry left. No SAR, no NOTIFY, no third-party REGISTER | RFC 3261 10.2.3, 10.3 |
+| The interval of a REGISTER cannot be read: a Contact that is no name-addr, a `*` without an Expires of 0, or an Expires that does not read with no `expires` parameter | `register` of the I-CSCF | None | 400, with no UAR | RFC 3261 16.3, 21.4.1, TS 29.228 6.1.1 |
+| The `expires` parameter of the Contact of a REGISTER does not read | `sip.RequestedExpires` | The binding, as for 3600 | A UAR with `REGISTRATION`, and a 200 OK with `expires=3600` | RFC 3261 10.2 |
 | A deregistration with no registration, or one past its expiry | `register` of the S-CSCF | None | 481 | TS 24.229 5.4.1.4.1 |
 | A deregistration with `ip-assoc-yes` | `register` of the S-CSCF | None | On to `deregister` without a new challenge | TS 24.229 5.4.1.4.1 |
 | A deregistration without `ip-assoc-yes` | `register` of the S-CSCF | A challenge is stored | 401 | TS 24.229 5.4.1.4.1 |
@@ -574,6 +583,7 @@ This chapter was checked against these tests. Each passes as a Go test of this r
 - `TestRemovedSubscriptionIsDeregisteredThroughTheWholeIMS` in `internal/ue/regevent_test.go`. Removing the subscription from the HSS brings the UE a NOTIFY with `rejected`, and the REGISTER after that gets 403.
 - `TestFailedReauthenticationKeepsTheRegistrationExpiry` in `internal/scscf/scscf_test.go`. A wrong answer at a re-registration gets 403, and the registration stays until its expiry.
 - `TestRegisterWithoutContactFetchesTheBinding` in the same file. A REGISTER without a Contact is authenticated, returns the stored Contact and expiry without changing them, sends no SAR, and gets a 200 OK without a Contact for a user with no registration.
+- `TestARegisterWhoseIntervalDoesNotReadGets400WithoutAUAR` and `TestTheIntervalOfARegisterPicksTheUserAuthorizationType` in `internal/icscf/expiry_test.go`. A REGISTER whose interval does not read gets 400 and sends no UAR, both for a registered user and for one who is not. An interval of zero gives a UAR with DE_REGISTRATION, and any other interval, or none, a UAR with `REGISTRATION`. An `expires` parameter that does not read counts as 3600, and an `expires` parameter decides over an Expires that does not read. `TestARegisterWhoseIntervalDoesNotReadGetsTheSame400WhetherRegisteredOrNot` in `internal/ue/registercontact_test.go` runs the whole IMS and checks that the 400 leaves the registration state as it was. `TestAMalformedExpiresParameterRegistersForAnHour` in the same file checks that an `expires` parameter that does not read registers the user, whether registered before or not, with a 200 OK that grants `expires=3600`.
 - `TestRegistration` and `TestThirdPartyRegisterIsNoRegistrationOfTheUE` in `internal/lab/registrations_test.go`. The Lab makes a row for each identity from the 200 OK and the NOTIFYs, and a third-party REGISTER changes no row.
 
 That no third-party REGISTER goes out at an expiry was checked in the code of `registrationExpired`; no test checks it directly. The example of the body of a NOTIFY has the values of a capture in the guide, and the figures are diagrams of how this setup behaves, drawn from the guide. Both are examples for this chapter, not values of the tests.

@@ -154,13 +154,21 @@ func start(t *testing.T, cfg Config, h HSS, first []sip.Destination, scscfBehavi
 
 func register(t *testing.T, ue *sip.Stack, icscf netip.AddrPort, to string) *sip.Message {
 	t.Helper()
+	return registerWith(t, ue, icscf, to, sip.HeaderField{Name: "Contact", Value: "<sip:ue@192.0.2.10>;expires=600000"})
+}
+
+// registerWith is register with fields in place of the Contact.
+func registerWith(t *testing.T, ue *sip.Stack, icscf netip.AddrPort, to string, fields ...sip.HeaderField) *sip.Message {
+	t.Helper()
 	m := &sip.Message{Method: sip.REGISTER, RequestURI: "sip:" + domain}
 	m.Add("Max-Forwards", "69")
 	m.Add("From", "<"+to+">;tag="+sip.NewTag())
 	m.Add("To", "<"+to+">")
 	m.Add("Call-ID", sip.NewCallID())
 	m.Add("CSeq", "1 REGISTER")
-	m.Add("Contact", "<sip:ue@192.0.2.10>;expires=600000")
+	for _, f := range fields {
+		m.Add(f.Name, f.Value)
+	}
 	m.Add("P-Visited-Network-ID", domain)
 	ct, err := ue.SendRequest(m, sip.Destination{Transport: sip.UDP, Addr: icscf})
 	if err != nil {
