@@ -501,9 +501,14 @@ func (d *CallDialog) pendingPRACK() *provisionals {
 // remote target that does not read (ErrUnreadableTarget): the target
 // comes from a Contact in the responses of the peer (RFC 3261 12.1.2,
 // 12.2.1.2), which a UAC cannot refuse. The ACK of a 2xx to an INVITE
-// has gone first (13.2.2.4, 14.1), to the first Route; without a route
-// set neither it nor the BYE can go anywhere (12.2.1.1), and the call
-// ends all the same. It reports whether the dialog ended. c.mu is held.
+// has gone first (13.2.2.4, 14.1). With a route set whose first URI has
+// lr, the ACK and the BYE carry the target as their Request-URI
+// (12.2.1.1) and go to the first Route (8.1.2); without a route set
+// neither can go anywhere, and the call ends all the same. Sending the
+// BYE right after the ACK is this implementation's choice: 13.2.2.4
+// asks for a BYE after the ACK when the UAC does not go on with the
+// dialog, and names no time. It reports whether the dialog ended. c.mu
+// is held.
 func (d *CallDialog) abandonUnreadable() bool {
 	err := d.dialog.unreadableTarget()
 	if err == nil {

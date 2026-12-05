@@ -266,7 +266,9 @@ var errMalformedTarget = errors.New("sip: Contact: the URI does not read")
 // dialog). Every later request of the dialog carries that URI as its
 // Request-URI (12.2.1.1), which no proxy can route by (16.3 item 1), so
 // the UA acknowledges the 2xx and then ends the dialog with a BYE
-// (13.2.2.4).
+// (13.2.2.4). That the URI of such a Contact replaces the target, though
+// it does not read, is this implementation's reading of "if present" in
+// 12.2.1.2 (refreshTarget).
 var ErrUnreadableTarget = errors.New("sip: the remote target does not read")
 
 // unreadableTarget is ErrUnreadableTarget with the remote target of d,
@@ -341,7 +343,14 @@ func (d *Dialog) confirmByUAC(invite, ok *Message) error {
 
 // refreshTarget is RFC 3261 12.2.1.2 for resp, a 2xx to a target refresh
 // request that this UA sent: its Contact, if it has one, is the remote
-// target from now on.
+// target from now on. This implementation reads "if present" as a
+// Contact that holds a URI: one with a sip or sips URI that does not
+// read still gives the dialog that URI, which then ends the dialog
+// (CallDialog.abandonUnreadable), while one that is no name-addr at all
+// holds no URI to take, and the target stays as it was. The 2xx to the
+// INVITE is read the same way: a Contact with no URI in it makes no
+// dialog (NewUACDialog), and one with a URI that does not read makes a
+// dialog that the UA then ends.
 func (d *Dialog) refreshTarget(resp *Message) {
 	if target, err := contactURI(resp); err == nil {
 		d.RemoteTarget = target
