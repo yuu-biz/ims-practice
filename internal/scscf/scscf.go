@@ -285,18 +285,21 @@ func (s *SCSCF) register(st *sip.ServerTransaction) {
 	if creds != nil {
 		integrity = creds.IntegrityProtected()
 	}
-	seconds, wildcard, err := sip.RequestedExpires(req)
-	if err != nil || unreadableContact(req) {
-		s.respond(st, 400, nil)
-		return
-	}
 	// RFC 3261 10.2.3 and 10.3 step 6: a REGISTER without a Contact asks
 	// for the bindings and changes none, so the interval it may carry in
-	// Expires means nothing, and none of the checks of the interval below
-	// applies to it. It is still authenticated (10.3 step 2).
+	// Expires means nothing: it is not read, and none of the checks of the
+	// interval below applies to it. It is still authenticated (10.3 step 2).
 	query := req.Get("Contact") == ""
+	seconds, wildcard := sip.NoExpires, false
+	if !query {
+		var err error
+		if seconds, wildcard, err = sip.RequestedExpires(req); err != nil || unreadableContact(req) {
+			s.respond(st, 400, nil)
+			return
+		}
+	}
 	expires := defaultExpires
-	if seconds != sip.NoExpires && !query {
+	if seconds != sip.NoExpires {
 		expires = time.Duration(seconds) * time.Second
 	}
 	log := s.log.With("private_identity", privateID, "public_identity", publicID, "call_id", req.Get("Call-ID"))

@@ -361,7 +361,7 @@ A UE that registers without `+g.3gpp.smsip` gets no PUR: the NOTIFY tells the IP
 
 ## Fetch the bindings
 
-A registered UE can ask what the S-CSCF holds for it: it sends a REGISTER without a Contact (RFC 3261 10.2.3, TS 24.229 5.1.1.4.1). The S-CSCF authenticates it like any other REGISTER, and then answers 200 OK with the contact it holds and what is left of its interval, as `expires` in Contact (RFC 3261 10.3 step 8). The Expires header field of such a REGISTER is not an interval, so the S-CSCF ignores it.
+A registered UE can ask what the S-CSCF holds for it: it sends a REGISTER without a Contact (RFC 3261 10.2.3, TS 24.229 5.1.1.4.1). The S-CSCF authenticates it like any other REGISTER, and then answers 200 OK with the contact it holds and what is left of its interval, as `expires` in Contact (RFC 3261 10.3 step 8). The Expires header field of such a REGISTER is not an interval, so the S-CSCF ignores it. So does the I-CSCF: it sends a UAR with `User-Authorization-Type` **`REGISTRATION`** (0) whatever the Expires holds.
 
 A fetch changes nothing. The S-CSCF keeps the contact and the time it expires, and sends no SAR to the HSS, no NOTIFY and no third-party REGISTER. The HSS and the subscribers have nothing to learn.
 

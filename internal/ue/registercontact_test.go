@@ -282,3 +282,37 @@ func TestARegisterThatFetchesOrRemovesEveryBindingThroughTheWholeIMS(t *testing.
 		t.Errorf("after the removal the HSS has the user as %q", state)
 	}
 }
+
+// TestAFetchDoesNotReadItsExpiresThroughTheWholeIMS: a REGISTER without
+// a Contact fetches the bindings and changes none (RFC 3261 10.2.3), and
+// asks for no interval, so neither the I-CSCF nor the S-CSCF reads its
+// Expires (10.3 step 6). With an Expires of 0, one that does not read,
+// or none, it gets 200 whether the user is registered or not, and the
+// registration state stays as it was.
+func TestAFetchDoesNotReadItsExpiresThroughTheWholeIMS(t *testing.T) {
+	n := networkWith(t, time.Second, time.Hour)
+	device := stack(t, func(*sip.ServerTransaction) {})
+	pcscf := sip.Destination{Transport: sip.UDP, Addr: n.pcscf}
+	unregistered := &digestUA{t: t, s: device, pcscf: pcscf, private: impi2, public: impu2, password: password2, callID: sip.NewCallID()}
+	registered := &digestUA{t: t, s: device, pcscf: pcscf, private: impi, public: impu, password: password, callID: sip.NewCallID()}
+	if got := registered.register("<sip:ue@192.0.2.10:5060>;expires=600"); got != 200 {
+		t.Fatalf("registration got %d, want 200", got)
+	}
+	// The Expires of 0 comes first: the challenge of any fetch leaves the
+	// S-CSCF at the HSS with authentication pending, which the HSS would
+	// then give a DE_REGISTRATION too (TS 29.228 6.1.1.1).
+	for _, expires := range [][]sip.HeaderField{{{Name: "Expires", Value: "0"}}, {{Name: "Expires", Value: "abc"}}, nil} {
+		if got := unregistered.registerWith(expires...); got != 200 {
+			t.Errorf("fetch with %v of a user who is not registered got %d, want 200", expires, got)
+		}
+		if state := registrationState(t, n, impi2); state != "Not Registered" {
+			t.Errorf("after the fetch with %v the HSS has the user who was not registered as %q", expires, state)
+		}
+		if got := registered.registerWith(expires...); got != 200 {
+			t.Errorf("fetch with %v of a registered user got %d, want 200", expires, got)
+		}
+		if state := registrationState(t, n, impi); state != "Registered" {
+			t.Errorf("after the fetch with %v the HSS has the registered user as %q", expires, state)
+		}
+	}
+}

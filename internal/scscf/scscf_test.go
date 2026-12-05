@@ -1228,6 +1228,15 @@ func TestRegisterWithoutContactFetchesTheBinding(t *testing.T) {
 			t.Errorf("the answer lacks P-Associated-URI, Service-Route or Path: %v", r)
 		}
 	}
+	// An Expires that does not read is no interval either: the S-CSCF
+	// does not read the Expires of a query (RFC 3261 10.3 step 6).
+	h.extra = []sip.HeaderField{{Name: "Expires", Value: "abc"}}
+	r = h.register(callID, 13, -1, `Digest username="`+impi+`", realm="`+domain+`", nonce="", uri="sip:`+domain+`", response="", integrity-protected="ip-assoc-yes"`)
+	auth, _ = answer(t, r, password, "ip-assoc-yes")
+	if r = h.register(callID, 14, -1, auth); r.StatusCode != 200 {
+		t.Errorf("query with an Expires that does not read got %d, want 200", r.StatusCode)
+	}
+	h.extra = nil
 	after, ok, err := h.store.Registration(ctx, impi)
 	if err != nil || !ok || after.Contact != stored.Contact || !after.Expires.Equal(stored.Expires) || after.ContactID != stored.ContactID {
 		t.Fatalf("registration after the queries = %+v, %v, %v; want %+v", after, ok, err, stored)

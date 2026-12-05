@@ -99,7 +99,9 @@ func TestARegisterWhoseIntervalDoesNotReadGets400WithoutAUAR(t *testing.T) {
 // as 3600 (RFC 3261 10.2), and where there is an expires parameter it
 // decides, whatever the Expires says (10.3 step 7). A Contact URI that
 // does not read is the S-CSCF's to refuse: the I-CSCF does not forward
-// by it (RFC 3261 16.3 item 1). A REGISTER that the HSS answers goes on to the
+// by it (RFC 3261 16.3 item 1). A REGISTER without a Contact is a fetch,
+// which asks for no interval whatever its Expires holds (RFC 3261 10.3
+// step 6), and is a REGISTRATION. A REGISTER that the HSS answers goes on to the
 // S-CSCF, except a DE_REGISTRATION for a user who is not registered,
 // which the HSS refuses and which gets 403 (TS 29.228 6.1.1.1, TS
 // 24.229 5.3.1.3).
@@ -120,6 +122,8 @@ func TestTheIntervalOfARegisterPicksTheUserAuthorizationType(t *testing.T) {
 		{"a Contact URI that does not read", []sip.HeaderField{field("Contact", "<sip:ue@192.0.2.10:99999>;expires=600")}, cx.Registration},
 		{"a Contact URI that does not read, with an expires parameter of 0", []sip.HeaderField{field("Contact", "<sip:ue@192.0.2.10:99999>;expires=0")}, cx.DeRegistration},
 		{"no Contact", nil, cx.Registration},
+		{"no Contact, with an Expires of 0", []sip.HeaderField{field("Expires", "0")}, cx.Registration},
+		{"no Contact, with an Expires that does not read", []sip.HeaderField{field("Expires", "abc")}, cx.Registration},
 		{"an expires parameter of 0", []sip.HeaderField{field("Contact", contact+";expires=0")}, cx.DeRegistration},
 		{"an Expires of 0", []sip.HeaderField{field("Contact", contact), field("Expires", "0")}, cx.DeRegistration},
 		{"* with an Expires of 0", []sip.HeaderField{field("Contact", "*"), field("Expires", "0")}, cx.DeRegistration},
