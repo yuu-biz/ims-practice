@@ -185,7 +185,7 @@ func (p *PCSCF) initial(st *sip.ServerTransaction, out *sip.Message, l leg, log 
 			// UE, and gets the 504 of any next hop that cannot be reached.
 			log.Warn("cannot route the request", "error", err.Error())
 			code := 504
-			if sip.MalformedSIPURI(out.RequestURI) {
+			if sip.MalformedRequestURI(out.RequestURI) {
 				code = 400
 			}
 			st.Respond(sip.NewResponse(req, code, sip.NewTag()))
@@ -193,9 +193,9 @@ func (p *PCSCF) initial(st *sip.ServerTransaction, out *sip.Message, l leg, log 
 		}
 	} else {
 		// The Request-URI of a request to the UE is a contact that the UE
-		// registered. A SIP URI there that does not read is none, and
-		// gets 400 as in unroutable.
-		if sip.MalformedSIPURI(out.RequestURI) {
+		// registered. A SIP URI there that does not read is none, nor is
+		// text with no scheme, and either gets 400 as in unroutable.
+		if sip.MalformedRequestURI(out.RequestURI) {
 			p.record(st)
 			log.Info("the Request-URI does not read", "request_uri", out.RequestURI)
 			st.Respond(sip.NewResponse(req, 400, sip.NewTag()))

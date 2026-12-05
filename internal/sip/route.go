@@ -52,8 +52,9 @@ func sameHostPort(a, b URI) bool {
 
 // ErrMalformedNextHop reports that NextHop cannot read what it routes
 // by: the top Route value is no name-addr, or it holds a sip or sips URI
-// that does not read (MalformedSIPURI), or, with no Route, the
-// Request-URI is such a URI. Every part of a request that a proxy
+// that does not read (MalformedSIPURI) or text with no scheme, or, with
+// no Route, the Request-URI is such a URI or such text
+// (MalformedRequestURI). Every part of a request that a proxy
 // forwards it by must be well-formed (RFC 3261 16.3 item 1). A URI of
 // another scheme reads, so NextHop reports it with ErrNotSIPURI instead.
 var ErrMalformedNextHop = errors.New("sip: the next hop does not read")
