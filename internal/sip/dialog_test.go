@@ -215,7 +215,11 @@ func TestATargetRefreshWhoseContactDoesNotReadChangesNothing(t *testing.T) {
 	}
 }
 
-func TestA2xxRecomputesOnlyTheRouteSet(t *testing.T) {
+// TestA2xxRecomputesTheRouteSetAndTheTarget: the 2xx that confirms an
+// early dialog gives it the route set of its Record-Route (RFC 3261
+// 13.2.2.4) and the remote target of its Contact (RFC 6141 4.7, 4.9),
+// and leaves the sequence numbers as the early dialog moved them.
+func TestA2xxRecomputesTheRouteSetAndTheTarget(t *testing.T) {
 	invite := dialogInvite()
 	d, err := NewUACDialog(invite, dialogResponse(invite, 183))
 	if err != nil {
@@ -225,12 +229,14 @@ func TestA2xxRecomputesOnlyTheRouteSet(t *testing.T) {
 	ok := dialogResponse(invite, 200)
 	ok.Remove("Record-Route")
 	ok.Add("Record-Route", "<"+nearCaller+">")
+	const moved = "sip:moved@192.0.2.10:5060"
+	ok.Set("Contact", "<"+moved+">")
 	if err := d.confirmByUAC(invite, ok); err != nil {
 		t.Fatal(err)
 	}
-	if d.State != DialogConfirmed || !reflect.DeepEqual(d.RouteSet, []string{nearCaller}) || d.LocalSeq != 2 {
-		t.Errorf("after the 2xx: %s, route set %q, local seq %d; want Confirmed, the 2xx's route, 2",
-			d.State, d.RouteSet, d.LocalSeq)
+	if d.State != DialogConfirmed || !reflect.DeepEqual(d.RouteSet, []string{nearCaller}) || d.LocalSeq != 2 || d.RemoteTarget != moved {
+		t.Errorf("after the 2xx: %s, route set %q, local seq %d, remote target %s; want Confirmed, the 2xx's route, 2, %s",
+			d.State, d.RouteSet, d.LocalSeq, d.RemoteTarget, moved)
 	}
 }
 
