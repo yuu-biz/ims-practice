@@ -403,7 +403,10 @@ func oamTargetsApart(t *testing.T, a, b oam.TraceJobStore) {
 // that the job of a is not the one that the claim names, takes the claim
 // over again and makes its job. Then a reads the claim again, which
 // names the job of b. One of the two makes the job, and the other is
-// refused.
+// refused. The test asserts that, not which of the two: comparing the
+// Trace Reference alone also makes one job here, that of a. The tests of
+// three jobs and of items without a claim are the ones that need the
+// claim.
 func oamJobsOfOneSubscriberOnOneTraceReference(t *testing.T, a, b oam.TraceJobStore) {
 	ctx := context.Background()
 	node, sessions := traceNode(t)
