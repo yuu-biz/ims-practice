@@ -661,7 +661,7 @@ paths:
             $ref: '../maintenance/openapi.yaml#/components/schemas/TraceReference'
         - name: limit
           in: query
-          description: How many jobs the page reads; at most 1000, which is also the page without a limit.
+          description: The most jobs the page holds; at most 1000, which is also the page without a limit. The store may count it in entries of its own, so a page may hold fewer jobs, or none, with next set.
           schema:
             type: integer
             minimum: 1
