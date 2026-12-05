@@ -165,3 +165,51 @@ func TestARequestURIWithNoSchemeGets400(t *testing.T) {
 	requestURIsThroughEachCSCF(t, []requestURICase{{"foo", 400}})
 	withinADialogAtTheSCSCF(t, []requestURICase{{"foo", 400}, {telURI2, 404}})
 }
+
+// TestARequestWithinADialogWithARouteGoesAlongItWhateverItsRequestURI:
+// with a Route, the S-CSCF routes a request by the top Route, not by the
+// Request-URI (RFC 3261 16.6 step 7). A Request-URI of another scheme, a
+// tel URI or text with no scheme does not decide the next hop then: the
+// request goes on to the node that the Route names, with its Request-URI
+// as it came, and when DNS does not find that node, the request gets the
+// 404 of a next hop that leads nowhere, not the 416 of a scheme.
+func TestARequestWithinADialogWithARouteGoesAlongItWhateverItsRequestURI(t *testing.T) {
+	n := networkWith(t, time.Second, time.Hour)
+	got := make(chan *sip.Message, 1)
+	next := stack(t, func(st *sip.ServerTransaction) {
+		got <- st.Request
+		st.Respond(sip.NewResponse(st.Request, 200, sip.NewTag()))
+	})
+	n.dns.add("next."+domain, next.LocalAddr())
+	peer := stack(t, func(*sip.ServerTransaction) {})
+	bye := func(requestURI, route string) *sip.Message {
+		m := &sip.Message{Method: sip.BYE, RequestURI: requestURI}
+		m.Add("Max-Forwards", "70")
+		m.Add("Route", route)
+		m.Add("From", "<"+impu+">;tag="+sip.NewTag())
+		m.Add("To", "<"+impu2+">;tag="+sip.NewTag())
+		m.Add("Call-ID", sip.NewCallID())
+		m.Add("CSeq", "1 BYE")
+		return m
+	}
+	for _, uri := range []string{"mailto:ue@" + domain, "urn:service:sos", "tel:+12025550199", "foo"} {
+		t.Run(uri, func(t *testing.T) {
+			if code := finalResponse(t, peer, n.dns.hosts["scscf."+domain], bye(uri, "<sip:next."+domain+";lr>")); code != 200 {
+				t.Fatalf("got %d, want the 200 of the next hop", code)
+			}
+			select {
+			case r := <-got:
+				if r.RequestURI != uri {
+					t.Errorf("the next hop got Request-URI %q, want %q", r.RequestURI, uri)
+				}
+			case <-time.After(3 * time.Second):
+				t.Fatal("the BYE did not reach the next hop")
+			}
+		})
+	}
+	t.Run("a Route that DNS does not find", func(t *testing.T) {
+		if code := finalResponse(t, peer, n.dns.hosts["scscf."+domain], bye("mailto:ue@"+domain, "<sip:nowhere.invalid;lr>")); code != 404 {
+			t.Errorf("got %d, want 404", code)
+		}
+	})
+}
