@@ -641,7 +641,7 @@ func (c *OutgoingCall) receive2xx(resp *Message) bool {
 		}
 		return false
 	default:
-		if err := d.dialog.confirmByUAC(c.invite, resp); err != nil {
+		if err := d.dialog.confirmByUAC(resp); err != nil {
 			c.ua.log.Warn("2xx does not confirm its dialog", "status", resp.StatusCode, "error", err.Error())
 			if first {
 				c.end(event, err)

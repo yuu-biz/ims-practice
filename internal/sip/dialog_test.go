@@ -231,7 +231,7 @@ func TestA2xxRecomputesTheRouteSetAndTheTarget(t *testing.T) {
 	ok.Add("Record-Route", "<"+nearCaller+">")
 	const moved = "sip:moved@192.0.2.10:5060"
 	ok.Set("Contact", "<"+moved+">")
-	if err := d.confirmByUAC(invite, ok); err != nil {
+	if err := d.confirmByUAC(ok); err != nil {
 		t.Fatal(err)
 	}
 	if d.State != DialogConfirmed || !reflect.DeepEqual(d.RouteSet, []string{nearCaller}) || d.LocalSeq != 2 || d.RemoteTarget != moved {
