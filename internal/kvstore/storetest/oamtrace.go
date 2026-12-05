@@ -39,6 +39,7 @@ func OAMTraceJobs(t *testing.T, newPair func(t *testing.T) (oam.TraceJobStore, o
 		{"TwoJobsOfOneSubscriberOnOneTraceReferenceMakeOne", oamJobsOfOneSubscriberOnOneTraceReference},
 		{"ThreeJobsOfOneSubscriberMakeOne", oamThreeJobsOfOneSubscriber},
 		{"ItemsWithoutAClaimAreNoAttemptsOwn", oamItemsWithoutAClaim},
+		{"AJobResentWhileItIsMadeIsTheOneItsTargetNames", oamResendWhileAJobIsMade},
 	})
 }
 
@@ -675,6 +676,86 @@ func oamItemsWithoutAClaim(t *testing.T, a, b oam.TraceJobStore) {
 	}
 	if _, err := s.CreateTraceJob(ctx, traceJobRequestOf(user)); err != nil {
 		t.Errorf("CreateTraceJob after the deactivation: %v", err)
+	}
+}
+
+// oamResendWhileAJobIsMade: an operator resends a job that is still
+// being made, in this order. a claims the subscriber. b finds the claim
+// naming no job, as an instance that stopped leaves it, and is about to
+// take it over. a writes its job. The operator resends the job through
+// a third instance, which sends the activation to the node. Then the
+// takeover of b, at the version that b read before the job was there,
+// lands or fails, b answers, and a goes on to step 3. Whatever each
+// request answers, the Trace Session that the node holds is that of the
+// job that the trace target names.
+func oamResendWhileAJobIsMade(t *testing.T, a, b oam.TraceJobStore) {
+	ctx := context.Background()
+	node, sessions := traceNode(t)
+	aClaimed, bFoundNoJob, aWroteJob, resent, bAnswered := newStep(), newStep(), newStep(), newStep(), newStep()
+	storeA := steppedTraceJobs{TraceJobStore: a,
+		before: func(call, _ string) {
+			switch {
+			case call == "job":
+				bFoundNoJob.await(t, "b finds no job")
+			case call == "read target" && aWroteJob.done():
+				bAnswered.await(t, "b answers")
+			}
+		},
+		after: func(call, version string) {
+			switch {
+			case call == "target" && version == "":
+				aClaimed.reach()
+			case call == "job":
+				aWroteJob.reach()
+			}
+		}}
+	storeB := steppedTraceJobs{TraceJobStore: b,
+		before: func(call, version string) {
+			if call == "target" && version != "" {
+				bFoundNoJob.reach()
+				resent.await(t, "the operator resends the job")
+			}
+		},
+		after: func(string, string) {}}
+	maker := newTraceOAM(t, storeA, node.URL, fixedTraceIDs(1))
+	taker := newTraceOAM(t, storeB, node.URL, fixedTraceIDs(2))
+	operator := newTraceOAM(t, a, node.URL, fixedTraceIDs(3))
+	made := make(chan error, 1)
+	go func() {
+		_, err := maker.CreateTraceJob(ctx, traceJobRequestOf(tracedUser))
+		made <- err
+	}()
+	aClaimed.await(t, "a claims the subscriber")
+	go func() {
+		_, err := taker.CreateTraceJob(ctx, traceJobRequestOf(tracedUser))
+		if err != nil && !errors.Is(err, oam.ErrConflict) {
+			t.Errorf("CreateTraceJob of b: %v", err)
+		}
+		bAnswered.reach()
+	}()
+	aWroteJob.await(t, "a writes its job")
+	if _, err := operator.ResendTraceJob(ctx, traceReference(1), ""); err != nil && !errors.Is(err, oam.ErrConflict) {
+		t.Errorf("ResendTraceJob: %v", err)
+	}
+	resent.reach()
+	if err := <-made; err != nil && !errors.Is(err, oam.ErrConflict) {
+		t.Errorf("CreateTraceJob of a: %v", err)
+	}
+	bAnswered.await(t, "b answers")
+	held, _, err := a.TraceTarget(ctx, tracedUser)
+	if err != nil {
+		t.Fatalf("the trace target: %v", err)
+	}
+	list, _, err := sessions.List(ctx, "", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range list {
+		job, _, err := a.TraceJob(ctx, s.TraceReference)
+		if s.TraceReference != held.TraceReference || err != nil || job.Claim != held.Claim || job.State != trace.Active {
+			t.Errorf("the node holds the Trace Session of %s, and the trace target names %+v, whose job is %+v, %v",
+				s.TraceReference, held, job, err)
+		}
 	}
 }
 

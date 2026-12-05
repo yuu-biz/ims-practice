@@ -74,23 +74,24 @@ import (
 //     that an instance that read the target before the job was there,
 //     and would take it over, fails, reads again, and finds the job.
 //     Left alone after 3, the job is as after 2.
-//  4. The trace target is read again and, if it still names the job,
-//     the activation goes to every node, and what each answered is
-//     written to the job. Left alone, some nodes have the Trace Session
-//     and the job does not say so: resending the job activates it on
-//     those that have no answer, and is no harm on the others.
+//  4. The trace target is read and written again as at 3 and, if it
+//     still names the job, the activation goes to every node, and what
+//     each answered is written to the job. A resend of an active job
+//     does the same before it sends the activation. Left alone, some
+//     nodes have the Trace Session and the job does not say so:
+//     resending the job activates it on those that have no answer, and
+//     is no harm on the others.
 //
 // Of the creations of one subscriber at once, in any order, exactly one
 // makes its job and activates it, unless another request deactivates the
-// job. After the write of 3, no one writes the target until every node
-// has deactivated the job: a write at a version read before it fails, a
-// claim that reads the target after it finds the job, and the write of 3
-// of another attempt needs the target to name that attempt. So at most
-// one attempt passes 3. And one does: from the last write of the target
-// on, the target holds the claim of the attempt that wrote it, which no
-// other attempt writes. That attempt wrote its job, as one that cannot
-// chooses again and writes the target once more, so its read at 3 finds
-// its own claim.
+// job. After the write of 3, the target names that job until every node
+// has deactivated it: a claim at a version read before the write fails, a
+// claim that reads the target after it finds the job, and the writes of 3
+// and of 4 for another job need the target to name that job. So at most
+// one attempt passes 3. And one does: from the last change of the target
+// on, it names the attempt that changed it, whose claim no other attempt
+// writes. That attempt wrote its job, as one that cannot chooses again
+// and changes the target once more, so its read at 3 finds its own claim.
 
 // maxTraceAttempts bounds the rounds of a write to the trace jobs that
 // other writers keep overtaking, and the Trace References that a new job
@@ -477,11 +478,13 @@ func (s *Server) claimTraceTarget(ctx context.Context, job TraceJob) error {
 }
 
 // holdTraceTarget writes the trace target of the subscriber of job
-// again, at the version that it has, if it names the job (step 3). It is
-// ErrConflict when the target names another job, or none. The claim
-// decides, not the version that step 1 left: another attempt that chose
-// the same Trace Reference may have taken the target over since, and the
-// target then names the Trace Reference of the job but not the job.
+// again, at the version that it has, if it names the job: at step 3, and
+// before each activation. It is ErrConflict when the target names
+// another job, or none. The claim decides, not the version that step 1
+// left: another attempt that chose the same Trace Reference may have
+// taken the target over since, and the target then names the Trace
+// Reference of the job but not the job; and a resend writes the target
+// of a job that holds its subscriber again, which moves the version on.
 func (s *Server) holdTraceTarget(ctx context.Context, job TraceJob) error {
 	for range maxTraceAttempts {
 		held, version, err := s.traceJobs.TraceTarget(ctx, job.target())
@@ -597,14 +600,18 @@ func (s *Server) pushTraceJob(ctx context.Context, job TraceJob) (TraceJob, erro
 	}
 	if activate && len(pending) > 0 {
 		// A job that lost its subscriber to another while it was made
-		// (step 3 of the comment above) is never activated.
-		held, _, err := s.traceJobs.TraceTarget(ctx, job.target())
-		if err != nil && !errors.Is(err, ErrNotFound) {
-			return job, err
-		}
-		if err != nil || !held.names(job) {
+		// (step 3 of the comment above) is never activated. The target is
+		// written again, as at step 3, and not only read: a resend may
+		// come while the job is made, and an instance that read the target
+		// before the job was there, and would take it over, must fail
+		// after the activation has gone out.
+		err := s.holdTraceTarget(ctx, job)
+		if errors.Is(err, ErrConflict) {
 			return job, fmt.Errorf("%w: trace job %s does not hold its subscriber, whom another job may trace; deactivate it",
 				ErrConflict, job.TraceReference)
+		}
+		if err != nil {
+			return job, err
 		}
 	}
 	if len(pending)+len(gone) > 0 {
