@@ -149,6 +149,11 @@ class ChoosesTheJobsOfAChange(Tree):
     def test_the_tests_of_sip(self):
         self.assertEqual(self.jobs("internal/sip/message_test.go"), {"go"})
 
+    def test_the_video_kit(self):
+        self.assertEqual(self.jobs("video/src/timeline.ts"), {"video"})
+        self.assertEqual(self.jobs("video/package-lock.json"), {"video"})
+        self.assertEqual(self.jobs("video/README.md"), {"slide-tests"})
+
     def test_the_modules(self):
         self.assertEqual(self.jobs("go.mod"), EVERY_JOB)
         self.assertEqual(self.jobs("go.sum"), EVERY_JOB)

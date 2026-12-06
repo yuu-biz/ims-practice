@@ -1,0 +1,81 @@
+{
+  "windows": {
+    "command": [
+      "pwsh",
+      "-NoProfile",
+      "-File",
+      "tools/voices/windows.ps1"
+    ]
+  },
+  "voicevox": {
+    "command": [
+      "python",
+      "tools/voices/voicevox.py"
+    ],
+    "options": {
+      "run": "C:/path/to/voicevox_engine/run.exe",
+      "speaker": "2"
+    }
+  },
+  "irodori": {
+    "command": [
+      "C:/path/to/Irodori-TTS/.venv/Scripts/python.exe",
+      "tools/voices/irodori.py"
+    ],
+    "options": {
+      "repo": "C:/path/to/Irodori-TTS",
+      "caption": "落ち着いた成人のナレーター。はっきりした発音。",
+      "seed": "1",
+      "reference": "この動画では、携帯電話が電話を受けられるようになるまでの手順を、順に追っていきます。"
+    },
+    "env": {
+      "HF_HOME": "C:/path/to/hf-home"
+    }
+  },
+  "voxcpm2": {
+    "command": [
+      "C:/path/to/voxcpm-venv/Scripts/python.exe",
+      "tools/voices/voxcpm2.py"
+    ],
+    "options": {
+      "control": "落ち着いた成人のナレーター。はっきりした発音。",
+      "seed": "1",
+      "reference": "この動画では、携帯電話が電話を受けられるようになるまでの手順を、順に追っていきます。"
+    },
+    "env": {
+      "HF_HOME": "C:/path/to/hf-home"
+    }
+  },
+  "drama3": {
+    "command": [
+      "python",
+      "tools/voices/drama3.py"
+    ],
+    "options": {
+      "exe": "C:/path/to/speech.cpp/speech.exe",
+      "model": "C:/path/to/Drama-35B-A3B-Japanese-v3-small-IQ3_XXS.gguf",
+      "prefix": "[落ち着いた大人の女性のナレーター。淡々と、はっきり読み上げる。]",
+      "text": "brackets+joinkana",
+      "seed": "1"
+    },
+    "env": {
+      "SPEECH_MODEL_DIR": "C:/path/to/speech-models",
+      "SPEECH_NO_UPDATE_CHECK": "1"
+    }
+  },
+  "asr": {
+    "command": [
+      "C:/path/to/speech.cpp/speech.exe",
+      "asr",
+      "qwen3-asr-1.7b",
+      "--device",
+      "cpu",
+      "--format",
+      "json"
+    ],
+    "env": {
+      "SPEECH_MODEL_DIR": "C:/path/to/speech-models",
+      "SPEECH_NO_UPDATE_CHECK": "1"
+    }
+  }
+}
