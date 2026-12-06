@@ -22,9 +22,10 @@ type refreshAnswer struct {
 // RFC 3311 5.1 lets the peer send while the re-INVITE is pending, and
 // the other way round. Each takes hold when the UA sends a reliable
 // provisional response or a 2xx to it; one that the UA answers with an
-// error instead changes nothing. A target that has taken hold stays, and
-// of two that do, the one of the request that came later stays (RFC
-// 3261 12.2.2 orders the requests by CSeq).
+// error instead changes nothing. A target that has taken hold stays. RFC
+// 6141 names no rule for two that both take hold; the UA keeps the
+// Contact of the later request, the last one that the peer sent,
+// whatever the order of the answers.
 func TestOverlappingTargetRefreshes(t *testing.T) {
 	a := func(answer string) refreshAnswer { return refreshAnswer{true, answer} }
 	b := func(answer string) refreshAnswer { return refreshAnswer{false, answer} }
@@ -152,10 +153,10 @@ func TestOverlappingTargetRefreshes(t *testing.T) {
 
 // While a target refresh request of the peer waits for its final
 // response, the remote target can change by another way: a SUBSCRIBE of
-// the peer with its own Contact, which the UA does not hold back (RFC
-// 6665 3.1), or a 2xx to an UPDATE of this UA, whose Contact refreshes
-// the target (RFC 3261 12.2.1.2). An error response to the pending
-// request then leaves that newer target.
+// the peer with its own Contact, a target refresh request too (RFC 6665
+// 3.1), which the UA takes at once, or a 2xx to an UPDATE of this UA,
+// whose Contact refreshes the target (RFC 3261 12.2.1.2). An error
+// response to the pending request then leaves that newer target.
 func TestATargetThatChangesWhileARefreshWaitsStays(t *testing.T) {
 	t.Run("SUBSCRIBE of the peer", func(t *testing.T) {
 		handed := make(chan *InDialogRequest, 2)
