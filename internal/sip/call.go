@@ -255,8 +255,10 @@ type CallDialog struct {
 	// heldTarget is the remote target that has taken hold, while target
 	// refresh requests among pending have not (refreshing). The remote
 	// target goes back to it once an error response has answered each
-	// of those (dropTarget).
-	heldTarget string
+	// of those (dropTarget). seenTargetChanges is the targetChanges of
+	// the dialog when this call last set the target (targetMoved).
+	heldTarget        string
+	seenTargetChanges uint64
 
 	// session is the session timer state (RFC 4028 7.2, 9). stopRefresh
 	// and stopExpire stop its timers, and sessionRun counts how often

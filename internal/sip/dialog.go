@@ -80,6 +80,12 @@ type Dialog struct {
 	// RouteSet is the URIs of the proxies that recorded the route, the
 	// one nearest to this UA first.
 	RouteSet []string
+	// targetChanges counts the times that the remote target was taken
+	// from a Contact of the peer, in a request (ReceiveRequest) or in a
+	// response (refreshTarget). A call that changes the target by itself
+	// tells by it that the target has changed in another way since
+	// (CallDialog.targetMoved).
+	targetChanges uint64
 }
 
 // NewUACDialog builds the dialog that resp, a 101-199 response with a To
@@ -362,6 +368,7 @@ func (d *Dialog) confirmByUAC(ok *Message) error {
 func (d *Dialog) refreshTarget(resp *Message) {
 	if target, err := contactURI(resp); err == nil {
 		d.RemoteTarget = target
+		d.targetChanges++
 	}
 }
 
@@ -447,6 +454,7 @@ func (d *Dialog) ReceiveRequest(req *Message) error {
 			return err
 		case err == nil:
 			target = t
+			d.targetChanges++
 		}
 	}
 	d.RemoteSeq = cseq.Number

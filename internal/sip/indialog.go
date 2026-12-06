@@ -258,6 +258,9 @@ func (d *CallDialog) dropTarget(r *InDialogRequest) {
 		return
 	}
 	r.target = ""
+	if d.targetMoved() {
+		return
+	}
 	d.dialog.RemoteTarget = d.heldTarget
 	for _, p := range d.pending {
 		if p.target != "" {
@@ -351,6 +354,27 @@ func (d *CallDialog) targetUsed() {
 	for _, r := range d.pending {
 		r.target = ""
 	}
+}
+
+// targetMoved reports whether the remote target has changed since this
+// call last set it, by a way other than the target refresh requests of
+// the peer that wait for the user: a request of the peer that the UA
+// does not hold back, such as a SUBSCRIBE (RFC 6665 3.1), or a response
+// to a request of this UA (RFC 3261 12.2.1.2, RFC 6141 4.7). That target
+// has taken hold, and the Contacts of the requests that wait and have
+// not taken hold give way to it (targetUsed): an error response to them
+// leaves it, and a 2xx does not bring theirs back. That is this
+// implementation's choice. For a request, the CSeq tells that it came
+// after them; for a response, RFC 6141 4.8 says that the UA cannot know
+// whether the peer sent it or a request last, and this implementation
+// keeps what came last to the UA. c.mu is held.
+func (d *CallDialog) targetMoved() bool {
+	if d.dialog.targetChanges == d.seenTargetChanges {
+		return false
+	}
+	d.seenTargetChanges = d.dialog.targetChanges
+	d.targetUsed()
+	return true
 }
 
 // turn is the place of a request among the requests that this UA sends
@@ -658,9 +682,11 @@ func (ua *UA) noSessionChange() HeaderField {
 func (d *CallDialog) admit(st *ServerTransaction) *InDialogRequest {
 	req := st.Request
 	prevTarget, prevSeq := d.dialog.RemoteTarget, d.dialog.RemoteSeq
+	d.targetMoved()
 	if !d.inOrder(st) {
 		return nil
 	}
+	d.seenTargetChanges = d.dialog.targetChanges
 	r := &InDialogRequest{Request: req, Offer: len(req.Body) > 0, d: d, st: st, dialog: d.dialog}
 	if t, err := requestTarget(req); err == nil {
 		if !d.refreshing() {

@@ -149,3 +149,110 @@ func TestOverlappingTargetRefreshes(t *testing.T) {
 		})
 	}
 }
+
+// While a target refresh request of the peer waits for its final
+// response, the remote target can change by another way: a SUBSCRIBE of
+// the peer with its own Contact, which the UA does not hold back (RFC
+// 6665 3.1), or a 2xx to an UPDATE of this UA, whose Contact refreshes
+// the target (RFC 3261 12.2.1.2). An error response to the pending
+// request then leaves that newer target.
+func TestATargetThatChangesWhileARefreshWaitsStays(t *testing.T) {
+	t.Run("SUBSCRIBE of the peer", func(t *testing.T) {
+		handed := make(chan *InDialogRequest, 2)
+		in, p := rawCall(t, testTimers, func(r *InDialogRequest) { handed <- r })
+		target1 := "sip:t1@" + addrOf(p.peer).String()
+		target3 := "sip:t3@" + addrOf(p.peer).String()
+		reinvite := p.request(INVITE, holdOffer, HeaderField{Name: "Contact", Value: "<" + target1 + ">"})
+		r := handedWithin(t, handed, "re-INVITE")
+		subscribe := p.request(SUBSCRIBE, Body{}, HeaderField{Name: "Contact", Value: "<" + target3 + ">"}, HeaderField{Name: "Event", Value: "dialog"})
+		sub := handedWithin(t, handed, "SUBSCRIBE")
+		if err := r.Reject(488); err != nil {
+			t.Fatalf("Reject: %v", err)
+		}
+		readFinal(t, p, reinvite.Get("CSeq"))
+		ackNonOK(t, p, reinvite)
+		if d, _ := in.Dialog(); d.RemoteTarget != target3 {
+			t.Errorf("remote target is %s after the 488, want %s of the SUBSCRIBE", d.RemoteTarget, target3)
+		}
+		if err := sub.Reject(489); err != nil {
+			t.Fatalf("Reject of the SUBSCRIBE: %v", err)
+		}
+		readFinal(t, p, subscribe.Get("CSeq"))
+	})
+	t.Run("SUBSCRIBE of the peer, then an UPDATE", func(t *testing.T) {
+		// The UPDATE comes after the SUBSCRIBE, so the target of the
+		// SUBSCRIBE is the one that an error to the UPDATE goes back to.
+		handed := make(chan *InDialogRequest, 3)
+		in, p := rawCall(t, testTimers, func(r *InDialogRequest) { handed <- r })
+		target1 := "sip:t1@" + addrOf(p.peer).String()
+		target3 := "sip:t3@" + addrOf(p.peer).String()
+		target4 := "sip:t4@" + addrOf(p.peer).String()
+		reinvite := p.request(INVITE, holdOffer, HeaderField{Name: "Contact", Value: "<" + target1 + ">"})
+		r := handedWithin(t, handed, "re-INVITE")
+		subscribe := p.request(SUBSCRIBE, Body{}, HeaderField{Name: "Contact", Value: "<" + target3 + ">"}, HeaderField{Name: "Event", Value: "dialog"})
+		sub := handedWithin(t, handed, "SUBSCRIBE")
+		update := p.request(UPDATE, Body{}, HeaderField{Name: "Contact", Value: "<" + target4 + ">"})
+		u := handedWithin(t, handed, "UPDATE")
+		if err := u.Reject(403); err != nil {
+			t.Fatalf("Reject of the UPDATE: %v", err)
+		}
+		readFinal(t, p, update.Get("CSeq"))
+		if d, _ := in.Dialog(); d.RemoteTarget != target3 {
+			t.Errorf("remote target is %s after the 403, want %s of the SUBSCRIBE", d.RemoteTarget, target3)
+		}
+		if err := r.Reject(488); err != nil {
+			t.Fatalf("Reject: %v", err)
+		}
+		readFinal(t, p, reinvite.Get("CSeq"))
+		ackNonOK(t, p, reinvite)
+		if d, _ := in.Dialog(); d.RemoteTarget != target3 {
+			t.Errorf("remote target is %s after the 488, want %s of the SUBSCRIBE", d.RemoteTarget, target3)
+		}
+		if err := sub.Reject(489); err != nil {
+			t.Fatalf("Reject of the SUBSCRIBE: %v", err)
+		}
+		readFinal(t, p, subscribe.Get("CSeq"))
+	})
+	t.Run("2xx to an UPDATE of the UA", func(t *testing.T) {
+		handed := make(chan *InDialogRequest, 1)
+		callerUA := newUA(t, testTimers, "001010000000001", noCalls)
+		out, p := rawAnswer(t, callerUA, Invitation{OnRequest: func(r *InDialogRequest) { handed <- r }})
+		target1 := "sip:t1@" + addrOf(p.peer).String()
+		target5 := "sip:t5@" + addrOf(p.peer).String()
+		done := make(chan error, 1)
+		go func() {
+			_, err := out.Update(Body{})
+			done <- err
+		}()
+		update := readDatagram(t, p.peer)
+		if update.Method != UPDATE {
+			t.Fatalf("got %s, want the UPDATE", startLine(update))
+		}
+		reinvite := p.request(INVITE, holdOffer, HeaderField{Name: "Contact", Value: "<" + target1 + ">"})
+		r := handedWithin(t, handed, "re-INVITE")
+		p.respond(update, 200, Body{}, HeaderField{Name: "Contact", Value: "<" + target5 + ">"})
+		if err := returned(t, done, "Update"); err != nil {
+			t.Fatalf("Update: %v", err)
+		}
+		if err := r.Reject(488); err != nil {
+			t.Fatalf("Reject: %v", err)
+		}
+		readFinal(t, p, reinvite.Get("CSeq"))
+		ackNonOK(t, p, reinvite)
+		if d, _ := out.Dialog(); d.RemoteTarget != target5 {
+			t.Errorf("remote target is %s after the 488, want %s of the 2xx", d.RemoteTarget, target5)
+		}
+	})
+}
+
+// handedWithin waits for the next request that the user of the call got.
+func handedWithin(t *testing.T, handed <-chan *InDialogRequest, what string) *InDialogRequest {
+	t.Helper()
+	select {
+	case r := <-handed:
+		return r
+	case <-time.After(2 * time.Second):
+		t.Fatalf("the user did not get the %s", what)
+		return nil
+	}
+}
