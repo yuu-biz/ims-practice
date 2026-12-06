@@ -56,12 +56,14 @@ type InDialogRequest struct {
 	// CallDialog of a UAS gets a new one when a 199 ends its early
 	// dialog.
 	dialog *Dialog
-	// prevTarget is the remote target of the dialog before a target
-	// refresh request replaced it, which an error response puts back. It
-	// is empty once the refresh holds whatever the final response (RFC
-	// 6141 4.6): after a reliable provisional response (progress), or
-	// after a request of this UA within the dialog (targetUsed).
-	prevTarget string
+	// target is the URI of the Contact of a target refresh request while
+	// it has not taken hold, which an error response to the request
+	// takes back (dropTarget). It is empty for any other request, and
+	// once the target holds whatever the final response (RFC 6141 4.6):
+	// after a reliable provisional response or a 2xx to the request
+	// (holdTarget), or a request of this UA within the dialog
+	// (targetUsed).
+	target string
 	// answered tells that the request has its final response, and ended
 	// that a BYE in the dialog is what answered it (endPending). Both are
 	// guarded by the mu of the call.
@@ -134,10 +136,12 @@ var ErrNoAnswer = errors.New("sip: the 2xx to a request with an offer needs the 
 
 // Reject answers the request with a final response from 300 to 699,
 // such as 488 (Not Acceptable Here) for an offer that the user cannot
-// take. The session and the dialog stay as they were before the
-// request, but for a remote target that has taken hold already: after a
-// reliable provisional response, or after a request of this UA within
-// the dialog, which went to it (RFC 6141 4.6). Reject does not wait for
+// take. The session stays as it was before the request, and the dialog
+// as if the request had not come: a target refresh request that the
+// peer sent after it still counts. Only a remote target that has taken
+// hold already stays: after a reliable provisional response, or after a
+// request of this UA within the dialog, which went to it (RFC 6141
+// 4.6). Reject does not wait for
 // the PRACK of a reliable provisional response to a re-INVITE, as a
 // final response other than 2xx may pass one (RFC 3262 3); a Progress
 // that waits for that PRACK then returns ErrRequestAnswered. Like
@@ -195,6 +199,11 @@ func (r *InDialogRequest) settle(resp *Message, accepted bool) {
 		// the response has no state left to change.
 		return
 	}
+	if accepted {
+		d.holdTarget(r)
+	} else {
+		d.dropTarget(r)
+	}
 	switch r.Request.Method {
 	case UPDATE:
 		d.updatePending = false
@@ -224,9 +233,36 @@ func (r *InDialogRequest) settle(resp *Message, accepted bool) {
 	if accepted && r.session != nil {
 		d.setSession(r.session.Timer)
 	}
-	if !accepted && r.prevTarget != "" {
-		// RFC 3261 12.2.2: a rejected request changes no state.
-		d.dialog.RemoteTarget = r.prevTarget
+}
+
+// holdTarget is RFC 6141 4.6 for a reliable provisional response or a
+// 2xx that the UA sends to r: the Contact of r takes hold as the remote
+// target. A target refresh request that came after r and has not taken
+// hold yet stays the remote target: it is the newer, as RFC 3261 12.2.2
+// orders the requests by CSeq. c.mu is held.
+func (d *CallDialog) holdTarget(r *InDialogRequest) {
+	if r.target != "" {
+		d.heldTarget, r.target = r.target, ""
+	}
+}
+
+// dropTarget is RFC 6141 4.6 for an error response that the UA sends to
+// r instead: the Contact of r does not become the remote target, which
+// is then that of the other target refresh request of the peer, when it
+// waits for its final response and has not taken hold yet, or else the
+// target that has taken hold (heldTarget). There is at most one other:
+// a re-INVITE and an UPDATE may wait at the same time, but not two of
+// either (RFC 3261 14.2, RFC 3311 5.2). c.mu is held.
+func (d *CallDialog) dropTarget(r *InDialogRequest) {
+	if r.target == "" {
+		return
+	}
+	r.target = ""
+	d.dialog.RemoteTarget = d.heldTarget
+	for _, p := range d.pending {
+		if p.target != "" {
+			d.dialog.RemoteTarget = p.target
+		}
 	}
 }
 
@@ -306,12 +342,14 @@ func (d *CallDialog) newRequest(method Method, body Body, headers []HeaderField)
 // the dialog to its remote target, the ACK for a 2xx among them (RFC
 // 3261 13.2.2.4): the target refresh requests of the peer that wait for
 // their final response have refreshed the target for good, so an error
-// response to them no longer puts the old one back. A CANCEL does not
-// count: it goes to the Request-URI of the request it cancels (RFC 3261
-// 9.1), not to the remote target. c.mu is held.
+// response to them no longer puts the old one back. With two of them,
+// the remote target is the Contact of the later one (dropTarget), which
+// takes hold in the place of the earlier one. A CANCEL does not count:
+// it goes to the Request-URI of the request it cancels (RFC 3261 9.1),
+// not to the remote target. c.mu is held.
 func (d *CallDialog) targetUsed() {
 	for _, r := range d.pending {
-		r.prevTarget = ""
+		r.target = ""
 	}
 }
 
@@ -623,7 +661,13 @@ func (d *CallDialog) admit(st *ServerTransaction) *InDialogRequest {
 	if !d.inOrder(st) {
 		return nil
 	}
-	r := &InDialogRequest{Request: req, Offer: len(req.Body) > 0, d: d, st: st, dialog: d.dialog, prevTarget: prevTarget}
+	r := &InDialogRequest{Request: req, Offer: len(req.Body) > 0, d: d, st: st, dialog: d.dialog}
+	if t, err := requestTarget(req); err == nil {
+		if !d.refreshing() {
+			d.heldTarget = prevTarget
+		}
+		r.target = t
+	}
 	// reject answers the request; a rejected request changes no state
 	// (RFC 3261 12.2.2).
 	reject := func(code int, headers ...HeaderField) *InDialogRequest {
@@ -1205,6 +1249,7 @@ func (r *InDialogRequest) acceptReInvite(body Body, headers []HeaderField) (*Mes
 	}
 	r.answered = true
 	d.inviteOver(r.cseq)
+	d.holdTarget(r)
 	d.removePending(r)
 	close(r.settled)
 	if !r.described {
@@ -1338,7 +1383,7 @@ func (r *InDialogRequest) progress(code int, body Body, headers []HeaderField, r
 		}
 		// RFC 6141 4.6: the target refresh of the re-INVITE holds from
 		// now on, whatever its final response.
-		r.prevTarget = ""
+		r.d.holdTarget(r)
 	}
 	err := r.st.Respond(resp)
 	pracked := r.pracked

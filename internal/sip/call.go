@@ -252,6 +252,11 @@ type CallDialog struct {
 	// for their final response, in the order they arrived. A BYE in the
 	// dialog answers every one of them (endPending).
 	pending []*InDialogRequest
+	// heldTarget is the remote target that has taken hold, while target
+	// refresh requests among pending have not (refreshing). The remote
+	// target goes back to it once an error response has answered each
+	// of those (dropTarget).
+	heldTarget string
 
 	// session is the session timer state (RFC 4028 7.2, 9). stopRefresh
 	// and stopExpire stop its timers, and sessionRun counts how often
@@ -732,6 +737,13 @@ func (d *CallDialog) receiveBYE(st *ServerTransaction) []*InDialogRequest {
 // (endPending). c.mu is held.
 func (d *CallDialog) addPending(r *InDialogRequest) {
 	d.pending = append(d.pending, r)
+}
+
+// refreshing reports whether a target refresh request of the peer
+// waits for its final response with a target that has not taken hold
+// (InDialogRequest.target). c.mu is held.
+func (d *CallDialog) refreshing() bool {
+	return slices.ContainsFunc(d.pending, func(r *InDialogRequest) bool { return r.target != "" })
 }
 
 // removePending takes r out of those requests, once it has its final
