@@ -583,6 +583,105 @@ func TestReliableResponseToAReINVITEKeepsItsTargetRefresh(t *testing.T) {
 	}
 }
 
+// RFC 6141 4.6: once the UA has sent a request within the dialog to the
+// Contact of a target refresh request of the peer, that target holds,
+// even when the UA then answers the target refresh request with an
+// error. Without such a request, the error leaves the target as it was.
+func TestARequestToTheNewTargetKeepsTheTargetRefresh(t *testing.T) {
+	for _, method := range []Method{INVITE, UPDATE} {
+		for _, sends := range []bool{true, false} {
+			name := string(method) + " answered at once"
+			if sends {
+				name = string(method) + " after an INFO"
+			}
+			t.Run(name, func(t *testing.T) {
+				results := make(chan error, 2)
+				in, p := rawCall(t, testTimers, func(r *InDialogRequest) {
+					if sends {
+						_, err := r.Dialog().Send("INFO", Body{})
+						results <- err
+					}
+					results <- r.Reject(488)
+				})
+				moved := "sip:moved@" + addrOf(p.peer).String()
+				req := p.request(method, holdOffer, HeaderField{Name: "Contact", Value: "<" + moved + ">"})
+				if sends {
+					info := readSkippingTrying(t, p.peer)
+					if info.Method != "INFO" || info.RequestURI != moved {
+						t.Fatalf("got %s, want an INFO to %s", startLine(info), moved)
+					}
+					p.respond(info, 200, Body{})
+					if err := returned(t, results, "Send"); err != nil {
+						t.Fatalf("Send: %v", err)
+					}
+				}
+				if final := readFinal(t, p, req.Get("CSeq")); final.StatusCode != 488 {
+					t.Fatalf("%s got %s, want 488", method, startLine(final))
+				}
+				if method == INVITE {
+					ackNonOK(t, p, req)
+				}
+				if err := returned(t, results, "Reject"); err != nil {
+					t.Fatalf("Reject: %v", err)
+				}
+				want := p.target
+				if sends {
+					want = moved
+				}
+				if d, _ := in.Dialog(); d.RemoteTarget != want {
+					t.Errorf("remote target is %s after the 488, want %s", d.RemoteTarget, want)
+				}
+			})
+		}
+	}
+}
+
+// RFC 6141 4.6 for the ACK of a 2xx, a request within the dialog too
+// (RFC 3261 13.2.2.4): an UPDATE of the peer moves the target while the
+// re-INVITE of the UA is pending, and the ACK for the 2xx of that
+// re-INVITE goes to the new target. An error response to the UPDATE
+// then leaves the new target.
+func TestTheACKToTheNewTargetKeepsTheTargetRefresh(t *testing.T) {
+	updates := make(chan *InDialogRequest, 1)
+	callerUA := newUA(t, testTimers, "001010000000001", noCalls)
+	out, p := rawAnswer(t, callerUA, Invitation{OnRequest: func(r *InDialogRequest) { updates <- r }})
+	moved := "sip:moved@" + addrOf(p.peer).String()
+	contact := HeaderField{Name: "Contact", Value: "<" + moved + ">"}
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := out.ReInvite(holdOffer)
+		done <- err
+	}()
+	reinvite := readDatagram(t, p.peer)
+	if reinvite.Method != INVITE {
+		t.Fatalf("got %s, want the re-INVITE", startLine(reinvite))
+	}
+	update := p.request(UPDATE, Body{}, contact)
+	var r *InDialogRequest
+	select {
+	case r = <-updates:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the user did not get the UPDATE")
+	}
+	p.respond(reinvite, 200, holdAnswer, contact)
+	if ack := readDatagram(t, p.peer); ack.Method != ACK || ack.RequestURI != moved {
+		t.Fatalf("got %s %s, want the ACK to %s", startLine(ack), ack.RequestURI, moved)
+	}
+	if err := returned(t, done, "ReInvite"); err != nil {
+		t.Fatalf("ReInvite: %v", err)
+	}
+	if err := r.Reject(403); err != nil {
+		t.Fatalf("Reject: %v", err)
+	}
+	if final := readFinal(t, p, update.Get("CSeq")); final.StatusCode != 403 {
+		t.Fatalf("UPDATE got %s, want 403", startLine(final))
+	}
+	if d, _ := out.Dialog(); d.RemoteTarget != moved {
+		t.Errorf("remote target is %s after the 403, want %s", d.RemoteTarget, moved)
+	}
+}
+
 // A B2BUA passes the reliable provisional responses of its other leg on
 // to a re-INVITE, and the PRACKs back (RFC 3262 4). After RelayPRACK the
 // user of the call gets each PRACK of the re-INVITE, with or without a
