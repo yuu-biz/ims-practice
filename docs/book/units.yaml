@@ -947,6 +947,12 @@ units:
       - internal/sip/earlytarget_test.go:TestAReliableProvisionalResponseRefreshesTheTargetOfTheEarlyDialog
       - internal/sip/earlytarget_test.go:TestAnUnreliableProvisionalResponseLeavesTheTargetOfTheEarlyDialog
       - internal/sip/earlytarget_test.go:TestA2xxWithoutAContactKeepsTheTargetOfTheEarlyDialog
+      - internal/sip/earlytarget_test.go:TestARepeatedOrOutOfOrderReliableProvisionalResponseRefreshesNothing
+      - internal/sip/earlytarget_test.go:TestAReliableProvisionalResponseRefreshesOnlyItsOwnEarlyDialog
+      - internal/sip/earlytarget_test.go:TestAPRACKToATargetThatDoesNotReadWithoutARouteSetDoesNotGoOut
+      - internal/sip/earlytarget_test.go:TestA2xxWhoseRecordRouteDoesNotReadEndsTheCall
+      - internal/sip/dialog_test.go:TestA2xxRecomputesTheRouteSetAndTheTarget
+      - internal/sip/dialog_test.go:TestA2xxWhoseRecordRouteDoesNotReadLeavesTheEarlyDialog
       - internal/ue/contact2xx_test.go:TestA2xxWhoseContactDoesNotReadThroughTheWholeIMS
       - internal/b2bua/contact_test.go:TestA2xxWhoseContactDoesNotReadReleasesTheCall
       - internal/sip/telcontact_test.go:TestA2xxWithATelContact
@@ -954,7 +960,7 @@ units:
     standards:
       - RFC 3261 8.1.1.8, 9.1, 9.2, 12.1.1, 12.1.2, 12.2.1.1, 12.2.1.2, 12.2.2, 13.2.2.4, 13.3.1.1, 13.3.1.4, 15.1.1, 15.1.2, 16.3, 16.6 step 11, 16.7 step 2, 16.8, 16.10, 21.4.1, 21.4.5, 21.4.14, 25.1
       - RFC 3326 2
-      - RFC 3262 4
+      - RFC 3262 3, 4
       - RFC 6141 4.7, 4.9
       - TS 24.229 V20.1.0 5.1.1.2.1, 5.1.5, 5.3.2.1, 5.4.3.2 steps 5 and 10, 5.4.3.3, 5.11.3, Table A.164
       - TS 23.003 V20.1.0 13.4
