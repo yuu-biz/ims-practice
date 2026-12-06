@@ -238,8 +238,14 @@ func (r *InDialogRequest) settle(resp *Message, accepted bool) {
 // holdTarget is RFC 6141 4.6 for a reliable provisional response or a
 // 2xx that the UA sends to r: the Contact of r takes hold as the remote
 // target. A target refresh request that came after r and has not taken
-// hold yet stays the remote target: it is the newer, as RFC 3261 12.2.2
-// orders the requests by CSeq. c.mu is held.
+// hold yet stays the remote target, and when both take hold, the
+// Contact of the later request stays, whatever the order of the answers.
+// RFC 6141 names no rule for two target refresh requests that both take
+// hold, and a literal reading of 4.6 would follow the order of the
+// answers. Keeping the Contact of the later request is this
+// implementation's choice: it is the last one that the peer sent, and
+// the CSeq tells which of two requests is the newer (RFC 6141 4.8).
+// c.mu is held.
 func (d *CallDialog) holdTarget(r *InDialogRequest) {
 	if r.target != "" {
 		d.heldTarget, r.target = r.target, ""
@@ -346,10 +352,15 @@ func (d *CallDialog) newRequest(method Method, body Body, headers []HeaderField)
 // 3261 13.2.2.4): the target refresh requests of the peer that wait for
 // their final response have refreshed the target for good, so an error
 // response to them no longer puts the old one back. With two of them,
-// the remote target is the Contact of the later one (dropTarget), which
-// takes hold in the place of the earlier one. A CANCEL does not count:
-// it goes to the Request-URI of the request it cancels (RFC 3261 9.1),
-// not to the remote target. c.mu is held.
+// the remote target is the Contact of the later one (dropTarget), and
+// both are made final: the Contact of the later request stays, as when
+// both take hold by their responses (holdTarget). The refresh holds from
+// the moment the request is built, as its Request-URI is fixed then.
+// That is so too while the request waits for its turn, which lasts as
+// long as the request before it has no response (turn), and when the
+// request then fails to go out. A CANCEL does not count: it goes to the
+// Request-URI of the request it cancels (RFC 3261 9.1), not to the
+// remote target. c.mu is held.
 func (d *CallDialog) targetUsed() {
 	for _, r := range d.pending {
 		r.target = ""
