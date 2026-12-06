@@ -1,6 +1,7 @@
 package sip
 
 import (
+	"errors"
 	"testing"
 	"time"
 )
@@ -13,7 +14,9 @@ type refreshAnswer struct {
 	reinvite bool
 	// answer is "2xx", "error", or, for the re-INVITE, "reliable": a
 	// reliable provisional response, after which the re-INVITE waits
-	// for its final response still.
+	// for its final response still. "info" is no answer but an INFO
+	// that the UA sends within the dialog, to the remote target of the
+	// moment, while both requests wait (reinvite does not count then).
 	answer string
 }
 
@@ -29,6 +32,7 @@ type refreshAnswer struct {
 func TestOverlappingTargetRefreshes(t *testing.T) {
 	a := func(answer string) refreshAnswer { return refreshAnswer{true, answer} }
 	b := func(answer string) refreshAnswer { return refreshAnswer{false, answer} }
+	info := refreshAnswer{answer: "info"}
 	for _, tc := range []struct {
 		name        string
 		updateFirst bool
@@ -49,7 +53,12 @@ func TestOverlappingTargetRefreshes(t *testing.T) {
 		{name: "B error then A reliable then A error", answers: []refreshAnswer{b("error"), a("reliable"), a("error")}, mid: "A", want: "A"},
 		{name: "B 2xx then A reliable then A error", answers: []refreshAnswer{b("2xx"), a("reliable"), a("error")}, mid: "B", want: "B"},
 		{name: "A reliable then B 2xx then A error", answers: []refreshAnswer{a("reliable"), b("2xx"), a("error")}, mid: "B", want: "B"},
+		// An INFO goes to the Contact of the later request, B, and makes
+		// both final.
+		{name: "INFO then A error then B error", answers: []refreshAnswer{info, a("error"), b("error")}, mid: "B", want: "B"},
+		{name: "INFO then B error then A 2xx", answers: []refreshAnswer{info, b("error"), a("2xx")}, mid: "B", want: "B"},
 		// The UPDATE comes first, so the re-INVITE is the later request.
+		{name: "B first: INFO then B error then A error", updateFirst: true, answers: []refreshAnswer{info, b("error"), a("error")}, mid: "A", want: "A"},
 		{name: "B first: A error then B 2xx", updateFirst: true, answers: []refreshAnswer{a("error"), b("2xx")}, mid: "B", want: "B"},
 		{name: "B first: B 2xx then A error", updateFirst: true, answers: []refreshAnswer{b("2xx"), a("error")}, mid: "A", want: "B"},
 		{name: "B first: A 2xx then B 2xx", updateFirst: true, answers: []refreshAnswer{a("2xx"), b("2xx")}, mid: "A", want: "A"},
@@ -99,6 +108,20 @@ func TestOverlappingTargetRefreshes(t *testing.T) {
 			name := map[string]string{original: "O", targetA: "A", targetB: "B"}
 			for i, ans := range tc.answers {
 				switch {
+				case ans.answer == "info":
+					sent := make(chan error, 1)
+					go func() {
+						_, err := rA.Dialog().Send("INFO", Body{})
+						sent <- err
+					}()
+					m := readRequest(t, p, "INFO")
+					if got := name[m.RequestURI]; got != tc.mid {
+						t.Errorf("the INFO went to %s, want %s", got, tc.mid)
+					}
+					p.respond(m, 200, Body{})
+					if err := returned(t, sent, "Send"); err != nil {
+						t.Fatalf("Send: %v", err)
+					}
 				case ans.reinvite && ans.answer == "2xx":
 					acked := make(chan error, 1)
 					go func() {
@@ -255,5 +278,120 @@ func handedWithin(t *testing.T, handed <-chan *InDialogRequest, what string) *In
 	case <-time.After(2 * time.Second):
 		t.Fatalf("the user did not get the %s", what)
 		return nil
+	}
+}
+
+// RFC 6141 4.6 for a PRACK of this UA (RFC 3262 4): an UPDATE of the peer
+// with Contact B waits for the user while the re-INVITE of the UA is
+// pending, and a reliable 180 without a Contact comes, which leaves the
+// target that the UPDATE gave. Its PRACK goes to B, so B holds when the
+// user then rejects the UPDATE.
+func TestAPRACKToTheNewTargetKeepsTheTargetRefresh(t *testing.T) {
+	updates := make(chan *InDialogRequest, 1)
+	ua := newUA(t, slowTimers, "001010000000001", noCalls)
+	out, p := rawAnswer(t, ua, Invitation{OnRequest: func(r *InDialogRequest) { updates <- r }})
+	targetB := "sip:b@" + addrOf(p.peer).String()
+	done := reInvite(out, holdOffer)
+	reinvite := readRequest(t, p, INVITE)
+	update := p.request(UPDATE, Body{}, HeaderField{Name: "Contact", Value: "<" + targetB + ">"})
+	r := handedWithin(t, updates, "UPDATE")
+	progress := reliable(reinvite, 180, 1, p.target)
+	progress.Remove("Contact")
+	send(t, p.peer, progress, ua.Stack())
+	prack := readRequest(t, p, PRACK)
+	if prack.RequestURI != targetB {
+		t.Fatalf("the PRACK went to %s, want %s", prack.RequestURI, targetB)
+	}
+	p.respond(prack, 200, Body{})
+	if err := r.Reject(403); err != nil {
+		t.Fatalf("Reject: %v", err)
+	}
+	readFinal(t, p, update.Get("CSeq"))
+	if d, _ := out.Dialog(); d.RemoteTarget != targetB {
+		t.Errorf("remote target is %s after the 403, want %s", d.RemoteTarget, targetB)
+	}
+	p.respond(reinvite, 500, Body{})
+	finalOf(t, done)
+}
+
+// A CANCEL of this UA is no request to the new target: it goes to the
+// Request-URI of the re-INVITE it cancels (RFC 3261 9.1), which the UA
+// sent before an UPDATE of the peer moved the target. An error response
+// to that UPDATE then leaves the target as it was.
+func TestACANCELLeavesTheTargetRefreshOfThePeerOpen(t *testing.T) {
+	updates := make(chan *InDialogRequest, 1)
+	ua := newUA(t, slowTimers, "001010000000001", noCalls)
+	out, p := rawAnswer(t, ua, Invitation{OnRequest: func(r *InDialogRequest) { updates <- r }})
+	targetB := "sip:b@" + addrOf(p.peer).String()
+	done := reInvite(out, holdOffer)
+	reinvite := readRequest(t, p, INVITE)
+	p.respond(reinvite, 180, Body{})
+	update := p.request(UPDATE, Body{}, HeaderField{Name: "Contact", Value: "<" + targetB + ">"})
+	r := handedWithin(t, updates, "UPDATE")
+	if err := out.CancelReInvite(); err != nil {
+		t.Fatalf("CancelReInvite: %v", err)
+	}
+	cancel := readRequest(t, p, CANCEL)
+	if cancel.RequestURI != reinvite.RequestURI {
+		t.Fatalf("the CANCEL went to %s, want %s of the re-INVITE", cancel.RequestURI, reinvite.RequestURI)
+	}
+	p.respond(cancel, 200, Body{})
+	p.respond(reinvite, 487, Body{})
+	if res := finalOf(t, done); res.resp == nil || res.resp.StatusCode != 487 {
+		t.Fatalf("ReInvite returned %v, %v; want the 487", res.resp, res.err)
+	}
+	if err := r.Reject(403); err != nil {
+		t.Fatalf("Reject: %v", err)
+	}
+	readFinal(t, p, update.Get("CSeq"))
+	if d, _ := out.Dialog(); d.RemoteTarget != p.target {
+		t.Errorf("remote target is %s after the 403, want %s", d.RemoteTarget, p.target)
+	}
+}
+
+// A BYE of the peer answers the target refresh requests that wait for
+// the user with 487 (RFC 3261 15.1.2), which are error responses: the
+// target is then the one that had taken hold, the Contact of an UPDATE
+// whose 2xx went before the BYE, or else the one from before both.
+func TestABYEOfThePeerLeavesTheTargetThatHasTakenHold(t *testing.T) {
+	for _, updateAccepted := range []bool{false, true} {
+		name := "both waiting"
+		if updateAccepted {
+			name = "after a 2xx to the UPDATE"
+		}
+		t.Run(name, func(t *testing.T) {
+			handed := make(chan *InDialogRequest, 2)
+			in, p := rawCall(t, testTimers, func(r *InDialogRequest) { handed <- r })
+			targetA := "sip:a@" + addrOf(p.peer).String()
+			targetB := "sip:b@" + addrOf(p.peer).String()
+			reinvite := p.request(INVITE, holdOffer, HeaderField{Name: "Contact", Value: "<" + targetA + ">"})
+			rA := handedWithin(t, handed, "re-INVITE")
+			update := p.request(UPDATE, Body{}, HeaderField{Name: "Contact", Value: "<" + targetB + ">"})
+			rB := handedWithin(t, handed, "UPDATE")
+			want := p.target
+			if updateAccepted {
+				want = targetB
+				if _, err := rB.Accept(Body{}); err != nil {
+					t.Fatalf("Accept: %v", err)
+				}
+				readFinal(t, p, update.Get("CSeq"))
+			}
+			bye := p.request(BYE, Body{})
+			cseqs := []string{bye.Get("CSeq"), reinvite.Get("CSeq")}
+			if !updateAccepted {
+				cseqs = append(cseqs, update.Get("CSeq"))
+			}
+			got := finalByCSeq(t, p, cseqs...)
+			if got[bye.Get("CSeq")] != 200 || got[reinvite.Get("CSeq")] != 487 || (!updateAccepted && got[update.Get("CSeq")] != 487) {
+				t.Fatalf("got %v, want 200 to the BYE and 487 to each request that waited", got)
+			}
+			ackNonOK(t, p, reinvite)
+			if err := rA.Reject(488); !errors.Is(err, ErrCallEnded) {
+				t.Errorf("Reject after the BYE: %v, want ErrCallEnded", err)
+			}
+			if d, _ := in.Dialog(); d.RemoteTarget != want {
+				t.Errorf("remote target is %s after the BYE, want %s", d.RemoteTarget, want)
+			}
+		})
 	}
 }
