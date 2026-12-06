@@ -420,6 +420,7 @@ func (d *CallDialog) offerEvent(e OfferEvent) error {
 // held.
 func (d *CallDialog) acknowledge(seq uint32, offered bool, offer []byte) {
 	ack := d.dialog.newACK(seq)
+	d.targetUsed()
 	if offered {
 		d.pendingACK, d.pendingOffer = ack, offer
 		return

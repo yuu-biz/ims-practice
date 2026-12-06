@@ -57,7 +57,10 @@ type InDialogRequest struct {
 	// dialog.
 	dialog *Dialog
 	// prevTarget is the remote target of the dialog before a target
-	// refresh request replaced it.
+	// refresh request replaced it, which an error response puts back. It
+	// is empty once the refresh holds whatever the final response (RFC
+	// 6141 4.6): after a reliable provisional response (progress), or
+	// after a request of this UA within the dialog (targetUsed).
 	prevTarget string
 	// answered tells that the request has its final response, and ended
 	// that a BYE in the dialog is what answered it (endPending). Both are
@@ -132,11 +135,14 @@ var ErrNoAnswer = errors.New("sip: the 2xx to a request with an offer needs the 
 // Reject answers the request with a final response from 300 to 699,
 // such as 488 (Not Acceptable Here) for an offer that the user cannot
 // take. The session and the dialog stay as they were before the
-// request. Reject does not wait for the PRACK of a reliable provisional
-// response to a re-INVITE, as a final response other than 2xx may pass
-// one (RFC 3262 3); a Progress that waits for that PRACK then returns
-// ErrRequestAnswered. Like Accept, Reject sends nothing and returns
-// ErrCallEnded once a BYE has answered the request with 487.
+// request, but for a remote target that has taken hold already: after a
+// reliable provisional response, or after a request of this UA within
+// the dialog, which went to it (RFC 6141 4.6). Reject does not wait for
+// the PRACK of a reliable provisional response to a re-INVITE, as a
+// final response other than 2xx may pass one (RFC 3262 3); a Progress
+// that waits for that PRACK then returns ErrRequestAnswered. Like
+// Accept, Reject sends nothing and returns ErrCallEnded once a BYE has
+// answered the request with 487.
 func (r *InDialogRequest) Reject(code int, headers ...HeaderField) error {
 	if code < 300 || code > 699 {
 		return fmt.Errorf("sip: %d is not a final response that Reject can send", code)
@@ -288,11 +294,25 @@ func (d *CallDialog) Send(method Method, body Body, headers ...HeaderField) (*Me
 // the call adds to it. c.mu is held.
 func (d *CallDialog) newRequest(method Method, body Body, headers []HeaderField) *Message {
 	req := d.dialog.NewRequest(method)
+	d.targetUsed()
 	// RFC 4028 7.1: every request but ACK lists timer in Supported.
 	req.Add("Supported", d.c.ua.supportedHeader())
 	addHeaders(req, headers)
 	body.addTo(req)
 	return req
+}
+
+// targetUsed is RFC 6141 4.6 for a request that this UA sends within
+// the dialog to its remote target, the ACK for a 2xx among them (RFC
+// 3261 13.2.2.4): the target refresh requests of the peer that wait for
+// their final response have refreshed the target for good, so an error
+// response to them no longer puts the old one back. A CANCEL does not
+// count: it goes to the Request-URI of the request it cancels (RFC 3261
+// 9.1), not to the remote target. c.mu is held.
+func (d *CallDialog) targetUsed() {
+	for _, r := range d.pending {
+		r.prevTarget = ""
+	}
 }
 
 // turn is the place of a request among the requests that this UA sends
