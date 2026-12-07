@@ -30,3 +30,5 @@ The tests that "What this account rests on" names in each chapter are Go tests. 
 ## Clean up
 
 Each guide ends with the steps that stop what it started. The way to stop everything at once is in "Clean up" in the [index of the guides](../../guide/en/README.md). A command with `-v` removes the stored data (the volumes) other than the captures.
+
+The [contents](README.md) list the chapters of each part.

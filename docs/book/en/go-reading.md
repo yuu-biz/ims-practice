@@ -448,3 +448,5 @@ Of the figures, the one on locks per user is an example made up to explain the i
 Reading this appendix needs no test to run. To see the two results above for yourself, add the row for RP-SMMA to the table and run that row alone with `go test -run 'TestRPMessages/RP-SMMA_9' -v ./internal/sms`, or change `version << 6` in `rtp.Packet.Marshal` and run `go test ./internal/rtp`. Put either back afterwards. `grep -rn "401" internal/scscf` finds where a 401 is returned, both in `scscf.go` for SIP Digest and in `aka.go` for IMS AKA.
 
 For the other ways to run them, the last two slides of the [deck on reading the Go code](../../../slides/decks/en/00-go.md) have the commands that run all the tests, one package, one test or one row of a table, in the Go of a container or of the host.
+
+The [contents](README.md) list the chapters of each part.

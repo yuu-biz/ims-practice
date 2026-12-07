@@ -716,3 +716,5 @@ The figures are diagrams of how this setup behaves, drawn from the guide. They a
 ## Seeing it in the guides and slides
 
 To see the same flow in a real capture, the guide has the steps in [Send a short message](../../guide/en/sms.md#send-a-short-message) and [Open the capture](../../guide/en/sms.md#open-the-capture). How to put the UE in the states where it cannot take a message, with their ladders, is in [When the UE cannot take it: hold, alert and resend](../../guide/en/sms.md#when-the-ue-cannot-take-it-hold-alert-and-resend), and every field of the body and the display filters are in [Read the body](../../guide/en/sms.md#read-the-body). How to send from a UE's card in the Lab is in the Lab guide, [Drive the UE simulators](../../guide/en/lab.md#drive-the-ue-simulators). In the slides, the [SMS deck](../../../slides/decks/en/06-sms.md) goes through the same flow one leg at a time.
+
+The next intermediate chapter returns to calls, and follows the audio that the MMTel AS asks the MRF for. [Announcements, ringback tones and conferences of the MRF](mrf.md)

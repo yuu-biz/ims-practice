@@ -352,3 +352,5 @@ The case where no response comes and the case after a provisional response are b
 ## Seeing it in the guides and slides
 
 When the MMTel AS is taken out of service, the AS answers 503, and the default handling of the originating iFC ends the call with 500; a capture shows this. The steps are in the guide's [Take the MMTel AS out of service](../../guide/en/mmtel.md#take-the-mmtel-as-out-of-service), and for the IP-SM-GW in [Take the IP-SM-GW out of service](../../guide/en/sms.md#take-the-ip-sm-gw-out-of-service). You can run the tests with `go test ./internal/scscf -run 'TestDefaultHandling|TestFailureAfterTheRequestCameBack'`. In the slides, the scene "The ODI, and three dialogs for one call" of the [supplementary services deck](../../../slides/decks/en/07-mmtel.md) shows in steps how the request comes back from the AS.
+
+The next chapter looks at how this implementation keeps a short message that is sent again from being stored and delivered twice, and at the cases where the recipient may still get it twice. [Retransmitted and duplicated SMS](design-sms-duplicates.md)

@@ -312,3 +312,5 @@ func stopNode(work, stacks []func(), stopDiameter func()) {
 - `internal/hss/storefailure_test.go` の `TestRequestsWhoseSubscriberCannotBeRead`。保存先を読めない HSS が、各要求に DIAMETER_UNABLE_TO_COMPLY を返すことを確かめています。
 
 各ノードを運用から外す手順と、キャプチャで見えるものは、手順書の次の節にあります。[S-CSCF を運用から外す](../../guide/ja/registration.md#s-cscf-を運用から外す)、[P-CSCF を運用から外す](../../guide/ja/registration.md#p-cscf-を運用から外す)、[I-CSCF を運用から外す](../../guide/ja/registration.md#i-cscf-を運用から外す)、[HSS を運用から外す](../../guide/ja/registration.md#hss-を運用から外す)、[MMTel AS を運用から外す](../../guide/ja/mmtel.md#mmtel-as-を運用から外す)、[IP-SM-GW を運用から外す](../../guide/ja/sms.md#ip-sm-gw-を運用から外す)、[サービスセンタを運用から外す](../../guide/ja/sms.md#サービスセンタを運用から外す)、[メディア中継ノードを運用から外す](../../guide/ja/call.md#メディア中継ノードを運用から外す) です。IBCF の台が起動し直したときの動きは [IBCF の台が起動し直したとき](../../guide/ja/interconnect.md#ibcf-の台が起動し直したとき) にあります。ノードを止める、殺す、作り直す障害の入れ方は [deploy/chaos の README](../../../deploy/chaos/README.ja.md) にあります。
+
+上級はここまでです。部ごとの章の一覧は [目次](README.md) にあります。

@@ -83,3 +83,5 @@ P-CSCF は、ポリシー制御を `PolicyControl` という境界の後ろに�
 ## 手順書とスライドで見る
 
 VoLTE の端末の登録と通話は、手順書の [VoLTE の呼の流れ](../../guide/ja/volte.md#動かしてみる) で、2 つの網のあいだの通話とショートメッセージは [IMS 網どうしを相互接続する](../../guide/ja/interconnect.md#動かす) で動かせます。スライドでは、[VoLTE のデッキ](../../../slides/decks/ja/09-volte.md) と [網間接続のデッキ](../../../slides/decks/ja/10-interconnect.md) が、同じ流れを 1 段階ずつ見せます。
+
+次の章から中級に入ります。SIP Digest 認証の初回登録を追い、2 つの REGISTER がどう違うかを条項と関数に照らして確かめます。[REGISTER が 2 回送られる理由](registration-two-registers.md)

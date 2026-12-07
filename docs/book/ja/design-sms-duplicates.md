@@ -400,3 +400,5 @@ TFR のコピーは、IP-SM-GW の側はもうできています。IP-SM-GW は�
 ## 手順書とスライドで見る
 
 ショートメッセージの往復をキャプチャで見る手順は、手順書の [送信と配達](../../guide/ja/sms.md#送信と配達hello-ue-b-this-is-ue-a) にあります。OFR の送り直しの説明は同じ手順書の [5](../../guide/ja/sms.md#5-ip-sm-gw-が-sc-にショートメッセージを渡すofrsrrofa)、TFR の送り直しは [8](../../guide/ja/sms.md#8-sc-がメッセージを転送しip-sm-gw-が配達するtfr-と-sms-deliver)、SC の台を運用から外したときの動きは [サービスセンタを運用から外す](../../guide/ja/sms.md#サービスセンタを運用から外す) にあります。試験は `go test ./internal/smsc -run 'TestOFRSentAgain|TestTwoInstancesDeliverOnce|TestLeaseTakenOver'` で動かせます。スライドでは [SMS のデッキ](../../../slides/decks/ja/06-sms.md) の「全体の流れ（MESSAGE は 6 通）」のシーンが、この章の 4 つの出来事を段階に分けて見せます。
+
+次の章では、通話中の新しいオファーを相手が断ったときに、P-CSCF がメディア中継ノードの設定をどう戻すかを見ます。[メディアの再交渉が失敗したとき](design-media-rollback.md)
