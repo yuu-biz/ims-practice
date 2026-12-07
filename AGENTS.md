@@ -6,12 +6,12 @@ AI エージェント（Claude Code、Codex、Cursor など）がこのリポジ
 
 3GPP の標準 IMS を学習用に実装するプロジェクトです。利用者は IMS の初学者です。作業の前に次の文書を読んでください。
 
-- [docs/requirements.md](docs/requirements.md)。目的、要件、未決の論点。
-- [docs/roadmap.md](docs/roadmap.md)。できていることと、これから作るもの、それぞれの完了条件。
-- [docs/design/README.md](docs/design/README.md)。設計の記録の一覧。主題ごとに、何を選び、なぜそうしたか。
-- [docs/background/](docs/background/)。調査の記録。GSMA のプロファイル（IR.92、NG.114）と国内標準（TTC）の調査（[profiles.md](docs/background/profiles.md)）と、主題ごとの調査（[SMS](docs/background/sms.md)、[VoLTE](docs/background/volte.md)、[MMTel と MRF](docs/background/mmtel-mrf.md)、[網間接続](docs/background/interconnect.md)、[冗長構成](docs/background/redundancy.md) など）。
-- [docs/unverified-clauses.md](docs/unverified-clauses.md)。条項を確かめられなかった記述の一覧。
-- [CONTRIBUTING.md](CONTRIBUTING.md)。Issue、ブランチ、コミット、PR のルール。
+- [docs/requirements.md](docs/requirements.md): 目的、要件、未決の論点
+- [docs/roadmap.md](docs/roadmap.md): できていることと、これから作るもの、それぞれの完了条件
+- [docs/design/README.md](docs/design/README.md): 主題ごとに、何を選び、なぜそうしたかを書いた設計の記録を一覧にしたもの
+- [docs/background/](docs/background/): GSMA のプロファイル（IR.92、NG.114）と国内標準（TTC）の調査（[profiles.md](docs/background/profiles.md)）と、主題ごとの調査（[SMS](docs/background/sms.md)、[VoLTE](docs/background/volte.md)、[MMTel と MRF](docs/background/mmtel-mrf.md)、[網間接続](docs/background/interconnect.md)、[冗長構成](docs/background/redundancy.md) など）をまとめた調査の記録
+- [docs/unverified-clauses.md](docs/unverified-clauses.md): 条項を確かめられなかった記述の一覧
+- [CONTRIBUTING.md](CONTRIBUTING.md): Issue、ブランチ、コミット、PR のルール
 
 できているのは、登録、音声通話、ラボ、SMS、VoLTE（EPC スタブ、IMS-AKA、Rx、プリコンディション）、付加サービス（MMTel AS、Ut）、MRF（音声ガイダンス、CAT、3 者会議）、2 つの網の相互接続、加入者のトレースです。UE シミュレータが登録、発着信、SMS の送受信、Ut での付加サービスの設定をでき、その信号をキャプチャとラボで見られます。冗長構成、H.248、5GC（VoNR）、SMS over NAS、OAM、Kubernetes、クラウド、スライドは、部品や一部ができています。残っているものは [docs/roadmap.md](docs/roadmap.md) の「これから作るもの」にあります。Compose での動作確認は、次のスクリプトで行います。
 
@@ -39,9 +39,9 @@ AI エージェント（Claude Code、Codex、Cursor など）がこのリポジ
 | `scripts/e2e-maintenance-hss.sh` | 保守用の API で、HSS を運用から外し、戻すこと |
 | `scripts/e2e-fault.sh` | 障害注入のエージェントが、ノードを止める、プロセスを落とす、コンテナを作り直すこと（`deploy/chaos/`） |
 
-冗長構成は、CI の 2 つのジョブが並んで確かめます。どちらも `deploy/redundancy/` の上書きのファイルを重ねた構成です。`e2e-redundancy-registration-sms` は登録と SMS のスクリプトを流し、S-CSCF が登録を保存先に置いていることを読みます。`e2e-redundancy-call-mrf` は通話と MRF のスクリプトを流し、MRFC と MRFP が会議とコンテキストを保存先に置いていることを読みます。保存先を読む確認は `scripts/redundancy-scscf-store.sh` と `scripts/redundancy-mrf-store.sh` にあり、手元でも同じものを流せます。
+冗長構成は、CI の 2 つのジョブが並んで確かめます。どちらも `deploy/redundancy/` のオーバーライド用のファイルを重ねた構成です。`e2e-redundancy-registration-sms` は登録と SMS のスクリプトを実行し、S-CSCF が登録を保存先に置いていることを読みます。`e2e-redundancy-call-mrf` は通話と MRF のスクリプトを実行し、MRFC と MRFP が会議とコンテキストを保存先に置いていることを読みます。保存先を読む確認は `scripts/redundancy-scscf-store.sh` と `scripts/redundancy-mrf-store.sh` にあり、手元でも同じものを実行できます。
 
-ある変更でどのスクリプトを流し、どの pcap を読めばよいかは、`python3 scripts/ci_changes.py --explain` が挙げます（下の「Docker が使えない環境」）。
+ある変更でどのスクリプトを実行し、どの pcap を読めばよいかは、`python3 scripts/ci_changes.py --explain` が表示します（下の「Docker が使えない環境」）。
 
 ## ビルドと試験のコマンド
 
@@ -91,13 +91,13 @@ BUILDX_BUILDER=ims-practice docker compose up -d --build
 
 クラウドの開発環境など、Docker が使えないか、`docker compose` のネットワークやキャプチャが動かない環境でも開発を続けられます。次のように置き換えます。
 
-- 何を確かめるかは、まず `python3 scripts/ci_changes.py --explain` で調べます。CI の `changes` のジョブと同じ判断で、`origin/main` との差分（コミットしていない変更と、まだ Git に入れていないファイルを含む）について、手元で流すコマンド（そのジョブが起こすサービスと、設定する環境変数を含む）、CI で流れるジョブと流れないジョブ、`kind` と `slides` のワークフローが動くかどうか、Docker が要る e2e のスクリプト、信号が変わりうる pcap（CI の成果物の名前）を出します。ファイルを指定するときは `--explain --files <パス>...` です。
+- 何を確かめるかは、まず `python3 scripts/ci_changes.py --explain` で調べます。CI の `changes` のジョブと同じ判断で、`origin/main` との差分（コミットしていない変更と、まだ Git に入れていないファイルを含む）について、手元で実行するコマンド（そのジョブが起動するサービスと、設定する環境変数を含む）、CI で実行されるジョブと実行されないジョブ、`kind` と `slides` のワークフローが動くかどうか、Docker が要る e2e のスクリプト、信号が変わりうる pcap（CI の成果物の名前）を出します。ファイルを指定するときは `--explain --files <パス>...` です。
 - Go の試験はホストの Go で `GOTOOLCHAIN=auto go test ./...` を実行します。`go.mod` のバージョン（1.27.4）がホストに無くても、Go がそのバージョンを取ってきます。`-race` は `CGO_ENABLED=1` を付けます。
 - フロントエンドの試験はホストの Node で `web/lab` と `web/oam` の `npm ci && npm test && npm run build` を実行します。`node_modules` と `dist` は Git の対象外です。
 - `go test` には必ず `-timeout` を付けます（パッケージ全体なら `-timeout 500s`、`-count=N` で繰り返すなら回数に合わせて延ばします）。`-timeout 0` は使いません。止まった試験のプロセスが、ほかの実行の邪魔をし続けるためです。
 - 試験は、ほかのプロセスが握っているかもしれない固定のポートに頼りません。待つときは期限を付け、期限が切れたら、何を待っていたかを出して失敗します。
 - 登録と通話の流れは `internal/ue` の試験で、SMS の流れは `internal/ipsmgw` の試験で確かめます。どちらの試験も IMS 全体を 1 つのプロセスの中で動かします。
-- Compose の e2e と pcap の確認は、PR の CI に任せます。CI の結果を `gh run view` で確かめるまで、作業を終えたと報告しないでください。pcap は `gh run download` で CI の成果物から取り出せます。どの成果物を読むかは `--explain` が挙げます。
+- Compose の e2e と pcap の確認は、PR の CI に任せます。CI の結果を `gh run view` で確かめるまで、作業を終えたと報告しないでください。pcap は `gh run download` で CI の成果物から取り出せます。どの成果物を読むかは `--explain` が表示します。
 - 実行できなかった確認は報告にそう書きます。CI で通ったものと、手元で通ったものを分けて書きます。
 
 
@@ -116,12 +116,12 @@ BUILDX_BUILDER=ims-practice docker compose up -d --build
 
 省略しないもの:
 
-- 学習者がキャプチャやログで見るもの。メッセージ、ヘッダ、AVP、応答コード、状態遷移、タイマー。
+- 学習者がキャプチャやログで見るもの: メッセージ、ヘッダ、AVP、応答コード、状態遷移、タイマー
 - 異常系のうち、ロードマップの段階に入っているもの。
 
 作らないもの:
 
-- 性能の最適化。要件定義の性能の目安（加入者 100 人、同時通話 10 呼）の規模で動けば十分です。
+- 性能の最適化: 要件定義にある性能の目安（加入者 100 人、同時通話 10 呼）の規模で動けば十分です。
 - 使う場所が 1 か所しかない抽象化、汎用化、プラグイン機構。
 - 今の段階で使わない設定項目や機能。
 
@@ -131,7 +131,7 @@ BUILDX_BUILDER=ims-practice docker compose up -d --build
 
 このプロジェクトでは、学びやすさを理由に、実際の網で起きない動きを選びません。たとえば、キャプチャで分かりやすいからといって、実際の装置が応答しない要求に応答を返す、実際の網が使わない経路で信号を運ぶ、といった作りです。簡略化してよいのは「省く」ことで、「違う動きに変える」ことではありません。`SIMPLIFIED:` の理由に「見やすいから」「学びやすいから」と書くことになったら、作りを見直します。実際の網の動きが分からないときは、Issue でメンテナーに確かめます。
 
-仕様の手順をやむを得ず簡略化するときは、その箇所に `SIMPLIFIED:` で始まるコメントを書きます。コメントには、仕様の参照箇所、何を省いたか、その理由を書きます。手順書にも同じことを書きます。`grep SIMPLIFIED:` で、簡略化した箇所をすべて一覧できるようにするためです。`python3 scripts/check_simplified.py` が、コードの `SIMPLIFIED:` と、手順書やパッケージの README の「簡略化したこと」の表を突き合わせます。コミットの前に実行します。手順書の無いパッケージは、隣の README に表を置き、道具の `BESIDE_THE_CODE` に足します。
+仕様の手順をやむを得ず簡略化するときは、その箇所に `SIMPLIFIED:` で始まるコメントを書きます。コメントには、仕様の参照箇所、何を省いたか、その理由を書きます。手順書にも同じことを書きます。`grep SIMPLIFIED:` で、簡略化した箇所をすべて一覧できるようにするためです。`python3 scripts/check_simplified.py` が、コードの `SIMPLIFIED:` と、手順書やパッケージの README の「簡略化したこと」の表を突き合わせます。コミットの前に実行します。手順書の無いパッケージは、隣の README に表を置き、その README を `scripts/check_simplified.py` の `BESIDE_THE_CODE` に追加します。
 
 ### 仕様は公開資料だけを使う
 
@@ -171,9 +171,9 @@ BUILDX_BUILDER=ims-practice docker compose up -d --build
 - 信号の順を縦に並べた図は、日本語では「シーケンス図」と呼びます。「ラダー図」は日本語の読み手になじみが無いためです。英語では ladder diagram のままにします。
 - 手順書、README、設計の記録、Book の主要な章を組み直すときは、tsuzuri スキルで読み手と構成を決めてから書き始めます。tsuzuri の中で推敲した範囲を再び全文処理しません。tsuzuri の記録はリポジトリの外に置き、`.gitignore` を書き換えさせません。
 
-`python3 scripts/check_japanese.py` が、見出しの中の「。」と「ラダー図」を挙げます。コミットの前に実行します。スライドの見出しと段階の題は `go run ./cmd/slides check` も調べます。
+`python3 scripts/check_japanese.py` が、見出しの中の「。」と「ラダー図」を出力します。コミットの前に実行します。スライドの見出しと段階の題は `go run ./cmd/slides check` も調べます。
 
-学習者向けの文書は英語版と日本語版を同じコミットで更新します。片方だけを更新しないでください。README は `README.md`（英語）と `README.ja.md`（日本語）に分けます。用語集（`docs/glossary.md`）は、1 つの表に両方の言語を並べます。Book、手順書、README で使う略語は用語集に載せます。`python3 scripts/check_glossary.py` が、用語集に無い略語を挙げます。コミットの前に実行します。
+学習者向けの文書は英語版と日本語版を同じコミットで更新します。片方だけを更新しないでください。README は `README.md`（英語）と `README.ja.md`（日本語）に分けます。用語集（`docs/glossary.md`）は、1 つの表に両方の言語を並べます。Book、手順書、README で使う略語は用語集に載せます。`python3 scripts/check_glossary.py` が、用語集に無い略語を出力します。コミットの前に実行します。
 
 ### 語の選び方と文の形
 
@@ -184,7 +184,7 @@ BUILDX_BUILDER=ims-practice docker compose up -d --build
 - 状態を置く外部の記憶は「保存先」と呼びます（用語集の Store）。
 - 読み手を「あなた」と呼びません。主語を落とすか、「自分で」「利用者」と書きます（「あなたが費用を払います」は「費用は自分で払います」）。
 - ツールや定義を人のように書きません（「OpenTofu は自分が何を作ったかを知りません」は「OpenTofu は作成済みのリソースを把握できません」）。プロトコルのノードが何かを知る、持つと書くのは構いません（「I-CSCF は S-CSCF を知りません」）。
-- 箇条書きの先頭のラベルのあとは「。」ではなく「:」にします（`- [AGENTS.md](AGENTS.md)。守るルール。` は `- [AGENTS.md](AGENTS.md): 守るルール`）。
+- 箇条書きで先頭に置いたラベルのあとは「。」ではなく「:」にします（`- [AGENTS.md](AGENTS.md)。守るルール。` は `- [AGENTS.md](AGENTS.md): 守るルール`）。
 - 「の」は続けて 2 つまでにします。複合語で自然に読めるところは複合語にし（「受信の側の処理」は「受信側の処理」）、そうでないところは「における」でつながず、動詞や助詞を補ってほどきます（「同じマシンのほかのプロジェクトのデータ」は「同じマシンにあるほかのプロジェクトのデータ」）。文体はです・ます体のままにします。
 
 `python3 scripts/check_wording.py` が、いつも置き換える語、「あなた」、「（か 」、「。」が続くラベルを出力します。調べるのはこの規則で書き直した文書だけで、その一覧はスクリプトの `CLEANED` にあります。文書を書き直したら、そのパスを `CLEANED` に追加します。コミットの前に実行します。
@@ -205,8 +205,8 @@ BUILDX_BUILDER=ims-practice docker compose up -d --build
 - 開発の順番に付けた段階の番号。
 - 設計の記録、要件、作業の単位に付けた番号。
 - 開発の記録へのリンクと、そのファイルの名前。
-- 条項を確かめられなかったことの注記。確かめた条項だけを書き、確かめられなかったものは [docs/unverified-clauses.md](docs/unverified-clauses.md) に、場所と内容を書きます。
-- 開発の進め方に関わる言葉。作業の分担や作業の場所の名前、仮の決定、決めた日付、作っていないものをいつ作るかの予告。
+- 条項を確かめられなかったことの注記: 確かめた条項だけを書き、確かめられなかったものは [docs/unverified-clauses.md](docs/unverified-clauses.md) に、場所と内容を書きます。
+- 開発の進め方に関わる言葉: 作業の分担や作業の場所の名前、仮の決定、決めた日付、作っていないものをいつ作るかの予告
 
 代わりに次のように書きます。
 
@@ -236,7 +236,7 @@ README は学習者が最初に読む文書です。開発の記録への案内�
 - 仕様の条件を、判断する関数、状態、結果に結び付けます。標準が求めること、この実装の選択、簡略化、説明のための例、実際に観測したことを区別します。読者に実行を求めない場合も、著者は根拠と動作を試験や実行で確かめ、確かめたものだけを書きます。
 - 入門は電話の体験から最初の登録と通話までの全体像を、コードを前提にせずに扱います。この実装で流れを追う部は入門の流れをこの構成のノードとヘッダで、中級は仕様の条件と実装の対応を、上級は仕様を踏まえた設計の判断を扱います。コードの無い基礎の概念は標準に根拠を置き、無関係なコードに結び付けません。上級は、標準の制約、守る性質、選べる方法、この実装の判断と限界、その方法が合う条件を、著者が説明し切ります。標準が 1 つに決めている動作を、自由に選べる設計として扱いません。章の数や、どの主題にも同じ画面の型を当てはめることより、説明する問いに合う構成を優先します。
 - 図で説明します。関係、信号の移動、ノードの判断、値と状態の変化を、主題に合う図（網の地図、シーケンス図、依存の図、開いたノードの中）で見せます。文字を短くしてカードに並べるだけの書き直しにしません。
-- スライドのシーンはナレーションと字幕を足せば技術解説の動画として公開できる画面として作ります。全体の図で流れの形を示し、注目する区間に寄り、ノードの中の処理、値、状態の変化を見せ、結果が次へ運ばれるところを見せて、全体に戻ります。情報量の多い全体のシーケンス図も、全体を示す画面と参照の図として使います。すべての主題に同じ構図と動きを当てはめません。場面の組み方、舞台の帯、カメラ、動きの順序、読める大きさは、制作ガイド [scene-direction.md](.claude/skills/ims-visual-learning/scene-direction.md) に従います。
+- スライドのシーンはナレーションと字幕を追加すれば技術解説の動画として公開できる画面として作ります。全体の図で流れの形を示し、注目する区間に寄り、ノードの中の処理、値、状態の変化を見せ、結果が次へ運ばれるところを見せて、全体に戻ります。情報量の多い全体のシーケンス図も、全体を示す画面と参照の図として使います。すべての主題に同じ構図と動きを当てはめません。場面の組み方、舞台の帯、カメラ、動きの順序、読める大きさは、制作ガイド [scene-direction.md](.claude/skills/ims-visual-learning/scene-direction.md) に従います。
 - 色はシーン原稿に指定せず、信号の種類、値の所有者、注目する対象を記述します。テーマを変えた同じ停止点を比較し、線種、ラベル、状態の前後を HTML・pptx・Book で読めることを確かめます。配色の変更と追加は [スライドの作り方](slides/README.ja.md) に従います。
 - Book の信号の図はデッキのシーンの段階から `go run ./cmd/slides figures` で描きます。同じノードと信号を、手で描いた別の図にしません。デッキのシーンにならない、章に固有の状態や時点の比べ合いと、デッキに無い概念（無線、回線、パケットコアなど、この実装が動かさない部分）は、`docs/book/{ja,en}/illustrations/` に SVG で置いてかまいません。そのときは、日英で同じ主体、値、条件を示し、それらをコードと照らし合わせます。
 - 要求と応答、同じ信号の区間ごと、1 回目と 2 回目は、別のイベントにします。同じノードと信号は、図をまたいで同じ ID で追えるようにします。
@@ -253,7 +253,7 @@ README は学習者が最初に読む文書です。開発の記録への案内�
 - 作業は Issue から始めます。1 つの Issue を 1 つの PR で閉じます。
 - PR は「Rebase and merge」で入れます。CI が通るまで、マージしません。
 - 別々の Issue は並行して進めてかまいません。Issue ごとに worktree とブランチを分け、それぞれ PR を出します。1 つの PR に、別の Issue の変更を混ぜません。
-- CI は、変更が壊しうるジョブだけを流します（[CONTRIBUTING.md](CONTRIBUTING.md) の「Issue とブランチと PR」）。GitHub Actions の時間を無駄にしないためと、関わりの無いジョブの失敗でマージが止まらないようにするためです。ジョブを足すときや、文書を読む試験を足すときは、`changes` のジョブの分け方（`scripts/ci_changes.py` とその試験）も直し、その変更で要るジョブだけが流れるようにします。e2e のスクリプトを足すときは、そのキャプチャで読むノードを `scripts/ci_changes.py` の `SCENARIOS` に書きます。書き漏らすと、その試験が落ちます。
+- CI は、変更が壊しうるジョブだけを実行します（[CONTRIBUTING.md](CONTRIBUTING.md) の「Issue とブランチと PR」）。GitHub Actions の時間を無駄にしないためと、関わりの無いジョブの失敗でマージが止まらないようにするためです。ジョブを追加するときや、文書を読む試験を追加するときは、`changes` のジョブの分け方（`scripts/ci_changes.py` とその試験）も直し、その変更で要るジョブだけが実行されるようにします。e2e のスクリプトを追加するときは、そのキャプチャで読むノードを `scripts/ci_changes.py` の `SCENARIOS` に書きます。書き漏らすと、その試験が落ちます。
 - CI の失敗が変更と関わらないと判断する前に、main の同じジョブでも落ちているかを確かめます。関わりの無い失敗はその PR で直さず、別の Issue を立てて原因を調べます。検査を弱めたり飛ばしたりして通しません。
 - `main` へ直接 push しません。PR を出す前に、ビルドと試験を実際に実行します。
 - Issue、PR、コミットメッセージは公開されます。開発の記録と同じく、番号で引く書き方、決めた日付、人や作業の分担を指す言葉を書きません。
@@ -269,11 +269,11 @@ README は学習者が最初に読む文書です。開発の記録への案内�
 
 ## 作業のあとの後始末
 
-作業が終わるたびに、その作業で作ったビルドの成果物と Docker の資源を片付けます。Docker のビルドキャッシュは、放っておくと数 GB から数十 GB になるためです。
+作業が終わるたびに、その作業で作ったビルドの成果物と Docker のリソースを片付けます。Docker のビルドキャッシュは、放っておくと数 GB から数十 GB になるためです。
 
 - 起動した Compose のプロジェクトは `docker compose down --rmi local -v --remove-orphans` で片付けます。ルートの `compose.yaml` はイメージに名前を付けているので、`--rmi local` ではなく `--rmi all` を使います。
 - 自分でビルドやタグ付けをしたイメージと、自分で作ったボリュームを削除します。
-- 消すのは、このプロジェクトが作ったものだけです。`docker system prune` や `docker builder prune` のように全体を消すコマンドは使わないでください。同じマシンのほかのプロジェクトのデータも消えるためです。
+- 消すのは、このプロジェクトが作ったものだけです。`docker system prune` や `docker builder prune` のように全体を消すコマンドは使わないでください。同じマシンにあるほかのプロジェクトのデータも消えるためです。
 - ビルドキャッシュを作成日時だけで選んで消さないでください。同じ日にビルドしたほかのプロジェクトのキャッシュも消えます。
 - 試作に使った作業ツリーは、結果を記録したあとで削除します。
 - ビルダー `ims-practice` のキャッシュは、大きな作業の区切りに `docker buildx prune --builder ims-practice -f` で空にします。このビルダーにはこのプロジェクトのキャッシュしか無いので、ほかのプロジェクトには影響しません。ビルダーごと消すときは `docker buildx rm ims-practice` を使います。
