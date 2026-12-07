@@ -30,7 +30,7 @@ GSMA IR.95 と TTC の文書は、本文を読めませんでした。8 章と�
 5. 網 A の IBCF は、網 B の入口を RFC 3263 か設定で見つけて送ります（5.10.2.2 NOTE 3）。IBCF どうしのあいだが Ici、TrGW どうしのあいだが Izi で、この 2 つを合わせたものが II-NNI です（TS 23.228 Annex K.2、TS 29.165 5.1）。
 6. 網 B の IBCF は入口（entry point）として働きます（5.10.3.2）。相手が信頼ドメインの外なら、P-Charging-Vector などを消します。自分の URI を Route から外し、I-CSCF を選んで送ります（step 4）。
 7. 網 B の I-CSCF は LIR で S-CSCF を探し、S-CSCF は UE-B の連絡先へ送ります。ここからは今の着信の流れと同じです。
-8. 応答は同じ道を戻ります。ダイアログの中の要求は、Record-Route に入った 2 つの IBCF を通ります。
+8. 応答は同じ経路を戻ります。ダイアログの中の要求は、Record-Route に入った 2 つの IBCF を通ります。
 9. RTP は UE-A、網 A の中継ノード（P-CSCF が制御）、網 A の TrGW、網 B の TrGW、網 B の中継ノード、UE-B の順に流れます。
 
 ## 1. IBCF と TrGW の役割
@@ -100,7 +100,7 @@ REGISTER の手順（5.10.2.1）は roaming の通り方だけで使うので、
 
 ### IMS-ALG（5.10.5、6.7.1）
 
-- IMS-ALG の機能を行うとき、IBCF は B2BUA として動き、2 つのダイアログのあいだでヘッダを写します（5.10.5）。
+- IMS-ALG の機能を行うとき、IBCF は B2BUA として動き、2 つのダイアログのあいだでヘッダをコピーします（5.10.5）。
 - Contact は、GRUU でなければ IBCF 自身の URI に置き換えてよく、GRUU や、相手がその URI を使う機能タグ（`isfocus` など）があるときは、そのまま通します。そのまま通すときは、Record-Route に自分を入れます。
 - TrGW でアドレスやポートを変えるとき、IBCF は TrGW から受けたアドレスとポートで、SDP の offer と answer を書き換えます（6.7.1.4.1）。
 - コーデックの変換の制御は 5.10.7 と 6.7.1.3 にあります。事業者の方針と信号の中身から、offer のどのメディアを変換するかを決めます。
@@ -195,7 +195,7 @@ TS 29.165 には、option tag だけをまとめた表はありません。扱�
 ### SDP とメディア（6.1.2、7 章）
 
 - offer と answer は RFC 3264 のとおりです（6.1.2.1）。
-- コーデックは取り決めで決めます（7.1）。端から端までの交渉が、共通のコーデックが無くて失敗することがあるので、IBCF や MRFC がコーデックを足したり外したりできます。コーデックの変換を何度も重ねないように、取り決めでコーデックを絞りすぎないことを勧めています。
+- コーデックは取り決めで決めます（7.1）。端から端までの交渉が、共通のコーデックが無くて失敗することがあるので、IBCF や MRFC がコーデックを追加したり外したりできます。コーデックの変換を何度も重ねないように、取り決めでコーデックを絞りすぎないことを勧めています。
 - DTMF は RFC 4733 の telephone-event で運びます（7.1 NOTE 2）。
 - メディアのトランスポートは、RTP（RFC 3550）、UDP、RTP/AVP（RFC 3551）、RTCP の帯域の指定（RFC 3556）が必須です（Table 7.2.1）。RTP/AVPF と TCP は任意です。
 
@@ -233,7 +233,7 @@ TS 29.165 には、option tag だけをまとめた表はありません。扱�
 - S-CSCF は、tel URI の国際形式の番号を ENUM かほかのデータベースで SIP URI に変えます（TS 24.229 5.4.3.2 step 10、TS 23.228 4.3.5.2）。変換できたら Request-URI を置き換えます。
 - ENUM の最上位のドメインは `e164.arpa` に限りません。事業者が設定できるようにします（TS 23.228 4.3.5.1）。今の `internal/sipdns` の `ENUM` も suffix を引数に取ります。
 - ENUM のデータベースは、番号ポータビリティ（NP）の情報を持てます（TS 23.228 4.3.5.1、4.18.1）。NP を使うかどうかと、情報の取り方は事業者の方針で、仕様は必須にしていません。
-- S-CSCF が NP に対応していて、SIP URI への変換に失敗したが NP の情報は取れたときは、Request-URI に RFC 4694 のパラメータを足します（5.4.3.2 step 10 の後半）。`npdi` は NP のデータベースを引いたことを示し、番号が移転済みなら `rn` に移転先のルーティング番号を入れます。そのあと BGCF などに渡します。
+- S-CSCF が NP に対応していて、SIP URI への変換に失敗したが NP の情報は取れたときは、Request-URI に RFC 4694 のパラメータを追加します（5.4.3.2 step 10 の後半）。`npdi` は NP のデータベースを引いたことを示し、番号が移転済みなら `rn` に移転先のルーティング番号を入れます。そのあと BGCF などに渡します。
 - RFC 4694 5.1 によれば、`npdi` がある tel URI を受けたノードは、NP のデータベースをもう一度引きません。経路を決めるときは `cic`、`rn`、番号の順に見ます。
 - 入口の側では、I-CSCF が、`+` で始まる user part と `user=phone` を持つ SIP URI を tel URI に置き換えてから HSS に問い合わせます（TS 24.229 5.3.2.1 の b）。HSS が利用者を知らないときの NP の扱いも同じ条項にあります。
 
@@ -265,10 +265,10 @@ Ix は IBCF が TrGW を制御する参照点です。H.248 の実装は別に�
 
 ### 仕様が求めること
 
-SMS が網をまたぐ道は、仕様の上で 2 つあります。
+SMS が網をまたぐ経路は、仕様の上で 2 つあります。
 
-1. SC と SMS-GMSC を通る道（TS 23.204 6.3、6.4）。送信側の IP-SM-GW は SM を SC に渡します。SC は SMS-GMSC に渡し、SMS-GMSC は受信者の HSS に経路を問い合わせます（C か S6c、5.2.2）。HSS は問い合わせを受信者の IP-SM-GW に回し、IP-SM-GW は自分のアドレスを返します。SMS-GMSC は SM を受信者の IP-SM-GW に届けます（E、Gd、Gdd、SGd のどれか、5.2.4）。受信者の IP-SM-GW は、SIP の MESSAGE で UE に届けます。この道では、網のあいだを通るのは MAP か Diameter（S6c と SGd）で、SIP の II-NNI は通りません。
-2. IMS のあいだを SIP で通る道（6.0a、6.3a、6.4a）。MSISDN を持たない UE のための手順です。送信側の IP-SM-GW が、まず着信側の IMS 網へ直接届けようとします（6.0a.1）。着信側の網の IP-SM-GW が受け、UE-B に届けます（6.4a）。届けられなかったときは、あとで再送できるように、相関のための ID（MSISDN-less correlation ID）を返します。受信者は SIP URI で指します。プロトコルの上でどう指すかは Stage 3 に任されています（6.3a.1 の NOTE）。
+1. SC と SMS-GMSC を通る経路（TS 23.204 6.3、6.4）。送信側の IP-SM-GW は SM を SC に渡します。SC は SMS-GMSC に渡し、SMS-GMSC は受信者の HSS に経路を問い合わせます（C か S6c、5.2.2）。HSS は問い合わせを受信者の IP-SM-GW に回し、IP-SM-GW は自分のアドレスを返します。SMS-GMSC は SM を受信者の IP-SM-GW に届けます（E、Gd、Gdd、SGd のどれか、5.2.4）。受信者の IP-SM-GW は、SIP の MESSAGE で UE に届けます。この経路では、網のあいだを通るのは MAP か Diameter（S6c と SGd）で、SIP の II-NNI は通りません。
+2. IMS のあいだを SIP で通る経路（6.0a、6.3a、6.4a）。MSISDN を持たない UE のための手順です。送信側の IP-SM-GW が、まず着信側の IMS 網へ直接届けようとします（6.0a.1）。着信側の網の IP-SM-GW が受け、UE-B に届けます（6.4a）。届けられなかったときは、あとで再送できるように、相関のための ID（MSISDN-less correlation ID）を返します。受信者は SIP URI で指します。プロトコルの上でどう指すかは Stage 3 に任されています（6.3a.1 の NOTE）。
 
 II-NNI の側では、MESSAGE は取り決めがあれば使え（TS 29.165 Table 6.1、Table 6.1.3.1 の項目 29）、`application/vnd.3gpp.sms` は本文の一覧にあります（Table 6.1.4.1 の項目 22）。本文を運ぶ MESSAGE と、応答の 202 と 415 は、境界で通せなければなりません（16.2）。
 
@@ -276,9 +276,9 @@ II-NNI の側では、MESSAGE は取り決めがあれば使え（TS 29.165 Tabl
 
 今の SC はスタブで、受信者の番号から Sh の UDR で IMPU を引きます（[docs/design/sms.md](../design/sms.md)、`internal/sc/sc.go`）。Sh で引けるのは自網の HSS の加入者だけなので、相手網の番号は「利用者がいない」として RP-ERROR になります。
 
-SGd と S6c は、`internal/sgd/` に部品があり、SMS over NAS で使います。網をまたぐ SMS の道としては使っていません。設計の候補は 10 章に書きます。
+SGd と S6c は、`internal/sgd/` に部品があり、SMS over NAS で使います。網をまたぐ SMS の経路としては使っていません。設計の候補は 10 章に書きます。
 
-この節を書いたあとで、網間接続の構成は標準の道に切り替えました。各網の SC が SMS-GMSC として、DEA を通して相手網の HSS に S6c で問い合わせ、相手網の IP-SM-GW に SGd で届けます。作りは [網をまたぐ SMS](../design/sms-interconnect.md) にあります。
+この節を書いたあとで、網間接続の構成は標準の経路に切り替えました。各網の SC が SMS-GMSC として、DEA を通して相手網の HSS に S6c で問い合わせ、相手網の IP-SM-GW に SGd で届けます。作りは [網をまたぐ SMS](../design/sms-interconnect.md) にあります。
 
 ## 8. GSMA IR.95 と国内標準（TTC）
 
@@ -290,7 +290,7 @@ IR.92 と NG.114 は、入手した版と入手先が [profiles.md](profiles.md)
 
 ### TTC
 
-TTC の文書は、[profiles.md](profiles.md) の「国内標準（TTC）」に記録があります。そこでの確認は Internet Archive の写しによるものです。今回 ttc.or.jp は 503 を返したので、本文を読み直せませんでした。次の表の「分かっていること」は、[profiles.md](profiles.md) の記録を写したもので、今回は確かめていません。
+TTC の文書は、[profiles.md](profiles.md) の「国内標準（TTC）」に記録があります。そこでの確認は Internet Archive に保存されたコピーによるものです。今回 ttc.or.jp は 503 を返したので、本文を読み直せませんでした。次の表の「分かっていること」は、[profiles.md](profiles.md) の記録を写したもので、今回は確かめていません。
 
 | 番号 | 題名 | 分かっていること | 相互接続との関係 |
 | --- | --- | --- | --- |
@@ -317,10 +317,10 @@ JJ-90.30 の記録と TS 29.165 を並べると、次の点が「3GPP の共通�
 - キャプチャは `ims0` を 1 つの pcap に書きます（ブリッジ全体を 1 つのコンテナで取る。`images/capture/capture.sh`）。インタフェースの名前は環境変数で変えられますが、ファイル名の先頭は `ims-` に決まっています。
 - 試験用の PLMN は MCC 001、MNC 01 です。相手網には MCC 001、MNC 02 を使えます。ドメインは `ims.mnc002.mcc001.3gppnetwork.org` になります。番号は 555-0100 から 555-0199 の範囲を 2 つの網で分けます。
 
-### S-CSCF から外へ出る道
+### S-CSCF から外へ出る経路
 
 - `internal/scscf/session.go` の `routeOriginating` は、ENUM のあと、Request-URI を DNS で引いて直接送ります（`forward`、`ims.Destination`）。宛先が自網かどうかを見ていません。IBCF を Route に入れる手順（TS 24.229 5.4.3.2 step 11、12）がありません。
-- ENUM の suffix は `scscf.Config.ENUMSuffix` で変えられますが、設定ファイルの項目がありません（`internal/config/roles.go` の `rawSCSCF`、`cmd/ims/main.go`）。事業者のあいだの ENUM を別の suffix で引くには、項目を足す必要があります。
+- ENUM の suffix は `scscf.Config.ENUMSuffix` で変えられますが、設定ファイルの項目がありません（`internal/config/roles.go` の `rawSCSCF`、`cmd/ims/main.go`）。事業者のあいだの ENUM を別の suffix で引くには、項目を追加する必要があります。
 - ENUM に失敗すると 404 を返します。NP のパラメータは扱いません。
 
 ### 入口の側
@@ -365,9 +365,9 @@ VoLTE の手順で加わる P-Access-Network-Info、User-Agent、Server と、�
 
 | 決めること | 調べた時点の案 | ほかの案 |
 | --- | --- | --- |
-| 役割 | `ims` コマンドに役割 `ibcf` を足す（役割は設定で切り替える）。TrGW は役割 `agw` のまま、設定で網の境界に置く。1 台の IBCF が出口と入口の両方を行う（5.10.1） | 出口用と入口用で役割を分ける |
+| 役割 | `ims` コマンドに役割 `ibcf` を追加する（役割は設定で切り替える）。TrGW は役割 `agw` のまま、設定で網の境界に置く。1 台の IBCF が出口と入口の両方を行う（5.10.1） | 出口用と入口用で役割を分ける |
 | Compose のネットワーク | ブリッジを 3 つにする。自網の `ims0`、相手網の `ims1`、網のあいだの `nni0`。IBCF と TrGW だけが 2 つのブリッジにつながる。キャプチャも 3 つ取る | ブリッジは 1 つのままにし、アドレスの範囲で網を分ける |
-| 相手網のノード | 同じイメージで、`deploy/compose/peer/` の設定を使うサービスを足す（`peer-hss`、`peer-icscf` など）。Compose のプロファイル `peer` に入れ、既存の e2e には影響させない | 別の Compose ファイルにする |
+| 相手網のノード | 同じイメージで、`deploy/compose/peer/` の設定を使うサービスを追加する（`peer-hss`、`peer-icscf` など）。Compose のプロファイル `peer` に入れ、既存の e2e には影響させない | 別の Compose ファイルにする |
 | DNS | 網ごとに CoreDNS を置く。`nni0` にも 1 台置き、相手網の入口（IBCF）の名前と、事業者のあいだの ENUM だけを持たせる | 1 台の CoreDNS に全部のゾーンを置く |
 
 ブリッジを 3 つにする案の理由は 3 つあります。
@@ -395,7 +395,7 @@ VoLTE の手順で加わる P-Access-Network-Info、User-Agent、Server と、�
 A を選ぶときは、次の `SIMPLIFIED:` を書きます。
 
 - TS 24.229 5.10.5。IMS-ALG を B2BUA にせず、プロキシのまま Contact と SDP を書き換える。
-- TS 24.229 5.10.2.4。TrGW の異常のときに IBCF から BYE を送らない（P-CSCF に入るダイアログの `Store` と同じ仕組みを、足せます）。
+- TS 24.229 5.10.2.4。TrGW の異常のときに IBCF から BYE を送らない（P-CSCF に入るダイアログの `Store` と同じ仕組みを、追加できます）。
 - TS 24.229 5.10.8。Privacy が `header` のときの Via の扱いは、THIG の暗号化で代える。
 
 暗号の方式は仕様に無いので、このプロジェクトで決めます。候補は、鍵を設定に置く AES-GCM と、結果を base32 にした文字列です。鍵は同じ網の IBCF の全台で同じものを使います。試験用の鍵だけをリポジトリに置きます。
@@ -441,7 +441,7 @@ ibcf:
 
 - 項目は、相互接続のシナリオが使うものだけにします。上の例は、ロードマップが挙げる 100rel とプリコンディション、トランスポート、コーデック、番号の形式に対応します。
 - 「日本向け」のプロファイルは、8 章の JJ-90.30 の値（セッションタイマー 180 秒から 300 秒、G.711 を必ず入れる、UDP）を入れた例として用意できます。本文を確かめていないので、設定の例には、確かめていないことを書きます。
-- 国ごとの振る舞いをコードで足す仕組み（プラグインなど）は作りません。国ごとの振る舞いを加えられればよいので、プロファイルの項目を足せる形にしておけば足ります。
+- 国ごとの振る舞いをコードで追加する仕組み（プラグインなど）は作りません。国ごとの振る舞いを加えられればよいので、プロファイルの項目を追加できる形にしておけば足ります。
 
 食い違いのシナリオの候補は次のとおりです。
 
@@ -469,7 +469,7 @@ AS が出す要求（IP-SM-GW の MESSAGE など）は I-CSCF から入るので
 | 決めること | 調べた時点の案 | ほかの案 |
 | --- | --- | --- |
 | 相手網の番号をどこで引くか | 自網の DNS の ENUM のゾーンに、相手網の番号のレコードを置く。結果は `sip:+<番号>@<相手網のドメイン>;user=phone` にする（TS 29.165 8.1） | `nni0` の DNS に事業者のあいだの ENUM を置き、S-CSCF が 2 つ目の suffix で引く（JJ-90.31 の方式に近いと見られるが、本文は未確認） |
-| 入口での番号の扱い | I-CSCF に TS 24.229 5.3.2.1 の b を足す。`user=phone` の SIP URI を tel URI にしてから LIR を送る | 相手網の ENUM に IMPU の SIP URI（`sip:<IMSI>@...`）を書く。相手網の内部の識別子を自網の DNS に置くことになる |
+| 入口での番号の扱い | I-CSCF に TS 24.229 5.3.2.1 の b を追加する。`user=phone` の SIP URI を tel URI にしてから LIR を送る | 相手網の ENUM に IMPU の SIP URI（`sip:<IMSI>@...`）を書く。相手網の内部の識別子を自網の DNS に置くことになる |
 | 番号ポータビリティ | 1 つ目の方式（ENUM のレコードを書き換える）だけをシナリオにする。`rn` と `npdi` は作らず、手順書で説明する | `rn` と `npdi` を S-CSCF と IBCF に作る |
 
 `rn` と `npdi` を作らない案にしたのは、BGCF が無い今の範囲では、使う場所が IBCF の経路の表 1 か所だけになるためです。作るかどうかは、12 章に書きます。
@@ -489,13 +489,13 @@ AS が出す要求（IP-SM-GW の MESSAGE など）は I-CSCF から入るので
 
 | 案 | 内容 | 強み | 弱み |
 | --- | --- | --- | --- |
-| A. SIP で網のあいだを通す | 網 A の SC のスタブが、受信者の番号を ENUM で引く。相手網の番号なら、IP-SM-GW が RP-DATA を入れた MESSAGE を、相手網の番号の SIP URI 宛てに送る。IBCF を通り、網 B の I-CSCF と S-CSCF が、着信側の iFC で網 B の IP-SM-GW に渡す。網 B の IP-SM-GW が UE-B に届ける | 今ある部品で作れる。SMS が IBCF と II-NNI を通る様子を見られる。TS 23.204 6.0a と 6.4a に近い | MSISDN のある利用者では、標準の道（SMS-GMSC と SGd）ではない。着信側の MESSAGE を拾う iFC は、ループを避けるために入れていない（[docs/design/sms.md](../design/sms.md)）。網 B の側で、網 A から来た MESSAGE だけを IP-SM-GW に渡す条件が要る |
-| B. SGd で網のあいだを通す | 網 A の SC が、S6c で網 B の HSS に経路を問い合わせ、SGd で網 B の IP-SM-GW に届ける（TS 23.204 6.4） | 標準の道そのもの | SGd、S6c、SMS-GMSC が要る。SMS over NAS の部品を先に作ることになる。Diameter が網をまたぐので、IBCF は通らない。Diameter の境界（DEA）は範囲に無い |
+| A. SIP で網のあいだを通す | 網 A の SC のスタブが、受信者の番号を ENUM で引く。相手網の番号なら、IP-SM-GW が RP-DATA を入れた MESSAGE を、相手網の番号の SIP URI 宛てに送る。IBCF を通り、網 B の I-CSCF と S-CSCF が、着信側の iFC で網 B の IP-SM-GW に渡す。網 B の IP-SM-GW が UE-B に届ける | 今ある部品で作れる。SMS が IBCF と II-NNI を通る様子を見られる。TS 23.204 6.0a と 6.4a に近い | MSISDN のある利用者では、標準の経路（SMS-GMSC と SGd）ではない。着信側の MESSAGE を拾う iFC は、ループを避けるために入れていない（[docs/design/sms.md](../design/sms.md)）。網 B の側で、網 A から来た MESSAGE だけを IP-SM-GW に渡す条件が要る |
+| B. SGd で網のあいだを通す | 網 A の SC が、S6c で網 B の HSS に経路を問い合わせ、SGd で網 B の IP-SM-GW に届ける（TS 23.204 6.4） | 標準の経路そのもの | SGd、S6c、SMS-GMSC が要る。SMS over NAS の部品を先に作ることになる。Diameter が網をまたぐので、IBCF は通らない。Diameter の境界（DEA）は範囲に無い |
 | C. 通話だけにする | SMS は SMS over NAS のあとで B を作る | 余計なものを作らない | 網をまたいで通話と SMS ができる、という要件とロードマップの完了条件を満たさない |
 
-案は A でした。要件は「IBCF と TrGW でつなぎ、網をまたいで通話と SMS ができる」ことで、IBCF を通るのは A だけだからです。A を選ぶときは、標準の道が B であることを `SIMPLIFIED:` と手順書に書きます。SGd が入ったら、B を 2 つ目の道として足せます。
+案は A でした。要件は「IBCF と TrGW でつなぎ、網をまたいで通話と SMS ができる」ことで、IBCF を通るのは A だけだからです。A を選ぶときは、標準の経路が B であることを `SIMPLIFIED:` と手順書に書きます。SGd が入ったら、B を 2 つ目の経路として追加できます。
 
-A の細かい点は、TS 24.341 を読み直して決める必要があります。特に、網 B の IP-SM-GW が受けた RP-DATA の向きと、delivery report を網 A へ返す道です。
+A の細かい点は、TS 24.341 を読み直して決める必要があります。特に、網 B の IP-SM-GW が受けた RP-DATA の向きと、delivery report を網 A へ返す経路です。
 
 ## 11. 確かめること（e2e）
 
@@ -515,10 +515,10 @@ A の細かい点は、TS 24.341 を読み直して決める必要がありま�
 
 1. Compose のブリッジは 3 つに分けます。キャプチャのファイルは 3 つになります。
 2. IBCF は、調べた時点の案（プロキシと THIG の暗号化）ではなく、B2BUA で作ります。実際の網の境界の装置が B2BUA であるためです（[docs/design/media-control.md](../design/media-control.md)）。最初はプロキシで作り、あとで B2BUA に作り直しました。13 章に違いを書きます。
-3. THIG の暗号は、プロキシの案のときは AES-GCM で、鍵は呼び出し側が渡す形にしました。B2BUA にしたあとは、1 つのダイアログに属するヘッダをもう一方の側に写さないので、暗号化したトークンは使いません。
+3. THIG の暗号は、プロキシの案のときは AES-GCM で、鍵は呼び出し側が渡す形にしました。B2BUA にしたあとは、1 つのダイアログに属するヘッダをもう一方の側にコピーしないので、暗号化したトークンは使いません。
 4. 接続先のプロファイルの項目は、100rel とプリコンディション、トランスポート、コーデック、番号の形式と、信頼、ヘッダの削除に絞ります。
 5. 番号ポータビリティの `rn` と `npdi` は作りません。ホストの無い Request-URI からは接続先を選べません（`SIMPLIFIED:`）。
-6. 網をまたぐ SMS は、SIP で IBCF を通る道（案 A）で作ります。標準の道（SGd）は作りません。この判断は、のちに標準の道（案 B）に改めました（[網をまたぐ SMS](../design/sms-interconnect.md)）。
+6. 網をまたぐ SMS は、SIP で IBCF を通る経路（案 A）で作ります。標準の経路（SGd）は作りません。この判断は、のちに標準の経路（案 B）に改めました（[網をまたぐ SMS](../design/sms-interconnect.md)）。
 7. コーデックの変換は作りません。TrGW は SDP からコーデックを外すだけです。
 8. roaming と loopback の通り方は作りません。`iotl` も付けません。
 9. 「日本向け」のプロファイルの例は、JJ-90.30 の本文を確かめていないことを書いて用意します。
@@ -546,9 +546,9 @@ IBCF は `internal/ibcf`、境界での書き換えは `internal/interconnect` �
 
 本文で確かめた条項は次のとおりです。
 
-- 5.10.2.2 の step 2 と 5.10.3.2 の step 2 は、ALG か伝送の面の制御を行う IBCF に、INVITE の Contact、CSeq、Record-Route を覚えるよう求めます。IBCF が自分でセッションを解放できるようにするためです。5.10.2.3 と 5.10.3.3 の手順 2 と 3 は、後続の要求の Contact と CSeq も、target refresh の要求でもそれ以外でも覚えるよう求めます。
-- 5.10.2.4 と 5.10.3.4 は、伝送の面の異常を知った IBCF が、覚えた情報から両側に BYE を送ってよいとし、両方の 2xx のあとで情報を消すとしています。
-- 5.10.5 は、IMS-ALG の IBCF が B2BUA として 2 つのダイアログのあいだでヘッダを写し、GRUU でない Contact を自分の URI に替えてよいとしています。GRUU の Contact と、相手がその URI で使える能力を示す機能タグを持つ Contact は、そのまま渡すよう求めています。そのまま渡すのがダイアログを作る要求の Contact なら、Record-Route に自分の URI を入れます。NOTE は、機能タグの例として `isfocus` を挙げ、会議に入り直すときに使う一時的な会議の識別子だとしています。
+- 5.10.2.2 の step 2 と 5.10.3.2 の step 2 は、ALG かトランスポートプレーンの制御を行う IBCF に、INVITE の Contact、CSeq、Record-Route を覚えるよう求めます。IBCF が自分でセッションを解放できるようにするためです。5.10.2.3 と 5.10.3.3 の手順 2 と 3 は、後続の要求の Contact と CSeq も、target refresh の要求でもそれ以外でも覚えるよう求めます。
+- 5.10.2.4 と 5.10.3.4 は、トランスポートプレーンの異常を知った IBCF が、覚えた情報から両側に BYE を送ってよいとし、両方の 2xx のあとで情報を消すとしています。
+- 5.10.5 は、IMS-ALG の IBCF が B2BUA として 2 つのダイアログのあいだでヘッダをコピーし、GRUU でない Contact を自分の URI に替えてよいとしています。GRUU の Contact と、相手がその URI で使える能力を示す機能タグを持つ Contact は、そのまま渡すよう求めています。そのまま渡すのがダイアログを作る要求の Contact なら、Record-Route に自分の URI を入れます。NOTE は、機能タグの例として `isfocus` を挙げ、会議に入り直すときに使う一時的な会議の識別子だとしています。
 - 5.10.1 は、在圏網と自網のあいだの B2BUA にだけ、Call-ID と tag を変えないことを求めます。non-roaming の II-NNI には、この決まりがありません。
 - TS 32.409 4.11 は、IBCF の測定として、他の網のドメインからのセッション（4.11.1）、それへの 403（4.11.2）、他の網のドメインへのセッション（4.11.3）、それへの 403（4.11.4）を、ドメインごとの内訳に分けて挙げています。
 - TS 24.147 5.3.1.2 は、ダイアログの外の SUBSCRIBE が 403 で断られたら、参加者は INVITE のダイアログの中で SUBSCRIBE を送るべきだとしています。それも失敗したら、購読なしで会議を続けます。NOTE は、Release 12 より前の網がダイアログの中の SUBSCRIBE しか扱えない場合を挙げています。
@@ -567,9 +567,9 @@ IBCF は SIP の UA を 2 つ持ちます。内側の UA は自網に向き（Mx
 | --- | --- | --- |
 | SIP の土台 | 側ごとに `sip.Stack`。中継の処理を自分で持つ | 側ごとに `sip.UA`。2 つのレグの中継は `internal/b2bua` の中核に載せ、IBCF は境界の検査と TrGW を差し込み口で渡す（`internal/ibcf/call.go`） |
 | ダイアログ | 端から端まで 1 つ。Call-ID と tag はそのまま | 呼ごとに、自網の側と相手網の側の 2 つ。Call-ID、tag、CSeq、Via、Contact は側ごとに別 |
-| 構成の秘匿 | 5.10.4 のトークン（AES-GCM）で Via、Route、Record-Route を封じ、Contact をトークン付きの URI に替える | 1 つのダイアログに属するヘッダを、もう一方の側に写さない（`interconnect.CrossingFields`）。トークンは使わない |
+| 構成の秘匿 | 5.10.4 のトークン（AES-GCM）で Via、Route、Record-Route を封じ、Contact をトークン付きの URI に替える | 1 つのダイアログに属するヘッダを、もう一方の側にコピーしない（`interconnect.CrossingFields`）。トークンは使わない |
 | Record-Route | 内側と外側の 2 つの URI を入れる | 入れない。IBCF はダイアログの相手なので、あとの要求は Contact で届く |
-| ダイアログの中の要求 | Route に従って中継する | re-INVITE、UPDATE、PRACK、BYE、そのほかを、もう一方のダイアログの新しい要求にする。2xx への ACK は側ごと。answer を持つ ACK は TrGW を通して写す |
+| ダイアログの中の要求 | Route に従って中継する | re-INVITE、UPDATE、PRACK、BYE、そのほかを、もう一方のダイアログの新しい要求にする。2xx への ACK は側ごと。answer を持つ ACK は TrGW を通してコピーする |
 | CANCEL | スタックが 200 を返し、中継の処理が向こうへ CANCEL を送る | UA が 200 と 487 を返し、IBCF がもう一方の側を CANCEL する |
 | 片側の失敗 | IBCF から BYE は出ない | 一方のダイアログが終わる（BYE、ACK が来ない、481 や応答なし）と、もう一方に BYE を送る |
 | MESSAGE | 中継する | IBCF が自分の Call-ID と From の tag で新しい MESSAGE を送り、その最終応答で答える |
@@ -592,11 +592,11 @@ B2BUA の IBCF の手順は次のとおりです。
 
 #### 境界を越えるヘッダ
 
-`interconnect.Border` の手続きは、受けたメッセージの写しに当てます。そのあとで `CrossingFields` が、1 つのダイアログに属さないヘッダだけを選びます。属するのは、Via、From、To、Call-ID、CSeq、Contact、Record-Route、Route、Max-Forwards、本文の枠（Content-Length、Content-Type）、RSeq、RAck、Allow、Supported、Session-Expires、Min-SE、Path、Service-Route と、Require の 100rel と timer です。MMTel AS の `carried` と同じ考え方ですが、境界の規則に属するので `internal/interconnect` に置きました。
+`interconnect.Border` の手続きは、受けたメッセージのコピーに当てます。そのあとで `CrossingFields` が、1 つのダイアログに属さないヘッダだけを選びます。属するのは、Via、From、To、Call-ID、CSeq、Contact、Record-Route、Route、Max-Forwards、本文の枠（Content-Length、Content-Type）、RSeq、RAck、Allow、Supported、Session-Expires、Min-SE、Path、Service-Route と、Require の 100rel と timer です。MMTel AS の `carried` と同じ考え方ですが、境界の規則に属するので `internal/interconnect` に置きました。
 
-- 最初の INVITE だけは、Allow、Supported、Session-Expires、Min-SE を写します。着信側が、発信側の使えない拡張を使わないようにするためです。プロファイルの option tag の規則は、この Supported に当たります。Supported の `replaces` もそのまま写します。IBCF は、渡す Replaces にもう一方の側のダイアログを書くためです。
-- Max-Forwards は 1 つ減らして写します（RFC 3261 16.6 の step 3）。2 つの網が呼を回し続けても止まるようにするためです。
-- Contact の URI は IBCF の台のものにし、機能タグ（`+g.3gpp.icsi-ref` など）は写します。`isfocus` と `expires` は外します。ただし、GRUU（`gr` を持つ URI）か `isfocus` を持つ Contact は、5.10.5 のとおりそのまま通します。
+- 最初の INVITE だけは、Allow、Supported、Session-Expires、Min-SE をコピーします。着信側が、発信側の使えない拡張を使わないようにするためです。プロファイルの option tag の規則は、この Supported に当たります。Supported の `replaces` もそのままコピーします。IBCF は、渡す Replaces にもう一方の側のダイアログを書くためです。
+- Max-Forwards は 1 つ減らしてコピーします（RFC 3261 16.6 の step 3）。2 つの網が呼を回し続けても止まるようにするためです。
+- Contact の URI は IBCF の台のものにし、機能タグ（`+g.3gpp.icsi-ref` など）はコピーします。`isfocus` と `expires` は外します。ただし、GRUU（`gr` を持つ URI）か `isfocus` を持つ Contact は、5.10.5 のとおりそのまま通します。
 - プライバシーの `header` は、B2BUA なら何もしなくても満たされます（5.10.8 の item 1）。`user` の匿名の From は相手網の側のダイアログにだけ入り、自網の側は元の From のままです。
 
 #### TrGW の制御
@@ -609,7 +609,7 @@ B2BUA の IBCF の手順は次のとおりです。
 
 #### トランスポート
 
-出口では、`Profile.PreferredTransport` で送ります。次の宛先の URI に `transport` があり、プロファイルがそれを挙げていれば、その指定に従います。TS 29.165 6.2.1 は TS 24.229 4.2A に従うとしていて、4.2A は 1300 バイトを超えるメッセージを RFC 3261 18.1.1 の手順で送ることを求めます。スタックはこれを自分で行い、UDP で送るはずの長い要求を TCP で送ります。相手が TCP の接続を断れば UDP に戻ります。SDP 付きの INVITE は 1300 バイトを超えるので、UDP だけを挙げた相手にも TCP で届きます。これを止める手段はスタックに無いので、要るなら `internal/sip` の変更になります。
+出口では、`Profile.PreferredTransport` で送ります。次の宛先の URI に `transport` があり、プロファイルがそれを載せていれば、その指定に従います。TS 29.165 6.2.1 は TS 24.229 4.2A に従うとしていて、4.2A は 1300 バイトを超えるメッセージを RFC 3261 18.1.1 の手順で送ることを求めます。スタックはこれを自分で行い、UDP で送るはずの長い要求を TCP で送ります。相手が TCP の接続を断れば UDP に戻ります。SDP 付きの INVITE は 1300 バイトを超えるので、UDP だけを載せた相手にも TCP で届きます。これを止める手段はスタックに無いので、要るなら `internal/sip` の変更になります。
 
 #### 状態と複数台
 
@@ -665,11 +665,11 @@ IBCF は、相手網として設定していない送信元の要求に、応答
 
 ### プリコンディション
 
-TS 24.229 の 5.10 には、IBCF がプリコンディションのしくみに手を入れる手順がありません。TS 29.165 は、このしくみを II-NNI で任意とし（Table 6.1.3.1 の項目 20）、使うかどうかを事業者の取り決めの選択項目にしています（Table C.3.1.2）。RFC 3312 11 は、Supported に挙げるだけの offer に、しくみを持たない着信者がプリコンディションの無い answer を返すとしています。必須にした INVITE には、着信者が 420 を返します（RFC 3261 8.2.2.3）。どちらも呼の両端で決まり、境界の動きではありません。
+TS 24.229 の 5.10 には、IBCF がプリコンディションのしくみに手を入れる手順がありません。TS 29.165 は、このしくみを II-NNI で任意とし（Table 6.1.3.1 の項目 20）、使うかどうかを事業者の取り決めの選択項目にしています（Table C.3.1.2）。RFC 3312 11 は、Supported に載せるだけの offer に、しくみを持たない着信者がプリコンディションの無い answer を返すとしています。必須にした INVITE には、着信者が 420 を返します（RFC 3261 8.2.2.3）。どちらも呼の両端で決まり、境界の動きではありません。
 
 そこでプロファイルの方針は次のようにしています。
 
-- 方針 `reject` は、その tag を必須にした要求に 420（Unsupported 付き）を返すだけです。B2BUA の IBCF は、受けた側のダイアログの UAS なので、RFC 3261 8.2.2.3 の UAS の規則に当たります。Supported に挙げるだけの要求は、そのまま通します。
+- 方針 `reject` は、その tag を必須にした要求に 420（Unsupported 付き）を返すだけです。B2BUA の IBCF は、受けた側のダイアログの UAS なので、RFC 3261 8.2.2.3 の UAS の規則に当たります。Supported に載せるだけの要求は、そのまま通します。
 - プロファイルで precondition を `remove` にすることは、検証で断ります。
 - SDP の `a=curr` と `a=des` を外す、境界でプリコンディションを終端する、といった作りは、確かめた仕様の本文に根拠が無いので作りません。
 
@@ -714,13 +714,13 @@ IBCF の先で INVITE がフォークすると、向こう側に early dialog �
 
 | 案 | 内容 | 強み | 弱み |
 | --- | --- | --- | --- |
-| A. SIP で網のあいだを通す | 網 A の SC のスタブが、受信者の番号を ENUM で引く。相手網の番号なら、IP-SM-GW が RP-DATA を入れた MESSAGE を、相手網の番号の SIP URI 宛てに送る。IBCF を通り、網 B の I-CSCF と S-CSCF が、着信側の iFC で網 B の IP-SM-GW に渡す。網 B の IP-SM-GW が UE-B に届ける | 今ある部品で作れる。SMS が IBCF と II-NNI を通る様子を見られる。TS 23.204 6.0a と 6.4a に近い | MSISDN のある利用者では、標準の道（SMS-GMSC と SGd）ではない。着信側の MESSAGE を拾う iFC は、ループを避けるために入れていない（[docs/design/sms.md](../design/sms.md)）。網 B の側で、網 A から来た MESSAGE だけを IP-SM-GW に渡す条件が要る |
-| B. SGd で網のあいだを通す | 網 A の SC が、S6c で網 B の HSS に経路を問い合わせ、SGd で網 B の IP-SM-GW に届ける（TS 23.204 6.4） | 標準の道そのもの | SGd、S6c、SMS-GMSC が要る。SMS over NAS の部品を先に作ることになる。Diameter が網をまたぐので、IBCF は通らない。Diameter の境界（DEA）は範囲に無い |
+| A. SIP で網のあいだを通す | 網 A の SC のスタブが、受信者の番号を ENUM で引く。相手網の番号なら、IP-SM-GW が RP-DATA を入れた MESSAGE を、相手網の番号の SIP URI 宛てに送る。IBCF を通り、網 B の I-CSCF と S-CSCF が、着信側の iFC で網 B の IP-SM-GW に渡す。網 B の IP-SM-GW が UE-B に届ける | 今ある部品で作れる。SMS が IBCF と II-NNI を通る様子を見られる。TS 23.204 6.0a と 6.4a に近い | MSISDN のある利用者では、標準の経路（SMS-GMSC と SGd）ではない。着信側の MESSAGE を拾う iFC は、ループを避けるために入れていない（[docs/design/sms.md](../design/sms.md)）。網 B の側で、網 A から来た MESSAGE だけを IP-SM-GW に渡す条件が要る |
+| B. SGd で網のあいだを通す | 網 A の SC が、S6c で網 B の HSS に経路を問い合わせ、SGd で網 B の IP-SM-GW に届ける（TS 23.204 6.4） | 標準の経路そのもの | SGd、S6c、SMS-GMSC が要る。SMS over NAS の部品を先に作ることになる。Diameter が網をまたぐので、IBCF は通らない。Diameter の境界（DEA）は範囲に無い |
 | C. 通話だけにする | SMS は SMS over NAS のあとで B を作る | 余計なものを作らない | 網をまたいで通話と SMS ができる、という要件とロードマップの完了条件を満たさない |
 
-案は A でした。要件は「IBCF と TrGW でつなぎ、網をまたいで通話と SMS ができる」ことで、IBCF を通るのは A だけだからです。A を選ぶときは、標準の道が B であることを `SIMPLIFIED:` と手順書に書きます。SGd が入ったら、B を 2 つ目の道として足せます。
+案は A でした。要件は「IBCF と TrGW でつなぎ、網をまたいで通話と SMS ができる」ことで、IBCF を通るのは A だけだからです。A を選ぶときは、標準の経路が B であることを `SIMPLIFIED:` と手順書に書きます。SGd が入ったら、B を 2 つ目の経路として追加できます。
 
-A の細かい点は、TS 24.341 を読み直して決める必要があります。特に、網 B の IP-SM-GW が受けた RP-DATA の向きと、delivery report を網 A へ返す道です。
+A の細かい点は、TS 24.341 を読み直して決める必要があります。特に、網 B の IP-SM-GW が受けた RP-DATA の向きと、delivery report を網 A へ返す経路です。
 
 ## 11. 確かめること（e2e）
 
@@ -740,10 +740,10 @@ A の細かい点は、TS 24.341 を読み直して決める必要がありま�
 
 1. Compose のブリッジは 3 つに分けます。キャプチャのファイルは 3 つになります。
 2. IBCF は、調べた時点の案（プロキシと THIG の暗号化）ではなく、B2BUA で作ります。実際の網の境界の装置が B2BUA であるためです（[docs/design/media-control.md](../design/media-control.md)）。最初はプロキシで作り、あとで B2BUA に作り直しました。13 章に違いを書きます。
-3. THIG の暗号は、プロキシの案のときは AES-GCM で、鍵は呼び出し側が渡す形にしました。B2BUA にしたあとは、1 つのダイアログに属するヘッダをもう一方の側に写さないので、暗号化したトークンは使いません。
+3. THIG の暗号は、プロキシの案のときは AES-GCM で、鍵は呼び出し側が渡す形にしました。B2BUA にしたあとは、1 つのダイアログに属するヘッダをもう一方の側にコピーしないので、暗号化したトークンは使いません。
 4. 接続先のプロファイルの項目は、100rel とプリコンディション、トランスポート、コーデック、番号の形式と、信頼、ヘッダの削除に絞ります。
 5. 番号ポータビリティの `rn` と `npdi` は作りません。ホストの無い Request-URI からは接続先を選べません（`SIMPLIFIED:`）。
-6. 網をまたぐ SMS は、SIP で IBCF を通る道（案 A）で作ります。標準の道（SGd）は作りません。この判断は、のちに標準の道（案 B）に改めました（[網をまたぐ SMS](../design/sms-interconnect.md)）。
+6. 網をまたぐ SMS は、SIP で IBCF を通る経路（案 A）で作ります。標準の経路（SGd）は作りません。この判断は、のちに標準の経路（案 B）に改めました（[網をまたぐ SMS](../design/sms-interconnect.md)）。
 7. コーデックの変換は作りません。TrGW は SDP からコーデックを外すだけです。
 8. roaming と loopback の通り方は作りません。`iotl` も付けません。
 9. 「日本向け」のプロファイルの例は、JJ-90.30 の本文を確かめていないことを書いて用意します。
@@ -771,9 +771,9 @@ IBCF は `internal/ibcf`、境界での書き換えは `internal/interconnect` �
 
 本文で確かめた条項は次のとおりです。
 
-- 5.10.2.2 の step 2 と 5.10.3.2 の step 2 は、ALG か伝送の面の制御を行う IBCF に、INVITE の Contact、CSeq、Record-Route を覚えるよう求めます。IBCF が自分でセッションを解放できるようにするためです。5.10.2.3 と 5.10.3.3 の手順 2 と 3 は、後続の要求の Contact と CSeq も、target refresh の要求でもそれ以外でも覚えるよう求めます。
-- 5.10.2.4 と 5.10.3.4 は、伝送の面の異常を知った IBCF が、覚えた情報から両側に BYE を送ってよいとし、両方の 2xx のあとで情報を消すとしています。
-- 5.10.5 は、IMS-ALG の IBCF が B2BUA として 2 つのダイアログのあいだでヘッダを写し、GRUU でない Contact を自分の URI に替えてよいとしています。GRUU の Contact と、相手がその URI で使える能力を示す機能タグを持つ Contact は、そのまま渡すよう求めています。そのまま渡すのがダイアログを作る要求の Contact なら、Record-Route に自分の URI を入れます。NOTE は、機能タグの例として `isfocus` を挙げ、会議に入り直すときに使う一時的な会議の識別子だとしています。
+- 5.10.2.2 の step 2 と 5.10.3.2 の step 2 は、ALG かトランスポートプレーンの制御を行う IBCF に、INVITE の Contact、CSeq、Record-Route を覚えるよう求めます。IBCF が自分でセッションを解放できるようにするためです。5.10.2.3 と 5.10.3.3 の手順 2 と 3 は、後続の要求の Contact と CSeq も、target refresh の要求でもそれ以外でも覚えるよう求めます。
+- 5.10.2.4 と 5.10.3.4 は、トランスポートプレーンの異常を知った IBCF が、覚えた情報から両側に BYE を送ってよいとし、両方の 2xx のあとで情報を消すとしています。
+- 5.10.5 は、IMS-ALG の IBCF が B2BUA として 2 つのダイアログのあいだでヘッダをコピーし、GRUU でない Contact を自分の URI に替えてよいとしています。GRUU の Contact と、相手がその URI で使える能力を示す機能タグを持つ Contact は、そのまま渡すよう求めています。そのまま渡すのがダイアログを作る要求の Contact なら、Record-Route に自分の URI を入れます。NOTE は、機能タグの例として `isfocus` を挙げ、会議に入り直すときに使う一時的な会議の識別子だとしています。
 - 5.10.1 は、在圏網と自網のあいだの B2BUA にだけ、Call-ID と tag を変えないことを求めます。non-roaming の II-NNI には、この決まりがありません。
 - TS 32.409 4.11 は、IBCF の測定として、他の網のドメインからのセッション（4.11.1）、それへの 403（4.11.2）、他の網のドメインへのセッション（4.11.3）、それへの 403（4.11.4）を、ドメインごとの内訳に分けて挙げています。
 - TS 24.147 5.3.1.2 は、ダイアログの外の SUBSCRIBE が 403 で断られたら、参加者は INVITE のダイアログの中で SUBSCRIBE を送るべきだとしています。それも失敗したら、購読なしで会議を続けます。NOTE は、Release 12 より前の網がダイアログの中の SUBSCRIBE しか扱えない場合を挙げています。
@@ -792,9 +792,9 @@ IBCF は SIP の UA を 2 つ持ちます。内側の UA は自網に向き（Mx
 | --- | --- | --- |
 | SIP の土台 | 側ごとに `sip.Stack`。中継の処理を自分で持つ | 側ごとに `sip.UA`。2 つのレグの中継は `internal/b2bua` の中核に載せ、IBCF は境界の検査と TrGW を差し込み口で渡す（`internal/ibcf/call.go`） |
 | ダイアログ | 端から端まで 1 つ。Call-ID と tag はそのまま | 呼ごとに、自網の側と相手網の側の 2 つ。Call-ID、tag、CSeq、Via、Contact は側ごとに別 |
-| 構成の秘匿 | 5.10.4 のトークン（AES-GCM）で Via、Route、Record-Route を封じ、Contact をトークン付きの URI に替える | 1 つのダイアログに属するヘッダを、もう一方の側に写さない（`interconnect.CrossingFields`）。トークンは使わない |
+| 構成の秘匿 | 5.10.4 のトークン（AES-GCM）で Via、Route、Record-Route を封じ、Contact をトークン付きの URI に替える | 1 つのダイアログに属するヘッダを、もう一方の側にコピーしない（`interconnect.CrossingFields`）。トークンは使わない |
 | Record-Route | 内側と外側の 2 つの URI を入れる | 入れない。IBCF はダイアログの相手なので、あとの要求は Contact で届く |
-| ダイアログの中の要求 | Route に従って中継する | re-INVITE、UPDATE、PRACK、BYE、そのほかを、もう一方のダイアログの新しい要求にする。2xx への ACK は側ごと。answer を持つ ACK は TrGW を通して写す |
+| ダイアログの中の要求 | Route に従って中継する | re-INVITE、UPDATE、PRACK、BYE、そのほかを、もう一方のダイアログの新しい要求にする。2xx への ACK は側ごと。answer を持つ ACK は TrGW を通してコピーする |
 | CANCEL | スタックが 200 を返し、中継の処理が向こうへ CANCEL を送る | UA が 200 と 487 を返し、IBCF がもう一方の側を CANCEL する |
 | 片側の失敗 | IBCF から BYE は出ない | 一方のダイアログが終わる（BYE、ACK が来ない、481 や応答なし）と、もう一方に BYE を送る |
 | MESSAGE | 中継する | IBCF が自分の Call-ID と From の tag で新しい MESSAGE を送り、その最終応答で答える |
@@ -817,11 +817,11 @@ B2BUA の IBCF の手順は次のとおりです。
 
 #### 境界を越えるヘッダ
 
-`interconnect.Border` の手続きは、受けたメッセージの写しに当てます。そのあとで `CrossingFields` が、1 つのダイアログに属さないヘッダだけを選びます。属するのは、Via、From、To、Call-ID、CSeq、Contact、Record-Route、Route、Max-Forwards、本文の枠（Content-Length、Content-Type）、RSeq、RAck、Allow、Supported、Session-Expires、Min-SE、Path、Service-Route と、Require の 100rel と timer です。MMTel AS の `carried` と同じ考え方ですが、境界の規則に属するので `internal/interconnect` に置きました。
+`interconnect.Border` の手続きは、受けたメッセージのコピーに当てます。そのあとで `CrossingFields` が、1 つのダイアログに属さないヘッダだけを選びます。属するのは、Via、From、To、Call-ID、CSeq、Contact、Record-Route、Route、Max-Forwards、本文の枠（Content-Length、Content-Type）、RSeq、RAck、Allow、Supported、Session-Expires、Min-SE、Path、Service-Route と、Require の 100rel と timer です。MMTel AS の `carried` と同じ考え方ですが、境界の規則に属するので `internal/interconnect` に置きました。
 
-- 最初の INVITE だけは、Allow、Supported、Session-Expires、Min-SE を写します。着信側が、発信側の使えない拡張を使わないようにするためです。プロファイルの option tag の規則は、この Supported に当たります。Supported の `replaces` もそのまま写します。IBCF は、渡す Replaces にもう一方の側のダイアログを書くためです。
-- Max-Forwards は 1 つ減らして写します（RFC 3261 16.6 の step 3）。2 つの網が呼を回し続けても止まるようにするためです。
-- Contact の URI は IBCF の台のものにし、機能タグ（`+g.3gpp.icsi-ref` など）は写します。`isfocus` と `expires` は外します。ただし、GRUU（`gr` を持つ URI）か `isfocus` を持つ Contact は、5.10.5 のとおりそのまま通します。
+- 最初の INVITE だけは、Allow、Supported、Session-Expires、Min-SE をコピーします。着信側が、発信側の使えない拡張を使わないようにするためです。プロファイルの option tag の規則は、この Supported に当たります。Supported の `replaces` もそのままコピーします。IBCF は、渡す Replaces にもう一方の側のダイアログを書くためです。
+- Max-Forwards は 1 つ減らしてコピーします（RFC 3261 16.6 の step 3）。2 つの網が呼を回し続けても止まるようにするためです。
+- Contact の URI は IBCF の台のものにし、機能タグ（`+g.3gpp.icsi-ref` など）はコピーします。`isfocus` と `expires` は外します。ただし、GRUU（`gr` を持つ URI）か `isfocus` を持つ Contact は、5.10.5 のとおりそのまま通します。
 - プライバシーの `header` は、B2BUA なら何もしなくても満たされます（5.10.8 の item 1）。`user` の匿名の From は相手網の側のダイアログにだけ入り、自網の側は元の From のままです。
 
 #### TrGW の制御
@@ -834,7 +834,7 @@ B2BUA の IBCF の手順は次のとおりです。
 
 #### トランスポート
 
-出口では、`Profile.PreferredTransport` で送ります。次の宛先の URI に `transport` があり、プロファイルがそれを挙げていれば、その指定に従います。TS 29.165 6.2.1 は TS 24.229 4.2A に従うとしていて、4.2A は 1300 バイトを超えるメッセージを RFC 3261 18.1.1 の手順で送ることを求めます。スタックはこれを自分で行い、UDP で送るはずの長い要求を TCP で送ります。相手が TCP の接続を断れば UDP に戻ります。SDP 付きの INVITE は 1300 バイトを超えるので、UDP だけを挙げた相手にも TCP で届きます。これを止める手段はスタックに無いので、要るなら `internal/sip` の変更になります。
+出口では、`Profile.PreferredTransport` で送ります。次の宛先の URI に `transport` があり、プロファイルがそれを載せていれば、その指定に従います。TS 29.165 6.2.1 は TS 24.229 4.2A に従うとしていて、4.2A は 1300 バイトを超えるメッセージを RFC 3261 18.1.1 の手順で送ることを求めます。スタックはこれを自分で行い、UDP で送るはずの長い要求を TCP で送ります。相手が TCP の接続を断れば UDP に戻ります。SDP 付きの INVITE は 1300 バイトを超えるので、UDP だけを載せた相手にも TCP で届きます。これを止める手段はスタックに無いので、要るなら `internal/sip` の変更になります。
 
 #### 状態と複数台
 
@@ -890,11 +890,11 @@ IBCF は、相手網として設定していない送信元の要求に、応答
 
 ### プリコンディション
 
-TS 24.229 の 5.10 には、IBCF がプリコンディションのしくみに手を入れる手順がありません。TS 29.165 は、このしくみを II-NNI で任意とし（Table 6.1.3.1 の項目 20）、使うかどうかを事業者の取り決めの選択項目にしています（Table C.3.1.2）。RFC 3312 11 は、Supported に挙げるだけの offer に、しくみを持たない着信者がプリコンディションの無い answer を返すとしています。必須にした INVITE には、着信者が 420 を返します（RFC 3261 8.2.2.3）。どちらも呼の両端で決まり、境界の動きではありません。
+TS 24.229 の 5.10 には、IBCF がプリコンディションのしくみに手を入れる手順がありません。TS 29.165 は、このしくみを II-NNI で任意とし（Table 6.1.3.1 の項目 20）、使うかどうかを事業者の取り決めの選択項目にしています（Table C.3.1.2）。RFC 3312 11 は、Supported に載せるだけの offer に、しくみを持たない着信者がプリコンディションの無い answer を返すとしています。必須にした INVITE には、着信者が 420 を返します（RFC 3261 8.2.2.3）。どちらも呼の両端で決まり、境界の動きではありません。
 
 そこでプロファイルの方針は次のようにしています。
 
-- 方針 `reject` は、その tag を必須にした要求に 420（Unsupported 付き）を返すだけです。B2BUA の IBCF は、受けた側のダイアログの UAS なので、RFC 3261 8.2.2.3 の UAS の規則に当たります。Supported に挙げるだけの要求は、そのまま通します。
+- 方針 `reject` は、その tag を必須にした要求に 420（Unsupported 付き）を返すだけです。B2BUA の IBCF は、受けた側のダイアログの UAS なので、RFC 3261 8.2.2.3 の UAS の規則に当たります。Supported に載せるだけの要求は、そのまま通します。
 - プロファイルで precondition を `remove` にすることは、検証で断ります。
 - SDP の `a=curr` と `a=des` を外す、境界でプリコンディションを終端する、といった作りは、確かめた仕様の本文に根拠が無いので作りません。
 
@@ -937,13 +937,13 @@ IBCF の先で INVITE がフォークすると、向こう側に early dialog �
 
 ### 網をまたぐ SMS
 
-10 章の案 A（SIP で網のあいだを通す）で作りました。この道は、標準の道に切り替えたあとで外しました（[網をまたぐ SMS](../design/sms-interconnect.md)）。下はその時点の記録です。
+10 章の案 A（SIP で網のあいだを通す）で作りました。この経路は、標準の経路に切り替えたあとで外しました（[網をまたぐ SMS](../design/sms-interconnect.md)）。下はその時点の記録です。
 
-- `internal/sc`。`SetPeerNetworks` で ENUM と自網のドメインを渡すと、Sh で利用者が見つからない番号を ENUM で引き、自網の外のドメインの SIP URI が返れば、その URI に届けます。status report は、配送の結果が `Forwarded` のとき TP-ST 1（SC は転送したが、届いたかは確かめられない。TS 23.040 9.2.3.15）にします。
-- `internal/ipsmgw`。設定 `IBCF` があり、宛先が自網の外の SIP URI なら、IBCF を Route の先頭に入れて送ります。送信者は IP-SM-GW の URI ではなく、番号で表した SC にします。自網のホスト名を外に出さないためです。相手網が 2xx を返した時点で配送を終え、SC に `Forwarded` を伝えます。受ける側では、着信側（P-Served-User の `sescase=term`）で届いた RP-DATA（網から MS の向き、SMS-DELIVER）を相手網からのショートメッセージとして受け、202 を返して利用者に届けます。RP-OA には相手網の SC を残します。UE からの RP-DATA（発信側）は、cause 98 で断ります。
-- 着信側の MESSAGE を IP-SM-GW に送るフィルタ条件を、HSS の iFC に足します。P-Asserted-Identity が自網の IP-SM-GW であるものを否定の条件で除き、IP-SM-GW 自身の MESSAGE が戻ってこないようにします。網 A の IP-SM-GW が利用者に送る MESSAGE も、同じ S-CSCF の着信側の処理を通るので、条件が無いと、その MESSAGE が IP-SM-GW に戻ってループします。TS 23.218 V19.0.0 の 5.2.3 NOTE 5 は、AS が出した要求が同じ AS に戻るループに気をつけるよう求めています。P-Asserted-Identity の比べ方は部分一致なので、ポートの有無にかかわらず当たります。IP-SM-GW を何台にしても、どの台も同じホスト名を名乗るので、条件は 1 つで足ります。
+- `internal/sc`: `SetPeerNetworks` で ENUM と自網のドメインを渡すと、Sh で利用者が見つからない番号を ENUM で引き、自網の外のドメインの SIP URI が返れば、その URI に届けます。status report は、配送の結果が `Forwarded` のとき TP-ST 1（SC は転送したが、届いたかは確かめられない。TS 23.040 9.2.3.15）にします。
+- `internal/ipsmgw`: 設定 `IBCF` があり、宛先が自網の外の SIP URI なら、IBCF を Route の先頭に入れて送ります。送信者は IP-SM-GW の URI ではなく、番号で表した SC にします。自網のホスト名を外に出さないためです。相手網が 2xx を返した時点で配送を終え、SC に `Forwarded` を伝えます。受ける側では、着信側（P-Served-User の `sescase=term`）で届いた RP-DATA（網から MS の向き、SMS-DELIVER）を相手網からのショートメッセージとして受け、202 を返して利用者に届けます。RP-OA には相手網の SC を残します。UE からの RP-DATA（発信側）は、cause 98 で断ります。
+- 着信側の MESSAGE を IP-SM-GW に送るフィルタ条件を、HSS の iFC に追加します。P-Asserted-Identity が自網の IP-SM-GW であるものを否定の条件で除き、IP-SM-GW 自身の MESSAGE が戻ってこないようにします。網 A の IP-SM-GW が利用者に送る MESSAGE も、同じ S-CSCF の着信側の処理を通るので、条件が無いと、その MESSAGE が IP-SM-GW に戻ってループします。TS 23.218 V19.0.0 の 5.2.3 NOTE 5 は、AS が出した要求が同じ AS に戻るループに気をつけるよう求めています。P-Asserted-Identity の比べ方は部分一致なので、ポートの有無にかかわらず当たります。IP-SM-GW を何台にしても、どの台も同じホスト名を名乗るので、条件は 1 つで足ります。
 
-標準の道は TS 23.204 6.4 の SMS-GMSC と MAP または SGd です。手順書と `SIMPLIFIED:` に書いています。TS 24.341 5.3.3.5.2 の multipart の本文、XML、Feature-Caps は使っていません。delivery report は境界を越えて戻りません。
+標準の経路は TS 23.204 6.4 の SMS-GMSC と MAP または SGd です。手順書と `SIMPLIFIED:` に書いています。TS 24.341 5.3.3.5.2 の multipart の本文、XML、Feature-Caps は使っていません。delivery report は境界を越えて戻りません。
 
 どちらの向きでも、網 A の中の流れは同じ部品で動きます。網 B から網 A への向きでは、IBCF-B から I-CSCF へ、LIR、I-CSCF から S-CSCF へ、S-CSCF から IP-SM-GW へ（P-Served-User は `sescase=term`）、202 が網 B まで戻ります。続いて IP-SM-GW から I-CSCF、LIR、S-CSCF、P-CSCF、UE A1 へ SMS-DELIVER が届きます。この MESSAGE は IP-SM-GW に戻らず、P-CSCF へ進みます。UE A1 の delivery report（RP-ACK）は発信側の条件で IP-SM-GW に届きます。
 
@@ -951,24 +951,24 @@ IBCF-B は、P-Asserted-Identity の SC の tel URI を、網 B のドメイン�
 
 RP-OA を確かめる tshark のフィールドの名前は、版で違います。キャプチャのイメージの Wireshark 4.6.9 では `gsm_a.dtap.clg_party_bcd_num`、ホストの 4.2.2 では `gsm_a.dtap.cld_party_bcd_num` です。スクリプトはキャプチャのコンテナの中で tshark を動かすので、4.6.9 の名前を使います。
 
-この道は、のちに網間接続の構成で使わなくなりました。網間接続の構成は、各網の SC が番号の範囲で相手網を見つけ、DEA を通して相手網の HSS と IP-SM-GW に S6c と SGd で届ける標準の道に切り替えています（[網をまたぐ SMS](../design/sms-interconnect.md)）。上の SIP の道の部品は、どの構成も使っていません。
+この経路は、のちに網間接続の構成で使わなくなりました。網間接続の構成は、各網の SC が番号の範囲で相手網を見つけ、DEA を通して相手網の HSS と IP-SM-GW に S6c と SGd で届ける標準の経路に切り替えています（[網をまたぐ SMS](../design/sms-interconnect.md)）。上の SIP の経路の部品は、どの構成も使っていません。
 
 ### 2 つ目の網の構成
 
 ブリッジは 3 つです。網 A は `compose.yaml` の `ims0`（172.28.0.0/24）、網 B は `ims1`（172.28.1.0/24）、網のあいだは `nni0`（172.28.2.0/24）です。キャプチャも 3 つで、`captures/`、`captures/b/`、`captures/nni/` に書きます。`images/capture` は変えず、`CAPTURE_INTERFACE` と書き込む先のボリュームだけを変えます。
 
-10 章の案では網 B を Compose のプロファイル `peer` に入れるとしていましたが、`compose.yaml` を変えずに済むように、別の上書きのファイル（`deploy/interconnect/`）にしました。網 B のサービスの名前は、`ibcf-b` や `scscf-b` のように `-b` で終わらせます。網 A の同じ役のノードと見分けるためです。
+10 章の案では網 B を Compose のプロファイル `peer` に入れるとしていましたが、`compose.yaml` を変えずに済むように、別のオーバーライド用のファイル（`deploy/interconnect/`）にしました。網 B のサービスの名前は、`ibcf-b` や `scscf-b` のように `-b` で終わらせます。網 A の同じ役のノードと見分けるためです。
 
 | 決めたこと | 中身 | 理由 |
 | --- | --- | --- |
 | 網 B の大きさ | HSS、3 つの CSCF、IP-SM-GW、DNS、UE 2 台。MMTel AS、EPC と PCRF、P-CSCF の中継ノード、ラボの画面は無い | シナリオに要る最小限。網 B の UE の RTP は TrGW-B に直接届く |
 | 網 B の番号 | `+1 202 555 0150` から `0159`。UE は `0151` と `0152`、SC は `0150`、IP-SM-GW は `0159` | 網 A の番号（`0100` から `0112`、`0199`）と重ならず、ENUM のゾーン `5.1.0.5.5.5.2.0.2.1.e164.arpa` に収まる |
-| 網 A の DNS | `deploy/compose/dns` のゾーンはそのままにし、`Corefile` だけを差し替える。IBCF-A と TrGW-A の名前は `hosts` プラグイン（`fallthrough` でゾーンへ渡す）、網 B の番号は別のゾーン、網のあいだの名前は `example.net` のゾーン | `deploy/compose/` を変えると `deploy/k8s/` の写しも作り直すことになるため |
+| 網 A の DNS | `deploy/compose/dns` のゾーンはそのままにし、`Corefile` だけを差し替える。IBCF-A と TrGW-A の名前は `hosts` プラグイン（`fallthrough` でゾーンへ渡す）、網 B の番号は別のゾーン、網のあいだの名前は `example.net` のゾーン | `deploy/compose/` を変えると `deploy/k8s/` のコピーも作り直すことになるため |
 | 網のあいだの名前 | `ibcf.nni.mnc001.example.net` と `ibcf.nni.mnc002.example.net`。網のあいだ専用の DNS は置かず、両方の網の DNS が持つ | ノードを増やさないため。JJ-90.32 の DNS はこの役割に当たると見られるが、本文は未確認 |
 | プロファイルの切り替え | `IBCF_A_PROFILE` と `IBCF_B_PROFILE` で、`profiles/` のファイルを `/etc/ims/peer-profile.yaml` に載せる。IBCF は起動し直す | 取り決めをファイル 1 つで差し替えられ、ノードの設定は変わらない |
 | 信頼 | 既定の 2 つのプロファイルは `trusted: true` | 相互接続の取り決めがある相手の網は信頼ドメインに入る（TS 24.229 4.4.1）。TS 29.165 は信頼関係があるときの P-Asserted-Identity を必須にしている |
 
-役割 `ibcf` の設定は、内側の `sip` と外側の `external_sip`、`icscf`、`home_number_format`、`topology_hiding`（鍵、ドメイン、アドレスの範囲。プロキシで作った時の項目）、`trgw`（制御 API と側ごとのアドレス）、`peers`（`profile_file`、`entry_point`、`hosts`、`sources`）です。プロファイルは別のファイルにし、ノードの設定のファイルからの相対の道で指します。同じノードの中でポートが重なるかの確認は、アドレスとポートの組で行います。
+役割 `ibcf` の設定は、内側の `sip` と外側の `external_sip`、`icscf`、`home_number_format`、`topology_hiding`（鍵、ドメイン、アドレスの範囲。プロキシで作った時の項目）、`trgw`（制御 API と側ごとのアドレス）、`peers`（`profile_file`、`entry_point`、`hosts`、`sources`）です。プロファイルは別のファイルにし、ノードの設定のファイルからの相対パスで指します。同じノードの中でポートが重なるかの確認は、アドレスとポートの組で行います。
 
 S-CSCF の設定 `ibcf` は、ENUM の結果か Request-URI のホストが自網のドメインの外なら、IBCF を Route の先頭に入れます（TS 24.229 5.4.3.2 step 11、12）。AS が入れた Route、アドレスだけのホスト、自網のドメインとその下の名前は、そのままです。I-CSCF は、GRUU でなく、user part が `+` で始まり、`user=phone` を持つ SIP URI を tel URI に置き換えてから LIR を送ります（5.3.2.1 の項目 1 の b）。
 
@@ -982,7 +982,7 @@ S-CSCF の設定 `ibcf` は、ENUM の結果か Request-URI のホストが自�
 | コーデック | 網 B が AMR-WB だけを受ける（`network-a-amr-wb-only.yaml`） | IBCF-B が 488 | `network-a.yaml` |
 | 番号の形式 | 網 A が国内形式の番号をそのまま通す（`network-b-local-numbers.yaml`） | IBCF-B が 404。10 章の表では網 B の I-CSCF が 404 を返すと書いたが、実際には先に網 B の IBCF が自分の取り決めで断る | `network-b-global-numbers.yaml`。IBCF-A が `+1` を付けて国際形式にする |
 
-プリコンディションの食い違いは、場面として作りません。このプロジェクトの UE は INVITE の Supported に precondition を挙げるだけで、Require にしないので、420 にならず、決めるのは両端であるためです（前の「プリコンディション」）。トランスポートと信頼のシナリオも作っていません。トランスポートは、IBCF が UDP と TCP の両方で待つため、TCP だけの入口を作れません。信頼は、発信者番号が届かないだけで呼は失敗しないので、手順書でプロファイルを書き換えて試す方法を書きました。
+プリコンディションの食い違いは、場面として作りません。このプロジェクトの UE は INVITE の Supported に precondition を載せるだけで、Require にしないので、420 にならず、決めるのは両端であるためです（前の「プリコンディション」）。トランスポートと信頼のシナリオも作っていません。トランスポートは、IBCF が UDP と TCP の両方で待つため、TCP だけの入口を作れません。信頼は、発信者番号が届かないだけで呼は失敗しないので、手順書でプロファイルを書き換えて試す方法を書きました。
 
 ### 試験
 
@@ -990,17 +990,17 @@ S-CSCF の設定 `ibcf` は、ENUM の結果か Request-URI のホストが自�
 
 | 試験 | 確かめること |
 | --- | --- |
-| `TestCallAcrossTheBorder` | 3 つのダイアログの Call-ID が別々で、網のあいだの INVITE の From の tag も発信者と違う。網のあいだの INVITE の Via は IBCF-A の 1 つだけで、Record-Route が無い。各 UE と網のあいだの Contact が、それぞれの側の IBCF の台の名前で、MMTel の機能タグを持つ。組の名前を 2 台目に移しても、re-INVITE は 1 台目に届く。着信者の UPDATE（offer 付き）が TrGW を通って発信者に届く。BYE で両側が終わり、コンテキストが解放される。新しい呼は 2 台目に届く。信頼しない相手に P-Asserted-Identity などが届かない。どちらの網も、相手網の中のアドレス、ノードの名前、UE の私的な識別子を受け取らない。指標の数 |
+| `TestCallAcrossTheBorder` | 3 つのダイアログの Call-ID が別々で、網のあいだの INVITE の From の tag も発信者と違う。網のあいだの INVITE の Via は IBCF-A の 1 つだけで、Record-Route が無い。各 UE と網のあいだの Contact が、それぞれの側の IBCF の台の名前で、MMTel の機能タグを持つ。組の名前を 2 台目に移しても、re-INVITE は 1 台目に届く。着信者の UPDATE（offer 付き）が TrGW を通って発信者に届く。BYE で両側が終わり、コンテキストが解放される。新しい呼は 2 台目に届く。信頼しない相手に P-Asserted-Identity などが届かない。どちらの網も、相手網の中のアドレス、ノードの名前、UE のプライベートユーザ識別子を受け取らない。指標の数 |
 | `TestMessageAcrossTheBorder` | 3 つの MESSAGE の Call-ID が別々で、網のあいだの Via が 1 つ |
 | `TestTrustedPeerGetsTheAssertedIdentity` | 信頼する相手には P-Asserted-Identity、P-Access-Network-Info、P-Charging-Vector が届き、P-Charging-Function-Addresses は届かない |
 | `TestMismatchedProfiles` | 食い違ったプロファイルで 405（MESSAGE が取り決めに無い）、420（着信側がプリコンディションに対応しない）、488（共通のコーデックが無い）、404（国内形式の番号）になり、プロファイルを直すと 200 になる |
 | `TestFailedLegEndsTheOtherLeg` | 網 B の UE が作り直されて呼を忘れると、re-INVITE に 481 が返り、網 B の IBCF がその脚を終え、もう一方の脚の BYE が網 A の IBCF を通って発信者に届く |
 | `TestCancelReleasesTheTrGW`、`TestTimeoutReleasesTheTrGW` | CANCEL で両側が 487 になり、両方の TrGW のコンテキストが消える。相手網が答えないとき、Timer B のあとに 504 を返し、コンテキストが消える |
-| `TestPreferredTransport` | 短い MESSAGE が、UDP を先に挙げた相手には UDP で、TCP だけを挙げた相手には TCP で届く |
+| `TestPreferredTransport` | 短い MESSAGE が、UDP を先に載せた相手には UDP で、TCP だけを載せた相手には TCP で届く |
 | `TestRequestFromNoPeerIsDiscarded`、`TestScreen` | 網のあいだの知らないホストが送る INVITE（2 回）、CANCEL、ACK、MESSAGE に、何も返らない（100 も 481 も無い）。どれも網 A に入らず、TrGW のコンテキストも呼の記録もできない。捨てた数がメソッドごとに増える。相手網 B の MESSAGE は通る。待ち方は時間に頼りません。知らないホストの要求を送ったあとで、相手網 B の MESSAGE を同じ外側のソケットに通し、その 200 が返った時点で前の要求はすべて捨て終わっているとみなします |
 | `TestRestartedInstanceEndsTheCallsItLeft`、`TestRestartedInstanceEndsACallAtItsNewTarget` | 前の「TrGW のコンテキストの後始末」。網 B の UE が re-INVITE で別の Contact に移ったあとで網 B の IBCF を作り直すと、BYE が新しい Contact に届き、古い Contact には届かない |
 | `TestConferenceFocusAcrossTheBorder`、`TestConferenceFocusAnswersAcrossTheBorder` | 網 A のフォーカスが網 B の利用者を招く。網のあいだと網 B の INVITE が、`isfocus` 付きの会議の URI を Contact に持ち、各 IBCF が Record-Route にいる。ダイアログの中の SUBSCRIBE が両方の境界を越えて会議の URI に届き、フォーカスの NOTIFY が参加者に届く。ダイアログの外の SUBSCRIBE は IBCF-B が 403 で断り、取り決めに SUBSCRIBE が無ければ 405。網 B のフォーカスが 200 の Contact に `isfocus` を付けて応えると、発信者がその Contact と、IBCF-A の入った Record-Route を受け取る |
-| `TestOfferInAReliable183AndAnswerInThePRACK`、`TestOfferInThe200AndAnswerInTheACK` | offer の無い INVITE の 2 つの道。各側の SDP と、TrGW の各終端に伝えた宛先 |
+| `TestOfferInAReliable183AndAnswerInThePRACK`、`TestOfferInThe200AndAnswerInTheACK` | offer の無い INVITE の 2 つの流れ。各側の SDP と、TrGW の各終端に伝えた宛先 |
 | `TestForkBeyondTheBorder`、`TestPRACKGoesBeforeTheRequestThatFollowsIt`、`TestPreconditionsOutsideTheAgreement` | 前の「フォーク」「PRACK と次の要求の順」「プリコンディション」の項 |
 
 ### tshark で確かめたこと
@@ -1056,8 +1056,8 @@ tshark -r b-call.pcap -V
 | `ibcf/doc.go` | TS 24.229 6.7.1.4.1 | IPv4 だけ。IPv4 と IPv6 の変換と `altc` は無い |
 | `ibcf/call.go` | RFC 3891 3 | early dialog を指す Replaces は、対応づけずに届いたまま渡す。記録にダイアログを書くのは 2 つとも確定してからで、early dialog を置き換えるノードは無い |
 | `ibcf/doc.go` | RFC 3515 2.1 | Refer-To の中の Replaces を、もう一方のダイアログに対応づけない。そうした REFER を境界の向こうへ送る呼の転送（TS 24.629）は無い |
-| `ibcf/call.go` | TS 24.229 5.10.5 | 3xx の Contact を写さない。3xx の Contact は次に試す宛先でダイアログのものではなく、このプロジェクトのノードは 3xx を返さない |
-| `ibcf/call.go` | TS 24.229 5.10.2.2、5.10.3.2、RFC 4028 8 | IBCF からセッションタイマーを求めない。発信者の Session-Expires と Min-SE を写し、ダイアログごとに両端が決める |
+| `ibcf/call.go` | TS 24.229 5.10.5 | 3xx の Contact をコピーしない。3xx の Contact は次に試す宛先でダイアログのものではなく、このプロジェクトのノードは 3xx を返さない |
+| `ibcf/call.go` | TS 24.229 5.10.2.2、5.10.3.2、RFC 4028 8 | IBCF からセッションタイマーを求めない。発信者の Session-Expires と Min-SE をコピーし、ダイアログごとに両端が決める |
 | `b2bua/early.go` の `answerFrom` | RFC 3261 13.2.1、14.1 | 前の「フォーク」の項 |
 | `ibcf/message.go` | TS 24.229 5.10.2.2、5.10.3.2 | ダイアログの外で越えるのは INVITE と MESSAGE だけ。OPTIONS は IBCF が答え、SUBSCRIBE は 403、PUBLISH は 405。ダイアログの外の購読を両側で持つ作りが無い。MESSAGE への暫定応答は渡さない |
 | `ibcf/ibcf.go` の `peerOfNextHop` | TS 24.229 Annex I、RFC 4694 | ホストの無い Request-URI（tel URI、`rn` 付き）からは接続先を選べない |
@@ -1094,5 +1094,5 @@ tshark -r b-call.pcap -V
 - Compose には、境界を越える会議の場面がありません。`internal/ue` の参加者が 403 のあとでダイアログの中の購読に切り替え、相手網のフォーカスの NOTIFY を受けるところは、通しでは動かしていません。
 - 本文の無い PRACK と次の UPDATE の順が逆になる場合は、決まった順で再現できませんでした。起きないとは言えません。
 - 127.0.0.1 以外のループバックのアドレスで待ち受けられない環境（macOS の既定など）では、網の試験は失敗します。CI の Linux では動きます。
-- 相手網のノードを足したときの、Compose の起動の時間とメモリの量は測っていません。
+- 相手網のノードを追加したときの、Compose の起動の時間とメモリの量は測っていません。
 - `THIG` の正式な名前（略さない形）は、読んだ TS 24.229 と TS 29.165 の中に見つけられませんでした。用語集には「network topology hiding」と書いています。
