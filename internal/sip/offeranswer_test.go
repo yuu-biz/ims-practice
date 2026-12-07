@@ -67,6 +67,34 @@ func TestOfferStateFollowsTheExchange(t *testing.T) {
 	}
 }
 
+func TestReliableNonFailure(t *testing.T) {
+	tests := []struct {
+		name     string
+		status   int
+		require  string
+		reliable bool
+	}{
+		{"RFC 3262 5: a reliable 183 can carry the answer", 183, Option100rel, true},
+		{"RFC 3261 13.2.1: a 183 that is not reliable only shows it", 183, "", false},
+		{"a 180 that is not reliable", 180, "", false},
+		{"RFC 3261 13.2.1: the 2xx carries it", 200, "", true},
+		{"a 2xx is reliable whatever its Require", 200, Option100rel, true},
+		{"a failure response is not one", 488, "", false},
+		{"nor is one that names 100rel", 580, Option100rel, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			resp := &Message{StatusCode: tt.status}
+			if tt.require != "" {
+				resp.AddOption("Require", tt.require)
+			}
+			if got := ReliableNonFailure(resp); got != tt.reliable {
+				t.Errorf("ReliableNonFailure(%d, Require %q) = %v, want %v", tt.status, tt.require, got, tt.reliable)
+			}
+		})
+	}
+}
+
 // RFC 3261 14.1: the two ranges keep the UAs of a dialog apart.
 func TestGlareDelayRanges(t *testing.T) {
 	for range 200 {

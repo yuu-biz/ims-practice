@@ -106,7 +106,7 @@ UE がポート A で受けている通話で、UE がポート B へ移る re-I
 [internal/pcscf/session.go](../../../internal/pcscf/session.go)
 
 ```go
-		if resp.StatusCode < 200 && !resp.Requires(sip.Option100rel) {
+		if !sip.ReliableNonFailure(resp) {
 			// The SDP of a provisional response that is not reliable is no
 			// answer (RFC 3261 13.2.1). The relay sends where it says, so
 			// that early media of the session being renegotiated reaches the
@@ -329,7 +329,7 @@ P-CSCF は、要求にどう応答し、呼を残すかどうかを、`notRelaye
 
 ```go
 	resp := refusalOf(st.Request, err, "")
-	keep := !mediaGone(err) && (errors.Is(err, errBody) || errors.Is(err, agw.ErrRejected))
+	keep := errors.Is(err, errBody) || agw.MediaAsBefore(err)
 	if keep && st.Request.Method != sip.PRACK {
 		log.Warn("the SDP of the request is not pointed at the media relay: the request goes no further", "status", resp.StatusCode, "error", err.Error())
 		st.Respond(resp)
@@ -340,7 +340,7 @@ P-CSCF は、要求にどう応答し、呼を残すかどうかを、`notRelaye
 	p.release(d.Key, SDPNotRelayed, false, log)
 ```
 
-入力は、オファーを中継ノードに通せなかった理由 `err` です。呼を残す（`keep`）のは、中継ノードが何も変えていないと分かる場合だけです。P-CSCF が SDP を読めず、中継ノードに何も頼まなかったとき（`errBody`）と、中継ノードが誤りで応答したとき（`ErrRejected`）です。ただし、コンテキストやターミネーションが無いという誤り（`mediaGone`）は、誤りで応答していても除きます。コンテキストのある中継ノードを、この P-CSCF が一覧に持たないとき（`errRelayNotListed`）も、`mediaGone` に含まれます。メディアはもう無く、このあとのオファーもすべて同じように断られるからです。PRACK も除きます。UAS が信頼性のある暫定応答を送り直しても、UAC はそれに PRACK を送り直すべきではないので（RFC 3262 4）、信頼性のある応答が確認されないまま残るためです。
+入力は、オファーを中継ノードに通せなかった理由 `err` です。呼を残す（`keep`）のは、中継ノードが何も変えていないと分かる場合だけです。P-CSCF が SDP を読めず、中継ノードに何も頼まなかったとき（`errBody`）と、中継ノードが誤りで応答し（`ErrRejected`）、呼のメディアをまだ持っているとき（`agw.MediaAsBefore`）です。ただし、コンテキストやターミネーションが無いという誤りは、誤りで応答していても除きます。コンテキストのある中継ノードを、この P-CSCF が一覧に持たないとき（`errRelayNotListed`）も除きます。メディアはもう無く、このあとのオファーもすべて同じように断られるからです。PRACK も除きます。UAS が信頼性のある暫定応答を送り直しても、UAC はそれに PRACK を送り直すべきではないので（RFC 3262 4）、信頼性のある応答が確認されないまま残るためです。
 
 それ以外では、P-CSCF は要求に 500 などで応答してから、呼を解放します。解放では、両方の当事者に BYE を送り、PCRF のセッションと中継ノードのコンテキストを解放します。
 
@@ -385,19 +385,13 @@ func (p *PCSCF) finishRelease(r sdpRelease, key DialogKey, final *sip.Message, e
 
 UPDATE には ACK が無いので、2xx を渡したところで解放を始めます（`releaseWhenEnded`）。re-INVITE が 2xx を得たときは、`finishRelease` は解放を ACK に任せます。中継ノードが受け取らなかったアンサーが 183 に入っていて、そのあと re-INVITE が 2xx 以外の最終応答で終わることも、最終応答が来ないまま終わることもあります。どちらのときも 2xx への ACK は来ません。2xx 以外の応答への ACK は 1 区間ごとに返り（RFC 3261 17.1.1.3）、P-CSCF ではサーバートランザクションが受け取るためです（17.2.1）。そこで `finishRelease` は ACK を待たずにすぐ BYE を送ります。
 
-IBCF も同じ線を引きます。
+IBCF も `agw.MediaAsBefore` で同じ線を引きます。
 
 [internal/ibcf/call.go](../../../internal/ibcf/call.go)
 
 ```go
 func callStays(err error) bool {
-	switch {
-	case errors.Is(err, errMalformedSDP), errors.Is(err, errNotKept):
-		return true
-	case errors.Is(err, agw.ErrNoContext), errors.Is(err, agw.ErrNoTermination):
-		return false
-	}
-	return errors.Is(err, agw.ErrRejected)
+	return errors.Is(err, errMalformedSDP) || errors.Is(err, errNotKept) || agw.MediaAsBefore(err)
 }
 ```
 
@@ -490,7 +484,7 @@ re-INVITE への応答は、`offerInResponse` の次の部分を通ります。
 		// (RFC 3261 13.2.1); the SDP of one that is not reliable shows it
 		// before it comes, and a refusal of the offer after it still
 		// releases the dialog.
-		if resp.StatusCode < 200 && !resp.Requires(sip.Option100rel) {
+		if !sip.ReliableNonFailure(resp) {
 			previewed = sent
 			return
 		}
