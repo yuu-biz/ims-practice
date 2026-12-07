@@ -63,6 +63,8 @@ func TestARegisterWhoseIntervalDoesNotReadGets400WithoutAUAR(t *testing.T) {
 		fields []sip.HeaderField
 	}{
 		{"a Contact with no URI", []sip.HeaderField{field("Contact", "<>;expires=600")}},
+		{"a Contact whose URI has no scheme", []sip.HeaderField{field("Contact", "<1:2>;expires=600")}},
+		{"a Contact whose URI has no scheme, with an interval of zero", []sip.HeaderField{field("Contact", "<1:2>;expires=0")}},
 		{"a Contact of parameters only", []sip.HeaderField{field("Contact", ";expires=600")}},
 		{"* without Expires", []sip.HeaderField{field("Contact", "*")}},
 		{"* with an Expires of 600", []sip.HeaderField{field("Contact", "*"), field("Expires", "600")}},
