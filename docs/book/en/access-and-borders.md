@@ -83,3 +83,5 @@ The figures are diagrams drawn from the guide's account of this setup, not captu
 ## Seeing it in the guides and slides
 
 The registration and calls of the VoLTE phones run as in the guide [The VoLTE call flow](../../guide/en/volte.md#run-it), and the call and short messages between the two networks as in [Connect two IMS networks](../../guide/en/interconnect.md#run-it). In the slides, [the deck on VoLTE](../../../slides/decks/en/09-volte.md) and [the deck on interconnection](../../../slides/decks/en/10-interconnect.md) show the same flows one step at a time.
+
+The next chapter starts the intermediate part. It follows a first registration with SIP Digest, and checks against the clauses and the functions how its two REGISTERs differ. [Why a UE sends REGISTER twice](registration-two-registers.md)

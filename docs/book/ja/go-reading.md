@@ -448,3 +448,5 @@ func (m RPAck) Marshal() ([]byte, error) {
 この付録を読むのに、試験を動かす必要はありません。上の 2 つの結果を自分で見たいときは、RP-SMMA の行を表に足して `go test -run 'TestRPMessages/RP-SMMA_9' -v ./internal/sms` でその行だけを流すか、`rtp.Packet.Marshal` の `version << 6` を変えて `go test ./internal/rtp` を流します。どちらも、見たあとで元に戻します。401 を返す場所は `grep -rn "401" internal/scscf` で、SIP Digest の `scscf.go` と IMS-AKA の `aka.go` の両方が見つかります。
 
 そのほかの動かし方は、[Go の読み方のデッキ](../../../slides/decks/ja/00-go.md) の終わりの 2 枚に、試験を全部、パッケージ 1 つ、試験 1 つ、表の 1 行の単位で動かすコマンドと、コンテナとホストのどちらの Go で動かすかがあります。
+
+部ごとの章の一覧は [目次](README.md) にあります。

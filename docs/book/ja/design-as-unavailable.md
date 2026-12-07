@@ -352,3 +352,5 @@ S-CSCF は、第三者 REGISTER の失敗を次の行で読みます。
 ## 手順書とスライドで見る
 
 MMTel AS を運用から外すと、AS が 503 を返し、発信側の iFC の既定の処理で通話が 500 で終わる様子を、キャプチャで見られます。手順は手順書の [MMTel AS を運用から外す](../../guide/ja/mmtel.md#mmtel-as-を運用から外す) にあります。IP-SM-GW の場合は [IP-SM-GW を運用から外す](../../guide/ja/sms.md#ip-sm-gw-を運用から外す) です。試験は `go test ./internal/scscf -run 'TestDefaultHandling|TestFailureAfterTheRequestCameBack'` で動かせます。スライドでは [付加サービスのデッキ](../../../slides/decks/ja/07-mmtel.md) の「ODI と 3 つのダイアログ」のシーンが、要求が AS から戻る様子を段階に分けて見せます。
+
+次の章では、送り直したショートメッセージを 2 回保存し 2 回配達することを防ぐ仕組みと、それでも受信者に 2 回届くことがある場合を見ます。[SMS の再送と重複](design-sms-duplicates.md)

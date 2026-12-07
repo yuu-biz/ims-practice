@@ -481,3 +481,5 @@ This account was checked against the following code and tests. Each test passes 
 ## Seeing it in the guides and slides
 
 To see the same call in a real capture, the guide's [Make a call](../../guide/en/call.md#make-a-call) shows how to try busy, unregistered and unknown numbers. The headers to look at in each step are in [8. UE 2 answers the offer: a reliable 183](../../guide/en/call.md#8-ue-2-answers-the-offer-a-reliable-183) to [13. UE 1 hangs up: BYE](../../guide/en/call.md#13-ue-1-hangs-up-bye). A CANCEL before the answer shows when you hang up while it rings, with the steps of [Drive a UE over HTTP](../../guide/en/call.md#drive-a-ue-over-http). In the slides, the scenes of the [call deck](../../../slides/decks/en/05-call.md) from "The shape of the 183 and the PRACKs" to "Watching it fail: an unknown number" show the figures of this chapter in steps.
+
+The next chapter looks at the supplementary services that the MMTel AS, the B2BUA of this chapter, runs for each user of a call, and at the conditions that decide their results. [iFC and the supplementary services of the MMTel AS](mmtel.md)
