@@ -147,7 +147,13 @@ P-CSCF は複数のメディア中継ノードを使えます。一覧は `deplo
 
 ### 3. S-CSCF が番号を SIP URI に変える
 
-一番上の Route に `orig` があるので、S-CSCF は発信者を担当する側として動きます（TS 24.229 5.4.3.1）。担当する利用者は P-Asserted-Identity の利用者です。網の中のノードが利用者の代わりに要求を送るときは、P-Served-User の利用者です（TS 24.229 5.4.3.2 の手順 1）。S-CSCF は、その利用者が登録済みであることを確かめます。（アプリケーションサーバーが利用者の代わりや、自分が受け持つ PSI の代わりに要求を送るときは、`orig` を S-CSCF の URI のパラメータとして付けます。会議の URI のように登録の無い利用者なら、S-CSCF は HSS からプロファイルを受け取ります。[フォーカスが相手を招く方法](mrf.md#フォーカスが相手を招く方法) を参照してください。）次に、P-Asserted-Identity の SIP URI の別名である UE 1 の tel URI を、2 つ目の P-Asserted-Identity として加えます（TS 24.229 5.4.3.2 の手順 9）。UE 1 の INVITE には MMTel の ICSI を入れた **P-Preferred-Service** があります。S-CSCF は、その INVITE が音声か映像を含む通話であることを確かめます。このプロジェクトの事業者のデータでは、そうした通話を MMTel とみなします。そのうえで ICSI を **P-Asserted-Service** に入れ、P-Preferred-Service を取り除きます（TS 24.229 5.4.3.2 の手順 4C、RFC 6050）。UE 2 の P-CSCF はあとでこのサービスを PCRF に伝えます。そして Record-Route を付けます。どの加入者にも、INVITE をまず MMTel AS に送る iFC（initial filter criteria）があります（TS 24.229 5.4.3.2 の手順 5）。S-CSCF は `sescase=orig` を付けた **P-Served-User** を加えます。Route の先頭に AS の URI を、その次に元のダイアログの識別子（`odi`）を付けた自分の URI を置きます。AS は発信者のサービスの設定を Sh で HSS から読み、その Route に沿って新しい INVITE を送り返します。`deploy/compose/hss.yaml` の既定の設定では、通話のほかの部分は変えません。INVITE が `odi` を持って戻ってくると、S-CSCF はその iFC の次から処理を続けます。Request-URI が tel URI なので、S-CSCF は DNS に問い合わせます（TS 24.229 5.4.3.2 の手順 10、RFC 6116）。
+一番上の Route に `orig` があるので、S-CSCF は発信者を担当する側として動きます（TS 24.229 5.4.3.1）。担当する利用者は P-Asserted-Identity の利用者です。網の中のノードが利用者の代わりに要求を送るときは、P-Served-User の利用者です（TS 24.229 5.4.3.2 の手順 1）。S-CSCF は、その利用者が登録済みであることを確かめます。（アプリケーションサーバーが利用者の代わりや、自分が受け持つ PSI の代わりに要求を送るときは、`orig` を S-CSCF の URI のパラメータとして付けます。会議の URI のように登録の無い利用者なら、S-CSCF は HSS からプロファイルを受け取ります。[フォーカスが相手を招く方法](mrf.md#フォーカスが相手を招く方法) を参照してください。）次に、P-Asserted-Identity の SIP URI の別名である UE 1 の tel URI を、2 つ目の P-Asserted-Identity として加えます（TS 24.229 5.4.3.2 の手順 9）。
+
+UE 1 の INVITE には MMTel の ICSI を入れた **P-Preferred-Service** があります。S-CSCF は、その INVITE が音声か映像を含む通話であることを確かめます。このプロジェクトの事業者のデータでは、そうした通話を MMTel とみなします。そのうえで ICSI を **P-Asserted-Service** に入れ、P-Preferred-Service を取り除きます（TS 24.229 5.4.3.2 の手順 4C、RFC 6050）。UE 2 の P-CSCF はあとでこのサービスを PCRF に伝えます。
+
+そして Record-Route を付けます。どの加入者にも、INVITE をまず MMTel AS に送る iFC（initial filter criteria）があります（TS 24.229 5.4.3.2 の手順 5）。S-CSCF は `sescase=orig` を付けた **P-Served-User** を加えます。Route の先頭に AS の URI を、その次に元のダイアログの識別子（`odi`）を付けた自分の URI を置きます。AS は発信者のサービスの設定を Sh で HSS から読み、その Route に沿って新しい INVITE を送り返します。`deploy/compose/hss.yaml` の既定の設定では、通話のほかの部分は変えません。INVITE が `odi` を持って戻ってくると、S-CSCF はその iFC の次から処理を続けます。
+
+Request-URI が tel URI なので、S-CSCF は DNS に問い合わせます（TS 24.229 5.4.3.2 の手順 10、RFC 6116）。
 
 1. 番号 `+12025550102` を、ドメイン `2.0.1.0.5.5.5.2.0.2.1.e164.arpa` に変えます。数字を逆順にし、1 桁ずつラベルにします。
 2. そこにある NAPTR レコードは、サービスが `E2U+sip` です。正規表現で `sip:+12025550102@ims.mnc001.mcc001.3gppnetwork.org` を作ります。
@@ -171,7 +177,11 @@ UE 2 が未登録なら、HSS は DIAMETER_ERROR_IDENTITY_NOT_REGISTERED で応�
 
 SIP URI として読めない Request-URI、たとえば角括弧の中のホストが IPv6 アドレスでないものは、HSS に問い合わせる前に断られます。その Request-URI で宛先を決める CSCF が、400（Bad Request、RFC 3261 21.4.1）を返します。UE 1 の INVITE なら発信側の S-CSCF、ほかの網から届いた要求なら I-CSCF か着信側の S-CSCF です。要求の送り手が書いた先頭の Route が読めないときも、同じく 400 です。CSCF が登録のときに保存した Service-Route や Path が読めないのは要求の誤りではないので、この 400 にはならず、宛先に届かないときと同じ応答になります。RFC 3261 16.3 の 1 は、転送に使う部分の構文が誤っている要求をプロキシがエラーの応答で断るとしていますが、応答コードは決めていません。400 はこの実装の選択です。
 
-スキームの無い文字列、たとえば `foo` はそもそも URI ではありません。Request-URI は SIP URI か SIPS URI か、ほかのスキームの URI で、どれもスキームから始まるためです（RFC 3261 25.1）。この Request-URI も同じ 400 になります。CSCF が宛先を決めないスキームの Request-URI、たとえば `mailto:` や `http:` には、同じ CSCF が 416（Unsupported URI Scheme）を返します。RFC 3261 16.3 の 2 は、プロキシは理解しないスキームの Request-URI に 416 を返すべき（`SHOULD`）としています。CSCF が宛先を決めるのは、SIP URI、SIPS URI、tel URI だけです。公開ユーザー識別子は SIP URI か tel URI です（TS 23.003 13.4）。TS 24.229 は、S-CSCF が pres: と im: の URI を DNS で転送すること（5.4.3.2 の手順 10）と、I-CSCF がそれを公開ユーザー識別子に変換すること（5.3.2.1）も決めています。このプロジェクトはどちらもせず、これらにも 416 を返します（[このプロジェクトで簡略化していること](#このプロジェクトで簡略化していること)）。発信側の S-CSCF がいつスキームを確かめるかは、この実装の選択です。RFC 3261 16.3 は、プロキシが要求を転送する前にスキームを確かめるとしています。TS 24.229 は、S-CSCF が送り出す Request-URI を扱うのを、どの AS も要求を受け取らなかったときだけとし（5.4.3.2 の手順 5、手順 10 と NOTE 11）、スキームの確認は挙げていません。この S-CSCF はその時点、つまり iFC を当てたあとでスキームを確かめます。S-CSCF が宛先を決めないスキームの要求を、AS が受け取れるようにするためです。そのため UE 1 の `mailto:` への INVITE はまず MMTel AS に届き、AS は S-CSCF の 416 を UE 1 へ返します。
+スキームの無い文字列、たとえば `foo` はそもそも URI ではありません。Request-URI は SIP URI か SIPS URI か、ほかのスキームの URI で、どれもスキームから始まるためです（RFC 3261 25.1）。この Request-URI も同じ 400 になります。
+
+CSCF が宛先を決めないスキームの Request-URI、たとえば `mailto:` や `http:` には、同じ CSCF が 416（Unsupported URI Scheme）を返します。RFC 3261 16.3 の 2 は、プロキシは理解しないスキームの Request-URI に 416 を返すべき（`SHOULD`）としています。CSCF が宛先を決めるのは、SIP URI、SIPS URI、tel URI だけです。公開ユーザー識別子は SIP URI か tel URI です（TS 23.003 13.4）。TS 24.229 は、S-CSCF が pres: と im: の URI を DNS で転送すること（5.4.3.2 の手順 10）と、I-CSCF がそれを公開ユーザー識別子に変換すること（5.3.2.1）も決めています。このプロジェクトはどちらもせず、これらにも 416 を返します（[このプロジェクトで簡略化していること](#このプロジェクトで簡略化していること)）。
+
+発信側の S-CSCF がいつスキームを確かめるかは、この実装の選択です。RFC 3261 16.3 は、プロキシが要求を転送する前にスキームを確かめるとしています。TS 24.229 は、S-CSCF が送り出す Request-URI を扱うのを、どの AS も要求を受け取らなかったときだけとし（5.4.3.2 の手順 5、手順 10 と NOTE 11）、スキームの確認は挙げていません。この S-CSCF はその時点、つまり iFC を当てたあとでスキームを確かめます。S-CSCF が宛先を決めないスキームの要求を、AS が受け取れるようにするためです。そのため UE 1 の `mailto:` への INVITE はまず MMTel AS に届き、AS は S-CSCF の 416 を UE 1 へ返します。
 
 未登録でも、未登録の状態のサービスを持つ利用者には、HSS は代わりに能力（Server-Capabilities）を付けた DIAMETER_UNREGISTERED_SERVICE（2003）で応答します（TS 29.228 6.1.4.1）。未登録の状態のサービスとは、MMTel AS の着信転送（[MMTel AS の付加サービス](mmtel.md)）のように、session case が TERMINATING_UNREGISTERED の iFC です。I-CSCF は初回の登録と同じように S-CSCF を選び、その S-CSCF が UNREGISTERED_USER の SAR で利用者のプロファイルを取ってきて、そのサービスを動かします（TS 24.229 5.4.3.3）。どのサービスも呼を引き受けなければ、S-CSCF が 480 を返します。`deploy/compose/hss.yaml` の試験用の加入者には、どれもそのようなサービスがあります。TERMINATING_UNREGISTERED の場合に MMTel AS を呼ぶ iFC です。着信転送を設定していなければ、AS は INVITE をそのまま送り返し、S-CSCF が 480 を返します。
 
@@ -463,7 +473,21 @@ re-INVITE はふつうオファーを運び、その 2xx がアンサーを運�
 - **中継ノードが PRACK のアンサーを受け取らなかったとき**、PRACK はそこから先へ進みません。P-CSCF には、代わりに送る、中継ノードのアドレスを書いた自分のアンサーもありません。PRACK に 200 を返すと、UE 1 はオファーとアンサーが終わったと受け取りますが、アンサーは相手に届いていません。そのため P-CSCF は PRACK に 500 を返し、ダイアログを解放します。中継ノードが PRACK の SDP を受け取らなかったほかの場合と同じです（[中継ノードがオファーを受け取らないとき](#中継ノードがオファーを受け取らないとき)）。
 - **中継ノードが 183 のオファーを受け取らなかったとき**は、183 が届いたまま先へ渡り、PRACK も届いたまま渡ります。PRACK の SDP はそのオファーへのアンサーで（RFC 3262 5）、PRACK 自身のオファーではありません。PRACK がオファーを運べるのは、アンサーを運んだ信頼性のある応答のあとだけです（RFC 6337 2.2）。そのため、中継ノードが 2xx のオファーを受け取らなかったときの ACK のアンサーと同じく、中継ノードにも PCRF にも届きません。相手は PRACK に 200 を返し、P-CSCF は 2xx への ACK が通ったところでダイアログを解放します。
 
-`internal/pcscf` の試験 `TestOfferInThe2xxOfAReINVITEWithoutAnOfferIsRelayedAndAuthorised`、`TestOfferInThe2xxOfTheUEIsRelayedAndAuthorised`、`TestACKWithTheAnswerSentAgainReachesThePCRFOnce`、`TestACKOfAnotherRequestLeavesTheOfferOfThe2xxWaiting`、`TestOfferOfTheNextUPDATEThatFailsGoesBackToTheOfferOfThe2xx`、`TestRefusedOfferInThe2xxReleasesTheDialog`、`TestRefusedOfferOfA183ToAReINVITEWithoutAnOfferThatFailsIsReleasedAtOnce`、`TestRefusedOfferOfA183ToAReINVITEWithoutAnOfferThatSucceedsIsReleasedAfterTheACK`、`TestPRACKOfARefusedOfferInAReliable183GoesOnAsItCame`、`TestRefusedAnswerInTheACKReleasesTheDialog`、`TestOfferInAReliable183AndTheAnswerInThePRACKAreRelayedAndAuthorised`、`TestPRACKWithTheAnswerSentAgainReachesThePCRFOnce`、`TestRefusedAnswerInThePRACKReleasesTheDialog` が、これらの流れを 1 つのプロセスの中で動かします。
+`internal/pcscf` の次の試験が、これらの流れを 1 つのプロセスの中で動かします。
+
+- `TestOfferInThe2xxOfAReINVITEWithoutAnOfferIsRelayedAndAuthorised`
+- `TestOfferInThe2xxOfTheUEIsRelayedAndAuthorised`
+- `TestACKWithTheAnswerSentAgainReachesThePCRFOnce`
+- `TestACKOfAnotherRequestLeavesTheOfferOfThe2xxWaiting`
+- `TestOfferOfTheNextUPDATEThatFailsGoesBackToTheOfferOfThe2xx`
+- `TestRefusedOfferInThe2xxReleasesTheDialog`
+- `TestRefusedOfferOfA183ToAReINVITEWithoutAnOfferThatFailsIsReleasedAtOnce`
+- `TestRefusedOfferOfA183ToAReINVITEWithoutAnOfferThatSucceedsIsReleasedAfterTheACK`
+- `TestPRACKOfARefusedOfferInAReliable183GoesOnAsItCame`
+- `TestRefusedAnswerInTheACKReleasesTheDialog`
+- `TestOfferInAReliable183AndTheAnswerInThePRACKAreRelayedAndAuthorised`
+- `TestPRACKWithTheAnswerSentAgainReachesThePCRFOnce`
+- `TestRefusedAnswerInThePRACKReleasesTheDialog`
 
 ## 中継ノードがアンサーを受け取らないとき
 
@@ -522,7 +546,11 @@ TS 24.229 には、メディア中継ノードが働かないときの手順が�
 - **着信側のダイアログは確立しています。** そこで P-CSCF は、UE 1 の名前で 200 に ACK を返し（RFC 3261 13.2.2.4）、BYE でセッションを終わらせます（RFC 3261 15）。CANCEL と行き違った 200 と同じ扱いです。着信側は ACK が届くまで 200 を送り直し、P-CSCF は送り直しのたびに ACK を返します。
 - **呼が持つものは、183 のときと同じく解放します。** 中継ノードのコンテキストと、前の応答のアンサーで開いた Rx のセッションです。
 - **中継ノードがアンサーを受け取った 200 の送り直しは別です。** UE 1 はその 200 をもう持っているので、P-CSCF は最初の 200 と同じものを送り直し、呼は続きます。
-- **To タグの違う 200 は、送り直しではありません。** UE 1 が最初のダイアログの 200 を受け取ったあとに届く、フォークした INVITE の別のダイアログの 200 です。この場合の手順は、TS 24.229 にありません。プロキシは INVITE への 200 をすべて先へ送ります（RFC 3261 16.7 step 5）。しかし呼が持つ中継ノードのコンテキストと Rx のセッションは 1 つずつで、どちらも UE 1 が受け取った 200 のダイアログに使っています。別のダイアログのアンサーをそこに通すと、UE 1 の呼のメディアが別のダイアログの相手に移ります。そのまま送れば、UE 1 は中継ノードを通らなくなります。そのため、中継ノードがそのアンサーを受け取るかどうかにかかわらず、P-CSCF はこの 200 を先へ送らず、中継ノードにも問い合わせません。先へ送らない 200 は、着信側が ACK を待つのをやめるまで届き続け、そのあと着信側が自分でダイアログを終わらせます（RFC 3261 13.3.1.4）。そこで P-CSCF はそのダイアログをすぐに終わらせます。UE 1 の名前で 200 に ACK を返し、BYE を送ります。CANCEL と行き違った 200 と同じ扱いです。UE 1 は自分の 200 の呼を続けます。その呼の中継ノードのコンテキスト、Rx のセッション、ダイアログは変わりません。`internal/pcscf` の `TestA2xxOfAnotherForkLeavesTheCallAsItIs` は、どのアンサーも受け取る中継ノードを使って、これを示します。
+- **To タグの違う 200 は、送り直しではありません。** UE 1 が最初のダイアログの 200 を受け取ったあとに届く、フォークした INVITE の別のダイアログの 200 です。この場合の手順は、TS 24.229 にありません。プロキシは INVITE への 200 をすべて先へ送ります（RFC 3261 16.7 step 5）。しかし呼が持つ中継ノードのコンテキストと Rx のセッションは 1 つずつで、どちらも UE 1 が受け取った 200 のダイアログに使っています。別のダイアログのアンサーをそこに通すと、UE 1 の呼のメディアが別のダイアログの相手に移ります。そのまま送れば、UE 1 は中継ノードを通らなくなります。
+
+  そのため、中継ノードがそのアンサーを受け取るかどうかにかかわらず、P-CSCF はこの 200 を先へ送らず、中継ノードにも問い合わせません。先へ送らない 200 は、着信側が ACK を待つのをやめるまで届き続け、そのあと着信側が自分でダイアログを終わらせます（RFC 3261 13.3.1.4）。そこで P-CSCF はそのダイアログをすぐに終わらせます。UE 1 の名前で 200 に ACK を返し、BYE を送ります。CANCEL と行き違った 200 と同じ扱いです。
+
+  UE 1 は自分の 200 の呼を続けます。その呼の中継ノードのコンテキスト、Rx のセッション、ダイアログは変わりません。`internal/pcscf` の `TestA2xxOfAnotherForkLeavesTheCallAsItIs` は、どのアンサーも受け取る中継ノードを使って、これを示します。
 - **別のダイアログの中の要求は、UE 1 の呼を変えません。** P-CSCF は UE 1 のダイアログを Call-ID と UE 1 のタグで保存していて、別のダイアログの中の要求もこの 2 つを持っています。UE 1 が 200 を受け取ったあとは、P-CSCF は相手のタグで 2 つのダイアログを見分け、別のダイアログの要求では UE 1 の呼を何も変えません。BYE は先へ送ります。その応答が 481 でも、終わるのは別のダイアログだけです（RFC 3261 15.1.1）。そうした要求に SDP が入っていても、その SDP を通せるのは UE 1 の呼の中継ノードのコンテキストだけなので、P-CSCF はその要求に自分で 500 を返します。`TestRequestOfAnotherForkLeavesTheCallAsItIs` は、これらの要求を示します。
 
 UE 2 の P-CSCF では、同じことが逆の向きに起きます。183 や 200 は UE 2 から届き、`Modify` はアクセス側のターミネーションに向けたものになります。500 は網へ、CANCEL、または ACK と BYE は UE 2 へ送ります。
@@ -598,7 +626,11 @@ UE 2 の P-CSCF では、同じことが逆の向きに起きます。183 や 20
 
 ダイアログの中の新しい SDP も、INVITE のオファーと同じく中継ノードを通ります。UPDATE のオファーや、保留のときの re-INVITE のオファーです。PRACK の SDP もあります。PRACK の SDP は、新しいオファーか、PRACK が確認する信頼性のある応答に入ったオファーへのアンサーです（RFC 3262 5）。P-CSCF は、SDP を送った側に面したターミネーションに、その側がこれからどこで受けるかを `Modify` で伝えます。そのあとで、もう一方のターミネーションのアドレスを SDP に書きます（TS 24.229 6.7.2.1）。この `Modify` が失敗すると、P-CSCF は先へ渡す自分の SDP を作れません。届いた SDP には、送った側のアドレスが書いてあります。相手はそこへ、中継ノードを通らずに RTP を送ることになります。PCRF も、呼が通らない経路のメディアを許可することになります。
 
-そのため、P-CSCF は要求を先へ送らず、自分で応答します。TS 24.229 6.2 も、P-CSCF が通せないオファーの入った要求を、同じように扱います。P-CSCF はその要求に応答し、先へは送りません。ローカルポリシーが許さないメディアのオファーには、6.2 は 488（Not Acceptable Here）を返し、ポリシーが許すメディアをそこに入れます。ここではメディアは許されていて、原因は中継ノードにあるので、500（Server Internal Error、RFC 3261 21.5.1）を返します。P-CSCF が SDP をまったく読めないときは、400（Bad Request、RFC 3261 21.4.1）を返します。`Content-Type` の無い本文にも 400 を返します。RFC 3261 20.15 はそのような本文を禁じていて、P-CSCF には SDP かどうか分からないためです。マルチパートの本文の一部に入った SDP には、`Accept: application/sdp` を付けた 415（Unsupported Media Type、RFC 3261 21.4.13）を返します。マルチパートの本文を読まないノードが返す応答です（RFC 5621 4.2）。どの場合も中継ノードには何も頼みません。こうした本文の入った INVITE にも、同じように応答します。こう読むのは、オファーとアンサーを運ぶ要求だけです。INVITE、ACK、UPDATE、PRACK です（RFC 3261 13.2.1）。INFO のようなほかの要求の本文は、届いたまま先へ進みます。
+そのため、P-CSCF は要求を先へ送らず、自分で応答します。TS 24.229 6.2 も、P-CSCF が通せないオファーの入った要求を、同じように扱います。P-CSCF はその要求に応答し、先へは送りません。ローカルポリシーが許さないメディアのオファーには、6.2 は 488（Not Acceptable Here）を返し、ポリシーが許すメディアをそこに入れます。ここではメディアは許されていて、原因は中継ノードにあるので、500（Server Internal Error、RFC 3261 21.5.1）を返します。
+
+P-CSCF が SDP をまったく読めないときは、400（Bad Request、RFC 3261 21.4.1）を返します。`Content-Type` の無い本文にも 400 を返します。RFC 3261 20.15 はそのような本文を禁じていて、P-CSCF には SDP かどうか分からないためです。マルチパートの本文の一部に入った SDP には、`Accept: application/sdp` を付けた 415（Unsupported Media Type、RFC 3261 21.4.13）を返します。マルチパートの本文を読まないノードが返す応答です（RFC 5621 4.2）。どの場合も中継ノードには何も頼みません。こうした本文の入った INVITE にも、同じように応答します。
+
+こう読むのは、オファーとアンサーを運ぶ要求だけです。INVITE、ACK、UPDATE、PRACK です（RFC 3261 13.2.1）。INFO のようなほかの要求の本文は、届いたまま先へ進みます。
 
 呼がどうなるかは、中継ノードの応答で決まります。
 
@@ -703,17 +735,17 @@ TS 24.229 がオファーのためにダイアログを解放するのは、オ�
 | I-CSCF。TS 24.229 5.3.2.1、5.3.2.1A、5.3.2.2 | 利用者の代わりに要求を送るアプリケーションサーバーのための「orig」の経路を扱わない。別の S-CSCF を選び直すこともしない。 | 誰かの代わりに要求を送るアプリケーションサーバーは、会議の URI の代わりに送る会議のフォーカスだけで、フォーカスは S-CSCF に送るため。選び直す冗長な S-CSCF も無いため。 |
 | I-CSCF。TS 24.229 5.3.2.1 の手順 1 a | pres: と im: の URI を公開ユーザー識別子に変換しない。宛先を決めないほかのスキームの URI と同じく 416 を返す。 | 条項は変換の方法を決めておらず、このプロジェクトの利用者には、そうした URI が指すプレゼンティティもインスタントインボックスも無いため。 |
 | I-CSCF。TS 24.229 5.3.2.1 | 要求が信頼できるドメインから来たかを確かめない。そのため、これを理由に P-Charging-Vector と P-Charging-Function-Addresses を消すことはない。要求の icid-value も、応答の term-ioi も保存しない。 | このプロジェクトが組み立てる網では、I-CSCF に要求を送るノードはどれも同じ網のノードのため。ほかの網からは IBCF を通ってしか届かず、IBCF は信頼できない相手網の要求から、入ってくるときに両方のヘッダを消す（5.10.3.2）。UE からはその UE の P-CSCF を通ってしか届かない。保存しない値は I-CSCF の課金の記録のためのもので、このプロジェクトのノードは課金の記録を作らない。 |
-| P-CSCF、S-CSCF、I-CSCF。RFC 3261 16.10 | どのトランザクションにも合わない CANCEL のうち、ノードが転送できないものは、応答を返さずに捨てる。S-CSCF と I-CSCF では、ダイアログの外の CANCEL で、自分を指す Route を取り除くと Route が残らないものがこれに当たる。3 つのノードとも、Max-Forwards を使い切った CANCEL（16.3 step 3）と、DNS で次のホップが見つからない CANCEL も捨てる。 | そうした CANCEL が取り消そうとする INVITE を、S-CSCF はサービスを受ける利用者の iFC と登録に従って送り、I-CSCF は HSS が示した S-CSCF に送ったが、CANCEL だけではどちらも分からないため。どちらのノードもその INVITE を自分の branch でステートフルに転送したので、先のノードでも CANCEL はその INVITE に合わない。また、Max-Forwards を使い切るのはループしたときだけで、DNS に次のホップが無いのは設定が壊れているときだけのため。 |
+| P-CSCF、S-CSCF、I-CSCF。RFC 3261 16.10 | どのトランザクションにも合わない CANCEL のうち、ノードが転送できないものは、応答を返さずに捨てる。S-CSCF と I-CSCF では、ダイアログの外の CANCEL で、自分を指す Route を取り除くと Route が残らないものがこれに当たる。3 つのノードとも、Max-Forwards を使い切った CANCEL（16.3 step 3）と、DNS で次のホップが見つからない CANCEL も捨てる。 | そうした CANCEL が取り消そうとする INVITE を、S-CSCF はサービスを受ける利用者の iFC と登録に従って送り、I-CSCF は HSS が示した S-CSCF に送ったが、CANCEL だけではどちらも分からないため。続きは[どのトランザクションにも合わない CANCEL を捨てる理由](#どのトランザクションにも合わない-cancel-を捨てる理由)。 |
 | P-CSCF。TS 24.229 5.2.6.4.4 の手順 1、5.2.6.4.8 の手順 2 | 応答した UE の P-Asserted-Identity に表示名を付けない。 | このプロジェクトの利用者のプロファイルには表示名が無いため。S-CSCF は登録のときに P-Associated-URI に表示名を入れず、P-CSCF にも付ける表示名が無い。 |
-| P-CSCF。TS 24.229 4.4.2、RFC 3325 5 | UE と網は P-CSCF の同じアドレスとポートに要求を送るので、P-CSCF は要求のあて先の形で網からの要求を見分ける。そのポートに届くホストならどれでも、P-CSCF が Path に入れた URI を一番上の Route にし、UE の Contact を Request-URI にした要求を送れる。P-CSCF はその要求を IP の対応付けなしに UE へ送り、ホストが書いた P-Asserted-Identity は、網が保証した識別子として UE に届く。 | 実際の P-CSCF は、網からの要求（Mw）を専用のインタフェースで受け、そこには網のノードしか届かない。このプロジェクトのコンテナは 1 つのネットワークを共有し、商用網がこの境界にかけるセキュリティは対象外のため。 |
+| P-CSCF。TS 24.229 4.4.2、RFC 3325 5 | UE と網は P-CSCF の同じアドレスとポートに要求を送るので、P-CSCF は要求のあて先の形で網からの要求を見分ける。続きは[P-CSCF のポートに届くホストが送れる要求](#p-cscf-のポートに届くホストが送れる要求)。 | 実際の P-CSCF は、網からの要求（Mw）を専用のインタフェースで受け、そこには網のノードしか届かない。このプロジェクトのコンテナは 1 つのネットワークを共有し、商用網がこの境界にかけるセキュリティは対象外のため。 |
 | P-CSCF。TS 24.229 5.2.6.3.5 の手順 7、5.2.6.3.9 の手順 3 | INVITE のダイアログ以外で UE が送る要求（購読の更新など）には、P-Charging-Vector を付けない。そのようなダイアログでの UE の応答には、応答する要求の icid-value を使う。 | P-CSCF が持つのは INVITE のダイアログだけで、INVITE の icid-value もそこに持つため。 |
 | P-CSCF。RFC 3264、RFC 3262 | オファーの無い最初の INVITE には中継のコンテキストを作らない。このときオファーは 2xx か信頼性のある 1xx に、アンサーは PRACK か ACK に入るが、どちらも書き換えない。UPDATE と re-INVITE に入ったオファーは、INVITE のオファーと同じく中継ノードを通す。オファーの無い re-INVITE が 2xx か信頼性のある 1xx で受けたオファーと、ACK か PRACK に入ったアンサーも通す。 | UE シミュレータはオファーを必ず INVITE に入れ、このプロジェクトのどのノードもオファーの無い re-INVITE を送らないため。 |
 | P-CSCF。RFC 3264 6 | 中継ノードを通すのは、ポートのある最初の音声ストリームだけ。ほかのストリームには終端を作らず、offer されたアドレスのままにする。そのアドレスは相手側に見える。 | UE シミュレータがオファーするストリームは 1 つだけのため。 |
 | P-CSCF。RFC 5621 4.2 と TS 24.229 6.7.2.1 | マルチパートの本文の一部に入った SDP は、中継ノードを通さない。その本文の入った要求には 415 を返し、応答なら、中継ノードがアンサーを受け取らないときと同じく呼を終わらせる。 | UA はマルチパートの本文を読まなければならず、緊急呼の SDP は UE の位置といっしょにマルチパートで届く。このプロジェクトには、INVITE のダイアログでマルチパートの本文を送るノードが無い。 |
-| P-CSCF。TS 24.229 5.2.8.1.1 | early dialog の中の要求（中継ノードがアンサーを受け取らなかった UPDATE など）が、INVITE とは別の P-CSCF のインスタンスを通ったときは、INVITE への次の応答が、その INVITE を転送しているインスタンスに届いたときに、はじめて INVITE に 500 を返して取り消す。その応答は、暫定応答か 200 か、どのみち INVITE を終わらせる最終応答である。応答が来なければ、そのインスタンスの Timer C が INVITE を終わらせる（RFC 3261 16.8）。RFC 3261 16.6 step 11 は 3 分より長くするよう求めていて、ここでは 3 分 30 秒である。それまで INVITE は、中継ノードを通る音声の無いまま進む。そのインスタンスが止まっていれば、保存先は同じ時間ののちにダイアログを消す。 | INVITE に応答して取り消せるのは、その INVITE を転送しているインスタンスだけのため。インスタンスどうしは保存先を共有し、互いに頼むことはしない。ダイアログを解放したインスタンスが保存先のダイアログに印を付け、もう一方のインスタンスが次の応答でその印を見つける。VoLTE の呼のプリコンディションでは、UPDATE への 200 のすぐあとに 180 が届く。PCRF はセッションのイベントをそのセッションを開いたインスタンスに送るので、ベアラを失ったという知らせは、いつも INVITE を転送しているインスタンスに届く。 |
+| P-CSCF。TS 24.229 5.2.8.1.1 | early dialog の中の要求（中継ノードがアンサーを受け取らなかった UPDATE など）が、INVITE とは別の P-CSCF のインスタンスを通ったときは、INVITE への次の応答が、その INVITE を転送しているインスタンスに届いたときに、はじめて INVITE に 500 を返して取り消す。続きは[early dialog の要求が別のインスタンスを通るとき](#early-dialog-の要求が別のインスタンスを通るとき)。 | INVITE に応答して取り消せるのは、その INVITE を転送しているインスタンスだけのため。続きは[early dialog の要求が別のインスタンスを通るとき](#early-dialog-の要求が別のインスタンスを通るとき)。 |
 | P-CSCF。RFC 3261 13.3.1.4 と 15 | 200 への ACK を待つ解放は、その解放を始めた P-CSCF のインスタンスのタイマーで待つ。タイマーが切れる前にそのインスタンスが止まり、ACK も来ないときは、呼は中継ノードのコンテキストと Rx のセッションを持ったまま、当事者が BYE で終わらせるまで残る。 | 待つのは長くても 32 秒で、待っている 200 はそのインスタンスを通ったばかりである。ACK が来れば、どのインスタンスを通っても呼は解放される。 |
 | P-CSCF。TS 23.334 6.1.2、6.1.3 | 使えないメディア中継ノードを記録せず、監査もしない。P-CSCF は新しい呼ごとに、Call-ID で選んだ中継ノードをまず試し、そこがコンテキストを作れないときにだけ次の中継ノードへ進む。戻らない中継ノードを通る呼では、UE が切るまで信号だけが続き、音声は流れない。P-CSCF はその呼を切ることも、ほかの中継ノードへ移すこともしない。 | 同じアドレスで戻った中継ノードはコンテキストを開き直し、その呼の音声は続く。呼を切ると、戻るはずの呼まで切ってしまうため。ほかの中継ノードへ移すには P-CSCF が両側に新しいオファーを送ることになるが、プロキシはそれを送らないため。 |
-| P-CSCF。RFC 6141 3.3 | プリコンディションを使う呼で、信頼性のある暫定応答にアンサーが入った re-INVITE が誤りの応答で終わると、P-CSCF は変更が実行されていないとみなす。新しいパラメータのメディアが通ったかを中継ノードに問い合わせず、re-INVITE の中の UPDATE のプリコンディションの無いオファーとアンサーも見ない。オファーの無い re-INVITE への信頼性のある暫定応答のオファーと、その PRACK のアンサーがプリコンディションを含むときも、戻さない。 | 変更を実行した UAS は re-INVITE に 2xx を返す（RFC 6141 3.3）ので、誤りの応答は何も実行していないことを示す。UE も同じように決めるので、両者のセッションの見方はそろう。このプロジェクトのノードは、オファーの無い re-INVITE を送らない。 |
+| P-CSCF。RFC 6141 3.3 | プリコンディションを使う呼で、信頼性のある暫定応答にアンサーが入った re-INVITE が誤りの応答で終わると、P-CSCF は変更が実行されていないとみなす。続きは[re-INVITE が失敗したあとで P-CSCF が見ないもの](#re-invite-が失敗したあとで-p-cscf-が見ないもの)。 | 変更を実行した UAS は re-INVITE に 2xx を返す（RFC 6141 3.3）ので、誤りの応答は何も実行していないことを示す。UE も同じように決めるので、両者のセッションの見方はそろう。このプロジェクトのノードは、オファーの無い re-INVITE を送らない。 |
 | UE。RFC 6141 3.3 | プリコンディションを使う呼で、保留か保留の解除の re-INVITE へのアンサーが信頼性のある暫定応答で届いたのに、その re-INVITE が失敗したときは、UE はその誤りを、相手が新しいパラメータを使わなかったと受け取る。メディアを見て確かめることはしない。 | プリコンディションを使うときは、そのオファーとアンサーで新しいパラメータの準備が整うだけで、相手がそのパラメータでメディアを送ったときに使い始めたことになる（RFC 6141 3.3）。プリコンディションを使わないときは変更が済んでいるので、UE は re-INVITE の前のセッションをもう一度オファーする（RFC 6141 3.4）。 |
 | UE。TS 24.229 5.1.3.1 b)、5.1.4A.1 | プリコンディションを使わない相手との通話でも、ダイアログの中のすべての要求の Supported に precondition を入れる。 | UA の Supported はすべての通話で共通のため。プリコンディションを使わない相手は、Supported にあるこのオプションタグを無視する。 |
 | メディア中継ノード。RFC 4961 | UE 側のターミネーションは 1 度ラッチし、そのあとは、P-CSCF がラッチし直しを求めたときだけ UE に付いていく。P-CSCF は、新しい SDP が知らせる移動のたびにこれを求める。RTP と RTCP は別々にラッチする。 | 網に知らせずに移動した UE には付いていかないため。NAT がメディアに別のポートを与えた UE がその例。網の側のターミネーションはラッチしないので、これらは要らない。 |
@@ -729,6 +761,24 @@ TS 24.229 がオファーのためにダイアログを解放するのは、オ�
 | SIP のスタック。RFC 3261 18.2.2 | 応答を、RFC 3263 5 で見つけたサーバーに送ることはしない。接続を開き直せないときも、sent-by がドメイン名のときも同じ。マルチキャストの maddr も扱わない。UDP の応答のように Via の示す先へ送る応答は、リンクローカルの IPv6 アドレスには届かない。received にはゾーンを除いたアドレスが入るので、アドレスだけでは送り出すリンクが決まらない。 | ここの sent-by はどれも IP アドレスか、received のパラメータが付いていて、マルチキャストを送るノードも、リンクローカルのアドレスで信号を受けるノードも無いため。 |
 | SIP のスタック。RFC 3261 18.3 | 本文が Content-Length より短い要求は、400 を返さずに捨てる。 | そのような要求を送るのは壊れた相手だけのため。 |
 | SIP のスタック。RFC 3261 21.5.4 | Retry-After の付いた 503 を返したサーバーにも、ほかの要求を送る。新しい要求は毎回最初の宛先へ送る。 | 503 に Retry-After を付けるのは、運用者が shut down か lock をしたノードだけのため。P-CSCF がそう応答するのは REGISTER だけで、REGISTER を送った UE はほかの P-CSCF を使わず、登録し直す前に Retry-After の時間を自分で待つ。I-CSCF、S-CSCF、MMTel AS、MRFC、IP-SM-GW の場合は、最初にそこへ送った要求が 503 を受けて次の宛先へ進み、往復 1 回分遅れるだけで済む。 |
+
+### どのトランザクションにも合わない CANCEL を捨てる理由
+
+どちらのノードもその INVITE を自分の branch でステートフルに転送したので、先のノードでも CANCEL はその INVITE に合いません。Max-Forwards を使い切るのはループしたときだけで、DNS に次のホップが無いのは設定が壊れているときだけです。
+
+### P-CSCF のポートに届くホストが送れる要求
+
+そのポートに届くホストならどれでも、P-CSCF が Path に入れた URI を一番上の Route にし、UE の Contact を Request-URI にした要求を送れます。P-CSCF はその要求を IP の対応付けなしに UE へ送り、ホストが書いた P-Asserted-Identity は、網が保証した識別子として UE に届きます。
+
+### early dialog の要求が別のインスタンスを通るとき
+
+その応答は、暫定応答か 200 か、どのみち INVITE を終わらせる最終応答です。応答が来なければ、そのインスタンスの Timer C が INVITE を終わらせます（RFC 3261 16.8）。RFC 3261 16.6 step 11 は 3 分より長くするよう求めていて、ここでは 3 分 30 秒です。それまで INVITE は、中継ノードを通る音声の無いまま進みます。そのインスタンスが止まっていれば、保存先は同じ時間ののちにダイアログを消します。
+
+インスタンスどうしは保存先を共有し、互いに頼むことはしません。ダイアログを解放したインスタンスが保存先のダイアログに印を付け、もう一方のインスタンスが次の応答でその印を見つけます。VoLTE の呼のプリコンディションでは、UPDATE への 200 のすぐあとに 180 が届きます。PCRF はセッションのイベントをそのセッションを開いたインスタンスに送るので、ベアラを失ったという知らせは、いつも INVITE を転送しているインスタンスに届きます。
+
+### re-INVITE が失敗したあとで P-CSCF が見ないもの
+
+新しいパラメータのメディアが通ったかを中継ノードに問い合わせず、re-INVITE の中の UPDATE のプリコンディションの無いオファーとアンサーも見ません。オファーの無い re-INVITE への信頼性のある暫定応答のオファーと、その PRACK のアンサーがプリコンディションを含むときも、戻しません。
 
 ## 後片付け
 
