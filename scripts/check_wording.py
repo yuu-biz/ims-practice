@@ -33,6 +33,7 @@ CLEANED = (
     r"CONTRIBUTING\.md",
     r"docs/glossary\.md",
     r".*\.ja\.md",
+    r"docs/book/ja/.*\.md",
 )
 
 # A match right after 「 names the word: 「資源」 or 「（か X）」.
