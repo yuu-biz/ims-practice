@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-`schema_test.go` が pptx の各パートを検査するのに使う XML のスキーマです。どれも、Ecma International が ECMA-376「Office Open XML file formats」と一緒に公開しているファイルを、1 バイトも変えずに写したものです。取得元は[この標準のページ](https://ecma-international.org/publications-and-standards/standards/ecma-376/)です。
+`schema_test.go` が pptx の各パートを検査するのに使う XML のスキーマです。どれも、Ecma International が ECMA-376「Office Open XML file formats」と一緒に公開しているファイルを、1 バイトも変えずにコピーしたものです。取得元は[この標準のページ](https://ecma-international.org/publications-and-standards/standards/ecma-376/)です。
 
 書き出す側は Transitional の名前空間（Strict の `purl.oclc.org/ooxml/presentationml/main` ではなく `.../presentationml/2006/main`）を使うので、ここに置くのは Part 4 が公開する Transitional のスキーマです。Part 1 が公開する Strict のスキーマは、これらの名前空間の要素を 1 つも宣言しないので、パッケージのどのパートも通しません。
 
@@ -37,7 +37,7 @@
 
 このリポジトリのライセンス（Apache License 2.0 と CC BY 4.0。`NOTICE` を参照）は、これらのファイルには当たりません。当たるのは下の条件です。
 
-Ecma International は標準を無償で配っています。その文書の著作権の方針は、下の著作権の表示を付けて、変えずに写し、公開し直してよいとしています。Ecma は 2009 年からすべての新しい標準にこの表示を入れており、それより古い標準にも実際上は当たるとしています。ここで使う ECMA-376 の版には、それぞれの表示がありません。方針と表示は <https://ecma-international.org/policies/by-ipr/ecma-text-copyright-policy/> にあります。
+Ecma International は標準を無償で配っています。その文書の著作権の方針は、下の著作権の表示を付けて、変えずにコピーし、公開し直してよいとしています。Ecma は 2009 年からすべての新しい標準にこの表示を入れており、それより古い標準にも実際上は当たるとしています。ここで使う ECMA-376 の版には、それぞれの表示がありません。方針と表示は <https://ecma-international.org/policies/by-ipr/ecma-text-copyright-policy/> にあります。
 
 表示は原文のまま載せます。表示自身が、正式なものは英語の版だとしているためです。
 

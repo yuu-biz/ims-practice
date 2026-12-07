@@ -2,16 +2,16 @@
 
 [English](README.md)
 
-このディレクトリの道具で、IMS をわざと壊して、何が起きるかを観察できます。対象は、ノードの停止、ノードの凍結、パケットの損失、2 つのノードのあいだの分断です。
+このディレクトリのツールで、IMS をわざと壊して、何が起きるかを観察できます。対象は、ノードの停止、ノードの凍結、パケットの損失、2 つのノードのあいだの分断です。
 
-IMS のコンテナは `compose.yaml` のままで、何も変えません。ネットワークの障害は、使い捨てのコンテナが入れます。このコンテナは、対象のノードのネットワーク名前空間に入り、`NET_ADMIN` の権限で規則を足して、すぐに消えます。`fault.sh` は、どのコンテナにも Docker のソケットを渡しません。ソケットを持つのは、ラボから障害を入れるための障害注入のエージェントだけです。それも、専用の上書きのファイルで起動したときだけです（[障害注入のエージェント](#障害注入のエージェント)）。
+IMS のコンテナは `compose.yaml` のままで、何も変えません。ネットワークの障害は、使い捨てのコンテナが入れます。このコンテナは、対象のノードのネットワーク名前空間に入り、`NET_ADMIN` の権限で規則を追加して、すぐに消えます。`fault.sh` は、どのコンテナにも Docker のソケットを渡しません。ソケットを持つのは、ラボから障害を入れるための障害注入のエージェントだけです。それも、専用のオーバーライド用のファイルで起動したときだけです（[障害注入のエージェント](#障害注入のエージェント)）。
 
-どのノードも対象にできます。`compose.yaml` のノードも、[deploy/interconnect](../interconnect/compose.yaml) の 2 つ目の網のノードも、ほかの上書きのファイルのノードも同じです。`fault.sh` は、Docker Compose がコンテナに付けるラベルでコンテナを探します。そのため、ノードの一覧を持って直し続ける必要はありません。
+どのノードも対象にできます。`compose.yaml` のノードも、[deploy/interconnect](../interconnect/compose.yaml) の 2 つ目の網のノードも、ほかのオーバーライド用のファイルにあるノードも同じです。`fault.sh` は、Docker Compose がコンテナに付けるラベルでコンテナを探します。そのため、ノードの一覧を持って直し続ける必要はありません。
 
 ## 始める前に
 
 - [キャプチャの手順書](../../docs/guide/ja/capture.md)のとおりに、システムが動いていること。
-- 道具のイメージを、リポジトリのルートで一度だけ作ります。
+- ツールのイメージを、リポジトリのルートで一度だけ作ります。
 
   ```sh
   docker compose -f compose.yaml -f deploy/chaos/chaos.yaml build fault-tools
@@ -50,7 +50,7 @@ IMS のコンテナは `compose.yaml` のままで、何も変えません。ネ
 | `fault.sh partition --network nni ibcf-a` | IBCF を、2 つの網をつなぐ回線から切り離します。自分の網からは届いたままです。 | `fault.sh clear ibcf-a` |
 | `fault.sh delay pcscf 200 20` | ノードが送るパケットを 200 ms 遅らせます。ずれの幅は ±20 ms です（netem）。 | `fault.sh clear pcscf` |
 
-`fault.sh show <対象>` は、ノードのネットワークの障害を、規則ごとに捨てたパケットの数と一緒に表示します。`fault.sh heal` は、構成のすべてのコンテナの障害をまとめて戻します。ノードを再起動しても、そのノードのネットワークの障害は消えます。コンテナに新しいネットワーク名前空間ができるためです。
+`fault.sh show <対象>` は、ノードのネットワークの障害を、規則ごとに捨てたパケットの数と一緒に表示します。`fault.sh heal` は、構成にあるすべてのコンテナの障害をまとめて戻します。ノードを再起動しても、そのノードにかけたネットワークの障害は消えます。コンテナに新しいネットワーク名前空間ができるためです。
 
 どの障害も、実行する `docker` のコマンドを先に表示します。同じコマンドを自分で打てます。ネットワークの障害は、最初にノードの名前空間で `ip -o -4 addr show` を実行し、ノードのアドレスを持つインタフェースを探します。
 
@@ -61,7 +61,7 @@ IMS のコンテナは `compose.yaml` のままで、何も変えません。ネ
 - ノードが送って捨てられたパケットは、ブリッジに届きません。キャプチャにはありません。
 - ノードが受けて捨てられたパケットは、すでにブリッジを通っています。キャプチャにはありますが、ノードには届いていません。
 
-ラボの見え方は違います。各ノードは、送受信した SIP と Diameter のメッセージの写しをラボに送ります。障害はこの写しを通します。そのため、ラボはノードが思っていることを表示します。ノードが送ったのに障害で捨てられたメッセージは、ラボにはあり、キャプチャにはありません。
+ラボの見え方は違います。各ノードは、送受信した SIP と Diameter のメッセージのコピーをラボに送ります。障害はこのコピーを通します。そのため、ラボはノードが思っていることを表示します。ノードが送ったのに障害で捨てられたメッセージは、ラボにはあり、キャプチャにはありません。
 
 ## 練習
 
@@ -80,7 +80,7 @@ deploy/chaos/fault.sh pause pcscf
 docker compose run --rm ue register -deregister-after 2s
 ```
 
-数秒たったら、別の端末で `deploy/chaos/fault.sh unpause pcscf` を実行します。フィルタ `sip.Method == "REGISTER"` で見ると、UE は 0.5 秒、1 秒、2 秒の間をあけて REGISTER を送り直しています。間は毎回 2 倍になります。RFC 3261 17.1.2.2 のタイマー E です。Wireshark は送り直しに `sip.resend == 1` の印を付けます。凍結が解けると、P-CSCF は REGISTER に一度だけ応答します。ソケットに溜まっていた写しは、同じトランザクションのものだからです。
+数秒たったら、別の端末で `deploy/chaos/fault.sh unpause pcscf` を実行します。フィルタ `sip.Method == "REGISTER"` で見ると、UE は 0.5 秒、1 秒、2 秒の間をあけて REGISTER を送り直しています。間は毎回 2 倍になります。RFC 3261 17.1.2.2 のタイマー E です。Wireshark は送り直しに `sip.resend == 1` の印を付けます。凍結が解けると、P-CSCF は REGISTER に一度だけ応答します。ソケットに溜まっていたコピーは、同じトランザクションのものだからです。
 
 ### HSS が凍っているあいだに登録する
 
@@ -135,7 +135,7 @@ docker compose run -d --name ue2-answer ue2 answer -impi 001010000000002@ims.mnc
 docker compose run --rm ue call -tone 6s tel:+12025550102
 ```
 
-通話のあいだに、別の端末で `deploy/chaos/fault.sh pause mmtel` を実行し、10 秒ほどたってから `deploy/chaos/fault.sh unpause mmtel` を実行します。音声は続きます。RTP は AS ではなく、メディア中継ノードを通るためです。UE 1 が切ると、BYE は AS に届きますが、応答がありません。フィルタ `sip.Method == "BYE"` で見ると、UE、P-CSCF、S-CSCF が、0.5 秒、1 秒、2 秒、4 秒の間をあけて BYE を送り直しています（タイマー E）。AS は凍結が解けると、ソケットで待っていた写しのそれぞれに 200 を返します。そのあとで初めて、呼のもう片方の脚で UE 2 に自分の BYE を送ります（AS は B2BUA です）。最後に `docker rm -f ue2-answer` を実行します。
+通話のあいだに、別の端末で `deploy/chaos/fault.sh pause mmtel` を実行し、10 秒ほどたってから `deploy/chaos/fault.sh unpause mmtel` を実行します。音声は続きます。RTP は AS ではなく、メディア中継ノードを通るためです。UE 1 が切ると、BYE は AS に届きますが、応答がありません。フィルタ `sip.Method == "BYE"` で見ると、UE、P-CSCF、S-CSCF が、0.5 秒、1 秒、2 秒、4 秒の間をあけて BYE を送り直しています（タイマー E）。AS は凍結が解けると、ソケットで待っていたコピーのそれぞれに 200 を返します。そのあとで初めて、呼のもう片方の脚で UE 2 に自分の BYE を送ります（AS は B2BUA です）。最後に `docker rm -f ue2-answer` を実行します。
 
 ### 相手の網への通話中に IBCF を殺す
 
@@ -150,7 +150,7 @@ docker compose run -d --name b1-answer ue-b1 answer "${b1[@]}" -ring 1s -tone 12
 docker compose run --rm ue call -tone 10s tel:+12025550151
 ```
 
-通話のあいだに `deploy/chaos/fault.sh kill ibcf-a` を実行し、3 秒後に `deploy/chaos/fault.sh start ibcf-a` を実行します。音声は続きます。回線のキャプチャ（`captures/nni/`）を見ると、TrGW のあいだの RTP に途切れがありません。止まったのは IBCF だけだからです。ただし、IBCF は B2BUA で、呼の 2 つのダイアログは止まったプロセスの中にありました。`deploy/interconnect` の IBCF には `store` の節が無いので、新しい IBCF A は呼の記録を持たずに起動します（[網間接続の手順書](../../docs/guide/ja/interconnect.md)の「IBCF の台が起動し直したとき」）。UE A1 が切ると、MMTel AS はその BYE に応答し、網 B へ向けて自分の BYE を送ります。網 A のキャプチャをフィルタ `sip.Method == "BYE" || sip.CSeq.method == "BYE"` で見ると、新しい IBCF A がその BYE に 481（Call/Transaction Does Not Exist）を返しています。そのダイアログを知らないためです。UE B1 には BYE が届かず、網 B の側の呼は続いたままです。TrGW A のこの呼のコンテキストも、誰も解放しません。
+通話のあいだに `deploy/chaos/fault.sh kill ibcf-a` を実行し、3 秒後に `deploy/chaos/fault.sh start ibcf-a` を実行します。音声は続きます。回線のキャプチャ（`captures/nni/`）を見ると、TrGW のあいだの RTP に途切れがありません。止まったのは IBCF だけだからです。ただし、IBCF は B2BUA で、呼の 2 つのダイアログは止まったプロセスの中にありました。`deploy/interconnect` の IBCF には `store` セクションが無いので、新しい IBCF A は呼の記録を持たずに起動します（[網間接続の手順書](../../docs/guide/ja/interconnect.md)の「IBCF の台が起動し直したとき」）。UE A1 が切ると、MMTel AS はその BYE に応答し、網 B へ向けて自分の BYE を送ります。網 A のキャプチャをフィルタ `sip.Method == "BYE" || sip.CSeq.method == "BYE"` で見ると、新しい IBCF A がその BYE に 481（Call/Transaction Does Not Exist）を返しています。そのダイアログを知らないためです。UE B1 には BYE が届かず、網 B の側の呼は続いたままです。TrGW A のこの呼のコンテキストも、誰も解放しません。
 
 ```sh
 docker compose exec trgw-a wget -qO- http://127.0.0.1:8080/contexts
@@ -201,7 +201,7 @@ docker network connect --ip 172.28.0.20 ims-practice_ims ims-practice-icscf-1
 
 ## 権限と Docker Desktop
 
-- IMS のコンテナには、権限も道具も足しません。`NET_ADMIN` を持つのは、使い捨ての `fault-tools` のコンテナだけです。それも、ノードの名前空間の中で、コマンド 1 つのあいだだけです。
+- IMS のコンテナには、権限もツールも追加しません。`NET_ADMIN` を持つのは、使い捨ての `fault-tools` のコンテナだけです。それも、ノードの名前空間の中で、コマンド 1 つのあいだだけです。
 - キャプチャのサービス（`capture` と、`deploy/interconnect` の `capture-b` と `capture-nni`）へのネットワークの障害は断ります。これらのコンテナはホストのネットワークを共有しているので、規則がホストを変えてしまうためです。
 - 損失と分断の規則は、nftables の egress のフックを使います。カーネルが `CONFIG_NETFILTER_EGRESS` 付きで作られている必要があります。`fault.sh loss` が `egress` のチェインで失敗するなら、そのカーネルにはこのフックがありません。Docker Desktop でも、ノードの障害（`stop`、`kill`、`pause`、`crash`）は Docker のコマンドだけで動きます。ネットワークの障害は、Docker Desktop が動かす Linux の仮想マシンのカーネルしだいです。この手順書では試していません。そのカーネルに egress のフックや netem が無いかどうかは、上の 2 つのエラーで分かります。
 
@@ -213,7 +213,7 @@ docker network connect --ip 172.28.0.20 ims-practice_ims ims-practice-icscf-1
 
 エージェントは、Docker のソケット `/var/run/docker.sock` を通して Docker Engine を操作します。このソケットを使える者は、ホストのディスクとネットワークをつないだコンテナを起動できます。つまり、ホストの root と同じことができます。そのため、次のようにしています。
 
-- ソケットを渡すのは `agent.yaml` だけで、渡す先はエージェントだけです。`compose.yaml` は `agent.yaml` を読み込みません。IMS のノードには、ソケットを渡しません。`compose.yaml` か `deploy/` の上書きのファイルで、ほかのサービスがソケットをつなぐと、`go test ./internal/fault` が失敗します。
+- ソケットを渡すのは `agent.yaml` だけで、渡す先はエージェントだけです。`compose.yaml` は `agent.yaml` を読み込みません。IMS のノードには、ソケットを渡しません。`compose.yaml` か `deploy/` のオーバーライド用のファイルで、ほかのサービスがソケットをつなぐと、`go test ./internal/fault` が失敗します。
 - エージェントは、専用のネットワーク `chaos`（172.28.9.0/24）だけにつなぎます。このネットワークにいるのは、エージェントのほかはラボだけです。IMS のノードからは届きません。エージェントの HTTP は、`ims0` のキャプチャにも入りません。
 - API にはパスワードがありません。API に届く者は、プロジェクトのどのコンテナでも止められます。そのため、ホストに公開するポートは、`curl` のための `127.0.0.1:8070` だけです。ホストの外からは届きません。
 - ブラウザで開いたほかのサイトのページは、JSON でなければ、先に問い合わせずに `127.0.0.1` へ POST を送れます。エージェントは `POST` を `Content-Type: application/json` のときだけ受け付け、それ以外には 415 を返すので、そうしたページから preflight の要らない要求で障害を入れることはできません。これで防げるものと防げないものは、[ラボの手順書](../../docs/guide/ja/lab.md#ラボを開く)にあります。
@@ -221,7 +221,7 @@ docker network connect --ip 172.28.0.20 ims-practice_ims ims-practice-icscf-1
 
 ### 起動と停止
 
-リポジトリのルートで、道具のイメージを一度だけ作り、エージェントと一緒に IMS を起動します。
+リポジトリのルートで、ツールのイメージを一度だけ作り、エージェントと一緒に IMS を起動します。
 
 ```sh
 docker compose -f compose.yaml -f deploy/chaos/chaos.yaml build fault-tools
@@ -240,7 +240,7 @@ docker network rm ims-practice_chaos
 
 すべてを止めるときは `docker compose -f compose.yaml -f deploy/chaos/agent.yaml down` を実行します。
 
-エージェントの設定は `fault-agent.yaml` です。待ち受けるアドレス、ソケットの場所、操作してよい Compose のプロジェクト（`compose.yaml` で付けた名前の `ims-practice`）、道具のイメージを書きます。別のプロジェクト名（`docker compose -p`）で起動するときは、そこの `compose_project` を変えます。
+エージェントの設定は `fault-agent.yaml` です。待ち受けるアドレス、ソケットの場所、操作してよい Compose のプロジェクト（`compose.yaml` で付けた名前の `ims-practice`）、ツールのイメージを書きます。別のプロジェクト名（`docker compose -p`）で起動するときは、そこの `compose_project` を変えます。
 
 ### ラボから障害を入れる
 
@@ -286,7 +286,7 @@ curl -X POST -H 'Content-Type: application/json' -d '{"target":"agw","kind":"los
 curl -X POST -H 'Content-Type: application/json' -d '{"target":"ibcf-a","kind":"partition","network":"nni","duration":"1m"}' http://127.0.0.1:8070/fault/v1/faults
 ```
 
-障害は、要求（`duration` を補ったもの）に次のフィールドを足したものです。
+障害は、要求（`duration` を補ったもの）に次のフィールドを追加したものです。
 
 | フィールド | 意味 |
 | --- | --- |
@@ -314,11 +314,11 @@ curl -X POST -H 'Content-Type: application/json' -d '{"target":"ibcf-a","kind":"
 
 | 状態コード | 返すとき |
 | --- | --- |
-| 400 | 要求が上の表に合わないとき。知らない種類、ほかの種類のフィールド、範囲の外の値、知らないフィールド、1 つの JSON のオブジェクトでない本文、16 KiB を超える本文です |
+| 400 | 要求が上の表に合わないとき。未知の種類、ほかの種類のフィールド、範囲の外の値、未知のフィールド、1 つの JSON のオブジェクトでない本文、16 KiB を超える本文です |
 | 404 | その id の障害が無いとき、または終わってから 1 時間を過ぎたとき。`/fault/v1/` の下のほかのパスにも 404 を返します |
 | 405 | そのパスが受けないメソッドのとき。ヘッダ `Allow` に、受けるメソッドを並べます |
 | 409 | `POST` では、対象のコンテナにまだ終わっていない障害があり、新しい障害とぶつかるとき。コンテナの書き方は問いません。サービスのコンテナが 1 つなら、`pcscf` と `pcscf:1` は同じコンテナです。`stop`、`kill`、`pause` は互いにぶつかります。止まったノードは、殺すことも凍らせることもできないためです。`delay`、`loss`、`partition` は、それぞれ同じ種類とだけぶつかります。`crash` と `recreate` は何ともぶつかりません。次の要求が来る前に終わっているためです。`DELETE` では、その障害を入れている途中か、戻している途中のとき |
-| 500 | Docker で実行できなかったとき。本文には `fault` も入ります。状態が `failed` の障害で、一覧にも残ります。たとえば、対象のコンテナが無い、複数のコンテナを持つサービスに番号が無い、キャプチャのコンテナへのネットワークの障害、エージェントへの障害、道具のイメージを作っていない、カーネルに netem（`delay`）か egress のフック（`loss`、`partition`）が無い、といった場合です。ネットワークの障害が途中で失敗したとき（遅延が 2 つのインタフェースの 1 つ目にだけ入った、など）は、応答する前に入った分を戻します。それも失敗したときは、障害の `error` に `clean-up` が入ります。`DELETE` が失敗したときと同じく、障害が残っているかもしれません。`deploy/chaos/fault.sh heal` で戻します |
+| 500 | Docker で実行できなかったとき。本文には `fault` も入ります。状態が `failed` の障害で、一覧にも残ります。たとえば、対象のコンテナが無い、複数のコンテナを持つサービスに番号が無い、キャプチャのコンテナへのネットワークの障害、エージェントへの障害、ツールのイメージを作っていない、カーネルに netem（`delay`）か egress のフック（`loss`、`partition`）が無い、といった場合です。ネットワークの障害が途中で失敗したとき（遅延が 2 つのインタフェースの 1 つ目にだけ入った、など）は、応答する前に入った分を戻します。それも失敗したときは、障害の `error` に `clean-up` が入ります。`DELETE` が失敗したときと同じく、障害が残っているかもしれません。`deploy/chaos/fault.sh heal` で戻します |
 
 ```text
 {"error":"executor failed: no container of the service \"nosuch\" in the project \"ims-practice\"",
@@ -326,6 +326,6 @@ curl -X POST -H 'Content-Type: application/json' -d '{"target":"ibcf-a","kind":"
   "error":"apply: no container of the service \"nosuch\" in the project \"ims-practice\"", ...}}
 ```
 
-`fault.sh recreate` は、`docker compose up -d --no-deps` でコンテナを作り直します。Compose のファイルを読み直す操作です。エージェントには Compose のファイルがありません。代わりに、作り直す前のコンテナの設定をそのまま写します。その設定は Compose が付けたものなので、新しいコンテナも同じ名前、同じアドレス、同じイメージになります。エージェントは対象のコンテナ 1 つを作り直します。`fault.sh` はサービスを Compose に任せます。
+`fault.sh recreate` は、`docker compose up -d --no-deps` でコンテナを作り直します。Compose のファイルを読み直す操作です。エージェントには Compose のファイルがありません。代わりに、作り直す前のコンテナの設定をそのままコピーします。その設定は Compose が付けたものなので、新しいコンテナも同じ名前、同じアドレス、同じイメージになります。エージェントは対象のコンテナ 1 つを作り直します。`fault.sh` はサービスを Compose に任せます。
 
 エージェントは、古いコンテナを消す前に、新しいコンテナを別の名前（`ims-practice-scscf-1-replacing-<id>`。`docker ps` に少しのあいだ出ます）で作ります。古いほうを消してから、その名前を付け替えます。そのため、Engine が作り直せなかったときは、ノードは動いたままで、応答がその理由を伝えます。アドレスと網での名前は、動いているほうのコンテナが持ちます。Engine がそれらを割り当てるのは、コンテナが起動するときだからです。
