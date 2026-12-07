@@ -1,0 +1,172 @@
+// Package imsalg holds what an IMS-ALG (TS 24.229 6.7.1, 6.7.2) decides
+// about a request within a dialog whose session description it puts
+// through its media relay: how far the answer to its offer has come
+// (Answer, moved on by Next), and what goes back when the request then
+// gets no 2xx (Rollback). Where each termination sends, the record of
+// the dialog, the PCRF and the requests to the relay stay with each
+// node. Like the offer/answer table of package sip, nothing here touches
+// the network.
+//
+// The P-CSCF keeps an Answer for each such request and moves it with
+// Next and Done. The IBCF shares only Rollback: it keeps no Answer, and
+// when a request fails it reads one from what its call keeps, Ready or
+// Previewed, or else Unanswered. It never reads Answered, so a request
+// whose answer came without preconditions reads Unanswered there; the
+// two nodes then put back the same terminations only because the IBCF
+// has made that offer and answer the last ones, and its relay already
+// sends where they said.
+package imsalg
+
+import "github.com/yuu-biz/ims-practice/internal/sip"
+
+// Answer is how far the answer to the offer of one request within a
+// dialog has come, from the responses whose session description the
+// relay has taken. For a re-INVITE without an offer, it is how far the
+// offer has come that a response to it carries, which the ACK or the
+// PRACK then answers (RFC 3261 14.1, RFC 3262 5).
+type Answer uint8
+
+const (
+	// Unanswered is a request that no response with a session
+	// description has passed yet.
+	Unanswered Answer = iota
+	// Previewed is a request whose answer only a provisional response
+	// that is not reliable has shown. That is no answer (RFC 3261
+	// 13.2.1): the session is still that of the last offer and answer,
+	// though the relay sends where the response said, so that early media
+	// passes.
+	Previewed
+	// Answered is a request whose answer a 2xx, or a reliable provisional
+	// response without preconditions, has carried. The offer and answer
+	// are done, and the change counts as executed (RFC 6141 3.3): it
+	// stays though the request then fails, and the UAC is to bring both
+	// parties to one view of the session with a new offer (RFC 6141 3.4).
+	Answered
+	// Ready is a request whose answer a reliable provisional response
+	// with preconditions has carried. The offer and answer are done, but
+	// they only make the new media ready to be used (RFC 6141 3.3): until
+	// a 2xx comes, an error response says that the UAS executed nothing.
+	Ready
+)
+
+func (a Answer) String() string {
+	return [...]string{"Unanswered", "Previewed", "Answered", "Ready"}[a]
+}
+
+// Response is the kind of a response to the request, a provisional
+// response or a 2xx, whose session description the relay has taken.
+type Response uint8
+
+const (
+	// Unreliable is a provisional response that is not reliable, which
+	// may show the answer before the response that carries it (RFC 3261
+	// 13.2.1).
+	Unreliable Response = iota
+	// Reliable is a reliable provisional response whose session
+	// description sets no precondition.
+	Reliable
+	// ReliableWithPreconditions is a reliable provisional response whose
+	// session description sets a precondition.
+	ReliableWithPreconditions
+	// Success is a 2xx.
+	Success
+)
+
+func (r Response) String() string {
+	return [...]string{"Unreliable", "Reliable", "Reliable with preconditions", "Success"}[r]
+}
+
+// ResponseOf is the kind of resp, a provisional response or a 2xx.
+// preconditions is whether its session description sets a precondition,
+// which the node tells from the SDP that it reads.
+func ResponseOf(resp *sip.Message, preconditions bool) Response {
+	switch {
+	case resp.StatusCode/100 == 2:
+		return Success
+	case !sip.ReliableNonFailure(resp):
+		return Unreliable
+	case preconditions:
+		return ReliableWithPreconditions
+	}
+	return Reliable
+}
+
+// Next is how far the answer has come once the relay has taken the
+// session description of a response of kind r. The P-CSCF calls it on
+// each such response; the IBCF keeps no Answer and does not. Only a
+// reliable non-failure response carries the answer (RFC 3261 13.2.1),
+// and once one has, the session description of a later response repeats
+// that answer (Done). Only a 2xx moves an answer that is Ready on: the
+// request has succeeded, and the change with it.
+func (a Answer) Next(r Response) Answer {
+	switch {
+	case r == Success:
+		return Answered
+	case a.Done():
+		return a
+	case r == Unreliable:
+		return Previewed
+	case r == ReliableWithPreconditions:
+		return Ready
+	}
+	return Answered
+}
+
+// Done reports whether the offer and answer of the request are done: a
+// reliable non-failure response has carried the answer (RFC 3261
+// 13.2.1). A later response repeats that answer, as a 2xx after a
+// reliable provisional response, or a response that comes again, does.
+// The P-CSCF asks it to tell such a response from one that carries the
+// answer; the IBCF does not call it.
+func (a Answer) Done() bool {
+	return a == Answered || a == Ready
+}
+
+// Rollback is what the IMS-ALG puts back when a request within a dialog
+// ends with a final response other than 2xx, or with none. The session
+// is then as it was before the request (RFC 3261 14.1, RFC 3311 5.3), so
+// each party takes its media where the last offer and answer that are
+// done said, and each termination that the request moved away from there
+// is to send there again.
+type Rollback struct {
+	// FacingUAC is set when the termination that faces the UAC of the
+	// request goes back: the IMS-ALG told it where the offer of the
+	// request says when it passed that offer on.
+	FacingUAC bool
+	// FacingUAS is set when the termination that faces the UAS of the
+	// request goes back: the session description of a response told it
+	// where that response says.
+	FacingUAS bool
+	// Undo is set when the offer and answer of the request, which are
+	// done, count for nothing: the last offer and answer are again those
+	// before the request, and what the IMS-ALG keeps of them, such as the
+	// media that the PCRF has authorised, goes back there.
+	Undo bool
+}
+
+// Rollback is what goes back after the request gets no 2xx: a request
+// with an offer of its own when offerInRequest is set, and a re-INVITE
+// without one otherwise, whose offer comes in a response.
+//
+// SIMPLIFIED: RFC 6141 3.3. With preconditions, the change also counts
+// as executed once a party has sent or received media with the new
+// parameters, or once an offer and answer without preconditions are done
+// in another request within the re-INVITE, such as an UPDATE. Answer has
+// no input for either: the IMS-ALG does not ask the relay whether such
+// media has passed, and does not look at the other requests within the
+// re-INVITE, so it takes the error response as saying that nothing was
+// executed. Nor does it take back the offer that a re-INVITE without one
+// gets in a reliable provisional response, and the answer in its PRACK,
+// when they came with preconditions: such a request that is Ready puts
+// nothing back, as one that is Answered does not.
+func (a Answer) Rollback(offerInRequest bool) Rollback {
+	switch {
+	case a == Answered:
+		// The change is executed, and stays.
+		return Rollback{}
+	case !offerInRequest:
+		// Only the session description of a response has moved the relay.
+		return Rollback{FacingUAS: a == Previewed}
+	}
+	return Rollback{FacingUAC: true, FacingUAS: a != Unanswered, Undo: a == Ready}
+}
