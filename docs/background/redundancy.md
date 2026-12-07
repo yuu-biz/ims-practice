@@ -32,7 +32,7 @@ TS 23.380 は、IMS のノードが止まったあとに、サービスを戻す
 #### 復旧用の情報を HSS に預ける（4.6）
 
 - S-CSCF は、最初の登録のときに、次の情報を HSS に預けます（4.6.2）。Path にある SIP のプロキシの一覧（ふつうは P-CSCF のアドレス）、Contact のアドレスとパラメータ、認証の方式です。登録の期限の時刻も預けられます。
-- 預けるのは SAR です。利用者の情報を求める SAR に、情報要素を 1 つ足します。HSS は、IMPI と、暗黙の登録の組に結びつけて覚えます。
+- 預けるのは SAR です。利用者の情報を求める SAR に、情報要素を 1 つ追加します。HSS は、IMPI と、暗黙の登録の組に結びつけて覚えます。
 - 中身が変わったときは、Server-Assignment-Type が RE_REGISTRATION で、User-Data-Already-Available が USER_DATA_ALREADY_AVAILABLE の SAR で更新します。登録の期限を毎回更新すると、利用者から見た品質は上がりますが、Cx の通信が増えます（4.6.2 の Note）。
 - UE が reg イベントを初めて購読したときは、購読の情報（Call-ID、From、To、Record-Route、Contact）も預けます（4.6.3）。CSeq は預けません。復旧のあとで送る NOTIFY には、UE が受け付けるだけの大きな CSeq を付けます。
 - P-CSCF の購読の情報（Call-ID、From、To、Contact）を預けるのは、任意の機能です（4.6.4）。
@@ -174,7 +174,7 @@ PDN 接続を切らずに済ませる拡張もあります（5.4.3）。PGW が�
 | I-CSCF | 無い。Record-Route に入らない | なし |
 | S-CSCF | 無い。ダイアログの状態を持たないプロキシなので、Route に従って転送するだけ（`internal/scscf/session.go` の `session` の `IsInDialog` の分岐） | なし |
 | P-CSCF | UE の IP の対応付け（Contact から送り先を引く）と、呼のメディアのコンテキスト（BYE のときに解放する） | `pcscf.Store`（`MemoryStore`） |
-| P-CSCF（VoLTE のアクセス網を足したあと） | 上に加えて、Rx のセッション、sec-agree の SA の表、網の側から BYE を送るためのダイアログの情報 | どれも `pcscf.Store` にある。ダイアログは `Dialog` で、中継ノードのコンテキストは `Dialog.Relay`、Rx のセッションは `Dialog.PolicySession` と `Association.SignallingSession`、SA の表は `SecurityAssociations` |
+| P-CSCF（VoLTE のアクセス網を追加したあと） | 上に加えて、Rx のセッション、sec-agree の SA の表、網の側から BYE を送るためのダイアログの情報 | どれも `pcscf.Store` にある。ダイアログは `Dialog` で、中継ノードのコンテキストは `Dialog.Relay`、Rx のセッションは `Dialog.PolicySession` と `Association.SignallingSession`、SA の表は `SecurityAssociations` |
 | MMTel AS | B2BUA の 2 つのダイアログ | 呼の記録（`CallRecord` の 2 つの `sip.Dialog`）は `mmtel.Store`。ダイアログそのもの（`sip.UA` の中の呼とトランザクション）はプロセスの中 |
 | IBCF | 案 A（プロキシと THIG の暗号化）なら無い | SIP の状態は無い。TrGW のコンテキストを `ibcf.Store` の `Media` に持つ（Call-ID、発信側の tag、境界を渡った向きで引く） |
 | メディア中継ノード | コンテキスト、ソケット、相手のアドレス | プロセスの中（`agw.Relay`） |
@@ -232,7 +232,7 @@ P-CSCF には、もう 1 つ事情があります。UE は、P-CSCF の IP ア�
 | --- | --- | --- | --- |
 | A. UE の登録し直しに任せる | 状態はプロセスの中のまま。止まったノードの利用者は、TS 23.380 の手順で登録し直す | 外部の保存先が要らない。標準の手順そのもの | 登録し直すまで着信できない。冗長構成の目標（再登録なしで着信できる）を満たさない。P-CSCF が持つ呼のメディアの情報が失われ、BYE のあとにコンテキストが残る |
 | B. HSS に預ける（TS 23.380 4.6） | S-CSCF が、登録と購読の情報を SAR で HSS に預ける。再起動した S-CSCF は、要求が届いたときに HSS から取り戻す | 標準の手順で、Cx のキャプチャに見える。S-CSCF については、UE が登録し直さなくても着信できる（4.3.2） | S-CSCF にしか使えない。P-CSCF、中継ノード、AS には標準の預け先が無い。HSS の状態を外に置くことが前提になる。登録のたびに SAR が大きくなる |
-| C. 外部の保存先 | `Store` の実装を足し、Redis と互換の保存先に状態を置く。同じ役割の台が同じ保存先を使う | どの役割にも使える。台を作り直しても、別の台に移しても状態が残る。台を増やしても利用者が 1 台に縛られない（各役割を水平に広げられるという要件を満たす） | 登録と呼の処理のたびに保存先との往復が入る。保存先そのものの冗長が要る。期限と排他の扱いを決める必要がある（6 章） |
+| C. 外部の保存先 | `Store` の実装を追加し、Redis と互換の保存先に状態を置く。同じ役割の台が同じ保存先を使う | どの役割にも使える。台を作り直しても、別の台に移しても状態が残る。台を増やしても利用者が 1 台に縛られない（各役割を水平に広げられるという要件を満たす） | 登録と呼の処理のたびに保存先との往復が入る。保存先そのものの冗長が要る。期限と排他の扱いを決める必要がある（6 章） |
 | D. ノードのあいだで複製する | 同じ役割の台どうしが、状態の変更を送り合う | 外部の保存先が要らない | 台の発見、順序、分断のときの扱いを自分で作ることになる。学習の対象として大きすぎる。台の数が増えると、複製の量も増える |
 
 ### 結論
@@ -244,7 +244,7 @@ P-CSCF には、もう 1 つ事情があります。UE は、P-CSCF の IP ア�
 | S-CSCF の登録 | C を基本にし、B も作る | C で目標を満たす。B は TS 23.380 を再現するために要る。B だけの構成と C の構成を切り替えて、復旧の様子を比べられる |
 | P-CSCF の対応付けとメディアの情報 | C | 標準の預け先が無い。目標は、P-CSCF を作り直しても呼が切れないことである |
 | HSS | C | HSS は加入者のデータの置き場なので、状態を外に置くのが自然。TS 29.228 6.4 も、HSS を 1 つに見せる例としてサーバーファームを挙げている |
-| IP-SM-GW と SC | C | すでに `Store` の後ろにある。実装を足すだけ |
+| IP-SM-GW と SC | C | すでに `Store` の後ろにある。実装を追加するだけ |
 | メディア中継ノード | 5 章の「メディア中継ノード」で扱う。音声が途切れる範囲を設計で決める | ソケットは外に置けない |
 | P-CSCF が別のアドレスの台に替わる場合 | A（TS 23.380 の P-CSCF の復旧） | 2 章のとおり、UE は P-CSCF のアドレスに結びついている |
 
@@ -283,14 +283,14 @@ Go のクライアントは、go-redis（BSD 2-Clause。リポジトリの LICEN
 ### S-CSCF の登録の検索
 
 - 今の動き。`MemoryStore.RegistrationOf`（`internal/scscf/store.go`）は、登録の全件を回り、IMPU を 1 つずつ正規化して比べます。発信と着信の要求のたびに呼ばれます（`session.go` の `originating`、`terminating`、`routeTerminating`）。`SubscriptionsOf` は、購読の全件を回って IMPI を比べます。登録が変わるたびに呼ばれます。
-- 直し方。`MemoryStore` に索引を 2 つ足します。正規化した IMPU から IMPI への対応と、IMPI から購読の ID の集合への対応です。`PutRegistration` と `DeleteRegistration` で、古い IMPU の索引を消してから新しいものを入れます。外部の保存先でも、同じ 2 つの索引をキーにします（`impu:<URI>` から IMPI、`subs:<IMPI>` の集合）。
+- 直し方。`MemoryStore` に索引を 2 つ追加します。正規化した IMPU から IMPI への対応と、IMPI から購読の ID の集合への対応です。`PutRegistration` と `DeleteRegistration` で、古い IMPU の索引を消してから新しいものを入れます。外部の保存先でも、同じ 2 つの索引をキーにします（`impu:<URI>` から IMPI、`subs:<IMPI>` の集合）。
 - 気をつける点。暗黙の登録の組が変わったとき（再登録で IMPU が減ったとき）に、古い索引を残さないこと。IMPU の正規化は書き込みのときに 1 回だけ行い、引くたびに行わないこと。
 - 大きさ。小。`internal/scscf/store.go` と、その試験だけです。`Store` のインタフェースは変わりません。冗長構成の実装を待たずに直せます。
 
 ### P-CSCF の IP の対応付けの検索
 
 - 今の動き。`MemoryStore.AssociationOfContact`（`internal/pcscf/pcscf.go`）は、対応付けの全件を回り、Contact を 1 つずつ解析して比べます。UE への要求のたび、ダイアログの中の要求のたび、ACK のたびに呼ばれます（`session.go` の `initial`、`nextHop`）。
-- 直し方。Contact の user、host、port から作ったキーで、対応付けの送信元を引く索引を足します。`PutAssociation` と `DeleteAssociation` で索引を保ちます。同じ Contact が別の送信元から登録し直されたとき（NAT のポートが変わったとき）は、新しいほうを指すようにします。
+- 直し方。Contact の user、host、port から作ったキーで、対応付けの送信元を引く索引を追加します。`PutAssociation` と `DeleteAssociation` で索引を保ちます。同じ Contact が別の送信元から登録し直されたとき（NAT のポートが変わったとき）は、新しいほうを指すようにします。
 - 大きさ。小。`internal/pcscf/pcscf.go` と、その試験だけです。
 
 ### HSS の振り分け
@@ -303,8 +303,8 @@ Go のクライアントは、go-redis（BSD 2-Clause。リポジトリの LICEN
 | 案 | 内容 | 大きさ |
 | --- | --- | --- |
 | 1. HSS の台が状態を共有する | HSS の `Store` を外部の保存先に置く。CSCF は、設定した HSS の接続のうち、つながっているものに送る。応答が無ければ次の接続に送り直す（RFC 6733 5.5.4） | 中。接続を選ぶ部品（`internal/diameter` か `cmd/ims`）、`hss.Store` の実装 |
-| 2. SLF（Dx）で振り分ける | 役割 `slf` を足す。加入者の ID の範囲ごとに HSS の名前を持ち、リダイレクトの応答を返す。CSCF は、応答の Redirect-Host に送り直し、名前を覚える | 中から大。`slf` の役割、リダイレクトの応答の処理、Destination-Host での接続の選択、設定 |
-| 3. Diameter のプロキシ（DRA） | 要求を中継する役割を足す | 大。中継、ループの検出、Route-Record などが要る |
+| 2. SLF（Dx）で振り分ける | 役割 `slf` を追加する。加入者の ID の範囲ごとに HSS の名前を持ち、リダイレクトの応答を返す。CSCF は、応答の Redirect-Host に送り直し、名前を覚える | 中から大。`slf` の役割、リダイレクトの応答の処理、Destination-Host での接続の選択、設定 |
+| 3. Diameter のプロキシ（DRA） | 要求を中継する役割を追加する | 大。中継、ループの検出、Route-Record などが要る |
 
 - 結論。1 と 2 の両方です。1 は冗長（HSS の 1 台が止まっても動く）のため、2 は分割（加入者を HSS の組に分ける）のためで、目的が違います。ロードマップは 2 か 3 を挙げています。2 を選ぶのは、Dx の UAR とリダイレクトの応答がキャプチャに見え、仕様の手順と照らせるためです。3 は作りません。
 - 気をつける点。`diameterApplications` は、役割ごとのアプリケーションだけを CER に入れます（[実装の方針](../design/implementation.md)）。Dx は Cx と同じアプリケーション ID を使うと見られますが、確かめていません。
@@ -323,7 +323,7 @@ Go のクライアントは、go-redis（BSD 2-Clause。リポジトリの LICEN
 - 直し方。
   1. 設定を一覧にします（`media_relays`）。名前で書けば、DNS の A レコードで台を増やせます。
   2. 呼ごとに中継ノードを選びます。順番に回す方法で足ります。`Add` が失敗したら、次の中継ノードを試します。
-  3. `Store` に、コンテキストの ID と一緒に中継ノードの URL を覚えます。`Modify` と `Subtract` は、その中継ノードに送ります。今の形では、`RelayContext` に URL を足すことになります。この形に決まりました（`RelayContext.Relay`。[状態と冗長構成の設計](../design/state-redundancy.md)）。
+  3. `Store` に、コンテキストの ID と一緒に中継ノードの URL を覚えます。`Modify` と `Subtract` は、その中継ノードに送ります。今の形では、`RelayContext` に URL を追加することになります。この形に決まりました（`RelayContext.Relay`。[状態と冗長構成の設計](../design/state-redundancy.md)）。
   4. コンテキストの ID を、起動のたびに変わる乱数にします。再起動の前の ID が、後の呼に当たらなくなります。
   5. ドレイン中の中継ノードは、`Add` に 503 を返し、今あるコンテキストは続けます。P-CSCF は次の中継ノードを選びます。
 - 大きさ。中。`internal/pcscf`（選び方、`Store` の形）、`internal/agw`（ID、ドレイン）、`internal/config`、`cmd/ims` です。網間接続の TrGW（[interconnect.md](interconnect.md) の 10 章）も、同じ選び方を使います。
@@ -350,7 +350,7 @@ Go のクライアントは、go-redis（BSD 2-Clause。リポジトリの LICEN
 | 消えるだけでよいもの | OriginalDialog、RP-MR の数、status report に要る値、認証の途中の状態 | 期限付きのキーにする。保存先が消す。タイマーは要らない |
 | 切れたときに動作が要るもの | 登録の期限（SAR と NOTIFY）、購読の期限（NOTIFY）、reg-await-auth（SAR）、delivery report の待ち（SC への報告） | 期限の索引を持ち、どの台でも処理できるようにする |
 
-直し方は、`Store` に、期限の索引を引く操作を足すことです。
+直し方は、`Store` に、期限の索引を引く操作を追加することです。
 
 ```go
 // DueRegistrations returns up to limit private identities whose
@@ -361,7 +361,7 @@ DueRegistrations(now time.Time, limit int, lease time.Duration) []string
 
 外部の保存先では、期限の時刻を点数にした、ソートされた集合を使います。各台が短い間隔で、期限が今より前のものを取り出します。取り出すときに、点数を「今の時刻にリースの長さを足した値」に書き換えて、ほかの台が同じものを取らないようにします。処理した台が登録を消し、索引からも消します。処理の途中で台が止まれば、リースが切れたあとで別の台が取ります。取り出すのは期限が来たものだけなので、全件の走査にはなりません。
 
-メモリの実装は、同じ操作を最小ヒープで行います。こうすると、`MemoryStore` を使う 1 台の構成でも、同じ道を通ります。
+メモリの実装は、同じ操作を最小ヒープで行います。こうすると、`MemoryStore` を使う 1 台の構成でも、同じ経路を通ります。
 
 - 期限切れを 2 回処理しても壊れないようにします。今の `registrationExpired` は、登録がまだあり、期限が同じときだけ動きます。この確認をそのまま使えます。
 - 大きさ。中から大。`internal/scscf`（3 つのタイマー）、`internal/pcscf`、`internal/ipsmgw`、各 `Store` です。役割ごとに分けて進められます。
@@ -387,7 +387,7 @@ DueRegistrations(now time.Time, limit int, lease time.Duration) []string
 
 - 結論。1 です。S-CSCF の処理は、Cx の往復と NOTIFY の送信を含む長い手順で、途中からやり直せません。利用者ごとのロックは、役割全体を止めないので、規模を広げる要件に反しません。ロックの期限は、Cx の応答の待ち時間（今は 5 秒、`internal/config/config.go` の `answerTimeout`）より長くします。
 - 標準の割り当てとの関係。HSS は利用者ごとに S-CSCF の名前を 1 つ覚えます。同じ保存先を使う S-CSCF の台を、HSS に 1 つの名前で見せるか、台ごとの名前で見せるかを決める必要があります。7 章に書きます。
-- 大きさ。中。`internal/ims/locks.go` をインタフェースにし、保存先の実装を足します。P-CSCF の対応付けは 1 回の書き込みで済むので、ロックは要りません。
+- 大きさ。中。`internal/ims/locks.go` をインタフェースにし、保存先の実装を追加します。P-CSCF の対応付けは 1 回の書き込みで済むので、ロックは要りません。
 - 決まったこと。[状態と冗長構成の設計](../design/state-redundancy.md)の「利用者ごとのロック」で、`ims.UserLocks` をインタフェース `ims.UserLocker` の実装の 1 つにし、冗長構成では保存先に置くロックを S-CSCF、HSS、IP-SM-GW の 3 つに渡すと決めました。期限は 15 秒です。番号を付けた書き込みは作らず、`SIMPLIFIED:` に書きます。
 
 ### P-CSCF の reg イベントの購読
@@ -412,7 +412,7 @@ DueRegistrations(now time.Time, limit int, lease time.Duration) []string
 | 所 | 今の動き | 直し方 | 大きさ |
 | --- | --- | --- | --- |
 | 宛先の切り替え | `ims.Destination` が DNS の結果の先頭だけを使う | RFC 3263 4.3 のとおり、503、トランスポートの異常、時間切れで次の宛先へ送り直す。`sip.ServerTransaction.Proxy` の呼び出しを、宛先の一覧を順に試す形にまとめる | 中。全部の役割が使う `internal/ims` の部品にする |
-| URI のポート | 役割の URI に `:5060` が付き、SRV が引かれない | Service-Route、Path、Record-Route、`ServerName`、設定の名前からポートを外せるようにする。DNS のゾーンに役割ごとの SRV を足す | 小から中。設定と `ownURI` の形 |
+| URI のポート | 役割の URI に `:5060` が付き、SRV が引かれない | Service-Route、Path、Record-Route、`ServerName`、設定の名前からポートを外せるようにする。DNS のゾーンに役割ごとの SRV を追加する | 小から中。設定と `ownURI` の形 |
 | 自分宛ての Route の見分け | `PopOwnRoute` が、設定の `host` と `port` に一致する URI だけを外す | 役割の共通の名前（たとえば `scscf.<ドメイン>`）も自分のものとして外す | 小 |
 | I-CSCF の S-CSCF の選び直し | 選び直さない（`SIMPLIFIED:`） | TS 24.229 5.3.1.3 と 5.3.2.2 を作る。UAR と LIR で能力を求め、`scscf-reselection` を付ける | 中。`internal/icscf`、`internal/hss`（REGISTRATION_AND_CAPABILITIES への応答、名前の上書きの条件） |
 | Diameter の接続の切り替え | `hssPeer` が先頭の接続だけを使う | つながっている接続を選び、応答が無ければ次へ送り直す | 小から中（5 章の HSS の案 1 と同じ部品） |
@@ -434,20 +434,20 @@ DueRegistrations(now time.Time, limit int, lease time.Duration) []string
 
 ## 8. 障害注入
 
-この章は、試作した結果です。試した環境は Docker Engine 29.10.0、Docker Compose v5.7.1、Linux 6.18（cgroup v1、overlayfs）です。Compose のプロジェクト名を `ims-chaos` にして、ほかの作業と資源を分けました。そのため、この章のコンテナの名前は `ims-chaos-<サービス>-1` です。既定のプロジェクトでは `ims-practice-<サービス>-1` になります。
+この章は、試作した結果です。試した環境は Docker Engine 29.10.0、Docker Compose v5.7.1、Linux 6.18（cgroup v1、overlayfs）です。Compose のプロジェクト名を `ims-chaos` にして、ほかの作業とリソースを分けました。そのため、この章のコンテナの名前は `ims-chaos-<サービス>-1` です。既定のプロジェクトでは `ims-practice-<サービス>-1` になります。
 
-作ったものは [deploy/chaos/](../../deploy/chaos/README.ja.md)（上書きのファイル、道具のイメージ、`fault.sh`、学習者向けの説明）と、`internal/fault`（HTTP の API と、Docker で実行する部分）です。`compose.yaml` と IMS のイメージは変えていません。
+作ったものは [deploy/chaos/](../../deploy/chaos/README.ja.md)（オーバーライド用のファイル、ツールのイメージ、`fault.sh`、学習者向けの説明）と、`internal/fault`（HTTP の API と、Docker で実行する部分）です。`compose.yaml` と IMS のイメージは変えていません。
 
 ### この環境のカーネルでできること
 
-障害の入れ方は、カーネルが持つ機能で決まります。`/proc/config.gz` を読み、`NET_ADMIN` 付きのコンテナで実際に試しました。`/lib/modules` が無いので、モジュールを足すことはできません。
+障害の入れ方は、カーネルが持つ機能で決まります。`/proc/config.gz` を読み、`NET_ADMIN` 付きのコンテナで実際に試しました。`/lib/modules` が無いので、モジュールを追加することはできません。
 
 | 機能 | 結果 | 確かめ方 |
 | --- | --- | --- |
 | netem（`sch_netem`） | 無い | `CONFIG_NET_SCH_NETEM is not set`。`tc qdisc add dev eth0 root netem delay 200ms` は `Error: Specified qdisc kind is unknown.` で失敗する |
 | tbf、htb | ある | `tc qdisc add ... tbf` は通る。帯域を絞った待ちは作れるが、決まった長さの遅延にはならない |
-| prio、gact、police | 無い | 設定が `is not set`。tc だけでパケットを捨てる道は無い |
-| nftables の netdev の egress と ingress のフック | ある | `CONFIG_NETFILTER_EGRESS=y`、`CONFIG_NETFILTER_INGRESS=y`。規則を足して ping で確かめた |
+| prio、gact、police | 無い | 設定が `is not set`。tc だけでパケットを捨てる方法は無い |
+| nftables の netdev の egress と ingress のフック | ある | `CONFIG_NETFILTER_EGRESS=y`、`CONFIG_NETFILTER_INGRESS=y`。規則を追加して ping で確かめた |
 | nftables の `numgen random` | ある | 50 % の規則で、ping の 20 回のうち 11 回が失われた |
 | iptables の `statistic` | ある | 規則は入る。ただし下の「遅延と損失」のとおり、損失の代わりにはならない |
 | `NET_ADMIN` が無いとき | 失敗する | tc は `RTNETLINK answers: Operation not permitted`、nft は `Permission denied` |
@@ -458,9 +458,9 @@ S-CSCF などで試しました。コマンドは `fault.sh` のものと同じ�
 
 | 方法 | キャプチャとログに出るもの | 止まったあと |
 | --- | --- | --- |
-| `docker stop` | DPR と DPA のあとで、TCP の FIN。止める前に Diameter の別れの挨拶をする | 止まったまま（終了コード 0）。`restart: unless-stopped` は、手で止めたコンテナを起動しない |
+| `docker stop` | DPR と DPA のあとで、TCP の FIN。止める前に Diameter の別れの挨拶をする | 止まったまま（終了コード 0）。`restart: unless-stopped` は、手動で止めたコンテナを起動しない |
 | `docker kill` | DPR は無い。プロセスが消えると、カーネルが TCP の接続を FIN で閉じる | 止まったまま（終了コード 137） |
-| `docker kill -s QUIT` | Go のランタイムが全 goroutine を出して終わる | 止まったまま（終了コード 2）。`docker kill` は、送ったシグナルによらず手で止めた扱いになる |
+| `docker kill -s QUIT` | Go のランタイムが全 goroutine を出して終わる | 止まったまま（終了コード 2）。`docker kill` は、送ったシグナルによらず手動で止めた扱いになる |
 | `docker exec <コンテナ> kill -QUIT 1` | 同じく全 goroutine を出して終わる | Docker が自分で起動し直す（RestartCount が 1 増えた）。障害で落ちたときの動きを見せられる |
 | ホストから `kill -9 <ホストの PID>` | 同じく落ちる | Docker が起動し直す。ただし Docker Desktop では、プロセスが VM の中にあるので使えない |
 | `docker exec <コンテナ> kill -KILL 1` | 何も起きない | 名前空間の PID 1 は、中から送った SIGKILL を受けない |
@@ -470,7 +470,7 @@ S-CSCF などで試しました。コマンドは `fault.sh` のものと同じ�
 
 | 凍らせたもの | 見えたもの |
 | --- | --- |
-| P-CSCF（登録の前に凍らせ、7 秒後に戻す） | UE が REGISTER を 0.5 秒、1 秒、2 秒の間で送り直す（RFC 3261 17.1.2.2 のタイマー E）。戻したあと、P-CSCF は 401 を 1 回だけ返す。溜まっていた写しは、同じトランザクションの送り直しとして吸収された |
+| P-CSCF（登録の前に凍らせ、7 秒後に戻す） | UE が REGISTER を 0.5 秒、1 秒、2 秒の間で送り直す（RFC 3261 17.1.2.2 のタイマー E）。戻したあと、P-CSCF は 401 を 1 回だけ返す。溜まっていたコピーは、同じトランザクションの送り直しとして吸収された |
 | HSS（20 秒） | I-CSCF の UAR に答えが無く、I-CSCF は 5 秒で P-CSCF に 480 を返し、P-CSCF は UE に 504 を返した。I-CSCF、S-CSCF、IP-SM-GW の DWR に DWA が無い。IP-SM-GW は、凍結から約 19 秒で接続を FIN で閉じた。HSS が戻ると、もう待たれていない UAA を送り、閉じた接続への DWR には RST が返り、IP-SM-GW が CER から接続し直した |
 | 通話中のメディア中継ノード（3 秒） | 中継ノードから着信側への RTP が 3.18 秒途切れた。戻ったあとは続きから流れ、通話は BYE まで続いた |
 
@@ -482,7 +482,7 @@ S-CSCF などで試しました。コマンドは `fault.sh` のものと同じ�
 
 対象と名前空間を共有する常駐のコンテナ（サイドカー、`network_mode: "service:pcscf"`）も試しました。P-CSCF を再起動すると、サイドカーは古い名前空間に残り、インタフェースは `lo` だけになりました。エラーにならないまま、何もできなくなります。そのため、サイドカーは使いません。障害を入れるたびに、使い捨てのコンテナを対象の名前空間に入れます（`docker run --rm --network container:<コンテナ> --cap-add NET_ADMIN`）。凍らせたコンテナの名前空間にも入れました。規則は、使い捨てのコンテナが消えたあとも名前空間に残ります。
 
-Compose の `run` で同じことをする案も試しました。`network_mode: "service:${FAULT_TARGET}"` と書くと、変数で対象を選べます。しかし、変数が無いときに `--profile chaos` 付きの `config` と `build` が `depends on undefined service` で失敗しました。道具のイメージを作るたびに対象を指定させるのは不自然なので、採りませんでした。
+Compose の `run` で同じことをする案も試しました。`network_mode: "service:${FAULT_TARGET}"` と書くと、変数で対象を選べます。しかし、変数が無いときに `--profile chaos` 付きの `config` と `build` が `depends on undefined service` で失敗しました。ツールのイメージを作るたびに対象を指定させるのは不自然なので、採りませんでした。
 
 ### 遅延と損失
 
@@ -493,7 +493,7 @@ Compose の `run` で同じことをする案も試しました。`network_mode:
 | 対象の名前空間で iptables の `OUTPUT` に `statistic` と `DROP` | 送る側の `sendto` が `EPERM` で失敗した（ping は `sendto: Operation not permitted`）。SIP のスタックは、これを送り直しの要る損失ではなく、送信の失敗として受ける。RFC 3261 17.1.4 では、送信の失敗でクライアントのトランザクションはすぐ終わる。`internal/sip` も `TransportError` で終える | 採らない |
 | 対象の名前空間で nftables の netdev の egress と ingress に `numgen random` | 送る側には何も知らされず、パケットだけが消えた。実際の回線の損失と同じ | 損失はこの方法にする |
 
-損失は、ノードのインタフェースの egress と ingress の両方に同じ割合で掛けます。ARP は捨てません（`meta protocol ip` に限る）。ダッシュボードへの HEP の写し（UDP の 9060）は捨てません。ダッシュボードが、ノードが送受信したと思っているものを表示し続けるためです。
+損失は、ノードのインタフェースの egress と ingress の両方に同じ割合で掛けます。ARP は捨てません（`meta protocol ip` に限る）。ダッシュボードへの HEP のコピー（UDP の 9060）は捨てません。ダッシュボードが、ノードが送受信したと思っているものを表示し続けるためです。
 
 損失を入れて見えたものです。
 
@@ -513,16 +513,16 @@ DNS の問い合わせ 1 つで発信が失敗するのは、学習者にとっ�
 | `docker network disconnect` と `docker network connect --ip` | I-CSCF で試した。インタフェースが消え、`lo` だけになった。`--ip 172.28.0.20` で同じアドレスに戻り、そのあとの登録は成功した。キャプチャには、答えの無い 172.28.0.20 の ARP、P-CSCF の REGISTER の送り直し、HSS の TCP の再送が写った。I-CSCF の側では Diameter の監視が `OKAY` から `OKAY/Pending`、`SUSPECT`、`Closed` に下がり、接続し直しは `Rcv-Conn-Nack` ですぐ失敗し、つなぎ直したあとで `I-Open` に戻った。外れているあいだの登録は、32 秒でタイマー F が切れた | 説明の中で紹介する。ノードを丸ごと外すことしかできず、戻すときにアドレスが要るので、API には入れない |
 | 対象の名前空間で iptables の `DROP` | `OUTPUT` は上の損失と同じく `EPERM` になる | 採らない |
 | 両方のノードの名前空間で、相手への egress だけを nftables で捨てる | S-CSCF と HSS で試した。キャプチャには、どちらの向きも何も写らなかった。REGISTER は、S-CSCF が MAR に答えを得られず、5 秒で 500 になった。HSS の監視は `R-Open (OKAY)` から `R-Open (OKAY/Pending)` に移った。戻したあと、S-CSCF は約 4 秒後に新しい接続（SYN、CER、CEA）を開き、次の登録は成功した | 採らない。相手のノードの名前空間にも入る必要があり、キャプチャには何も残らない |
-| 対象の名前空間だけで、相手への egress と相手からの ingress を nftables で捨てる | P-CSCF と I-CSCF で試した（API から）。キャプチャには、UE の REGISTER の送り直しが 4 秒（T2）まで間を広げて写った。32 秒後に P-CSCF が 504 を返したが、UE も同じ時にタイマー F で諦めていて、504 には ICMP の port unreachable が返った。P-CSCF から I-CSCF へのパケットは 1 つも写らなかった。ダッシュボードには、この間の P-CSCF の SIP の写しが 23 件あり、I-CSCF への REGISTER の送信が送り直しのたびに並んでいた | この方法にする。名前空間が 1 つで済み、相手をアドレスでも書ける。相手から届いたパケットはキャプチャに写るので、送り直しが見える |
+| 対象の名前空間だけで、相手への egress と相手からの ingress を nftables で捨てる | P-CSCF と I-CSCF で試した（API から）。キャプチャには、UE の REGISTER の送り直しが 4 秒（T2）まで間を広げて写った。32 秒後に P-CSCF が 504 を返したが、UE も同じ時にタイマー F で諦めていて、504 には ICMP の port unreachable が返った。P-CSCF から I-CSCF へのパケットは 1 つも写らなかった。ダッシュボードには、この間の P-CSCF の SIP のコピーが 23 件あり、I-CSCF への REGISTER の送信が送り直しのたびに並んでいた | この方法にする。名前空間が 1 つで済み、相手をアドレスでも書ける。相手から届いたパケットはキャプチャに写るので、送り直しが見える |
 
-相手を書かない分断は、対象のすべての IP パケットを捨てます（HEP の写しを除く）。
+相手を書かない分断は、対象のすべての IP パケットを捨てます（HEP のコピーを除く）。
 
 ### 学習者から見えるもの
 
 | 見るところ | 送って捨てたパケット | 受けて捨てたパケット |
 | --- | --- | --- |
 | キャプチャ（ブリッジ全体を 1 つのコンテナで取る） | 写らない | 写る。ノードには届いていない |
-| ダッシュボード（HEP の写し） | 送ったものとして写る | 写らない |
+| ダッシュボード（HEP のコピー） | 送ったものとして写る | 写らない |
 | ノードのログ | 送ったものとして写る | 写らない |
 
 キャプチャとダッシュボードを並べると、どこで消えたかが分かります。学習者向けの説明には、この見え方を書きました。
@@ -544,13 +544,13 @@ SIP と Diameter のトランスポートに、受けたメッセージを捨て
 
 ### 決めたこと
 
-- 道具のイメージは `deploy/chaos/tools`（alpine 3.24 に nftables と iproute2-tc）にします。上書きのファイル `deploy/chaos/chaos.yaml` の `fault-tools` のサービスで作ります。このサービスは作るためだけのもので、プロファイル `chaos` に入れ、`network_mode: none` にします。
-- 障害は、対象のコンテナの名前空間に入る使い捨てのコンテナで入れます。IMS のイメージには道具も権限も足しません。
+- ツールのイメージは `deploy/chaos/tools`（alpine 3.24 に nftables と iproute2-tc）にします。オーバーライド用のファイル `deploy/chaos/chaos.yaml` の `fault-tools` のサービスで作ります。このサービスは作るためだけのもので、プロファイル `chaos` に入れ、`network_mode: none` にします。
+- 障害は、対象のコンテナの名前空間に入る使い捨てのコンテナで入れます。IMS のイメージにはツールも権限も追加しません。
 - 損失と分断は nftables の netdev の egress と ingress、遅延は tc netem です。規則は障害ごとに 1 つの表（`ims_fault_<id>`）にまとめ、表を消して戻します。nft の 1 回の呼び出しは 1 つのトランザクションなので、表は全部入るか、何も入らないかのどちらかです。
 - `fault.sh` を学習者向けの入口にします。どの操作も、実行する `docker` のコマンドを表示します。`heal` で全部を戻します。
 - `internal/fault` は、ダッシュボードと OAM から呼ぶ API です。障害には必ず期限があり（既定 5 分、最大 1 時間）、期限が来ると自動で戻します。時計は試験で差し替えられます。終わった障害は 1 時間だけ一覧に残します。
 - Compose での実行は `fault.Docker` が行います。Docker Engine API（版 1.44）を Unix のソケットで呼びます。docker の CLI を使わないので、今の IMS のイメージのまま動きます。ログには、同じ操作をする `docker` のコマンドを `equivalent` として出します。
-- Docker のソケットは、IMS のノードには渡しません。ソケットを持つプロセスは、ホストの root と同じことができるためです。API を動かすコンテナは、障害注入のための上書きのファイルでだけソケットを読み込み、`compose.yaml` には入れません。このコンテナの定義と、ノードの起動コマンドへのつなぎ込みは作っていません。ホスト固有の設定に依存しないという方針との関係を整理する必要があるためです（この章の「未決の論点」）。
+- Docker のソケットは、IMS のノードには渡しません。ソケットを持つプロセスは、ホストの root と同じことができるためです。API を動かすコンテナは、障害注入のためのオーバーライド用のファイルでだけソケットを読み込み、`compose.yaml` には入れません。このコンテナの定義と、ノードの起動コマンドへのつなぎ込みは作っていません。ホスト固有の設定に依存しないという方針との関係を整理する必要があるためです（この章の「未決の論点」）。
 
 ### API
 
@@ -574,7 +574,7 @@ API のプロセスが落ちると、入れた障害の記録は消えます。�
 ```sh
 # カーネルの機能
 zcat /proc/config.gz | grep -E "NET_SCH_NETEM|NETFILTER_EGRESS|NFT_NUMGEN"
-docker run --rm --cap-add NET_ADMIN <道具のイメージ> tc qdisc add dev eth0 root netem delay 200ms
+docker run --rm --cap-add NET_ADMIN <ツールのイメージ> tc qdisc add dev eth0 root netem delay 200ms
 
 # ノードの停止
 docker stop ims-chaos-scscf-1; docker start ims-chaos-scscf-1
@@ -603,7 +603,7 @@ tshark -r captures/ims-<時刻>.pcap -Y 'diameter.cmd.code == 282 || (tcp.port =
 tshark -r captures/ims-<時刻>.pcap -o rtp.heuristic_rtp:TRUE -Y 'rtp && ip.src == 172.28.0.50' -T fields -e rtp.seq
 ```
 
-UE は e2e のスクリプトと同じく `docker compose run --rm ue register` と、`ue2 answer` と `ue call` で動かしました。上の観察は、MMTel AS と 3 台目の UE を足す前の `compose.yaml` で行いました。そのあと、それらを足した `compose.yaml` に載せ替えて、登録、発信、中継ノードの 10 % の損失の下での通話、P-CSCF と I-CSCF の分断、P-CSCF の pause、S-CSCF の crash、`heal` をもう一度試し、同じ結果になりました。API の試作では、期限が来た障害（40 秒の分断、8 秒の pause、5 秒の kill）が自動で戻ること、DELETE で HSS の停止が戻ること、遅延が `tc exited with 2: Error: Specified qdisc kind is unknown.` で失敗として記録されること、P-CSCF を再起動したあとの損失の DELETE が「すでに無い」として成功することを確かめました。
+UE は e2e のスクリプトと同じく `docker compose run --rm ue register` と、`ue2 answer` と `ue call` で動かしました。上の観察は、MMTel AS と 3 台目の UE を追加する前の `compose.yaml` で行いました。そのあと、それらを追加した `compose.yaml` に載せ替えて、登録、発信、中継ノードの 10 % の損失の下での通話、P-CSCF と I-CSCF の分断、P-CSCF の pause、S-CSCF の crash、`heal` をもう一度試し、同じ結果になりました。API の試作では、期限が来た障害（40 秒の分断、8 秒の pause、5 秒の kill）が自動で戻ること、DELETE で HSS の停止が戻ること、遅延が `tc exited with 2: Error: Specified qdisc kind is unknown.` で失敗として記録されること、P-CSCF を再起動したあとの損失の DELETE が「すでに無い」として成功することを確かめました。
 
 ### 冗長構成と複数のネットワークへの対応
 
@@ -615,21 +615,21 @@ UE は e2e のスクリプトと同じく `docker compose run --rm ue register` 
 
 | 決まり | 内容 |
 | --- | --- |
-| コンテナの探し方 | Compose がコンテナに付けるラベル（プロジェクト、サービス、コンテナの番号）で探す。`compose.yaml` のどのサービス（`mmtel`、`epc`、`volte10`、`volte12` など）も、上書きのファイルのサービス（`ibcf-a`、`trgw-b`、`scscf-b` など）も、名前の一覧を持たずに対象になる |
+| コンテナの探し方 | Compose がコンテナに付けるラベル（プロジェクト、サービス、コンテナの番号）で探す。`compose.yaml` のどのサービス（`mmtel`、`epc`、`volte10`、`volte12` など）も、オーバーライド用のファイルのサービス（`ibcf-a`、`trgw-b`、`scscf-b` など）も、名前の一覧を持たずに対象になる |
 | 1 つのコンテナ | `サービス:番号`（`agw:2`）。`--scale` で複数のコンテナを動かすサービスの 1 つを選ぶ。番号を書かずに複数あれば、番号の一覧を付けて断る。冗長構成の `scscf-1` と `scscf-2` は別のサービスなので、そのまま名前で選ぶ |
 | `docker compose run` の UE | `ue`、`ue2`、`ue3` は `run` で起動する。`up` で作ったコンテナが無いサービスでは、動いている `run` のコンテナを対象にする。終わった `run` のコンテナは対象にしない |
 | 分断の相手 | サービス（そのすべてのコンテナ）、1 つのコンテナ、名前のパターン（`path.Match`。`'scscf-*'` で役割のすべての台）、IPv4 のアドレス。相手が 2 つのネットワークにつながっていれば、両方のアドレスを使う |
 | インタフェース | 対象の名前空間で `ip -o -4 addr show` を実行し、Docker が報告するアドレスを持つインタフェースを探す。Docker はインタフェースの名前を自分で決めるので、ネットワークの名前から `eth1` などを決め打ちにしない。nftables の規則は、インタフェースごとにチェイン（`egress_eth1` など）を作る |
 | ネットワークを選ぶ | `--network NET`（API では `network`）で、Compose のネットワーク `NET`（Docker の名前では `<プロジェクト>_NET`）の側のインタフェースだけに入れる。無ければ、すべてのインタフェースに入れる。`ibcf-a` と `trgw-a` に `--network nni` の分断を入れると、2 つの網のあいだの回線（NNI）を網 A の側で切れる |
 | 作り直し | `fault.sh recreate SERVICE` は、`docker compose kill`、`rm -f`、`up -d --no-deps` を続けて行う。落ちたノードを置き換える操作で、10 章の場面と 12 章の測定が使う。名前付きのボリュームは残るので、AOF を持つ保存先はデータを読み直す。期限のある障害ではないので、API には入れていない |
-| 保存先の障害 | 保存先（サービスの名前は `valkey`）は、ほかのノードと同じく `stop`、`kill`、`pause`、`recreate`、分断の対象になる。永続化の有無は保存先の設定で決まるので、障害の種類は分けない。永続化を切った構成は、12 章の測定のための上書きのファイル（`deploy/chaos/measure/store-volatile.yaml`）で作る |
+| 保存先の障害 | 保存先（サービスの名前は `valkey`）は、ほかのノードと同じく `stop`、`kill`、`pause`、`recreate`、分断の対象になる。永続化の有無は保存先の設定で決まるので、障害の種類は分けない。永続化を切った構成は、12 章の測定のためのオーバーライド用のファイル（`deploy/chaos/measure/store-volatile.yaml`）で作る |
 | 権限 | Docker のソケットは今までどおり、どこにも渡さない。ホストのネットワークを使うキャプチャのコンテナ（`capture`、`capture-b`、`capture-nni`）への、ネットワークの障害は断る |
 
 `fault.sh heal` は、サービスの一覧ではなく、プロジェクトのラベルを持つすべてのコンテナを回ります。凍ったものを戻し、止まったもの（`run` のコンテナを除く）を起動し、動いているものの規則を消します。
 
 #### 確かめたこと
 
-どれも、この環境の Docker Engine 29.10.0、Docker Compose v5.7.1、Linux 6.18 で実際に動かしました。IMS のイメージは、ホストで作った Go のバイナリとダッシュボードの画面を `alpine:3.24` に入れて作りました（BuildKit がプロキシの証明書を信用しないので、リポジトリの Dockerfile ではビルドできないため）。Compose のプロジェクトには専用の名前を付けて、ほかの作業の資源とは分けました。
+どれも、この環境の Docker Engine 29.10.0、Docker Compose v5.7.1、Linux 6.18 で実際に動かしました。IMS のイメージは、ホストで作った Go のバイナリとダッシュボードの画面を `alpine:3.24` に入れて作りました（BuildKit がプロキシの証明書を信用しないので、リポジトリの Dockerfile ではビルドできないため）。Compose のプロジェクトには専用の名前を付けて、ほかの作業のリソースとは分けました。
 
 先に、IMS を使わない小さな構成（alpine のコンテナと Valkey 9.0.8）で、決まりの 1 つずつを確かめました。
 
@@ -650,7 +650,7 @@ UE は e2e のスクリプトと同じく `docker compose run --rm ue register` 
 
 | 障害 | キャプチャと UE に見えたもの |
 | --- | --- |
-| 通話中に MMTel AS を凍らせる（`pause mmtel`、約 12 秒） | 音声は途切れなかった。UE 2 への RTP は 6 秒の音で 300 個、間は最大 106 ミリ秒だった。RTP は AS を通らないためです。UE 1 の BYE は AS で止まり、UE、P-CSCF、S-CSCF が 0.5 秒、1 秒、2 秒、4 秒の間で送り直した（`sip.resend == 1`、タイマー E）。解凍すると、AS は溜まっていた BYE の写しのそれぞれに 200 を返し（4 つ）、そのあとでもう片方の脚に自分の BYE を送った。BYE を送ってから UE 1 に 200 が届くまで 8.1 秒で、UE 1 は正常に終わった |
+| 通話中に MMTel AS を凍らせる（`pause mmtel`、約 12 秒） | 音声は途切れなかった。UE 2 への RTP は 6 秒の音で 300 個、間は最大 106 ミリ秒だった。RTP は AS を通らないためです。UE 1 の BYE は AS で止まり、UE、P-CSCF、S-CSCF が 0.5 秒、1 秒、2 秒、4 秒の間で送り直した（`sip.resend == 1`、タイマー E）。解凍すると、AS は溜まっていた BYE のコピーのそれぞれに 200 を返し（4 つ）、そのあとでもう片方の脚に自分の BYE を送った。BYE を送ってから UE 1 に 200 が届くまで 8.1 秒で、UE 1 は正常に終わった |
 | 網 B への通話中に IBCF A を殺す（`kill ibcf-a`、3 秒後に `start`） | 回線のキャプチャの TrGW のあいだの RTP は、10 秒で 500 個、間は最大 23 ミリ秒で、途切れなかった。起動し直した IBCF A は、最後の BYE を Route に従って IBCF B へ送り、両方の網で呼が終わった。ただし、TrGW A に呼のコンテキストが残った（`GET /contexts`）。新しい IBCF A は、前の台がメモリに持っていた `Media` を知らず、解放しなかったためです。TrGW B には残らなかった。IBCF の `Store` は保存先に載せないので（[状態と冗長構成の設計](../design/state-redundancy.md)）、冗長構成のあとも同じです |
 | 通話中に網 A の側の回線を切る（`partition --network nni` を `ibcf-a` と `trgw-a` に） | 回線のキャプチャでは、TrGW B から TrGW A への RTP が続き（1413 個。TrGW A がブリッジのあとで捨てた）、網 A からのパケットは切ったあとで 1 つも無かった。IBCF B から IBCF A への TCP の keep-alive が 15 秒ごとに写り、答えは無かった。UE 1 の BYE には MMTel AS がすぐ 200 を返し、AS が網 B へ送った BYE を、S-CSCF が IBCF A へ送り直し続けた。32 秒後（タイマー F）に IBCF A が 504 を返した。UE B1 には BYE が届かず、網 B の側の呼と TrGW B のコンテキストは残った。切っているあいだの新しい呼は、IBCF A の 100 Trying のあと、約 34 秒で UE に 504 Server Time-out が返った。IBCF A は INVITE が 1300 バイトを超えるので TCP で送ろうとし、2 秒で UDP に替え、タイマー B で諦めて TrGW のコンテキストを解放した。`fault.sh show` の数は、IBCF A が送って捨てたものが 26 個、受けて捨てたものが 10 個、TrGW A が 127 個と 1363 個だった。戻したあとの呼はつながった |
 
@@ -663,7 +663,7 @@ UE は e2e のスクリプトと同じく `docker compose run --rm ue register` 
 
 #### 未決の論点
 
-- （決まりました）障害注入の API のコンテナ（`deploy/chaos/agent.yaml`）は、上書きのファイルで明示したときだけ起動し、`compose.yaml` には入れず、IMS のノードには Docker のソケットを渡さないことにしました（[状態と冗長構成の設計](../design/state-redundancy.md) の「障害注入と画面」）。コンテナは `deploy/chaos/agent.yaml` にあり、`scripts/e2e-fault.sh` が確かめます。
+- （決まりました）障害注入の API のコンテナ（`deploy/chaos/agent.yaml`）は、オーバーライド用のファイルで明示したときだけ起動し、`compose.yaml` には入れず、IMS のノードには Docker のソケットを渡さないことにしました（[状態と冗長構成の設計](../design/state-redundancy.md) の「障害注入と画面」）。コンテナは `deploy/chaos/agent.yaml` にあり、`scripts/e2e-fault.sh` が確かめます。
 - （決まりました）IBCF A を作り直すと TrGW のコンテキストが残ります。IBCF の呼の記録は保存先（`internal/kvstore/ibcfstore`）に置き、同じ名前で起動した台が前のプロセスの呼を終わらせます（`internal/ibcf/recovery.go` の `ReleaseLeftovers`）。戻ってこない台の記録が残ることは、そこに `SIMPLIFIED:` で書いてあります（[状態と冗長構成の設計](../design/state-redundancy.md)）。
 
 ## 9. ドレイン
@@ -675,7 +675,7 @@ UE は e2e のスクリプトと同じく `docker compose run --rm ue register` 
 | 役割 | 新しい要求への応答 | 上流の動き | 根拠 |
 | --- | --- | --- | --- |
 | P-CSCF | 新しい REGISTER と、ダイアログの外の要求に 503 と Retry-After | UE は別の P-CSCF で登録する | RFC 3261 21.5.4、RFC 3263 4.3。UE の 503 と 305 の扱いは IR.92 2.2.1 が求めている（[profiles.md](profiles.md)） |
-| I-CSCF | 503 | P-CSCF は、DNS の次の I-CSCF へ送る。今の P-CSCF の `forward`（`internal/pcscf/pcscf.go`）は、REGISTER を時間切れ、3xx、480 で次へ回すので、503 を足す | RFC 3263 4.3。TS 24.229 5.2.2.1 の 7 は、応答が無いときと 3xx、480 のときに別の I-CSCF へ移ると書き、503 は挙げていない（V20.1.0 で確かめた） |
+| I-CSCF | 503 | P-CSCF は、DNS の次の I-CSCF へ送る。今の P-CSCF の `forward`（`internal/pcscf/pcscf.go`）は、REGISTER を時間切れ、3xx、480 で次へ回すので、503 を追加する | RFC 3263 4.3。TS 24.229 5.2.2.1 の 7 は、応答が無いときと 3xx、480 のときに別の I-CSCF へ移ると書き、503 は挙げていない（V20.1.0 で確かめた） |
 | S-CSCF | REGISTER に 480 か 3xx | I-CSCF が別の S-CSCF を選ぶ | TS 24.229 5.3.1.3 |
 | S-CSCF | ダイアログの外の要求に 503 | 組の名前を使っていれば、上流が DNS の次の台へ送る | RFC 3263 4.3 |
 | メディア中継ノード | `Add` に 503 | P-CSCF が次の中継ノードを選ぶ | このプロジェクトの API（[メディア中継ノードの制御の設計](../design/media-control.md)） |
@@ -712,7 +712,7 @@ P-CSCF は、UE がアドレスに結びついているので、ドレインに�
 
 ノードに、ドレインを始める操作と状態を返す操作が要ります。今のノードには、保守用の入口がありません。HSS の `provisioning_listen`、中継ノードの `control`、ダッシュボードだけが HTTP を持ちます。
 
-どのノードにも共通の保守用の待ち受けを足し、ドレインの開始と状態の取得の操作を置くのがよいと考えました。ダッシュボードがこれを呼びます。最初に考えた形は、設定 `admin_listen` と、`POST /drain`、`DELETE /drain`、`GET /status` の 3 つの操作でした。この実装では、各ノードの保守用の API の部品 `internal/maintenance` を使います。形は次のとおりです（[状態と冗長構成の設計](../design/state-redundancy.md)の「ドレイン」）。
+どのノードにも共通の保守用の待ち受けを追加し、ドレインの開始と状態の取得の操作を置くのがよいと考えました。ダッシュボードがこれを呼びます。最初に考えた形は、設定 `admin_listen` と、`POST /drain`、`DELETE /drain`、`GET /status` の 3 つの操作でした。この実装では、各ノードの保守用の API の部品 `internal/maintenance` を使います。形は次のとおりです（[状態と冗長構成の設計](../design/state-redundancy.md)の「ドレイン」）。
 
 | 最初に考えた形 | この実装の形 |
 | --- | --- |
@@ -768,8 +768,8 @@ SIGTERM を受けたときにドレインしてから止まる動きは、作ら
 | 5GC（`internal/fivegc/store.go`） | UEContext | SUPI | 約 40 B | なし | なし | `TakeUEContext` | なし |
 | | PDUSession | UE のアドレス | 約 320 B（N5 のコンテキストが 1 つ） | なし | なし | `UpdatePDUSession`、`TakePDUSession` | なし |
 | | Binding | appSessionId | 約 40 B | なし | なし | なし | なし |
-| SC の本体（`internal/smsc/store.go`） | 宛先ごとの待ち行列 | 宛先の MSISDN | 1 通あたり約 660 B | メッセージごとの有効期間 | なし | リースを持つ台だけが変える（`Remove`、`Release`） | 時刻の索引で、時刻の来た宛先を 1 台が借りて配る |
-| | 時刻の索引 | 1 つ | 宛先ごとに 1 項目 | なし | なし | 借りるときに、時刻をリースの終わりに書き換える | （上と同じ） |
+| SC の本体（`internal/smsc/store.go`） | 宛先ごとの待ち行列 | 宛先の MSISDN | 1 通あたり約 660 B | メッセージごとの有効期間 | なし | リースを持つ台だけが変える（`Remove`、`Release`） | 時刻の索引で、時刻の来た宛先を 1 台がリースを取って配る |
+| | 時刻の索引 | 1 つ | 宛先ごとに 1 項目 | なし | なし | リースを取るときに、時刻をリースの終わりに書き換える | （上と同じ） |
 | | TP-SCTS の最後の値 | 宛先 | 数 B | 2 秒 | なし | 読んで、比べて、書く | 消えるだけ |
 | HSS（参考。`internal/hss/store.go`） | Subscriber | IMPI | 測っていない | なし | IMPU から IMPI | `CompareAndSwapSQN`、`CompareAndSwapRepositoryData` | なし |
 
@@ -786,7 +786,7 @@ SIGTERM を受けたときにドレインしてから止まる動きは、作ら
 
 #### 登録と呼で何回使うか
 
-測るときの操作の組み合わせを決めるため、IMS 全体を 1 つのプロセスで動かす試験（`internal/ue` の試験の網）で、`Store` の呼び出しを数えました。数えるための包みは試験の中に一時的に置き、コミットしていません。網は P-CSCF と S-CSCF が 1 台ずつで、SIP Digest、AS なし、EPC なしです。数えたのは、MMTel AS を足す前の構成です。
+測るときの操作の組み合わせを決めるため、IMS 全体を 1 つのプロセスで動かす試験（`internal/ue` の試験の網）で、`Store` の呼び出しを数えました。数えるための包みは試験の中に一時的に置き、コミットしていません。網は P-CSCF と S-CSCF が 1 台ずつで、SIP Digest、AS なし、EPC なしです。数えたのは、MMTel AS を追加する前の構成です。
 
 | 流れ | 役割 | `Store` の呼び出し |
 | --- | --- | --- |
@@ -802,7 +802,7 @@ SIGTERM を受けたときにドレインしてから止まる動きは、作ら
 | 登録 1 回 | 12 | 8（IMPU と Contact の索引の 4 つを含む） | 1（購読の索引） | 1 | 4（reg-await-auth を入れて外す、登録、購読） |
 | 呼 1 回 | 41 | 2 | 8 | 2 | 0 |
 
-IMS AKA を使うと、P-CSCF の SA の書き込みが増えます。EPC を通すと、Rx の AAR ごとに PDNConnection の読み出しと入れ替え、Binding の書き込みが足されます。MMTel AS を通すと、発信側と着信側の AS ごとに、S-CSCF の OriginalDialog の書き込みと読み出し、AS の CallRecord の書き込み（索引を含めて 2 回）と消去（2 回）が足されます。どれも、この数には入っていません。
+IMS AKA を使うと、P-CSCF の SA の書き込みが増えます。EPC を通すと、Rx の AAR ごとに PDNConnection の読み出しと入れ替え、Binding の書き込みが加わります。MMTel AS を通すと、発信側と着信側の AS ごとに、S-CSCF の OriginalDialog の書き込みと読み出し、AS の CallRecord の書き込み（索引を含めて 2 回）と消去（2 回）が加わります。どれも、この数には入っていません。
 
 ### 11.2 インタフェースの形
 
@@ -814,24 +814,24 @@ IMS AKA を使うと、P-CSCF の SA の書き込みが増えます。EPC を通
 | `CompareAndSwap` | 読んだときの版のままなら書く。版が空なら、項目が無いときだけ書く | `Update` の付く操作、数の更新、索引の集合、利用者ごとのロック |
 | `CompareAndDelete` | 読んだときの版のままなら消す | `Take` の付く操作、期限が同じときだけ消す操作 |
 | `Schedule`、`Unschedule` | 時刻の索引に、項目の名前を時刻付きで入れる、外す | 動作が要る期限（登録、購読、TR1N など） |
-| `ClaimDue` | 時刻の来た名前を、早いものから決めた数だけ、リースを付けて借りる | どの台が期限切れを処理するかを決める |
-| `Done` | 借りた名前を索引から外す。リースがまだ自分のものなら成功する | 処理が終わったとき |
+| `ClaimDue` | 時刻の来た名前を、早いものから決めた数だけ、リースを付けて取る | どの台が期限切れを処理するかを決める |
+| `Done` | 取った名前を索引から外す。リースがまだ自分のものなら成功する | 処理が終わったとき |
 
 決めたことは次のとおりです。
 
 - 版は、書くたびに新しく作る乱数です。数え上げる番号にすると、項目を消して書き直したときに同じ番号が戻り、古い版で書けてしまいます（ABA）。乱数なら戻りません。乱数は、保存先のスクリプトではなく、クライアントで作ります。スクリプトの結果が引数だけで決まるようにしておくと、複製の台でも同じ結果になるためです。
-- 時刻の索引の時刻は、ミリ秒の整数です。Valkey のソートされた集合の点数は倍精度の浮動小数点数で、ミリ秒なら丸めずに持てます。借りたあとの時刻（リースの終わり）が、借りたことの印を兼ねます。`Done` は、点数がその時刻のままのときだけ外します。借りているあいだに `Schedule` で時刻が動いたとき（再登録で期限が延びたとき）は、`Done` が `ErrClaimLost` を返します。
+- 時刻の索引の時刻は、ミリ秒の整数です。Valkey のソートされた集合の点数は倍精度の浮動小数点数で、ミリ秒なら丸めずに持てます。リースを取ったあとの時刻（リースの終わり）が、取ったことの印を兼ねます。`Done` は、点数がその時刻のままのときだけ外します。リースを持っているあいだに `Schedule` で時刻が動いたとき（再登録で期限が延びたとき）は、`Done` が `ErrClaimLost` を返します。
 - `ClaimDue` の今の時刻は、呼ぶ側が渡します。`internal/smsc` と同じ形です。試験で時計を止めて確かめられます。期限（TTL）は保存先の時計で切れます。台どうしの時計がずれると、期限の処理がそのぶんずれます。リースは、ずれより十分長くします。
-- 期限切れの処理は、2 回動いても壊れないように書く必要があります。借りた台が処理の途中で止まると、リースが切れたあとで別の台が借り直すためです。処理する台は、主の項目を読み、期限が同じかを確かめ、`CompareAndDelete` で消せた台だけが SAR や NOTIFY を送ります。今の `registrationExpired` の確かめ方と同じです。
+- 期限切れの処理は、2 回動いても壊れないように書く必要があります。リースを取った台が処理の途中で止まると、リースが切れたあとで別の台が取り直すためです。処理する台は、主の項目を読み、期限が同じかを確かめ、`CompareAndDelete` で消せた台だけが SAR や NOTIFY を送ります。今の `registrationExpired` の確かめ方と同じです。
 - 複数のキーをまとめて変える操作は持ちません。Valkey の文書（topics/eval-intro.md、topics/cluster-spec.md）によると、スクリプトが触るキーは引数で渡す必要があり、クラスタでは複数のキーを 1 つの操作で触るには同じ区画（hash slot）に置く必要があります。どのスクリプトも 1 つのキーだけを触るので、クラスタでもそのまま動く形です（クライアントの側の対応は作っていません）。2 次の検索の索引は、索引の項目を先に書き、主の項目をあとで書きます。消すときは逆の順にします。索引から引いた主の項目が無いか、別の ID のものなら、見つからなかったことにします。途中で台が止まって残った索引の項目は、期限を主の項目と同じにすれば消えます。
 - 全部のキーを回る操作は持ちません（規模を広げられなくなるため）。範囲で引く操作も持ちません。要るのが HSS の加入者の一覧だけで、呼の処理には使わないためです。
 - 時刻の索引は、名前ごとに 1 つのソートされた集合です。1 つの役割の期限をすべて 1 つの集合に入れると、クラスタでは 1 つの区画に集まります。規模を広げるときは、索引を名前で分けます（たとえば IMPI の hash で 16 個に分け、各台が順に引く）。分け方は使う側で決められるので、`Store` には入れていません。
 
-使い方の例は `internal/kvstore/example_test.go` にあります。登録を IMPI で書き、IMPU の索引から引き、期限を時刻の索引に入れて、1 台が借りて消す流れです。
+使い方の例は `internal/kvstore/example_test.go` にあります。登録を IMPI で書き、IMPU の索引から引き、期限を時刻の索引に入れて、1 台がリースを取って消す流れです。
 
 ### 11.3 外部の保存先のクライアント
 
-調査の結論は Valkey と go-redis でした。依存を足す前に、リポジトリの外の試作用のモジュールで、次の 2 つを同じ適合試験にかけて比べました。
+調査の結論は Valkey と go-redis でした。依存を追加する前に、リポジトリの外の試作用のモジュールで、次の 2 つを同じ適合試験にかけて比べました。
 
 | | a. go-redis | b. 標準ライブラリだけで書いたクライアント |
 | --- | --- | --- |
@@ -844,7 +844,7 @@ IMS AKA を使うと、P-CSCF の SA の書き込みが増えます。EPC を通
 | 遅延（11.4） | ほぼ同じ | ほぼ同じ |
 | スクリプト | EVALSHA を送り、サーバーが知らなければ EVAL で送り直す | 毎回 EVAL で本文を送る |
 
-b を選び、`internal/kvstore` の外部の実装は b で作りました。依存は足していません。理由は次のとおりです。
+b を選び、`internal/kvstore` の外部の実装は b で作りました。依存は追加していません。理由は次のとおりです。
 
 - 要る命令が少ないためです。HMGET、DEL、ZADD、ZREM と、4 つの Lua のスクリプトを送る EVAL だけです。RESP2 の書き方と読み方は 1 つのファイルに収まり、学習者が Valkey の文書（topics/protocol.md、「Serialization protocol specification」）と照らして読めます。
 - 接続が切れたときと時間切れのときの動きを、試験で確かめられたためです。偽のサーバーを使う試験で、応答しないサーバー、文脈の取り消し、応答のあとで接続を閉じるサーバー、RESP でない応答、エラーの応答を確かめています。これらは Valkey が無くても常に動きます。Valkey がある環境では、`CLIENT KILL` で接続を全部切ったあとの動きも確かめています。
@@ -886,7 +886,7 @@ AOF を毎回書き込む設定（`--appendonly yes --appendfsync always`）で�
 
 この数字から言えないこと。
 
-- 機械をまたいだ往復の時間は測っていません。保存先を別の機械に置くと、1 回の操作にネットワークの往復が足されます。往復が 0.2 ミリ秒なら、登録で約 5 ミリ秒、呼で約 11 ミリ秒になる計算です（推定）。
+- 機械をまたいだ往復の時間は測っていません。保存先を別の機械に置くと、1 回の操作にネットワークの往復が加わります。往復が 0.2 ミリ秒なら、登録で約 5 ミリ秒、呼で約 11 ミリ秒になる計算です（推定）。
 - 負荷をかけたときの時間は測っていません。操作は 1 つずつで、同時に動くのは 1 本だけです。
 - Cx の往復や SIP の処理と比べた割合は、測っていません。4 章の「測るもの」の表の、pcap で REGISTER から 200 までを測る方法は、各役割の `Store` の実装ができてから行えます。
 - ポートの公開の数字は、docker-proxy の処理の分だけ大きくなっています。Compose の中でノードと保存先が同じブリッジにいるときは、この転送を通りません。
@@ -910,7 +910,7 @@ AOF を毎回書き込む設定（`--appendonly yes --appendfsync always`）で�
 
 #### 保存先を使うノードを落として作り直す
 
-保存先を使う「ノード」の役をする小さなプログラムを、試作用のモジュールに作りました。登録 60 件を書き、それぞれの期限を時刻の索引に入れます。期限の来たものを 1 件ずつ借り（リース 2 秒）、1 件に 50 ミリ秒かけて（SAR の往復の代わり）消します。
+保存先を使う「ノード」の役をする小さなプログラムを、試作用のモジュールに作りました。登録 60 件を書き、それぞれの期限を時刻の索引に入れます。期限の来たものを 1 件ずつ取り（リースは 2 秒）、1 件に 50 ミリ秒かけて（SAR の往復の代わり）消します。
 
 1 台目を 1 秒動かしたあと SIGKILL で落とし、すぐに 2 台目を起動しました。2 回測りました。
 
@@ -918,7 +918,7 @@ AOF を毎回書き込む設定（`--appendonly yes --appendfsync always`）で�
 | --- | --- |
 | 2 台目が状態を読めるまで | 起動してから 0 から 6 ミリ秒。最初の読み出しで、1 台目が書いた登録が読めた |
 | 期限の処理 | 1 台目が 19 件、2 台目が残りの 41 件を処理した。2 回処理されたものは 0 件 |
-| 1 台目が借りたまま落ちた 1 件 | リースが切れたあと（約 2 秒後）に、2 台目が借り直して処理した |
+| 1 台目が取ったまま落ちた 1 件 | リースが切れたあと（約 2 秒後）に、2 台目が取り直して処理した |
 
 - 外部の保存先を使うと、ノードを作り直しても状態は失われません。失うのは、処理の途中だった期限の処理の時間だけで、リースの長さだけ遅れます。リースは、Cx の応答を待つ時間（5 秒）より長くする必要があるので（6 章）、そのぶん遅れます。
 - `MemoryStore` を使うノードでは、作り直すと状態はすべて失われます。これは作りから明らかなので、測っていません。
@@ -952,7 +952,7 @@ AOF を毎回書き込む設定（`--appendonly yes --appendfsync always`）で�
 - 期限のタイマーは、`time.AfterFunc` から、時刻の索引と、短い間隔で `ClaimDue` を呼ぶ処理に替えます。その処理は役割ごとに 1 つで足ります。`internal/smsc` の配達の処理と同じ形です。
 - `ims.UserLocks` を保存先に置くときは、`CompareAndSwap(key, "", ...)` に期限を付けて取り、`CompareAndDelete` で放します。期限が切れたあとに古い台が書き込むのを防ぐには、ロックの版を主の項目の書き込みの条件にします（6 章の「番号を付けた書き込み」）。
 - P-CSCF の、同じ要求の中で同じ項目を何度も読む作り（11.4）を先に直すと、外部の保存先の遅延が小さくなります。
-- 試験では、`MemoryStore` に止めた時計を渡せます。適合試験（`internal/kvstore/conformance_test.go`）と同じように、`MemoryStore` と Valkey の両方で同じ試験を流せます。Valkey の試験は、環境変数 `KVSTORE_VALKEY_ADDR` があるときだけ動きます。CI では、`.github/workflows/ci.yml` の `go` のジョブに Valkey のサービスのコンテナがあり、動きます。
+- 試験では、`MemoryStore` に止めた時計を渡せます。適合試験（`internal/kvstore/conformance_test.go`）と同じように、`MemoryStore` と Valkey の両方で同じ試験を実行できます。Valkey の試験は、環境変数 `KVSTORE_VALKEY_ADDR` があるときだけ動きます。CI では、`.github/workflows/ci.yml` の `go` のジョブに Valkey のサービスのコンテナがあり、動きます。
 
 ### 11.7 結論
 
@@ -999,7 +999,7 @@ EPC と PCRF のスタブは保存先に載せないと決めたので、`intern
 | EPC | `pdn-connection:<UE のアドレス>`、`binding:<Session-Id>` | なし | なし |
 | HSS | `subscriber:<IMPI>`（加入者とリポジトリのデータ） | `public:<IMPU>`、`directory:<0 から 15>`（`List` のため） | `List` は走査のまま（下の「載らなかったところ」）。この試作のあと、`directory` は並べ替えた索引 `subscribers` に替わり、`List` は 1 ページずつ引くようになりました（[状態と冗長構成の設計](../design/state-redundancy.md)） |
 
-ID の比べ方は、各役割の `MemoryStore` に合わせました。IMPI は小文字にします。S-CSCF の IMPU は `ims.CanonicalURI` の形の小文字です。HSS の IMPU は `hss` の `publicKey` と同じ形にしました（`publicKey` は公開されていないので、同じ処理を写しています）。P-CSCF の Contact は、`MemoryStore` が比べる user、host（小文字）、port の 3 つです。
+ID の比べ方は、各役割の `MemoryStore` に合わせました。IMPI は小文字にします。S-CSCF の IMPU は `ims.CanonicalURI` の形の小文字です。HSS の IMPU は `hss` の `publicKey` と同じ形にしました（`publicKey` は公開されていないので、同じ処理をコピーしています）。P-CSCF の Contact は、`MemoryStore` が比べる user、host（小文字）、port の 3 つです。
 
 #### 書く順番と、途中で止まったとき
 
@@ -1009,7 +1009,7 @@ ID の比べ方は、各役割の `MemoryStore` に合わせました。IMPI は
 - 索引から引いたときは、主の項目を読み、その ID を本当に持っているかを確かめます。持っていなければ、見つからなかったことにします。書いている途中の索引か、止まった台が残した索引です。
 - 読むときに索引を消すことはしません。別の台が、ちょうど主の項目を書こうとしているかもしれないためです。残った索引は、期限（TTL）で消えるか、次に同じ ID を書いた台が上書きします。S-CSCF の IMPU の索引は、登録の期限に 10 分を足した時刻に消えます。
 - S-CSCF の購読の集合は、同じ項目を複数の台が変えるので、比べて入れ替える操作で足し引きします。期限から 10 分以上過ぎた購読は、書くときに集合から落とします。主の項目が無いことを理由には落としません（上と同じ理由）。
-- HSS の `Add` は、IMPI を仮の記録（TTL 1 分）で押さえ、IMPU の索引を 1 つずつ「無いときだけ書く」で押さえ、最後に記録を本物にします。同じ IMPU を 2 台が同時に足すと、片方だけが成功します。途中で止まった `Add` の仮の記録は TTL で消え、残った索引は次の `Add` が引き継ぎます。
+- HSS の `Add` は、IMPI を仮の記録（TTL 1 分）で押さえ、IMPU の索引を 1 つずつ「無いときだけ書く」で押さえ、最後に記録を本物にします。同じ IMPU を 2 台が同時に追加すると、片方だけが成功します。途中で止まった `Add` の仮の記録は TTL で消え、残った索引は次の `Add` が引き継ぎます。
 - 各役割の `Store` と同じく、同じ項目を 2 台が `Put` したときは、あとに書いた台の値が残ります。`Update` の付く操作（`UpdateDialog`、`UpdatePDNConnection` など）は比べて入れ替える操作なので、変更を失いません。そのかわり、`change` の関数が 2 回以上呼ばれることがあります。今の各役割の `change` は、どれも引数を変えるだけなので問題ありません。
 
 試験では、決めた回数だけ書いたあとすべての操作が失敗する包み（`storetest.StopAfter`）で、書く途中で台が止まった状態を作り、見つからないだけで済むことを確かめています。
@@ -1035,15 +1035,15 @@ ID の比べ方は、各役割の `MemoryStore` に合わせました。IMPI は
 期限切れに動作が要る項目は、TTL を付けません。消えてしまうと、SAR や NOTIFY を送る台が中身を読めないためです。そのかわり、`Put` のときに時刻の索引へ入れます。実装は `ClaimDue` と `Done` を持ち、時刻の来た項目を 1 台だけに渡します。今の各役割のタイマー（`time.AfterFunc`）はそのまま動くので、ループに替えるのは役割の側の変更です（下の「役割の側に要る変更」）。使い方は `scscfstore` の `Example` にあります。
 
 - reg-await-auth の名前は IMPI と nonce の組です。答えのあった challenge の時刻が、あとの challenge を終わらせないためです。`DeleteChallenge` はその名前を外します。
-- 登録と未登録のプロファイルの名前は IMPI です。消すときに時刻の索引から外しません。外すと、同じ時に別の台が書いた新しい登録の時刻まで消してしまうためです。借りた台は主の項目を読み、`Expires` を確かめます。今の `registrationExpired` と同じ確かめ方です。
+- 登録と未登録のプロファイルの名前は IMPI です。消すときに時刻の索引から外しません。外すと、同じ時に別の台が書いた新しい登録の時刻まで消してしまうためです。リースを取った台は主の項目を読み、`Expires` を確かめます。今の `registrationExpired` と同じ確かめ方です。
 - 購読の名前はダイアログです。ダイアログは使い回さないので、`DeleteSubscription` で外します。
 - TR1N の名前は Call-ID です。今は MESSAGE を送った台だけがタイマーを持ち、その台が止まると、SC は結果を聞けません（`deliver.go`）。時刻の索引を使えば、ほかの台が `TakeDelivery` で取り、失敗を知らせられます。`TakeDelivery` は 1 台だけが成功するので、SC が結果を 2 回聞くことはありません。
 
 #### 載らなかったところ
 
 - 各役割の `Store` は、エラーも `context` も返しません。プロセスの中の保存先は失敗しないためです。保存先が失敗したとき、実装はログに書き、項目が無かったことにします。書き込みの失敗は、呼んだ側に伝わりません。これが各役割の `MemoryStore` との一番大きな違いです。
-- HSS の `List` は、16 個の `directory` の項目をすべて読み、全加入者の IMPI を並べ替えます。`kvstore` に範囲の検索が無く（11.2）、`List` に続きの位置を渡す引数が無いためです。`SIMPLIFIED:` を付けました。保守の操作だけで、Cx の処理では使いません。この試作のあと、`kvstore` に並べ替えた索引と範囲の検索を足し、`List` を続きの位置と件数を取る形にしたので、走査はなくなりました。
-- S-CSCF の未登録のプロファイルの期限を借りた台は、IMPI からプロファイルを読む必要があります。`scscf.Store` にはこの検索が無いので、実装に `UnregisteredProfile(privateID)` を足しました。
+- HSS の `List` は、16 個の `directory` の項目をすべて読み、全加入者の IMPI を並べ替えます。`kvstore` に範囲の検索が無く（11.2）、`List` に続きの位置を渡す引数が無いためです。`SIMPLIFIED:` を付けました。保守の操作だけで、Cx の処理では使いません。この試作のあと、`kvstore` に並べ替えた索引と範囲の検索を追加し、`List` を続きの位置と件数を取る形にしたので、走査はなくなりました。
+- S-CSCF の未登録のプロファイルの期限のリースを取った台は、IMPI からプロファイルを読む必要があります。`scscf.Store` にはこの検索が無いので、実装に `UnregisteredProfile(privateID)` を追加しました。
 - P-CSCF のダイアログと MMTel AS の呼の記録には、期限がありません。BYE を誰も見なかった呼の項目は残ります。各役割の `MemoryStore` と同じです。
 - P-CSCF の IP の対応付けは、`Expires` に 64×T1 を足した時刻に TTL で消えます。各役割の `MemoryStore` は、`DeleteAssociation` まで残します。S-CSCF が NOTIFY を送る前に止まった場合だけ違いが出ます。
 - `ims.UserLocks` を保存先に置く作業（11.6 の 3 つめ）は、今回の範囲に入れていません。同じ利用者を 2 台の S-CSCF が同時に処理すると、登録の書き込みは、あとに書いた台の値が残ります。このロックは、あとで 11.9 で作りました。
@@ -1052,15 +1052,15 @@ ID の比べ方は、各役割の `MemoryStore` に合わせました。IMPI は
 
 `storetest` に、役割ごとの試験の組（`SCSCF`、`PCSCF`、`IPSMGW`、`SC`、`MMTel`、`HSS`）を置きました。どの組も、状態を共有する 2 つの `Store` を受け取ります。各役割の `MemoryStore` では同じ値を 2 回渡し、実装では同じ `kvstore` の上に 2 つ作ります。同じ組が、各役割の `MemoryStore`、`kvstore.MemoryStore` の上の実装、Valkey の上の実装（`KVSTORE_VALKEY_ADDR` があるとき）の 3 つで通ります。
 
-各役割の `Store` の試験は、HSS のもの（`store_test.go` と `aka_test.go` の `TestMemoryStoreKeepsSQNOutOfPut`）だけが `Store` を直接試していました。`_test.go` は import できないので、組に写しました。ほかの役割は、役割を通した試験しか無いので、`Store` の文書から書きました。複数の台の場面として、次のことを確かめています。
+各役割の `Store` の試験は、HSS のもの（`store_test.go` と `aka_test.go` の `TestMemoryStoreKeepsSQNOutOfPut`）だけが `Store` を直接試していました。`_test.go` は import できないので、組にコピーしました。ほかの役割は、役割を通した試験しか無いので、`Store` の文書から書きました。複数の台の場面として、次のことを確かめています。
 
 - 2 台が同じ利用者の項目を同時に変えて、変更を失わない。P-CSCF のダイアログの CSeq、EPC の AF のセッション、S-CSCF の購読の集合、HSS の SQN、リポジトリのデータ、IP-SM-GW の RP-MR。
 - 1 つの項目を複数の台が同時に取って、1 台だけが成功する。`TakeDialog`、`TakeDelivery`、`TakeStatusReportRequest`、`TakePDNConnection`、`DeleteUnregisteredProfile`、同じ IMPU を持つ 2 つの `Add`。
-- 期限を 1 台だけが処理する。登録の期限と TR1N を、2 台が同時に借りる（実装の試験）。
+- 期限を 1 台だけが処理する。登録の期限と TR1N を、2 台が同時に取る（実装の試験）。
 
 #### 測った結果
 
-11.4 と同じ機械と同じ測り方で、11.1 の登録 1 回と呼 1 回の `Store` の呼び出しを、実装を通して順に行いました（`internal/kvstore/storetest/bench_test.go`）。SMS 1 通（`ipsmgw.Deliver` と配達の報告、SC の状態報告の要求）も足しました。Valkey は 9.0.8 で、永続化なし、ループバックです。5000 回を 3 回測り、その中央値を書きます。単位はマイクロ秒です。
+11.4 と同じ機械と同じ測り方で、11.1 の登録 1 回と呼 1 回の `Store` の呼び出しを、実装を通して順に行いました（`internal/kvstore/storetest/bench_test.go`）。SMS 1 通（`ipsmgw.Deliver` と配達の報告、SC の状態報告の要求）も追加しました。Valkey は 9.0.8 で、永続化なし、ループバックです。5000 回を 3 回測り、その中央値を書きます。単位はマイクロ秒です。
 
 | 流れ | `kvstore` の操作の数（うち P-CSCF） | 実装と `kvstore.MemoryStore` p50 / p99 | 実装と Valkey p50 / p99 |
 | --- | --- | --- | --- |
@@ -1073,7 +1073,7 @@ ID の比べ方は、各役割の `MemoryStore` に合わせました。IMPI は
 - 登録は、読み出し 16、書き込み 7、消去 1、比べて入れ替える操作 1、時刻の索引 4 です。11.1 の見積もり（26）より 3 回多くなりました。主に、`PutRegistration` と `PutAssociation` が、外す索引を知るために古い項目を読むことと、`DeleteChallenge` が時刻の索引から外す名前を知るために challenge を読むことの分です。
 - 呼は、読み出し 43、書き込み 2、比べて入れ替える操作 8、比べて消す操作 2 です。11.1 の見積もり（53）より 2 回多い分は、`PutDialog` が古いダイアログのポリシーのセッションを片付けるために読む分です。`PutDialog` は新しいダイアログにしか使われないので、`Store` の文書がそう約束すれば、この読み出しは省けます。
 
-各役割の `MemoryStore` に同じ組み合わせを流すと、時間が利用者の数に比例して伸びました。登録した利用者が 500 人のとき登録 183、呼 449、2000 人のとき 561 と 2336、5000 人のとき 1636 と 6205 です（p50）。`RegistrationOf` と `AssociationOfContact` が全件を走査するためです。実装では、利用者が 500 人でも 5000 人でも、登録 96 前後、呼 185 から 192 で、ほぼ変わりませんでした。
+各役割の `MemoryStore` に同じ組み合わせを実行すると、時間が利用者の数に比例して伸びました。登録した利用者が 500 人のとき登録 183、呼 449、2000 人のとき 561 と 2336、5000 人のとき 1636 と 6205 です（p50）。`RegistrationOf` と `AssociationOfContact` が全件を走査するためです。実装では、利用者が 500 人でも 5000 人でも、登録 96 前後、呼 185 から 192 で、ほぼ変わりませんでした。
 
 この数字から言えること。
 
@@ -1088,12 +1088,12 @@ ID の比べ方は、各役割の `MemoryStore` に合わせました。IMPI は
 
 1. 各役割の `Store` の操作に、`context.Context` を取り、`error` を返す形にすること。今は保存先の失敗が呼んだ側に伝わりません。
 2. 各役割のタイマー（S-CSCF の 4 つ、IP-SM-GW の TR1N）を、`time.AfterFunc` から、実装の `ClaimDue` を短い間隔で呼ぶループに替えること。ループは役割ごとに 1 つで足ります。今の時刻の関数（`registrationExpired` など）は、項目を読んで確かめる作りなので、そのまま呼べます。
-3. `scscf.Store` に、IMPI で未登録のプロファイルを読む操作を足すこと。期限を借りた台がプロファイルを読むためです。
-4. `hss.Store.List` を、続きの位置を受け取り、次の位置を返す形にすること（たとえば `List(after string, limit int) ([]Subscriber, string)`）。並び順を IMPI の順でなく「区画ごとの順」にしてよければ、1 ページで `directory` の項目を 1 つ読むだけになります。（このあと、`kvstore` に並べ替えた索引を足して、IMPI の順のまま 1 ページずつ引く形にしました。）
-5. `hss` の `publicKey` を公開すること。`hssstore` は同じ処理を写しています。
+3. `scscf.Store` に、IMPI で未登録のプロファイルを読む操作を追加すること。期限のリースを取った台がプロファイルを読むためです。
+4. `hss.Store.List` を、続きの位置を受け取り、次の位置を返す形にすること（たとえば `List(after string, limit int) ([]Subscriber, string)`）。並び順を IMPI の順でなく「区画ごとの順」にしてよければ、1 ページで `directory` の項目を 1 つ読むだけになります。（このあと、`kvstore` に並べ替えた索引を追加して、IMPI の順のまま 1 ページずつ引く形にしました。）
+5. `hss` の `publicKey` を公開すること。`hssstore` は同じ処理をコピーしています。
 6. `scscfstore` と `hssstore` が `internal/ims` を import してよいこと。`ims.CanonicalURI` で ID を比べるためです。
 7. P-CSCF が 1 つの要求の中で同じ項目を何度も読む作りを、1 回だけ読む形にすること（上の測定）。
-8. 役割の組み立て（`cmd/ims`）で、設定により `MemoryStore` と実装を切り替えること。HSS の実装は再起動のあとも加入者を持つので、設定の加入者を `Add` で足し、`ErrIdentityTaken` は無視する形になります。
+8. 役割の組み立て（`cmd/ims`）で、設定により `MemoryStore` と実装を切り替えること。HSS の実装は再起動のあとも加入者を持つので、設定の加入者を `Add` で追加し、`ErrIdentityTaken` は無視する形になります。
 
 ### 11.9 利用者ごとのロック（`internal/kvstore/kvlock`）
 
@@ -1114,7 +1114,7 @@ ID の比べ方は、各役割の `MemoryStore` に合わせました。IMPI は
 
 持っているあいだに期限を延ばし続ける処理は、作りませんでした。設計で決めたとおり、ロックの中でいちばん長い処理は Cx の往復 2 回（それぞれ応答を 5 秒まで待つ）で、15 秒に収まるためです。延ばす処理を作ると、ロックごとに goroutine が要ります。止まりかけた台のロックが延び続けないように、延ばす処理そのものにも期限が要ります。
 
-期限を過ぎてから放した台は、項目が無いか、別の版になっていることに気づき、ログに警告を書きます。番号を付けた書き込みが無いので、そのあいだに次の台が書いたものを上書きすることは防げません。設計で決めたとおり `SIMPLIFIED:` に書きました。ロックの中で SIP のトランザクションの終わり（最大 32 秒）を待つ処理を足すと、期限を超えます。
+期限を過ぎてから放した台は、項目が無いか、別の版になっていることに気づき、ログに警告を書きます。番号を付けた書き込みが無いので、そのあいだに次の台が書いたものを上書きすることは防げません。設計で決めたとおり `SIMPLIFIED:` に書きました。ロックの中で SIP のトランザクションの終わり（最大 32 秒）を待つ処理を追加すると、期限を超えます。
 
 #### 測った結果
 
@@ -1130,7 +1130,7 @@ ID の比べ方は、各役割の `MemoryStore` に合わせました。IMPI は
 この数字から言えること。
 
 - 取って放す 1 回は、保存先の往復 2 回（`CompareAndSwap` と `CompareAndDelete`）の時間です。11.4 と同じく、ほとんどが往復の時間です。
-- 今のコードでは、最初の登録 1 回で、少なくとも 5 回ロックを取ります。S-CSCF が REGISTER ごとに 1 回（401 を返すものと 200 を返すもので 2 回）と、P-CSCF からの reg イベントの SUBSCRIBE で 1 回です。HSS が MAR と SAR で 1 回ずつです。UE と AS の reg イベントの SUBSCRIBE と、IP-SM-GW が第三者登録を受けたときの処理でも、それぞれ 1 回ずつ足されます。5 回なら、往復は 10 回増えます。11.8 の 1 回あたり約 59 マイクロ秒で数えると、約 0.6 ミリ秒です（計算。役割に組み込んで測ってはいません）。
+- 今のコードでは、最初の登録 1 回で、少なくとも 5 回ロックを取ります。S-CSCF が REGISTER ごとに 1 回（401 を返すものと 200 を返すもので 2 回）と、P-CSCF からの reg イベントの SUBSCRIBE で 1 回です。HSS が MAR と SAR で 1 回ずつです。UE と AS の reg イベントの SUBSCRIBE と、IP-SM-GW が第三者登録を受けたときの処理でも、それぞれ 1 回ずつ加わります。5 回なら、往復は 10 回増えます。11.8 の 1 回あたり約 59 マイクロ秒で数えると、約 0.6 ミリ秒です（計算。役割に組み込んで測ってはいません）。
 - 登録済みの利用者への呼の処理（INVITE から BYE まで）では、S-CSCF も HSS もロックを取りません（`internal/scscf` と `internal/hss`）。そのため、呼の時間は変わりません。ロックを取るのは、未登録の利用者への着信（`unregistered.go`）と、第三者登録が失敗したときの登録の解除（`thirdparty.go`）です。
 - 同じ利用者を 2 台が取り合っても、Valkey では、1 回あたりの時間は待ち手なしの p50 の 1.2 倍から 1.4 倍ほどでした。同じ台の中の待ち手は保存先を試さないためです。ほかの台の待ち手は、放されてから最大 100 ミリ秒遅れて取ることがあります。
 
@@ -1180,25 +1180,25 @@ MMTel AS の会議は、次のとおりです。
 
 役割の側に要る変更。
 
-1. `mrfc.Store` と `mmtel.ConferenceStore` に `context.Context` と `error` を足すときは、`mrfcstore` の `CreateConference` を、保存先の失敗を「作らなかった」ではなく誤りとして返す形に直します。MRFC は 503 を返せます。
-2. どちらのインタフェースにも、全部の会議を回る操作はありません。足す必要もありません。
+1. `mrfc.Store` と `mmtel.ConferenceStore` に `context.Context` と `error` を追加するときは、`mrfcstore` の `CreateConference` を、保存先の失敗を「作らなかった」ではなく誤りとして返す形に直します。MRFC は 503 を返せます。
+2. どちらのインタフェースにも、全部の会議を回る操作はありません。追加する必要もありません。
 3. ほかの台が会議を引き継ぐ形にするときは、`mmtel.ConferenceStore` に、読んで変えて書く操作（たとえば `UpdateConference(ctx, id, change func(*ConferenceRecord)) error`）が要ります。全体を置き換える `PutConference` では、2 台の変更がぶつかったときに片方を失います。会議を引き継がない設計なので、今は要りません。
 4. `mmtel.ConferenceStore.Conference` を呼ぶ所は、この時点ではありません。ドレインの `Users` やダッシュボードで使うときも、この実装でそのまま読めます。
 
 ## 12. 継続性の測定の準備
 
-冗長構成の測定の準備の記録です。冗長構成の上書きのファイル（`deploy/redundancy/`）はできましたが、測定の結果は 12.3 の表にまだ記入していません。`deploy/redundancy/` の台の数とサービスの名前は `compose.yaml` と同じなので、12.2 の手順のうち `pcscf-1` や `scscf-*` のような台の名前を使う行は、同じ役割を複数台に分けた構成でないと実行できません。測定のスクリプトと手順は、冗長構成より前に作りました。測るものは、保存先を外に置いたときの登録と呼に足される時間、ノードを作り直したあとで戻るまでの時間、失うものです。
+冗長構成の測定の準備の記録です。冗長構成のオーバーライド用のファイル（`deploy/redundancy/`）はできましたが、測定の結果は 12.3 の表にまだ記入していません。`deploy/redundancy/` の台の数とサービスの名前は `compose.yaml` と同じなので、12.2 の手順のうち `pcscf-1` や `scscf-*` のような台の名前を使う行は、同じ役割を複数台に分けた構成でないと実行できません。測定のスクリプトと手順は、冗長構成より前に作りました。測るものは、保存先を外に置いたときの登録と呼に足される時間、ノードを作り直したあとで戻るまでの時間、失うものです。
 
-この章の測り方は、4 章の「測るもの」の表を、今の道具で行える形にしたものです。11.4 と 11.8 は `Store` の呼び出しだけを測りました。ここでは、それに加えて、網を通した登録と呼の時間を pcap から測ります。
+この章の測り方は、4 章の「測るもの」の表を、今のツールで行える形にしたものです。11.4 と 11.8 は `Store` の呼び出しだけを測りました。ここでは、それに加えて、網を通した登録と呼の時間を pcap から測ります。
 
-### 12.1 測るものと道具
+### 12.1 測るものとツール
 
-| 測るもの | 道具 | 比べるもの |
+| 測るもの | ツール | 比べるもの |
 | --- | --- | --- |
 | `Store` の操作に足される時間 | 11.4 と 11.8 の Go のベンチマーク。`go test ./internal/kvstore -run '^$' -bench . -benchtime 2000x` と、同じ形の `./internal/kvstore/storetest`。`KVSTORE_VALKEY_ADDR` があれば Valkey でも流れる | `kvstore.MemoryStore` と Valkey。保存先を別の機械に置くなら、その機械の Valkey |
 | 網を通した登録と呼の時間 | `deploy/chaos/measure/latency.sh`。`ue serve` の 2 台の UE（`phone1`、`phone2`）を制御の API で動かし、キャプチャから時間を取る | 状態をメモリに置く構成（`compose.yaml`）と、保存先に置く構成（`compose.yaml` に `deploy/redundancy/redundancy.yaml` を重ねたもの） |
 | ノードを作り直したあとで戻るまでの時間と、失うもの | `deploy/chaos/measure/recovery.sh SERVICE`。呼のあいだに `fault.sh recreate` でノードを作り直し、ダイアログの中の要求、BYE、UE への新しい呼が通るかと、その時間を記録する | 上と同じ 2 つの構成。保存先は、AOF を 1 秒ごとに同期する設定と、永続化を切った設定（`deploy/chaos/measure/store-volatile.yaml`） |
-| 保存先が届かないときの振る舞い | `fault.sh partition valkey 'scscf-*'` などで保存先を 1 つの役割から切り、`latency.sh` か UE の登録を流す | 切っているあいだと、戻したあと |
+| 保存先が届かないときの振る舞い | `fault.sh partition valkey 'scscf-*'` などで保存先を 1 つの役割から切り、`latency.sh` を実行するか、UE の登録を行う | 切っているあいだと、戻したあと |
 
 `latency.sh` の時間は、UE とネットワークのあいだのメッセージで測ります。UE 自身の処理（呼び出し音の時間、応答）が入らないようにするためです。キャプチャはブリッジ全体を 1 つのコンテナで取るもので、UE と最初のノードのあいだのメッセージは必ずブリッジを通ります。
 
@@ -1223,15 +1223,15 @@ MMTel AS の会議は、次のとおりです。
 
 測る機械、Docker と Compose の版、カーネル、回数を、結果と一緒に書きます。どの手順も、リポジトリのルートで行います。
 
-1. メモリの構成を起動します。`docker compose -f compose.yaml -f deploy/chaos/chaos.yaml build fault-tools` で道具のイメージを作り、`docker compose up -d` で起動します。
+1. メモリの構成を起動します。`docker compose -f compose.yaml -f deploy/chaos/chaos.yaml build fault-tools` でツールのイメージを作り、`docker compose up -d` で起動します。
 2. `COMPOSE_FILE=compose.yaml:deploy/chaos/chaos.yaml LABEL=memory deploy/chaos/measure/latency.sh 50` を実行し、表 12.3.1 の `memory` の行に写します。
 3. `LABEL=memory deploy/chaos/measure/recovery.sh SERVICE` を、`pcscf`、`scscf`、`mmtel`、`agw`、`icscf`、`hss` のそれぞれで実行し、表 12.3.2 に写します。
 4. 構成を `docker compose down -v` で消し、冗長構成を起動します。`COMPOSE_FILE=compose.yaml:deploy/redundancy/redundancy.yaml:deploy/chaos/chaos.yaml` にします。
 5. `LABEL=valkey latency.sh 50` を実行し、表 12.3.1 の `valkey` の行に写します。`memory` の行との差が、保存先が足す時間です。
 6. `LABEL=valkey recovery.sh SERVICE` を、`pcscf-1`、`scscf-1`、`mmtel-1`、`agw-1`、`hss-1`、`valkey` で実行し、表 12.3.2 に写します。
-7. `COMPOSE_FILE` の最後に `deploy/chaos/measure/store-volatile.yaml` を足して構成を作り直し、`LABEL=valkey-volatile recovery.sh valkey` を実行します。永続化の無い保存先を作り直したときに失うものです。
-8. 冗長構成で、`fault.sh partition valkey 'scscf-*'` のあいだに `latency.sh 5` を流し、返った応答とノードのログを表 12.3.4 に書きます。`fault.sh clear valkey` のあとで、もう一度流します。
-9. 同じ機械で、12.1 の Go のベンチマークを `kvstore.MemoryStore` と Valkey で流し、表 12.3.3 に写します。Valkey は冗長構成の保存先（ポートを公開しない場合は `docker run --network container:<保存先のコンテナ>` で同じ名前空間から）か、`--network host` で動かしたものを使い、どちらかを書きます。
+7. `COMPOSE_FILE` の最後に `deploy/chaos/measure/store-volatile.yaml` を追加して構成を作り直し、`LABEL=valkey-volatile recovery.sh valkey` を実行します。永続化の無い保存先を作り直したときに失うものです。
+8. 冗長構成で、`fault.sh partition valkey 'scscf-*'` のあいだに `latency.sh 5` を実行し、返った応答とノードのログを表 12.3.4 に書きます。`fault.sh clear valkey` のあとで、もう一度実行します。
+9. 同じ機械で、12.1 の Go のベンチマークを `kvstore.MemoryStore` と Valkey で実行し、表 12.3.3 に写します。Valkey は冗長構成の保存先（ポートを公開しない場合は `docker run --network container:<保存先のコンテナ>` で同じ名前空間から）か、`--network host` で動かしたものを使い、どちらかを書きます。
 
 冗長構成の UE は、P-CSCF の一覧を持ちます。`phone1` と `phone2` が冗長構成のどの P-CSCF を使うかは、構成に従い、結果に書きます。
 
@@ -1321,7 +1321,7 @@ MMTel AS の会議は、次のとおりです。
 | icscf | 993 ms | 1163 ms（1） | 届いた | 3422 ms（1） | 0 | なし | 21 ms（44） |
 | hss | 999 ms | 1161 ms（1） | 届いた | 20778 ms（2） | 0 | 500/INVITE が 3 | 25 ms（42） |
 
-最後に、コミットした形のスクリプトで、`compose.yaml` だけの構成でももう一度流しました。`latency.sh 10` は、register が p50 16 ms、register-2 が 7 ms、invite が 35 ms、answer が 7 ms、bye が 4 ms でした。invite だけが上の表より大きいのは、機械の負荷の揺れと見ています。`recovery.sh` は、`scscf` と `mmtel` で上の表と同じ結果（403 が 4、481 の BYE と INVITE）になりました。
+最後に、コミットした形のスクリプトで、`compose.yaml` だけの構成でももう一度実行しました。`latency.sh 10` は、register が p50 16 ms、register-2 が 7 ms、invite が 35 ms、answer が 7 ms、bye が 4 ms でした。invite だけが上の表より大きいのは、機械の負荷の揺れと見ています。`recovery.sh` は、`scscf` と `mmtel` で上の表と同じ結果（403 が 4、481 の BYE と INVITE）になりました。
 
 予行から分かったことです。
 
@@ -1334,7 +1334,7 @@ MMTel AS の会議は、次のとおりです。
 
 - `ue serve` は、応答のあとで 3 秒（`-tone` の既定）だけ音を送ります。`compose.yaml` の `phone1` と `phone2` は `-tone` を渡していないので、RTP の途切れは、作り直しの前後の 2 秒ほどしか測れません。作り直しのあとで RTP が戻るか（設計で決めた中継ノードの作り直し）を測るには、冗長構成の `phone1` と `phone2` に長い `-tone` を渡す必要があります。
 - UE の REGISTER の数は、UE の登録の期限が測定のあいだに来ないので、0 になります。UE が自分で気づいて登録し直す動きを数えるには、REGISTER の時間切れか 503 を受ける場面が要ります。
-- Go のベンチマークは、`go test ./internal/kvstore/storetest -run '^$' -bench . -benchtime 2000x` で、`kvstore.MemoryStore` の上だけを流しました。登録 1 回が 29 回の操作で p50 が 93.5 マイクロ秒、呼 1 回が 55 回で 184.5 マイクロ秒、SMS 1 通が 10 回で 16.6 マイクロ秒でした。11.8 の値とほぼ同じです。同じ機械にあった Valkey のコンテナはほかの作業のもので、使っていません。
+- Go のベンチマークは、`go test ./internal/kvstore/storetest -run '^$' -bench . -benchtime 2000x` で、`kvstore.MemoryStore` の上だけで実行しました。登録 1 回が 29 回の操作で p50 が 93.5 マイクロ秒、呼 1 回が 55 回で 184.5 マイクロ秒、SMS 1 通が 10 回で 16.6 マイクロ秒でした。11.8 の値とほぼ同じです。同じ機械にあった Valkey のコンテナはほかの作業のもので、使っていません。
 
 ### 12.5 測定に要る構成
 
@@ -1346,9 +1346,9 @@ MMTel AS の会議は、次のとおりです。
 - 11.8 の実装は、役割に組み込まれ、`deploy/redundancy/` の構成で CI が動かしています（`e2e-redundancy-registration-sms` と `e2e-redundancy-call-mrf`）。役割の中から使ったときの登録と呼の時間（4 章の pcap での測り方）は、12.3 の表に記入していないので、測っていません。
 - 11 章で、外部の保存先の候補（Valkey）を 1 台の機械の中で試作して測りました。機械をまたいだ往復、負荷をかけたとき、各役割の `Store` の実装を通した登録と呼の時間（4 章の pcap での測り方）は測っていません。方式の残りの判断は、役割に組み込んだ構成での測定のあとになります。
 - Valkey のレプリカ、Sentinel、クラスタは試していません。ホストの OS が落ちたときに AOF の 1 秒ごとの同期で失う量は、Valkey の文書の説明だけで、試していません。
-- valkey.io は、プロキシに拒まれました（403）。Valkey の文書は、同じプロジェクトの GitHub のリポジトリ（valkey-io/valkey-doc の main）から読みました。
+- valkey.io は、プロキシに拒否されました（403）。Valkey の文書は、同じプロジェクトの GitHub のリポジトリ（valkey-io/valkey-doc の main）から読みました。
 - `valkey/valkey:9.0.8-alpine` のイメージのライセンスは、Valkey の 9.0.8 のタグの COPYING（BSD 3-Clause）で確かめました。イメージに入っている Alpine のパッケージのライセンスは確かめていません。
-- 試作用のモジュール（go-redis の実装、測定の道具）は、リポジトリの外に置き、記録のあとで消しました。
+- 試作用のモジュール（go-redis の実装、測定のツール）は、リポジトリの外に置き、記録のあとで消しました。
 - TS 23.380 の 5.6（WLAN）、5.8（5GC）、6 章から 9 章（SCC AS、EPC と 5GC の障害、PCRF の障害、AS の復旧）は読んでいません。5GC（VoNR）の P-CSCF の復旧は、5GC の実装に関わります。
 - TS 24.229 5.1.1.4.1（305 を受けた UE の手順）の中身、5.4.1.5、7.6（XML の本文の表）と、P-CSCF の転送と購読の手順は読み直していません。コードのコメントと、ほかの条項の引用から書きました。
 - TS 29.228 6.1.2.1 は、復旧に関わる段落だけを読みました。「S-CSCF reassignment pending flag」の細かい条件は読み込んでいません。
@@ -1358,7 +1358,7 @@ MMTel AS の会議は、次のとおりです。
 - RFC 2782（SRV の並べ方）、RFC 3608 と RFC 3327 の本文の大半、RFC 5626（outbound）、RFC 6223（keep-alive）は読んでいません。
 - IR.92 2.2.1 の、305 と 503 での P-CSCF の選び直しは、[profiles.md](profiles.md) の記録から引きました。本文は読み直していません（www.gsma.com が 403）。
 - etcd のライセンスと、Valkey の複数台の構成の作り方は確かめていません。
-- 8 章の遅延（tc netem）は試せていません。この環境のカーネルに `sch_netem` が無く、モジュールも足せないためです。netem を掛けたときにブリッジのキャプチャにどう写るか、遅延の下で SIP と Diameter と RTP がどう動くかは、netem のあるカーネルで確かめる必要があります。その後、`scripts/e2e-fault.sh` が本物の nft と tc でパケットの損失、分断、遅延を 1 回ずつかけるようになり、CI の `e2e-fault` が動かしています。確かめているのは、ほかのノードからの ping に効くことと、qdisc が付くことです。SIP と Diameter と RTP への影響は見ていません。
+- 8 章の遅延（tc netem）は試せていません。この環境のカーネルに `sch_netem` が無く、モジュールも追加できないためです。netem を掛けたときにブリッジのキャプチャにどう写るか、遅延の下で SIP と Diameter と RTP がどう動くかは、netem のあるカーネルで確かめる必要があります。その後、`scripts/e2e-fault.sh` が本物の nft と tc でパケットの損失、分断、遅延を 1 回ずつかけるようになり、CI の `e2e-fault` が動かしています。確かめているのは、ほかのノードからの ping に効くことと、qdisc が付くことです。SIP と Diameter と RTP への影響は見ていません。
 - ホストの側の veth に掛ける方法は試していません（8 章の「遅延と損失」）。
 - Docker Desktop では何も試していません。VM のカーネルに nftables の netdev の egress のフックと netem があるか、`docker exec ... kill -QUIT 1` で起動し直すかは、確かめが要ります。egress のフックが入った Linux の版は、www.kernel.org、git.kernel.org が 403 で、wiki.nftables.org にもつながらず、確かめられませんでした。
 - 8 章の試作は cgroup v1 のホストで行いました。cgroup v2 のホストでの `docker pause` の動きは試していません。
