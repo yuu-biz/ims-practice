@@ -67,7 +67,7 @@ TS 24.173 は、各サービスの仕様の場所を示す目次のような文�
 
 - IR.92 2.3.2 は、付加サービスの設定に Ut の XCAP（TS 24.623）を使うよう求めています。XCAP Root URI が設定されていなければ、UE は TS 23.003 13.9 の形で作ります（`http://xcap.<ドメイン>`、V20.1.0 13.9.1.2）。XUI（XCAP の利用者の識別子）は、REGISTER の 200 の P-Associated-URI にある既定の IMPU です。
 - UE は 1 回の要求で 1 つのサービスだけを設定し、CDIV や CB のように `<rule>` が複数あるサービスでは 1 回に 1 つの `<rule>` だけを変えます。PUT と DELETE は If-Match を付けた条件付きの操作にします（RFC 4825 7.11）。
-- 規則を加えるのは事業者です。UE は既存の `<rule>` の子要素を変え、一致する `<rule>` が無ければ、そのサービスは提供されていないとみなし、新しい `<rule>` を文書に入れません。事業者は提供するサービスごとに、最初の文書に規則を入れておきます（2.3.2 Note 3）。止めるときは `<rule-deactivated>` を条件に足し、規則は消しません。
+- 規則を加えるのは事業者です。UE は既存の `<rule>` の子要素を変え、一致する `<rule>` が無ければ、そのサービスは提供されていないとみなし、新しい `<rule>` を文書に入れません。事業者は提供するサービスごとに、最初の文書に規則を入れておきます（2.3.2 Note 3）。止めるときは `<rule-deactivated>` を条件に追加し、規則は消しません。
 - 認証は、IR.92 2.2.2 が TS 24.623 の Ut の認証の手順に従うよう求めています。GBA（TS 33.222、TS 24.109）は推奨にとどまります（2.2.2 Note 1）。UE は、401 で認証を求められずに 2xx が返る場合にも対応します。APN が自網に向いていれば、網が UE を別の方法で確かめられるためです（2.2.2 Note 2）。
 - TS 24.623 5.2.3.1 と 5.2.3.2.1 によれば、GAA（GBA）を使わない網では、AS が RFC 7616 の HTTP Digest で利用者を認証します。資格情報をどう配るかは仕様の範囲外です。認証プロキシ（AP）を置く形（5.2.2）もあり、そのときは AP が X-3GPP-Asserted-Identity を付けて AS に渡します。
 - 文書の場所と型（TS 24.623 6.2）。AUID は `simservs.ngn.etsi.org`、既定の名前空間は `http://uri.etsi.org/ngn/params/xml/simservs/xcap`、MIME 型は `application/vnd.etsi.simservs+xml` で、文書は利用者のホームの `simservs.xml` です。したがって URI は `<XCAP Root>/simservs.ngn.etsi.org/users/<XUI>/simservs.xml` になります。所有者は `<simservs>` の直下の要素を作ることも消すこともできず、許されない操作には 409 を返します。
@@ -76,10 +76,10 @@ TS 24.173 は、各サービスの仕様の場所を示す目次のような文�
 
 ### OIP と OIR（TS 24.607）
 
-- 発信側の網（4.3.2）。UE が P-Preferred-Identity で希望を示し、P-CSCF が登録済みの IMPU と照らして P-Asserted-Identity にします。UE が何も示さなければ既定の IMPU を使います。S-CSCF は SIP URI に対応する tel URI を 2 つ目の P-Asserted-Identity として足します。
+- 発信側の網（4.3.2）。UE が P-Preferred-Identity で希望を示し、P-CSCF が登録済みの IMPU と照らして P-Asserted-Identity にします。UE が何も示さなければ既定の IMPU を使います。S-CSCF は SIP URI に対応する tel URI を 2 つ目の P-Asserted-Identity として追加します。
 - 発信側の UE（4.5.2.1）。一時的に非通知にするときは、From を `"Anonymous" <sip:anonymous@anonymous.invalid>` にし、Privacy に `id`（P-Asserted-Identity だけを隠す）か `header` を入れます。非通知が既定の契約で一時的に通知するときは、Privacy に `none` を入れます。
-- 発信側の AS（4.5.2.4）。恒久的な非通知の契約なら、AS が Privacy に `id` か `header` を入れ、`none` を取り除き、From から識別情報を消すか Privacy に `user` を足します。一時的な契約では、既定値と UE の指示を組み合わせて同じことを行います。OIR を契約していない利用者が非通知を求めたときは、事業者の方針で `403` と Warning `399 "OIR not subscribed"` を返せます。
-- 着信側の AS（4.5.2.9）。着信者が OIP を契約していなければ、P-Asserted-Identity と Privacy を取り除きます。Privacy が `id` なら、その値は残します。着信側の UE はこの値で、発信者が非通知にしたことを知るためです。`header` なら匿名にできるヘッダを匿名にし、`id` を足して `header` を取り除きます。`user` なら From などを匿名にします。このとき AS は透過的な B2BUA になることがあります。
+- 発信側の AS（4.5.2.4）。恒久的な非通知の契約なら、AS が Privacy に `id` か `header` を入れ、`none` を取り除き、From から識別情報を消すか Privacy に `user` を追加します。一時的な契約では、既定値と UE の指示を組み合わせて同じことを行います。OIR を契約していない利用者が非通知を求めたときは、事業者の方針で `403` と Warning `399 "OIR not subscribed"` を返せます。
+- 着信側の AS（4.5.2.9）。着信者が OIP を契約していなければ、P-Asserted-Identity と Privacy を取り除きます。Privacy が `id` なら、その値は残します。着信側の UE はこの値で、発信者が非通知にしたことを知るためです。`header` なら匿名にできるヘッダを匿名にし、`id` を追加して `header` を取り除きます。`user` なら From などを匿名にします。このとき AS は透過的な B2BUA になることがあります。
 - S-CSCF は着信側で、RFC 3323 と RFC 3325 の非通知を P-Asserted-Identity に掛けてもよいことになっていますが、Privacy の値は消しません（TS 24.229 5.4.3.3 step 12）。
 - 発信者の識別子に基づくサービス（ICB、ACR）は、OIP より前に動かします（4.3.3 NOTE 2）。P-Asserted-Identity が消えると、後ろのサービスが判断できなくなるためです。
 
@@ -93,7 +93,7 @@ TS 24.173 は、各サービスの仕様の場所を示す目次のような文�
 
 - AS の動作のモード（4.5.2.6.0）。To を変える必要があれば、AS は routeing B2BUA（TS 24.229 5.7.5）になります。それ以外なら SIP プロキシ（5.7.4）か routeing B2BUA のどちらでもかまいません。To を変えるのは、転送元の利用者が転送先に自分の番号を見せない場合です。
 - 転送の回数の上限（4.5.2.6.1）。History-Info の cause-param 付きの項目か index から回数を数えます。上限を超えたら、事業者の設定に従って 486 か 480 と Warning（例は "Too many diversions appeared"）で断るか、最後の転送元へ届けます。上限は TS 29.364 の事業者のデータ（`total-number-of-diversions-for-each-communication`）にあります。
-- 転送する INVITE（4.5.2.6.2）。Request-URI を転送先にし、tel URI なら `user=phone` の SIP URI に直します。Request-URI には RFC 4458 の cause-param を付けます。値は CFB が 486、CFNR が 408、CFU が 302、CFNL が 404、CFNRc が 503、応答前の CD が 480、呼び出し中の CD が 487 です（Annex C）。History-Info には、転送元と転送先の 2 項目を RFC 7044 10.3 の index の規則で足し、転送先の項目に `mp` を付けます。転送元が番号を隠すときは、項目に `history` の Privacy をエスケープして入れ、To を転送先に変えます。
+- 転送する INVITE（4.5.2.6.2）。Request-URI を転送先にし、tel URI なら `user=phone` の SIP URI に直します。Request-URI には RFC 4458 の cause-param を付けます。値は CFB が 486、CFNR が 408、CFU が 302、CFNL が 404、CFNRc が 503、応答前の CD が 480、呼び出し中の CD が 487 です（Annex C）。History-Info には、転送元と転送先の 2 項目を RFC 7044 10.3 の index の規則で追加し、転送先の項目に `mp` を付けます。転送元が番号を隠すときは、項目に `history` の Privacy をエスケープして入れ、To を転送先に変えます。
 - 転送の続け方（4.5.2.6.3）。CFU、網が判断する CFB、CFNL では、転送先への INVITE を S-CSCF に送ります。CFNR では、最初の 180 で無応答のタイマーを始めます。フォークで届いた 2 つ目以降の 180 では、タイマーをやり直しません。タイマーが切れたら、転送元への INVITE を `Reason: SIP;cause=408` を付けた CANCEL で止めて転送します。CFB（利用者が判断する場合）では、UE の 486 に ACK を返してから転送します。CFNRc では、408、503、500 が 100 以外の暫定応答の前に返ったことを「届かない」とみなします（4.5.2.6.6）。
 - 無応答のタイマーの範囲は 5 秒から 180 秒です（XML スキーマの NoReplyTimer）。既定値は事業者が決めます（4.8.1）。
 - CFNR で転送先から返った 18x に P-Early-Media が無いときは、元の early dialog で次に送るメッセージに `P-Early-Media: inactive` を付けるか、199 を送って新しい early dialog で 18x を送ります（4.5.2.6.3 item 2）。
@@ -217,9 +217,9 @@ TS 23.218 9.1.1 と TS 24.229 5.7 は、AS の動作のモードを 5 つに分�
 
 ### 構成と参照点
 
-- MRF は MRFC と MRFP に分かれます（TS 23.228 4.7）。MRFC は MRFP のメディアの資源を制御し、AS と S-CSCF から来た情報を解釈します。MRFP は Mb のベアラを扱い、メディアを混ぜ、音声ガイダンスを流し、トランスコードを行います。
-- Mr（S-CSCF と MRFC）と Mr'（AS と MRFC）は SIP です。Cr は AS と MRFC のあいだで、MRFC が AS から文書と資源を取ってきたり、メディア制御の要求と通知を交わしたりします（TS 23.218 8.2.1 から 8.2.3、9.2.4）。Mp（MRFC と MRFP）は H.248 で、プロファイルは TS 29.333 です。
-- MRB（TS 23.218、RFC 6917）は、複数の MRF から資源を割り当てる任意の機能です。このプロジェクトでは作りません。
+- MRF は MRFC と MRFP に分かれます（TS 23.228 4.7）。MRFC は MRFP のメディアのリソースを制御し、AS と S-CSCF から来た情報を解釈します。MRFP は Mb のベアラを扱い、メディアを混ぜ、音声ガイダンスを流し、トランスコードを行います。
+- Mr（S-CSCF と MRFC）と Mr'（AS と MRFC）は SIP です。Cr は AS と MRFC のあいだで、MRFC が AS から文書とリソースを取ってきたり、メディア制御の要求と通知を交わしたりします（TS 23.218 8.2.1 から 8.2.3、9.2.4）。Mp（MRFC と MRFP）は H.248 で、プロファイルは TS 29.333 です。
+- MRB（TS 23.218、RFC 6917）は、複数の MRF からリソースを割り当てる任意の機能です。このプロジェクトでは作りません。
 
 ### AS が MRFC を動かす方法
 
@@ -251,7 +251,7 @@ MSML（RFC 5707）は TS 24.229 に出てきません。3GPP が参照する方�
 
 - CAT は着信側の網のサービスですが、発信側にも機能を持てます。発信者の選んだ音が着信者の選んだ音より優先するかは、発信側の網の設定で決まります（4.2.1）。応答したら止めるか、通話中も流し続けるかは、事業者か利用者が決めます。
 - モデルは 3 つです。
-  - フォークのモデル（4.5.5.3.2）。着信側の AS は INVITE を着信者に送りながら MRF の資源を取り、自分で作った To のタグの信頼性のある 183 を発信者に送ります。183 には P-Early-Media（sendrecv か sendonly）と、`a=content:g.3gpp.cat`（RFC 4796）を付けた MRF の SDP を入れます。着信者の暫定応答は `P-Early-Media: inactive` を付けて中継します。着信者が応答したら MRF を止め、200 を中継します。発信者は 2 つの early dialog を持つことになり、手順は TS 24.628 Annex D に従います。
+  - フォークのモデル（4.5.5.3.2）。着信側の AS は INVITE を着信者に送りながら MRF のリソースを取り、自分で作った To のタグの信頼性のある 183 を発信者に送ります。183 には P-Early-Media（sendrecv か sendonly）と、`a=content:g.3gpp.cat`（RFC 4796）を付けた MRF の SDP を入れます。着信者の暫定応答は `P-Early-Media: inactive` を付けて中継します。着信者が応答したら MRF を止め、200 を中継します。発信者は 2 つの early dialog を持つことになり、手順は TS 24.628 Annex D に従います。
   - early session のモデル（4.5.5.3.3）。RFC 3959 の early-session を使います。途中のノードと発信側の UE が対応している必要があります（4.3.1.2 NOTE 1）。
   - ゲートウェイのモデル（4.5.5.3.7）。RFC 3960 と TS 24.628 Annex G に従い、AS は MRF の SDP で 18x に答え、応答のあとで UPDATE などの offer で発信者のメディアを着信者に向け直します。RFC 3960 3 は、UA が early media と通常のメディアを区別できない場合にだけ、このモデルを使うよう勧めています。
 - 音の選び方。TS 24.182 4.8 は利用者の設定を決めておらず、TS 29.364 7.2.22 にも利用者のデータがありません。音の選択はこのプロジェクトで決めるサービスのデータになります。
@@ -267,7 +267,7 @@ MSML（RFC 5707）は TS 24.229 に出てきません。3GPP が参照する方�
 
 ### MRFP の制御 API（Mp）
 
-TS 29.333 の H.248 の型を、このプロジェクトの HTTP の API に写します。既定は独自の HTTP の API にし（[docs/design/media-control.md](../design/media-control.md)）、H.248 は同じ境界の後ろに足せるようにします。
+TS 29.333 の H.248 の型を、このプロジェクトの HTTP の API に対応づけます。既定は独自の HTTP の API にし（[docs/design/media-control.md](../design/media-control.md)）、H.248 は同じ境界の後ろに追加できるようにします。
 
 - 接続の型（5.4）。MRFP は IP の一時的なターミネーションを持ち、1 つのコンテキストに複数のターミネーションを入れられます。
 - 必須のパッケージ（5.14.1）は g、root、nt、hangterm です。音声ガイダンスは H.248.9 のパッケージ（aasb など）、トーンは tonegen と cg、DTMF の検出は dd で、どれも任意です（5.14.2）。
@@ -308,7 +308,7 @@ TS 29.333 の H.248 の型を、このプロジェクトの HTTP の API に写�
 | MRFC の置き場所 | `ims` コマンドの新しい役割 `mrfc`（役割は設定で切り替える） | MMTel AS と同じ役割にまとめる。Mr' の SIP が見えなくなる |
 | MRFP の置き場所 | `internal/agw` を一般化し、IMS-AGW と同じ実装を使う。役割の名前は `mrfp` を加えるか、`agw` のまま設定で機能を選ぶ | MRFP を別に作る。中継の実装が 2 つになる |
 | AS が MRFC を動かす方法 | RFC 4240 の netann（`annc`、`conf`）を Mr' で直接送る（TS 24.229 10.2.2.2、10.2.3.2） | RFC 6230 と RFC 6231、RFC 6505。制御チャネルが TCP の別の接続になり、作る量が大きい |
-| 音声の在りか | AS が HTTP で配る URI を `play` に入れ、MRFP が取ってきて覚えておく（Cr の資源の取得、TS 24.229 10.2.2.2） | MRFP のイメージに音声を入れ、名前で指す。Cr が見えない |
+| 音声の在りか | AS が HTTP で配る URI を `play` に入れ、MRFP が取ってきて覚えておく（Cr のリソースの取得、TS 24.229 10.2.2.2） | MRFP のイメージに音声を入れ、名前で指す。Cr が見えない |
 | 呼の確立前の音声ガイダンス | AS は MRFC との dialog を 200 と ACK で確立し、発信者には 183 と `P-Early-Media: sendonly` を送る（TS 24.628 4.7.2.9.2、4.7.2.9.3、RFC 4240 3） | 確立したあとだけ流す。規制や転送の通知には使えない |
 | CAT のモデル | フォークのモデル。2 つの dialog、`a=content:g.3gpp.cat`、P-Early-Media がキャプチャで見え、IR.92 の UE の early media の要件とも合う。UE が複数の early dialog と P-Early-Media に対応する必要がある（VoLTE の手順） | ゲートウェイのモデル。UE に UPDATE が要る。RFC 3960 は勧めていない。メディアを MRFP に通したままにする形は仕様に無い |
 | 音の選択 | 独自の Service-Indication の Repository Data に音の URI を置き、XCAP の `simservs` に独自の名前空間の要素で載せる（TS 24.623 6.1、TS 29.364 7.2.0） | 加入者の設定ファイルで決め、Ut を使わない |
@@ -353,7 +353,7 @@ VoLTE の手順を前提にするもの
 3. サービスのデータの形は TS 29.364 の `MMTelServices` にし、HSS の Sh の Repository Data にだけ置きます。
 4. Ut の認証は、AS が HTTP Digest（RFC 7616）で行い、資格情報は HSS に置きます。GBA は作らず、SIMPLIFIED に書きます。
 5. 未登録の着信（HSS、I-CSCF、S-CSCF）を作ります。CFNL と、未登録の利用者への CFU に要るためです。
-6. メディア制御の API は、`internal/agw` を N 個のターミネーションを持てるように広げ、H.248 に写せる形にします。MRFP の役割は `mrfp` として足しました。
+6. メディア制御の API は、`internal/agw` を N 個のターミネーションを持てるように広げ、H.248 に対応づけられる形にします。MRFP の役割は `mrfp` として追加しました。
 7. AS から MRFC の制御には、RFC 4240 の netann を使います。
 8. CAT のモデルは、調べた時点では未決でした。実装はゲートウェイのモデル（TS 24.182 4.5.5.3.7）です。
 9. MWI と ECT の網の側は作りません。IR.92 は、網の対応を任意としているためです。
@@ -364,7 +364,7 @@ VoLTE の手順を前提にするもの
 - [profiles.md](profiles.md) の調査で、JJ-90.27（着信転送サービス（CDIV）に関する NNI 仕様、第 10.0 版）を見つけています。網間で転送の情報（History-Info など）をどう運ぶかを決めた文書と見られますが、本文は読めていません。網間接続で、接続先ごとの設定として扱う候補です（[interconnect.md](interconnect.md)）。
 - 発信者番号は P-Asserted-Identity で運び、tel URI の PAI は 1 つにします（JJ-90.30 4.3.4.1、[profiles.md](profiles.md)）。OIP と OIR の網間の扱いに関わります。
 - 端末と網のあいだ（UNI）の付加サービスを決めた TTC の標準は、見つかりませんでした。
-- 調べたとき、ttc.or.jp はメンテナンス中で（503）、Internet Archive にも該当する文書の写しが見つかりませんでした。
+- 調べたとき、ttc.or.jp はメンテナンス中で（503）、Internet Archive にも該当する文書のコピーが見つかりませんでした。
 
 ## 確かめられなかったこと
 
