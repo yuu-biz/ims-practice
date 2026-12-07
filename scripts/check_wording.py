@@ -28,7 +28,9 @@ import sys
 # The documents whose Japanese text was reworded under these rules, each
 # a regular expression that the whole path matches, so that a directory
 # can join with one line.
-CLEANED = ()
+CLEANED = (
+    r"docs/glossary\.md",
+)
 
 # A match right after 「 names the word: 「資源」 or 「（か X）」.
 NAMED = r"(?<!「)"
