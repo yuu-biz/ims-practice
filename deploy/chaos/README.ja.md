@@ -69,9 +69,9 @@ IMS のコンテナは `compose.yaml` のままで、何も変えません。ネ
 
 ### S-CSCF を止める、殺す、凍らせる
 
-1. `deploy/chaos/fault.sh stop scscf`。フィルタ `diameter` で見ると、S-CSCF が Disconnect-Peer Request（DPR）を送り、HSS が DPA を返します。そのあと TCP の接続が閉じます（FIN）。`fault.sh start scscf` で、新しい CER と CEA が続きます。
-2. `deploy/chaos/fault.sh kill scscf`。今度は DPR がありません。止まったプロセスの TCP の接続を、カーネルが FIN で閉じます。kill したノードを Docker は起動し直しません。`fault.sh start scscf` で起動します。
-3. `deploy/chaos/fault.sh crash scscf`。S-CSCF のログ（`docker compose logs scscf`）が `SIGQUIT: quit` とすべての goroutine の一覧で終わり、すぐにノードが戻ります。`docker inspect -f '{{.RestartCount}}' ims-practice-scscf-1` の値が 1 つ増えています。
+1. `deploy/chaos/fault.sh stop scscf` を実行します。フィルタ `diameter` で見ると、S-CSCF が Disconnect-Peer Request（DPR）を送り、HSS が DPA を返します。そのあと TCP の接続が閉じます（FIN）。`fault.sh start scscf` で、新しい CER と CEA が続きます。
+2. `deploy/chaos/fault.sh kill scscf` を実行します。今度は DPR がありません。止まったプロセスの TCP の接続を、カーネルが FIN で閉じます。kill したノードを Docker は起動し直しません。`fault.sh start scscf` で起動します。
+3. `deploy/chaos/fault.sh crash scscf` を実行します。S-CSCF のログ（`docker compose logs scscf`）が `SIGQUIT: quit` とすべての goroutine の一覧で終わり、すぐにノードが戻ります。`docker inspect -f '{{.RestartCount}}' ims-practice-scscf-1` の値が 1 つ増えています。
 
 ### P-CSCF が凍っているあいだに登録する
 
