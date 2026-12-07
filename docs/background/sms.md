@@ -32,7 +32,7 @@ Wireshark はソース（master、release-4.2、release-3.6）を読みました
 根拠は TS 24.341 5.3.1.2、5.3.3.4.1、B.5 と、TS 23.204 6.3 です。
 
 1. UE-A が MESSAGE を送ります。Request-URI と To は SC の PSI、From は送信者の IMPU、Content-Type は `application/vnd.3gpp.sms` です。本文は RP-DATA（MS→N）で、中に SMS-SUBMIT が入ります。UE は Call-ID を覚えておきます。
-2. S-CSCF は発信側の iFC が一致するので、Route を「AS の URI、ODI 付きの自分の URI」にして IP-SM-GW へ送ります（TS 24.229 5.4.3.2 step 5）。このとき tel URI の P-Asserted-Identity を足します（step 9a）。
+2. S-CSCF は発信側の iFC が一致するので、Route を「AS の URI、ODI 付きの自分の URI」にして IP-SM-GW へ送ります（TS 24.229 5.4.3.2 step 5）。このとき tel URI の P-Asserted-Identity を追加します（step 9a）。
 3. IP-SM-GW は終端の UA として 202 を返します（TS 24.229 5.7.2）。要求を S-CSCF に戻しません。
 4. IP-SM-GW は TPDU を SC に渡します。送信者の E.164 番号は tel URI の P-Asserted-Identity から取ります。
 5. SC が受け付けると、IP-SM-GW は新しい MESSAGE で submit report を UE-A に送ります（TS 24.341 5.3.3.4.3）。`Accept-Contact: *;+g.3gpp.smsip;require;explicit`、`Request-Disposition: fork`、元の Call-ID を入れた `In-Reply-To` を付け、本文は RP-ACK か RP-ERROR です。UE-A は 200 を返します。
@@ -114,7 +114,7 @@ Wireshark はソース（master、release-4.2、release-3.6）を読みました
 
 - `internal/cx/userdata.go` のユーザプロファイルに iFC がありません。S-CSCF はプロファイルを保存していません。
 - `sip` に MESSAGE がありません（RFC 3428）。
-- S-CSCF は Contact のパラメータを捨てているので、RFC 3841 の照合と、reg イベントの `<unknown-param>` ができません。tel URI の P-Asserted-Identity も足していません。
+- S-CSCF は Contact のパラメータを捨てているので、RFC 3841 の照合と、reg イベントの `<unknown-param>` ができません。tel URI の P-Asserted-Identity も追加していません。
 - reg イベントの購読は本人と Path にしか許していません。TS 24.229 5.4.2.1.1 は、iFC に載っている AS にも許しています。
 
 ## 設計の選択
@@ -137,7 +137,7 @@ SC のスタブは、HSS とアクセス網のスタブと同じく、差し替�
 
 IP-SM-GW と SC のスタブを作るときに、仕様の読み方を次のように決めました。
 
-- 登録。IP-SM-GW は第三者 REGISTER に 200 を返し、service-info の MSISDN を覚えて、reg イベントを購読します（TS 24.341 5.3.3.2、TS 24.229 5.7.1.1）。HSS に PUR を送るのは、`+g.3gpp.smsip` を付けた連絡先があるかどうかが NOTIFY で変わったときです。第三者 REGISTER では HSS を更新しません。購読の状態は Store に置くので、NOTIFY はどの台が受けても処理できます。購読の期間は、登録の期間に RFC 3680 4.4 の 161 秒を足した長さにします。再登録の第三者 REGISTER が届くたびにダイアログの中で購読を更新するので、購読のためのタイマーは要りません。登録が終わると、S-CSCF が NOTIFY で購読を終わらせます。PUR の User-Identity は service-info の MSISDN で、MSISDN が無いときだけ To の公開識別子にします。
+- 登録。IP-SM-GW は第三者 REGISTER に 200 を返し、service-info の MSISDN を覚えて、reg イベントを購読します（TS 24.341 5.3.3.2、TS 24.229 5.7.1.1）。HSS に PUR を送るのは、`+g.3gpp.smsip` を付けた連絡先があるかどうかが NOTIFY で変わったときです。第三者 REGISTER では HSS を更新しません。購読の状態は Store に置くので、NOTIFY はどの台が受けても処理できます。購読の期間は、登録の期間に RFC 3680 4.4 の 161 秒を足した長さにします。再登録の第三者 REGISTER が届くたびにダイアログの中で購読を更新するので、購読のためのタイマーは要りません。登録が終わると、S-CSCF が NOTIFY で購読を終わらせます。PUR の User-Identity は service-info の MSISDN で、MSISDN が無いときだけ To のパブリックユーザ識別子にします。
 - 送り先。IP-SM-GW が出す MESSAGE は Route を付けず、ホームドメインを DNS で引いて見つけた I-CSCF へ送ります。submit report は MO の MESSAGE の 1 つ目の P-Asserted-Identity へ送り、SMS-DELIVER と status report は SC が Sh で引いた tel URI へ送ります（TS 23.204 6.4 step 6）。
 - 状態。配達の途中の状態（MESSAGE の Call-ID をキーにした配達と、RP-MR の数）は IP-SM-GW の Store に置き、status report に要る値は SC の Store に置きます。delivery report を受けた台が配達を Store から取り出して終わらせるので、MESSAGE を送った台と別の台でも処理できます。delivery report を待つタイマー（TR1N、64 秒）だけは、送った台のプロセスの中で動きます。
 
@@ -182,8 +182,8 @@ IP-SM-GW は、UE がまたショートメッセージを受け取れるよう�
 | TS 29.311 V19.0.0 | サービス層の相互接続の仕様で、この知らせには触れていません。 |
 | TS 29.272 V19.6.0 5.2.5.1、7.3.49、7.3.83 | MME と SGSN は、同じ知らせを S6a と S6d の Notify-Request（NOR）で運びます。NOR-Flags の Ready for SM from MME と Ready for SM from SGSN、それに Alert-Reason（AVP コード 1434、UE_PRESENT（0）と UE_MEMORY_AVAILABLE（1））です。5.2.5.1.3 は、Alert-Reason のある NOR を受けた HSS に、MAP の Ready for SM を受けたときと同じ動きをさせます。つまり MAP-READY-FOR-SM の Diameter 版ですが、MME と SGSN のための手順で、IP-SM-GW はこのインタフェースに入りません。 |
 | TS 24.011 V20.0.0 Table 8.4（part 3）と E4 | メモリの知らせへの RP-ERROR に使える原因は 30、38、41、42、47、69、95 から 99、111 です。30（Unknown Subscriber）は、HLR に登録されていない加入者、つまり IMSI か番号が割り当てられていない加入者を示します。 |
-| TS 23.040 V20.0.0 11.2 | ReadyForSM（Alert Reason が memory available）の return error を、IP-SM-GW、MSC、SGSN が UE に返す RP-ERROR の原因に写す表です。DataMissing、UnexpectedDataValue、System Failure は 38、UnknownSubscriber は 30、FacilityNotSupported は 69、下位の層の失敗（タイマーの満了、トランザクションの中断など）は 38 です。 |
-| RFC 6733 1.3.4、2.4、11.2.1 | Diameter のアプリケーションには、IANA が割り当てた Application-Id が要ります（2.4）。実験用の Application-Id の範囲はありません。既存のアプリケーションにコマンドを足すときは、新しいアプリケーションを作らなければなりません（1.3.4、MUST）。コマンドコードの 16777214 と 16777215 は実験用で、相互接続は保証されません（11.2.1）。そのため、S6c に実験用のコマンドを足すことも、割り当ての無い Application-Id で新しいアプリケーションを作ることも、どちらも RFC 6733 の MUST に反します。 |
+| TS 23.040 V20.0.0 11.2 | ReadyForSM（Alert Reason が memory available）の return error を、IP-SM-GW、MSC、SGSN が UE に返す RP-ERROR の原因に対応づける表です。DataMissing、UnexpectedDataValue、System Failure は 38、UnknownSubscriber は 30、FacilityNotSupported は 69、下位の層の失敗（タイマーの満了、トランザクションの中断など）は 38 です。 |
+| RFC 6733 1.3.4、2.4、11.2.1 | Diameter のアプリケーションには、IANA が割り当てた Application-Id が要ります（2.4）。実験用の Application-Id の範囲はありません。既存のアプリケーションにコマンドを追加するときは、新しいアプリケーションを作らなければなりません（1.3.4、MUST）。コマンドコードの 16777214 と 16777215 は実験用で、相互接続は保証されません（11.2.1）。そのため、S6c に実験用のコマンドを追加することも、割り当ての無い Application-Id で新しいアプリケーションを作ることも、どちらも RFC 6733 の MUST に反します。 |
 
 Wireshark 4.6.9（CI のキャプチャのイメージの版）のソースも読みました。`dictionary.xml` は 16777214 を実験用のコードとして、名前を付けていません。`packet-diameter.c` は、辞書に無いコマンドに expert の警告 `diameter.cmd.code.unknown`（PI_UNDECODED、PI_WARN）を付けます。Alert-Reason（`diameter.Alert-Reason`）と User-Identifier は辞書にあります。
 
@@ -191,8 +191,8 @@ Wireshark 4.6.9（CI のキャプチャのイメージの版）のソースも�
 
 - 標準でこの 2 つの知らせを IP-SM-GW から運ぶのは、J インタフェースの MAP-READY-FOR-SM だけです。
 - Diameter で IP-SM-GW から HSS へ送る標準の手順は、S6c にも Sh にもありません。S6a と S6d には同じ知らせがありますが、MME と SGSN のものです。
-- IMS への登録で届くようになった場合だけは、Diameter の標準の道があります。IP-SM-GW が SMSRegistrationInfo の Sh-Update で自分を登録すれば、HSS は 2c のとおりに UNRI を落として SC に知らせます。
-- これまでの作りは、SMSRegistrationInfo の Sh-Update にこのプロジェクトの名前空間の要素を足して、2 つの知らせを運んでいました。標準の HSS はこの PUR を step 4b の登録として扱います。S6c に対応している印も無いので、HSS が覚えている IP-SM-GW の Diameter 名がどうなるかも定まりません。標準のメッセージの意味を変えているので、この形はやめます。
+- IMS への登録で届くようになった場合だけは、Diameter の標準の経路があります。IP-SM-GW が SMSRegistrationInfo の Sh-Update で自分を登録すれば、HSS は 2c のとおりに UNRI を落として SC に知らせます。
+- これまでの作りは、SMSRegistrationInfo の Sh-Update にこのプロジェクトの名前空間の要素を追加して、2 つの知らせを運んでいました。標準の HSS はこの PUR を step 4b の登録として扱います。S6c に対応している印も無いので、HSS が覚えている IP-SM-GW の Diameter 名がどうなるかも定まりません。標準のメッセージの意味を変えているので、この形はやめます。
 
 選んだ作りは、[docs/design/sms.md](../design/sms.md) の「IP-SM-GW から HSS への Ready-For-SM」にあります。
 
@@ -200,7 +200,7 @@ Wireshark 4.6.9（CI のキャプチャのイメージの版）のソースも�
 
 網 A の UE-A が、網 B の UE-B（MSISDN を持つ）にショートメッセージを送るとき、標準ではどのノードがどの順番で何を運ぶかを調べました。版は「読んだ資料」の表のものです。網 A は送信者の網で、SC と SMS-GMSC を持ちます。網 B は受信者のホーム網で、HSS と IP-SM-GW を持ちます。
 
-### 標準の道
+### 標準の経路
 
 MO の側（UE-A から網 A の SC まで）は、網の中の SMS と変わりません。UE-A は RP-DA に自網の SC の番号を入れ、IP-SM-GW-A が SGd の OFR で SMS-IWMSC に渡します（TS 23.204 6.3 step 6）。網をまたぐのは、SC が受信者に配達する MT の側です。
 
@@ -213,7 +213,7 @@ MO の側（UE-A から網 A の SC まで）は、網の中の SMS と変わり
    - NOTE 1 は、網のあいだの経路づけが、S6a と S6d と同じく MCC と MNC から作ったドメイン名によるものであり、MSISDN から MCC と MNC を得るのは SMS-GMSC の網の仕事であるとします。NOTE 2 は、番号ポータビリティを、番号ポータビリティのデータベースを引く途中の Diameter のエージェントで解決できるとします。
 3. 要求が受信者のホーム網に入ったら、HSS が複数あればユーザの識別子から HSS を探します（TS 29.338 5.3.1.1.3、5.4）。HSS が複数あるときは、ほかの網の SMS-GMSC から来る要求を受けるリレーやプロキシのエージェントに、この解決を行うプロキシのエージェントを設定しておきます（5.4）。そのため、SMS-GMSC と SMS Router が送る要求の Destination-Host は、ABNF で任意です。
 4. HSS は、ホーム網に SMS Router があるか、利用者の IP-SM-GW が登録されていれば、Diameter のプロキシとして SRR をその SMS Router か IP-SM-GW へ回します。宛先には SMS Router か IP-SM-GW の Diameter のアドレスを入れます（TS 29.338 5.3.1.1.3、shall）。TS 23.204 6.4 step 3a と 5.3.2 も、HSS が SRR を IP-SM-GW に回し、答えを問い合わせた側に返すとします。IP-SM-GW から来た SRR は回しません（6.4 NOTE 1）。HSS と IP-SM-GW のあいだに J か S6c を置くことは必須で、その理由がこの SRR を回すことです（TS 23.204 5.2.3）。
-5. 回された SRR を受けた IP-SM-GW は、自分の SRR で HSS に問い合わせ、受信者の IMSI と、今の MSC、SGSN、MME、SMSF のアドレスを受け取ります（TS 23.204 6.4 step 3b、5.2.3）。HSS は、IP-SM-GW から来た SRR を IP-SM-GW に回しません（6.4 NOTE 1）。TS 29.338 5.2.1.4 も、SRR を受けた SMS Router に HSS へ SRR を送らせます。一方、TS 24.341 5.3.3.3 は、IP-SM-GW が MSISDN に結び付いた公開識別子を知っていれば自分のアドレスを返すとし、HSS への問い合わせは、知らないときの手順として書きます。その問い合わせが誤りなら、IP-SM-GW はその誤りを SMS-GMSC に返します。
+5. 回された SRR を受けた IP-SM-GW は、自分の SRR で HSS に問い合わせ、受信者の IMSI と、今の MSC、SGSN、MME、SMSF のアドレスを受け取ります（TS 23.204 6.4 step 3b、5.2.3）。HSS は、IP-SM-GW から来た SRR を IP-SM-GW に回しません（6.4 NOTE 1）。TS 29.338 5.2.1.4 も、SRR を受けた SMS Router に HSS へ SRR を送らせます。一方、TS 24.341 5.3.3.3 は、IP-SM-GW が MSISDN に結び付いたパブリックユーザ識別子を知っていれば自分のアドレスを返すとし、HSS への問い合わせは、知らないときの手順として書きます。その問い合わせが誤りなら、IP-SM-GW はその誤りを SMS-GMSC に返します。
 6. IP-SM-GW は自分のアドレスで答えます（TS 23.204 5.3.1.1、TS 24.341 5.3.3.3）。MT Correlation ID を作って受信者の IMSI と一緒に覚え、SRA の User-Name に IMSI の代わりにこれを入れ、Serving-Node には自分 1 つだけを入れます（TS 23.204 6.4 step 3c、TS 29.338 Table 5.2.1.1-2、5.2.1.4）。MT Correlation ID は、受信者のホーム網の MCC（3 桁）と MNC（3 桁）に、乱数で選んだ 9 桁の Sender ID を続けたもので、IMSI と同じ形をしています。MNC が 2 桁の網では、MNC のあとに MSIN の最初の 1 桁を続けて 3 桁にします。Sender ID は、使われているあいだ一意でなければなりません（TS 23.040 3.2.7a）。本物の IMSI を送る側の網に渡さずに済み、届いた MT-Forward がどの問い合わせから来たかを確かめられます（同じ節）。GSMA IR.92 6.1 は、網の IP-SM-GW に、この問い合わせに答えることを必須にしています。
 7. SMS-GMSC は SRA の Serving-Node の Diameter 名に TFR を送ります。Destination-Host と Destination-Realm の両方を入れます（TS 29.338 6.2.2.3、6.3.1.2。TFR の Destination-Host は ABNF で必須）。User-Name は SRA で受け取った値、つまり MT Correlation ID です（TS 23.204 6.4 step 4）。SMS-GMSC は、宛先が SMS Router かどうかを知りません（6.2.2.3 NOTE 1）。
 8. IP-SM-GW は、MT Correlation ID を受けたときはドメイン選択をし、IMS を選べば、IMSI に結び付いた tel URI 宛ての MESSAGE で UE-B に届けます（TS 23.204 6.4 step 5、6）。ここから先は、網の中の MT と同じです。
@@ -238,7 +238,7 @@ MO の側（UE-A から網 A の SC まで）は、網の中の SMS と変わり
 | 網 B の HSS から網 A の SMS-IWMSC | ALR（S6c） | MWD にある SMS-SC のドメイン名 | MWD にある SMS-SC の名前（5.3.1.2） |
 | 網 B の IP-SM-GW から網 B の HSS | IP-SM-GW 自身の SRR（TS 23.204 6.4 step 3b）、RDR | HSS の realm | 任意 |
 
-- TS 23.003 13.2 が IMS のホーム網のドメイン名を `ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org` とし、19.2 が EPC のホーム網の realm を `epc.mnc<MNC>.mcc<MCC>.3gppnetwork.org` とします。MNC が 2 桁なら先頭に 0 を足して 3 桁にします。S6c を網のあいだで経路づけるときに使うのは 19.2 の形です（TS 29.338 5.3.1.1.2）。
+- TS 23.003 13.2 が IMS のホーム網のドメイン名を `ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org` とし、19.2 が EPC のホーム網の realm を `epc.mnc<MNC>.mcc<MCC>.3gppnetwork.org` とします。MNC が 2 桁なら先頭に 0 を付けて 3 桁にします。S6c を網のあいだで経路づけるときに使うのは 19.2 の形です（TS 29.338 5.3.1.1.2）。
 - GSMA IR.88 v28.0 3.1.3.4 は、国際の網での Diameter の経路づけを Destination-Realm で行い、19.2 の標準の realm を使うことを必須にしています。MCC と MNC を複数持つ網は、それぞれの realm を受けられなければならず、DEA と HSS が、その網の加入者に関わるすべての realm を受け持ちます。
 - RFC 6733 6.1.4 では、Destination-Host が無い要求は、Destination-Realm がそのノードが自分で処理すると設定した realm で、アプリケーションに対応していれば、そのノードが処理します。自分で処理する realm は設定で決まるので、HSS は自分の Origin-Realm とは別の realm（`epc.` の形）も受け持てます。
 
@@ -249,9 +249,9 @@ RFC 6733 の定めです。
 - エージェントには、リレー、プロキシ、リダイレクト、トランスレーションがあります（2.8）。リレーは、Destination-Realm などで経路表を引いて次のノードに送り、経路の AVP のほかは変えません。トランザクションの状態は持ち、セッションの状態は持ちません。どのアプリケーションも中継するので、CER で Relay の Application-Id（0xffffffff）を示します（2.8.1、2.4）。プロキシは、方針に従ってメッセージを変えられ、対応するアプリケーションだけを示します（2.8.2）。
 - 経路表の主キーは realm、副キーは Application-Id で、項目ごとに LOCAL、RELAY、PROXY、REDIRECT の扱いと、送る先のサーバーを持ちます。既定の項目を 1 つ持てます。送る先は、そのメッセージの Application-Id か Relay を示していなければならず、そうでなければ DIAMETER_UNABLE_TO_DELIVER です（2.7）。
 - 要求を受けたノードは、自分あての要求なら処理し（6.1.4）、Destination-Host が自分の相手の表にあればその相手に送り（6.1.5）、そうでなければ realm と Application-Id で経路を選びます（6.1.6）。どれもできなければ DIAMETER_UNABLE_TO_DELIVER を返します（6.1）。Destination-Host の相手が相手の表に無ければ、realm だけで経路を選びます（6.1）。
-- リレーとプロキシは、受けた要求の Route-Record に自分が入っていれば DIAMETER_LOOP_DETECTED を返し（6.1.3）、送る先の候補が Route-Record にあればその経路を避けます（6.1.7）。送るときは、要求を受け取った相手の名前を Route-Record に足し、Hop-by-Hop Identifier を自分の値に替えて、元の値と送り元を覚えます（6.1.9）。答えは元の Hop-by-Hop Identifier に戻して、要求をくれた相手に返します。失敗の Result-Code は変えません（6.2.2）。リレーは Origin-Host を変えてはなりません（6.3）。
+- リレーとプロキシは、受けた要求の Route-Record に自分が入っていれば DIAMETER_LOOP_DETECTED を返し（6.1.3）、送る先の候補が Route-Record にあればその経路を避けます（6.1.7）。送るときは、要求を受け取った相手の名前を Route-Record に追加し、Hop-by-Hop Identifier を自分の値に替えて、元の値と送り元を覚えます（6.1.9）。答えは元の Hop-by-Hop Identifier に戻して、要求をくれた相手に返します。失敗の Result-Code は変えません（6.2.2）。リレーは Origin-Host を変えてはなりません（6.3）。
 
-GSMA IR.88 v28.0 3.1.3.2 は、網の端に置く Diameter のエージェントを DEA（Diameter Edge Agent）と呼び、Diameter のアプリケーションの層で、網に出入りする唯一の地点とします。置くことを強く勧めます（必須ではありません）。DEA は、realm の経路表に従って、あるアプリケーションにはプロキシとして、ほかにはリレーとして振る舞えます。外の網の相手には Relay の Application-Id を示すことを勧めます。網どうしは、DEA どうしを直接つなぐ形（Bilateral Transport only）か、IPX の Diameter のエージェントを通す形でつなぎます（3.1.3.3）。DEA か IPX のエージェントは、網の中のノードとアドレスを外の網に見せないトポロジーの秘匿も行います（3.1.3.2）。次の宛先は、手で設定した表、NAPTR、SRV の順で探し、網どうしでは手で設定した表を勧めます（3.1.3.4）。IR.88 は EPS のローミングの文書ですが、DEA は網に出入りするすべての Diameter の口として書かれています。
+GSMA IR.88 v28.0 3.1.3.2 は、網の端に置く Diameter のエージェントを DEA（Diameter Edge Agent）と呼び、Diameter のアプリケーションの層で、網に出入りする唯一の地点とします。置くことを強く勧めます（必須ではありません）。DEA は、realm の経路表に従って、あるアプリケーションにはプロキシとして、ほかにはリレーとして振る舞えます。外の網の相手には Relay の Application-Id を示すことを勧めます。網どうしは、DEA どうしを直接つなぐ形（Bilateral Transport only）か、IPX の Diameter のエージェントを通す形でつなぎます（3.1.3.3）。DEA か IPX のエージェントは、網の中のノードとアドレスを外の網に見せないトポロジーの秘匿も行います（3.1.3.2）。次の宛先は、手動で設定した表、NAPTR、SRV の順で探し、網どうしでは手動で設定した表を勧めます（3.1.3.4）。IR.88 は EPS のローミングの文書ですが、DEA は網に出入りするすべての Diameter の口として書かれています。
 
 ### 網どうしの SMS が実際にどう運ばれているか
 
@@ -263,10 +263,10 @@ GSMA NG.111 v4.0 の記述です。
 - IMS の SMS では、IP-SM-GW が HSS から回された SRI-for-SM に自分のアドレスで答え、MT Correlation ID を IMSI の欄に入れて SC に返す流れを例に挙げています（Annex D.3）。
 - 5G の網のあいだの SMS の流れの例（Annex G.2.1）では、網 1 の SMS-GMSC が網 2 の UDM に経路を問い合わせ、網 2 の SMSF に届け、届いたあとで網 2 の UDM に配達の結果を報告しています。N32 の上のローミング（G.1）と網のあいだの接続（G.2）は、どちらも 3GPP が決めておらず、GSMA が示した案です（G.1、G.2 の冒頭）。
 
-### MSISDN の無い利用者の道
+### MSISDN の無い利用者の経路
 
 - 受信者が MSISDN を持たず SIP URI で指されるときか、送信者が MSISDN を持たないときは、送信側の IP-SM-GW がまず受信側の IMS 網へ直接届けます（TS 23.204 6.0a.1、6.3a）。受信側の網の IP-SM-GW が UE-B に届け（6.4a）、一時的な失敗なら MSISDN-less correlation ID を返し、送信側はそれと一緒にショートメッセージを SC に渡して、あとの送り直しを SC に任せます（6.3a.2）。
-- TS 24.341 5.3.3.5.2 の手順 d は、IP-SM-GW がこの道を使うのを、TP-DA が TS 23.003 の dummy MSISDN のときに限ります。そうでなければ 5.3.3.4.1 の手順（SC に渡す）に進みます。このときの MESSAGE は、IP-SM-GW 自身の SIP URI を From と P-Asserted-Identity にし、`+g.3gpp.smsip-msisdn-less` の Feature-Caps と、送信者を入れた XML と RP-DATA の multipart の本文を持ちます。
+- TS 24.341 5.3.3.5.2 の手順 d は、IP-SM-GW がこの経路を使うのを、TP-DA が TS 23.003 の dummy MSISDN のときに限ります。そうでなければ 5.3.3.4.1 の手順（SC に渡す）に進みます。このときの MESSAGE は、IP-SM-GW 自身の SIP URI を From と P-Asserted-Identity にし、`+g.3gpp.smsip-msisdn-less` の Feature-Caps と、送信者を入れた XML と RP-DATA の multipart の本文を持ちます。
 - つまり、MSISDN のある受信者に宛てたショートメッセージを、SIP で IMS 網のあいだに運ぶ手順は標準にありません。
 
 ### 国内標準（TTC）
@@ -275,9 +275,9 @@ TTC の文書は、今回も読めませんでした。ttc.or.jp は 503 を返�
 
 ### 今の作りとの差
 
-この節は、網をまたぐ SMS を標準の道に切り替える前の作りとの差です。切り替えのあとで、1 つ目の項目の SIP の道は外しました（[網をまたぐ SMS](../design/sms-interconnect.md)）。
+この節は、網をまたぐ SMS を標準の経路に切り替える前の作りとの差です。切り替えのあとで、1 つ目の項目の SIP の経路は外しました（[網をまたぐ SMS](../design/sms-interconnect.md)）。
 
-- 今の網間接続の構成（`deploy/interconnect`）では、どちらの網の IP-SM-GW も SC のスタブ（`internal/sc`）を使います。スタブは自網の HSS に利用者がいない番号を ENUM で引き、IP-SM-GW が RP-DATA を入れた MESSAGE を、受信者の番号の SIP URI に宛てて IBCF から送ります。受信側の網では、着信側の iFC が MESSAGE を IP-SM-GW に渡します。MSISDN のある利用者について、標準に無い道で運んでいます。
+- 今の網間接続の構成（`deploy/interconnect`）では、どちらの網の IP-SM-GW も SC のスタブ（`internal/sc`）を使います。スタブは自網の HSS に利用者がいない番号を ENUM で引き、IP-SM-GW が RP-DATA を入れた MESSAGE を、受信者の番号の SIP URI に宛てて IBCF から送ります。受信側の網では、着信側の iFC が MESSAGE を IP-SM-GW に渡します。MSISDN のある利用者について、標準に無い経路で運んでいます。
 - SC（`internal/smsc`）は、S6c の要求を自網の HSS の組にだけ送り、TFR を IP-SM-GW が SC に開いた接続でだけ送ります。網の外の HSS と IP-SM-GW には届きません。
 - HSS は、利用者に IP-SM-GW が登録されていれば SRR をその IP-SM-GW に回し、IP-SM-GW が自分のアドレスと MT Correlation ID で答えます（`internal/hss/s6c.go` の `forwardToIPSMGW`、`internal/ipsmgw/routing.go`）。受信者の IMSI は SC に渡りません。
 - HSS は ALR を SC が開いた接続でだけ送ります（`internal/hss/s6c.go` の `SIMPLIFIED:`）。網の外の SC には届きません。
@@ -285,7 +285,7 @@ TTC の文書は、今回も読めませんでした。ttc.or.jp は 503 を返�
 
 決めた作りは [docs/design/sms-interconnect.md](../design/sms-interconnect.md) にあります。
 
-上の差は、この調べのときのものです。いまは、`internal/diameter` に DEA のリレー（`relay.go`）があり、SC は番号の範囲でほかの網の受信者を見つけて DEA を通して S6c と SGd を送り、HSS は自網の `epc.` の realm を処理してほかの網の SC に DEA を通して ALR を送ります。網間接続の構成（`deploy/interconnect`）は、各網に DEA と SC を置き、この標準の道でショートメッセージを運びます。SC のスタブの ENUM と IBCF を通る MESSAGE の道は、どの構成も使っていません。
+上の差は、この調べのときのものです。いまは、`internal/diameter` に DEA のリレー（`relay.go`）があり、SC は番号の範囲でほかの網の受信者を見つけて DEA を通して S6c と SGd を送り、HSS は自網の `epc.` の realm を処理してほかの網の SC に DEA を通して ALR を送ります。網間接続の構成（`deploy/interconnect`）は、各網に DEA と SC を置き、この標準の経路でショートメッセージを運びます。SC のスタブの ENUM と IBCF を通る MESSAGE の経路は、どの構成も使っていません。
 
 ## 確かめられなかったこと
 
@@ -300,5 +300,5 @@ TTC の文書は、今回も読めませんでした。ttc.or.jp は 503 を返�
 - 網どうしの SMS について、TTC の国内の標準があるか。ttc.or.jp が 503 を返し、Internet Archive への接続も切られたので、JJ-90.30 の目次も読み直せていません。
 - GSMA IR.88 の v28.0 より新しい版（v29.0、v30.0）。www.gsma.com が 403 を返しました。GSMA IR.21、IR.67、IR.75、AA.51 と TS 29.305（IWF）は読んでいません。
 - DEA が行うトポロジーの秘匿の具体的な手順。IR.88 v28.0 3.1.3.2 は秘匿を行うとだけ書き、どの AVP をどう書き換えるかを決めた 3GPP の条項は見つけていません。
-- TS 29.002 の MAP の SRI-for-SM、MT-Forward-SM、ReportSM-DeliveryStatus の手順と、MAP のホームルーティングの細かい手順は読んでいません。この調べものは Diameter の道だけを扱います。
+- TS 29.002 の MAP の SRI-for-SM、MT-Forward-SM、ReportSM-DeliveryStatus の手順と、MAP のホームルーティングの細かい手順は読んでいません。この調べものは Diameter の経路だけを扱います。
 - TS 29.338 5.3.1.2 で、HSS が MWD に持つ SMS-SC の名前とドメイン名をどこから得るか。読んだ範囲には書かれていません。
