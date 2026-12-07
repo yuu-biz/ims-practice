@@ -255,7 +255,7 @@ MMTel AS が呼の経路に入ったあとは、UE 2 への ACK が UE 1 への 
 
 1 回の実行は、このホストで 2 分から 4 分ほどでした。ノードのイメージを取ってくる最初の回が長く、イメージがすでにあった 2 回目は短く済みました。キャプチャを始めてから確認を終えるまでは、どちらも 1 分半ほどです。
 
-CI のジョブの案は `deploy/k8s/ci/kind-e2e.yml.proposed` に置きました。2 つの構成を matrix で回し、pcap とログを成果物として上げます。ワークフローには入れていません。
+CI のジョブは `.github/workflows/kind.yml` にあります。2 つの構成を matrix で回し、pcap とログを成果物として上げます。
 
 ### GitHub の runner で tshark が pcap を読めなかったこと
 
@@ -306,27 +306,26 @@ CI の `kind` のワークフローの実行で、2 つの構成のどちらも�
 
 ## 11. 残っている作業
 
-この調査のあとに残っている作業です。
+この調査のあとに残っている作業です。次の作業は終わったので、表から外しました。kind の e2e を動かす CI のジョブは `.github/workflows/kind.yml` に、すべての overlay を `kubectl kustomize` でビルドして kubeconform で確かめる `deploy/k8s/check-overlays.sh` と、それを動かす CI の `kustomize` のジョブ（`.github/workflows/ci.yml`）があります。Kubernetes で動かす手順書とキャプチャの手順は、`deploy/k8s/README.md` と `deploy/k8s/README.ja.md` にあります。
 
 | 作業 | 場所 | 前提 |
 | --- | --- | --- |
 | 設定ファイルで環境変数を展開し、init コンテナを無くす | `internal/config`、`deploy/k8s` | なし |
 | EPC が P-CSCF の名前を接続のたびに引く。UE の Pod のアドレスを EPC に知らせる方法を決める | `internal/epc`、`internal/config` | 12 章の 4 |
-| kind の e2e を CI で動かす（案は `deploy/k8s/ci/kind-e2e.yml.proposed`） | `.github/workflows/` | 12 章の 5 |
-| クラスタの外の UE のための overlay（hostPort と `host_access`） | `deploy/k8s` | 12 章の 3 |
+| kind でクラスタの外の UE を扱う overlay（hostPort と `host_access`）。クラウドの overlay は同じ形を `deploy/k8s/components/edge` に持つ | `deploy/k8s` | なし |
 | ゾーンを持たない構成 (c)。P-CSCF が I-CSCF を設定で知る | `internal/pcscf`、`internal/config`、`deploy/k8s` | なし |
 | 台を増やす構成。Pod ごとの SIP の host と Origin-Host、ゾーンの Pod ごとの名前 | `deploy/k8s`、`internal/config` | 環境変数の展開、役割の状態を外に置く Store の形 |
-| Kubernetes で動かす手順書とキャプチャの手順（英語と日本語） | `docs/guide/` | なし |
 | Compose の側の DNS の 2 構成（Docker のネットワークの DNS だけ、外付けの DNS サーバー） | `compose.yaml`、`deploy/compose` | なし |
-| すべての overlay を `kubectl kustomize` でビルドし、kubeconform で確かめる。スクリプトは `deploy/k8s/check-overlays.sh`。CI のジョブの案は `deploy/k8s/ci/kustomize.yml.proposed` | `deploy/k8s`、`.github/workflows/` | なし |
 
 ## 12. 未決の論点
 
+3 と 5 は決まりました。3 は hostPort と `host_access` を採り（10 章）、クラウドの overlay が使う `deploy/k8s/components/edge` にあります。5 は kind の e2e を CI に入れ、`.github/workflows/kind.yml` にあります。
+
 1. DNS の既定の構成を (b) external-dns にするか、(a) cluster-dns にするか。(b) は Compose と同じ形で、kube-system に触りません。(a) は名前解決が 1 段で済み、クラスタの運用に近い形です。
 2. Pod のアドレスを設定に入れる方法として、設定ファイルで環境変数を展開してよいか。今は init コンテナと sed を使っています。
-3. クラスタの外の UE を扱うか。扱うなら hostPort にするか、NodePort にするか。
+3. （決まりました）クラスタの外の UE を扱うか。扱うなら hostPort にするか、NodePort にするか。
 4. EPC の加入者の静的なアドレスを Kubernetes でどう模擬するか。UE が接続するときに自分のアドレスを EPC に伝え、EPC がそれを払い出したことにする案と、Multus などで Pod にアドレスを付ける案があります。
-5. kind の e2e を CI に入れるか。入れると CI の時間が延びます。
+5. （決まりました）kind の e2e を CI に入れるか。入れると CI の時間が延びます。
 
 ## 確かめられなかったこと
 
@@ -336,10 +335,10 @@ CI の `kind` のワークフローの実行で、2 つの構成のどちらも�
 - Pod を作り直したときに、UDP の conntrack の古い項目が残って届かなくなる問題は、headless の構成では起きませんでした。ClusterIP の構成で Pod を作り直す試験はしていません。
 - Docker Desktop（Windows、macOS）の kind は試していません。extraPortMappings と、ホストから見た送信元のアドレスは確かめていません。
 - 複数ノードの kind は試していません。ノードをまたぐ通信では、CNI の経路とキャプチャの見え方が変わるはずです。
-- プロジェクトの Dockerfile でのイメージのビルドは、この環境ではプロキシの CA のため通りませんでした。ホストで作ったバイナリを入れたイメージで試しています。このため、`e2e-kind.sh` がイメージを自分で作る道と、CI のジョブの案は、どちらも動かしていません。
+- プロジェクトの Dockerfile でのイメージのビルドは、この環境ではプロキシの CA のため通りませんでした。ホストで作ったバイナリを入れたイメージで試しています。このため、`e2e-kind.sh` がイメージを自分で作る道は、この環境では動かしていません。CI の `kind` のワークフローはこの道で動きます。
 - `e2e-kind.sh` の `docker save --platform` は、このホストの Docker 29.10.0 で通りました。古い Docker でこの指定が使えないときは、指定なしで保存し直します。その道は試していません。
 - pjsua と SIPp（`images/softphone`）は Kubernetes に載せていません。
 - ダッシュボードの画面をブラウザで開いて見てはいません。API と HTML の応答だけを確かめました。
-- runner で tshark が拒まれたことは、手元の環境では再現できませんでした。手元のカーネルには AppArmor がありません。tshark のプロファイルが原因だという見立ては、プロファイルの中身、パッケージ、kind の作り、Compose との違いから組み立てたものです。次の CI の実行で、`e2e-kind.sh` が表示するプロファイルの名前を見て確かめます。
+- runner で tshark が拒まれたことは、手元の環境では再現できませんでした。手元のカーネルには AppArmor がありません。tshark のプロファイルが原因だという見立ては、プロファイルの中身、パッケージ、kind の作り、Compose との違いから組み立てたものです。CI の `kind` のワークフローのログには、`e2e-kind.sh` が表示する `tshark in the capture Pod: uid 0, AppArmor profile: tshark (enforce)` の行が出ていて、2 つの構成とも通っています。見立てどおりです。
 - 失敗した実行の成果物とジョブのログの全文は、取ってこられませんでした。置き場所の `productionresultssa3.blob.core.windows.net` に、プロキシが 403 を返しました。ジョブのログは GitHub の API から読みました。成果物はどちらも 22 個のファイルで、数を数えると pcap が入っていないようにも見えます。ただ、上のとおり `kubectl cp` の tar は拒まれないはずで、中身を見られないので確かめていません。
 - Ubuntu 26.04 の `apparmor` の版を Launchpad の API で調べようとしましたが、`api.launchpad.net` はプロキシに拒まれました（403）。`archive.ubuntu.com` のパッケージの一覧とパッケージそのもので確かめました。
