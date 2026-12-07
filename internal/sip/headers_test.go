@@ -137,6 +137,15 @@ func TestParseNameAddr(t *testing.T) {
 		{`<sip:pcscf.example;lr>;+g.3gpp.icsi-ref="urn%3Aurn-7%3A3gpp-service.ims.icsi.mmtel"`,
 			NameAddr{URI: "sip:pcscf.example;lr", Params: Params{{"+g.3gpp.icsi-ref", `"urn%3Aurn-7%3A3gpp-service.ims.icsi.mmtel"`}}}},
 		{`"say \"hi\"" <sip:a@b>`, NameAddr{DisplayName: `say "hi"`, URI: "sip:a@b"}},
+		// Schemes other than sip, with the characters RFC 3986 3.1 allows
+		// after the first letter, in any case.
+		{`<tel:+81312345678>`, NameAddr{URI: "tel:+81312345678"}},
+		{`<urn:service:sos>`, NameAddr{URI: "urn:service:sos"}},
+		{`<a+b-c.d:x>`, NameAddr{URI: "a+b-c.d:x"}},
+		{`<SIP:a@b>`, NameAddr{URI: "SIP:a@b"}},
+		// Colons after the scheme, in an IPv6 host or in a display name.
+		{`<sip:[2001:db8::1]>`, NameAddr{URI: "sip:[2001:db8::1]"}},
+		{`"A:B" <sip:a@b>`, NameAddr{DisplayName: "A:B", URI: "sip:a@b"}},
 	}
 	for _, tt := range tests {
 		got, err := ParseNameAddr(tt.in)
@@ -148,7 +157,9 @@ func TestParseNameAddr(t *testing.T) {
 			t.Errorf("ParseNameAddr(%q) = %+v, want %+v", tt.in, got, tt.want)
 		}
 	}
-	for _, bad := range []string{"", "*", "<sip:a@b", "<sip:a@b> junk"} {
+	// The scheme of a URI starts with a letter (RFC 3261 25.1), so text
+	// that has a colon but no scheme before it is no URI.
+	for _, bad := range []string{"", "*", "<sip:a@b", "<sip:a@b> junk", "<1:2>", "1:2", "<:x>", "<-a:b>", "<a_b:c>", "<a b:c>", "<[2001:db8::1]:5060>"} {
 		if _, err := ParseNameAddr(bad); err == nil {
 			t.Errorf("ParseNameAddr(%q) succeeded", bad)
 		}

@@ -1247,7 +1247,8 @@ func TestRegisterWithoutContactFetchesTheBinding(t *testing.T) {
 }
 
 // TestRegisterWithAContactThatIsNoSIPURIGets400: a Contact that names
-// the sip scheme but that the parser refuses cannot be bound: the S-CSCF
+// the sip scheme but that the parser refuses, or that has no scheme
+// at all, cannot be bound: the S-CSCF
 // could neither reach the UE at it nor hand it to the P-CSCF. A host in
 // brackets that is no IPv6 address, or a bracket left open, is malformed
 // (RFC 3261 25.1, 21.4.1); the grammar takes any digits as a port, but no
@@ -1261,6 +1262,8 @@ func TestRegisterWithAContactThatIsNoSIPURIGets400(t *testing.T) {
 		"sip:ue@[" + domain + "]",
 		"sip:ue@[2001:db8::1:5060",
 		"sip:ue@192.0.2.10:99999",
+		// No scheme: a scheme starts with a letter (RFC 3986 3.1).
+		"1:2",
 	} {
 		t.Run(contact, func(t *testing.T) {
 			h := newHarness(t, Config{})

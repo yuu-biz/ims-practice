@@ -168,10 +168,14 @@ func (i *ICSCF) register(st *sip.ServerTransaction) {
 	// REGISTER gets 400 (21.4.1) before the HSS is asked, whether the user
 	// is registered or not.
 	//
-	// The Contact URI is no such part, and is the S-CSCF's to refuse. So
-	// one that does not read, with an interval of zero, still goes to the
-	// HSS as a DE_REGISTRATION: a user who is not registered gets the 403
-	// of that, and a registered user the 400 of the S-CSCF.
+	// A Contact whose URI has no scheme is no name-addr (the addr-spec of
+	// RFC 3261 25.1 is a SIP-URI, a SIPS-URI or an absoluteURI, which
+	// starts with a scheme), so it gets the 400 like "<>". A URI that has
+	// a scheme but is otherwise malformed is no such part, and is the
+	// S-CSCF's to refuse. So one that does not read, with an interval of
+	// zero, still goes to the HSS as a DE_REGISTRATION: a user who is not
+	// registered gets the 403 of that, and a registered user the 400 of
+	// the S-CSCF.
 	uat := cx.Registration
 	if req.Get("Contact") != "" {
 		seconds, _, err := sip.RequestedExpires(req)

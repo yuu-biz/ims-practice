@@ -43,7 +43,11 @@ func ParseNameAddr(value string) (NameAddr, error) {
 			rest = ";" + rest
 		}
 	}
-	if na.URI == "" || !strings.Contains(na.URI, ":") {
+	// A URI of any scheme starts with scheme ":" (absoluteURI in RFC 3261
+	// 25.1), and the scheme starts with a letter (RFC 3986 3.1). The
+	// scheme test is shared with ParseURI. Nothing else is: the text after
+	// the colon may be empty here ("<sip:>"), which ParseURI refuses.
+	if scheme, _, ok := strings.Cut(na.URI, ":"); !ok || !isScheme(scheme) {
 		return NameAddr{}, fmt.Errorf("sip: no URI in %q", value)
 	}
 	rest = strings.TrimSpace(rest)
