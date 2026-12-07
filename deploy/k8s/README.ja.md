@@ -15,21 +15,21 @@
 | `overlays/external-dns/` | DNS の構成 (b)。Compose の `dns` と同じ、IMS 専用の DNS サーバーを置きます |
 | `overlays/cloud-aws/`、`overlays/cloud-azure/` | `deploy/cloud/` のクラスタに置く形（「クラウドで動かす」） |
 | `capture/` | ノードの tcpdump で、Pod のすべてのパケットを pcap に書きます |
-| `changes.go`、`copies.go`、`gencopies/` | `deploy/compose/` から `base/config/` と `dns/` の写しを作ります |
-| `sync_test.go`、`environments_test.go`、`cloud_test.go`、`overlays_test.go` | 写しが古いとき、workload の無い役割があるとき、クラスタの値を 2 か所以上に書いたとき、overlay に要る値が無いとき、`check-overlays.sh` がビルドしない kustomization があるときに失敗します |
+| `changes.go`、`copies.go`、`gencopies/` | `deploy/compose/` から `base/config/` と `dns/` のコピーを作ります |
+| `sync_test.go`、`environments_test.go`、`cloud_test.go`、`overlays_test.go` | コピーが古いとき、workload の無い役割があるとき、クラスタの値を 2 か所以上に書いたとき、overlay に要る値が無いとき、`check-overlays.sh` がビルドしない kustomization があるときに失敗します |
 | `check-overlays.sh` | クラスタを使わずに、すべての overlay をビルドし、出力を Kubernetes のスキーマで確かめます |
 | `e2e-kind.sh` | 専用のクラスタで登録、発着信、SMS を行い、キャプチャを確かめます |
 
 ## Docker Compose との違い
 
 - **Pod には決まったアドレスがありません。** SIP と Diameter のノードは、すべて StatefulSet と headless の Service（`clusterIP: None`）にしました。名前を引くと Pod 自身のアドレスが返るので、パケットは NAT を通らずに Pod から Pod へ届きます。各ノードには、相手が Via と Contact に書いたアドレスから相手が来たように見えます。Compose と同じです。普通の ClusterIP の Service にすると、kube-proxy の NAT が間に入ります。
-- **設定にはアドレスではなく名前を書きます。** `base/config/` のファイルは `deploy/compose/` の写しで、アドレスを Service の名前に替えてあります。アドレスでなければならない値が 2 つあり、Pod が起動するときに書き込みます。メディア中継ノードの `rtp_address`（自分の Pod のアドレス）と、EPC の `pcscf_addresses` です。
+- **設定にはアドレスではなく名前を書きます。** `base/config/` のファイルは `deploy/compose/` のコピーで、アドレスを Service の名前に替えてあります。アドレスでなければならない値が 2 つあり、Pod が起動するときに書き込みます。メディア中継ノードの `rtp_address`（自分の Pod のアドレス）と、EPC の `pcscf_addresses` です。
 - **ゾーンは Service を指します。** `dns/ims.mnc001.mcc001.3gppnetwork.org.zone` では、各ノードを `cluster.local` の Service への CNAME にしました。たとえば `icscf IN CNAME icscf.ims.svc.cluster.local.` です。NAPTR は Compose と同じです。SRV の宛先には別名を使えないので（RFC 2782）、SRV は Compose と同じノードを `_sip._udp IN SRV 10 50 5060 icscf.ims.svc.cluster.local.` のように Service の名前で指します。
 - **ims0 のブリッジはありません。** kind は Pod ごとに veth でつなぐので、キャプチャはノードのすべてのインタフェースを聞きます。
 
 ## クラスタごとに違う値
 
-いくつかの値は、クラスタごとに違います。各クラスタは、その値を `environments/<名前>/kustomization.yaml` の ConfigMap `ims-environment` として 1 回だけ書きます。そのクラスタ用の kustomization は、このディレクトリを resources に並べます。`components/` の部品が、kustomize の `replacements` で、値を使う場所へ写します。この ConfigMap は、kustomize が出力から外すので（annotation の `config.kubernetes.io/local-config`）、クラスタには届きません。
+いくつかの値は、クラスタごとに違います。各クラスタは、その値を `environments/<名前>/kustomization.yaml` の ConfigMap `ims-environment` として 1 回だけ書きます。そのクラスタ用の kustomization は、このディレクトリを resources に並べます。`components/` の部品が、kustomize の `replacements` で、値を使う場所へコピーします。この ConfigMap は、kustomize が出力から外すので（annotation の `config.kubernetes.io/local-config`）、クラスタには届きません。
 
 kind の値は `kind-cluster.yaml` のもので、誰にとっても同じです。そのため kustomization の中に直接書きます。クラウドの値は、使う人それぞれのクラスタと回線のものです。そこで `environments/aws` と `environments/azure` は、値を `values.local.env` から読みます。このファイルは Git の対象から外してあり（`.gitignore`）、リポジトリには隣の `values.local.env.example` だけがあります（「クラウドで動かす」）。
 
@@ -38,11 +38,11 @@ kind の値は `kind-cluster.yaml` のもので、誰にとっても同じです
 | `ims_dns_cluster_ip` | 10.96.0.53 | DNS サーバーの Service（`dns`、構成 a では `ims-dns`）の固定の ClusterIP、構成 (b) での IMS の Pod の `nameservers`、ゾーンの名前サーバーのアドレス |
 | `pod_cidr` | 10.244.0.0/16 | キャプチャのフィルタ |
 
-`environments/kind` は、`kind-cluster.yaml` が作るものを繰り返して書いています。2 つが食い違うときと、マニフェストがこれらの値を自分で書いているときは、`go test ./...` が失敗します。`dns/` のゾーンには kind での名前サーバーのアドレスが入っています。これは `go generate ./deploy/k8s/...` が `environments/kind` から取ったものです。そのファイルを変えたら、このコマンドをもう一度実行します。kustomize はファイルの中の 1 行だけを変えられません。そこで `components/name-server` は、名前サーバーのレコードにしか無い ` IN A ` でゾーンを分け、その後ろを置き換えます。生成の道具がこのレコードを最後に書くのは、このためです。
+`environments/kind` は、`kind-cluster.yaml` が作るものを繰り返して書いています。2 つが食い違うときと、マニフェストがこれらの値を自分で書いているときは、`go test ./...` が失敗します。`dns/` のゾーンには kind での名前サーバーのアドレスが入っています。これは `go generate ./deploy/k8s/...` が `environments/kind` から取ったものです。そのファイルを変えたら、このコマンドをもう一度実行します。kustomize はファイルの中の 1 行だけを変えられません。そこで `components/name-server` は、名前サーバーのレコードにしか無い ` IN A ` でゾーンを分け、その後ろを置き換えます。ジェネレーターがこのレコードを最後に書くのは、このためです。
 
 ## deploy/compose を変えたとき
 
-kustomize は自分のディレクトリの外のファイルを読みません。そこで `base/config/` と `dns/` に、`deploy/compose/` の役割の設定ファイルとゾーンの写しを置いています。写しは手で直さないでください。`deploy/compose/` のファイルを変えたら、リポジトリのルートで次のコマンドを実行して写しを作り直し、変更と同じコミットに入れます。
+kustomize は、kustomization があるディレクトリより外のファイルを読みません。そこで `base/config/` と `dns/` に、`deploy/compose/` の役割の設定ファイルとゾーンのコピーを置いています。コピーは手で直さないでください。`deploy/compose/` のファイルを変えたら、リポジトリのルートで次のコマンドを実行してコピーを作り直し、変更と同じコミットに入れます。
 
 ```sh
 go generate ./deploy/k8s/...
@@ -54,11 +54,11 @@ go generate ./deploy/k8s/...
 MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/src" -v ims-practice-gomod:/go/pkg/mod -w /src golang:1.27.4-alpine go generate ./deploy/k8s/...
 ```
 
-写しと元の違いは、`changes.go` の表にあるものだけです。どのキーのアドレスを Service の名前やプレースホルダーに替えるかと、その理由を書いたコメントです。写しが古いと `go test ./...` が失敗し、このコマンドを表示します。写しに compose のネットワークのアドレス（`172.28.0.x`）が残っているときも失敗します。そのときは、そのキーの項目を `changes.go` に足してください。新しい役割の設定ファイルは自動で写されます。ただし、`base/` の workload と Service はほかの役割にならって手で書き、`base/kustomization.yaml` に足します。足りないときは試験がそう知らせます。
+コピーと元の違いは、`changes.go` の表にあるものだけです。どのキーのアドレスを Service の名前やプレースホルダーに替えるかと、その理由を書いたコメントです。コピーが古いと `go test ./...` が失敗し、このコマンドを表示します。コピーに compose のネットワークのアドレス（`172.28.0.x`）が残っているときも失敗します。そのときは、そのキーの項目を `changes.go` に追加してください。新しい役割の設定ファイルは自動でコピーされます。ただし、`base/` の workload と Service はほかの役割にならって手で書き、`base/kustomization.yaml` に追加します。足りないときは試験がそう知らせます。
 
 ## 始める前に
 
-Docker、[kind](https://github.com/kubernetes-sigs/kind/releases)、[kubectl](https://kubernetes.io/docs/tasks/tools/) が要ります。kubectl には kustomize が入っているので、ほかの道具は要りません。コマンドはリポジトリのルートで実行します。
+Docker、[kind](https://github.com/kubernetes-sigs/kind/releases)、[kubectl](https://kubernetes.io/docs/tasks/tools/) が要ります。kubectl には kustomize が入っているので、ほかのツールは要りません。コマンドはリポジトリのルートで実行します。
 
 クラスタはホストのポートを使わないので、Compose と同時に動かせます。メモリが足りないときは、先に Compose を止めてください。
 
@@ -135,7 +135,7 @@ wait
 kubectl -n ims port-forward svc/lab 8080:8080
 ```
 
-http://localhost:8080 を開きます。ラボから発信するには、起動したままの模擬の UE を起こします。`ue` と `ue2` と同じ加入者を使うので、先にそちらを止めます。
+http://localhost:8080 を開きます。ラボから発信するには、起動したままになる UE シミュレータを起動します。`ue` と `ue2` と同じ加入者を使うので、先にそちらを止めます。
 
 ```sh
 kubectl -n ims scale deployment ue ue2 --replicas=0
@@ -177,7 +177,7 @@ kubectl -n ims exec pcscf-0 -c tap -- tcpdump -i eth0 -U -w - | wireshark -k -i 
 ### アドレスの読み方
 
 - 各ノードのアドレスは、その Pod の 10.244.0.0/16 のアドレスです。`kubectl -n ims get pods -o wide` で一覧できます。Pod が起動し直すと変わります。
-- キャプチャは、送った Pod からノードに入るところで、各パケットを 1 回だけ記録します（`-Q in`）。ClusterIP 宛てのパケットは、宛先が ClusterIP のままです。DNS の問い合わせは 10.96.0.10（構成 a）か 10.96.0.53（構成 b）宛て、HEP の写しはラボの ClusterIP 宛てに見えます。その応答は、送った Pod のアドレスから来たように見えます。kube-proxy が送信元を戻すのは、パケットがその Pod を出たあとだからです。そのため、Wireshark はこの DNS の応答を問い合わせと組にしません。DNS の ID で見比べてください。SIP と Diameter は ClusterIP を通らないので、両側とも Pod のアドレスです。
+- キャプチャは、送った Pod からノードに入るところで、各パケットを 1 回だけ記録します（`-Q in`）。ClusterIP 宛てのパケットは、宛先が ClusterIP のままです。DNS の問い合わせは 10.96.0.10（構成 a）か 10.96.0.53（構成 b）宛て、HEP のコピーはラボの ClusterIP 宛てに見えます。その応答は、送った Pod のアドレスから来たように見えます。kube-proxy が送信元を戻すのは、パケットがその Pod を出たあとだからです。そのため、Wireshark はこの DNS の応答を問い合わせと組にしません。DNS の ID で見比べてください。SIP と Diameter は ClusterIP を通らないので、両側とも Pod のアドレスです。
 - 構成 (b) では、ホームドメインの名前の問い合わせが 2 回見えます。ノードが DNS サーバーに問い合わせ、DNS サーバーが CNAME の先の Service の名前をクラスタの DNS に問い合わせるためです。
 - 構成 (a) では、IMS のゾーンへの問い合わせがすべてログに出ます。`kubectl -n kube-system logs deployment/coredns` で見られます。
 
@@ -201,7 +201,7 @@ deploy/k8s/e2e-kind.sh cluster-dns
 | 環境変数 | 働き |
 | --- | --- |
 | `KIND_E2E_CLUSTER` | クラスタの名前を変えます |
-| `KIND_E2E_EXTRA_CONFIG` | `kind-cluster.yaml` に足す最上位のキーを書いたファイルです。「うまく動かないとき」の 2 つのパッチなどに使います |
+| `KIND_E2E_EXTRA_CONFIG` | `kind-cluster.yaml` に追加する最上位のキーを書いたファイルです。「うまく動かないとき」の 2 つのパッチなどに使います |
 | `IMS_IMAGE`、`CAPTURE_IMAGE` | Dockerfile と `images/capture` から作り済みのイメージです。このときスクリプトはイメージを作らず、消しもしません |
 | `KIND_E2E_OUT` | pcap とログを置く場所を変えます |
 | `KIND`、`KUBECTL` | 2 つのコマンドの場所を変えます |
@@ -218,11 +218,11 @@ deploy/k8s/check-overlays.sh --require-kubeconform  # kubeconform が無けれ�
 deploy/k8s/check-overlays.sh --list                 # ビルドするものの一覧
 ```
 
-スクリプトは `deploy/k8s` の写しを作ってビルドします。写しの中の `values.local.env` は、例のファイルと同じ内容にします。自分のファイルが無くても動き、CI を含めてどこでも同じ結果になるようにするためです。自分のファイルは使いません。自分の値でビルドした結果を見るときは、`kubectl kustomize deploy/k8s/overlays/cloud-aws`（または `cloud-azure`）を実行します。例のアドレスは文書用の範囲（RFC 5737）です。これでもビルドはできます。起動のときに、kustomize ではなく P-CSCF の init コンテナが拒みます。`deploy/k8s` の kustomization のうち、どれからもビルドされないものがあると、`go test ./...` が失敗します。`.github/workflows/ci.yml` の CI のジョブ `kustomize` が、このスクリプトを動かします。クラスタは作りません。
+スクリプトは `deploy/k8s` のコピーを作ってビルドします。コピーの中の `values.local.env` は、例のファイルと同じ内容にします。自分のファイルが無くても動き、CI を含めてどこでも同じ結果になるようにするためです。自分のファイルは使いません。自分の値でビルドした結果を見るときは、`kubectl kustomize deploy/k8s/overlays/cloud-aws`（または `cloud-azure`）を実行します。例のアドレスは文書用の範囲（RFC 5737）です。これでもビルドはできます。起動のときに、kustomize ではなく P-CSCF の init コンテナが拒否します。`deploy/k8s` の kustomization のうち、どれからもビルドされないものがあると、`go test ./...` が失敗します。`.github/workflows/ci.yml` の CI のジョブ `kustomize` が、このスクリプトを動かします。クラスタは作りません。
 
 ## うまく動かないとき
 
-- **kubelet が起動せず、`kind create cluster` がコントロールプレーンを待って失敗する。** 新しい Kubernetes（kind v0.33.0 の v1.37）は、cgroup v1 のホストを拒みます。`docker info | grep Cgroup` で確かめます。`kind-cluster.yaml` を写し、次を足します。
+- **kubelet が起動せず、`kind create cluster` がコントロールプレーンを待って失敗する。** 新しい Kubernetes（kind v0.33.0 の v1.37）は、cgroup v1 のホストを拒否します。`docker info | grep Cgroup` で確かめます。`kind-cluster.yaml` をコピーし、次を追加します。
 
   ```yaml
   kubeadmConfigPatches:
@@ -231,7 +231,7 @@ deploy/k8s/check-overlays.sh --list                 # ビルドするものの�
       failCgroupV1: false
   ```
 
-- **Pod が ContainerCreating のまま、`failed to update /proc/self/oom_score_adj: Permission denied` が出る。** そのホストでは、root でも OOM のスコアを下げられません（CAP_SYS_RESOURCE がありません）。次も足します。
+- **Pod が ContainerCreating のまま、`failed to update /proc/self/oom_score_adj: Permission denied` が出る。** そのホストでは、root でも OOM のスコアを下げられません（CAP_SYS_RESOURCE がありません）。次も追加します。
 
   ```yaml
   containerdConfigPatches:
@@ -241,7 +241,7 @@ deploy/k8s/check-overlays.sh --list                 # ビルドするものの�
   ```
 
 - **`kind load docker-image` が `content digest ... not found` で失敗する。** イメージは複数のプラットフォームを持ちますが、Docker には 1 つしかありません。その 1 つを保存して入れます。`docker save --platform linux/amd64 -o coredns.tar coredns/coredns:1.12.1 && kind load image-archive coredns.tar --name ims-practice` です。
-- **キャプチャの Pod の tshark が `You don't have permission to read the file "/captures/..."` と言う。** ホストの AppArmor に `/usr/bin/tshark` のプロファイルがあります（AppArmor 5.0 に含まれ、Ubuntu 26.04 が読み込みます）。kind の Pod は AppArmor のプロファイルを持たずに動くので、キャプチャの Pod の tshark にも、このプロファイルが当たります。このプロファイルで tshark が読めるのは、`/tmp` の下にある自分のファイルだけです。`/captures` の下は読めません。`e2e-kind.sh` と同じように pcap を `/tmp` に写してから読むか、6 章のように Pod の外へ取り出します。
+- **キャプチャの Pod の tshark が `You don't have permission to read the file "/captures/..."` を出す。** ホストの AppArmor に `/usr/bin/tshark` のプロファイルがあります（AppArmor 5.0 に含まれ、Ubuntu 26.04 が読み込みます）。kind の Pod は AppArmor のプロファイルを持たずに動くので、キャプチャの Pod の tshark にも、このプロファイルが当たります。このプロファイルで tshark が読めるのは、`/tmp` の下にある自分のファイルだけです。`/captures` の下は読めません。`e2e-kind.sh` と同じように pcap を `/tmp` にコピーしてから読むか、6 章のように Pod の外へ取り出します。
 
   ```sh
   kubectl -n ims exec ds/capture -- sh -c 'cp "$(ls -t /captures/ims-*.pcap | head -n 1)" /tmp/ims.pcap && tshark -r /tmp/ims.pcap'
@@ -270,7 +270,7 @@ cp values.local.env.example values.local.env
 # values.local.env を書き換えます
 ```
 
-1 行に 1 つ、`KEY=value` の形で書きます。`#` で始まる行は注釈です。値の後ろの `#` は、値の一部になります。ファイルが無いあいだは、kustomize が `values.local.env: no such file or directory` で終わるエラーを出して止まります。例の値はすべて作り物で、どこにも届きません。全部を書き換えてください。
+1 行に 1 つ、`KEY=value` の形で書きます。`#` で始まる行は注釈です。値の後ろの `#` は、値の一部になります。ファイルが無いあいだは、kustomize が `values.local.env: no such file or directory` で終わるエラーを出して止まります。例の値はすべて架空のもので、どこにも届きません。全部を書き換えてください。
 
 | 値 | 取り出し方 |
 | --- | --- |
@@ -306,7 +306,7 @@ go run ./cmd/ue register -pcscf <edge_public_address>:5060 -password <new-passwo
 - 中継ノードの公開アドレスを SDP で受け取れるのは、`ue_public_address` から送る UE だけです。中継ノードには、access の側にどのアドレスで届くかを書く設定がありません。そのため、ほかの UE には SDP に中継ノードの Pod のアドレスが書かれ、音が届きません。
 - 1 つのノードは同じポートを 1 回しか使えないので、edge のノード 1 台に P-CSCF と中継ノードは 1 台ずつです。StatefulSet は 1 台のままにします。
 - AWS では、edge のノードが作り直されると公開アドレスが変わります。`values.local.env` の `edge_public_address` を書き直して、もう一度 apply します。
-- Pod Security Standards の baseline を強制する namespace では、hostPort の Pod は拒まれます。
+- Pod Security Standards の baseline を強制する namespace では、hostPort の Pod は拒否されます。
 - EKS では Pod が VPC のアドレスを持つので、キャプチャには VPC の中のノード自身のパケットも入ります。
 - ロードバランサーの形は比較のためだけのものです。AWS では `deploy/cloud/aws` が NLB を自分で作り、同じ hostPort へ送るので、変わるのは `edge_public_address` だけです。Azure では、`components/azure-load-balancer-sip`（と `-rtp`）を `overlays/cloud-azure` に入れます。AKS がその Service から規則を作ります。`tofu destroy` の前に Service を消してください。
 
