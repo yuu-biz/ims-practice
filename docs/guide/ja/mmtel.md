@@ -11,7 +11,7 @@
 - S-CSCF がすべての通話を MMTel AS に渡すしくみ。
 - AS が B2BUA として通話をどう扱うか。
 - 利用者が Ut の XCAP でサービスを設定する方法。
-- サービスごとの通話の流れ。識別子の通知と非通知、着信転送（CFU、CFB、CFNR、CFNL）、規制を、キャプチャで 1 つずつ読みます。
+- サービスごとの通話の流れ: 識別子の通知と非通知、着信転送（CFU、CFB、CFNR、CFNL）、規制を、キャプチャで 1 つずつ読みます。
 
 MMTel AS は業界では TAS（Telephony Application Server）や T-AS とも呼ばれます。この手順書では仕様の呼び名である MMTel AS を使います。
 
@@ -26,7 +26,7 @@ MMTel AS は業界では TAS（Telephony Application Server）や T-AS とも呼
 
 IMS の電話は MMTel のサービスです（TS 24.173）。その付加サービスは、電話網が通話のほかに昔から提供してきたものです。発信者を通知するか隠すか（OIP、OIR）、応答した相手を通知するか隠すか（TIP、TIR）、着信を転送すること（CDIV）、規制すること（CB）、通話を保留すること（HOLD）、通話中に 2 本目の着信を受けること（CW）があります。VoLTE の網がどれを提供しなければならないかは、GSMA IR.92 2.3 にあります。
 
-CSCF は経路を決めるだけです。サービスには、利用者の設定を知り、それに従って通話を変えるノードが要ります。そこでどのサービスもアプリケーションサーバー（AS）である MMTel AS の手順になっています。S-CSCF は利用者の INVITE をすべて iFC で MMTel AS に送り、AS は通話ごとに利用者の設定を Sh で HSS から読みます（TS 29.364）。AS は設定の写しを持たないので、どのインスタンスでもどの通話を受けられます。利用者は UE と AS の間の HTTP のインタフェースである Ut で、XCAP を使って設定を変えます（TS 24.623）。役割 `mmtel` はその両方を動かします。SIP のポート 5060 で AS を、HTTP のポート 80 で XCAP サーバーを動かします。
+CSCF は経路を決めるだけです。サービスには、利用者の設定を知り、それに従って通話を変えるノードが要ります。そこでどのサービスもアプリケーションサーバー（AS）である MMTel AS の手順になっています。S-CSCF は利用者の INVITE をすべて iFC で MMTel AS に送り、AS は通話ごとに利用者の設定を Sh で HSS から読みます（TS 29.364）。AS は設定のコピーを持たないので、どのインスタンスでもどの通話を受けられます。利用者は UE と AS の間の HTTP のインタフェースである Ut で、XCAP を使って設定を変えます（TS 24.623）。役割 `mmtel` はその両方を動かします。SIP のポート 5060 で AS を、HTTP のポート 80 で XCAP サーバーを動かします。
 
 IR.92 が網の対応を任意としている MWI と ECT（2.3.5、2.3.11）は作っていません。
 
@@ -68,7 +68,7 @@ IR.92 が網の対応を任意としている MWI と ECT（2.3.5、2.3.11）は
   application_server: {server_name: sip:mmtel.ims.mnc001.mcc001.3gppnetwork.org:5060, default_handling: SESSION_TERMINATED}
 ```
 
-`feature` は Annex E の要素ではありません。これらの条件が何を有効にするかを表す運用者の言葉で、HSS のノードの保守用の API が、プロファイルの名前と並べて返します（[SMS の手順書](sms.md)）。
+`feature` は Annex E の要素ではありません。これらの条件が何を有効にするかを表す運用者の言葉で、HSS のノードが持つ保守用の API が、プロファイルの名前と並べて返します（[SMS の手順書](sms.md)）。
 
 要素ごとに読みます（TS 29.228 Annex E。SMS と共通の要素は [SMS の手順書](sms.md) で説明しています）。
 
@@ -77,7 +77,7 @@ IR.92 が網の対応を任意としている MWI と ECT（2.3.5、2.3.11）は
 | `Priority` | 10 から 13 | SMS の条件（0 と 1）のあとに評価する。どの条件も 1 つの session case にしか一致しないので、4 つが競合することはない。 |
 | `ConditionTypeCNF` | `true` | グループ 0 とグループ 1 の AND（TS 29.228 B.2.3）。 |
 | `SPT` の `Method` | `INVITE` | 通話だけ。IR.92 のサービスは INVITE にだけ働く（TS 24.604 Annex B）。 |
-| `SPT` の `SessionCase` | `0`、`1`、`2`、`4` | ORIGINATING_REGISTERED は利用者がかける通話。TERMINATING_REGISTERED は利用者への通話。TERMINATING_UNREGISTERED は登録していない利用者への通話で、CFNL に要る。ORIGINATING_CDIV は利用者への通話を AS が転送したもので、転送先への発信の規制のような、利用者の発信側のサービスを受ける（TS 24.229 5.4.3.3 step 3）。 |
+| `SPT` の `SessionCase` | `0`、`1`、`2`、`4` | ORIGINATING_REGISTERED は利用者がかける通話。TERMINATING_REGISTERED は利用者への通話。TERMINATING_UNREGISTERED は登録していない利用者への通話で、CFNL に要る。ORIGINATING_CDIV は利用者への通話を AS が転送したもので、転送先への発信を規制するような、利用者の発信側のサービスを受ける（TS 24.229 5.4.3.3 step 3）。 |
 | `ServerName` | `sip:mmtel...:5060` | AS。DNS でアドレスを引く。 |
 | `DefaultHandling` | 発信側は `1`（SESSION_TERMINATED）、着信側は `0`（SESSION_CONTINUED） | 規制は確実に効かせる必要があるので、AS が応答しなければ利用者の発信は終わる。利用者への通話は AS 無しで続ける（TS 24.229 5.4.3.2 step 5、5.4.3.3 step 4）。 |
 
@@ -96,9 +96,9 @@ P-Served-User: <sip:+12025550102@ims.mnc001.mcc001.3gppnetwork.org>;orig-cdiv;re
 
 AS はこれで served user を決め（TS 24.229 5.7.1.3A）、その場合のサービスを決まった順に動かします（`internal/mmtel/sessioncase.go`）。
 
-- **orig**。まず OCB、次に OIR、応答には TIP。
-- **term**。まず ICB と ACR、次に CFU と CFNL、次に OIP と TIR、そのあと利用者への通話。その通話がどう終わったかで CFB か CFNR。
-- **orig-cdiv**。転送元の利用者の OCB。
+- **orig**: まず OCB、次に OIR、応答には TIP。
+- **term**: まず ICB と ACR、次に CFU と CFNL、次に OIP と TIR、そのあと利用者への通話。その通話がどう終わったかで CFB か CFNR。
+- **orig-cdiv**: 転送元の利用者の OCB。
 
 P-Served-User の無い INVITE は S-CSCF から来たものではないので、AS は 403 で断ります。S-CSCF は、要求が網の外に出る前に P-Served-User を取り除きます（5.4.3.2 step 14A、5.4.3.3 step 13A）。
 
@@ -133,10 +133,10 @@ MMTel AS は routeing B2BUA として動きます（TS 24.229 5.7.5）。S-CSCF 
   AS は、ボディの無い PRACK には UA と同じようにすぐ 200 を返します。そのうえで、それぞれの側の要求を、受け取った順に、前の要求に応答が来てから 1 つずつ送ります。UE と同じく、PRACK に 200 が来てから UPDATE を送るのはこのためです。そうしないと、TCP で送る大きな UPDATE が UDP で送る PRACK より先に着信側に届き、着信側は CSeq の小さい PRACK を拒否します（RFC 3261 12.2.2）。PRACK に入れた answer と、UPDATE に入れた offer が行き違うこともあります（RFC 3264）。
 
   順番は発信側と着信側で別々に守るので、着信側の要求が発信側の要求を待つことはありません。AS は自分の側で受けた 2xx にすぐ ACK を返すので、200 が UE 1 に届くより先に、ACK が UE 2 に届くことがあります。BYE は、届いたダイアログの上で AS が応答し、AS は同じ Reason を付けた新しい BYE を次のダイアログに送ります（RFC 3326 2）。
-- **信頼性のある写しは信頼性のある応答にだけ作る。** AS が着信側の暫定応答を信頼性のある写しで渡すのは、その応答が信頼性のある形で届き、かつ発信側の INVITE が 100rel を挙げているときです。100rel なしで届いた応答は、発信側にも信頼性のない写しで渡します。そうした応答のセッション記述は answer ではなく、信頼性のある写しにすると UE 1 がそれを answer と受け取り、2xx に入った本当の answer を読まなくなるためです（RFC 3261 13.2.1、RFC 3262 3）。100rel を挙げなかった発信側は 2xx だけから answer を読むので、着信側が answer を信頼性のある 183 に入れ、200 には入れなかったときは、AS はその発信側に送る 200 に 183 の answer を入れます。
-- **SDP を持つ re-INVITE と UPDATE は、もう一方の側に渡り**、その応答が戻ります。HOLD の re-INVITE もこの道を通ります（TS 24.610）。セッションタイマーを更新するボディの無い UPDATE は AS で終わります。タイマーはダイアログごとにあるためです。
+- **信頼性のあるコピーは信頼性のある応答にだけ作る。** AS が着信側の暫定応答を信頼性のあるコピーで渡すのは、その応答が信頼性のある形で届き、かつ発信側の INVITE が 100rel を提示しているときです。100rel なしで届いた応答は、発信側にも信頼性のないコピーで渡します。そうした応答のセッション記述は answer ではなく、信頼性のあるコピーにすると UE 1 がそれを answer と受け取り、2xx に入った本当の answer を読まなくなるためです（RFC 3261 13.2.1、RFC 3262 3）。100rel を提示しなかった発信側は 2xx だけから answer を読むので、着信側が answer を信頼性のある 183 に入れ、200 には入れなかったときは、AS はその発信側に送る 200 に 183 の answer を入れます。
+- **SDP を持つ re-INVITE と UPDATE は、もう一方の側に渡り**、その応答が戻ります。HOLD の re-INVITE もこの経路を通ります（TS 24.610）。セッションタイマーを更新するボディの無い UPDATE は AS で終わります。タイマーはダイアログごとにあるためです。
 
-**re-INVITE への応答は最終応答だけでなくすべて渡ります。** 着信者は offer への answer を信頼性のある 183 に入れて返し、新しいセッションの資源が確保されるのを待ってから変えることがあります（RFC 3312、TS 24.229 6.1.4.2 の項目 b）。このとき、183 と、それを確認する PRACK と、資源の確保を伝える UPDATE は、どれも AS を越えます。それぞれが自分のダイアログのメッセージとして進みます。
+**re-INVITE への応答は最終応答だけでなくすべて渡ります。** 着信者は offer への answer を信頼性のある 183 に入れて返し、新しいセッションのリソースが確保されるのを待ってから変えることがあります（RFC 3312、TS 24.229 6.1.4.2 の項目 b）。このとき、183 と、それを確認する PRACK と、リソースの確保を伝える UPDATE は、どれも AS を越えます。それぞれが自分のダイアログのメッセージとして進みます。
 
 ```text
  UE 1        UE 1 の AS       UE 2
@@ -155,7 +155,7 @@ MMTel AS は routeing B2BUA として動きます（TS 24.229 5.7.5）。S-CSCF 
  |              |-------------->|
  |              |  200          |
  |              |<--------------|
- |  UPDATE: 資源を確保した
+ |  UPDATE: リソースを確保した
  |------------->|  UPDATE       |
  |              |-------------->|
  |              |  200: answer  |
@@ -172,15 +172,15 @@ MMTel AS は routeing B2BUA として動きます（TS 24.229 5.7.5）。S-CSCF 
 
 ### 脚ごとの 183 と PRACK
 
-183 はそれが進むダイアログのもので、RSeq もそのダイアログのものです。AS は、UE 1 が自分の写しを確認してから、もう一方の脚の 183 を自分の PRACK で確認します。こうして確認は脚をまたいで伝わります（RFC 3262 4）。AS が暫定応答を信頼性のある写しで渡すのは、その応答が信頼性のある形で届き、かつ re-INVITE が 100rel を挙げているときです。100rel なしで届いた応答は、信頼性のない写しで渡します。そうした応答のセッション記述は answer ではなく、信頼性のある写しにすると UE 1 がそれを answer と受け取り、あとから来る本当の answer を読まなくなるためです（RFC 3261 13.2.1、RFC 3262 3）。
+183 はそれが進むダイアログのもので、RSeq もそのダイアログのものです。AS は、UE 1 が自分のコピーを確認してから、もう一方の脚の 183 を自分の PRACK で確認します。こうして確認は脚をまたいで伝わります（RFC 3262 4）。AS が暫定応答を信頼性のあるコピーで渡すのは、その応答が信頼性のある形で届き、かつ re-INVITE が 100rel を提示しているときです。100rel なしで届いた応答は、信頼性のないコピーで渡します。そうした応答のセッション記述は answer ではなく、信頼性のあるコピーにすると UE 1 がそれを answer と受け取り、あとから来る本当の answer を読まなくなるためです（RFC 3261 13.2.1、RFC 3262 3）。
 
 ### 100rel を提示しなかった側への SDP
 
-answer は 183 に入ったので、re-INVITE への 200 は SDP を持ちません（RFC 3262 5）。100rel を挙げなかった側は 2xx のセッション記述だけを読むので、AS はその側に送る 200 に、信頼性のある 183 の answer を入れます。AS は同じ脚で re-INVITE のあとに届いた要求を、もう一方の脚が信頼性のある暫定応答を返し、AS がそれを信頼性のある写しで渡した時点で送れるようにします。その PRACK と UPDATE が re-INVITE の最終応答を待たないようにするためです。
+answer は 183 に入ったので、re-INVITE への 200 は SDP を持ちません（RFC 3262 5）。100rel を提示しなかった側は 2xx のセッション記述だけを読むので、AS はその側に送る 200 に、信頼性のある 183 の answer を入れます。AS は同じ脚で re-INVITE のあとに届いた要求を、もう一方の脚が信頼性のある暫定応答を返し、AS がそれを信頼性のあるコピーで渡した時点で送れるようにします。その PRACK と UPDATE が re-INVITE の最終応答を待たないようにするためです。
 
 ### PRACK の時間切れ
 
-UE 1 が信頼性のある 183 を 64\*T1、32 秒の間に確認しないと、AS は re-INVITE を 500 で終えます。RFC 3262 3 が UAS にそう求めています。すると、もう一方の脚の 183 も PRACK を得られません。RFC 3262 3 は UAS に、誤りの応答を PRACK の前に送ることを認めているので、AS はもう一方の脚の誤りの応答を、その PRACK を待たずに渡します。
+UE 1 が信頼性のある 183 を 64\*T1、32 秒の間に確認しないと、AS は re-INVITE を 500 で終えます。RFC 3262 3 が UAS にそう求めています。すると、もう一方の脚の 183 も PRACK を得られません。RFC 3262 3 は UAS に、誤りの応答を PRACK の前に送ることを認めているので、AS はもう一方の脚から来た誤りの応答を、その PRACK を待たずに渡します。
 
 ### CANCEL と re-INVITE の最終応答
 
@@ -188,7 +188,7 @@ re-INVITE への CANCEL も両方の脚を越えます。AS はその CANCEL に
 
 ### 試験で確かめる応答
 
-このプロジェクトの UE は re-INVITE に最終応答だけを返し、取り消すこともないので、スクリプトのキャプチャにはこれらの流れが出てきません。`internal/b2bua` の試験が 1 つのプロセスの中で流します（`TestReliable183ToAReINVITECrossesBothLegs`、`TestAnUnreliable183ToAReINVITEIsCopiedUnreliably`、`TestAReINVITEWithout100relKeepsTheAnswerForThe2xx`、`TestTheCancelOfARelayedReInviteReachesTheFarLeg`、`TestACancelledRelayedReInviteThatTheFarLegAnswersWith2xx`、`TestACancelledRelayedReInviteBeforeAnyAnswerGetsTheFarLegsFinalResponse`）。CANCEL のシーケンス図は[網間接続の手順書](interconnect.md)にあります。
+このプロジェクトの UE は re-INVITE に最終応答だけを返し、取り消すこともないので、スクリプトのキャプチャにはこれらの流れが出てきません。`internal/b2bua` の試験が、これらの流れを 1 つのプロセスの中で動かします（`TestReliable183ToAReINVITECrossesBothLegs`、`TestAnUnreliable183ToAReINVITEIsCopiedUnreliably`、`TestAReINVITEWithout100relKeepsTheAnswerForThe2xx`、`TestTheCancelOfARelayedReInviteReachesTheFarLeg`、`TestACancelledRelayedReInviteThatTheFarLegAnswersWith2xx`、`TestACancelledRelayedReInviteBeforeAnyAnswerGetsTheFarLegsFinalResponse`）。CANCEL のシーケンス図は[網間接続の手順書](interconnect.md)にあります。
 
 ### フォークした呼の early media
 
@@ -196,13 +196,13 @@ AS が送る INVITE は、その先で分かれる（フォークする）こと
 
 そこで AS は、最初にセッション記述を送ってきたダイアログのものを渡し、ほかのダイアログの応答はセッション記述を外して渡します。ほかのダイアログの 200 も、SDP を外して発信者に届きます。ただし、信頼できる暫定応答が answer を運んでいなければ、2xx が answer を運ばなければなりません（13.2.1）。そのときの 200 には、最初のダイアログの answer をもう一度入れます。
 
-ここまでは、最初のダイアログが続いているあいだのことです。199（RFC 6228）か転送でそのダイアログが終わったあとは、発信者の offer への answer として次に届いたセッション記述を、そのまま発信者に渡します。プリコンディションを使う UAS は、発信者が資源を確保したと分かってから利用者を呼び出すので、発信者がその answer を受け取る必要があるためです（RFC 3312）。
+ここまでは、最初のダイアログが続いているあいだのことです。199（RFC 6228）か転送でそのダイアログが終わったあとは、発信者の offer への answer として次に届いたセッション記述を、そのまま発信者に渡します。プリコンディションを使う UAS は、発信者がリソースを確保したと分かってから利用者を呼び出すので、発信者がその answer を受け取る必要があるためです（RFC 3312）。
 
 ### 応答した枝へのメディア切替
 
 AS は、ダイアログごとに最後のセッション記述を保存しておきます。応答と UPDATE に入っていたものと、発信者の UPDATE と PRACK への応答に入っていたものです。そして、応答したダイアログのセッション記述で、発信者のメディアをそのダイアログに向けます。CAT があれば、トーンを止める UPDATE がこれを行います（[MRF の手順書](mrf.md)）。
 
-CAT が無ければ、発信者が 200 に ACK を返したあとで、AS は応答したダイアログのセッションを発信者に offer します。発信者が Allow に UPDATE を挙げていれば UPDATE で（RFC 3311）、挙げていなければ re-INVITE で送ります（RFC 3261 14.1）。この offer の `o=` 行は、発信者が持っているセッション記述のものと同じで、版の番号（version）だけを 1 上げます（RFC 3264 8）。この offer が発信者の offer と行き違うと、発信者は 491（Request Pending）で断ります。そのときは、RFC 3261 14.1 の時間だけ待ってから送り直します。
+CAT が無ければ、発信者が 200 に ACK を返したあとで、AS は応答したダイアログのセッションを発信者に offer します。発信者が Allow に UPDATE を入れていれば UPDATE で（RFC 3311）、入れていなければ re-INVITE で送ります（RFC 3261 14.1）。この offer の `o=` 行は、発信者が持っているセッション記述のものと同じで、版の番号（version）だけを 1 上げます（RFC 3264 8）。この offer が発信者の offer と行き違うと、発信者は 491（Request Pending）で断ります。そのときは、RFC 3261 14.1 の時間だけ待ってから送り直します。
 
 offer の無い INVITE のあとでは、応答したダイアログの 200 が、その UAS の offer を運ぶことがあります。そのときは、AS の offer への発信者の answer を、ACK に入れてその UAS に送ります（13.2.2.4）。`internal/mmtel` の試験が、この場合を見せます（`TestForkBeyondTheAS`、`TestSessionOfTheBranchThatAnswered`、`TestSessionOfTheBranchThatAnsweredAfterGlare`、`TestOfferOfTheBranchThatAnswered`、`TestToneOfAForkedCall`）。このプロジェクトのノードは、どれも INVITE をフォークしません。
 
@@ -218,7 +218,7 @@ offer の無い INVITE のあとでは、応答したダイアログの 200 が�
 http://xcap.ims.mnc001.mcc001.3gppnetwork.org/simservs.ngn.etsi.org/users/sip:+12025550102@ims.mnc001.mcc001.3gppnetwork.org/simservs.xml
 ```
 
-`http://xcap.<ホームドメイン>` は、設定が無いときに UE が作る XCAP Root URI です（TS 23.003 13.9.1.2）。利用者の部分は利用者の公開ユーザー識別子（XUI）です。`hss.yaml` が用意する文書には、IR.92 が求めるサービスがすべて入っています。CDIV と CB の規則は `<rule-deactivated/>` を付けて止めた状態で、転送先を空にして入れてあります。UE は規則を足すのではなく、規則を変えてサービスを有効にします（GSMA IR.92 2.3.2 Note 3）。
+`http://xcap.<ホームドメイン>` は、設定が無いときに UE が作る XCAP Root URI です（TS 23.003 13.9.1.2）。利用者の部分は利用者の公開ユーザー識別子（XUI）です。`hss.yaml` が用意する文書には、IR.92 が求めるサービスがすべて入っています。CDIV と CB の規則は `<rule-deactivated/>` を付けて止めた状態で、転送先を空にして入れてあります。UE は規則を追加するのではなく、規則を変えてサービスを有効にします（GSMA IR.92 2.3.2 Note 3）。
 
 ### CFU を有効にする変更
 
@@ -307,7 +307,7 @@ UE 1 は `"msg":"call progress","status":181` を、続いて `"msg":"call answe
 
 1. **UE 1 の S-CSCF が INVITE を AS に送ります**（TS 24.229 5.4.3.2 step 5）。P-Served-User と ODI を付けます。
 2. **AS が UE 1 のサービスを UDR で読みます**（TS 29.364 7.2.0、TS 29.328 6.1.1）。既定の文書では、通話は何も変わりません。
-3. **AS が新しい INVITE を送ります。これがダイアログ C2 です**（TS 24.229 5.7.5.2.1）。残りの Route、P-Asserted-Identity、どのサービスも変えないヘッダを写します。
+3. **AS が新しい INVITE を送ります。これがダイアログ C2 です**（TS 24.229 5.7.5.2.1）。残りの Route、P-Asserted-Identity、どのサービスも変えないヘッダをコピーします。
 4. **S-CSCF は ODI から通話の処理を続けます。** ENUM を引き、I-CSCF とその LIR に進みます。
 5. **UE 2 の S-CSCF が、今度は `sescase=term` で INVITE をもう一度 AS に送り**（5.4.3.3 step 4）、AS がダイアログ C3 を送り返します。そのあとは [通話の手順書](call.md) のとおりに進みます。
 6. **200 には応答した相手が入っています。** UE 2 の P-CSCF は UE 2 の応答の P-Asserted-Identity に INVITE の P-Called-Party-ID を入れ（TS 24.229 5.2.6.4.4 step 1）、UE 1 がそれを受け取ります。これが TIP で、どの利用者も既定で持っています（TS 24.608 4.5.2.4）。
@@ -316,7 +316,7 @@ UE 1 は `"msg":"call progress","status":181` を、続いて `"msg":"call answe
 
 UE 1 は OIR の既定を非通知にしてから（`ue xcap oir restricted`。`simservs/originating-identity-presentation-restriction/default-behaviour` を PUT します）発信します。hss.yaml の OIR は一時的なモードです。既定は利用者が選び、UE は `Privacy: none` を付ければ、その通話だけ識別子を通知できます（TS 24.607 4.5.2.4）。
 
-- **UE 1 の AS** は `Privacy: id` を足し、From を `"Anonymous" <sip:anonymous@anonymous.invalid>` にします（TS 24.607 4.5.2.4、RFC 3323 4.1.1.3）。P-Asserted-Identity は残します。網の中では、識別子は網が保証したままです。
+- **UE 1 の AS** は `Privacy: id` を追加し、From を `"Anonymous" <sip:anonymous@anonymous.invalid>` にします（TS 24.607 4.5.2.4、RFC 3323 4.1.1.3）。P-Asserted-Identity は残します。網の中では、識別子は網が保証したままです。
 - **UE 2 の AS** は OIP を動かします（TS 24.607 4.5.2.9）。UE 2 は OIP を持っているので、`id` を残します。発信者が識別子を隠したことを UE 2 が知るためです。
 - **UE 2 の S-CSCF** は P-Asserted-Identity を取り除きます。UE は信頼ドメインの外にあり、Privacy に `id` があるからです（TS 24.229 5.4.3.3 step 12、4.4.2。RFC 3325）。
 
@@ -398,8 +398,8 @@ UE 2 は CFNR を UE 3 に設定し、無応答のタイマーを 5 秒にして
        ... UE 3's 183, 180 and 200 back to UE 1 on C1 ...
 ```
 
-- **最初の 180 で無応答のタイマーが始まります**（TS 24.604 4.5.2.6.3 item 2）。フォークのほかの分岐から来た 180 では、タイマーをやり直しません。UE 2 は利用者を呼び出すときに 180 を送ります。183 のあとで、プリコンディションを使うときはそれが満たされてからです（RFC 3261 21.1.2。[通話の手順書](call.md) の手順 9）。タイマーの長さは UE 2 の `NoReplyTimer` で、それが無ければ hss.yaml の事業者の既定値の 20 秒です（4.8.1）。
-- **タイマーが切れると、AS は UE 2 への通話を `Reason: SIP;cause=408` を付けた CANCEL で止めます**（4.5.2.6.3 item 2）。この回では 180 の 5.0 秒あとでした。途中の CSCF はどれも、自分の CANCEL にこの Reason を写すので（RFC 3326 2）、UE 2 にも理由が伝わります。
+- **最初の 180 で無応答のタイマーが始まります**（TS 24.604 4.5.2.6.3 item 2）。フォークのほかの分岐から来た 180 では、タイマーをやり直しません。UE 2 は利用者を呼び出すときに 180 を送ります。183 のあとで、プリコンディションを使うときはそれが満たされてからです（RFC 3261 21.1.2。[通話の手順書](call.md) の手順 9）。タイマーの長さは UE 2 の `NoReplyTimer` で、それが無ければ hss.yaml にある事業者の既定値、20 秒です（4.8.1）。
+- **タイマーが切れると、AS は UE 2 への通話を `Reason: SIP;cause=408` を付けた CANCEL で止めます**（4.5.2.6.3 item 2）。この回では 180 の 5.0 秒あとでした。途中の CSCF はどれも、自分の CANCEL にこの Reason をコピーするので（RFC 3326 2）、UE 2 にも理由が伝わります。
 - **199 Early Dialog Terminated** が、ダイアログ C2 の上で UE 2 の初期ダイアログを終わらせます（RFC 6228）。UE 1 の AS は UE 1 との初期ダイアログを 1 つのまま保ち、199 を UE 1 には送りません。そのため UE 1 には、181 と UE 3 の応答が同じ初期ダイアログの上で届きます。
 - 181 から先は CFU と同じように `cause=408` で転送します。
 
@@ -417,8 +417,8 @@ CFNL が無ければ、AS は INVITE をそのまま送り返し、S-CSCF が 48
 
 ## 規制
 
-- **着信の規制（BAIC）。** UE 2 が `baic on` にします。UE 2 の AS はほかのどのサービスよりも先に着信の規制の規則を評価し（TS 24.611 4.5.2.6.1、4.6.7）、INVITE に **603 Decline** を返します。通話は UE 2 に届きません。`<anonymous/>` の条件を持つ規則（ACR）なら、代わりに **433 Anonymity Disallowed** を返します（RFC 5079）。
-- **発信の規制（BAOC）。** UE 1 が `baoc on` にします。UE 1 の AS は通話を何も変えないうちに規制し（TS 24.611 4.5.2.4.1）、**603** を返します。AS は着信者に向けた INVITE を送りません。緊急通報は規制しません。
+- **着信の規制（BAIC）**: UE 2 が `baic on` にします。UE 2 の AS はほかのどのサービスよりも先に着信の規制の規則を評価し（TS 24.611 4.5.2.6.1、4.6.7）、INVITE に **603 Decline** を返します。通話は UE 2 に届きません。`<anonymous/>` の条件を持つ規則（ACR）なら、代わりに **433 Anonymity Disallowed** を返します（RFC 5079）。
+- **発信の規制（BAOC）**: UE 1 が `baoc on` にします。UE 1 の AS は通話を何も変えないうちに規制し（TS 24.611 4.5.2.4.1）、**603** を返します。AS は着信者に向けた INVITE を送りません。緊急通報は規制しません。
 
 どちらの 603 の前にも、発信者にはアナウンスが流れます。`deploy/compose/mmtel.yaml` に、MRFC（`mrfc:`）とアナウンス（`announcement: notice`）を書いてあるためです。AS は、流す音声を Request-URI で指定した INVITE を SDP なしで MRFC に送ります（RFC 4240 3）。そのうえで、MRFP を指す SDP と `P-Early-Media: sendonly` を付けた 183 を、高信頼の暫定応答として発信者に返します（TS 24.628 4.2.4、Annex G）。発信者が PRACK で 183 を受け取ったことを伝えると、AS は MRFC に ACK を送り、MRFP がアナウンスを流し始めます。アナウンスが終わると MRFC が BYE を送り、AS は `Reason: SIP;cause=603` を付けた 603 を返します。着信の規制では、キャプチャは次のようになります。
 
@@ -475,7 +475,7 @@ AS のノードはそのための保守用の API をポート 8085 で出して
 
    `users` は AS が引き受けて、まだ終わっていない仕事の数です。ダイアログの外の INVITE 1 つが 1 つ、応答している途中の Ut の要求が 1 つずつです。利用者どうしの通話は 1 つで、AS が中継する 2 つのレグを合わせて数えます。
 
-   会議はそれを作った利用者の通話として数えます。会議はその利用者が抜けたときに終わるので、通話は会議と同じあいだ続きます（TS 24.147 5.3.2.7 の 3 番目の項目）。この台の会議に入る INVITE はそれぞれもう 1 つで、その参加者が会議にいるあいだ続きます。フォーカス宛てにダイヤルインする INVITE を数え、同じ台がその利用者の発信側のサービスも受け持つときは、そちらの通話も数えます。フォーカスが招いた参加者は数えません。招く INVITE が出ていくのは、頼んだ参加者のダイアログの中の REFER からです。
+   会議はそれを作った利用者の通話として数えます。会議はその利用者が抜けたときに終わるので、通話は会議と同じあいだ続きます（TS 24.147 5.3.2.7 の 3 番目の項目）。この台の会議に入る INVITE はそれぞれもう 1 つで、その参加者が会議にいるあいだ続きます。フォーカス宛てにダイヤルインする INVITE を数え、同じ台がその利用者の発信側のサービスも受け持つときは、そちらの通話も数えます。フォーカスが招いた参加者は数えません。招く INVITE が出ていくのは、頼んだ参加者のダイアログ内の REFER からです。
 
    Ut の要求は、XCAP のサーバーが応答しているあいだ数に入ります。HSS の文書を読むか書くあいだだけです。
 
@@ -515,18 +515,18 @@ AS のノードはそのための保守用の API をポート 8085 で出して
 
 続けるのは次のものです。
 
-- **受け持っているダイアログの中の要求**。それらの通話、その転送、保留、AS がフォーカスである会議は、そのまま終わりまで続きます。AS が持っている購読のダイアログの中の SUBSCRIBE もここに入るので、購読している利用者は持っている購読を更新したり終わらせたりできます（RFC 6665 4.1.2.3）。
-- **この台が持っている会議を宛先にした要求**。ダイヤルインして入る利用者と、抜けたあとに戻る利用者の INVITE（TS 24.147 5.3.2.4.1）、同じ URI を宛先にして、その利用者の発信側のサービスのために AS に届く INVITE、そして会議への購読を始める SUBSCRIBE です。その会議はこの台だけで動いています。URI は DNS がこの台へ導き、対話もほかの台にはないので、これらを断ると、続いている会議からその参加者を締め出すことになります。
-- **AS が転送した呼の INVITE**。S-CSCF は、転送した利用者の発信側のサービスのために、P-Served-User に `orig-cdiv` を付けてこの INVITE を AS に渡し直します（TS 24.229 5.4.3.3 の step 3）。呼は shut down の前に始まっています。また、このセッションの場合の iFC は、AS が失敗するとセッションを終わらせます。そのため、503 を返すと、続いている呼を終わらせることになります。
-- **ダイアログの外の OPTIONS**。いつもと同じように 200 を返します（RFC 3261 11.2）。ノードに何ができるかを問い合わせる要求で、ノードは生きています。
-- **XCAP のサーバーが応答し始めている Ut の要求**。
+- **受け持っているダイアログ内の要求**: それらの通話、その転送、保留、AS がフォーカスである会議は、そのまま終わりまで続きます。AS が持っている購読のダイアログ内の SUBSCRIBE もここに入るので、購読している利用者は持っている購読を更新したり終わらせたりできます（RFC 6665 4.1.2.3）。
+- **この台が持っている会議を宛先にした要求**: ダイヤルインして入る利用者と、抜けたあとに戻る利用者の INVITE（TS 24.147 5.3.2.4.1）、同じ URI を宛先にして、その利用者が発信側で受けるサービスのために AS に届く INVITE、そして会議への購読を始める SUBSCRIBE です。その会議はこの台だけで動いています。URI は DNS がこの台へ導き、対話もほかの台にはないので、これらを断ると、続いている会議からその参加者を締め出すことになります。
+- **AS が転送した呼の INVITE**: S-CSCF は、転送した利用者が発信側で受けるサービスのために、P-Served-User に `orig-cdiv` を付けてこの INVITE を AS に渡し直します（TS 24.229 5.4.3.3 の step 3）。呼は shut down の前に始まっています。また、このセッションの場合の iFC は、AS が失敗するとセッションを終わらせます。そのため、503 を返すと、続いている呼を終わらせることになります。
+- **ダイアログの外の OPTIONS**: いつもと同じように 200 を返します（RFC 3261 11.2）。ノードに何ができるかを問い合わせる要求で、ノードは生きています。
+- **XCAP のサーバーが応答し始めている Ut の要求**
 
 503 を返すのは次のものです。
 
-- **新しい通話の INVITE**。上のシーケンス図のように、受け持つ利用者の iFC が AS に送るものです。
-- **会議のファクトリ URI 宛ての INVITE**。この台に会議を作る要求です（TS 24.147 5.3.2.3.1）。
-- **この台が持っていない会議の URI 宛ての INVITE と、購読を始める SUBSCRIBE**。この台にとってはほかのセッションと同じく新しいものです。会議は終わるときに URI を手放します（5.3.2.7）。
-- **新しい Ut の要求**。XCAP のサーバーは AS の隣で別の待ち受けに立っていて、管理上の状態は AS のものを使うので、AS を運用から外すと Ut も外れます。`docker compose run --no-deps --rm ue xcap get` は、設定ではなく HTTP の 503 を、Retry-After を付けて受け取ります。この状態は、計画した保守のためにサーバーが今その要求を扱えないことを表し、Retry-After は、クライアントがどれだけ待つべきかを表します（RFC 9110 15.6.4、10.2.3）。利用者が失うものはありません。設定の文書は HSS にあってどの台も読み書きするので、同じ要求はほかのどの台からでも同じ文書に届きます。そして X.731 のいう `LOCKED` はどの利用者にも応じない状態で、だからこそ運用者はその台を止められます。
+- **新しい通話の INVITE**: 上のシーケンス図のように、受け持つ利用者の iFC が AS に送るものです。
+- **会議のファクトリ URI 宛ての INVITE**: この台に会議を作る要求です（TS 24.147 5.3.2.3.1）。
+- **この台が持っていない会議の URI 宛ての INVITE と、購読を始める SUBSCRIBE**: この台にとってはほかのセッションと同じく新しいものです。会議は終わるときに URI を手放します（5.3.2.7）。
+- **新しい Ut の要求**: XCAP のサーバーは AS の隣で別の待ち受けに立っていて、管理上の状態は AS のものを使うので、AS を運用から外すと Ut も外れます。`docker compose run --no-deps --rm ue xcap get` は、設定ではなく HTTP の 503 を、Retry-After を付けて受け取ります。この状態は、計画した保守のためにサーバーが今その要求を扱えないことを表し、Retry-After は、クライアントがどれだけ待つべきかを表します（RFC 9110 15.6.4、10.2.3）。利用者が失うものはありません。設定の文書は HSS にあってどの台も読み書きするので、同じ要求はほかのどの台からでも同じ文書に届きます。そして X.731 のいう `LOCKED` はどの利用者にも応じない状態で、だからこそ運用者はその台を止められます。
 
 3. 同じ要求に `UNLOCKED` を入れて、AS の lock を解きます。
 
@@ -549,7 +549,7 @@ Wireshark では、`sip.Status-Code == 503 && ip.src == 172.28.0.75` で AS の 
 | --- | --- |
 | `sip.P-Served-User` | S-CSCF が AS に送る INVITE。`sip.P-Served-User contains "orig-cdiv"` は転送のあとの INVITE、`contains "regstate=unreg"` は登録していない利用者のための INVITE。 |
 | `sip.Route contains "odi="` | S-CSCF のオリジナルダイアログ識別子を付けた、AS への要求。 |
-| `sip.P-Charging-Vector` | 網の中にとどまる課金の情報。P-CSCF は UE に送るものから P-Charging-Vector を消します。`contains "icid-value=<1 つの通話の値>"` を足すと、その通話のすべてのダイアログが見つかります。 |
+| `sip.P-Charging-Vector` | 網の中にとどまる課金の情報。P-CSCF は UE に送るものから P-Charging-Vector を消します。`contains "icid-value=<1 つの通話の値>"` を追加すると、その通話のすべてのダイアログが見つかります。 |
 | `sip.History-Info` | 転送した INVITE と、転送を知らせる 181 と 200。 |
 | `sip.r-uri contains "cause="` | RFC 4458 の理由を付けた、転送した INVITE。 |
 | `sip.Status-Code == 181` | 転送の通知。 |
@@ -569,7 +569,7 @@ Wireshark では、`sip.Status-Code == 503 && ip.src == 172.28.0.75` で AS の 
 | --- | --- |
 | `internal/mmtel/mmtel.go`、`call.go` | routeing B2BUA としての AS。AS の UA、呼ごとの手順、着信側への INVITE、AS 自身が返す応答。 |
 | `internal/mmtel/hooks.go`、`fields.go` | 2 つの側のあいだを渡るメッセージに AS が入れるもの。もう一方の側に渡すヘッダ、課金ベクタ、通話の記録。 |
-| `internal/b2bua` | 呼の 2 つのダイアログのあいだの中継。応答と PRACK、2xx とその ACK、届いた順に渡すダイアログの中の要求、フォークしたときの early dialog、呼の終わり。何を渡すかは AS が決める（`Hooks`）。 |
+| `internal/b2bua` | 呼の 2 つのダイアログを結ぶ中継。応答と PRACK、2xx とその ACK、届いた順に渡すダイアログ内の要求、フォークしたときの early dialog、呼の終わり。何を渡すかは AS が決める（`Hooks`）。 |
 | `internal/mmtel/sessioncase.go` | session case ごとのサービスの順番。 |
 | `internal/mmtel/identity.go` | OIP、OIR、TIP、TIR。 |
 | `internal/mmtel/diversion.go` | CDIV。CFU、CFB、CFNR、CFNRc、CFNL、History-Info、181、無応答のタイマー。 |
@@ -597,7 +597,7 @@ Wireshark では、`sip.Status-Code == 503 && ip.src == 172.28.0.75` で AS の 
 | AS、TS 29.364 8.1 | AS はサービスのデータの変更を購読せず、通話ごとに読み直す。 | そうすれば Sh-Subs-Notif も通知も要らない。 |
 | AS、TS 24.611 4.9.1.4 NOTE 3 | served user はホーム網にいるものとみなすので、BIC-Roam の条件は成り立たない。 | ローミング中かどうかは利用者の登録から分かるが、AS はそれを受け取らない。 |
 | AS、RFC 3262 5 | offer の無い INVITE が AS の先でフォークしたとき、発信者は最初の early dialog の offer に answer する。AS は、ほかの early dialog の offer を、発信者との early dialog の UPDATE で発信者に offer しない。続きは[ほかの early dialog の offer の行方](#ほかの-early-dialog-の-offer-の行方)。 | そのとき、最初の offer への発信者の answer が、まだ届いていないことがある。また、UPDATE を受け付けない発信者は、200 より前にほかの offer を受け取れない。このプロジェクトのノードは、どれも INVITE をフォークしない。 |
-| AS、RFC 3261 12.2.2 | 同じ名前で作り直した AS の台は、前のプロセスの呼を続けない。そうした呼のダイアログの中の要求には、UE が切ったときの BYE も含めて、481（Call/Transaction Does Not Exist）が返る。続きは[止まった AS が Store に残すもの](#止まった-as-が-store-に残すもの)。 | 呼を続けるには、UA が自分で作っていないダイアログを受け持ち、前のプロセスが送ったどの CSeq より大きい番号で送り、2 つの脚のあいだの中継を組み立て直す必要があるため。Store の呼の記録は、Replaces が指すダイアログのもう一方の脚を探すためだけに使う。 |
+| AS、RFC 3261 12.2.2 | 同じ名前で作り直した AS の台は、前のプロセスの呼を続けない。そうした呼のダイアログ内の要求には、UE が切ったときの BYE も含めて、481（Call/Transaction Does Not Exist）が返る。続きは[止まった AS が Store に残すもの](#止まった-as-が-store-に残すもの)。 | 呼を続けるには、UA が自分で作っていないダイアログを受け持ち、前のプロセスが送ったどの CSeq より大きい番号で送り、2 つの脚を結ぶ中継を組み立て直す必要があるため。Store の呼の記録は、Replaces が指すダイアログのもう一方の脚を探すためだけに使う。 |
 | XCAP、RFC 4825 8 | xcap-caps の文書は認証せずに読ませる。 | Sh は資格情報を公開ユーザー識別子で探すが、それが分かるのは利用者のディレクトリの文書だけ。この文書には利用者の情報が無い。 |
 | XCAP、RFC 7616 3.4 と 5.5 | 一度見た nonce count に気づかないので、nonce が切れるまでは同じ要求を繰り返されても受け付ける。 | count を保つには、すべてのインスタンスが共有する Store が要る。PUT と DELETE にはいつも If-Match が付くので、文書が変わったあとの繰り返しは 412 になる。 |
 | XCAP、TS 24.623 5.2.2 と 5.2.3.1、GSMA IR.92 2.2.2 | GBA（TS 33.222、TS 24.109）と認証プロキシを作らない。 | GBA には BSF と Zh が要り、ここで学ぶには大きすぎる。IR.92 も推奨しているだけ。 |
@@ -613,8 +613,8 @@ Wireshark では、`sip.Status-Code == 503 && ip.src == 172.28.0.75` で AS の 
 | simservs、RFC 4745 7.1.3 | ドメインは、パーセントエンコードを戻さず、`ToASCII` もせずに比べる。 | IMS のドメインは ASCII。 |
 | simservs、TS 29.364 7.2.1 | OIP、OIR、TIP、TIR、CDIV、CW、HOLD、CB だけを扱い、文書のほかのサービスは残すが読まない。 | IR.92 2.3 が網に求めるのはこれらのサービス。 |
 | UE、GSMA IR.92 2.6 | Ut の User-Agent は、GSMA PRD RCC.07 の規則のとおりには作らず、ただの製品トークンにする。 | このプロジェクトのノードは、どれも User-Agent によって動きを変えない。 |
-| UE、GSMA IR.92 2.3.2 | `ue xcap` は、最後の登録の既定の識別子ではなく、コマンドラインの `-impu` を XUI にする。`ue serve` は既定の識別子を使う。 | `ue xcap` は登録を必要としない。ソフトフォンではどちらも同じ。VoLTE の UE は一時的な識別子で登録するので、付加サービスは `ue serve` で設定する。 |
-| S-CSCF、TS 24.229 5.4.3.3 step 12 | History-Info の項目に非通知（RFC 7044 10.1.2）を掛けない。 | 転送した通話は、AS が書いたとおりの転送元の利用者の項目を運ぶ。 |
+| UE、GSMA IR.92 2.3.2 | `ue xcap` は、最後の登録で既定となる識別子ではなく、コマンドラインの `-impu` を XUI にする。`ue serve` は既定の識別子を使う。 | `ue xcap` は登録を必要としない。ソフトフォンではどちらも同じ。VoLTE の UE は一時的な識別子で登録するので、付加サービスは `ue serve` で設定する。 |
+| S-CSCF、TS 24.229 5.4.3.3 step 12 | History-Info の項目に非通知（RFC 7044 10.1.2）を掛けない。 | 転送した通話は、転送元の利用者の項目を、AS が書いたとおりに運ぶ。 |
 | I-CSCF、TS 24.229 5.3.2.1、5.3.2.1A、5.3.2.2 | 利用者の代わりに送る AS のための「orig」の経路と、選んだ S-CSCF が応答しないときの別の S-CSCF を扱わない。 | 誰かの代わりに送る AS は会議のフォーカスだけで、フォーカスは S-CSCF に送る。選び直す冗長な S-CSCF も無い。 |
 | HSS、TS 29.228 6.1.4.1 step 2、2a、3 | HSS は PSI ユーザーの S-CSCF を持たないので、PSI についての LIR には DIAMETER_ERROR_USER_UNKNOWN を返す。IMS restoration を扱わず、Originating-Request の AVP を読まない。 | PSI への要求は DNS で AS に届き、このプロジェクトの I-CSCF は発信側の要求を経路づけない。 |
 
