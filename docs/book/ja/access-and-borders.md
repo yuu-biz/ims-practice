@@ -14,7 +14,7 @@
 | --- | --- | --- |
 | アクセス網 | 無い。P-CSCF は設定で与える | EPC に attach する。P-CSCF は網が教える |
 | 認証 | SIP Digest とパスワード | IMS-AKA と、P-CSCF とのセキュリティの合意。パスワードは無い |
-| 資源 | 考えない | P-CSCF が Rx で PCRF に求める |
+| リソース | 考えない | P-CSCF が Rx で PCRF に求める |
 | 呼び出し | 183 のあとすぐ | 両側のベアラがそろってから |
 | 音声 | PCMU の RTP | AMR-WB、RTCP、telephone-event |
 | 切断 | 端末の BYE だけ | 網がベアラを失うと P-CSCF が切る |
@@ -60,7 +60,7 @@ VoLTE の端末は、登録の前にアクセス網に attach します。網は
 
 ![網 A と網 B のノードの地図。網のあいだにつながるのは、両方の網の IBCF、TrGW、DEA だけ](figures/10-interconnect.networks.border.svg)
 
-IBCF は SIP を、TrGW はメディアを、Diameter Edge Agent（DEA）は網のあいだのショートメッセージの Diameter を受け持ちます。番号が相手網のものだと分かると、S-CSCF は要求を自網の IBCF へ送ります。IBCF は届いた要求を相手網への自分の要求として作り直し、事業者どうしの取り決めを当て、メディアを自網の TrGW に通します。その結果、相手網に見えるのは、利用者の番号とドメインと、境界のノードの外側の名前とアドレスだけです。取り決めが食い違えば IBCF が応答で断り、取り決めを結んでいない送り手には何も応答しません。境界のノードのそれぞれの責務と、どの条件で何を断るかは、[網間接続](interconnect.md#境界が受け持つ責務) が境界の責務から順に追います。
+IBCF は SIP を、TrGW はメディアを、Diameter Edge Agent（DEA）は網のあいだでショートメッセージを運ぶ Diameter を受け持ちます。番号が相手網のものだと分かると、S-CSCF は要求を自網の IBCF へ送ります。IBCF は届いた要求を相手網への自分の要求として作り直し、事業者どうしの取り決めを当て、メディアを自網の TrGW に通します。その結果、相手網に見えるのは、利用者の番号とドメインと、境界ノードの外側の名前とアドレスだけです。取り決めが食い違えば IBCF が応答で断り、取り決めを結んでいない送り手には何も応答しません。境界ノードそれぞれの責務と、どの条件で何を断るかは、[網間接続](interconnect.md#境界が受け持つ責務) が境界の責務から順に追います。
 
 ## 5GC の部品について
 
@@ -72,7 +72,7 @@ P-CSCF は、ポリシー制御を `PolicyControl` という境界の後ろに�
 
 この章の説明は、次の試験に照らして確かめたものです。どの試験も、このリポジトリの Go の試験として通ることを確かめています。
 
-- `internal/ue/volte_epc_test.go` の `TestVoLTECallOverTheEPCStub`。2 台の端末が EPC スタブに attach し、P-CSCF が両側のメディアの許可を PCRF に求め、スタブが端末ごとに音声のベアラを作り、着信側が両方の資源がそろってから呼び出すことを確かめています。
+- `internal/ue/volte_epc_test.go` の `TestVoLTECallOverTheEPCStub`。2 台の端末が EPC スタブに attach し、P-CSCF が両側のメディアの許可を PCRF に求め、スタブが端末ごとに音声のベアラを作り、着信側が両方のリソースがそろってから呼び出すことを確かめています。
 - `internal/ue/volte_epc_test.go` の `TestNetworkEndsTheCallWhenItTakesTheBearer`。網が音声のベアラを解放すると、P-CSCF が両側に BYE を送って通話を終えることを確かめています。
 - `internal/ue/aka_ims_test.go` の `TestIMSAKAThroughTheWholeIMS`。IMS-AKA で登録した端末が、保護サーバーポートを通して通話とショートメッセージを送ることを確かめています。
 - `internal/ibcf/network_test.go` の `TestCallAcrossTheBorder`。境界を越える通話で、どちらの網にも相手網の中を指すものが届かず、各側の SDP が自網の TrGW を指すことを確かめています。
@@ -82,6 +82,6 @@ P-CSCF は、ポリシー制御を `PolicyControl` という境界の後ろに�
 
 ## 手順書とスライドで見る
 
-VoLTE の端末の登録と通話は、手順書の [VoLTE の呼の流れ](../../guide/ja/volte.md#動かしてみる) で、2 つの網のあいだの通話とショートメッセージは [IMS 網どうしを相互接続する](../../guide/ja/interconnect.md#動かす) で動かせます。スライドでは、[VoLTE のデッキ](../../../slides/decks/ja/09-volte.md) と [網間接続のデッキ](../../../slides/decks/ja/10-interconnect.md) が、同じ流れを 1 段階ずつ見せます。
+VoLTE の端末の登録と通話は、手順書の [VoLTE の呼の流れ](../../guide/ja/volte.md#動かしてみる) で、2 つの網にまたがる通話とショートメッセージは [IMS 網どうしを相互接続する](../../guide/ja/interconnect.md#動かす) で動かせます。スライドでは、[VoLTE のデッキ](../../../slides/decks/ja/09-volte.md) と [網間接続のデッキ](../../../slides/decks/ja/10-interconnect.md) が、同じ流れを 1 段階ずつ見せます。
 
 次の章から中級に入ります。SIP Digest 認証の初回登録を追い、2 つの REGISTER がどう違うかを条項と関数に照らして確かめます。[REGISTER が 2 回送られる理由](registration-two-registers.md)
