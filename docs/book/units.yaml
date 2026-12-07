@@ -557,6 +557,9 @@ units:
       - internal/pcscf/session.go:renegotiate
       - internal/pcscf/session.go:offerInResponse
       - internal/sip/offeranswer.go:ReliableNonFailure
+      - internal/imsalg/answer.go:Answer
+      - internal/imsalg/answer.go:ResponseOf
+      - internal/imsalg/answer.go:Rollback
       - internal/pcscf/session.go:keepNotRelayed
       - internal/pcscf/session.go:forwardACK
       - internal/pcscf/session.go:answerInRequest
@@ -584,6 +587,8 @@ units:
       - internal/ibcf/call.go:callStays
       - internal/sip/indialog.go:lost
     tests:
+      - internal/imsalg/answer_test.go:TestRollback
+      - internal/imsalg/answer_test.go:TestFailures
       - internal/pcscf/rollback_test.go:TestRejectedOfferPutsTheRelayBack
       - internal/pcscf/rollback_test.go:TestCancelledReInvitePutsTheRelayBack
       - internal/pcscf/rollback_test.go:TestRejectedOfferGoesBackToTheLastOfferAndAnswer
