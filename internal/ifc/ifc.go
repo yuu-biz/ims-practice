@@ -282,8 +282,9 @@ func (h SIPHeader) matches(req *sip.Message) bool {
 // hostport of a SIP URI, the telephone-subscriber of a tel URI (RFC
 // 3966 3). Any other URI has no such part.
 func requestURIText(uri string) string {
-	if number, ok := strings.CutPrefix(uri, "tel:"); ok {
-		return number
+	// A scheme is not case-sensitive (RFC 3986 3.1).
+	if len(uri) >= len("tel:") && strings.EqualFold(uri[:len("tel:")], "tel:") {
+		return uri[len("tel:"):]
 	}
 	u, err := sip.ParseURI(uri)
 	if err != nil {

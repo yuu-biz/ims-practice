@@ -135,6 +135,9 @@ func TestSPTs(t *testing.T) {
 		{"Request-URI user is not matched", SPT{RequestURI: "user"}, request(sip.MESSAGE, "sip:user@sc."+domain), false},
 		{"Request-URI port", SPT{RequestURI: ":5070$"}, request(sip.MESSAGE, "sip:sc."+domain+":5070;lr"), true},
 		{"tel URI number", SPT{RequestURI: `^\+1202555`}, request(sip.INVITE, "tel:+12025550102"), true},
+		// A scheme is not case-sensitive (RFC 3986 3.1).
+		{"tel URI in upper case", SPT{RequestURI: `^\+1202555`}, request(sip.INVITE, "TEL:+12025550102"), true},
+		{"tel URI in mixed case", SPT{RequestURI: `^\+1202555`}, request(sip.INVITE, "Tel:+12025550102"), true},
 		{"pattern matches inside the text", SPT{RequestURI: "mnc001"}, request(sip.INVITE, "sip:b@"+domain), true},
 		{"header present", SPT{SIPHeader: &SIPHeader{Header: "^Accept-Contact$"}}, request(sip.MESSAGE, "sip:b@"+domain, "Accept-Contact", "*;+g.3gpp.smsip"), true},
 		{"header absent", SPT{ConditionNegated: true, SIPHeader: &SIPHeader{Header: "^Accept-Contact$"}}, request(sip.MESSAGE, "sip:b@"+domain), true},
