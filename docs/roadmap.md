@@ -109,7 +109,7 @@
 - 異常系として、音声の dedicated bearer を EPC スタブの操作で落としたとき、PCRF が RAR か ASR で知らせ、P-CSCF が BYE で呼を切る（IR.92 2.4.2.3、TS 24.229 5.2.8.1.2）。P-CSCF は BYE を作るためにダイアログの情報を `Store` に置く。
 - UE が P-Access-Network-Info を付ける（TS 24.229 L.3.1.1、7.2A.4.3）。IR.92 v24.0 には記述が見つからなかった。
 - プリコンディション（RFC 3312）を使った呼の確立に対応する。
-- IMS-AKA（Milenage、AKAv2-SHA-256 と AKAv1-MD5）で認証する。既定では sec-agree と保護ポートの手順を行い、ESP はかけない。ESP は上書きの構成で有効にする。暗号化は null にし、秘匿までかける構成も別の上書きで用意する。
+- IMS-AKA（Milenage、AKAv2-SHA-256 と AKAv1-MD5）で認証する。既定では sec-agree と保護ポートの手順を行い、ESP はかけない。ESP はオーバーライド用の構成で有効にする。暗号化は null にし、秘匿までかける構成も別のオーバーライド用のファイルで用意する。
 - SIPp を独立した試験相手にして、AKA の登録を確かめる。
 - GSMA IR.92 の必須の要件を満たす。今の実装との差は [profiles.md](background/profiles.md) の表にまとめてある。
   - AMR と AMR-WB と、その RTP ペイロードの形式（RFC 4867）に対応する。符号化済みのフレームを送り、製品は cgo を使わない。UE の offer には PCMU も残す。
@@ -129,7 +129,7 @@
 - MMTel AS を `ims` コマンドの役割 `mmtel` として作る。AS は最初から全体を routeing B2BUA として作る。
 - 発信側と着信側の呼を、iFC で MMTel AS に通す。AS を加えるときは、HSS の iFC に AS の URI を書けば済むようにする。S-CSCF が P-Served-User（RFC 5502）を入れ、AS は発信と着信をそれで見分ける。
 - 未登録の利用者への着信を、HSS（LIA）、I-CSCF、S-CSCF（SAR と TERMINATING_UNREGISTERED の iFC）に作る。CFNL と、未登録の利用者への CFU に要る。
-- IR.92 2.3 の表 2.1 にある付加サービスのうち、メディアの資源を使わないものに対応する。
+- IR.92 2.3 の表 2.1 にある付加サービスのうち、メディアのリソースを使わないものに対応する。
   - OIP と OIR（TS 24.607）。OIR では Privacy ヘッダで発信者の識別子を隠す。
   - TIP と TIR（TS 24.608）。
   - 着信転送（CDIV、TS 24.604）。CFU、CFB、CFNR、CFNRc、CFNL に対応し、転送の経歴を History-Info で運ぶ。
@@ -165,7 +165,7 @@
 
 **できること.** 自網と相手網の 2 つの IMS を IBCF と TrGW でつなぎ、網をまたぐ通話と SMS を追える。接続先ごとのプロファイルを変えて、網の間で SIP の仕様が食い違ったときに何が起き、どこで吸収するかを試せる。
 
-- 相手網として、2 つ目の IMS ドメインを Compose に用意する。自網とはレルム、番号、加入者を分ける。2 つ目の網は `deploy/interconnect/` の上書きのファイルで足す。
+- 相手網として、2 つ目の IMS ドメインを Compose に用意する。自網とはレルム、番号、加入者を分ける。2 つ目の網は `deploy/interconnect/` のオーバーライド用のファイルで追加する。
 - ENUM で相手網の番号を相手網の SIP URI に変換し、S-CSCF から出口の IBCF へ送る。相手網の入口の IBCF は、受けた要求を相手網の I-CSCF へ送る。
 - 網をまたぐショートメッセージは、各網の Diameter Edge Agent（DEA）を通して運ぶ。SC が番号の範囲で相手網を見つけ、相手網の HSS に S6c で問い合わせ、HSS が回した先の IP-SM-GW に SGd で届ける（[sms-interconnect.md](design/sms-interconnect.md)）。
 - IBCF を作る。接続先ごとのプロファイルで、ヘッダとパラメータの許可と書き換え、番号の形式の正規化、トランスポートを設定する。
@@ -181,13 +181,13 @@
 
 ### 加入者のトレース
 
-**できること.** OAM から 1 人の加入者のトレースを起動し、その加入者の呼と登録の信号だけを、S-CSCF と P-CSCF が TS 32.423 の XML のファイルに書いて `tce` に FTP で送る様子を追える。同じ呼を HEP の写しと見比べ、誰が選ぶか、いつ届くか、何が入るかの違いを確かめられる。ラボのシーケンス図の上で、どのコピーがファイルにあり、どのインタフェースで記録されたかを読める。
+**できること.** OAM から 1 人の加入者のトレースを起動し、その加入者の呼と登録の信号だけを、S-CSCF と P-CSCF が TS 32.423 の XML のファイルに書いて `tce` に FTP で送る様子を追える。同じ呼を HEP のコピーと見比べ、誰が選ぶか、いつ届くか、何が入るかの違いを確かめられる。ラボのシーケンス図の上で、どのコピーがファイルにあり、どのインタフェースで記録されたかを読める。
 
 - OAM のトレースのジョブ（`internal/oam/tracejob.go`）。ジョブを作ることが起動で（管理からの起動。TS 32.422 4.1.1.5）、OAM はインベントリのすべての S-CSCF と P-CSCF に、保守用の API で Trace Session の起動と停止を送る。ジョブの対象は 1 人で、OAM の画面（`web/oam`）でジョブの起動と停止、記録のファイルの一覧と中身を見られる。
 - S-CSCF と P-CSCF の Trace Session（`internal/trace`）と、記録する部品（`internal/trace/recorder`）。起動の指示も途中の記録もノードの外の保存先に置き、同じ役割のどの台が呼を受けても記録できる。深さは Maximum で、記録が終わると、その記録を 1 つのファイルにして FTP で送る（TS 32.421 5.5）。
 - TS 32.423 のファイルを書いて読む部品（`internal/tracefile`）と、ファイルを FTP で受けて Trace Reference ごとに置く役割 `tce`（`internal/tce`、`internal/ftp`）。
-- 手順書「1 人の加入者の信号をトレースする」。起動から停止までの流れ、Compose の呼 1 つが作るファイルの一覧、標準が決めていることとこの実装が選んだこと、HEP の写しとの違いを載せる。
-- ラボのシーケンス図への重ね合わせ（`internal/lab/overlay.go`、`web/lab`）。ラボは `lab.tce` の TCE からファイルを読み、HEP の写しのうちファイルにあるものに、記録したインタフェースとファイルを示す。図そのものは HEP の写しだけから組み立て、重ね合わせはメッセージを足しも消しも並べ替えもしない。TCE はファイルを持つ Trace Reference の一覧を返す。手順書は [lab.md](guide/ja/lab.md) の「シーケンス図にトレースのファイルを重ねる」にある。
+- 手順書「1 人の加入者の信号をトレースする」。起動から停止までの流れ、Compose の呼 1 つが作るファイルの一覧、標準が決めていることとこの実装が選んだこと、HEP のコピーとの違いを載せる。
+- ラボのシーケンス図への重ね合わせ（`internal/lab/overlay.go`、`web/lab`）。ラボは `lab.tce` の TCE からファイルを読み、HEP のコピーのうちファイルにあるものに、記録したインタフェースとファイルを示す。図そのものは HEP のコピーだけから組み立て、重ね合わせはメッセージを追加も削除も並べ替えもしない。TCE はファイルを持つ Trace Reference の一覧を返す。手順書は [lab.md](guide/ja/lab.md) の「シーケンス図にトレースのファイルを重ねる」にある。
 
 手順書は [trace.md](guide/ja/trace.md)、スクリプトは `scripts/e2e-trace.sh` です。作りは [subscriber-trace.md](design/subscriber-trace.md) と [lab-oam.md](design/lab-oam.md)、調査は [oam.md](background/oam.md) にあります。
 
@@ -215,11 +215,11 @@
 
 今あるもの。保守用の API の共通部分（`internal/maintenance`）、障害注入の部品（`internal/fault`、`deploy/chaos/`）、保存先のクライアント（`internal/kvstore`）があります。
 
-- 保存先。状態を持つ役割ごとに、`internal/kvstore` の上の `Store` の実装があります（`internal/kvstore/` の `agwstore`、`hssstore`、`ibcfstore`、`ipsmgwstore`、`mmtelstore`、`mrfcstore`、`oamstore`、`pcscfstore`、`scscfstore`、`scstore`、`smscstore`）。設定の `store` の節が `kind: valkey` のノードはこれを使い、節が無いノードはプロセスの中の `MemoryStore` を使います。S-CSCF、HSS、IP-SM-GW の利用者ごとのロックも、保存先に置けます（`internal/kvstore/kvlock`）。切れたときに動作が要る期限は、保存先の時刻の索引から 1 台だけが借りて処理します。
-- 冗長構成の上書きのファイル（`deploy/redundancy/`）。Valkey を足し、P-CSCF、S-CSCF、HSS、IP-SM-GW、サービスセンタ、MMTel AS、MRFC、メディア中継ノード、MRFP の状態をそこに置きます。台の数と信号は `compose.yaml` と同じです。CI では、この構成で 2 つのジョブが並んで動きます。`e2e-redundancy-registration-sms` は登録と SMS のスクリプトを流し、S-CSCF の登録が保存先にあることを読みます。`e2e-redundancy-call-mrf` は通話と MRF のスクリプトを流し、MRFC と MRFP が会議とコンテキストを保存先に書いたことを読みます。
+- 保存先。状態を持つ役割ごとに、`internal/kvstore` の上の `Store` の実装があります（`internal/kvstore/` の `agwstore`、`hssstore`、`ibcfstore`、`ipsmgwstore`、`mmtelstore`、`mrfcstore`、`oamstore`、`pcscfstore`、`scscfstore`、`scstore`、`smscstore`）。設定の `store` の節が `kind: valkey` のノードはこれを使い、節が無いノードはプロセスの中の `MemoryStore` を使います。S-CSCF、HSS、IP-SM-GW の利用者ごとのロックも、保存先に置けます（`internal/kvstore/kvlock`）。切れたときに動作が要る期限は、保存先の時刻の索引から 1 台だけがリースを取って処理します。
+- 冗長構成のオーバーライド用のファイル（`deploy/redundancy/`）。Valkey を追加し、P-CSCF、S-CSCF、HSS、IP-SM-GW、サービスセンタ、MMTel AS、MRFC、メディア中継ノード、MRFP の状態をそこに置きます。台の数と信号は `compose.yaml` と同じです。CI では、この構成で 2 つのジョブが並んで動きます。`e2e-redundancy-registration-sms` は登録と SMS のスクリプトを実行し、S-CSCF の登録が保存先にあることを読みます。`e2e-redundancy-call-mrf` は通話と MRF のスクリプトを実行し、MRFC と MRFP が会議とコンテキストを保存先に書いたことを読みます。
 - Diameter の接続の切り替え（`internal/diameter` の `PeerGroup`）。I-CSCF、S-CSCF、MMTel AS、IP-SM-GW は HSS の台を、IP-SM-GW はサービスセンタの台を 1 つの組として持ち、答えない台、接続の閉じた台、DIAMETER_TOO_BUSY を返した台から、次の台へ送り直します。
 - SIP の送り直し。プロキシと UA は、503、トランスポートの異常、時間切れのときに、DNS が返した次の宛先へ送り直します（RFC 3263 4.3、`sip.Stack.SendRequest`）。
-- 障害注入のエージェント。`scripts/e2e-fault.sh` は、エージェントの API で、ノードを止めて動かし直すこと、プロセスを落としてコンテナの実行環境に起こし直させること、同じ名前とアドレスのコンテナに作り直すことを確かめます。続けて、パケットの損失、分断、遅延を本物の nft と tc で 1 回ずつかけ、ほかのノードからの ping で効いたことと外れたことを確かめます。
+- 障害注入のエージェント。`scripts/e2e-fault.sh` は、エージェントの API で、ノードを止めて動かし直すこと、プロセスを落としてコンテナの実行環境に起動し直させること、同じ名前とアドレスのコンテナに作り直すことを確かめます。続けて、パケットの損失、分断、遅延を本物の nft と tc で 1 回ずつかけ、ほかのノードからの ping で効いたことと外れたことを確かめます。
 
 保守用の API のドレインは、P-CSCF、I-CSCF、S-CSCF、HSS、MMTel AS、MRFC、IP-SM-GW、サービスセンタ、メディア中継ノード、MRFP につないであります。HSS は Diameter の相手に DPR を送って接続を閉じ、MMTel AS はダイアログの外の INVITE と購読を始める SUBSCRIBE、それに Ut の新しい要求に 503 を返し、MRFC はダイアログの外の INVITE に 503 を返し、IP-SM-GW は第三者 REGISTER と新しい短いメッセージの MESSAGE に 503 を、SGd の TFR に DIAMETER_TOO_BUSY を返します。サービスセンタは、HSS と同じく serving node の接続に DPR を送って閉じます。メディア中継ノードと MRFP は、新しいコンテキストを作る `Add` に 503 を返し、持っているコンテキストを続けます。P-CSCF と MRFC は一覧の次の台を試します（[state-redundancy.md](design/state-redundancy.md)）。
 
@@ -284,7 +284,23 @@
 - 設定の変更の記録と、前の設定への戻しを作る。
 - 手順書「OAM で運用する」を書く。
 
-今あるもの。OAM のサーバー（`internal/oam`）は `ims` コマンドの役割 `oam` で動き、同じ待ち受けで画面（`web/oam`）も配ります。Compose の `oam` のサービスが、保守用の API を出す 10 台の一覧と HSS のプロビジョニングの URL を持ち、設定の履歴とバックアップを名前付きのボリュームに置きます。この API は設定を変え、資格情報の入った書庫を渡すので、ホストには公開していません。確認は `scripts/e2e-oam.sh` で行います。一括の登録、HSS がその加入を持つこと、その加入者の登録、バックアップと復元を確かめます。保守用の API（`internal/maintenance`）は P-CSCF、I-CSCF、S-CSCF、HSS、MMTel AS、MRFC、IP-SM-GW、SMS のサービスセンタ、メディア中継ノード、MRFP に、指標（`internal/metrics`）はこのうち MRFC と 2 つのメディアの役割を除く 7 つにつないであります。`maintenance.listen` を持つノードは、その待ち受けで `/metrics` を出し、保守用の API につないだ役割を持てばその API も出します。P-CSCF と S-CSCF は、登録の試行、成功、失敗を種類ごとに数えます（TS 32.409 4.1.1）。登録の無い利用者の登録解除に返す 481 も、ほかの応答コードと分けて数えます。P-CSCF は、最初の登録にかかった時間（4.1.1.1.4）と、セッションの試行、成功、応答、失敗、応答済みのセッションの数（4.1.2）も数えます。I-CSCF はホーム網に入る着信のセッションの確立の試行と成功を数え（4.1.2.11、4.1.2.12）、S-CSCF はセッションの確立の試行と成功を数えます（4.1.2.1、4.1.2.2）。確立が通ったと数えるのは、最初にそれを示す応答（180 か、180 の無いときの 2xx）を送るときです。Cx、Sh、Rx で要求を送る役割（I-CSCF、S-CSCF、MMTel AS、IP-SM-GW、P-CSCF）は、送った要求と返ってきた応答を、コマンドと結果ごとに数えます（4.1.1.5、4.1.1.6、4.1.3、4.1.6）。設定に書いた Diameter の相手ごとに、接続が要求を通せるかも出します。要求を受けて答える側も、同じ指標で数えます。HSS は受けた要求と送った応答（4.2.12）を、S-CSCF は HSS から受ける RTR（4.1.1.3.2）と PPR（4.1.7）を、応答の結果コードごとに数えます。HSS は、持っている加入者と公開識別子の数（4.2.1.1）と、そのうち登録の状態にあるものの数（4.2.1.2）も出します。加入者をプロセスの外の保存先に置いた HSS は、どれも出しません。数は保存先のもので、1 台が自分の操作から出せるものではないためです。shut down か lock をしたあいだ、S-CSCF はダイアログの外の新しい要求に、P-CSCF は登録を始める REGISTER と更新する REGISTER に、I-CSCF はすべての要求に、MMTel AS はダイアログの外の INVITE と購読を始める SUBSCRIBE、それに Ut の新しい要求に、MRFC はダイアログの外の INVITE に、IP-SM-GW は第三者 REGISTER と新しい短いメッセージの MESSAGE に、503 と Retry-After を返します。MRFC は、流している音声ガイダンスと、この台を通って混合にいる参加者を残します。IP-SM-GW は配達の報告と reg event の NOTIFY を扱い続けます。メディア中継ノードと MRFP は、新しいコンテキストを作る `Add` に Retry-After の無い 503 を返し、持っているコンテキストへの操作を続けます。HSS は Diameter の相手に DPR を送って接続を閉じ、`UNLOCKED` でないあいだは 3868 で待ち受けません（[state-redundancy.md](design/state-redundancy.md) の「HSS のドレインで何を返すか」）。サービスセンタも、serving node が開いた接続に DPR を送って閉じ、`UNLOCKED` でないあいだは 3868 で待ち受けません。始めた配達の試行は終え、再送と次のショートメッセージは保存先を通して運用中の台に任せます（同じ文書の「SC のドレインで何を返すか」）。Compose では Prometheus が 7 つのノードと OAM の指標を集め、7 つのノードの指標が Grafana のダッシュボードに出ます（`deploy/observability/`）。OAM は、OSS に送った警報の通知を `oam_alarm_notifications_total` で数え、ほかのノードと同じ `maintenance.listen` の待ち受け（`deploy/compose/oam.yaml`）で出します。OAM の役割には保守用の API が無いので、この待ち受けが出すのは指標だけです。MRFC、メディア中継ノード、MRFP のノードは、保守用の API のために同じ待ち受けを持つので、指標を 1 つも出さないまま up に見えます。ダッシュボードには、登録の成功率とセッションの確立の成功率の欄があります。HSS を相手に持つ I-CSCF、S-CSCF、IP-SM-GW、MMTel AS、サービスセンタは、HSS のインスタンスに接続し直せなくなると、そのインスタンスについての警報を保守用の API の警報の一覧に上げ、接続が戻ると解除します。確認は `scripts/e2e-maintenance-hss.sh` で行います。ほかの役割はまだつないでいません。OAM は、ノードから集めた警報を、TS 28.111 の故障の監視と TS 28.532 の ProvMnS の形で OSS に渡します。警報の一覧の読み出し、確認、`NtfSubscriptionControl` による購読と通知です（[fm-northbound.md](design/fm-northbound.md)）。確認は `scripts/e2e-fm.sh` で行い、OSS の代わり（`cmd/oss`）が購読し、HSS を止めて上がる警報の通知、確認、解除を受け取ります。加入者のトレースと、ラボのシーケンス図への重ね合わせは、「できていること」の「加入者のトレース」にあります。
+今あるもの。OAM のサーバー（`internal/oam`）は `ims` コマンドの役割 `oam` で動き、同じ待ち受けで画面（`web/oam`）も配ります。Compose の `oam` のサービスが、保守用の API を出す 10 台の一覧と HSS のプロビジョニングの URL を持ち、設定の履歴とバックアップを名前付きのボリュームに置きます。この API は設定を変え、資格情報の入った書庫を渡すので、ホストには公開していません。確認は `scripts/e2e-oam.sh` で行います。一括の登録、HSS がその加入を持つこと、その加入者の登録、バックアップと復元を確かめます。
+
+保守用の API（`internal/maintenance`）は P-CSCF、I-CSCF、S-CSCF、HSS、MMTel AS、MRFC、IP-SM-GW、SMS のサービスセンタ、メディア中継ノード、MRFP に、指標（`internal/metrics`）はこのうち MRFC と 2 つのメディアの役割を除く 7 つにつないであります。`maintenance.listen` を持つノードは、その待ち受けで `/metrics` を出し、保守用の API につないだ役割を持てばその API も出します。
+
+P-CSCF と S-CSCF は、登録の試行、成功、失敗を種類ごとに数えます（TS 32.409 4.1.1）。登録の無い利用者の登録解除に返す 481 も、ほかの応答コードと分けて数えます。P-CSCF は、最初の登録にかかった時間（4.1.1.1.4）と、セッションの試行、成功、応答、失敗、応答済みのセッションの数（4.1.2）も数えます。I-CSCF はホーム網に入る着信のセッションの確立の試行と成功を数え（4.1.2.11、4.1.2.12）、S-CSCF はセッションの確立の試行と成功を数えます（4.1.2.1、4.1.2.2）。確立が通ったと数えるのは、最初にそれを示す応答（180 か、180 の無いときの 2xx）を送るときです。Cx、Sh、Rx で要求を送る役割（I-CSCF、S-CSCF、MMTel AS、IP-SM-GW、P-CSCF）は、送った要求と返ってきた応答を、コマンドと結果ごとに数えます（4.1.1.5、4.1.1.6、4.1.3、4.1.6）。設定に書いた Diameter の相手ごとに、接続が要求を通せるかも出します。
+
+要求を受けて答える側も、同じ指標で数えます。HSS は受けた要求と送った応答（4.2.12）を、S-CSCF は HSS から受ける RTR（4.1.1.3.2）と PPR（4.1.7）を、応答の結果コードごとに数えます。HSS は、持っている加入者とパブリックユーザ識別子の数（4.2.1.1）と、そのうち登録の状態にあるものの数（4.2.1.2）も出します。加入者をプロセスの外の保存先に置いた HSS は、どれも出しません。数は保存先のもので、1 台が自分の操作から出せるものではないためです。
+
+shut down か lock をしたあいだ、S-CSCF はダイアログの外の新しい要求に、P-CSCF は登録を始める REGISTER と更新する REGISTER に、I-CSCF はすべての要求に、MMTel AS はダイアログの外の INVITE と購読を始める SUBSCRIBE、それに Ut の新しい要求に、MRFC はダイアログの外の INVITE に、IP-SM-GW は第三者 REGISTER と新しい短いメッセージの MESSAGE に、503 と Retry-After を返します。MRFC は、流している音声ガイダンスと、この台を通って混合にいる参加者を残します。IP-SM-GW は配達の報告と reg event の NOTIFY を扱い続けます。メディア中継ノードと MRFP は、新しいコンテキストを作る `Add` に Retry-After の無い 503 を返し、持っているコンテキストへの操作を続けます。HSS は Diameter の相手に DPR を送って接続を閉じ、`UNLOCKED` でないあいだは 3868 で待ち受けません（[state-redundancy.md](design/state-redundancy.md) の「HSS のドレインで何を返すか」）。サービスセンタも、serving node が開いた接続に DPR を送って閉じ、`UNLOCKED` でないあいだは 3868 で待ち受けません。始めた配達の試行は終え、再送と次のショートメッセージは保存先を通して運用中の台に任せます（同じ文書の「SC のドレインで何を返すか」）。
+
+Compose では Prometheus が 7 つのノードと OAM の指標を集め、7 つのノードの指標が Grafana のダッシュボードに出ます（`deploy/observability/`）。OAM は、OSS に送った警報の通知を `oam_alarm_notifications_total` で数え、ほかのノードと同じ `maintenance.listen` の待ち受け（`deploy/compose/oam.yaml`）で出します。OAM の役割には保守用の API が無いので、この待ち受けが出すのは指標だけです。MRFC、メディア中継ノード、MRFP のノードは、保守用の API のために同じ待ち受けを持つので、指標を 1 つも出さないまま up に見えます。ダッシュボードには、登録の成功率とセッションの確立の成功率の欄があります。
+
+HSS を相手に持つ I-CSCF、S-CSCF、IP-SM-GW、MMTel AS、サービスセンタは、HSS のインスタンスに接続し直せなくなると、そのインスタンスについての警報を保守用の API の警報の一覧に上げ、接続が戻ると解除します。確認は `scripts/e2e-maintenance-hss.sh` で行います。ほかの役割はまだつないでいません。
+
+OAM は、ノードから集めた警報を、TS 28.111 の故障の監視と TS 28.532 の ProvMnS の形で OSS に渡します。警報の一覧の読み出し、確認、`NtfSubscriptionControl` による購読と通知です（[fm-northbound.md](design/fm-northbound.md)）。確認は `scripts/e2e-fm.sh` で行い、OSS の代わり（`cmd/oss`）が購読し、HSS を止めて上がる警報の通知、確認、解除を受け取ります。
+
+加入者のトレースと、ラボのシーケンス図への重ね合わせは、「できていること」の「加入者のトレース」にあります。
 
 **完了条件.** CI の試験で、OAM から加入者を一括で登録し、HSS を止めてデータを戻したあとに登録と通話が成功する。試験用の利用者だけに有効にした機能が、ほかの利用者には効かないことを確かめられる。
 
@@ -306,13 +322,13 @@
 **できるようになること.** AWS や Azure のようなクラウドに IMS を置き、インターネット越しの UE から登録と通話ができる。
 
 - クラウドの Kubernetes（EKS、AKS など）に、Kubernetes 用のマニフェストで載せる。
-- クラウドの資源（ネットワーク、クラスタ、ロードバランサー）を作る定義をコードで書く。
+- クラウドのリソース（ネットワーク、クラスタ、ロードバランサー）を作る定義をコードで書く。
 - SIP と RTP の UDP を通すロードバランサー、公開アドレス、NAT を、クラウドごとの設定として分ける。
-- 手順書「クラウドで動かす」を書く。費用がかかることと、使い終わったら資源を消す手順も書く。
+- 手順書「クラウドで動かす」を書く。費用がかかることと、使い終わったらリソースを消す手順も書く。
 
 今あるもの。OpenTofu で書いた EKS と AKS の定義が `deploy/cloud/` に、クラウド用の overlay が `deploy/k8s/overlays/` にあります。どちらも実際のクラウドでは動かしていません（[deploy/cloud/README.ja.md](../deploy/cloud/README.ja.md)）。調査は [cloud.md](background/cloud.md) にあります。
 
-**完了条件.** CI で資源の定義の検査（文法と計画）が通る。実際のクラウドへの配置は費用がかかるので、メンテナーが確認してから手で行い、登録と通話が成功することを確かめる。
+**完了条件.** CI でリソースの定義の検査（文法と計画）が通る。実際のクラウドへの配置は費用がかかるので、メンテナーが確認してから手動で行い、登録と通話が成功することを確かめる。
 
 ### スライド
 
@@ -323,7 +339,7 @@
   - このリポジトリのパッケージ構成。
   - 標準と対応させた IMS の説明（登録、通話、SMS、VoLTE、付加サービス、MRF、相互接続、障害と復旧、VoNR）。
   - このリポジトリの個別の実装の説明。
-- 元データを Markdown などのテキストで管理し、HTML で表示し、pptx を出力する仕組みを選ぶ。自前の生成の道具にした（[implementation.md](design/implementation.md)）。
+- 元データを Markdown などのテキストで管理し、HTML で表示し、pptx を出力する仕組みを選ぶ。自前の生成ツールにした（[implementation.md](design/implementation.md)）。
 - 各段階の手順書とシーケンス図をスライドから参照する。
 - 信号の移動、ノードの判断、値の変化を、図の段階で見せる（[design/slides.md](design/slides.md)）。HTML で段階を進め、pptx にチェックポイントごとの静止のページを残す。
 
