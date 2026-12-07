@@ -1,6 +1,6 @@
 # iFC と MMTel AS の付加サービス
 
-着信を転送している電話にかけると、別の電話が鳴ります。着信を規制した相手にかけると、音声ガイダンスのあとで通話が断られます。非通知で発信すると、相手には匿名の発信者が表示されます。こうした結果を決めるのは、通話の両端の利用者それぞれのための MMTel AS です。S-CSCF は iFC の条件に従って INVITE を AS に渡し、P-Served-User で「誰の、どちらの側の通話か」を伝えるだけです。AS はそれを見て、その側のサービスを決まった順に動かします。どのサービスを動かすかは、HSS にある利用者の文書の規則で決まり、利用者は Ut の XCAP でその規則を変えます。
+着信を転送している電話にかけると、別の電話が鳴ります。着信を規制した相手にかけると、音声ガイダンスのあとで通話が断られます。非通知で発信すると、相手には匿名の発信者が表示されます。こうした結果を決めるのは、通話の両端にいる利用者それぞれのための MMTel AS です。S-CSCF は iFC の条件に従って INVITE を AS に渡し、P-Served-User で「誰の、どちらの側の通話か」を伝えるだけです。AS はそれを見て、その側のサービスを決まった順に動かします。どのサービスを動かすかは、HSS にある利用者の文書の規則で決まり、利用者は Ut の XCAP でその規則を変えます。
 
 この章では、利用者に見えるサービスから入り、その結果を決める条件を追います。iFC の session case が変われば、AS が動かすサービスが変わります。文書の規則が変われば、同じ INVITE への AS の応答が変わります。CFNR では、タイマーの長さが CANCEL の時刻を決めます。2 人が同じ文書を同時に変えれば、片方の PUT が 412 になります。どれも、判断する関数と、それを確かめる試験に結び付けて説明します。
 
@@ -30,9 +30,9 @@ UE 1 が UE 2 にかけたとき、UE 1 と UE 2 の設定によって、利用�
 
 この結果は 3 つの段の判断で決まります。
 
-1. **S-CSCF が INVITE を AS に渡すかと、どちらの側の通話として渡すか。** iFC の条件と、P-Served-User の session case です。同じ INVITE でも、発信者の S-CSCF は発信側の、着信者の S-CSCF は着信側の条件で AS に渡します。
-2. **AS が誰の設定を読むか。** P-Served-User の利用者の、HSS にある文書です。文書の規則が、どのサービスを有効にするかを決めます。
-3. **AS がサービスを動かす順と、利用者への区間がどう終わったか。** 規制は転送より先に評価します。CFU は利用者を呼び出す前に、CFB と CFNR は呼び出したあとに決まります。
+1. **S-CSCF が INVITE を AS に渡すかと、どちらの側の通話として渡すか**: iFC の条件と、P-Served-User の session case です。同じ INVITE でも、発信者の S-CSCF は発信側の、着信者の S-CSCF は着信側の条件で AS に渡します。
+2. **AS が誰の設定を読むか**: P-Served-User の利用者の、HSS にある文書です。文書の規則が、どのサービスを有効にするかを決めます。
+3. **AS がサービスを動かす順と、利用者への区間がどう終わったか**: 規制は転送より先に評価します。CFU は利用者を呼び出す前に、CFB と CFNR は呼び出したあとに決まります。
 
 以下の節はこの順に進みます。そのあとでサービスごとの判断と、Ut で文書を変えるときの条件を見て、最後に条件と結果を表にまとめます。
 
@@ -117,7 +117,7 @@ DefaultHandling は、AS に届かないときや、AS が暫定応答を出す�
 
 ### AS は P-Served-User で側を知る
 
-S-CSCF は、一致した条件の AS に要求を送る前に、Route と P-Served-User を足します。次の数行がその部分です。
+S-CSCF は、一致した条件の AS に要求を送る前に、Route と P-Served-User を追加します。次の数行がその部分です。
 
 [internal/scscf/services.go](../../../internal/scscf/services.go)
 
@@ -135,7 +135,7 @@ S-CSCF は、一致した条件の AS に要求を送る前に、Route と P-Ser
 	toAS.Set("P-Served-User", d.pServedUser().String())
 ```
 
-`own` は S-CSCF 自身の URI で、`odi` のパラメータに ODI の値を入れます。`Prepend` は Route の先頭に足すので、2 行の結果、Route は AS、ODI 付きの S-CSCF の順になります。INVITE はまず AS に届き、AS が送り返すと S-CSCF に戻ってきます。`d` は ODI に結び付けて保存した状態です。この数行の前に、`invoke` は ODI の値をランダムな文字列にし、`d.Invoked` に一致した条件の番号を入れて、`PutOriginalDialog` で保存します（TS 24.229 5.4.3.4）。
+`own` は S-CSCF 自身の URI で、`odi` のパラメータに ODI の値を入れます。`Prepend` は Route の先頭に追加するので、2 行の結果、Route は AS、ODI 付きの S-CSCF の順になります。INVITE はまず AS に届き、AS が送り返すと S-CSCF に戻ってきます。`d` は ODI に結び付けて保存した状態です。この数行の前に、`invoke` は ODI の値をランダムな文字列にし、`d.Invoked` に一致した条件の番号を入れて、`PutOriginalDialog` で保存します（TS 24.229 5.4.3.4）。
 
 S-CSCF は、一致した条件の session case を P-Served-User に書いて AS に渡します（TS 24.229 5.4.3.2 step 5 b、5.4.3.3 step 4 c）。
 
@@ -283,11 +283,11 @@ UE 1 から UE 2 への通話は、ダイアログ C1、C2、C3 の 3 つにな�
 
 LIR が C2 のものなのは、S-CSCF が ENUM を引いて I-CSCF に送るのが、UE 1 の AS が送り返した INVITE だからです。200 が UE 1 に届くより先に ACK が UE 2 に届くことがあるのは、AS が自分の側で受けた 2xx にすぐ ACK を返すからです。P-Charging-Vector は P-CSCF が UE に送るものから消すので、UE との区間には出ません。
 
-転送した通話では、ダイアログの数が 6 つになります。UE 1 の発信側の C1、UE 2 の AS までの C2、UE 2 の AS から UE 2 への C3（CFU では作られない）に加えて、転送の INVITE の C4、転送元の利用者の発信側のサービスを通った C5、UE 3 の AS から UE 3 への C6 です。手順書のシーケンス図には C1 から C6 までが並んでいます。
+転送した通話では、ダイアログの数が 6 つになります。UE 1 の発信側の C1、UE 2 の AS までの C2、UE 2 の AS から UE 2 への C3（CFU では作られない）に加えて、転送の INVITE の C4、転送元の利用者の発信側サービスを通った C5、UE 3 の AS から UE 3 への C6 です。手順書のシーケンス図には C1 から C6 までが並んでいます。
 
 ### 転送に気づく S-CSCF
 
-AS が着信側の INVITE を別の宛先に送り返したとき、S-CSCF はそれを転送だと気づき、着信側の iFC を照らすのをやめます（TS 24.229 5.4.3.3 step 3）。そのあと転送元の利用者の発信側のサービスを動かすかどうかは、標準では決まっていません。S-CSCF の設定で、要求をそのまま送るか（a）、転送のあとの発信側のサービスを照らすか（b）を選びます。この S-CSCF は利用者の iFC で選びます（同じ step の NOTE 6）。この構成では転送元の利用者が ORIGINATING_CDIV の条件を持つので、発信側のサービスを続けます。
+AS が着信側の INVITE を別の宛先に送り返したとき、S-CSCF はそれを転送だと気づき、着信側の iFC を照らすのをやめます（TS 24.229 5.4.3.3 step 3）。そのあと転送元の利用者の発信側サービスを動かすかどうかは、標準では決まっていません。S-CSCF の設定で、要求をそのまま送るか（a）、転送のあとの発信側のサービスを照らすか（b）を選びます。この S-CSCF は利用者の iFC で選びます（同じ step の NOTE 6）。この構成では転送元の利用者が ORIGINATING_CDIV の条件を持つので、発信側のサービスを続けます。
 
 [internal/scscf/services.go](../../../internal/scscf/services.go)
 
@@ -302,9 +302,9 @@ AS が着信側の INVITE を別の宛先に送り返したとき、S-CSCF は�
 
 ## 設定は HSS の文書 1 つ
 
-![AS は着信の INVITE を受けると UDR で UE 2 の文書を読み、写しを持たない](figures/07-mmtel.document.nocopy.svg)
+![AS は着信の INVITE を受けると UDR で UE 2 の文書を読み、コピーを持たない](figures/07-mmtel.document.nocopy.svg)
 
-利用者ごとに XML の文書が 1 つあります。XCAP の simservs です（TS 24.623、RFC 4825）。置き場所は HSS だけで、Sh の repository data として、Service-Indication `MMTEL-Services` の下にあります（TS 29.364 7.2）。AS は通話ごとに UDR で読み、写しを持ちません。AS のどのインスタンスでも、どの通話でも受けられるようにするためです。AS を複数台にしても、設定を台どうしでそろえる必要がありません。
+利用者ごとに XML の文書が 1 つあります。XCAP の simservs です（TS 24.623、RFC 4825）。置き場所は HSS だけで、Sh の repository data として、Service-Indication `MMTEL-Services` の下にあります（TS 29.364 7.2）。AS は通話ごとに UDR で読み、コピーを持ちません。AS のどのインスタンスでも、どの通話でも受けられるようにするためです。AS を複数台にしても、設定を台どうしでそろえる必要がありません。
 
 最初の文書には、IR.92 が求めるサービスすべての規則があります。CDIV と CB の規則は `rule-deactivated` の条件で止めてあり、転送先も空です。
 
@@ -317,7 +317,7 @@ AS が着信側の INVITE を別の宛先に送り返したとき、S-CSCF は�
             </cp:rule>
 ```
 
-UE は規則を足しません。ある規則を変えてサービスを有効にします（GSMA IR.92 2.3.2 Note 3）。CFU を有効にするなら、この規則から `<rule-deactivated/>` を外し、`<target>` に転送先を入れます。文書のアドレスは `http://xcap.ims.mnc001.mcc001.3gppnetwork.org/simservs.ngn.etsi.org/users/<XUI>/simservs.xml` で、XUI は利用者の公開識別子です。
+UE は規則を追加しません。ある規則を変えてサービスを有効にします（GSMA IR.92 2.3.2 Note 3）。CFU を有効にするなら、この規則から `<rule-deactivated/>` を外し、`<target>` に転送先を入れます。文書のアドレスは `http://xcap.ims.mnc001.mcc001.3gppnetwork.org/simservs.ngn.etsi.org/users/<XUI>/simservs.xml` で、XUI は利用者の公開識別子です。
 
 ## サービスごとの判断
 
@@ -335,7 +335,7 @@ UE 1 が `ue xcap oir restricted` で既定を非通知にしてから発信す�
 
 | ノード | すること |
 | --- | --- |
-| UE 1 の AS | `Privacy: id` を足し、From を `"Anonymous" <sip:anonymous@anonymous.invalid>` にする。P-Asserted-Identity は残す。 |
+| UE 1 の AS | `Privacy: id` を追加し、From を `"Anonymous" <sip:anonymous@anonymous.invalid>` にする。P-Asserted-Identity は残す。 |
 | UE 2 の AS | OIP を動かす。`id` を残す。 |
 | UE 2 の S-CSCF | P-Asserted-Identity を取り除く。UE は信頼ドメインの外にある。 |
 
@@ -343,7 +343,7 @@ UE 1 が `ue xcap oir restricted` で既定を非通知にしてから発信す�
 
 ### CFU、CFB、CFNL
 
-![転送した INVITE は orig-cdiv を付けて AS に戻り、AS は転送元の UE 2 の発信の規制だけを動かす](figures/07-mmtel.cfu.ocb.svg)
+![転送した INVITE は orig-cdiv を付けて AS に戻り、AS は転送元である UE 2 の発信規制だけを動かす](figures/07-mmtel.cfu.ocb.svg)
 
 CFU では、UE 2 の AS が INVITE を受けた時点で転送します（TS 24.604 4.5.2.6.3 item 1）。発信者には 181 Call Is Being Forwarded で知らせ（4.5.2.6.4）、転送の INVITE（C4）の Request-URI に転送の理由を付けます（RFC 4458）。
 
@@ -370,9 +370,9 @@ LIA が 2003 になるのは、どの試験用の加入者にも TERMINATING_UNR
 
 ### CFNR（タイマーが CANCEL の時刻を決める）
 
-![UE 2 の最初の 180 が AS に届くと、AS は UE 2 の NoReplyTimer の長さの無応答のタイマーを始める](figures/07-mmtel.cfnr.timer.svg)
+![UE 2 の最初の 180 が AS に届くと、AS は UE 2 の NoReplyTimer の長さで無応答のタイマーを始める](figures/07-mmtel.cfnr.timer.svg)
 
-CFNR では、AS は UE 2 を呼び出しながら時間を測ります。タイマーが始まるのは、UE 2 への区間の最初の 180 が AS に届いたときです（TS 24.604 4.5.2.6.3 item 2）。
+CFNR では、AS は UE 2 を呼び出しながら時間を測ります。タイマーが始まるのは、UE 2 への区間で最初の 180 が AS に届いたときです（TS 24.604 4.5.2.6.3 item 2）。
 
 [internal/mmtel/call.go](../../../internal/mmtel/call.go)
 
@@ -387,7 +387,7 @@ CFNR では、AS は UE 2 を呼び出しながら時間を測ります。タイ
 			}
 ```
 
-`attempt` は UE 2 への区間の応答を 1 つずつ受け取ります。`code == 180` で、タイマーの長さ `noReply` が 0 でなく、まだタイマーが無いときだけ、`AfterFunc` でタイマーを始めます。`timer == nil` の条件があるので、フォークのほかの分岐から来た 2 つ目の 180 では、タイマーをやり直しません。タイマーが切れると `cancelOnNoReply` が、`Reason: SIP;cause=408;text="Request Timeout"` を付けた CANCEL を UE 2 への区間に送ります。
+`attempt` は UE 2 への区間の応答を 1 つずつ受け取ります。`code == 180` で、タイマーの長さ `noReply` が 0 でなく、まだタイマーが無いときだけ、`AfterFunc` でタイマーを始めます。`timer == nil` の条件があるので、フォークした別の分岐から来た 2 つ目の 180 では、タイマーをやり直しません。タイマーが切れると `cancelOnNoReply` が、`Reason: SIP;cause=408;text="Request Timeout"` を付けた CANCEL を UE 2 への区間に送ります。
 
 長さは次の関数が決めます。
 
@@ -550,7 +550,7 @@ HSS の応答が DIAMETER_ERROR_TRANSPARENT_DATA_OUT_OF_SYNC（5105）なら、�
 | --- | --- | --- |
 | AS が応答しないときの扱い | iFC の DefaultHandling で事業者が決める | 発信側の条件は SESSION_TERMINATED、着信側の条件は SESSION_CONTINUED |
 | P-Served-User の `sescase` と `regstate` | 付けるかどうかは事業者が決める | S-CSCF がいつも付ける |
-| 転送のあとの、転送元の利用者の発信側のサービス | 要求をそのまま送るか（a）、発信側のサービスを照らすか（b）を S-CSCF の設定で選ぶ（TS 24.229 5.4.3.3 step 3） | 利用者の iFC で選ぶ（同じ step の NOTE 6）。この構成では ORIGINATING_CDIV の条件で照らす |
+| 転送のあとの、転送元の利用者の発信側サービス | 要求をそのまま送るか（a）、発信側のサービスを照らすか（b）を S-CSCF の設定で選ぶ（TS 24.229 5.4.3.3 step 3） | 利用者の iFC で選ぶ（同じ step の NOTE 6）。この構成では ORIGINATING_CDIV の条件で照らす |
 | AS の動き方 | To を変えずに転送する AS はプロキシとして動いてもよい（TS 24.604 4.5.2.6.0） | どのサービスでも B2BUA |
 | 無応答のタイマーの長さ | 利用者の NoReplyTimer、無ければ事業者の既定値（TS 24.604 4.8.1）。利用者は 5 秒から 180 秒のあいだで選ぶ（4.9.1.1A） | 文書の値も既定値も 20 秒 |
 | 割込通話 | UE が行う（GSMA IR.92 2.3.4）。AS は Alert-Info を渡すか、事業者の設定で取り除く（TS 24.615 4.5.5.2.3） | 発信者に知らせない設定 |
@@ -588,7 +588,7 @@ MRF の章で見る音声ガイダンス、呼び出し音、会議も、頼む�
 - `internal/mmtel/relay_test.go` の `TestINVITEWithoutAServedUser`。P-Served-User の無い INVITE に 403 を返すことを確かめます。
 - `internal/mmtel/diversion_test.go` の `TestCommunicationForwardingNoReply`。無応答のタイマーが最初の 180 で始まり、長さが利用者の 5 秒であること、切れると Reason が SIP cause 408 の CANCEL が出て、発信者に 199、181 が届き、転送の INVITE が `cause=408` を持つことを確かめます。タイマーは試験が手で切るので、実際に 5 秒待つ試験ではありません。`TestNoReplyTimerOnlyWithARule` は、無応答の規則が無ければタイマーが動かないことを確かめます。
 - `internal/mmtel/network_test.go` の `TestCFUSetOverUt`、`TestCFBThroughTheIMS`、`TestCFNRThroughTheIMS`、`TestCFNLThroughTheIMS`、`TestBarringThroughTheIMS`、`TestHoldThroughTheIMS`。IMS 全体を 1 つのプロセスで動かし、各サービスの結果を確かめます。
-- `internal/xcap/handler_test.go` の `TestConcurrentWritersRetry` と `TestWriterBetweenReadAndWrite`。古い版の PUT が 412 になり、読み直した PUT が通ること、読んでから書くまでのあいだに別の書き込みが入ると、条件付きの PUT は 412、条件の無い PUT はやり直して通ることを確かめます。上の 2 台の端末の例は、前の試験の手順です。
+- `internal/xcap/handler_test.go` の `TestConcurrentWritersRetry` と `TestWriterBetweenReadAndWrite`。古い版の PUT が 412 になり、読み直した PUT が通ること、読んでから書くまでのあいだに別の書き込みが入ると、条件付きの PUT は 412、条件の無い PUT はやり直して通ることを確かめます。上で見た 2 台の端末の例は、前の試験の手順です。
 - `internal/xcap/digest_test.go` の `TestChallengeOrder`。チャレンジが SHA-256、MD5 の順に出ることを確かめます。
 - `internal/simservs/evaluate_test.go` の `TestEvaluateOutgoingBarring`。ホーム網の国番号が 1 のとき、`tel:+12025550180` への通話を BOIC が規制しないことを確かめます。
 
