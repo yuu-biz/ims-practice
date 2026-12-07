@@ -224,7 +224,7 @@ events:
       - 置き方: "Sh の repository data。Service-Indication は `MMTEL-Services`"
       - 最初の規則: "CDIV と CB は `rule-deactivated`。転送先は無い"
   - id: as2-nocopy
-    do: 写しを持たない
+    do: コピーを持たない
     at: as2
     fields:
       - 読むとき: 通話ごとに UDR で
@@ -245,7 +245,7 @@ events:
       - HSS への問い合わせ: 無い。UDR を送らない
       - realm: ホームドメイン。どの利用者でも同じ
       - algorithm: SHA-256、MD5 の順
-      - nonce: この 401 の 2 つのチャレンジで同じ
+      - nonce: この 401 にある 2 つのチャレンジで同じ
   - id: ut-401
     msg: "401"
     from: as2
@@ -379,7 +379,7 @@ events:
     at: as1
     fields:
       - 設定: "`ue xcap oir restricted` で既定が非通知"
-      - Privacy: "`id` を足す"
+      - Privacy: "`id` を追加する"
       - From: "`\"Anonymous\" <sip:anonymous@anonymous.invalid>` にする"
       - P-Asserted-Identity: 残す
   - id: oir-c2-as1-s
@@ -589,7 +589,7 @@ events:
     proto: SIP
     note: (C3)
     fields:
-      - Reason: 同じ Reason。途中の CSCF も写す
+      - Reason: 同じ Reason。途中の CSCF もコピーする
   - id: cfnr-487-ue2-p
     msg: "487"
     from: ue2
@@ -923,7 +923,7 @@ steps:
     title: S-CSCF が iFC で AS に送る
     show: [ref-isc]
     focus: [scscf, as2]
-    text: S-CSCF と AS の間の SIP の参照点を ISC と呼びます。どの要求を AS に送るかは iFC が決めます。
+    text: S-CSCF と AS を結ぶ SIP の参照点を ISC と呼びます。どの要求を AS に送るかは iFC が決めます。
   - id: cx
     title: iFC は Cx で届く
     show: [ref-cx]
@@ -939,7 +939,7 @@ steps:
     title: 利用者は Ut で設定を変える
     show: [ref-ut]
     focus: [ue2, as2]
-    text: Ut は UE と AS の間の HTTP のインタフェースです。`mmtel` の役割は AS として SIP の 5060 番で、XCAP のサーバーとして HTTP の 80 番で待ちます。
+    text: Ut は UE と AS を結ぶ HTTP のインタフェースです。`mmtel` の役割は AS として SIP の 5060 番で、XCAP のサーバーとして HTTP の 80 番で待ちます。
   - id: mrf
     title: 音声は MRF が流す
     show: [ref-mr]
@@ -957,7 +957,7 @@ steps:
   +---------------(Ut, HTTP + XCAP)------------+
 ```
 
-- S-CSCF と AS の間の SIP の参照点を ISC と呼びます。`mmtel` の役割は、AS として SIP の 5060 番、XCAP のサーバーとして HTTP の 80 番で待ちます。
+- S-CSCF と AS を結ぶ SIP の参照点を ISC と呼びます。`mmtel` の役割は、AS として SIP の 5060 番、XCAP のサーバーとして HTTP の 80 番で待ちます。
 - IR.92 が網には任意としている MWI と ECT は作っていません。音声ガイダンスを流すのも会議の音声を混ぜるのも MRF です。Compose では `mrfc` と `mrfp` として動かしています。
 
 > 手順書 [「MMTel と、AS が要る理由」](../../../docs/guide/ja/mmtel.md#mmtel-とas-が要る理由)
@@ -1033,7 +1033,7 @@ steps:
     show: [c1-s-as1]
     zoom: [scscf, hss, as1]
     checkpoint: true
-    text: 送り先は条件の ServerName です。S-CSCF は P-Served-User と、ODI を付けた Route を足します。
+    text: 送り先は条件の ServerName です。S-CSCF は P-Served-User と、ODI を付けた Route を追加します。
   - id: default
     title: AS が応答しないとき
     show: [scscf-default]
@@ -1091,7 +1091,7 @@ steps:
     active: as2-cdiv
     detail: [cfu-c4-s-as2, as2-cdiv]
     zoom: [scscf, as1, as2]
-    text: 転送した通話は転送元の利用者の発信側のサービスを受けます。動くのは OCB だけです。
+    text: 転送した通話は転送元の利用者の発信側サービスを受けます。動くのは OCB だけです。
 ```
 
 ```text
@@ -1166,7 +1166,7 @@ steps:
     detail: []
     whole: true
     checkpoint: true
-    text: UE 1 の発信側のサービスと UE 2 の着信側のサービスのために、INVITE は S-CSCF と AS のあいだを 2 往復します。
+    text: UE 1 の発信側サービスと UE 2 の着信側サービスのために、INVITE は S-CSCF と AS のあいだを 2 往復します。
 ```
 
 ```text
@@ -1191,7 +1191,7 @@ Route: <sip:mmtel.…:5060;lr>,<sip:scscf.…:5060;lr;odi=...>
 ```ims-scene
 id: document
 nodes: [ue2, pcscf, scscf, hss, as2]
-lead: 利用者の設定は HSS にある文書 1 つだけです。AS は通話ごとにそれを読み、写しを持ちません。
+lead: 利用者の設定は HSS にある文書 1 つだけです。AS は通話ごとにそれを読み、コピーを持ちません。
 steps:
   - id: hss
     title: HSS が利用者ごとの文書を持つ
@@ -1206,7 +1206,7 @@ steps:
     zoom: [scscf, hss, as2]
     text: AS は着信の INVITE を受けると、UE 2 の文書を UDR で読みます（TS 29.364 7.2）。
   - id: nocopy
-    title: AS は写しを持たない
+    title: AS はコピーを持たない
     show: [as2-nocopy]
     focus: [as2]
     zoom: [scscf, hss, as2]
@@ -1217,12 +1217,12 @@ steps:
     only: [hss-doc, ut-get1]
     active: ut-get1
     whole: true
-    text: XCAP のサーバーも AS のノードにあり、要求のたびに同じ文書を Sh で読み書きします。UE は規則を足さず、ある規則を変えてサービスを有効にします。
+    text: XCAP のサーバーも AS のノードにあり、要求のたびに同じ文書を Sh で読み書きします。UE は規則を追加せず、ある規則を変えてサービスを有効にします。
 ```
 
 - 利用者ごとに XML の文書が 1 つあります。XCAP の simservs です（TS 24.623、RFC 4825）。
 - 置き場所は HSS だけです。Sh の repository data で、Service-Indication は `MMTEL-Services` です（TS 29.364 7.2）。
-- AS は通話ごとに UDR で読み、写しを持ちません。AS のどのインスタンスでも、どの通話でも受けられるようにするためです。
+- AS は通話ごとに UDR で読み、コピーを持ちません。AS のどのインスタンスでも、どの通話でも受けられるようにするためです。
 
 [deploy/compose/hss.yaml](../../../deploy/compose/hss.yaml)
 
@@ -1233,7 +1233,7 @@ steps:
             </cp:rule>
 ```
 
-- 最初の文書には、IR.92 が求めるサービスすべての規則があります。CDIV と CB の規則は `rule-deactivated` で止めてあり、転送先もありません。UE は規則を足しません。ある規則を変えて、サービスを有効にします。
+- 最初の文書には、IR.92 が求めるサービスすべての規則があります。CDIV と CB の規則は `rule-deactivated` で止めてあり、転送先もありません。UE は規則を追加しません。ある規則を変えて、サービスを有効にします。
 - 文書のアドレスは `http://xcap.ims.mnc001.mcc001.3gppnetwork.org/simservs.ngn.etsi.org/users/<XUI>/simservs.xml` です。XUI は利用者の公開識別子です。
 
 > 手順書 [「文書」](../../../docs/guide/ja/mmtel.md#文書)。GSMA IR.92 2.3.2 Note 3。
@@ -1407,7 +1407,7 @@ steps:
     active: as1-oir
     zoom: [scscf, hss, as1]
     checkpoint: true
-    text: "UE 1 は既定を非通知にしてから発信しました。AS は From を匿名にし、`Privacy: id` を足します。"
+    text: "UE 1 は既定を非通知にしてから発信しました。AS は From を匿名にし、`Privacy: id` を追加します。"
   - id: c2
     title: 網の中では P-Asserted-Identity が残る
     show: [oir-c2-as1-s]
@@ -1438,7 +1438,7 @@ steps:
 
 | ノード | すること |
 | --- | --- |
-| UE 1 の AS | `Privacy: id` を足し、From を `"Anonymous" <sip:anonymous@anonymous.invalid>` にする。P-Asserted-Identity は残す。 |
+| UE 1 の AS | `Privacy: id` を追加し、From を `"Anonymous" <sip:anonymous@anonymous.invalid>` にする。P-Asserted-Identity は残す。 |
 | UE 2 の AS | OIP を動かす。`id` を残す。 |
 | UE 2 の S-CSCF | P-Asserted-Identity を取り除く。UE は信頼ドメインの外にある。 |
 
@@ -1571,7 +1571,7 @@ steps:
     show: [cfnr-cancel-as2-s, cfnr-cancel-s-p, cfnr-cancel-p-ue2]
     active: cfnr-cancel-as2-s
     detail: [cfnr-cancel-as2-s, cfnr-cancel-p-ue2]
-    text: 途中の CSCF はどれも、自分の CANCEL にこの Reason を写します。そのため UE 2 にも理由が伝わります。
+    text: 途中の CSCF はどれも、自分の CANCEL にこの Reason をコピーします。そのため UE 2 にも理由が伝わります。
   - id: terminated
     title: UE 2 が 487 で応答する
     show: [cfnr-487-ue2-p, cfnr-487-p-s, cfnr-487-s-as2]
@@ -1610,7 +1610,7 @@ steps:
 | 場合 | 見どころ |
 | --- | --- |
 | CFNR のタイマー | 最初の 180 で始まる。長さは `NoReplyTimer`。e2e では 5 秒。 |
-| CFNR の CANCEL | `Reason: SIP;cause=408;text="Request Timeout"`。途中の CSCF も写す。 |
+| CFNR の CANCEL | `Reason: SIP;cause=408;text="Request Timeout"`。各 CSCF がコピーする。 |
 | 199 Early Dialog Terminated | C2 で UE 2 の初期ダイアログを終える。UE 1 には届かない。 |
 | そのあと | 181 を送り、`cause=408` で転送する。 |
 
@@ -1958,7 +1958,7 @@ grep -rn "SIMPLIFIED:" internal/mmtel internal/xcap internal/simservs internal/c
 docker compose --profile ue --profile phones down --rmi all -v --remove-orphans
 ```
 
-- 最初の 2 行は、CW と HOLD を 1 つのプロセスの中の IMS で確かめる試験です。3 行目は、簡略化した箇所のコメントを一覧します。
+- 最初の 2 行は、CW と HOLD を、1 つのプロセスの中で動かす IMS で確かめる試験です。3 行目は、簡略化した箇所のコメントを一覧します。
 - 最後の行は `ue` と `phones` の両方のプロファイルを止め、イメージも消します。手順書の「後片付け」はすべてのプロファイルを止め、イメージを残します。
 
 > 手順書の一覧は [docs/guide/](../../../docs/guide/) にあります。

@@ -261,7 +261,7 @@ events:
     fields:
       - Request-URI: "`sip:conf=conf-o47ha7ifxyni@mrfc...`"
       - 最初の INVITE: 混ぜ合わせを作る
-      - そのあとの INVITE: ターミネーションを足す
+      - そのあとの INVITE: ターミネーションを追加する
   - {id: mix-up-1, msg: RTP, from: phone1, to: agw, proto: RTP}
   - {id: mix-up-2, msg: RTP, from: phone2, to: agw, proto: RTP}
   - {id: mix-up-3, msg: RTP, from: phone3, to: agw, proto: RTP}
@@ -494,7 +494,7 @@ steps:
     title: MRFC は SIP を話す
     show: [mr]
     focus: [mrfc]
-    text: AS が Mr' の INVITE でサービスを頼むと、MRFC はそれに要るメディアの資源を決めます。
+    text: AS が Mr' の INVITE でサービスを頼むと、MRFC はそれに要るメディアのリソースを決めます。
   - id: mrfp
     title: MRFC は Mp で MRFP を動かす
     show: [mp]
@@ -508,7 +508,7 @@ steps:
 ```
 
 - CSCF は経路を決め、付加サービスのデッキの AS は通話を変えます。どちらも音声は作りません。IMS の中で自分からメディアを作るノードが MRF です（TS 23.228 4.7）。音声ガイダンス、トーン、会議の混ぜ合わせた音声を作ります。
-- **MRFC** は SIP を話します。AS が INVITE でサービスを頼むと、MRFC はそれに要るメディアの資源を決めます。
+- **MRFC** は SIP を話します。AS が INVITE でサービスを頼むと、MRFC はそれに要るメディアのリソースを決めます。
 - **MRFP** は RTP を扱います。ターミネーションに音声を流し、複数のターミネーションの音声を足し合わせて、それぞれに混ぜ合わせた音声を返します（TS 23.333 6.2.9）。
 
 ```text
@@ -537,7 +537,7 @@ steps:
     show: [an-inv-ue-p, an-inv-p-s, an-inv-s-as]
     active: an-inv-s-as
     detail: [an-inv-ue-p]
-    text: UE 1 の発信は、ほかの通話と同じ道で UE 1 の AS に届きます。
+    text: UE 1 の発信は、ほかの通話と同じ経路で UE 1 の AS に届きます。
   - id: ask
     title: AS が SDP なしで MRFC に頼む
     show: [an-annc]
@@ -859,7 +859,7 @@ steps:
     show: [cf-m2, cf-m2-200]
     active: cf-m2-200
     detail: [cf-m2, cf-m2-200]
-    text: 2 つ目からの `conf=` の INVITE は、混ぜ合わせにターミネーションを足します。SDP の無い INVITE なので、MRFC が offer を返します。
+    text: 2 つ目からの `conf=` の INVITE は、混ぜ合わせにターミネーションを追加します。SDP の無い INVITE なので、MRFC が offer を返します。
   - id: invite
     title: フォーカスが Replaces を付けて phone2 を招く
     show: [cf-inv2]
@@ -899,7 +899,7 @@ steps:
 ```ims-scene
 id: mix
 nodes: [phone1, phone2, phone3, agw, mrfp, mrfc, focus]
-lead: MRFP はそれぞれの参加者に、ほかの参加者の音声の和を送ります。
+lead: MRFP はそれぞれの参加者に、ほかの参加者から届いた音声の和を送ります。
 steps:
   - id: ask
     title: フォーカスが参加者ごとに MRFC に頼む
@@ -942,11 +942,11 @@ steps:
     show: [mix-down-1, mix-down-2, mix-down-3]
     active: mix-down-2
     detail: []
-    text: どの参加者にも、ほかの 2 人の音声の和が届きます。
+    text: どの参加者にも、ほかの 2 人から届いた音声の和が届きます。
 ```
 
-- AS は会議のフォーカスであり、通知サービスでもあります（TS 24.147 4）。参加者それぞれとダイアログを持ち、参加者のメディアのための MRFC とのダイアログも持ちます。
-- MRFC は最初の `conf=` の INVITE で混ぜ合わせを作り、そのあとの INVITE ごとにターミネーションを足します。MRFP は、それぞれの参加者にほかの参加者の音声の和を送ります（TS 23.333 6.2.9）。
+- AS は会議のフォーカスであり、通知サービスでもあります（TS 24.147 4）。参加者それぞれとダイアログを持ち、参加者のメディアのために MRFC とのダイアログも持ちます。
+- MRFC は最初の `conf=` の INVITE で混ぜ合わせを作り、そのあとの INVITE ごとにターミネーションを追加します。MRFP は、それぞれの参加者にほかの参加者から届いた音声の和を送ります（TS 23.333 6.2.9）。
 - 招かれた相手もプリコンディションを使うので、それぞれが MRFP の offer への answer を信頼性のある 183 で返し、200 には SDP を付けません。AS はその answer を ACK に入れて MRFC に渡します（RFC 3262 5）。
 - キャプチャでは、MRFP から agw への 3 つのストリームと、その逆の 3 つが見えます。ある参加者が受け取る混ぜ合わせた音声は、どの参加者 1 人のトーンよりも大きくなります。
 - 会議は作った人が抜けると終わります（TS 24.147 5.3.2.7）。phone1 が切ると、AS は phone2 と phone3 に BYE を送り、参加者ごとの MRFC とのダイアログにも BYE を送ります。
@@ -967,7 +967,7 @@ steps:
     show: [rj-inv-ue-p, rj-inv-p-s, rj-inv-s-as]
     active: rj-inv-s-as
     detail: [rj-inv-ue-p, rj-inv-s-as]
-    text: S-CSCF は phone2 の発信側のサービスのために、この INVITE を AS に渡します。
+    text: S-CSCF は phone2 の発信側サービスのために、この INVITE を AS に渡します。
   - id: back
     title: AS が同じ URI に INVITE を返し、S-CSCF が DNS でフォーカスを見つける
     show: [rj-inv-as-s, rj-inv-s-f]
@@ -995,7 +995,7 @@ steps:
 ```
 
 - 会議を抜けた参加者は、会議が続いているあいだなら戻れます。フォーカスの Contact で知った会議の URI に INVITE を送ります（TS 24.147 5.3.1.4.1）。
-- この INVITE は、その利用者のほかの発信と同じ道を通ります。S-CSCF が発信側のサービスのために AS に渡し、AS が同じ URI に宛てた新しい INVITE を返すと、S-CSCF は DNS でフォーカスを見つけます。
+- この INVITE は、その利用者のほかの発信と同じ経路を通ります。S-CSCF が発信側のサービスのために AS に渡し、AS が同じ URI に宛てた新しい INVITE を返すと、S-CSCF は DNS でフォーカスを見つけます。
 - フォーカスに INVITE を届けるのはフィルタ条件ではないので、フォーカス宛ての INVITE には P-Served-User がありません。AS はこれで 2 つを見分けます。Request-URI はどちらも同じです。
 - フォーカスは、作った人と同じやり方でその参加者を迎え入れます（5.3.2.4.1）。NOTIFY はその参加者を再び `connected` として並べ、joining-method は `dialed-out` ではなく `dialed-in` になります。
 - どの会議にも使われていない会議の URI への INVITE には、404 を返します。作った人が戻ろうとしても同じです。作った人が抜けた時点で会議は終わり、その URI も手放しているためです（5.3.2.7）。
@@ -1051,7 +1051,7 @@ steps:
 | `sip:conf=conf-pcn6hpat5alr@mrfc...` | その会議に加わります。最初の INVITE が会議を作ります。 |
 
 - サービスは Request-URI の user part で指定します。`annc` は再生、`conf=` は会議への参加です。`play=` は MRFP の設定にあるファイルの名前です。
-- 最初の `conf=` の INVITE が混ぜ合わせを作り、そのあとの INVITE はそこにターミネーションを足します。
+- 最初の `conf=` の INVITE が混ぜ合わせを作り、そのあとの INVITE はそこにターミネーションを追加します。
 
 フィルタは `sip.r-uri contains "annc@"` と `sip.r-uri contains "conf="` です。
 
@@ -1081,7 +1081,7 @@ steps:
 | 見るもの | 見どころ |
 | --- | --- |
 | 2 つ目の通話での phone1 の 180 | `Alert-Info: <urn:alert:service:call-waiting>`（TS 24.615 4.5.5.3.2、RFC 7462）。 |
-| phone3 に届く 180 | この Alert-Info はありません。`hss.yaml` の CW の事業者の設定が、発信者に知らせないとしています（4.5.5.2.3）。 |
+| phone3 に届く 180 | この Alert-Info はありません。`hss.yaml` にある CW の事業者設定が、発信者に知らせないとしています（4.5.5.2.3）。 |
 | 待たせた着信への応答 | 先の通話に `a=sendonly` の re-INVITE を送り、phone2 を保留にします（4.5.5.3.3、TS 24.610）。 |
 | **Swap** | 一方が保留になり、もう一方が `a=sendrecv` で戻ります。 |
 
@@ -1162,7 +1162,7 @@ steps:
 | Swap、Merge と、会議の UE の側 | `internal/ue` の `phone_conference.go`、`conference.go` |
 
 - 判断を読むなら、`internal/mmtel/mrf.go` の `reserveMedia`（SDP の無い INVITE）、`internal/mmtel/announcement.go` の `announce`（183、ACK、BYE の順）、`internal/mmtel/call.go` の `serve`（P-Served-User の有無）です。
-- `internal/mmtel` の `mrf_network_test.go` と `conference_network_test.go` が、同じ流れを 1 つのプロセスの中の IMS 全体で動かします。
+- `internal/mmtel` の `mrf_network_test.go` と `conference_network_test.go` は、IMS 全体を 1 つのプロセスの中で動かして、同じ流れを確かめます。
 
 > 本 [MRF の音声ガイダンス、呼び出し音、会議](../../../docs/book/ja/mrf.md)。手順書 [「コードの場所」](../../../docs/guide/ja/mrf.md#コードの場所)
 
