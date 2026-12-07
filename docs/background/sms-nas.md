@@ -361,7 +361,7 @@ tshark -r sgd_sctp.pcapng -V
 
 `SIMPLIFIED:` は次のとおりです。
 
-- ALR、ALA、RDR、RDA は作りません（TS 29.338 5.2.2、5.2.3、6.2.3）。
+- ALR、ALA、RDR、RDA は作りません（TS 29.338 5.2.2、5.2.3、6.2.3）。今は `internal/sgd/alert.go` と `internal/sgd/report.go` にあります。
 - 任意の AVP のうち、構造体に無いものは書かず、読みません（TS 29.338 5.3.2、6.3.2）。パッケージの説明に一覧があります。
 - User-Identifier の External-Identifier と LMSI は扱いません（TS 29.336 6.4.2）。
 - Serving-Node の SGSN、MSC、SBI の表示は扱いません（TS 29.338 5.3.3.6）。
@@ -369,7 +369,7 @@ tshark -r sgd_sctp.pcapng -V
 
 ## 未決の論点
 
-SMS over NAS を実装するときに決めることと、有力な案です。どれもまだ決めていません。
+SMS over NAS を実装するときに決めることと、有力な案です。NAS の側は、どれもまだ決めていません。IMS を通る SMS の側で先に作った 3 つの行（SC、SGd と S6c のトランスポート、ALR と RDR）は、それぞれの行の頭に「決まりました」と書き、決めた内容を添えました。
 
 | 決めること | 有力な案 | ほかの案 |
 | --- | --- | --- |
@@ -378,13 +378,13 @@ SMS over NAS を実装するときに決めることと、有力な案です。�
 | アタッチと登録 | 今の HTTP と JSON の境界（UE とアクセス網のスタブのあいだ。[volte-access.md](../design/volte-access.md)）に、「SMS only」と「SMS over NAS supported」に当たる項目を足す。NAS のバイト列で流すのは NAS TRANSPORT だけにする | ATTACH REQUEST と REGISTRATION REQUEST も NAS のバイト列で作る |
 | SMC の置き場所 | CP 層の状態機械を 1 つのパッケージにし、UE、MME のスタブ、SMSF のスタブで使う。状態は `Store` の後ろに置く（各役割を複数台で動かせるようにするためです）。状態の名前は TS 24.011 の 5.2.2 と 5.2.4 に合わせる | それぞれのノードに書く |
 | TC1\* の値と送り直しの回数 | TC1\* を 10 秒、送り直しを 2 回にする。合わせて 30 秒で、TR1M の下限の 35 秒より短い | 仕様に数字が無いので、決めが要る |
-| SC | 役割 `sc` にし、SGd のサーバーとクライアント、S6c のクライアントを持たせる。`ipsmgw.ServiceCentre` は SGd のクライアントで実装する（[sms.md](../design/sms.md)） | なし |
+| SC | （決まりました。役割 `sc` は `internal/smsc` を動かします）役割 `sc` にし、SGd のサーバーとクライアント、S6c のクライアントを持たせる。`ipsmgw.ServiceCentre` は SGd のクライアントで実装する（[sms.md](../design/sms.md)） | なし |
 | HSS への MME と SMSF の登録 | スタブが HSS の保守用の API で登録し、`SIMPLIFIED:` に書く。本来は S6a の ULR と、N21 の Nudm_UECM_Registration | S6a の ULR と ULA を、SMS に要る AVP だけで作る |
 | AMF と SMSF のあいだ（N20） | 5GC のスタブの中の関数の呼び出しにし、`SIMPLIFIED:` に書く | Nsmsf と Namf を HTTP/2 で作る |
-| SGd と S6c のトランスポート | 今と同じ TCP にし、`SIMPLIFIED:` に書く。Docker Desktop では SCTP が使えない場合があるためです | SCTP |
+| SGd と S6c のトランスポート | （決まりました。Diameter の接続は TCP です。`internal/diameter/peer.go`）今と同じ TCP にし、`SIMPLIFIED:` に書く。Docker Desktop では SCTP が使えない場合があるためです | SCTP |
 | ドメインを選ぶ順 | IMS、MME、SMSF の順を既定にし、設定で変えられるようにする。メモリがいっぱいの失敗では次を試さない（TS 23.204 6.5a step 4） | なし |
 | IP-SM-GW が NAS の宛先を知る方法 | IP-SM-GW が S6c の SRR で HSS に聞く（TS 23.204 6.4 step 3b）。IMS に届くかどうかは、今ある reg イベントの状態で分かる | Sh の UDR で聞く。標準に、MME のアドレスを引く Data-Reference があるかは確かめていない |
-| ALR と RDR | 入れない。入れると、6.5a の最後（HSS への Report SM Delivery Status）と、UE が戻ったときの再送まで見られるが、SC に蓄積と再送が要り、SC は蓄積も再送もしないという今の設計を広げることになる | 入れる |
+| ALR と RDR | （決まりました。入れました。`internal/sgd/alert.go`、`internal/sgd/report.go`。[sms.md](../design/sms.md)）入れる。6.5a の最後（HSS への Report SM Delivery Status）と、UE が戻ったときの再送まで見られる。SC は届かなかったショートメッセージを預かり、HSS の知らせで送り直す | 入れない |
 | RP 層と SGd の対応 | 上の表のとおりに、MME と SMSF のスタブが RP-DATA を分解して OFR を作り、TFR から RP-DATA を組み立てる。RP-MR はスタブが覚えておく | なし |
 
 ロードマップは、経路の選択に「IP-SM-GW が Sh で HSS に登録した情報」を使うとしています。標準の流れでは、この登録は HSS が SRR を IP-SM-GW に転送するために使われ、MME と SMSF のアドレスは IP-SM-GW が S6c で HSS に聞きます。上の表はこの流れに合わせました。
@@ -393,7 +393,7 @@ SMS over NAS を実装するときに決めることと、有力な案です。�
 
 ## 作る部品と順序
 
-部品（`internal/nas`、`internal/sgd`）は、どれにも先に要ります。そのあとは次のように分けられます。
+部品（`internal/nas`、`internal/sgd`）は、どれにも先に要ります。そのあとは次のように分けられます。表のうち、SC を役割にすること（`internal/smsc`、`internal/sc`）、HSS の S6c（`internal/hss/s6c.go`）、IP-SM-GW を SGd につなぐこと（`internal/ipsmgw/sgd.go`、`internal/ipsmgw/smsiwmsc.go`）は、IMS を通る SMS のために作りました。NAS の側の行は、どれも作っていません。
 
 | 作るもの | 触る場所 | 先に要るもの |
 | --- | --- | --- |
