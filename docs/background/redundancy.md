@@ -657,14 +657,14 @@ UE は e2e のスクリプトと同じく `docker compose run --rm ue register` 
 #### 作っただけで確かめていないこと
 
 - 遅延（netem）。この環境のカーネルには `sch_netem` が無く、今回も試せませんでした。インタフェースが複数あるときに 1 つずつ入れ、途中で失敗したら入れた分を戻す作りは、偽の Docker の試験でだけ確かめました。
-- 冗長構成の台の名前（`pcscf-1`、`scscf-1`、`valkey` など）。この試作の時点では `deploy/redundancy` が無く、IMS の構成では試していません。小さな構成で、同じ決まり（別のサービスとしての台、パターン、保存先の kill と recreate）を確かめただけです。
+- 冗長構成の台の名前（`pcscf-1`、`scscf-1`、`valkey` など）。この試作の時点では `deploy/redundancy` が無く、IMS の構成では試していません。今の `deploy/redundancy/` は、台の数とサービスの名前が `compose.yaml` と同じで、複数台の名前は持ちません。小さな構成で、同じ決まり（別のサービスとしての台、パターン、保存先の kill と recreate）を確かめただけです。
 - `--scale` で複数のコンテナを持つ IMS のサービス。冗長構成は固定のアドレスの別々のサービスを使うので、IMS では作っていません。
 - Docker Desktop での動き。8 章の「権限と Docker Desktop」のとおり、試していません。
 
 #### 未決の論点
 
-- 障害注入の API のコンテナ（`deploy/chaos/agent.yaml`）は作っていません。Docker のソケットを読み込むコンテナを足すことが、ホスト固有のネットワーク設定に依存しないという方針と合うかを、先に決める必要があります。
-- IBCF A を作り直すと TrGW のコンテキストが残ります。これは、手順書で見せる現象として扱うか、`SIMPLIFIED:` の一覧に足すかを決める必要があります。IBCF の `Store` は保存先に載せないと決めてあります（[状態と冗長構成の設計](../design/state-redundancy.md)）。
+- （決まりました）障害注入の API のコンテナ（`deploy/chaos/agent.yaml`）は、上書きのファイルで明示したときだけ起動し、`compose.yaml` には入れず、IMS のノードには Docker のソケットを渡さないことにしました（[状態と冗長構成の設計](../design/state-redundancy.md) の「障害注入と画面」）。コンテナは `deploy/chaos/agent.yaml` にあり、`scripts/e2e-fault.sh` が確かめます。
+- （決まりました）IBCF A を作り直すと TrGW のコンテキストが残ります。IBCF の呼の記録は保存先（`internal/kvstore/ibcfstore`）に置き、同じ名前で起動した台が前のプロセスの呼を終わらせます（`internal/ibcf/recovery.go` の `ReleaseLeftovers`）。戻ってこない台の記録が残ることは、そこに `SIMPLIFIED:` で書いてあります（[状態と冗長構成の設計](../design/state-redundancy.md)）。
 
 ## 9. ドレイン
 
@@ -724,7 +724,7 @@ P-CSCF は、UE がアドレスに結びついているので、ドレインに�
 
 役割は、新しい登録やセッションを受ける前に `ManagedFunction.AdministrativeState` で状態を読みます。役割ごとの断り方（503 と Retry-After、HSS の DIAMETER_TOO_BUSY）は、上の「新しい要求を断る方法」の表とほぼ同じで、設計の表が正です。S-CSCF の再登録に 480 か 3xx を返す行は採らず、組の中の S-CSCF は利用者を動かしません。ドレインの状態はプロセスの中にあり、作り直した台は `UNLOCKED` で起動します。
 
-未決の論点として、SIGTERM を受けたときにドレインしてから止まる動きを作るかがあります。Kubernetes で使えます。
+SIGTERM を受けたときにドレインしてから止まる動きは、作らないことにしました（[状態と冗長構成の設計](../design/state-redundancy.md) の「ノードを止める順」）。
 
 ## 10. 確かめる場面
 
@@ -952,7 +952,7 @@ AOF を毎回書き込む設定（`--appendonly yes --appendfsync always`）で�
 - 期限のタイマーは、`time.AfterFunc` から、時刻の索引と、短い間隔で `ClaimDue` を呼ぶ処理に替えます。その処理は役割ごとに 1 つで足ります。`internal/smsc` の配達の処理と同じ形です。
 - `ims.UserLocks` を保存先に置くときは、`CompareAndSwap(key, "", ...)` に期限を付けて取り、`CompareAndDelete` で放します。期限が切れたあとに古い台が書き込むのを防ぐには、ロックの版を主の項目の書き込みの条件にします（6 章の「番号を付けた書き込み」）。
 - P-CSCF の、同じ要求の中で同じ項目を何度も読む作り（11.4）を先に直すと、外部の保存先の遅延が小さくなります。
-- 試験では、`MemoryStore` に止めた時計を渡せます。適合試験（`internal/kvstore/conformance_test.go`）と同じように、`MemoryStore` と Valkey の両方で同じ試験を流せます。Valkey の試験は、環境変数 `KVSTORE_VALKEY_ADDR` があるときだけ動きます。CI で動かすなら、Valkey のサービスのコンテナを足す必要があります。
+- 試験では、`MemoryStore` に止めた時計を渡せます。適合試験（`internal/kvstore/conformance_test.go`）と同じように、`MemoryStore` と Valkey の両方で同じ試験を流せます。Valkey の試験は、環境変数 `KVSTORE_VALKEY_ADDR` があるときだけ動きます。CI では、`.github/workflows/ci.yml` の `go` のジョブに Valkey のサービスのコンテナがあり、動きます。
 
 ### 11.7 結論
 
@@ -961,7 +961,7 @@ AOF を毎回書き込む設定（`--appendonly yes --appendfsync always`）で�
 1. 外部の保存先のクライアントは、標準ライブラリだけの自作（`internal/kvstore/resp.go`）にします。依存は増えません。保存先の冗長を Sentinel かクラスタで組むなら、go-redis（v9.23.0、BSD 2-Clause、ほかに xxhash v2.3.0 と go.uber.org/atomic v1.12.0、どちらも MIT）に替えるかを、そのときに決めます。go-redis で作る場合の差分は、`Valkey` の型を `*redis.Client` を持つ型に替え、4 つのスクリプトを `redis.NewScript` にし、各操作を `HMGet`、`Del`、`ZAdd`、`ZRem` と `Script.Run` で書くだけです。適合試験はそのまま通りました。
 2. Compose の保存先は、AOF を 1 秒ごとに同期し、名前付きのボリュームに置きます。ノードと保存先のプロセスが落ちる場面では失うものがなく、書く操作も遅くなりません。
 3. 保存先の冗長（Sentinel、クラスタ）は作りません。1 台のままで、AOF とボリュームで作り直します。
-4. CI で Valkey の適合試験を動かします。そのために、`.github/workflows/ci.yml` にサービスのコンテナを足します。
+4. CI で Valkey の適合試験を動かします。そのために、`.github/workflows/ci.yml` の `go` のジョブに、サービスのコンテナを置きました。
 
 ### 11.8 各役割の `Store` を `kvstore` に載せる
 
@@ -1187,7 +1187,7 @@ MMTel AS の会議は、次のとおりです。
 
 ## 12. 継続性の測定の準備
 
-冗長構成の測定の準備の記録です。測定そのものは、冗長構成（`deploy/redundancy/`）ができてから行います。冗長構成が無くてもできる準備として、測定の道具と手順を作りました。測るものは、保存先を外に置いたときの登録と呼に足される時間、ノードを作り直したあとで戻るまでの時間、失うものです。
+冗長構成の測定の準備の記録です。冗長構成の上書きのファイル（`deploy/redundancy/`）はできましたが、測定の結果は 12.3 の表にまだ記入していません。`deploy/redundancy/` の台の数とサービスの名前は `compose.yaml` と同じなので、12.2 の手順のうち `pcscf-1` や `scscf-*` のような台の名前を使う行は、同じ役割を複数台に分けた構成でないと実行できません。測定のスクリプトと手順は、冗長構成より前に作りました。測るものは、保存先を外に置いたときの登録と呼に足される時間、ノードを作り直したあとで戻るまでの時間、失うものです。
 
 この章の測り方は、4 章の「測るもの」の表を、今の道具で行える形にしたものです。11.4 と 11.8 は `Store` の呼び出しだけを測りました。ここでは、それに加えて、網を通した登録と呼の時間を pcap から測ります。
 
@@ -1298,7 +1298,7 @@ MMTel AS の会議は、次のとおりです。
 
 ### 12.4 今の構成での予行
 
-冗長構成がまだ無いので、メモリの構成だけで、スクリプトが動くことを確かめました。下の数字は予行で、12.3 の表の値ではありません。構成は `compose.yaml` に `deploy/interconnect` を重ねたものです。網 A は `compose.yaml` と同じノードで、S-CSCF と IP-SM-GW の設定だけが IBCF への経路を持ちます。機械は 4 vCPU の仮想マシン 1 台で、ほかの作業も動いていました。
+冗長構成を作る前に、メモリの構成だけで、スクリプトが動くことを確かめました。下の数字は予行で、12.3 の表の値ではありません。構成は `compose.yaml` に `deploy/interconnect` を重ねたものです。網 A は `compose.yaml` と同じノードで、S-CSCF と IP-SM-GW の設定だけが IBCF への経路を持ちます。機械は 4 vCPU の仮想マシン 1 台で、ほかの作業も動いていました。
 
 `latency.sh 10`（メモリ、ミリ秒）の結果です。
 
@@ -1343,8 +1343,8 @@ MMTel AS の会議は、次のとおりです。
 
 ## 確かめられなかったこと
 
-- 11.8 の実装は、役割に組み込んで動かしていません。試したのは、`Store` の試験の組と、`Store` の呼び出しを並べた測定だけです。役割の中から使ったときの登録と呼の時間（4 章の pcap での測り方）は、組み込みのあとになります。
-- 11 章で、外部の保存先の候補（Valkey）を 1 台の機械の中で試作して測りました。機械をまたいだ往復、負荷をかけたとき、各役割の `Store` の実装を通した登録と呼の時間（4 章の pcap での測り方）は測っていません。方式の残りの判断は、各役割の実装を組み込んだあとになります。
+- 11.8 の実装は、役割に組み込まれ、`deploy/redundancy/` の構成で CI が動かしています（`e2e-redundancy-registration-sms` と `e2e-redundancy-call-mrf`）。役割の中から使ったときの登録と呼の時間（4 章の pcap での測り方）は、12.3 の表に記入していないので、測っていません。
+- 11 章で、外部の保存先の候補（Valkey）を 1 台の機械の中で試作して測りました。機械をまたいだ往復、負荷をかけたとき、各役割の `Store` の実装を通した登録と呼の時間（4 章の pcap での測り方）は測っていません。方式の残りの判断は、役割に組み込んだ構成での測定のあとになります。
 - Valkey のレプリカ、Sentinel、クラスタは試していません。ホストの OS が落ちたときに AOF の 1 秒ごとの同期で失う量は、Valkey の文書の説明だけで、試していません。
 - valkey.io は、プロキシに拒まれました（403）。Valkey の文書は、同じプロジェクトの GitHub のリポジトリ（valkey-io/valkey-doc の main）から読みました。
 - `valkey/valkey:9.0.8-alpine` のイメージのライセンスは、Valkey の 9.0.8 のタグの COPYING（BSD 3-Clause）で確かめました。イメージに入っている Alpine のパッケージのライセンスは確かめていません。
@@ -1358,7 +1358,7 @@ MMTel AS の会議は、次のとおりです。
 - RFC 2782（SRV の並べ方）、RFC 3608 と RFC 3327 の本文の大半、RFC 5626（outbound）、RFC 6223（keep-alive）は読んでいません。
 - IR.92 2.2.1 の、305 と 503 での P-CSCF の選び直しは、[profiles.md](profiles.md) の記録から引きました。本文は読み直していません（www.gsma.com が 403）。
 - etcd のライセンスと、Valkey の複数台の構成の作り方は確かめていません。
-- 8 章の遅延（tc netem）は試せていません。この環境のカーネルに `sch_netem` が無く、モジュールも足せないためです。netem を掛けたときにブリッジのキャプチャにどう写るか、遅延の下で SIP と Diameter と RTP がどう動くかは、netem のあるカーネルで確かめる必要があります。
+- 8 章の遅延（tc netem）は試せていません。この環境のカーネルに `sch_netem` が無く、モジュールも足せないためです。netem を掛けたときにブリッジのキャプチャにどう写るか、遅延の下で SIP と Diameter と RTP がどう動くかは、netem のあるカーネルで確かめる必要があります。その後、`scripts/e2e-fault.sh` が本物の nft と tc でパケットの損失、分断、遅延を 1 回ずつかけるようになり、CI の `e2e-fault` が動かしています。確かめているのは、ほかのノードからの ping に効くことと、qdisc が付くことです。SIP と Diameter と RTP への影響は見ていません。
 - ホストの側の veth に掛ける方法は試していません（8 章の「遅延と損失」）。
 - Docker Desktop では何も試していません。VM のカーネルに nftables の netdev の egress のフックと netem があるか、`docker exec ... kill -QUIT 1` で起動し直すかは、確かめが要ります。egress のフックが入った Linux の版は、www.kernel.org、git.kernel.org が 403 で、wiki.nftables.org にもつながらず、確かめられませんでした。
 - 8 章の試作は cgroup v1 のホストで行いました。cgroup v2 のホストでの `docker pause` の動きは試していません。
