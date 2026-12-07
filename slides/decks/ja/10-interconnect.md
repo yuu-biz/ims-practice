@@ -142,7 +142,7 @@ events:
     proto: SIP
     note: (網のあいだ)
     fields:
-      - Via: IBCF-A の外側の名前の 1 つだけ
+      - Via: IBCF-A の外側の名前 1 つだけ
       - Call-ID: IBCF-A が作ったもの。CSeq は 1
       - Contact: 自分の外側の名前 `ibcf.nni.mnc001.example.net`
   # 通話。網 B に入ってから（手順 5 から 7）
@@ -160,7 +160,7 @@ events:
     to: icscf-b
     proto: SIP
     fields:
-      - Via: IBCF-B の内側の名前の 1 つだけ
+      - Via: IBCF-B の内側の名前 1 つだけ
       - Call-ID: IBCF-B が作ったもの
   - id: icscfb-tel
     do: Request-URI を tel URI に直す
@@ -411,7 +411,7 @@ events:
     at: dea-a
     fields:
       - その realm の経路: DEA-B。どのアプリケーションでも
-      - 足すもの: 要求が来た相手である SC の Route-Record
+      - 追加するもの: 要求が来た相手である SC の Route-Record
       - そのまま渡すもの: SC の Origin-Host と Session-Id
   - id: sms-srr-nni
     msg: SRR
@@ -458,7 +458,7 @@ events:
     proto: Diameter
     fields:
       - IP-SM-GW-Name: サービングノードとしての自分の名前
-      - User-Name: UE B1 の IMSI の代わりの MT Correlation ID
+      - User-Name: UE B1 の IMSI に代わる MT Correlation ID
   - id: sms-sra-hss
     msg: SRA
     from: hss-b
@@ -738,7 +738,7 @@ events:
     at: ibcf-b
     fields:
       - 返す応答: 403（Forbidden）。局所的な方針による
-      - 参加者: 会議のセッションのダイアログの中で購読し直す
+      - 参加者: 会議のセッションのダイアログで購読し直す
   - id: conf-403
     msg: "403"
     from: ibcf-b
@@ -855,7 +855,7 @@ steps:
       SC --- DEA-A  (.92) --- .12 - Diameter - .22 --- DEA-B  (.92) --- HSS
 ```
 
-- 網 A は `compose.yaml` の網で、ほかのデッキで使ってきた網です。網 B は別の事業者の 2 つ目の IMS で、同じイメージを別のドメイン、別の番号、別の加入者で動かします。
+- 網 A は `compose.yaml` の網で、ほかのデッキで使ってきた網です。網 B は別の事業者が持つ 2 つ目の IMS で、同じイメージを別のドメイン、別の番号、別の加入者で動かします。
 - 網のあいだのブリッジには IBCF、TrGW、DEA しかつながっていません。網 A の中のノードは、網 B の中のノードに直接は届きません。
 - 網 B は、シナリオに要る最小限のノードだけです。MMTel AS、EPC と PCRF、P-CSCF のメディア中継ノード、ラボはありません。
 - キャプチャはブリッジごとに 1 つです。網 A は `captures/`、網 B は `captures/b/`、網のあいだは `captures/nni/` にあります。
@@ -938,15 +938,15 @@ steps:
     show: [mx]
     text: |
       SIP を運びます。S-CSCF の設定 `ibcf` が指定し、出ていく要求の Route の先頭に載ります。
-      1 つの網の中の参照点です（TS 29.165 3.2）。
+      1 つの網の中にある参照点です（TS 29.165 3.2）。
   - id: ici
-    title: Ici は 2 つの網の IBCF のあいだ
+    title: Ici は 2 つの網にある IBCF のあいだ
     show: [ici]
     checkpoint: true
     text: |
       網のあいだの SIP です。SDP 付きの INVITE は 1300 バイトを超えるので、TCP で送ります（RFC 3261 18.1.1）。
   - id: izi
-    title: Izi は 2 つの網の TrGW のあいだ
+    title: Izi は 2 つの網にある TrGW のあいだ
     show: [izi]
     checkpoint: true
     text: |
@@ -959,7 +959,7 @@ steps:
     checkpoint: true
     text: |
       標準では H.248 です（TS 29.238）。ここでは、P-CSCF が中継ノードに使うのと同じ HTTP の制御 API です。
-      これも 1 つの網の中の参照点です。
+      これも 1 つの網の中にある参照点です。
 ```
 
 | 参照点 | どこの間か | このプロジェクトでは |
@@ -1021,7 +1021,7 @@ steps:
     checkpoint: true
     text: |
       183 は Via に沿って戻るので、Record-Route を付けていない I-CSCF も通ります。
-      各 IBCF は受け取った 183 をもう一方のダイアログの自分の 183 として渡します。
+      各 IBCF は受け取った 183 をもう一方のダイアログで、自分の 183 として渡します。
   - id: rest
     title: PRACK、ACK、BYE はダイアログごとにある
     only: [inv-s-ia, inv-nni, inv-ib-i]
@@ -1078,7 +1078,7 @@ steps:
     checkpoint: true
     text: |
       呼び出す AS が残っていないので、S-CSCF は番号を ENUM で変換します。
-      レコードに書いてあるのは番号で、加入者の私的な識別子ではありません。
+      レコードに書いてあるのは番号で、加入者のプライベートユーザ識別子ではありません。
   - id: route
     title: S-CSCF が自網の IBCF を Route の先頭に入れる
     show: [scscf-exit]
@@ -1100,8 +1100,8 @@ steps:
     zoom: [scscf-a, ibcf-a, ibcf-b]
     checkpoint: true
     text: |
-      届いた要求の写しに、相手網との取り決めを当てます。
-      何を写し、何を消し、どう書き換えるかは、この取り決めが決めます。
+      届いた要求のコピーに、相手網との取り決めを当てます。
+      何をコピーし、何を消し、どう書き換えるかは、この取り決めが決めます。
   - id: trgw
     title: 自網の TrGW にコンテキストを作る
     show: [trgw-add]
@@ -1122,7 +1122,7 @@ steps:
     checkpoint: true
     text: |
       中継ノードは両方のターミネーションに同じアドレスを書くので、IBCF が側ごとに書き分けます。
-      網のあいだへ出ていく SDP には、TrGW-A の網のあいだ側のアドレスが入ります。
+      網のあいだへ出ていく SDP には、TrGW-A が網のあいだ側に持つアドレスが入ります。
   - id: send
     title: IBCF-A が自分の INVITE を網のあいだへ送る
     only: [inv-s-ia, inv-nni]
@@ -1133,7 +1133,7 @@ steps:
       Record-Route に自分は入れません。網 B からの要求は Contact で IBCF-A に届きます。
 ```
 
-一方のダイアログから他方へ何を写すかは、相手網との取り決め（相互接続プロファイル）が決めます。
+一方のダイアログから他方へ何をコピーするかは、相手網との取り決め（相互接続プロファイル）が決めます。
 
 | 何をするか | 参照 |
 | --- | --- |
@@ -1162,7 +1162,7 @@ steps:
     show: [inv-nni]
     zoom: [ibcf-a, ibcf-b, icscf-b]
     checkpoint: true
-    text: 送信元は IBCF-A の網のあいだのアドレスです。網 B の中からは、この要求が見えません。
+    text: 送信元は IBCF-A が網のあいだに持つアドレスです。網 B の中からは、この要求が見えません。
   - id: border
     title: IBCF-B が入口として要求を作り直す
     show: [ibcfb-entry]
@@ -1209,7 +1209,7 @@ steps:
     checkpoint: true
     text: |
       信頼性のある 183 です。Via に沿って戻るので、I-CSCF も通ります。
-      IBCF-B はこれを網のあいだのダイアログの自分の 183 として渡します。
+      IBCF-B はこれを網のあいだのダイアログで、自分の 183 として渡します。
 ```
 
 - IBCF-B は外側で要求を受け、送信元のアドレスが網 A の取り決めにあるので、網 A からの要求だと分かります。プロファイル `network-a.yaml` を当て、Route から自分の URI を外します（TS 24.229 5.10.3.2 の手順 1C）。
@@ -1278,7 +1278,7 @@ steps:
 id: dialogs
 view: ladder
 nodes: [scscf-a, ibcf-a, ibcf-b, icscf-b]
-lead: 通話の 4 つのダイアログのうち 3 つが境界のまわりにあり、キャプチャごとに 1 つずつ、別の Call-ID を持ちます。4 つめは UE A1 と MMTel AS のあいだです。
+lead: 通話にある 4 つのダイアログのうち 3 つが境界のまわりにあり、キャプチャごとに 1 つずつ、別の Call-ID を持ちます。4 つめは UE A1 と MMTel AS のあいだです。
 steps:
   - id: first
     title: 網 A のキャプチャの INVITE
@@ -1292,14 +1292,14 @@ steps:
     title: IBCF-A が受け止めて送り直す
     show: [ibcfa-legs]
     focus: [ibcf-a]
-    text: 2 つの UA のあいだで写すものを、相手網との取り決めが決めます。
+    text: 2 つの UA のあいだでコピーするものを、相手網との取り決めが決めます。
   - id: nni
-    title: 網のあいだのキャプチャの INVITE
+    title: 網のあいだのキャプチャにある INVITE
     show: [inv-nni]
     detail: [inv-nni]
     checkpoint: true
     text: |
-      Via は IBCF-A の外側の名前の 1 つだけで、Record-Route はありません。
+      Via は IBCF-A の外側の名前 1 つだけで、Record-Route はありません。
       Max-Forwards は 1 つ減っています。2 つの網が要求を回し合っても、いつかは終わるようにするためです。
   - id: legs-b
     title: IBCF-B も同じことをする
@@ -1366,7 +1366,7 @@ steps:
     detail: [r183-ib-ia]
     zoom: [ibcf-a, ibcf-b, trgw-a, trgw-b]
     checkpoint: true
-    text: 網のあいだに出ていく SDP には、TrGW-B の網のあいだ側のアドレスが入ります。
+    text: 網のあいだに出ていく SDP には、TrGW-B が網のあいだ側に持つアドレスが入ります。
   - id: modify-a
     title: IBCF-A が TrGW-A に相手の TrGW を教える
     show: [trgwa-mod-back]
@@ -1404,7 +1404,7 @@ steps:
 | 見るもの | 見どころ |
 | --- | --- |
 | 網 A のキャプチャの SDP | `c=` は 172.28.0.50 か 172.28.0.91。網 A の中のアドレスだけ。 |
-| 網のあいだのキャプチャの SDP | `c=` は 172.28.2.11 か 172.28.2.21。2 つの TrGW の網のあいだ側。 |
+| 網のあいだのキャプチャにある SDP | `c=` は 172.28.2.11 か 172.28.2.21。2 つの TrGW の、網のあいだ側。 |
 | 網 B のキャプチャの SDP | `c=` は 172.28.1.91 か UE B1 のアドレス。 |
 | 境界を越える RTP | TrGW どうしのあいだだけ。UE のアドレスは出てこない。 |
 
@@ -1562,7 +1562,7 @@ steps:
     detail: [sc-range]
     checkpoint: true
     text: |
-      SC が知っているのは番号の網の MCC と MNC で、その網の HSS の名前ではありません。
+      SC が知っているのは番号の網の MCC と MNC で、その網にある HSS の名前ではありません。
       そこで、問い合わせにはその網の realm を入れ、Destination-Host は入れません（TS 29.338 5.3.1.1.2）。
   - id: srr
     title: DEA-A が要求の来た相手を記録する
@@ -1588,7 +1588,7 @@ steps:
     active: sms-srr-hss
     checkpoint: true
     text: |
-      DEA-B の経路表では、この realm の S6c は HSS へ行きます。DEA-B も Route-Record を足します。
+      DEA-B の経路表では、この realm の S6c は HSS へ行きます。DEA-B も Route-Record を追加します。
       HSS-B は、送り手が DEA-B だと記録します。
   - id: hss
     title: HSS-B が送り手と、UE B1 の IP-SM-GW を比べる
@@ -1633,7 +1633,7 @@ steps:
       Hop-by-Hop Identifier を SC-A が付けた値に戻し、要求を受け取った相手の SC-A に返します（RFC 6733 6.2.2）。
       Result-Code と中身は、応答した IP-SM-GW が書いたままです。
   - id: whole
-    title: 要求と応答が通った道
+    title: 要求と応答が通った経路
     only: [sms-ue-ip, sms-ofr, sms-srr-sc, sms-srr-nni, sms-srr-hss, sms-srr-fwd, sms-sra-ip, sms-sra-hss, sms-sra-nni, sms-sra-sc]
     active: ''
     whole: true
@@ -1856,14 +1856,14 @@ steps:
     detail: [ibcfb-sub]
     checkpoint: true
     text: |
-      403 を受けた参加者は会議のセッションのダイアログの中で購読し直します。
+      403 を受けた参加者は会議のセッションのダイアログで購読し直します。
       そちらは、取り決めが SUBSCRIBE と NOTIFY を認めていれば、呼のほかの要求と同じように越えます。
 ```
 
 - 置き換えない Contact もあります。TS 24.229 5.10.5 は、GRUU の Contact と、その URI で相手に何ができるかを示す feature tag の付いた Contact を、届いたまま通すとしています。挙げている例は、会議のフォーカスを示す `isfocus` です。
 - その Contact の URI は会議の URI です。参加者はこれを控えて購読し、会議に戻るときにも使います（TS 24.147 5.3.1.3.2）。そのため、参加者にはそのまま届く必要があります。
 - IBCF は、この Contact をそのまま通すとき、Record-Route に自分の URI を入れます。会議の URI に宛てた要求が、やはり自分に届くようにするためです。網のあいだでは、これだけが Record-Route です。
-- ダイアログの外の SUBSCRIBE は越えません。IBCF が 403 で応答し、参加者は会議のセッションのダイアログの中で購読し直します。TS 24.147 5.3.1.2 が、403 のあとにそうするとしています。
+- ダイアログの外の SUBSCRIBE は越えません。IBCF が 403 で応答し、参加者は会議のセッションのダイアログで購読し直します。TS 24.147 5.3.1.2 が、403 のあとにそうするとしています。
 - このプロジェクトのフォーカスは、会議の状態の `<endpoint>` を `urn:uuid:` の URI で表します。そのため NOTIFY からは、網 A のアドレスもノードの名前も網 B に見えません。
 
 > 手順書 [「境界を越える会議」](../../../docs/guide/ja/interconnect.md#境界を越える会議)。スクリプトのシナリオにはありません。`internal/ibcf` の試験が 1 つのプロセスで動かします。
@@ -1887,7 +1887,7 @@ steps:
 | ショートメッセージの SC | `+12025550100`、172.28.0.71 | `+12025550150`、172.28.1.71 |
 | DEA | 網の中は 172.28.0.92、網のあいだは 172.28.2.12 | 網の中は 172.28.1.92、網のあいだは 172.28.2.22 |
 
-- `deploy/interconnect/compose.yaml` が、網 B と網のあいだを `compose.yaml` に重ねて足します。`compose.yaml` は変わりません。網 B のサービスの名前は `-b` で終わり、`scscf-b` は網 B の、`scscf` は網 A の S-CSCF です。
+- `deploy/interconnect/compose.yaml` を `compose.yaml` に重ねると、網 B と網のあいだが追加されます。`compose.yaml` は変わりません。網 B のサービスの名前は `-b` で終わり、`scscf-b` は網 B の、`scscf` は網 A の S-CSCF です。
 - ノードの設定ファイルは `deploy/interconnect/a` と `deploy/interconnect/b` にあります。どちらの網の番号も、北米番号計画が架空の番号に取ってある範囲のもので、鍵も試験用の値です。
 
 > 手順書 [「2 つの網」](../../../docs/guide/ja/interconnect.md#2-つの網)
@@ -1904,7 +1904,7 @@ steps:
 
 - キャプチャ用のコンテナはブリッジごとに 1 つです。同じ通話が、どのファイルにも別々の Call-ID で入っています。
 - ほかのデッキのフィルタは、どのファイルでもそのまま使えます。`sip.Method == "INVITE" && count(sip.Via) == 1` は、網のあいだから IBCF の INVITE を選び出します。
-- 網のあいだのキャプチャの **Statistics > Flow Graph** は、2 つの IBCF のあいだのシーケンス図になります。
+- 網のあいだのキャプチャで開く **Statistics > Flow Graph** は、2 つの IBCF のあいだのシーケンス図になります。
 
 > 手順書 [「各キャプチャに見えるもの」](../../../docs/guide/ja/interconnect.md#各キャプチャに見えるもの)
 
@@ -1914,9 +1914,9 @@ steps:
 
 | キャプチャ | 出てはいけないもの |
 | --- | --- |
-| 網 A | 172.28.1.0/24 のアドレスと、SIP と SDP の中の網 B のノードのホスト名。 |
-| 網のあいだ | どちらの網の内側のアドレスも（Diameter の中も含めて）、SIP と SDP の中のそのノードのホスト名も、網 A の IMSI から作った識別子も、Record-Route も。 |
-| 網 B | 172.28.0.0/24 のアドレス、SIP と SDP の中の網 A のノードのホスト名、網 A の IMSI から作った識別子。 |
+| 網 A | 172.28.1.0/24 のアドレスと、SIP と SDP に書かれた網 B のノードのホスト名。 |
+| 網のあいだ | どちらの網の内側のアドレスも（Diameter の中も含めて）、SIP と SDP に書かれたそのノードのホスト名も、網 A の IMSI から作った識別子も、Record-Route も。 |
+| 網 B | 172.28.0.0/24 のアドレス、SIP と SDP に書かれた網 A のノードのホスト名、網 A の IMSI から作った識別子。 |
 
 - スクリプトは、アドレスを IP ヘッダとフレームの中身の両方で探し、ノードの名前を SIP と SDP の中で相手網のドメインの手前で探します。どれも見つかりません。
 - DEA はどの名前も置き換えません。SC、HSS、IP-SM-GW の Diameter の名前は、Origin-Host、Route-Record、SRA に入って相手網に届きます。アドレスは届きません。網のあいだにつながるのは DEA だけだからです。
@@ -1952,7 +1952,7 @@ steps:
 - TS 24.229 5.10.2.2 step 2 と 5.10.3.2 step 2 は、転送部を制御する IBCF が、自分でセッションを解放できるように、呼の Contact、CSeq、Record-Route を保存するとしています。
 - 各台は、自分の呼の記録を自分の名前の下に置きます。起動し直した台は自分の記録だけを読み、TrGW のコンテキストを解放して、2 つのダイアログそれぞれに BYE を送ります。網全体の呼を探し回る台はありません。
 - 設定に kind が `valkey` の `store` があるノードは、この記録をそのサーバーに置きます。コンテナを作り直しても、そこから読み出せます。
-- この 2 つの網の IBCF に `store` はありません。通話中に IBCF-A を作り直すと、その呼を終わらせるものがありません。通話の一方からの BYE には新しいプロセスが 481 を返し、TrGW-A はその呼のコンテキストを確保したままになります。
+- この 2 つの網にある IBCF に `store` はありません。通話中に IBCF-A を作り直すと、その呼を終わらせるものがありません。通話の一方からの BYE には新しいプロセスが 481 を返し、TrGW-A はその呼のコンテキストを確保したままになります。
 
 > 手順書 [「IBCF の台が起動し直したとき」](../../../docs/guide/ja/interconnect.md#ibcf-の台が起動し直したとき)
 
@@ -1962,11 +1962,11 @@ steps:
 
 | フィルタ | 見つかるもの |
 | --- | --- |
-| `sip.Method == "INVITE" && count(sip.Via) == 1` | 網のあいだの IBCF の INVITE。Via は自分の 1 つだけです。 |
+| `sip.Method == "INVITE" && count(sip.Via) == 1` | 網のあいだにある IBCF の INVITE。Via は自分の 1 つだけです。 |
 | `sip.Route contains "ibcf"` | IBCF へ向かう要求と、IBCF から出た要求。 |
 | `sip.r-uri contains "user=phone"` | 番号を SIP URI で書いた要求。 |
 | `sip.r-uri == "tel:+12025550151"` | 網 B の I-CSCF が tel URI に直したあとの INVITE。 |
-| `sdp.connection_info.address == 172.28.2.11` | 網のあいだの TrGW-A のアドレスが入った SDP。 |
+| `sdp.connection_info.address == 172.28.2.11` | 網のあいだにある TrGW-A のアドレスが入った SDP。 |
 | `rtp && ip.addr == 172.28.2.0/24` | TrGW どうしの RTP。RTP のヒューリスティックを有効にして使います。 |
 | `dns.qry.name contains "5.1.0.5.5.5.2.0.2.1.e164.arpa"` | 網 B の番号の ENUM。 |
 | `sip.Status-Code in {404, 488}` | 食い違いのシナリオで断られたときの応答。 |
@@ -1986,7 +1986,7 @@ steps:
 | IBCF | ローミングなしの II-NNI だけ。REGISTER は越えず（405）、Path も `iotl` も無い。ダイアログの外の要求は INVITE と MESSAGE だけが越える。課金の情報も、IBCF 自身のセッションタイマーも無い。 |
 | 境界 | トランスコードをしない。相手網が受けないコーデックは外すだけ。IPv4 だけで、TrGW を通るのは最初の音声ストリームだけ。 |
 | Ix | IBCF は TrGW を、H.248 ではなくメディア中継ノードの HTTP の制御 API で動かす。 |
-| 網をまたぐ SMS | DEA はトポロジーを秘匿しない。後ろのノードの Diameter の名前は相手網に届く。プロキシのエージェントの働きはせず、経路は設定だけで決める。番号の網は SC の番号の範囲だけで決め、番号ポータビリティは扱わない。 |
+| 網をまたぐ SMS | DEA はトポロジーを秘匿しない。後ろにあるノードの Diameter の名前は相手網に届く。プロキシのエージェントの働きはせず、経路は設定だけで決める。番号の網は SC の番号の範囲だけで決め、番号ポータビリティは扱わない。 |
 
 - どの項目にも、コードに `SIMPLIFIED:` で始まるコメントがあります。
 - トランスコードをしないのはなぜか。TrGW にコーデックが要り、このプロジェクトのノードは AMR を符号化も復号もしないからです。
@@ -2000,7 +2000,7 @@ steps:
 | 仕組み | 場所 | 判断する関数 |
 | --- | --- | --- |
 | プロファイルと、IBCF がメッセージごとに行うこと | `internal/interconnect` の `screen.go`、`trust.go`、`number.go`、`codec.go`、`leg.go`、`border.go` | `Border.ExitRequest`、`Border.EntryRequest`、`ScreenMethod`、`FilterCodecs`、`NormalizeNumber` |
-| 呼の 2 つのダイアログのあいだの中継 | `internal/b2bua` | |
+| 呼にある 2 つのダイアログのあいだの中継 | `internal/b2bua` | |
 | 役割 `ibcf`。2 つの UA、呼、ショートメッセージ、TrGW | `internal/ibcf` | `IBCF.prepare`、`IBCF.Screen`、`IBCF.ReleaseLeftovers` |
 | 網から出ていく要求 | `internal/scscf/session.go` の `exitIBCF` | `exitIBCF` |
 | SIP URI の番号が tel URI になるところ | `internal/icscf/session.go` の `telURIOf` | `telURIOf` |
@@ -2017,9 +2017,9 @@ steps:
 
 このデッキを読むのに、構成を動かす必要はありません。同じ通話とショートメッセージを自分のキャプチャで見たいときは、手順書に手順があります。
 
-- [「動かす」](../../../docs/guide/ja/interconnect.md#動かす)。2 つの網を起動し、UE B1 に着信を待たせ、UE A1 から番号でかけます。UE シミュレータには網 B の設定をフラグで渡し、網 B の `ue sms` には網 B の SC の番号を渡す `-sc` も要ります。`ue ctl sms-availability off` で、不在の場面のために UE B1 がショートメッセージを受けないようにします。`scripts/e2e-interconnect.sh` は、このデッキのすべてを実行して 3 つのキャプチャで確かめます。
-- [「プロファイルが食い違うとき」](../../../docs/guide/ja/interconnect.md#プロファイルが食い違うとき)。取り決めを替えて IBCF を起動し直すコマンドです。
-- [「後片付け」](../../../docs/guide/ja/interconnect.md#後片付け)。両方の網と網のあいだのノードと UE を止めます。
+- [「動かす」](../../../docs/guide/ja/interconnect.md#動かす): 2 つの網を起動し、UE B1 に着信を待たせ、UE A1 から番号でかけます。UE シミュレータには網 B の設定をフラグで渡し、網 B の `ue sms` には網 B の SC の番号を渡す `-sc` も要ります。`ue ctl sms-availability off` で、不在の場面のために UE B1 がショートメッセージを受けないようにします。`scripts/e2e-interconnect.sh` は、このデッキのすべてを実行して 3 つのキャプチャで確かめます。
+- [「プロファイルが食い違うとき」](../../../docs/guide/ja/interconnect.md#プロファイルが食い違うとき): 取り決めを替えて IBCF を起動し直すコマンドです。
+- [「後片付け」](../../../docs/guide/ja/interconnect.md#後片付け): 両方の網と網のあいだのノードと UE を止めます。
 
 ---
 
