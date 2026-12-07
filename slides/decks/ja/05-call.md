@@ -357,7 +357,7 @@ events:
       - SDP のアンサー: PCMU と、UE 2 のアドレスとポート
       - Require: "`100rel` と `precondition`"
       - RSeq: 信頼性のある暫定応答の番号
-      - プリコンディション: "両端とも資源がある。`a=conf` は無い"
+      - プリコンディション: "両端ともリソースがある。`a=conf` は無い"
       - To のタグ、Contact、Record-Route: 初期ダイアログができる
   - id: mod2-put
     msg: PUT .../terminations/access
@@ -552,7 +552,7 @@ events:
     at: ue2
     fields:
       - 条件: 必須のプリコンディションがすべて満たされた
-      - この構成: どちらの UE も資源があるので、183 の PRACK が届いたらすぐ
+      - この構成: どちらの UE もリソースがあるので、183 の PRACK が届いたらすぐ
   - id: r180-ue2-p
     msg: "180"
     from: ue2
@@ -964,7 +964,7 @@ events:
     to: mmtel
     proto: SIP
     fields:
-      - 送信元: S-CSCF。AS はこれを自分のダイアログに写す
+      - 送信元: S-CSCF。AS はこれを自分のダイアログにコピーする
   - id: enum-q-x
     msg: NAPTR
     from: scscf
@@ -1173,7 +1173,7 @@ steps:
 | MMTel AS | 172.28.0.75 | 発信者と着信者の INVITE を、それぞれ受けて送り返す。 |
 
 - 1 台のノードが、発信側と着信側の 2 つの立場で動きます。これがこのデッキのキャプチャを読む鍵です。実際の網では、2 つの側は別のノードで、別の網にあることも多いです。
-- HSS（172.28.0.10）は、I-CSCF の所在の問い合わせに Cx で、MMTel AS のサービスの設定の問い合わせに Sh で応答します。
+- HSS（172.28.0.10）は、I-CSCF からの所在の問い合わせに Cx で、MMTel AS からのサービス設定の問い合わせに Sh で応答します。
 - 通話は登録で決まった Service-Route、Path、IP の対応付けを使います。通話の前に、2 台の UE が登録のデッキのとおりに登録します。キャプチャの最初にその REGISTER があります。
 
 > 手順書 [「登場するノード」](../../../docs/guide/ja/call.md#登場するノード)、[登録の「10. S-CSCF が登録を受け付ける（200 OK）」](../../../docs/guide/ja/registration.md#10-s-cscf-が登録を受け付ける200-ok)
@@ -1283,7 +1283,7 @@ steps:
     active: p-sdp-core
     text: |
       SDP はコア側のターミネーションを指します。この先の網に UE 1 は見えません。
-      P-CSCF は P-Asserted-Identity と Record-Route も足します。網が信じるのは From ではなく P-Asserted-Identity です。
+      P-CSCF は P-Asserted-Identity と Record-Route も追加します。網が信じるのは From ではなく P-Asserted-Identity です。
   - id: forward
     title: INVITE が S-CSCF に届く
     show: [inv-p-s]
@@ -1297,13 +1297,13 @@ steps:
 | Supported | `100rel`、`timer`、`199`、`precondition`。 |
 | Session-Expires | 1800。UE 1 が UPDATE でセッションを更新する。 |
 | SDP のオファー | UE 1 のアドレスとポート。PCMU と telephone-event。 |
-| オファーの `a=curr` と `a=des` | プリコンディション。UE 1 の資源はもうある。 |
-| P-CSCF が足すヘッダ | P-Asserted-Identity と Record-Route。 |
+| オファーの `a=curr` と `a=des` | プリコンディション。UE 1 のリソースはもうある。 |
+| P-CSCF が追加するヘッダ | P-Asserted-Identity と Record-Route。 |
 | P-CSCF を出たあとの SDP | `c=` と `m=` が中継ノードを指す。 |
 
 - 網が信じるのは From ではなく P-Asserted-Identity です。UE が From に何を書いても関係ありません。
-- UE 1 には資源を確保するアクセス網が無いので、オファーは資源がもうあると伝えます。`-epc` を付けて起動した UE は VoLTE の UE で、PCMU より先に AMR-WB と AMR を提示します。その通話と、電話が鳴る前に資源を確保する流れは、VoLTE のデッキで追います。
-- P-CSCF と中継ノードのやり取りは、このプロジェクト独自の小さな HTTP の API です。キャプチャにも出てきます。この用途の標準のプロトコルは H.248 です。
+- UE 1 にはリソースを確保するアクセス網が無いので、オファーはリソースがもうあると伝えます。`-epc` を付けて起動した UE は VoLTE の UE で、PCMU より先に AMR-WB と AMR を提示します。その通話と、電話が鳴る前にリソースを確保する流れは、VoLTE のデッキで追います。
+- P-CSCF と中継ノードのやり取りは、このプロジェクト独自の小さな HTTP API です。キャプチャにも出てきます。この用途の標準のプロトコルは H.248 です。
 
 > 手順書 [1](../../../docs/guide/ja/call.md#1-ue-1-が-invite-を送る) と [2](../../../docs/guide/ja/call.md#2-p-cscf-が発信者の-s-cscf-に送る)。TS 24.229 5.1.3.1、5.1.2A.1.1、6.1.2、5.2.6.2、5.2.6.3.3。RFC 3262 4。RFC 3312。RFC 3264 5.1。
 
@@ -1518,7 +1518,7 @@ steps:
     zoom: [ue1, agw, ue2, pcscf]
     text: 送り先は Contact ではなく、UE 2 の REGISTER が来たアドレスです。NAT の後ろの UE に届くのは、そのアドレスだけだからです。
   - id: whole
-    title: INVITE の道の全体
+    title: INVITE の経路の全体
     whole: true
     only: [inv-ue1-p, inv-p-s, inv-s-as1, inv-as-s1, inv-s-i, lir, lia, inv-i-s, inv-s-as2, inv-as-s2, inv-s-p, inv-p-ue2]
     active: ''
@@ -1550,10 +1550,10 @@ steps:
 id: shape
 view: ladder
 nodes: [ue1, pcscf, scscf, mmtel, icscf, ue2]
-lead: 183 は INVITE の道を逆にたどって I-CSCF を通り、PRACK はルートセットに沿うので I-CSCF を通りません。
+lead: 183 は INVITE の経路を逆にたどって I-CSCF を通り、PRACK はルートセットに沿うので I-CSCF を通りません。
 steps:
   - id: answer
-    title: 183 が INVITE の道を逆にたどる（8）
+    title: 183 が INVITE の経路を逆にたどる（8）
     whole: true
     only: [r183-ue2-p, r183-p-s3, r183-s-as3, r183-as-s2, r183-s-i, r183-i-s, r183-s-as2, r183-as-s1, r183-s-p1, r183-p-ue1]
     active: r183-ue2-p
@@ -1561,7 +1561,7 @@ steps:
     checkpoint: true
     text: |
       応答は INVITE の Via をたどるので、Record-Route を付けない I-CSCF も通ります。
-      2 つの MMTel AS は、受けた 183 をそれぞれ次のダイアログに写します。
+      2 つの MMTel AS は、受けた 183 をそれぞれ次のダイアログにコピーします。
   - id: prack
     title: UE 1 の PRACK が発信側の AS で終わる（9）
     whole: true
@@ -1584,7 +1584,7 @@ steps:
       ダイアログ 3 の PRACK が届くと、UE 2 は 183 を送り直すのをやめます。
 ```
 
-- 183 は INVITE への応答で、INVITE のトランザクションの道、つまり Via を戻ります。だから Record-Route を付けない I-CSCF も通ります。
+- 183 は INVITE への応答で、INVITE のトランザクションの経路、つまり Via を戻ります。だから Record-Route を付けない I-CSCF も通ります。
 - PRACK はダイアログの中の要求で、Record-Route から作ったルートセットに沿います。I-CSCF はルートセットにいないので、PRACK を受けません。
 - 別のダイアログのメッセージは別々に進むので、そのあいだの順序は決まっていません。図の段の順は一例です。
 
@@ -1618,20 +1618,20 @@ steps:
     checkpoint: true
     text: P-CSCF は SDP を、コンテキスト 2 のコア側を指すように書き換えます。
   - id: retrace
-    title: 183 が INVITE の道を逆にたどる
+    title: 183 が INVITE の経路を逆にたどる
     whole: true
     show: [r183-s-as3, r183-as-s2, r183-s-i, r183-i-s, r183-s-as2, r183-as-s1]
     active: r183-s-i
     detail: []
     text: |
-      2 つの AS が 183 をそれぞれ次のダイアログに写します。応答は INVITE の Via をたどるので、I-CSCF も通ります。
+      2 つの AS が 183 をそれぞれ次のダイアログにコピーします。応答は INVITE の Via をたどるので、I-CSCF も通ります。
       S-CSCF はこの 183 を 3 回中継します。
   - id: to-pcscf
     title: 183 が発信側の P-CSCF に届く
     only: [r183-as-s1, r183-s-p1]
     active: r183-s-p1
     detail: []
-    text: 発信側の AS が写した 183 を、S-CSCF は Via をたどって発信側の P-CSCF に返します。
+    text: 発信側の AS がコピーした 183 を、S-CSCF は Via をたどって発信側の P-CSCF に返します。
   - id: relay1
     title: 発信側の P-CSCF もアンサーを伝える
     show: [mod1-put, mod1-ok]
@@ -1654,11 +1654,11 @@ steps:
 | --- | --- |
 | 183 の SDP | アンサー。PCMU と、UE 2 のアドレスとポート。 |
 | 183 の Require と RSeq | `100rel` と `precondition`。信頼性のある暫定応答。 |
-| 183 のプリコンディション | 両端とも資源がある。`a=conf` は無い。 |
+| 183 のプリコンディション | 両端ともリソースがある。`a=conf` は無い。 |
 | 183 の To のタグ、Contact、Record-Route | 初期ダイアログができる。 |
 | UE 1 に届いた 183 の SDP | P-CSCF が 2 回書き換えている。中継ノードを指す。 |
 
-- 183 は INVITE の Via をたどって戻るので、Record-Route を付けない I-CSCF も通ります。I-CSCF を通らないのは、このあとのダイアログの中の要求です。
+- 183 は INVITE の Via をたどって戻るので、Record-Route を付けない I-CSCF も通ります。I-CSCF を通らないのは、このあとダイアログの中で送る要求です。
 - P-CSCF は、SDP を書き換える前に、アンサーを返した側に向いたターミネーションの送り先を `Modify`（HTTP の PUT）で中継ノードに伝えます。
 
 > 手順書 [8](../../../docs/guide/ja/call.md#8-ue-2-がオファーにアンサーを返す信頼性のある-183)。RFC 3264 6.1。RFC 3262 3。TS 24.229 5.1.4.1。
@@ -1688,7 +1688,7 @@ steps:
     active: prack-s-as2
     detail: []
     text: |
-      ダイアログ 2 の PRACK は、発信側の AS から S-CSCF を通って着信側の AS に届き、200 が同じ道を戻ります。
+      ダイアログ 2 の PRACK は、発信側の AS から S-CSCF を通って着信側の AS に届き、200 が同じ経路を戻ります。
       どちらも I-CSCF は通りません。
   - id: dialog3
     title: PRACK が UE 2 に届き、UE 2 が 200 で応答する
@@ -1719,7 +1719,7 @@ steps:
 id: shape-confirm
 view: ladder
 nodes: [ue1, pcscf, scscf, mmtel, icscf, ue2]
-lead: 200 OK は INVITE の道を逆にたどり、ACK はダイアログごとにルートセットに沿って進みます。
+lead: 200 OK は INVITE の経路を逆にたどり、ACK はダイアログごとにルートセットに沿って進みます。
 steps:
   - id: confirm
     title: UE 2 の 200 OK に着信側の AS が ACK を返す（10、11）
@@ -1729,7 +1729,7 @@ steps:
     detail: []
     checkpoint: true
     text: |
-      その前の 180 とその PRACK は、183 と同じ道を通るので、図から省いています。
+      その前の 180 とその PRACK は、183 と同じ経路を通るので、図から省いています。
       着信側の AS は UE 2 の 200 にすぐ ACK を返します。
   - id: confirm-next
     title: ダイアログ 2 の 200 OK が I-CSCF を通る（10、11）
@@ -1739,7 +1739,7 @@ steps:
     detail: []
     checkpoint: true
     text: |
-      200 OK は INVITE の道を逆にたどるので I-CSCF を通り、ACK はルートセットに沿うので通りません。
+      200 OK は INVITE の経路を逆にたどるので I-CSCF を通り、ACK はルートセットに沿うので通りません。
   - id: confirm-last
     title: 200 OK が UE 1 に届き、UE 1 が ACK を送る（10、11）
     whole: true
@@ -1752,7 +1752,7 @@ steps:
 ```
 
 - 着信側の AS は UE 2 の 200 にすぐ ACK を返すので、UE 2 への ACK が UE 1 への 200 より先に来ることがあります。ダイアログが違うメッセージの順序は決まっていません。図の段の順は一例です。
-- 180 とその PRACK は 183 と同じ道を通るので、この図からは省いています。
+- 180 とその PRACK は 183 と同じ経路を通るので、この図からは省いています。
 
 - 最後にダイアログ 1 が確定します。200 OK が UE 1 に届き、UE 1 が ACK を送ったときです。
 
@@ -1772,7 +1772,7 @@ steps:
     detail: [ue2-ring, r180-ue2-p]
     text: |
       180 も 183 と同じノードを通って UE 1 に届き、PRACK が返ります。
-      資源がまだ無い着信側は、資源がそろうまで 180 を送りません。
+      リソースがまだ無い着信側は、リソースがそろうまで 180 を送りません。
   - id: answer
     title: UE 2 が応答して 200 OK を返す
     checkpoint: true
@@ -1787,7 +1787,7 @@ steps:
     detail: []
     whole: true
     text: |
-      200 OK は 183 と同じ道で着信側の AS に届き、AS は自分のダイアログですぐ ACK を返します。
+      200 OK は 183 と同じ経路で着信側の AS に届き、AS は自分のダイアログですぐ ACK を返します。
       だから UE 2 への ACK が UE 1 への 200 より先に来ることがあります。
   - id: dialog2
     title: ダイアログ 2 の 200 OK が I-CSCF を通って発信側の AS に届く
@@ -1822,7 +1822,7 @@ steps:
 | ACK | ルートセットに沿って進む。INVITE のトランザクションの一部ではない。 |
 
 - UE 2 は ACK が届くまで、間隔を広げながら 200 OK を送り直します。
-- 資源がまだ無い着信側は、資源がそろうまで 180 を送りません。この構成の UE はどちらも資源があるので、183 の PRACK が届くとすぐに 180 を送ります。
+- リソースがまだ無い着信側は、リソースがそろうまで 180 を送りません。この構成の UE はどちらもリソースがあるので、183 の PRACK が届くとすぐに 180 を送ります。
 - AS は UE 2 の 200 に、自分のダイアログですぐ ACK を返します。だから UE 2 への ACK が、UE 1 への 200 より先に来ることがあります。
 
 > 手順書 [10](../../../docs/guide/ja/call.md#10-ue-2-が鳴らしてから応答する180-と-200-ok) と [11](../../../docs/guide/ja/call.md#11-ue-1-が確認するack)。RFC 3312 6。TS 24.229 5.1.4.1。IR.92 2.4.1。RFC 3261 13.3.1.4、13.2.1、13.2.2.4。RFC 3262 5。
@@ -1907,7 +1907,7 @@ UE 1 -> relay access (context 1) -> relay core (context 1)
 | RTCP | RTP の 1 つ上のポート。5 秒に 1 回以上。 |
 
 - 発信側と着信側を通る P-CSCF は、どちらの通過でも自分の側のコンテキストだけを扱います。だから RTP は 2 つの網の IMS-AGW を通るのと同じように中継ノードを 2 回通り、キャプチャでも 2 つの側を見分けられます。2 台の UE が別々の P-CSCF の後ろにいても、通話は同じに見えます。
-- ラッチングは NAT の後ろの UE のためです。ホストのソフトフォンは、SDP には書けないアドレスから送ってきます。実際の網の P-CSCF と IMS-AGW も同じことをします。
+- ラッチングは NAT の後ろにある UE のためです。ホストのソフトフォンは、SDP には書けないアドレスから送ってきます。実際の網の P-CSCF と IMS-AGW も同じことをします。
 - RTCP の複合パケットには、送信の報告（UE が何も送っていない間は受信の報告）と、CNAME の入った SDES があります。RTCP の BYE で流れが終わります。
 
 フィルタは `rtp || rtcp` です。**Play Streams** で音声を聞きます。
@@ -1989,7 +1989,7 @@ steps:
     active: bye-s-as2
     detail: []
     text: |
-      ダイアログ 2 の BYE は、発信側の AS から S-CSCF を通って着信側の AS に届き、200 が同じ道を戻ります。
+      ダイアログ 2 の BYE は、発信側の AS から S-CSCF を通って着信側の AS に届き、200 が同じ経路を戻ります。
       UE 1 への 200 と UE 2 への BYE は、どちらが先に来ることもあります。
   - id: dialog3
     title: BYE が UE 2 に届き、UE 2 が最後の 200 を返す
@@ -2016,7 +2016,7 @@ steps:
 | P-CSCF の動き | 200 が通るときに、中継のコンテキストを削除する。 |
 
 - P-CSCF が応答を待つのは、BYE が断られることもあるからです。
-- コンテキストの削除は、SIP のメッセージには出ません。P-CSCF は中継ノードの API を呼びます。このプロジェクト独自の小さな HTTP の API で、H.248 のような大きなプロトコルより中継ノードを読みやすくするためのものです。
+- コンテキストの削除は、SIP のメッセージには出ません。P-CSCF は中継ノードの API を呼びます。このプロジェクト独自の小さな HTTP API で、H.248 のような大きなプロトコルより中継ノードを読みやすくするためのものです。
 - AS は UE 1 の BYE に自分のダイアログで応答し、次のダイアログに自分の BYE を送ります。だから UE 1 への 200 と UE 2 への BYE は、どちらが先に来ることもあります。
 
 > 手順書 [13](../../../docs/guide/ja/call.md#13-ue-1-が切断するbye)。TS 24.229 5.1.5。IR.92 2.2.4。RFC 3261 15.1.1、15.1.2、12.2.2。
@@ -2073,7 +2073,7 @@ steps:
     checkpoint: true
     show: [r480-s-as]
     zoom: [icscf, hss, scscf, mmtel]
-    text: 最初のパケットは S-CSCF から AS へ出ます。AS は受け取った応答を自分のダイアログに写すので、AS より先を探します。
+    text: 最初のパケットは S-CSCF から AS へ出ます。AS は受け取った応答を自分のダイアログにコピーするので、AS より先を探します。
 ```
 
 | 場合 | この例の作り方 | 終わり方 | 返すノード |
@@ -2084,7 +2084,7 @@ steps:
 
 - 未登録の利用者にも、MMTel AS を呼ぶ iFC があります。LIA は DIAMETER_UNREGISTERED_SERVICE（2003）になります。I-CSCF が選んだ S-CSCF は、AS が INVITE を送り返したところで 480 を返します。
 - 存在しない番号には ENUM のレコードがありません。このプロジェクトには BGCF が無いので、S-CSCF が 404 で応答します。
-- 応答を作ったノードは、その応答を運ぶ最初のパケットの送信元で分かります。AS は受け取った応答を自分のダイアログに写すので、AS より先を探します。
+- 応答を作ったノードは、その応答を運ぶ最初のパケットの送信元で分かります。AS は受け取った応答を自分のダイアログにコピーするので、AS より先を探します。
 - 応答の前に発信者が切ると、UE 1 は CANCEL を送ります。CANCEL は INVITE と同じノードを 1 区間ずつ進み、各区間の INVITE は 487 Request Terminated で終わります。鳴っている間に着信側の利用者が切ると、UE 2 は 603 Decline で断ります。
 
 > 手順書 [「発信する」](../../../docs/guide/ja/call.md#発信する)、[3](../../../docs/guide/ja/call.md#3-s-cscf-が番号を-sip-uri-に変える)、[5](../../../docs/guide/ja/call.md#5-i-cscf-が着信者の所在を-hss-に問い合わせるlir-と-lia)。TS 29.228 6.1.4.1。TS 24.229 5.4.3.3。
@@ -2116,7 +2116,7 @@ steps:
     checkpoint: true
     text: |
       着信転送が無いので、AS は INVITE をそのまま送り返します。送る先の登録が無いので、S-CSCF が 480 を返します。
-      480 を運ぶ最初のパケットは S-CSCF から AS へ出ます。AS はそれを自分のダイアログに写します。
+      480 を運ぶ最初のパケットは S-CSCF から AS へ出ます。AS はそれを自分のダイアログにコピーします。
 ```
 
 - 同じ未登録の着信者でも、未登録の状態のサービス（session case が TERMINATING_UNREGISTERED の iFC）が無ければ、LIA は DIAMETER_ERROR_IDENTITY_NOT_REGISTERED になり、I-CSCF が 480 を返します。
@@ -2139,7 +2139,7 @@ steps:
     active: enum-a-x
     detail: [enum-q-x, enum-a-x]
     zoom: [scscf, dns, mmtel]
-    text: '`tel:+12025550198` に発信します。この番号の ENUM のレコードはありません。'
+    text: '`tel:+12025550198` に発信します。この番号には ENUM のレコードがありません。'
   - id: no-uri
     title: S-CSCF は SIP URI に変えられない
     open: scscf

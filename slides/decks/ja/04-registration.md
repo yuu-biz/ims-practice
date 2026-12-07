@@ -88,7 +88,7 @@ events:
     fields:
       - 応答: 172.28.0.20
   - id: pcscf-path
-    do: ヘッダを足す
+    do: ヘッダを追加する
     at: pcscf
     fields:
       - Path: "`sip:term@pcscf...` 着信がここを通って戻る"
@@ -253,7 +253,7 @@ events:
     do: ip-assoc-pending を付ける
     at: pcscf
     fields:
-      - Authorization に足すもの: '`integrity-protected="ip-assoc-pending"`'
+      - Authorization に追加するもの: '`integrity-protected="ip-assoc-pending"`'
       - 意味: 認証応答で、IP の対応付けはまだ無い
   - id: reg2-p-i
     msg: REGISTER
@@ -582,7 +582,7 @@ events:
     proto: SIP
     note: (解除)
     fields:
-      - Authorization に足すもの: '`integrity-protected="ip-assoc-yes"`'
+      - Authorization に追加するもの: '`integrity-protected="ip-assoc-yes"`'
   - id: duar
     msg: UAR
     from: icscf
@@ -848,7 +848,7 @@ events:
     proto: SIP
     fields:
       - WWW-Authenticate: "`nonce` に RAND と AUTN。P-CSCF が `ik` と `ck` を除いた"
-      - Security-Server: P-CSCF が足した申し出
+      - Security-Server: P-CSCF が追加した申し出
   - id: aka-ue-check
     do: AUTN で網を認証する
     at: ue
@@ -878,7 +878,7 @@ events:
     note: (2 回目)
     fields:
       - Authorization: "`response` に認証応答"
-      - Security-Verify: P-CSCF の Security-Server を写したもの
+      - Security-Verify: P-CSCF の Security-Server をコピーしたもの
       - 送る経路: 準備した一時的なセキュリティアソシエーション
   - id: aka-scscf-verify
     do: 認証応答を検証する
@@ -904,7 +904,7 @@ events:
     proto: SIP
     fields:
       - Contact: 登録された連絡先と有効期限
-      - Path: P-CSCF が REGISTER に足した経路
+      - Path: P-CSCF が REGISTER に追加した経路
       - Service-Route: 端末が発信に使う経路
       - P-Associated-URI: 組になるパブリックユーザ識別子
   - id: aka-pcscf-registered
@@ -1191,7 +1191,7 @@ steps:
 | S-CSCF | なし | チャレンジ、XRES、CK、IK、Call-ID。着信の宛先はまだ無い | Contact、Path、有効期限、利用者のプロファイル |
 | HSS | 加入者情報と長期鍵 | 担当の S-CSCF（登録は進行中） | 担当の S-CSCF（登録済み） |
 
-- この構成の SIM カードの無いソフトフォンは、IMS-AKA ではなく SIP Digest 認証で登録します。次のスライドから、その手順を 1 区間ずつ見ます。IMS-AKA の信号をキャプチャで読むのは VoLTE のデッキです。
+- この構成では、SIM カードの無いソフトフォンは IMS-AKA ではなく SIP Digest 認証で登録します。次のスライドから、その手順を 1 区間ずつ見ます。IMS-AKA の信号をキャプチャで読むのは VoLTE のデッキです。
 
 > 本 [初回登録](../../../docs/book/ja/first-registration.md)
 > 手順書 [VoLTE の呼の流れ「シーケンス図」](../../../docs/guide/ja/volte.md#シーケンス図)。TS 33.203 V18.1.0 6.1.0、6.1.1。TS 23.228 V18.12.0 5.2.2.3。
@@ -1210,7 +1210,7 @@ steps:
     whole: true
     focus: [ue, pcscf, dns, icscf, hss, scscf]
     text: |
-      UE から S-CSCF までの道に P-CSCF と I-CSCF があり、DNS と HSS は問い合わせに応答します。
+      UE から S-CSCF までの経路に P-CSCF と I-CSCF があり、DNS と HSS は問い合わせに応答します。
       HSS は 10、I-CSCF は 20、S-CSCF は 30、P-CSCF は 40 です。
   - id: ue
     title: UE（172.28.0.100）
@@ -1373,7 +1373,7 @@ steps:
     checkpoint: true
     text: ホーム網の入口は 172.28.0.20 の 5060 番です。3 つの問い合わせは、どれも前の応答で次の名前が決まります。
   - id: add
-    title: P-CSCF がヘッダを足す
+    title: P-CSCF がヘッダを追加する
     zoom: [ue, pcscf, dns, icscf]
     show: [pcscf-path]
     focus: [pcscf]
@@ -1393,11 +1393,11 @@ steps:
 | Authorization | `username` にプライベートユーザ識別子。`nonce` と `response` は空。 |
 | Contact | ユーザー部に UUID。`+g.3gpp.smsip` と `expires=600000`。 |
 | DNS の 3 つの問い合わせ | NAPTR、SRV、A の順で I-CSCF が見つかる。 |
-| P-CSCF が足すヘッダ | Path、Require: path、P-Charging-Vector、P-Visited-Network-ID。 |
+| P-CSCF が追加するヘッダ | Path、Require: path、P-Charging-Vector、P-Visited-Network-ID。 |
 
 フィルタは `dns.qry.type == 35 || dns.qry.type == 33` です。
 
-- P-CSCF の前と後の REGISTER の違いは、P-CSCF が足すこの 4 つのヘッダです。Path は、あとで着信を UE に届けるためのものです。
+- P-CSCF の前と後の REGISTER の違いは、P-CSCF が追加するこの 4 つのヘッダです。Path は、あとで着信を UE に届けるためのものです。
 
 > 手順書 [1](../../../docs/guide/ja/registration.md#1-ue-が最初の-register-を送る) と [2](../../../docs/guide/ja/registration.md#2-p-cscf-が-i-cscf-を探して-register-を転送する)。TS 24.229 5.1.1.2.1、5.1.1.2.3、5.2.2.1。RFC 3263、RFC 3327、RFC 3581。
 
@@ -1441,7 +1441,7 @@ steps:
     show: [reg1-i-s]
     text: |
       Request-URI が S-CSCF に書き換わり、Via は 3 つになります。
-      I-CSCF はこの選択を保持しません。記録するのは HSS で、次の手順の MAR のときです。
+      I-CSCF はこの選択を保持しません。記録するのは HSS で、次の手順で MAR を受けるときです。
 ```
 
 | 見るもの | 見どころ |
@@ -1609,7 +1609,7 @@ steps:
 | --- | --- |
 | Call-ID と CSeq | Call-ID は 1 回目と同じ。CSeq は 1 つ増える。 |
 | Authorization | `nonce`、`cnonce`、`nc`、`qop`、`response` が入る。 |
-| P-CSCF が足すパラメータ | `integrity-protected="ip-assoc-pending"`。 |
+| P-CSCF が追加するパラメータ | `integrity-protected="ip-assoc-pending"`。 |
 | 2 回目の UAA | DIAMETER_SUBSEQUENT_REGISTRATION（2002）と Server-Name。 |
 | I-CSCF から先のトランスポート | 1300 バイトを超えるので TCP。Via が `SIP/2.0/TCP` になる。 |
 
@@ -1772,7 +1772,7 @@ steps:
     text: 着信は S-CSCF が持つ Path で、発信は UE が持つ Service-Route で決まります。どちらも登録のときの P-CSCF と S-CSCF を結びます。
 ```
 
-- UE は発信するときに Service-Route を使います。Path は着信のときに使います。どちらも、登録への応答が戻る Via の一覧とは別のものです。Via はいま送った要求の応答の戻り道で、Path と Service-Route はこのあとの新しい要求の経路です。
+- UE は発信するときに Service-Route を使います。Path は着信のときに使います。どちらも、登録への応答が戻る Via の一覧とは別のものです。Via はいま送った要求への応答が戻る経路で、Path と Service-Route はこのあとの新しい要求の経路です。
 - 着信と発信の INVITE の全体は、通話のデッキでもう一度出てきます。
 
 > 本 [Path と Service-Route の使い分け](../../../docs/book/ja/registration-routes.md)
@@ -1977,7 +1977,7 @@ steps:
 
 | 見るもの | 見どころ |
 | --- | --- |
-| P-CSCF が足すパラメータ | `integrity-protected="ip-assoc-yes"`。 |
+| P-CSCF が追加するパラメータ | `integrity-protected="ip-assoc-yes"`。 |
 | UAR の User-Authorization-Type | DE_REGISTRATION（1）。 |
 | S-CSCF の応答 | 401 を返さない。P-CSCF が IP の対応付けを見つけ、`ip-assoc-yes` を付けたから。 |
 | SAR の Server-Assignment-Type | USER_DEREGISTRATION（5）。 |
@@ -2069,7 +2069,7 @@ steps:
     detail: [wp-sar, wp-clear]
     whole: true
     checkpoint: true
-    text: SAA を受けてから、S-CSCF は 403 で応答します。403 は 401 と同じ道で UE に戻ります。
+    text: SAA を受けてから、S-CSCF は 403 で応答します。403 は 401 と同じ経路で UE に戻ります。
   - id: rtr
     title: HSS から加入を削除する
     only: [rtr]
@@ -2122,7 +2122,7 @@ steps:
 
 [column]
 
-| 道具 | 向いていること |
+| ツール | 向いていること |
 | --- | --- |
 | Wireshark | すべてのパケット。DNS、TCP、AVP の中身まで。 |
 | ラボ | 1 つの登録や通話を、すぐに図で見る。 |
