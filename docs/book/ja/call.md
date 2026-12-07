@@ -1,12 +1,12 @@
 # 番号から相手の電話へ
 
-発信する UE が知っているのは、相手の電話番号だけです。相手の IP アドレスも、相手がどの S-CSCF に登録しているかも知りません。それでも INVITE が相手に届くのは、通り道のノードがそれぞれ次の行き先を決めるからです。入門の [通話の確立から終了まで](first-call.md) では、この通話を要求と応答の種類と音声の経路として説明しました。この章では同じ通話を `deploy/compose` の構成で追い、次の 3 つを見ます。
+発信する UE が知っているのは、相手の電話番号だけです。相手の IP アドレスも、相手がどの S-CSCF に登録しているかも知りません。それでも INVITE が相手に届くのは、経路上のノードがそれぞれ次の行き先を決めるからです。入門の [通話の確立から終了まで](first-call.md) では、この通話を要求と応答の種類と音声の経路として説明しました。この章では同じ通話を `deploy/compose` の構成で追い、次の 3 つを見ます。
 
 - INVITE がどのノードをどの順に通り、各ノードで INVITE の何が変わるか。
-- P-CSCF と S-CSCF が、届いた要求を発信者の側のものか着信者の側のものかを、一番上の Route でどう見分けるか。
+- P-CSCF と S-CSCF が、届いた要求を発信者側のものか着信者側のものかを、一番上の Route でどう見分けるか。
 - P-CSCF がメディア中継ノード（IMS-AGW）をどう制御し、RTP を CSCF の通らない経路に向けるか。
 
-答えを先にまとめます。UE 1 は INVITE を、登録で受け取った Service-Route に沿って、自分の S-CSCF へ送ります。S-CSCF は番号を DNS の ENUM で SIP URI に変え、着信者のホーム網の入口である I-CSCF へ送ります。I-CSCF は HSS に LIR で尋ね、着信者を担当する S-CSCF を知ります。その S-CSCF は、着信者の登録で保存した Contact と Path を使い、着信者の P-CSCF を通して UE 2 に INVITE を届けます。途中で、発信者の側と着信者の側のそれぞれで、MMTel AS が INVITE を受けて送り返します。P-CSCF と S-CSCF は、自分が登録のときに配った URI が一番上の Route にあるかで立場を決めます。応答は INVITE の道を逆にたどって UE 1 に戻ります。RTP は CSCF を 1 台も通らず、UE とメディア中継ノードのあいだだけを流れます。
+答えを先にまとめます。UE 1 は INVITE を、登録で受け取った Service-Route に沿って、自分の S-CSCF へ送ります。S-CSCF は番号を DNS の ENUM で SIP URI に変え、着信者のホーム網の入口である I-CSCF へ送ります。I-CSCF は HSS に LIR で尋ね、着信者を担当する S-CSCF を知ります。その S-CSCF は、着信者の登録で保存した Contact と Path を使い、着信者の P-CSCF を通して UE 2 に INVITE を届けます。途中で、発信者の側と着信者の側のそれぞれで、MMTel AS が INVITE を受けて送り返します。P-CSCF と S-CSCF は、自分が登録のときに配った URI が一番上の Route にあるかで立場を決めます。応答は INVITE の経路を逆にたどって UE 1 に戻ります。RTP は CSCF を 1 台も通らず、UE とメディア中継ノードのあいだだけを流れます。
 
 この章は、入門の [初回登録](first-registration.md) と [通話の確立から終了まで](first-call.md) を前提にします。登録で決まった Service-Route、Path、P-CSCF の IP の対応付けを、ここではそのまま使います。Service-Route は UE から自分の S-CSCF への経路、Path は S-CSCF から UE が登録に使った P-CSCF への経路です。2 つの経路が各ノードでどの条件で使われるかは、中級の [Path と Service-Route の使い分け](registration-routes.md) で詳しく見ます。183 から BYE までの要求と応答がどのトランザクションとダイアログに属するか、SDP のオファーとアンサーがどの応答で決まるかは、中級の [通話のトランザクション、ダイアログ、メディアの交渉](call-signaling.md) で条件ごとに見ます。
 
@@ -39,7 +39,7 @@ INVITE は次の順に進みます。括弧の番号は、手順書のシーケ�
 1. UE 1 が、Request-URI を番号の `tel:+1-202-555-0102` にした INVITE を P-CSCF に送ります（1）。
 2. P-CSCF が、Service-Route の S-CSCF へ送ります（2）。
 3. S-CSCF が MMTel AS に送り、AS が新しい INVITE を送り返します。S-CSCF は番号を SIP URI に変えます（3）。
-4. S-CSCF が、着信者のホーム網の入口の I-CSCF へ送ります（4）。
+4. S-CSCF が、着信者のホーム網の入口にある I-CSCF へ送ります（4）。
 5. I-CSCF が、着信者の S-CSCF を HSS に尋ね、その S-CSCF へ送ります（5）。
 6. 着信者を担当する S-CSCF が、もう一度 MMTel AS に送ってから、Path に沿って P-CSCF へ送ります（6）。
 7. P-CSCF が UE 2 に届けます（7）。
@@ -65,7 +65,7 @@ P-CSCF は、登録のときに `sip:term@pcscf...` を Path に入れました�
 	}
 ```
 
-`PopOwnRoute` は、一番上の Route が自分の URI なら取り除き、それを `top` として返します。UE 1 の INVITE の一番上の Route は、UE 1 が先頭に置いた P-CSCF の URI で、ユーザー部がありません。そのため `l` は `originating` のままです（TS 24.229 5.2.6.2）。
+`PopOwnRoute` は、一番上の Route が自分の URI なら取り除き、それを `top` として返します。UE 1 の INVITE で一番上にある Route は、UE 1 が先頭に置いた P-CSCF の URI で、ユーザー部がありません。そのため `l` は `originating` のままです（TS 24.229 5.2.6.2）。
 
 発信者の側の P-CSCF は、次のことをしてから S-CSCF に送ります（TS 24.229 5.2.6.3.3）。
 
@@ -112,7 +112,7 @@ S-CSCF も、同じように一番上の Route で立場を決めます。登録
 4. `orig` のパラメータは、アプリケーションサーバーが利用者の代わりに送る要求の印です。この章の通話では使いません。
 5. どれでもなければ、着信者を担当する側として `terminating` に進みます。
 
-UE 1 の INVITE は 3 番目に当たります。S-CSCF は、P-Asserted-Identity の利用者が登録済みかを確かめます。そして、UE 1 の tel URI を 2 つ目の P-Asserted-Identity として足し、MMTel の ICSI を P-Asserted-Service に入れます（TS 24.229 5.4.3.2 の手順 9 と 4C）。
+UE 1 の INVITE は 3 番目に当たります。S-CSCF は、P-Asserted-Identity の利用者が登録済みかを確かめます。そして、UE 1 の tel URI を 2 つ目の P-Asserted-Identity として追加し、MMTel の ICSI を P-Asserted-Service に入れます（TS 24.229 5.4.3.2 の手順 9 と 4C）。
 
 ## MMTel AS が両側で加わる
 
@@ -157,7 +157,7 @@ I-CSCF は、着信者を担当する S-CSCF を知りません。そこで、�
 
 ![I-CSCF は LIR で着信者の S-CSCF を尋ね、HSS は LIA で Server-Name を返す](figures/05-call.entry.lia.svg)
 
-LIA の Server-Name に入っているのは、UE 2 の登録を担当した S-CSCF の名前です。この時点で I-CSCF が知りたいのは、端末の IP アドレスより一つ手前の、この INVITE をどの S-CSCF に渡せばよいかです。I-CSCF は応答の S-CSCF を Route の一番上に入れて、INVITE を転送します。I-CSCF は Record-Route を付けません。そのため、このあとのダイアログの中の要求（PRACK、ACK、BYE）は I-CSCF を通りません。I-CSCF は、着信者の S-CSCF を探すためだけに、最初の INVITE の道に入ります。
+LIA の Server-Name に入っているのは、UE 2 の登録を担当した S-CSCF の名前です。この時点で I-CSCF が知りたいのは、端末の IP アドレスより一つ手前の、この INVITE をどの S-CSCF に渡せばよいかです。I-CSCF は応答の S-CSCF を Route の一番上に入れて、INVITE を転送します。I-CSCF は Record-Route を付けません。そのため、このあとのダイアログ内の要求（PRACK、ACK、BYE）は I-CSCF を通りません。I-CSCF は、着信者の S-CSCF を探すためだけに、最初の INVITE の経路に入ります。
 
 この構成では、届く先は同じ S-CSCF です。キャプチャでは、INVITE が S-CSCF から I-CSCF へ出て、また同じ S-CSCF に戻ってくるように見えます。
 
@@ -180,7 +180,7 @@ Request-URI は、UE 2 に届くまでに 2 回変わりました。発信者の
 
 ## 応答と、そのあとの要求が通るノード
 
-UE 2 は INVITE に 183 Session Progress、180 Ringing、200 OK を返し、UE 1 は PRACK と ACK を送ります。この構成のノードで見ると、通り道は 2 つに分かれます。
+UE 2 は INVITE に 183 Session Progress、180 Ringing、200 OK を返し、UE 1 は PRACK と ACK を送ります。この構成のノードで見ると、経路は 2 つに分かれます。
 
 - 応答は、INVITE が通ったノードを逆にたどります。そのため I-CSCF も通ります。
 - PRACK、ACK、BYE は、最初の INVITE に Record-Route を付けたノードだけを通ります。この構成では P-CSCF と S-CSCF で、I-CSCF は通りません。
@@ -216,7 +216,7 @@ UE 1 -> relay access (context 1) -> relay core (context 1)
 
 P-CSCF と中継ノードのあいだの要求は、このプロジェクトの小さな HTTP の API です。この用途の標準のプロトコルは H.248 で、手順書が示す別の構成では、P-CSCF は H.248 で中継ノードを制御します。
 
-信号と音声の道が分かれるのは、受け持つ仕事が違うからです。CSCF は要求の行き先を決め、サービスを加えます。そのために、信号は登録とプロファイルを持つノードを通ります。音声はパケットを運ぶだけで、行き先は SDP で決まっています。P-CSCF は信号の道に残り、SDP を書き換えることで、音声の道を中継ノードに向けます。
+信号と音声の経路が分かれるのは、受け持つ仕事が違うからです。CSCF は要求の行き先を決め、サービスを加えます。そのために、信号は登録とプロファイルを持つノードを通ります。音声はパケットを運ぶだけで、行き先は SDP で決まっています。P-CSCF は信号の経路に残り、SDP を書き換えることで、音声の経路を中継ノードに向けます。
 
 ## 通話を終えると中継ノードのコンテキストを削除する
 
@@ -231,7 +231,7 @@ UE 1 の利用者が電話を切ると、UE 1 はダイアログの中で BYE �
 | ノードと立場 | 決めるときに見る値 | INVITE に加える変更 | 根拠 |
 | --- | --- | --- | --- |
 | P-CSCF（発信者の側） | 一番上の Route のユーザー部が `term` でない | Route を Service-Route と照らし合わせる。P-Asserted-Identity と Record-Route を入れる。SDP を中継ノードのアドレスにする | TS 24.229 5.2.6.2、5.2.6.3.3 |
-| S-CSCF（発信者の側） | 一番上の Route のユーザー部 `orig` | tel URI の P-Asserted-Identity と P-Asserted-Service を足す。AS の URI と、`odi` を付けた自分の URI を Route の先頭に置く | TS 24.229 5.4.3.1、5.4.3.2 の手順 4C、5、9 |
+| S-CSCF（発信者の側） | 一番上の Route のユーザー部 `orig` | tel URI の P-Asserted-Identity と P-Asserted-Service を追加する。AS の URI と、`odi` を付けた自分の URI を Route の先頭に置く | TS 24.229 5.4.3.1、5.4.3.2 の手順 4C、5、9 |
 | S-CSCF（AS から戻った INVITE） | 一番上の Route の `odi` | 次の iFC から続ける。残りが無ければ、ENUM で Request-URI を SIP URI にし、Record-Route を入れる | TS 24.229 5.4.3.2 の手順 10 |
 | I-CSCF | LIA の Server-Name | 着信者の S-CSCF を Route の一番上に入れる。Record-Route は入れない | TS 24.229 5.3.2.1、TS 29.228 6.1.4 |
 | S-CSCF（着信者の側） | 一番上の Route に `orig` も `odi` も無い | AS に送ったあと、Record-Route と P-Called-Party-ID を入れ、Request-URI を Contact に、Route を Path にする | TS 24.229 5.4.3.3 |
@@ -241,7 +241,7 @@ UE 1 の利用者が電話を切ると、UE 1 はダイアログの中で BYE �
 
 この章の説明は、次のコードと試験に照らして確かめたものです。どの試験も、このリポジトリの Go の試験として通ることを確かめています。
 
-- `internal/ue/call_test.go` の `TestCallThroughTheWholeIMS`。P-CSCF、I-CSCF、S-CSCF、HSS を 1 つのプロセスの中で動かし、登録した UE 1 から UE 2 に発信して、UE 2 が UE 1 の送った 25 個の RTP のパケットをそのまま受け取ることと、UE 1 にも音声が届くことを確かめています。この試験の網には MMTel AS もメディア中継ノードも無く、宛先は SIP URI なので ENUM も引きません。確かめているのは、登録から発信、応答、音声、切断までが CSCF を通ってつながることです。
+- `internal/ue/call_test.go` の `TestCallThroughTheWholeIMS`。P-CSCF、I-CSCF、S-CSCF、HSS を 1 つのプロセスの中で動かし、登録した UE 1 から UE 2 に発信して、UE 2 が UE 1 の送った 25 個の RTP パケットをそのまま受け取ることと、UE 1 にも音声が届くことを確かめています。この試験の網には MMTel AS もメディア中継ノードも無く、宛先は SIP URI なので ENUM も引きません。確かめているのは、登録から発信、応答、音声、切断までが CSCF を通ってつながることです。
 - `internal/pcscf/session_test.go` の `TestOriginatingCallGoesThroughTheRelay`。発信者の側の P-CSCF が、Route を Service-Route にし、P-Asserted-Identity と Record-Route を付け、中継ノードにコンテキストを 1 つ作ることを確かめています。網へ出るオファーがコア側を、UE に届くアンサーがアクセス側を指すこと、各ターミネーションの送り先が相手の SDP のアドレスになることも確かめています。
 - `internal/scscf/session_test.go` の `TestOriginatingCallToATelURIGoesToTheICSCF`。tel URI に発信した INVITE が、ENUM の結果を Request-URI にし、S-CSCF の Record-Route を付けて I-CSCF に届くことを確かめています。同じファイルの `TestOriginatingCallToANumberWithoutENUMGets404` は、レコードの無い番号が 404 になることを、`TestTerminatingCallFollowsThePath` は、着信の INVITE の Request-URI が Contact、Route が Path、P-Called-Party-ID が宛先になることを確かめています。
 - `internal/icscf/icscf_test.go` の `TestCallToARegisteredCalleeGoesToItsSCSCF`。登録した着信者への INVITE を、I-CSCF が LIA の S-CSCF を Route に入れて送ることを確かめています。この試験の S-CSCF は試験の相手役で、通話を最後までつなぐものではありません。
