@@ -2,7 +2,7 @@
 
 UE 1 は、ショートメッセージを UE 2 ではなく、サービスセンタ（SC）に宛てて送ります。S-CSCF は SMS を知りませんが、HSS から受け取った iFC に従って、その MESSAGE を IP-SM-GW に渡します。IP-SM-GW は中身を SGd で SC に渡し、SC がショートメッセージを預かります。SC は、受信者をどのノードが受け持っているかを S6c で HSS に尋ね、HSS が教えた IP-SM-GW に配達を頼みます。その IP-SM-GW が、UE 2 へ新しい MESSAGE を送ります。
 
-この道のりで、「受け取った」という知らせは 3 種類あり、意味が違います。
+この経路の途中で、「受け取った」という知らせは 3 種類あり、意味が違います。
 
 - SIP の 202 と 200 は、MESSAGE の宛先のノード（IP-SM-GW か UE）がその MESSAGE を受け取ったことだけを伝えます。
 - RP-ACK は、相手がショートメッセージを引き受けたことを伝えます。送信者への submit report の RP-ACK は SC が引き受けたこと、受信者からの delivery report の RP-ACK は UE 2 が受け取ったことです。
@@ -10,11 +10,11 @@ UE 1 は、ショートメッセージを UE 2 ではなく、サービスセン
 
 UE 2 が受け取れないとき、SC はショートメッセージを捨てずに預かります。HSS は IP-SM-GW の報告を受けて、SC のアドレスを UE 2 の message waiting data（MWD）に書き、受け取れなかった理由を印（UNRI か MCEF）で保持します。UE 2 が戻ったことを IP-SM-GW が伝えると、HSS が SC に知らせ、SC が送り直します。知らせが来なければ SC の再送が、有効期間が過ぎればその期限が、預かりを終わらせます。
 
-この章は、この道のりを 3 つの問いに分けて追います。
+この章は、この経路を 3 つの問いに分けて追います。
 
-1. [UE が送ったショートメッセージを、誰がどの条件で受け付けるのか](#ue-が送ったショートメッセージを誰がどの条件で受け付けるのか)。iFC、IP-SM-GW の確認、SC の判断、submit report。
-2. [SC は受信者にどうやって届け、届かないときは何を保持するのか](#sc-は受信者にどうやって届け届かないときは何を保持するのか)。IP-SM-GW の登録、経路の問い合わせ、TFR と delivery report、預かり、知らせ、再送。
-3. [届いたかどうかを、送信者はいつ何で知るのか](#届いたかどうかを送信者はいつ何で知るのか)。status report と有効期間。
+1. [UE が送ったショートメッセージを、誰がどの条件で受け付けるのか](#ue-が送ったショートメッセージを誰がどの条件で受け付けるのか): iFC、IP-SM-GW の確認、SC の判断、submit report
+2. [SC は受信者にどうやって届け、届かないときは何を保持するのか](#sc-は受信者にどうやって届け届かないときは何を保持するのか): IP-SM-GW の登録、経路の問い合わせ、TFR と delivery report、預かり、知らせ、再送
+3. [届いたかどうかを、送信者はいつ何で知るのか](#届いたかどうかを送信者はいつ何で知るのか): status report と有効期間
 
 3 つの問いに入る前に、[3 つの「受け取った」](#3-つの受け取った) の節で、1 通の SMS が 6 通の MESSAGE になる全体の形を見ます。どの節も、条件ごとに、どのノードのどの関数が何を判断し、どの状態が変わり、どんな結果（応答、送る要求、保存する値）になるかを、仕様の条項と、その動きを確かめる試験と一緒に追います。最後に、条件と結果のまとめの表と、標準が決めていることとこの実装が選んだことを分けた表を置きます。
 
@@ -30,7 +30,7 @@ UE 2 が受け取れないとき、SC はショートメッセージを捨てず
 
 ## IP-SM-GW と SC の分担
 
-CSCF は SIP を中継するだけで、ショートメッセージの中身を読みません。SIP と SMS の網の両方の言葉を話すノードが要ります。それが IP-SM-GW で、SMS over IP のアプリケーションサーバー（AS）です（TS 24.341 5.3.3）。
+CSCF は SIP を中継するだけで、ショートメッセージの中身を読みません。SIP の言葉と SMS の網の言葉を、両方とも話すノードが要ります。それが IP-SM-GW で、SMS over IP のアプリケーションサーバー（AS）です（TS 24.341 5.3.3）。
 
 | ノード | 受け持つこと | 話す相手 |
 | --- | --- | --- |
@@ -38,7 +38,7 @@ CSCF は SIP を中継するだけで、ショートメッセージの中身を�
 | SC | ショートメッセージを受け取り、配達できるか有効期間が切れるまで預かり、配達する（TS 23.040 6.1）。受け取る SMS-IWMSC と、配達する SMS-GMSC を兼ねる（TS 23.040 4.1 は 1 つのノードにまとめてよいとしている）。 | IP-SM-GW（SGd）、HSS（S6c） |
 | HSS | iFC を S-CSCF に渡す。IP-SM-GW の登録を受け、SC からの問い合わせに対し、受信者を担当する IP-SM-GW を返す。配達できなかった SC を、IP-SM-GW の報告を受けて MWD に保持し、利用者が戻ったら知らせる。 | S-CSCF（Cx）、IP-SM-GW（Sh と S6c）、SC（S6c） |
 
-MESSAGE のボディは、中継層（RP、TS 24.011）と転送層（TP、TS 23.040）の 2 つの層でできています。RP は「網のノードどうしの 1 区間の受け渡し」を、TP は「送信者から受信者までのショートメッセージ」を表します。
+MESSAGE のボディは、中継層（RP、TS 24.011）と転送層（TP、TS 23.040）の 2 つの層でできています。RP は「網のノードからノードへ 1 回渡すこと」を、TP は「送信者から受信者までのショートメッセージ」を表します。
 
 | 層 | メッセージ | 使う場面 |
 | --- | --- | --- |
@@ -108,7 +108,7 @@ UE 1 は、自分が送った MESSAGE の Call-ID を保持しておき、submit
 
 ## UE が送ったショートメッセージを、誰がどの条件で受け付けるのか
 
-UE 1 の 1 通目の MESSAGE は、S-CSCF、IP-SM-GW、SC の 3 つのノードの判断を順に通ります。S-CSCF は iFC の条件で MESSAGE を IP-SM-GW に渡すかを決めます。IP-SM-GW は 202 を返したあとで RP-DATA を確かめ、SMS-SUBMIT を SC に渡します。SC は受信者の番号を HSS に確かめ、引き受けるか断るかを決めます。SC の判断は submit report として UE 1 に返ります。ここで決まるのは SC がショートメッセージを預かるかどうかで、受信者に届くかどうかはまだ決まりません。
+UE 1 の 1 通目の MESSAGE は、S-CSCF、IP-SM-GW、SC という 3 つのノードの判断を順に通ります。S-CSCF は iFC の条件で MESSAGE を IP-SM-GW に渡すかを決めます。IP-SM-GW は 202 を返したあとで RP-DATA を確かめ、SMS-SUBMIT を SC に渡します。SC は受信者の番号を HSS に確かめ、引き受けるか断るかを決めます。SC の判断は submit report として UE 1 に返ります。ここで決まるのは SC がショートメッセージを預かるかどうかで、受信者に届くかどうかはまだ決まりません。
 
 ### S-CSCF が IP-SM-GW を呼び込む iFC
 
@@ -270,7 +270,7 @@ func takesShortMessages(doc reginfo.Document, publicID string) bool {
 }
 ```
 
-入力は NOTIFY の reginfo と、購読している利用者の公開ユーザー識別子です。active の登録の active の連絡先に `+g.3gpp.smsip` があれば true です。IP-SM-GW は、この結果が前の NOTIFY から変わったときだけ HSS を更新します。true になれば番号を入れた PUR を、false になれば番号を空にした PUR を送ります。
+入力は NOTIFY の reginfo と、購読している利用者の公開ユーザー識別子です。active な登録の中で、active な連絡先に `+g.3gpp.smsip` があれば true です。IP-SM-GW は、この結果が前の NOTIFY から変わったときだけ HSS を更新します。true になれば番号を入れた PUR を、false になれば番号を空にした PUR を送ります。
 
 ![IP-SM-GW が PUR で HSS に自分の番号を書く。Data-Reference は 24 の SMSRegistrationInfo で、IP-SM-GW-Number に 12025550199 が入る](figures/06-sms.register.pur.svg)
 
@@ -319,7 +319,7 @@ func (h *HSS) routeToServingNode(ctx context.Context, request *diam.Message, r s
 	}
 ```
 
-`fromIPSMGW` は、問い合わせが来た相手が、登録した IP-SM-GW か、そのほかの台であれば、IP-SM-GW からの問い合わせとみなします。問い合わせに書かれた Origin-Host では決めません。ほかの台とは、同じ realm の相手のうち、CER で Sh と S6c の両方を名乗ったものです。HSS につながるノードのうち、両方を話すのは IP-SM-GW だけです。`forwardToIPSMGW` は、IP-SM-GW を Destination-Host に書き、問い合わせが来た相手の Route-Record を足し、SMS-GMSC の Origin-Host と End-to-End Identifier はそのままにします。返す応答には、問い合わせの Hop-by-Hop Identifier を戻します（RFC 6733 6.1.9、6.2.2）。この HSS をすでに通った問い合わせはループなので、DIAMETER_LOOP_DETECTED を返します（6.1.3）。HSS は、IP-SM-GW が HSS に開いた接続で IP-SM-GW に届けます。登録した IP-SM-GW がこの HSS の台につながっていないか、DIAMETER_TOO_BUSY を返したときは、つながっている同じ realm のほかの IP-SM-GW に回します。回す問い合わせの宛先は HSS が決めるもので、IP-SM-GW の台は利用者の状態を共有しているからです。どれも受けないときに限り、HSS は DIAMETER_UNABLE_TO_DELIVER を返します。`internal/hss/s6c_test.go` の `TestSendRoutingInfoIsForwardedToTheRegisteredIPSMGW`、`TestSendRoutingInfoGoesToAnotherInstanceOfTheIPSMGW`、`TestSendRoutingInfoLeavesAnIPSMGWThatIsTooBusy`、`TestSendRoutingInfoWithNoIPSMGWConnected`、`TestSendRoutingInfoThatLoops`、`TestSendRoutingInfoThatNamesTheIPSMGWFromAnotherPeerIsForwarded` が、それぞれを確かめています。
+`fromIPSMGW` は、問い合わせが来た相手が、登録した IP-SM-GW か、そのほかの台であれば、IP-SM-GW からの問い合わせとみなします。問い合わせに書かれた Origin-Host では決めません。ほかの台とは、同じ realm の相手のうち、CER で Sh と S6c の両方を名乗ったものです。HSS につながるノードのうち、両方を話すのは IP-SM-GW だけです。`forwardToIPSMGW` は、IP-SM-GW を Destination-Host に書き、問い合わせが来た相手の Route-Record を追加し、SMS-GMSC の Origin-Host と End-to-End Identifier はそのままにします。返す応答には、問い合わせの Hop-by-Hop Identifier を戻します（RFC 6733 6.1.9、6.2.2）。この HSS をすでに通った問い合わせはループなので、DIAMETER_LOOP_DETECTED を返します（6.1.3）。HSS は、IP-SM-GW が HSS に開いた接続で IP-SM-GW に届けます。登録した IP-SM-GW がこの HSS の台につながっていないか、DIAMETER_TOO_BUSY を返したときは、つながっている同じ realm のほかの IP-SM-GW に回します。回す問い合わせの宛先は HSS が決めるもので、IP-SM-GW の台は利用者の状態を共有しているからです。どれも受けないときに限り、HSS は DIAMETER_UNABLE_TO_DELIVER を返します。`internal/hss/s6c_test.go` の `TestSendRoutingInfoIsForwardedToTheRegisteredIPSMGW`、`TestSendRoutingInfoGoesToAnotherInstanceOfTheIPSMGW`、`TestSendRoutingInfoLeavesAnIPSMGWThatIsTooBusy`、`TestSendRoutingInfoWithNoIPSMGWConnected`、`TestSendRoutingInfoThatLoops`、`TestSendRoutingInfoThatNamesTheIPSMGWFromAnotherPeerIsForwarded` が、それぞれを確かめています。
 
 IP-SM-GW は HSS に代わって応答します。その前に HSS に尋ねるかは、標準の中で食い違っています。TS 23.204 6.4 の手順 3b と TS 29.338 5.2.1.4 は、IP-SM-GW がいつも自分の SRR を送るとします。IP-SM-GW 自身の手順である TS 24.341 5.3.3.3 は、番号に結び付いたパブリックユーザ識別子を知っていればすぐに応答し、知らないときだけ HSS に尋ねるとします。この IP-SM-GW は TS 24.341 5.3.3.3 に従います。登録のときに Sh で IMSI を読んでいて、ほかのドメインには届けないからです。自分の SRR を送っても、得るものはありません。MSC も SGSN も MME も記録していないこの HSS は、登録した利用者についてはこの IP-SM-GW 自身を serving node として応答するだけです（`internal/hss/s6c.go` の `routeToServingNode`）。
 
@@ -365,7 +365,7 @@ UE 2 は 200 を返し、続けて 4 通目の delivery report を送ります�
 
 ![IP-SM-GW が delivery report で配達を見つけて終わらせ、待たせていた TFR への応答の TFA（2001）を SC に返す](figures/06-sms.delivery-report.tfa.svg)
 
-TFA が配達の結果を表すので、IP-SM-GW は TFR を、delivery report が来るまで応答せずに持っています。delivery report を待つのは 64 秒までです。この待ち時間は網の側が RP-ACK を待つ時間で、ここでは Timer F（32 秒）の 2 倍です。RP-DATA を運ぶ MESSAGE と、報告を運ぶ MESSAGE が、それぞれ Timer F まで掛かることがあるためです。TFR への応答は最長 66 秒かかります。64 秒に、1 秒ごとに回る見回りが配達を終えるまでの最長 1 秒と、その回の保存先の操作の 1 秒を足したものです（[internal/ipsmgw/sgd.go](../../../internal/ipsmgw/sgd.go) の `outcomeWait`）。待ち時間を過ぎた配達は、「確認できなかった」結果として SC に伝わります。IP-SM-GW のどの台が delivery report を受けても配達を終わらせられるように、配達の途中の状態は台のあいだで共有する保存先にあります（`internal/ipsmgw/network_test.go` の `TestDeliveryReportThroughAnotherIPSMGW`）。
+TFA が配達の結果を表すので、IP-SM-GW は TFR を、delivery report が来るまで応答せずに持っています。delivery report を待つのは 64 秒までです。この待ち時間は網の側が RP-ACK を待つ時間で、ここでは Timer F（32 秒）の 2 倍です。RP-DATA を運ぶ MESSAGE と、報告を運ぶ MESSAGE が、それぞれ Timer F まで掛かることがあるためです。TFR への応答は最長 66 秒かかります。64 秒に、1 秒ごとに回る見回りが配達を終えるまでの最長 1 秒と、その回で保存先を操作する 1 秒を足したものです（[internal/ipsmgw/sgd.go](../../../internal/ipsmgw/sgd.go) の `outcomeWait`）。待ち時間を過ぎた配達は、「確認できなかった」結果として SC に伝わります。IP-SM-GW のどの台が delivery report を受けても配達を終わらせられるように、配達の途中の状態は台のあいだで共有する保存先にあります（`internal/ipsmgw/network_test.go` の `TestDeliveryReportThroughAnotherIPSMGW`）。
 
 配達の結果は、MESSAGE への SIP の応答か、delivery report の RP で決まります。MESSAGE が失敗の応答を受けたときの写し方は TS 29.311 6.1.4.4.1 にあり、IP-SM-GW はその表を持っています。
 
@@ -396,7 +396,7 @@ var failedMessageOutcomes = map[int]Outcome{
 
 ### 受信者が受け取れないとき
 
-登録している UE でも、いつもショートメッセージを受け取れるとは限りません。この実装の UE シミュレータでは、制御 API で 2 つの状態を作れます。ショートメッセージを受け取らない状態と、メモリに空きが無い状態です。どちらも SC はショートメッセージを捨てずに預かりますが、HSS に残る印が違います（TS 23.040 3.2.6）。このあとの図のラベルの A1〜A9、B1〜B8、D1〜D3 は手順書とスライドの手順の名前で、A は受け取らない場合、B はメモリに空きが無い場合、D はメモリの知らせが失われた場合です。
+登録している UE でも、いつもショートメッセージを受け取れるとは限りません。この実装の UE シミュレータでは、制御 API で 2 つの状態を作れます。ショートメッセージを受け取らない状態と、メモリに空きが無い状態です。どちらも SC はショートメッセージを捨てずに預かりますが、HSS に残る印が違います（TS 23.040 3.2.6）。このあとの図のラベルにある A1〜A9、B1〜B8、D1〜D3 は、手順書とスライドで使う手順の名前で、A は受け取らない場合、B はメモリに空きが無い場合、D はメモリの知らせが失われた場合です。
 
 | 状態 | UE 2 の応答 | TFA | IP-SM-GW の RDR の `SM-Delivery-Cause` | HSS の印 |
 | --- | --- | --- | --- | --- |
@@ -418,7 +418,7 @@ var reportedCauses = map[Outcome]sgd.SMDeliveryCause{
 }
 ```
 
-TS 29.338 の理由は、メモリ不足、不在、届いたことの 3 つです（5.3.3.19）。IMS が知らない利用者（404 か 604）も、不在として報告します。TS 23.040 は、不在の加入者の理由の 1 つに unidentified subscriber を挙げ（3.3.2 の Table 1）、TS 29.338 5.2.3.3 は IP-SM-GW にそれも報告させるからです。話中、プロトコルの誤り、System Failure は報告しません。ショートメッセージは SC の再送だけを待ちます。IP-SM-GW は HSS に尋ねないので（前の節）、HSS が SC のアドレスをもう持っているかを知りません。そのため、こうした結果はそのたびに報告します。報告するのは次の関数です。
+TS 29.338 の理由は、メモリ不足、不在、届いたことの 3 つです（5.3.3.19）。IMS が知らない利用者（404 か 604）も、不在として報告します。TS 23.040 は、不在の加入者となる理由の 1 つに unidentified subscriber を挙げ（3.3.2 の Table 1）、TS 29.338 5.2.3.3 は IP-SM-GW にそれも報告させるからです。話中、プロトコルの誤り、System Failure は報告しません。ショートメッセージは SC の再送だけを待ちます。IP-SM-GW は HSS に尋ねないので（前の節）、HSS が SC のアドレスをもう持っているかを知りません。そのため、こうした結果はそのたびに報告します。報告するのは次の関数です。
 
 [internal/ipsmgw/sgd.go](../../../internal/ipsmgw/sgd.go)
 
@@ -455,7 +455,7 @@ SC も、SMS-GMSC として同じ失敗を自分の RDR で報告します（TS 
 
 ![不在の TFA のあと、IP-SM-GW の ABSENT_USER の RDR で HSS が SC を MWD に入れる。同じ失敗の SC の RDR は RDA を受け、何も変えない](figures/06-sms.absent.ignored.svg)
 
-`fromIPSMGWOfRealm` は、利用者が登録している IP-SM-GW の報告と、この HSS につながっている同じ realm のほかの IP-SM-GW の報告を受けます。SMS over IP を持たずに登録した UE のように、IP-SM-GW との登録が外れた利用者について、IP-SM-GW が報告することがあるからです。HSS は、IP-SM-GW の報告を次の関数で記録します。
+`fromIPSMGWOfRealm` は、利用者が登録している IP-SM-GW の報告と、この HSS につながっていて同じ realm にある、ほかの IP-SM-GW の報告を受けます。SMS over IP を持たずに登録した UE のように、IP-SM-GW との登録が外れた利用者について、IP-SM-GW が報告することがあるからです。HSS は、IP-SM-GW の報告を次の関数で記録します。
 
 [internal/hss/store.go](../../../internal/hss/store.go)
 

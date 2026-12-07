@@ -399,7 +399,7 @@ units:
     verified: e78e1059d44bb0b663f931ca5c9af698432261ce
   - id: mrf-conference-lifetime
     question:
-      ja: 会議の資源はいつ作られていつ消え、戻ってきた参加者の INVITE はどう見分けられるのか
+      ja: 会議のリソースはいつ作られていつ消え、戻ってきた参加者の INVITE はどう見分けられるのか
       en: When are the resources of a conference made and released, and how is the INVITE of a party that comes back told apart
     setup: deploy/compose with the phones profile; phone1 merges its calls with phone2 and phone3; the MMTel AS is the focus
     chapter: mrf
@@ -1030,7 +1030,7 @@ units:
     verified: e78e1059d44bb0b663f931ca5c9af698432261ce
   - id: volte-call
     question:
-      ja: VoLTE の通話で、網は音声の資源をいつ用意し、着信側はいつ鳴り、網はどう通話を終えるのか
+      ja: VoLTE の通話で、網は音声のリソースをいつ用意し、着信側はいつ鳴り、網はどう通話を終えるのか
       en: In a VoLTE call, when does the network set up the voice resources, when does the callee ring, and how does the network end the call
     setup: deploy/compose with the profile volte; volte10 calls volte12 through the MMTel AS, and the P-CSCF talks Rx to the PCRF of the EPC stub
     chapter: volte
