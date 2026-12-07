@@ -179,7 +179,7 @@ SMS を運ぶのは NAS transport の手順です（5.4.5）。UE からは UL N
 
 ### 流れ（TS 23.502 V20.3.0）
 
-- MO（4.13.3.3）。UE が UL NAS TRANSPORT で CP-DATA を送ります。AMF は Nsmsf_SMService_UplinkSMS で SMSF に渡します。SMSF は Namf_Communication_N1N2MessageTransfer で CP-ACK を返し、SC に SM を送ります。SC の答えは、同じ道で submit report として UE に戻ります。
+- MO（4.13.3.3）。UE が UL NAS TRANSPORT で CP-DATA を送ります。AMF は Nsmsf_SMService_UplinkSMS で SMSF に渡します。SMSF は Namf_Communication_N1N2MessageTransfer で CP-ACK を返し、SC に SM を送ります。SC の答えは、同じ経路で submit report として UE に戻ります。
 - MT（4.13.3.6、4.13.3.7）。SC は UDM に経路を問い合わせ、SMSF に SM を送ります。SMSF は Namf_MT_EnableUEReachability で AMF に UE を呼び出させてから、N1N2MessageTransfer で CP-DATA を送ります。UE の delivery report は UplinkSMS で SMSF に戻ります。
 - 届けられなかったとき、SMSF は SC に失敗を返します（4.13.3.9）。
 
@@ -355,7 +355,7 @@ tshark -r sgd_sctp.pcapng -V
 
 - SGd。`MOForwardShortMessageRequest` と `Answer`、`MTForwardShortMessageRequest` と `Answer`。
 - S6c。`SendRoutingInfoForSMRequest` と `Answer`、`ServingNode`、`SMSF3GPPAddress`、`FeatureList`。
-- 辞書は `sgd.xml` と `s6c.xml` で、`LoadDictionary` が go-diameter の既定の辞書に足します。書き方は `internal/diameter/cx.xml` に合わせました。
+- 辞書は `sgd.xml` と `s6c.xml` で、`LoadDictionary` が go-diameter の既定の辞書に追加します。書き方は `internal/diameter/cx.xml` に合わせました。
 - 番号は数字だけの文字列で受け渡し、TBCD に直します。SM-RP-UI は TPDU の `[]byte` です。
 - 結果の型、要求と応答の先頭の AVP、3GPP のベンダ ID、TBCD の変換は、`internal/diameter` のものを使います。`internal/cx` と `internal/sh` は読み込みません。
 
@@ -375,7 +375,7 @@ SMS over NAS を実装するときに決めることと、有力な案です。N
 | --- | --- | --- |
 | NAS を UE とスタブのあいだでどう運ぶか | UDP のペイロードを、文字列 `nas-eps` か `nas-5gs` と NAS のメッセージにする。EPS と 5GS で同じ形になり、tshark は `--enable-heuristic` を付ければ読める | EPS だけ GSMTAP にする（設定なしで読めるが、5GS に使えない）。S1AP と NGAP を作る（本物だが、ASN.1 の符号化が要る）。今の HTTP と JSON に NAS を載せる（Wireshark が読めない） |
 | NAS のセキュリティ | 平文のままにし、`SIMPLIFIED:` に書く。EPS AKA、鍵の導出、セキュリティモード制御、EIA と EEA は、SMS の流れを見る目的には大きすぎる | 保護されたヘッダだけを付け、MAC は 0 にする（見た目は実網に近づくが、偽の値を流すことになる）。EPS AKA から作る |
-| アタッチと登録 | 今の HTTP と JSON の境界（UE とアクセス網のスタブのあいだ。[volte-access.md](../design/volte-access.md)）に、「SMS only」と「SMS over NAS supported」に当たる項目を足す。NAS のバイト列で流すのは NAS TRANSPORT だけにする | ATTACH REQUEST と REGISTRATION REQUEST も NAS のバイト列で作る |
+| アタッチと登録 | 今の HTTP と JSON の境界（UE とアクセス網のスタブのあいだ。[volte-access.md](../design/volte-access.md)）に、「SMS only」と「SMS over NAS supported」に当たる項目を追加する。NAS のバイト列で流すのは NAS TRANSPORT だけにする | ATTACH REQUEST と REGISTRATION REQUEST も NAS のバイト列で作る |
 | SMC の置き場所 | CP 層の状態機械を 1 つのパッケージにし、UE、MME のスタブ、SMSF のスタブで使う。状態は `Store` の後ろに置く（各役割を複数台で動かせるようにするためです）。状態の名前は TS 24.011 の 5.2.2 と 5.2.4 に合わせる | それぞれのノードに書く |
 | TC1\* の値と送り直しの回数 | TC1\* を 10 秒、送り直しを 2 回にする。合わせて 30 秒で、TR1M の下限の 35 秒より短い | 仕様に数字が無いので、決めが要る |
 | SC | （決まりました。役割 `sc` は `internal/smsc` を動かします）役割 `sc` にし、SGd のサーバーとクライアント、S6c のクライアントを持たせる。`ipsmgw.ServiceCentre` は SGd のクライアントで実装する（[sms.md](../design/sms.md)） | なし |
