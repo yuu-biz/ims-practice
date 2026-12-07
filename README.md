@@ -18,7 +18,11 @@ To learn by reading, without running anything, start with [the book](docs/book/e
 
 ## Status
 
-A UE simulator registers with SIP Digest and calls another UE by its telephone number, through the P-CSCF, the S-CSCFs, the I-CSCF, ENUM and the media relay. The capture shows every SIP, Diameter, DNS and RTP packet. The Lab at http://localhost:8080 draws the ladder diagram of each call and registration from HEP copies, lists the subscribers of the HSS, and drives the UE simulators `phone1`, `phone2` and `phone3`. UEs send each other short messages over IP, and the MMTel AS gives the supplementary services, such as identity presentation, call forwarding and barring, which a UE sets up over Ut. VoLTE UEs attach to a stub of the EPC, register with IMS AKA, and call each other in AMR-WB with preconditions, while the P-CSCF has the PCRF authorise the media of each call over Rx.
+- **Registration and calls.** A UE simulator registers with SIP Digest and calls another UE by its telephone number, through the P-CSCF, the S-CSCFs, the I-CSCF, ENUM and the media relay.
+- **Captures.** The capture shows every SIP, Diameter, DNS and RTP packet.
+- **The Lab.** The Lab at http://localhost:8080 draws the ladder diagram of each call and registration from HEP copies, lists the subscribers of the HSS, and drives the UE simulators `phone1`, `phone2` and `phone3`.
+- **SMS and supplementary services.** UEs send each other short messages over IP. The MMTel AS gives the supplementary services, such as identity presentation, call forwarding and barring, which a UE sets up over Ut.
+- **VoLTE.** VoLTE UEs attach to a stub of the EPC, register with IMS AKA, and call each other in AMR-WB with preconditions. The P-CSCF has the PCRF authorise the media of each call over Rx.
 
 ## Architecture
 
@@ -48,13 +52,13 @@ A UE simulator registers with SIP Digest and calls another UE by its telephone n
 ## Requirements
 
 - Docker with Docker Compose. Docker Desktop on Windows is the reference environment.
-- On Windows, Git Bash. The commands in the guides and the scripts in `scripts/` are written for a POSIX shell. Git Bash rewrites an argument that starts with `/`, such as `/captures/ue2-heard.wav`, into a path under its own install folder (`C:/Program Files/Git/captures/ue2-heard.wav`), and the container then cannot open it. Turn the rewriting off once in each terminal before you follow a guide:
+- On Windows, Git Bash. The commands in the guides and the scripts in `scripts/` are written for a POSIX shell. Before you follow a guide, run this once in each terminal:
 
   ```sh
   export MSYS_NO_PATHCONV=1
   ```
 
-  The e2e scripts in `scripts/` set it themselves.
+  Without it, Git Bash rewrites an argument that starts with `/`, such as `/captures/ue2-heard.wav`, into a path under its own install folder (`C:/Program Files/Git/captures/ue2-heard.wav`), and the container then cannot open it. The e2e scripts in `scripts/` already set it.
 - Wireshark, to read the captures.
 - Free ports on the host. `docker compose up` publishes 5060/udp for the P-CSCF, 8080/tcp for the Lab, and 40000 to 40039/udp for the media relay on the loopback address 127.0.0.1.
 - Free address ranges. The containers use 172.28.0.0/24, and the two networks of the interconnect guide use 172.28.1.0/24 and 172.28.2.0/24. These ranges must not overlap with your LAN, a VPN or another Docker network.
