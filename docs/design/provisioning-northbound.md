@@ -35,8 +35,8 @@
 | --- | --- | --- | --- |
 | `private_identity` | `SuMCredentials` の `iMSPrivateUserIdentity` | 4.3.18 | なし |
 | `public_identities` | `IMSPublicIdentification` の `publicUserIdentity` | 4.3.19 | なし |
-| `barred_identities` | `IMSPublicIdentification` の `barringIndication` | 4.3.19 | 今の API は barring する識別子の一覧、標準は公開の識別子ごとの印 |
-| `tel` | `MobileUserData` の `mSISDN` | 4.3.20 | 今の API は公開の識別子に足す tel URI、標準は MSISDN の文字列 |
+| `barred_identities` | `IMSPublicIdentification` の `barringIndication` | 4.3.19 | 今の API は barring する識別子の一覧、標準はパブリックユーザ識別子ごとの印 |
+| `tel` | `MobileUserData` の `mSISDN` | 4.3.20 | 今の API はパブリックユーザ識別子に追加する tel URI、標準は MSISDN の文字列 |
 | `registration_state` | `IMSServiceProfile` の `registrationStatus` | 4.3.13 | 今の API は読み取りだけ、標準は書き換えられる項目（`isWritable`） |
 | `server_name` | `IMSServiceProfile` の `sCSCFName` | 4.3.13 | どちらも読み取りだけ |
 
@@ -45,10 +45,10 @@
 | 今の API の項目 | 標準の情報モデルの側 |
 | --- | --- |
 | `password`、`aka` の `k`、`opc`、`amf`、`sqn` | 長期の鍵、OPc、SIP Digest のパスワードの項目が無い。4.3.13 にあるのは GBA と GAA の設定（`gBAUserSecuritySettings`、`userSecuritySetting`、`uICCSecurityType`、`keyLifetime`）で、加入者の鍵そのものではない |
-| `ut_password`、`mmtel_services`、`customized_alerting_tone`、および [hss-provisioning.md](hss-provisioning.md) が足す `repository_data` | Repository Data の中身を入れる項目が無い。`IMSServiceProfile` にあるのは Service-Indication の一覧（`serviceIndicationList`、4.3.13）で、記録の名前だけ |
+| `ut_password`、`mmtel_services`、`customized_alerting_tone`、および [hss-provisioning.md](hss-provisioning.md) で追加する `repository_data` | Repository Data の中身を入れる項目が無い。`IMSServiceProfile` にあるのは Service-Indication の一覧（`serviceIndicationList`、4.3.13）で、記録の名前だけ |
 | `authentication_schemes` | 当たる項目が無い。今の API が、持っている資格情報から組み立てて返すもの |
-| [hss-provisioning.md](hss-provisioning.md) が足す `service_profile` | 当たる項目が無い。`initialFilterCriteriaList`（4.3.13）は iFC の一覧そのもので、プロファイルの名前ではない |
-| [hss-provisioning.md](hss-provisioning.md) が足す `test_user` | 当たる項目が無い |
+| [hss-provisioning.md](hss-provisioning.md) で追加する `service_profile` | 当たる項目が無い。`initialFilterCriteriaList`（4.3.13）は iFC の一覧そのもので、プロファイルの名前ではない |
+| [hss-provisioning.md](hss-provisioning.md) で追加する `test_user` | 当たる項目が無い |
 
 項目の名前を標準の綴りに変える価値はありません。この API はキャプチャに写らないので、名前を変えても学習者の目に入るものが変わりません。一方で `iMSPrivateUserIdentity` のような綴りは、この実装のほかの JSON の項目の書き方と揃いません。意味の近さと違いは上の表で示せます。
 
@@ -56,11 +56,11 @@
 
 | 案 | 採らなかった理由 |
 | --- | --- |
-| SuM の Bulk CM の XML のファイルを受け取る口を作る | 長期の鍵、OPc、SIP Digest のパスワードを運べないので、この形だけでは加入者を入れられない。資格情報を独自の拡張で足すと、標準の形に見えて標準ではないものになる |
+| SuM の Bulk CM の XML のファイルを受け取る口を作る | 長期の鍵、OPc、SIP Digest のパスワードを運べないので、この形だけでは加入者を入れられない。資格情報を独自の拡張で追加すると、標準の形に見えて標準ではないものになる |
 | TMF641 の形に寄せる | 注文を受けて状態を進める非同期の仕組みが要る。今の同期の HTTP より読む手間が増える。加入者の項目が名前と値の組になり、識別子には仕様の用語を使う決まりに反する |
 | 項目の名前だけを TS 28.752 の綴りに変える | キャプチャに写らない所の名前を変えるだけで、学習者の目に入るものが変わらない。意味の対応は上の表で示せる |
 | SA5 の provisioning の MnS の REST の形（`/{className}={id}` と `/{URI-LDN-first-part}`）を真似る | SuM の情報モデルに REST の Solution Set が無いので、真似られるのは経路の書き方だけになる。保守用の API を標準ではなく独自のものにした理由（[oam.md](../background/oam.md) の 1 章）と同じで、中身が決まっていない形に合わせても得るものが無い |
-| 標準の口を足し、独自の API と並べて持つ | 口が 2 つになり、同じ加入者を入れる道が 2 つできる。使う相手はこの実装の OAM だけなので、1 か所しか使わない抽象化を作らない決まりに反する |
+| 標準の口を追加し、独自の API と並べて持つ | 口が 2 つになり、同じ加入者を入れる経路が 2 つできる。使う相手はこの実装の OAM だけなので、1 か所しか使わない抽象化を作らない決まりに反する |
 
 ## 作らないもの
 
@@ -71,9 +71,9 @@
 
 ## 読んだ仕様
 
-この記録の条項は次の版の本文で確かめました。TS 32.140 V19.0.0（1 章、冒頭の Introduction、4.4.1、4.4.2、4.4.3、4.5.1、6.1、6.2、6.2.1、6.2.1.3、6.2.1.4、6.3、Annex C の変更の履歴）、TS 32.141 V19.0.0（4.1、4.2.1、4.3、4.3.1、4.4.1 から 4.4.3、Annex B の変更の履歴）、TS 28.752 V19.0.0（4.3 のクラスの一覧、4.3.4、4.3.8、4.3.13、4.3.17 から 4.3.20、4.3.22、4.3.23、4.4.1 のうち認証と GBA に関わる属性と `serviceIndicationList` の定義、Annex A の変更の履歴）、TS 28.753 V19.0.0（1 章、4 章、Annex A の A.2.1、A.2.2、A.3.1 から A.3.3、Annex B の変更の履歴）、TS 28.532 V20.2.0（1 章、11.1、11.1.0、11.1.1.1 から 11.1.1.4a、12.1.1、12.1.3）、TS 29.505 V20.0.0（1 章、4 章、5.2 の資源と方法の表、5.2.2.1、5.2.2.3.2、5.2.14.3、5.2.14B.3）、TS 23.335 V19.0.0（4.1 から 4.3、5.4、5.5、Annex B の変更の履歴）、TS 32.181 V19.0.0（1 章）、TS 32.182 V19.0.0（1 章、4 章、5.3 のクラスの一覧、5.3.8 から 5.3.12）です。TM Forum の TMF641 4.2.0 と TMF640 4.0.0 は、TM Forum が Apache-2.0 で公開している写しの OpenAPI の定義を読みました。
+この記録の条項は次の版の本文で確かめました。TS 32.140 V19.0.0（1 章、冒頭の Introduction、4.4.1、4.4.2、4.4.3、4.5.1、6.1、6.2、6.2.1、6.2.1.3、6.2.1.4、6.3、Annex C の変更の履歴）、TS 32.141 V19.0.0（4.1、4.2.1、4.3、4.3.1、4.4.1 から 4.4.3、Annex B の変更の履歴）、TS 28.752 V19.0.0（4.3 のクラスの一覧、4.3.4、4.3.8、4.3.13、4.3.17 から 4.3.20、4.3.22、4.3.23、4.4.1 のうち認証と GBA に関わる属性と `serviceIndicationList` の定義、Annex A の変更の履歴）、TS 28.753 V19.0.0（1 章、4 章、Annex A の A.2.1、A.2.2、A.3.1 から A.3.3、Annex B の変更の履歴）、TS 28.532 V20.2.0（1 章、11.1、11.1.0、11.1.1.1 から 11.1.1.4a、12.1.1、12.1.3）、TS 29.505 V20.0.0（1 章、4 章、5.2 のリソースと方法の表、5.2.2.1、5.2.2.3.2、5.2.14.3、5.2.14B.3）、TS 23.335 V19.0.0（4.1 から 4.3、5.4、5.5、Annex B の変更の履歴）、TS 32.181 V19.0.0（1 章）、TS 32.182 V19.0.0（1 章、4 章、5.3 のクラスの一覧、5.3.8 から 5.3.12）です。TM Forum の TMF641 4.2.0 と TMF640 4.0.0 は、TM Forum が Apache-2.0 で公開しているコピーの OpenAPI の定義を読みました。
 
 ## 残っている課題
 
 - 手順書には、プロビジョニングの口がこの実装の独自のものであることの説明がありません。この説明がないと、学習者はこの API を標準の口と読み違えることがあります。
-- TS 28.752 の情報モデルは、1 つの加入に複数のサービスプロファイルを持たせる形（`IMSServiceProfile` が `IMSPublicIdentification` を複数まとめる形）を持ちます。この実装は 1 つの加入に 1 つのプロファイルです（[hss-provisioning.md](hss-provisioning.md) の「作らないもの」）。公開の識別子ごとのプロファイルを作るときは、この形をそのまま参考にできます。
+- TS 28.752 の情報モデルは、1 つの加入に複数のサービスプロファイルを持たせる形（`IMSServiceProfile` が `IMSPublicIdentification` を複数まとめる形）を持ちます。この実装は 1 つの加入に 1 つのプロファイルです（[hss-provisioning.md](hss-provisioning.md) の「作らないもの」）。パブリックユーザ識別子ごとのプロファイルを作るときは、この形をそのまま参考にできます。
