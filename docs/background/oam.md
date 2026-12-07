@@ -1176,14 +1176,14 @@ OAM の e2e のスクリプトで確かめることです。
 
 ### 未決の論点
 
-1. 役割の名前。`dashboard` を `oam` に変えて含めるか、`dashboard` のまま広げるか。`oam` に変えるのが最初の案です。
-2. 復元のときの SQN の扱い。幅を足して戻すか、そのまま戻して再同期を見せるか。
-3. 保守用の待ち受けのポートの番号。8080（中継ノード、ダッシュボード、EPC のスタブ）、8081（HSS）、8090（UE）と重ならない番号にします。今は仮に 8085 としています。
+1. （決まりました）役割の名前。学習用の画面は役割 `lab`、OAM は役割 `oam` の 2 つに分けました（[lab-oam.md](../design/lab-oam.md)）。
+2. （決まりました）復元のときの SQN の扱い。書き出した値をそのまま戻し、古い SQN_HE は UE の再同期で直します（[hss-provisioning.md](../design/hss-provisioning.md)）。
+3. （決まりました）保守用の待ち受けのポートの番号。8080（中継ノード、ダッシュボード、EPC のスタブ）、8081（HSS）、8090（UE）と重ならない 8085 にしました。`deploy/compose/oam.yaml` が OAM の一覧にこの番号で各ノードを書き、Prometheus の設定（`deploy/observability/prometheus/prometheus.yml`）も同じ番号を読みます。
 4. しきい値の警報を Prometheus に任せてよいか。任せると、profile を起動していないときは、ノードが見つける警報だけになります。
 
 ## 14. ほかの部分に要る口
 
-OAM とその画面、指標、警報は、ほかの部分に次のものを求めます。どれも、この文書を書いた時点では作っていません。
+OAM とその画面、指標、警報が、ほかの部分に求めたものです。次のものは作りました。冗長構成のドレインとつなぐ保守用の API（`internal/maintenance`）、ノードごとの指標（`internal/metrics`）、HSS の口（`internal/hss/provisioning.go`）、役割 `oam` とその画面（`internal/oam`、`web/oam`）、警報の API、`web/oam` の CI のジョブ（`web-oam`）です。作っていないものは、指標を数えていない役割（MRFC とメディアの 2 つの役割）と、HSS の接続が切れたときの警報以外の警報です。要件の「参照する主な仕様」に TS 32.409 などを追加する項目も、まだです。
 
 ### 冗長構成、ログ、指標のために要るもの
 
@@ -1198,7 +1198,7 @@ OAM とその画面、指標、警報は、ほかの部分に次のものを求�
 
 ### `internal/oam` のために要る HSS の口
 
-`internal/oam` は、HSS の次の口を使います。今の HSS にはどれも無いので、OAM はその操作を失敗にし、足りない操作があることを理由に書きます。1 件の操作では 502、一括のプロビジョニングでは行ごとの `failed` です。形は `internal/oam/hssclient.go` の型と、試験の偽の HSS（`internal/oam/fakehss_test.go`）にあります。
+`internal/oam` は、HSS の次の口を使います。これらの口は HSS に作りました（`internal/hss/provisioning.go`。決めたことは [hss-provisioning.md](../design/hss-provisioning.md)）。形は `internal/oam/hssclient.go` の型と、試験の偽の HSS（`internal/oam/fakehss_test.go`）にもあります。
 
 - `PUT /subscriptions/{impi}`。1 件を作るか置き換える。本文は今の `subscriptionRequest` に、`repository_data`、`test_user`、`service_profile` を足したもの。答えは `{"result": "created" | "updated" | "unchanged", "subscription": {…}}` で、作ったときは 201、ほかは 200。`unchanged` は、資格情報を含めて、持っている加入者と同じことを表す。`?dry_run=true` では何も変えずに同じ答えを返す。`aka.sqn` は新しい加入者にだけ使い、置き換えのときは持っている SQN_HE を残す（同じファイルを送り直したときに SQN_HE を戻さないため）。登録の状態と S-CSCF の名前は残す。登録中の利用者のプロファイルが変わるときの Cx の PPR は、7 章のとおり範囲を決めてから。
 - `PATCH /subscriptions/{impi}`。本文は `{"test_user": true, "service_profile": "trial"}` の形で、どちらも省ける。資格情報は変えない。答えは `subscriptionResponse`。
@@ -1215,7 +1215,6 @@ OAM とその画面、指標、警報は、ほかの部分に次のものを求�
 - CI に `web/oam` のジョブを足す。今の `web` のジョブと同じ形で、`working-directory: web/oam`、Node 26.13.1、`npm ci --no-fund --no-audit`、`npm test`、`npm run build` です。
 - Docker が使えない環境でのフロントエンドの試験の手順に、`web/oam` を足す。
 - 警報の API。保守用の API に `GET /maintenance/v1/alarms`（3 章の案）を足し、OAM に、すべてのノードの警報の `FanOut` を返す経路（たとえば `GET /oam/v1/alarms`）を足す。形は 6 章の最初の案（TS 28.111 6.3 の属性）です。この項目は作りました（6 章の「作ったもの」）。
-- 試験用の利用者の部分と退避の部分は、HSS に 14 章の口（`PATCH`、export、設定の `service_profiles` と 3 つの項目）が入るまで、OAM の 502 を画面に出すだけになります。
 
 ### 警報のために要るもの
 
@@ -1277,7 +1276,7 @@ TMF642（Alarm Management API）は、TM Forum が Apache-2.0 で公開してい
 ## 確かめられなかったこと
 
 - イメージに入っている元のイメージのパッケージ（BusyBox、Alpine Linux、glibc など）のライセンスは、1 つずつは確かめていません。元のイメージが何かは、Docker Hub の層の一覧で確かめました（5 章）。
-- Docker のデーモンが動いていない環境だったので、Prometheus と Grafana のイメージを取ってきて動かすことはしていません。確かめたのは、`docker compose config` での構文、`promtool check config` での Prometheus の設定、`promtool check rules` でのダッシュボードの PromQL です。Prometheus が設定を読み込めるか、Grafana がデータソースを用意してダッシュボードの JSON を読めるかは、動かして確かめていません。
+- この調査のときは、Docker のデーモンが動いていない環境だったので、Prometheus と Grafana のイメージを取ってきて動かすことはしていません。その後、`scripts/e2e-observability.sh` が動かして確かめ、CI の `e2e-observability` が通っています。調査のときに確かめたのは、`docker compose config` での構文、`promtool check config` での Prometheus の設定、`promtool check rules` でのダッシュボードの PromQL です。Prometheus が設定を読み込めるか、Grafana がデータソースを用意してダッシュボードの JSON を読めるかは、動かして確かめていません。
 - TS 28.111 は、4 章から 6 章、7.1、7.3.1、7.3.2、7.3.8 の一部、7.4.1、7.5、8 章（8.9 を除く）、A.1、Annex B を読みました。`ThresholdCrossing` の使い方、警報の履歴の記録の形（7.3.8.6 の表）、A.2 と A.3 は見出しと短い本文だけです。
 - TS 28.622 の `ManagedElement` の属性の意味（`ManagedFunction` は 4.3.4 の表だけを読みました）、`ThresholdMonitor`、`PerfMetricJob` の中身は読んでいません。`TraceJob` は、加入者のトレースの調査で 4.3.30、4.3.57、4.3.76 を読みました。警報の属性の元になっている X.733 は読んでいません。X.731 は `www.itu.int` から読みました（1 章）。X.733 も、警報を作るときに読みました（「読んだ資料」の表）。
 - TS 32.409 は、4.1.1.1、4.1.2.4、4.1.2.8 のほかは見出しだけです。5 章の表で条項だけを書いた行は、測定の名前と数える時点を確かめていません。測定の定義の書き方（a から i の項目）を決めている仕様は確かめていません。
@@ -1297,14 +1296,14 @@ TMF642（Alarm Management API）は、TM Forum が Apache-2.0 で公開してい
 - HSS を空から戻したあと、S-CSCF の再登録の SAR を今の HSS がどう扱うかは、試していません。
 - I-CSCF が否定の UAA に 403 を返す根拠（TS 24.229 5.3.1.3）と、登録を認可しないときの結果コード（TS 29.228 6.1.1.1 の step 5 の DIAMETER_AUTHORIZATION_REJECTED。基本のプロトコルの Result-Code で、RFC 6733 7.1.5）は、[hss-provisioning.md](../design/hss-provisioning.md) を書くときに本文で確かめました。読んだ版はその記録の「読んだ仕様」にあります。
 - 自作の指標の部品が 200 行ほどで書けるという見込みは、試作の 80 行（出力だけ）からの推定です。
-- `internal/oam` は、本物の HSS とはつないでいません。HSS にその口が無いためで、試験は `internal/hss` の形に合わせた偽の HSS で行いました。今の HSS にある口（`GET`、`POST`、`DELETE`）の形は、`internal/hss/provisioning.go` と照らしています。
+- この調査のときは、`internal/oam` を本物の HSS とはつないでいませんでした。HSS にその口が無く、試験は `internal/hss` の形に合わせた偽の HSS で行いました。その後、HSS に口を作り、`scripts/e2e-oam.sh` が Compose の本物の HSS で、一括の登録、バックアップ、復元を確かめています。
 - 一括のプロビジョニングで読みながら書く流れは、Go の HTTP のクライアントで確かめました。curl やブラウザのような、ほかのクライアントでは確かめていません。HTTP/1.1 のクライアントの中には、要求の本文を送り終えるまで答えを読まないものがあります。その場合、OAM が答えを書けずに止まり、要求の本文も読めなくなります。そのようなクライアントでは、ファイルを小さく分けて送ります。ブラウザ（Chromium）がそのようなクライアントであることも確かめました（4 章の「作った画面」）。
 - 複数の OAM が 1 つの履歴のファイルを共有する形は、1 つのプロセスの中の同時の書き込みでしか確かめていません。別々のプロセスと、ネットワークのファイルシステムでは確かめていません。
 - 国内標準（TTC）に、IMS の保守と運用を決めたものがあるかは確かめていません。`www.ttc.or.jp` は 503 を返しました。[profiles.md](profiles.md) のとおり、TTC の標準は網のあいだの接続を決めたもので、保守用の API や OAM には当たらない見込みです。
 - `web/oam` の画面は、Chromium でしか動かしていません。Firefox と Safari、スクリーンリーダーでの読み上げは確かめていません。
-- `web/oam` の画面は、Compose の上の本物のノードと HSS にはつないでいません。役割 `oam` のつなぎ込みと、HSS の口が無いためです。確かめた相手は、偽の API と、本物の `internal/oam` に偽の HSS をつないだ一時的なプログラムです。
+- `web/oam` の画面は、調査のときは偽の API と、本物の `internal/oam` に偽の HSS をつないだ一時的なプログラムで確かめました。今は、Compose の `oam` のサービスが同じ待ち受けで画面を配り、本物のノードと HSS につながります。画面をブラウザで開いて確かめる手順は CI にありません（`scripts/e2e-oam.sh` が読むのは API の応答とキャプチャです）。
 - 1 回の要求で送れる行の数の境目（30000 行は通り、60000 行は止まった）は、手元の 1 台の Chromium と loopback での値です。OS のソケットの大きさで変わります。画面が 200 行ずつ送るのは、この境目より十分小さくするためです。
 - TS 28.111 の Annex B の表 B.2 では、いくつかの行で、原因と種類の列が合わないように見えます。たとえば Bandwidth Reduction に Security Service or Mechanism Violation、Excessive Vibration に Integrity Violation、File Error に Environmental が付いています。表の誤りか、テキストに直したときのずれかは確かめていません。6 章の案で B.2 から使った 2 つの原因の行（Communication Subsystem Failure と Underlying Resource Unavailable）は、ずれていないように見えます。Underlying Resource Unavailable の意味は、X.733 8.1.2.1 の説明とも合っています。
 - objectInstance の DN の書き方の決まり（TS 32.300）は読んでいません。この記録の objectInstance は、DN に似せた形だと書くに留めています（6 章の SIMPLIFIED）。
-- 警報の部分も、Compose の上の本物のノードにはつないでいません。どの役割も警報を上げないためです。確かめた相手は、偽の API と、本物の `internal/oam` に本物の `internal/maintenance` のノードをつないだ一時的なプログラムです。ノードの警報は、そのプログラムが `RaiseAlarm` で上げました。
+- 警報の部分も、調査のときは Compose の上の本物のノードにつないでいませんでした。どの役割も警報を上げなかったためです。確かめた相手は、偽の API と、本物の `internal/oam` に本物の `internal/maintenance` のノードをつないだ一時的なプログラムで、ノードの警報は、そのプログラムが `RaiseAlarm` で上げました。今は、HSS の接続が切れると、HSS を相手に持つ 5 つの役割が警報を上げ、`scripts/e2e-maintenance-hss.sh` と `scripts/e2e-fm.sh` が Compose の本物のノードで確かめます。ほかの役割は警報を上げません。
 - 加入者に見える値を断る確かめ（URI、`@`、`+` の番号、6 桁以上の数字）は、よくある書き方を見分けるだけです。`202-555-0123` のように区切った番号は見分けません。役割が識別子を書かないことが前提です。
