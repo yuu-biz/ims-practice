@@ -2,7 +2,7 @@
 
 この文書は、IMS のノードを Kubernetes で動かすときに関わる仕様と Kubernetes の振る舞いを調べ、kind で試した記録です。この実装の作りとの関係は、マニフェストが `deploy/k8s/` にあり、使い方が `deploy/k8s/README.ja.md` にあります。仕様の本文は写さず、要点を言い換えて書きます。クラウドの Kubernetes に載せる構成は [cloud.md](cloud.md) にあります。
 
-マニフェストは、EPC と PCRF のスタブ（役割 `epc`）を含む構成を元にしています。その後、写しを作り直す道具（2 章）、kind で確かめるスクリプト（9 章）、クラスタごとに違う値を 1 か所に書く形、クラウドの overlay（[cloud.md](cloud.md) の 9 章）を足しました。MMTel AS が呼の経路に入ったときに、`e2e-kind.sh` のキャプチャの確認を直しました（9 章）。
+マニフェストは、EPC と PCRF のスタブ（役割 `epc`）を含む構成を元にしています。その後、コピーを作り直すツール（2 章）、kind で確かめるスクリプト（9 章）、クラスタごとに違う値を 1 か所に書く形、クラウドの overlay（[cloud.md](cloud.md) の 9 章）を追加しました。MMTel AS が呼の経路に入ったときに、`e2e-kind.sh` のキャプチャの確認を直しました（9 章）。
 
 ## 読んだ資料
 
@@ -34,10 +34,10 @@
 
 このホストでは、kind の既定の設定ではクラスタを作れませんでした。原因は 2 つあり、ログから突き止めました。
 
-1. kubelet が起動しません。Kubernetes v1.37 の kubelet は、既定で cgroup v1 のホストを拒みます（KubeletConfiguration の `failCgroupV1: true`）。kubelet のログに「cgroup v1 のホストでは動かない設定になっている」とありました。
+1. kubelet が起動しません。Kubernetes v1.37 の kubelet は、既定で cgroup v1 のホストを拒否します（KubeletConfiguration の `failCgroupV1: true`）。kubelet のログに「cgroup v1 のホストでは動かない設定になっている」とありました。
 2. 1 を直すと、今度は Pod のサンドボックスが作れません。runc が `oom_score_adj` を負の値にしようとして、Permission denied になります。このホストでは root でも CAP_SYS_RESOURCE がありません（`/proc/self/status` の CapEff でビット 24 が 0）。特権コンテナの中からも、負の値は書けませんでした。
 
-kind の設定に次の 2 つを足すと、クラスタができました。どちらもこのホストのためだけのもので、cgroup v2 の普通のホスト（Docker Desktop を含む）では要りません。そのため、リポジトリの `deploy/k8s/kind-cluster.yaml` には入れず、README の「うまく動かないとき」に書きました。
+kind の設定に次の 2 つを追加すると、クラスタができました。どちらもこのホストのためだけのもので、cgroup v2 の普通のホスト（Docker Desktop を含む）では要りません。そのため、リポジトリの `deploy/k8s/kind-cluster.yaml` には入れず、README の「うまく動かないとき」に書きました。
 
 - `kubeadmConfigPatches` で KubeletConfiguration の `failCgroupV1: false`。
 - `containerdConfigPatches` で CRI の `restrict_oom_score_adj = true`。containerd は、要求された値を自分の値（ここでは 0）より下げなくなります。kind が rootless で動くときに使う設定と同じです。
@@ -51,24 +51,24 @@ kind の設定に次の 2 つを足すと、クラスタができました。ど
 
 Kustomize にしました。
 
-- kubectl に入っているので、`kubectl apply -k` のほかに道具が要りません。Helm は helm のコマンドが要ります。
+- kubectl に入っているので、`kubectl apply -k` のほかにツールが要りません。Helm は helm のコマンドが要ります。
 - マニフェストは普通の YAML のままで、テンプレートの言語がありません。初学者が Kubernetes の文書と照らし合わせて読めます。
 - DNS の 2 つの構成は、同じ土台（base）に重ねる overlay で書けます。Helm の values で分岐させるより、違いがファイルとして見えます。
 
-Kustomize には、自分のディレクトリの外のファイルを読まない制限（load restrictor）があります。`deploy/compose/` の設定ファイルとゾーンは直接読めません。`--load-restrictor LoadRestrictionsNone` を付ければ読めますが、`kubectl apply -k` には付けられず、`kubectl kustomize ... | kubectl apply -f -` と長くなります。そこで、`deploy/k8s/` の中に写しを置くことにしました。
+Kustomize には、自分のディレクトリの外のファイルを読まない制限（load restrictor）があります。`deploy/compose/` の設定ファイルとゾーンは直接読めません。`--load-restrictor LoadRestrictionsNone` を付ければ読めますが、`kubectl apply -k` には付けられず、`kubectl kustomize ... | kubectl apply -f -` と長くなります。そこで、`deploy/k8s/` の中にコピーを置くことにしました。
 
-### 写しの作り方
+### コピーの作り方
 
-写しは手で直さず、リポジトリのルートで `go generate ./deploy/k8s/...` を実行して作ります。`deploy/compose/` を変えた人が、1 つのコマンドで写しを直せるようにするためです。Go はすべての開発者が使う道具なので、ほかの道具を足さずに済みます。
+コピーは手動で直さず、リポジトリのルートで `go generate ./deploy/k8s/...` を実行して作ります。`deploy/compose/` を変えた人が、1 つのコマンドでコピーを直せるようにするためです。Go はすべての開発者が使うツールなので、ほかのツールを追加せずに済みます。
 
-- 元と写しの違いは、`deploy/k8s/changes.go` の表にすべて書きます。キーごとに、置き換える値、書き換えるコメント、消すかどうかを持ちます。ファイルを名指ししない項目（`hep.collector` など）は、そのキーを持つすべての役割のファイルに当てます。ゾーンの規則（A レコードを Service への CNAME にし、名前サーバーだけアドレスを残して最後の行に置く）も同じファイルにあります。名前サーバーのアドレスは、道具が `deploy/k8s/environments/kind` から読みます（[cloud.md](cloud.md) の 9 章）。
-- 道具（`deploy/k8s/gencopies`）と試験（`deploy/k8s/sync_test.go`）は、同じ関数 `k8s.Copies` を呼びます。試験は、その出力とリポジトリの写しを比べ、違えば `go generate ./deploy/k8s/...` を実行するように表示して失敗します。変換の定義は表の 1 か所だけなので、道具と試験の判断が食い違うことはありません。
+- 元とコピーの違いは、`deploy/k8s/changes.go` の表にすべて書きます。キーごとに、置き換える値、書き換えるコメント、消すかどうかを持ちます。ファイルを名指ししない項目（`hep.collector` など）は、そのキーを持つすべての役割のファイルに当てます。ゾーンの規則（A レコードを Service への CNAME にし、名前サーバーだけアドレスを残して最後の行に置く）も同じファイルにあります。名前サーバーのアドレスは、このツールが `deploy/k8s/environments/kind` から読みます（[cloud.md](cloud.md) の 9 章）。
+- ツール（`deploy/k8s/gencopies`）と試験（`deploy/k8s/sync_test.go`）は、同じ関数 `k8s.Copies` を呼びます。試験は、その出力とリポジトリのコピーを比べ、違えば `go generate ./deploy/k8s/...` を実行するように表示して失敗します。変換の定義は表の 1 か所だけなので、ツールと試験の判断が食い違うことはありません。
 - YAML は行ごとに書き換えます。YAML の解析器（`go.yaml.in/yaml/v3`）はキーの位置を探すためだけに使います。`yaml.Node` をそのまま書き出すと、コメントとキーの順は残りますが、`hss.yaml` のフロー形式（`{...}`）の中にある、引用符の無い文字列に引用符が付くなど、誰も変えていない所が元と違ってきました。行ごとに書き換えれば、表に無い所は元と 1 文字も違いません。
-- 書き換えたあとの写しは、もう一度 YAML として読めることを確かめます。表のキーが元に無いときと、どのファイルにも当たらない項目があるときは、道具が失敗します。
-- 試験は、ほかに次のことを確かめます。写しに compose のネットワークのアドレス（172.28.0.x）が残っていないこと（EPC の加入者を除きます。5 章）。表のキーを除けば、元と写しのデータが同じであること。役割ごとに `base/` の workload と ConfigMap があること。ゾーンの CNAME の先に Service があること。
-- 新しい役割の設定ファイルは、道具が自動で写します。ただし workload と Service のマニフェストは役割ごとに違うので、手で書きます。足りないときは試験が知らせます。
+- 書き換えたあとのコピーは、もう一度 YAML として読めることを確かめます。表のキーが元に無いときと、どのファイルにも当たらない項目があるときは、ツールが失敗します。
+- 試験は、ほかに次のことを確かめます。コピーに compose のネットワークのアドレス（172.28.0.x）が残っていないこと（EPC の加入者を除きます。5 章）。表のキーを除けば、元とコピーのデータが同じであること。役割ごとに `base/` の workload と ConfigMap があること。ゾーンの CNAME の先に Service があること。
+- 新しい役割の設定ファイルは、ツールが自動でコピーします。ただし workload と Service のマニフェストは役割ごとに違うので、手動で書きます。足りないときは試験が知らせます。
 
-写しの先頭には、元のファイルと道具のコマンドを書いたコメントを付けました。写しを開いた人に、手で直してはいけないと分かるようにするためです。
+コピーの先頭には、元のファイルとツールのコマンドを書いたコメントを付けました。コピーを開いた人に、手動で直してはいけないと分かるようにするためです。
 
 ## 3. 役割ごとの workload
 
@@ -85,7 +85,7 @@ Kustomize には、自分のディレクトリの外のファイルを読まな�
 
 StatefulSet は `podManagementPolicy: Parallel` にしました。Compose の `depends_on` のような起動の順番は付けていません。各ノードは Diameter の再接続（Tc）と、要求のたびの DNS の問い合わせで、相手が後から起きても追いつきます。kind で試すと、I-CSCF は最初の接続で HSS の名前を引けずに失敗し、Tc 後の再接続で開きました。
 
-Docker Compose の `ue` と `ue2` は、コマンドごとにコンテナを作ります。Kubernetes では待っている Pod を置き、`kubectl exec deploy/ue -- ue register ...` で中で実行します。`phone1` と `phone2` は Compose の `phones` プロファイルに当たるので、replicas を 0 にしておき、`kubectl scale` で起こします。
+Docker Compose の `ue` と `ue2` は、コマンドごとにコンテナを作ります。Kubernetes では待っている Pod を置き、`kubectl exec deploy/ue -- ue register ...` で中で実行します。`phone1` と `phone2` は Compose の `phones` プロファイルに当たるので、replicas を 0 にしておき、`kubectl scale` で起動します。
 
 ## 4. SIP over UDP と Service
 
@@ -110,11 +110,11 @@ headless の Service（`clusterIP: None`）には仮想のアドレスがあり�
 
 ### 台を増やすとき
 
-今の土台は各役割 1 台です。kind で S-CSCF を 2 台にすると、2 台目の Diameter の接続は、HSS に「同じピアからの 2 本目の接続」として拒まれました。2 台とも同じ設定ファイルを読み、同じ Origin-Host を名乗るためです。台を増やすには、Pod ごとに次のものを変える必要があります。
+今の土台は各役割 1 台です。kind で S-CSCF を 2 台にすると、2 台目の Diameter の接続は、HSS に「同じピアからの 2 本目の接続」として拒否されました。2 台とも同じ設定ファイルを読み、同じ Origin-Host を名乗るためです。台を増やすには、Pod ごとに次のものを変える必要があります。
 
 - SIP の `host`（Via、Path、Service-Route、Record-Route の名前）。たとえば `scscf-0.scscf.ims.mnc001.mcc001.3gppnetwork.org`。
 - Diameter の `origin_host`。
-- その名前を Pod のアドレスにつなぐ DNS のレコード。StatefulSet と headless の Service で、クラスタの DNS は `scscf-0.scscf.ims.svc.cluster.local` を答えます。ゾーンには Pod ごとの CNAME を置くか、CoreDNS の rewrite プラグインで名前を写します。
+- その名前を Pod のアドレスにつなぐ DNS のレコード。StatefulSet と headless の Service で、クラスタの DNS は `scscf-0.scscf.ims.svc.cluster.local` を答えます。ゾーンには Pod ごとの CNAME を置くか、CoreDNS の rewrite プラグインで名前を対応づけます。
 
 Pod の名前は downward API で取れるので、設定ファイルに書き込むのは、今の agw の init コンテナと同じ方法でできます。
 
@@ -124,7 +124,7 @@ Pod の名前は downward API で取れるので、設定ファイルに書き�
 | --- | --- | --- |
 | Via、Path、Service-Route、Record-Route | ノードの FQDN（`pcscf.ims.mnc001.mcc001.3gppnetwork.org` など） | `sip.host`。Compose と同じ値です。DNS がそれを Pod のアドレスにつなぎます（7 章） |
 | UE の Contact と Via | UE の Pod のアドレス | UE が P-CSCF への経路から自分のアドレスを求めます（`cmd/ue`）。設定は要りません |
-| SDP（P-CSCF が書き換えたもの） | agw の Pod のアドレス | `agw.rtp_address`。Pod は起動するまで自分のアドレスを知らないので、init コンテナが `${POD_IP}` を downward API の値に置き換えます |
+| SDP（P-CSCF が書き換えたもの） | agw の Pod のアドレス | `agw.rtp_address`。Pod のアドレスは起動するまで分からないので、init コンテナが `${POD_IP}` を downward API の値に置き換えます |
 | PCO の P-CSCF のアドレス | P-CSCF の Pod のアドレス | `epc.pcscf_addresses`。init コンテナが `pcscf.ims.svc.cluster.local` を引いて `${PCSCF_IP}` に入れます |
 | HEP の送り先 | ダッシュボードの Service 名 | `hep.collector: dashboard.ims.svc.cluster.local:9060` |
 | Diameter の接続先 | HSS の FQDN（P-CSCF の Rx がつながれば PCRF の FQDN も） | `diameter.peers`。Compose と同じ値です |
@@ -133,7 +133,7 @@ Pod の名前は downward API で取れるので、設定ファイルに書き�
 まだ解けていないことが 2 つあります。
 
 - EPC は P-CSCF のアドレスを起動時に 1 回だけ決めます。kind で P-CSCF の Pod を消すと、新しい Pod は別のアドレス（10.244.0.13 から 10.244.0.16）になりました。EPC の設定は古いアドレスのままでした。PCO にはアドレスを入れるので、EPC のスタブが接続のたびに名前を引くようにするのが素直です。
-- EPC の加入者ごとの静的なアドレス（[volte-access.md](../design/volte-access.md) の EPC のスタブ）は、Pod には付けられません。kind の既定の CNI（kindnet）で、Pod のアドレスを指定する方法は見つかりませんでした。この調べの時点では UE がまだ EPC に接続しなかったので、この写しには Compose のアドレスを残しました。
+- EPC の加入者ごとの静的なアドレス（[volte-access.md](../design/volte-access.md) の EPC のスタブ）は、Pod には付けられません。kind の既定の CNI（kindnet）で、Pod のアドレスを指定する方法は見つかりませんでした。この調べの時点では UE がまだ EPC に接続しなかったので、このコピーには Compose のアドレスを残しました。
 
 ## 6. メディアの経路
 
@@ -153,7 +153,7 @@ UE の Pod は、SDP に書かれた agw の Pod のアドレスへ RTP を直�
 | hostNetwork | NAT がありません | IMS のノードには使いません。ホスト固有のネットワーク設定に依存しない方針だからです |
 | LoadBalancer | クラウドでは標準です | kind には無く、クラウドの構成で扱います（[cloud.md](cloud.md)） |
 
-hostPort を kind で試しました。P-CSCF に hostPort 5060/UDP、agw に hostPort 40000〜40039/UDP を足し、P-CSCF の `host_access` を、`gateway` が kind のネットワークのゲートウェイ（172.18.0.1）、`address` がノードのアドレス（172.18.0.2）になるよう設定しました。ホストで動かした `ue call -pcscf 172.18.0.2:5060` から、クラスタの中の `ue2` へ発信でき、RTP は両方向に 150 パケットずつ流れました。P-CSCF には、UE が 172.18.0.1:5060 から来たように見えました。これはホストの kind のネットワークのアドレスで、NAT ではありません。Docker Desktop では、ホストとコンテナの間の通信が NAT を通る前提で作ってあるとおり（[environment-capture.md](../design/environment-capture.md)）、NAT のあとのアドレスになるはずです（確かめていません）。
+hostPort を kind で試しました。P-CSCF に hostPort 5060/UDP、agw に hostPort 40000〜40039/UDP を追加し、P-CSCF の `host_access` を、`gateway` が kind のネットワークのゲートウェイ（172.18.0.1）、`address` がノードのアドレス（172.18.0.2）になるよう設定しました。ホストで動かした `ue call -pcscf 172.18.0.2:5060` から、クラスタの中の `ue2` へ発信でき、RTP は両方向に 150 パケットずつ流れました。P-CSCF には、UE が 172.18.0.1:5060 から来たように見えました。これはホストの kind のネットワークのアドレスで、NAT ではありません。Docker Desktop では、ホストとコンテナの間の通信が NAT を通る前提で作ってあるとおり（[environment-capture.md](../design/environment-capture.md)）、NAT のあとのアドレスになるはずです（確かめていません）。
 
 ## 7. DNS
 
@@ -161,11 +161,11 @@ hostPort を kind で試しました。P-CSCF に hostPort 5060/UDP、agw に ho
 
 一方、Kubernetes の DNS は、名前の付いたポートに SRV を作ります（「DNS for Services and Pods」）。UDP のポートの名前を `sip` にしたので、`_sip._udp.icscf.ims.svc.cluster.local` を引くと、kind では `0 100 5060 icscf-0.icscf.ims.svc.cluster.local` が返りました。RFC 3263 と同じ形の SRV が、クラスタの DNS から自動でできます。
 
-ゾーンの写し（`deploy/k8s/dns/`）では、NAPTR と SRV を Compose と同じにし、各ノードの A レコードを、namespace `ims` の headless の Service への CNAME にしました。たとえば `icscf IN CNAME icscf.ims.svc.cluster.local.` です。CoreDNS は CNAME をたどり、CNAME と A を 1 つの応答で返しました。`internal/sipdns` は応答から A だけを拾うので、そのまま動きます。名前サーバー `dns` だけは CNAME にできないので（RFC 2181 10.3）、A レコードを 10.96.0.53 にしました。どちらの overlay でも、このアドレスは DNS サーバーの Service の固定の ClusterIP です。10.96.0.53 は、kind の Service の範囲 10.96.0.0/16 のうち、手で選ぶアドレスのために残される下の帯（10.96.0.1〜10.96.1.0）に入ります（「Service ClusterIP allocation」）。このアドレスは、あとでクラスタごとの値として `deploy/k8s/environments/kind` の `ims_dns_cluster_ip` に移しました。Service、Pod の resolv.conf、ゾーンへは、kustomize の `replacements` が写します（[cloud.md](cloud.md) の 9 章）。
+ゾーンのコピー（`deploy/k8s/dns/`）では、NAPTR と SRV を Compose と同じにし、各ノードの A レコードを、namespace `ims` の headless の Service への CNAME にしました。たとえば `icscf IN CNAME icscf.ims.svc.cluster.local.` です。CoreDNS は CNAME をたどり、CNAME と A を 1 つの応答で返しました。`internal/sipdns` は応答から A だけを拾うので、そのまま動きます。名前サーバー `dns` だけは CNAME にできないので（RFC 2181 10.3）、A レコードを 10.96.0.53 にしました。どちらの overlay でも、このアドレスは DNS サーバーの Service の固定の ClusterIP です。10.96.0.53 は、kind の Service の範囲 10.96.0.0/16 のうち、手動で選ぶアドレスのために残される下の帯（10.96.0.1〜10.96.1.0）に入ります（「Service ClusterIP allocation」）。このアドレスは、あとでクラスタごとの値として `deploy/k8s/environments/kind` の `ims_dns_cluster_ip` に移しました。Service、Pod の resolv.conf、ゾーンへは、kustomize の `replacements` がコピーします（[cloud.md](cloud.md) の 9 章）。
 
 ### 構成 (a) クラスタの DNS にゾーンを載せる
 
-`overlays/cluster-dns` です。kube-system の ConfigMap `coredns` の Corefile を置き換え、kind の既定の `.:53` のあとに、ホームドメインと `e164.arpa` のサーバーブロック（file プラグイン）を足します。ゾーンは ConfigMap `ims-zones` に入れ、CoreDNS の Deployment に `kubectl patch` でマウントします。kubeadm が作った Deployment は kustomize の外にあるので、この 1 手は kustomize でできません。
+`overlays/cluster-dns` です。kube-system の ConfigMap `coredns` の Corefile を置き換え、kind の既定の `.:53` のあとに、ホームドメインと `e164.arpa` のサーバーブロック（file プラグイン）を追加します。ゾーンは ConfigMap `ims-zones` に入れ、CoreDNS の Deployment に `kubectl patch` でマウントします。kubeadm が作った Deployment は kustomize の外にあるので、この 1 手は kustomize でできません。
 
 - Pod は `dnsPolicy: ClusterFirst` のまま、kube-dns（10.96.0.10）に問い合わせます。
 - kind で試すと、登録、通話、SMS が通りました。キャプチャには、P-CSCF から 10.96.0.10 への NAPTR、SRV、A の問い合わせがあり、応答は CoreDNS の Pod のアドレスから返っていました（8 章の「-Q in」のため）。
@@ -202,7 +202,7 @@ Kubernetes の既定の resolv.conf は `ndots:5` です。ドットが 5 つ未
 
 ### エフェメラルコンテナ
 
-`kubectl debug` で、1 つの Pod のネットワークに tcpdump のコンテナを足せます。その Pod の eth0 だけを見るので、NAT の前後で迷いません。kind では、`kubectl debug pcscf-0 --image=ims-practice/capture:dev --profile=netadmin --container=tap -- sleep 600` のあと、`kubectl exec pcscf-0 -c tap -- tcpdump -i eth0 -U -w -` で P-CSCF の出入りを取れました。tcpdump を直接 `kubectl debug -i` で動かすと、出力が届きませんでした。エフェメラルコンテナは Pod を作り直すまで消せません。
+`kubectl debug` で、1 つの Pod のネットワークに tcpdump のコンテナを追加できます。その Pod の eth0 だけを見るので、NAT の前後で迷いません。kind では、`kubectl debug pcscf-0 --image=ims-practice/capture:dev --profile=netadmin --container=tap -- sleep 600` のあと、`kubectl exec pcscf-0 -c tap -- tcpdump -i eth0 -U -w -` で P-CSCF の出入りを取れました。tcpdump を直接 `kubectl debug -i` で動かすと、出力が届きませんでした。エフェメラルコンテナは Pod を作り直すまで消せません。
 
 ### HEP とダッシュボード
 
@@ -215,7 +215,7 @@ kind（1 ノード）で、`scripts/e2e-phase*.sh` と同じ UE のコマンド�
 | 確かめたこと | (a) cluster-dns | (b) external-dns |
 | --- | --- | --- |
 | `ue register --deregister-after 2s` | 成功 | 成功 |
-| 間違ったパスワードの登録が拒まれる | 成功（403） | 成功（UE が終了コード 1） |
+| 間違ったパスワードの登録が拒否される | 成功（403） | 成功（UE が終了コード 1） |
 | `ue2 answer` と `ue call tel:+1-202-555-0102`（RTP は agw を通る） | 成功、相手は 150 パケットを受信 | 成功、相手は 150 パケットを受信 |
 | `ue2 register` と `ue sms --status-report +12025550102` | 成功、受信と status report あり | 成功、受信と status report あり |
 | キャプチャで e2e-registration の登録の順番の 18 の確認（アドレスだけ読み替え） | すべて通過 | すべて通過 |
@@ -238,7 +238,7 @@ kind（1 ノード）で、`scripts/e2e-phase*.sh` と同じ UE のコマンド�
 - キャプチャは capture の DaemonSet の pcap を、その Pod の中の tshark で読みます。e2e のスクリプトと同じ `expect` の形で、要の信号の順番を確かめます。アドレスは Pod から取ります。DNS の宛先は、クラスタの Service から読みます。(a) では kube-dns の 10.96.0.10、(b) では `dns` の 10.96.0.53 です。
 - malformed と警告の確認は、最初の REGISTER より後だけにしました。(b) では、EPC の init コンテナの nslookup が起動のときに DNS を再送し、それが警告になるためです（上の表）。今回の (b) の pcap でも、`pcscf.ims.svc.cluster.local` の問い合わせの再送が 1 件ありました。
 - pcap は毎回 `e2e-out/kind-<構成>/` に取り出します。失敗したときは、すべての Pod のログ、Pod の一覧、イベントも置きます。
-- このホストのためのパッチは、環境変数 `KIND_E2E_EXTRA_CONFIG` で渡すファイルに書き、`kind-cluster.yaml` の後ろに足します。リポジトリには入れません。
+- このホストのためのパッチは、環境変数 `KIND_E2E_EXTRA_CONFIG` で渡すファイルに書き、`kind-cluster.yaml` の後ろに追加します。リポジトリには入れません。
 
 このホストで、スクリプトを次のように実行しました。プロジェクトの Dockerfile はこのホストでは作れないので（1 章）、ホストで作ったバイナリを `alpine:3.24` に入れたイメージと、プロキシの CA をビルドのときだけ渡して作ったキャプチャのイメージを、`IMS_IMAGE` と `CAPTURE_IMAGE` で渡しました。どちらのイメージの作り方も、リポジトリには入れていません。`KIND_E2E_EXTRA_CONFIG` には 1 章の 2 つのパッチを渡しました。
 
@@ -249,7 +249,7 @@ kind（1 ノード）で、`scripts/e2e-phase*.sh` と同じ UE のコマンド�
 | 同じ名前のクラスタがあるときの実行 | 始めずに終了コード 2 |
 | 無いイメージを `IMS_IMAGE` に渡したとき | クラスタを作る前に終了コード 2 |
 | クラスタを作ったあとに失敗したとき（イメージの読み込みで失敗させた） | Pod の一覧、イベント、ログを集めてからクラスタを消した。ほかのクラスタが使っていたネットワーク `kind` は残した |
-| イメージを自分で作る道（`IMS_IMAGE` も `CAPTURE_IMAGE` も無し） | 試していない。このホストではビルドが通らないため |
+| イメージを自分で作る経路（`IMS_IMAGE` も `CAPTURE_IMAGE` も無し） | 試していない。このホストではビルドが通らないため |
 
 MMTel AS が呼の経路に入ったあとは、UE 2 への ACK が UE 1 への 200 より先に出ることがあり、キャプチャの確認が ACK の所で失敗しました。MMTel AS は B2BUA なので、UE 2 の 200 に自分ですぐ ACK を返すからです。`scripts/e2e-call.sh` と同じく、ACK と BYE の応答の順番を問わない確認に直しました。直したあとは、`external-dns` と `cluster-dns` のどちらも、UE の 10 の確認とキャプチャの 58 の確認がすべて通りました（[cloud.md](cloud.md) の 9 章）。
 
@@ -265,15 +265,15 @@ CI の `kind` のワークフローの実行で、2 つの構成のどちらも�
 
 | 確かめたこと | 結果 |
 | --- | --- |
-| 書く側と読む側のユーザーと権限（この環境の kind で測定） | 本物の Dockerfile と同じ作り方で作ったキャプチャのイメージを使いました。`alpine:3.24` は CI と同じダイジェストで、tcpdump 4.99.6-r1 と tshark 4.6.9-r0 も CI のビルドのログと同じ版です。イメージに `tcpdump` の利用者は無く、tcpdump は root のまま書きます。pcap は所有者 0:0、モード 0644 でした。umask は 0022 です。`kubectl exec` の読む側は uid 0 で、CapEff は `a80435fb`（CAP_DAC_OVERRIDE を含みます）でした。ファイルの権限では拒まれません |
+| 書く側と読む側のユーザーと権限（この環境の kind で測定） | 本物の Dockerfile と同じ作り方で作ったキャプチャのイメージを使いました。`alpine:3.24` は CI と同じダイジェストで、tcpdump 4.99.6-r1 と tshark 4.6.9-r0 も CI のビルドのログと同じ版です。イメージに `tcpdump` の利用者は無く、tcpdump は root のまま書きます。pcap は所有者 0:0、モード 0644 でした。umask は 0022 です。`kubectl exec` の読む側は uid 0 で、CapEff は `a80435fb`（CAP_DAC_OVERRIDE を含みます）でした。ファイルの権限では拒否されません |
 | Compose との違い | `ci` の e2e は、同じ runner と同じイメージで `docker compose exec capture tshark -r` を実行して通っています。Docker はコンテナに `docker-default` のプロファイルを付けます。その中で動く tshark は、ほかのプロファイルに移りません |
 | ホストのプロファイル | Ubuntu 26.04 の `resolute-updates` の `apparmor` 5.0.2-0ubuntu1~26.04.1 のパッケージを取ってきて中を見ました。`/etc/apparmor.d/tshark` があり、`/usr/bin/tshark` に付く enforce のプロファイルです。Alpine の tshark はちょうどこのパスにあります。このプロファイルで読めるファイルは、`abstractions/base`、`nameservice`、`user-tmp`（`/tmp/**`、`/var/tmp/**`、`~/tmp/**` のうち自分が所有者のもの）、`/usr/share/wireshark/**`、journal だけです。`/captures` は入りません。pcap を読む規則（`/**.pcap`）は、子のプロファイル `dumpcap` にしかありません。同じパッケージに、tcpdump、busybox、tar のプロファイルはありません |
 | プロファイルの出どころ | AppArmor の上流のコミット `594f3915`（2025-02-07、「add tshark profile」）で入り、最初の版は v5.0.0 です |
 | kind のノードと Pod | kind v0.33.0 は、ノードのコンテナを `--privileged` と `apparmor=unconfined` で作ります（`pkg/cluster/internal/providers/docker/provision.go`）。この環境では、ノードの中でも Pod の中でも `/sys/kernel/security` は空でした。containerd は、ここに AppArmor が見えないと Pod にプロファイルを付けないはずです（containerd の作りからの推測で、runner では確かめていません）。プロファイルを持たないプロセスが `/usr/bin/tshark` を実行すると、パスが合うプロファイルに移ります |
 
-このため、ファイルの所有者やモードを変えても、ケーパビリティを足しても直りません。AppArmor はそれとは別に拒むからです。
+このため、ファイルの所有者やモードを変えても、ケーパビリティを追加しても直りません。AppArmor はそれとは別に拒否するからです。
 
-直し方は、tshark が読んでよい場所にファイルを置くことです。`e2e-kind.sh` は、シナリオが終わったあと、キャプチャの Pod の中で pcap を `/tmp/ims-e2e.pcap` に `cp` で写し、tshark にはその写しを読ませます。`cp` も `kubectl exec` も root で動くので、写しの所有者は tshark と同じ root です。これで `user-tmp` の `owner /tmp/** rwkl` に当たります。`kubectl cp` で取り出すのは、今までどおり元の pcap です。`kubectl cp` は Pod の中の `tar` を使います。このイメージの `/bin/tar` は `/bin/busybox` へのリンクで、上のパッケージには、どちらのパスのプロファイルもありません。
+直し方は、tshark が読んでよい場所にファイルを置くことです。`e2e-kind.sh` は、シナリオが終わったあと、キャプチャの Pod の中で pcap を `/tmp/ims-e2e.pcap` に `cp` でコピーし、tshark にはそのコピーを読ませます。`cp` も `kubectl exec` も root で動くので、コピーの所有者は tshark と同じ root です。これで `user-tmp` の `owner /tmp/** rwkl` に当たります。`kubectl cp` で取り出すのは、今までどおり元の pcap です。`kubectl cp` は Pod の中の `tar` を使います。このイメージの `/bin/tar` は `/bin/busybox` へのリンクで、上のパッケージには、どちらのパスのプロファイルもありません。
 
 ほかの案は採りませんでした。
 
@@ -281,28 +281,28 @@ CI の `kind` のワークフローの実行で、2 つの構成のどちらも�
 - tshark を別のパスに置けば、プロファイルは当たりません。しかし、キャプチャのイメージ（`images/capture`）を変えることになり、ホストの決まりを避けるだけになります。
 - pcap をノードから取り出し、Docker のコンテナの tshark で読む方法もあります。ただ、学習者が `kubectl exec` で読むときの形から離れます。
 
-次の CI の実行でこの見立てを確かめられるように、`e2e-kind.sh` がキャプチャの確認の始めに `tshark in the capture Pod: uid 0, AppArmor profile: ...` の 1 行を表示するようにしました。プロファイルの名前は、空のパイプを読んで待っている tshark のプロセスの `/proc/<pid>/attr` から読みます。tshark が読めなかったときは、元の pcap と写しの所有者とモード（`ls -ln`）も表示します。runner では `tshark (enforce)` と出るはずです。違う値が出れば、この原因の見立てが誤りです。README の「うまく動かないとき」には、同じエラーと、`/tmp` に写して読む方法を足しました。
+次の CI の実行でこの見立てを確かめられるように、`e2e-kind.sh` がキャプチャの確認の始めに `tshark in the capture Pod: uid 0, AppArmor profile: ...` の 1 行を表示するようにしました。プロファイルの名前は、空のパイプを読んで待っている tshark のプロセスの `/proc/<pid>/attr` から読みます。tshark が読めなかったときは、元の pcap とコピーの所有者とモード（`ls -ln`）も表示します。runner では `tshark (enforce)` と出るはずです。違う値が出れば、この原因の見立てが誤りです。README の「うまく動かないとき」には、同じエラーと、`/tmp` にコピーして読む方法を追加しました。
 
 この環境で実行した結果です。この環境のカーネルには AppArmor が無いので、CI の失敗は再現できませんでした。直したあとのスクリプトで、2 つの構成とも通ることだけを確かめました。
 
 | 実行したこと | 結果 |
 | --- | --- |
 | `e2e-kind.sh external-dns` | 成功。68 の確認がすべて通過。表示は `uid 0, AppArmor profile: none` |
-| `e2e-kind.sh --keep cluster-dns` | 成功。68 の確認がすべて通過。残したクラスタで、元の pcap と写しがどちらも 0:0、0644 であることを `ls -ln` で見てから、クラスタを消した |
+| `e2e-kind.sh --keep cluster-dns` | 成功。68 の確認がすべて通過。残したクラスタで、元の pcap とコピーがどちらも 0:0、0644 であることを `ls -ln` で見てから、クラスタを消した |
 
 ## 10. 設計の選択
 
 | 決めること | 採った案 | ほかの案 |
 | --- | --- | --- |
-| マニフェストの道具 | Kustomize（2 章） | Helm |
+| マニフェストのツール | Kustomize（2 章） | Helm |
 | SIP と Diameter の Service | headless | ClusterIP（4 章の問題） |
 | SIP のノードの種類 | StatefulSet | Deployment（台を増やすと名前が決まらない） |
 | Pod のアドレスを設定に入れる方法 | 設定の読み込みで環境変数を展開する（`${POD_IP}` を downward API の値に）。作っていない | 今の init コンテナと sed |
-| 設定とゾーンの写し | `go generate` で作る写しと、それを確かめる `sync_test.go`（2 章） | load restrictor を外して `kubectl kustomize` を使う |
+| 設定とゾーンのコピー | `go generate` で作るコピーと、それを確かめる `sync_test.go`（2 章） | load restrictor を外して `kubectl kustomize` を使う |
 | DNS の既定 | (b) external-dns。Compose と同じ形で、kube-system に触らない。未決の論点でもある（12 章） | (a) cluster-dns。名前解決が 1 段で、クラスタの運用に近い |
 | キャプチャ | ノードの DaemonSet（`-i any -Q in`）を既定にし、1 つの Pod を見るときはエフェメラルコンテナ | Pod ごとのサイドカー（pcap が Pod の数だけできる） |
 | クラスタの外の UE | hostPort と `host_access` の overlay（6 章で試したもの） | NodePort と RTP の範囲の変更、extraPortMappings |
-| 台を増やすとき | Pod 名から SIP の host と Origin-Host を作り、ゾーンに Pod ごとの CNAME を置く。作っていない | CoreDNS の rewrite で名前を写す |
+| 台を増やすとき | Pod 名から SIP の host と Origin-Host を作り、ゾーンに Pod ごとの CNAME を置く。作っていない | CoreDNS の rewrite で名前を対応づける |
 
 ## 11. 残っている作業
 
@@ -335,10 +335,10 @@ CI の `kind` のワークフローの実行で、2 つの構成のどちらも�
 - Pod を作り直したときに、UDP の conntrack の古い項目が残って届かなくなる問題は、headless の構成では起きませんでした。ClusterIP の構成で Pod を作り直す試験はしていません。
 - Docker Desktop（Windows、macOS）の kind は試していません。extraPortMappings と、ホストから見た送信元のアドレスは確かめていません。
 - 複数ノードの kind は試していません。ノードをまたぐ通信では、CNI の経路とキャプチャの見え方が変わるはずです。
-- プロジェクトの Dockerfile でのイメージのビルドは、この環境ではプロキシの CA のため通りませんでした。ホストで作ったバイナリを入れたイメージで試しています。このため、`e2e-kind.sh` がイメージを自分で作る道は、この環境では動かしていません。CI の `kind` のワークフローはこの道で動きます。
-- `e2e-kind.sh` の `docker save --platform` は、このホストの Docker 29.10.0 で通りました。古い Docker でこの指定が使えないときは、指定なしで保存し直します。その道は試していません。
+- プロジェクトの Dockerfile でのイメージのビルドは、この環境ではプロキシの CA のため通りませんでした。ホストで作ったバイナリを入れたイメージで試しています。このため、`e2e-kind.sh` がイメージを自分で作る経路は、この環境では動かしていません。CI の `kind` のワークフローはこの経路で動きます。
+- `e2e-kind.sh` の `docker save --platform` は、このホストの Docker 29.10.0 で通りました。古い Docker でこの指定が使えないときは、指定なしで保存し直します。その経路は試していません。
 - pjsua と SIPp（`images/softphone`）は Kubernetes に載せていません。
 - ダッシュボードの画面をブラウザで開いて見てはいません。API と HTML の応答だけを確かめました。
-- runner で tshark が拒まれたことは、手元の環境では再現できませんでした。手元のカーネルには AppArmor がありません。tshark のプロファイルが原因だという見立ては、プロファイルの中身、パッケージ、kind の作り、Compose との違いから組み立てたものです。CI の `kind` のワークフローのログには、`e2e-kind.sh` が表示する `tshark in the capture Pod: uid 0, AppArmor profile: tshark (enforce)` の行が出ていて、2 つの構成とも通っています。見立てどおりです。
-- 失敗した実行の成果物とジョブのログの全文は、取ってこられませんでした。置き場所の `productionresultssa3.blob.core.windows.net` に、プロキシが 403 を返しました。ジョブのログは GitHub の API から読みました。成果物はどちらも 22 個のファイルで、数を数えると pcap が入っていないようにも見えます。ただ、上のとおり `kubectl cp` の tar は拒まれないはずで、中身を見られないので確かめていません。
-- Ubuntu 26.04 の `apparmor` の版を Launchpad の API で調べようとしましたが、`api.launchpad.net` はプロキシに拒まれました（403）。`archive.ubuntu.com` のパッケージの一覧とパッケージそのもので確かめました。
+- runner で tshark が拒否されたことは、手元の環境では再現できませんでした。手元のカーネルには AppArmor がありません。tshark のプロファイルが原因だという見立ては、プロファイルの中身、パッケージ、kind の作り、Compose との違いから組み立てたものです。CI の `kind` のワークフローのログには、`e2e-kind.sh` が表示する `tshark in the capture Pod: uid 0, AppArmor profile: tshark (enforce)` の行が出ていて、2 つの構成とも通っています。見立てどおりです。
+- 失敗した実行の成果物とジョブのログの全文は、取ってこられませんでした。置き場所の `productionresultssa3.blob.core.windows.net` に、プロキシが 403 を返しました。ジョブのログは GitHub の API から読みました。成果物はどちらも 22 個のファイルで、数を数えると pcap が入っていないようにも見えます。ただ、上のとおり `kubectl cp` の tar は拒否されないはずで、中身を見られないので確かめていません。
+- Ubuntu 26.04 の `apparmor` の版を Launchpad の API で調べようとしましたが、`api.launchpad.net` はプロキシに拒否されました（403）。`archive.ubuntu.com` のパッケージの一覧とパッケージそのもので確かめました。
