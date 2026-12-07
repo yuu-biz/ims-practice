@@ -375,7 +375,7 @@ ttc.or.jp は調べたときに 503 を返したので、2026 年の改版の有
 - SIPp が 2 つの WWW-Authenticate のどちらを使うか、2 回目の REGISTER を保護ポートへ送れるか、`[last_Security-Server:]` で写せるかは試していません。
 - Wireshark が SDP の fmtp を見て AMR の形式と AMR-WB を切り替えるか、RTP Player で AMR を再生できるかは確かめていません。
 - Windows の Docker Desktop のコンテナで、NET_ADMIN と xfrm が使えるかは確かめていません。
-- b=RS と b=RR の具体的な値。RFC 3550 6.3 の間隔の計算で試作して決めます。
+- （決まりました）b=RS と b=RR の具体的な値。RFC 3550 6.3 の間隔の計算で試作して決め、`internal/sdp/bandwidth.go` が SDP に書きます。値は [profiles.md](profiles.md) の表にあります。
 - AMR と AMR-WB の特許の扱い。
 - Alpine の pjsua が AKA や AMR に対応しているか。
 - TTC の 2026 年の改版の有無（ttc.or.jp が 503）。
