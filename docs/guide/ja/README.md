@@ -8,17 +8,17 @@
 
 ## 読む順
 
-1. [信号をキャプチャして Wireshark で開く](capture.md)。システムを起動してキャプチャを開き、Diameter の接続ができるところを見ます。
-2. [UE が IMS に登録する流れを追う](registration.md)。P-CSCF、I-CSCF、S-CSCF を通る REGISTER と、SIP Digest、Cx。加入のプロビジョニング、登録中の利用者への新しいサービスプロファイルの push、試験用の利用者だけの収容もここにあります。
-3. [音声通話の流れを追う](call.md)。電話番号で別の UE にかける INVITE と、ENUM、メディア中継。
-4. [SMS の流れを追う](sms.md)。IP-SM-GW を通る SMS over IP と、その報告。
-5. [MMTel AS の付加サービス](mmtel.md)。番号通知、転送、規制と、Ut での設定。MMTel AS は業界では TAS（Telephony Application Server）や T-AS とも呼ばれます。
-6. [MRF による音声ガイダンス、呼び出し音、会議](mrf.md)。規制した通話の前の音声ガイダンス、CAT、割込通話、3 人の会議。
-7. [VoLTE の呼の流れ](volte.md)。EPC スタブ、IMS-AKA、Rx でのポリシー制御と、プリコンディションを使った AMR-WB の通話。
-8. [IMS 網どうしを相互接続する](interconnect.md)。境界の IBCF と TrGW、構成の秘匿、相互接続プロファイル、Diameter Edge Agent を通る網のあいだのショートメッセージ。
-9. [ラボで IMS を見る](lab.md)。HEP の写しから描くシーケンス図、加入者の一覧、ブラウザから操作する UE シミュレータ、アクセス網のベアラ、わざと入れる障害。
-10. [アラームを OSS に渡す](oss.md)。運用者の網の管理に向けた OAM のインタフェース。3GPP が定める形での、網全体のアラームの一覧、その確認、アラームごとの通知。
-11. [1 人の加入者の信号をトレースする](trace.md)。OAM が S-CSCF と P-CSCF で起動する加入者のトレース。2 つは、その加入者の呼だけを持ち、ほかの人の呼を持たない TS 32.423 のファイルを、FTP で TCE に送る。HEP の写しとの違いも扱う。
+1. [信号をキャプチャして Wireshark で開く](capture.md): システムを起動してキャプチャを開き、Diameter の接続ができるところを見ます。
+2. [UE が IMS に登録する流れを追う](registration.md): P-CSCF、I-CSCF、S-CSCF を通る REGISTER と、SIP Digest、Cx。加入のプロビジョニング、登録中の利用者へ新しいサービスプロファイルを push する手順、試験用の利用者だけの収容もここにあります。
+3. [音声通話の流れを追う](call.md): 電話番号で別の UE にかける INVITE と、ENUM、メディア中継
+4. [SMS の流れを追う](sms.md): IP-SM-GW を通る SMS over IP と、その報告
+5. [MMTel AS の付加サービス](mmtel.md): 番号通知、転送、規制と、Ut での設定。MMTel AS は業界では TAS（Telephony Application Server）や T-AS とも呼ばれます。
+6. [MRF による音声ガイダンス、呼び出し音、会議](mrf.md): 規制した通話の前の音声ガイダンス、CAT、割込通話、3 人の会議
+7. [VoLTE の呼の流れ](volte.md): EPC スタブ、IMS-AKA、Rx でのポリシー制御と、プリコンディションを使った AMR-WB の通話
+8. [IMS 網どうしを相互接続する](interconnect.md): 境界の IBCF と TrGW、構成の秘匿、相互接続プロファイル、Diameter Edge Agent を通る網のあいだのショートメッセージ
+9. [ラボで IMS を見る](lab.md): HEP のコピーから描くシーケンス図、加入者の一覧、ブラウザから操作する UE シミュレータ、アクセス網のベアラ、わざと入れる障害
+10. [アラームを OSS に渡す](oss.md): 運用者の網の管理に向けた OAM のインタフェース。3GPP が定める形での、網全体のアラームの一覧、その確認、アラームごとの通知。
+11. [1 人の加入者の信号をトレースする](trace.md): OAM が S-CSCF と P-CSCF で起動する加入者のトレース。2 つは、その加入者の呼だけを持ち、ほかの人の呼を持たない TS 32.423 のファイルを、FTP で TCE に送る。HEP のコピーとの違いも扱う。
 
 略語は[用語集](../../glossary.md)で説明しています。
 
@@ -93,7 +93,7 @@ UE はプロファイルに入れてあるので、`docker compose up` では起
 
 ### 加入者、UE、サービスの対応
 
-この網の試験用の加入者は `deploy/compose/hss.yaml` に、網間接続の手順書に出てくる網 B の加入者は `deploy/interconnect/b/hss.yaml` にあります。手順書では、加入者 1 の UE を UE 1 と呼ぶように、使っている加入者の番号で UE を呼びます。コマンドやラボのカードで要るところには、サービスの名前をそのまま書きます。網が 2 つ出てくるところでは、網の文字を先に付けます。UE A1 は網 A の UE 1 で、UE B1 は網 B の 1 人目の加入者の UE です。網 B のサービスの名前は `scscf-b` のように `-b` で終わり、UE の名前の数字は使っている加入者を指します。
+この網にいる試験用の加入者は `deploy/compose/hss.yaml` に、網間接続の手順書に出てくる網 B の加入者は `deploy/interconnect/b/hss.yaml` にあります。手順書では、加入者 1 の UE を UE 1 と呼ぶように、使っている加入者の番号で UE を呼びます。コマンドやラボのカードで要るところには、サービスの名前をそのまま書きます。網が 2 つ出てくるところでは、網の文字を先に付けます。UE A1 は網 A の UE 1 で、UE B1 は網 B で 1 人目の加入者の UE です。網 B のサービスの名前は `scscf-b` のように `-b` で終わり、UE の名前の数字は使っている加入者を指します。
 
 | 加入者 | IMPI（private identity） | 番号 | サービス | 手順書での呼び名 |
 | --- | --- | --- | --- | --- |
@@ -113,10 +113,10 @@ UE はプロファイルに入れてあるので、`docker compose up` では起
 
 | パッケージ | 何か |
 | --- | --- |
-| `fivegc`、`n5`、`nhss`、`sbi` | 5GS の側です。5GC のスタブ、PCF の N5 のポリシーの API、HSS のサービスベースのインタフェース、それらの API が共有する部分です。 |
+| `fivegc`、`n5`、`nhss`、`sbi` | 5GS の側です。5GC のスタブ、PCF の N5 のポリシー API、HSS のサービスベースのインタフェース、それらの API が共有する部分です。 |
 | `nas` | IMS を通らない SMS です。UE と MME（5GS では AMF）のあいだでショートメッセージを運ぶ NAS のメッセージです。 |
-| `h248/h248test`、`kvstore/storetest`、`openapitest`、`rtptest` | 試験だけが使う道具です。 |
-| `yamledit` | 設定ファイルの文字を、コメントを残したまま、その場で書き換えます。`deploy/compose` の写しを `deploy/k8s` と `deploy/interconnect` に書く生成の道具が使います。 |
+| `h248/h248test`、`kvstore/storetest`、`openapitest`、`rtptest` | 試験だけが使うヘルパーです。 |
+| `yamledit` | 設定ファイルの文字を、コメントを残したまま、その場で書き換えます。`deploy/compose` のコピーを `deploy/k8s` と `deploy/interconnect` に書き出すジェネレーターが使います。 |
 
 ### HTTP の API
 
@@ -129,11 +129,11 @@ UE はプロファイルに入れてあるので、`docker compose up` では起
 | [deploy/chaos](../../../deploy/chaos/README.ja.md) | わざと障害を起こします。ノードの停止と停滞、パケットの損失、網の分断。 |
 | [deploy/observability](../../../deploy/observability/README.ja.md) | Compose のプロジェクトの横で Prometheus と Grafana を動かします。 |
 | [deploy/k8s](../../../deploy/k8s/README.ja.md) | 同じ IMS を、kind で作った手元の Kubernetes のクラスタで動かします。 |
-| [deploy/cloud](../../../deploy/cloud/README.ja.md) | クラウドの資源の定義です。適用すると料金がかかります。 |
+| [deploy/cloud](../../../deploy/cloud/README.ja.md) | クラウドのリソースの定義です。適用すると料金がかかります。 |
 
 ### 利用者の状態をノードの外の保存先に置く
 
-`deploy/redundancy/redundancy.yaml` は、プロジェクトに Valkey のサーバーを足し、利用者の状態を持つノードに、その保存先を指す `store` の節を与えます。状態を持つのは HSS、S-CSCF、P-CSCF、IP-SM-GW、SMS のサービスセンタ、MMTel AS、MRFC と、2 つのメディア中継ノード（IMS-AGW と MRFP）です。`compose.yaml` にこのファイルを重ねて起動します。
+`deploy/redundancy/redundancy.yaml` は、プロジェクトに Valkey のサーバーを追加し、利用者の状態を持つノードに、その保存先を指す `store` の節を与えます。状態を持つのは HSS、S-CSCF、P-CSCF、IP-SM-GW、SMS のサービスセンタ、MMTel AS、MRFC と、2 つのメディア中継ノード（IMS-AGW と MRFP）です。`compose.yaml` にこのファイルを重ねて起動します。
 
 ```sh
 export COMPOSE_FILE=compose.yaml:deploy/redundancy/redundancy.yaml COMPOSE_PATH_SEPARATOR=:
@@ -173,7 +173,7 @@ docker compose --profile ue down -v --remove-orphans
 
 ### メディア中継ノードを H.248 で制御する
 
-メディア中継ノードは、呼を扱うノードが外から制御するメディアゲートウェイです。P-CSCF はこれを、このプロジェクトの小さな HTTP の制御 API で制御します。`deploy/h248/h248.yaml` は、これを H.248（ITU-T H.248.1）に切り替えます。H.248 はこの用途の標準のプロトコルで、3GPP はこの参照点を Iq としてプロファイルしています（TS 29.334）。運ぶ手順は同じなので、同じ通話のほかの部分は何も変わらず、2 つのノードの間の制御だけが変わります。このファイルを `compose.yaml` の上に重ねて起動します。
+メディア中継ノードは、呼を扱うノードが外から制御するメディアゲートウェイです。P-CSCF はこれを、このプロジェクトの小さな HTTP の制御 API で制御します。`deploy/h248/h248.yaml` は、これを H.248（ITU-T H.248.1）に切り替えます。H.248 はこの用途の標準のプロトコルで、3GPP はこの参照点を Iq としてプロファイルしています（TS 29.334）。運ぶ手順は同じなので、同じ通話のほかの部分は何も変わらず、2 つのノード間の制御だけが変わります。このファイルを `compose.yaml` の上に重ねて起動します。
 
 ```sh
 export COMPOSE_FILE=compose.yaml:deploy/h248/h248.yaml COMPOSE_PATH_SEPARATOR=:
@@ -200,13 +200,13 @@ agw:
     controller: pcscf.ims.mnc001.mcc001.3gppnetwork.org:2944
 ```
 
-2944 番は、H.248 のテキストの符号化の標準のポートです。メッセージは暗号化しないので、Wireshark はキャプチャの中でこれを `megaco` として読みます。
+2944 番は、H.248 をテキストで符号化するときの標準のポートです。メッセージは暗号化しないので、Wireshark はキャプチャの中でこれを `megaco` として読みます。
 
 ```sh
 docker compose exec capture sh -c 'tshark -r "$(ls -t /captures/ims-*.pcap | head -n 1)" -Y megaco'
 ```
 
-先に通話をしておくと、2 つのノードの間の制御が最初から最後まで出てきます。
+先に通話をしておくと、2 つのノード間の制御が最初から最後まで出てきます。
 
 - 中継ノードからの `ServiceChange=ROOT`。起動したことと、コンテキストを 1 つも持っていないことを P-CSCF に伝えるメッセージです。P-CSCF は応答でこれを受け入れます。`ROOT` は、ゲートウェイ全体を表す終端です。
 - P-CSCF からの `Modify=ROOT`。P-CSCF から一定の時間なにも届かなかったら報告するように、中継ノードに頼みます。
@@ -226,7 +226,7 @@ HTTP の API での同じ通話は[音声通話](call.md)にあります。2 つ
 - **役割は設定で決まります。** 1 つのイメージが IMS のすべての役割を動かします。P-CSCF、I-CSCF、S-CSCF、アプリケーションサーバーなどのどれになるかは、ノードの設定ファイルが決めます。1 つのノードがいくつかの役割を同時に持つこともできます。
 - **1 つの役割を何台にも広げられます。** 商用網は役割ごとに多くのノードを動かします。ここの役割も、そのように作っています。Compose のプロジェクトは役割ごとに 1 台を動かします。メッセージを追うにはそれで足ります。
 
-  Cx か Sh で HSS につなぐノードは、`peers` に HSS の台をいくつでも、`origin_host` を台ごとに分けて、`kind: hss` を付けて書けます。`kind` は、同じノードの P-CSCF が Rx でつなぐ `kind: pcrf` の相手と区別するためにあります。どの台も全加入者を扱うので、ノードは、接続が開いている台のうち先に書いたものへ送ります。その台が応答しない、接続が閉じた、DIAMETER_TOO_BUSY を返した、のどれかなら、次の台へ同じ要求をもう一度送ります。送り直す要求には Diameter のヘッダの T ビットが立っていて、受け取った台は、最初の台がまだ処理している要求の写しかもしれないと分かります（RFC 6733 5.5.4）。
+  Cx か Sh で HSS につなぐノードは、`peers` に HSS の台をいくつでも、`origin_host` を台ごとに分けて、`kind: hss` を付けて書けます。`kind` は、同じノードの P-CSCF が Rx でつなぐ `kind: pcrf` の相手と区別するためにあります。どの台も全加入者を扱うので、ノードは、接続が開いている台のうち先に書いたものへ送ります。その台が応答しない、接続が閉じた、DIAMETER_TOO_BUSY を返した、のどれかなら、次の台へ同じ要求をもう一度送ります。送り直す要求には Diameter のヘッダの T ビットが立っていて、受け取った台は、最初の台がまだ処理している要求のコピーかもしれないと分かります（RFC 6733 5.5.4）。
 
   S-CSCF は、どの台が利用者を扱っているかが分かると、その登録の要求の Destination-Host にその台の名前を入れます（TS 29.229 5.5）。宛先の決まった要求はその台にだけ届き、ほかの台は代わりに応答できません。そのため、始まった登録は応答した台に結び付いたままで、その台が止まった利用者は登録し直します。登録し直すと、次に応答した台から始まります。
 - **利用者の状態をどこに置くかは設定で決まります。** そうした状態を持つ役割は、それを `Store` の後ろに持ちます。役割ごとに持つものは次のとおりです。
@@ -243,7 +243,7 @@ HTTP の API での同じ通話は[音声通話](call.md)にあります。2 つ
   | MRFC | 会議ごとに音声を混ぜる MRFP のコンテキスト。 |
   | メディア中継ノード | RTP のポートを開いているコンテキスト。 |
 
-  設定ファイルに種類が `valkey` の `store` の節があるノードは、状態をその節が指す Valkey のサーバーに置きます。同じ名前で作り直したノードは、前のノードが残した状態をそこで見つけます。節が無ければ、この手順書の Compose のプロジェクトのように、ノードは状態を自分のプロセスのメモリに置き、状態はプロセスと一緒に消えます。
+  設定ファイルに種類が `valkey` の `store` の節があるノードは、状態をその節が指す Valkey のサーバーに置きます。同じ名前で作り直したノードは、前のノードが残した状態をそこで見つけます。節が無ければ、この手順書で使う Compose のプロジェクトのように、ノードは状態を自分のプロセスのメモリに置き、状態はプロセスと一緒に消えます。
 
   S-CSCF、HSS、IP-SM-GW は、利用者ごとのロックもそこに置きます。そのため、1 人の利用者の登録や加入者のデータを扱うノードは、役割ごとに一度に 1 台だけになります。ほかのノードは、その間もほかの利用者を扱えます。
 
