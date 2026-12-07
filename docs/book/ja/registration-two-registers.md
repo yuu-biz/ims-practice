@@ -193,10 +193,10 @@ SIP Digest 認証なら MAA の H(A1) をそのまま返し、IMS-AKA なら、U
 
 この章で説明したのは正常な初回登録です。次の場合は REGISTER の回数が変わります。
 
-- **nonce が古い場合。** パスワードは正しいのに nonce が古ければ、S-CSCF は `stale=true` を付けた新しい 401 でチャレンジし直します。REGISTER は 3 回以上になります。
-- **認証応答が期限に遅れた場合。** reg-await-auth が切れると認証は失敗です（TS 24.229 5.4.1.2.3）。S-CSCF は Server-Assignment-Type が AUTHENTICATION_TIMEOUT の SAR を HSS に送り、HSS が応答したらチャレンジを終了します。応答が無ければ、しばらくあとで同じ SAR を送り直します。期限を過ぎて届いた認証応答は、検証待ちのチャレンジが無い REGISTER として扱います。認証応答を含む REGISTER なので、S-CSCF は新しい nonce と `stale=true` を付けた 401 でチャレンジし直します（5.4.1.2.2A の手順 1）。
-- **登録の解除。** P-CSCF が IP の対応付けを持っていれば、解除の REGISTER には `ip-assoc-yes` が付き、S-CSCF はチャレンジせずに処理します。1 回で完了します。
-- **再登録。** S-CSCF は登録を受け付けたときにチャレンジを削除しています。そのため SIP Digest 認証の再登録も新しい 401 でチャレンジされ、REGISTER はまた 2 回になります。前の nonce で認証応答を送ってきた REGISTER への 401 には `stale=true` が付きます（TS 24.229 5.4.1.2.2A）。
+- **nonce が古い場合**: パスワードは正しいのに nonce が古ければ、S-CSCF は `stale=true` を付けた新しい 401 でチャレンジし直します。REGISTER は 3 回以上になります。
+- **認証応答が期限に遅れた場合**: reg-await-auth が切れると認証は失敗です（TS 24.229 5.4.1.2.3）。S-CSCF は Server-Assignment-Type が AUTHENTICATION_TIMEOUT の SAR を HSS に送り、HSS が応答したらチャレンジを終了します。応答が無ければ、しばらくあとで同じ SAR を送り直します。期限を過ぎて届いた認証応答は、検証待ちのチャレンジが無い REGISTER として扱います。認証応答を含む REGISTER なので、S-CSCF は新しい nonce と `stale=true` を付けた 401 でチャレンジし直します（5.4.1.2.2A の手順 1）。
+- **登録の解除**: P-CSCF が IP の対応付けを持っていれば、解除の REGISTER には `ip-assoc-yes` が付き、S-CSCF はチャレンジせずに処理します。1 回で完了します。
+- **再登録**: S-CSCF は登録を受け付けたときにチャレンジを削除しています。そのため SIP Digest 認証の再登録も新しい 401 でチャレンジされ、REGISTER はまた 2 回になります。前の nonce で認証応答を送ってきた REGISTER への 401 には `stale=true` が付きます（TS 24.229 5.4.1.2.2A）。
 
 ## 試験で確かめていること
 
