@@ -9,6 +9,7 @@ import (
 
 	"github.com/yuu-biz/ims-practice/internal/agw"
 	"github.com/yuu-biz/ims-practice/internal/policy"
+	"github.com/yuu-biz/ims-practice/internal/precondition"
 	"github.com/yuu-biz/ims-practice/internal/sdp"
 	"github.com/yuu-biz/ims-practice/internal/sip"
 )
@@ -446,6 +447,71 @@ func TestFailedReINVITEWithoutAnOfferAfterAPreviewGoesBack(t *testing.T) {
 	noRequest(t, "the UE", c.ueGot)
 	if n := len(pcrf.mediaRequests()); n != authorised {
 		t.Errorf("the PCRF got %d service information for the failed re-INVITE, want none", n-authorised)
+	}
+}
+
+// TestFailedReINVITEWithoutAnOfferAfterAPreviewAndAReliableOfferKeepsTheOffer:
+// the far end shows an offer in a 183 that is not reliable, which moves
+// the core termination, then carries its offer in a reliable 183, with
+// preconditions or without, which the UE answers in its PRACK (RFC 3262
+// 5), and then turns the re-INVITE down with 488. That offer and answer
+// are done, and nothing of the reliable 183 goes back: the termination
+// keeps sending where its offer said, not where the 183 before it, or
+// the INVITE, said.
+func TestFailedReINVITEWithoutAnOfferAfterAPreviewAndAReliableOfferKeepsTheOffer(t *testing.T) {
+	for _, preconditions := range []bool{false, true} {
+		t.Run(fmt.Sprintf("preconditions=%t", preconditions), func(t *testing.T) {
+			c := newRawINVITEWith(t, &fakePolicy{})
+			c.upCall(t)
+
+			ct, st := c.reinviteWithoutOffer(t, "2")
+			c.offerIn183(t, ct, st, "3", netip.MustParseAddrPort("192.0.2.98:6006"))
+
+			farMoved := netip.MustParseAddrPort("192.0.2.99:6008")
+			ueMoved := netip.MustParseAddrPort("192.0.2.10:4006")
+			offer, answer := sdp.Offer("4", farMoved).Bytes(), sdp.Offer("5", ueMoved).Bytes()
+			if preconditions {
+				offer = withQoS(t, sdp.Offer("4", farMoved), precondition.Terminating, nil)
+				answer = withQoS(t, sdp.Offer("5", ueMoved), precondition.Originating, offer)
+			}
+			progress := sip.NewResponse(st.Request, 183, "")
+			progress.Add("Contact", "<"+c.farContact+">")
+			progress.Add("Require", sip.Option100rel)
+			progress.Add("RSeq", "1")
+			progress.Add("Content-Type", "application/sdp")
+			progress.Body = offer
+			st.Respond(progress)
+			if r := next(t, ct.Responses()); r.StatusCode != 183 {
+				t.Fatalf("the UE got %d, want the reliable 183 with the offer", r.StatusCode)
+			}
+			prack := c.inDialog(sip.PRACK, "3")
+			prack.Add("RAck", "1 2 INVITE")
+			prack.Add("Content-Type", "application/sdp")
+			prack.Body = answer
+			pct, err := c.ue.SendRequest(prack, sip.Destination{Transport: sip.UDP, Addr: c.pcscf.LocalAddr()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := final(t, pct.Responses(), 3*time.Second); got.StatusCode != 200 {
+				t.Fatalf("the PRACK got %d, want the 200 of the far end", got.StatusCode)
+			}
+			if m := nextRequest(t, "the far end", c.farGot); m.Method != sip.PRACK {
+				t.Fatalf("the far end got %s, want the PRACK with the answer", m.Method)
+			}
+
+			st.Respond(sip.NewResponse(st.Request, 488, ""))
+			if r := final(t, ct.Responses(), 3*time.Second); r.StatusCode != 488 {
+				t.Fatalf("the re-INVITE got %d, want the 488 of the far end", r.StatusCode)
+			}
+			if got := c.relay.remote("1", agw.Core); got != farMoved {
+				t.Errorf("the core termination sends to %v after the 488, want %v of the reliable 183", got, farMoved)
+			}
+			if got := c.relay.remote("1", agw.Access); got != ueMoved {
+				t.Errorf("the access termination sends to %v after the 488, want %v of the PRACK", got, ueMoved)
+			}
+			noRequest(t, "the far end", c.farGot)
+			noRequest(t, "the UE", c.ueGot)
+		})
 	}
 }
 

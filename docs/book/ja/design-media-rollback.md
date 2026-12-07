@@ -387,7 +387,7 @@ P-CSCF は、要求にどう応答し、呼を残すかどうかを、`notRelaye
 		}
 ```
 
-`stage.Done()` が真になるのは、アンサーを運ぶ応答、つまり 2xx か信頼性のある暫定応答の SDP を、中継ノードが受け取ったときだけです（RFC 3261 13.2.1、14.1）。信頼性のない 183 の SDP を中継ノードが受け取っても、偽のままです。そのため、中継ノードがそのような SDP を受け取ったあとで 2xx の SDP を受け取らなければ、要求のアンサーは受け取られなかったほうです。P-CSCF は、その前に 183 が無かったときと同じように、ダイアログを解放します。アンサーが成立したあとの失敗は、ACK が届くまで繰り返し届く 2xx でしか起きません。中継ノードはそのアンサーをもう持っているので、何も変わりません。re-INVITE のときは、`release` に `true` を渡し、2xx を先へ渡す前に保存先のダイアログに印を付けます。ACK を通す台は別の台かもしれませんが、その台が ACK のあとに BYE を送ります。
+`stage.Done()` が真になるのは、アンサーを運ぶ応答、つまり 2xx か信頼性のある暫定応答の SDP を、中継ノードが受け取ったときだけです（RFC 3261 13.2.1、14.1）。信頼性のない 183 の SDP を中継ノードが受け取っても、偽のままです。そのため、中継ノードがそのような SDP を受け取ったあとで 2xx の SDP を受け取らなければ、要求のアンサーは受け取られなかったほうです。P-CSCF は、その前に 183 が無かったときと同じように、ダイアログを解放します。アンサーが成立したあとに失敗する SDP は、そのアンサーを繰り返すものだけです。アンサーを運んだ信頼性のある暫定応答（プリコンディションの有無を問いません）のあとの 2xx か、ACK が届くまで繰り返し届く 2xx です。中継ノードはそのアンサーをもう持っているので、何も変わらず、呼は続きます。re-INVITE のときは、`release` に `true` を渡し、2xx を先へ渡す前に保存先のダイアログに印を付けます。ACK を通す台は別の台かもしれませんが、その台が ACK のあとに BYE を送ります。
 
 `releasing` は要求が終わったときに残っている解放の仕事を保持しておくものです。最終応答を渡したあとで、`answered` がそれを `finishRelease` に渡します。
 
@@ -521,7 +521,7 @@ re-INVITE への応答は、`offerInResponse` の次の部分を通ります。
 		}
 ```
 
-応答のオファーについても、`stage` が同じ役をします。オファーを運ぶのは、2xx か信頼性のある暫定応答だけです（RFC 3261 13.2.1、14.1）。ダイアログの記録に `offer` として入るのも、そのオファーだけです。信頼性のない 183 は、オファーを先に見せるだけです。それでも、変わるセッションの early media を通すために、中継ノードはその SDP に従い、そのアドレスを `previewed` に保持します。そのあと re-INVITE が 2xx を得なければ、セッションは要求の前のままです（14.1）。`offerInResponse` の `unanswered` が、応答を渡す前に、`stage.Rollback(false)` が示すそのターミネーション（`FacingUAS`）を `goBack` で戻します。中継ノードが戻らなければ、オファーを運ぶ re-INVITE と同じように、応答を渡したあとでダイアログを解放します。
+応答のオファーについても、`stage` が同じ役をします。オファーを運ぶのは、2xx か信頼性のある暫定応答だけです（RFC 3261 13.2.1、14.1）。ダイアログの記録に `offer` として入るのも、そのオファーだけです。信頼性のない 183 は、オファーを先に見せるだけです。それでも、変わるセッションの early media を通すために、中継ノードはその SDP に従い、そのアドレスを `previewed` に保持します。そのあと re-INVITE が 2xx を得なければ、セッションは要求の前のままです（14.1）。`offerInResponse` の `unanswered` が、応答を渡す前に、`stage.Rollback(false)` が示すそのターミネーション（`FacingUAS`）を `goBack` で戻します。中継ノードが戻らなければ、オファーを運ぶ re-INVITE と同じように、応答を渡したあとでダイアログを解放します。そのような 183 のあとで信頼性のある暫定応答がオファーを運んだときは、プリコンディションの有無を問わず、`Rollback` は何も返しません。ターミネーションは、そのオファーの示す先へ送り続けます。
 
 オファーがまだ成立していない（`stage.Done()` が偽の）うちに、中継ノードが 2xx のオファーを受け取らないことがあります。そのような 183 のあとでも同じです。このとき P-CSCF は、中継ノードのアドレスを書いた自分の SDP を作れません。2xx は要求の最終応答なので、届いたまま先へ渡し、`release` に `true` を渡してその ACK を待ちます。BYE が 2xx を追い越さないためです。記録はオファーを持たないので、その ACK のアンサーは中継ノードにも PCRF にも届きません。保存先がオファーを受け取らなかったときも、P-CSCF は同じようにダイアログを解放します。ACK や PRACK のアンサーを PCRF に届けられず、ACK は届いたまま先へ進んでしまうためです。どちらのときも `releasing` は `releaseAfterACK` です。オファーが 183 に入っていて、そのあと re-INVITE が 2xx を得ずに終わったときは、2xx への ACK は来ません。`finishRelease` は、183 のアンサーのときと同じように、その応答を渡したところで BYE を送ります。
 
@@ -650,10 +650,12 @@ PCRF がオファーとアンサーを受け取るのは、PRACK が通るとき
 - 同じファイルの `TestRejectedOfferAfterAReliableAnswerKeepsTheNewMedia`。試験の SDP にはプリコンディションがありません。相手が re-INVITE に信頼性のある 183 を返し、UE が PRACK で確認したあとで 488 で断っても、PCRF がそのアンサーのメディアを許可したままで、どちらのターミネーションもそのオファーとアンサーのアドレスへ送り続けることを確かめています。
 - 同じファイルの `TestRejectedOfferAfterAReliableAnswerWithPreconditionsGoesBack`。UE がプリコンディション付きの re-INVITE でオファーし、相手が信頼性のある 183 でプリコンディション付きのアンサーを返し、UE が PRACK で確認したあとで、相手が 488 か 580 で断ります。両方のターミネーションが INVITE のメディアへ戻ること、ダイアログの記録がそのアドレスとメディアに戻ること、PCRF が re-INVITE について 2 回サービス情報を受け取ること（183 のアンサーと、INVITE のメディアをもう一度）を確かめています。
 - 同じファイルの `TestRefusedAnswerOfThe2xxAfterAPreviewReleasesTheDialog`。中継ノードが信頼性のない 183 の SDP を受け取り、200 のアンサーを受け取らないと、200 とその ACK が渡ったあとで両方に BYE が届き、PCRF がそのアンサーを受け取らないことを確かめています。
+- 同じファイルの `TestRefusedAnswerOfThe2xxAfterAReliableAnswerWithPreconditionsKeepsTheCall`。相手が re-INVITE に信頼性のある 183 でプリコンディション付きのアンサーを返し、UE が PRACK で確認したあとで、中継ノードが 200 の SDP を受け取りません。アンサーはすでに成立しているので、200 とその ACK が渡り、どちらにも BYE が届かず、中継ノードに呼のコンテキストが残ることを確かめています。
 - `internal/pcscf/offerless_test.go` の `TestOfferInThe2xxOfAReINVITEWithoutAnOfferIsRelayedAndAuthorised` と `TestOfferInThe2xxOfTheUEIsRelayedAndAuthorised`。オファーの無い re-INVITE をどちらの当事者が受けても、その 2xx のオファーが受けた側に面したターミネーションを動かしてもう一方のターミネーションのアドレスを書き、ACK のアンサーがもう一方のターミネーションを動かし、PCRF が ACK のあとでだけサービス情報を受け取ることを確かめています。
 - 同じファイルの `TestACKWithTheAnswerSentAgainReachesThePCRFOnce`、`TestOfferInThe2xxSentAgainReachesThePCRFOnce`、`TestACKOfAnotherRequestLeavesTheOfferOfThe2xxWaiting`。送り直された ACK や 2xx は PCRF にもう届かないことと、送り直された INVITE の ACK や、re-INVITE と同じ CSeq の番号を持つ相手の ACK では、オファーが自分の ACK を待ち続けることを確かめています。
 - 同じファイルの `TestOfferOfTheNextUPDATEThatFailsGoesBackToTheOfferOfThe2xx`。2xx のオファーと ACK のアンサーが最後に成立したものになり、そのあとの UPDATE が断られると、中継ノードがそこへ戻ることを確かめています。
 - 同じファイルの `TestFailedReINVITEWithoutAnOfferAfterAPreviewGoesBack` と `TestFailedReINVITEWithoutAnOfferEndsTheCallWhenTheRelayDoesNotGoBack`。信頼性のない 183 がオファーを先に見せたあとの 488 で、コア側のターミネーションが戻り、呼が続き、PCRF が何も受け取らないことを確かめています。中継ノードが戻らなければ、488 のあとで両方に BYE が届きます。
+- 同じファイルの `TestFailedReINVITEWithoutAnOfferAfterAPreviewAndAReliableOfferKeepsTheOffer`。信頼性のない 183 がオファーを見せ、続く信頼性のある 183 がオファーを運び（プリコンディションの有無の両方）、UE が PRACK でアンサーを返したあとで、re-INVITE が 488 で終わります。何も戻らないことを確かめています。各ターミネーションは、最初の 183 が示した先ではなく、信頼性のある 183 のオファーと PRACK のアンサーが示した先へ送り続け、どちらにも BYE は届きません。
 - 同じファイルの `TestRefusedOfferInThe2xxReleasesTheDialog` と `TestRefusedOfferInThe2xxAfterAPreviewReleasesTheDialog`。中継ノードが 2xx のオファーを受け取らないと、その前に 183 があってもなくても、2xx が渡り、その ACK のあとに BYE が届き、PCRF が何も受け取らないことを確かめています。
 - 同じファイルの `TestRefusedOfferOfA183ToAReINVITEWithoutAnOfferThatFailsIsReleasedAtOnce` と `TestRefusedOfferOfA183ToAReINVITEWithoutAnOfferThatSucceedsIsReleasedAfterTheACK`。中継ノードが 183 のオファーを受け取らず、そのあと re-INVITE が 486 か取り消しの 487 で終わるか、最終応答の来ないまま終わると、その応答を渡したところで両方へ BYE が届き、コンテキストと PCRF のセッションが解放されることを確かめています。183 に信頼性があってもなくても同じです。re-INVITE が代わりに 2xx を得たときは、BYE はその ACK を待ちます。
 - 同じファイルの `TestPRACKOfARefusedOfferInAReliable183GoesOnAsItCame`。中継ノードが信頼性のある 183 のオファーを受け取らないと、アンサーの入った PRACK が、UE の送ったときと同じ SDP、`Content-Type`、`RAck` のまま相手に届くことを確かめています。access のターミネーションは動かず、ラッチし直しも求められず、PCRF は何も受け取らず、2xx への ACK のあとに両方へ BYE が届きます。
