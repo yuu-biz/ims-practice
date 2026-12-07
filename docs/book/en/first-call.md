@@ -65,6 +65,8 @@ When either user hangs up, that phone sends a BYE. The BYE, a request within the
 
 If the callee is not registered, IMS has nowhere to deliver to the callee's phone. This implementation's I-CSCF asks the HSS who serves the callee and, when the HSS answers "not registered", answers with 480 Temporarily Unavailable.
 
+The appendix [Go for reading the code](go-reading.md) explains how to read the code, and the story can be followed with the code skipped.
+
 [internal/icscf/session.go](../../../internal/icscf/session.go)
 
 ```go

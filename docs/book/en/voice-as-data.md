@@ -8,6 +8,8 @@ Voice is a change of air pressure, which a microphone turns into an electrical w
 
 ITU-T G.711, the basic method of the telephone, measures 8000 times a second and makes each value an 8-bit number: 8000 × 8 = 64000 bits a second, or 64 kbit/s. Measuring 8000 times a second can represent pitches up to half of that, 4 kHz, which holds what matters most for telling speech sounds apart.
 
+The appendix [Go for reading the code](go-reading.md) explains how to read the code, and the story can be followed with the code skipped.
+
 [internal/g711/g711.go](../../../internal/g711/g711.go)
 
 ```go

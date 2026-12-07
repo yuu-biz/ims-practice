@@ -48,6 +48,8 @@ Delivering an incoming call uses the phone number, the public identity and the C
 
 ## How steps 3 and 4 look in this implementation
 
+The appendix [Go for reading the code](go-reading.md) explains how to read the code, and the story can be followed with the code skipped.
+
 When the VoLTE UE attaches to the EPC stub, it receives its IP address and the address of the P-CSCF in this message:
 
 [internal/epc/api.go](../../../internal/epc/api.go)
