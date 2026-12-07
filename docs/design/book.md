@@ -71,7 +71,7 @@ Book に保存する生成図にはスライドと同じ Editorial テーマを�
 
 `go run ./cmd/slides -repo-url https://github.com/yuu-biz/ims-practice/blob/<コミット> zenn` が、`slides/dist/zenn/` に Zenn の形を書きます。
 
-- `books/ims-practice-book/config.yaml`。`published: false` で、公開しません。章の順は `book.yaml` と同じです。
+- `books/ims-practice-book/config.yaml`: `published: false` で、公開しません。章の順は `book.yaml` と同じです。
 - 章ごとのファイル。題はフロントマターに移し、`#` の見出しを除きます。章へのリンクは Book の中の章へ、リポジトリのほかのファイルへのリンクはそのコミットの GitHub の URL へ直します。
 - `images/ims-practice-book/` の図。Zenn は SVG の画像を受け付けないので（zenn-cli 0.5.14 で、画像は png、jpg、jpeg、webp、gif の 3MB まで）、`node book-images.js dist/zenn` が Chromium で SVG を PNG にします。表紙も、同じ書き出しの `cover.svg` から 500 × 700 の PNG にします。
 
