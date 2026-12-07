@@ -580,6 +580,54 @@ func withQoS(t *testing.T, s sdp.Session, role precondition.Role, offer []byte) 
 	return s.Bytes()
 }
 
+// readyWithPreconditions has the UE of c offer a new port at moved in a
+// re-INVITE with preconditions, and the far end answer it at farMoved
+// with preconditions in a reliable 183, which the UE acknowledges with a
+// PRACK that reaches the far end (RFC 3262, RFC 3312). It returns the transaction of the UE and
+// the one that the far end answers by hand, with the re-INVITE waiting
+// for its final response.
+func (c *rawINVITE) readyWithPreconditions(t *testing.T, pcrf *fakePolicy, farMoved netip.AddrPort) (*sip.ClientTransaction, *sip.ServerTransaction) {
+	t.Helper()
+	m := c.inDialog(sip.INVITE, "2")
+	m.Add("Contact", c.st.Request.Get("Contact"))
+	m.Add("Require", sip.OptionPrecondition)
+	m.Add("Content-Type", "application/sdp")
+	m.Body = withQoS(t, sdp.Offer("2", moved), precondition.Originating, nil)
+	ct, st := c.sendReINVITE(t, m)
+	progress := sip.NewResponse(st.Request, 183, "")
+	progress.Add("Contact", "<"+c.farContact+">")
+	progress.Add("Require", sip.Option100rel+", "+sip.OptionPrecondition)
+	progress.Add("RSeq", "1")
+	progress.Add("Content-Type", "application/sdp")
+	progress.Body = withQoS(t, sdp.Offer("3", farMoved), precondition.Terminating, st.Request.Body)
+	st.Respond(progress)
+	r := next(t, ct.Responses())
+	for r.StatusCode == 100 {
+		r = next(t, ct.Responses())
+	}
+	if r.StatusCode != 183 {
+		t.Fatalf("the UE got %d, want the reliable 183 of the far end", r.StatusCode)
+	}
+	prack := c.inDialog(sip.PRACK, "3")
+	prack.Set("To", progress.Get("To"))
+	prack.Add("RAck", "1 2 INVITE")
+	pct, err := c.ue.SendRequest(prack, sip.Destination{Transport: sip.UDP, Addr: c.pcscf.LocalAddr()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := final(t, pct.Responses(), 3*time.Second); got.StatusCode != 200 {
+		t.Fatalf("the PRACK got %d, want the 200 of the far end", got.StatusCode)
+	}
+	if m := nextRequest(t, "the far end", c.farGot); m.Method != sip.PRACK {
+		t.Fatalf("the far end got %s, want the PRACK of the 183", m.Method)
+	}
+	wantAuthorised(t, pcrf, "for the answer of the reliable 183", moved)
+	if got := c.relay.remote("1", agw.Core); got != farMoved {
+		t.Fatalf("the core termination sends to %v after the 183, want %v of its answer", got, farMoved)
+	}
+	return ct, st
+}
+
 // TestRejectedOfferAfterAReliableAnswerWithPreconditionsGoesBack: the UE
 // offers a new port in a re-INVITE with preconditions, and the far end
 // answers with preconditions in a reliable 183, which the UE
@@ -602,41 +650,8 @@ func TestRejectedOfferAfterAReliableAnswerWithPreconditionsGoesBack(t *testing.T
 			wantAuthorised(t, pcrf, "for the INVITE", ueMedia)
 			authorised := len(pcrf.mediaRequests())
 
-			m := c.inDialog(sip.INVITE, "2")
-			m.Add("Contact", c.st.Request.Get("Contact"))
-			m.Add("Require", sip.OptionPrecondition)
-			m.Add("Content-Type", "application/sdp")
-			m.Body = withQoS(t, sdp.Offer("2", moved), precondition.Originating, nil)
-			ct, st := c.sendReINVITE(t, m)
 			farMoved := netip.MustParseAddrPort("192.0.2.99:6008")
-			progress := sip.NewResponse(st.Request, 183, "")
-			progress.Add("Contact", "<"+c.farContact+">")
-			progress.Add("Require", sip.Option100rel+", "+sip.OptionPrecondition)
-			progress.Add("RSeq", "1")
-			progress.Add("Content-Type", "application/sdp")
-			progress.Body = withQoS(t, sdp.Offer("3", farMoved), precondition.Terminating, st.Request.Body)
-			st.Respond(progress)
-			r := next(t, ct.Responses())
-			for r.StatusCode == 100 {
-				r = next(t, ct.Responses())
-			}
-			if r.StatusCode != 183 {
-				t.Fatalf("the UE got %d, want the reliable 183 of the far end", r.StatusCode)
-			}
-			prack := c.inDialog(sip.PRACK, "3")
-			prack.Set("To", progress.Get("To"))
-			prack.Add("RAck", "1 2 INVITE")
-			pct, err := c.ue.SendRequest(prack, sip.Destination{Transport: sip.UDP, Addr: c.pcscf.LocalAddr()})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := final(t, pct.Responses(), 3*time.Second); got.StatusCode != 200 {
-				t.Fatalf("the PRACK got %d, want the 200 of the far end", got.StatusCode)
-			}
-			wantAuthorised(t, pcrf, "for the answer of the reliable 183", moved)
-			if got := c.relay.remote("1", agw.Core); got != farMoved {
-				t.Fatalf("the core termination sends to %v after the 183, want %v of its answer", got, farMoved)
-			}
+			ct, st := c.readyWithPreconditions(t, pcrf, farMoved)
 
 			st.Respond(sip.NewResponse(st.Request, status, ""))
 			if got := final(t, ct.Responses(), 3*time.Second); got.StatusCode != status {
@@ -663,5 +678,40 @@ func TestRejectedOfferAfterAReliableAnswerWithPreconditionsGoesBack(t *testing.T
 				t.Errorf("the relay holds %d contexts after the %d, want the one of the call", n, status)
 			}
 		})
+	}
+}
+
+// TestRefusedAnswerOfThe2xxAfterAReliableAnswerWithPreconditionsKeepsTheCall:
+// the far end answers a re-INVITE of the UE with preconditions in a
+// reliable 183, which the UE acknowledges, and then sends its 200, whose
+// SDP the relay does not take. The answer of the 183 is the answer (RFC
+// 3261 13.2.1), though it only makes the new media ready (RFC 6141 3.3),
+// and the relay took it: the SDP of the 200 repeats it, and a failure of
+// the relay to take that again changes nothing. The 200 goes on, and the
+// call goes on with no release.
+func TestRefusedAnswerOfThe2xxAfterAReliableAnswerWithPreconditionsKeepsTheCall(t *testing.T) {
+	pcrf := &fakePolicy{}
+	c := newRawINVITEWith(t, pcrf)
+	c.upCall(t)
+	farMoved := netip.MustParseAddrPort("192.0.2.99:6008")
+	ct, st := c.readyWithPreconditions(t, pcrf, farMoved)
+
+	c.relay.refuseModify(agw.Core)
+	answer := sip.NewResponse(st.Request, 200, "")
+	answer.Add("Contact", "<"+c.farContact+">")
+	answer.Add("Content-Type", "application/sdp")
+	answer.Body = withQoS(t, sdp.Offer("3", farMoved), precondition.Terminating, st.Request.Body)
+	st.Respond(answer)
+	if got := final(t, ct.Responses(), 3*time.Second); got.StatusCode != 200 {
+		t.Fatalf("the re-INVITE got %d, want the 200 of the far end", got.StatusCode)
+	}
+	c.ack("2")
+	if m := nextRequest(t, "the far end", c.farGot); m.Method != sip.ACK {
+		t.Fatalf("the far end got %s, want the ACK of the 200", m.Method)
+	}
+	noRequest(t, "the far end after the ACK", c.farGot)
+	noRequest(t, "the UE", c.ueGot)
+	if n := c.relay.held(); n != 1 {
+		t.Errorf("the relay holds %d contexts after the 200, want the one of the call", n)
 	}
 }

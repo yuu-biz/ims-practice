@@ -600,6 +600,7 @@ units:
       - internal/pcscf/renegotiate_test.go:TestRejectedOfferAfterAReliableAnswerKeepsTheNewMedia
       - internal/pcscf/renegotiate_test.go:TestRejectedOfferAfterAReliableAnswerWithPreconditionsGoesBack
       - internal/pcscf/renegotiate_test.go:TestRefusedAnswerOfThe2xxAfterAPreviewReleasesTheDialog
+      - internal/pcscf/renegotiate_test.go:TestRefusedAnswerOfThe2xxAfterAReliableAnswerWithPreconditionsKeepsTheCall
       - internal/pcscf/offerless_test.go:TestOfferInThe2xxOfAReINVITEWithoutAnOfferIsRelayedAndAuthorised
       - internal/pcscf/offerless_test.go:TestOfferInThe2xxOfTheUEIsRelayedAndAuthorised
       - internal/pcscf/offerless_test.go:TestACKWithTheAnswerSentAgainReachesThePCRFOnce
@@ -608,6 +609,7 @@ units:
       - internal/pcscf/offerless_test.go:TestOfferOfTheNextUPDATEThatFailsGoesBackToTheOfferOfThe2xx
       - internal/pcscf/offerless_test.go:TestFailedReINVITEWithoutAnOfferAfterAPreviewGoesBack
       - internal/pcscf/offerless_test.go:TestFailedReINVITEWithoutAnOfferEndsTheCallWhenTheRelayDoesNotGoBack
+      - internal/pcscf/offerless_test.go:TestFailedReINVITEWithoutAnOfferAfterAPreviewAndAReliableOfferKeepsTheOffer
       - internal/pcscf/offerless_test.go:TestRefusedOfferInThe2xxReleasesTheDialog
       - internal/pcscf/offerless_test.go:TestRefusedOfferInThe2xxAfterAPreviewReleasesTheDialog
       - internal/pcscf/offerless_test.go:TestRefusedOfferOfA183ToAReINVITEWithoutAnOfferThatFailsIsReleasedAtOnce
