@@ -1307,6 +1307,69 @@ func TestRegisterWithAContactThatIsNoSIPURIGets400(t *testing.T) {
 	}
 }
 
+// TestRegisterWithALaterContactThatDoesNotReadGets400: a value that is
+// no name-addr at all (no scheme, no closing bracket) is unreadable too,
+// wherever it stands, and so is "*" next to any other Contact: the
+// wildcard is a REGISTER of its own (RFC 3261 10.2.2), and the request
+// is processed whole or not at all (10.3). The registrar answers 400 to
+// the initial registration, the re-registration and the deregistration,
+// asks the HSS nothing, and the binding stays as it was.
+func TestRegisterWithALaterContactThatDoesNotReadGets400(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		// contact is the Contact of the harness ("*" brings Expires: 0),
+		// and extra the header fields that follow it.
+		contact string
+		extra   []sip.HeaderField
+	}{
+		{"no scheme second", "", []sip.HeaderField{{Name: "Contact", Value: "<1:2>"}}},
+		{"no closing bracket second", "", []sip.HeaderField{{Name: "Contact", Value: "<sip:a@b"}}},
+		{"no scheme second in one row", "", []sip.HeaderField{{Name: "Contact", Value: "<sip:ue2@192.0.2.20>, <1:2>"}}},
+		{"wildcard second", "", []sip.HeaderField{{Name: "Contact", Value: "*"}}},
+		{"wildcard first, a contact second", "*", []sip.HeaderField{{Name: "Contact", Value: "<sip:ue2@192.0.2.20>"}}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness(t, Config{})
+			ctx := context.Background()
+			callID := sip.NewCallID()
+
+			h.contact, h.extra = c.contact, c.extra
+			if r := h.register(callID, 1, 600000, initial); r.StatusCode != 400 {
+				t.Fatalf("initial registration got %d, want 400", r.StatusCode)
+			}
+			if _, ok, err := h.store.Registration(ctx, impi); err != nil || ok {
+				t.Fatalf("the refused registration is stored (%v, %v)", ok, err)
+			}
+			if got := h.hss.requestRouting(); len(got) != 0 {
+				t.Fatalf("Cx requests %v: a refused REGISTER must send none", got)
+			}
+
+			h.contact, h.extra = "", nil
+			r := h.register(callID, 2, 600000, initial)
+			auth, _ := answer(t, r, password, "ip-assoc-pending")
+			if r := h.register(callID, 3, 600000, auth); r.StatusCode != 200 {
+				t.Fatalf("registration of %s got %d, want 200", ueContact, r.StatusCode)
+			}
+			stored, _, _ := h.store.Registration(ctx, impi)
+
+			h.contact, h.extra = c.contact, c.extra
+			protected := `Digest username="` + impi + `", realm="` + domain + `", nonce="", uri="sip:` + domain + `", response="", integrity-protected="ip-assoc-yes"`
+			for _, expires := range []int{600000, 0} {
+				if r := h.register(callID, 4, expires, protected); r.StatusCode != 400 {
+					t.Errorf("REGISTER with Expires %d got %d, want 400", expires, r.StatusCode)
+				}
+			}
+			after, ok, err := h.store.Registration(ctx, impi)
+			if err != nil || !ok || after.Contact != stored.Contact || !after.Expires.Equal(stored.Expires) || after.CSeq != stored.CSeq {
+				t.Errorf("registration after the refusals = %+v, %v, %v; want %+v", after, ok, err, stored)
+			}
+			if got := h.hss.assignments(); !slices.Equal(got, []cx.ServerAssignmentType{cx.AssignRegistration}) {
+				t.Errorf("SARs = %v: a refused REGISTER must send none", got)
+			}
+		})
+	}
+}
+
 // TestRegisterBindsAContactOfAnotherSchemeOrInIPv6: the check of the
 // Contact refuses only a sip URI that does not read. A Contact may hold
 // any scheme (RFC 3261 10.2.1), and an IPv6 address in brackets is a
