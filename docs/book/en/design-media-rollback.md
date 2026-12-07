@@ -106,7 +106,10 @@ For a request that carries the offer, these values change only when an answer is
 [internal/pcscf/session.go](../../../internal/pcscf/session.go)
 
 ```go
-		if !sip.ReliableNonFailure(resp) {
+		kind := imsalg.ResponseOf(resp, withPreconditions(received))
+		done := stage.Done()
+		stage = stage.Next(kind)
+		if kind == imsalg.Unreliable {
 			// The SDP of a provisional response that is not reliable is no
 			// answer (RFC 3261 13.2.1). The relay sends where it says, so
 			// that early media of the session being renegotiated reaches the
@@ -118,7 +121,7 @@ For a request that carries the offer, these values change only when an answer is
 			previewed = sent
 			return
 		}
-		if !settled && d.Relay != nil {
+		if !done && d.Relay != nil {
 			_, _, err := p.store.UpdateDialog(context.Background(), d.Key, func(d *Dialog) {
 				if d.Relay != nil {
 					d.Relay = d.Relay.agreeing(facingSender(toUE), offered).agreeing(facingSender(!toUE), sent)
@@ -131,10 +134,9 @@ For a request that carries the offer, these values change only when an answer is
 				log.Warn("the dialog keeps the offer and answer before this one: the store failed", "error", err.Error())
 			}
 		}
-		if !settled && resp.StatusCode < 200 && withPreconditions(received) {
-			ready, prepared = true, sent
+		if !done && stage == imsalg.Ready {
+			prepared = sent
 		}
-		settled = true
 		// A 2xx to a re-INVITE comes again until its ACK arrives.
 		if authorized || d.PolicySession == "" || p.policy == nil {
 			return
@@ -155,7 +157,7 @@ For a request that carries the offer, these values change only when an answer is
 		p.noteAuthorized(d.Key, media, log)
 ```
 
-The inputs are the response to the request, `resp`, and `sent`, where the party that answers takes its media, as the relay was told. The SDP of a provisional response that is not reliable is no answer (RFC 3261 13.2.1, 14.1); it only shows the answer early. The relay already sends where it says, so that early media of the session being renegotiated reach the party that offered, and the address goes into `previewed`, so that it can be taken back. Nothing else follows it: the function returns there, the addresses that are done stay those of the last offer and answer, and the PCRF hears nothing. For a 2xx or a reliable provisional response, the address of the offer, `offered`, and that of the party that answered, `sent`, are written to the store as the ones that are done, and `settled` becomes true. When that answer came in a reliable provisional response and sets a precondition (`withPreconditions`), `ready` becomes true as well, and `prepared` keeps `sent` for the way back. When that write fails, the response still goes on. A later offer that is turned down then puts the relay back where the offer and answer before this one said. That is one limit of this implementation.
+The inputs are the response to the request, `resp`, and `sent`, where the party that answers takes its media, as the relay was told. `imsalg.ResponseOf` tells what kind of response it is, and `stage.Next` moves `stage`, how far the answer has come (`imsalg.Answer`); `done` is whether the answer was done before this response. The SDP of a provisional response that is not reliable (`imsalg.Unreliable`) is no answer (RFC 3261 13.2.1, 14.1); it only shows the answer early, and brings the stage no further than `Previewed`. The relay already sends where it says, so that early media of the session being renegotiated reach the party that offered, and the address goes into `previewed`, so that it can be taken back. Nothing else follows it: the function returns there, the addresses that are done stay those of the last offer and answer, and the PCRF hears nothing. For a 2xx or a reliable provisional response, the address of the offer, `offered`, and that of the party that answered, `sent`, are written to the store as the ones that are done, unless the answer was done already. The stage is then `Answered`, or `Ready` when that answer came in a reliable provisional response and sets a precondition (`withPreconditions`); `prepared` then keeps `sent` for the way back. When that write fails, the response still goes on. A later offer that is turned down then puts the relay back where the offer and answer before this one said. That is one limit of this implementation.
 
 Only after that does the PCRF get the changed service information, in the policy session of the dialog (TS 29.214 A.1, 4.4.2). That information describes the media of a session whose offer and answer are done, and the network reserves the resources of the media it names. If the P-CSCF sent it for the SDP of a 183 that is not reliable, a request that then fails would leave the bearer reserved for the media of an offer that the session never took. `authorized` keeps the 2xx of a re-INVITE, which comes again until its ACK arrives, from sending the same information twice. Once the PCRF has the media, `noteAuthorized` keeps them in the record of the dialog as `Authorized`, for `takeBack`. The initial INVITE is different: it has no earlier media to keep, so there the P-CSCF does send the answer of a 183 that is not reliable to the PCRF, which gives the early media of the call a bearer ([Registration and calls over VoLTE](volte.md#the-aar-for-the-media-of-a-call)).
 
@@ -187,30 +189,51 @@ A far end that turns the offer down with 488, and a UE that cancels so that the 
 
 ```go
 	unanswered = func(final *sip.Message, err error) {
-		if (settled && !ready) || releasing != noRelease || answeredWith2xx(final, err) {
+		if releasing != noRelease || answeredWith2xx(final, err) {
 			return
 		}
 		// The session is as it was before the request (RFC 3261 14.1), on
 		// both sides when an answer showed in a provisional response only,
 		// or came with preconditions.
+		back := stage.Rollback(true)
 		moved := previewed
-		if ready {
+		if stage == imsalg.Ready {
 			moved = prepared
 		}
-		stuck := !p.goBack(d.Relay, facingSender(toUE), offered, log) ||
-			!p.goBack(d.Relay, facingSender(!toUE), moved, log)
+		stuck := (back.FacingUAC && !p.goBack(d.Relay, facingSender(toUE), offered, log)) ||
+			(back.FacingUAS && !p.goBack(d.Relay, facingSender(!toUE), moved, log))
 		switch {
 		case stuck:
 			releasing = releaseWhenEnded
-		case ready:
+		case back.Undo:
 			p.takeBack(d, log)
 		}
 	}
 ```
 
-It does nothing in three cases: the request ended with a 2xx; an answer without preconditions was already done (`settled` without `ready`); or the P-CSCF had already decided to release the call (`releasing` is no longer `noRelease`). `answeredWith2xx` reads the first from what `Proxy` returned: a 2xx comes as `final`, or, for a re-INVITE, goes through `Proxy`, which then returns neither a final response nor an error. The second is the subject of a subsection below.
+It does nothing when the request ended with a 2xx, or when the P-CSCF had already decided to release the call (`releasing` is no longer `noRelease`). `answeredWith2xx` reads the first from what `Proxy` returned: a 2xx comes as `final`, or, for a re-INVITE, goes through `Proxy`, which then returns neither a final response nor an error. Otherwise `stage.Rollback(true)` says what goes back for a request that carries its offer, as `back`. After an answer without preconditions that is done (`Answered`), nothing goes back; that is the subject of a subsection below.
 
-Otherwise the termination that faces the party that offered goes back from `offered`. The other termination, which the SDP of a provisional response that is not reliable may have moved, goes back from `previewed`. The PCRF was told nothing of the offer or of that SDP, so nothing goes back there: what the P-CSCF last gave the PCRF is still the media of the last offer and answer that are done. When either termination does not go back, `stuck` is true, and `releasing` becomes `releaseWhenEnded`: the call is released once the response has gone.
+Otherwise the termination that faces the party that offered, the UAC of the request, goes back from `offered` (`FacingUAC`). The other termination, which the SDP of a provisional response that is not reliable may have moved, goes back from `previewed` (`FacingUAS`). The PCRF was told nothing of the offer or of that SDP, so nothing goes back there: what the P-CSCF last gave the PCRF is still the media of the last offer and answer that are done. When either termination does not go back, `stuck` is true, and `releasing` becomes `releaseWhenEnded`: the call is released once the response has gone.
+
+The rule is that of `imsalg`:
+
+[internal/imsalg/answer.go](../../../internal/imsalg/answer.go)
+
+```go
+func (a Answer) Rollback(offerInRequest bool) Rollback {
+	switch {
+	case a == Answered:
+		// The change is executed, and stays.
+		return Rollback{}
+	case !offerInRequest:
+		// Only the session description of a response has moved the relay.
+		return Rollback{FacingUAS: a == Previewed}
+	}
+	return Rollback{FacingUAC: true, FacingUAS: a != Unanswered, Undo: a == Ready}
+}
+```
+
+Before any answer (`Unanswered`) only the offer of the request has moved the relay, so only the termination that faces the UAC goes back. After a 183 that is not reliable (`Previewed`) the other one goes back too. After an answer with preconditions (`Ready`) both go back, and `Undo` says that the offer and answer that are done count for nothing. A re-INVITE without an offer has something to put back only after a 183 that is not reliable; it is in [A re-INVITE without an offer](#a-re-invite-without-an-offer) below.
 
 The change back is `goBack`.
 
@@ -245,13 +268,13 @@ The inputs are the relay context of the dialog's record, `rc`, the termination t
 
 ### Keeping the new setting after an answer without preconditions
 
-When a reliable 183 to the re-INVITE carried an answer without preconditions, the relay takes that answer and `settled` becomes true. `ready` stays false, so `unanswered` does nothing. That offer and answer are done, and the change counts as carried out. RFC 6141 3.3 has a UAS that has carried out such a change return a 2xx, but the re-INVITE may still end with 488. In the tests of this implementation a test peer returns that 488, and the SDP of the test has no preconditions.
+When a reliable 183 to the re-INVITE carried an answer without preconditions, the relay takes that answer and `stage` becomes `Answered`, whose `Rollback` names nothing, so `unanswered` moves nothing. That offer and answer are done, and the change counts as carried out. RFC 6141 3.3 has a UAS that has carried out such a change return a 2xx, but the re-INVITE may still end with 488. In the tests of this implementation a test peer returns that 488, and the SDP of the test has no preconditions.
 
 Nothing goes back after that 488 either: each termination keeps sending where that offer and answer said, and the PCRF keeps the media of that answer. This implementation keeps the new settings even though a 488 comes later. What brings the two parties to one view is the next offer of the UAC (RFC 6141 3.4).
 
 ### Putting both sides and the PCRF back after an answer with preconditions
 
-When the answer of a reliable 183 came with preconditions, `ready` is true, and `unanswered` goes on. That offer and answer only made the new media ready (RFC 6141 3.3). A UAS that then answers 580 because its network cannot reserve the resources (TS 24.229 6.1.4.3), or 487 after the CANCEL of a UE whose own network cannot (6.1.4.2 item b), has carried nothing out, and the session is the one before the re-INVITE (RFC 3261 14.1). So both terminations go back: the one that faces the party that offered from `offered`, and the other from `prepared`, where the answer of the 183 had it send. When both have gone back, `takeBack` sets the record of the dialog and the PCRF back to `d`, the record as it was when the re-INVITE came.
+When the answer of a reliable 183 came with preconditions, `stage` is `Ready`, and `Rollback` names both terminations and `Undo`. That offer and answer only made the new media ready (RFC 6141 3.3). A UAS that then answers 580 because its network cannot reserve the resources (TS 24.229 6.1.4.3), or 487 after the CANCEL of a UE whose own network cannot (6.1.4.2 item b), has carried nothing out, and the session is the one before the re-INVITE (RFC 3261 14.1). So both terminations go back: the one that faces the party that offered from `offered`, and the other from `prepared`, where the answer of the 183 had it send. When both have gone back, `takeBack` sets the record of the dialog and the PCRF back to `d`, the record as it was when the re-INVITE came.
 
 [internal/pcscf/session.go](../../../internal/pcscf/session.go)
 
@@ -351,7 +374,7 @@ When the relay does not take the answer in a response, the call ends too, but in
 ```go
 		if err != nil {
 			log.Warn("media relay refused the answer", "error", err.Error())
-			if !settled {
+			if !stage.Done() {
 				releasing = releaseWhenEnded
 				if out.Method == sip.INVITE {
 					// The mark is in the Store before the 2xx goes on, so
@@ -364,7 +387,7 @@ When the relay does not take the answer in a response, the call ends too, but in
 		}
 ```
 
-`settled` becomes true only once the relay has taken the SDP of a 2xx or of a reliable provisional response, the responses that carry the answer (RFC 3261 13.2.1, 14.1). An SDP that the relay took from a 183 that is not reliable leaves it false. So when the relay took such an SDP and then does not take that of the 2xx, the answer of the request is the one that it did not take, and the P-CSCF releases the dialog as it does without the 183 before it. Once `settled` is true, a failure can only be that of a 2xx that comes again until its ACK arrives. The relay has that answer already, so nothing changes. For a re-INVITE, `release` with `true` marks the dialog in the store before the 2xx goes on, and the instance that passes the ACK, which may be another one, sends the BYEs after it.
+`stage.Done()` becomes true only once the relay has taken the SDP of a 2xx or of a reliable provisional response, the responses that carry the answer (RFC 3261 13.2.1, 14.1). An SDP that the relay took from a 183 that is not reliable leaves it false. So when the relay took such an SDP and then does not take that of the 2xx, the answer of the request is the one that it did not take, and the P-CSCF releases the dialog as it does without the 183 before it. Once the answer is done, a failure can only be that of a 2xx that comes again until its ACK arrives. The relay has that answer already, so nothing changes. For a re-INVITE, `release` with `true` marks the dialog in the store before the 2xx goes on, and the instance that passes the ACK, which may be another one, sends the BYEs after it.
 
 `releasing` keeps what is left of the release for the end of the request. Once the final response has gone, `answered` hands it to `finishRelease`:
 
@@ -468,7 +491,7 @@ The responses of the re-INVITE go through this part of `offerInResponse`:
 		sent, err := p.relaySDP(resp, told, !toUE)
 		if err != nil {
 			log.Warn("media relay refused the offer of the response", "status", resp.StatusCode, "error", err.Error())
-			if !taken {
+			if !stage.Done() {
 				releasing = releaseAfterACK
 				if resp.StatusCode < 200 && resp.Requires(sip.Option100rel) {
 					p.keepNotRelayed(d.Key, cseq.Number, toUE, resp, log)
@@ -484,11 +507,12 @@ The responses of the re-INVITE go through this part of `offerInResponse`:
 		// (RFC 3261 13.2.1); the SDP of one that is not reliable shows it
 		// before it comes, and a refusal of the offer after it still
 		// releases the dialog.
-		if !sip.ReliableNonFailure(resp) {
+		kind := imsalg.ResponseOf(resp, withPreconditions(received))
+		stage = stage.Next(kind)
+		if kind == imsalg.Unreliable {
 			previewed = sent
 			return
 		}
-		taken = true
 		offer := ResponseOffer{CSeq: cseq.Number, ToUE: toUE, SDP: ueSide(received, resp.Body, !toUE), UE: ue}
 		if resp.StatusCode < 200 {
 			// The offer of a reliable provisional response is answered in
@@ -497,9 +521,9 @@ The responses of the re-INVITE go through this part of `offerInResponse`:
 		}
 ```
 
-`taken` plays the part of `settled`: only a 2xx or a reliable provisional response carries the offer (RFC 3261 13.2.1, 14.1), and only such an offer goes into the record of the dialog, as `offer`. A 183 that is not reliable only shows it. The relay follows its SDP all the same, so that early media of the changed session pass, and the address goes into `previewed`. When the re-INVITE then gets no 2xx, the session is as it was before it (14.1). The `unanswered` of `offerInResponse` has that termination go back with `goBack`, before the response goes on, and when the relay does not take it back, the P-CSCF releases the dialog once the response has gone, as for a re-INVITE that offers.
+`stage` plays the same part for the offer of a response: only a 2xx or a reliable provisional response carries the offer (RFC 3261 13.2.1, 14.1), and only such an offer goes into the record of the dialog, as `offer`. A 183 that is not reliable only shows it. The relay follows its SDP all the same, so that early media of the changed session pass, and the address goes into `previewed`. When the re-INVITE then gets no 2xx, the session is as it was before it (14.1). The `unanswered` of `offerInResponse` has that termination go back with `goBack`, as `stage.Rollback(false)` names it (`FacingUAS`), before the response goes on, and when the relay does not take it back, the P-CSCF releases the dialog once the response has gone, as for a re-INVITE that offers.
 
-When the relay does not take the offer of the 2xx while `taken` is false, after such a 183 too, the P-CSCF has no SDP of its own with the address of the relay to pass on. The 2xx is the final response of the request and goes on as it came, and `release` with `true` waits for its ACK, so that no BYE overtakes the 2xx. The record then keeps no offer, and the answer of that ACK reaches neither the relay nor the PCRF. The P-CSCF releases the dialog in the same way when the store does not take the offer: the answer of the ACK or the PRACK could then not reach the PCRF, and the ACK would go on as it came. Either way `releasing` is `releaseAfterACK`. When the offer came in a 183 and the re-INVITE then ends without a 2xx, no ACK of a 2xx comes, and `finishRelease` sends the BYEs once that response has gone, as it does after an answer in a 183.
+When the relay does not take the offer of the 2xx before an offer is done (`stage.Done()` is false), after such a 183 too, the P-CSCF has no SDP of its own with the address of the relay to pass on. The 2xx is the final response of the request and goes on as it came, and `release` with `true` waits for its ACK, so that no BYE overtakes the 2xx. The record then keeps no offer, and the answer of that ACK reaches neither the relay nor the PCRF. The P-CSCF releases the dialog in the same way when the store does not take the offer: the answer of the ACK or the PRACK could then not reach the PCRF, and the ACK would go on as it came. Either way `releasing` is `releaseAfterACK`. When the offer came in a 183 and the re-INVITE then ends without a 2xx, no ACK of a 2xx comes, and `finishRelease` sends the BYEs once that response has gone, as it does after an answer in a 183.
 
 The ACK is handled in `forwardACK`:
 
