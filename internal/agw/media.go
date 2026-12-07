@@ -126,8 +126,9 @@ func (rc *relayContext) add(req TerminationRequest) (*relayTermination, error) {
 		// new SDP of the UE announces. A UE that moves without telling
 		// the network, as one whose NAT gives its media another port,
 		// is not followed. A termination whose party changes within a
-		// call, as on the network side of the P-CSCF, is added with
-		// NAPTOff.
+		// call, as on the network side of the P-CSCF, and one whose
+		// controller has no latching to ask for, as on both sides of a
+		// TrGW, is added with NAPTOff.
 		latch = NAPTLatch
 	}
 	if !latch.valid() {

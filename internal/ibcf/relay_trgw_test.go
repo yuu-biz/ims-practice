@@ -136,6 +136,52 @@ func TestTrGWCoreSendsToTheNewPartyOfTheHomeNetwork(t *testing.T) {
 	}
 }
 
+// TestTrGWPeerSendsToTheNewAddressOfThePeer: the termination towards
+// the peer sends where the SDP of the peer says, not to the source of
+// the packets that reach it. When the peer moves its media to another
+// port and says so in a new SDP, the media of the home network goes to
+// the new port, though the last packet came from the old one.
+func TestTrGWPeerSendsToTheNewAddressOfThePeer(t *testing.T) {
+	minPort, maxPort := rtptest.PortRange(t, 4)
+	relay, err := agw.NewRelay(netip.MustParseAddr("127.0.0.1"), minPort, maxPort, nil, nil, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer relay.Close()
+	server := httptest.NewServer(openapitest.Load(t, "../agw/openapi.yaml").Handler(t, agw.Handler(relay)))
+	defer server.Close()
+	b := &IBCF{trgw: agw.NewClient(server.URL)}
+	c, err := b.reserveMedia(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.releaseMedia(c, slog.New(slog.DiscardHandler))
+	before, after, home := mediaSocket(t), mediaSocket(t), mediaSocket(t)
+	cross := func(d interconnect.Direction, media netip.AddrPort) {
+		t.Helper()
+		m := &sip.Message{Method: sip.UPDATE, Body: sdp.Offer("1", media).Bytes()}
+		if _, err := b.throughTrGW(m, c, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cross(interconnect.Entry, socketAddr(before))
+	cross(interconnect.Exit, socketAddr(home))
+	sendRTP(t, before, c.Peer, []byte("first"))
+	if got := rtptest.Next(t, home, 2*time.Second, "the peer's voice in the home network"); !bytes.Equal(got.Payload, []byte("first")) {
+		t.Fatalf("the home network got %q", got.Payload)
+	}
+
+	cross(interconnect.Entry, socketAddr(after))
+	sendRTP(t, home, c.Core, []byte("reply"))
+	if got := rtptest.Next(t, after, 2*time.Second, "the home network's voice at the peer's new port"); !bytes.Equal(got.Payload, []byte("reply")) {
+		t.Errorf("the peer's new port got %q, want the reply", got.Payload)
+	}
+	sendRTP(t, after, c.Peer, []byte("moved"))
+	if got := rtptest.Next(t, home, 2*time.Second, "the peer's voice from its new port"); !bytes.Equal(got.Payload, []byte("moved")) {
+		t.Fatalf("the home network got %q", got.Payload)
+	}
+}
+
 func mediaSocket(t *testing.T) *net.UDPConn {
 	t.Helper()
 	c, err := net.ListenUDP("udp4", net.UDPAddrFromAddrPort(netip.MustParseAddrPort("127.0.0.1:0")))

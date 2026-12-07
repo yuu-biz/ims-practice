@@ -26,13 +26,18 @@ import (
 // TrGW's address in that network (Config), with the port that the TrGW
 // chose.
 //
-// The termination of the home network sends where the SDP of that side
-// says, and does not latch (H.248.37 (06/2008) 6.6.1). The party there
-// changes within a call, as when the MMTel AS ends a customized
-// alerting tone and gives the peer the SDP of the callee, and a latched
-// address would keep the media on the MRFP.
+// Neither termination latches (H.248.37 (06/2008) 6.6.1): each sends
+// where the latest SDP of its side says. The Ix profile has no IP NAPT
+// traversal package (TS 29.238 Tables 5.14.1.1 and 5.14.2.1), and
+// Reserve and Configure TrGW Connection Point carry no latching (Tables
+// 5.17.2.2.1 and 5.17.2.3.1), unlike their counterparts on Iq. The IBCF
+// gives the TrGW the addresses of the SDP as the destinations, and when
+// a later SDP reassigns them the TrGW follows (TS 29.162 9.1.1.2, 9.1.3).
+// The party of the home network changes within a call too, as when the
+// MMTel AS ends a customized alerting tone and gives the peer the SDP of
+// the callee, and a latched address would keep the media on the MRFP.
 func (b *IBCF) reserveMedia(ctx context.Context) (MediaContext, error) {
-	c, err := b.trgw.Add(ctx, agw.TerminationRequest{ID: terminations[PeerSide]}, agw.TerminationRequest{ID: terminations[CoreSide], Latch: agw.NAPTOff})
+	c, err := b.trgw.Add(ctx, agw.TerminationRequest{ID: terminations[PeerSide], Latch: agw.NAPTOff}, agw.TerminationRequest{ID: terminations[CoreSide], Latch: agw.NAPTOff})
 	if err != nil {
 		return MediaContext{}, err
 	}
