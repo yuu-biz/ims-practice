@@ -33,9 +33,9 @@ RFC 3262、3311、3326、3550、4028、4733、4867、5009、6228 は、節の構
 この実装で学習者が追える VoLTE の呼は次のとおりです。項目ごとの根拠は後の節に書きます。
 
 1. UE は EPC スタブに IMS の APN への接続を求めます。スタブは UE の IP アドレスと、P-CSCF のアドレスの一覧（PCO）を返し、QCI 5 の default bearer を作ります。
-2. UE は Security-Client を付けた REGISTER を P-CSCF に送ります。S-CSCF は MAR で HSS から認証ベクトル（AV）を受け、401 に RAND と AUTN を入れます。P-CSCF は 401 から CK と IK を外し、Security-Server を足して UE に送ります。
-3. UE は保護ポートに 2 回目の REGISTER を送り、200 を受けます。P-CSCF は Rx の AAR で、信号の経路の状態の通知を PCRF に申し込みます。
-4. 発信では INVITE、183、PRACK、UPDATE、180、200、ACK が流れます。P-CSCF は SDP answer を見て AAR を送り、PCRF スタブが QCI 1 の dedicated bearer を作って UE に知らせます。UE はそれを資源の確保とみなし、UPDATE で相手に知らせます。
+2. UE は Security-Client を付けた REGISTER を P-CSCF に送ります。S-CSCF は MAR で HSS から認証ベクトル（AV）を受け、401 に RAND と AUTN を入れます。P-CSCF は 401 から CK と IK を外し、Security-Server を追加して UE に送ります。
+3. UE は保護ポートに 2 回目の REGISTER を送り、200 を受けます。P-CSCF は Rx の AAR で、信号経路の状態通知を PCRF に申し込みます。
+4. 発信では INVITE、183、PRACK、UPDATE、180、200、ACK が流れます。P-CSCF は SDP answer を見て AAR を送り、PCRF スタブが QCI 1 の dedicated bearer を作って UE に知らせます。UE はそれをリソースの確保とみなし、UPDATE で相手に知らせます。
 5. 通話中は AMR か AMR-WB の RTP と、RTCP が中継ノードを通ります。DTMF は telephone-event で送ります。
 6. 切断の BYE には Reason を付けます。P-CSCF は STR で Rx のセッションを終え、PCRF スタブは dedicated bearer を消します。
 7. 異常系として、スタブから dedicated bearer を落とすと、PCRF が RAR か ASR を送り、P-CSCF が BYE で呼を切ります。
@@ -50,7 +50,7 @@ RFC 3262、3311、3326、3550、4028、4733、4867、5009、6228 は、節の構
 - IP アドレスは default bearer の活性化のときに割り当てます。HPLMN が動的または静的なアドレスを割り当てる方法などがあり、同じ PDN 接続の dedicated bearer も同じアドレスを使います（TS 23.401 5.3.1.1）。
 - IMS の APN の default bearer は QCI 5 で、SIP の信号に使います（IR.92 4.4.1）。音声には、網が dynamic PCC で QCI 1 の dedicated bearer を作ります。音声の dedicated bearer は 1 つだけで、複数の呼の音声をその 1 つで運びます。呼が終わると網が消します（IR.92 4.4.2）。QCI 1 は GBR の Conversational Voice、QCI 5 は non-GBR の IMS Signalling です（TS 23.203 6.1.7 Table 6.1.7-A）。
 - 網が始めた dedicated bearer を受けた UE は、TFT を見て、進行中の SIP セッションと対応づけます（TS 24.229 L.2.2.5.1B）。網が bearer を作るのは、P-CSCF が Rx で IP フローを承認し、QoS の要求を PCRF に渡したあとです（L.2.2.5.1 NOTE 3）。
-- dedicated bearer が無いあいだ、UE は自分の資源が無いとみなし、メディアを送りません（IR.92 2.4.3.1）。
+- dedicated bearer が無いあいだ、UE は自分のリソースが無いとみなし、メディアを送りません（IR.92 2.4.3.1）。
 - UE は TS 24.229 5.1 が示す場所で、必ず P-Access-Network-Info を付けます（L.3.1.1）。E-UTRAN では access-type を 3GPP-E-UTRAN-FDD か 3GPP-E-UTRAN-TDD にし、utran-cell-id-3gpp に MCC、MNC、TAC（EPC では 16 進 4 桁）、ECI（16 進 7 桁）を続けて書きます（7.2A.4.3 item 12）。
 - 手順の条項は、attach が TS 23.401 5.3.2.1、PDN 接続の追加が 5.10.2、dedicated bearer の活性化が 5.4.1、PDN GW が始める bearer の解放が 5.4.4.1 です（5.10.2 と 5.4.4.1 は目次で確かめただけです）。attach の中で PDN GW は IP-CAN Session Establishment を行い、PCRF から default の PCC rule を受けます（5.3.2.1 step 14）。
 - NAS のメッセージは TS 24.301 の 8.3.20（PDN CONNECTIVITY REQUEST）、8.3.6（ACTIVATE DEFAULT EPS BEARER CONTEXT REQUEST）、8.3.3（ACTIVATE DEDICATED EPS BEARER CONTEXT REQUEST）、8.3.12（DEACTIVATE EPS BEARER CONTEXT REQUEST）です。PCO は 9.9.4.11、TFT は 9.9.4.16 です。
@@ -59,7 +59,7 @@ RFC 3262、3311、3326、3550、4028、4733、4867、5009、6228 は、節の構
 ### 今のコードとの差
 
 - アクセス網のスタブがありません。UE は P-CSCF のアドレスを設定で受け取っています（`internal/ue` の `Config.PCSCF` にある SIMPLIFIED: TS 24.229 9.2.1）。手順書 registration.md の簡略化の表にも同じ行があります。
-- UE は P-Access-Network-Info を付けていません。S-CSCF は受けたものを第三者 REGISTER に写すだけです。
+- UE は P-Access-Network-Info を付けていません。S-CSCF は受けたものを第三者 REGISTER にコピーするだけです。
 - IMSI、IP アドレス、bearer の対応を持つ場所がありません。PCRF がセッションを結びつけるには、この対応が要ります（2 章）。
 
 ### 設計の候補
@@ -85,22 +85,22 @@ RFC 3262、3311、3326、3550、4028、4733、4867、5009、6228 は、節の構
   - PCRF がセッションを結びつけられるように、AF は UE の IP アドレスを Framed-IP-Address で渡します。結びつけに失敗すると、PCRF は Experimental-Result-Code の IP-CAN_SESSION_NOT_AVAILABLE を返します。サービスを断るときは REQUESTED_SERVICE_NOT_AUTHORIZED です。
   - SDP answer をもとにした情報には Service-Info-Status の FINAL_SERVICE_INFORMATION を付けます。SDP offer をもとにした途中の情報を、PRELIMINARY_SERVICE_INFORMATION で先に送ることもできます。
   - AF は AF-Charging-Identifier と、通知を受けたい事象の Specific-Action を入れられます。
-- SDP から Media-Component-Description を作る規則は、P-CSCF には必須です（TS 29.213 6.2 Table 6.2.1）。m= の行の位置が Media-Component-Number、m= のメディアの種類が Media-Type です。ポートが 0 なら Flow-Status は REMOVED で、ほかは方向の属性から決めます。Max-Requested-Bandwidth-UL と DL は b=AS の値から計算します（1000 倍、RTCP を含める場合の 1050 倍など。条件は表にあります）。b=RS と b=RR は RS-Bandwidth と RR-Bandwidth に写します。RTP と RTCP は別々の Media-Sub-Component にし、rtcp-mux なら 1 つにまとめます。コーデックは Codec-Data で渡します。
+- SDP から Media-Component-Description を作る規則は、P-CSCF には必須です（TS 29.213 6.2 Table 6.2.1）。m= の行の位置が Media-Component-Number、m= のメディアの種類が Media-Type です。ポートが 0 なら Flow-Status は REMOVED で、ほかは方向の属性から決めます。Max-Requested-Bandwidth-UL と DL は b=AS の値から計算します（1000 倍、RTCP を含める場合の 1050 倍など。条件は表にあります）。b=RS と b=RR は RS-Bandwidth と RR-Bandwidth に対応づけます。RTP と RTCP は別々の Media-Sub-Component にし、rtcp-mux なら 1 つにまとめます。コーデックは Codec-Data で渡します。
 - PCRF には、audio のフローの QCI を決める規則があります（TS 29.213 6.3）。IR.92 4.4.2 は音声の bearer に QCI 1 を求めます。
-- AF セッションの終わり（4.4.4）。AF は STR を送り、PCRF は STA を返してから資源を解放します。
-- 信号の経路の状態の通知（4.4.5）。AF は AF の信号用の Rx のセッションを開き、UE の IP アドレスと Specific-Action（INDICATION_OF_LOSS_OF_BEARER、INDICATION_OF_RELEASE_OF_BEARER）を AAR で送ります。このとき Media-Sub-Component の Flow-Number は 0 です。IMS の復旧の機能（ProvAFsignalFlow）を使うときは、同じセッションで AF の信号の IP フローを、Media-Component-Number が 0 の Media-Component-Description で渡せます（4.4.5A）。
+- AF セッションの終わり（4.4.4）。AF は STR を送り、PCRF は STA を返してからリソースを解放します。
+- 信号経路の状態通知（4.4.5）。AF は AF の信号用の Rx のセッションを開き、UE の IP アドレスと Specific-Action（INDICATION_OF_LOSS_OF_BEARER、INDICATION_OF_RELEASE_OF_BEARER）を AAR で送ります。このとき Media-Sub-Component の Flow-Number は 0 です。IMS の復旧の機能（ProvAFsignalFlow）を使うときは、同じセッションで AF の信号の IP フローを、Media-Component-Number が 0 の Media-Component-Description で渡せます（4.4.5A）。
 - 網からの通知。
   - IP-CAN session が終わると、PCRF は有効な Rx のセッションのそれぞれに ASR を送ります。AF は ASA を返し、STR でセッションを終えます（4.4.6.1）。
   - SDF の一部が止まったときは、PCRF は止まったフローを Flows に、理由を Specific-Action に入れた RAR を送ります。すべてのフローが止まったときは ASR です（4.4.6.2）。
-  - 信号の bearer の資源を失ったときは RAR で知らせます。ただし QCI 5 は non-GBR なので、INDICATION_OF_LOSS_OF_BEARER は報告されない、と NOTE にあります（4.4.6.3）。
+  - 信号の bearer のリソースを失ったときは RAR で知らせます。ただし QCI 5 は non-GBR なので、INDICATION_OF_LOSS_OF_BEARER は報告されない、と NOTE にあります（4.4.6.3）。
 - Specific-Action の値（5.3.13）は、2 が INDICATION_OF_LOSS_OF_BEARER、3 が INDICATION_OF_RECOVERY_OF_BEARER、4 が INDICATION_OF_RELEASE_OF_BEARER、8 が INDICATION_OF_SUCCESSFUL_RESOURCES_ALLOCATION、9 が INDICATION_OF_FAILED_RESOURCES_ALLOCATION です。Abort-Cause（5.3.1）の 0 は BEARER_RELEASED です。
 - P-CSCF の動き（TS 24.229）。
-  - 発信側の INVITE で、資源を許可できないと IP-CAN から知らされたとき、P-CSCF は 500 を返します。P-CSCF が過負荷なら 503 です（5.2.7.2）。方針によっては、Reason の FAILURE_CAUSE（cause=1）と、Response-Source の fe=`<urn:3gpp:fe:p-cscf.orig>` を付けます（5.2.7.2）。UE はこれで、発信側の資源が無いと分かります（5.1.3.1）。
+  - 発信側の INVITE で、リソースを許可できないと IP-CAN から知らされたとき、P-CSCF は 500 を返します。P-CSCF が過負荷なら 503 です（5.2.7.2）。方針によっては、Reason の FAILURE_CAUSE（cause=1）と、Response-Source の fe=`<urn:3gpp:fe:p-cscf.orig>` を付けます（5.2.7.2）。UE はこれで、発信側のリソースが無いと分かります（5.1.3.1）。
   - 確立中の呼で信号の bearer が無くなったと知らされたとき、P-CSCF は発信側の利用者のためなら CANCEL を、着信側の利用者のためなら 500 を送ります（5.2.8.1.1）。
-  - 確立済みの呼でメディアの資源か信号の bearer が無くなったと知らされたとき、P-CSCF は自分で BYE を作ります。BYE には保存したダイアログの情報（相手の Contact、To と From、CSeq に 1 を足した値、Route）と、Reason を入れます（5.2.8.1.2）。
+  - 確立済みの呼でメディアのリソースか信号の bearer が無くなったと知らされたとき、P-CSCF は自分で BYE を作ります。BYE には保存したダイアログの情報（相手の Contact、To と From、CSeq に 1 を足した値、Route）と、Reason を入れます（5.2.8.1.2）。
 - IR.92 は PDN 接続を失ったときと、音声の GBR bearer が作れないか失われたときに、網がセッションを終えることを求めます。どちらも P-CSCF が PCRF から知らされる形です（2.4.2.1、2.4.2.3）。
 
-Diameter の辞書について確かめたことがあります。go-diameter v4.6.0 の既定の辞書（`dict.Default`）には、Rx（TGPP_Rx。Application-ID 16777236、4 つのコマンド、Rx の AVP）と Gx が最初から入っています。このプロジェクトは `dict.Default` に Cx と Sh の XML を足して読み込むので、Rx の AVP はもう復号できます。Rx の XML を自分で書いて足すと、同じアプリケーションを 2 回読み込むことになります。
+Diameter の辞書について確かめたことがあります。go-diameter v4.6.0 の既定の辞書（`dict.Default`）には、Rx（TGPP_Rx。Application-ID 16777236、4 つのコマンド、Rx の AVP）と Gx が最初から入っています。このプロジェクトは `dict.Default` に Cx と Sh の XML を追加して読み込むので、Rx の AVP はもう復号できます。Rx の XML を自分で書いて追加すると、同じアプリケーションを 2 回読み込むことになります。
 
 ### 今のコードとの差
 
@@ -113,10 +113,10 @@ Diameter の辞書について確かめたことがあります。go-diameter v4
 
 | 決めること | 調べた時点の案 | ほかの案 |
 | --- | --- | --- |
-| P-CSCF の側の境界（差し替えられる境界） | `pcscf.PolicyControl` のインタフェースを置く。登録の申し込み、呼の承認、更新、終わりと、網からの通知を受ける関数を持たせる。型はアクセス網に依らない名前（MediaComponent、Flow など）にし、Rx の実装を `internal/rx` に置く。5GC の作業で N5 の実装を足す | Rx を P-CSCF に直接書く。5GC を足すときに P-CSCF を書き直すことになる |
-| Rx の辞書 | go-diameter に同梱の TGPP_Rx を使う。使う AVP のコードと旗（M、V）を TS 29.214 と照らす試験を書く。型と Parse と Message は Cx と同じ形で `internal/rx` に書く。同梱の Rx に無い Framed-IPv6-Prefix だけは、`internal/diameter/rx.xml` で Rx に足す | 自分で rx.xml を書く。同梱の辞書と重なるので、読み込み方を変える必要がある |
+| P-CSCF の側の境界（差し替えられる境界） | `pcscf.PolicyControl` のインタフェースを置く。登録の申し込み、呼の承認、更新、終わりと、網からの通知を受ける関数を持たせる。型はアクセス網に依らない名前（MediaComponent、Flow など）にし、Rx の実装を `internal/rx` に置く。5GC の作業で N5 の実装を追加する | Rx を P-CSCF に直接書く。5GC を足すときに P-CSCF を書き直すことになる |
+| Rx の辞書 | go-diameter に同梱の TGPP_Rx を使う。使う AVP のコードと旗（M、V）を TS 29.214 と照らす試験を書く。型と Parse と Message は Cx と同じ形で `internal/rx` に書く。同梱の Rx に無い Framed-IPv6-Prefix だけは、`internal/diameter/rx.xml` で Rx に追加する | 自分で rx.xml を書く。同梱の辞書と重なるので、読み込み方を変える必要がある |
 | AAR を送るとき | SDP answer を見たときに FINAL で送る。UPDATE などで offer と answer をやり直すたびに、同じ Rx のセッションで送り直す | offer のときにも PRELIMINARY を送る。Rx の往復が増える |
-| 登録のとき | 200 の後で、信号の経路の状態の通知を申し込む AAR（Flow-Number 0）を送る。結果が IP-CAN_SESSION_NOT_AVAILABLE なら、その UE の呼では Rx を使わない。ホストのソフトフォンのように EPC を通らない UE のため | Rx を使えない UE の登録を 403 で断る |
+| 登録のとき | 200 の後で、信号経路の状態通知を申し込む AAR（Flow-Number 0）を送る。結果が IP-CAN_SESSION_NOT_AVAILABLE なら、その UE の呼では Rx を使わない。ホストのソフトフォンのように EPC を通らない UE のため | Rx を使えない UE の登録を 403 で断る |
 | 網からの通知 | RAR（INDICATION_OF_LOSS_OF_BEARER、INDICATION_OF_RELEASE_OF_BEARER）と ASR を受けたら、TS 24.229 5.2.8.1.1 と 5.2.8.1.2 のとおりに CANCEL、500、BYE を出す。登録の Rx のセッションに ASR が来たら、その UE の呼と IP の対応付けをすべて終える | なし |
 | PCRF スタブ | AAR を受けて PCC rule を作り、PGW のスタブに dedicated bearer を作らせる。Gx は Go の関数の呼び出しにし、SIMPLIFIED に書く。bearer の結果で AAA を返し、申し込まれた Specific-Action を RAR で送る | Gx を Diameter で実装する |
 | PCRF の選び方 | P-CSCF の設定に Rx の接続先を書く。DRA による選び方（TS 29.213 7.3.7）は冗長構成で扱い、SIMPLIFIED に書く | DNS で探す |
@@ -128,11 +128,11 @@ Diameter の辞書について確かめたことがあります。go-diameter v4
 
 - 仕組みは RFC 3312 で、RFC 4032 が更新しています（TS 24.229 5.1.3.1）。発信側の UE は対応するべき（should）とされ、使うときは INVITE の Supported に 100rel と precondition を入れ、Require には入れません（5.1.3.1）。
 - IR.92 2.4.1 は UE に対応を求めます。プリコンディションを使うときは状態の更新に UPDATE を使い、18x の SDP で選ばれたコーデックを受けたなら、そのコーデックとその設定だけを UPDATE の SDP に入れます。
-- 発信側の SDP（TS 24.229 6.1.2）。資源がまだ無いときは、segmented status type で local の状態を満たされていないものとして示します。strength は local を mandatory、remote を optional（または RFC 3312 と RFC 4032 の決まりの値）にし、着信側に確認を求めません。資源があれば local を満たされたものとして示します。
-- 着信側（5.1.4.1、6.1.3）。INVITE の Supported に precondition があり、自分も資源の確保が要るときは、SDP を含む応答に Require: precondition を付けます。answer では自分の local の状態を示し、発信側に確認を求めます（RFC 3312 7 章の a=conf）。
-- 資源を確保できたら、発信側はその後の最初の要求（PRACK か UPDATE）で知らせます（5.1.3.1）。UPDATE の 200 より先に 180 や INVITE の 200 が来ても、UE は誤りとして扱いません（5.1.3.1 NOTE 5）。
-- 発信側がプリコンディションを使わないときでも、着信側の資源が無ければ、着信側は SDP 付きの 183 を返します。INVITE の Supported に 100rel があれば、183 は信頼性のある応答にします。資源を確保するまでは 180 を送らず、利用者を呼び出しません（IR.92 2.4.1）。着信側は、発信側がプリコンディションを使うことを前提にしてはいけません（同）。
-- 方向の属性。初めの INVITE の SDP は sendrecv か方向の属性なしにし、そう offer された UE はプリコンディションや資源の状態にかかわらず sendrecv で答えます（IR.92 2.2.4）。以前の版の TS 24.229 にあった inactive は求められていません（6.1.2 NOTE 1）。
+- 発信側の SDP（TS 24.229 6.1.2）。リソースがまだ無いときは、segmented status type で local の状態を満たされていないものとして示します。strength は local を mandatory、remote を optional（または RFC 3312 と RFC 4032 の決まりの値）にし、着信側に確認を求めません。リソースがあれば local を満たされたものとして示します。
+- 着信側（5.1.4.1、6.1.3）。INVITE の Supported に precondition があり、自分もリソースの確保が要るときは、SDP を含む応答に Require: precondition を付けます。answer では自分の local の状態を示し、発信側に確認を求めます（RFC 3312 7 章の a=conf）。
+- リソースを確保できたら、発信側はその後の最初の要求（PRACK か UPDATE）で知らせます（5.1.3.1）。UPDATE の 200 より先に 180 や INVITE の 200 が来ても、UE は誤りとして扱いません（5.1.3.1 NOTE 5）。
+- 発信側がプリコンディションを使わないときでも、着信側のリソースが無ければ、着信側は SDP 付きの 183 を返します。INVITE の Supported に 100rel があれば、183 は信頼性のある応答にします。リソースを確保するまでは 180 を送らず、利用者を呼び出しません（IR.92 2.4.1）。着信側は、発信側がプリコンディションを使うことを前提にしてはいけません（同）。
+- 方向の属性。初めの INVITE の SDP は sendrecv か方向の属性なしにし、そう offer された UE はプリコンディションやリソースの状態にかかわらず sendrecv で答えます（IR.92 2.2.4）。以前の版の TS 24.229 にあった inactive は求められていません（6.1.2 NOTE 1）。
 - RFC 3312 13.2 に segmented status type の例があります（`a=curr:qos local sendrecv`、`a=des:qos mandatory local sendrecv` など）。
 
 ### 流れ
@@ -146,13 +146,13 @@ Diameter の辞書について確かめたことがあります。go-diameter v4
 5. A は dedicated bearer を受けると、UPDATE で local を sendrecv にし、B の確認の求めに答えます。B は 200 を返します。B に bearer があれば、この 200 の SDP で B の local も sendrecv にします。
 6. B のプリコンディションがすべて満たされたら、B は 180 を返して利用者を呼び出します。応答すると INVITE の 200 を返し、A が ACK を送ります。
 
-資源の確保が済んだことは、次のように決めます。UE は自分宛ての ACTIVATE DEDICATED EPS BEARER CONTEXT REQUEST を受け、その TFT が呼のメディアを含むとき、local の current status を sendrecv にします（IR.92 2.4.3.1、TS 24.229 L.2.2.5.1B）。EPC スタブを使わない構成（ソフトフォン、パッケージの試験）では、UE は最初から資源があるとみなし、offer で local を満たされたものとして示します（TS 24.229 6.1.2）。
+リソースの確保が済んだことは、次のように決めます。UE は自分宛ての ACTIVATE DEDICATED EPS BEARER CONTEXT REQUEST を受け、その TFT が呼のメディアを含むとき、local の current status を sendrecv にします（IR.92 2.4.3.1、TS 24.229 L.2.2.5.1B）。EPC スタブを使わない構成（ソフトフォン、パッケージの試験）では、UE は最初からリソースがあるとみなし、offer で local を満たされたものとして示します（TS 24.229 6.1.2）。
 
 ### 今のコードとの差
 
 - `sip.UA` は UPDATE（RFC 3311）を送れず、受けられません（`allowed` に無い）。PRACK と ACK に本文を載せず、offer を INVITE に入れる前提です（`internal/sip/ua.go` の SIMPLIFIED）。
 - `sip.UA` の Supported は 100rel だけです。precondition、timer、199 がありません。
-- UE の `Answer` は 183 を送るとすぐに呼び出しの状態になり、資源を待ちません。180 は、1 分ごとに送り直す暫定応答としてだけ送ります。
+- UE の `Answer` は 183 を送るとすぐに呼び出しの状態になり、リソースを待ちません。180 は、1 分ごとに送り直す暫定応答としてだけ送ります。
 - `internal/sdp` は curr、des、conf の属性の意味を扱いません。a= の行としては残ります。
 - UE は SDP の無い INVITE を 488 で断ります（`internal/ue/call.go` の「INVITE without usable SDP」）。
 
@@ -161,8 +161,8 @@ Diameter の辞書について確かめたことがあります。go-diameter v4
 | 決めること | 調べた時点の案 | ほかの案 |
 | --- | --- | --- |
 | 状態の表 | RFC 3312 5 章の状態の表と、SDP の属性との変換を、純粋なパッケージ `internal/precondition` にする | `internal/ue` の中に書く |
-| UPDATE | `sip.UA` に UPDATE の UAC と UAS を足す。早期のダイアログと確立後のダイアログの両方で使えるようにする。セッションタイマーの更新にも使う | re-INVITE だけを使う。早期のダイアログでは使えない |
-| 資源の確保 | 上のとおり dedicated bearer の通知で決める | 一定の時間のあとで確保したとみなす |
+| UPDATE | `sip.UA` に UPDATE の UAC と UAS を追加する。早期のダイアログと確立後のダイアログの両方で使えるようにする。セッションタイマーの更新にも使う | re-INVITE だけを使う。早期のダイアログでは使えない |
+| リソースの確保 | 上のとおり dedicated bearer の通知で決める | 一定の時間のあとで確保したとみなす |
 | 使うかどうか | UE の設定で切り替えられるようにし、既定は使う。TS 24.229 5.1.5A の precondition disabling policy の代わり（5.1.5A は読んでいない） | 常に使う |
 | 発信側が使わない場合 | IR.92 2.4.1 のとおり、着信側は SDP 付きの信頼性のある 183 を返し、bearer を受けてから 180 を返す | なし |
 
@@ -180,7 +180,7 @@ Diameter の辞書について確かめたことがあります。go-diameter v4
 - P-CSCF は、Security-Client があり、Require と Proxy-Require に sec-agree があれば AKA の手順を選びます。Security-Client が無ければ、Authorization から SIP Digest などを見分けます（5.2.2.1）。
 - P-CSCF（5.2.2.2）。
   - 保護されていない REGISTER では、Security-Client を外して保存し、Authorization に integrity-protected="no" を入れます。Security-Client が無ければ 4xx を返します。
-  - 401 からは ck と ik のパラメータを外して保存し、Security-Server を足し、一時的な SA を作ります。一時的な SA の寿命は reg-await-auth です。ck と ik を外せたときだけ、401 を UE に送ります。
+  - 401 からは ck と ik のパラメータを外して保存し、Security-Server を追加し、一時的な SA を作ります。一時的な SA の寿命は reg-await-auth です。ck と ik を外せたときだけ、401 を UE に送ります。
   - 保護された REGISTER では Security-Verify と送った Security-Server、Security-Client と最初の Security-Client を照らし合わせ、integrity-protected="yes" を入れます。IMPI が最初と違えば 403 です。
   - 200 で、一時的な SA を新しい SA にします。寿命は前の SA の寿命と、登録の期限に 30 秒を足した値の長いほうです。
 - S-CSCF（5.4.1.1、5.4.1.2.1、5.4.1.2.1A、5.4.1.2.2、5.4.1.2.3A）。
@@ -201,7 +201,7 @@ Diameter の辞書について確かめたことがあります。go-diameter v4
   - MAA の SIP-Auth-Data-Item は、SIP-Authenticate（RAND と AUTN の 32 オクテット、6.3.10）、SIP-Authorization（XRES、6.3.11）、Confidentiality-Key（AVP コード 625、6.3.27）、Integrity-Key（626、6.3.28）を持ちます（TS 29.228 Table 6.3.5）。
   - MAR の SIP-Authorization は再同期のときだけ入れ、RAND と AUTS の 30 オクテットです（TS 29.228 Table 6.3.2、TS 29.229 6.3.11）。
   - HSS は、再同期の要求の S-CSCF 名が保存した名前と同じときに、AUTS を処理して AV を返します（TS 29.228 6.3.1 step 4）。
-- sec-agree の値（TS 33.203 Annex H）。mechanism は ipsec-3gpp です。alg は hmac-sha-1-96、hmac-sha2-256-128、aes-gmac、aes-gmac-us、null、ealg は aes-cbc、aes-gcm、aes-gcm-us、null で、ほかに prot、mod、spi-c、spi-s、port-c、port-s があります。alg の null は aes-gcm と組むときだけ使えます。hmac-sha-1-96 と aes-cbc は推奨されません。鍵の伸ばし方は Annex I で、HMAC-SHA-1-96 では IK の後ろに 32 ビットの 0 を足します。
+- sec-agree の値（TS 33.203 Annex H）。mechanism は ipsec-3gpp です。alg は hmac-sha-1-96、hmac-sha2-256-128、aes-gmac、aes-gmac-us、null、ealg は aes-cbc、aes-gcm、aes-gcm-us、null で、ほかに prot、mod、spi-c、spi-s、port-c、port-s があります。alg の null は aes-gcm と組むときだけ使えます。hmac-sha-1-96 と aes-cbc は推奨されません。鍵の伸ばし方は Annex I で、HMAC-SHA-1-96 では IK の後ろに 32 ビットの 0 を付けます。
 - SA（TS 33.203 7.1）。
   - UE と P-CSCF のあいだに 2 組の一方向の SA を作り、UDP と TCP で共有します。1 組は UE のクライアントポートから P-CSCF のサーバーポートへ、もう 1 組は P-CSCF のクライアントポートから UE のサーバーポートへの向きです。
   - 保護ポートは 5060 と 5061 以外です。保護されていないポートで P-CSCF が受けるのは、REGISTER、緊急の呼に関わるもの、エラーの応答だけです。
@@ -224,7 +224,7 @@ SIPp v3.7.7 のソースで、次のことを確かめました。
 - AKAv1-MD5 に対応し、AKAv2 には対応していません。認証の関数が受けるのは MD5、AKAv1-MD5、SHA-256 の 3 つです。
 - `aka_OP` は OP で、SIPp が Milenage の中で OPc を計算します。HSS に OPc を入れるなら、SIPp には同じ試験データの組の OP を渡します。
 - MAC は確かめますが、SQN の範囲は確かめません。AUTS を送る分岐は、条件が常に真のため通りません。
-- シナリオの `[last_<ヘッダ名>:]` は任意のヘッダを写す仕組みなので、Security-Verify に `[last_Security-Server:]` を使える見込みです。試してはいません。
+- シナリオの `[last_<ヘッダ名>:]` は任意のヘッダをコピーする仕組みなので、Security-Verify に `[last_Security-Server:]` を使える見込みです。試してはいません。
 
 ### 設計の候補
 
@@ -232,13 +232,13 @@ SIPp v3.7.7 のソースで、次のことを確かめました。
 | --- | --- | --- |
 | Milenage | Go の標準ライブラリ（crypto/aes）だけで書くパッケージ `internal/milenage`。TS 35.208 の 20 組で試験する | 既存のライブラリを使う |
 | AV と再同期 | `internal/aka` に、AV と AUTN の作り方、RES と AUTS の作り方と確かめ方を置き、HSS と UE で共有する。独立した試験相手には SIPp を使う | HSS と UE に別々に書く |
-| 加入者のデータ | HSS の加入者に `aka`（K、OPc、AMF、SQN）を足す。password と aka のどちらか、または両方を持てる。SQN は `Store` に置き、加入者ごとのロックの中で増やす（`Store` に不可分の操作が無いため） | OP を持たせる |
+| 加入者のデータ | HSS の加入者に `aka`（K、OPc、AMF、SQN）を追加する。password と aka のどちらか、または両方を持てる。SQN は `Store` に置き、加入者ごとのロックの中で増やす（`Store` に不可分の操作が無いため） | OP を持たせる |
 | Digest と AKA の選び方 | 加入者が持つ資格情報と、UE の要求で決まる。UE が Security-Client と sec-agree を送れば AKA、送らなければ Digest（TS 24.229 5.2.2.1）。HSS は持っていない認証の方式を DIAMETER_ERROR_AUTH_SCHEME_NOT_SUPPORTED で断る | 設定で網全体を切り替える |
-| AKA の版 | AKAv2-SHA-256 と AKAv1-MD5 の両方の WWW-Authenticate を、AKAv2 を先にして出す（TS 33.203 6.1.1）。UE シミュレータは AKAv2 を選び、SIPp は AKAv1-MD5 を使う。`sip` に SHA-256 の Digest を足す | AKAv1-MD5 だけにして SIMPLIFIED に書く |
+| AKA の版 | AKAv2-SHA-256 と AKAv1-MD5 の両方の WWW-Authenticate を、AKAv2 を先にして出す（TS 33.203 6.1.1）。UE シミュレータは AKAv2 を選び、SIPp は AKAv1-MD5 を使う。`sip` に SHA-256 の Digest を追加する | AKAv1-MD5 だけにして SIMPLIFIED に書く |
 | 既定の平文 | sec-agree の手順と保護ポートはそのまま行い、ESP をかけずに平文で送る。P-CSCF は SA の表（UE の IP とポートの組）で、保護されたものとみなして integrity-protected="yes" を付ける。標準に無い動きなので SIMPLIFIED に書く。tshark 4.2.2 は SIP の UDP と TCP のヒューリスティックが既定で有効なので、5060 以外のポートでも SIP として読める | sec-agree も省き、5060 で AKA だけを行う。Security- のヘッダが見えなくなる |
 | IPsec を有効にする | 設定（P-CSCF と UE の両方）で有効にすると、Linux の xfrm に ESP の SA と SP を入れる。コンテナに NET_ADMIN が要る。Wireshark で読むには、ESP の NULL 暗号を推測して復号する設定（tshark 4.2.2 では既定で無効）か、SA の鍵の登録が要る | 拡張の候補「TLS と IPsec を有効にした構成」に回し、既定の平文だけを作る |
-| SIPp | `images/softphone` の SIPp で、AKAv1-MD5 の登録のシナリオを e2e で流す。Security-Client は固定の値、Security-Verify は `[last_Security-Server:]` にする。2 回目の REGISTER を Security-Server の port-s へ送れるかは試作で確かめる | Alpine の pjsua を AKA で使う（対応しているかは確かめていない） |
-| 状態（各役割を複数台で動かせるようにするため） | S-CSCF の `Challenge` に RAND、XRES、CK、IK を足す（`Store`）。P-CSCF の SA の表も `Store` に置く。IPsec を有効にすると SA はカーネルにあるので、UE はその P-CSCF の台に結びつく。台が落ちたときは再登録で戻る（冗長構成、TS 23.380） | なし |
+| SIPp | `images/softphone` の SIPp で、AKAv1-MD5 の登録のシナリオを e2e で実行する。Security-Client は固定の値、Security-Verify は `[last_Security-Server:]` にする。2 回目の REGISTER を Security-Server の port-s へ送れるかは試作で確かめる | Alpine の pjsua を AKA で使う（対応しているかは確かめていない） |
+| 状態（各役割を複数台で動かせるようにするため） | S-CSCF の `Challenge` に RAND、XRES、CK、IK を追加する（`Store`）。P-CSCF の SA の表も `Store` に置く。IPsec を有効にすると SA はカーネルにあるので、UE はその P-CSCF の台に結びつく。台が落ちたときは再登録で戻る（冗長構成、TS 23.380） | なし |
 
 SIPp のシナリオは次の形を想定しています。
 
@@ -256,12 +256,12 @@ SIPp のシナリオは次の形を想定しています。
 | 要件 | IR.92 の節 | 今のコード | 作り方 |
 | --- | --- | --- | --- |
 | RTCP。複合パケットに報告と SDES（CNAME）を入れる。対称にする。早期メディアを含め、メディアを送受信するあいだは送る。b=RS と b=RR を SDP に入れ、受けた側に 5 秒に 1 回以上届くようにする。両方が 0 なら送らない | 3.2.4 | 送らない。中継ノードは RTCP を通さない（`internal/agw/relay.go` の SIMPLIFIED） | `internal/rtcp`（SR、RR、SDES と、RFC 3550 6 章の送る間隔）。UE が送受信し、中継ノードは奇数のポートで RTCP を中継する。`internal/sdp` が m= ごとの b= の行を持つ。b=RS と b=RR の値は、5 秒の条件を満たすように試作で計算して決める |
-| b=AS で帯域を交渉する | 3.2.2.4、2.4.3.2 | 送らない。`internal/sdp` が m= の後ろの b= の行を捨てる | UE は offer と answer で、含めたコーデックの最も高いモードに合う値を書く。TS 26.114 6.2.5.2 の Table 6.7 と 6.8 で、20 ms、bandwidth-efficient、IPv4 なら AMR の 12.2 kbit/s が 29、AMR-WB の 23.85 kbit/s が 41。P-CSCF はこれを Max-Requested-Bandwidth に写す |
-| DTMF の telephone-event（TS 26.114 Annex G）。telephone-event の無い offer を拒否しない | 3.3 | 無い | offer には、音声のコーデックと同じクロックの telephone-event（16000 と 8000）を入れる。answer では、選んだコーデックのうち最も高いクロックのものを入れる（TS 26.114 G.3）。送り方は RFC 4733 2.5。UE の操作用 API に、数字を送る操作を足す |
+| b=AS で帯域を交渉する | 3.2.2.4、2.4.3.2 | 送らない。`internal/sdp` が m= の後ろの b= の行を捨てる | UE は offer と answer で、含めたコーデックの最も高いモードに合う値を書く。TS 26.114 6.2.5.2 の Table 6.7 と 6.8 で、20 ms、bandwidth-efficient、IPv4 なら AMR の 12.2 kbit/s が 29、AMR-WB の 23.85 kbit/s が 41。P-CSCF はこれを Max-Requested-Bandwidth に対応づける |
+| DTMF の telephone-event（TS 26.114 Annex G）。telephone-event の無い offer を拒否しない | 3.3 | 無い | offer には、音声のコーデックと同じクロックの telephone-event（16000 と 8000）を入れる。answer では、選んだコーデックのうち最も高いクロックのものを入れる（TS 26.114 G.3）。送り方は RFC 4733 2.5。UE の操作用 API に、数字を送る操作を追加する |
 | SDP の無い INVITE を受け、最初の信頼性のある応答で offer を出す | 2.2.4 | 488 で断る | `sip.UA` で、信頼性のある 183 に offer を、PRACK に answer を載せられるようにする |
 | CANCEL と BYE に Reason を付ける。protocol は RELEASE_CAUSE | 2.2.4 | 付けない | UE は `Reason: RELEASE_CAUSE;cause=1;text="User ends call"` を付ける（cause の値は TS 24.229 7.2A.18.11.2 の Table 7.2A.18.11-2）。P-CSCF が bearer を失って出す BYE は TS 24.229 5.2.8.1.2 のとおり |
 | セッションタイマー（RFC 4028）。Session-Expires は 1800 秒か付けない | 2.2.8 | 無い | UE は Supported に timer を入れ、Session-Expires を 1800 にするか付けない。422 を受けたら RFC 4028 7.4 のとおりにする。着信側の 2xx では refresher を uac にする。更新は UPDATE で送る |
-| P-Early-Media と 199 | 2.2.7、2.2.5 | 無い | INVITE に `P-Early-Media: supported` と、Supported の 199 を入れる。ダイアログごとに早期メディアの許可の状態を持ち、自分で呼び出し音を鳴らすかを決めて、UE の状態に出す。199 を受けたら、その早期ダイアログの資源を解放する。S-CSCF は分岐しないので（`internal/scscf/callerprefs.go` の SIMPLIFIED）、網は 199 を作らない |
+| P-Early-Media と 199 | 2.2.7、2.2.5 | 無い | INVITE に `P-Early-Media: supported` と、Supported の 199 を入れる。ダイアログごとに早期メディアの許可の状態を持ち、自分で呼び出し音を鳴らすかを決めて、UE の状態に出す。199 を受けたら、その早期ダイアログのリソースを解放する。S-CSCF は分岐しないので（`internal/scscf/callerprefs.go` の SIMPLIFIED）、網は 199 を作らない |
 | プリコンディション。状態の更新は UPDATE | 2.4.1 | 無い | 3 章 |
 | 登録の Contact に mmtel の ICSI と +sip.instance を入れる | 2.2.1 | 入れていない（+g.3gpp.smsip だけ） | Contact に `+g.3gpp.icsi-ref="urn%3Aurn-7%3A3gpp-service.ims.icsi.mmtel"`、`audio`、`+sip.instance`（IMEI の URN）を入れる。INVITE では Contact、Accept-Contact、P-Preferred-Service に ICSI を入れる（TS 24.229 5.1.2A.1.1、TS 24.173 5.2）。S-CSCF は P-Preferred-Service を確かめて P-Asserted-Service に替える（TS 24.229 5.4.3.2 step 4C） |
 | IMS-AKA、Sec-Agree、IPsec、ISIM | 2.2.2 | SIP Digest だけ | 4 章 |
@@ -278,7 +278,7 @@ SIPp のシナリオは次の形を想定しています。
 | 発信の 486 での拒否（UDUB） | IR.92 2.2.4 | 対応している | なし |
 | SIP の信号は IMS の APN の QCI 5 の default bearer、音声は QCI 1 の dedicated bearer。P-CSCF は PCO で見つける | IR.92 4.4.1、4.4.2、4.5 | 無い | 1 章 |
 | PDN 接続や音声の GBR bearer を失ったら、網がセッションを終える | IR.92 2.4.2.1、2.4.2.3 | 無い | 2 章 |
-| 着信側の資源が無いときは、資源を確保するまで 180 を返さない | IR.92 2.4.1 | 183 を送るとすぐに呼び出しの状態になる | 3 章 |
+| 着信側のリソースが無いときは、リソースを確保するまで 180 を返さない | IR.92 2.4.1 | 183 を送るとすぐに呼び出しの状態になる | 3 章 |
 | ptime は 20、maxptime は 240。1 つの RTP に 12 フレームまで受ける。重なったフレームを捨てる。CMR に従う | IR.92 3.2.5、3.2.1 | 無い | 下の「AMR と AMR-WB」 |
 | P-Access-Network-Info を付ける | TS 24.229 L.3.1.1 | 付けていない | 1 章 |
 
@@ -302,7 +302,7 @@ IR.92 が UE に求めることは次のとおりです。
 | B. cgo で opencore-amr と vo-amrwbenc を使う | UE が WAV を符号化し、受けた音声を復号する | 任意の音声を送れ、CMR にも従える | ビルドを cgo にする必要がある。ホストの Go だけでは試験しにくくなる |
 | C. Go に移植する | | | 大きすぎる |
 
-案 A のファイルは Alpine 3.24 の community にある opencore-amr 0.1.6-r1 と vo-amrwbenc 0.1.3-r3（どちらも Apache-2.0、`-dev` のパッケージもある）を使う小さな道具で、今の試験音（`ue.Tone`）から作ります。道具は cgo を使うので、ビルドタグで製品から外します。作ったファイルはコミットし、作ったコマンドをコミットの本文に書きます。Alpine 3.24 の ffmpeg-libavcodec 8.1.3 は、この 2 つのライブラリに依存していません。ffmpeg では符号化できない見込みで、受けたファイルを WAV に戻すのには ffmpeg 自身の復号器が使える見込みです。
+案 A のファイルは Alpine 3.24 の community にある opencore-amr 0.1.6-r1 と vo-amrwbenc 0.1.3-r3（どちらも Apache-2.0、`-dev` のパッケージもある）を使う小さなツールで、今の試験音（`ue.Tone`）から作ります。このツールは cgo を使うので、ビルドタグで製品から外します。作ったファイルはコミットし、作ったコマンドをコミットの本文に書きます。Alpine 3.24 の ffmpeg-libavcodec 8.1.3 は、この 2 つのライブラリに依存していません。ffmpeg では符号化できない見込みで、受けたファイルを WAV に戻すのには ffmpeg 自身の復号器が使える見込みです。
 
 SDP の offer は AMR-WB（bandwidth-efficient、octet-aligned）、AMR（同じ 2 つ）、PCMU、telephone-event の 16000 と 8000 の順にします。mode-set は付けず、ptime は 20、maxptime は 240 です。PCMU を残す理由は、国内の網間接続（JJ-90.30）がこれを求めることと、PCMU だけのソフトフォンと話すためです。PCMU を offer に残すと、b=AS は最も高い PCMU に合わせることになり、PCRF が求める帯域も大きくなります（8 章）。
 
