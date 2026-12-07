@@ -65,6 +65,8 @@ VoLTE の網ではもう 1 つの準備が加わります。P-CSCF は SDP か�
 
 着信者が登録していなければ、IMS は着信者の端末に届ける宛先を持ちません。この実装の I-CSCF は、HSS に着信者の担当を問い合わせ、HSS が「登録されていない」と応答すると、480 Temporarily Unavailable を返します。
 
+コードの読み方は付録の [コードを読むための Go](go-reading.md) にあり、コードを読み飛ばしても本筋は追えます。
+
 [internal/icscf/session.go](../../../internal/icscf/session.go)
 
 ```go

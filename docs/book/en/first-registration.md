@@ -47,6 +47,8 @@ IMS AKA checks in two directions, each at a different time.
 
 6.1.0 of TS 33.203 says that IMS AKA achieves mutual authentication between the ISIM and the home network. In neither direction is the long-term key sent; what is sent are values that only someone who knows the key can make.
 
+The appendix [Go for reading the code](go-reading.md) explains how to read the code, and the story can be followed with the code skipped.
+
 The `response` of the second REGISTER is not RES itself. It is a value made from RES by the Digest computation, the hash of a password and a question that SIP authentication uses. This implementation's UE chooses the value that its response starts from with this function:
 
 [internal/ue/aka.go](../../../internal/ue/aka.go)
