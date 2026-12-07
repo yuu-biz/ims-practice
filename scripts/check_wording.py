@@ -29,6 +29,8 @@ import sys
 # a regular expression that the whole path matches, so that a directory
 # can join with one line.
 CLEANED = (
+    r"AGENTS\.md",
+    r"CONTRIBUTING\.md",
     r"docs/glossary\.md",
 )
 
