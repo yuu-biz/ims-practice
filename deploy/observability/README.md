@@ -32,7 +32,26 @@ Register a UE to see a count:
 docker compose run --rm ue register -deregister-after 5s
 ```
 
-Prometheus scrapes every 15 seconds. Within that time the panel **REGISTER attempts and successes** shows the registration and the deregistration that the P-CSCF and the S-CSCF counted, each under its own `role`, **Initial registration success ratio** the share of the initial registrations that succeeded, and **Initial registration set-up time** how long the initial registration took at the P-CSCF. A call, as in [Follow a voice call through the IMS](../../docs/guide/en/call.md), shows in the panels **Session attempts and answers**, **Answered sessions** and **Session establishment success ratio**: the P-CSCF and the S-CSCF count the call on both its legs, the caller's and the callee's, and the I-CSCF counts it once, as the terminating session establishment that enters the home network. A session counts as successful on the first response that says so, which is the 180 (Ringing) of a callee that alerts its user, and under the 200 (OK) only for a session answered without ringing; the ratio panel shows those successes divided by the attempts. A call that rings and is then never answered has counted its success on that 180, and counts in **Session failures by cause** as well, on the final response that ended it, so the successes and the failures of one role can add up to more than its attempts; only a session that fails before the callee is alerted, with neither a 180 nor a 2xx, brings the ratio below 1. What the panel divides is how far each of the two counters rose over the time range it is shown for, so a role and a direction get no value there until a second session has moved them within that range. The panel **Diameter answers by result** follows the same registration over Cx: the I-CSCF asks the HSS where the user may register (UAR) and the S-CSCF asks for the authentication vector (MAR) and tells the HSS that it serves the user (SAR), each under its own `role` and with the result the HSS answered. The panel **Diameter peers** shows the connections that each node opens towards the peers of its configuration, 1 while the connection takes requests; it is read from the state of each connection at the scrape, so a node whose HSS is out of service drops to 0 and comes back by itself. The panel **Registered identities** follows the same registration from the HSS: the SIP URI and the tel URI of the subscriber enter the registered state together and leave it at the deregistration, while **Provisioned subscriptions and identities** shows what the HSS holds whether anyone is registered or not.
+Prometheus scrapes every 15 seconds. Within that time the registration shows in these panels:
+
+| Panel | What it shows |
+| --- | --- |
+| **REGISTER attempts and successes** | The registration and the deregistration that the P-CSCF and the S-CSCF counted, each under its own `role`. |
+| **Initial registration success ratio** | The share of the initial registrations that succeeded. |
+| **Initial registration set-up time** | How long the initial registration took at the P-CSCF. |
+| **Diameter answers by result** | The same registration over Cx. The I-CSCF asks the HSS where the user may register (UAR). The S-CSCF asks for the authentication vector (MAR) and tells the HSS that it serves the user (SAR). Each shows under its own `role` and with the result the HSS answered. |
+| **Diameter peers** | The connections that each node opens towards the peers of its configuration, 1 while the connection takes requests. The value is read from the state of each connection at the scrape, so a node whose HSS is out of service drops to 0 and comes back by itself. |
+| **Registered identities** | The same registration from the HSS. The SIP URI and the tel URI of the subscriber enter the registered state together and leave it at the deregistration. |
+| **Provisioned subscriptions and identities** | What the HSS holds, whether anyone is registered or not. |
+
+A call, as in [Follow a voice call through the IMS](../../docs/guide/en/call.md), shows in the first three panels below. The P-CSCF and the S-CSCF count the call on both its legs, the caller's and the callee's. The I-CSCF counts it once, as the terminating session establishment that enters the home network.
+
+| Panel | What it shows |
+| --- | --- |
+| **Session attempts and answers** | The initial INVITEs and their 200 (OK), per second. |
+| **Answered sessions** | The sessions answered and not yet released, sampled at each scrape. |
+| **Session establishment success ratio** | The successes divided by the attempts. A session counts as successful on the first response that says so: the 180 (Ringing) of a callee that alerts its user, or the 200 (OK) only for a session answered without ringing. Only a session that fails before the callee is alerted, with neither a 180 nor a 2xx, brings the ratio below 1. The panel divides how far each of the two counters rose over the time range it is shown for, so a role and a direction get no value there until a second session has moved them within that range. |
+| **Session failures by cause** | The final error responses to initial INVITEs, by status code. A call that rings and is then never answered counts here as well, on the final response that ended it. That call has already counted its success on the 180, so the successes and the failures of one role can add up to more than its attempts. |
 
 To stop and remove everything, including the pulled images and Prometheus's data:
 
@@ -54,7 +73,28 @@ A service counts as a node when it runs the image built from the `Dockerfile` at
 
 ## Limits
 
-The P-CSCF, the I-CSCF, the S-CSCF, the HSS, the MMTel AS, the IP-SM-GW, the Service Centre of SMS, the IBCF and the OAM count with `internal/metrics`. The three CSCFs, the HSS, the MMTel AS, the IP-SM-GW and the Service Centre of the Compose project serve their counts at `http://pcscf:8085/metrics`, `http://icscf:8085/metrics`, `http://scscf:8085/metrics`, `http://hss:8085/metrics`, `http://mmtel:8085/metrics`, `http://ipsmgw:8085/metrics` and `http://sc:8085/metrics`, on the listener that the `maintenance` section of each of `deploy/compose/pcscf.yaml`, `deploy/compose/icscf.yaml`, `deploy/compose/scscf.yaml`, `deploy/compose/hss.yaml`, `deploy/compose/mmtel.yaml`, `deploy/compose/ipsmgw.yaml` and `deploy/compose/sc.yaml` names. The nodes of the MRFC, the media relay, the MRFP and the TCE have that listener too, in `deploy/compose/mrfc.yaml`, `deploy/compose/agw.yaml`, `deploy/compose/mrfp.yaml` and `deploy/compose/tce.yaml`, for the maintenance API that takes those roles out of service; none of the four counts a measurement, so their `/metrics` is empty and only `up` tells of them. The OAM serves `oam_alarm_notifications_total` at `http://oam:8085/metrics`, on the listener of `deploy/compose/oam.yaml`: the alarm notifications that it sent to the OSSs, by type and by whether the OSS answered with 204. The OAM role has no maintenance API, so that listener serves the metrics alone, and no panel of the dashboard shows them. The panel **Dropped sessions** stays empty: neither the P-CSCF nor the I-CSCF lets a session expire, so neither has one to count. The MMTel AS and the IP-SM-GW count the Diameter they speak over Sh, the IP-SM-GW also the short messages it hands the Service Centre over SGd, and the Service Centre what it asks the HSS over S6c; the panels **Diameter answers by result** and **Diameter peers** show each of them under its own `role`. The other nodes serve no metrics: the node of the IBCF, in `deploy/interconnect`, has no such listener, so its counts stay inside the process. `prometheus/prometheus.yml` is written for nodes that serve their metrics at `http://<service name>:8085/metrics`, on the listener of their maintenance API. No specification gives a port for this; 8085 is this project's choice, kept in `MetricsPort` in `prometheus.go`. To use another port, change `MetricsPort` and run the command above.
+The P-CSCF, the I-CSCF, the S-CSCF, the HSS, the MMTel AS, the IP-SM-GW, the Service Centre of SMS, the IBCF and the OAM count with `internal/metrics`. In the Compose project, a node serves its counts only on a listener of its configuration:
+
+| Node | Listener | What it serves |
+| --- | --- | --- |
+| P-CSCF | `http://pcscf:8085/metrics`, the `maintenance` section of `deploy/compose/pcscf.yaml` | Its counts |
+| I-CSCF | `http://icscf:8085/metrics`, the `maintenance` section of `deploy/compose/icscf.yaml` | Its counts |
+| S-CSCF | `http://scscf:8085/metrics`, the `maintenance` section of `deploy/compose/scscf.yaml` | Its counts |
+| HSS | `http://hss:8085/metrics`, the `maintenance` section of `deploy/compose/hss.yaml` | Its counts |
+| MMTel AS | `http://mmtel:8085/metrics`, the `maintenance` section of `deploy/compose/mmtel.yaml` | Its counts |
+| IP-SM-GW | `http://ipsmgw:8085/metrics`, the `maintenance` section of `deploy/compose/ipsmgw.yaml` | Its counts |
+| Service Centre | `http://sc:8085/metrics`, the `maintenance` section of `deploy/compose/sc.yaml` | Its counts |
+| MRFC, media relay, MRFP, TCE | The same listener, in `deploy/compose/mrfc.yaml`, `deploy/compose/agw.yaml`, `deploy/compose/mrfp.yaml` and `deploy/compose/tce.yaml`, for the maintenance API that takes those roles out of service | An empty `/metrics`: none of the four counts a measurement, so only `up` tells of them |
+| OAM | `http://oam:8085/metrics`, the listener of `deploy/compose/oam.yaml` | `oam_alarm_notifications_total`: the alarm notifications that it sent to the OSSs, by type and by whether the OSS answered with 204. The OAM role has no maintenance API, so that listener serves the metrics alone, and no panel of the dashboard shows them |
+| IBCF, in `deploy/interconnect` | None | Nothing: its counts stay inside the process |
+
+The other nodes serve no metrics either.
+
+The panel **Dropped sessions** stays empty: neither the P-CSCF nor the I-CSCF lets a session expire, so neither has one to count.
+
+The MMTel AS and the IP-SM-GW count the Diameter they speak over Sh, the IP-SM-GW also the short messages it hands the Service Centre over SGd, and the Service Centre what it asks the HSS over S6c. The panels **Diameter answers by result** and **Diameter peers** show each of them under its own `role`.
+
+`prometheus/prometheus.yml` is written for nodes that serve their metrics at `http://<service name>:8085/metrics`, on the listener of their maintenance API. No specification gives a port for this; 8085 is this project's choice, kept in `MetricsPort` in `prometheus.go`. To use another port, change `MetricsPort` and run the command above.
 
 `ims_diameter_peer_up` covers the peers that a node is configured to connect to. The connections that a node accepts, those of the HSS and of the PCRF, are not among them: a node learns of such a peer when it connects, so there is no fixed set of them to name in a label, and the node that opened the connection reports it from its own side.
 
