@@ -1068,9 +1068,9 @@ tshark -r b-call.pcap -V
 
 ### 残る課題
 
-- MMTel AS は、まだ `internal/b2bua` の中核に載っていません。`internal/mmtel` の `call.go`、`focusrelay.go`、`fields.go` には、中核と同じ形の部品が残っています。移す順番は [b2bua.md](../design/b2bua.md) にあります。
-- `ibcf.Store` の kvstore の実装。役割の `Store` の形が `context.Context` と `error` を取る形に変わったあとに、`internal/kvstore` の上に作ります。
-- カウンタは、ノードのレジストリを `ibcf.Config.Metrics` に渡し、保守用の API の待ち受けで `/metrics` を出すまで、ノードの外から見えません。
+- MMTel AS は `internal/b2bua` の中核に載りました。`internal/mmtel` の `call.go` と `fields.go` は中核の `Call` と `LegFields` を使い、`focusrelay.go` には会議に固有の部分だけが残っています（[b2bua.md](../design/b2bua.md)）。
+- `ibcf.Store` の kvstore の実装は作りました（`internal/kvstore/ibcfstore`）。`cmd/ims` が設定の `store` の節で選びます。Compose の網の IBCF には `store` の節が無いので、プロセスの中の保存先を使います。
+- カウンタは、`cmd/ims` がノードのレジストリを `ibcf.Config.Metrics` に渡します。設定に `maintenance.listen` があるノードは、その待ち受けで `/metrics` を出します。
 - ダイアログの外の購読（SUBSCRIBE のダイアログ）を、IBCF が両側で持つこと。今は 403 で断り、参加者はダイアログの中で購読します。
 - 会議の URI は `sip:<ID>@<AS のホスト名>:<ポート>` で、Compose では `mmtel.ims.mnc001.mcc001.3gppnetwork.org` です。5.10.5 により、IBCF はこの Contact をそのまま相手網に渡すので、相手網の会議の参加者になると、AS のノードの名前が相手網に見えます。網の構成を見せない名前（ドメインの PSI など）にするかは、未決の論点です。
 - 複数の TrGW を使い分けるなら、`Media` にどの TrGW かを持たせる必要があります。コンテキストの ID が中継ノードごとの番号なので、[redundancy.md](redundancy.md) の中継ノードと同じ問題です。
