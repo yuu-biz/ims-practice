@@ -1291,21 +1291,32 @@ func bindingParams(params sip.Params) sip.Params {
 	return kept
 }
 
-// unreadableContact reports a REGISTER with a Contact that names a sip
-// or sips URI that does not read as one (sip.MalformedSIPURI), which the
-// S-CSCF cannot bind and answers with 400 (RFC 3261 21.4.1): the binding
-// is where the S-CSCF sends the requests to the user, and the P-CSCF
-// binds the registration to the contact address (TS 24.229 5.2.2.1).
+// unreadableContact reports a REGISTER with a Contact that the S-CSCF
+// cannot bind and answers with 400 (RFC 3261 21.4.1): a value that does
+// not read as a name-addr (sip.ParseNameAddr: no scheme, no closing
+// bracket), or one that names a sip or sips URI that does not read as one
+// (sip.MalformedSIPURI). The binding is where the S-CSCF sends the
+// requests to the user, and the P-CSCF binds the registration to the
+// contact address (TS 24.229 5.2.2.1).
 // Every contact counts, whether in one header field or in several (RFC
 // 3261 7.3.1, 10.3 step 7), although the S-CSCF binds only the first: a
 // REGISTER is processed whole or not at all (10.3), so a contact that
 // does not read refuses it wherever it stands. A URI of another scheme is
-// left alone, since a Contact may hold any scheme (RFC 3261 10.2.1). "*"
-// and a Contact that is no name-addr are for RequestedExpires to refuse.
+// left alone, since a Contact may hold any scheme (RFC 3261 10.2.1).
+//
+// "*" is no name-addr, and is valid only as the one and only Contact of
+// a REGISTER, which asks to remove every binding (RFC 3261 10.2.2). Next
+// to any other Contact, in either order, it is refused here.
+// sip.RequestedExpires reads the first Contact alone, so it refuses the
+// rest of the wildcard rule: it must come with Expires 0.
 func unreadableContact(req *sip.Message) bool {
-	return slices.ContainsFunc(req.GetAll("Contact"), func(v string) bool {
+	contacts := req.GetAll("Contact")
+	return slices.ContainsFunc(contacts, func(v string) bool {
+		if strings.TrimSpace(v) == "*" {
+			return len(contacts) != 1
+		}
 		contact, err := sip.ParseNameAddr(v)
-		return err == nil && sip.MalformedSIPURI(contact.URI)
+		return err != nil || sip.MalformedSIPURI(contact.URI)
 	})
 }
 
