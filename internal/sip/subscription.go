@@ -373,7 +373,7 @@ func (sub *Subscription) acceptNotify(st *ServerTransaction) (n Notification, re
 			err = d.ReceiveFirstNotify(req)
 		}
 		if err != nil {
-			return refuse(400)
+			return refuse(RefusalStatus(err))
 		}
 		// 4.4.1: a NOTIFY that says terminated creates no dialog.
 		if state.State != SubscriptionTerminated {
@@ -393,10 +393,7 @@ func (sub *Subscription) acceptNotify(st *ServerTransaction) (n Notification, re
 		before := *sub.dialog
 		if err := sub.dialog.ReceiveRequest(req); err != nil {
 			*sub.dialog = before
-			if errors.Is(err, ErrOutOfOrder) {
-				return refuse(500)
-			}
-			return refuse(400)
+			return refuse(RefusalStatus(err))
 		}
 	}
 	stop(&sub.timerN)

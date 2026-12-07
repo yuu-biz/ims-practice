@@ -382,12 +382,8 @@ func (g *IPSMGW) receiveRegEvent(st *sip.ServerTransaction) {
 	default:
 		err = d.ReceiveRequest(req)
 	}
-	switch {
-	case errors.Is(err, sip.ErrOutOfOrder):
-		g.respond(st, 500, nil)
-		return
-	case err != nil:
-		g.respond(st, 400, nil)
+	if err != nil {
+		g.respond(st, sip.RefusalStatus(err), nil)
 		return
 	}
 

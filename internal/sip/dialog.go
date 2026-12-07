@@ -421,9 +421,30 @@ func withTag(uri, tag string) string {
 }
 
 // ErrOutOfOrder reports a request within a dialog whose CSeq number is
-// lower than the last one accepted from the peer. The UAS answers it
-// with 500 (Server Internal Error) (RFC 3261 12.2.2).
+// lower than the last one accepted from the peer. RefusalStatus gives
+// its response.
 var ErrOutOfOrder = errors.New("sip: request out of order within the dialog")
+
+// RefusalStatus is the status code of the response to a request that
+// the dialog refused with err, a non-nil error of ReceiveRequest,
+// ReceiveFirstNotify or NotifierSubscription.ReceiveSubscribe.
+//
+//   - ErrBadEvent gets 489 (Bad Event), the response to a SUBSCRIBE for
+//     an event the notifier does not understand (RFC 6665 4.2.1.1).
+//   - ErrOutOfOrder gets 500 (Server Internal Error) (RFC 3261 12.2.2).
+//   - Any other error is a part of the request that does not read, such
+//     as the CSeq or a sip URI in Contact that would become the remote
+//     target, and gets 400 (Bad Request) (RFC 3261 21.4.1).
+func RefusalStatus(err error) int {
+	switch {
+	case errors.Is(err, ErrBadEvent):
+		return 489
+	case errors.Is(err, ErrOutOfOrder):
+		return 500
+	default:
+		return 400
+	}
+}
 
 // ReceiveRequest is RFC 3261 12.2.2 for req, a request within the
 // dialog that the UAS is about to accept: the CSeq number must not go

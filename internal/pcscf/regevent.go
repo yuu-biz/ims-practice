@@ -487,12 +487,8 @@ func (p *PCSCF) receiveRegEvent(st *sip.ServerTransaction) {
 	default:
 		err = d.ReceiveRequest(req)
 	}
-	switch {
-	case errors.Is(err, sip.ErrOutOfOrder):
-		respond(500)
-		return
-	case err != nil:
-		respond(400)
+	if err != nil {
+		respond(sip.RefusalStatus(err))
 		return
 	}
 

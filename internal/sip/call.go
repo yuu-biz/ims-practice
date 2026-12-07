@@ -698,19 +698,14 @@ func (d *CallDialog) receiveACK(ack *Message) {
 }
 
 // inOrder is RFC 3261 12.2.2 for a request within the dialog that the
-// UA is about to accept. A request out of order gets 500 (Server
-// Internal Error). c.mu is held.
+// UA is about to accept. A request the dialog refuses gets the response
+// of RefusalStatus. c.mu is held.
 func (d *CallDialog) inOrder(st *ServerTransaction) bool {
-	err := d.dialog.ReceiveRequest(st.Request)
-	switch {
-	case err == nil:
-		return true
-	case errors.Is(err, ErrOutOfOrder):
-		d.c.ua.respondOwn(st, NewResponse(st.Request, 500, ""))
-	default:
-		d.c.ua.respondOwn(st, NewResponse(st.Request, 400, ""))
+	if err := d.dialog.ReceiveRequest(st.Request); err != nil {
+		d.c.ua.respondOwn(st, NewResponse(st.Request, RefusalStatus(err), ""))
+		return false
 	}
-	return false
+	return true
 }
 
 // receiveBYE is RFC 3261 15.1.2: the BYE gets 200 and ends the session,

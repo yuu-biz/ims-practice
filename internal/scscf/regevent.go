@@ -229,15 +229,8 @@ func (s *SCSCF) resubscribe(st *sip.ServerTransaction, sub Subscription) {
 		return
 	}
 	ok200, err := sub.ReceiveSubscribe(req, expires, time.Now())
-	switch {
-	case errors.Is(err, sip.ErrBadEvent):
-		s.respond(st, 489, nil)
-		return
-	case errors.Is(err, sip.ErrOutOfOrder):
-		s.respond(st, 500, nil)
-		return
-	case err != nil:
-		s.respond(st, 400, nil)
+	if err != nil {
+		s.respond(st, sip.RefusalStatus(err), nil)
 		return
 	}
 	ctx := context.Background()
