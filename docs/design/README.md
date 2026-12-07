@@ -12,7 +12,7 @@
 | [volte-access.md](volte-access.md) | 最初のアクセス網を EPC にすること。EPC と PCRF のスタブ。既定では ESP をかけず、オーバーライド用の構成で ESP（暗号化は null）をかける IMS-AKA。AKAv2-SHA-256 と AKAv1-MD5 | VoLTE の手順（ベアラ、Rx、sec-agree）をキャプチャで見せるため |
 | [lab-oam.md](lab-oam.md) | 学習用の画面の作りと、学習用の画面と OAM を分けること | 学習のツールと保守の装置の受け持ちを分けるため |
 | [sms.md](sms.md) | IP-SM-GW の役割 `ipsmgw` と SC の役割 `sc` で SMS を運ぶこと。2 つのあいだは SGd で、SC を置かない構成では IP-SM-GW の中の SC のスタブを使うこと | 通話の着信と同じ流れで SMS を届け、IP-SM-GW から見た SC を境界の後ろで差し替えられるようにするため |
-| [sms-interconnect.md](sms-interconnect.md) | MSISDN を持つ利用者の網をまたぐショートメッセージを、SMS-GMSC、S6c、SGd の標準の経路で運ぶこと。網ごとに Diameter の中継のエージェント（DEA）を置き、SC が番号の範囲から受信者の網の realm を作ること。今の SIP で IBCF を通す経路を外すこと。それに先立って、HSS が SRR を IP-SM-GW に回すこと | MSISDN のある受信者を SIP で網のあいだに運ぶ手順は標準に無く、標準の道なら配達の結果が送信者に戻るため |
+| [sms-interconnect.md](sms-interconnect.md) | MSISDN を持つ利用者の網をまたぐショートメッセージを、SMS-GMSC、S6c、SGd の標準の経路で運ぶこと。網ごとに Diameter の中継のエージェント（DEA）を置き、SC が番号の範囲から受信者の網の realm を作ること。今の SIP で IBCF を通す経路を外すこと。それに先立って、HSS が SRR を IP-SM-GW に回すこと | MSISDN のある受信者を SIP で網のあいだに運ぶ手順は標準に無く、標準の経路なら配達の結果が送信者に戻るため |
 | [mmtel-mrf.md](mmtel-mrf.md) | MMTel AS を routeing B2BUA として作り、MRF を自作すること | IR.92 が必須にする付加サービスの信号を見せるため |
 | [state-redundancy.md](state-redundancy.md) | 状態を `Store` の後ろに置き、冗長構成では外部の保存先に置くこと | 各役割を複数台で動かし、ノードを作り直しても登録と呼を保つため |
 | [hss-provisioning.md](hss-provisioning.md) | HSS の加入者のプロビジョニングの API。1 件ずつの操作、ページに分けた一覧と書き出し、一括の登録、試験用の利用者の印、サービスのプロファイルの選び方、収容の方針 | 加入者のデータを OAM からまとめて扱い、機能を試験用の利用者だけに有効にするため |
