@@ -73,7 +73,7 @@ events:
     at: pcscf
     fields:
       - ファイル: "`internal/pcscf/pcscf.go`"
-      - 足すもの: Path
+      - 追加するもの: Path
       - I-CSCF を探す: "`Locate`（`internal/sipdns/locate.go`）"
   - id: code-icscf
     do: register
@@ -327,7 +327,7 @@ steps:
     title: P-CSCF が Path を付け、I-CSCF を DNS で探す
     show: [code-pcscf, reg-p-i]
     active: code-pcscf
-    text: "`internal/pcscf/pcscf.go` の `register` が `pathURI` の Path を足し、`internal/sipdns/locate.go` の `Locate` で I-CSCF を探します。"
+    text: "`internal/pcscf/pcscf.go` の `register` が `pathURI` の Path を追加し、`internal/sipdns/locate.go` の `Locate` で I-CSCF を探します。"
   - id: icscf
     title: I-CSCF が UAR を送る
     show: [code-icscf, uar]
@@ -460,7 +460,7 @@ steps:
 | `mmtel` | MMTel AS。付加サービス。 | TS 24.173、TS 24.604 から 24.611、TS 24.623 |
 | `agw` | メディア中継ノード。IMS-AGW の役割。 | RFC 3550。制御の API はこのプロジェクト独自 |
 | `ue` | UE シミュレータ。 | TS 24.229、TS 24.341 |
-| `lab` | HEP の写しから登録と通話を組み立てる。 | このプロジェクト独自 |
+| `lab` | HEP のコピーから登録と通話を組み立てる。 | このプロジェクト独自 |
 | `oam` | OAM のサーバー。保守の API でノードを操作する。 | OSS に向けては TS 28.111 |
 
 - スタブは、仕様のインタフェースだけを本物にして、中身を簡単にしたものです。HSS と `sc` がスタブです。
@@ -494,7 +494,7 @@ steps:
 | --- | --- |
 | `ims` | 複数の役割が共有する IMS の決まり。 |
 | `config` | YAML の設定を、検証済みの値にする。誤った設定は起動のときに断る。 |
-| `hep`、`hepagent` | 信号の写しをラボへ送る（HEP3）。 |
+| `hep`、`hepagent` | 信号のコピーをラボへ送る（HEP3）。 |
 | `g711`、`wav` | G.711 μ-law と WAV。UE シミュレータの音声。 |
 | `epc`、`policy`、`rx`、`milenage`、`aka`、`amr`、`rtcp`、`precondition` | VoLTE の通話で使う部品。このデッキでは扱わない。 |
 | `nas`、`fivegc`、`n5`、`nhss`、`sbi` など | どの役割も起動しない部品。使うのはそれぞれの試験だけ。 |
