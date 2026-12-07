@@ -6,13 +6,13 @@ Go の入門書ではありません。抜き出しの意味を追うのに要�
 
 ## この付録で扱うもの
 
-Go の版は、リポジトリの `go.mod` にある 1.27.4 です。抜き出しは、どれもリポジトリのファイルの行そのままです。順に、コードの形（パッケージ、名前、試験のファイル）、毎ページで出会う書き方（構造体、インタフェース、エラー、context、goroutine、ロック、バイト列）、試験の読み方、仕様の形をしたパッケージのたどり方を扱います。
+Go の版は、リポジトリの `go.mod` にある 1.27.4 です。抜き出しは、どれもリポジトリにあるファイルの行そのままです。順に、コードの形（パッケージ、名前、試験のファイル）、毎ページで出会う書き方（構造体、インタフェース、エラー、context、goroutine、ロック、バイト列）、試験の読み方、仕様の形をしたパッケージのたどり方を扱います。
 
 ## ディレクトリ 1 つがパッケージ 1 つ
 
-1 つのディレクトリの `.go` のファイルは、どれも同じ `package` の行で始まります。import のパスは、`go.mod` の `module` の後ろにディレクトリをつないだもので、たとえば `github.com/yuu-biz/ims-practice/internal/sms` です。`internal/` の下のパッケージは、このモジュールの外からは import できません。
+1 つのディレクトリにある `.go` のファイルは、どれも同じ `package` の行で始まります。import のパスは、`go.mod` の `module` の後ろにディレクトリをつないだもので、たとえば `github.com/yuu-biz/ims-practice/internal/sms` です。`internal/` の下のパッケージは、このモジュールの外からは import できません。
 
-`package` の行の直前のコメントは、パッケージの説明です。実行ファイルのパッケージは `package main` で、`main` 関数が入口です。
+`package` の行のすぐ前にあるコメントは、パッケージの説明です。実行ファイルのパッケージは `package main` で、`main` 関数が入口です。
 
 [cmd/ims/main.go](../../../cmd/ims/main.go)
 
@@ -38,7 +38,7 @@ package main
 func ParseRP(b []byte) (RPMessage, error) {
 ```
 
-`ParseRP` は、Content-Type が `application/vnd.3gpp.sms` の SIP の MESSAGE の本文を読み、RP のメッセージの型のどれかを返します。どの型だったかは、呼んだ側が型の switch で調べます（後の節で見ます）。コメントは英語で、仕様の参照を含みます。英語と日本語の手順書の読者が、同じコードを読むためです。
+`ParseRP` は、Content-Type が `application/vnd.3gpp.sms` である SIP の MESSAGE の本文を読み、RP のメッセージの型のうち、どれかを返します。どの型だったかは、呼んだ側が型の switch で調べます（後の節で見ます）。コメントは英語で、仕様の参照を含みます。英語と日本語の手順書の読者が、同じコードを読むためです。
 
 ## 構造体とメソッド
 
@@ -65,7 +65,7 @@ type Packet struct {
 func (r *DTMFReceiver) Report(timestamp uint32, e TelephoneEvent) (rune, bool) {
 ```
 
-`(r *DTMFReceiver)` はポインタの受け手です。メソッドは `r` が指す値、つまりそれまでに受け取った報告を変えます。後の節の `func (p Packet) Marshal() []byte` は値の受け手で、`p` の写しの上で動きます。何も変えないので、写しで足ります。
+`(r *DTMFReceiver)` はポインタの受け手です。メソッドは `r` が指す値、つまりそれまでに受け取った報告を変えます。後の節の `func (p Packet) Marshal() []byte` は値の受け手で、`p` のコピーの上で動きます。何も変えないので、コピーで足ります。
 
 役割もメソッドで書きます。S-CSCF は `*SCSCF` 型の値で、SIP Digest の 401 を返すのは、そのメソッド `challenge` の最後の行です。
 
@@ -77,7 +77,7 @@ func (r *DTMFReceiver) Report(timestamp uint32, e TelephoneEvent) (rune, bool) {
 	})
 ```
 
-`s.respond` の 3 つ目の引数は関数です。応答を組み立てる途中で呼ばれ、WWW-Authenticate のヘッダを足します。IMS-AKA の 401 は、同じパッケージの `internal/scscf/aka.go` で、同じ形で返します。
+`s.respond` の 3 つ目の引数は関数です。応答を組み立てる途中で呼ばれ、WWW-Authenticate のヘッダを追加します。IMS-AKA の 401 は、同じパッケージの `internal/scscf/aka.go` で、同じ形で返します。
 
 ## 小さなインタフェース
 
@@ -248,11 +248,11 @@ type loop struct {
 
 S-CSCF は、1 人の利用者に起きることを、その利用者のロックで順に処理します。NOTIFY が起きた順に出るようにするためです。`Lock` はロックが空くのを待ち、ロックを放す関数を返します。それを `defer` が関数の終わりに呼びます。
 
-`Lock` がエラーを返すのは 2 つの場合です。待つあいだに `ctx` が終わったときと、共有のストアのロックで、ストアが失敗したときです。どちらでも何も持っていないので、`lockFailed` が要求に 500 を返します。`UserLocker` を満たす型は 2 つあり、1 つのプロセスの中の `internal/ims/locks.go` の `UserLocks` と、共有のストアを使う `internal/kvstore/kvlock` のロックです。
+`Lock` がエラーを返すのは 2 つの場合です。待つあいだに `ctx` が終わったときと、共有のストアのロックで、ストアが失敗したときです。どちらでも何も持っていないので、`lockFailed` が要求に 500 を返します。`UserLocker` を満たす型は 2 つあり、1 つのプロセスの中で使う `internal/ims/locks.go` の `UserLocks` と、共有のストアを使う `internal/kvstore/kvlock` のロックです。
 
-ロックは利用者ごとにあるので、1 人の Cx の往復が、ほかの利用者を止めません。役割全体を止めるロックも、全加入者を走査する処理もありません。どちらかがあると、役割を何台にも、何人もの利用者にも広げられなくなります。`MemoryStore` の `sync.Mutex` は、map を読み書きするあいだだけ持ち、Cx の往復のあいだは持ちません。
+ロックは利用者ごとにあるので、1 人の Cx の往復が、ほかの利用者を止めません。役割全体を止めるロックも、全加入者を 1 件ずつ調べる処理もありません。どちらかがあると、役割を何台にも、何人もの利用者にも広げられなくなります。`MemoryStore` の `sync.Mutex` は、map を読み書きするあいだだけ持ち、Cx の往復のあいだは持ちません。
 
-## ジェネリクスは小さな道具だけ
+## ジェネリクスは小さなツールだけ
 
 [internal/ims/expiry.go](../../../internal/ims/expiry.go)
 
@@ -277,7 +277,7 @@ type DueIndex[M comparable] struct {
 	reportTimeout *ims.DueIndex[string]
 ```
 
-ほかの使い方も、`internal/rx` の `lookup[K comparable]` や、試験の補助の `roundTrip[T any]` のような小さな関数です。新しめの書き方では、組み込みの `min(a, b)`（`scscf.go` の `register`）と、回数だけ回す `for range endReports`（`internal/rtp/telephoneevent.go`）も出てきます。
+ほかの使い方も、`internal/rx` の `lookup[K comparable]` や、試験を補助する `roundTrip[T any]` のような小さな関数です。新しめの書き方では、組み込みの `min(a, b)`（`scscf.go` の `register`）と、回数だけ回す `for range endReports`（`internal/rtp/telephoneevent.go`）も出てきます。
 
 ## バイト列を組み立てる
 
@@ -298,7 +298,7 @@ func (p Packet) Marshal() []byte {
 	return b
 ```
 
-`make([]byte, n)` は長さ n のバイト列を作ります。`b[2:]` は同じ配列の 3 バイト目からを指す窓で、写しは作りません。`binary.BigEndian` は上位のバイトを先に書きます。網で使う順です。0 から 11 バイト目が、RFC 3550 5.1 のヘッダの図の順に埋まります。最初のバイトの上位 2 ビットが版で、`version << 6` がそこに 2 を置きます。
+`make([]byte, n)` は長さ n のバイト列を作ります。`b[2:]` は同じ配列の 3 バイト目からを指す窓で、コピーは作りません。`binary.BigEndian` は上位のバイトを先に書きます。網で使う順です。0 から 11 バイト目が、RFC 3550 5.1 にあるヘッダの図の順に埋まります。最初のバイトの上位 2 ビットが版で、`version << 6` がそこに 2 を置きます。
 
 この 1 行が壊れたら、試験はどう知らせるでしょうか。試験は、作ったパケットの最初の 2 バイトを確かめます。
 
@@ -313,7 +313,7 @@ func TestRoundTrip(t *testing.T) {
 	}
 ```
 
-著者が `version << 6` を `version << 5` に変えて `internal/rtp` の試験を流すと、`TestRoundTrip` が 2 か所で失敗しました。上の `t.Errorf` が `first bytes 0x40 0x80, want V=2 and M set` を出し、続く `Unmarshal` が `rtp: version 1, want 2` で断ります。5 ビットずらすと 0x40 になり、上位 2 ビットが 1 と読めるからです。`t.Errorf` は失敗を記録して試験を続け、`t.Fatal` はそこで試験を止めます。
+著者が `version << 6` を `version << 5` に変えて `internal/rtp` の試験を実行すると、`TestRoundTrip` が 2 か所で失敗しました。上の `t.Errorf` が `first bytes 0x40 0x80, want V=2 and M set` を出し、続く `Unmarshal` が `rtp: version 1, want 2` で断ります。5 ビットずらすと 0x40 になり、上位 2 ビットが 1 と読めるからです。`t.Errorf` は失敗を記録して試験を続け、`t.Fatal` はそこで試験を止めます。
 
 読む側の `Unmarshal` は、長さを確かめてから同じ位置を読みます。`internal/sms` は `append` でバイト列を伸ばし、読む側は `decoder` という小さな型で最初のエラーを覚えておき、最後に 1 回だけ確かめます。
 
@@ -359,7 +359,7 @@ func TestRoundTrip(t *testing.T) {
 			want := mustHex(t, tt.hex)
 ```
 
-表の 1 行が試験の 1 件です。`t.Run` が行ごとに名前を付けるので、1 行だけを選んで流せます。名前の空白は `_` になり、`TestRPMessages/RP-ACK_without` のように「/」の後ろに書きます。試験を足すときは、表に 1 行を足すだけで済むことが多いです。
+表の 1 行が試験の 1 件です。`t.Run` が行ごとに名前を付けるので、1 行だけを選んで実行できます。名前の空白は `_` になり、`TestRPMessages/RP-ACK_without` のように「/」の後ろに書きます。試験を追加するときは、表に 1 行を追加するだけで済むことが多いです。
 
 たとえば RP-SMMA の行は、次の 1 行です。これは説明のための例で、リポジトリの表にはありません。
 
@@ -367,7 +367,7 @@ func TestRoundTrip(t *testing.T) {
 {name: "RP-SMMA 9", rp: RPSMMA{MessageReference: 9}, hex: "06 09"},
 ```
 
-`06` は RP-SMMA の種類（Message Type Indicator の 110）、`09` は RP-MR です。RP-SMMA は RP-MR のほかに何も運ばないので、2 バイトで終わります。著者がこの行を表に足して流すと、`Marshal` がこのバイト列を書き、`ParseRP` が同じ値に読み戻して、通りました。
+`06` は RP-SMMA の種類（Message Type Indicator の 110）、`09` は RP-MR です。RP-SMMA は RP-MR のほかに何も運ばないので、2 バイトで終わります。著者がこの行を表に追加して実行すると、`Marshal` がこのバイト列を書き、`ParseRP` が同じ値に読み戻して、通りました。
 
 [internal/milenage/milenage_test.go](../../../internal/milenage/milenage_test.go) は、TS 35.208 の 20 のテストセットを表にしています。試験用の値なので、リポジトリに入れてあります。実在の加入者の値は入れません。
 
@@ -438,14 +438,14 @@ func (m RPAck) Marshal() ([]byte, error) {
 ## 試験で確かめていること
 
 - `internal/sms` の `TestRPMessages` と `Example` の試験、`internal/rtp` の `TestRoundTrip` は、いまのコードで通ることを確かめました。
-- 表に RP-SMMA の行を足した場合と、`version << 6` を `version << 5` に変えた場合の結果は、著者がリポジトリのファイルを変えずに、Go のビルドの `-overlay` で差し替えて流したときのものです。
+- 表に RP-SMMA の行を追加した場合と、`version << 6` を `version << 5` に変えた場合の結果は、著者がリポジトリのファイルを変えずに、Go のビルドの `-overlay` で差し替えて実行したときのものです。
 - `internal/pcscf/relay_test.go` の 2 行の確かめは、`internal/pcscf` の試験がビルドできることで通っています。
 
 図のうち、利用者ごとのロックの図は考え方を説明するための例で、ほかはこのリポジトリのコードの関係を描いたものです。
 
 ## 手順書とスライドで見る
 
-この付録を読むのに、試験を動かす必要はありません。上の 2 つの結果を自分で見たいときは、RP-SMMA の行を表に足して `go test -run 'TestRPMessages/RP-SMMA_9' -v ./internal/sms` でその行だけを流すか、`rtp.Packet.Marshal` の `version << 6` を変えて `go test ./internal/rtp` を流します。どちらも、見たあとで元に戻します。401 を返す場所は `grep -rn "401" internal/scscf` で、SIP Digest の `scscf.go` と IMS-AKA の `aka.go` の両方が見つかります。
+この付録を読むのに、試験を動かす必要はありません。上の 2 つの結果を自分で見たいときは、RP-SMMA の行を表に追加して `go test -run 'TestRPMessages/RP-SMMA_9' -v ./internal/sms` でその行だけを実行するか、`rtp.Packet.Marshal` の `version << 6` を変えて `go test ./internal/rtp` を実行します。どちらも、見たあとで元に戻します。401 を返す場所は `grep -rn "401" internal/scscf` で、SIP Digest の `scscf.go` と IMS-AKA の `aka.go` の両方が見つかります。
 
 そのほかの動かし方は、[Go の読み方のデッキ](../../../slides/decks/ja/00-go.md) の終わりの 2 枚に、試験を全部、パッケージ 1 つ、試験 1 つ、表の 1 行の単位で動かすコマンドと、コンテナとホストのどちらの Go で動かすかがあります。
 
