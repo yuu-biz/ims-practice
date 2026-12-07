@@ -109,12 +109,12 @@ type Hooks interface {
 
 ## `internal/sip` に足すもの
 
-- `InDialogRequest.Arrival`。ダイアログの中の要求に、呼ごと、向きごとに 1 から振る届いた順の番号です。`internal/sip` は要求を受けた順にダイアログの状態を変えていますが、要求ごとに別の goroutine に渡すので、受け取る側には順番が分かりません。番号は、受け取る側の処理を実際に始める要求にだけ振ります。順番の検査のあとで断った要求に番号を振ると、次の要求が来ない番を待ち続けるためです。
-- `IncomingCall.RelayPRACK`。本文の無い PRACK を、`internal/sip` が自分で 200 で答えずに、受け取る側に渡します。B2BUA が PRACK と、それに続く UPDATE の順を守るためです。使う側が求めたときだけ変わるので、UE、MRFC、フォーカスの動きは変わりません。
-- `HasSessionDescription`。`internal/ibcf` と `internal/pcscf` の `hasSDP` を置き換えます。
-- `InDialogRequest.ProgressUnreliably`。re-INVITE が 100rel を含めていても、信頼性のない暫定応答を送ります。B2BUA が 100rel なしで届いた暫定応答を同じ形でコピーするためです。RFC 3262 3 はどの暫定応答を信頼性のある形で送るかを UAS に任せています。
-- `CallDialog.CancelReInvite` と `ReInvitation.Cancelled`、`ReInvitation.CancelHeaders`。送った re-INVITE を取り消します。`CancelReInvite` だけでは、B2BUA が受けた CANCEL を落とすことがあります。中継する re-INVITE はもう一方の脚で番を待つことがあり、そのあいだは取り消す re-INVITE がまだ無いためです。`Cancelled` に渡したチャネルが閉じれば、`internal/sip` は re-INVITE が出てから CANCEL を送ります。`CancelHeaders` は、そのときの CANCEL のヘッダを返します。受けた CANCEL の Reason は、閉じたあとでなければ読めないためです。
-- `InDialogRequest.CancelRequest`。re-INVITE を取り消した CANCEL です。B2BUA がその Reason をもう一方の脚の CANCEL にコピーするために読みます（RFC 3326 2）。
+- `InDialogRequest.Arrival`: ダイアログの中の要求に、呼ごと、向きごとに 1 から振る届いた順の番号です。`internal/sip` は要求を受けた順にダイアログの状態を変えていますが、要求ごとに別の goroutine に渡すので、受け取る側には順番が分かりません。番号は、受け取る側の処理を実際に始める要求にだけ振ります。順番の検査のあとで断った要求に番号を振ると、次の要求が来ない番を待ち続けるためです。
+- `IncomingCall.RelayPRACK`: 本文の無い PRACK を、`internal/sip` が自分で 200 で答えずに、受け取る側に渡します。B2BUA が PRACK と、それに続く UPDATE の順を守るためです。使う側が求めたときだけ変わるので、UE、MRFC、フォーカスの動きは変わりません。
+- `HasSessionDescription`: `internal/ibcf` と `internal/pcscf` の `hasSDP` を置き換えます。
+- `InDialogRequest.ProgressUnreliably`: re-INVITE が 100rel を含めていても、信頼性のない暫定応答を送ります。B2BUA が 100rel なしで届いた暫定応答を同じ形でコピーするためです。RFC 3262 3 はどの暫定応答を信頼性のある形で送るかを UAS に任せています。
+- `CallDialog.CancelReInvite` と `ReInvitation.Cancelled`、`ReInvitation.CancelHeaders`: 送った re-INVITE を取り消します。`CancelReInvite` だけでは、B2BUA が受けた CANCEL を落とすことがあります。中継する re-INVITE はもう一方の脚で番を待つことがあり、そのあいだは取り消す re-INVITE がまだ無いためです。`Cancelled` に渡したチャネルが閉じれば、`internal/sip` は re-INVITE が出てから CANCEL を送ります。`CancelHeaders` は、そのときの CANCEL のヘッダを返します。受けた CANCEL の Reason は、閉じたあとでなければ読めないためです。
+- `InDialogRequest.CancelRequest`: re-INVITE を取り消した CANCEL です。B2BUA がその Reason をもう一方の脚の CANCEL にコピーするために読みます（RFC 3326 2）。
 - `IncomingCall.RelayReInviteCancel` と `Invitation.RelayReInviteCancel`。取り消された re-INVITE に `internal/sip` が自分で 487 を返さず、最終応答を受け取る側に任せます。B2BUA が 487 を作ると、変更を済ませた相手の 2xx と食い違うためです。使う側が求めたときだけ変わるので、UE、MRFC、フォーカスの動きは変わりません。
 
 `internal/sip` が要求を 1 つずつ渡す形は採りません。UE、MRFC、フォーカスの動きも変わるうえ、中核が応答を返す前に次の要求へ進めなくなるためです。
