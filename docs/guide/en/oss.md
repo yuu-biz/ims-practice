@@ -102,16 +102,24 @@ The OAM answers `201 Created`, with the URI of the subscription in `Location` an
 | --- | --- | --- |
 | `notificationRecipientAddress` | `http://oss:8080/notifications` | Where the OAM posts each notification. `oss serve`, the command the `oss` service runs, takes them there. |
 | `notificationTypes` | none, so all six below | The notifications to send. `oss subscribe -types notifyNewAlarm,notifyClearedAlarm,notifyAlarmListRebuilt` names some. Keep `notifyAlarmListRebuilt` among them: it is the only notice that the OSS has missed changes ([The notifications and when each comes](#the-notifications-and-when-each-comes)). |
-| `notificationFilter` | none | A Jex conditions expression (TS 32.161 7.6) that a notification must meet, such as `(contains(href,"ManagedElement=scscf") and perceivedSeverity="CRITICAL") or notificationType="notifyAlarmListRebuilt"`. `oss subscribe -filter` sets it. The last condition lets through the `notifyAlarmListRebuilt` of the whole list, whose `href` names the SubNetwork and which has no `perceivedSeverity`. |
+| `notificationFilter` | none | A Jex conditions expression (TS 32.161 7.6) that a notification must meet, such as `(contains(href,"ManagedElement=scscf") and perceivedSeverity="CRITICAL") or notificationType="notifyAlarmListRebuilt"`. `oss subscribe -filter` sets it. See [What the last condition of the filter is for](#what-the-last-condition-of-the-filter-is-for). |
 | `scope` | none | The objects whose notifications are sent; none means the whole SubNetwork. |
 
-The OAM takes these four attributes and nothing more. A subscription with a `HeartbeatControl`, which asks for heartbeat notifications, is refused with 403, `MODIFICATION_NOT_ALLOWED` and `OBJECT_CREATION_NOT_ALLOWED` (TS 32.158 6.6.5.4): a producer may leave the creation of a `HeartbeatControl` by an OSS unsupported (TS 28.622 4.3.21.1), and the OAM does. A subscription with `VsDataContainer`, or with a `scope` that selects with `dataNodeSelector`, is refused with 500 and `SERVER_LIMITATION`. The OAM understands such a request, but cannot carry it out (TS 32.158 6.6.4). A body that does not validate against the schema of the file is refused with 400 and `NEW_OBJECT_REPRESENTATION_INVALID` (6.6.4, 6.6.5.4). It is one that is no JSON; one with a name that the file does not have, such as `lastSequenceNo`, or with a name that differs from one of the file in case alone, such as `heartbeatControl`; one with `null` where the schema allows none, which is anywhere but an `id` and `vsData`; and one whose `HeartbeatControl`, `VsDataContainer` or `dataNodeSelector` does not have the form of its schema, such as a `HeartbeatControl` without `id`. When a body has a 400 problem and another, the answer is the 400, which the OSS can mend: `MODIFICATION_NOT_ALLOWED` and `SERVER_LIMITATION` are for a request that is correct and understood (6.6.4). A body with a `HeartbeatControl` and a part that the OAM does not carry out is answered with the 403, the more fundamental reason (6.6.5.1).
+The OAM takes these four attributes and nothing more. A subscription with a `HeartbeatControl`, which asks for heartbeat notifications, is refused with 403, `MODIFICATION_NOT_ALLOWED` and `OBJECT_CREATION_NOT_ALLOWED` (TS 32.158 6.6.5.4): a producer may leave the creation of a `HeartbeatControl` by an OSS unsupported (TS 28.622 4.3.21.1), and the OAM does. A subscription with `VsDataContainer`, or with a `scope` that selects with `dataNodeSelector`, is refused with 500 and `SERVER_LIMITATION`. The OAM understands such a request, but cannot carry it out (TS 32.158 6.6.4).
+
+A body that does not validate against the schema of the file is refused with 400 and `NEW_OBJECT_REPRESENTATION_INVALID` (6.6.4, 6.6.5.4). It is one that is no JSON; one with a name that the file does not have, such as `lastSequenceNo`, or with a name that differs from one of the file in case alone, such as `heartbeatControl`; one with `null` where the schema allows none, which is anywhere but an `id` and `vsData`; and one whose `HeartbeatControl`, `VsDataContainer` or `dataNodeSelector` does not have the form of its schema, such as a `HeartbeatControl` without `id`.
+
+When a body has a 400 problem and another, the answer is the 400, which the OSS can mend: `MODIFICATION_NOT_ALLOWED` and `SERVER_LIMITATION` are for a request that is correct and understood (6.6.4). A body with a `HeartbeatControl` and a part that the OAM does not carry out is answered with the 403, the more fundamental reason (6.6.5.1).
 
 A `PUT` of the same id again replaces the subscription and is answered `200 OK`. The subscription is kept by the OAM, not by the instance that took the request, so any instance of the OAM that watches a node sends its notifications. Read it back with `getMOIAttributes`, a `GET` of the same URI:
 
 ```sh
 docker compose exec oss wget -qO- http://oam:8080/3GPPManagement/ProvMnS/v19/SubNetwork=ims/NtfSubscriptionControl=1
 ```
+
+### What the last condition of the filter is for
+
+The last condition lets through the `notifyAlarmListRebuilt` of the whole list, whose `href` names the SubNetwork and which has no `perceivedSeverity`.
 
 ## The notifications and when each comes
 

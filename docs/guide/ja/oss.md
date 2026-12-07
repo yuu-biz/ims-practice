@@ -102,16 +102,24 @@ OAM は `201 Created` で応答します。`Location` に購読の URI が、本
 | --- | --- | --- |
 | `notificationRecipientAddress` | `http://oss:8080/notifications` | OAM が通知を送る先。`oss` サービスが動かす `oss serve` が、ここで受けます。 |
 | `notificationTypes` | 無し。つまり下の 6 つすべて | 送る通知の種類。`oss subscribe -types notifyNewAlarm,notifyClearedAlarm,notifyAlarmListRebuilt` で一部を選べます。`notifyAlarmListRebuilt` は外さないでください。OSS が変化を受け取り損ねたことを知らせる通知は、これだけです（[通知と、それぞれが来るとき](#通知の種類とそれぞれが来るとき)）。 |
-| `notificationFilter` | 無し | 通知が満たすべき Jex の条件の式（TS 32.161 7.6）。たとえば `(contains(href,"ManagedElement=scscf") and perceivedSeverity="CRITICAL") or notificationType="notifyAlarmListRebuilt"` です。`oss subscribe -filter` で書きます。最後の条件は、一覧全体についての `notifyAlarmListRebuilt` を通すためのものです。この通知の `href` は SubNetwork を指し、`perceivedSeverity` を持ちません。 |
+| `notificationFilter` | 無し | 通知が満たすべき Jex の条件の式（TS 32.161 7.6）。たとえば `(contains(href,"ManagedElement=scscf") and perceivedSeverity="CRITICAL") or notificationType="notifyAlarmListRebuilt"` です。`oss subscribe -filter` で書きます。続きは[最後の条件の役割](#最後の条件の役割)。 |
 | `scope` | 無し | どのオブジェクトの通知を送るか。無ければ SubNetwork 全体です。 |
 
-OAM が受けるのは、この 4 つの属性だけです。heartbeat の通知を求める `HeartbeatControl` を持つ購読は、403 と `MODIFICATION_NOT_ALLOWED`、`OBJECT_CREATION_NOT_ALLOWED` で断られます（TS 32.158 6.6.5.4）。OSS が `HeartbeatControl` を作ることに対応するかどうかは producer が選べ（TS 28.622 4.3.21.1）、OAM は対応しないからです。`VsDataContainer` を持つ購読と、`dataNodeSelector` で選ぶ `scope` を持つ購読は、500 と `SERVER_LIMITATION` で断られます。OAM は要求の意味を理解できても、それを実行できないからです（TS 32.158 6.6.4）。ファイルのスキーマに合わない本文は、400 と `NEW_OBJECT_REPRESENTATION_INVALID` で断られます（6.6.4、6.6.5.4）。JSON として読めない本文、ファイルに無い名前（`lastSequenceNo` など）や、ファイルの名前と大文字と小文字だけが違う名前（`heartbeatControl` など）を持つ本文がそうです。スキーマが許さないところに `null` を書いた本文も同じです。`null` を許すのは `id` と `vsData` だけです。`HeartbeatControl`、`VsDataContainer`、`dataNodeSelector` の形がスキーマに合わない本文（`id` の無い `HeartbeatControl` など）も、400 になります。1 つの本文に 400 の問題とほかの問題があれば、OSS が直せる 400 のほうを返します。`MODIFICATION_NOT_ALLOWED` と `SERVER_LIMITATION` は、正しく書かれ、意味も分かる要求に当てる型だからです（6.6.4）。`HeartbeatControl` と、OAM が実行できない部分の両方を持つ本文には、より根本の理由である 403 を返します（6.6.5.1）。
+OAM が受けるのは、この 4 つの属性だけです。heartbeat の通知を求める `HeartbeatControl` を持つ購読は、403 と `MODIFICATION_NOT_ALLOWED`、`OBJECT_CREATION_NOT_ALLOWED` で断られます（TS 32.158 6.6.5.4）。OSS が `HeartbeatControl` を作ることに対応するかどうかは producer が選べ（TS 28.622 4.3.21.1）、OAM は対応しないからです。`VsDataContainer` を持つ購読と、`dataNodeSelector` で選ぶ `scope` を持つ購読は、500 と `SERVER_LIMITATION` で断られます。OAM は要求の意味を理解できても、それを実行できないからです（TS 32.158 6.6.4）。
+
+ファイルのスキーマに合わない本文は、400 と `NEW_OBJECT_REPRESENTATION_INVALID` で断られます（6.6.4、6.6.5.4）。JSON として読めない本文、ファイルに無い名前（`lastSequenceNo` など）や、ファイルの名前と大文字と小文字だけが違う名前（`heartbeatControl` など）を持つ本文がそうです。スキーマが許さないところに `null` を書いた本文も同じです。`null` を許すのは `id` と `vsData` だけです。`HeartbeatControl`、`VsDataContainer`、`dataNodeSelector` の形がスキーマに合わない本文（`id` の無い `HeartbeatControl` など）も、400 になります。
+
+1 つの本文に 400 の問題とほかの問題があれば、OSS が直せる 400 のほうを返します。`MODIFICATION_NOT_ALLOWED` と `SERVER_LIMITATION` は、正しく書かれ、意味も分かる要求に当てる型だからです（6.6.4）。`HeartbeatControl` と、OAM が実行できない部分の両方を持つ本文には、より根本の理由である 403 を返します（6.6.5.1）。
 
 同じ id でもう一度 `PUT` すると購読を置き換え、応答は `200 OK` になります。購読は、要求を受けたインスタンスではなく OAM が持つので、ノードを見張るのがどの OAM のインスタンスでも、通知は届きます。読み返すのは `getMOIAttributes` で、同じ URI への `GET` です。
 
 ```sh
 docker compose exec oss wget -qO- http://oam:8080/3GPPManagement/ProvMnS/v19/SubNetwork=ims/NtfSubscriptionControl=1
 ```
+
+### 最後の条件の役割
+
+最後の条件は、一覧全体についての `notifyAlarmListRebuilt` を通すためのものです。この通知の `href` は SubNetwork を指し、`perceivedSeverity` を持ちません。
 
 ## 通知の種類と、それぞれが来るとき
 
