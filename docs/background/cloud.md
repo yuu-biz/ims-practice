@@ -434,7 +434,7 @@ Kubernetes のマニフェストは `deploy/k8s` の共通のものを使い、�
 
 ```text
 deploy/cloud/
-  README.md, README.ja.md        手順書の下書き（作るもの、費用、作り方、後始末）
+  README.md, README.ja.md        手順書（作るもの、費用、作り方、後始末）
   .gitignore                     state、.terraform/、利用者の terraform.tfvars
   modules/ims-network/           クラウドに共通の部分。資源を作らず、プロバイダーも使わない
     variables.tf                 送信元の範囲、RTP のポート、Service の範囲などと、その検査
@@ -454,7 +454,6 @@ deploy/cloud/
   azure/
     （同じ形。network.tf は資源グループ、VNet、core と edge のサブネット、NSG。cluster.tf は AKS、
      edge のノードプール、公開 IP prefix、ロールの割り当て。load-balancer.tf は固定の公開 IP。試験は 9 件）
-  ci/cloud.yml.proposed          CI のジョブの案（`.github/workflows/` に置く前の形）
 ```
 
 - クラウドごとの違いは、`aws/` と `azure/` の中だけにあります。両方の設定は同じ名前です（`region`、`cluster_name`、`allowed_source_cidrs`、`rtp_ports`、`service_cidr`、`ims_dns_cluster_ip`、`load_balancer`、ノードの大きさと数）。値の意味と検査は `modules/ims-network/` の 1 か所に書きました。SIP の 5060（標準のポート番号）、RTP の範囲の既定（`deploy/k8s/base/config/agw.yaml` と同じ 40000〜40039）、DNS のアドレスの決め方は、ここにしかありません（値や手順をあちこちに直書きしない方針）。
@@ -542,7 +541,7 @@ EKS のクラスタは、削除の保護が有効だと消せません。先に�
 
 ### 作ったもの
 
-- `deploy/cloud/`。AWS と Azure の資源の定義、両方に共通のモジュール、`tofu test` の試験、CI のジョブの案です（6 章）。`plan` と `apply` は利用者が手で行います。
+- `deploy/cloud/`。AWS と Azure の資源の定義、両方に共通のモジュール、`tofu test` の試験です（6 章）。CI のジョブは `.github/workflows/ci.yml` の `cloud` で、3 つのディレクトリで `fmt`、`init`、`validate`、`test` を実行します。手順書は `deploy/cloud/README.md` と `README.ja.md` にあります。`plan` と `apply` は利用者が手で行います。
 - `deploy/k8s/` の、クラスタごとの値を 1 か所に書く仕組みと、クラウドの overlay（下）。
 
 ### 作っていないもの
@@ -550,8 +549,6 @@ EKS のクラスタは、削除の保護が有効だと消せません。先に�
 - agw の access の側の公開アドレスの設定と、restricted latching（3 章）。今は P-CSCF の `host_access` で代用していて、SDP に公開アドレスを書けるのは利用者の回線からの UE だけです（下の「クラウドの overlay」）。agw に設定を足せば、この代用は要らなくなります。
 - UE のキープアライブ（RFC 5626 4.4.2 の STUN）と、P-CSCF の STUN の応答（3 章）。最初は `-expires` を短くするだけでもよいと考えています。
 - 後始末のスクリプト（7 章）。README に、消す順番と、タグで残りを探すコマンドを書きました。どのコマンドも、実際のアカウントでは動かしていません。
-- CI のジョブ。案を `deploy/cloud/ci/cloud.yml.proposed` に置きました。手元で同じ手順を、取り直した道具と空のキャッシュで通しました。GitHub Actions のランナーから registry.opentofu.org と GitHub のリリースに届くかは、CI に置いたあとで分かります。
-- 手順書「クラウドで動かす」。`deploy/cloud/README.md` と `README.ja.md` に下書きがあります。
 - 実際のクラウドでの試験。インターネットの UE から登録と通話を確かめ、UE の側とノードの側で pcap を取ります。流れが消えたあとに P-CSCF が送る INVITE の送信元のアドレスとポートを、案 1 と案 2 で確かめる必要があります（3 章の推定）。案 2 の試作もここで行います。費用が掛かるので、利用者が自分のアカウントで行います。
 
 ### `deploy/k8s/` の側
@@ -627,7 +624,7 @@ EKS のクラスタは、削除の保護が有効だと消せません。先に�
 6. restricted latching（RFC 7362 5）を、クラウドで使うときの既定にするか。Compose と kind の既定は今のまま（どこからでもラッチ）にします。
 7. 費用の上限。実験の 1 回の長さと、資源を消すまでの時間の目安を手順書に書くか。各社の予算の警告の設定を IaC に含めるか。
 8. agw に公開アドレスの設定ができるまで、クラウドの overlay で P-CSCF の `host_access` を使い、利用者の回線からの UE 1 台にだけ中継ノードの公開アドレスを見せる形でよいか（9 章の「クラウドの overlay」）。
-9. 利用者が `deploy/k8s/environments/aws` などに書く値（自分の回線とノードの公開アドレス）を、どう Git から外すか。今は README で「コミットしない」と書いただけです。Git の対象外のファイルにすると、そのファイルが無いあいだ overlay をビルドできず、CI で検査できなくなります。
+9. （決まりました）利用者が `deploy/k8s/environments/aws` などに書く値（自分の回線とノードの公開アドレス）を、どう Git から外すか。値のファイル `values.local.env` を `deploy/k8s/.gitignore` で Git の対象外にし、コミットするのは例の `values.local.env.example` だけです。`deploy/k8s/check-overlays.sh` は例のファイルを値に使ってビルドするので、自分のファイルが無くても CI の `kustomize` のジョブで検査できます。
 
 ## 確かめられなかったこと
 
@@ -663,7 +660,6 @@ EKS のクラスタは、削除の保護が有効だと消せません。先に�
 - EKS のマネージドノードグループのノードの Node に ExternalIP が入るかは確かめていません。そのため、edge のノードの公開アドレスは、AWS では EC2 のインスタンスの一覧（起動テンプレートで付けたタグ `Name`）で探す出力にしました。
 - プロバイダーの版の公開日は、api.opentofu.org に届かず確かめていません。最新（aws 6.73.0、azurerm 5.14.0）ではなく、少し前の aws 6.70.0 と azurerm 5.11.0 を選びました。
 - OpenTofu の導入スクリプトが行う署名の確認（cosign か GnuPG）はしていません。SHA256SUMS のハッシュだけで確かめました。SHA256SUMS そのものは同じリリースから取ったものです。
-- GitHub Actions のランナーから registry.opentofu.org と GitHub のリリースに届くかは、CI のジョブを写したあとで分かります。
 - Terraform で `deploy/cloud/` の試験を通すには、mock に `override_during = plan` を書いた別の試験が要ります。作っていません。
 
 - Azure の料金のページと、AWS の EC2 のオンデマンドの料金表は、金額を JavaScript で入れていて、curl で取ったページに金額がありませんでした。Azure の金額と、ノードの金額は確かめていません。Route 53 と Azure DNS の料金のページは読んでいません。
