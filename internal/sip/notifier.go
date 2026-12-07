@@ -68,16 +68,15 @@ func AcceptSubscription(subscribe *Message, expires time.Duration, contact strin
 }
 
 // ErrBadEvent is what ReceiveSubscribe returns for a SUBSCRIBE whose
-// Event differs from the subscription's. The notifier answers it with
-// 489 (Bad Event) (RFC 6665 4.2.1.1): a second subscription in the same
-// dialog is not supported here.
+// Event differs from the subscription's: a second subscription in the
+// same dialog is not supported here. RefusalStatus gives its response.
 var ErrBadEvent = errors.New("sip: SUBSCRIBE for another event in the dialog")
 
 // ReceiveSubscribe is RFC 6665 4.2.1.4 for a SUBSCRIBE within the
 // subscription's dialog: a refresh, or an unsubscribe when expires is 0.
 // It returns the 200, after which the caller sends a NOTIFY at once
-// (4.2.1.2). A request out of order gives ErrOutOfOrder, which the
-// caller answers with 500 (RFC 3261 12.2.2); nothing changes then.
+// (4.2.1.2). On an error, which the caller answers with RefusalStatus,
+// nothing changes.
 func (n *NotifierSubscription) ReceiveSubscribe(req *Message, expires time.Duration, now time.Time) (*Message, error) {
 	if !sameEvent(req.Get("Event"), n.Event) {
 		return nil, ErrBadEvent

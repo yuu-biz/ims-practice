@@ -2,6 +2,7 @@ package sip
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"testing"
@@ -167,6 +168,28 @@ func TestReceiveRequestKeepsTheOrder(t *testing.T) {
 	// A BYE is no target refresh request.
 	if d.RemoteTarget != callerAt {
 		t.Errorf("remote target = %s after a BYE, want %s", d.RemoteTarget, callerAt)
+	}
+}
+
+// TestRefusalStatus: the status code of the response to a request that
+// the dialog refused depends on why it refused it, also when the error
+// wraps the reason.
+func TestRefusalStatus(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		err  error
+		want int
+	}{
+		{"SUBSCRIBE for another event", ErrBadEvent, 489},
+		{"wrapped SUBSCRIBE for another event", fmt.Errorf("SUBSCRIBE: %w", ErrBadEvent), 489},
+		{"out of order", ErrOutOfOrder, 500},
+		{"wrapped out of order", fmt.Errorf("NOTIFY: %w", ErrOutOfOrder), 500},
+		{"Contact that does not read", fmt.Errorf("%w: %q", errMalformedTarget, "sip:"), 400},
+		{"unrelated error", errors.New("CSeq: no sequence number"), 400},
+	} {
+		if got := RefusalStatus(c.err); got != c.want {
+			t.Errorf("%s: RefusalStatus(%v) = %d, want %d", c.name, c.err, got, c.want)
+		}
 	}
 }
 
