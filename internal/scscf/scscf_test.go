@@ -1370,6 +1370,71 @@ func TestRegisterWithALaterContactThatDoesNotReadGets400(t *testing.T) {
 	}
 }
 
+// TestRegisterWithReadableLaterContactsIsAccepted: the check of a later
+// Contact refuses only a value that does not read, so a REGISTER whose
+// later Contacts all read is challenged and accepted as before, and the
+// S-CSCF binds the first Contact alone. The later Contacts below are
+// valid in RFC 3261 25.1 and 20.10, though each is easy to split wrongly:
+// another scheme, a quoted display name with a comma, a quoted feature-tag
+// value that holds angle brackets and a comma, two Contacts in one row,
+// and an IPv6 host.
+func TestRegisterWithReadableLaterContactsIsAccepted(t *testing.T) {
+	for _, c := range []struct{ name, later string }{
+		{"another scheme", "<tel:+12025550100>"},
+		{"display name with a comma", `"Doe, John" <sip:ue@192.0.2.11>`},
+		{"feature tags with brackets and a comma in a quoted value", `<sip:ue@192.0.2.12>;+sip.instance="<urn:gsma:imei:35209900-176148-0>";+g.3gpp.icsi-ref="urn%3Aurn-7%3A3gpp-service.ims.icsi.mmtel";reg-id=1`},
+		{"two Contacts in one row", "<sip:ue2@192.0.2.20>, <sip:ue3@192.0.2.21>"},
+		{"IPv6 host", "<sip:ue@[2001:db8::1]:5060>"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness(t, Config{})
+			h.extra = []sip.HeaderField{{Name: "Contact", Value: c.later}}
+			callID := sip.NewCallID()
+			r := h.register(callID, 1, 600000, initial)
+			if r.StatusCode != 401 {
+				t.Fatalf("initial registration got %d, want 401", r.StatusCode)
+			}
+			auth, _ := answer(t, r, password, "ip-assoc-pending")
+			r = h.register(callID, 2, 600000, auth)
+			if r.StatusCode != 200 {
+				t.Fatalf("registration got %d, want 200", r.StatusCode)
+			}
+			if got := r.GetAll("Contact"); len(got) != 1 || !strings.HasPrefix(got[0], "<"+ueContact+">") {
+				t.Errorf("the 200 lists the contacts %q, want the first one alone", got)
+			}
+			if stored, ok, _ := h.store.Registration(context.Background(), impi); !ok || stored.Contact != ueContact {
+				t.Errorf("stored contact = %q, want the first one, %s", stored.Contact, ueContact)
+			}
+		})
+	}
+}
+
+// TestRegisterWithALoneWildcardRemovesTheBinding: "Contact: *" with
+// Expires: 0 and nothing else removes every binding of the user (RFC 3261
+// 10.2.2), and the S-CSCF tells the HSS of the de-registration.
+func TestRegisterWithALoneWildcardRemovesTheBinding(t *testing.T) {
+	h := newHarness(t, Config{})
+	callID := sip.NewCallID()
+	r := h.register(callID, 1, 600000, initial)
+	auth, _ := answer(t, r, password, "ip-assoc-pending")
+	if r := h.register(callID, 2, 600000, auth); r.StatusCode != 200 {
+		t.Fatalf("registration got %d, want 200", r.StatusCode)
+	}
+
+	h.contact = "*"
+	dereg := `Digest username="` + impi + `", realm="` + domain + `", nonce="", uri="sip:` + domain + `", response="", integrity-protected="ip-assoc-yes"`
+	if r := h.register(callID, 3, 0, dereg); r.StatusCode != 200 {
+		t.Fatalf("wildcard de-registration got %d, want 200", r.StatusCode)
+	}
+	if _, ok, err := h.store.Registration(context.Background(), impi); err != nil || ok {
+		t.Errorf("the registration is still stored after the wildcard de-registration (%v, %v)", ok, err)
+	}
+	want := []cx.ServerAssignmentType{cx.AssignRegistration, cx.UserDeregistration}
+	if got := h.hss.assignments(); !slices.Equal(got, want) {
+		t.Errorf("SARs = %v, want %v", got, want)
+	}
+}
+
 // TestRegisterBindsAContactOfAnotherSchemeOrInIPv6: the check of the
 // Contact refuses only a sip URI that does not read. A Contact may hold
 // any scheme (RFC 3261 10.2.1), and an IPv6 address in brackets is a
