@@ -21,7 +21,7 @@ This glossary lists the abbreviations used in this project. Each entry has an En
 | MRF | Multimedia Resource Function | A node that plays announcements and tones and mixes conference audio. It has two parts, the MRFC and the MRFP. | 音声ガイダンスやトーンを流し、会議の音声を合成するノード。MRFC と MRFP の 2 つに分かれる。 |
 | MRFC | Multimedia Resource Function Controller | The SIP side of the MRF. It controls the MRFP over the Mp reference point (TS 23.333). | MRF の SIP の側。Mp 参照点で MRFP を制御する（TS 23.333）。 |
 | MRFP | Multimedia Resource Function Processor | The media side of the MRF. It plays the audio and mixes the streams that the MRFC asks for. | MRF のメディアの側。MRFC の指示で音声を流し、複数の音声を合成する。 |
-| IMS-ALG | IMS Application Level Gateway | The P-CSCF function that controls the IMS-AGW. | IMS-AGW を制御する P-CSCF の機能。 |
+| IMS-ALG | IMS Application Level Gateway | The P-CSCF function that controls the IMS-AGW, and the IBCF function that controls the TrGW (TS 24.229 6.7). | IMS-AGW を制御する P-CSCF の機能と、TrGW を制御する IBCF の機能（TS 24.229 6.7）。 |
 | Context / Termination | H.248 context and termination | The model of a media gateway: a context joins terminations, and each termination is one place where media goes in and out, such as a UDP port. The media relay of this project uses the same words. | メディアゲートウェイの考え方。コンテキストがターミネーションをつなぎ、ターミネーションは UDP のポートのようなメディアの出入り口の 1 つ。このプロジェクトのメディア中継ノードも同じ言葉を使う。 |
 | IMS-AGW | IMS Access Gateway | The media relay at the edge of the IMS, controlled by the IMS-ALG over the Iq reference point. | IMS の入口にあるメディア中継装置。IMS-ALG が Iq 参照点で制御する。 |
 | BGCF | Breakout Gateway Control Function | The node that chooses where to send a call that leaves the IMS. | IMS の外へ出る呼の行き先を選ぶノード。 |
