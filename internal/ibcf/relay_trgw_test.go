@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/yuu-biz/ims-practice/internal/agw"
+	"github.com/yuu-biz/ims-practice/internal/b2bua"
 	"github.com/yuu-biz/ims-practice/internal/interconnect"
 	"github.com/yuu-biz/ims-practice/internal/openapitest"
 	"github.com/yuu-biz/ims-practice/internal/rtp"
@@ -179,6 +180,124 @@ func TestTrGWPeerSendsToTheNewAddressOfThePeer(t *testing.T) {
 	sendRTP(t, after, c.Peer, []byte("moved"))
 	if got := rtptest.Next(t, home, 2*time.Second, "the peer's voice from its new port"); !bytes.Equal(got.Payload, []byte("moved")) {
 		t.Fatalf("the home network got %q", got.Payload)
+	}
+}
+
+// TestTrGWPeerGoesBackWhenTheMoveOfThePeerFails: a re-INVITE of the
+// peer moves its media to another port, and the termination towards the
+// peer sends there while the offer is on its way (TS 29.162 9.1.1.2).
+// The offer then gets no 2xx beyond the IBCF, as a 488 or a 487 after a
+// CANCEL, which leaves the session on the old port (RFC 3261 14.1). So
+// the termination sends to the old port again, though the last packet of
+// the peer came from the new one.
+func TestTrGWPeerGoesBackWhenTheMoveOfThePeerFails(t *testing.T) {
+	minPort, maxPort := rtptest.PortRange(t, 4)
+	relay, err := agw.NewRelay(netip.MustParseAddr("127.0.0.1"), minPort, maxPort, nil, nil, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer relay.Close()
+	server := httptest.NewServer(openapitest.Load(t, "../agw/openapi.yaml").Handler(t, agw.Handler(relay)))
+	defer server.Close()
+	b := &IBCF{trgw: agw.NewClient(server.URL), store: NewMemoryStore()}
+	c := &call{b: b, crossing: &crossing{direction: interconnect.Entry, log: slog.New(slog.DiscardHandler)}}
+	before, after, home := mediaSocket(t), mediaSocket(t), mediaSocket(t)
+	withSDP := func(m *sip.Message, media netip.AddrPort) *sip.Message {
+		m.Set("Content-Type", "application/sdp")
+		m.Body = sdp.Offer("1", media).Bytes()
+		return m
+	}
+	offer := func(media netip.AddrPort) *sip.Message { return withSDP(&sip.Message{Method: sip.INVITE}, media) }
+	cross := func(m *sip.Message, d interconnect.Direction) {
+		t.Helper()
+		if err := c.throughTrGW(m.Clone(), d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	invite := offer(socketAddr(before))
+	cross(invite, interconnect.Entry)
+	defer b.releaseMedia(*c.media, slog.New(slog.DiscardHandler))
+	cross(withSDP(&sip.Message{StatusCode: 200}, socketAddr(home)), interconnect.Exit)
+	c.agree(interconnect.Exit, offerOf(invite))
+	sendRTP(t, before, c.media.Peer, []byte("hello"))
+	if got := rtptest.Next(t, home, 2*time.Second, "the peer's voice in the home network"); !bytes.Equal(got.Payload, []byte("hello")) {
+		t.Fatalf("the home network got %q", got.Payload)
+	}
+
+	reinvite := offer(socketAddr(after))
+	cross(reinvite, interconnect.Entry)
+	sendRTP(t, home, c.media.Core, []byte("pending"))
+	if got := rtptest.Next(t, after, 2*time.Second, "the home network's voice at the port of the pending offer"); !bytes.Equal(got.Payload, []byte("pending")) {
+		t.Fatalf("the port of the pending offer got %q", got.Payload)
+	}
+	sendRTP(t, after, c.media.Peer, []byte("moved"))
+	if got := rtptest.Next(t, home, 2*time.Second, "the peer's voice from the port of the pending offer"); !bytes.Equal(got.Payload, []byte("moved")) {
+		t.Fatalf("the home network got %q", got.Payload)
+	}
+
+	if !c.Unanswered(reinvite, b2bua.ToCallee) {
+		t.Fatal("the TrGW did not go back")
+	}
+	sendRTP(t, home, c.media.Core, []byte("back"))
+	if got := rtptest.Next(t, before, 2*time.Second, "the home network's voice at the agreed port"); !bytes.Equal(got.Payload, []byte("back")) {
+		t.Errorf("the agreed port got %q, want the voice of the home network", got.Payload)
+	}
+}
+
+// TestTrGWPeerFollowsTheSDPAfterARestart: the TrGW stops while a call
+// goes through it, and is created again on the same ports and the same
+// store. The termination towards the peer sends where the last SDP of
+// the peer said before the restart, and still does not latch: a packet
+// from another source does not move it, and the next SDP of the peer
+// does.
+func TestTrGWPeerFollowsTheSDPAfterARestart(t *testing.T) {
+	minPort, maxPort := rtptest.PortRange(t, 4)
+	store := agw.NewMemoryContextStore()
+	serve := func() (*agw.Relay, *httptest.Server) {
+		t.Helper()
+		relay, err := agw.NewRelay(netip.MustParseAddr("127.0.0.1"), minPort, maxPort, nil, store, slog.New(slog.DiscardHandler))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return relay, httptest.NewServer(openapitest.Load(t, "../agw/openapi.yaml").Handler(t, agw.Handler(relay)))
+	}
+	relay, server := serve()
+	b := &IBCF{trgw: agw.NewClient(server.URL)}
+	c, err := b.reserveMedia(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, after, home := mediaSocket(t), mediaSocket(t), mediaSocket(t)
+	cross := func(d interconnect.Direction, media netip.AddrPort) {
+		t.Helper()
+		m := &sip.Message{Method: sip.UPDATE, Body: sdp.Offer("1", media).Bytes()}
+		if _, err := b.throughTrGW(m, c, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cross(interconnect.Entry, socketAddr(before))
+	cross(interconnect.Exit, socketAddr(home))
+	server.Close()
+	relay.Close()
+
+	relay, server = serve()
+	defer relay.Close()
+	defer server.Close()
+	b.trgw = agw.NewClient(server.URL)
+	defer b.releaseMedia(c, slog.New(slog.DiscardHandler))
+	sendRTP(t, after, c.Peer, []byte("first"))
+	if got := rtptest.Next(t, home, 2*time.Second, "the first packet after the restart in the home network"); !bytes.Equal(got.Payload, []byte("first")) {
+		t.Fatalf("the home network got %q", got.Payload)
+	}
+	sendRTP(t, home, c.Core, []byte("saved"))
+	if got := rtptest.Next(t, before, 2*time.Second, "the home network's voice at the port of the peer's SDP"); !bytes.Equal(got.Payload, []byte("saved")) {
+		t.Errorf("the port of the peer's SDP got %q, want the voice of the home network", got.Payload)
+	}
+
+	cross(interconnect.Entry, socketAddr(after))
+	sendRTP(t, home, c.Core, []byte("moved"))
+	if got := rtptest.Next(t, after, 2*time.Second, "the home network's voice at the peer's new port"); !bytes.Equal(got.Payload, []byte("moved")) {
+		t.Errorf("the peer's new port got %q, want the voice of the home network", got.Payload)
 	}
 }
 
