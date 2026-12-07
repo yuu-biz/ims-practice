@@ -338,7 +338,7 @@ events:
     note: (受け付け)
     fields:
       - Destination-Host: 利用者に登録された IP-SM-GW。HSS が書き入れる
-      - Origin-Host: SC のまま。HSS は SC の Route-Record を足す
+      - Origin-Host: SC のまま。HSS は SC の Route-Record を追加する
   - id: sra1-ip
     msg: SRA
     from: ipsmgw
@@ -466,7 +466,7 @@ events:
     note: (配達)
     fields:
       - Destination-Host: 利用者に登録された IP-SM-GW。HSS が書き入れる
-      - Origin-Host: SC のまま。HSS は SC の Route-Record を足す
+      - Origin-Host: SC のまま。HSS は SC の Route-Record を追加する
   - id: ip-corr
     val: MT Correlation ID
     note: UE 2 の IMSI と組にして置く
@@ -702,7 +702,7 @@ events:
     note: (status report)
     fields:
       - Destination-Host: 利用者に登録された IP-SM-GW。HSS が書き入れる
-      - Origin-Host: SC のまま。HSS は SC の Route-Record を足す
+      - Origin-Host: SC のまま。HSS は SC の Route-Record を追加する
   - id: sra3-ip
     msg: SRA
     from: ipsmgw
@@ -1101,7 +1101,7 @@ events:
     note: (A8)
     fields:
       - Destination-Host: 利用者に登録された IP-SM-GW。HSS が書き入れる
-      - Origin-Host: SC のまま。HSS は SC の Route-Record を足す
+      - Origin-Host: SC のまま。HSS は SC の Route-Record を追加する
   - id: a8-sra-ip
     msg: SRA
     from: ipsmgw
@@ -1510,7 +1510,7 @@ events:
     note: (再送)
     fields:
       - Destination-Host: 利用者に登録された IP-SM-GW。HSS が書き入れる
-      - Origin-Host: SC のまま。HSS は SC の Route-Record を足す
+      - Origin-Host: SC のまま。HSS は SC の Route-Record を追加する
   - id: d1-sra-ip
     msg: SRA
     from: ipsmgw
@@ -1915,8 +1915,8 @@ steps:
     whole: true
     focus: [ue1, ue2, pcscf, icscf, scscf, hss, ipsmgw, sc]
     text: |
-      左の UE から CSCF を通る SIP の道と、右の IP-SM-GW、SC、HSS が Diameter で話す道があります。
-      IP-SM-GW が 2 つの道をつなぎます。
+      左の UE から CSCF を通る SIP の経路と、右の IP-SM-GW、SC、HSS が Diameter で話す経路があります。
+      IP-SM-GW が 2 つの経路をつなぎます。
   - id: ues
     title: UE 1 と UE 2（172.28.0.100、101）
     focus: [ue1, ue2]
@@ -1934,7 +1934,7 @@ steps:
     title: IP-SM-GW（172.28.0.70）
     focus: [ipsmgw]
     text: |
-      SMS over IP のアプリケーションサーバー（AS）です。SIP と SMS の網の言葉の両方を話します。
+      SMS over IP のアプリケーションサーバー（AS）です。SIP と SMS の網の言葉を、両方とも話します。
       番号は `+12025550199` です。
   - id: sc
     title: SC（172.28.0.71）
@@ -1958,7 +1958,7 @@ steps:
 | HSS | 172.28.0.10 | iFC を渡し（Cx）、IP-SM-GW に Sh で、SC に S6c で応答する。 |
 
 - SC のアドレスは `+12025550100`、IP-SM-GW の番号は `+12025550199` です。
-- CSCF は SIP を中継するだけです。ショートメッセージには、SIP と SMS の網の言葉の両方を話すノードが要ります。それが IP-SM-GW です。
+- CSCF は SIP を中継するだけです。ショートメッセージには、SIP と SMS の網の言葉を両方とも話すノードが要ります。それが IP-SM-GW です。
 - IP-SM-GW は、ショートメッセージを SGd で SC に渡します。UE 宛のものは、SC が SGd で戻します。SC は、宛先をどのノードが担当しているかを S6c で HSS に問い合わせます。SMS-SC、SMS-IWMSC、SMS-GMSC は 1 つのノードです。
 
 > 手順書 [「登場するノード」](../../../docs/guide/ja/sms.md#登場するノード) と [「AS が要る理由と SC の役割」](../../../docs/guide/ja/sms.md#as-が要る理由と-sc-の役割)。TS 24.341 5.3.3。TS 23.204 5.2.4。TS 23.040 4.1、6.1。
@@ -2079,7 +2079,7 @@ steps:
     active: ov-m5
     detail: []
     text: |
-      SC は status report を、ふつうのショートメッセージと同じ道で送信者に届けます。
+      SC は status report を、ふつうのショートメッセージと同じ経路で送信者に届けます。
       status report は受信者に届いたことを伝えます。
 ```
 
@@ -2283,13 +2283,13 @@ steps:
     only: [m1-ue1-p, m1-p-s, m1-s-ip, ofr, srr1, srr1-fwd, sra1-ip, sra1, ofa]
     active: ''
     detail: []
-    text: SIP の道で IP-SM-GW に着いたショートメッセージは、SGd で SC に渡りました。次は submit report が UE 1 に戻ります。
+    text: SIP の経路で IP-SM-GW に着いたショートメッセージは、SGd で SC に渡りました。次は submit report が UE 1 に戻ります。
 ```
 
 | 見るもの | 見どころ |
 | --- | --- |
 | OFR と OFA | IP-SM-GW が SMS-SUBMIT を SGd でサービスセンタに渡し、その応答に submit report が入る。 |
-| SRR と SRA | サービスセンタが、受信者の番号を持つ利用者がいるかを S6c で HSS に問い合わせる。HSS は SC の Route-Record を足して SRR を IP-SM-GW に回し、SRA は User-Name に MT Correlation ID を入れて IP-SM-GW から返る。 |
+| SRR と SRA | サービスセンタが、受信者の番号を持つ利用者がいるかを S6c で HSS に問い合わせる。HSS は SC の Route-Record を追加して SRR を IP-SM-GW に回し、SRA は User-Name に MT Correlation ID を入れて IP-SM-GW から返る。 |
 
 フィルタは `diameter.cmd.code in {8388645, 8388647} || sip.In-Reply-To` です。次のスライドの submit report も残ります。
 
@@ -2409,7 +2409,7 @@ steps:
     only: [sc-make, srr2, srr2-fwd, sra2-ip, sra2, tfr]
     active: ''
     detail: []
-    text: SC は HSS の応答で IP-SM-GW を知り、TFR で配達を頼みました。ここから先は SIP の道で UE 2 に届けます。
+    text: SC は HSS の応答で IP-SM-GW を知り、TFR で配達を頼みました。ここから先は SIP の経路で UE 2 に届けます。
 ```
 
 | 見るもの | 見どころ |
@@ -3092,7 +3092,7 @@ steps:
 
 ```ims-scene
 id: summary
-lead: ショートメッセージは SIP の道と Diameter の道を通り、IP-SM-GW が 2 つをつなぎます。
+lead: ショートメッセージは SIP の経路と Diameter の経路を通り、IP-SM-GW が 2 つをつなぎます。
 steps:
   - id: route
     title: UE は SC に宛て、IP-SM-GW が SC に渡す
