@@ -502,7 +502,7 @@ EVS の offer と answer を作るコードを足したときの確認です。
 
 ## 8. アクセス網の境界に 2 つ目の実装を足す
 
-VoLTE の構成は、P-CSCF とアクセス網の結びつきを 1 つの境界の後ろにまとめています。P-CSCF の側は `policy.PolicyControl` で、UE の側は `AccessNetwork` です（調査の時点では、UE の側は入っていません）。5GC の実装は、この 2 つの境界に 2 つ目の実装として入ります。
+VoLTE の構成は、P-CSCF とアクセス網の結びつきを 1 つの境界の後ろにまとめています。P-CSCF の側は `policy.PolicyControl` で、UE の側は `AccessNetwork` です（調査の時点では、UE の側は入っていませんでした。今は `internal/ue/access.go` にあり、EPC のスタブのクライアントが実装しています）。5GC の実装は、この 2 つの境界に 2 つ目の実装として入ります。
 
 | 境界 | VoLTE の実装 | 5GC の実装 |
 | --- | --- | --- |
