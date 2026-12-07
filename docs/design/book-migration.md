@@ -92,6 +92,8 @@
 | 簡略化していること | SIMPLIFIED を一覧するコマンドは任意の再現のスライドへ移した | 移動 | `slides/decks/ja/07-mmtel.md#自分で動かす場合試験と後片付け` | `grep -rn "SIMPLIFIED:" internal/mmtel` |
 | CFNR（誰も応答しない） | キャプチャで時間を測る課題を、タイマーの長さがその時間を決めるという説明にした。本文で関数と試験から説明した | 課題から解説へ | `slides/decks/ja/07-mmtel.md#cfnr` `docs/book/ja/mmtel.md#cfnrタイマーが-cancel-の時刻を決める` | `タイマーの長さ` `NoReplyTimer` |
 | 3 つのダイアログはキャプチャでどう見えるか | 認証の「問い」「答え」、Diameter と SIP の「答え」、「尋ねる」「覚える」を、Book と同じ「チャレンジ」「認証応答」「応答」「問い合わせる」「保持する」「記録する」に改めた。セルの意味は変えていない | 訂正 |  | `AS が答え、同じ Reason を付けた新しい BYE を次に送る。` |
+| OIR（発信者が識別子を隠す） | ヘッダを「足し」を、Book と同じ「追加し」に改めた。セルの意味は変えていない | 訂正 |  | `` `Privacy: id` を足し、From を `"Anonymous" <sip:anonymous@anonymous.invalid>` にする。P-Asserted-Identity は残す。 `` |
+| CFNR（誰も応答しない） | 「途中の CSCF も写す」を、英語版と同じく「各 CSCF がコピーする」に改めた。行が折り返さず、文字を縮めずに収まる。セルの意味は変えていない | 訂正 |  | `` `Reason: SIP;cause=408;text="Request Timeout"`。途中の CSCF も写す。 `` |
 
 ## en/07-mmtel.md
 
@@ -129,6 +131,7 @@
 | 呼び出し音を止めて比べる | 「見比べてください」を、比べると何が分かるかを言う文にした | 再編集 | `slides/decks/ja/08-mrf.md#呼び出し音を止めて比べる` `docs/book/ja/mrf.md#応答で止めメディアを着信者に移す` | `ほかは何も変わらない` |
 | 簡略化していること | SIMPLIFIED を一覧するコマンドは任意の再現のスライドへ移した | 移動 | `slides/decks/ja/08-mrf.md#自分で動かす場合キャプチャと後片付け` | `grep -rn "SIMPLIFIED:" internal/mmtel internal/mrfc` |
 | 簡略化していること | 混ぜ合わせがためる量を、20 ms のパケット 3 つ分と書いていた。answer の `a=maxptime:240` のとおり、参加者は 240 ms までのパケットを送れる。そのため MRFP は、パケットの数ではなく、パケットの間隔から見込める量のほかに 40 ms までをためる。表の行をその量に改めた | 訂正 | `slides/decks/ja/08-mrf.md#簡略化していること` | `混ぜ合わせは PCMU だけを扱い、ジッタのために 3 フレームだけをためる。CSRC の一覧を書かず、RTCP も送らない。` |
+| 割込通話と保留 | 「の」が 4 つ続くセルを言い換えた。セルの意味は変えていない | 訂正 |  | `` この Alert-Info はありません。`hss.yaml` の CW の事業者の設定が、発信者に知らせないとしています（4.5.5.2.3）。 `` |
 
 ## en/08-mrf.md
 
