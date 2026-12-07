@@ -28,13 +28,13 @@ H.248 も並べるのは、標準のメディア制御のプロトコルを学�
 
 H.248 の範囲は、3GPP のプロファイルが使うものに限ります。Iq（TS 29.334）、Ix（TS 29.238）、Mp（TS 29.333）です。ITU-T の勧告は H.248.1 です。IETF での名前は Megaco（RFC 3525）で、今は Historic です。
 
-独自の API も H.248 の Add、Modify、Subtract、Notify に写せる形にしてあります（[mmtel-mrf.md](mmtel-mrf.md)）。
+独自の API も H.248 の Add、Modify、Subtract、Notify に対応づけられる形にしてあります（[mmtel-mrf.md](mmtel-mrf.md)）。
 
 ## 参照点ごとのインタフェース
 
 制御する側のノードが、自分の参照点の操作をインタフェースとして宣言します。P-CSCF の `pcscf.Relay`（Iq）、MRFC の `mrfc.MRFP`（Mp）、IBCF の `ibcf.TrGW`（Ix）です。HTTP のクライアント `*agw.Client` と、H.248 の `*mediactl.Controller` の両方が、3 つとも実装します。どちらをノードに渡しても動きます。
 
-操作の名前は H.248 のコマンドの名前です。コンテキストを丸ごと消す操作は `Subtract`、1 つのターミネーションを足す操作と消す操作は `AddTermination` と `SubtractTermination` です。型は `internal/agw` のもの（`agw.TerminationRequest`、`agw.Context`、`agw.Termination` など）を使い、`mediactl` には同じ意味の型を置きません。`mediactl` は `agw` を参照しますが、`agw` は `mediactl` も `h248` も参照しません。
+操作の名前は H.248 のコマンドの名前です。コンテキストを丸ごと消す操作は `Subtract`、1 つのターミネーションを追加する操作と消す操作は `AddTermination` と `SubtractTermination` です。型は `internal/agw` のもの（`agw.TerminationRequest`、`agw.Context`、`agw.Termination` など）を使い、`mediactl` には同じ意味の型を置きません。`mediactl` は `agw` を参照しますが、`agw` は `mediactl` も `h248` も参照しません。
 
 各操作が当たる手順は次のとおりです。
 
@@ -58,7 +58,13 @@ H.248 の範囲は、3GPP のプロファイルが使うものに限ります。
 - `Modify` と `Subtract` は error だけを返します。H.248 の Modify の応答は、求めた記述子のほかに何も持たず、Iq の Subtract の応答には統計がないためです（TS 29.334 5.7.7、Table 5.7.7.2）。HTTP の API はどちらにもターミネーションやコンテキストを返しますが、クライアントは読みません。
 - `SubtractTermination` は、ターミネーションが運んだ RTP のパケットの数を、`agw.Termination` の `Packets`（rtp/pr）と `PacketsSent`（rtp/ps）で返します。コンテキストが一緒に消えたかどうかも返しますが、Mp の Subtract の応答はこれを伝えません。そのため Controller はいつも false を返します。MRFC は、次の `AddTermination` が `agw.ErrNoContext` で失敗したときに、会議のコンテキストが消えたことを知ります（`attach`）。それまで、会議の記録は Store に残ります。
 - 空の `Mode` は、Add では sendrecv、Modify では今のモードのままです。H.248 では、モードの無い Add は Inactive になるので、Controller は Add に必ず StreamMode を書きます。Mp の Modify にモードが無ければ、LocalControl の記述子を書きません。MRFC が ACK のあとで音声ガイダンスを始める Modify がこれに当たります。Iq の IMS-AGW はメディアを両方向に通すので、Iq の Controller は Modify にも sendrecv を書きます。
-- ラッチは `agw.TerminationRequest` の `Latch` で決めます。値は ipnapt/latch の napt の 3 つ（`off`、`latch`、`relatch`）と、信号の無い Signals に当たる `stop` です（H.248.37 6.3.1.1.1、6.6.4）。空の `Latch` は、Add ではラッチ（`latch`）、Modify では今のラッチのままです。H.248 では、信号の無い Add はラッチしないので（6.6.1）、Iq の Controller は `Latch` の無い Add に `napt = LATCH` を書き、`off` と `stop` の Add には Signals を書きません。Modify には `Latch` があるときだけ Signals を書き、`stop` は空の Signals にします。Gateway は逆に、信号の無い Add を `off` として、Signals の無い Modify を空の `Latch` として中継ノードに渡します。Mp には ipnapt が無いので、Mp の Controller は `Latch` を断り、Mp の Gateway は Add を `off` で渡します。P-CSCF は、UE 側のターミネーションを `Latch` 無しで（ラッチして）、網の側を `off` で Add します。NAT の内側にいる可能性があるのは UE だけで、網の側の相手は通話の途中で替わるためです。たとえば CAT の呼では、応答のあと MRFP に代わって着信者の SDP が届きます。網の側がラッチしていると、新しい SDP の宛先より MRFP の送信元が勝ち、発信者の声が着信者に届きません。UE 側のターミネーションの宛先を替える Modify には、P-CSCF が `relatch` を付けます。ラッチしたターミネーションは、あとから届いた Remote の記述子によらず、ラッチしたアドレスへ送り続けるためです（6.6.2、6.6.4）。ゲートウェイが相手の移動に付いていくのは、コントローラが移動のたびにそれを求めたときだけで（1.1.1）、UE が再オファーや応答の SDP で知らせる移動がこれに当たります。`latch` ではなく `relatch` にしたのは、`latch` が最初に届いたパケットの送信元を取るので（6.6.2）、UE が前のポートから送ったパケットがまだ飛んでいるとそこに留まるためです。再交渉のオファーが 2xx をもらえず、セッションがその前の状態に戻るときも（RFC 3261 14.1）、戻る先への移動として `relatch` を付けます。宛先の替わらない Modify には付けません。ラッチし直しが待ち続け、ほかの送信元から届いたパケットで宛先が動くためです。IBCF も、ホーム網の側を `off` で Add します。相手網の側と MRFC は `Latch` を決めないので、中継ノードはラッチします。中継ノードは `off` のターミネーションを保存先に残し、作り直したあとも `off` で開き直します。
+- ラッチは `agw.TerminationRequest` の `Latch` で決めます。値は ipnapt/latch の napt の 3 つ（`off`、`latch`、`relatch`）と、信号の無い Signals に当たる `stop` です（H.248.37 6.3.1.1.1、6.6.4）。空の `Latch` は、Add ではラッチ（`latch`）、Modify では今のラッチのままです。H.248 では、信号の無い Add はラッチしないので（6.6.1）、Iq の Controller は `Latch` の無い Add に `napt = LATCH` を書き、`off` と `stop` の Add には Signals を書きません。Modify には `Latch` があるときだけ Signals を書き、`stop` は空の Signals にします。Gateway は逆に、信号の無い Add を `off` として、Signals の無い Modify を空の `Latch` として中継ノードに渡します。Mp には ipnapt が無いので、Mp の Controller は `Latch` を断り、Mp の Gateway は Add を `off` で渡します。
+
+  P-CSCF は、UE 側のターミネーションを `Latch` 無しで（ラッチして）、網の側を `off` で Add します。NAT の内側にいる可能性があるのは UE だけで、網の側の相手は通話の途中で替わるためです。たとえば CAT の呼では、応答のあと MRFP に代わって着信者の SDP が届きます。網の側がラッチしていると、新しい SDP の宛先より MRFP の送信元が勝ち、発信者の声が着信者に届きません。
+
+  UE 側のターミネーションの宛先を替える Modify には、P-CSCF が `relatch` を付けます。ラッチしたターミネーションは、あとから届いた Remote の記述子によらず、ラッチしたアドレスへ送り続けるためです（6.6.2、6.6.4）。ゲートウェイが相手の移動に付いていくのは、コントローラが移動のたびにそれを求めたときだけで（1.1.1）、UE が再オファーや応答の SDP で知らせる移動がこれに当たります。`latch` ではなく `relatch` にしたのは、`latch` が最初に届いたパケットの送信元を取るので（6.6.2）、UE が前のポートから送ったパケットがまだ飛んでいるとそこに留まるためです。再交渉のオファーが 2xx をもらえず、セッションがその前の状態に戻るときも（RFC 3261 14.1）、戻る先への移動として `relatch` を付けます。宛先の替わらない Modify には付けません。ラッチし直しが待ち続け、ほかの送信元から届いたパケットで宛先が動くためです。
+
+  IBCF も、ホーム網の側を `off` で Add します。相手網の側と MRFC は `Latch` を決めないので、中継ノードはラッチします。中継ノードは `off` のターミネーションを保存先に残し、作り直したあとも `off` で開き直します。
 - コーデックと帯域（m= 行の形式と b=AS）は、`agw.TerminationRequest` の `LocalMedia` と `RemoteMedia` に入れます。中継ノードはトランスコードしないので、HTTP の API はこれを運びません。Controller は Local と Remote の記述子に書きます。
 - Mp の Add では、ターミネーションの ID を MRFP が選びます（CHOOSE）。Controller は、ID を指定した要求を断ります。
 - 拒否されたコマンドは、`errors.Is` で `agw` のエラーと見分けられます。411 は `agw.ErrNoContext`、430 と 435 は `agw.ErrNoContext` と `agw.ErrNoTermination`、510 は `agw.ErrNoPort`、449 は `agw.ErrUnknownAnnouncement` に当たります。どれも、Gateway が中継ノードのそのエラーに返すコードです。449 は知らないパラメータの値を表すコードです。Controller は、送る信号のほかのパラメータを送る前に確かめるので、Controller の呼び出し元にとって 449 は、MRFP が持たない音声ガイダンスを意味します。Controller が使えるゲートウェイを持たないときと、505 のときは `mediactl.ErrUnavailable` です。
@@ -72,7 +78,7 @@ H.248 の範囲は、3GPP のプロファイルが使うものに限ります。
 
 ### ゲートウェイの側
 
-`mediactl.Gateway` は、受けたコマンドを、`mediactl.Relay`（Iq）か `mediactl.Processor`（Mp）を呼んで実行します。これはゲートウェイが自分で宣言するインタフェースで、操作と型は `pcscf.Relay` と `mrfc.MRFP` と同じです。そのため、`*agw.Client` を Gateway の後ろに置くこともできます。写しを置くのは意図してのことです。ゲートウェイの側が、メディアを制御するノードのパッケージ（`pcscf`、`mrfc`）に依存しないようにするためです。Mp の Gateway は、Processor に頼むターミネーションに `t<n>` の ID を付けます。`n` は H.248 のターミネーションの ID（`ip/<context>/<n>`）の番号です。Add が返すコンテキストは ID の map なので、こうして各ターミネーションを見つけます。
+`mediactl.Gateway` は、受けたコマンドを、`mediactl.Relay`（Iq）か `mediactl.Processor`（Mp）を呼んで実行します。これはゲートウェイが自分で宣言するインタフェースで、操作と型は `pcscf.Relay` と `mrfc.MRFP` と同じです。そのため、`*agw.Client` を Gateway の後ろに置くこともできます。コピーを置くのは意図してのことです。ゲートウェイの側が、メディアを制御するノードのパッケージ（`pcscf`、`mrfc`）に依存しないようにするためです。Mp の Gateway は、Processor に頼むターミネーションに `t<n>` の ID を付けます。`n` は H.248 のターミネーションの ID（`ip/<context>/<n>`）の番号です。Add が返すコンテキストは ID の map なので、こうして各ターミネーションを見つけます。
 
 ### 設定でどちらの実装を使うかを決める
 
@@ -104,9 +110,9 @@ H.248 の範囲は、3GPP のプロファイルが使うものに限ります。
 
 ### 確かめ方
 
-実装の組み合わせは、各インタフェースの隣の試験のファイル（`internal/pcscf/relay_test.go`、`internal/mrfc/mrfp_test.go`、`internal/ibcf/trgw_test.go`）で、コンパイルのときに確かめます。確かめを試験のファイルに置くので、P-CSCF、MRFC、IBCF の本体は `mediactl` を参照しません。
+実装の組み合わせは、各インタフェースの隣にある試験のファイル（`internal/pcscf/relay_test.go`、`internal/mrfc/mrfp_test.go`、`internal/ibcf/trgw_test.go`）で、コンパイルのときに確かめます。確かめを試験のファイルに置くので、P-CSCF、MRFC、IBCF の本体は `mediactl` を参照しません。
 
-ゲートウェイの側の写しは、`internal/h248/mediactl/interfaces_test.go` で確かめます。`mediactl.Relay` と `pcscf.Relay`、`mediactl.Processor` と `mrfc.MRFP` を、互いに代入できることを確かめるので、どちらかにだけメソッドが増えるとコンパイルが通りません。こうして写しとノードのインタフェースを同じに保ちます。`*agw.Client` が `mediactl.Relay` と `mediactl.Processor` を実装することも、同じファイルで確かめます。このファイルは外部の試験のパッケージ（`mediactl_test`）なので、`mediactl` の本体は `pcscf` と `mrfc` を参照しません。
+ゲートウェイの側のコピーは、`internal/h248/mediactl/interfaces_test.go` で確かめます。`mediactl.Relay` と `pcscf.Relay`、`mediactl.Processor` と `mrfc.MRFP` を、互いに代入できることを確かめるので、どちらかにだけメソッドが増えるとコンパイルが通りません。こうしてコピーとノードのインタフェースを同じに保ちます。`*agw.Client` が `mediactl.Relay` と `mediactl.Processor` を実装することも、同じファイルで確かめます。このファイルは外部の試験のパッケージ（`mediactl_test`）なので、`mediactl` の本体は `pcscf` と `mrfc` を参照しません。
 
 ## P-CSCF の通過ごとのコンテキスト
 
@@ -137,7 +143,7 @@ P-CSCF は、発信側の UE と着信側の UE の両方を担当すること�
 ほかに、次の 3 つの案も考えましたが、採りませんでした。
 
 - SDP を中継ノードのアドレスに書き換えて 2xx を転送し、ACK と BYE は UE に任せる案。中継ノードにはこのダイアログのアンサーが通っていないので、UE の RTP を相手へ送れません。それなのに、SDP には中継ノードのアドレスを書くことになります。
-- 別のダイアログにも中継ノードのコンテキストと Rx のセッションを足して、2xx を UE に送る案。1 つの INVITE に確立したダイアログがいくつもでき、P-CSCF がダイアログを保存する形と解放の手順が変わります。この網の S-CSCF は INVITE を分岐しないので、そこまで作る理由がありません。
+- 別のダイアログにも中継ノードのコンテキストと Rx のセッションを追加して、2xx を UE に送る案。1 つの INVITE に確立したダイアログがいくつもでき、P-CSCF がダイアログを保存する形と解放の手順が変わります。この網の S-CSCF は INVITE を分岐しないので、そこまで作る理由がありません。
 - 未決の論点として残す案。根拠になる条項は見つかりませんでした。それでも、ほかの選び方には上の問題があるので、残さずに今の作りに決めました。
 
 別のダイアログの中の要求も、呼を変えません。P-CSCF はダイアログを Call-ID と UE のタグを鍵にして保存するので、そうした要求も呼のダイアログに行き着きます。UE が 2xx を受け取ったあとは、P-CSCF は相手のタグでダイアログを見分けます（`internal/pcscf/dialog.go`、`internal/pcscf/session.go`）。BYE は先へ送り、その応答が 481 でも、呼のダイアログは終えません。SDP の入った要求には、P-CSCF が自分で 500 を返します。中継ノードのコンテキストに通せば呼のメディアが移り、そのまま送れば中継ノードを通らないためです。
