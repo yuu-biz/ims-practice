@@ -33,7 +33,9 @@ CLEANED = (
     r"CONTRIBUTING\.md",
     r"docs/[a-z-]+\.md",
     r".*\.ja\.md",
-    r"docs/(book/ja|guide/ja|background)/.*\.md",
+    # The table that maps the old decks quotes them word for word, so it
+    # stays out.
+    r"docs/(book/ja|guide/ja|background|design)/(?!book-mig).*\.md",
 )
 
 # A match right after 「 names the word: 「資源」 or 「（か X）」.
