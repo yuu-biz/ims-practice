@@ -116,6 +116,17 @@ func (s OfferState) Next(e OfferEvent) (OfferState, error) {
 	}
 }
 
+// ReliableNonFailure reports whether resp, a response to a request with
+// an offer or to an INVITE without one, is a reliable non-failure
+// response: a 2xx, or a reliable provisional response. Only the session
+// description of such a response is the answer to the offer of the
+// request, or the offer for an INVITE without one (RFC 3261 13.2.1, 14.1,
+// RFC 3262 5). A provisional response that is not reliable may carry the
+// same answer before it, as a preview that answers nothing.
+func ReliableNonFailure(resp *Message) bool {
+	return resp.StatusCode/100 == 2 || resp.StatusCode < 200 && resp.Requires(Option100rel)
+}
+
 // GlareDelay is how long a UAC waits before it tries a re-INVITE or an
 // UPDATE again after a 491 (Request Pending): 2.1 to 4 seconds when it
 // owns the Call-ID of the dialog, 0 to 2 seconds when the peer does, in

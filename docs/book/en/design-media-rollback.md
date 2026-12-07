@@ -106,7 +106,7 @@ For a request that carries the offer, these values change only when an answer is
 [internal/pcscf/session.go](../../../internal/pcscf/session.go)
 
 ```go
-		if resp.StatusCode < 200 && !resp.Requires(sip.Option100rel) {
+		if !sip.ReliableNonFailure(resp) {
 			// The SDP of a provisional response that is not reliable is no
 			// answer (RFC 3261 13.2.1). The relay sends where it says, so
 			// that early media of the session being renegotiated reaches the
@@ -329,7 +329,7 @@ The P-CSCF decides how to answer the request, and whether the call stays, in `no
 
 ```go
 	resp := refusalOf(st.Request, err, "")
-	keep := !mediaGone(err) && (errors.Is(err, errBody) || errors.Is(err, agw.ErrRejected))
+	keep := errors.Is(err, errBody) || agw.MediaAsBefore(err)
 	if keep && st.Request.Method != sip.PRACK {
 		log.Warn("the SDP of the request is not pointed at the media relay: the request goes no further", "status", resp.StatusCode, "error", err.Error())
 		st.Respond(resp)
@@ -340,7 +340,7 @@ The P-CSCF decides how to answer the request, and whether the call stays, in `no
 	p.release(d.Key, SDPNotRelayed, false, log)
 ```
 
-The input is why the offer could not be put through the relay, `err`. The call stays (`keep`) only when the relay is known to have changed nothing: when the P-CSCF could not read the SDP and asked the relay nothing (`errBody`), or when the relay answered with an error (`ErrRejected`). An error that says the context or the termination is gone (`mediaGone`) is left out, even when the relay answered with it, and so is a context in a relay that this P-CSCF does not list (`errRelayNotListed`): the media are gone, and every later offer would fail the same way. A PRACK is left out too. When the UAS sends the reliable response again, the UAC should not send another PRACK for it (RFC 3262 4), so the reliable response would stay unacknowledged.
+The input is why the offer could not be put through the relay, `err`. The call stays (`keep`) only when the relay is known to have changed nothing: when the P-CSCF could not read the SDP and asked the relay nothing (`errBody`), or when the relay answered with an error (`ErrRejected`) and still holds the media of the call (`agw.MediaAsBefore`). An error that says the context or the termination is gone is left out, even when the relay answered with it, and so is a context in a relay that this P-CSCF does not list (`errRelayNotListed`): the media are gone, and every later offer would fail the same way. A PRACK is left out too. When the UAS sends the reliable response again, the UAC should not send another PRACK for it (RFC 3262 4), so the reliable response would stay unacknowledged.
 
 In every other case the P-CSCF answers the request, with 500 or the like, and then releases the call: a BYE to each party, and the release of the PCRF session and of the relay context.
 
@@ -385,19 +385,13 @@ func (p *PCSCF) finishRelease(r sdpRelease, key DialogKey, final *sip.Message, e
 
 An UPDATE has no ACK, so its release starts once its 2xx has gone (`releaseWhenEnded`). After a 2xx to a re-INVITE, `finishRelease` leaves the release to the ACK. The answer that the relay did not take may also have come in a 183, and the re-INVITE may then end with a final response other than 2xx, or with none. No ACK of a 2xx comes then: the ACK of such a response goes hop by hop (RFC 3261 17.1.1.3), and the server transaction of the P-CSCF takes it (17.2.1). So `finishRelease` sends the BYEs at once, rather than after the wait for the ACK.
 
-The IBCF draws the same line.
+The IBCF draws the same line, with the same `agw.MediaAsBefore`.
 
 [internal/ibcf/call.go](../../../internal/ibcf/call.go)
 
 ```go
 func callStays(err error) bool {
-	switch {
-	case errors.Is(err, errMalformedSDP), errors.Is(err, errNotKept):
-		return true
-	case errors.Is(err, agw.ErrNoContext), errors.Is(err, agw.ErrNoTermination):
-		return false
-	}
-	return errors.Is(err, agw.ErrRejected)
+	return errors.Is(err, errMalformedSDP) || errors.Is(err, errNotKept) || agw.MediaAsBefore(err)
 }
 ```
 
@@ -490,7 +484,7 @@ The responses of the re-INVITE go through this part of `offerInResponse`:
 		// (RFC 3261 13.2.1); the SDP of one that is not reliable shows it
 		// before it comes, and a refusal of the offer after it still
 		// releases the dialog.
-		if resp.StatusCode < 200 && !resp.Requires(sip.Option100rel) {
+		if !sip.ReliableNonFailure(resp) {
 			previewed = sent
 			return
 		}

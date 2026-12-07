@@ -78,6 +78,19 @@ type subtracted struct {
 // the controller unable to tell whether the node carried it out.
 var ErrRejected = errors.New("agw: the media node rejected the request")
 
+// MediaAsBefore reports whether err, the error of a request to a media
+// node, leaves the media of the context as they were before the request:
+// the node answered with an error (ErrRejected), so it carried out none of
+// the request, and the error does not say that the node has no such
+// context or termination (ErrNoContext, ErrNoTermination), as a node that
+// restarted without them answers. Its controller can then let the call
+// go on with the media of the last offer and answer. After any other
+// error the controller cannot tell whether the node carried the request
+// out, or the media of the call are gone already.
+func MediaAsBefore(err error) bool {
+	return errors.Is(err, ErrRejected) && !errors.Is(err, ErrNoContext) && !errors.Is(err, ErrNoTermination)
+}
+
 // rejected is an error that a media node answered with (ErrRejected).
 type rejected struct{ error }
 

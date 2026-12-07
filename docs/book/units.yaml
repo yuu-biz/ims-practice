@@ -556,6 +556,7 @@ units:
       - internal/pcscf/session.go:subsequent
       - internal/pcscf/session.go:renegotiate
       - internal/pcscf/session.go:offerInResponse
+      - internal/sip/offeranswer.go:ReliableNonFailure
       - internal/pcscf/session.go:keepNotRelayed
       - internal/pcscf/session.go:forwardACK
       - internal/pcscf/session.go:answerInRequest
@@ -572,7 +573,7 @@ units:
       - internal/pcscf/dialog.go:answering
       - internal/pcscf/dialog.go:answeringPRACK
       - internal/pcscf/session.go:notRelayed
-      - internal/pcscf/session.go:mediaGone
+      - internal/agw/api.go:MediaAsBefore
       - internal/pcscf/setup.go:authorize
       - internal/agw/api.go:ErrRejected
       - internal/ims/route.go:Finish

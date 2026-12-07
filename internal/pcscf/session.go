@@ -629,7 +629,7 @@ func (p *PCSCF) renegotiate(out *sip.Message, d Dialog, toUE bool, ue netip.Addr
 			}
 			return
 		}
-		if resp.StatusCode < 200 && !resp.Requires(sip.Option100rel) {
+		if !sip.ReliableNonFailure(resp) {
 			// The SDP of a provisional response that is not reliable is no
 			// answer (RFC 3261 13.2.1). The relay sends where it says, so
 			// that early media of the session being renegotiated reaches the
@@ -784,7 +784,7 @@ func (p *PCSCF) offerInResponse(out *sip.Message, d Dialog, toUE bool, ue netip.
 		// (RFC 3261 13.2.1); the SDP of one that is not reliable shows it
 		// before it comes, and a refusal of the offer after it still
 		// releases the dialog.
-		if resp.StatusCode < 200 && !resp.Requires(sip.Option100rel) {
+		if !sip.ReliableNonFailure(resp) {
 			previewed = sent
 			return
 		}
@@ -1031,13 +1031,14 @@ func (p *PCSCF) goBack(rc *RelayContext, side agw.TerminationID, offered netip.A
 //
 // The dialog stays only when the call can go on as it was: when the
 // relay was not asked, as for a body that cannot be read, or when it
-// answered that it carried out nothing (agw.ErrRejected). The media then
-// still take the path of the last offer and answer. Otherwise the
-// P-CSCF releases the dialog, as it does when the relay does not take an
-// answer:
+// answered that it carried out nothing and still holds the media of the
+// call (agw.MediaAsBefore). The media then still take the path of the
+// last offer and answer. Otherwise the P-CSCF releases the dialog, as it
+// does when the relay does not take an answer:
 //   - The relay has lost the context or its termination, or the P-CSCF
-//     lists no relay that holds it (mediaGone). The media of the call are
-//     gone already, and every later offer would fail the same way.
+//     lists no relay that holds it (errRelayNotListed). The media of the
+//     call are gone already, and every later offer would fail the same
+//     way.
 //   - The relay did not answer in time, or gave an answer that the P-CSCF
 //     cannot read. It may have carried the Modify out, and the
 //     termination may now send where the offer said, which the party
@@ -1060,7 +1061,7 @@ func (p *PCSCF) goBack(rc *RelayContext, side agw.TerminationID, offered netip.A
 //     answer of its own with the relay's address to send it instead.
 func (p *PCSCF) notRelayed(st *sip.ServerTransaction, d Dialog, err error, log *slog.Logger) {
 	resp := refusalOf(st.Request, err, "")
-	keep := !mediaGone(err) && (errors.Is(err, errBody) || errors.Is(err, agw.ErrRejected))
+	keep := errors.Is(err, errBody) || agw.MediaAsBefore(err)
 	if keep && st.Request.Method != sip.PRACK {
 		log.Warn("the SDP of the request is not pointed at the media relay: the request goes no further", "status", resp.StatusCode, "error", err.Error())
 		st.Respond(resp)
@@ -1377,14 +1378,6 @@ func (p *PCSCF) relayOf(rc RelayContext) (Relay, error) {
 // errRelayNotListed is the error of relayOf for a context in a media
 // relay that this P-CSCF does not list.
 var errRelayNotListed = errors.New("pcscf: the media relay is not in the list of this P-CSCF")
-
-// mediaGone reports whether err, an error of relaySDP, means that the
-// relay holds no media of the call any more: it has no context or
-// termination of that ID, as after a restart that lost its store, or
-// the P-CSCF lists no relay that holds the context.
-func mediaGone(err error) bool {
-	return errors.Is(err, agw.ErrNoContext) || errors.Is(err, agw.ErrNoTermination) || errors.Is(err, errRelayNotListed)
-}
 
 // relayContext bounds a request to the relay, so that a relay that
 // stalls fails the request instead of holding up the call for good.

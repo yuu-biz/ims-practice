@@ -462,16 +462,6 @@ func withPreconditions(m *sip.Message) bool {
 	return err == nil && s.AudioConditional()
 }
 
-// answersFor reports whether the session description of resp is the
-// answer of the offer in the request it answers, or the offer of a
-// request without one: the one in a 2xx, or in a reliable provisional
-// response. The same description may come in a provisional response
-// that is not reliable before it, where it changes nothing (RFC 3261
-// 13.2.1, RFC 3262 5).
-func answersFor(resp *sip.Message) bool {
-	return resp.StatusCode >= 200 || resp.Requires(sip.Option100rel)
-}
-
 // offers notes that the side that faces where a message crossing in d
 // comes from has made an offer in a response to req, a request without
 // one (responseOffer).
@@ -758,28 +748,21 @@ func (c *call) notThroughTrGW(req *sip.Message, d b2bua.Direction, err error) *b
 // offer and answer set them up, when:
 //   - The SDP cannot be read (errMalformedSDP), and the TrGW was not
 //     asked.
-//   - The TrGW answered with an error (agw.ErrRejected), and so carried
-//     out none of the request, but not that it has no such context or
-//     termination (agw.ErrNoContext, agw.ErrNoTermination). That holds
-//     for a Modify that it turned down, and for the first SDP with audio
-//     when it had no context to reserve, before which the call had no
-//     media through it.
 //   - The TrGW reserved the context for that SDP, and only the record of
 //     the call that keeps it was not written (errNotKept). The context
 //     stays with the call, so a request sent again passes, and the next
 //     write of the record, which is of the whole record, keeps it.
+//   - The TrGW answered with an error, and so carried out none of the
+//     request, but not that it has no such context or termination
+//     (agw.MediaAsBefore). That holds for a Modify that it turned down,
+//     and for the first SDP with audio when it had no context to
+//     reserve, before which the call had no media through it.
 //
 // Any other error, such as one of a TrGW that did not answer in time,
 // leaves the IBCF unable to tell whether the TrGW carried the request
 // out.
 func callStays(err error) bool {
-	switch {
-	case errors.Is(err, errMalformedSDP), errors.Is(err, errNotKept):
-		return true
-	case errors.Is(err, agw.ErrNoContext), errors.Is(err, agw.ErrNoTermination):
-		return false
-	}
-	return errors.Is(err, agw.ErrRejected)
+	return errors.Is(err, errMalformedSDP) || errors.Is(err, errNotKept) || agw.MediaAsBefore(err)
 }
 
 // Response prepares resp, a response to req that crosses the border, for
@@ -811,7 +794,7 @@ func (c *call) Response(resp, req *sip.Message, d b2bua.Direction) (b2bua.Messag
 			if resp.StatusCode/100 == 2 && sip.HasSessionDescription(req) && c.previewOf(c.across(d)) == req {
 				c.agree(c.across(d), offerOf(req))
 			}
-		case !answersFor(resp):
+		case !sip.ReliableNonFailure(resp):
 			// The same answer before the response that counts, which the
 			// IBCF put through the TrGW all the same: the far end may have
 			// it only there.
