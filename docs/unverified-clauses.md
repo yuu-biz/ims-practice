@@ -6,7 +6,7 @@
 | 場所 | 記述 | 仕様 | 確かめること |
 | --- | --- | --- | --- |
 | `deploy/announcements/announcements.go` のパッケージのコメント | notice は特殊情報音（SIT）の上がっていく 3 つの音で、網の音声ガイダンスの前に流す。 | ITU-T E.180 | SIT の周波数と長さを定める条項の番号。 |
-| `internal/ipsmgw/smsiwmsc.go` の `submitFailureCauses` と `refusalCause` | OFA の結果コードと SM-Enumerated-Delivery-Failure-Cause を、UE へ返す RP-ERROR の RP-Cause に写す対応。 | TS 29.338 6.2.1.1、TS 24.011 Table 8.4 part 1 | この 2 つの対応を定める条項。MAP ではエラーの対応が決まっているはずなので、その箇所も探す。 |
+| `internal/ipsmgw/smsiwmsc.go` の `submitFailureCauses` と `refusalCause` | OFA の結果コードと SM-Enumerated-Delivery-Failure-Cause を、UE へ返す RP-ERROR の RP-Cause に対応づける表。 | TS 29.338 6.2.1.1、TS 24.011 Table 8.4 part 1 | この 2 つの対応を定める条項。MAP ではエラーの対応が決まっているはずなので、その箇所も探す。 |
 | `docs/design/sms-interconnect.md` の「確かめること」、`docs/background/sms.md` の「失敗したときと、受信者が戻ったとき」 | TS 23.204 6.5a step 18 の、IP-SM-GW が HSS に申し込む 1 回限りの通知は、TS 29.328 の Sh-Subs-Notif で UE reachability for IP を One-Time-Notification 付きで申し込む手順にあたる。 | TS 23.204 6.5a、TS 29.328 6.1.3、7.6.17 | step 18 をこの手順で運ぶと書いた条項。TS 29.328 の CP-100033（IP-SM-GW UE reachability handling over Sh）の本文や、TS 23.204 のほかの版も見る。 |
 | `internal/epc/api.go` の `SystemInformation` | UE はセルから網、トラッキングエリア、セルの識別子を知る。 | TS 36.331 の SystemInformationBlockType1 | SystemInformationBlockType1 を定める条項の番号。 |
 | `internal/fivegc/api.go` の `SystemInformation` | UE は NR のセルから網、トラッキングエリア、セルの識別子を知る。 | TS 38.331 の SIB1 | SIB1 を定める条項の番号。 |
@@ -15,7 +15,7 @@
 | `deploy/interconnect/profiles/example-ttc-jj-90.30.yaml` の `option_tags` | 100rel は必須。プリコンディションは事業者のあいだで決める。 | TTC JJ-90.30 第 13 版 4.3.4.2、4.3.4.3 | 2 つの条項の本文。 |
 | `deploy/interconnect/profiles/example-ttc-jj-90.30.yaml` の `number_format` | 発信者番号は P-Asserted-Identity で運び、tel URI の PAI は 1 つだけにする。Request-URI の番号の形。 | TTC JJ-90.30 第 13 版 4.3.4.1 | 4.3.4.1 の本文と、Request-URI の番号の形を定める条項。 |
 | `deploy/interconnect/profiles/example-ttc-jj-90.30.yaml` の `codecs` | 網のあいだの offer に G.711 μ-law を必ず入れ、移動網どうしでは AMR も入れる。 | TTC JJ-90.30 第 13 版 4.3.5.1.4.1 | 4.3.5.1.4.1 の本文。 |
-| `deploy/interconnect/profiles/example-ttc-jj-90.30.yaml` の冒頭と `docs/guide/{en,ja}/interconnect.md` の TS 29.165、GSMA IR.95、TTC の節 | すべてのセッションに 180 秒から 300 秒のセッションタイマーを掛ける。 | TTC JJ-90.30 第 13 版 4.3.4.8 | 4.3.4.8 の本文。www.ttc.or.jp が 503 を返したので、これまでの値は docs/background/profiles.md の Internet Archive の写しの記録による。 |
+| `deploy/interconnect/profiles/example-ttc-jj-90.30.yaml` の冒頭と `docs/guide/{en,ja}/interconnect.md` の TS 29.165、GSMA IR.95、TTC の節 | すべてのセッションに 180 秒から 300 秒のセッションタイマーを掛ける。 | TTC JJ-90.30 第 13 版 4.3.4.8 | 4.3.4.8 の本文。www.ttc.or.jp が 503 を返したので、これまでの値は docs/background/profiles.md の Internet Archive のコピーの記録による。 |
 | `docs/guide/{en,ja}/interconnect.md` の TS 29.165、GSMA IR.95、TTC の節 | GSMA IR.95 が TS 29.165 をどう絞っているか。 | GSMA IR.95 | 本文を読む。www.gsma.com が 403 を返した。 |
 | `docs/design/state-redundancy.md` の「名前と DNS」の DNS の問い合わせ | `internal/sipdns` は、1 秒で答えの無い問い合わせを送り直し、3 回まで試す。 | 特定していない | 送り直しの回数の根拠にする条項。 |
 | `docs/background/mmtel-mrf.md` の「Ut/XCAP の最小の形」 | GAA を使わない網で Ut に TLS が要る場面。TS 24.623 は、GAA を使わない網で ETSI TS 183 038 が TLS を求める箇所に TS 33.310 Annex E の TLS の型を求めている。 | TS 24.623 5.2.3.1、ETSI TS 183 038、TS 33.310 Annex E | どの手順が TLS を求めるか。ETSI TS 183 038 の該当の条項の番号。 |
@@ -27,7 +27,7 @@
 | `docs/background/5gc.md` の 3 章の表（LIR と LIA） | LIR に当たる操作は ImsUECM_Authorize で、S-CSCF の能力は ImsSDM_Get で得る。`GET /{imsUeId}/ims-data/location-data/server-name` もある。 | TS 29.562 | 着信のときに何を送るかを定める節の番号。 |
 | `docs/background/5gc.md` の 3 章の表（SAA の User-Data） | プロファイルは ImsSDM_Get で `GET /{imsUeId}/ims-data/profile-data` を呼んで得る。 | TS 29.562 | この操作を定める節の番号。 |
 | `docs/background/5gc.md` の 3 章の表（PPR と PPA） | プロファイルの変更の通知は ImsSDM_Notification で、S-CSCF が申し込みで渡した URI への POST で届く。 | TS 29.562 | 申し込みと通知を定める節の番号。 |
-| `docs/background/5gc.md` の 3 章の表（Sh の UDR と PUR） | リポジトリのデータの取得は `GET /{imsUeId}/repository-data/{serviceIndication}`、更新は同じ資源への PUT。 | TS 29.562 | これらの操作を定める節の番号。 |
+| `docs/background/5gc.md` の 3 章の表（Sh の UDR と PUR） | リポジトリのデータの取得は `GET /{imsUeId}/repository-data/{serviceIndication}`、更新は同じリソースへの PUT。 | TS 29.562 | これらの操作を定める節の番号。 |
 | `docs/background/5gc.md` の 7 章「`internal/sdp` の EVS の扱い」 | answer の `br` と `bw` を、offer と自分の構成の共通部分にすると、NG.114 の answer の選び方の表と一致する。 | GSMA NG.114 3.2.2.3 の Table 10 | 表の組み合わせと、この操作が一致するか。 |
 | `docs/background/5gc.md` の 7 章「このプロジェクトの EVS の方針」 | 端末が最初の answer に `evs-mode-switch=1` を書いてよいかについて、NG.114 が何か決めているか。 | GSMA NG.114 の EVS の SDP の節 | 該当する条項の番号と本文。 |
 | `docs/background/cloud.md` の 1 章「開けるのは 2 つだけ」 | NAT 越しの IPsec には UDP のカプセル化が要り、その手順が TS 33.203 と TS 24.229 にある。 | TS 33.203、TS 24.229 | UDP のカプセル化を定める条項の番号。 |
