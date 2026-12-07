@@ -120,7 +120,7 @@ events:
     fields:
       - 選ぶ方式: sec-agree があるので IMS-AKA
       - 外して保存するもの: Security-Client
-      - Authorization に足すもの: '`integrity-protected="no"`'
+      - Authorization に追加するもの: '`integrity-protected="no"`'
   - id: reg1-p-i
     msg: REGISTER
     from: pcscf
@@ -216,11 +216,11 @@ events:
     to: pcscf
     proto: SIP
   - id: pcscf-sa
-    do: 鍵を外し、自分の申し出を足す
+    do: 鍵を外し、自分の申し出を追加する
     at: pcscf
     fields:
       - 外すもの: "`ik` と `ck`。鍵は UE まで運ばれない"
-      - 足すもの: Security-Server。保護サーバーポートは 5064 番
+      - 追加するもの: Security-Server。保護サーバーポートは 5064 番
   - id: r401-p-ue
     msg: "401"
     from: pcscf
@@ -244,7 +244,7 @@ events:
     note: (2 回目)
     fields:
       - 送り先: UE の 5062 番から P-CSCF の 5064 番へ
-      - Security-Verify: P-CSCF の Security-Server を写したもの
+      - Security-Verify: P-CSCF の Security-Server をコピーしたもの
       - Authorization: "`algorithm=AKAv2-SHA-256`。RES と IK と CK から作るパスワードの response"
   - id: pcscf-verify
     do: 取り決めを確かめる
@@ -252,7 +252,7 @@ events:
     fields:
       - 届いた先: 保護サーバーポート 5064 番
       - Security-Verify: 自分が送った Security-Server と同じ
-      - Authorization に足すもの: '`integrity-protected="yes"`'
+      - Authorization に追加するもの: '`integrity-protected="yes"`'
   - id: reg2-p-i
     msg: REGISTER
     from: pcscf
@@ -361,7 +361,7 @@ events:
       - Request-URI: "`tel:+12025550112`"
       - Supported: "`100rel, timer, 199, precondition`。Require には入れない"
       - SDP: offer。AMR-WB が先で、PCMU は最後
-      - "curr:qos local": "`none`。まだ資源を確保していない"
+      - "curr:qos local": "`none`。まだリソースを確保していない"
       - "des:qos": "local は `mandatory`、remote は `optional`"
   - id: inv-p-12
     msg: INVITE
@@ -377,7 +377,7 @@ events:
     fields:
       - Require: "`100rel`、`precondition`"
       - SDP: "answer。`m=audio 60734 RTP/AVP 96 100` と `b=AS:41`"
-      - "conf:qos": "`remote sendrecv`。発信側の資源がそろったら知らせてほしい"
+      - "conf:qos": "`remote sendrecv`。発信側のリソースがそろったら知らせてほしい"
       - "des:qos": 発信側の区間も mandatory に上げる
   - id: pc-offer-as
     val: b=AS:80
@@ -470,7 +470,7 @@ events:
       - eps_qos: QCI 1。上り 80、下り 41 kbit/s
       - tft: UE と中継ノードの間の RTP と RTCP、上下で 4 つ
   - id: ue12-reserved
-    do: 資源を確保したとみなす
+    do: リソースを確保したとみなす
     at: volte12
     fields:
       - 応答: "`activate-dedicated-eps-bearer-context-accept`"
@@ -611,7 +611,7 @@ events:
     to: pcscf
     proto: SIP
     fields:
-      - ここで初めて: 資源がそろったので呼び出しを始める
+      - ここで初めて: リソースがそろったので呼び出しを始める
   - id: r180-p-10
     msg: "180"
     from: pcscf
@@ -671,7 +671,7 @@ events:
     proto: Rx
     note: (続いて STA)
     fields:
-      - 終えるもの: この通話の Rx のセッション
+      - 終えるもの: この通話に使う Rx のセッション
   - id: pcscf-bye
     do: 保存したダイアログから BYE を作る
     at: pcscf
@@ -693,7 +693,7 @@ events:
     proto: SIP
     fields:
       - Reason: "`SIP;cause=503`"
-      - このプロジェクトが足したもの: 信号の経路が残る UE にも知らせる
+      - このプロジェクトが追加したもの: 信号の経路が残る UE にも知らせる
   - id: bye-12
     msg: BYE
     from: pcscf
@@ -787,14 +787,14 @@ events:
 
 ## このデッキで分かること
 
-最初の問い。携帯電話から発信すると、相手の電話が鳴る前に、網は何を用意しているでしょうか。用意しているのは、両側の端末の音声のベアラです。着信側は、両方の資源がそろってから鳴ります。
+最初の問い。携帯電話から発信すると、相手の電話が鳴る前に、網は何を用意しているでしょうか。用意しているのは、両側の端末が使う音声のベアラです。着信側は、両方のリソースがそろってから鳴ります。
 
 - VoLTE の端末が、SIP Digest で登録するソフトフォンとどこで違うか。
 - UE が EPC に attach し、P-CSCF のアドレスを受け取るしくみ。
 - IMS-AKA で、UE と網が互いを認証するしくみ。
 - ISIM の無い端末が IMSI から作る識別子と、そのうち網が規制するもの。
-- P-CSCF が Rx で PCRF に音声の資源を求め、網がベアラを作るしくみ。
-- 資源がそろうまで着信側を鳴らさない、プリコンディションのしくみ。
+- P-CSCF が Rx で PCRF に音声のリソースを求め、網がベアラを作るしくみ。
+- リソースがそろうまで着信側を鳴らさない、プリコンディションのしくみ。
 - 網がベアラを失ったときに、P-CSCF が通話を終わらせるしくみ。
 
 > 手順書 [VoLTE の呼の流れ](../../../docs/guide/ja/volte.md)（`docs/guide/ja/volte.md`）
@@ -809,13 +809,13 @@ events:
 | --- | --- | --- |
 | アクセス網 | 無い。P-CSCF は設定で与える | EPC に attach する。P-CSCF は網が教える |
 | 認証 | SIP Digest とパスワード | IMS-AKA と sec-agree。パスワードは無い |
-| 資源 | 考えない | P-CSCF が Rx で PCRF に求める |
+| リソース | 考えない | P-CSCF が Rx で PCRF に求める |
 | 呼び出し | 183 のあとすぐ | 両側のベアラがそろってから |
 | 音声 | PCMU の RTP | AMR-WB、RTCP、telephone-event |
 | 切断 | UE の BYE だけ | 網がベアラを失うと P-CSCF が切る |
 | 識別子 | 設定で与え、登録したものを使う | IMSI から作る。登録したものは規制される |
 
-- すべて左の列のままだと何が困るでしょうか。音声の通り道ができる前に着信側が鳴り、出ても何も聞こえません。
+- すべて左の列のままだと何が困るでしょうか。音声の経路ができる前に着信側が鳴り、出ても何も聞こえません。
 - ソフトフォンはそのまま動きます。EPC スタブを通らない UE は PCRF が知らないので、P-CSCF はポリシー制御なしで扱います。
 
 > 手順書 [「VoLTE の端末とソフトフォンの違い」](../../../docs/guide/ja/volte.md#volte-の端末とソフトフォンの違い)。IR.92 4.4、2.4.1、2.4.2.3、3.2.1。TS 33.203 6.1.1、7。TS 29.214 4.4.1。TS 24.229 5.2.8.1.2。RFC 3312。
@@ -1052,7 +1052,7 @@ steps:
     show: [r401-i-p]
     text: 各ノードは自分の Via を取り除きます。nonce と鍵のパラメータはそのまま P-CSCF に届きます。
   - id: strip
-    title: P-CSCF が鍵を外し、自分の申し出を足す
+    title: P-CSCF が鍵を外し、自分の申し出を追加する
     show: [pcscf-sa]
     checkpoint: true
     text: |
@@ -1070,7 +1070,7 @@ steps:
 | 724 | S-CSCF → HSS（MAR） | 方式 `Digest-AKAv1-MD5` の項目を 1 つ求める。この方式名は AKA のどちらの版でも同じ。 |
 | 726 | HSS → S-CSCF（MAA） | RAND と AUTN、XRES、CK、IK。 |
 | 727 | S-CSCF → I-CSCF（401） | WWW-Authenticate が 2 つ。`AKAv2-SHA-256` が先。nonce は RAND と AUTN の base64。`ik` と `ck`。 |
-| 737 | P-CSCF → UE（401） | `ik` と `ck` を外し、`Security-Server` を足す。 |
+| 737 | P-CSCF → UE（401） | `ik` と `ck` を外し、`Security-Server` を追加する。 |
 
 > 手順書 [「シーケンス図」](../../../docs/guide/ja/volte.md#シーケンス図) の 1 から 6。TS 24.229 5.1.1.2.2、5.2.2.1、5.2.2.2、5.4.1.1、5.4.1.2.1A。RFC 3329 2.3.1。TS 33.203 Annex H、7.2。TS 29.229 6.3.9。TS 33.102 6.3.2。TS 29.228 6.3。RFC 3310 3.2。
 
@@ -1151,7 +1151,7 @@ steps:
 | # | 区間 | 見どころ |
 | --- | --- | --- |
 | 740 | UE | AUTN の MAC と SQN を確かめ、RES、CK、IK を計算する。 |
-| 740 | UE:5062 → P-CSCF:5064 | `Security-Verify` に Security-Server を写す。RES で計算した response。 |
+| 740 | UE:5062 → P-CSCF:5064 | `Security-Verify` に Security-Server をコピーする。RES で計算した response。 |
 | 749 | P-CSCF → I-CSCF | 取り決めを確かめ、`integrity-protected="yes"`。 |
 | 760、764 | S-CSCF、SAR | UE が書いた algorithm の Digest を計算して比べる。一致したので登録する。 |
 | 783 | P-CSCF:5064 → UE:5062 | 200 OK。アソシエーションが確立する。 |
@@ -1311,7 +1311,7 @@ steps:
 id: media
 view: ladder
 nodes: [volte10, volte12, pcscf, epc]
-lead: 音声の通り道は、SDP の answer を見た P-CSCF が頼んで作られます。
+lead: 音声の経路は、SDP の answer を見た P-CSCF が頼んで作られます。
 steps:
   - id: answer
     title: 183 が answer を運ぶ
@@ -1340,7 +1340,7 @@ steps:
       volte12 が送る上りは、volte10 が受けられる 80 kbit/s までです。下りはその逆です。
       AAR には bit/s に直して入れます。
   - id: aar
-    title: 着信側の P-CSCF が資源を求める（AAR）
+    title: 着信側の P-CSCF がリソースを求める（AAR）
     open: pcscf
     show: [aar-12]
     checkpoint: true
@@ -1377,7 +1377,7 @@ steps:
       ベアラを作った部分から、ACTIVATE DEDICATED EPS BEARER CONTEXT REQUEST が出ます。
       スタブは AAA を返してからベアラを作るので、P-CSCF が 183 を先へ送るのと前後します。
   - id: reserved
-    title: 端末が資源を確保したとみなす
+    title: 端末がリソースを確保したとみなす
     show: [ue12-reserved]
     text: 着信側はここでプリコンディションの自分の区間を満たします。呼び出しはまだ始めません。
   - id: caller
@@ -1394,7 +1394,7 @@ steps:
     show: [bearer-10]
     checkpoint: true
     text: |
-      フィルタの相手のアドレスはもう一方の端末ではなく中継ノードです。volte10 はこれで資源を確保したとみなし、UPDATE で伝えます。
+      フィルタの相手のアドレスはもう一方の端末ではなく中継ノードです。volte10 はこれでリソースを確保したとみなし、UPDATE で伝えます。
       このベアラと次の 183 は、どちらが先に端末に届くこともあります。
   - id: forward
     title: AAA が返ると 183 が発信側に届く
@@ -1421,13 +1421,13 @@ steps:
 
 ---
 
-## プリコンディション（資源がそろうまで鳴らさない）
+## プリコンディション（リソースがそろうまで鳴らさない）
 
 ```ims-scene
 id: precondition
 view: ladder
 nodes: [volte10, pcscf, volte12]
-lead: 着信側が鳴り始めるのは、両方の区間の資源がそろってからです。
+lead: 着信側が鳴り始めるのは、両方の区間のリソースがそろってからです。
 steps:
   - id: invite
     title: INVITE が offer を運ぶ
@@ -1444,14 +1444,14 @@ steps:
     show: [q12-local-none, q12-remote-none, q12-alert-wait, r183-12-p]
     checkpoint: true
     text: |
-      着信側は発信側の区間も mandatory に上げ、資源がそろったら知らせてほしいと求めます。
-      自分の資源はまだ `none` です。
+      着信側は発信側の区間も mandatory に上げ、リソースがそろったら知らせてほしいと求めます。
+      自分のリソースはまだ `none` です。
   - id: resources
     title: AAA が返ると 183 が先へ進む
     show: [r183-p-10]
     text: |
       このあいだに、前のシーンの 2 つの AAR が入ります。P-CSCF が待つのは AAA だけで、ベアラができるのは待ちません。
-      発信側の資源がそろったことは、このあとの UPDATE で伝えます。
+      発信側のリソースがそろったことは、このあとの UPDATE で伝えます。
   - id: prack
     title: PRACK で 183 の受信を確認する
     show: [prack, prack-ok]
@@ -1540,7 +1540,7 @@ volte10 <-- P-CSCF <-- volte12: 200 (INVITE)。続いて ACK
 id: release
 view: ladder
 nodes: [volte10, volte12, pcscf, scscf, epc]
-lead: 端末が切らなくても、資源を取り上げた網が通話を終わらせます。
+lead: 端末が切らなくても、リソースを取り上げた網が通話を終わらせます。
 steps:
   - id: deactivate
     title: 網が音声のベアラを落とす
@@ -1581,7 +1581,7 @@ steps:
     show: [bye-10]
     checkpoint: true
     text: |
-      この BYE は、このプロジェクトが足したものです。
+      この BYE は、このプロジェクトが追加したものです。
       音声のベアラだけを失った端末は信号の経路を持ったままなので、知らせないと通話に残り続けます。
   - id: far
     title: BYE が着信側に届く
@@ -1591,7 +1591,7 @@ steps:
     title: 着信側のベアラも解放される
     show: [deact-12]
     whole: true
-    text: volte12 の通話が終わると、その側の Rx のセッションも終わり、スタブがベアラを解放します。
+    text: volte12 の通話が終わると、その側で使う Rx のセッションも終わり、スタブがベアラを解放します。
 ```
 
 ```ladder
@@ -1764,9 +1764,9 @@ data: {"eps_bearer_identity":6,"linked_eps_bearer_identity":5,
 
 - QCI 1 は、帯域を保証する会話音声の種類です。速度は kbit/s で、P-CSCF が求めた帯域から決まります。
 - TFT のフィルタは 4 つです。UE と中継ノードの間の RTP と RTCP の上りと下りです。
-- UE は `activate-dedicated-eps-bearer-context-accept` で応答し、通話の資源とみなします。通話が終わると DEACTIVATE EPS BEARER CONTEXT REQUEST が来ます。
+- UE は `activate-dedicated-eps-bearer-context-accept` で応答し、通話のリソースとみなします。通話が終わると DEACTIVATE EPS BEARER CONTEXT REQUEST が来ます。
 - デフォルトベアラは 5、音声のベアラは 6 です。どちらも同じ PDN 接続に属するので、`linked_eps_bearer_identity` は 5 です。中継ノードが無ければ、フィルタの相手のアドレスはもう一方の UE になります。
-- フィルタは `frame contains "EPS BEARER CONTEXT"` です。イベントは 1 つの HTTP の応答の中で少しずつ届きます。
+- フィルタは `frame contains "EPS BEARER CONTEXT"` です。イベントは 1 つの HTTP 応答の中で少しずつ届きます。
 
 > 手順書 [「ベアラ」](../../../docs/guide/ja/volte.md#ベアラ)。TS 24.229 L.2.2.5.1。TS 29.213 6.3。IR.92 4.4.2、2.4.3.1。
 
@@ -1783,7 +1783,7 @@ data: {"eps_bearer_identity":6,"linked_eps_bearer_identity":5,
 
 - 値は SDP を送った側から見たものです。発信側は segmented status type です（TS 24.229 6.1.2）。
 - 着信側は 183 で発信側の区間を mandatory に上げ、`conf:qos remote sendrecv` で知らせを求めます（RFC 3312 7）。183 の local と remote は volte12 から見たもので、volte12 の remote は volte10 の区間です。
-- UE は専用ベアラを受け取ると、資源を確保したとみなします（TS 24.229 L.2.2.5.1B、IR.92 2.4.3.1）。UPDATE がそれを伝えます。ue2 のように EPC スタブを使わない UE は、最初から確保済みです。向きはどの行も sendrecv です。
+- UE は専用ベアラを受け取ると、リソースを確保したとみなします（TS 24.229 L.2.2.5.1B、IR.92 2.4.3.1）。UPDATE がそれを伝えます。ue2 のように EPC スタブを使わない UE は、最初から確保済みです。向きはどの行も sendrecv です。
 
 > 手順書 [「プリコンディション」](../../../docs/guide/ja/volte.md#プリコンディション) の表。RFC 3312 6。
 
@@ -1806,7 +1806,7 @@ func (t *Table) Met() bool {
 
 - 表の行は、区間（local と remote）と向き（send と recv）の組です。
 - 着信側の UE は、この関数が true になるまで呼び出しを始めません。関数のすぐ上のコメントが RFC 3312 6 を指しています。
-- 同じファイルの `NeedsOffer` は、UE 自身の資源が変わったときに新しい offer（UPDATE）が要るかを決めます。発信側の UPDATE はここから出ます。表を使うのは `internal/ue/session.go` です。
+- 同じファイルの `NeedsOffer` は、UE 自身のリソースが変わったときに新しい offer（UPDATE）が要るかを決めます。発信側の UPDATE はここから出ます。表を使うのは `internal/ue/session.go` です。
 
 > 手順書 [「コードの場所」](../../../docs/guide/ja/volte.md#コードの場所)。RFC 3312 5、6。
 
@@ -1876,7 +1876,7 @@ Adaptive Multi-Rate
 
 - 音声のベアラがメディアをすべて運んでいたので、PCRF は RAR ではなく ASR で Rx のセッションを終えます。volte10 は自分では BYE を送りません。
 - P-CSCF は `Store` に置いたダイアログの情報から BYE を作ります。相手の側への BYE は、サービスを受ける利用者の名前で送ります。
-- サービスを受ける UE への BYE は、このプロジェクトが足したものです。音声のベアラだけを失った UE は信号の経路を持ったままなので、BYE が無いと、網が終えた通話に残り続けます（`internal/pcscf/release.go` のコメント）。
+- サービスを受ける UE への BYE は、このプロジェクトが追加したものです。音声のベアラだけを失った UE は信号の経路を持ったままなので、BYE が無いと、網が終えた通話に残り続けます（`internal/pcscf/release.go` のコメント）。
 - 普通の BYE で終わる通話では、両側の P-CSCF が STR で Rx のセッションを終えます。Termination-Cause は DIAMETER_LOGOUT です（TS 29.214 4.4.4）。
 - フィルタは `diameter.Abort-Cause` です。Rx の全体は `diameter.cmd.code in {265, 258, 274, 275}` で、AAR と AAA、RAR と RAA、ASR と ASA、STR と STA です。この実行では RAR と RAA は出ません。
 
@@ -1892,7 +1892,7 @@ Adaptive Multi-Rate
 | 3.2.1、3.2.5、2.4.3.2 | AMR と AMR-WB。2 つのペイロード形式 | 符号化済みのフレーム |
 | 3.2.4、2.2.4、2.2.8 | RTCP、Reason、セッションタイマー | 対応 |
 
-- 作っていないもの。登録の Contact の mmtel の ICSI、+sip.instance、audio のタグ。CMR に従うこと。既定の構成の IPsec の ESP。IPv6。理由は次のスライドにあります。
+- 作っていないもの: 登録の Contact にある mmtel の ICSI、+sip.instance、audio のタグ。CMR に従うこと。既定の構成の IPsec の ESP。IPv6。理由は次のスライドにあります。
 
 ---
 
@@ -1902,7 +1902,7 @@ Adaptive Multi-Rate
 - CMR に従うには、符号化できる UE が要ります。この UE は、前もって符号化したフレームを送ります。
 - 既定の構成では、キャプチャを読めるようにするために ESP をかけません。`deploy/esp` の構成では、暗号化を null にした ESP をかけます。`deploy/esp/encryption.yaml` を重ねると、AES-CBC で暗号化もします。
 - どのノードも IPv4 で、1 つの Docker のネットワークにいます。
-- 国の標準（日本では TTC）は網どうしの接続を扱うので、1 つの網の中の通話の形は変えません。セッションタイマーの長さのような違いは、接続する相手の網ごとのプロファイルに置きます。[網間接続の手順書](../../../docs/guide/ja/interconnect.md) で扱います。
+- 国の標準（日本では TTC）は網どうしの接続を扱うので、1 つの網の中で完結する通話の形は変えません。セッションタイマーの長さのような違いは、接続する相手の網ごとのプロファイルに置きます。[網間接続の手順書](../../../docs/guide/ja/interconnect.md) で扱います。
 
 > 手順書 [「VoLTE の端末とソフトフォンの違い」](../../../docs/guide/ja/volte.md#volte-の端末とソフトフォンの違い) と [「このプロジェクトで簡略化していること」](../../../docs/guide/ja/volte.md#このプロジェクトで簡略化していること)
 
@@ -1992,7 +1992,7 @@ steps:
 | プリコンディション、AMR、RTCP | `internal/precondition`、`internal/amr`、`internal/rtcp` | `Table.Met` |
 
 - `internal/ue/volte_epc_test.go` と `volte_aka_test.go` は、VoLTE の通話を IMS 全体を通して 1 つのプロセスで動かします。
-- `internal/policy` の `PolicyControl` の 3 つのメソッドは、それぞれ Rx のメッセージに対応します。`SubscribeSignallingPath` が信号の経路の AAR、`AuthorizeMedia` が通話のメディアの AAR、`Release` が STR です。
+- `internal/policy` にある `PolicyControl` の 3 つのメソッドは、それぞれ Rx のメッセージに対応します。`SubscribeSignallingPath` が信号の経路の AAR、`AuthorizeMedia` が通話のメディアの AAR、`Release` が STR です。
 
 > 手順書 [「コードの場所」](../../../docs/guide/ja/volte.md#コードの場所)
 
@@ -2000,9 +2000,9 @@ steps:
 
 ## 自分で動かす場合
 
-このデッキを読むのに、構成を動かす必要はありません。同じ信号を自分のキャプチャで見たいときは、手順書に手順があります。手順書とこのデッキのフレームの番号は、VoLTE の通話の e2e のスクリプトを 1 回動かしたときのものです。
+このデッキを読むのに、構成を動かす必要はありません。同じ信号を自分のキャプチャで見たいときは、手順書に手順があります。手順書とこのデッキにあるフレームの番号は、VoLTE の通話の e2e のスクリプトを 1 回動かしたときのものです。
 
-- [「動かしてみる」](../../../docs/guide/ja/volte.md#動かしてみる)。スクリプトが、SIPp の登録、VoLTE の通話と ue2 への通話、ラボからの DTMF と保留、網によるベアラの解放を行い、キャプチャのメッセージを 1 つずつ確かめます。
-- [「キャプチャを開く」](../../../docs/guide/ja/volte.md#キャプチャを開く)。このデッキの全体を残す表示フィルタと、Wireshark で AMR-WB のフレームを読む設定があります。
-- [「ラボで」](../../../docs/guide/ja/volte.md#ラボで) と [「コマンドラインで」](../../../docs/guide/ja/volte.md#コマンドラインで)。volte10 と volte12 を起動して発信し、`curl` で音声のベアラを解放する方法と、VoLTE の UE のフラグの表です。
-- [「後片付け」](../../../docs/guide/ja/volte.md#後片付け)。手順書の一覧は [docs/guide/](../../../docs/guide/) にあります。
+- [「動かしてみる」](../../../docs/guide/ja/volte.md#動かしてみる): スクリプトが、SIPp の登録、VoLTE の通話と ue2 への通話、ラボからの DTMF と保留、網によるベアラの解放を行い、キャプチャのメッセージを 1 つずつ確かめます。
+- [「キャプチャを開く」](../../../docs/guide/ja/volte.md#キャプチャを開く): このデッキの全体を残す表示フィルタと、Wireshark で AMR-WB のフレームを読む設定があります。
+- [「ラボで」](../../../docs/guide/ja/volte.md#ラボで) と [「コマンドラインで」](../../../docs/guide/ja/volte.md#コマンドラインで): volte10 と volte12 を起動して発信し、`curl` で音声のベアラを解放する方法と、VoLTE の UE が取るフラグの表です。
+- [「後片付け」](../../../docs/guide/ja/volte.md#後片付け): 手順書の一覧は [docs/guide/](../../../docs/guide/) にあります。
