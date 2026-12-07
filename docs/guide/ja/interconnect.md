@@ -208,9 +208,21 @@ UE B1 は、SDP の answer を付けた信頼性のある 183 で応答します
 
 ### 8. 呼の残り
 
-PRACK、ACK、BYE は、ダイアログごとにあります。IBCF は、着信側の信頼性のある応答に、発信側がその写しに PRACK を返してから PRACK を返します。そのため PRACK は、今までどおり端から端まで届きます（RFC 3262）。IBCF が暫定応答を信頼性のある写しで渡すのは、その応答が信頼性のある形で届き、かつ発信側の INVITE が 100rel を挙げているときだけです。100rel なしで届いた応答は、信頼性のない写しで渡します。そうした応答の SDP は answer ではありません。信頼性のある写しにすると、発信側はそれを answer と受け取り、2xx に入った本当の answer を読まなくなります（RFC 3261 13.2.1）。どの暫定応答を信頼性のある形で送るかは UAS が決めてよく（RFC 3262 3）、発信側のダイアログでは IBCF が UAS です。100rel を挙げなかった発信側は、写しをすべて信頼性のない形で受け取り、2xx だけから answer を読みます。そのため、着信側が answer を信頼性のある 183 に入れ、200 には入れなかったときは、IBCF はその発信側に送る 200 に 183 の answer を入れます（`internal/b2bua` の `TestAnUnreliable183IsCopiedUnreliably` と `TestThe2xxCarriesTheAnswerThatTheCallerGotUnreliably`）。SDP を持つ PRACK、UPDATE、re-INVITE は、INVITE と同じように TrGW を通ります（「TrGW が SDP を受け取らないとき」を見てください）。一方の側が切ると、IBCF はそのダイアログで BYE に応答し、もう一方のダイアログで自分の BYE を同じ Reason で送ります（RFC 3326）。一方のダイアログが失われたとき、たとえば相手が要求に 481 を返したときも同じです（RFC 3261 12.2.1.2）。そのあとで TrGW のコンテキストを解放します。
+PRACK、ACK、BYE は、ダイアログごとにあります。IBCF は、着信側の信頼性のある応答に、発信側がその写しに PRACK を返してから PRACK を返します。そのため PRACK は、今までどおり端から端まで届きます（RFC 3262）。
 
-IBCF が送る INVITE は、その先で分かれる（フォークする）ことがあります。1 人の利用者の何台かの UE が、それぞれ自分の early dialog で応答するときです（RFC 3261 13.2.2.4）。IBCF は、発信側から見れば 1 つの UAS です。UAS は、1 つの要求へのすべての応答に、同じ To の tag を付けます（8.2.6.2）。そのため、向こう側の early dialog がいくつあっても、発信側と IBCF の early dialog は 1 つです。発信側は、そのダイアログで最初に届いたセッション記述を answer とし、あとのものは無視します（13.2.1）。そこで IBCF は、最初にセッション記述を送ってきたダイアログのものを渡し、ほかのダイアログの応答はセッション記述を外して渡します。外したものは、ダイアログごとに保持しておきます。ここまでは、最初のダイアログが続いているあいだのことです。199（RFC 6228）でそのダイアログが終わったあとは、発信側の offer への answer として次に届いたセッション記述を、そのまま発信側に渡します。プリコンディションを使う UAS は、発信側が資源を確保したと分かってから利用者を呼び出すので、発信側がその answer を受け取る必要があるためです（RFC 3312）。発信側と IBCF の early dialog は 1 つのまま続くので、発信側はこの 199 を見ません。そのため、すでに answer を受け取っている発信側は、次のセッション記述を無視して、持っているものを使い続けます（13.2.1）。IBCF は、そのセッション記述を発信側が持っているものとして数えるので、そのダイアログが応えても、自分からは offer しません。どれかのダイアログが 200 で応えたら、IBCF は TrGW をそのダイアログに向けます。200 の SDP か、そのダイアログが最後に送った SDP を使います。発信側がセッション記述を受け取ったダイアログとは別のダイアログの 200 は、SDP を外して発信側に届きます。ただし、信頼できる暫定応答が answer を運んでいなければ、2xx が answer を運ばなければなりません（13.2.1）。最初のダイアログが 100rel なしの 183 でセッション記述を送ったときなどです。そのときの 200 には、最初のダイアログの answer をもう一度入れます（`internal/b2bua` の `TestAnswerAfterAnUnreliableSessionOfAnotherEarlyDialog`）。応えたダイアログが、発信側がセッション記述を受け取ったダイアログでなければ、IBCF は、発信側が 200 に ACK を返したあとで、応えたダイアログのセッションを発信側に offer します。発信側の INVITE が Allow に UPDATE を挙げていれば UPDATE で（RFC 3311）、挙げていなければ re-INVITE で送ります（RFC 3261 14.1）。offer を送らないと、発信側のメディアは最初のダイアログが選んだコーデックのままになるためです。この offer の `o=` 行は、発信側が受け取ったセッション記述のものと同じで、版の番号（version）だけを 1 上げます（RFC 3264 8）。SDP は、ほかのものと同じく TrGW を通ります。offer の無い INVITE のあとでは、応えたダイアログの 200 が、その UAS の offer を運びます。そのときは、発信側の answer を ACK に入れて、その UAS に送ります（13.2.2.4）。発信側の offer と行き違いになった offer には 491（Request Pending）が返るので、少し待ってから送り直します。送るのは合わせて 3 回までです（14.1）。`internal/ibcf` の試験が、両方の場合を見せます（`TestForkBeyondTheBorder`）。スクリプトにはフォークの場面はありません。
+IBCF が暫定応答を信頼性のある写しで渡すのは、その応答が信頼性のある形で届き、かつ発信側の INVITE が 100rel を挙げているときだけです。100rel なしで届いた応答は、信頼性のない写しで渡します。そうした応答の SDP は answer ではありません。信頼性のある写しにすると、発信側はそれを answer と受け取り、2xx に入った本当の answer を読まなくなります（RFC 3261 13.2.1）。どの暫定応答を信頼性のある形で送るかは UAS が決めてよく（RFC 3262 3）、発信側のダイアログでは IBCF が UAS です。100rel を挙げなかった発信側は、写しをすべて信頼性のない形で受け取り、2xx だけから answer を読みます。そのため、着信側が answer を信頼性のある 183 に入れ、200 には入れなかったときは、IBCF はその発信側に送る 200 に 183 の answer を入れます（`internal/b2bua` の `TestAnUnreliable183IsCopiedUnreliably` と `TestThe2xxCarriesTheAnswerThatTheCallerGotUnreliably`）。
+
+SDP を持つ PRACK、UPDATE、re-INVITE は、INVITE と同じように TrGW を通ります（「TrGW が SDP を受け取らないとき」を見てください）。一方の側が切ると、IBCF はそのダイアログで BYE に応答し、もう一方のダイアログで自分の BYE を同じ Reason で送ります（RFC 3326）。一方のダイアログが失われたとき、たとえば相手が要求に 481 を返したときも同じです（RFC 3261 12.2.1.2）。そのあとで TrGW のコンテキストを解放します。
+
+IBCF が送る INVITE は、その先で分かれる（フォークする）ことがあります。1 人の利用者の何台かの UE が、それぞれ自分の early dialog で応答するときです（RFC 3261 13.2.2.4）。IBCF は、発信側から見れば 1 つの UAS です。UAS は、1 つの要求へのすべての応答に、同じ To の tag を付けます（8.2.6.2）。そのため、向こう側の early dialog がいくつあっても、発信側と IBCF の early dialog は 1 つです。発信側は、そのダイアログで最初に届いたセッション記述を answer とし、あとのものは無視します（13.2.1）。そこで IBCF は、最初にセッション記述を送ってきたダイアログのものを渡し、ほかのダイアログの応答はセッション記述を外して渡します。外したものは、ダイアログごとに保持しておきます。
+
+ここまでは、最初のダイアログが続いているあいだのことです。199（RFC 6228）でそのダイアログが終わったあとは、発信側の offer への answer として次に届いたセッション記述を、そのまま発信側に渡します。プリコンディションを使う UAS は、発信側が資源を確保したと分かってから利用者を呼び出すので、発信側がその answer を受け取る必要があるためです（RFC 3312）。発信側と IBCF の early dialog は 1 つのまま続くので、発信側はこの 199 を見ません。そのため、すでに answer を受け取っている発信側は、次のセッション記述を無視して、持っているものを使い続けます（13.2.1）。IBCF は、そのセッション記述を発信側が持っているものとして数えるので、そのダイアログが応えても、自分からは offer しません。
+
+どれかのダイアログが 200 で応えたら、IBCF は TrGW をそのダイアログに向けます。200 の SDP か、そのダイアログが最後に送った SDP を使います。発信側がセッション記述を受け取ったダイアログとは別のダイアログの 200 は、SDP を外して発信側に届きます。ただし、信頼できる暫定応答が answer を運んでいなければ、2xx が answer を運ばなければなりません（13.2.1）。最初のダイアログが 100rel なしの 183 でセッション記述を送ったときなどです。そのときの 200 には、最初のダイアログの answer をもう一度入れます（`internal/b2bua` の `TestAnswerAfterAnUnreliableSessionOfAnotherEarlyDialog`）。
+
+応えたダイアログが、発信側がセッション記述を受け取ったダイアログでなければ、IBCF は、発信側が 200 に ACK を返したあとで、応えたダイアログのセッションを発信側に offer します。発信側の INVITE が Allow に UPDATE を挙げていれば UPDATE で（RFC 3311）、挙げていなければ re-INVITE で送ります（RFC 3261 14.1）。offer を送らないと、発信側のメディアは最初のダイアログが選んだコーデックのままになるためです。この offer の `o=` 行は、発信側が受け取ったセッション記述のものと同じで、版の番号（version）だけを 1 上げます（RFC 3264 8）。SDP は、ほかのものと同じく TrGW を通ります。
+
+offer の無い INVITE のあとでは、応えたダイアログの 200 が、その UAS の offer を運びます。そのときは、発信側の answer を ACK に入れて、その UAS に送ります（13.2.2.4）。発信側の offer と行き違いになった offer には 491（Request Pending）が返るので、少し待ってから送り直します。送るのは合わせて 3 回までです（14.1）。`internal/ibcf` の試験が、両方の場合を見せます（`TestForkBeyondTheBorder`）。スクリプトにはフォークの場面はありません。
 
 ### 9. メディア
 
@@ -333,7 +345,11 @@ UE B1   P-CSCF-B  S-CSCF-B  IBCF-B ║ IBCF-A   I-CSCF-A   DNS    MMTel AS（フ
 
 IBCF は、その URI の中を何も隠しません。フォーカスが書いたものが、そのまま相手網に見えます。このプロジェクトの MMTel AS は、会議の URI をホームドメインのサブドメイン `conf.ims.mnc001.mcc001.3gppnetwork.org` に作り、ポート番号を付けません。このサブドメインはノードの名前ではないので、会議の URI が網 B に網 A のノードの名前を見せることはありません。スクリプトは網 B と網のあいだのキャプチャで `isfocus` 付きの Contact をすべて調べます。ノードの名前を含むものも、ポート番号を持つものもありません。
 
-参加者は、まずダイアログの外で、会議の URI に SUBSCRIBE を送ります（TS 24.147 5.3.1.2）。これは境界を越えません。参加者の網の IBCF が、自分で 403（Forbidden）を返します。5.10.1 は、局所的な方針で要求を断ることを IBCF に認めています（[このプロジェクトで簡略化したこと](#このプロジェクトで簡略化したこと)）。403 を受けた参加者は、TS 24.147 5.3.1.2 のとおり、会議のセッションのダイアログの中で SUBSCRIBE を送り直します。こちらは、取り決めが SUBSCRIBE と NOTIFY を許していれば、呼のほかの要求と同じく境界を越えます。取り決めに SUBSCRIBE が無ければ、IBCF はどちらにも 405（Method Not Allowed）を返します。取り決めの外のほかのメソッドと同じです。境界を越えるフォーカスの INVITE は、`internal/ibcf` の試験が 1 つのプロセスの中で両方の向きに動かします（`TestConferenceFocusAcrossTheBorder`、`TestConferenceFocusAnswersAcrossTheBorder`）。`internal/mmtel` の `TestConferenceInvitesAUserOfAnotherNetwork` は、このプロジェクトのフォーカスと網 A の S-CSCF を 1 つのプロセスで動かし、網 B の利用者には IBCF-A の代わりに UA を置きます。UE A1 がその利用者との通話と網 A の利用者との通話を 1 つの会議にまとめ、3 人が互いの音声を聞きます。`internal/ibcf` の `TestReplacesNamesTheDialogOfTheNextHop` は、Replaces を入れた INVITE を、呼を持つ台とは別の IBCF-A の台を通して、両方の IBCF に通します。`TestAReplacesOfNoCallCrossesAsItCame` は、どの呼も指さない Replaces を通します。`TestConferenceMergesAUserOfTheOtherNetwork` は、このプロジェクトの会議の AS を網 A のフォーカスにして、両方の網の IBCF を通して呼をまとめます。網 B の利用者は、網 A の UE との呼の代わりにフォーカスの呼を受けます。
+参加者は、まずダイアログの外で、会議の URI に SUBSCRIBE を送ります（TS 24.147 5.3.1.2）。これは境界を越えません。参加者の網の IBCF が、自分で 403（Forbidden）を返します。5.10.1 は、局所的な方針で要求を断ることを IBCF に認めています（[このプロジェクトで簡略化したこと](#このプロジェクトで簡略化したこと)）。403 を受けた参加者は、TS 24.147 5.3.1.2 のとおり、会議のセッションのダイアログの中で SUBSCRIBE を送り直します。こちらは、取り決めが SUBSCRIBE と NOTIFY を許していれば、呼のほかの要求と同じく境界を越えます。取り決めに SUBSCRIBE が無ければ、IBCF はどちらにも 405（Method Not Allowed）を返します。取り決めの外のほかのメソッドと同じです。
+
+境界を越えるフォーカスの INVITE は、`internal/ibcf` の試験が 1 つのプロセスの中で両方の向きに動かします（`TestConferenceFocusAcrossTheBorder`、`TestConferenceFocusAnswersAcrossTheBorder`）。`internal/mmtel` の `TestConferenceInvitesAUserOfAnotherNetwork` は、このプロジェクトのフォーカスと網 A の S-CSCF を 1 つのプロセスで動かし、網 B の利用者には IBCF-A の代わりに UA を置きます。UE A1 がその利用者との通話と網 A の利用者との通話を 1 つの会議にまとめ、3 人が互いの音声を聞きます。
+
+`internal/ibcf` の `TestReplacesNamesTheDialogOfTheNextHop` は、Replaces を入れた INVITE を、呼を持つ台とは別の IBCF-A の台を通して、両方の IBCF に通します。`TestAReplacesOfNoCallCrossesAsItCame` は、どの呼も指さない Replaces を通します。`TestConferenceMergesAUserOfTheOtherNetwork` は、このプロジェクトの会議の AS を網 A のフォーカスにして、両方の網の IBCF を通して呼をまとめます。網 B の利用者は、網 A の UE との呼の代わりにフォーカスの呼を受けます。
 
 IBCF は会議の状態も読みません。会議の状態は NOTIFY の本文で運ばれます。TS 24.229 5.10.6.3 は、メディアのアドレスを変換するときに SDP を書き換えるよう IBCF に求め、ほかの本文の扱いは局所的な方針に任せています。例に挙がっているのは、そのまま渡すこと、本文を取り除くこと、要求を断ることです。このプロジェクトの IBCF は SDP 以外の本文をそのまま渡します。そのため、網 B に何が見えるかはフォーカスが決めます。RFC 4575 5.7 は `<endpoint>` ごとのキーをフォーカスが作るとし、例として Contact と GRUU を挙げています。網 A のフォーカスが参加者の Contact として持っているのは、網 A の UE のアドレスです。網 B の参加者では、参加者の Contact の代わりに IBCF-A が入れた、IBCF-A の内部の名前です。そこで、このプロジェクトの MMTel AS は `<endpoint>` を Contact ではなく `urn:uuid:` の URI で名付けます。会議の状態には、網 A のアドレスもノードの名前も載りません。`internal/ibcf` の `TestConferenceStateAcrossTheBorder` が、このプロジェクトの会議の AS を網 A のフォーカスにして、これを確かめます。
 
@@ -490,7 +506,11 @@ IBCF の各台は、こうした記録を自分の呼ごとに `Store` に置き
 
 - **2xx 以外の最終応答を受け取ると、セッションは要求の前のままです。** re-INVITE については RFC 3261 14.1 が、UPDATE については RFC 3311 5.3 がそう定めています。ダイアログが終わるのは、481 か 408 を受け取ったときと、応答が無かったときだけです（RFC 3261 12.2.1.2）。そのため、IBCF はどれも返しません。メディアは、最後の offer と answer のとおりに TrGW を通り続けます。
 - **途中で offer を先へ渡した IBCF は、自分の TrGW を元に戻します。** IBCF-B が UE A1 の offer を断ったとき、IBCF-A は、その offer の書くアドレスへ送るよう、もう TrGW-A に伝えています。TS 29.162 9.1.1.2 が、offer を受け取った時点でそうしてよいとしているためです。500 を受け取った UE A1 は、最後の offer と answer のメディアのままです。そこで IBCF-A は、もう一度 `Modify` を送り、TrGW-A がそこへ送るよう戻します。UE B1 の 488 のような、2xx 以外のどの最終応答でも、要求に応答が無かったときでも同じです。TS 29.162 9.1.3 にも TS 24.229 6.7.1 にも、このための手順はありません。RFC 3261 14.1 と RFC 3311 5.3 が残すセッションから、こうなります。TrGW-A がこの `Modify` も受け取らないと、そのターミネーションは、UE A1 がもう受けないアドレスへ送り続けます。そのときは、下のとおり IBCF-A が呼を解放します。
-- **信頼性のない暫定応答の answer では、2 つのターミネーションを戻します。** 相手は answer を信頼性のない 183 に入れて別のポートで示し、そのあと offer を断ることがあります。IBCF はこの 183 を先へ渡し、その SDP も TrGW に通します。相手がこれからそのポートでメディアを受けることがあるためです。ただし、そうした応答のセッション記述は answer ではありません（RFC 3261 13.2.1）。誤りの応答のあとのセッションは最後の offer と answer のものです。そこで IBCF は呼の 2 つのターミネーションを両方戻します。offer で動かしたものと、183 で動かしたものです。信頼性のある 183 のプリコンディションの無い answer のあとは、どちらも戻しません。その answer が有効なもので、両側がそれを持ち、セッションの変更は済んだものとして数えます（RFC 6141 3.3）。VoLTE の呼のように、信頼性のある 183 の answer にプリコンディションが入っていたときは、新しいメディアの用意ができただけです。変更が済んだと数えるのは、新しいパラメータでメディアを送るか受けたときです（同じ条項）。そのあと相手が、自分の網で資源を確保できずに 580（Precondition Failure）を返したとき（TS 24.229 6.1.4.3）や、CANCEL のあとに 487 を返したときは、相手は何も変えていません。IBCF は両方のターミネーションを、re-INVITE の前のオファーとアンサーが示す先へ戻します。この 3 通りは `TestRejectedOfferAfterAPreviewGoesBackToTheLastOfferAndAnswer`、`TestRejectedOfferAfterAReliableAnswerKeepsIt`、`TestRejectedOfferAfterAReliableAnswerWithPreconditionsGoesBack` が確かめます。
+- **信頼性のない暫定応答の answer では、2 つのターミネーションを戻します。** 相手は answer を信頼性のない 183 に入れて別のポートで示し、そのあと offer を断ることがあります。IBCF はこの 183 を先へ渡し、その SDP も TrGW に通します。相手がこれからそのポートでメディアを受けることがあるためです。ただし、そうした応答のセッション記述は answer ではありません（RFC 3261 13.2.1）。誤りの応答のあとのセッションは最後の offer と answer のものです。そこで IBCF は呼の 2 つのターミネーションを両方戻します。offer で動かしたものと、183 で動かしたものです。
+
+  信頼性のある 183 のプリコンディションの無い answer のあとは、どちらも戻しません。その answer が有効なもので、両側がそれを持ち、セッションの変更は済んだものとして数えます（RFC 6141 3.3）。
+
+  VoLTE の呼のように、信頼性のある 183 の answer にプリコンディションが入っていたときは、新しいメディアの用意ができただけです。変更が済んだと数えるのは、新しいパラメータでメディアを送るか受けたときです（同じ条項）。そのあと相手が、自分の網で資源を確保できずに 580（Precondition Failure）を返したとき（TS 24.229 6.1.4.3）や、CANCEL のあとに 487 を返したときは、相手は何も変えていません。IBCF は両方のターミネーションを、re-INVITE の前のオファーとアンサーが示す先へ戻します。この 3 通りは `TestRejectedOfferAfterAPreviewGoesBackToTheLastOfferAndAnswer`、`TestRejectedOfferAfterAReliableAnswerKeepsIt`、`TestRejectedOfferAfterAReliableAnswerWithPreconditionsGoesBack` が確かめます。
 - **信頼性のある 183 の offer と、その PRACK の answer も数えます。** offer の無い re-INVITE に、相手が信頼性のある 183 で offer を返すことがあります。そのときは PRACK が answer を運びます（RFC 3262 5）。そのあとの offer が誤りの応答を受け取ると、IBCF はターミネーションを、この 183 と PRACK が書くアドレスへ戻します。また、相手が INVITE の answer を信頼性のない 183 にだけ入れ、SDP の無い 200 を返すこともあります。RFC 3261 13.3.1.4 では、この 200 が answer を運ぶことになっています。発信側は、最初に受け取ったセッション記述を answer として扱い、そのまま使います（RFC 3261 13.2.1、RFC 6337 3.1.1）。そこで IBCF は、200 が届いた時点で、その 183 を answer として数えます。この 2 通りは `TestRejectedOfferGoesBackToTheAnswerInAPRACK` と `TestRejectedOfferAfterAPreviewGoesBackToTheLastOfferAndAnswer` が確かめます。
 - **網 B からの offer** では、たとえば UE B1 の UPDATE の offer では、網 B に面したターミネーションに `Modify` を送ります。500 は IBCF-B へ返り、IBCF-B がそれを UE B1 に渡します。UE A1 には何も届きません。
 - **送った側は、あとで offer を送り直せます**（RFC 3261 21.5.1）。
@@ -720,7 +740,15 @@ DEA は要求ごとに次の順で判断します（`internal/diameter/relay.go`
 4. 経路表で、Destination-Realm と Application Id から送り先を決めます。その realm のそのアプリケーションの経路、その realm のすべてのアプリケーションの経路、既定の経路の順に探します（RFC 6733 2.7、6.1.6）。どの経路も指さない realm には DIAMETER_REALM_NOT_SERVED で応答します。
 5. 要求の Route-Record にすでにある送り先と、そのアプリケーションも Relay の Application Id も示さなかった送り先は外します（RFC 6733 6.1.7、2.7）。送り先が残らないときと、どの送り先も要求を受け取らなかったときは、DIAMETER_UNABLE_TO_DELIVER で応答します。
 
-要求は受け取ったままの形で、AVP の後ろに、受け取った相手の Route-Record を足し、次の接続の Hop-by-Hop Identifier を付けて送ります。End-to-End Identifier、Origin-Host、そのほかの AVP は、DEA の辞書に無いアプリケーションのものも、送り手が書いたまま残ります（RFC 6733 6.1.9、6.3）。辞書のとおりに復号できない AVP も同じです。AVP の Length がメッセージの終わりを越える要求と、AVP のヘッダが途中で切れている要求は、そのままの形で送れません。DEA はこれに DIAMETER_INVALID_AVP_LENGTH で応答し、その AVP のヘッダの写しを Failed-AVP に入れます（RFC 6733 7.1.5、7.5）。応答は要求の Hop-by-Hop Identifier に戻して、要求を受け取った相手に返します。Result-Code は応答したノードが書いたままです（RFC 6733 6.2.2）。応答が来る前に送り先が接続を閉じたときは、その送り先が要求を受け取っていたかもしれないので、経路の次の送り先に T フラグを付けて送ります（RFC 6733 5.5.4）。送り先が DIAMETER_TOO_BUSY で応答したときも、経路の次の送り先に送ります。RFC 6733 7.1.3 はこの応答を受けたノードにほかの相手へ送るよう求めています。ただし、DEA はこの応答のために T フラグを付けません。これはエラーの応答で、RFC 6733 3 はエラーの応答を受けた要求を送り直すときに T フラグを立てることを禁じています。その前の送り先が応答しないまま接続を閉じていたときは、要求がすでに受け取られたかもしれないので、TOO_BUSY のあとの送り先にも T フラグを付けて送ります。T フラグを付けて届いた要求は、どの送り先にも T フラグを付けたまま送ります（RFC 6733 3）。送り先が残っていなければ、DIAMETER_TOO_BUSY の応答を返します。
+要求は受け取ったままの形で、AVP の後ろに、受け取った相手の Route-Record を足し、次の接続の Hop-by-Hop Identifier を付けて送ります。End-to-End Identifier、Origin-Host、そのほかの AVP は、DEA の辞書に無いアプリケーションのものも、送り手が書いたまま残ります（RFC 6733 6.1.9、6.3）。辞書のとおりに復号できない AVP も同じです。
+
+AVP の Length がメッセージの終わりを越える要求と、AVP のヘッダが途中で切れている要求は、そのままの形で送れません。DEA はこれに DIAMETER_INVALID_AVP_LENGTH で応答し、その AVP のヘッダの写しを Failed-AVP に入れます（RFC 6733 7.1.5、7.5）。
+
+応答は要求の Hop-by-Hop Identifier に戻して、要求を受け取った相手に返します。Result-Code は応答したノードが書いたままです（RFC 6733 6.2.2）。
+
+応答が来る前に送り先が接続を閉じたときは、その送り先が要求を受け取っていたかもしれないので、経路の次の送り先に T フラグを付けて送ります（RFC 6733 5.5.4）。
+
+送り先が DIAMETER_TOO_BUSY で応答したときも、経路の次の送り先に送ります。RFC 6733 7.1.3 はこの応答を受けたノードにほかの相手へ送るよう求めています。ただし、DEA はこの応答のために T フラグを付けません。これはエラーの応答で、RFC 6733 3 はエラーの応答を受けた要求を送り直すときに T フラグを立てることを禁じています。その前の送り先が応答しないまま接続を閉じていたときは、要求がすでに受け取られたかもしれないので、TOO_BUSY のあとの送り先にも T フラグを付けて送ります。T フラグを付けて届いた要求は、どの送り先にも T フラグを付けたまま送ります（RFC 6733 3）。送り先が残っていなければ、DIAMETER_TOO_BUSY の応答を返します。
 
 DEA が持つのはトランザクションの状態（次へ送った要求と、それを受け取った相手）だけで、プロセスの中に持ちます（RFC 6733 2.8.1）。DEA は応答を、SC が TFR の応答を待つ時間より長く待ちます。TFR の応答は UE がショートメッセージを受け取ったあとに返るので、SC のほうが先に待つのをやめるようにするためです（`cmd/ims/dea.go` の `deaAnswerTimeout`）。DEA を複数台にするときは、両側の相手が複数の相手として DEA を並べます。
 
@@ -751,7 +779,9 @@ dea:
       applications: [s6c, sgd]
 ```
 
-`epc.mnc001.mcc001.3gppnetwork.org` の経路は、ほかの網から来る、HSS の利用者への要求を HSS に届けます。利用者の MCC と MNC だけを番号から知るほかの網のノードは、この realm を Destination-Realm に入れます（TS 29.338 5.3.1.1.2、TS 23.003 19.2）。GSMA IR.88 3.1.3.4 は、加入者のこうした realm をすべて HSS が扱うとしています。そこで HSS は、ホーム網のドメインと自分の Origin-Realm に加えて、この realm も自分で処理します。この realm は、`home_domain` に TS 23.003 13.2 の形で書かれた MCC と MNC から作ります（`internal/config/roles.go` の `homeNetworkRealm`）。MCC と MNC を含まない `home_domain` からは作りません。ほかの realm に宛てた要求と、Destination-Host でほかのノードを指す要求は、HSS に宛てたものではありません（RFC 6733 6.1.4）。HSS はエージェントではないので、そうした要求を次へ送れません（`internal/diameter/messages.go` の `LocalConsumption`）。Destination-Host の無い要求には、realm が分からないときの Result-Code である DIAMETER_REALM_NOT_SERVED で応答します。DEA が、どの経路も指さない realm に返すのと同じ値です。Destination-Host がほかのノードを指す要求には、DIAMETER_UNABLE_TO_DELIVER で応答します（RFC 6733 6.1、7.1.3）。
+`epc.mnc001.mcc001.3gppnetwork.org` の経路は、ほかの網から来る、HSS の利用者への要求を HSS に届けます。利用者の MCC と MNC だけを番号から知るほかの網のノードは、この realm を Destination-Realm に入れます（TS 29.338 5.3.1.1.2、TS 23.003 19.2）。GSMA IR.88 3.1.3.4 は、加入者のこうした realm をすべて HSS が扱うとしています。そこで HSS は、ホーム網のドメインと自分の Origin-Realm に加えて、この realm も自分で処理します。この realm は、`home_domain` に TS 23.003 13.2 の形で書かれた MCC と MNC から作ります（`internal/config/roles.go` の `homeNetworkRealm`）。MCC と MNC を含まない `home_domain` からは作りません。
+
+ほかの realm に宛てた要求と、Destination-Host でほかのノードを指す要求は、HSS に宛てたものではありません（RFC 6733 6.1.4）。HSS はエージェントではないので、そうした要求を次へ送れません（`internal/diameter/messages.go` の `LocalConsumption`）。Destination-Host の無い要求には、realm が分からないときの Result-Code である DIAMETER_REALM_NOT_SERVED で応答します。DEA が、どの経路も指さない realm に返すのと同じ値です。Destination-Host がほかのノードを指す要求には、DIAMETER_UNABLE_TO_DELIVER で応答します（RFC 6733 6.1、7.1.3）。
 
 `ims.mnc001.mcc001.3gppnetwork.org` の経路には `peers` がありません。網 B の SC の TFR は Destination-Host で網 A の IP-SM-GW を指し、網 B の HSS の ALR は網 A の SC を指します。どちらのノードも DEA-A に接続しています。DEA-A の名前は realm `epc.mnc001.mcc001.3gppnetwork.org` にあり、網 A の DNS がこの名前を解決します（`deploy/interconnect/a/dns`）。これで網 A の HSS は、DEA-A を自網の realm の相手として扱います。
 
@@ -833,7 +863,11 @@ diameter:
     - {address: dea.epc.mnc001.mcc001.3gppnetwork.org:3868, origin_host: dea.epc.mnc001.mcc001.3gppnetwork.org, kind: dea}
 ```
 
-設定は、`home_domain` が `ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org` の形でなく SC の網の MCC と MNC が分からないのに範囲を書いたもの、同じ接頭辞を 2 回書いたもの、SC の網の範囲が 1 つも無いもの、ほかの網の範囲があるのに種類 `dea` の相手が無いもの、そうした範囲が無いのに種類 `dea` の相手があるものを断ります。`cmd/ims/sc_interconnect_test.go` の `TestTheSCReachesAnotherNetworkThroughTheDEAs` は、SC、2 つの DEA、それぞれの網の HSS と IP-SM-GW の代わりを 1 つのプロセスで動かし、網 B の不在の加入者へのショートメッセージを追います。DEA を通る SRR、TFR、RDR、戻ってくる知らせ、2 回目の TFR が届いたあとの status report です。`internal/config/interconnect_test.go` の `TestInterconnectShortMessagesGoThroughTheDEAs` は、2 つの網の設定ファイルを読み、その道について両方の網の設定が合っていることを確かめます。それぞれの SC の番号の範囲が、相手網の HSS が処理する realm を与えること、それぞれの DEA が相手網の realm を相手の DEA に、自網のその realm を自網の HSS に送ること、各網の SC と IP-SM-GW が自網の DEA に接続すること、各 HSS が相手網の SC を名前と realm で指すことです。
+設定は、`home_domain` が `ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org` の形でなく SC の網の MCC と MNC が分からないのに範囲を書いたもの、同じ接頭辞を 2 回書いたもの、SC の網の範囲が 1 つも無いもの、ほかの網の範囲があるのに種類 `dea` の相手が無いもの、そうした範囲が無いのに種類 `dea` の相手があるものを断ります。
+
+`cmd/ims/sc_interconnect_test.go` の `TestTheSCReachesAnotherNetworkThroughTheDEAs` は、SC、2 つの DEA、それぞれの網の HSS と IP-SM-GW の代わりを 1 つのプロセスで動かし、網 B の不在の加入者へのショートメッセージを追います。DEA を通る SRR、TFR、RDR、戻ってくる知らせ、2 回目の TFR が届いたあとの status report です。
+
+`internal/config/interconnect_test.go` の `TestInterconnectShortMessagesGoThroughTheDEAs` は、2 つの網の設定ファイルを読み、その道について両方の網の設定が合っていることを確かめます。それぞれの SC の番号の範囲が、相手網の HSS が処理する realm を与えること、それぞれの DEA が相手網の realm を相手の DEA に、自網のその realm を自網の HSS に送ること、各網の SC と IP-SM-GW が自網の DEA に接続すること、各 HSS が相手網の SC を名前と realm で指すことです。
 
 ## Wireshark の表示フィルタ
 
@@ -901,7 +935,7 @@ GSMA IR.95 は、IMS 網のあいだの SIP と SDP の GSMA のプロファイ�
 
 | 場所 | 省いたこと | 理由 |
 | --- | --- | --- |
-| IBCF、TS 24.229 5.10.2.4、5.10.3.4 | IBCF が自分から呼を終えるのは、2 つのダイアログの一方が失われたとき、呼の SDP を TrGW が受け取らないとき、同じ台の前のプロセスの代わりに起動したときだけです。TrGW は自分からは IBCF に何も知らせないので、TrGW のコンテキストを失った呼は、どちらかが切るまで、または呼の次の SDP でコンテキストが無いと分かるまで、音声の無いまま続きます。二度と起動しない台の記録は、TrGW のコンテキストと一緒に `Store` に残ります。 | このプロジェクトの TrGW は異常を IBCF に知らせず、このプロジェクトの台は同じ名前で起動し直すため。 |
+| IBCF、TS 24.229 5.10.2.4、5.10.3.4 | IBCF が自分から呼を終えるのは、2 つのダイアログの一方が失われたとき、呼の SDP を TrGW が受け取らないとき、同じ台の前のプロセスの代わりに起動したときだけです。続きは[TrGW のコンテキストを失った呼](#trgw-のコンテキストを失った呼)。 | このプロジェクトの TrGW は異常を IBCF に知らせず、このプロジェクトの台は同じ名前で起動し直すため。 |
 | IBCF、TS 24.229 5.10.5 | 3xx の Contact は境界を越えません。相手網からの転送の応答は、転送先を持たずに発信者に届きます。 | 3xx の Contact は次に試す宛先で、ダイアログのものではないため。このプロジェクトのノードは、どれも 3xx を返しません。 |
 | IBCF、RFC 3891 3 | early dialog を指す Replaces は、届いたまま渡します。そのため、向こう端の UA はそのダイアログを見つけられません。 | IBCF が呼の記録にダイアログを書くのは、2 つとも確定してからです。このプロジェクトには、early dialog を置き換えるノードがありません。 |
 | IBCF、RFC 3515 2.1 | Replaces を入れた Refer-To は、届いたまま渡します。相手網の利用者を相手網の別の利用者へ転送すると、その Replaces を入れた INVITE を受けた利用者は、自分のダイアログを見つけられません。 | このプロジェクトには呼の転送がありません（TS 24.629）。呼を会議にまとめる UE は自分の網のフォーカスに REFER を送ります。 |
@@ -911,7 +945,7 @@ GSMA IR.95 は、IMS 網のあいだの SIP と SDP の GSMA のプロファイ�
 | IBCF、TS 24.229 5.10.2.2、5.10.3.2 | 課金のデータ（P-Charging-Function-Addresses、fe-identifier）、私設網の通信、緊急呼、発信者番号の検証を扱わず、IBCF からセッションタイマーも求めません。 | このプロジェクトのノードは課金の記録を作らず、ほかのものもこのプロジェクトに無いため。 |
 | IBCF、TS 24.229 6.7.1.4.1 | IPv4 だけです。IPv4 と IPv6 の変換と `altc` はありません。 | 2 つの網が IPv4 だけのため。 |
 | IBCF、TS 24.229 6.7.1.4.1、RFC 3264 6 | TrGW に通すのは最初の音声のストリームだけです。 | UE は音声のストリームを 1 つだけ offer するため。 |
-| IBCF、RFC 6141 3.3 | プリコンディションを使う呼で、信頼性のある暫定応答にアンサーが入った re-INVITE が誤りの応答で終わると、IBCF は変更が済んでいないとみなします。新しいパラメータのメディアが通ったかを TrGW に問い合わせず、re-INVITE の中の UPDATE のプリコンディションの無いオファーとアンサーも見ません。オファーの無い re-INVITE への信頼性のある暫定応答のオファーと、その PRACK のアンサーがプリコンディションを含むときも、戻しません。 | 変更を済ませた UAS は re-INVITE に 2xx を返す（RFC 6141 3.3）ので、誤りの応答は何も変えていないことを示します。UE と P-CSCF も同じように決めます。このプロジェクトのノードは、オファーの無い re-INVITE を送りません。 |
+| IBCF、RFC 6141 3.3 | プリコンディションを使う呼で、信頼性のある暫定応答にアンサーが入った re-INVITE が誤りの応答で終わると、IBCF は変更が済んでいないとみなします。続きは[re-INVITE が失敗したあとで IBCF が見ないもの](#re-invite-が失敗したあとで-ibcf-が見ないもの)。 | 変更を済ませた UAS は re-INVITE に 2xx を返す（RFC 6141 3.3）ので、誤りの応答は何も変えていないことを示します。UE と P-CSCF も同じように決めます。このプロジェクトのノードは、オファーの無い re-INVITE を送りません。 |
 | IBCF、TS 29.238 Table 5.17.2.1.1 | TrGW のコンテキストの解放に失敗しても、やり直しません。1 台の IBCF が使う TrGW は 1 台です。 | 残ったコンテキストが使うのは TrGW のポートだけで、相互接続を見せるには網ごとに 1 台の TrGW で足りるため。 |
 | IBCF、TS 24.229 Annex I、RFC 4694 | ホストの無い Request-URI（tel URI や `rn` 付きのもの）からは相手網を選べません。 | S-CSCF が ENUM の SIP URI を送り、番号の範囲の表は無いため。 |
 | 境界、TS 29.165 7.1 | コーデックの変換をしません。応答の SDP に相手網が受けるコーデックが残らなくても、そのまま送ります。 | 変換には TrGW にコーデックが要り、このプロジェクトのノードは AMR の符号化も復号もしないため。 |
@@ -923,6 +957,14 @@ GSMA IR.95 は、IMS 網のあいだの SIP と SDP の GSMA のプロファイ�
 | DEA、GSMA IR.88 3.1.3.2 | DEA はトポロジーを秘匿しません。後ろにあるノードの Diameter の名前（要求の Origin-Host、Route-Record、SRA の IP-SM-GW の名前、ALR の SC の名前）は、そのまま相手網に届き、相手網のキャプチャに見えます。IP アドレスは届きません。相手網につながるのは DEA だけだからです。 | リレーは Origin-Host を変えてはならず（RFC 6733 6.3）、トポロジーを秘匿するエージェントがどの AVP をどう書き換えるかを決めた 3GPP の条項も無いため。 |
 | DEA、GSMA IR.88 3.1.3.2 | DEA は、プロキシのエージェントの働き（受け入れの制御、方針、アプリケーションの AVP の検査、フィルタ）をしません。 | 要求の中継には、どれも要らないため。 |
 | DEA、GSMA IR.88 3.1.3.4 | DEA は、次の宛先を設定の経路表だけで決め、DNS の NAPTR と SRV の問い合わせでは探しません。 | IR.88 が、相手網の相手には静的な経路表を勧めているため。 |
+
+### TrGW のコンテキストを失った呼
+
+TrGW は自分からは IBCF に何も知らせないので、TrGW のコンテキストを失った呼は、どちらかが切るまで、または呼の次の SDP でコンテキストが無いと分かるまで、音声の無いまま続きます。二度と起動しない台の記録は、TrGW のコンテキストと一緒に `Store` に残ります。
+
+### re-INVITE が失敗したあとで IBCF が見ないもの
+
+新しいパラメータのメディアが通ったかを TrGW に問い合わせず、re-INVITE の中の UPDATE のプリコンディションの無いオファーとアンサーも見ません。オファーの無い re-INVITE への信頼性のある暫定応答のオファーと、その PRACK のアンサーがプリコンディションを含むときも、戻しません。
 
 ## 後片付け
 
