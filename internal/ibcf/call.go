@@ -10,6 +10,7 @@ import (
 
 	"github.com/yuu-biz/ims-practice/internal/agw"
 	"github.com/yuu-biz/ims-practice/internal/b2bua"
+	"github.com/yuu-biz/ims-practice/internal/imsalg"
 	"github.com/yuu-biz/ims-practice/internal/interconnect"
 	"github.com/yuu-biz/ims-practice/internal/sdp"
 	"github.com/yuu-biz/ims-practice/internal/sip"
@@ -438,20 +439,6 @@ func (c *call) settles(req *sip.Message) {
 	delete(c.prepared, req)
 }
 
-// takeBack has agreed be again what prepares kept for req, which got no
-// 2xx, and reports whether it kept anything.
-func (c *call) takeBack(req *sip.Message) bool {
-	c.mediaMu.Lock()
-	defer c.mediaMu.Unlock()
-	before, ok := c.prepared[req]
-	if !ok {
-		return false
-	}
-	delete(c.prepared, req)
-	c.agreed = before
-	return true
-}
-
 // withPreconditions reports whether the session description of m sets
 // a precondition on its audio stream (sdp.Session.AudioConditional).
 func withPreconditions(m *sip.Message) bool {
@@ -561,23 +548,10 @@ func (c *call) Refused(req *sip.Message, d b2bua.Direction, status int) {
 // it stays the last offer and answer though req then fails. One with
 // preconditions has only made the new media ready (prepares), so after
 // it both terminations go back where the offer and answer before req
-// said, and those are the last ones again (takeBack).
-//
-// SIMPLIFIED: RFC 6141 3.3. With preconditions, the change also counts
-// as carried out once a side has sent or received media with the new
-// parameters, or once an offer and answer without preconditions are done
-// in another request within the re-INVITE, such as an UPDATE. The IBCF
-// does not ask the TrGW whether such media has passed, and does not look
-// at the other requests within the re-INVITE: it takes the error
-// response as saying that nothing was carried out. Nor does it take back
-// the offer that a re-INVITE without one gets in a reliable provisional
-// response, and the answer in its PRACK, when they came with
-// preconditions.
+// said, and those are the last ones again (rollBack).
 func (c *call) Unanswered(req *sip.Message, d b2bua.Direction) bool {
-	sides := c.movedFor(req, c.across(d))
-	c.takeBack(req)
 	ok := true
-	for _, side := range sides {
+	for _, side := range c.rollBack(req, c.across(d)) {
 		if err := c.goBack(side); err != nil {
 			c.log.Warn("the TrGW does not go back to the last offer and answer: the IBCF releases the call",
 				"method", string(req.Method), "side", string(side), "error", err.Error())
@@ -587,25 +561,49 @@ func (c *call) Unanswered(req *sip.Message, d b2bua.Direction) bool {
 	return ok
 }
 
-// movedFor are the terminations that the IBCF moved for req, a request
-// within a dialog that crosses in d: the one facing the side that sent
+// rollBack returns the terminations to put back for req, a request
+// within a dialog that crosses in d and got no 2xx, as
+// imsalg.Answer.Rollback names them: the one facing the side that sent
 // an offer in req, and the one facing the other side when a provisional
 // response to req that is not reliable moved it (previewed), or a
-// reliable one whose answer came with preconditions (prepares). A
-// termination that another request moved, one with an offer of its own
-// on the way, is not among them: that request leaves its own offer
-// open, and puts its own termination back when it fails.
-func (c *call) movedFor(req *sip.Message, d interconnect.Direction) []Side {
+// reliable one whose answer came with preconditions (prepares). For the
+// latter it also has agreed be again what prepares kept. A termination
+// that another request moved, one with an offer of its own on the way,
+// is not among them: that request leaves its own offer open, and puts
+// its own termination back when it fails.
+//
+// The IBCF keeps no imsalg.Answer for req and calls neither Next nor
+// Done: rollBack reads the stage from what the call keeps, Ready while
+// prepared holds req, Previewed while previews does, and Unanswered
+// otherwise. It never reads imsalg.Answered. A request with an offer
+// whose answer came without preconditions in a reliable provisional
+// response reads Unanswered, so Rollback names the termination that
+// faces the side that sent the offer, where for Answered it names none.
+// The two agree on what the TrGW does only because agree has made that
+// offer and answer the last ones: the termination sends where they said,
+// and goBack moves nothing.
+func (c *call) rollBack(req *sip.Message, d interconnect.Direction) []Side {
 	from, to := facing(d)
+	c.mediaMu.Lock()
+	defer c.mediaMu.Unlock()
+	answer := imsalg.Unanswered
+	before, prepared := c.prepared[req]
+	switch {
+	case prepared:
+		answer = imsalg.Ready
+	case c.previews[to] == req:
+		answer = imsalg.Previewed
+	}
+	back := answer.Rollback(sip.HasSessionDescription(req))
+	if back.Undo {
+		c.agreed = before
+	}
+	delete(c.prepared, req)
 	var sides []Side
-	if sip.HasSessionDescription(req) {
+	if back.FacingUAC {
 		sides = append(sides, from)
 	}
-	c.mediaMu.Lock()
-	previewed := c.previews[to] == req
-	_, prepared := c.prepared[req]
-	c.mediaMu.Unlock()
-	if previewed || prepared {
+	if back.FacingUAS {
 		sides = append(sides, to)
 	}
 	return sides
@@ -782,6 +780,7 @@ func (c *call) Response(resp, req *sip.Message, d b2bua.Direction) (b2bua.Messag
 		if resp.StatusCode >= 200 {
 			c.settles(req)
 		}
+		kind := imsalg.ResponseOf(resp, withPreconditions(resp))
 		switch {
 		case !sip.HasSessionDescription(resp):
 			// A response without SDP, such as a 180, ends no offer. A 2xx
@@ -794,14 +793,14 @@ func (c *call) Response(resp, req *sip.Message, d b2bua.Direction) (b2bua.Messag
 			if resp.StatusCode/100 == 2 && sip.HasSessionDescription(req) && c.previewOf(c.across(d)) == req {
 				c.agree(c.across(d), offerOf(req))
 			}
-		case !sip.ReliableNonFailure(resp):
+		case kind == imsalg.Unreliable:
 			// The same answer before the response that counts, which the
 			// IBCF put through the TrGW all the same: the far end may have
 			// it only there.
 			c.previewed(c.across(d), req)
 		case sip.HasSessionDescription(req):
 			// The answer to the offer of req.
-			if resp.StatusCode < 200 && withPreconditions(resp) {
+			if kind == imsalg.ReliableWithPreconditions {
 				c.prepares(req)
 			}
 			c.agree(c.across(d), offerOf(req))

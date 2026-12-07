@@ -583,7 +583,7 @@ units:
       - internal/ibcf/call.go:Unanswered
       - internal/ibcf/call.go:goBack
       - internal/ibcf/call.go:prepares
-      - internal/ibcf/call.go:takeBack
+      - internal/ibcf/call.go:rollBack
       - internal/ibcf/call.go:callStays
       - internal/sip/indialog.go:lost
     tests:
