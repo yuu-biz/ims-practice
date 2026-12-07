@@ -1243,16 +1243,22 @@ echo "topology hiding"
 # Over the whole captures, so for the short messages of both directions
 # and the conference as much as for the calls. An address is looked for
 # in the IP headers, as text anywhere in a frame, and in the Diameter
-# frames as the four octets of an Address AVP too, such as the
-# Host-IP-Address of a CER: 172.28.0 is ac:1c:00 and 172.28.1 ac:1c:01.
+# frames as the value of an Address AVP too, such as the Host-IP-Address
+# of a CER. The Address AVP is read where the dissector decodes it, never
+# as octets anywhere in the frame: three octets such as ac:1c:00 turn up
+# by chance in a TCP sequence number or a random value (RAND, AUTN, an
+# identifier) about once in 16 million positions, so that a long capture
+# fails on a leak that is not there. Host-IP-Address is the only Address
+# AVP the nodes send; the other addresses in Diameter are text (the
+# Origin-Host and Session-Id are covered by the text search above).
 pcap="$pcap_b" none "addresses of network A in network B's capture" 'ip.addr == 172.28.0.0/24 || frame contains "172.28.0."'
 pcap="$pcap_nni" none "addresses of network A on the link" 'ip.addr == 172.28.0.0/24 || frame contains "172.28.0."'
-pcap="$pcap_b" none "addresses of network A in the Diameter of network B's capture" 'diameter && frame contains ac:1c:00'
-pcap="$pcap_nni" none "addresses of network A in the Diameter of the link" 'diameter && frame contains ac:1c:00'
+pcap="$pcap_b" none "addresses of network A in the Diameter of network B's capture" 'diameter.Host-IP-Address.IPv4 == 172.28.0.0/24'
+pcap="$pcap_nni" none "addresses of network A in the Diameter of the link" 'diameter.Host-IP-Address.IPv4 == 172.28.0.0/24'
 pcap="$pcap_a" none "addresses of network B in network A's capture" 'ip.addr == 172.28.1.0/24 || frame contains "172.28.1."'
 pcap="$pcap_nni" none "addresses of network B on the link" 'ip.addr == 172.28.1.0/24 || frame contains "172.28.1."'
-pcap="$pcap_a" none "addresses of network B in the Diameter of network A's capture" 'diameter && frame contains ac:1c:01'
-pcap="$pcap_nni" none "addresses of network B in the Diameter of the link" 'diameter && frame contains ac:1c:01'
+pcap="$pcap_a" none "addresses of network B in the Diameter of network A's capture" 'diameter.Host-IP-Address.IPv4 == 172.28.1.0/24'
+pcap="$pcap_nni" none "addresses of network B in the Diameter of the link" 'diameter.Host-IP-Address.IPv4 == 172.28.1.0/24'
 # The hosts that are not DEA-B got as far as their CERs, checked above.
 pcap="$pcap_nni" none "Diameter on the link between other nodes than the two DEAs, but for the refused CERs" \
 	"diameter && !(ip.addr == $dea_a_nni && ip.addr == $dea_b_nni) && !(diameter.cmd.code == 257 && $cer_hosts_on_link)"
