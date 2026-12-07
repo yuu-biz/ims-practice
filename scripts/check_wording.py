@@ -31,10 +31,9 @@ import sys
 CLEANED = (
     r"AGENTS\.md",
     r"CONTRIBUTING\.md",
-    r"docs/glossary\.md",
+    r"docs/[a-z-]+\.md",
     r".*\.ja\.md",
-    r"docs/book/ja/.*\.md",
-    r"docs/guide/ja/.*\.md",
+    r"docs/(book/ja|guide/ja|background)/.*\.md",
 )
 
 # A match right after 「 names the word: 「資源」 or 「（か X）」.
