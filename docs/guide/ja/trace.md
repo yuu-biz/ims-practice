@@ -2,9 +2,9 @@
 
 [English](../en/trace.md)
 
-キャプチャとラボの HEP の写しには、すべての利用者のすべてのメッセージが入っています。苦情を受けたときなどに 1 人の加入者の呼を調べる運用者は、その加入者の信号だけを網に求めます。3GPP はこれを加入者のトレースと呼びます。運用者が管理の仕組みからトレースを起動すると、その加入者を受け持つ網のノードが加入者のメッセージを記録し、記録したものをファイルにして収集先に送ります。この網では、OAM が S-CSCF と P-CSCF でトレースを起動し、2 つのノードが記録して、ファイルを FTP で `tce` のノードに送ります。運用者は OAM を通してファイルを読みます。
+キャプチャと、ラボに届く HEP のコピーには、すべての利用者のメッセージがすべて入っています。苦情を受けたときなどに 1 人の加入者の呼を調べる運用者は、その加入者の信号だけを網に求めます。3GPP はこれを加入者のトレースと呼びます。運用者が管理の仕組みからトレースを起動すると、その加入者を受け持つ網のノードが加入者のメッセージを記録し、記録したものをファイルにして収集先に送ります。この網では、OAM が S-CSCF と P-CSCF でトレースを起動し、2 つのノードが記録して、ファイルを FTP で `tce` のノードに送ります。運用者は OAM を通してファイルを読みます。
 
-この手順書は次の版に従います。TS 32.421 V19.4.0（トレースの要件）、TS 32.422 V20.3.0（トレースの制御と設定）、TS 32.423 V20.1.0（トレースのデータとそのファイル）、TS 32.441 V19.0.0（トレースの管理の要件）、TS 28.622 V20.4.0（管理のサービスのトレースのジョブ）、TS 24.229 V20.1.0 と TS 24.323 V19.0.0（この網が作っていない Service Level Tracing）です。トレースのジョブの値の綴りは TS 28.623 V20.3.0 の書庫にある OpenAPI のファイル `TS28623_TraceControlNrm.yaml` の 19.5.0 のものです。以下の条項番号はこれらの版のものです。
+この手順書は次の版に従います。TS 32.421 V19.4.0（トレースの要件）、TS 32.422 V20.3.0（トレースの制御と設定）、TS 32.423 V20.1.0（トレースのデータとそのファイル）、TS 32.441 V19.0.0（トレースの管理の要件）、TS 28.622 V20.4.0（管理のサービスが扱うトレースのジョブ）、TS 24.229 V20.1.0 と TS 24.323 V19.0.0（この網が作っていない Service Level Tracing）です。トレースのジョブに入れる値の綴りは TS 28.623 V20.3.0 の書庫にある OpenAPI のファイル `TS28623_TraceControlNrm.yaml` の 19.5.0 のものです。以下の条項番号はこれらの版のものです。
 
 ## 始める前に
 
@@ -23,7 +23,7 @@ TS 32.422 4.1.1.5 では、管理の仕組みが S-CSCF と P-CSCF のトレー�
 
 | 部分 | この網では | すること |
 | --- | --- | --- |
-| 要素管理システム（EM） | OAM（`oam` サービス） | 1 人の加入者のトレースのジョブを作り、その Trace Reference を決め、インベントリにあるすべての S-CSCF と P-CSCF に保守用の API で起動を送る。運用者のために、ジョブのファイルを TCE から読む。 |
+| 要素管理システム（EM） | OAM（`oam` サービス） | 1 人の加入者をトレースするジョブを作り、その Trace Reference を決め、インベントリにあるすべての S-CSCF と P-CSCF に保守用の API で起動を送る。運用者のために、ジョブのファイルを TCE から読む。 |
 | 網のノード（NE） | S-CSCF と P-CSCF | それぞれ Trace Session を持ち、トレースのインタフェースで加入者のメッセージを記録し、1 つの記録を 1 つのファイルにして送る。 |
 | Trace Collection Entity（TCE） | `tce` サービス（172.28.0.67） | ファイルを FTP で受け取り、検査し、Trace Reference ごとに置く。 |
 
@@ -85,7 +85,7 @@ OAM の API はパスワードを求めないので、ホストのどのアド�
      nc -w 5 127.0.0.1 8080'
    ```
 
-   属性の名前は TS 28.622 の名前を小文字と `_` で書いたものです。`TraceJob`（4.3.30）の属性と、TS 28.622 がジョブの `traceConfig`（4.3.57）に入れている `trace_depth`、`list_of_interfaces`、`triggering_events` で、この本文ではこの 3 つも一番上の階層に置きます。値の綴りは TS 28.623 の OpenAPI のファイルのものです。`SIPSESSION_STANDALONETRANSACTION` はそこでの IMS の網のノードの唯一の開始の出来事の綴りで、TS 32.422 5.1 はこれを「SIP session or standalone transaction」と呼びます。`TRACE_ONLY` と `FILE_BASED` は、このジョブがトレースで、その記録がファイルで届くことを示します。`list_of_interfaces` を省くと、各役割は TS 32.422 5.5 がその役割に挙げるすべてのインタフェースを記録します。応答は 201 とジョブです。
+   属性の名前は TS 28.622 の名前を小文字と `_` で書いたものです。`TraceJob`（4.3.30）の属性と、TS 28.622 がジョブの `traceConfig`（4.3.57）に入れている `trace_depth`、`list_of_interfaces`、`triggering_events` で、この本文ではこの 3 つも一番上の階層に置きます。値の綴りは TS 28.623 の OpenAPI のファイルのものです。`SIPSESSION_STANDALONETRANSACTION` は、IMS の網のノードにある唯一の開始の出来事を、そのファイルで綴ったもので、TS 32.422 5.1 はこれを「SIP session or standalone transaction」と呼びます。`TRACE_ONLY` と `FILE_BASED` は、このジョブがトレースで、その記録がファイルで届くことを示します。`list_of_interfaces` を省くと、各役割は TS 32.422 5.5 がその役割に挙げるすべてのインタフェースを記録します。応答は 201 とジョブです。
 
    ```json
    {"trace_reference":"00F1102CEE64","state":"ACTIVE",
@@ -129,7 +129,7 @@ OAM の API はパスワードを求めないので、ホストのどのアド�
 
    どのファイルに何が入っているかは、[1 つの呼が TCE に残すもの](#1-つの呼が-tce-に残すもの) にあります。
 
-5. P-CSCF の呼のファイルのメッセージを読みます。ここでは Trace Recording Session Reference が 3 のファイルです。
+5. P-CSCF が呼を記録したファイルのメッセージを読みます。ここでは Trace Recording Session Reference が 3 のファイルです。
 
    ```sh
    docker compose exec oam wget -qO - \
@@ -282,7 +282,7 @@ docker compose up -d --no-deps oam
 | ファイルを送る時 | 製品に任されている（TS 32.422 7.1.1）。 | 記録を終えた応答の T4 あと。役割のどれかの台が送る。 |
 | TCE がファイルを置き、出す方法 | 製品に任されている（TS 32.423 B.2）。 | Trace Reference ごとのディレクトリと、ファイルを一覧し、出し、消す HTTP の API。運用者のために、OAM がこれを読む。 |
 | トレースのジョブを止める方法 | MnS consumer が `TraceJob` を消す（TS 28.622 4.3.30.1）。 | 停止してもジョブを消さず、ファイルを読めるように `DEACTIVATED` の状態で残す。ジョブを消すのは別の操作。 |
-| ファイルの中のトレースの対象 | トレースの記録のファイルは加入者を示す（TS 32.441 5.1）。TS 32.423 A.1 は `ue` の要素の種類に Public User Identity を挙げているが、A.2.2 のスキーマはその値を数にしている。 | `ue` の要素を書かない。SIP URI は数ではないため。Trace Reference と加入者は OAM のジョブが結び付ける。 |
+| ファイルに書くトレースの対象 | トレースの記録のファイルは加入者を示す（TS 32.441 5.1）。TS 32.423 A.1 は `ue` の要素の種類に Public User Identity を挙げているが、A.2.2 のスキーマはその値を数にしている。 | `ue` の要素を書かない。SIP URI は数ではないため。Trace Reference と加入者は OAM のジョブが結び付ける。 |
 
 ### 標準が決める記録の始まりと終わり
 
@@ -298,28 +298,28 @@ INVITE の記録は、ノードが送るか受ける BYE への最初の最終�
 
 ## トレースと HEP の写しを並べる
 
-この網のノードはすべてのメッセージの HEP の写しをラボに送ります（[ラボに送るコピー（HEP）](capture.md#ラボに送るコピーhep)）。トレースはこれに代わるものではありません。2 つは別の問いに答えるもので、同じ呼を両方の方法で読めます。
+この網のノードはすべてのメッセージについて、HEP のコピーをラボに送ります（[ラボに送るコピー（HEP）](capture.md#ラボに送るコピーhep)）。トレースはこれに代わるものではありません。2 つは別の問いに答えるもので、同じ呼を両方の方法で読めます。
 
-| | HEP の写し | 加入者のトレース |
+| | HEP のコピー | 加入者のトレース |
 | --- | --- | --- |
 | 誰が選ぶか | ノードは選ばない。`hep` の節を持つノードはすべてのメッセージを送り、ラボが Call-ID でまとめる。 | NE が選ぶ。OAM が指定した対象の呼とトランザクションを記録する。 |
 | いつ届くか | 各メッセージを送受信したときに、すぐ届く。 | 記録が終わったとき。記録を終えた応答の T4 あとに、1 つのファイルで届く。 |
-| 何を写すか | すべての SIP と Diameter のメッセージ。Cx、Rx、ISC も入る。 | TS 32.422 5.5 のインタフェースだけ。それは P-CSCF の Gm と Mw、S-CSCF の Mw、Mg、Mr、Mi で、この網では P-CSCF の Gm と Mw、S-CSCF の Mw だけになる。この網には Mg、Mr、Mi を通るメッセージが無い。Diameter は入らない。 |
+| 何が入るか | すべての SIP と Diameter のメッセージ。Cx、Rx、ISC も入る。 | TS 32.422 5.5 のインタフェースだけ。それは P-CSCF の Gm と Mw、S-CSCF の Mw、Mg、Mr、Mi で、この網では P-CSCF の Gm と Mw、S-CSCF の Mw だけになる。この網には Mg、Mr、Mi を通るメッセージが無い。Diameter は入らない。 |
 | 形式 | UDP の 9060 番に送る HEP3。 | TS 32.423 の XML。FTP で TCE に送る。 |
 | 標準 | 3GPP の外のもの。 | TS 32.421、TS 32.422、TS 32.423。 |
 | 誰が読むか | ラボのシーケンス図と登録の一覧。 | OAM のジョブのファイル。ラボもファイルにあるコピーをシーケンス図に示すために読む。 |
-| 鍵 | IMS-AKA の `ck` と `ik` をそのまま写す。 | `ck` と `ik` の値を 0 にする。 |
-| 失うとき | 送り手の列があふれると、写しを捨てる。 | 記録する部品の列があふれたとき、保存先が失敗したとき、ノードがインタフェースを決められなかったときはメッセージを、送る試みがすべて失敗したときと TCE が断ったときはファイルを失う。トランザクションの層が送り直しとして受け止めた要求は、記録しない。 |
+| 鍵 | IMS-AKA の `ck` と `ik` がそのまま入る。 | `ck` と `ik` の値を 0 にする。 |
+| 失うとき | 送り手の列があふれると、コピーを捨てる。 | 記録する部品の列があふれたとき、保存先が失敗したとき、ノードがインタフェースを決められなかったときはメッセージを、送る試みがすべて失敗したときと TCE が断ったときはファイルを失う。トランザクションの層が送り直しとして受け止めた要求は、記録しない。 |
 
 1 つの呼を両方の方法で読むには、次のようにします。
 
 1. ファイルのメッセージの Call-ID を取ります。手順 5 のメッセージからでも、キャプチャの UE 1 の INVITE からでもかまいません。
-2. Wireshark で、`sip.Call-ID == "<Call-ID>"` を当てると、その Call-ID の線の上のメッセージが見えます。`udp.dstport == 9060 && udp contains "<Call-ID>"` を当てると、その HEP の写しが見えます。Wireshark には HEP を解析する機能が無いので、2 つ目のフィルタは写しのバイト列の中に Call-ID を探します。
-3. 見比べます。キャプチャには S-CSCF と MMTel AS のあいだの INVITE がありますが、S-CSCF のファイルにはありません。AS が戻すレグは Call-ID が違い、別のファイルに入っています。UE 2 から UE 3 への呼はキャプチャと HEP の写しにはあり、どのファイルにもありません。
+2. Wireshark で、`sip.Call-ID == "<Call-ID>"` を当てると、ネットワーク上を運ばれたその Call-ID のメッセージが見えます。`udp.dstport == 9060 && udp contains "<Call-ID>"` を当てると、それらの HEP のコピーが見えます。Wireshark には HEP を解析する機能が無いので、2 つ目のフィルタはコピーのバイト列の中に Call-ID を探します。
+3. 見比べます。キャプチャには S-CSCF と MMTel AS のあいだの INVITE がありますが、S-CSCF のファイルにはありません。AS が戻すレグは Call-ID が違い、別のファイルに入っています。UE 2 から UE 3 への呼はキャプチャと HEP のコピーにはあり、どのファイルにもありません。
 
-ラボはこの見比べをシーケンス図の上で行います。通話のシーケンス図の上の **Trace files** にチェックを入れると、ファイルにあるコピーにはインタフェースを書いたバッジが、ほかのコピーには `no file` が付きます。読み方はこの通話を例にした [シーケンス図にトレースのファイルを重ねる](lab.md#シーケンス図にトレースのファイルを重ねる) にあります。
+ラボはこの見比べをシーケンス図の上で行います。通話のシーケンス図の上にある **Trace files** にチェックを入れると、ファイルにあるコピーにはインタフェースを書いたバッジが、ほかのコピーには `no file` が付きます。読み方はこの通話を例にした [シーケンス図にトレースのファイルを重ねる](lab.md#シーケンス図にトレースのファイルを重ねる) にあります。
 
-鍵にも違いが表れます。[VoLTE の呼の流れ](volte.md) のような IMS-AKA の登録では、S-CSCF が P-CSCF に送る 401 の WWW-Authenticate のヘッダに `ck` と `ik` があります。HEP の写しとキャプチャには値がそのまま入り、その 401 を記録したトレースのファイルでは、同じ数の 0 に置き換わります。これを行うのは [`internal/trace/recorder/keys.go`](../../../internal/trace/recorder/keys.go) の関数 `ZeroKeys` で、メッセージのほかのバイトが元のままであることは [`internal/trace/recorder/recorder_test.go`](../../../internal/trace/recorder/recorder_test.go) の試験 `TestZeroKeys` が確かめます。
+鍵にも違いが表れます。[VoLTE の呼の流れ](volte.md) のような IMS-AKA の登録では、S-CSCF が P-CSCF に送る 401 の WWW-Authenticate のヘッダに `ck` と `ik` があります。HEP のコピーとキャプチャには値がそのまま入り、その 401 を記録したトレースのファイルでは、同じ数の 0 に置き換わります。これを行うのは [`internal/trace/recorder/keys.go`](../../../internal/trace/recorder/keys.go) の関数 `ZeroKeys` で、メッセージのほかのバイトが元のままであることは [`internal/trace/recorder/recorder_test.go`](../../../internal/trace/recorder/recorder_test.go) の試験 `TestZeroKeys` が確かめます。
 
 ## Wireshark の表示フィルタ
 
@@ -334,36 +334,36 @@ INVITE の記録は、ノードが送るか受ける BYE への最初の最終�
 | `ftp-data` | データの接続。各ファイルの XML を運ぶ。 |
 | `ftp.response.code >= 400` | ログインかファイルを断る応答。何も見つからないのが正しい。 |
 | `http.request.uri contains "/tce/v1/trace-sessions/"` | OAM が TCE からジョブのファイルを読む要求と、ラボがシーケンス図のためにファイルを読む要求。 |
-| `udp.dstport == 9060 && udp contains "<Call-ID>"` | 1 つの Call-ID のメッセージの HEP の写し。 |
+| `udp.dstport == 9060 && udp contains "<Call-ID>"` | 1 つの Call-ID を持つメッセージの、HEP のコピー。 |
 
-`scripts/e2e-trace.sh` は、この手順書の手順を自分で実行します。UE 1 の呼、UE 2 から UE 3 への呼、ジョブの停止、停止のあとの呼です。表の 13 のファイルとそのインタフェースとメッセージ、UE 2 の呼の Call-ID がどのファイルにも無いこと、2 つの呼のシーケンス図にラボが示すもの、キャプチャの起動、呼、ファイルの送り、停止を確かめます。そのキャプチャで、この表の各行のフィルタが見つけるものを確かめ、表のフィルタそのものも当てます。フレームが 1 つも見つからないフィルタと、何も見つからないのが正しいと書いた行でフレームが見つかったフィルタは、試験を失敗させます。キャプチャは `captures/` に、ファイルとそのメッセージ、ラボが示したもの、UE のログは `e2e-out/trace/` に残ります。
+`scripts/e2e-trace.sh` は、この手順書の手順を自分で実行します。UE 1 の呼、UE 2 から UE 3 への呼、ジョブの停止、停止のあとの呼です。表の 13 のファイルとそのインタフェースとメッセージ、UE 2 の呼の Call-ID がどのファイルにも無いこと、2 つの呼のシーケンス図にラボが示すもの、キャプチャの起動、呼、ファイルの送り、停止を確かめます。そのキャプチャで、この表の各行にあるフィルタが見つけるものを確かめ、表のフィルタそのものも当てます。フレームが 1 つも見つからないフィルタと、何も見つからないのが正しいと書いた行でフレームが見つかったフィルタは、試験を失敗させます。キャプチャは `captures/` に、ファイルとそのメッセージ、ラボが示したもの、UE のログは `e2e-out/trace/` に残ります。
 
 ## コードの場所
 
-- [`internal/oam/tracejob.go`](../../../internal/oam/tracejob.go)。OAM のトレースのジョブと、OAM がノードに送る起動と停止。API は [`internal/oam/openapi.yaml`](../../../internal/oam/openapi.yaml) にあります。
-- [`internal/trace`](../../../internal/trace)。役割の Trace Session と、それに届く保守用の API。
-- [`internal/trace/recorder`](../../../internal/trace/recorder)。記録、その始めと終わり、ファイル、FTP での送り。
-- [`internal/pcscf/record.go`](../../../internal/pcscf/record.go) と [`internal/scscf/record.go`](../../../internal/scscf/record.go)。役割が要求を誰のために扱うかと、各メッセージがどのインタフェースを通ったか。
-- [`internal/tracefile`](../../../internal/tracefile)。TS 32.423 のファイルの名前、XML、検査。
-- [`internal/tce`](../../../internal/tce) と [`internal/ftp`](../../../internal/ftp)。TCE と、その FTP のサーバー。
-- [`web/oam/src/trace-panel.ts`](../../../web/oam/src/trace-panel.ts)。OAM の画面の Subscriber trace の部分。
+- [`internal/oam/tracejob.go`](../../../internal/oam/tracejob.go): OAM のトレースのジョブと、OAM がノードに送る起動と停止。API は [`internal/oam/openapi.yaml`](../../../internal/oam/openapi.yaml) にあります。
+- [`internal/trace`](../../../internal/trace): 役割の Trace Session と、それに届く保守用の API。
+- [`internal/trace/recorder`](../../../internal/trace/recorder): 記録、その始めと終わり、ファイル、FTP での送り。
+- [`internal/pcscf/record.go`](../../../internal/pcscf/record.go) と [`internal/scscf/record.go`](../../../internal/scscf/record.go): 役割が要求を誰のために扱うかと、各メッセージがどのインタフェースを通ったか。
+- [`internal/tracefile`](../../../internal/tracefile): TS 32.423 のファイルの名前、XML、検査。
+- [`internal/tce`](../../../internal/tce) と [`internal/ftp`](../../../internal/ftp): TCE と、その FTP のサーバー。
+- [`web/oam/src/trace-panel.ts`](../../../web/oam/src/trace-panel.ts): OAM の画面の Subscriber trace の部分。
 
 トレースが使う設定は次のとおりです。
 
-- S-CSCF の [`deploy/compose/scscf.yaml`](../../../deploy/compose/scscf.yaml) と、P-CSCF の [`deploy/compose/pcscf.yaml`](../../../deploy/compose/pcscf.yaml) の `trace` の節。ノードがファイルを TCE に送るときのアカウントで、`ftp_user` と `ftp_password` です。この節の無いノードも保守用の API で Trace Session を受け付けますが、何も記録せず、起動するときに警告でそう知らせます。
-- [`deploy/compose/oam.yaml`](../../../deploy/compose/oam.yaml) の `oam` の節の `plmn` と `tce`。どの Trace Reference も始まる MCC と MNC と、TCE の API の URL です。OAM はこの URL のホストのアドレスを、TCE のアドレスとして各ジョブに入れます。どちらかが無いと、OAM はトレースのジョブについてのどの要求にも 503 を返します。
-- [`deploy/compose/tce.yaml`](../../../deploy/compose/tce.yaml) の `tce` の節。21 番の FTP の待ち受け、データの接続のポート、アカウント、API の HTTP の待ち受け、ファイルを置くディレクトリです。
+- S-CSCF の [`deploy/compose/scscf.yaml`](../../../deploy/compose/scscf.yaml) と、P-CSCF の [`deploy/compose/pcscf.yaml`](../../../deploy/compose/pcscf.yaml) の `trace` の節: ノードがファイルを TCE に送るときのアカウントで、`ftp_user` と `ftp_password` です。この節の無いノードも保守用の API で Trace Session を受け付けますが、何も記録せず、起動するときに警告でそう知らせます。
+- [`deploy/compose/oam.yaml`](../../../deploy/compose/oam.yaml) の `oam` の節の `plmn` と `tce`: どの Trace Reference も始まる MCC と MNC と、TCE の API の URL です。OAM はこの URL のホストのアドレスを、TCE のアドレスとして各ジョブに入れます。どちらかが無いと、OAM はトレースのジョブについてのどの要求にも 503 を返します。
+- [`deploy/compose/tce.yaml`](../../../deploy/compose/tce.yaml) の `tce` の節: 21 番の FTP の待ち受け、データの接続のポート、アカウント、API の HTTP の待ち受け、ファイルを置くディレクトリです。
 
 ## このプロジェクトで簡略化していること
 
 | 場所 | 省いたこと | 理由 |
 | --- | --- | --- |
-| 記録する部品。TS 32.421 5.1 | クライアントが送り直し、トランザクションの層が受け止めた要求の記録。深さ Maximum のトレースは、対象の利用者の信号のメッセージをすべて丸ごと取り出すとしている。 | そうした写しは役割に届かない。To に tag の無い要求が記録に入るのは役割を通してだけで、誰のための要求かを決められるのは役割だけである。 |
-| 記録する部品。TS 32.421 5.1、TS 24.229 4.8.2 | SUBSCRIBE や REFER が作ったダイアログの中のあとの要求（NOTIFY など）の記録。TS 24.229 4.8.2 の maximum は、ダイアログの中のすべての要求と応答を記録するとしている。そうした要求で始めた記録は、そのトランザクションだけを持つ。 | そのダイアログがいつ終わるかを決めるには、記録する部品が購読の状態を持たなければならない。 |
-| 記録する部品、暗黙の登録の集合 | 対象の暗黙の登録の集合のほかの識別子のための記録。役割がそうした識別子のために扱う要求は、記録を始めない。 | 役割はその要求に使う識別子を名指しし、記録する部品はそれだけを引く。どの読み出しも、1 つの要求のキーになるようにするためである。 |
+| 記録する部品。TS 32.421 5.1 | クライアントが送り直し、トランザクションの層が受け止めた要求の記録。深さ Maximum のトレースは、対象の利用者に関わる信号のメッセージをすべて丸ごと取り出すとしている。 | そうしたコピーは役割に届かない。To に tag の無い要求が記録に入るのは役割を通してだけで、誰のための要求かを決められるのは役割だけである。 |
+| 記録する部品。TS 32.421 5.1、TS 24.229 4.8.2 | SUBSCRIBE や REFER が作ったダイアログで、あとに続く要求（NOTIFY など）の記録。TS 24.229 4.8.2 の maximum は、ダイアログ内のすべての要求と応答を記録するとしている。そうした要求で始めた記録は、そのトランザクションだけを持つ。 | そのダイアログがいつ終わるかを決めるには、記録する部品が購読の状態を持たなければならない。 |
+| 記録する部品、暗黙の登録の集合 | 対象が属する暗黙の登録の集合で、ほかの識別子のために始める記録。役割がそうした識別子のために扱う要求は、記録を始めない。 | 役割はその要求に使う識別子を名指しし、記録する部品はそれだけを引く。どの読み出しも、1 つの要求のキーになるようにするためである。 |
 | 記録する部品。TS 32.422 4.12、TS 32.421 5.3.1 | Trace failure notification のファイル。Trace Session か記録の開始や停止に失敗したことや、ファイルを失ったことを TCE に知らせる。 | 起動と停止の失敗は保守用の API の答えで OAM に返り、ジョブに出る。始まらなかった記録と捨てたファイルは、ノードの指標とログに出る。 |
 | OAM。TS 28.622 4.3.30.4、TS 32.442 5.3.1.1 | トレースのジョブのファイルについての `notifyFileReady` と `notifyFilePreparationError`。 | TCE はファイルが届いたことを OAM に知らせない。OAM は、運用者がジョブを開くたびに、TCE から一覧を読む。 |
-| トレースのファイル。TS 32.441 5.1、TS 32.421 5.3.2 | ファイルの中の、トレースの対象の利用者の識別子。`ue` の要素は無い。 | TS 32.423 A.1 の `ue` の要素はこの識別子のためのものだが、A.2.2 のスキーマはその値を数にしていて、SIP URI は数ではない。Trace Reference と利用者は OAM のジョブが結び付ける。 |
+| トレースのファイル。TS 32.441 5.1、TS 32.421 5.3.2 | ファイルの中の、トレースの対象とする利用者の識別子。`ue` の要素は無い。 | TS 32.423 A.1 の `ue` の要素はこの識別子のためのものだが、A.2.2 のスキーマはその値を数にしていて、SIP URI は数ではない。Trace Reference と利用者は OAM のジョブが結び付ける。 |
 | トレースのファイル。TS 32.423 A.1 | `initiator` と `target` の、ノードの LDN。どちらにもノードの IP アドレスとポートを書く。 | ここのノードには Network Resource Model の名前が無く、LDN も無い。 |
 | FTP。RFC 959 5.1、3.2 | コマンドの `PORT`、`EPRT`、`RETR`。TCE はこれらに 502 を返す。 | ノードはいつも `EPSV` でデータの接続を開き、ファイルを FTP で読み戻すものは無い。 |
 | FTP。RFC 959 5.1、3.1.2.2 | レコードの構造、`STRU R`。TCE はこれに 504 を返す。 | トレースのファイルは 1 つのバイト列である。 |
