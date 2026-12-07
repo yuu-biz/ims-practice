@@ -313,11 +313,18 @@ func (t *relayTermination) setLatch(l Latch) {
 // and latches onto the source of a packet as the latching of the
 // channel asks.
 //
-// SIMPLIFIED: H.248.37 (06/2008) 6.6.7.1. After a latch, the packets of
+// SIMPLIFIED: H.248.37 (06/2008) 6.6.7.1, TS 29.162 10.2.0 and 10.2.2.
+// No packet is discarded for its source. After a latch, the packets of
 // other sources pass as well, where H.248.37 has them discarded (6.6.2,
-// 6.6.3). The filter guards a termination against packets that another
-// source injects into the call, which a lab network has none of: every
-// packet that reaches a termination comes from the party it faces.
+// 6.6.3). A termination that does not latch, as the one towards the
+// network on the relay of a P-CSCF and both terminations of a TrGW,
+// passes them too. A TrGW is to support remote source address and port
+// filtering, which the IBCF asks for on a termination when it requires
+// it (TS 29.235 A.7.1.2.2.3, TS 29.238 Table 5.14.3.4.1); the HTTP API
+// has no field for it. The filter guards a termination against packets
+// that another source injects into the call, which a lab network has
+// none of: every packet that reaches a termination comes from the party
+// it faces.
 func (t *relayTermination) read(kind string, in *channel) {
 	log := t.ctx.relay.log
 	// A read gives a datagram only as far as the buffer goes, and drops
