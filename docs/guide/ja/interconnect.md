@@ -889,6 +889,7 @@ diameter:
 | `diameter.cmd.code == 8388647 && diameter.Route-Record` | DEA か、プロキシとしての HSS が先へ送った SRR。来た相手ごとに Route-Record が付く。 |
 | `diameter.cmd.code == 8388648` | HSS の ALR。網のあいだでは、網 B の HSS から網 A の SC へのもの。 |
 | `ip.addr == 172.28.0.0/24 \|\| frame contains "172.28.0."` | 網 B と網のあいだのキャプチャで、網 A の中のもの。何も見つからないのが正しい。 |
+| `diameter.Host-IP-Address.IPv4 == 172.28.0.0/24` | 網 B と網のあいだのキャプチャで、網 A のノードを名乗る CER の Host-IP-Address。何も見つからないのが正しい。アドレスは AVP から読み、フレームのどこかにある 3 オクテットでは探さない。3 オクテットは、シーケンス番号や乱数にたまたま現れるため。 |
 | `diameter && frame contains "001010000000001"` | 網 B と網のあいだのキャプチャで、Diameter の中の UE A1 の IMSI。何も見つからないのが正しい。 |
 | `ip.addr == 172.28.2.99` | 網のあいだで、相手網でないホストの要求。応答は 1 つも無い。 |
 | `diameter.Result-Code == 3010` | 網のあいだで、DEA-B でないホストの CER を DEA-A が断る CEA。 |

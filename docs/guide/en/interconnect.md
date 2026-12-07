@@ -889,6 +889,7 @@ The configuration refuses ranges with a `home_domain` that is not of the form `i
 | `diameter.cmd.code == 8388647 && diameter.Route-Record` | The SRRs that a DEA or the HSS has passed on, with a Route-Record of each node they came from. |
 | `diameter.cmd.code == 8388648` | The alerts of an HSS: on the link, that of the HSS of network B for the SC of network A. |
 | `ip.addr == 172.28.0.0/24 \|\| frame contains "172.28.0."` | In the captures of network B and of the link: anything of network A's inside. It must find nothing. |
+| `diameter.Host-IP-Address.IPv4 == 172.28.0.0/24` | In the captures of network B and of the link: the Host-IP-Address of a CER that names a node of network A. It must find nothing. The address is read from the AVP, not as octets anywhere in the frame, where three octets can turn up in a sequence number or a random value. |
 | `diameter && frame contains "001010000000001"` | In the captures of network B and of the link: the IMSI of UE A1 in Diameter. It must find nothing. |
 | `ip.addr == 172.28.2.99` | On the link: the requests of the host of no peer network. None of them has an answer. |
 | `diameter.Result-Code == 3010` | On the link: the CEAs with which DEA-A refuses the CERs of the hosts that are not DEA-B. |
