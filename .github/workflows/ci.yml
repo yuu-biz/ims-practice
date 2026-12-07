@@ -81,6 +81,8 @@ jobs:
         run: python scripts/check_glossary.py
       - name: Japanese text uses the project term for sequence diagrams
         run: python scripts/check_japanese.py
+      - name: the reworded Japanese documents keep the established technical terms
+        run: python scripts/check_wording.py
       - name: the display filters of a guide are the same in both languages, and a scenario runs them
         run: python scripts/guide_filters.py --check
       - name: what the decks had at the baseline of the book is in the decks or where the record says it went
