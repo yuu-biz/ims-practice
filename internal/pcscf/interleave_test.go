@@ -228,7 +228,7 @@ func TestReINVITEThatFailsAfterASecondReliable183GoesBackToBeforeIt(t *testing.T
 		remotes(c.relay.modified("1", agw.Core)), remotes(c.relay.modified("1", agw.Access)))
 }
 
-// TestReINVITEReadyWithPreconditionsThatFailsAfterAnUPDATEGoesBackToBeforeIt:
+// TestReINVITEAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt:
 // the UE offers in a re-INVITE with preconditions, and the far end
 // answers with preconditions in a reliable 183, which the UE
 // acknowledges. Before the re-INVITE has its final response, one party
@@ -245,7 +245,7 @@ func TestReINVITEThatFailsAfterASecondReliable183GoesBackToBeforeIt(t *testing.T
 // request moved it, one that only the UPDATE moved as well, the Dialog
 // keeps those addresses, and the PCRF gets the service information of
 // those media again (TS 29.214 4.4.2).
-func TestReINVITEReadyWithPreconditionsThatFailsAfterAnUPDATEGoesBackToBeforeIt(t *testing.T) {
+func TestReINVITEAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt(t *testing.T) {
 	farMoved := netip.MustParseAddrPort("192.0.2.99:6008")
 	ueAgain := netip.MustParseAddrPort("192.0.2.10:4020")
 	farAgain := netip.MustParseAddrPort("192.0.2.99:6020")
@@ -322,8 +322,8 @@ func TestReINVITEReadyWithPreconditionsThatFailsAfterAnUPDATEGoesBackToBeforeIt(
 	}
 }
 
-// TestReINVITEOfTheFarEndReadyWithPreconditionsThatFailsAfterAnUPDATEGoesBackToBeforeIt:
-// as TestReINVITEReadyWithPreconditionsThatFailsAfterAnUPDATEGoesBackToBeforeIt,
+// TestReINVITEOfTheFarEndAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt:
+// as TestReINVITEAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt,
 // with the re-INVITE sent by the far end, so that the UAC of the
 // re-INVITE faces the core termination and its UAS the access
 // termination. The UE answers with preconditions in a reliable 183, which
@@ -333,7 +333,7 @@ func TestReINVITEReadyWithPreconditionsThatFailsAfterAnUPDATEGoesBackToBeforeIt(
 // back from where it sends then: the core termination is told to send
 // where the answer to the INVITE said, and the access termination, which
 // sends where the INVITE said already, is told nothing.
-func TestReINVITEOfTheFarEndReadyWithPreconditionsThatFailsAfterAnUPDATEGoesBackToBeforeIt(t *testing.T) {
+func TestReINVITEOfTheFarEndAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt(t *testing.T) {
 	farMoved := netip.MustParseAddrPort("192.0.2.99:6008")
 	farAgain := netip.MustParseAddrPort("192.0.2.99:6020")
 	pcrf := &fakePolicy{}
@@ -407,8 +407,8 @@ func TestReINVITEOfTheFarEndReadyWithPreconditionsThatFailsAfterAnUPDATEGoesBack
 	wantAuthorised(t, pcrf, "after the 580", ueMedia)
 }
 
-// TestReINVITEReadyWithPreconditionsThatFailsWhileTheStoreFailsGoesBackFromItsOwnAddresses:
-// as TestReINVITEReadyWithPreconditionsThatFailsAfterAnUPDATEGoesBackToBeforeIt,
+// TestReINVITEAnsweredInAReliable183ThatFailsWhileTheStoreFailsGoesBackFromItsOwnAddresses:
+// as TestReINVITEAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt,
 // with an UPDATE of the far end that moves the core termination, which
 // the re-INVITE left, and a Store that fails when the 580 comes. takeBack
 // then cannot read where the Dialog had each termination send, nor write
@@ -420,7 +420,7 @@ func TestReINVITEOfTheFarEndReadyWithPreconditionsThatFailsAfterAnUPDATEGoesBack
 // answer of the UPDATE, as a write that fails leaves it. The PCRF, which
 // takeBack asks before it writes the Dialog, gets the media before the
 // re-INVITE all the same, and the call goes on.
-func TestReINVITEReadyWithPreconditionsThatFailsWhileTheStoreFailsGoesBackFromItsOwnAddresses(t *testing.T) {
+func TestReINVITEAnsweredInAReliable183ThatFailsWhileTheStoreFailsGoesBackFromItsOwnAddresses(t *testing.T) {
 	farAgain := netip.MustParseAddrPort("192.0.2.99:6020")
 	pcrf := &fakePolicy{}
 	c := newRawINVITEWith(t, pcrf)
