@@ -575,7 +575,12 @@ func (c *rawINVITE) answerInAReliable183(t *testing.T, pcrf *fakePolicy, ueMoved
 // own in a reliable 183, which the UE acknowledges. That offer and
 // answer are done (RFC 3261 13.2.1, RFC 3262 5). The far end then ends
 // the re-INVITE with 488, or with the 580 of a UE that cannot reserve
-// the resources (TS 24.229 6.1.4.3). The error leaves the session as it
+// the resources (TS 24.229 6.1.4.3), or the UE cancels the re-INVITE, as
+// one does whose own network cannot reserve them (6.1.4.2 item b), and
+// the far end answers 487 (RFC 3261 9.2). A far end that follows RFC
+// 6141 3.8 answers that CANCEL with a 2xx once it has carried a change
+// out, so its 487 comes with preconditions, and without them from one
+// that does not follow that clause. The error leaves the session as it
 // was before the re-INVITE (RFC 3261 14.1, RFC 6337 3.4), with
 // preconditions or without: without them the change counted as executed
 // (RFC 6141 3.3), and the far end asks with the error to have it undone
@@ -594,10 +599,15 @@ func TestRejectedOfferAfterAReliableAnswerGoesBack(t *testing.T) {
 		name   string
 		qos    bool
 		status int
+		// cancel has the UE cancel the re-INVITE, which the far end then
+		// answers with status.
+		cancel bool
 	}{
-		{"488 without preconditions", false, 488},
-		{"488 with preconditions", true, 488},
-		{"580 with preconditions", true, 580},
+		{"488 without preconditions", false, 488, false},
+		{"488 with preconditions", true, 488, false},
+		{"580 with preconditions", true, 580, false},
+		{"487 after a CANCEL with preconditions", true, 487, true},
+		{"487 after a CANCEL without preconditions", false, 487, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pcrf := &fakePolicy{}
@@ -609,6 +619,16 @@ func TestRejectedOfferAfterAReliableAnswerGoesBack(t *testing.T) {
 			farMoved := netip.MustParseAddrPort("192.0.2.99:6008")
 			ct, st := c.answerInAReliable183(t, pcrf, moved, farMoved, tc.qos)
 
+			if tc.cancel {
+				if err := ct.Cancel(); err != nil {
+					t.Fatal(err)
+				}
+				select {
+				case <-st.Cancelled():
+				case <-time.After(3 * time.Second):
+					t.Fatal("the far end got no CANCEL")
+				}
+			}
 			st.Respond(sip.NewResponse(st.Request, tc.status, ""))
 			if got := final(t, ct.Responses(), 3*time.Second); got.StatusCode != tc.status {
 				t.Fatalf("the re-INVITE got %d, want the %d of the far end", got.StatusCode, tc.status)
