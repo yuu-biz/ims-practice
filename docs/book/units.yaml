@@ -637,6 +637,8 @@ units:
       - internal/pcscf/interleave_test.go:TestReINVITEWithoutAnOfferThatFailsBeforeThePRACKGoesBack
       - internal/pcscf/interleave_test.go:TestReliable183WithPreconditionsAfterTheAnswerChangesNothing
       - internal/pcscf/interleave_test.go:TestReINVITEReadyWithPreconditionsThatFailsAfterAnUPDATEGoesBackToBeforeIt
+      - internal/pcscf/interleave_test.go:TestReINVITEOfTheFarEndReadyWithPreconditionsThatFailsAfterAnUPDATEGoesBackToBeforeIt
+      - internal/pcscf/interleave_test.go:TestReINVITEReadyWithPreconditionsThatFailsWhileTheStoreFailsGoesBackFromItsOwnAddresses
       - internal/ibcf/interleave_internal_test.go:TestUPDATEThatCrossedTheAnswerOfAReINVITEAndFailsKeepsThatAnswer
       - internal/ibcf/interleave_internal_test.go:TestReINVITEWithoutAnOfferThatFailsBeforeThePRACKGoesBack
       - internal/ibcf/interleave_internal_test.go:TestReINVITEWithoutAnOfferThatFailsAfterThePRACKKeepsTheOffer
@@ -650,12 +652,12 @@ units:
       - RFC 3264 8.3.1
       - RFC 3311 5.3
       - RFC 3312 7
-      - RFC 6141 3.1, 3.3, 3.4
+      - RFC 6141 3.1, 3.3, 3.4, 3.7
       - RFC 6337 3.1.1, 3.4, 4.1
       - TS 24.229 V18.11.0 5.2.8.1.2, 5.10.2.4, 5.10.3.4, 6.1.4.2, 6.1.4.3, 6.7.2.1
       - TS 29.214 V20.0.0 4.4.2, A.1
     evidence: [code, test, illustration]
-    verified: 82b9e4b15a0b4cccf5e58904acc89ab204fd530f
+    verified: b9c192c64a79c2c50df41e0a9415ae012cfc7848
   - id: design-maintenance
     question:
       ja: 保守で外すとき、正常に止めるとき、プロセスが消えるとき、保存先を失うとき、どの仕事を断り、どれを終えるか
