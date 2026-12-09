@@ -394,7 +394,8 @@ func withQoS(t *testing.T, body []byte) []byte {
 
 // TestReINVITEAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt:
 // the caller offers in a re-INVITE, and the callee answers with
-// preconditions in a reliable 183, which the caller acknowledges. Before
+// preconditions in a reliable 183, which the caller acknowledges; in two
+// cases neither has preconditions. Before
 // the re-INVITE has its final response, one side sends an UPDATE whose
 // offer the other side answers in its 200: the UPDATE of a side that
 // moves its media again, or the one of the caller that tells that the
@@ -424,10 +425,16 @@ func TestReINVITEAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt(
 		fromCaller                bool
 		updateOffer, updateAnswer netip.AddrPort
 		qos                       bool
+		// plain leaves the preconditions off the re-INVITE and its 183.
+		plain bool
 	}{
 		{name: "UPDATE of the callee moves both sides",
 			offer: moved, answer: answered, updateOffer: calleeAgain, updateAnswer: callerAgain},
 		{name: "UPDATE of the caller moves both sides", fromCaller: true,
+			offer: moved, answer: answered, updateOffer: callerAgain, updateAnswer: calleeAgain},
+		{name: "UPDATE of the callee moves both sides, without preconditions", plain: true,
+			offer: moved, answer: answered, updateOffer: calleeAgain, updateAnswer: callerAgain},
+		{name: "UPDATE of the caller moves both sides, without preconditions", fromCaller: true, plain: true,
 			offer: moved, answer: answered, updateOffer: callerAgain, updateAnswer: calleeAgain},
 		{name: "UPDATE of the callee moves the side that the re-INVITE left",
 			offer: moved, answer: calleeMedia, updateOffer: calleeAgain, updateAnswer: moved},
@@ -439,10 +446,12 @@ func TestReINVITEAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt(
 		t.Run(tc.name, func(t *testing.T) {
 			c, trgw := interleavedCall(t)
 			reinvite := withSDP(request(sip.INVITE, 2), "3", tc.offer)
-			reinvite.Body = withQoS(t, reinvite.Body)
-			crossRequest(t, c, reinvite, b2bua.ToCallee)
 			progress := reliable(withSDP(response(reinvite, 183), "3", tc.answer), 1)
-			progress.Body = withQoS(t, progress.Body)
+			if !tc.plain {
+				reinvite.Body = withQoS(t, reinvite.Body)
+				progress.Body = withQoS(t, progress.Body)
+			}
+			crossRequest(t, c, reinvite, b2bua.ToCallee)
 			crossResponse(t, c, progress, reinvite, b2bua.ToCaller)
 			crossRequest(t, c, prack(1, 2), b2bua.ToCallee)
 
