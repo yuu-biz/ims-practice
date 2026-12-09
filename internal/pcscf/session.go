@@ -557,7 +557,8 @@ func (p *PCSCF) renegotiate(out *sip.Message, d Dialog, toUE bool, ue netip.Addr
 	// before it comes, and previewed is where the relay then sends to the
 	// party that answers. prepared is where it sends to that party once
 	// an answer with preconditions has made the request imsalg.Ready.
-	authorized := false
+	// unrecorded is set when the Store failed to keep that answer.
+	authorized, unrecorded := false, false
 	releasing := noRelease
 	stage := imsalg.Unanswered
 	var previewed, prepared netip.AddrPort
@@ -592,13 +593,13 @@ func (p *PCSCF) renegotiate(out *sip.Message, d Dialog, toUE bool, ue netip.Addr
 		// takeBack has the Dialog keep that again. The offers and answers
 		// of other requests within this one go with it, such as those of
 		// an UPDATE (imsalg.Rollback.Undo), so each termination goes from
-		// where the Dialog had it send until then. When takeBack cannot
-		// read the Dialog, each goes from where this request had it send.
+		// where it sends now (sendingFrom).
 		rc, uac, uas := d.Relay, offered, moved
 		switch {
 		case back.Undo:
 			if now := p.takeBack(d, log); now != nil {
-				uac, uas = now.agreed(facingSender(toUE)), now.agreed(facingSender(!toUE))
+				uac = sendingFrom(d.Relay, now, facingSender(toUE), offered, unrecorded)
+				uas = sendingFrom(d.Relay, now, facingSender(!toUE), moved, unrecorded)
 			}
 		case back != (imsalg.Rollback{}):
 			rc = p.relayNow(d, log)
@@ -666,6 +667,7 @@ func (p *PCSCF) renegotiate(out *sip.Message, d Dialog, toUE bool, ue netip.Addr
 				// the relay back where the offer and answer before this one
 				// said.
 				log.Warn("the dialog keeps the offer and answer before this one: the store failed", "error", err.Error())
+				unrecorded = true
 			}
 		}
 		if !done && stage == imsalg.Ready {
@@ -1052,6 +1054,24 @@ func (p *PCSCF) takeBack(d Dialog, log *slog.Logger) (now *RelayContext) {
 		// offer and answer of the failed re-INVITE said.
 		log.Warn("the dialog keeps the offer and answer of the failed re-INVITE: the store failed", "error", err.Error())
 		return nil
+	}
+	return now
+}
+
+// sendingFrom is where side, a termination of a re-INVITE that takeBack
+// undoes, sends now. That is where the Dialog that the Store kept until
+// then, kept, had it send: another request within the re-INVITE, such
+// as an UPDATE through another instance, may have moved it since, which
+// only the Store tells. When the Store failed to keep the answer of this
+// request (unrecorded), though the relay took it, a Dialog that still
+// has side where it sent before the re-INVITE, before, shows no move
+// since, and side sends where this request had it send, own. That is
+// also where it sent before when this request did not move it, from
+// which goBack tells it nothing.
+func sendingFrom(before, kept *RelayContext, side agw.TerminationID, own netip.AddrPort, unrecorded bool) netip.AddrPort {
+	now := kept.agreed(side)
+	if unrecorded && before != nil && now == before.agreed(side) {
+		return own
 	}
 	return now
 }
