@@ -231,7 +231,7 @@ func TestReINVITEThatFailsAfterASecondReliable183GoesBackToBeforeIt(t *testing.T
 // TestReINVITEAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt:
 // the UE offers in a re-INVITE with preconditions, and the far end
 // answers with preconditions in a reliable 183, which the UE
-// acknowledges. Before the re-INVITE has its final response, one party
+// acknowledges; in two cases neither has preconditions. Before the re-INVITE has its final response, one party
 // sends an UPDATE whose offer the other party answers in its 200: the
 // UPDATE of a party that moves its media again, or the one of the UE that
 // tells that the preconditions of its side are met (RFC 3312 7). The
@@ -261,10 +261,16 @@ func TestReINVITEAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt(
 		fromUE                    bool
 		updateOffer, updateAnswer netip.AddrPort
 		qos                       bool
+		// plain leaves the preconditions off the re-INVITE and its 183.
+		plain bool
 	}{
 		{name: "UPDATE of the far end moves both sides",
 			ue: moved, far: farMoved, updateOffer: farAgain, updateAnswer: ueAgain},
 		{name: "UPDATE of the UE moves both sides", fromUE: true,
+			ue: moved, far: farMoved, updateOffer: ueAgain, updateAnswer: farAgain},
+		{name: "UPDATE of the far end moves both sides, without preconditions", plain: true,
+			ue: moved, far: farMoved, updateOffer: farAgain, updateAnswer: ueAgain},
+		{name: "UPDATE of the UE moves both sides, without preconditions", fromUE: true, plain: true,
 			ue: moved, far: farMoved, updateOffer: ueAgain, updateAnswer: farAgain},
 		{name: "UPDATE of the far end moves the side that the re-INVITE left",
 			ue: moved, far: coreMedia, updateOffer: farAgain, updateAnswer: moved},
@@ -277,7 +283,7 @@ func TestReINVITEAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt(
 			pcrf := &fakePolicy{}
 			c := newRawINVITEWith(t, pcrf)
 			c.upCall(t)
-			ct, st := c.answerInAReliable183(t, pcrf, tc.ue, tc.far, true)
+			ct, st := c.answerInAReliable183(t, pcrf, tc.ue, tc.far, !tc.plain)
 
 			access, core := tc.updateAnswer, tc.updateOffer
 			if tc.fromUE {
