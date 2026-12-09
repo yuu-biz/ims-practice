@@ -49,9 +49,12 @@ const (
 	// Answered is a request whose answer a 2xx, or a reliable provisional
 	// response without preconditions, has carried, or a re-INVITE without
 	// an offer whose offer the PRACK has answered. The offer and answer
-	// are done, and the change counts as executed (RFC 6141 3.3): it
-	// stays though the request then fails, and the UAC is to bring both
-	// parties to one view of the session with a new offer (RFC 6141 3.4).
+	// are done, and the change counts as executed (RFC 6141 3.3), so a
+	// UAS that follows that clause answers the re-INVITE with a 2xx. When
+	// an error response comes all the same, the UAC takes the session
+	// before the re-INVITE again (RFC 3261 14.1, RFC 6337 3.4) and offers
+	// it anew (RFC 6141 3.4). Rollback keeps the change until that offer
+	// comes (SIMPLIFIED there).
 	Answered
 	// Ready is a request whose answer a reliable provisional response
 	// with preconditions has carried. The offer and answer are done, but
@@ -206,10 +209,20 @@ type Rollback struct {
 // gets in a reliable provisional response, and the answer in its PRACK,
 // when they came with preconditions: once the PRACK has answered that
 // offer, the request is Answered and puts nothing back.
+//
+// SIMPLIFIED: RFC 6141 3.4. An Answered request puts nothing back when
+// it fails. A UAS that follows RFC 6141 3.3 answers such a re-INVITE
+// with a 2xx, so an error response comes from one that does not, or
+// after messages that crossed (RFC 6141 3.7). The UAC then takes the
+// session before the re-INVITE again (RFC 3261 14.1, RFC 6337 3.4) and
+// offers it anew, as close to it as it can. The relay keeps sending
+// each party's media where the answer said, and what the IMS-ALG keeps
+// of that answer, such as the media that the PCRF has authorised, stays,
+// until that offer passes and moves them as any other.
 func (a Answer) Rollback(offerInRequest bool) Rollback {
 	switch {
 	case a == Answered:
-		// The change is executed, and stays.
+		// The change is executed, and stays until the UAC offers anew.
 		return Rollback{}
 	case !offerInRequest:
 		// Only the session description of a response has moved the relay,

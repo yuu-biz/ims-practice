@@ -89,7 +89,8 @@ UE がポート A で受けている通話で、UE がポート B へ移る re-I
 	// the request (RFC 3261 14.1, RFC 3311 5.3), and the termination that
 	// the offer moved goes back there (goBack). An answer without
 	// preconditions in a reliable provisional response carries the change
-	// out, and stays though the re-INVITE then fails; one with
+	// out, and stays though the re-INVITE then fails, until the UAC offers
+	// anew (imsalg.Answered); one with
 	// preconditions only makes the new media ready (RFC 6141 3.3), and
 	// after such a failure both terminations go back, and the Dialog
 	// keeps the addresses before the re-INVITE again (takeBack). The relay
@@ -248,7 +249,7 @@ PCRF が変わったサービス情報を受け取るのは、そのあとです
 func (a Answer) Rollback(offerInRequest bool) Rollback {
 	switch {
 	case a == Answered:
-		// The change is executed, and stays.
+		// The change is executed, and stays until the UAC offers anew.
 		return Rollback{}
 	case !offerInRequest:
 		// Only the session description of a response has moved the relay,
@@ -296,7 +297,9 @@ func (p *PCSCF) goBack(rc *RelayContext, side agw.TerminationID, offered netip.A
 
 re-INVITE への信頼性のある 183 にプリコンディションの無いアンサーが入っていた場合、中継ノードはそのアンサーを受け取り、`stage` は `Answered` になります。その `Rollback` は何も戻さないので、`unanswered` は何も動かしません。そのオファーとアンサーは終わっていて、変更は実行されたものとされます。RFC 6141 3.3 は、このように変更を実行した UAS に 2xx を返すよう求めていますが、それでも re-INVITE が 488 で終わることはあります。この実装の試験では、試験の相手役がこの 488 を返します。試験の SDP にはプリコンディションがありません。
 
-この 488 のあとも戻すものはありません。どちらのターミネーションも、そのオファーとアンサーのアドレスへ送り続け、PCRF もそのアンサーのメディアを許可したままです。この実装は、後から 488 が届いても新しい設定を保ちます。両者の見方をそろえるのは、UAC が送る次のオファーです（RFC 6141 3.4）。
+この 488 のあとも戻すものはありません。どちらのターミネーションも、そのオファーとアンサーのアドレスへ送り続け、PCRF もそのアンサーのメディアを許可したままです。UAC のほうはそれを保ちません。488 のあと UAC のセッションは re-INVITE の前のものに戻ります（RFC 3261 14.1、RFC 6337 3.4）。変更は実行されていたので、UAC はそのセッションにできるだけ近い新しいオファーを送り、両者のセッションの見方をそろえます（RFC 6141 3.4）。この実装の UE はこれを re-INVITE で送ります。そのオファーが通るまで、中継ノードは各当事者のメディアを 183 のアンサーが示す先へ送り、PCRF もそのアンサーのメディアを許可したままです。これはこの実装の簡略化です（コードの `SIMPLIFIED:`）。中継ノードは UAC と一緒にすぐ戻らず、UAC の新しいオファーを待ちます。
+
+プリコンディションがあるときは、次の節のとおりすぐに戻します。re-INVITE の中の UPDATE がターミネーションを動かしていても、そこから戻します。どちらの場合も UAC は同じで、誤りの応答のあとは re-INVITE の前のセッションを持っています。違うのは、リクエストが何を実行したと `Rollback` がみなすかです。プリコンディションの無いアンサーは変更を実行しています（RFC 6141 3.3）。この実装はその変更を新しいオファーに任せます。プリコンディションのあるアンサーは何も実行しておらず、`Rollback` は re-INVITE の中の UPDATE を見ないので、UAC と一緒に戻します。
 
 ### プリコンディションのあるアンサーのあとは両側と PCRF を戻す
 
@@ -716,6 +719,7 @@ PCRF がオファーとアンサーを受け取るのは、PRACK が通るとき
 
 **P-CSCF。** オファーが通るときに中継ノードを動かし、アンサー成立前なら 2xx 以外の応答を渡す前に戻します。PCRF には、アンサーが 2xx、信頼性のある暫定応答、オファーの無い re-INVITE に続く ACK か PRACK のどれかで成立してから、変わったメディアを伝えます。そのため、再交渉が失敗しても、PCRF に伝えたメディアは最後に成立したオファーとアンサーのものです。プリコンディションのあるアンサーのあとは、そのメディアを PCRF にもう一度渡します。成立したアドレスは、ダイアログの記録と一緒に、台が共有する保存先に置きます。re-INVITE が 1 台目を通り、その次の UPDATE が 2 台目を通っても、2 台目が戻せます。限界は次のとおりです。
 
+- 信頼性のある暫定応答にプリコンディションの無いアンサーが入ったあと、re-INVITE が誤りの応答で終わると、UAC のセッションは re-INVITE の前のものに戻ります。それでも中継ノード、ダイアログの記録、PCRF は、UAC の新しいオファーが通るまでそのアンサーのままです（コードの `SIMPLIFIED:`）。
 - 成立したアドレスを保存先に書けなかったときは、そのあと断られたオファーで、1 つ前の成立したアドレスへ戻ります。プリコンディションのあるアンサーのあとに失敗した re-INVITE で、`takeBack` が書けなかったときも同じです。
 - プリコンディションを使うとき、P-CSCF は誤りの応答のあと、re-INVITE を何も実行していないものとして取り消します。新しいパラメータのメディアが通ったか（これも変更の実行とされます。RFC 6141 3.3）を中継ノードに尋ねず、re-INVITE の中で送る UPDATE の、プリコンディションの無いオファーとアンサーも見ません。そのため、そのような UPDATE が変更を実行していても、re-INVITE を取り消します。信頼性のある暫定応答に入ったプリコンディションの無いアンサーなら、残すところです。オファーの無い re-INVITE への信頼性のある暫定応答に入ったオファーと、その PRACK のアンサーがプリコンディションを含むときも、戻しません（コードの `SIMPLIFIED:`）。どちらでも、誤りの応答のあと UAC は re-INVITE の前のセッションに戻り（RFC 6337 3.4）、UE も同じように決めます。
 - オファーの無い re-INVITE への 2xx か信頼性のある暫定応答に入ったオファーを保存先に書けなかったときは、ダイアログを解放します。ACK や PRACK のアンサーを PCRF に届けられず、ACK ではメディアが中継ノードを通らなくなるためです。
