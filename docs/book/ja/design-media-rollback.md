@@ -100,16 +100,18 @@ UE がポート A で受けている通話で、UE がポート B へ移る re-I
 	CoreRemote   netip.AddrPort
 	// AccessOffer and CoreOffer name the request whose offer the access
 	// and the core termination send for, from the moment the P-CSCF
-	// passes that offer on until its answer is done or the request gets
-	// no 2xx (renegotiate), or nil. The party that offered takes its
-	// media where the offer says from the moment it sent it (RFC 3264
-	// 8.3.1), while AccessRemote or CoreRemote stay those of the last
-	// offer and answer that are done. A re-INVITE whose error undoes its
-	// offer and answer leaves such a termination as it is: the offer of
-	// the other request had done no offer and answer yet, and so is
-	// nothing of the re-INVITE to undo (RFC 3264 4). Each party has at
-	// most one offer of its own on the way (RFC 3264 4), so each
-	// termination has at most one.
+	// passes that offer on until its answer is done or the request has
+	// ended (renegotiate), or nil. AccessRemote or CoreRemote stay those
+	// of the last offer and answer that are done meanwhile. The party
+	// that offered is ready to receive both there and where its offer
+	// says from the moment it sent it (RFC 3264 8.3.1), so the
+	// termination may send for the offer. A re-INVITE whose error undoes
+	// its offer and answer leaves such a termination as it is, so that
+	// the relay is where the Dialog says once the 2xx of the other
+	// request brings its answer. That offer has done no offer and answer
+	// yet (RFC 3264 4), so the error has none of it to undo. A party is
+	// not to offer again before its last offer has its answer (RFC 3264
+	// 4), so each termination has at most one (offering).
 	AccessOffer *RequestOffer
 	CoreOffer   *RequestOffer
 ```
@@ -155,6 +157,8 @@ UE がポート A で受けている通話で、UE がポート B へ移る re-I
 				// said.
 				log.Warn("the dialog keeps the offer and answer before this one: the store failed", "error", err.Error())
 				unrecorded = true
+			} else {
+				settled = true
 			}
 		}
 		if !done {
@@ -212,6 +216,10 @@ PCRF が変わったサービス情報を受け取るのは、そのあとです
 
 ```go
 	unanswered = func(final *sip.Message, err error) {
+		// The request has ended. A final response has had answer forget
+		// its offer already; this is for a request that ended without one,
+		// such as one that timed out.
+		settle()
 		if releasing != noRelease || answeredWith2xx(final, err) {
 			return
 		}
@@ -235,20 +243,20 @@ PCRF が変わったサービス情報を受け取るのは、そのあとです
 		//
 		// A termination that sends for the offer of another request that
 		// has no answer yet, such as an UPDATE within this one that the UAS
-		// sent before its error, stays where that offer has it send: that
-		// offer had done no offer and answer, so the failure of this request
-		// has nothing of it to undo, and its answer or its failure moves the
-		// termination later. now is the Dialog that tells it.
+		// sent before its error, stays where that offer has it send, so that
+		// the answer of that request or its failure moves it later. That
+		// offer has done no offer and answer (RFC 3264 4), so this failure
+		// has none of it to undo. now is the Dialog that tells it.
 		rc, uac, uas := d.Relay, offered, moved
 		var now *RelayContext
 		switch {
 		case back.Undo:
-			if now = p.takeBack(d, mine, log); now != nil {
+			if now = p.takeBack(d, log); now != nil {
 				uac = sendingFrom(d.Relay, now, facingSender(toUE), offered, unrecorded)
 				uas = sendingFrom(d.Relay, now, facingSender(!toUE), moved, unrecorded)
 			}
 		default:
-			rc = p.relayNow(d, mine, log)
+			rc = p.relayNow(d, log)
 			now = rc
 		}
 		if now != nil {
@@ -330,7 +338,7 @@ re-INVITE への信頼性のある 183 にアンサーが入っていたとき�
 [internal/pcscf/session.go](../../../internal/pcscf/session.go)
 
 ```go
-func (p *PCSCF) takeBack(d Dialog, failed RequestOffer, log *slog.Logger) (now *RelayContext) {
+func (p *PCSCF) takeBack(d Dialog, log *slog.Logger) (now *RelayContext) {
 	authorized := d.Authorized
 	if d.Authorized != nil && d.PolicySession != "" && p.policy != nil {
 		_, err := p.policy.AuthorizeMedia(context.Background(), policy.MediaRequest{
@@ -349,7 +357,7 @@ func (p *PCSCF) takeBack(d Dialog, failed RequestOffer, log *slog.Logger) (now *
 	_, _, err := p.store.UpdateDialog(context.Background(), d.Key, func(kept *Dialog) {
 		now = kept.Relay
 		if kept.Relay != nil && d.Relay != nil {
-			kept.Relay = kept.Relay.agreeing(agw.Access, d.Relay.AccessRemote).agreeing(agw.Core, d.Relay.CoreRemote).settling(failed)
+			kept.Relay = kept.Relay.agreeing(agw.Access, d.Relay.AccessRemote).agreeing(agw.Core, d.Relay.CoreRemote)
 		}
 		if authorized != nil {
 			kept.Authorized = authorized
@@ -371,11 +379,11 @@ func (p *PCSCF) takeBack(d Dialog, failed RequestOffer, log *slog.Logger) (now *
 
 re-INVITE への誤りの応答が P-CSCF を通るとき、UPDATE がまだアンサーを待っていることもあります。UAS が UPDATE を送ってから re-INVITE を失敗させた場合と、UAC の UPDATE が誤りの応答と行き違った場合です。UPDATE の 200 か失敗の応答は、誤りの応答のあとに届きます。
 
-オファーとアンサーは、ひとまとまりで成立します（RFC 3264 4）。アンサーが来るまで、オファーはセッションを何も変えていません。そのため、誤りの応答が通った時点で、UPDATE は re-INVITE の中で、誤りの応答が取り消せることを何もしていません（RFC 6141 3.1）。UPDATE の 200 は、re-INVITE が終わったあとでオファーとアンサーを成立させます。オファーもアンサーも、変更点だけでなくセッション全体を表します（RFC 3261 14.1）。UPDATE を送った側は、送った時点から、オファーが示す先でメディアを受けられるようにしています（RFC 3264 8.3.1）。最後にそれぞれの当事者がどちらのセッションを持つかは、メッセージを受け取った順によります。標準はこれを決めていません（RFC 6141 3.5）。RFC 6141 3.7 の図 5 では、UAC が新しくオファーするまで、両者の見方が食い違います（RFC 6141 3.4）。その新しいオファーも、ほかのオファーと同じく中継ノードを通ります。P-CSCF は、メッセージが自分を通った順に従います。先に誤りの応答、次に UPDATE のオファーとアンサーです。
+オファーとアンサーは、ひとまとまりで成立します（RFC 3264 4）。アンサーが来るまで、オファーはセッションを何も変えていません。そのため、誤りの応答が通った時点で、UPDATE には、誤りの応答が取り消すべきオファーとアンサーがまだありません。UPDATE の 200 は、re-INVITE が終わったあとでオファーとアンサーを成立させます。オファーもアンサーも、変更点だけでなくセッション全体を表します（RFC 3261 14.1）。誤りの応答と行き違った UPDATE がどうなるかを、標準は決めていません。RFC 6141 3.5 は、このような行き違いを UAC の新しいオファーに任せています（RFC 6141 3.4）。RFC 6141 3.7 の図 5 では、そのオファーまで両者の見方が食い違います。その新しいオファーも、ほかのオファーと同じく中継ノードを通ります。そのため、UPDATE を生かすのは RFC の規則ではなく、この実装の選択です。UPDATE も re-INVITE とともに消えたと扱う当事者もありえ、新しいオファーまでは両者の見方が食い違うことがあります。P-CSCF は、メッセージが自分を通った順に従います。先に誤りの応答、次に UPDATE のオファーとアンサーです。
 
-そこで誤りの応答は、UPDATE を送った側に面したターミネーションを、オファーが示す送り先のままにします。もう一方のターミネーション、ダイアログの記録、PCRF は、re-INVITE の前に戻します。そのあと UPDATE の 200 が届くと、もう一方のターミネーションがそのアンサーへ動き、記録と PCRF は、ほかのオファーとアンサーと同じく、UPDATE のオファーとアンサーを受け取ります。UPDATE が失敗したときは、UPDATE 自身の `unanswered` が、そのターミネーションを記録の示す先へ戻します。このとき記録は re-INVITE の前のものです（RFC 3311 5.3）。どちらの場合も、UPDATE が最終応答を受け取ったあとは、中継ノードが記録の示す先へ送ります。UPDATE の 200 が誤りの応答より先に通ったときは、UPDATE のオファーとアンサーは re-INVITE の中で成立したものなので、前の小節のとおり誤りの応答が取り消します。
+UPDATE を送った側は、送った時点から、最後のオファーとアンサーが示す先と、オファーが示す先の両方で受けられるようにしています（RFC 3264 8.3.1）。そのため、その側に面したターミネーションは、オファーが示す先へ送り続けてかまいません。そのままにするのは、UPDATE の 200 が届いたときに、中継ノードを記録とそろえるためです。誤りの応答は、そのターミネーションをオファーが示す送り先のままにします。もう一方のターミネーション、ダイアログの記録、PCRF は、re-INVITE の前に戻します。そのあと UPDATE の 200 が届くと、もう一方のターミネーションがそのアンサーへ動き、記録と PCRF は、ほかのオファーとアンサーと同じく、UPDATE のオファーとアンサーを受け取ります。UPDATE が失敗したときは、UPDATE 自身の `unanswered` が、そのターミネーションを記録の示す先へ戻します。このとき記録は re-INVITE の前のものです（RFC 3311 5.3）。どちらの場合も、UPDATE が最終応答を受け取ったあとは、中継ノードが記録の示す先へ送ります。UPDATE の 200 が誤りの応答より先に通ったときは、UPDATE のオファーとアンサーは re-INVITE の中で成立したものなので、前の小節のとおり誤りの応答が取り消します。
 
-誤りの応答は UPDATE と別の台を通るかもしれないので、アンサーを待っているオファーに従って送っているターミネーションを、ダイアログの記録に書きます。`noteOffer` は、`renegotiate` が中継ノードにオファーを伝える前に、要求を `AccessOffer` か `CoreOffer` に書きます。アンサーを記録するときの書き込みがそれを消します（`settling`）。要求が失敗したときは `relayNow` が、re-INVITE 自身については `takeBack` が消します。`unanswered` では、ほかの要求のオファーに従って送っているターミネーションに `goBack` が触れないように、`awaitsOther` で除きます。当事者が同時に持てる自分のオファーは 1 つまでなので（RFC 3264 4）、ターミネーションごとに要求を 1 つ書けば足ります。
+誤りの応答は UPDATE と別の台を通るかもしれないので、アンサーを待っているオファーに従って送っているターミネーションを、ダイアログの記録に書きます。`noteOffer` は、`renegotiate` が中継ノードにオファーを伝える前に、要求を `AccessOffer` か `CoreOffer` に書きます。アンサーを記録するときの書き込みがそれを消し（`settling`）、保存先が消したことを `settled` に残します。その書き込みが無いまま要求が終わったときは、`settle` が消します。最終応答が通るときに、その応答が何を運んでいても消し、最終応答の無いまま終わった要求については `unanswered` で消します。そのため、アンサーの無い 2xx で終わった要求も、記録に残りません（`TestReINVITEThatFailsAfterAnUPDATEWhose2xxHadNoAnswerGoesBack`）。`unanswered` では、ほかの要求のオファーに従って送っているターミネーションに `goBack` が触れないように、`awaitsOther` で除きます。当事者は、前のオファーにアンサーが来るまで次のオファーを送りません（RFC 3264 4）。そのため、ターミネーションごとに要求を 1 つ書けば足ります。それでも次のオファーを送る当事者がいたときは、記録は最初の要求を残します（`offering`）。相手があとの要求を断るためです（RFC 3311 5.2、`TestSecondOfferOfTheUEWhileItsUPDATEWaitsLeavesThatUPDATEOnItsWay`）。
 
 [internal/pcscf/session.go](../../../internal/pcscf/session.go)
 
@@ -395,7 +403,7 @@ func (p *PCSCF) noteOffer(d Dialog, o RequestOffer, log *slog.Logger) {
 }
 ```
 
-記録は要求を CSeq の番号と向きで示します。当事者はそれぞれ自分の要求に番号を付けるためです（RFC 3261 12.2.1.1）。[オファーの無い re-INVITE](#オファーの無い-re-invite) も、同じようにそのようなターミネーションに触れません。IBCF は要求を呼の `offering` に持ち、`rollBack` が、ほかの要求のオファーに従って送っているターミネーションを除きます（`internal/pcscf/interleave_test.go` と `internal/ibcf/interleave_internal_test.go` の `TestUPDATEAnsweredAfterTheErrorOfItsReINVITE`）。
+記録は要求を CSeq の番号と向きで示します。当事者はそれぞれ自分の要求に番号を付けるためです（RFC 3261 12.2.1.1）。[オファーの無い re-INVITE](#オファーの無い-re-invite) も、同じようにそのようなターミネーションに触れません。IBCF は要求を呼の `offering` に持ち、`rollBack` が、ほかの要求のオファーに従って送っているターミネーションを除きます（`internal/pcscf/interleave_test.go` と `internal/ibcf/interleave_internal_test.go` の `TestUPDATEAnsweredAfterTheErrorOfItsReINVITE`）。同じ側からの 2 つめのオファーは呼まで届きません。その側のダイアログが 500 で断るためです（RFC 3311 5.2）。
 
 ### 中継ノード自身がオファーを断ったとき
 
@@ -662,7 +670,7 @@ re-INVITE への応答は、`offerInResponse` の次の部分を通ります。
 			// offer of another request that has no answer yet stays
 			// (renegotiate).
 			failed := RequestOffer{CSeq: cseq.Number, ToUE: toUE}
-			if kept := p.takeBack(d, failed, log); kept != nil {
+			if kept := p.takeBack(d, log); kept != nil {
 				rc = kept
 			}
 			uac := facingSender(toUE)
@@ -821,6 +829,8 @@ PCRF がオファーとアンサーを受け取るのは、PRACK が通るとき
 - 同じファイルの `TestRejectedOfferAfterAReliableAnswerGoesBack`。UE が re-INVITE でオファーし、相手が信頼性のある 183 でアンサーを返し、UE が PRACK で確認したあとで、相手がプリコンディションの無いときは 488、あるときは 488 か 580 で断ります。UE が re-INVITE を取り消し、相手が 487 を返す場合も、プリコンディションの有無の両方で確かめます。両方のターミネーションが INVITE のメディアへ戻ること、ダイアログの記録がそのアドレスとメディアに戻ること、PCRF が re-INVITE について 2 回サービス情報を受け取ること（183 のアンサーと、INVITE のメディアをもう一度）を確かめています。そのあと UE が INVITE のメディアを re-INVITE で改めてオファーし、その 200 のあとも、中継ノード、記録、PCRF がそのメディアのままであることも確かめています。
 - `internal/pcscf/interleave_test.go` と `internal/ibcf/interleave_internal_test.go` の `TestReINVITEAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt`。上のプリコンディションのある場合と同じですが、580 の前に、どちらかの側の UPDATE が re-INVITE の中でオファーとアンサーを済ませています。両側を動かす UPDATE（re-INVITE と 183 にプリコンディションが無い場合も含む）、re-INVITE が動かさなかった側だけを動かす UPDATE、UE または発信者がプリコンディションを満たしたことを伝える UPDATE の場合です。580 のあと、各ターミネーションが INVITE のメディアへ戻ること、ダイアログの記録と呼がそのアドレスを持つこと、PCRF が UPDATE のメディアではなく INVITE のメディアをもう一度受け取ることを確かめています。
 - `internal/pcscf/interleave_test.go` と `internal/ibcf/interleave_internal_test.go` の `TestUPDATEAnsweredAfterTheErrorOfItsReINVITE`。上と同じで、プリコンディションの有無を問わず、または PRACK がオファーに答えたオファーの無い re-INVITE のあとで、どちらかの当事者の UPDATE がまだ最終応答を待っているうちに 580 が通ります。580 は、UPDATE を送った側に面したターミネーションに何も伝えず、もう一方のターミネーション、ダイアログの記録または呼の `agreed`、P-CSCF では PCRF を、INVITE のものに戻します。そのあと UPDATE に 200 が返ると、両方のターミネーション、記録、PCRF が UPDATE のオファーとアンサーになります。488 が返ると、そのターミネーションも INVITE のものに戻り、PCRF は何も受け取りません。
+- `internal/pcscf/interleave_test.go` の `TestReINVITEThatFailsAfterAnUPDATEWhose2xxHadNoAnswerGoesBack`。相手がオファーのある UPDATE を送り、UE がアンサーの無い 200 でそれを終えます。そのあと UE が re-INVITE でオファーし、相手は信頼性のある 183 で答えてから 580 で終えます。200 で UPDATE は終わったので、記録はオファーがアンサーを待っている要求を示しておらず、両方のターミネーションが INVITE のアドレスに戻ります。
+- 同じファイルの `TestSecondOfferOfTheUEWhileItsUPDATEWaitsLeavesThatUPDATEOnItsWay`。信頼性のある 183 で答えた re-INVITE の中で、UE の UPDATE が最終応答を待っているうちに、UE が同じオファーで 2 つめの UPDATE を送り、相手は 500 で答えます。記録は最初の UPDATE を示したままなので、re-INVITE の 580 はアクセス側のターミネーションをそのオファーが示す先のままにし、そのあと最初の UPDATE の 200 がオファーとアンサーを成立させます。
 - `internal/pcscf/interleave_test.go` の `TestReINVITEOfTheFarEndAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt`。上と同じですが、re-INVITE を送るのは相手で、その UAC はコア側のターミネーションに面しています。UE を INVITE のアドレスへ戻す UPDATE のあと、UE の 580 でコア側のターミネーションが戻り、アクセス側のターミネーションには何も伝えないことを確かめています。
 - 同じファイルの `TestReINVITEAnsweredInAReliable183ThatFailsAfterTheStoreMissedItsAnswerGoesBack`。プリコンディションの有無によらず、信頼性のある 183 が通るあいだだけ保存先が失敗するので、中継ノードは re-INVITE と 183 が示した先へ送るのに、記録は INVITE のアドレスのままです。580 のあと、両方のターミネーションが INVITE のアドレスへ戻ること、保存先が残した相手の UPDATE のあとでも同じであること、記録と PCRF が INVITE のメディアで終わることを確かめています。
 - 同じファイルの `TestReINVITEAnsweredInAReliable183ThatFailsWhileTheStoreFailsGoesBackFromItsOwnAddresses`。相手の UPDATE がコア側のターミネーションだけを動かしたあと、580 が届いたときに保存先が失敗します。アクセス側のターミネーションが re-INVITE のオファーから戻ること、コア側のターミネーションが UPDATE の示した先へ送り続けること、記録が UPDATE のオファーとアンサーのままであること、PCRF が INVITE のメディアを受け取ることを確かめています。

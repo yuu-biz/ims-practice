@@ -498,18 +498,24 @@ func (p *PCSCF) subsequent(st *sip.ServerTransaction, out *sip.Message, log *slo
 // terminations go back there from where the Dialog had them send until
 // then. A termination that sends for the offer of another request that
 // has no answer yet, such as an UPDATE that the UAS sent before its
-// error or one of the UAC that crossed it, stays: that offer had done no
-// offer and answer, so the error has nothing of it to undo (RFC 3264 4),
-// and the party that sent it takes its media where it says from the
-// moment it offered (RFC 3264 8.3.1). The 2xx of that request then
-// completes an offer and answer after the re-INVITE has ended, which
-// the relay, the Dialog and the PCRF take as any other; its failure puts
-// its own termination back where the Dialog says, which is then before
-// the re-INVITE. The Dialog names that request (RelayContext.AccessOffer)
-// from the moment the P-CSCF passes its offer on, since the error may
-// pass another instance. A UAS that did not go back after a change that it executed is
-// brought in line by the new offer of the UAC (RFC 6141 3.4), which goes
-// through the relay as any other. Which terminations go back, and when
+// error or one of the UAC that crossed it, stays. That offer has done no
+// offer and answer (RFC 3264 4), so the error has none of it to undo,
+// and the party that sent it is ready to receive where it says as well
+// as where the last offer and answer said (RFC 3264 8.3.1). Staying
+// keeps the relay in step with the Dialog when the 2xx of that request
+// then completes an offer and answer after the re-INVITE has ended,
+// which the relay, the Dialog and the PCRF take as any other; its
+// failure puts its own termination back where the Dialog says, which is
+// then before the re-INVITE. RFC 6141 3.5 leaves such a crossing to the
+// new offer of the UAC (RFC 6141 3.4), so letting that offer and answer
+// stand is the choice of this implementation: a party may as well take
+// the UPDATE as gone with the re-INVITE, until that new offer. The
+// Dialog names that request (RelayContext.AccessOffer) from the moment
+// the P-CSCF passes its offer on until its answer is done or it has
+// ended, since the error may pass another instance. A UAS that did not
+// go back after a change that it executed is brought in line by the new
+// offer of the UAC (RFC 6141 3.4), which goes through the relay as any
+// other. Which terminations go back, and when
 // the offer and answer are undone, imsalg.Answer.Rollback says.
 //
 // When the SDP is not pointed at the relay, renegotiate returns the
@@ -552,10 +558,20 @@ func (p *PCSCF) renegotiate(out *sip.Message, d Dialog, toUE bool, ue netip.Addr
 	received := out.Body
 	cseq, _ := sip.ParseCSeq(out.Get("CSeq"))
 	mine := RequestOffer{CSeq: cseq.Number, ToUE: toUE}
+	// The Dialog names this request from here until its answer is done
+	// or it has ended, whichever comes first (RelayContext.AccessOffer):
+	// the write that keeps a done answer forgets it, and settle does
+	// otherwise. settled is set once the Store has forgotten it.
 	p.noteOffer(d, mine, log)
+	settled := false
+	settle := func() {
+		if !settled {
+			settled = p.settle(d, mine, log)
+		}
+	}
 	offered, err := p.relaySDP(out, d.Relay, toUE)
 	if err != nil {
-		p.relayNow(d, mine, log)
+		settle()
 		return nil, nil, nil, err
 	}
 	offer := ueSide(received, out.Body, toUE)
@@ -585,6 +601,10 @@ func (p *PCSCF) renegotiate(out *sip.Message, d Dialog, toUE bool, ue netip.Addr
 		told = &c
 	}
 	unanswered = func(final *sip.Message, err error) {
+		// The request has ended. A final response has had answer forget
+		// its offer already; this is for a request that ended without one,
+		// such as one that timed out.
+		settle()
 		if releasing != noRelease || answeredWith2xx(final, err) {
 			return
 		}
@@ -608,20 +628,20 @@ func (p *PCSCF) renegotiate(out *sip.Message, d Dialog, toUE bool, ue netip.Addr
 		//
 		// A termination that sends for the offer of another request that
 		// has no answer yet, such as an UPDATE within this one that the UAS
-		// sent before its error, stays where that offer has it send: that
-		// offer had done no offer and answer, so the failure of this request
-		// has nothing of it to undo, and its answer or its failure moves the
-		// termination later. now is the Dialog that tells it.
+		// sent before its error, stays where that offer has it send, so that
+		// the answer of that request or its failure moves it later. That
+		// offer has done no offer and answer (RFC 3264 4), so this failure
+		// has none of it to undo. now is the Dialog that tells it.
 		rc, uac, uas := d.Relay, offered, moved
 		var now *RelayContext
 		switch {
 		case back.Undo:
-			if now = p.takeBack(d, mine, log); now != nil {
+			if now = p.takeBack(d, log); now != nil {
 				uac = sendingFrom(d.Relay, now, facingSender(toUE), offered, unrecorded)
 				uas = sendingFrom(d.Relay, now, facingSender(!toUE), moved, unrecorded)
 			}
 		default:
-			rc = p.relayNow(d, mine, log)
+			rc = p.relayNow(d, log)
 			now = rc
 		}
 		if now != nil {
@@ -637,6 +657,15 @@ func (p *PCSCF) renegotiate(out *sip.Message, d Dialog, toUE bool, ue netip.Addr
 		p.finishRelease(releasing, d.Key, final, err, log)
 	}
 	answer = func(resp *sip.Message) {
+		if resp.StatusCode >= 200 {
+			// The final response ends the request, whatever it carries: a
+			// 2xx without an answer, or after an answer that only a
+			// provisional response that is not reliable showed, ends the
+			// offer as much as an error does. The Dialog forgets the offer
+			// before the response goes on, so that the next offer of that
+			// party finds the termination free (RelayContext.offering).
+			defer settle()
+		}
 		if releasing != noRelease || resp.StatusCode >= 300 || !carriesSDP(resp, d.Relay) {
 			return
 		}
@@ -692,6 +721,8 @@ func (p *PCSCF) renegotiate(out *sip.Message, d Dialog, toUE bool, ue netip.Addr
 				// said.
 				log.Warn("the dialog keeps the offer and answer before this one: the store failed", "error", err.Error())
 				unrecorded = true
+			} else {
+				settled = true
 			}
 		}
 		if !done {
@@ -852,7 +883,7 @@ func (p *PCSCF) offerInResponse(out *sip.Message, d Dialog, toUE bool, ue netip.
 			// offer of another request that has no answer yet stays
 			// (renegotiate).
 			failed := RequestOffer{CSeq: cseq.Number, ToUE: toUE}
-			if kept := p.takeBack(d, failed, log); kept != nil {
+			if kept := p.takeBack(d, log); kept != nil {
 				rc = kept
 			}
 			uac := facingSender(toUE)
@@ -1062,11 +1093,9 @@ func (p *PCSCF) noteAuthorized(key DialogKey, media AuthorizedMedia, log *slog.L
 // offer and answer that this request or another one within it did, from
 // which goBack has each go back; nil when the Store failed or no longer
 // has the dialog. The UPDATE may have passed another instance, so only
-// the Store tells where the relay sends. failed is the re-INVITE, whose
-// own offer no termination sends for any longer; the offer of another
-// request that has no answer yet stays in the Dialog
-// (RelayContext.AccessOffer), and the relay context that takeBack
-// returns names it.
+// the Store tells where the relay sends. The offer of another request
+// that has no answer yet stays in the Dialog (RelayContext.AccessOffer),
+// and the relay context that takeBack returns names it.
 //
 // So takeBack runs before the relay is told anything, and the PCRF and
 // the Dialog have the media before the re-INVITE before the relay does.
@@ -1091,7 +1120,7 @@ func (p *PCSCF) noteAuthorized(key DialogKey, media AuthorizedMedia, log *slog.L
 // next answer or the end of the call: the P-CSCF has no service
 // information of that session to send, and so cannot tell which flows
 // to disable either (TS 29.214 4.4.3).
-func (p *PCSCF) takeBack(d Dialog, failed RequestOffer, log *slog.Logger) (now *RelayContext) {
+func (p *PCSCF) takeBack(d Dialog, log *slog.Logger) (now *RelayContext) {
 	authorized := d.Authorized
 	if d.Authorized != nil && d.PolicySession != "" && p.policy != nil {
 		_, err := p.policy.AuthorizeMedia(context.Background(), policy.MediaRequest{
@@ -1110,7 +1139,7 @@ func (p *PCSCF) takeBack(d Dialog, failed RequestOffer, log *slog.Logger) (now *
 	_, _, err := p.store.UpdateDialog(context.Background(), d.Key, func(kept *Dialog) {
 		now = kept.Relay
 		if kept.Relay != nil && d.Relay != nil {
-			kept.Relay = kept.Relay.agreeing(agw.Access, d.Relay.AccessRemote).agreeing(agw.Core, d.Relay.CoreRemote).settling(failed)
+			kept.Relay = kept.Relay.agreeing(agw.Access, d.Relay.AccessRemote).agreeing(agw.Core, d.Relay.CoreRemote)
 		}
 		if authorized != nil {
 			kept.Authorized = authorized
@@ -1152,6 +1181,13 @@ func sendingFrom(before, kept *RelayContext, side agw.TerminationID, own netip.A
 // all the same: once the answer to o has come, it sends where the
 // offer and answer before the re-INVITE said, while the Dialog has it
 // send where o offered, until the next offer.
+//
+// settle has the Dialog forget o again once o has ended. When the Store
+// fails then as well, both for the answer of o and for its end, the
+// Dialog keeps naming o: a later re-INVITE whose error undoes its offer
+// and answer then leaves that termination as it is, and a later offer
+// of that party takes no note of its own (RelayContext.offering), until
+// the dialog ends.
 func (p *PCSCF) noteOffer(d Dialog, o RequestOffer, log *slog.Logger) {
 	if d.Relay == nil {
 		return
@@ -1166,18 +1202,33 @@ func (p *PCSCF) noteOffer(d Dialog, o RequestOffer, log *slog.Logger) {
 	}
 }
 
-// relayNow is the relay context of the dialog d as the Store keeps it
-// now, with the addresses of the last offer and answer that are done,
-// for failed, the request of d whose offer has got no 2xx. In the same
-// step the Dialog forgets that offer (RelayContext.AccessOffer). When the
-// Store fails, or no longer has the dialog, it is that of d, the Dialog
-// as it was when the request came.
-func (p *PCSCF) relayNow(d Dialog, failed RequestOffer, log *slog.Logger) *RelayContext {
-	now, known, err := p.store.UpdateDialog(context.Background(), d.Key, func(now *Dialog) {
-		if now.Relay != nil {
-			now.Relay = now.Relay.settling(failed)
+// settle has the Dialog of d forget that a termination sends for the
+// offer of o (noteOffer), as o has ended. It reports whether the Dialog
+// no longer names o: false when the Store failed.
+func (p *PCSCF) settle(d Dialog, o RequestOffer, log *slog.Logger) bool {
+	if d.Relay == nil {
+		return true
+	}
+	_, _, err := p.store.UpdateDialog(context.Background(), d.Key, func(d *Dialog) {
+		if d.Relay != nil {
+			d.Relay = d.Relay.settling(o)
 		}
 	})
+	if err != nil {
+		log.Warn("the dialog still names the offer of a request that has ended: the store failed", "error", err.Error())
+		return false
+	}
+	return true
+}
+
+// relayNow is the relay context of the dialog d as the Store keeps it
+// now, with the addresses of the last offer and answer that are done,
+// for the request of d that has failed. When the Store fails, or no
+// longer has the dialog, it is that of d, the Dialog as it was when the
+// request came. The Store has no plain read of a dialog, so relayNow
+// reads it with an UpdateDialog that changes nothing.
+func (p *PCSCF) relayNow(d Dialog, log *slog.Logger) *RelayContext {
+	now, known, err := p.store.UpdateDialog(context.Background(), d.Key, func(*Dialog) {})
 	if err != nil || !known {
 		if err != nil {
 			log.Warn("the relay goes back where the last offer and answer said when the request came: the store failed", "error", err.Error())

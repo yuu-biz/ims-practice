@@ -248,16 +248,18 @@ type RelayContext struct {
 	CoreRemote   netip.AddrPort
 	// AccessOffer and CoreOffer name the request whose offer the access
 	// and the core termination send for, from the moment the P-CSCF
-	// passes that offer on until its answer is done or the request gets
-	// no 2xx (renegotiate), or nil. The party that offered takes its
-	// media where the offer says from the moment it sent it (RFC 3264
-	// 8.3.1), while AccessRemote or CoreRemote stay those of the last
-	// offer and answer that are done. A re-INVITE whose error undoes its
-	// offer and answer leaves such a termination as it is: the offer of
-	// the other request had done no offer and answer yet, and so is
-	// nothing of the re-INVITE to undo (RFC 3264 4). Each party has at
-	// most one offer of its own on the way (RFC 3264 4), so each
-	// termination has at most one.
+	// passes that offer on until its answer is done or the request has
+	// ended (renegotiate), or nil. AccessRemote or CoreRemote stay those
+	// of the last offer and answer that are done meanwhile. The party
+	// that offered is ready to receive both there and where its offer
+	// says from the moment it sent it (RFC 3264 8.3.1), so the
+	// termination may send for the offer. A re-INVITE whose error undoes
+	// its offer and answer leaves such a termination as it is, so that
+	// the relay is where the Dialog says once the 2xx of the other
+	// request brings its answer. That offer has done no offer and answer
+	// yet (RFC 3264 4), so the error has none of it to undo. A party is
+	// not to offer again before its last offer has its answer (RFC 3264
+	// 4), so each termination has at most one (offering).
 	AccessOffer *RequestOffer
 	CoreOffer   *RequestOffer
 }
@@ -282,14 +284,24 @@ func (rc RelayContext) offerOf(side agw.TerminationID) *RequestOffer {
 }
 
 // offering is rc with the termination that faces the party that sent
-// the request o sending for its offer. Like agreeing, it is a copy.
+// the request o sending for its offer. Like agreeing, it is a copy. When
+// that termination sends for the offer of another request of the party
+// already, the party has offered again before that offer has its
+// answer, which it is not to do (RFC 3264 4). The other party turns
+// such a request down (RFC 3311 5.2, RFC 3261 14.2), so the first offer
+// is still the one on its way, and it stays.
 func (rc RelayContext) offering(o RequestOffer) *RelayContext {
-	return rc.withOffer(facingSender(o.ToUE), &o)
+	side := facingSender(o.ToUE)
+	if rc.offerOf(side) != nil {
+		return &rc
+	}
+	return rc.withOffer(side, &o)
 }
 
 // settling is rc with the termination that faces the party that sent
 // the request o no longer sending for its offer, which has its answer or
-// no 2xx. An offer of a later request of that party stays.
+// whose request has ended. The offer of another request of that party
+// stays.
 func (rc RelayContext) settling(o RequestOffer) *RelayContext {
 	side := facingSender(o.ToUE)
 	if now := rc.offerOf(side); now != nil && *now == o {
