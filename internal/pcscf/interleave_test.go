@@ -169,7 +169,10 @@ func TestPRACKAfterTheFailureOfItsReINVITEChangesNothing(t *testing.T) {
 // offer and answer are done without preconditions, and the change
 // counts as carried out (RFC 6141 3.3). When the far end then ends the
 // re-INVITE with 580, nothing goes back: the relay is left where the
-// responses of the re-INVITE last told it.
+// responses of the re-INVITE last told it. A UAS sends every SDP of its
+// responses the same, or none after the answer in a reliable one (RFC
+// 6337 3.1.1); the other port of the second 183 is of a UAS that does
+// not, and only makes the difference between the two SDPs visible.
 func TestReliable183WithPreconditionsAfterTheAnswerChangesNothing(t *testing.T) {
 	c := newRawINVITEWith(t, &fakePolicy{})
 	c.upCall(t)
