@@ -229,10 +229,11 @@ func TestReliable183WithPreconditionsAfterTheAnswerChangesNothing(t *testing.T) 
 // UPDATE of a party that moves its media again, or the one of the UE that
 // tells that the preconditions of its side are met (RFC 3312 7). The
 // relay, the Dialog and the PCRF then have the media of that UPDATE. The
-// far end ends the re-INVITE with 580. That error says that nothing was
-// carried out, of the re-INVITE or of any transaction within it (RFC
-// 6141 3.1, 3.3), and the session is as it was before the re-INVITE,
-// though offers and answers were done in between (RFC 6337 3.4). So each
+// far end ends the re-INVITE with 580. The UAC then has the session as
+// it was before the re-INVITE, though offers and answers were done in
+// between (RFC 3261 14.1, RFC 6337 3.4, RFC 6141 3.1): an UPDATE with
+// preconditions has executed nothing (RFC 6141 3.3), and after one
+// without them the UAC offers that session anew (RFC 6141 3.4). So each
 // termination goes back where the INVITE and its answer said, whichever
 // request moved it, one that only the UPDATE moved as well, the Dialog
 // keeps those addresses, and the PCRF gets the service information of

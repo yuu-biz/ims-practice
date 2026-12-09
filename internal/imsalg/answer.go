@@ -168,13 +168,24 @@ type Rollback struct {
 	// Undo is set when the offer and answer of the request, which are
 	// done, count for nothing: the last offer and answer are again those
 	// before the request, and what the IMS-ALG keeps of them, such as the
-	// media that the PCRF has authorised, goes back there. That holds
-	// though another request within it, such as an UPDATE, has done an
-	// offer and answer since: the error response says that nothing of the
-	// re-INVITE or of any transaction within it was executed (RFC 6141
-	// 3.1, 3.3), and the session parameters before it stay (RFC 6337
-	// 3.4). So each termination goes back from where it sends when the
-	// request fails, also one that only that other request moved.
+	// media that the PCRF has authorised, goes back there.
+	//
+	// The offers and answers that another request within the re-INVITE,
+	// such as an UPDATE, has done since go too. After the error the UAC
+	// has the session parameters before the re-INVITE again, though
+	// offers and answers were done in between (RFC 3261 14.1, RFC 6337
+	// 3.4, RFC 6141 3.1). When a change had been executed, it then sends
+	// a new offer as close to them as it can, so that both parties have
+	// one view of the session (RFC 6141 3.4, RFC 6337 3.4), and that offer
+	// goes through the relay as any other. So each termination goes back
+	// from where it sends when the request fails, also one that only that
+	// other request moved. An UPDATE whose offer and answer came with
+	// preconditions, such as the one that tells that the resources are
+	// reserved (RFC 3312 7), executes nothing either (RFC 6141 3.3), and
+	// the error says what both parties hold. One without preconditions
+	// has executed a change (the same clause), and a UAS that follows that
+	// clause would have sent a 2xx: the error comes from a UAS that does
+	// not, or after messages that crossed (RFC 6141 3.4, 3.7).
 	Undo bool
 }
 
@@ -188,8 +199,10 @@ type Rollback struct {
 // in another request within the re-INVITE, such as an UPDATE. Answer has
 // no input for either: the IMS-ALG does not ask the relay whether such
 // media has passed, and does not look at the other requests within the
-// re-INVITE, so it takes the error response as saying that nothing was
-// executed. Nor does it take back the offer that a re-INVITE without one
+// re-INVITE. So a Ready request is undone after the error as one that
+// executed nothing, also when such an UPDATE has executed the change,
+// rather than kept as an Answered one is. The UAC takes the session
+// before the re-INVITE again either way (Undo). Nor does it take back the offer that a re-INVITE without one
 // gets in a reliable provisional response, and the answer in its PRACK,
 // when they came with preconditions: once the PRACK has answered that
 // offer, the request is Answered and puts nothing back.
