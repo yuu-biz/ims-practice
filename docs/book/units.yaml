@@ -569,6 +569,8 @@ units:
       - internal/pcscf/session.go:goBack
       - internal/pcscf/session.go:relayNow
       - internal/pcscf/session.go:takeBack
+      - internal/pcscf/session.go:noteOffer
+      - internal/pcscf/dialog.go:RequestOffer
       - internal/pcscf/session.go:noteAuthorized
       - internal/pcscf/dialog.go:AuthorizedMedia
       - internal/pcscf/dialog.go:relatching
@@ -587,6 +589,7 @@ units:
       - internal/ibcf/call.go:answers
       - internal/ibcf/call.go:prackAnswers
       - internal/ibcf/call.go:rollBack
+      - internal/ibcf/call.go:noteOffer
       - internal/ibcf/call.go:callStays
       - internal/sip/indialog.go:lost
     tests:
@@ -634,6 +637,7 @@ units:
       - internal/pcscf/interleave_test.go:TestReINVITEThatFailsAfterASecondReliable183GoesBackToBeforeIt
       - internal/pcscf/interleave_test.go:TestReINVITEAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt
       - internal/pcscf/interleave_test.go:TestReINVITEOfTheFarEndAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt
+      - internal/pcscf/interleave_test.go:TestUPDATEAnsweredAfterTheErrorOfItsReINVITE
       - internal/pcscf/interleave_test.go:TestReINVITEAnsweredInAReliable183ThatFailsWhileTheStoreFailsGoesBackFromItsOwnAddresses
       - internal/pcscf/interleave_test.go:TestReINVITEAnsweredInAReliable183ThatFailsAfterTheStoreMissedItsAnswerGoesBack
       - internal/ibcf/interleave_internal_test.go:TestUPDATEThatCrossedTheAnswerOfAReINVITEAndFailsKeepsThatAnswer
@@ -641,15 +645,16 @@ units:
       - internal/ibcf/interleave_internal_test.go:TestReINVITEWithoutAnOfferThatFailsAfterThePRACKGoesBack
       - internal/ibcf/interleave_internal_test.go:TestReINVITEAnsweredInAReliable183ThatFailsGoesBackToBeforeIt
       - internal/ibcf/interleave_internal_test.go:TestReINVITEAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt
+      - internal/ibcf/interleave_internal_test.go:TestUPDATEAnsweredAfterTheErrorOfItsReINVITE
       - internal/sip/indialog_test.go:TestA481WithinTheDialogEndsTheCall
       - internal/sip/reinviteprack_test.go:TestPRACKOfAReINVITEThatGets481EndsTheCall
     standards:
       - RFC 3261 12.2.1.1, 12.2.1.2, 13.2.1, 13.2.2.4, 13.3.1.4, 14.1, 17.1.1.3, 17.2.1, 21.5.1
       - RFC 3262 3, 4, 5, 7.2
-      - RFC 3264 8.3.1
+      - RFC 3264 4, 8.3.1
       - RFC 3311 5.3
       - RFC 3312 7
-      - RFC 6141 3.1, 3.2, 3.3, 3.4, 3.7
+      - RFC 6141 3.1, 3.2, 3.3, 3.4, 3.5, 3.7
       - RFC 6337 3.1.1, 3.4, 4.1
       - TS 24.229 V18.11.0 5.2.8.1.2, 5.10.2.4, 5.10.3.4, 6.1.4.2, 6.1.4.3, 6.7.2.1
       - TS 29.214 V20.0.0 4.4.2, A.1

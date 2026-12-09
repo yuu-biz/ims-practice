@@ -15,7 +15,10 @@
 // another request may have done an offer and answer in the meantime.
 // When Rollback undoes the offer and answer of the request, those of the
 // other requests within it go too, and each termination goes back from
-// where it sends then, whichever request moved it there.
+// where it sends then, whichever request moved it there. A termination
+// that sends for the offer of another request that has no answer yet
+// stays, whatever Rollback names: that offer is no offer and answer yet,
+// and its answer or its failure moves the termination later.
 package imsalg
 
 import "github.com/yuu-biz/ims-practice/internal/sip"
@@ -166,7 +169,20 @@ type Rollback struct {
 	// (RFC 6141 3.7). That is the session that the IMS-ALG follows once
 	// the error has passed it: it puts the relay there, also each
 	// termination that only another request within the re-INVITE, such as
-	// an UPDATE, moved. Whether the UAS has gone back there too, the
+	// an UPDATE, moved.
+	//
+	// The offer of such a request that has no answer yet when the error
+	// passes is the exception. It has done no offer and answer (RFC 3264
+	// 4), so the error has nothing of it to undo, and the party that sent
+	// it takes its media where it says from the moment it offered (RFC
+	// 3264 8.3.1). The termination that sends for it stays, and the 2xx
+	// of that request then completes an offer and answer after the
+	// re-INVITE, which the IMS-ALG follows as any other. RFC 6141 3.5
+	// leaves such a crossing of an UPDATE and an error response to the
+	// UAC's new offer of RFC 6141 3.4, which also brings the two parties
+	// to one view should one of them have taken the UPDATE as undone.
+	//
+	// Whether the UAS has gone back there too, the
 	// IMS-ALG cannot tell. One that follows RFC 6141 3.3 sends a 2xx rather
 	// than the error after a change that it executed; one that does not,
 	// or messages that crossed, can leave the UAS on other parameters. So
