@@ -108,7 +108,7 @@ UE がポート A で受けている通話で、UE がポート B へ移る re-I
 ```go
 		kind := imsalg.ResponseOf(resp, withPreconditions(received))
 		done := stage.Done()
-		stage = stage.Next(kind)
+		stage = stage.Next(kind, true)
 		if kind == imsalg.Unreliable {
 			// The SDP of a provisional response that is not reliable is no
 			// answer (RFC 3261 13.2.1). The relay sends where it says, so
@@ -157,7 +157,7 @@ UE がポート A で受けている通話で、UE がポート B へ移る re-I
 		p.noteAuthorized(d.Key, media, log)
 ```
 
-入力は、要求への応答 `resp` と、その SDP を中継ノードに通した結果 `sent`（応答した側がメディアを受けるアドレス）です。`imsalg.ResponseOf` が応答の種類を見分け、`stage.Next` が `stage` を進めます。`stage` は、アンサーがどこまで来たか（`imsalg.Answer`）です。`done` は、この応答の前にアンサーがもう成立していたかどうかです。信頼性のない暫定応答の SDP（`imsalg.Unreliable`）は、アンサーではありません（RFC 3261 13.2.1、14.1）。同じアンサーを先に見せているだけで、`stage` は `Previewed` より先へ進みません。中継ノードはもうその SDP のアドレスへ送っています。再交渉中のセッションの early media を、オファーした側へ届けるためです。そのアドレスは、あとで戻せるように `previewed` に保持します。それ以外は何も変えません。関数はそこで戻り、成立したアドレスは最後のオファーとアンサーのままで、PCRF にも何も伝えません。2xx か信頼性のある暫定応答なら、アンサーがまだ成立していなければ、オファーのアドレス `offered` と応答した側のアドレス `sent` を、成立したアドレスとして保存先に書きます。`stage` は `Answered` になります。そのアンサーが信頼性のある暫定応答に入っていて、プリコンディションを含むとき（`withPreconditions`）は `Ready` になり、戻すときのために `sent` を `prepared` に保持します。書き込みに失敗しても、応答は先へ進みます。その場合、このあとのオファーが断られると、中継ノードはこの 1 つ前の成立したアドレスへ戻ります。これはこの実装の限界の 1 つです。
+入力は、要求への応答 `resp` と、その SDP を中継ノードに通した結果 `sent`（応答した側がメディアを受けるアドレス）です。`imsalg.ResponseOf` が応答の種類を見分け、`stage.Next` が `stage` を進めます。`stage` は、アンサーがどこまで来たか（`imsalg.Answer`）です。`true` は、要求が自分のオファーを運ぶことを表します。`done` は、この応答の前にアンサーがもう成立していたかどうかです。信頼性のない暫定応答の SDP（`imsalg.Unreliable`）は、アンサーではありません（RFC 3261 13.2.1、14.1）。同じアンサーを先に見せているだけで、`stage` は `Previewed` より先へ進みません。中継ノードはもうその SDP のアドレスへ送っています。再交渉中のセッションの early media を、オファーした側へ届けるためです。そのアドレスは、あとで戻せるように `previewed` に保持します。それ以外は何も変えません。関数はそこで戻り、成立したアドレスは最後のオファーとアンサーのままで、PCRF にも何も伝えません。2xx か信頼性のある暫定応答なら、アンサーがまだ成立していなければ、オファーのアドレス `offered` と応答した側のアドレス `sent` を、成立したアドレスとして保存先に書きます。`stage` は `Answered` になります。そのアンサーが信頼性のある暫定応答に入っていて、プリコンディションを含むとき（`withPreconditions`）は `Ready` になり、戻すときのために `sent` を `prepared` に保持します。書き込みに失敗しても、応答は先へ進みます。その場合、このあとのオファーが断られると、中継ノードはこの 1 つ前の成立したアドレスへ戻ります。これはこの実装の限界の 1 つです。
 
 PCRF が変わったサービス情報を受け取るのは、そのあとです。ダイアログの PCRF のセッションで伝えます（TS 29.214 A.1、4.4.2）。この情報は、オファーとアンサーが成立したセッションのメディアを表し、網はそこに書かれたメディアのリソースを確保します。信頼性のない 183 の SDP でこれを送ると、そのあと要求が失敗したときに、セッションが一度も受け入れていないオファーのメディアのためにベアラが確保されたまま残ります。`authorized` は、ACK が届くまで繰り返し届く re-INVITE の 2xx で、同じ情報を 2 回送らないためのものです。PCRF がメディアを受け取ったら、`noteAuthorized` がそれを `takeBack` のために、ダイアログの記録の `Authorized` に置きます。最初の INVITE は違います。守るべき前のメディアが無いので、P-CSCF は信頼性のない 183 のアンサーも PCRF に伝え、呼の early media にベアラを用意します（[VoLTE の登録と通話](volte.md#通話のメディアの-aar)）。
 
@@ -200,8 +200,17 @@ PCRF が変わったサービス情報を受け取るのは、そのあとです
 		if stage == imsalg.Ready {
 			moved = prepared
 		}
-		stuck := (back.FacingUAC && !p.goBack(d.Relay, facingSender(toUE), offered, log)) ||
-			(back.FacingUAS && !p.goBack(d.Relay, facingSender(!toUE), moved, log))
+		// The last offer and answer that are done are those that the
+		// Dialog keeps now: another request, such as a re-INVITE whose
+		// answer crossed this UPDATE (RFC 6337 4.1), may have done one
+		// since this request came. Only an Undo goes back to the Dialog as
+		// it was then, before the offer and answer of this request.
+		rc := d.Relay
+		if back != (imsalg.Rollback{}) && !back.Undo {
+			rc = p.relayNow(d, log)
+		}
+		stuck := (back.FacingUAC && !p.goBack(rc, facingSender(toUE), offered, log)) ||
+			(back.FacingUAS && !p.goBack(rc, facingSender(!toUE), moved, log))
 		switch {
 		case stuck:
 			releasing = releaseWhenEnded
@@ -215,6 +224,8 @@ PCRF が変わったサービス情報を受け取るのは、そのあとです
 
 それ以外では、オファーした側、つまり要求の UAC に面したターミネーションを `offered` から戻します（`FacingUAC`）。信頼性のない暫定応答の SDP で動かしたもう一方のターミネーションも、`previewed` から戻します（`FacingUAS`）。PCRF には、このオファーのこともその SDP のことも伝えていないので、PCRF の側で戻すものはありません。P-CSCF が最後に PCRF に伝えたのは、いまも最後に成立したオファーとアンサーのメディアです。どちらかのターミネーションが戻らなければ `stuck` が真になり、`releasing` を `releaseWhenEnded` にします。応答を渡したあとで呼を解放するという意味です。
 
+戻す先は、要求が失敗した時点でダイアログの記録にある、成立したアドレスです。`relayNow` がそれを保存先から読みます。要求が来たときの記録 `d` ではありません。この 2 つは、その間にほかの要求がオファーとアンサーを終えたときに食い違います。RFC 6337 4.1 に、そうなる順序の例があります。相手が UE の re-INVITE へのアンサーを入れた 2xx を送り、続けて自分のオファーを入れた UPDATE を送って、2 つが行き違う場合です。UE の re-INVITE にはまだ ACK が無いので、UE は UPDATE を 491 で断ります。RFC 3311 5.3 によれば、UPDATE が失敗したあとのセッションのパラメータは、UPDATE を送らなかった場合と同じです。つまり、re-INVITE とその 2xx のセッションです。そのため、UPDATE のオファーが動かしたコア側のターミネーションは、re-INVITE の前のアドレスではなく、その 2xx のアンサーへ戻ります（`internal/pcscf/interleave_test.go` の `TestUPDATEThatCrossedTheAnswerOfAReINVITEAndFailsKeepsThatAnswer`）。P-CSCF はターミネーションがいまどこへ送っているかを中継ノードに問い合わせられないので、すでに送っている先への `Modify` を送ることがあります。`d` に戻すのは `Undo` のときだけです。この要求のオファーとアンサーが無かったことになり、その前のものが再び最後のものになるためです。
+
 この規則は `imsalg` にあります。IBCF も同じ `Rollback` を使いますが、段階を自分では持ちません（[この実装の選択と限界](#この実装の選択と限界)）。
 
 [internal/imsalg/answer.go](../../../internal/imsalg/answer.go)
@@ -226,14 +237,15 @@ func (a Answer) Rollback(offerInRequest bool) Rollback {
 		// The change is executed, and stays.
 		return Rollback{}
 	case !offerInRequest:
-		// Only the session description of a response has moved the relay.
-		return Rollback{FacingUAS: a == Previewed}
+		// Only the session description of a response has moved the relay,
+		// and no offer and answer is done.
+		return Rollback{FacingUAS: a == Previewed || a == Offered}
 	}
 	return Rollback{FacingUAC: true, FacingUAS: a != Unanswered, Undo: a == Ready}
 }
 ```
 
-アンサーがまだ無いとき（`Unanswered`）に中継ノードを動かしたのは、要求のオファーだけです。そのため、UAC に面したターミネーションだけを戻します。信頼性のない 183 のあと（`Previewed`）は、もう一方も戻します。プリコンディションの入ったアンサーのあと（`Ready`）は両方を戻します。`Undo` は、成立したオファーとアンサーを無かったことにするという意味です。オファーの無い re-INVITE で戻すものがあるのは、信頼性のない 183 のあとだけです。これは後の [オファーの無い re-INVITE](#オファーの無い-re-invite) で扱います。
+アンサーがまだ無いとき（`Unanswered`）に中継ノードを動かしたのは、要求のオファーだけです。そのため、UAC に面したターミネーションだけを戻します。信頼性のない 183 のあと（`Previewed`）は、もう一方も戻します。プリコンディションの入ったアンサーのあと（`Ready`）は両方を戻します。`Undo` は、成立したオファーとアンサーを無かったことにするという意味です。オファーの無い re-INVITE で戻すものがあるのは、オファーとアンサーがまだ成立していないときだけです。信頼性のない 183 のあと（`Previewed`）と、信頼性のある 183 のオファーにまだ PRACK が答えていないとき（`Offered`）です。これは後の [オファーの無い re-INVITE](#オファーの無い-re-invite) で扱います。
 
 戻す操作は `goBack` です。
 
@@ -463,7 +475,9 @@ type ResponseOffer struct {
 	// 29.214 A.1).
 	SDP []byte
 	UE  netip.Addr
-	// Authorized is true once the PCRF has the answer. The far end sends
+	// Authorized is true once the ACK or the PRACK has brought the
+	// answer, which the PCRF then has when the session has a PCRF (and
+	// answeredInPRACK reads for a PRACK). The far end sends
 	// its 2xx again until the ACK comes, so the same ACK comes again; a
 	// PRACK may come again too (RFC 3262 4). The PCRF gets that answer
 	// once (TS 29.214 A.1).
@@ -508,9 +522,9 @@ re-INVITE への応答は、`offerInResponse` の次の部分を通ります。
 		// before it comes, and a refusal of the offer after it still
 		// releases the dialog.
 		kind := imsalg.ResponseOf(resp, withPreconditions(received))
-		stage = stage.Next(kind)
+		stage = stage.Next(kind, false)
+		moved = sent
 		if kind == imsalg.Unreliable {
-			previewed = sent
 			return
 		}
 		offer := ResponseOffer{CSeq: cseq.Number, ToUE: toUE, SDP: ueSide(received, resp.Body, !toUE), UE: ue}
@@ -521,7 +535,38 @@ re-INVITE への応答は、`offerInResponse` の次の部分を通ります。
 		}
 ```
 
-応答のオファーについても、`stage` が同じ役をします。オファーを運ぶのは、2xx か信頼性のある暫定応答だけです（RFC 3261 13.2.1、14.1）。ダイアログの記録に `offer` として入るのも、そのオファーだけです。信頼性のない 183 は、オファーを先に見せるだけです。それでも、変わるセッションの early media を通すために、中継ノードはその SDP に従い、そのアドレスを `previewed` に保持します。そのあと re-INVITE が 2xx を得なければ、セッションは要求の前のままです（14.1）。`offerInResponse` の `unanswered` が、応答を渡す前に、`stage.Rollback(false)` が示すそのターミネーション（`FacingUAS`）を `goBack` で戻します。中継ノードが戻らなければ、オファーを運ぶ re-INVITE と同じように、応答を渡したあとでダイアログを解放します。そのような 183 のあとで信頼性のある暫定応答がオファーを運んだときは、プリコンディションの有無を問わず、`Rollback` は何も返しません。ターミネーションは、そのオファーの示す先へ送り続けます。
+応答のオファーについても、`stage` が同じ役をします。`false` は、要求がオファーを運ばないことを表します。オファーを運ぶのは、2xx か信頼性のある暫定応答だけです（RFC 3261 13.2.1、14.1）。ダイアログの記録に `offer` として入るのも、そのオファーだけです。信頼性のない 183 は、オファーを先に見せるだけです。それでも、変わるセッションの early media を通すために、中継ノードはその SDP に従います。中継ノードがいま送っている先は `moved` に保持します。そのあと re-INVITE が 2xx を得なければ、セッションは要求の前のままです（14.1）。`offerInResponse` の `unanswered` が、応答を渡す前に、`stage.Rollback(false)` が示すそのターミネーション（`FacingUAS`）を `goBack` で戻します。中継ノードが戻らなければ、オファーを運ぶ re-INVITE と同じように、応答を渡したあとでダイアログを解放します。
+
+信頼性のある 183 のオファーで、段階は `Offered` になります。その PRACK がアンサーを運ぶまで、そこから進みません（RFC 3262 5）。UAS は、その PRACK が来る前に、誤りの応答で re-INVITE を終えることがあります（RFC 3262 3）。そのとき、オファーにはアンサーが無いので、オファーとアンサーは成立しておらず、変更は何も実行されていません（RFC 6141 3.3）。セッションは re-INVITE の前のものです（RFC 3261 14.1）。オファーした側は、オファーが終わったので、オファーで示した先でメディアを受けるのをやめてかまいません（RFC 3264 8.3.1）。そのため `Rollback` は、信頼性のない 183 のあとと同じように、その側に面するターミネーションを返します。PRACK はほかの台を通ることがあるので、PRACK がオファーに答えたかどうかを、`unanswered` はダイアログの記録から読みます（`answeredInPRACK`）。
+
+[internal/pcscf/session.go](../../../internal/pcscf/session.go)
+
+```go
+		side := facingSender(!toUE)
+		rc := d.Relay
+		now, known, err := p.store.UpdateDialog(context.Background(), d.Key, func(now *Dialog) {
+			if stage != imsalg.Offered || now.answeredInPRACK(cseq.Number, toUE) {
+				return
+			}
+			if now.Relay != nil && d.Relay != nil && now.Relay.agreed(side) == moved {
+				now.Relay = now.Relay.agreeing(side, d.Relay.agreed(side))
+			}
+		})
+		switch {
+		case err != nil:
+			log.Warn("the relay goes back where the last offer and answer said when the request came: the store failed", "error", err.Error())
+		case known:
+			if stage == imsalg.Offered && now.answeredInPRACK(cseq.Number, toUE) {
+				stage = stage.AnswerInPRACK()
+			}
+			rc = now.Relay
+		}
+		if stage.Rollback(false).FacingUAS && !p.goBack(rc, side, moved, log) {
+			releasing = releaseWhenEnded
+		}
+```
+
+ダイアログの記録は、信頼性のある 183 が通ったときに、オファーのアドレスを成立したものとして受け取っています。PRACK がまだオファーに答えていなければ、保存先の同じ 1 回の更新で、記録を re-INVITE の前のアドレスに戻します。ただし、その側でほかの要求がオファーとアンサーをすでに終えていれば戻しません。そのあと `goBack` がターミネーションをそこへ戻します（`internal/pcscf/interleave_test.go` の `TestReINVITEWithoutAnOfferThatFailsBeforeThePRACKGoesBack`）。PRACK がもう答えていれば、`AnswerInPRACK` が段階を `Answered` にします。プリコンディションの有無を問わず、そのオファーとアンサーは成立しており、`Rollback` は何も返しません。
 
 オファーがまだ成立していない（`stage.Done()` が偽の）うちに、中継ノードが 2xx のオファーを受け取らないことがあります。そのような 183 のあとでも同じです。このとき P-CSCF は、中継ノードのアドレスを書いた自分の SDP を作れません。2xx は要求の最終応答なので、届いたまま先へ渡し、`release` に `true` を渡してその ACK を待ちます。BYE が 2xx を追い越さないためです。記録はオファーを持たないので、その ACK のアンサーは中継ノードにも PCRF にも届きません。保存先がオファーを受け取らなかったときも、P-CSCF は同じようにダイアログを解放します。ACK や PRACK のアンサーを PCRF に届けられず、ACK は届いたまま先へ進んでしまうためです。どちらのときも `releasing` は `releaseAfterACK` です。オファーが 183 に入っていて、そのあと re-INVITE が 2xx を得ずに終わったときは、2xx への ACK は来ません。`finishRelease` は、183 のアンサーのときと同じように、その応答を渡したところで BYE を送ります。
 
@@ -587,13 +632,17 @@ PCRF がオファーとアンサーを受け取るのは、PRACK が通るとき
 | --- | --- | --- | --- |
 | アンサー成立前に相手がオファーを断った（488、取り消しの 487 など） | オファーのアドレスに動いている | 最後に成立したアドレス。応答を渡す前に戻す | 続く |
 | 試験の相手が、信頼性のある 183 でプリコンディションの無いアンサーを返したあとに 488 を返す | 新しい合意に一致 | 戻さない。PCRF の許可も新しいまま | 続く |
+| 相手が、信頼性のある 183 でプリコンディションの無いアンサーを返し、そのあとの信頼性のある 183 でプリコンディションを付けてから 580 を返す | 応答が最後に示した先 | 戻さない。成立したのは最初のアンサー（RFC 6337 3.1.1） | 続く |
 | 相手が、信頼性のある 183 でプリコンディションのあるアンサーを返したあとに 488 か 580、または取り消しのあとに 487 を返す | オファーとそのアンサーのアドレスへ動いている | re-INVITE の前に成立していたアドレス。両側を、応答を渡す前に戻す。PCRF にもそのメディアをもう一度渡す | 続く |
 | 中継ノードがオファーの `Modify` を断った（PRACK を除く） | 変わっていない | 無い。P-CSCF が 500 を返し、要求は先へ進まない | 続く |
+| 相手の re-INVITE への 2xx と行き違ったオファーの UPDATE が断られる | UPDATE のオファーのアドレスに動いている | その 2xx のアンサー。UPDATE が失敗した時点でダイアログの記録にある | 続く |
 | 最終応答が来ない | オファーのアドレスに動いている | 最後に成立したアドレス。そのあと 504 を返す | 504 なら続く。UAC が時間切れか 408、481 を受け取れば UAC が終わらせる |
 | 中継ノードが時間内に応答しない、または読めない応答 | 分からない | 決められない | P-CSCF が 500 を返し、両方へ BYE |
 | 中継ノードがコンテキストを無くした | メディアが無い | 無い | P-CSCF が 500 を返し、両方へ BYE |
 | 中継ノードが応答のアンサーを受け取らない。信頼性のない 183 がアンサーを先に見せたあとも同じ | 応答した側に面した側が分からない | 決められない | 2xx を渡してから、両方へ BYE |
 | 信頼性のない 183 がオファーを先に見せたあとで、オファーの無い re-INVITE が 2xx を得ない | その SDP のアドレスに動いている | 最後に成立したアドレス。応答を渡す前に戻す | 続く |
+| 信頼性のある 183 のオファーに PRACK が答える前に、オファーの無い re-INVITE が 2xx を得ない。信頼性のない 183 がオファーを先に見せたあとも同じ | そのオファーのアドレスに動いている | 最後に成立したアドレス。応答を渡す前に戻す | 続く |
+| 信頼性のある 183 のオファーに PRACK が答えたあとで、オファーの無い re-INVITE が 2xx を得ない | そのオファーとアンサーに一致 | 戻さない。そのオファーとアンサーが残る | 続く |
 | オファーの無い re-INVITE への 2xx に入ったオファーを、中継ノードが受け取らない。そのような 183 のあとも同じ | オファーした側に面した側が分からない | 決められない | 2xx とその ACK を渡してから、両方へ BYE |
 | オファーの無い re-INVITE への 183 のオファーを中継ノードが受け取らず、その re-INVITE が 2xx を得ない。183 に信頼性があってもなくても同じ | オファーした側に面した側が分からない | 決められない | 最終応答を渡してから、すぐに両方へ BYE |
 | オファーの無い re-INVITE への信頼性のある 183 のオファーを中継ノードが受け取らず、その re-INVITE が 2xx を得る | オファーした側に面した側が分からない | 決められない | 183、アンサーの入った PRACK、2xx とその ACK を届いたまま渡してから、両方へ BYE |

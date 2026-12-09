@@ -36,7 +36,8 @@ func TestResponseOf(t *testing.T) {
 	}
 }
 
-// TestNext takes every state against every kind of response.
+// TestNext takes every state that a request with an offer can reach
+// against every kind of response.
 func TestNext(t *testing.T) {
 	tests := []struct {
 		from Answer
@@ -51,7 +52,7 @@ func TestNext(t *testing.T) {
 		{Previewed, Reliable, Answered},
 		{Previewed, ReliableWithPreconditions, Ready},
 		{Previewed, Success, Answered},
-		// A response after the answer repeats it.
+		// A response after the answer repeats it, preconditions or not.
 		{Answered, Unreliable, Answered},
 		{Answered, Reliable, Answered},
 		{Answered, ReliableWithPreconditions, Answered},
@@ -64,10 +65,51 @@ func TestNext(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.from.String()+"/"+tt.r.String(), func(t *testing.T) {
-			if got := tt.from.Next(tt.r); got != tt.want {
-				t.Errorf("%v.Next(%v) = %v, want %v", tt.from, tt.r, got, tt.want)
+			if got := tt.from.Next(tt.r, true); got != tt.want {
+				t.Errorf("%v.Next(%v, true) = %v, want %v", tt.from, tt.r, got, tt.want)
 			}
 		})
+	}
+}
+
+// TestNextWithoutAnOffer takes every state that a re-INVITE without an
+// offer can reach against every kind of response, and against the PRACK
+// that answers its offer.
+func TestNextWithoutAnOffer(t *testing.T) {
+	tests := []struct {
+		from Answer
+		r    Response
+		want Answer
+	}{
+		{Unanswered, Unreliable, Previewed},
+		{Unanswered, Reliable, Offered},
+		{Unanswered, ReliableWithPreconditions, Offered},
+		{Unanswered, Success, Answered},
+		{Previewed, Unreliable, Previewed},
+		{Previewed, Reliable, Offered},
+		{Previewed, ReliableWithPreconditions, Offered},
+		{Previewed, Success, Answered},
+		// A response after the offer repeats it.
+		{Offered, Unreliable, Offered},
+		{Offered, Reliable, Offered},
+		{Offered, ReliableWithPreconditions, Offered},
+		{Offered, Success, Answered},
+		{Answered, Unreliable, Answered},
+		{Answered, Reliable, Answered},
+		{Answered, ReliableWithPreconditions, Answered},
+		{Answered, Success, Answered},
+	}
+	for _, tt := range tests {
+		t.Run(tt.from.String()+"/"+tt.r.String(), func(t *testing.T) {
+			if got := tt.from.Next(tt.r, false); got != tt.want {
+				t.Errorf("%v.Next(%v, false) = %v, want %v", tt.from, tt.r, got, tt.want)
+			}
+		})
+	}
+	for from, want := range map[Answer]Answer{Unanswered: Unanswered, Previewed: Previewed, Offered: Answered, Answered: Answered} {
+		if got := from.AnswerInPRACK(); got != want {
+			t.Errorf("%v.AnswerInPRACK() = %v, want %v", from, got, want)
+		}
 	}
 }
 
@@ -78,6 +120,7 @@ func TestDone(t *testing.T) {
 	}{
 		{Unanswered, false},
 		{Previewed, false},
+		{Offered, true},
 		{Answered, true},
 		{Ready, true},
 	}
@@ -102,8 +145,8 @@ func TestRollback(t *testing.T) {
 		{Ready, true, Rollback{FacingUAC: true, FacingUAS: true, Undo: true}},
 		{Unanswered, false, Rollback{}},
 		{Previewed, false, Rollback{FacingUAS: true}},
+		{Offered, false, Rollback{FacingUAS: true}},
 		{Answered, false, Rollback{}},
-		{Ready, false, Rollback{}},
 	}
 	for _, tt := range tests {
 		if got := tt.a.Rollback(tt.offer); got != tt.want {
@@ -135,9 +178,12 @@ func TestFailures(t *testing.T) {
 		name      string
 		offer     bool
 		responses []Response
-		ending    string
-		back      Rollback
-		release   bool
+		// answeredInPRACK says that the PRACK answered the offer of the
+		// last response before the request ended.
+		answeredInPRACK bool
+		ending          string
+		back            Rollback
+		release         bool
 	}{
 		{
 			name:   "The far end rejected the offer before answering it (488, the 487 of a cancel, ...)",
@@ -160,6 +206,13 @@ func TestFailures(t *testing.T) {
 			back:      Rollback{FacingUAC: true, FacingUAS: true, Undo: true},
 		},
 		{
+			name:      "The far end returns 580 after answering in a reliable 183 without preconditions, and a later reliable 183 sets a precondition",
+			offer:     true,
+			responses: []Response{Reliable, ReliableWithPreconditions},
+			ending:    no2xx,
+			back:      Rollback{},
+		},
+		{
 			name:   "No final response",
 			offer:  true,
 			ending: no2xx,
@@ -178,6 +231,21 @@ func TestFailures(t *testing.T) {
 			responses: []Response{Unreliable},
 			ending:    no2xx,
 			back:      Rollback{FacingUAS: true},
+		},
+		{
+			name:      "A re-INVITE without an offer gets no 2xx before the PRACK has answered the offer of a reliable 183, also after a 183 that is not reliable showed one",
+			offer:     false,
+			responses: []Response{Unreliable, Reliable},
+			ending:    no2xx,
+			back:      Rollback{FacingUAS: true},
+		},
+		{
+			name:            "A re-INVITE without an offer gets no 2xx after the PRACK has answered the offer of a reliable 183",
+			offer:           false,
+			responses:       []Response{Reliable},
+			answeredInPRACK: true,
+			ending:          no2xx,
+			back:            Rollback{},
 		},
 		{
 			name:      "The relay does not take the offer in the 2xx of a re-INVITE without an offer, also after such a 183",
@@ -210,7 +278,10 @@ func TestFailures(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			a := Unanswered
 			for _, r := range tt.responses {
-				a = a.Next(r)
+				a = a.Next(r, tt.offer)
+			}
+			if tt.answeredInPRACK {
+				a = a.AnswerInPRACK()
 			}
 			switch tt.ending {
 			case no2xx:

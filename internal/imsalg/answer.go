@@ -1,20 +1,18 @@
 // Package imsalg holds what an IMS-ALG (TS 24.229 6.7.1, 6.7.2) decides
 // about a request within a dialog whose session description it puts
 // through its media relay: how far the answer to its offer has come
-// (Answer, moved on by Next), and what goes back when the request then
-// gets no 2xx (Rollback). Where each termination sends, the record of
-// the dialog, the PCRF and the requests to the relay stay with each
-// node. Like the offer/answer table of package sip, nothing here touches
-// the network.
+// (Answer, moved on by Next and AnswerInPRACK), and what goes back when
+// the request then gets no 2xx (Rollback). Where each termination sends,
+// the record of the dialog, the PCRF and the requests to the relay stay
+// with each node. Like the offer/answer table of package sip, nothing
+// here touches the network.
 //
-// The P-CSCF keeps an Answer for each such request and moves it with
-// Next and Done. The IBCF shares only Rollback: it keeps no Answer, and
-// when a request fails it reads one from what its call keeps, Ready or
-// Previewed, or else Unanswered. It never reads Answered, so a request
-// whose answer came without preconditions reads Unanswered there; the
-// two nodes then put back the same terminations only because the IBCF
-// has made that offer and answer the last ones, and its relay already
-// sends where they said.
+// The P-CSCF and the IBCF each keep an Answer for each such request, and
+// move it as the responses pass, and the PRACK that answers an offer in
+// one of them. Rollback names the terminations that the failed request
+// moved. Each node then has them send where the last offer and answer
+// that are done say, as the node holds them when the request fails:
+// another request may have done an offer and answer in the meantime.
 package imsalg
 
 import "github.com/yuu-biz/ims-practice/internal/sip"
@@ -36,8 +34,17 @@ const (
 	// though the relay sends where the response said, so that early media
 	// passes.
 	Previewed
+	// Offered is a re-INVITE without an offer whose offer a reliable
+	// provisional response has carried, while the PRACK of that response
+	// has not yet brought the answer (RFC 3262 5). No offer and answer is
+	// done, so nothing of the change is executed (RFC 6141 3.3). An error
+	// response leaves the session as it was (RFC 3261 14.1), and the UAS,
+	// which sent both the offer and that response, need not take media
+	// where the offer said (RFC 3264 8.3.1).
+	Offered
 	// Answered is a request whose answer a 2xx, or a reliable provisional
-	// response without preconditions, has carried. The offer and answer
+	// response without preconditions, has carried, or a re-INVITE without
+	// an offer whose offer the PRACK has answered. The offer and answer
 	// are done, and the change counts as executed (RFC 6141 3.3): it
 	// stays though the request then fails, and the UAC is to bring both
 	// parties to one view of the session with a new offer (RFC 6141 3.4).
@@ -50,7 +57,7 @@ const (
 )
 
 func (a Answer) String() string {
-	return [...]string{"Unanswered", "Previewed", "Answered", "Ready"}[a]
+	return [...]string{"Unanswered", "Previewed", "Offered", "Answered", "Ready"}[a]
 }
 
 // Response is the kind of a response to the request, a provisional
@@ -92,13 +99,17 @@ func ResponseOf(resp *sip.Message, preconditions bool) Response {
 }
 
 // Next is how far the answer has come once the relay has taken the
-// session description of a response of kind r. The P-CSCF calls it on
-// each such response; the IBCF keeps no Answer and does not. Only a
-// reliable non-failure response carries the answer (RFC 3261 13.2.1),
-// and once one has, the session description of a later response repeats
-// that answer (Done). Only a 2xx moves an answer that is Ready on: the
-// request has succeeded, and the change with it.
-func (a Answer) Next(r Response) Answer {
+// session description of a response of kind r to a request that carried
+// an offer when offerInRequest is set, or to a re-INVITE without one.
+// Each node calls it on each such response. Only a reliable non-failure
+// response carries the answer, or the offer of a re-INVITE without one
+// (RFC 3261 13.2.1). Once one has, the session description of a later
+// response repeats it (Done): the UAC ignores that description, and
+// takes it as the first one when it differs (RFC 6337 3.1.1), so
+// preconditions in it make nothing Ready. Only a 2xx moves on a request
+// that is Ready or Offered: the request has succeeded, and the change
+// with it.
+func (a Answer) Next(r Response, offerInRequest bool) Answer {
 	switch {
 	case r == Success:
 		return Answered
@@ -106,20 +117,33 @@ func (a Answer) Next(r Response) Answer {
 		return a
 	case r == Unreliable:
 		return Previewed
+	case !offerInRequest:
+		return Offered
 	case r == ReliableWithPreconditions:
 		return Ready
 	}
 	return Answered
 }
 
-// Done reports whether the offer and answer of the request are done: a
-// reliable non-failure response has carried the answer (RFC 3261
-// 13.2.1). A later response repeats that answer, as a 2xx after a
-// reliable provisional response, or a response that comes again, does.
-// The P-CSCF asks it to tell such a response from one that carries the
-// answer; the IBCF does not call it.
+// AnswerInPRACK is how far the offer of a re-INVITE without one has come
+// once the PRACK of the reliable provisional response that carried it
+// has brought the answer (RFC 3262 5): the offer and answer are done.
+// Each node calls it when that PRACK passes.
+func (a Answer) AnswerInPRACK() Answer {
+	if a == Offered {
+		return Answered
+	}
+	return a
+}
+
+// Done reports whether a reliable non-failure response has carried the
+// answer, or the offer of a re-INVITE without one (RFC 3261 13.2.1). A
+// later response repeats it, as a 2xx after a reliable provisional
+// response, or a response that comes again, does. The P-CSCF asks it to
+// tell such a response from the one that carries the answer or the
+// offer.
 func (a Answer) Done() bool {
-	return a == Answered || a == Ready
+	return a == Offered || a == Answered || a == Ready
 }
 
 // Rollback is what the IMS-ALG puts back when a request within a dialog
@@ -157,16 +181,17 @@ type Rollback struct {
 // re-INVITE, so it takes the error response as saying that nothing was
 // executed. Nor does it take back the offer that a re-INVITE without one
 // gets in a reliable provisional response, and the answer in its PRACK,
-// when they came with preconditions: such a request that is Ready puts
-// nothing back, as one that is Answered does not.
+// when they came with preconditions: once the PRACK has answered that
+// offer, the request is Answered and puts nothing back.
 func (a Answer) Rollback(offerInRequest bool) Rollback {
 	switch {
 	case a == Answered:
 		// The change is executed, and stays.
 		return Rollback{}
 	case !offerInRequest:
-		// Only the session description of a response has moved the relay.
-		return Rollback{FacingUAS: a == Previewed}
+		// Only the session description of a response has moved the relay,
+		// and no offer and answer is done.
+		return Rollback{FacingUAS: a == Previewed || a == Offered}
 	}
 	return Rollback{FacingUAC: true, FacingUAS: a != Unanswered, Undo: a == Ready}
 }
