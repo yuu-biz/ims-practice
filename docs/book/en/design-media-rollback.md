@@ -89,7 +89,8 @@ The decisions of the sections that follow read what the P-CSCF recorded when an 
 	// the request (RFC 3261 14.1, RFC 3311 5.3), and the termination that
 	// the offer moved goes back there (goBack). An answer without
 	// preconditions in a reliable provisional response carries the change
-	// out, and stays though the re-INVITE then fails; one with
+	// out, and stays though the re-INVITE then fails, until the UAC offers
+	// anew (imsalg.Answered); one with
 	// preconditions only makes the new media ready (RFC 6141 3.3), and
 	// after such a failure both terminations go back, and the Dialog
 	// keeps the addresses before the re-INVITE again (takeBack). The relay
@@ -248,7 +249,7 @@ The rule is that of `imsalg`. The IBCF keeps the same stage for each request and
 func (a Answer) Rollback(offerInRequest bool) Rollback {
 	switch {
 	case a == Answered:
-		// The change is executed, and stays.
+		// The change is executed, and stays until the UAC offers anew.
 		return Rollback{}
 	case !offerInRequest:
 		// Only the session description of a response has moved the relay,
@@ -296,7 +297,9 @@ The inputs are the relay context of the dialog's record, `rc`, the termination t
 
 When a reliable 183 to the re-INVITE carried an answer without preconditions, the relay takes that answer and `stage` becomes `Answered`, whose `Rollback` names nothing, so `unanswered` moves nothing. That offer and answer are done, and the change counts as carried out. RFC 6141 3.3 has a UAS that has carried out such a change return a 2xx, but the re-INVITE may still end with 488. In the tests of this implementation a test peer returns that 488, and the SDP of the test has no preconditions.
 
-Nothing goes back after that 488 either: each termination keeps sending where that offer and answer said, and the PCRF keeps the media of that answer. This implementation keeps the new settings even though a 488 comes later. What brings the two parties to one view is the next offer of the UAC (RFC 6141 3.4).
+Nothing goes back after that 488 either: each termination keeps sending where that offer and answer said, and the PCRF keeps the media of that answer. The UAC does not keep them. After the 488 it has the session before the re-INVITE again (RFC 3261 14.1, RFC 6337 3.4), and since the change was carried out, it sends a new offer as close to that session as it can, so that both parties have one view of it (RFC 6141 3.4); the UE of this implementation does so with a re-INVITE. Until that offer passes, the relay sends the media of each party where the answer of the 183 said, and the PCRF keeps the media of that answer. This is a simplification of this implementation (a `SIMPLIFIED:` in the code): the relay waits for the new offer of the UAC rather than go back with it at once.
+
+With preconditions, the next section goes back at once, also from where an UPDATE within the re-INVITE has moved a termination. The UAC is the same in both cases: after the error it has the session before the re-INVITE. What differs is what `Rollback` takes the request to have carried out. An answer without preconditions has carried the change out (RFC 6141 3.3), and this implementation leaves that change to the new offer. An answer with preconditions has carried nothing out, and `Rollback` does not look at an UPDATE within the re-INVITE, so it goes back with the UAC.
 
 ### Putting both sides and the PCRF back after an answer with preconditions
 
@@ -716,6 +719,7 @@ The controller could also ask the relay for its setting before it decides, which
 
 **The P-CSCF.** It moves the relay when the offer passes, and, if the offer is still unanswered, puts it back before a non-2xx response goes on. It tells the PCRF of the changed media only once the answer is done, in a 2xx, in a reliable provisional response, or in the ACK or the PRACK of a re-INVITE without an offer, so a failed renegotiation leaves the PCRF with the media of the last offer and answer that are done; after an answer with preconditions, it gives the PCRF those media again. It keeps the addresses that are done with the record of the dialog, in the store that the instances share. When a re-INVITE passes the first instance and the next UPDATE the second, the second can put the relay back. The limits are these.
 
+- After an answer without preconditions in a reliable provisional response, an error response to the re-INVITE leaves the relay, the record of the dialog and the PCRF at that answer until the new offer of the UAC passes, though the UAC has the session before the re-INVITE again (a `SIMPLIFIED:` in the code).
 - When the addresses that are done cannot be written to the store, a later offer that is turned down puts the relay back where the offer and answer before them said. The same holds when `takeBack` cannot write them after a re-INVITE whose answer came with preconditions.
 - With preconditions, the P-CSCF undoes the re-INVITE after an error response as one that carried nothing out. It does not ask the relay whether media with the new parameters has passed, which would also count as carried out (RFC 6141 3.3), and does not look at an offer and answer without preconditions in an UPDATE within the re-INVITE. So it undoes the re-INVITE also after such an UPDATE has carried the change out, where it keeps an answer without preconditions in a reliable provisional response. Nor does it take back the offer of a reliable provisional response to a re-INVITE without one, and the answer in its PRACK, when they came with preconditions (a `SIMPLIFIED:` in the code). The UAC has the session before the re-INVITE again after the error either way (RFC 6337 3.4), and the UE decides the same way.
 - When the offer in the 2xx or the reliable provisional response of a re-INVITE without an offer cannot be written to the store, the P-CSCF releases the dialog, since the answer of the ACK or the PRACK could then not reach the PCRF, and the ACK would take the media past the relay.

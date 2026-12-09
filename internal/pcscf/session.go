@@ -488,9 +488,11 @@ func (p *PCSCF) subsequent(st *sip.ServerTransaction, out *sip.Message, log *slo
 // gone, as for an answer that the relay did not take. An answer without
 // preconditions that the relay took in a reliable provisional response
 // counts though the re-INVITE then fails (imsalg.Answered): that offer
-// and answer are done, the change counts as carried out, and the UAC is
-// to bring both parties to one view of the session with a new offer (RFC
-// 6141 3.3, 3.4), which goes through the relay as any other. An answer
+// and answer are done, and the change counts as carried out (RFC 6141
+// 3.3). The UAC has the session before the re-INVITE again after the
+// error all the same, and offers it anew (RFC 6337 3.4, RFC 6141 3.4).
+// The relay, the Dialog and the PCRF keep that answer until that offer
+// goes through the relay as any other (a SIMPLIFIED of imsalg). An answer
 // with preconditions does not count so (imsalg.Ready): that offer and
 // answer only make the new media ready (RFC 6141 3.3). After the error
 // the UAC has the session before the re-INVITE again, though an UPDATE

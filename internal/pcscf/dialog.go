@@ -238,7 +238,8 @@ type RelayContext struct {
 	// the request (RFC 3261 14.1, RFC 3311 5.3), and the termination that
 	// the offer moved goes back there (goBack). An answer without
 	// preconditions in a reliable provisional response carries the change
-	// out, and stays though the re-INVITE then fails; one with
+	// out, and stays though the re-INVITE then fails, until the UAC offers
+	// anew (imsalg.Answered); one with
 	// preconditions only makes the new media ready (RFC 6141 3.3), and
 	// after such a failure both terminations go back, and the Dialog
 	// keeps the addresses before the re-INVITE again (takeBack). The relay

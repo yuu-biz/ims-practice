@@ -587,8 +587,10 @@ func (c *call) Refused(req *sip.Message, d b2bua.Direction, status int) {
 // media, and the IBCF releases the call (ok false).
 //
 // An answer without preconditions in a reliable provisional response to
-// req has carried the change out (RFC 6141 3.3): both sides have it, and
-// it stays the last offer and answer though req then fails. One with
+// req has carried the change out (RFC 6141 3.3), and it stays the last
+// offer and answer though req then fails, until the UAC of req, which
+// has the session before req again, offers that anew (RFC 6337 3.4, RFC
+// 6141 3.4; imsalg.Answered). One with
 // preconditions has only made the new media ready (answers), so after
 // it both terminations go back where the offer and answer before req
 // said, and those are the last ones again (rollBack).
