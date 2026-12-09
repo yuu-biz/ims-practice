@@ -744,9 +744,20 @@ func (p *PCSCF) renegotiate(out *sip.Message, d Dialog, toUE bool, ue netip.Addr
 // its PRACK brings the answer (RFC 3262 5), and a final response other
 // than 2xx before that PRACK takes it back the same way (RFC 3261 14.1,
 // RFC 6141 3.3): the Dialog keeps again where the termination sent
-// before it. Once a 2xx has carried the offer, or the PRACK has
-// answered that of a reliable provisional response, nothing goes back
-// (a SIMPLIFIED of imsalg.Answer.Rollback).
+// before it. Once the PRACK has answered the offer of a reliable
+// provisional response, that offer and answer are done, and an error
+// response after it takes the session back to that before the
+// re-INVITE all the same (RFC 6141 3.1, RFC 6337 3.4), as after an
+// answer in a reliable provisional response to a re-INVITE that offers:
+// takeBack puts the Dialog and the PCRF back, and both terminations go
+// back with them (imsalg.Rollback.Undo). When the Store failed to keep
+// the answer of the PRACK, the Dialog shows no move of the termination
+// facing the party that answered, and that termination keeps sending
+// where the PRACK said. An error response that passes while the PRACK
+// is still on its way through the P-CSCF, between the step of the Store
+// that notes its answer and the writes of answerInRequest, leaves the
+// offer and answer of the PRACK in the relay, the Dialog and the PCRF:
+// the UAS sent that error before it had the answer.
 func (p *PCSCF) offerInResponse(out *sip.Message, d Dialog, toUE bool, ue netip.Addr, log *slog.Logger) (answer func(*sip.Message), unanswered, answered func(final *sip.Message, err error)) {
 	cseq, _ := sip.ParseCSeq(out.Get("CSeq"))
 	// told is the relay context as the responses of this request have
@@ -769,20 +780,22 @@ func (p *PCSCF) offerInResponse(out *sip.Message, d Dialog, toUE bool, ue netip.
 			return
 		}
 		// The request got no 2xx, so the session is as it was before it
-		// (RFC 3261 14.1), unless the PRACK has answered the offer of a
-		// reliable provisional response: that offer and answer are done
-		// (imsalg.Answer.AnswerInPRACK). An offer that no PRACK has
-		// answered yet is no offer and answer, and the Dialog keeps the
-		// address that the termination facing the party that offered sent
-		// to before it, if no other request has done an offer and answer
-		// on that side since.
+		// (RFC 3261 14.1). An offer that no PRACK has answered yet is no
+		// offer and answer, and the Dialog keeps the address that the
+		// termination facing the party that offered sent to before it, if
+		// no other request has done an offer and answer on that side
+		// since. Once the PRACK has answered the offer of a reliable
+		// provisional response, that offer and answer are done
+		// (imsalg.Answer.AnswerInPRACK), and they go as those of a
+		// re-INVITE that offers do (renegotiate).
 		side := facingSender(!toUE)
 		rc := d.Relay
 		//
 		// Whether the PRACK has answered, and the withdrawal of the offer
 		// when it has not, are one step in the Store: a PRACK that crosses
-		// the final response either answered first, and nothing goes back,
-		// or finds the offer Withdrawn, and changes nothing.
+		// the final response either answered first, and its offer and
+		// answer go back with the re-INVITE, or finds the offer Withdrawn,
+		// and changes nothing.
 		now, known, err := p.store.UpdateDialog(context.Background(), d.Key, func(now *Dialog) {
 			if stage != imsalg.Offered || now.answeredInPRACK(cseq.Number, toUE) {
 				return
@@ -801,7 +814,23 @@ func (p *PCSCF) offerInResponse(out *sip.Message, d Dialog, toUE bool, ue netip.
 			}
 			rc = now.Relay
 		}
-		if stage.Rollback(false).FacingUAS && !p.goBack(rc, side, moved, log) {
+		back := stage.Rollback(false)
+		if back.Undo {
+			// takeBack has the Dialog and the PCRF have the offer and answer
+			// before the re-INVITE again, and both terminations go back
+			// there from where the Dialog had them send until then: the one
+			// facing the party that offered from its offer, the other from
+			// the answer of the PRACK.
+			if kept := p.takeBack(d, log); kept != nil {
+				rc = kept
+			}
+			uac := facingSender(toUE)
+			if rc != nil && (!p.goBack(d.Relay, uac, rc.agreed(uac), log) || !p.goBack(d.Relay, side, rc.agreed(side), log)) {
+				releasing = releaseWhenEnded
+			}
+			return
+		}
+		if back.FacingUAS && !p.goBack(rc, side, moved, log) {
 			releasing = releaseWhenEnded
 		}
 	}
@@ -989,7 +1018,8 @@ func (p *PCSCF) noteAuthorized(key DialogKey, media AuthorizedMedia, log *slog.L
 
 // takeBack puts the Dialog and the PCRF back to d, the Dialog as it was
 // before a re-INVITE whose answer came in a reliable provisional
-// response and that then got no 2xx (renegotiate). The session is as it
+// response, or whose offer came in one and was answered in its PRACK,
+// and that then got no 2xx (renegotiate, offerInResponse). The session is as it
 // was before the request (RFC 3261 14.1), so the last offer and answer
 // are again those before it. That holds
 // though other offers and answers were done within the re-INVITE, such

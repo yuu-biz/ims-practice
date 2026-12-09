@@ -611,7 +611,7 @@ units:
       - internal/pcscf/offerless_test.go:TestOfferOfTheNextUPDATEThatFailsGoesBackToTheOfferOfThe2xx
       - internal/pcscf/offerless_test.go:TestFailedReINVITEWithoutAnOfferAfterAPreviewGoesBack
       - internal/pcscf/offerless_test.go:TestFailedReINVITEWithoutAnOfferEndsTheCallWhenTheRelayDoesNotGoBack
-      - internal/pcscf/offerless_test.go:TestFailedReINVITEWithoutAnOfferAfterAPreviewAndAReliableOfferKeepsTheOffer
+      - internal/pcscf/offerless_test.go:TestFailedReINVITEWithoutAnOfferAfterAPreviewAndAReliableOfferGoesBack
       - internal/pcscf/offerless_test.go:TestRefusedOfferInThe2xxReleasesTheDialog
       - internal/pcscf/offerless_test.go:TestRefusedOfferInThe2xxAfterAPreviewReleasesTheDialog
       - internal/pcscf/offerless_test.go:TestRefusedOfferOfA183ToAReINVITEWithoutAnOfferThatFailsIsReleasedAtOnce
@@ -638,7 +638,7 @@ units:
       - internal/pcscf/interleave_test.go:TestReINVITEAnsweredInAReliable183ThatFailsAfterTheStoreMissedItsAnswerGoesBack
       - internal/ibcf/interleave_internal_test.go:TestUPDATEThatCrossedTheAnswerOfAReINVITEAndFailsKeepsThatAnswer
       - internal/ibcf/interleave_internal_test.go:TestReINVITEWithoutAnOfferThatFailsBeforeThePRACKGoesBack
-      - internal/ibcf/interleave_internal_test.go:TestReINVITEWithoutAnOfferThatFailsAfterThePRACKKeepsTheOffer
+      - internal/ibcf/interleave_internal_test.go:TestReINVITEWithoutAnOfferThatFailsAfterThePRACKGoesBack
       - internal/ibcf/interleave_internal_test.go:TestReINVITEAnsweredInAReliable183ThatFailsGoesBackToBeforeIt
       - internal/ibcf/interleave_internal_test.go:TestReINVITEAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt
       - internal/sip/indialog_test.go:TestA481WithinTheDialogEndsTheCall

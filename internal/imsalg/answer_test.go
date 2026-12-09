@@ -128,7 +128,7 @@ func TestRollback(t *testing.T) {
 		{Unanswered, false, Rollback{}},
 		{Previewed, false, Rollback{FacingUAS: true}},
 		{Offered, false, Rollback{FacingUAS: true}},
-		{Answered, false, Rollback{}},
+		{Answered, false, Rollback{FacingUAC: true, FacingUAS: true, Undo: true}},
 	}
 	for _, tt := range tests {
 		if got := tt.a.Rollback(tt.offer); got != tt.want {
@@ -220,7 +220,7 @@ func TestFailures(t *testing.T) {
 			responses:       []Response{Reliable},
 			answeredInPRACK: true,
 			ending:          no2xx,
-			back:            Rollback{},
+			back:            Rollback{FacingUAC: true, FacingUAS: true, Undo: true},
 		},
 		{
 			name:      "The relay does not take the offer in the 2xx of a re-INVITE without an offer, also after such a 183",

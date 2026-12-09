@@ -144,7 +144,8 @@ func (a Answer) Done() bool {
 type Rollback struct {
 	// FacingUAC is set when the termination that faces the UAC of the
 	// request goes back: the IMS-ALG told it where the offer of the
-	// request says when it passed that offer on.
+	// request says when it passed that offer on, or, for a re-INVITE
+	// without an offer, where the answer in the PRACK says.
 	FacingUAC bool
 	// FacingUAS is set when the termination that faces the UAS of the
 	// request goes back: the session description of a response told it
@@ -177,25 +178,17 @@ type Rollback struct {
 
 // Rollback is what goes back after the request gets no 2xx: a request
 // with an offer of its own when offerInRequest is set, and a re-INVITE
-// without one otherwise, whose offer comes in a response.
-//
-// SIMPLIFIED: RFC 3261 14.1. A re-INVITE without an offer puts nothing
-// back once the PRACK has answered the offer that a reliable provisional
-// response to it carried: the relay keeps sending where that offer and
-// answer said, and what the IMS-ALG keeps of them, such as the media
-// that the PCRF has authorised, stays, though the error takes the
-// session back to that before the re-INVITE (RFC 6141 3.1). No node of
-// this project sends a re-INVITE without an offer, and its answer comes
-// in a PRACK, which may pass another instance of the node while the
-// error passes this one: undoing it would need the node to order the
-// two in the store. Until the PRACK, the offer is no offer and answer,
-// and it goes back.
+// without one otherwise, whose offer comes in a response. Until the
+// PRACK has answered that offer, it is no offer and answer, and only the
+// termination that the response moved goes back. Once the PRACK has
+// answered it, the offer and answer are done and go back as those of a
+// request that offers do.
 func (a Answer) Rollback(offerInRequest bool) Rollback {
-	if !offerInRequest {
-		// Only the session description of a response has moved the relay,
-		// and no offer and answer is done, unless the PRACK has answered
-		// the offer of a reliable one.
+	switch {
+	case a == Answered:
+		return Rollback{FacingUAC: true, FacingUAS: true, Undo: true}
+	case !offerInRequest:
 		return Rollback{FacingUAS: a == Previewed || a == Offered}
 	}
-	return Rollback{FacingUAC: true, FacingUAS: a != Unanswered, Undo: a == Answered}
+	return Rollback{FacingUAC: true, FacingUAS: a != Unanswered}
 }

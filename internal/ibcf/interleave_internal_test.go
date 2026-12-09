@@ -219,11 +219,14 @@ func TestReINVITEWithoutAnOfferThatFailsBeforeThePRACKGoesBack(t *testing.T) {
 	}
 }
 
-// TestReINVITEWithoutAnOfferThatFailsAfterThePRACKKeepsTheOffer: as
-// above, but the PRACK with the answer has passed before the 488. That
-// offer and answer are done, and the change counts as carried out (RFC
-// 6141 3.3), so nothing goes back.
-func TestReINVITEWithoutAnOfferThatFailsAfterThePRACKKeepsTheOffer(t *testing.T) {
+// TestReINVITEWithoutAnOfferThatFailsAfterThePRACKGoesBack: as above,
+// but the PRACK with the answer has passed before the 488. That offer
+// and answer are done, yet the error leaves the session as it was
+// before the re-INVITE (RFC 3261 14.1, RFC 6141 3.1, RFC 6337 3.4). So
+// both terminations go back where the INVITE and its 200 said, from
+// where the offer of the 183 and the answer of the PRACK had them send,
+// and the call keeps those addresses as the last offer and answer.
+func TestReINVITEWithoutAnOfferThatFailsAfterThePRACKGoesBack(t *testing.T) {
 	c, trgw := interleavedCall(t)
 	offer := netip.MustParseAddrPort("198.51.100.20:6004")
 	answer := netip.MustParseAddrPort("192.0.2.10:4002")
@@ -231,13 +234,19 @@ func TestReINVITEWithoutAnOfferThatFailsAfterThePRACKKeepsTheOffer(t *testing.T)
 	crossRequest(t, c, reinvite, b2bua.ToCallee)
 	crossResponse(t, c, reliable(withSDP(response(reinvite, 183), "3", offer), 1), reinvite, b2bua.ToCaller)
 	crossRequest(t, c, withSDP(prack(1, 2), "3", answer), b2bua.ToCallee)
+	if got, want := trgw.sends(), (map[Side]netip.AddrPort{CoreSide: answer, PeerSide: offer}); !maps.Equal(got, want) {
+		t.Fatalf("the TrGW sends to %v after the PRACK, want %v of the offer and its answer", got, want)
+	}
 	if !c.Unanswered(reinvite, b2bua.ToCallee) {
 		t.Fatal("the IBCF releases the call after the 488")
 	}
 
-	want := map[Side]netip.AddrPort{CoreSide: answer, PeerSide: offer}
-	if got := trgw.sends(); !maps.Equal(got, want) {
-		t.Errorf("the TrGW sends to %v after the 488, want %v of the offer and its answer", got, want)
+	before := map[Side]netip.AddrPort{CoreSide: callerMedia, PeerSide: calleeMedia}
+	if got := trgw.sends(); !maps.Equal(got, before) {
+		t.Errorf("the TrGW sends to %v after the 488, want %v of the INVITE and its 200", got, before)
+	}
+	if !maps.Equal(c.agreed, before) {
+		t.Errorf("the call keeps %v as the last offer and answer after the 488, want %v of the INVITE and its 200", c.agreed, before)
 	}
 }
 
