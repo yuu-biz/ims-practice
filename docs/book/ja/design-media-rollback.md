@@ -49,7 +49,7 @@ P-CSCF は、届いたオファーをそのまま先へ渡しません。IMS-ALG
 | 状態 | 意味 | P-CSCF での置き場 | IBCF での置き場 |
 | --- | --- | --- | --- |
 | 最後に成立したオファーとアンサー | SIP のうえで、各当事者がメディアを受けるアドレス | ダイアログの記録の `AccessRemote` と `CoreRemote`。台が共有する保存先にある。PCRF について、最後にメディアを渡したオファーとアンサーを `Authorized` に置く | 呼の `agreed`。台のプロセスのメモリにある |
-| 提案中のオファー | 送ったが、まだアンサーの無いオファーのアドレス | その要求を扱う処理の中の `offered`。信頼性のない暫定応答の SDP は `previewed`。オファーの無い re-INVITE が 2xx か信頼性のある暫定応答で受けたオファーは、それに応答する ACK か PRACK が来るまで、ダイアログの記録の `PendingOffer` | 要求そのものと `previews` |
+| 提案中のオファー | 送ったが、まだアンサーの無いオファーのアドレス | その要求を扱う処理の中の `offered`。信頼性のない暫定応答の SDP は `previewed`。オファーの無い re-INVITE が 2xx か信頼性のある暫定応答で受けたオファーは、それに応答する ACK か PRACK が来るまで、ダイアログの記録の `PendingOffer` | 呼の `requests`。要求ごとに、アンサーがどこまで来たか（`imsalg.Answer`） |
 | 中継ノードのいまの設定 | 各ターミネーションが実際に送っている先 | 中継ノードの中だけ。P-CSCF は尋ねられない | TrGW の中。IBCF はコピーを `sends` に持つ |
 
 UE がポート A で受けている通話で、UE がポート B へ移る re-INVITE を送り、相手がアンサーを返さずに 488 で断った場合を、時刻の順に並べます。アクセス側のターミネーションだけを見ます。
@@ -226,7 +226,7 @@ PCRF が変わったサービス情報を受け取るのは、そのあとです
 
 戻す先は、要求が失敗した時点でダイアログの記録にある、成立したアドレスです。`relayNow` がそれを保存先から読みます。要求が来たときの記録 `d` ではありません。この 2 つは、その間にほかの要求がオファーとアンサーを終えたときに食い違います。RFC 6337 4.1 に、そうなる順序の例があります。相手が UE の re-INVITE へのアンサーを入れた 2xx を送り、続けて自分のオファーを入れた UPDATE を送って、2 つが行き違う場合です。UE の re-INVITE にはまだ ACK が無いので、UE は UPDATE を 491 で断ります。RFC 3311 5.3 によれば、UPDATE が失敗したあとのセッションのパラメータは、UPDATE を送らなかった場合と同じです。つまり、re-INVITE とその 2xx のセッションです。そのため、UPDATE のオファーが動かしたコア側のターミネーションは、re-INVITE の前のアドレスではなく、その 2xx のアンサーへ戻ります（`internal/pcscf/interleave_test.go` の `TestUPDATEThatCrossedTheAnswerOfAReINVITEAndFailsKeepsThatAnswer`）。P-CSCF はターミネーションがいまどこへ送っているかを中継ノードに問い合わせられないので、すでに送っている先への `Modify` を送ることがあります。`d` に戻すのは `Undo` のときだけです。この要求のオファーとアンサーが無かったことになり、その前のものが再び最後のものになるためです。
 
-この規則は `imsalg` にあります。IBCF も同じ `Rollback` を使いますが、段階を自分では持ちません（[この実装の選択と限界](#この実装の選択と限界)）。
+この規則は `imsalg` にあります。IBCF も要求ごとに同じ段階を持ち、同じ `Rollback` を使います（[この実装の選択と限界](#この実装の選択と限界)）。
 
 [internal/imsalg/answer.go](../../../internal/imsalg/answer.go)
 
@@ -681,7 +681,7 @@ PCRF がオファーとアンサーを受け取るのは、PRACK が通るとき
 - 中継ノードの失敗で呼を終わらせるときの BYE は 5.2.8.1.2 の手順ですが、その節はこのきっかけを挙げていません。この実装の選択です。BYE の Reason は `SIP;cause=503;text="Service Unavailable"` です。
 - PCRF が変わったメディアを断ったときは、P-CSCF はログに残すだけです。呼は前に許可されたまま続きます（コードの `SIMPLIFIED:`。TS 29.214 4.4.2）。
 
-**IBCF。** TrGW に対してすることは、P-CSCF が中継ノードに対してすることと同じです。アンサー成立前なら 2xx 以外の応答を渡す前に TrGW を戻し、戻せなければ呼を解放します。信頼性のある暫定応答に入った、プリコンディションのあるアンサーのあとは、そのアンサーの前の `agreed` を保持し（`prepares`）、誤りの応答のあとにそれを戻して、両方のターミネーションも戻します（`rollBack`）。簡略化したことも P-CSCF と同じです。`imsalg` のうち IBCF が使うのは `Rollback` だけです。要求ごとの段階を持たず、`Next` も `Done` も呼びません。要求が失敗したときに、`rollBack` が呼の持つものから段階を読み取ります。`prepared` に要求があれば `Ready`、`previews` にあれば `Previewed`、どちらでもなければ `Unanswered` です。`Answered` を読み取ることはありません。オファーを持つ要求で、信頼性のある暫定応答がプリコンディションの無いアンサーを運んだときは、IBCF では `Unanswered` になります。そのため `Rollback` は、オファーを送った側に面するターミネーションを返します。P-CSCF の `Answered` なら何も返さないところです。それでも TrGW が動かないのは、`agree` がそのオファーとアンサーを最後のものにしているからです。そのターミネーションはすでにそれらの示す先へ送っているので、`goBack` は何も動かしません。違うのは、成立したアドレスの置き場です。IBCF は B2BUA で、呼の 2 つのダイアログは、その INVITE を受けた台のプロセスの中にあります。ダイアログの中の要求は、いつも同じ台に戻ってきます。そのため、成立したアドレスもその台のメモリに置けば足ります。台が止まれば呼も止まり、保存先が残っていれば、同じ名前で起動し直した台がその記録から呼を終わらせます（[網間接続](interconnect.md) と [保守で止めることと、突然失うこと](design-maintenance.md)）。
+**IBCF。** TrGW に対してすることは、P-CSCF が中継ノードに対してすることと同じです。アンサー成立前なら 2xx 以外の応答を渡す前に TrGW を戻し、戻せなければ呼を解放します。要求ごとの `imsalg.Answer` を呼の `requests` に持ち（`answering`）、応答が通るたびに `Next` で進めます。信頼性のある暫定応答のオファーに PRACK が答えたときは、`AnswerInPRACK` で進めます。要求が失敗すると、`rollBack` が `Rollback` の示すターミネーションを選びます。プリコンディションのあるアンサーのあとは、`answering` がそのアンサーの前の `agreed` も保持し、`rollBack` がそれを戻して、両方のターミネーションも戻します。簡略化したことも P-CSCF と同じです。戻す先は要求が失敗した時点の `agreed` なので、その間にほかの要求が終えたオファーとアンサーは、P-CSCF と同じように残ります。アンサーかオファーを運んだ応答のあとの応答の SDP は、それを繰り返したものです（RFC 6337 3.1.1）。`agreed` も段階も変えません。そのため、あとの信頼性のある 183 にプリコンディションがあっても、プリコンディションの無いアンサーは `Ready` になりません（`internal/ibcf/interleave_internal_test.go` の `TestReliable183WithPreconditionsAfterTheAnswerChangesNothing`）。違うのは、成立したアドレスの置き場です。IBCF は B2BUA で、呼の 2 つのダイアログは、その INVITE を受けた台のプロセスの中にあります。ダイアログの中の要求は、いつも同じ台に戻ってきます。そのため、成立したアドレスもその台のメモリに置けば足ります。台が止まれば呼も止まり、保存先が残っていれば、同じ名前で起動し直した台がその記録から呼を終わらせます（[網間接続](interconnect.md) と [保守で止めることと、突然失うこと](design-maintenance.md)）。
 
 **同時に進むオファー。** 2 つの当事者が、別々の要求でそれぞれオファーを送ることがあります。IBCF は、ある要求が失敗したとき、その要求が動かしたターミネーションだけを戻します（`rollBack`）。もう一方の要求が動かしたターミネーションは、その要求の結果を待ちます。
 
@@ -716,6 +716,7 @@ PCRF がオファーとアンサーを受け取るのは、PRACK が通るとき
 - 同じファイルの `TestOfferWithinTheDialogEndsTheCallWhenTheRelayMayHaveTakenIt`。中継ノードが期限内に応答しない場合（試験の中継ノードは変更を実行している）と、コンテキストを無くしたと応答する場合に、500 と両方への BYE になることを確かめています。
 - `internal/pcscf/refusedanswer_test.go` の `TestRefusedAnswerWithinTheDialogReleasesTheCall`。応答のアンサーを中継ノードが受け取らないと、200 が渡ったあと（re-INVITE なら ACK のあと）に BYE が届くことを確かめています。
 - `internal/ibcf/rollback_test.go` の `TestRejectedOfferPutsTheTrGWBack`、`TestRejectedOfferEndsTheCallWhenTheTrGWDoesNotGoBack`、`TestCancelledReInvitePutsTheTrGWBack`、`TestRejectedOfferAfterAPreviewGoesBackToTheLastOfferAndAnswer`、`TestRejectedOfferAfterAReliableAnswerKeepsIt`、`TestRejectedOfferAfterAReliableAnswerWithPreconditionsGoesBack`。IBCF と TrGW で同じ規則が働くことを確かめています。信頼性のある 183 でプリコンディションの無いアンサーが成立したあとの 488 では何も戻らず、プリコンディションのあるアンサーのあとの 580 では、それぞれの TrGW で、両方のターミネーションが re-INVITE の前の送り先へ戻ります。
+- `internal/pcscf/interleave_test.go` と `internal/ibcf/interleave_internal_test.go` の `TestUPDATEThatCrossedTheAnswerOfAReINVITEAndFailsKeepsThatAnswer`、`TestReINVITEWithoutAnOfferThatFailsBeforeThePRACKGoesBack`、`TestReliable183WithPreconditionsAfterTheAnswerChangesNothing` と、後者の `TestReINVITEWithoutAnOfferThatFailsAfterThePRACKKeepsTheOffer`。re-INVITE の 2xx と行き違ったオファーの UPDATE が 491 を受けても、ターミネーションはその 2xx のアンサーに残ります。オファーの無い re-INVITE が、信頼性のある 183 のオファーに PRACK が答える前に失敗すると、オファーした側に面するターミネーションは INVITE の示した先へ戻り、ダイアログの記録も戻ります。その前に信頼性のない 183 があってもなくても同じです。PRACK のあとなら何も戻しません。信頼性のある 183 がプリコンディションの無いアンサーを返したあとは、あとの信頼性のある 183 にプリコンディションがあり、580 で終わっても、何も戻しません。
 - `internal/sip/indialog_test.go` の `TestA481WithinTheDialogEndsTheCall` と `internal/sip/reinviteprack_test.go` の `TestPRACKOfAReINVITEThatGets481EndsTheCall`。ダイアログの中の要求が 481 を受けると、UA が BYE で呼を終わらせることを確かめています。re-INVITE そのものの時間切れを確かめる試験は無く、その場合の UA の動きは、上で引いた `lost` を呼ぶコードから読んだものです。
 
 ## 手順書とスライドで見る

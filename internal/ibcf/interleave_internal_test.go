@@ -1,0 +1,290 @@
+package ibcf
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"maps"
+	"net/netip"
+	"strconv"
+	"sync"
+	"testing"
+
+	"github.com/yuu-biz/ims-practice/internal/agw"
+	"github.com/yuu-biz/ims-practice/internal/b2bua"
+	"github.com/yuu-biz/ims-practice/internal/interconnect"
+	"github.com/yuu-biz/ims-practice/internal/precondition"
+	"github.com/yuu-biz/ims-practice/internal/sdp"
+	"github.com/yuu-biz/ims-practice/internal/sip"
+)
+
+// The tests of this file hand the hooks of one call (b2bua.Hooks) the
+// messages of a call in the order in which they pass the IBCF, where a
+// request within the dialog gets no 2xx while another offer is on its
+// way. The two networks of the other tests cannot fix that order: a UA
+// answers an offer that crosses one of its own at once (RFC 3311 5.2),
+// so its response would pass the IBCF before the message that the test
+// wants first. The call is an exit point: the caller is in the home
+// network, behind the core termination, and the callee in the peer
+// network, behind the peer termination. What the tests read is where
+// the TrGW was told to send.
+
+// recordingTrGW is a TrGW with one context, which keeps every Modify.
+type recordingTrGW struct {
+	mu       sync.Mutex
+	remote   map[agw.TerminationID]netip.AddrPort
+	modifies map[agw.TerminationID][]netip.AddrPort
+}
+
+func (r *recordingTrGW) Add(_ context.Context, ts ...agw.TerminationRequest) (agw.Context, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.remote = map[agw.TerminationID]netip.AddrPort{}
+	r.modifies = map[agw.TerminationID][]netip.AddrPort{}
+	c := agw.Context{ID: "trgw-1", Terminations: map[agw.TerminationID]*agw.Termination{}}
+	for i, t := range ts {
+		c.Terminations[t.ID] = &agw.Termination{ID: t.ID, Local: netip.MustParseAddrPort("127.0.3.50:" + strconv.Itoa(40000+2*i))}
+	}
+	return c, nil
+}
+
+func (r *recordingTrGW) Modify(_ context.Context, _ string, t agw.TerminationID, change agw.TerminationRequest) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.remote[t] = change.Remote
+	r.modifies[t] = append(r.modifies[t], change.Remote)
+	return nil
+}
+
+func (r *recordingTrGW) Subtract(context.Context, string) error { return nil }
+
+// sends is where each side's termination was last told to send.
+func (r *recordingTrGW) sends() map[Side]netip.AddrPort {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return map[Side]netip.AddrPort{CoreSide: r.remote[agw.Core], PeerSide: r.remote[agw.Access]}
+}
+
+// told is every address that the termination of side s was told to send
+// to, in order.
+func (r *recordingTrGW) told(s Side) []netip.AddrPort {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]netip.AddrPort(nil), r.modifies[terminations[s]]...)
+}
+
+var (
+	callerMedia = netip.MustParseAddrPort("192.0.2.10:4000")
+	calleeMedia = netip.MustParseAddrPort("198.51.100.20:6000")
+)
+
+// interleavedCall is a call of the IBCF whose INVITE offered
+// callerMedia and whose 200 answered calleeMedia, both through trgw.
+func interleavedCall(t *testing.T) (*call, *recordingTrGW) {
+	t.Helper()
+	trgw := &recordingTrGW{}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	b := &IBCF{trgw: trgw, store: NewMemoryStore(), log: log}
+	border := interconnect.Border{Peer: interconnect.Profile{Name: "peer-b", Transports: []sip.Transport{sip.UDP}}}
+	c := &call{b: b, crossing: &crossing{direction: interconnect.Exit, border: border, log: log}}
+	invite := withSDP(&sip.Message{Method: sip.INVITE}, "1", callerMedia)
+	invite.Set("CSeq", "1 INVITE")
+	if err := c.throughTrGW(invite, interconnect.Exit); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := c.Response(withSDP(response(invite, 200), "2", calleeMedia), invite, b2bua.ToCaller); !ok {
+		t.Fatal("the 200 of the INVITE did not cross")
+	}
+	if got := trgw.sends(); got[CoreSide] != callerMedia || got[PeerSide] != calleeMedia {
+		t.Fatalf("the TrGW sends to %v for the INVITE, want %v and %v", got, callerMedia, calleeMedia)
+	}
+	return c, trgw
+}
+
+// withSDP is m with an SDP of session at media.
+func withSDP(m *sip.Message, session string, media netip.AddrPort) *sip.Message {
+	m.Set("Content-Type", "application/sdp")
+	m.Body = sdp.Offer(session, media).Bytes()
+	return m
+}
+
+// response is a response with status to req.
+func response(req *sip.Message, status int) *sip.Message {
+	resp := &sip.Message{StatusCode: status}
+	resp.Set("CSeq", req.Get("CSeq"))
+	return resp
+}
+
+// reliable is resp sent reliably, with rseq (RFC 3262 3).
+func reliable(resp *sip.Message, rseq int) *sip.Message {
+	resp.Set("Require", sip.Option100rel)
+	resp.Set("RSeq", strconv.Itoa(rseq))
+	return resp
+}
+
+// request is a request within the dialog with method and the CSeq
+// number cseq.
+func request(method sip.Method, cseq int) *sip.Message {
+	m := &sip.Message{Method: method}
+	m.Set("CSeq", strconv.Itoa(cseq)+" "+string(method))
+	return m
+}
+
+func crossRequest(t *testing.T, c *call, req *sip.Message, d b2bua.Direction) {
+	t.Helper()
+	if _, refusal := c.Request(req, d); refusal != nil {
+		t.Fatalf("the %s was refused with %d", req.Method, refusal.Status)
+	}
+}
+
+func crossResponse(t *testing.T, c *call, resp, req *sip.Message, d b2bua.Direction) {
+	t.Helper()
+	if _, ok := c.Response(resp, req, d); !ok {
+		t.Fatalf("the %d to the %s was held back", resp.StatusCode, req.Method)
+	}
+}
+
+// TestUPDATEThatCrossedTheAnswerOfAReINVITEAndFailsKeepsThatAnswer: the
+// caller offers a new port in a re-INVITE. The callee sends its 200 with
+// the answer, and then an UPDATE with an offer of its own, which overtake
+// each other on the way: the UPDATE passes the IBCF first, and the 200
+// after it, so the re-INVITE is answered while the UPDATE of the callee
+// is still pending. The caller then turns that UPDATE down with 491, as
+// RFC 6337 4.1 (Figure 8) has it do. The 491 leaves the session as if
+// the UPDATE had not been sent (RFC 3311 5.3): the re-INVITE and its 200
+// are the last offer and answer, so the peer termination sends where
+// that 200 said.
+func TestUPDATEThatCrossedTheAnswerOfAReINVITEAndFailsKeepsThatAnswer(t *testing.T) {
+	c, trgw := interleavedCall(t)
+	moved := netip.MustParseAddrPort("192.0.2.10:4002")
+	answered := netip.MustParseAddrPort("198.51.100.20:6002")
+	offered := netip.MustParseAddrPort("198.51.100.20:6004")
+
+	reinvite := withSDP(request(sip.INVITE, 2), "3", moved)
+	crossRequest(t, c, reinvite, b2bua.ToCallee)
+	update := withSDP(request(sip.UPDATE, 1), "4", offered)
+	crossRequest(t, c, update, b2bua.ToCaller)
+	crossResponse(t, c, withSDP(response(reinvite, 200), "4", answered), reinvite, b2bua.ToCaller)
+	if _, ok := c.Ack(request(sip.ACK, 2), b2bua.ToCallee); !ok {
+		t.Fatal("the ACK was held back")
+	}
+	if !c.Unanswered(update, b2bua.ToCaller) {
+		t.Fatal("the IBCF releases the call after the 491")
+	}
+
+	want := map[Side]netip.AddrPort{CoreSide: moved, PeerSide: answered}
+	if got := trgw.sends(); !maps.Equal(got, want) {
+		t.Errorf("the TrGW sends to %v after the 491, want %v of the re-INVITE and its 200", got, want)
+	}
+	t.Logf("peer termination told %v, core termination told %v", trgw.told(PeerSide), trgw.told(CoreSide))
+}
+
+// TestReINVITEWithoutAnOfferThatFailsBeforeThePRACKGoesBack: the caller
+// sends a re-INVITE without an offer. The callee shows an offer in a 183
+// that is not reliable, then carries its offer at another port in a
+// reliable 183, and ends the re-INVITE with 488 before the PRACK with
+// the answer has come (RFC 3262 3 lets it). The offer got no answer, so
+// no offer and answer is done (RFC 3261 13.2.1, RFC 3262 5), and nothing
+// of the re-INVITE was carried out (RFC 6141 3.3): the session is as it
+// was before the re-INVITE (RFC 3261 14.1), and the callee, whose offer
+// is over, need not take media where it said (RFC 3264 8.3.1). So the
+// peer termination sends where the 200 of the INVITE said again. Without
+// the 183 before it, the reliable 183 alone is the same.
+func TestReINVITEWithoutAnOfferThatFailsBeforeThePRACKGoesBack(t *testing.T) {
+	for _, preview := range []bool{true, false} {
+		t.Run("preview="+strconv.FormatBool(preview), func(t *testing.T) {
+			c, trgw := interleavedCall(t)
+			reinvite := request(sip.INVITE, 2)
+			crossRequest(t, c, reinvite, b2bua.ToCallee)
+			if preview {
+				crossResponse(t, c, withSDP(response(reinvite, 183), "3", netip.MustParseAddrPort("198.51.100.20:6002")), reinvite, b2bua.ToCaller)
+			}
+			crossResponse(t, c, reliable(withSDP(response(reinvite, 183), "3", netip.MustParseAddrPort("198.51.100.20:6004")), 1), reinvite, b2bua.ToCaller)
+			if !c.Unanswered(reinvite, b2bua.ToCallee) {
+				t.Fatal("the IBCF releases the call after the 488")
+			}
+
+			want := map[Side]netip.AddrPort{CoreSide: callerMedia, PeerSide: calleeMedia}
+			if got := trgw.sends(); !maps.Equal(got, want) {
+				t.Errorf("the TrGW sends to %v after the 488, want %v of the INVITE and its 200", got, want)
+			}
+			t.Logf("peer termination told %v, core termination told %v", trgw.told(PeerSide), trgw.told(CoreSide))
+		})
+	}
+}
+
+// TestReINVITEWithoutAnOfferThatFailsAfterThePRACKKeepsTheOffer: as
+// above, but the PRACK with the answer has passed before the 488. That
+// offer and answer are done, and the change counts as carried out (RFC
+// 6141 3.3), so nothing goes back.
+func TestReINVITEWithoutAnOfferThatFailsAfterThePRACKKeepsTheOffer(t *testing.T) {
+	c, trgw := interleavedCall(t)
+	offer := netip.MustParseAddrPort("198.51.100.20:6004")
+	answer := netip.MustParseAddrPort("192.0.2.10:4002")
+	reinvite := request(sip.INVITE, 2)
+	crossRequest(t, c, reinvite, b2bua.ToCallee)
+	crossResponse(t, c, reliable(withSDP(response(reinvite, 183), "3", offer), 1), reinvite, b2bua.ToCaller)
+	crossRequest(t, c, withSDP(prack(1, 2), "3", answer), b2bua.ToCallee)
+	if !c.Unanswered(reinvite, b2bua.ToCallee) {
+		t.Fatal("the IBCF releases the call after the 488")
+	}
+
+	want := map[Side]netip.AddrPort{CoreSide: answer, PeerSide: offer}
+	if got := trgw.sends(); !maps.Equal(got, want) {
+		t.Errorf("the TrGW sends to %v after the 488, want %v of the offer and its answer", got, want)
+	}
+}
+
+// TestReliable183WithPreconditionsAfterTheAnswerChangesNothing: the
+// callee answers a re-INVITE of the caller in a reliable 183 without
+// preconditions, and sends another reliable 183 after it, whose SDP has
+// preconditions and another port. Only the first SDP in a reliable
+// response is the answer (RFC 3261 13.2.1, RFC 6337 3.1.1), so that
+// offer and answer are done without preconditions, and the change
+// counts as carried out (RFC 6141 3.3). When the callee then ends the
+// re-INVITE with 580, nothing goes back: the TrGW is left where the
+// responses of the re-INVITE last told it.
+func TestReliable183WithPreconditionsAfterTheAnswerChangesNothing(t *testing.T) {
+	c, trgw := interleavedCall(t)
+	moved := netip.MustParseAddrPort("192.0.2.10:4002")
+	answered := netip.MustParseAddrPort("198.51.100.20:6002")
+	later := netip.MustParseAddrPort("198.51.100.20:6004")
+
+	reinvite := withSDP(request(sip.INVITE, 2), "3", moved)
+	crossRequest(t, c, reinvite, b2bua.ToCallee)
+	crossResponse(t, c, reliable(withSDP(response(reinvite, 183), "3", answered), 1), reinvite, b2bua.ToCaller)
+	crossRequest(t, c, prack(1, 2), b2bua.ToCallee)
+	second := reliable(withSDP(response(reinvite, 183), "3", later), 2)
+	second.Body = withQoS(t, second.Body)
+	crossResponse(t, c, second, reinvite, b2bua.ToCaller)
+	crossRequest(t, c, prack(2, 2), b2bua.ToCallee)
+	before := trgw.sends()
+	if !c.Unanswered(reinvite, b2bua.ToCallee) {
+		t.Fatal("the IBCF releases the call after the 580")
+	}
+
+	if got := trgw.sends(); !maps.Equal(got, before) {
+		t.Errorf("the TrGW sends to %v after the 580, want %v as before it", got, before)
+	}
+	t.Logf("peer termination told %v, core termination told %v", trgw.told(PeerSide), trgw.told(CoreSide))
+}
+
+// prack is the PRACK of the reliable response with rseq to the INVITE
+// with the CSeq number cseq, without a body.
+func prack(rseq, cseq int) *sip.Message {
+	m := request(sip.PRACK, 10+rseq)
+	m.Set("RAck", strconv.Itoa(rseq)+" "+strconv.Itoa(cseq)+" INVITE")
+	return m
+}
+
+// withQoS is body with the segmented QoS preconditions of a VoLTE UE
+// that answers (TS 24.229 6.1.3, RFC 3312 5.2).
+func withQoS(t *testing.T, body []byte) []byte {
+	t.Helper()
+	s, err := sdp.Parse(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.AudioMedia().SetPreconditions(precondition.NewSegmented(precondition.Terminating, precondition.Mandatory, precondition.Optional).Offer())
+	return s.Bytes()
+}
