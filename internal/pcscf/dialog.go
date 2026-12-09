@@ -128,7 +128,9 @@ type ResponseOffer struct {
 	// 29.214 A.1).
 	SDP []byte
 	UE  netip.Addr
-	// Authorized is true once the PCRF has the answer. The far end sends
+	// Authorized is true once the ACK or the PRACK has brought the
+	// answer, which the PCRF then has when the session has a PCRF (and
+	// answeredInPRACK reads for a PRACK). The far end sends
 	// its 2xx again until the ACK comes, so the same ACK comes again; a
 	// PRACK may come again too (RFC 3262 4). The PCRF gets that answer
 	// once (TS 29.214 A.1).
@@ -396,6 +398,16 @@ func (d *Dialog) answeringPRACK(prack *sip.Message, toUE bool) (offer *ResponseO
 		return nil, false
 	}
 	return d.answered()
+}
+
+// answeredInPRACK reports whether the PRACK of a reliable provisional
+// response to the re-INVITE with the CSeq number cseq, which went
+// towards the UE when toUE is set, has brought the answer to the offer
+// of that response (answeringPRACK). That PRACK may have passed another
+// P-CSCF instance than the re-INVITE.
+func (d *Dialog) answeredInPRACK(cseq uint32, toUE bool) bool {
+	o := d.PendingOffer
+	return o != nil && o.CSeq == cseq && o.ToUE == toUE && o.RSeq != 0 && o.Authorized
 }
 
 // answered gives the offer that the Dialog keeps to the request that

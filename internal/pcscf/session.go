@@ -578,8 +578,17 @@ func (p *PCSCF) renegotiate(out *sip.Message, d Dialog, toUE bool, ue netip.Addr
 		if stage == imsalg.Ready {
 			moved = prepared
 		}
-		stuck := (back.FacingUAC && !p.goBack(d.Relay, facingSender(toUE), offered, log)) ||
-			(back.FacingUAS && !p.goBack(d.Relay, facingSender(!toUE), moved, log))
+		// The last offer and answer that are done are those that the
+		// Dialog keeps now: another request, such as a re-INVITE whose
+		// answer crossed this UPDATE (RFC 6337 4.1), may have done one
+		// since this request came. Only an Undo goes back to the Dialog as
+		// it was then, before the offer and answer of this request.
+		rc := d.Relay
+		if back != (imsalg.Rollback{}) && !back.Undo {
+			rc = p.relayNow(d, log)
+		}
+		stuck := (back.FacingUAC && !p.goBack(rc, facingSender(toUE), offered, log)) ||
+			(back.FacingUAS && !p.goBack(rc, facingSender(!toUE), moved, log))
 		switch {
 		case stuck:
 			releasing = releaseWhenEnded
@@ -614,7 +623,7 @@ func (p *PCSCF) renegotiate(out *sip.Message, d Dialog, toUE bool, ue netip.Addr
 		}
 		kind := imsalg.ResponseOf(resp, withPreconditions(received))
 		done := stage.Done()
-		stage = stage.Next(kind)
+		stage = stage.Next(kind, true)
 		if kind == imsalg.Unreliable {
 			// The SDP of a provisional response that is not reliable is no
 			// answer (RFC 3261 13.2.1). The relay sends where it says, so
@@ -713,9 +722,14 @@ func (p *PCSCF) renegotiate(out *sip.Message, d Dialog, toUE bool, ue netip.Addr
 // the request then gets no 2xx, the session is as it was before it
 // (14.1): the termination that faces the party that offered goes back
 // where the last offer and answer said (goBack), and the P-CSCF
-// releases the dialog when the relay does not take it back. Once a 2xx
-// or a reliable provisional response has carried the offer, with
-// preconditions or without, nothing goes back (imsalg.Answer.Rollback).
+// releases the dialog when the relay does not take it back. The offer of
+// a reliable provisional response is no offer and answer either until
+// its PRACK brings the answer (RFC 3262 5), and a final response other
+// than 2xx before that PRACK takes it back the same way (RFC 3261 14.1,
+// RFC 6141 3.3): the Dialog keeps again where the termination sent
+// before it. Once a 2xx has carried the offer, or the PRACK has
+// answered that of a reliable provisional response, with preconditions
+// or without, nothing goes back (imsalg.Answer.Rollback).
 func (p *PCSCF) offerInResponse(out *sip.Message, d Dialog, toUE bool, ue netip.Addr, log *slog.Logger) (answer func(*sip.Message), unanswered, answered func(final *sip.Message, err error)) {
 	cseq, _ := sip.ParseCSeq(out.Get("CSeq"))
 	// told is the relay context as the responses of this request have
@@ -726,22 +740,45 @@ func (p *PCSCF) offerInResponse(out *sip.Message, d Dialog, toUE bool, ue netip.
 		c := *d.Relay
 		told = &c
 	}
-	// stage is how far the offer of a response has come, previewed is
-	// where the relay sends to the party that offers after the SDP of a
-	// provisional response that is not reliable, and releasing is the
-	// release of the dialog that this request has called for
-	// (renegotiate).
+	// stage is how far the offer of a response has come, moved is where
+	// the SDP of the responses has had the relay send to the party that
+	// offers, and releasing is the release of the dialog that this
+	// request has called for (renegotiate).
 	stage := imsalg.Unanswered
 	releasing := noRelease
-	var previewed netip.AddrPort
+	var moved netip.AddrPort
 	unanswered = func(final *sip.Message, err error) {
-		if releasing != noRelease || answeredWith2xx(final, err) {
+		if releasing != noRelease || answeredWith2xx(final, err) || stage.Rollback(false) == (imsalg.Rollback{}) {
 			return
 		}
 		// The request got no 2xx, so the session is as it was before it
-		// (RFC 3261 14.1), and the termination that the SDP of a
-		// provisional response moved goes back there.
-		if stage.Rollback(false).FacingUAS && !p.goBack(d.Relay, facingSender(!toUE), previewed, log) {
+		// (RFC 3261 14.1), unless the PRACK has answered the offer of a
+		// reliable provisional response: that offer and answer are done
+		// (imsalg.Answer.AnswerInPRACK). An offer that no PRACK has
+		// answered yet is no offer and answer, and the Dialog keeps the
+		// address that the termination facing the party that offered sent
+		// to before it, if no other request has done an offer and answer
+		// on that side since.
+		side := facingSender(!toUE)
+		rc := d.Relay
+		now, known, err := p.store.UpdateDialog(context.Background(), d.Key, func(now *Dialog) {
+			if stage != imsalg.Offered || now.answeredInPRACK(cseq.Number, toUE) {
+				return
+			}
+			if now.Relay != nil && d.Relay != nil && now.Relay.agreed(side) == moved {
+				now.Relay = now.Relay.agreeing(side, d.Relay.agreed(side))
+			}
+		})
+		switch {
+		case err != nil:
+			log.Warn("the relay goes back where the last offer and answer said when the request came: the store failed", "error", err.Error())
+		case known:
+			if stage == imsalg.Offered && now.answeredInPRACK(cseq.Number, toUE) {
+				stage = stage.AnswerInPRACK()
+			}
+			rc = now.Relay
+		}
+		if stage.Rollback(false).FacingUAS && !p.goBack(rc, side, moved, log) {
 			releasing = releaseWhenEnded
 		}
 	}
@@ -773,9 +810,9 @@ func (p *PCSCF) offerInResponse(out *sip.Message, d Dialog, toUE bool, ue netip.
 		// before it comes, and a refusal of the offer after it still
 		// releases the dialog.
 		kind := imsalg.ResponseOf(resp, withPreconditions(received))
-		stage = stage.Next(kind)
+		stage = stage.Next(kind, false)
+		moved = sent
 		if kind == imsalg.Unreliable {
-			previewed = sent
 			return
 		}
 		offer := ResponseOffer{CSeq: cseq.Number, ToUE: toUE, SDP: ueSide(received, resp.Body, !toUE), UE: ue}
@@ -961,6 +998,22 @@ func (p *PCSCF) takeBack(d Dialog, log *slog.Logger) {
 		// offer and answer of the failed re-INVITE said.
 		log.Warn("the dialog keeps the offer and answer of the failed re-INVITE: the store failed", "error", err.Error())
 	}
+}
+
+// relayNow is the relay context of the dialog d as the Store keeps it
+// now, with the addresses of the last offer and answer that are done,
+// for the request of d that has failed. When the Store fails, or no
+// longer has the dialog, it is that of d, the Dialog as it was when the
+// request came.
+func (p *PCSCF) relayNow(d Dialog, log *slog.Logger) *RelayContext {
+	now, known, err := p.store.UpdateDialog(context.Background(), d.Key, func(*Dialog) {})
+	if err != nil || !known {
+		if err != nil {
+			log.Warn("the relay goes back where the last offer and answer said when the request came: the store failed", "error", err.Error())
+		}
+		return d.Relay
+	}
+	return now.Relay
 }
 
 // withPreconditions reports whether body, the SDP of a response, sets a
