@@ -68,28 +68,37 @@ type call struct {
 	// were done (agree), to which it goes back when an offer within a
 	// dialog gets no 2xx (Unanswered). offered holds the offer of a side
 	// in a response, until the ACK or the PRACK answers it (offers).
-	// previews holds, for a termination that the session description of
-	// a provisional response that is not reliable moved, the request that
-	// response answered (previewed). prepared holds, for a request whose
-	// answer came in a reliable provisional response with preconditions,
-	// agreed as it was before that answer (prepares).
+	// requests holds, for each request whose responses have carried a
+	// session description and that has no 2xx yet, how far its answer has
+	// come (answering).
 	mediaMu  sync.Mutex
 	media    *MediaContext
 	ended    bool
 	sends    map[Side]netip.AddrPort
 	agreed   map[Side]netip.AddrPort
 	offered  map[Side]responseOffer
-	previews map[Side]*sip.Message
-	prepared map[*sip.Message]map[Side]netip.AddrPort
+	requests map[*sip.Message]*answering
 }
 
-// responseOffer is an offer that one side made in a response to a
+// answering is what the call keeps of one request while its responses
+// pass. answer is how far the answer to its offer has come, or the offer
+// of a re-INVITE without one, as the P-CSCF keeps it for a request in
+// its dialog (imsalg.Answer). before is agreed as it was before an
+// answer with preconditions made the request imsalg.Ready, to which
+// agreed goes back when the request then gets no 2xx (Rollback.Undo).
+type answering struct {
+	answer imsalg.Answer
+	before map[Side]netip.AddrPort
+}
+
+// responseOffer is an offer that one side made in a response to req, a
 // request without one: in a 2xx, which the ACK answers, or in a reliable
 // provisional response, which its PRACK answers (RFC 3261 13.2.1, RFC
-// 3262 5). cseq is the CSeq of that request, which the RAck of the PRACK
-// names (RFC 3262 7.2), and sends where the termination facing that side
-// sends for the offer.
+// 3262 5). cseq is the CSeq of req, which the RAck of the PRACK names
+// (RFC 3262 7.2), and sends where the termination facing that side sends
+// for the offer.
 type responseOffer struct {
+	req   *sip.Message
 	cseq  sip.CSeq
 	sends netip.AddrPort
 }
@@ -386,57 +395,54 @@ func (c *call) agree(d interconnect.Direction, offer netip.AddrPort) {
 	if offer.IsValid() {
 		c.agreed[to] = offer
 	}
-	// Both terminations are where the offer and the answer say, so
-	// neither is left where a provisional response that is not reliable
-	// put it.
-	delete(c.previews, from)
-	delete(c.previews, to)
 }
 
-// previewed notes that the termination facing where a message crossing
-// in d comes from was moved by the session description of a provisional
-// response to req that is not reliable. That description is no answer
-// (RFC 3261 13.2.1), so the session is still the one of the last offer
-// and answer, and the termination goes back there when req then gets no
-// 2xx (Unanswered).
-func (c *call) previewed(d interconnect.Direction, req *sip.Message) {
-	c.mediaMu.Lock()
-	defer c.mediaMu.Unlock()
-	from, _ := facing(d)
-	if c.previews == nil {
-		c.previews = map[Side]*sip.Message{}
-	}
-	c.previews[from] = req
-}
-
-// prepares notes that the answer to the offer of req came in a reliable
-// provisional response with preconditions, before agree takes it. Such
-// an offer and answer only make the new media ready: the change counts
-// as carried out once media with them is sent or received, or once an
-// offer and answer without preconditions are done (RFC 6141 3.3). So the
-// call keeps where each termination sent for the last offer and answer
-// before it, to go back there when req then gets no 2xx (Unanswered). A
-// reliable provisional response that comes again leaves what the first
-// one kept.
-func (c *call) prepares(req *sip.Message) {
-	c.mediaMu.Lock()
-	defer c.mediaMu.Unlock()
-	if _, ok := c.prepared[req]; ok {
-		return
-	}
-	if c.prepared == nil {
-		c.prepared = map[*sip.Message]map[Side]netip.AddrPort{}
-	}
-	c.prepared[req] = maps.Clone(c.agreed)
-}
-
-// settles forgets what prepares kept for req, which has its 2xx: the
+// answers moves how far the answer to req has come once the TrGW has
+// taken the session description of resp, a provisional response or a
+// 2xx to req, and returns it as it was before resp and as it is now
+// (imsalg.Answer.Next). A 2xx ends what the call keeps of req: the
 // change is carried out, and the offer and answer stay those that are
 // done.
-func (c *call) settles(req *sip.Message) {
+//
+// When the answer of resp sets a precondition, the call keeps agreed as
+// it was before that answer (answering.before). Such an offer and answer
+// only make the new media ready: the change counts as carried out once
+// media with them is sent or received, or once an offer and answer
+// without preconditions are done (RFC 6141 3.3). So both terminations go
+// back there when req then gets no 2xx (rollBack).
+func (c *call) answers(req, resp *sip.Message, kind imsalg.Response) (was, now imsalg.Answer) {
 	c.mediaMu.Lock()
 	defer c.mediaMu.Unlock()
-	delete(c.prepared, req)
+	r := c.requests[req]
+	if r == nil {
+		r = &answering{}
+	}
+	was = r.answer
+	r.answer = was.Next(kind, sip.HasSessionDescription(req))
+	if r.answer == imsalg.Ready && was != imsalg.Ready {
+		r.before = maps.Clone(c.agreed)
+	}
+	if resp.StatusCode/100 == 2 {
+		delete(c.requests, req)
+		return was, r.answer
+	}
+	if c.requests == nil {
+		c.requests = map[*sip.Message]*answering{}
+	}
+	c.requests[req] = r
+	return was, r.answer
+}
+
+// settles forgets what the call keeps of req, which has its 2xx without
+// a session description (answers).
+func (c *call) settles(req *sip.Message) (was imsalg.Answer) {
+	c.mediaMu.Lock()
+	defer c.mediaMu.Unlock()
+	if r := c.requests[req]; r != nil {
+		was = r.answer
+	}
+	delete(c.requests, req)
+	return was
 }
 
 // withPreconditions reports whether the session description of m sets
@@ -460,7 +466,7 @@ func (c *call) offers(d interconnect.Direction, req *sip.Message) {
 	if c.offered == nil {
 		c.offered = map[Side]responseOffer{}
 	}
-	c.offered[from] = responseOffer{cseq: cseq, sends: c.sends[from]}
+	c.offered[from] = responseOffer{req: req, cseq: cseq, sends: c.sends[from]}
 }
 
 // offeredBy is where the termination facing the side that a message
@@ -478,6 +484,9 @@ func (c *call) offeredBy(d interconnect.Direction) netip.AddrPort {
 // provisional response that prack acknowledges (RFC 3262 5), and where
 // that offer said. The RAck of prack names the request of that response
 // (RFC 3262 7.2). Any other PRACK with SDP carries an offer of its own.
+// Once that PRACK has answered the offer, the offer and answer are done
+// (imsalg.Answer.AnswerInPRACK), and they stay though the request of the
+// response then gets no 2xx.
 func (c *call) prackAnswers(prack *sip.Message, d interconnect.Direction) (netip.AddrPort, bool) {
 	rack, err := sip.ParseRAck(prack.Get("RAck"))
 	if err != nil {
@@ -491,17 +500,10 @@ func (c *call) prackAnswers(prack *sip.Message, d interconnect.Direction) (netip
 		return netip.AddrPort{}, false
 	}
 	delete(c.offered, to)
+	if r := c.requests[offer.req]; r != nil {
+		r.answer = r.answer.AnswerInPRACK()
+	}
 	return offer.sends, true
-}
-
-// previewOf is the request to which a provisional response that is not
-// reliable moved the termination facing where a message crossing in d
-// comes from, or nil (previewed).
-func (c *call) previewOf(d interconnect.Direction) *sip.Message {
-	c.mediaMu.Lock()
-	defer c.mediaMu.Unlock()
-	from, _ := facing(d)
-	return c.previews[from]
 }
 
 // offerOf is the address of the audio stream in the SDP of m, or not
@@ -533,8 +535,9 @@ func (c *call) Refused(req *sip.Message, d b2bua.Direction, status int) {
 // IBCF told the termination that faces the side that sent the offer of
 // req to send where that offer said (throughTrGW), as TS 29.162 9.1.1.2
 // lets it do on the offer, and the one that faces the other side to
-// send where a provisional response that is not reliable said
-// (previewed). The final response other than 2xx leaves the session as
+// send where a provisional response that is not reliable said, or where
+// the offer of a reliable one to a re-INVITE without an offer said
+// (answers). The final response other than 2xx leaves the session as
 // it was before req (RFC 3261 14.1, RFC 3311 5.3), so each side takes
 // its media where the last offer and answer said, and each termination
 // is to send there again. Neither TS 29.162 9.1.3 nor TS 24.229 6.7.1
@@ -546,7 +549,7 @@ func (c *call) Refused(req *sip.Message, d b2bua.Direction, status int) {
 // An answer without preconditions in a reliable provisional response to
 // req has carried the change out (RFC 6141 3.3): both sides have it, and
 // it stays the last offer and answer though req then fails. One with
-// preconditions has only made the new media ready (prepares), so after
+// preconditions has only made the new media ready (answers), so after
 // it both terminations go back where the offer and answer before req
 // said, and those are the last ones again (rollBack).
 func (c *call) Unanswered(req *sip.Message, d b2bua.Direction) bool {
@@ -563,42 +566,39 @@ func (c *call) Unanswered(req *sip.Message, d b2bua.Direction) bool {
 
 // rollBack returns the terminations to put back for req, a request
 // within a dialog that crosses in d and got no 2xx, as
-// imsalg.Answer.Rollback names them: the one facing the side that sent
-// an offer in req, and the one facing the other side when a provisional
-// response to req that is not reliable moved it (previewed), or a
-// reliable one whose answer came with preconditions (prepares). For the
-// latter it also has agreed be again what prepares kept. A termination
-// that another request moved, one with an offer of its own on the way,
-// is not among them: that request leaves its own offer open, and puts
-// its own termination back when it fails.
+// imsalg.Answer.Rollback names them from how far the answer to req has
+// come (answers): the one facing the side that sent an offer in req, and
+// the one facing the other side when a response to req moved it and the
+// offer and answer are not done, or came with preconditions. For the
+// latter it also has agreed be again what answers kept before that
+// answer. A termination that another request moved, one with an offer of
+// its own on the way, is not among them: that request leaves its own
+// offer open, and puts its own termination back when it fails. Each
+// termination goes back where agreed says when req fails, so an offer
+// and answer that another request has done in the meantime, as a
+// re-INVITE whose 2xx crossed an UPDATE of the other side (RFC 6337
+// 4.1), stays (RFC 3311 5.3).
 //
-// The IBCF keeps no imsalg.Answer for req and calls neither Next nor
-// Done: rollBack reads the stage from what the call keeps, Ready while
-// prepared holds req, Previewed while previews does, and Unanswered
-// otherwise. It never reads imsalg.Answered. A request with an offer
-// whose answer came without preconditions in a reliable provisional
-// response reads Unanswered, so Rollback names the termination that
-// faces the side that sent the offer, where for Answered it names none.
-// The two agree on what the TrGW does only because agree has made that
-// offer and answer the last ones: the termination sends where they said,
-// and goBack moves nothing.
+// The offer that a reliable provisional response to a re-INVITE without
+// an offer carried, and that no PRACK has answered, goes with req: no
+// later PRACK makes it an offer and answer that is done (RFC 6337 2.3).
 func (c *call) rollBack(req *sip.Message, d interconnect.Direction) []Side {
 	from, to := facing(d)
 	c.mediaMu.Lock()
 	defer c.mediaMu.Unlock()
 	answer := imsalg.Unanswered
-	before, prepared := c.prepared[req]
-	switch {
-	case prepared:
-		answer = imsalg.Ready
-	case c.previews[to] == req:
-		answer = imsalg.Previewed
+	r := c.requests[req]
+	if r != nil {
+		answer = r.answer
 	}
 	back := answer.Rollback(sip.HasSessionDescription(req))
 	if back.Undo {
-		c.agreed = before
+		c.agreed = r.before
 	}
-	delete(c.prepared, req)
+	delete(c.requests, req)
+	if offer, ok := c.offered[to]; ok && offer.req == req {
+		delete(c.offered, to)
+	}
 	var sides []Side
 	if back.FacingUAC {
 		sides = append(sides, from)
@@ -624,7 +624,6 @@ func (c *call) goBack(s Side) error {
 		return err
 	}
 	c.sends[s] = agreed
-	delete(c.previews, s)
 	c.log.Info("the TrGW sends where the last offer and answer said again", "context", c.media.ID, "side", string(s), "remote", agreed.String())
 	return nil
 }
@@ -777,12 +776,7 @@ func (c *call) Response(resp, req *sip.Message, d b2bua.Direction) (b2bua.Messag
 		if err := c.throughTrGW(m, c.across(d)); err != nil && c.notPassedOn("a response", err, "status", resp.StatusCode) {
 			return b2bua.Message{}, false
 		}
-		if resp.StatusCode >= 200 {
-			c.settles(req)
-		}
-		kind := imsalg.ResponseOf(resp, withPreconditions(resp))
-		switch {
-		case !sip.HasSessionDescription(resp):
+		if !sip.HasSessionDescription(resp) {
 			// A response without SDP, such as a 180, ends no offer. A 2xx
 			// to an offer that only a provisional response that is not
 			// reliable answered should carry the answer (RFC 3261
@@ -790,19 +784,22 @@ func (c *call) Response(resp, req *sip.Message, d b2bua.Direction) (b2bua.Messag
 			// description it got as the answer and keeps it (RFC 3261
 			// 13.2.1, RFC 6337 3.1.1), and the side that answers sent it as
 			// its own. So that one is the answer once req has its 2xx.
-			if resp.StatusCode/100 == 2 && sip.HasSessionDescription(req) && c.previewOf(c.across(d)) == req {
+			if resp.StatusCode/100 == 2 && c.settles(req) == imsalg.Previewed && sip.HasSessionDescription(req) {
 				c.agree(c.across(d), offerOf(req))
 			}
-		case kind == imsalg.Unreliable:
-			// The same answer before the response that counts, which the
-			// IBCF put through the TrGW all the same: the far end may have
-			// it only there.
-			c.previewed(c.across(d), req)
+			return b2bua.Message{Headers: interconnect.CrossingFields(m), Body: sip.BodyOf(m)}, true
+		}
+		was, now := c.answers(req, resp, imsalg.ResponseOf(resp, withPreconditions(resp)))
+		switch {
+		case was.Done(), now == imsalg.Previewed:
+			// The SDP of a response after the one that carried the answer,
+			// or the offer, repeats it, and the UAC takes it for that one
+			// (RFC 6337 3.1.1). The SDP of a provisional response that is
+			// not reliable shows the answer before the response that
+			// counts, which the IBCF put through the TrGW all the same: the
+			// far end may have it only there. Neither is an answer.
 		case sip.HasSessionDescription(req):
 			// The answer to the offer of req.
-			if kind == imsalg.ReliableWithPreconditions {
-				c.prepares(req)
-			}
 			c.agree(c.across(d), offerOf(req))
 		default:
 			// An offer to a request without one, which the ACK or the
