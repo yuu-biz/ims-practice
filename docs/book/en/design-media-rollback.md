@@ -100,16 +100,18 @@ The decisions of the sections that follow read what the P-CSCF recorded when an 
 	CoreRemote   netip.AddrPort
 	// AccessOffer and CoreOffer name the request whose offer the access
 	// and the core termination send for, from the moment the P-CSCF
-	// passes that offer on until its answer is done or the request gets
-	// no 2xx (renegotiate), or nil. The party that offered takes its
-	// media where the offer says from the moment it sent it (RFC 3264
-	// 8.3.1), while AccessRemote or CoreRemote stay those of the last
-	// offer and answer that are done. A re-INVITE whose error undoes its
-	// offer and answer leaves such a termination as it is: the offer of
-	// the other request had done no offer and answer yet, and so is
-	// nothing of the re-INVITE to undo (RFC 3264 4). Each party has at
-	// most one offer of its own on the way (RFC 3264 4), so each
-	// termination has at most one.
+	// passes that offer on until its answer is done or the request has
+	// ended (renegotiate), or nil. AccessRemote or CoreRemote stay those
+	// of the last offer and answer that are done meanwhile. The party
+	// that offered is ready to receive both there and where its offer
+	// says from the moment it sent it (RFC 3264 8.3.1), so the
+	// termination may send for the offer. A re-INVITE whose error undoes
+	// its offer and answer leaves such a termination as it is, so that
+	// the relay is where the Dialog says once the 2xx of the other
+	// request brings its answer. That offer has done no offer and answer
+	// yet (RFC 3264 4), so the error has none of it to undo. A party is
+	// not to offer again before its last offer has its answer (RFC 3264
+	// 4), so each termination has at most one (offering).
 	AccessOffer *RequestOffer
 	CoreOffer   *RequestOffer
 ```
@@ -155,6 +157,8 @@ For a request that carries the offer, these values change only when an answer is
 				// said.
 				log.Warn("the dialog keeps the offer and answer before this one: the store failed", "error", err.Error())
 				unrecorded = true
+			} else {
+				settled = true
 			}
 		}
 		if !done {
@@ -212,6 +216,10 @@ A far end that turns the offer down with 488, and a UE that cancels so that the 
 
 ```go
 	unanswered = func(final *sip.Message, err error) {
+		// The request has ended. A final response has had answer forget
+		// its offer already; this is for a request that ended without one,
+		// such as one that timed out.
+		settle()
 		if releasing != noRelease || answeredWith2xx(final, err) {
 			return
 		}
@@ -235,20 +243,20 @@ A far end that turns the offer down with 488, and a UE that cancels so that the 
 		//
 		// A termination that sends for the offer of another request that
 		// has no answer yet, such as an UPDATE within this one that the UAS
-		// sent before its error, stays where that offer has it send: that
-		// offer had done no offer and answer, so the failure of this request
-		// has nothing of it to undo, and its answer or its failure moves the
-		// termination later. now is the Dialog that tells it.
+		// sent before its error, stays where that offer has it send, so that
+		// the answer of that request or its failure moves it later. That
+		// offer has done no offer and answer (RFC 3264 4), so this failure
+		// has none of it to undo. now is the Dialog that tells it.
 		rc, uac, uas := d.Relay, offered, moved
 		var now *RelayContext
 		switch {
 		case back.Undo:
-			if now = p.takeBack(d, mine, log); now != nil {
+			if now = p.takeBack(d, log); now != nil {
 				uac = sendingFrom(d.Relay, now, facingSender(toUE), offered, unrecorded)
 				uas = sendingFrom(d.Relay, now, facingSender(!toUE), moved, unrecorded)
 			}
 		default:
-			rc = p.relayNow(d, mine, log)
+			rc = p.relayNow(d, log)
 			now = rc
 		}
 		if now != nil {
@@ -330,7 +338,7 @@ So `takeBack` first sets the record of the dialog and the PCRF back to `d`, the 
 [internal/pcscf/session.go](../../../internal/pcscf/session.go)
 
 ```go
-func (p *PCSCF) takeBack(d Dialog, failed RequestOffer, log *slog.Logger) (now *RelayContext) {
+func (p *PCSCF) takeBack(d Dialog, log *slog.Logger) (now *RelayContext) {
 	authorized := d.Authorized
 	if d.Authorized != nil && d.PolicySession != "" && p.policy != nil {
 		_, err := p.policy.AuthorizeMedia(context.Background(), policy.MediaRequest{
@@ -349,7 +357,7 @@ func (p *PCSCF) takeBack(d Dialog, failed RequestOffer, log *slog.Logger) (now *
 	_, _, err := p.store.UpdateDialog(context.Background(), d.Key, func(kept *Dialog) {
 		now = kept.Relay
 		if kept.Relay != nil && d.Relay != nil {
-			kept.Relay = kept.Relay.agreeing(agw.Access, d.Relay.AccessRemote).agreeing(agw.Core, d.Relay.CoreRemote).settling(failed)
+			kept.Relay = kept.Relay.agreeing(agw.Access, d.Relay.AccessRemote).agreeing(agw.Core, d.Relay.CoreRemote)
 		}
 		if authorized != nil {
 			kept.Authorized = authorized
@@ -371,11 +379,11 @@ func (p *PCSCF) takeBack(d Dialog, failed RequestOffer, log *slog.Logger) (now *
 
 The UPDATE may also still wait for its answer when the error response to the re-INVITE passes the P-CSCF. The UAS sent the UPDATE and then failed the re-INVITE, or the UPDATE of the UAC crossed the error. The 200 of the UPDATE, or its failure, then comes after the error.
 
-An offer and answer is atomic (RFC 3264 4): until the answer comes, the offer has changed nothing of the session. So when the error passes, the UPDATE has done nothing within the re-INVITE that the error could undo (RFC 6141 3.1). Its 200 completes an offer and answer after the re-INVITE has ended, and the offer and the answer each describe the whole session, not only the change (RFC 3261 14.1). The party that sent the UPDATE has been ready to take its media where its offer says since it sent it (RFC 3264 8.3.1). Which session each party holds in the end depends on the order in which it saw the messages, and the standards leave that open (RFC 6141 3.5): in Figure 5 of RFC 6141 3.7 the parties end with different views until the new offer of the UAC (RFC 6141 3.4), which goes through the relay as any other. The P-CSCF follows the order in which the messages pass it: the error first, and then the offer and answer of the UPDATE.
+An offer and answer is atomic (RFC 3264 4): until the answer comes, the offer has changed nothing of the session. So when the error passes, the UPDATE has no offer and answer of its own yet that the error would have to undo. Its 200 completes an offer and answer after the re-INVITE has ended, and the offer and the answer each describe the whole session, not only the change (RFC 3261 14.1). What becomes of an UPDATE that crosses the error, the standards do not say. RFC 6141 3.5 leaves such a crossing to the new offer of the UAC (RFC 6141 3.4), and in Figure 5 of RFC 6141 3.7 the parties end with different views until that offer, which goes through the relay as any other. Letting the UPDATE stand is therefore a choice of this implementation, not a rule of the RFC. A party may as well take the UPDATE as gone with the re-INVITE, and the two parties may disagree until the new offer. The P-CSCF follows the order in which the messages pass it: the error first, and then the offer and answer of the UPDATE.
 
-So the error leaves the termination that faces the party that sent the UPDATE where its offer has it send, and puts the other termination, the record of the dialog and the PCRF back to before the re-INVITE. When the 200 of the UPDATE then comes, the other termination moves to its answer, and the record and the PCRF take the offer and the answer of the UPDATE, as for any offer and answer. When the UPDATE fails instead, its own `unanswered` puts its termination back where the record says, which is now before the re-INVITE (RFC 3311 5.3). Either way the relay sends where the record says once the UPDATE has its final response. When the 200 of the UPDATE passes before the error, the offer and answer of the UPDATE are done within the re-INVITE, and the error undoes them as above.
+The party that sent the UPDATE is ready to receive both where the last offer and answer said and where its offer says, from the moment it sent it (RFC 3264 8.3.1), so the termination that faces it may go on sending where the offer says. It stays there so that the relay is in step with the record when the 200 of the UPDATE comes. The error thus leaves that termination where the offer has it send, and puts the other termination, the record of the dialog and the PCRF back to before the re-INVITE. When the 200 of the UPDATE then comes, the other termination moves to its answer, and the record and the PCRF take the offer and the answer of the UPDATE, as for any offer and answer. When the UPDATE fails instead, its own `unanswered` puts its termination back where the record says, which is now before the re-INVITE (RFC 3311 5.3). Either way the relay sends where the record says once the UPDATE has its final response. When the 200 of the UPDATE passes before the error, the offer and answer of the UPDATE are done within the re-INVITE, and the error undoes them as above.
 
-The error may pass another instance than the UPDATE, so the record of the dialog says which termination sends for an offer on its way. `noteOffer` writes the request into `AccessOffer` or `CoreOffer` before `renegotiate` tells the relay of the offer. The write of its answer clears it (`settling`), and so do `relayNow` when the request fails, and `takeBack` for the re-INVITE itself. In `unanswered`, `awaitsOther` keeps `goBack` away from a termination that sends for the offer of another request. A party has at most one offer of its own on the way (RFC 3264 4), so one request per termination is enough.
+The error may pass another instance than the UPDATE, so the record of the dialog says which termination sends for an offer on its way. `noteOffer` writes the request into `AccessOffer` or `CoreOffer` before `renegotiate` tells the relay of the offer. The write that keeps its answer clears it (`settling`), and `settled` then records that the store has done so. A request that ends without such a write has `settle` clear it: as its final response passes, whatever that response carries, or in `unanswered` for a request that ended without one. So a 2xx without an answer leaves no trace of its request either (`TestReINVITEThatFailsAfterAnUPDATEWhose2xxHadNoAnswerGoesBack`). In `unanswered`, `awaitsOther` keeps `goBack` away from a termination that sends for the offer of another request. A party is not to offer again before its last offer has its answer (RFC 3264 4), so one request per termination is enough. When a party offers again all the same, the record keeps the first request (`offering`), since the other party turns the second one down (RFC 3311 5.2, `TestSecondOfferOfTheUEWhileItsUPDATEWaitsLeavesThatUPDATEOnItsWay`).
 
 [internal/pcscf/session.go](../../../internal/pcscf/session.go)
 
@@ -395,7 +403,7 @@ func (p *PCSCF) noteOffer(d Dialog, o RequestOffer, log *slog.Logger) {
 }
 ```
 
-The record names the request by its CSeq number and its direction, since each party numbers its own requests (RFC 3261 12.2.1.1). The re-INVITE without an offer of [A re-INVITE without an offer](#a-re-invite-without-an-offer) leaves such a termination alone in the same way. The IBCF keeps the request in `offering` of its call, and `rollBack` leaves out a termination that sends for the offer of another request (`TestUPDATEAnsweredAfterTheErrorOfItsReINVITE` in `internal/pcscf/interleave_test.go` and `internal/ibcf/interleave_internal_test.go`).
+The record names the request by its CSeq number and its direction, since each party numbers its own requests (RFC 3261 12.2.1.1). The re-INVITE without an offer of [A re-INVITE without an offer](#a-re-invite-without-an-offer) leaves such a termination alone in the same way. The IBCF keeps the request in `offering` of its call, and `rollBack` leaves out a termination that sends for the offer of another request (`TestUPDATEAnsweredAfterTheErrorOfItsReINVITE` in `internal/pcscf/interleave_test.go` and `internal/ibcf/interleave_internal_test.go`). A second offer of the same side does not reach the call: the dialog on that side answers it 500 (RFC 3311 5.2).
 
 ### When the relay itself refuses the offer
 
@@ -662,7 +670,7 @@ The offer of a reliable 183 brings the stage to `Offered`, and no further until 
 			// offer of another request that has no answer yet stays
 			// (renegotiate).
 			failed := RequestOffer{CSeq: cseq.Number, ToUE: toUE}
-			if kept := p.takeBack(d, failed, log); kept != nil {
+			if kept := p.takeBack(d, log); kept != nil {
 				rc = kept
 			}
 			uac := facingSender(toUE)
@@ -821,6 +829,8 @@ The explanation of this chapter was checked against the following code and tests
 - `TestRejectedOfferAfterAReliableAnswerGoesBack` in the same file. The UE offers in a re-INVITE, the far end answers in a reliable 183, which the UE acknowledges with a PRACK, and then answers 488 without preconditions, or 488 or 580 with them, or the UE cancels the re-INVITE and the far end answers 487, with preconditions or without. Both terminations go back to the media of the INVITE, the record of the dialog keeps those addresses and media again, and the PCRF gets two pieces of service information for the re-INVITE: the answer of the 183, and the media of the INVITE again. The UE then offers the media of the INVITE anew in a re-INVITE, and its 200 leaves the relay, the record and the PCRF at those media.
 - `TestReINVITEAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt` in `internal/pcscf/interleave_test.go` and `internal/ibcf/interleave_internal_test.go`. As above with preconditions, but before the 580 an UPDATE of either party has done an offer and answer within the re-INVITE: one that moves both sides, also after a re-INVITE and a 183 without preconditions, one that moves only the side that the re-INVITE left, or the UPDATE of the UE or the caller that confirms its preconditions. After the 580 each termination is back at the media of the INVITE, the record of the dialog and the call keep those addresses, and the PCRF gets the media of the INVITE once more, not those of the UPDATE.
 - `TestUPDATEAnsweredAfterTheErrorOfItsReINVITE` in `internal/pcscf/interleave_test.go` and `internal/ibcf/interleave_internal_test.go`. As above, with preconditions or without, or after a re-INVITE without an offer whose offer the PRACK answered, but the 580 passes while an UPDATE of either party still waits for its final response. The 580 tells the termination facing the party that sent the UPDATE nothing, and puts the other one, the record of the dialog or `agreed` of the call, and at the P-CSCF the PCRF, back to the INVITE. A 200 of the UPDATE after it leaves both terminations, the record and the PCRF at the offer and answer of the UPDATE; a 488 puts that termination back to the INVITE too, and the PCRF gets nothing for it.
+- `TestReINVITEThatFailsAfterAnUPDATEWhose2xxHadNoAnswerGoesBack` in `internal/pcscf/interleave_test.go`. The far end sends an UPDATE with an offer, and the UE ends it with a 200 without an answer. The UE then offers in a re-INVITE, which the far end answers in a reliable 183 and ends with 580. The 200 ended the UPDATE, so the record names no request whose offer is on its way, and both terminations go back to the addresses of the INVITE.
+- `TestSecondOfferOfTheUEWhileItsUPDATEWaitsLeavesThatUPDATEOnItsWay` in the same file. While an UPDATE of the UE waits for its final response within a re-INVITE answered in a reliable 183, the UE sends a second UPDATE with the same offer, which the far end answers 500. The record still names the first UPDATE, so the 580 of the re-INVITE leaves the access termination where its offer has it send, and the 200 of the first UPDATE then completes the offer and answer.
 - `TestReINVITEOfTheFarEndAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt` in `internal/pcscf/interleave_test.go`. As above with a re-INVITE of the far end, whose UAC faces the core termination: after an UPDATE that takes the UE back to the address of the INVITE, the 580 of the UE has the core termination go back and tells the access termination nothing.
 - `TestReINVITEAnsweredInAReliable183ThatFailsAfterTheStoreMissedItsAnswerGoesBack` in the same file. With preconditions or without, the store fails only while the reliable 183 passes, so the record keeps the addresses of the INVITE while the relay sends where the re-INVITE and its 183 said. After the 580 both terminations go back to the addresses of the INVITE, also after an UPDATE of the far end that the store kept, and the record and the PCRF end with the media of the INVITE.
 - `TestReINVITEAnsweredInAReliable183ThatFailsWhileTheStoreFailsGoesBackFromItsOwnAddresses` in the same file. The store fails as the 580 comes, after an UPDATE of the far end that moved only the core termination. The access termination goes back from the offer of the re-INVITE, the core termination keeps sending where the UPDATE said, the record keeps the offer and answer of the UPDATE, and the PCRF gets the media of the INVITE.
