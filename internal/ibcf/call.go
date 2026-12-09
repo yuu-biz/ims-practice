@@ -96,11 +96,13 @@ type answering struct {
 // provisional response, which its PRACK answers (RFC 3261 13.2.1, RFC
 // 3262 5). cseq is the CSeq of req, which the RAck of the PRACK names
 // (RFC 3262 7.2), and sends where the termination facing that side sends
-// for the offer.
+// for the offer. withdrawn is set once req has got a final response
+// other than 2xx before the PRACK brought the answer (rollBack).
 type responseOffer struct {
-	req   *sip.Message
-	cseq  sip.CSeq
-	sends netip.AddrPort
+	req       *sip.Message
+	cseq      sip.CSeq
+	sends     netip.AddrPort
+	withdrawn bool
 }
 
 // onCall is the UAConfig.OnCall of side s: an INVITE outside a dialog,
@@ -372,6 +374,33 @@ func (c *call) throughTrGW(m *sip.Message, d interconnect.Direction) error {
 	return kept
 }
 
+// showTrGW has the SDP of m, which crosses in d, name the termination of
+// the TrGW that faces where m goes, as throughTrGW does, without telling
+// the TrGW anything: the termination that faces where m comes from stays
+// where it sends. It is for the PRACK whose offer is withdrawn
+// (prackAnswers), whose SDP still may not name the side that sent it
+// past the TrGW (notThroughTrGW).
+func (c *call) showTrGW(m *sip.Message, d interconnect.Direction) error {
+	c.mediaMu.Lock()
+	defer c.mediaMu.Unlock()
+	if c.media == nil {
+		return nil
+	}
+	description, err := sdp.Parse(m.Body)
+	if err != nil {
+		return fmt.Errorf("%w: %w", errMalformedSDP, err)
+	}
+	if _, _, err := description.Audio(); err != nil {
+		return nil
+	}
+	_, to := facing(d)
+	if err := description.SetAudio(c.media.local(to)); err != nil {
+		return err
+	}
+	m.Body = description.Bytes()
+	return nil
+}
+
 // agree notes that an offer and its answer are done, the answer having
 // come from the side that faces where a message crossing in d comes
 // from. The termination facing that side sends where the answer said,
@@ -481,29 +510,40 @@ func (c *call) offeredBy(d interconnect.Direction) netip.AddrPort {
 
 // prackAnswers reports whether prack, a PRACK with SDP that crosses in
 // d, answers the offer that the side it goes to made in the reliable
-// provisional response that prack acknowledges (RFC 3262 5), and where
-// that offer said. The RAck of prack names the request of that response
-// (RFC 3262 7.2). Any other PRACK with SDP carries an offer of its own.
-// Once that PRACK has answered the offer, the offer and answer are done
+// provisional response that prack acknowledges (RFC 3262 5), and returns
+// that offer. The RAck of prack names the request of that response (RFC
+// 3262 7.2). Any other PRACK with SDP carries an offer of its own. Once
+// that PRACK has answered the offer, the offer and answer are done
 // (imsalg.Answer.AnswerInPRACK), and they stay though the request of the
 // response then gets no 2xx.
-func (c *call) prackAnswers(prack *sip.Message, d interconnect.Direction) (netip.AddrPort, bool) {
+//
+// The request may have got its final response other than 2xx first, and
+// the offer is then withdrawn (rollBack). The PRACK may still come: the
+// side that sends it may not have seen that response yet, and the UAS
+// still processes a PRACK that comes after it (RFC 3262 3). The SDP of
+// that PRACK answers nothing, and the offer stays withdrawn for a PRACK
+// that comes again. Which of the two comes first is decided here, under
+// mediaMu, before the TrGW is told anything (Request).
+func (c *call) prackAnswers(prack *sip.Message, d interconnect.Direction) (responseOffer, bool) {
 	rack, err := sip.ParseRAck(prack.Get("RAck"))
 	if err != nil {
-		return netip.AddrPort{}, false
+		return responseOffer{}, false
 	}
 	c.mediaMu.Lock()
 	defer c.mediaMu.Unlock()
 	_, to := facing(d)
 	offer, ok := c.offered[to]
 	if !ok || offer.cseq != rack.CSeq {
-		return netip.AddrPort{}, false
+		return responseOffer{}, false
+	}
+	if offer.withdrawn {
+		return offer, true
 	}
 	delete(c.offered, to)
 	if r := c.requests[offer.req]; r != nil {
 		r.answer = r.answer.AnswerInPRACK()
 	}
-	return offer.sends, true
+	return offer, true
 }
 
 // offerOf is the address of the audio stream in the SDP of m, or not
@@ -580,8 +620,11 @@ func (c *call) Unanswered(req *sip.Message, d b2bua.Direction) bool {
 // 4.1), stays (RFC 3311 5.3).
 //
 // The offer that a reliable provisional response to a re-INVITE without
-// an offer carried, and that no PRACK has answered, goes with req: no
-// later PRACK makes it an offer and answer that is done (RFC 6337 2.3).
+// an offer carried, and that no PRACK has answered, is withdrawn with
+// req. That is how this implementation follows the error response that
+// rolls the offer and answer back (RFC 6337 2.3): RFC 3262 3 still has
+// the UAS process a PRACK of that response that comes later, and such a
+// PRACK goes on without moving the TrGW (prackAnswers).
 func (c *call) rollBack(req *sip.Message, d interconnect.Direction) []Side {
 	from, to := facing(d)
 	c.mediaMu.Lock()
@@ -597,7 +640,8 @@ func (c *call) rollBack(req *sip.Message, d interconnect.Direction) []Side {
 	}
 	delete(c.requests, req)
 	if offer, ok := c.offered[to]; ok && offer.req == req {
-		delete(c.offered, to)
+		offer.withdrawn = true
+		c.offered[to] = offer
 	}
 	var sides []Side
 	if back.FacingUAC {
@@ -675,13 +719,20 @@ func (c *call) Request(req *sip.Message, d b2bua.Direction) (b2bua.Message, *b2b
 		r := rejection(err, c.log)
 		return b2bua.Message{}, &b2bua.Refusal{Status: r.status, Headers: r.headers}
 	}
-	if err := c.throughTrGW(m, c.across(d)); err != nil {
+	var offer responseOffer
+	answers := false
+	if req.Method == sip.PRACK && sip.HasSessionDescription(req) {
+		offer, answers = c.prackAnswers(req, c.across(d))
+	}
+	pass := c.throughTrGW
+	if offer.withdrawn {
+		pass = c.showTrGW
+	}
+	if err := pass(m, c.across(d)); err != nil {
 		return b2bua.Message{}, c.notThroughTrGW(req, d, err)
 	}
-	if req.Method == sip.PRACK && sip.HasSessionDescription(req) {
-		if offer, ok := c.prackAnswers(req, c.across(d)); ok {
-			c.agree(c.across(d), offer)
-		}
+	if answers && !offer.withdrawn {
+		c.agree(c.across(d), offer.sends)
 	}
 	return b2bua.Message{Headers: interconnect.CrossingFields(m), Body: sip.BodyOf(m)}, nil
 }
