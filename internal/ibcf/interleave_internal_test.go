@@ -235,6 +235,45 @@ func TestReINVITEWithoutAnOfferThatFailsAfterThePRACKKeepsTheOffer(t *testing.T)
 	}
 }
 
+// TestPRACKAfterTheFailureOfItsReINVITEChangesNothing: as in
+// TestReINVITEWithoutAnOfferThatFailsBeforeThePRACKGoesBack, but the
+// caller had sent the PRACK with its answer before it saw the 488, and
+// that PRACK reaches the hooks after the 488 has. The callee still
+// processes it (RFC 3262 3), so it goes on. The 488 left the session as
+// it was before the re-INVITE (RFC 3261 14.1), so its answer is none:
+// the TrGW stays as the rollback left it, and the callee sees the
+// address of the TrGW rather than the caller's.
+func TestPRACKAfterTheFailureOfItsReINVITEChangesNothing(t *testing.T) {
+	c, trgw := interleavedCall(t)
+	answer := netip.MustParseAddrPort("192.0.2.10:4002")
+	reinvite := request(sip.INVITE, 2)
+	crossRequest(t, c, reinvite, b2bua.ToCallee)
+	crossResponse(t, c, reliable(withSDP(response(reinvite, 183), "3", netip.MustParseAddrPort("198.51.100.20:6004")), 1), reinvite, b2bua.ToCaller)
+	if !c.Unanswered(reinvite, b2bua.ToCallee) {
+		t.Fatal("the IBCF releases the call after the 488")
+	}
+	told := len(trgw.told(CoreSide))
+
+	m, refusal := c.Request(withSDP(prack(1, 2), "3", answer), b2bua.ToCallee)
+	if refusal != nil {
+		t.Fatalf("the PRACK was refused with %d", refusal.Status)
+	}
+	s, err := sdp.Parse(m.Body.Content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _, _ := s.Audio(); got != c.media.local(PeerSide) {
+		t.Errorf("the SDP of the PRACK names %v at the callee, want the peer termination %v", got, c.media.local(PeerSide))
+	}
+	if n := len(trgw.told(CoreSide)) - told; n != 0 {
+		t.Errorf("the core termination was told %d changes for the PRACK, want none", n)
+	}
+	want := map[Side]netip.AddrPort{CoreSide: callerMedia, PeerSide: calleeMedia}
+	if got := trgw.sends(); !maps.Equal(got, want) {
+		t.Errorf("the TrGW sends to %v after the PRACK, want %v of the INVITE and its 200", got, want)
+	}
+}
+
 // TestReliable183WithPreconditionsAfterTheAnswerChangesNothing: the
 // callee answers a re-INVITE of the caller in a reliable 183 without
 // preconditions, and sends another reliable 183 after it, whose SDP has
