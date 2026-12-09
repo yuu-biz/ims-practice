@@ -652,7 +652,7 @@ units:
       - TS 24.229 V18.11.0 5.2.8.1.2, 5.10.2.4, 5.10.3.4, 6.1.4.2, 6.1.4.3, 6.7.2.1
       - TS 29.214 V20.0.0 4.4.2, A.1
     evidence: [code, test, illustration]
-    verified: da544b15a1fb61a5262b1cb74c4eb506325c6e0f
+    verified: e5dcee521b0c80a0bbc18ed53d51e9c3e6d26858
   - id: design-maintenance
     question:
       ja: 保守で外すとき、正常に止めるとき、プロセスが消えるとき、保存先を失うとき、どの仕事を断り、どれを終えるか
