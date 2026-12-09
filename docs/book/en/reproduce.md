@@ -6,7 +6,7 @@ This book is written to be read without running anything. This appendix is for t
 
 Docker with Docker Compose, and Wireshark to open the captures. Go on the host is not needed. The first build takes a few minutes. "The first commands" in the index of the guides, [docs/guide/en/README.md](../../guide/en/README.md), start the setup and run one registration.
 
-To see the captures without running anything, the CI of this repository keeps a capture of each scenario among its artifacts: `registration-capture`, `sms-capture`, `mmtel-capture`, `mrf-capture`, `volte-capture` (with the AMR recordings and the logs of the UEs) and `interconnect-capture` (both networks and the link between them).
+The captures are written by the e2e scripts of each scenario (`scripts/e2e-registration.sh`, `e2e-sms.sh`, `e2e-mmtel.sh`, `e2e-mrf.sh`, `e2e-volte.sh` and `e2e-interconnect.sh`), so seeing one takes a run of the script.
 
 ## The guide for each chapter
 

@@ -47,7 +47,7 @@ The numbers are the recommended order. The table of contents of the Book ([docs/
 
 The clause numbers are those of the editions that the guides name. Another edition may number them differently.
 
-To run it yourself, start the setup from the section of the guide that the deck points to, and open the capture. Without running anything, the CI artifacts hold the capture of each scenario: `registration-capture`, `sms-capture`, `mmtel-capture`, `mrf-capture`, `volte-capture` (with the AMR recordings and the logs of the UEs), and `interconnect-capture` (both networks and the link between them).
+To run it yourself, start the setup from the section of the guide that the deck points to, and open the capture. The captures of each scenario are written by the e2e scripts (`scripts/e2e-registration.sh`, `e2e-sms.sh`, `e2e-mmtel.sh`, `e2e-mrf.sh`, `e2e-volte.sh` and `e2e-interconnect.sh`), so reading one takes a run of the script.
 
 ## Build
 

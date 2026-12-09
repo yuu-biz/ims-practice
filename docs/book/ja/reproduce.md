@@ -6,7 +6,7 @@
 
 Docker と Docker Compose、キャプチャを開く Wireshark があれば動きます。ホストに Go を入れる必要はありません。最初のビルドには数分かかります。手順書の入口 [docs/guide/ja/README.md](../../guide/ja/README.md) の「最初のコマンド」で構成を起動し、1 回の登録を流せます。
 
-動かさずにキャプチャだけを見たいときは、このリポジトリの CI が、シナリオごとのキャプチャを成果物に残しています。`registration-capture`、`sms-capture`、`mmtel-capture`、`mrf-capture`、`volte-capture`（AMR の録音と UE のログも）、`interconnect-capture`（両方の網と網のあいだ）です。
+キャプチャはシナリオごとの e2e のスクリプト（`scripts/e2e-registration.sh`、`e2e-sms.sh`、`e2e-mmtel.sh`、`e2e-mrf.sh`、`e2e-volte.sh`、`e2e-interconnect.sh`）が書くので、見るにはスクリプトを実行します。
 
 ## 章ごとの手順書
 

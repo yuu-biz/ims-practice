@@ -544,7 +544,7 @@ class Scenarios:
             if not any(re.fullmatch(r"scripts/e2e-[\w-]+\.sh", r) for _, r in steps):
                 continue
             # What the job runs, in order, but for what it does after a
-            # failure too: the upload of the capture and the clean-up.
+            # failure too: the clean-up.
             run = [r for _, r in steps if "\n" not in r]
             env = job_env(body)
             compose = env["COMPOSE_FILE"].split(env.get("COMPOSE_PATH_SEPARATOR", ":")) if "COMPOSE_FILE" in env else []
@@ -554,11 +554,9 @@ class Scenarios:
             names = set().union(*(SCENARIOS.get(scenario(s), set()) for s in scripts))
             text = " ".join(compose + [(root / s).read_text(encoding="utf-8") for s in scripts if (root / s).is_file()])
             deployments = sorted({f"deploy/{d}/" for d in DEPLOYMENT.findall(text)} - {"deploy/compose/"})
-            upload = re.search(r"uses: actions/upload-artifact@\S+\n\s+with:\n\s+name: (\S+)\n(.*?)(?=\n      - |\Z)", body, re.S)
-            capture = upload.group(1) if upload and "captures/" in upload.group(2) else None
             self.jobs[name] = {
                 "run": run, "env": env, "compose": compose, "scripts": scripts, "names": names,
-                "deployments": deployments, "capture": capture,
+                "deployments": deployments,
                 "ci_only": [n or r.split("\n")[0] for n, r in steps if "\n" in r],
             }
 
@@ -742,10 +740,7 @@ def explain(paths, base, root=Path("."), workflow=None):
             guide = nothing() | {"guides": f" {PurePosixPath(path).stem} "}
             for job in started(guide, workflow) & set(scenarios.jobs):
                 read(job, f"{path} (its display filters)")
-    plan["captures"] = {
-        job: (scenarios.jobs[job]["capture"], plan["captures"][job])
-        for job in all_jobs if job in plan["captures"]
-    }
+    plan["captures"] = {job: plan["captures"][job] for job in all_jobs if job in plan["captures"]}
     return plan
 
 
@@ -770,12 +765,12 @@ def render(plan, out):
     if plan["ci_only"]:
         section("Steps written into ci.yml, which only the CI runs:", plan["ci_only"])
     lines = []
-    for job, (capture, why) in plan["captures"].items():
-        lines.append(f"{capture or '(no capture)'} of {job}:")
+    for job, why in plan["captures"].items():
+        lines.append(f"{job}:")
         lines += [f"  {w}" for w in why[:SHOWN]]
         if len(why) > SHOWN:
             lines.append(f"  and {len(why) - SHOWN} other paths")
-    section("Captures whose signals the change can change (gh run download <run> -n <capture>):", lines)
+    section("Captures that the e2e script of each job writes to captures/ and whose signals the change can change (the CI keeps no capture; run the script with Docker to read it):", lines)
     if plan["missed"]:
         section("Captures of jobs that the CI does not start, which the rules miss:",
                 [f"{job}: {why}" for job, why in plan["missed"]])

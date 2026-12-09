@@ -342,14 +342,6 @@ class TheScenarios(unittest.TestCase):
             with self.subTest(file=f.name):
                 self.assertIn(f.stem, ci_changes.NODES)
 
-    def test_every_job_that_keeps_a_capture_names_it(self):
-        for name, job in self.scenarios.jobs.items():
-            with self.subTest(job=name):
-                if name == "e2e-fault":
-                    self.assertIsNone(job["capture"])
-                else:
-                    self.assertTrue(job["capture"].endswith("-capture"), job["capture"])
-
     def test_no_capture_of_a_job_that_does_not_start(self):
         # Every package of the repository, and a file of every deployment
         # and every script: what the captures bring in, the CI starts.
@@ -399,14 +391,14 @@ class ExplainsAChange(unittest.TestCase):
     def test_the_code_of_one_node(self):
         plan = explained("internal/ipsmgw/ipsmgw.go")
         self.assertSameDecision(plan, "internal/ipsmgw/ipsmgw.go")
-        captures = {capture for capture, _ in plan["captures"].values()}
-        self.assertIn("sms-capture", captures)
-        self.assertIn("registration-capture", captures)
-        self.assertNotIn("mrf-capture", captures)
+        captures = set(plan["captures"])
+        self.assertIn("e2e-sms", captures)
+        self.assertIn("e2e-registration", captures)
+        self.assertNotIn("e2e-mrf", captures)
         plan = explained("internal/mrfc/mrfc.go")
-        captures = {capture for capture, _ in plan["captures"].values()}
-        self.assertIn("mrf-capture", captures)
-        self.assertNotIn("sms-capture", captures)
+        captures = set(plan["captures"])
+        self.assertIn("e2e-mrf", captures)
+        self.assertNotIn("e2e-sms", captures)
 
     def test_the_book(self):
         plan = explained("docs/book/en/README.md")
@@ -433,8 +425,8 @@ class ExplainsAChange(unittest.TestCase):
             redundancy + "scripts/e2e-sms.sh",
         ])
         self.assertEqual(plan["ci_only"], [])
-        self.assertEqual({capture for capture, _ in plan["captures"].values()},
-                         {"sms-capture", "redundancy-registration-sms-capture"})
+        self.assertEqual(set(plan["captures"]),
+                         {"e2e-sms", "e2e-redundancy-registration-sms"})
 
     def test_a_path_that_no_rule_names(self):
         plan = explained("tools/new/thing.txt")
