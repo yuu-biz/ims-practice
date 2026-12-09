@@ -335,22 +335,3 @@ func TestMismatchedStatusType(t *testing.T) {
 		t.Error("a segmented table accepted an end-to-end offer")
 	}
 }
-
-// TestConditional: only a desired status with the strength-tag
-// "optional" or "mandatory" sets a precondition (RFC 4032 3.3). One
-// with "none" tells of support alone (RFC 3312 5.1.1).
-func TestConditional(t *testing.T) {
-	for _, c := range []struct {
-		lines []string
-		want  bool
-	}{
-		{nil, false},
-		{[]string{"curr:qos local none", "des:qos none local sendrecv"}, false},
-		{[]string{"curr:qos local sendrecv", "des:qos optional remote sendrecv"}, true},
-		{[]string{"curr:qos local sendrecv", "curr:qos remote sendrecv", "des:qos mandatory local sendrecv"}, true},
-	} {
-		if got := attrs(t, c.lines...).Conditional(); got != c.want {
-			t.Errorf("Conditional(%q) = %v, want %v", c.lines, got, c.want)
-		}
-	}
-}

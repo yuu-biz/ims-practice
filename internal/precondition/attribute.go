@@ -206,17 +206,3 @@ type Attributes struct {
 func (a Attributes) Empty() bool {
 	return len(a.Current) == 0 && len(a.Desired) == 0 && len(a.Confirm) == 0
 }
-
-// Conditional tells that the media description sets a precondition on
-// its stream: a desired status with the strength-tag "optional" or
-// "mandatory" (RFC 4032 3.3). A desired status with "none" only tells
-// that the writer supports the precondition type and could reserve its
-// resources (RFC 3312 5.1.1), and sets none.
-func (a Attributes) Conditional() bool {
-	for _, d := range a.Desired {
-		if d.Strength == Optional || d.Strength == Mandatory {
-			return true
-		}
-	}
-	return false
-}

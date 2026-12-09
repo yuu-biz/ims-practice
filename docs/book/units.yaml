@@ -571,7 +571,6 @@ units:
       - internal/pcscf/session.go:takeBack
       - internal/pcscf/session.go:noteAuthorized
       - internal/pcscf/dialog.go:AuthorizedMedia
-      - internal/sdp/precondition.go:AudioConditional
       - internal/pcscf/dialog.go:relatching
       - internal/pcscf/dialog.go:ResponseOffer
       - internal/pcscf/dialog.go:answering
