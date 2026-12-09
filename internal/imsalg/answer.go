@@ -137,10 +137,10 @@ func (a Answer) Done() bool {
 
 // Rollback is what the IMS-ALG puts back when a request within a dialog
 // ends with a final response other than 2xx, or with none. The session
-// is then as it was before the request (RFC 3261 14.1, RFC 3311 5.3), so
-// each party takes its media where the last offer and answer that are
-// done said, and each termination that the request moved away from there
-// is to send there again.
+// is then as it was before the request (RFC 3261 14.1, RFC 3311 5.3),
+// and the IMS-ALG follows that session: each termination that the
+// request moved away from where the last offer and answer that are done
+// said is to send there again.
 type Rollback struct {
 	// FacingUAC is set when the termination that faces the UAC of the
 	// request goes back: the IMS-ALG told it where the offer of the
@@ -162,13 +162,16 @@ type Rollback struct {
 	// RFC 6337 3.4). The UAS that sends that error after it executed a
 	// change asks with it to have the change undone (RFC 6141 3.2), and
 	// the UAC that gets it takes the session before the re-INVITE again
-	// (RFC 6141 3.7). So both parties take their media there once the
-	// error has passed the IMS-ALG, which puts the relay there too, also
-	// each termination that only another request within the re-INVITE,
-	// such as an UPDATE, moved. Whether the change was executed only
-	// decides whether the UAC then offers that session anew, so that both
-	// parties surely hold one view of it (RFC 6141 3.4): that offer goes
-	// through the relay as any other.
+	// (RFC 6141 3.7). That is the session that the IMS-ALG follows once
+	// the error has passed it: it puts the relay there, also each
+	// termination that only another request within the re-INVITE, such as
+	// an UPDATE, moved. Whether the UAS has gone back there too, the
+	// IMS-ALG cannot tell. One that follows RFC 6141 3.3 sends a 2xx rather
+	// than the error after a change that it executed; one that does not,
+	// or messages that crossed, can leave the UAS on other parameters. So
+	// after an executed change the UAC offers the session before the
+	// re-INVITE anew, and both hold one view of it again (RFC 6141 3.4):
+	// that offer goes through the relay as any other.
 	Undo bool
 }
 

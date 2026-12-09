@@ -74,9 +74,9 @@ type Dialog struct {
 	// PCRF got last in PolicySession, or nil before it has any. After a
 	// re-INVITE whose answer came in a reliable provisional response and
 	// that then gets no 2xx, the PCRF gets them again, as the session is
-	// the one before the re-INVITE (renegotiate). That re-INVITE may pass another
-	// P-CSCF instance than the request that agreed on them, so the
-	// Dialog keeps them.
+	// the one before the re-INVITE (renegotiate). That re-INVITE may pass
+	// another P-CSCF instance than the request that agreed on them, so
+	// the Dialog keeps them.
 	Authorized *AuthorizedMedia
 	// PendingOffer is the offer that a response to a re-INVITE without
 	// one carried: the 2xx, which the ACK of that 2xx answers (RFC 3261
