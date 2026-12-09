@@ -56,19 +56,3 @@ func (m *Media) SetPreconditions(p precondition.Attributes) {
 		m.Attributes = append(m.Attributes, Attribute{Name: "conf", Value: c.String()})
 	}
 }
-
-// AudioConditional reports whether the audio stream of s sets a
-// precondition (precondition.Attributes.Conditional). An answer whose
-// audio stream does ends an offer and answer with preconditions: they
-// make the new parameters of the stream ready, and the change counts as
-// carried out only once the media use them (RFC 6141 3.3). A session
-// without an audio stream, or whose precondition attributes cannot be
-// read, sets none.
-func (s Session) AudioConditional() bool {
-	m := s.AudioMedia()
-	if m == nil {
-		return false
-	}
-	p, err := m.Preconditions()
-	return err == nil && p.Conditional()
-}
