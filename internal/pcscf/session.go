@@ -492,16 +492,16 @@ func (p *PCSCF) subsequent(st *sip.ServerTransaction, out *sip.Message, log *slo
 // to bring both parties to one view of the session with a new offer (RFC
 // 6141 3.3, 3.4), which goes through the relay as any other. An answer
 // with preconditions does not count so (imsalg.Ready): that offer and
-// answer only make the new media ready (RFC 6141 3.3), and a UAS that
-// then sends an error response has carried nothing out, of the
-// re-INVITE or of any transaction within it (RFC 6141 3.1). So after it
-// the offer and answer before the request are the last again, though an
-// UPDATE within the re-INVITE has done one since (RFC 6337 3.4):
-// takeBack has the Dialog keep those again and the PCRF get their
-// service information again, and both terminations go back there from
-// where the Dialog had them send until then. Which terminations go
-// back, and when the offer and answer are undone,
-// imsalg.Answer.Rollback says.
+// answer only make the new media ready (RFC 6141 3.3). After the error
+// the UAC has the session before the re-INVITE again, though an UPDATE
+// within the re-INVITE has done an offer and answer since (RFC 3261
+// 14.1, RFC 6337 3.4, RFC 6141 3.1), and offers anew when a change had
+// been executed (RFC 6141 3.4), as imsalg.Rollback.Undo has it. So the
+// offer and answer before the request are the last again: takeBack has
+// the Dialog keep those again and the PCRF get their service
+// information again, and both terminations go back there from where the
+// Dialog had them send until then. Which terminations go back, and when
+// the offer and answer are undone, imsalg.Answer.Rollback says.
 //
 // When the SDP is not pointed at the relay, renegotiate returns the
 // error, and the request goes no further: the P-CSCF, as an IMS-ALG, is
@@ -589,8 +589,9 @@ func (p *PCSCF) renegotiate(out *sip.Message, d Dialog, toUE bool, ue netip.Addr
 		// it was then, before the offer and answer of this request, and
 		// takeBack has the Dialog keep that again. The offers and answers
 		// of other requests within this one go with it, such as those of
-		// an UPDATE (RFC 6141 3.1, RFC 6337 3.4), so each termination goes
-		// from where the Dialog had it send until then.
+		// an UPDATE (imsalg.Rollback.Undo), so each termination goes from
+		// where the Dialog had it send until then. When takeBack cannot
+		// read the Dialog, each goes from where this request had it send.
 		rc, uac, uas := d.Relay, offered, moved
 		switch {
 		case back.Undo:
@@ -992,13 +993,21 @@ func (p *PCSCF) noteAuthorized(key DialogKey, media AuthorizedMedia, log *slog.L
 // and the session is as it was before the request (RFC 3261 14.1), so
 // the last offer and answer are again those before it. That holds
 // though other offers and answers were done within the re-INVITE, such
-// as that of an UPDATE (RFC 6337 3.4): the error says that nothing of
-// the re-INVITE or of any transaction within it was carried out (RFC
-// 6141 3.1, 3.3). takeBack returns the relay context as the Store kept
-// it until then, where each termination sends for the last offer and
-// answer that this request or another one within it did, from which
-// goBack has each go back; nil when the Store failed or no longer has
-// the dialog.
+// as that of an UPDATE: the UAC has the session parameters before the
+// re-INVITE again after the error all the same (RFC 6337 3.4,
+// imsalg.Rollback.Undo). takeBack returns the relay context as the
+// Store kept it until then, where each termination sends for the last
+// offer and answer that this request or another one within it did, from
+// which goBack has each go back; nil when the Store failed or no longer
+// has the dialog. The UPDATE may have passed another instance, so only
+// the Store tells where the relay sends.
+//
+// So takeBack runs before the relay is told anything, and the PCRF and
+// the Dialog have the media before the re-INVITE before the relay does.
+// When the relay then does not take a termination back, the P-CSCF
+// releases the dialog (renegotiate): the release frees the policy
+// session and the relay context that the Dialog names, which takeBack
+// does not change, so nothing of what it wrote outlives the call.
 //
 // The PCRF got the service information of that answer, as the P-CSCF
 // sends it for every SIP message with an SDP answer (TS 29.214 A.1).

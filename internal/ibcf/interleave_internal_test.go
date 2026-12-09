@@ -344,12 +344,14 @@ func withQoS(t *testing.T, body []byte) []byte {
 // offer the other side answers in its 200: the UPDATE of a side that
 // moves its media again, or the one of the caller that tells that the
 // preconditions of its side are met (RFC 3312 7). The callee then ends
-// the re-INVITE with 580. That error says that nothing was carried out,
-// of the re-INVITE or of any transaction within it (RFC 6141 3.1, 3.3),
-// and the session is as it was before the re-INVITE, though offers and
-// answers were done in between (RFC 6337 3.4). So each termination goes
-// back where the INVITE and its 200 said, whichever request moved it,
-// and the call keeps those addresses as the last offer and answer.
+// the re-INVITE with 580. The caller then has the session as it was
+// before the re-INVITE, though offers and answers were done in between
+// (RFC 3261 14.1, RFC 6337 3.4, RFC 6141 3.1): an UPDATE with
+// preconditions has executed nothing (RFC 6141 3.3), and after one
+// without them the caller offers that session anew (RFC 6141 3.4). So
+// each termination goes back where the INVITE and its 200 said,
+// whichever request moved it, and the call keeps those addresses as the
+// last offer and answer.
 func TestReINVITEReadyWithPreconditionsThatFailsAfterAnUPDATEGoesBackToBeforeIt(t *testing.T) {
 	moved := netip.MustParseAddrPort("192.0.2.10:4002")
 	answered := netip.MustParseAddrPort("198.51.100.20:6002")
