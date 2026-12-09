@@ -37,10 +37,11 @@ const (
 	// Offered is a re-INVITE without an offer whose offer a reliable
 	// provisional response has carried, while the PRACK of that response
 	// has not yet brought the answer (RFC 3262 5). No offer and answer is
-	// done, so nothing of the change is executed (RFC 6141 3.3). An error
-	// response leaves the session as it was (RFC 3261 14.1), and the UAS,
-	// which sent both the offer and that response, need not take media
-	// where the offer said (RFC 3264 8.3.1).
+	// done, so nothing of the change is executed (RFC 6141 3.3), and an
+	// error response leaves the session as it was (RFC 3261 14.1). The
+	// UAS, which offered, has been ready to receive at its old address as
+	// well as the new one since it sent the offer (RFC 3264 8.3.1), so
+	// sending there again takes nothing from it.
 	Offered
 	// Answered is a request whose answer a 2xx, or a reliable provisional
 	// response without preconditions, has carried, or a re-INVITE without

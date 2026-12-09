@@ -78,11 +78,11 @@ func TestUPDATEThatCrossedTheAnswerOfAReINVITEAndFailsKeepsThatAnswer(t *testing
 // the answer has come (RFC 3262 3 lets it). The offer got no answer, so
 // no offer and answer is done (RFC 3261 13.2.1, RFC 3262 5), and nothing
 // of the re-INVITE was carried out (RFC 6141 3.3): the session is as it
-// was before the re-INVITE (RFC 3261 14.1), and the far end, whose offer
-// is over, need not take media where it said (RFC 3264 8.3.1). So the
-// core termination sends where the INVITE and its answer said again,
-// and the Dialog keeps that. Without the 183 before it, the reliable 183
-// alone is the same.
+// was before the re-INVITE (RFC 3261 14.1). The far end has been ready
+// to receive at its old address since it sent the offer (RFC 3264
+// 8.3.1). So the core termination sends where the INVITE and its answer
+// said again, and the Dialog keeps that. Without the 183 before it, the
+// reliable 183 alone is the same.
 func TestReINVITEWithoutAnOfferThatFailsBeforeThePRACKGoesBack(t *testing.T) {
 	for _, preview := range []bool{true, false} {
 		t.Run(fmt.Sprintf("preview=%t", preview), func(t *testing.T) {
