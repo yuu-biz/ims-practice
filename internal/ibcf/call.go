@@ -74,7 +74,9 @@ type call struct {
 	// offer of its own that the termination facing that side sends for,
 	// from the moment the IBCF puts the offer through the TrGW until its
 	// answer is done or the request gets no 2xx (Request, rollBack). Each
-	// side has at most one offer of its own on the way (RFC 3264 4).
+	// side has at most one offer of its own on the way (RFC 3264 4): the
+	// dialog of the leg that a second one comes on answers it 500 before
+	// it reaches the call (RFC 3311 5.2, RFC 3261 14.2).
 	mediaMu  sync.Mutex
 	media    *MediaContext
 	ended    bool
@@ -420,6 +422,11 @@ func (c *call) showTrGW(m *sip.Message, d interconnect.Direction) error {
 func (c *call) agree(d interconnect.Direction, offer netip.AddrPort) {
 	c.mediaMu.Lock()
 	defer c.mediaMu.Unlock()
+	c.agreeLocked(d, offer)
+}
+
+// agreeLocked is agree with mediaMu held.
+func (c *call) agreeLocked(d interconnect.Direction, offer netip.AddrPort) {
 	from, to := facing(d)
 	if c.agreed == nil {
 		c.agreed = map[Side]netip.AddrPort{}
@@ -442,8 +449,13 @@ func (c *call) agree(d interconnect.Direction, offer netip.AddrPort) {
 // When resp is the first response to carry the answer, the call keeps
 // agreed as it was before that answer (answering.before): an error
 // response to req after it takes the session back there (RFC 3261 14.1,
-// RFC 6141 3.1), and both terminations go back there (rollBack).
-func (c *call) answers(req, resp *sip.Message, kind imsalg.Response) (was, now imsalg.Answer) {
+// RFC 6141 3.1), and both terminations go back there (rollBack). For a
+// req with an offer of its own, which crosses in d, agreed then takes
+// that offer and answer (agreeLocked), and no termination sends for the
+// offer of req any longer (offering). Both happen in one hold of
+// mediaMu, so that the rollBack of another request never finds the
+// offer gone and the answer not yet in agreed.
+func (c *call) answers(req, resp *sip.Message, kind imsalg.Response, d interconnect.Direction) (was, now imsalg.Answer) {
 	c.mediaMu.Lock()
 	defer c.mediaMu.Unlock()
 	r := c.requests[req]
@@ -451,12 +463,14 @@ func (c *call) answers(req, resp *sip.Message, kind imsalg.Response) (was, now i
 		r = &answering{}
 	}
 	was = r.answer
-	r.answer = was.Next(kind, sip.HasSessionDescription(req))
+	offer := sip.HasSessionDescription(req)
+	r.answer = was.Next(kind, offer)
 	if r.answer.Done() && !was.Done() {
 		r.before = maps.Clone(c.agreed)
-	}
-	if r.answer.Done() {
-		maps.DeleteFunc(c.offering, func(_ Side, m *sip.Message) bool { return m == req })
+		if offer {
+			c.agreeLocked(d, offerOf(req))
+			c.forgetOfferLocked(req)
+		}
 	}
 	if resp.StatusCode/100 == 2 {
 		delete(c.requests, req)
@@ -469,17 +483,23 @@ func (c *call) answers(req, resp *sip.Message, kind imsalg.Response) (was, now i
 	return was, r.answer
 }
 
-// settles forgets what the call keeps of req, which has its 2xx without
-// a session description (answers).
-func (c *call) settles(req *sip.Message) (was imsalg.Answer) {
+// settles forgets what the call keeps of req, a request that crossed in
+// d and has its 2xx without a session description (answers). A 2xx to an
+// offer that only a provisional response that is not reliable answered
+// should carry the answer (RFC 3261 13.3.1.4); without one, the caller
+// takes the first session description it got as the answer and keeps it
+// (RFC 3261 13.2.1, RFC 6337 3.1.1), and the side that answers sent it as
+// its own. So that one is the answer once req has its 2xx, and agreed
+// takes it in the same hold of mediaMu in which req no longer offers
+// (answers).
+func (c *call) settles(req *sip.Message, d interconnect.Direction) {
 	c.mediaMu.Lock()
 	defer c.mediaMu.Unlock()
-	if r := c.requests[req]; r != nil {
-		was = r.answer
+	if r := c.requests[req]; r != nil && r.answer == imsalg.Previewed && sip.HasSessionDescription(req) {
+		c.agreeLocked(d, offerOf(req))
 	}
 	delete(c.requests, req)
-	maps.DeleteFunc(c.offering, func(_ Side, m *sip.Message) bool { return m == req })
-	return was
+	c.forgetOfferLocked(req)
 }
 
 // noteOffer notes that req, a request with an offer of its own that
@@ -501,6 +521,12 @@ func (c *call) noteOffer(req *sip.Message, d interconnect.Direction) {
 func (c *call) forgetOffer(req *sip.Message) {
 	c.mediaMu.Lock()
 	defer c.mediaMu.Unlock()
+	c.forgetOfferLocked(req)
+}
+
+// forgetOfferLocked is forgetOffer with mediaMu held. The offer of
+// another request stays.
+func (c *call) forgetOfferLocked(req *sip.Message) {
 	maps.DeleteFunc(c.offering, func(_ Side, m *sip.Message) bool { return m == req })
 }
 
@@ -650,15 +676,19 @@ func (c *call) Unanswered(req *sip.Message, d b2bua.Direction) bool {
 // where they send now (goBack), whichever request moved them.
 //
 // A termination that sends for the offer of another request that has no
-// answer yet (offering) is not among them, with an Undo or without: that
-// offer has done no offer and answer, so the failure of req has nothing
-// of it to undo (RFC 3264 4), and the side that sent it takes its media
-// where it says from the moment it offered (RFC 3264 8.3.1). Such a
-// request is an UPDATE that the UAS of req sent before its error, or one
-// of the UAC that crossed the error. Its 2xx then completes an offer and
-// answer after req has ended, which agree sets as any other, and its
-// failure puts its own termination back where agreed says, which is
-// then before req.
+// answer yet (offering) is not among them, with an Undo or without. That
+// offer has done no offer and answer (RFC 3264 4), so the failure of req
+// has none of it to undo, and the side that sent it is ready to receive
+// where it says as well as where the last offer and answer said (RFC
+// 3264 8.3.1). Such a request is an UPDATE that the UAS of req sent
+// before its error, or one of the UAC that crossed the error. Leaving
+// its termination keeps the TrGW in step with agreed when its 2xx then
+// completes an offer and answer after req has ended, which answers sets
+// as any other; its failure puts its own termination back where agreed
+// says, which is then before req. RFC 6141 3.5 leaves such a crossing to
+// the new offer of the UAC (RFC 6141 3.4), so letting that offer and
+// answer stand is the choice of this implementation: a side may as well
+// take the UPDATE as gone with req, until that new offer.
 //
 // The offer that a reliable provisional response to a re-INVITE without
 // an offer carried, and that no PRACK has answered, is withdrawn with
@@ -684,7 +714,7 @@ func (c *call) rollBack(req *sip.Message, d interconnect.Direction) []Side {
 		c.agreed = r.before
 	}
 	delete(c.requests, req)
-	maps.DeleteFunc(c.offering, func(_ Side, m *sip.Message) bool { return m == req })
+	c.forgetOfferLocked(req)
 	if offer, ok := c.offered[to]; ok && offer.req == req {
 		offer.withdrawn = true
 		c.offered[to] = offer
@@ -881,19 +911,14 @@ func (c *call) Response(resp, req *sip.Message, d b2bua.Direction) (b2bua.Messag
 			return b2bua.Message{}, false
 		}
 		if !sip.HasSessionDescription(resp) {
-			// A response without SDP, such as a 180, ends no offer. A 2xx
-			// to an offer that only a provisional response that is not
-			// reliable answered should carry the answer (RFC 3261
-			// 13.3.1.4); without one, the caller takes the first session
-			// description it got as the answer and keeps it (RFC 3261
-			// 13.2.1, RFC 6337 3.1.1), and the side that answers sent it as
-			// its own. So that one is the answer once req has its 2xx.
-			if resp.StatusCode/100 == 2 && c.settles(req) == imsalg.Previewed && sip.HasSessionDescription(req) {
-				c.agree(c.across(d), offerOf(req))
+			// A response without SDP, such as a 180, ends no offer; a 2xx
+			// ends the request (settles).
+			if resp.StatusCode/100 == 2 {
+				c.settles(req, c.across(d))
 			}
 			return b2bua.Message{Headers: interconnect.CrossingFields(m), Body: sip.BodyOf(m)}, true
 		}
-		was, now := c.answers(req, resp, imsalg.ResponseOf(resp))
+		was, now := c.answers(req, resp, imsalg.ResponseOf(resp), c.across(d))
 		switch {
 		case was.Done(), now == imsalg.Previewed:
 			// The SDP of a response after the one that carried the answer,
@@ -910,8 +935,8 @@ func (c *call) Response(resp, req *sip.Message, d b2bua.Direction) (b2bua.Messag
 			// where the later SDP says, while agreed keeps the first one,
 			// which is the one that the UAC holds to.
 		case sip.HasSessionDescription(req):
-			// The answer to the offer of req.
-			c.agree(c.across(d), offerOf(req))
+			// The answer to the offer of req, which answers has agreed
+			// keep.
 		default:
 			// An offer to a request without one, which the ACK or the
 			// PRACK answers.
