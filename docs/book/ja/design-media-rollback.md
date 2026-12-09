@@ -403,7 +403,7 @@ func (p *PCSCF) noteOffer(d Dialog, o RequestOffer, log *slog.Logger) {
 }
 ```
 
-記録は要求を CSeq の番号と向きで示します。当事者はそれぞれ自分の要求に番号を付けるためです（RFC 3261 12.2.1.1）。[オファーの無い re-INVITE](#オファーの無い-re-invite) も、同じようにそのようなターミネーションに触れません。IBCF は要求を呼の `offering` に持ち、`rollBack` が、ほかの要求のオファーに従って送っているターミネーションを除きます（`internal/pcscf/interleave_test.go` と `internal/ibcf/interleave_internal_test.go` の `TestUPDATEAnsweredAfterTheErrorOfItsReINVITE`）。同じ側からの 2 つめのオファーは呼まで届きません。その側のダイアログが 500 で断るためです（RFC 3311 5.2）。
+記録は要求を CSeq の番号と向きで示します。当事者はそれぞれ自分の要求に番号を付けるためです（RFC 3261 12.2.1.1）。[オファーの無い re-INVITE](#オファーの無い-re-invite) も、同じようにそのようなターミネーションに触れません。IBCF は要求を呼の `offering` に持ち、`rollBack` が、ほかの要求のオファーに従って送っているターミネーションを除きます（`internal/pcscf/interleave_test.go` と `internal/ibcf/interleave_internal_test.go` の `TestUPDATEAnsweredAfterTheErrorOfItsReINVITE`）。`answers` は、`agreed` にアンサーを入れるのと同じロックの中で、それを消します。同じ側からの 2 つめのオファーは呼まで届きません。その側のダイアログが 500 で断るためです（RFC 3311 5.2）。
 
 ### 中継ノード自身がオファーを断ったとき
 

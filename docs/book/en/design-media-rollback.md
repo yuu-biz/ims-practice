@@ -403,7 +403,7 @@ func (p *PCSCF) noteOffer(d Dialog, o RequestOffer, log *slog.Logger) {
 }
 ```
 
-The record names the request by its CSeq number and its direction, since each party numbers its own requests (RFC 3261 12.2.1.1). The re-INVITE without an offer of [A re-INVITE without an offer](#a-re-invite-without-an-offer) leaves such a termination alone in the same way. The IBCF keeps the request in `offering` of its call, and `rollBack` leaves out a termination that sends for the offer of another request (`TestUPDATEAnsweredAfterTheErrorOfItsReINVITE` in `internal/pcscf/interleave_test.go` and `internal/ibcf/interleave_internal_test.go`). A second offer of the same side does not reach the call: the dialog on that side answers it 500 (RFC 3311 5.2).
+The record names the request by its CSeq number and its direction, since each party numbers its own requests (RFC 3261 12.2.1.1). The re-INVITE without an offer of [A re-INVITE without an offer](#a-re-invite-without-an-offer) leaves such a termination alone in the same way. The IBCF keeps the request in `offering` of its call, and `rollBack` leaves out a termination that sends for the offer of another request (`TestUPDATEAnsweredAfterTheErrorOfItsReINVITE` in `internal/pcscf/interleave_test.go` and `internal/ibcf/interleave_internal_test.go`). `answers` clears it under the same lock in which `agreed` takes the answer. A second offer of the same side does not reach the call: the dialog on that side answers it 500 (RFC 3311 5.2).
 
 ### When the relay itself refuses the offer
 
