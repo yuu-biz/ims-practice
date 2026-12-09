@@ -636,10 +636,12 @@ units:
       - internal/pcscf/interleave_test.go:TestUPDATEThatCrossedTheAnswerOfAReINVITEAndFailsKeepsThatAnswer
       - internal/pcscf/interleave_test.go:TestReINVITEWithoutAnOfferThatFailsBeforeThePRACKGoesBack
       - internal/pcscf/interleave_test.go:TestReliable183WithPreconditionsAfterTheAnswerChangesNothing
+      - internal/pcscf/interleave_test.go:TestReINVITEReadyWithPreconditionsThatFailsAfterAnUPDATEGoesBackToBeforeIt
       - internal/ibcf/interleave_internal_test.go:TestUPDATEThatCrossedTheAnswerOfAReINVITEAndFailsKeepsThatAnswer
       - internal/ibcf/interleave_internal_test.go:TestReINVITEWithoutAnOfferThatFailsBeforeThePRACKGoesBack
       - internal/ibcf/interleave_internal_test.go:TestReINVITEWithoutAnOfferThatFailsAfterThePRACKKeepsTheOffer
       - internal/ibcf/interleave_internal_test.go:TestReliable183WithPreconditionsAfterTheAnswerChangesNothing
+      - internal/ibcf/interleave_internal_test.go:TestReINVITEReadyWithPreconditionsThatFailsAfterAnUPDATEGoesBackToBeforeIt
       - internal/sip/indialog_test.go:TestA481WithinTheDialogEndsTheCall
       - internal/sip/reinviteprack_test.go:TestPRACKOfAReINVITEThatGets481EndsTheCall
     standards:
@@ -647,12 +649,13 @@ units:
       - RFC 3262 3, 4, 5, 7.2
       - RFC 3264 8.3.1
       - RFC 3311 5.3
-      - RFC 6141 3.3, 3.4
-      - RFC 6337 3.1.1, 4.1
+      - RFC 3312 7
+      - RFC 6141 3.1, 3.3, 3.4
+      - RFC 6337 3.1.1, 3.4, 4.1
       - TS 24.229 V18.11.0 5.2.8.1.2, 5.10.2.4, 5.10.3.4, 6.1.4.2, 6.1.4.3, 6.7.2.1
       - TS 29.214 V20.0.0 4.4.2, A.1
     evidence: [code, test, illustration]
-    verified: 1540168f3e7c472bcd67896484f7f17b8280e2c4
+    verified: 82b9e4b15a0b4cccf5e58904acc89ab204fd530f
   - id: design-maintenance
     question:
       ja: 保守で外すとき、正常に止めるとき、プロセスが消えるとき、保存先を失うとき、どの仕事を断り、どれを終えるか
