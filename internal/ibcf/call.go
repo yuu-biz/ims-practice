@@ -617,7 +617,12 @@ func (c *call) Unanswered(req *sip.Message, d b2bua.Direction) bool {
 // termination goes back where agreed says when req fails, so an offer
 // and answer that another request has done in the meantime, as a
 // re-INVITE whose 2xx crossed an UPDATE of the other side (RFC 6337
-// 4.1), stays (RFC 3311 5.3).
+// 4.1), stays (RFC 3311 5.3). An Undo is the exception: the error says
+// that nothing of req or of any transaction within it was carried out
+// (RFC 6141 3.1), so the offers and answers of the requests within req,
+// such as an UPDATE, go with its own (RFC 6337 3.4). agreed is then that
+// before the answer of req, and both terminations go back there from
+// where they send now (goBack), whichever request moved them.
 //
 // The offer that a reliable provisional response to a re-INVITE without
 // an offer carried, and that no PRACK has answered, is withdrawn with

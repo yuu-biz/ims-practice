@@ -493,11 +493,15 @@ func (p *PCSCF) subsequent(st *sip.ServerTransaction, out *sip.Message, log *slo
 // 6141 3.3, 3.4), which goes through the relay as any other. An answer
 // with preconditions does not count so (imsalg.Ready): that offer and
 // answer only make the new media ready (RFC 6141 3.3), and a UAS that
-// then sends an error response has carried nothing out. So after it both
-// terminations go back where the offer and answer before the request
-// said, and takeBack has the Dialog keep those again and the PCRF get
-// their service information again. Which terminations go back, and
-// when the offer and answer are undone, imsalg.Answer.Rollback says.
+// then sends an error response has carried nothing out, of the
+// re-INVITE or of any transaction within it (RFC 6141 3.1). So after it
+// the offer and answer before the request are the last again, though an
+// UPDATE within the re-INVITE has done one since (RFC 6337 3.4):
+// takeBack has the Dialog keep those again and the PCRF get their
+// service information again, and both terminations go back there from
+// where the Dialog had them send until then. Which terminations go
+// back, and when the offer and answer are undone,
+// imsalg.Answer.Rollback says.
 //
 // When the SDP is not pointed at the relay, renegotiate returns the
 // error, and the request goes no further: the P-CSCF, as an IMS-ALG, is
@@ -582,18 +586,23 @@ func (p *PCSCF) renegotiate(out *sip.Message, d Dialog, toUE bool, ue netip.Addr
 		// Dialog keeps now: another request, such as a re-INVITE whose
 		// answer crossed this UPDATE (RFC 6337 4.1), may have done one
 		// since this request came. Only an Undo goes back to the Dialog as
-		// it was then, before the offer and answer of this request.
-		rc := d.Relay
-		if back != (imsalg.Rollback{}) && !back.Undo {
+		// it was then, before the offer and answer of this request, and
+		// takeBack has the Dialog keep that again. The offers and answers
+		// of other requests within this one go with it, such as those of
+		// an UPDATE (RFC 6141 3.1, RFC 6337 3.4), so each termination goes
+		// from where the Dialog had it send until then.
+		rc, uac, uas := d.Relay, offered, moved
+		switch {
+		case back.Undo:
+			if now := p.takeBack(d, log); now != nil {
+				uac, uas = now.agreed(facingSender(toUE)), now.agreed(facingSender(!toUE))
+			}
+		case back != (imsalg.Rollback{}):
 			rc = p.relayNow(d, log)
 		}
-		stuck := (back.FacingUAC && !p.goBack(rc, facingSender(toUE), offered, log)) ||
-			(back.FacingUAS && !p.goBack(rc, facingSender(!toUE), moved, log))
-		switch {
-		case stuck:
+		if (back.FacingUAC && !p.goBack(rc, facingSender(toUE), uac, log)) ||
+			(back.FacingUAS && !p.goBack(rc, facingSender(!toUE), uas, log)) {
 			releasing = releaseWhenEnded
-		case back.Undo:
-			p.takeBack(d, log)
 		}
 	}
 	answered = func(final *sip.Message, err error) {
@@ -981,8 +990,15 @@ func (p *PCSCF) noteAuthorized(key DialogKey, media AuthorizedMedia, log *slog.L
 // response with preconditions and that then got no 2xx (renegotiate).
 // That offer and answer only made the new media ready (RFC 6141 3.3),
 // and the session is as it was before the request (RFC 3261 14.1), so
-// the last offer and answer are again those before it. The relay sends
-// there already (goBack).
+// the last offer and answer are again those before it. That holds
+// though other offers and answers were done within the re-INVITE, such
+// as that of an UPDATE (RFC 6337 3.4): the error says that nothing of
+// the re-INVITE or of any transaction within it was carried out (RFC
+// 6141 3.1, 3.3). takeBack returns the relay context as the Store kept
+// it until then, where each termination sends for the last offer and
+// answer that this request or another one within it did, from which
+// goBack has each go back; nil when the Store failed or no longer has
+// the dialog.
 //
 // The PCRF got the service information of that answer, as the P-CSCF
 // sends it for every SIP message with an SDP answer (TS 29.214 A.1).
@@ -995,7 +1011,7 @@ func (p *PCSCF) noteAuthorized(key DialogKey, media AuthorizedMedia, log *slog.L
 // information of the session at any time (TS 29.214 4.4.2). When the PCRF
 // refuses it, the P-CSCF only logs it, as for any changed service
 // information, and the Dialog keeps the media that the PCRF still has.
-func (p *PCSCF) takeBack(d Dialog, log *slog.Logger) {
+func (p *PCSCF) takeBack(d Dialog, log *slog.Logger) (now *RelayContext) {
 	authorized := d.Authorized
 	if d.Authorized != nil && d.PolicySession != "" && p.policy != nil {
 		_, err := p.policy.AuthorizeMedia(context.Background(), policy.MediaRequest{
@@ -1011,19 +1027,22 @@ func (p *PCSCF) takeBack(d Dialog, log *slog.Logger) {
 			log.Info("the media before the re-INVITE authorised again", "policy_session", string(d.PolicySession))
 		}
 	}
-	_, _, err := p.store.UpdateDialog(context.Background(), d.Key, func(now *Dialog) {
-		if now.Relay != nil && d.Relay != nil {
-			now.Relay = now.Relay.agreeing(agw.Access, d.Relay.AccessRemote).agreeing(agw.Core, d.Relay.CoreRemote)
+	_, _, err := p.store.UpdateDialog(context.Background(), d.Key, func(kept *Dialog) {
+		now = kept.Relay
+		if kept.Relay != nil && d.Relay != nil {
+			kept.Relay = kept.Relay.agreeing(agw.Access, d.Relay.AccessRemote).agreeing(agw.Core, d.Relay.CoreRemote)
 		}
 		if authorized != nil {
-			now.Authorized = authorized
+			kept.Authorized = authorized
 		}
 	})
 	if err != nil {
 		// A later offer that gets no 2xx puts the relay back where the
 		// offer and answer of the failed re-INVITE said.
 		log.Warn("the dialog keeps the offer and answer of the failed re-INVITE: the store failed", "error", err.Error())
+		return nil
 	}
+	return now
 }
 
 // relayNow is the relay context of the dialog d as the Store keeps it
