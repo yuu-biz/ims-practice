@@ -70,7 +70,11 @@ type call struct {
 	// in a response, until the ACK or the PRACK answers it (offers).
 	// requests holds, for each request whose responses have carried a
 	// session description and that has no 2xx yet, how far its answer has
-	// come (answering).
+	// come (answering). offering holds, for a side, the request with an
+	// offer of its own that the termination facing that side sends for,
+	// from the moment the IBCF puts the offer through the TrGW until its
+	// answer is done or the request gets no 2xx (Request, rollBack). Each
+	// side has at most one offer of its own on the way (RFC 3264 4).
 	mediaMu  sync.Mutex
 	media    *MediaContext
 	ended    bool
@@ -78,6 +82,7 @@ type call struct {
 	agreed   map[Side]netip.AddrPort
 	offered  map[Side]responseOffer
 	requests map[*sip.Message]*answering
+	offering map[Side]*sip.Message
 }
 
 // answering is what the call keeps of one request while its responses
@@ -450,6 +455,9 @@ func (c *call) answers(req, resp *sip.Message, kind imsalg.Response) (was, now i
 	if r.answer.Done() && !was.Done() {
 		r.before = maps.Clone(c.agreed)
 	}
+	if r.answer.Done() {
+		maps.DeleteFunc(c.offering, func(_ Side, m *sip.Message) bool { return m == req })
+	}
 	if resp.StatusCode/100 == 2 {
 		delete(c.requests, req)
 		return was, r.answer
@@ -470,7 +478,30 @@ func (c *call) settles(req *sip.Message) (was imsalg.Answer) {
 		was = r.answer
 	}
 	delete(c.requests, req)
+	maps.DeleteFunc(c.offering, func(_ Side, m *sip.Message) bool { return m == req })
 	return was
+}
+
+// noteOffer notes that req, a request with an offer of its own that
+// crosses in d, has the termination facing the side that sent it send
+// for that offer (call.offering), before Request puts the offer through
+// the TrGW.
+func (c *call) noteOffer(req *sip.Message, d interconnect.Direction) {
+	c.mediaMu.Lock()
+	defer c.mediaMu.Unlock()
+	from, _ := facing(d)
+	if c.offering == nil {
+		c.offering = map[Side]*sip.Message{}
+	}
+	c.offering[from] = req
+}
+
+// forgetOffer forgets the offer of req (noteOffer), which the TrGW did
+// not take.
+func (c *call) forgetOffer(req *sip.Message) {
+	c.mediaMu.Lock()
+	defer c.mediaMu.Unlock()
+	maps.DeleteFunc(c.offering, func(_ Side, m *sip.Message) bool { return m == req })
 }
 
 // offers notes that the side that faces where a message crossing in d
@@ -585,9 +616,10 @@ func (c *call) Refused(req *sip.Message, d b2bua.Direction, status int) {
 // are done, and the error takes the session back to that before req all
 // the same (RFC 6337 3.4, RFC 6141 3.1, 3.2; imsalg.Answered). Both
 // terminations go back where the offer and answer before req said, and
-// those are the last ones again (rollBack). When the change had been
-// executed, the UAC of req then offers that session anew (RFC 6141 3.4),
-// and the IBCF puts that offer through the TrGW as any other.
+// those are the last ones again (rollBack), save one that sends for the
+// offer of another request that has no answer yet. When the change had
+// been executed, the UAC of req then offers that session anew (RFC 6141
+// 3.4), and the IBCF puts that offer through the TrGW as any other.
 func (c *call) Unanswered(req *sip.Message, d b2bua.Direction) bool {
 	ok := true
 	for _, side := range c.rollBack(req, c.across(d)) {
@@ -606,19 +638,27 @@ func (c *call) Unanswered(req *sip.Message, d b2bua.Direction) bool {
 // come (answers): the one facing the side that sent an offer in req, and
 // the one facing the other side when a response to req moved it. When a
 // response carried the answer, it also has agreed be again what answers
-// kept before that answer. A termination that another request moved,
-// one with an offer of its own on the way, is not among them: that
-// request leaves its own offer open, and puts its own termination back
-// when it fails. Each termination goes back where agreed says when req
-// fails, so an offer and answer that another request has done in the
-// meantime, as a re-INVITE whose 2xx crossed an UPDATE of the other side
-// (RFC 6337 4.1), stays (RFC 3311 5.3). An Undo is the exception: after
-// the error the UAC has the session before req again, though the
-// requests within req, such as an UPDATE, have done offers and answers
-// since (RFC 3261 14.1, RFC 6337 3.4, RFC 6141 3.1), and those go with
-// its own (imsalg.Rollback.Undo). agreed is then that before the answer
-// of req, and both terminations go back there from where they send now
-// (goBack), whichever request moved them.
+// kept before that answer. Each termination goes back where agreed says
+// when req fails, so an offer and answer that another request has done
+// in the meantime, as a re-INVITE whose 2xx crossed an UPDATE of the
+// other side (RFC 6337 4.1), stays (RFC 3311 5.3). An Undo is the
+// exception: after the error the UAC has the session before req again,
+// though the requests within req, such as an UPDATE, have done offers
+// and answers since (RFC 3261 14.1, RFC 6337 3.4, RFC 6141 3.1), and
+// those go with its own (imsalg.Rollback.Undo). agreed is then that
+// before the answer of req, and both terminations go back there from
+// where they send now (goBack), whichever request moved them.
+//
+// A termination that sends for the offer of another request that has no
+// answer yet (offering) is not among them, with an Undo or without: that
+// offer has done no offer and answer, so the failure of req has nothing
+// of it to undo (RFC 3264 4), and the side that sent it takes its media
+// where it says from the moment it offered (RFC 3264 8.3.1). Such a
+// request is an UPDATE that the UAS of req sent before its error, or one
+// of the UAC that crossed the error. Its 2xx then completes an offer and
+// answer after req has ended, which agree sets as any other, and its
+// failure puts its own termination back where agreed says, which is
+// then before req.
 //
 // The offer that a reliable provisional response to a re-INVITE without
 // an offer carried, and that no PRACK has answered, is withdrawn with
@@ -644,15 +684,16 @@ func (c *call) rollBack(req *sip.Message, d interconnect.Direction) []Side {
 		c.agreed = r.before
 	}
 	delete(c.requests, req)
+	maps.DeleteFunc(c.offering, func(_ Side, m *sip.Message) bool { return m == req })
 	if offer, ok := c.offered[to]; ok && offer.req == req {
 		offer.withdrawn = true
 		c.offered[to] = offer
 	}
 	var sides []Side
-	if back.FacingUAC {
+	if back.FacingUAC && c.offering[from] == nil {
 		sides = append(sides, from)
 	}
-	if back.FacingUAS {
+	if back.FacingUAS && c.offering[to] == nil {
 		sides = append(sides, to)
 	}
 	return sides
@@ -733,7 +774,14 @@ func (c *call) Request(req *sip.Message, d b2bua.Direction) (b2bua.Message, *b2b
 	if offer.withdrawn {
 		pass = c.showTrGW
 	}
+	ownOffer := sip.HasSessionDescription(req) && !answers
+	if ownOffer {
+		c.noteOffer(req, c.across(d))
+	}
 	if err := pass(m, c.across(d)); err != nil {
+		if ownOffer {
+			c.forgetOffer(req)
+		}
 		return b2bua.Message{}, c.notThroughTrGW(req, d, err)
 	}
 	if answers && !offer.withdrawn {

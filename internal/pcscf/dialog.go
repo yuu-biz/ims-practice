@@ -238,13 +238,80 @@ type RelayContext struct {
 	// the request (RFC 3261 14.1, RFC 3311 5.3), and the termination that
 	// the offer moved goes back there (goBack). After an answer in a
 	// reliable provisional response, such a failure takes both
-	// terminations back, and the Dialog keeps the addresses before the
-	// re-INVITE again (takeBack). The relay cannot be asked, and the next
-	// request of the dialog may pass another P-CSCF instance, so the
-	// Dialog keeps them. Not valid in a Dialog of a P-CSCF that kept
-	// neither.
+	// terminations back, save one that sends for the offer of another
+	// request on its way (AccessOffer), and the Dialog keeps the addresses
+	// before the re-INVITE again (takeBack). The relay cannot be asked,
+	// and the next request of the dialog may pass another P-CSCF
+	// instance, so the Dialog keeps them. Not valid in a Dialog of a
+	// P-CSCF that kept neither.
 	AccessRemote netip.AddrPort
 	CoreRemote   netip.AddrPort
+	// AccessOffer and CoreOffer name the request whose offer the access
+	// and the core termination send for, from the moment the P-CSCF
+	// passes that offer on until its answer is done or the request gets
+	// no 2xx (renegotiate), or nil. The party that offered takes its
+	// media where the offer says from the moment it sent it (RFC 3264
+	// 8.3.1), while AccessRemote or CoreRemote stay those of the last
+	// offer and answer that are done. A re-INVITE whose error undoes its
+	// offer and answer leaves such a termination as it is: the offer of
+	// the other request had done no offer and answer yet, and so is
+	// nothing of the re-INVITE to undo (RFC 3264 4). Each party has at
+	// most one offer of its own on the way (RFC 3264 4), so each
+	// termination has at most one.
+	AccessOffer *RequestOffer
+	CoreOffer   *RequestOffer
+}
+
+// RequestOffer is a request within the dialog with an offer of its own,
+// as RelayContext.AccessOffer and CoreOffer name it: its CSeq number,
+// and whether it went towards the UE. Each party numbers its own
+// requests (RFC 3261 12.2.1.1), so the number alone does not tell it
+// from a request of the other party.
+type RequestOffer struct {
+	CSeq uint32
+	ToUE bool
+}
+
+// offerOf is the request whose offer the termination side sends for, or
+// nil.
+func (rc RelayContext) offerOf(side agw.TerminationID) *RequestOffer {
+	if side == agw.Core {
+		return rc.CoreOffer
+	}
+	return rc.AccessOffer
+}
+
+// offering is rc with the termination that faces the party that sent
+// the request o sending for its offer. Like agreeing, it is a copy.
+func (rc RelayContext) offering(o RequestOffer) *RelayContext {
+	return rc.withOffer(facingSender(o.ToUE), &o)
+}
+
+// settling is rc with the termination that faces the party that sent
+// the request o no longer sending for its offer, which has its answer or
+// no 2xx. An offer of a later request of that party stays.
+func (rc RelayContext) settling(o RequestOffer) *RelayContext {
+	side := facingSender(o.ToUE)
+	if now := rc.offerOf(side); now != nil && *now == o {
+		return rc.withOffer(side, nil)
+	}
+	return &rc
+}
+
+func (rc RelayContext) withOffer(side agw.TerminationID, o *RequestOffer) *RelayContext {
+	if side == agw.Core {
+		rc.CoreOffer = o
+	} else {
+		rc.AccessOffer = o
+	}
+	return &rc
+}
+
+// awaitsOther reports whether the termination side sends for the offer
+// of a request other than o, which has no answer yet.
+func (rc RelayContext) awaitsOther(side agw.TerminationID, o RequestOffer) bool {
+	now := rc.offerOf(side)
+	return now != nil && *now != o
 }
 
 // agreed is where the termination side sends for the last offer and

@@ -485,3 +485,97 @@ func TestReINVITEAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt(
 		})
 	}
 }
+
+// TestUPDATEAnsweredAfterTheErrorOfItsReINVITE: as
+// TestReINVITEAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt,
+// with or without preconditions, or with a re-INVITE without an offer
+// whose offer in a reliable 183 the PRACK of the caller has answered,
+// but the 580 of the callee reaches the hooks while the UPDATE still
+// waits for its final response: the callee sent its UPDATE and then
+// failed the re-INVITE, or the 580 crossed the UPDATE of the caller. The
+// UPDATE had done no offer and answer, so the error has nothing of it to
+// undo (RFC 3264 4): the termination facing the side that sent the
+// UPDATE keeps sending where its offer said, since that side takes its
+// media there from the moment it offered (RFC 3264 8.3.1), and the
+// other termination and the call go back to the INVITE and its 200. The
+// 200 of the UPDATE then completes an offer and answer after the
+// re-INVITE has ended, and both terminations and the call take its
+// media. A 488 to the UPDATE instead leaves the session that the 580
+// left (RFC 3311 5.3): the termination facing the side that sent the
+// UPDATE goes back to the INVITE and its 200 too.
+func TestUPDATEAnsweredAfterTheErrorOfItsReINVITE(t *testing.T) {
+	moved := netip.MustParseAddrPort("192.0.2.10:4002")
+	answered := netip.MustParseAddrPort("198.51.100.20:6002")
+	callerAgain := netip.MustParseAddrPort("192.0.2.10:4020")
+	calleeAgain := netip.MustParseAddrPort("198.51.100.20:6020")
+	before := map[Side]netip.AddrPort{CoreSide: callerMedia, PeerSide: calleeMedia}
+	for _, fromCaller := range []bool{false, true} {
+		for _, reinvite := range []string{"preconditions", "plain", "without an offer"} {
+			for _, status := range []int{200, 488} {
+				t.Run("fromCaller="+strconv.FormatBool(fromCaller)+"/"+reinvite+"/"+strconv.Itoa(status), func(t *testing.T) {
+					c, trgw := interleavedCall(t)
+					var invite *sip.Message
+					if reinvite == "without an offer" {
+						invite = request(sip.INVITE, 2)
+						crossRequest(t, c, invite, b2bua.ToCallee)
+						crossResponse(t, c, reliable(withSDP(response(invite, 183), "3", answered), 1), invite, b2bua.ToCaller)
+						crossRequest(t, c, withSDP(prack(1, 2), "3", moved), b2bua.ToCallee)
+					} else {
+						invite = withSDP(request(sip.INVITE, 2), "3", moved)
+						progress := reliable(withSDP(response(invite, 183), "3", answered), 1)
+						if reinvite == "preconditions" {
+							invite.Body = withQoS(t, invite.Body)
+							progress.Body = withQoS(t, progress.Body)
+						}
+						crossRequest(t, c, invite, b2bua.ToCallee)
+						crossResponse(t, c, progress, invite, b2bua.ToCaller)
+						crossRequest(t, c, prack(1, 2), b2bua.ToCallee)
+					}
+
+					// offerer is the side that sends the UPDATE, and answerer the
+					// other one.
+					offerer, answerer, toOffer, toAnswer := PeerSide, CoreSide, b2bua.ToCaller, b2bua.ToCallee
+					offer, answer := calleeAgain, callerAgain
+					if fromCaller {
+						offerer, answerer, toOffer, toAnswer = CoreSide, PeerSide, b2bua.ToCallee, b2bua.ToCaller
+						offer, answer = callerAgain, calleeAgain
+					}
+					update := withSDP(request(sip.UPDATE, 3), "4", offer)
+					crossRequest(t, c, update, toOffer)
+					if got := trgw.sends()[offerer]; got != offer {
+						t.Fatalf("the %s termination sends to %v for the offer of the UPDATE, want %v", offerer, got, offer)
+					}
+					toOfferer := len(trgw.told(offerer))
+
+					if !c.Unanswered(invite, b2bua.ToCallee) {
+						t.Fatal("the IBCF releases the call after the 580")
+					}
+					if changes := trgw.told(offerer)[toOfferer:]; len(changes) != 0 {
+						t.Errorf("the %s termination was told %v for the 580, want nothing: it sends where the offer of the UPDATE said", offerer, changes)
+					}
+					if got := trgw.sends()[answerer]; got != before[answerer] {
+						t.Errorf("the %s termination sends to %v after the 580, want %v of the INVITE and its 200", answerer, got, before[answerer])
+					}
+					if !maps.Equal(c.agreed, before) {
+						t.Errorf("the call keeps %v as the last offer and answer after the 580, want %v of the INVITE and its 200", c.agreed, before)
+					}
+
+					want := before
+					if status == 200 {
+						crossResponse(t, c, withSDP(response(update, 200), "4", answer), update, toAnswer)
+						want = map[Side]netip.AddrPort{offerer: offer, answerer: answer}
+					} else if !c.Unanswered(update, toOffer) {
+						t.Fatalf("the IBCF releases the call after the %d of the UPDATE", status)
+					}
+					if got := trgw.sends(); !maps.Equal(got, want) {
+						t.Errorf("the TrGW sends to %v after the %d of the UPDATE, want %v", got, status, want)
+					}
+					if !maps.Equal(c.agreed, want) {
+						t.Errorf("the call keeps %v as the last offer and answer after the %d of the UPDATE, want %v", c.agreed, status, want)
+					}
+					t.Logf("peer termination told %v, core termination told %v", trgw.told(PeerSide), trgw.told(CoreSide))
+				})
+			}
+		}
+	}
+}
