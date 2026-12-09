@@ -164,7 +164,9 @@ func TestRefusedAnswerOfThe200EndsTheCall(t *testing.T) {
 type rawINVITE struct {
 	p     *PCSCF
 	store *MemoryStore
-	relay *fakeRelay
+	// failing is store as the P-CSCF has it, for a test that has it fail.
+	failing *failingStore
+	relay   *fakeRelay
 	// pcrf is the PCRF of the P-CSCF, or nil when it has none.
 	pcrf *fakePolicy
 	// ue sends to the P-CSCF at pcscf.
@@ -249,7 +251,8 @@ func newRawINVITEWithTimers(t *testing.T, pcrf *fakePolicy, timers sip.Timers) *
 		}
 		return []sip.Destination{{Transport: sip.UDP, Addr: far.LocalAddr()}}
 	})
-	c.p = newPCSCF(t, Config{Host: "pcscf." + domain, Port: 5060, VisitedNetworkID: domain}, locate, c.store, only(c.relay), quiet())
+	c.failing = &failingStore{Store: c.store}
+	c.p = newPCSCF(t, Config{Host: "pcscf." + domain, Port: 5060, VisitedNetworkID: domain}, locate, c.failing, only(c.relay), quiet())
 	c.ueContact = "sip:001010000000001@" + ue.LocalAddr().String()
 	a := Association{
 		Source: sip.Destination{Transport: sip.UDP, Addr: ue.LocalAddr()}, SentBy: ue.LocalAddr().String(), Contact: c.ueContact,
