@@ -83,9 +83,10 @@ type call struct {
 // answering is what the call keeps of one request while its responses
 // pass. answer is how far the answer to its offer has come, or the offer
 // of a re-INVITE without one, as the P-CSCF keeps it for a request in
-// its dialog (imsalg.Answer). before is agreed as it was before an
-// answer with preconditions made the request imsalg.Ready, to which
-// agreed goes back when the request then gets no 2xx (Rollback.Undo).
+// its dialog (imsalg.Answer). before is agreed as it was before a
+// reliable provisional response carried the answer to the offer of the
+// request, to which agreed goes back when the request then gets no 2xx
+// (Rollback.Undo).
 type answering struct {
 	answer imsalg.Answer
 	before map[Side]netip.AddrPort
@@ -433,12 +434,10 @@ func (c *call) agree(d interconnect.Direction, offer netip.AddrPort) {
 // change is carried out, and the offer and answer stay those that are
 // done.
 //
-// When the answer of resp sets a precondition, the call keeps agreed as
-// it was before that answer (answering.before). Such an offer and answer
-// only make the new media ready: the change counts as carried out once
-// media with them is sent or received, or once an offer and answer
-// without preconditions are done (RFC 6141 3.3). So both terminations go
-// back there when req then gets no 2xx (rollBack).
+// When resp is the first response to carry the answer, the call keeps
+// agreed as it was before that answer (answering.before): an error
+// response to req after it takes the session back there (RFC 3261 14.1,
+// RFC 6141 3.1), and both terminations go back there (rollBack).
 func (c *call) answers(req, resp *sip.Message, kind imsalg.Response) (was, now imsalg.Answer) {
 	c.mediaMu.Lock()
 	defer c.mediaMu.Unlock()
@@ -448,7 +447,7 @@ func (c *call) answers(req, resp *sip.Message, kind imsalg.Response) (was, now i
 	}
 	was = r.answer
 	r.answer = was.Next(kind, sip.HasSessionDescription(req))
-	if r.answer == imsalg.Ready && was != imsalg.Ready {
+	if r.answer.Done() && !was.Done() {
 		r.before = maps.Clone(c.agreed)
 	}
 	if resp.StatusCode/100 == 2 {
@@ -472,16 +471,6 @@ func (c *call) settles(req *sip.Message) (was imsalg.Answer) {
 	}
 	delete(c.requests, req)
 	return was
-}
-
-// withPreconditions reports whether the session description of m sets
-// a precondition on its audio stream (sdp.Session.AudioConditional).
-func withPreconditions(m *sip.Message) bool {
-	if !sip.HasSessionDescription(m) {
-		return false
-	}
-	s, err := sdp.Parse(m.Body)
-	return err == nil && s.AudioConditional()
 }
 
 // offers notes that the side that faces where a message crossing in d
@@ -515,7 +504,7 @@ func (c *call) offeredBy(d interconnect.Direction) netip.AddrPort {
 // 3262 7.2). Any other PRACK with SDP carries an offer of its own. Once
 // that PRACK has answered the offer, the offer and answer are done
 // (imsalg.Answer.AnswerInPRACK), and they stay though the request of the
-// response then gets no 2xx.
+// response then gets no 2xx (a SIMPLIFIED of imsalg.Answer.Rollback).
 //
 // The request may have got its final response other than 2xx first, and
 // the offer is then withdrawn (rollBack). The PRACK may still come: the
@@ -581,19 +570,22 @@ func (c *call) Refused(req *sip.Message, d b2bua.Direction, status int) {
 // it was before req (RFC 3261 14.1, RFC 3311 5.3), so each side takes
 // its media where the last offer and answer said, and each termination
 // is to send there again. Neither TS 29.162 9.1.3 nor TS 24.229 6.7.1
-// names a procedure of its own for this; it follows from the session
-// that RFC 3261 14.1 leaves. When the TrGW does not take a change back,
-// the termination keeps sending where the side no longer takes the
-// media, and the IBCF releases the call (ok false).
+// names a procedure of its own for this. The IMS-ALG performs the UAC
+// procedures of RFC 3261 towards the side that a request goes to, and
+// the UAS procedures towards the side that it came from (TS 29.162
+// 9.1.4), and it follows from the session that RFC 3261 14.1 leaves.
+// When the TrGW does not take a change back, the termination keeps
+// sending where the side no longer takes the media, and the IBCF
+// releases the call (ok false).
 //
-// An answer without preconditions in a reliable provisional response to
-// req has carried the change out (RFC 6141 3.3), and it stays the last
-// offer and answer though req then fails, until the UAC of req, which
-// has the session before req again, offers that anew (RFC 6337 3.4, RFC
-// 6141 3.4; imsalg.Answered). One with
-// preconditions has only made the new media ready (answers), so after
-// it both terminations go back where the offer and answer before req
-// said, and those are the last ones again (rollBack).
+// That holds also after an answer in a reliable provisional response to
+// req, with preconditions or without: the offer and answer are done,
+// and the error takes both sides back to the session before req all the
+// same (RFC 6337 3.4, RFC 6141 3.1, 3.2; imsalg.Answered). Both
+// terminations go back where the offer and answer before req said, and
+// those are the last ones again (rollBack). When the change had been
+// executed, the UAC of req then offers that session anew (RFC 6141 3.4),
+// and the IBCF puts that offer through the TrGW as any other.
 func (c *call) Unanswered(req *sip.Message, d b2bua.Direction) bool {
 	ok := true
 	for _, side := range c.rollBack(req, c.across(d)) {
@@ -610,10 +602,9 @@ func (c *call) Unanswered(req *sip.Message, d b2bua.Direction) bool {
 // within a dialog that crosses in d and got no 2xx, as
 // imsalg.Answer.Rollback names them from how far the answer to req has
 // come (answers): the one facing the side that sent an offer in req, and
-// the one facing the other side when a response to req moved it and the
-// offer and answer are not done, or came with preconditions. For the
-// latter it also has agreed be again what answers kept before that
-// answer. A termination that another request moved, one with an offer of
+// the one facing the other side when a response to req moved it. When
+// a response carried the answer, it also has agreed be again what
+// answers kept before that answer. A termination that another request moved, one with an offer of
 // its own on the way, is not among them: that request leaves its own
 // offer open, and puts its own termination back when it fails. Each
 // termination goes back where agreed says when req fails, so an offer
@@ -848,7 +839,7 @@ func (c *call) Response(resp, req *sip.Message, d b2bua.Direction) (b2bua.Messag
 			}
 			return b2bua.Message{Headers: interconnect.CrossingFields(m), Body: sip.BodyOf(m)}, true
 		}
-		was, now := c.answers(req, resp, imsalg.ResponseOf(resp, withPreconditions(resp)))
+		was, now := c.answers(req, resp, imsalg.ResponseOf(resp))
 		switch {
 		case was.Done(), now == imsalg.Previewed:
 			// The SDP of a response after the one that carried the answer,

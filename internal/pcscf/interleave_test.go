@@ -161,19 +161,20 @@ func TestPRACKAfterTheFailureOfItsReINVITEChangesNothing(t *testing.T) {
 	}
 }
 
-// TestReliable183WithPreconditionsAfterTheAnswerChangesNothing: the far
-// end answers a re-INVITE of the UE in a reliable 183 without
-// preconditions, and sends another reliable 183 after it, whose SDP has
-// preconditions and another port. Only the first SDP in a reliable
-// response is the answer (RFC 3261 13.2.1, RFC 6337 3.1.1), so that
-// offer and answer are done without preconditions, and the change
-// counts as carried out (RFC 6141 3.3). When the far end then ends the
-// re-INVITE with 580, nothing goes back: the relay is left where the
-// responses of the re-INVITE last told it. A UAS sends every SDP of its
+// TestReINVITEThatFailsAfterASecondReliable183GoesBackToBeforeIt: the
+// far end answers a re-INVITE of the UE in a reliable 183, and sends
+// another reliable 183 after it, whose SDP has preconditions and another
+// port. Only the first SDP in a reliable response is the answer (RFC
+// 3261 13.2.1, RFC 6337 3.1.1), and the relay takes the second one all
+// the same, so the core termination sends where it says. When the far
+// end then ends the re-INVITE with 580, the session is as it was before
+// the re-INVITE (RFC 3261 14.1): both terminations go back where the
+// INVITE and its answer said, from where the second 183 left them, and
+// the Dialog keeps those addresses. A UAS sends every SDP of its
 // responses the same, or none after the answer in a reliable one (RFC
 // 6337 3.1.1); the other port of the second 183 is of a UAS that does
 // not, and only makes the difference between the two SDPs visible.
-func TestReliable183WithPreconditionsAfterTheAnswerChangesNothing(t *testing.T) {
+func TestReINVITEThatFailsAfterASecondReliable183GoesBackToBeforeIt(t *testing.T) {
 	c := newRawINVITEWith(t, &fakePolicy{})
 	c.upCall(t)
 	ct, st := c.reinvite(t, "2", "2", moved)
@@ -204,18 +205,24 @@ func TestReliable183WithPreconditionsAfterTheAnswerChangesNothing(t *testing.T) 
 		}
 	}
 	progress(1, sdp.Offer("3", netip.MustParseAddrPort("192.0.2.99:6008")).Bytes())
-	progress(2, withQoS(t, sdp.Offer("3", netip.MustParseAddrPort("192.0.2.99:6010")), precondition.Terminating, nil))
-	access, core := c.relay.remote("1", agw.Access), c.relay.remote("1", agw.Core)
+	later := netip.MustParseAddrPort("192.0.2.99:6010")
+	progress(2, withQoS(t, sdp.Offer("3", later), precondition.Terminating, nil))
+	if got := c.relay.remote("1", agw.Core); got != later {
+		t.Fatalf("the core termination sends to %v after the second 183, want %v of its SDP", got, later)
+	}
 
 	st.Respond(sip.NewResponse(st.Request, 580, ""))
 	if r := final(t, ct.Responses(), 3*time.Second); r.StatusCode != 580 {
 		t.Fatalf("the re-INVITE got %d, want the 580 of the far end", r.StatusCode)
 	}
-	if got := c.relay.remote("1", agw.Access); got != access {
-		t.Errorf("the access termination sends to %v after the 580, want %v as before it", got, access)
+	if got := c.relay.remote("1", agw.Access); got != ueMedia {
+		t.Errorf("the access termination sends to %v after the 580, want %v of the INVITE again", got, ueMedia)
 	}
-	if got := c.relay.remote("1", agw.Core); got != core {
-		t.Errorf("the core termination sends to %v after the 580, want %v as before it", got, core)
+	if got := c.relay.remote("1", agw.Core); got != coreMedia {
+		t.Errorf("the core termination sends to %v after the 580, want %v of the answer to the INVITE again", got, coreMedia)
+	}
+	if d := c.dialog(t); d.Relay == nil || d.Relay.AccessRemote != ueMedia || d.Relay.CoreRemote != coreMedia {
+		t.Errorf("the Dialog keeps %+v as the last offer and answer after the 580, want %v and %v of the INVITE", d.Relay, ueMedia, coreMedia)
 	}
 	t.Logf("core termination told %v, access termination told %v",
 		remotes(c.relay.modified("1", agw.Core)), remotes(c.relay.modified("1", agw.Access)))
@@ -270,7 +277,7 @@ func TestReINVITEReadyWithPreconditionsThatFailsAfterAnUPDATEGoesBackToBeforeIt(
 			pcrf := &fakePolicy{}
 			c := newRawINVITEWith(t, pcrf)
 			c.upCall(t)
-			ct, st := c.readyWithPreconditions(t, pcrf, tc.ue, tc.far)
+			ct, st := c.answerInAReliable183(t, pcrf, tc.ue, tc.far, true)
 
 			access, core := tc.updateAnswer, tc.updateOffer
 			if tc.fromUE {
@@ -418,7 +425,7 @@ func TestReINVITEReadyWithPreconditionsThatFailsWhileTheStoreFailsGoesBackFromIt
 	pcrf := &fakePolicy{}
 	c := newRawINVITEWith(t, pcrf)
 	c.upCall(t)
-	ct, st := c.readyWithPreconditions(t, pcrf, moved, coreMedia)
+	ct, st := c.answerInAReliable183(t, pcrf, moved, coreMedia, true)
 	c.updateWithin(t, false, farAgain, moved, false)
 	kept := c.dialog(t)
 	if kept.Relay == nil || kept.Relay.AccessRemote != moved || kept.Relay.CoreRemote != farAgain || kept.Authorized == nil {
@@ -456,9 +463,10 @@ func TestReINVITEReadyWithPreconditionsThatFailsWhileTheStoreFailsGoesBackFromIt
 	wantAuthorised(t, pcrf, "after the 580", ueMedia)
 }
 
-// TestReINVITEReadyWithPreconditionsThatFailsAfterTheStoreMissedItsAnswerGoesBack:
-// as TestRejectedOfferAfterAReliableAnswerWithPreconditionsGoesBack, with
-// a Store that fails only while the reliable 183 passes, so that the
+// TestReINVITEAnsweredInAReliable183ThatFailsAfterTheStoreMissedItsAnswerGoesBack:
+// as TestRejectedOfferAfterAReliableAnswerGoesBack, with or without
+// preconditions, with a Store that fails only while the reliable 183
+// passes, so that the
 // Dialog does not get the offer and answer of the re-INVITE, though the
 // relay sends where they say. The Store is back when the far end ends
 // the re-INVITE with 580, and its Dialog shows no move of either
@@ -468,16 +476,18 @@ func TestReINVITEReadyWithPreconditionsThatFailsWhileTheStoreFailsGoesBackFromIt
 // an UPDATE of the far end moves both terminations again after the 183,
 // and the Store keeps that, each goes back from where the UPDATE had it
 // send.
-func TestReINVITEReadyWithPreconditionsThatFailsAfterTheStoreMissedItsAnswerGoesBack(t *testing.T) {
+func TestReINVITEAnsweredInAReliable183ThatFailsAfterTheStoreMissedItsAnswerGoesBack(t *testing.T) {
 	farMoved := netip.MustParseAddrPort("192.0.2.99:6008")
 	ueAgain := netip.MustParseAddrPort("192.0.2.10:4020")
 	farAgain := netip.MustParseAddrPort("192.0.2.99:6020")
 	for _, tc := range []struct {
 		name   string
+		qos    bool
 		update bool
 	}{
-		{name: "nothing moves the relay after the 183"},
-		{name: "UPDATE of the far end moves both sides after the 183", update: true},
+		{name: "nothing moves the relay after the 183 without preconditions"},
+		{name: "nothing moves the relay after the 183 with preconditions", qos: true},
+		{name: "UPDATE of the far end moves both sides after the 183", qos: true, update: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pcrf := &fakePolicy{}
@@ -487,16 +497,23 @@ func TestReINVITEReadyWithPreconditionsThatFailsAfterTheStoreMissedItsAnswerGoes
 
 			m := c.inDialog(sip.INVITE, "2")
 			m.Add("Contact", c.st.Request.Get("Contact"))
-			m.Add("Require", sip.OptionPrecondition)
 			m.Add("Content-Type", "application/sdp")
-			m.Body = withQoS(t, sdp.Offer("2", moved), precondition.Originating, nil)
+			m.Body = sdp.Offer("2", moved).Bytes()
+			if tc.qos {
+				m.Add("Require", sip.OptionPrecondition)
+				m.Body = withQoS(t, sdp.Offer("2", moved), precondition.Originating, nil)
+			}
 			ct, st := c.sendReINVITE(t, m)
 			progress := sip.NewResponse(st.Request, 183, "")
 			progress.Add("Contact", "<"+c.farContact+">")
-			progress.Add("Require", sip.Option100rel+", "+sip.OptionPrecondition)
+			progress.Add("Require", sip.Option100rel)
 			progress.Add("RSeq", "1")
 			progress.Add("Content-Type", "application/sdp")
-			progress.Body = withQoS(t, sdp.Offer("3", farMoved), precondition.Terminating, st.Request.Body)
+			progress.Body = sdp.Offer("3", farMoved).Bytes()
+			if tc.qos {
+				progress.Set("Require", sip.Option100rel+", "+sip.OptionPrecondition)
+				progress.Body = withQoS(t, sdp.Offer("3", farMoved), precondition.Terminating, st.Request.Body)
+			}
 			c.failing.down.Store(true)
 			st.Respond(progress)
 			r := next(t, ct.Responses())

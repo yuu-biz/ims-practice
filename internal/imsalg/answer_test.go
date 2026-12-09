@@ -8,20 +8,16 @@ import (
 
 func TestResponseOf(t *testing.T) {
 	tests := []struct {
-		name          string
-		status        int
-		reliable      bool
-		preconditions bool
-		want          Response
+		name     string
+		status   int
+		reliable bool
+		want     Response
 	}{
-		{"a 183 that is not reliable", 183, false, false, Unreliable},
-		{"a 183 that is not reliable, with preconditions", 183, false, true, Unreliable},
-		{"a 180 that is not reliable", 180, false, false, Unreliable},
-		{"a reliable 183", 183, true, false, Reliable},
-		{"a reliable 183 with preconditions", 183, true, true, ReliableWithPreconditions},
-		{"a 200", 200, false, false, Success},
-		{"a 200 with preconditions", 200, false, true, Success},
-		{"a 200 that names 100rel", 200, true, false, Success},
+		{"a 183 that is not reliable", 183, false, Unreliable},
+		{"a 180 that is not reliable", 180, false, Unreliable},
+		{"a reliable 183", 183, true, Reliable},
+		{"a 200", 200, false, Success},
+		{"a 200 that names 100rel", 200, true, Success},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -29,7 +25,7 @@ func TestResponseOf(t *testing.T) {
 			if tt.reliable {
 				resp.AddOption("Require", sip.Option100rel)
 			}
-			if got := ResponseOf(resp, tt.preconditions); got != tt.want {
+			if got := ResponseOf(resp); got != tt.want {
 				t.Errorf("ResponseOf = %v, want %v", got, tt.want)
 			}
 		})
@@ -46,22 +42,14 @@ func TestNext(t *testing.T) {
 	}{
 		{Unanswered, Unreliable, Previewed},
 		{Unanswered, Reliable, Answered},
-		{Unanswered, ReliableWithPreconditions, Ready},
 		{Unanswered, Success, Answered},
 		{Previewed, Unreliable, Previewed},
 		{Previewed, Reliable, Answered},
-		{Previewed, ReliableWithPreconditions, Ready},
 		{Previewed, Success, Answered},
-		// A response after the answer repeats it, preconditions or not.
+		// A response after the answer repeats it.
 		{Answered, Unreliable, Answered},
 		{Answered, Reliable, Answered},
-		{Answered, ReliableWithPreconditions, Answered},
 		{Answered, Success, Answered},
-		{Ready, Unreliable, Ready},
-		{Ready, Reliable, Ready},
-		{Ready, ReliableWithPreconditions, Ready},
-		// The request has succeeded, and the change with it.
-		{Ready, Success, Answered},
 	}
 	for _, tt := range tests {
 		t.Run(tt.from.String()+"/"+tt.r.String(), func(t *testing.T) {
@@ -83,20 +71,16 @@ func TestNextWithoutAnOffer(t *testing.T) {
 	}{
 		{Unanswered, Unreliable, Previewed},
 		{Unanswered, Reliable, Offered},
-		{Unanswered, ReliableWithPreconditions, Offered},
 		{Unanswered, Success, Answered},
 		{Previewed, Unreliable, Previewed},
 		{Previewed, Reliable, Offered},
-		{Previewed, ReliableWithPreconditions, Offered},
 		{Previewed, Success, Answered},
 		// A response after the offer repeats it.
 		{Offered, Unreliable, Offered},
 		{Offered, Reliable, Offered},
-		{Offered, ReliableWithPreconditions, Offered},
 		{Offered, Success, Answered},
 		{Answered, Unreliable, Answered},
 		{Answered, Reliable, Answered},
-		{Answered, ReliableWithPreconditions, Answered},
 		{Answered, Success, Answered},
 	}
 	for _, tt := range tests {
@@ -122,7 +106,6 @@ func TestDone(t *testing.T) {
 		{Previewed, false},
 		{Offered, true},
 		{Answered, true},
-		{Ready, true},
 	}
 	for _, tt := range tests {
 		if got := tt.a.Done(); got != tt.want {
@@ -141,8 +124,7 @@ func TestRollback(t *testing.T) {
 	}{
 		{Unanswered, true, Rollback{FacingUAC: true}},
 		{Previewed, true, Rollback{FacingUAC: true, FacingUAS: true}},
-		{Answered, true, Rollback{}},
-		{Ready, true, Rollback{FacingUAC: true, FacingUAS: true, Undo: true}},
+		{Answered, true, Rollback{FacingUAC: true, FacingUAS: true, Undo: true}},
 		{Unanswered, false, Rollback{}},
 		{Previewed, false, Rollback{FacingUAS: true}},
 		{Offered, false, Rollback{FacingUAS: true}},
@@ -192,25 +174,18 @@ func TestFailures(t *testing.T) {
 			back:   Rollback{FacingUAC: true},
 		},
 		{
-			name:      "Test peer returns 488 after answering in a reliable 183 without preconditions",
+			name:      "The far end returns 488 or 580, or 487 after a cancel, after answering in a reliable 183, with preconditions or without",
 			offer:     true,
 			responses: []Response{Reliable},
-			ending:    no2xx,
-			back:      Rollback{},
-		},
-		{
-			name:      "The far end returns 488 or 580, or 487 after a cancel, after answering with preconditions in a reliable 183",
-			offer:     true,
-			responses: []Response{ReliableWithPreconditions},
 			ending:    no2xx,
 			back:      Rollback{FacingUAC: true, FacingUAS: true, Undo: true},
 		},
 		{
-			name:      "The far end returns 580 after answering in a reliable 183 without preconditions, and a later reliable 183 sets a precondition",
+			name:      "The far end returns 580 after answering in a reliable 183, and a later reliable 183 differs",
 			offer:     true,
-			responses: []Response{Reliable, ReliableWithPreconditions},
+			responses: []Response{Reliable, Reliable},
 			ending:    no2xx,
-			back:      Rollback{},
+			back:      Rollback{FacingUAC: true, FacingUAS: true, Undo: true},
 		},
 		{
 			name:   "No final response",

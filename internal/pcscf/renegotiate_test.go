@@ -488,72 +488,6 @@ func TestRefusedAnswerOfThe2xxAfterAPreviewReleasesTheDialog(t *testing.T) {
 	}
 }
 
-// TestRejectedOfferAfterAReliableAnswerKeepsTheNewMedia: the far end
-// answers a re-INVITE of the UE in a reliable 183, which the UE
-// acknowledges, and then turns the offer down with 488. Neither SDP has
-// preconditions. An answer in a reliable provisional response is the
-// answer (RFC 3261 13.2.1), so that offer and answer are done, the change
-// counts as carried out, and it is for the UE to bring both parties to
-// one view of the session with a new offer (RFC 6141 3.3, 3.4). So
-// the PCRF keeps the authorisation of the media that were answered, and
-// each termination of the relay keeps sending where that offer and
-// answer said.
-func TestRejectedOfferAfterAReliableAnswerKeepsTheNewMedia(t *testing.T) {
-	pcrf := &fakePolicy{}
-	c := newRawINVITEWith(t, pcrf)
-	c.upCall(t)
-
-	ct, st := c.reinvite(t, "2", "2", moved)
-	farMoved := netip.MustParseAddrPort("192.0.2.99:6008")
-	progress := sip.NewResponse(st.Request, 183, "")
-	progress.Add("Contact", "<"+c.farContact+">")
-	progress.Add("Require", sip.Option100rel)
-	progress.Add("RSeq", "1")
-	progress.Add("Content-Type", "application/sdp")
-	progress.Body = sdp.Offer("3", farMoved).Bytes()
-	st.Respond(progress)
-	r := next(t, ct.Responses())
-	for r.StatusCode == 100 {
-		r = next(t, ct.Responses())
-	}
-	if r.StatusCode != 183 {
-		t.Fatalf("the UE got %d, want the reliable 183 of the far end", r.StatusCode)
-	}
-	// The PRACK acknowledges the 183 of the re-INVITE, so its RAck names
-	// the CSeq of that re-INVITE (RFC 3262 7.2).
-	prack := &sip.Message{Method: sip.PRACK, RequestURI: c.farContact}
-	prack.Add("Route", "<sip:pcscf."+domain+":5060;lr>")
-	prack.Add("Max-Forwards", "70")
-	prack.Add("From", c.st.Request.Get("From"))
-	prack.Add("To", progress.Get("To"))
-	prack.Add("Call-ID", c.st.Request.Get("Call-ID"))
-	prack.Add("CSeq", "3 PRACK")
-	prack.Add("RAck", "1 2 INVITE")
-	pct, err := c.ue.SendRequest(prack, sip.Destination{Transport: sip.UDP, Addr: c.pcscf.LocalAddr()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := final(t, pct.Responses(), 3*time.Second); got.StatusCode != 200 {
-		t.Fatalf("the PRACK got %d, want the 200 of the far end", got.StatusCode)
-	}
-	wantAuthorised(t, pcrf, "for the answer of the reliable 183", moved)
-
-	st.Respond(sip.NewResponse(st.Request, 488, ""))
-	if got := final(t, ct.Responses(), 3*time.Second); got.StatusCode != 488 {
-		t.Fatalf("the re-INVITE got %d, want the 488 of the far end", got.StatusCode)
-	}
-	wantAuthorised(t, pcrf, "after the 488", moved)
-	if got := c.relay.remote("1", agw.Access); got != moved {
-		t.Errorf("the access termination sends to %v after the 488, want %v of the answered offer", got, moved)
-	}
-	if got := c.relay.remote("1", agw.Core); got != farMoved {
-		t.Errorf("the core termination sends to %v after the 488, want %v of the reliable answer", got, farMoved)
-	}
-	if n := c.relay.held(); n != 1 {
-		t.Errorf("the relay holds %d contexts after the 488, want the one of the call", n)
-	}
-}
-
 // withQoS is the SDP of s with the segmented QoS preconditions of a
 // VoLTE UE on its audio stream (TS 24.229 6.1.2, 6.1.3): mandatory for
 // the segment of the writer and optional for the other one, as the
@@ -580,26 +514,34 @@ func withQoS(t *testing.T, s sdp.Session, role precondition.Role, offer []byte) 
 	return s.Bytes()
 }
 
-// readyWithPreconditions has the UE of c offer its media at ueMoved in a
-// re-INVITE with preconditions, and the far end answer it at farMoved
-// with preconditions in a reliable 183, which the UE acknowledges with a
-// PRACK that reaches the far end (RFC 3262, RFC 3312). It returns the transaction of the UE and
-// the one that the far end answers by hand, with the re-INVITE waiting
-// for its final response.
-func (c *rawINVITE) readyWithPreconditions(t *testing.T, pcrf *fakePolicy, ueMoved, farMoved netip.AddrPort) (*sip.ClientTransaction, *sip.ServerTransaction) {
+// answerInAReliable183 has the UE of c offer its media at ueMoved in a
+// re-INVITE, and the far end answer it at farMoved in a reliable 183,
+// which the UE acknowledges with a PRACK that reaches the far end (RFC
+// 3262). With qos, the offer and the answer set the preconditions of a
+// VoLTE UE (RFC 3312). It returns the transaction of the UE and the one
+// that the far end answers by hand, with the re-INVITE waiting for its
+// final response.
+func (c *rawINVITE) answerInAReliable183(t *testing.T, pcrf *fakePolicy, ueMoved, farMoved netip.AddrPort, qos bool) (*sip.ClientTransaction, *sip.ServerTransaction) {
 	t.Helper()
 	m := c.inDialog(sip.INVITE, "2")
 	m.Add("Contact", c.st.Request.Get("Contact"))
-	m.Add("Require", sip.OptionPrecondition)
 	m.Add("Content-Type", "application/sdp")
-	m.Body = withQoS(t, sdp.Offer("2", ueMoved), precondition.Originating, nil)
+	m.Body = sdp.Offer("2", ueMoved).Bytes()
+	if qos {
+		m.Add("Require", sip.OptionPrecondition)
+		m.Body = withQoS(t, sdp.Offer("2", ueMoved), precondition.Originating, nil)
+	}
 	ct, st := c.sendReINVITE(t, m)
 	progress := sip.NewResponse(st.Request, 183, "")
 	progress.Add("Contact", "<"+c.farContact+">")
-	progress.Add("Require", sip.Option100rel+", "+sip.OptionPrecondition)
+	progress.Add("Require", sip.Option100rel)
 	progress.Add("RSeq", "1")
 	progress.Add("Content-Type", "application/sdp")
-	progress.Body = withQoS(t, sdp.Offer("3", farMoved), precondition.Terminating, st.Request.Body)
+	progress.Body = sdp.Offer("3", farMoved).Bytes()
+	if qos {
+		progress.Set("Require", sip.Option100rel+", "+sip.OptionPrecondition)
+		progress.Body = withQoS(t, sdp.Offer("3", farMoved), precondition.Terminating, st.Request.Body)
+	}
 	st.Respond(progress)
 	r := next(t, ct.Responses())
 	for r.StatusCode == 100 {
@@ -628,22 +570,36 @@ func (c *rawINVITE) readyWithPreconditions(t *testing.T, pcrf *fakePolicy, ueMov
 	return ct, st
 }
 
-// TestRejectedOfferAfterAReliableAnswerWithPreconditionsGoesBack: the UE
-// offers a new port in a re-INVITE with preconditions, and the far end
-// answers with preconditions in a reliable 183, which the UE
-// acknowledges. That offer and answer only make the new media ready,
-// and the change counts as carried out only once the media use them
-// (RFC 6141 3.3). The far end then ends the re-INVITE with 488, or with
-// the 580 of a UE that cannot reserve the resources (TS 24.229 6.1.4.3),
-// and has carried nothing out: the session is as it was before the
-// re-INVITE (RFC 3261 14.1). So both terminations of the relay go back
-// to the media of the INVITE before the response goes on, the Dialog
-// keeps those media as the last offer and answer, and the PCRF gets the
-// service information of those media again (TS 29.214 4.4.2), having got
-// that of the answer of the 183 (A.1).
-func TestRejectedOfferAfterAReliableAnswerWithPreconditionsGoesBack(t *testing.T) {
-	for _, status := range []int{488, 580} {
-		t.Run(strconv.Itoa(status), func(t *testing.T) {
+// TestRejectedOfferAfterAReliableAnswerGoesBack: the UE offers a new
+// port in a re-INVITE, and the far end answers it at a new port of its
+// own in a reliable 183, which the UE acknowledges. That offer and
+// answer are done (RFC 3261 13.2.1, RFC 3262 5). The far end then ends
+// the re-INVITE with 488, or with the 580 of a UE that cannot reserve
+// the resources (TS 24.229 6.1.4.3). The error leaves the session as it
+// was before the re-INVITE (RFC 3261 14.1, RFC 6337 3.4), with
+// preconditions or without: without them the change counted as executed
+// (RFC 6141 3.3), and the far end asks with the error to have it undone
+// (RFC 6141 3.2). So both terminations of the relay go back to the media
+// of the INVITE before the response goes on, the Dialog keeps those
+// media as the last offer and answer, and the PCRF gets the service
+// information of those media again (TS 29.214 4.4.2), having got that of
+// the answer of the 183 (A.1).
+//
+// Where the change was executed, the UE then offers the session before
+// the re-INVITE anew (RFC 6141 3.4). That re-INVITE and its 200 go
+// through the relay as any other, and leave the relay, the Dialog and
+// the PCRF at the same media.
+func TestRejectedOfferAfterAReliableAnswerGoesBack(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		qos    bool
+		status int
+	}{
+		{"488 without preconditions", false, 488},
+		{"488 with preconditions", true, 488},
+		{"580 with preconditions", true, 580},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			pcrf := &fakePolicy{}
 			c := newRawINVITEWith(t, pcrf)
 			c.upCall(t)
@@ -651,32 +607,59 @@ func TestRejectedOfferAfterAReliableAnswerWithPreconditionsGoesBack(t *testing.T
 			authorised := len(pcrf.mediaRequests())
 
 			farMoved := netip.MustParseAddrPort("192.0.2.99:6008")
-			ct, st := c.readyWithPreconditions(t, pcrf, moved, farMoved)
+			ct, st := c.answerInAReliable183(t, pcrf, moved, farMoved, tc.qos)
 
-			st.Respond(sip.NewResponse(st.Request, status, ""))
-			if got := final(t, ct.Responses(), 3*time.Second); got.StatusCode != status {
-				t.Fatalf("the re-INVITE got %d, want the %d of the far end", got.StatusCode, status)
+			st.Respond(sip.NewResponse(st.Request, tc.status, ""))
+			if got := final(t, ct.Responses(), 3*time.Second); got.StatusCode != tc.status {
+				t.Fatalf("the re-INVITE got %d, want the %d of the far end", got.StatusCode, tc.status)
 			}
-			if got := c.relay.remote("1", agw.Access); got != ueMedia {
-				t.Errorf("the access termination sends to %v after the %d, want %v of the INVITE again", got, status, ueMedia)
+			after := "after the " + strconv.Itoa(tc.status)
+			wantAt := func(when string) {
+				t.Helper()
+				if got := c.relay.remote("1", agw.Access); got != ueMedia {
+					t.Errorf("the access termination sends to %v %s, want %v of the INVITE", got, when, ueMedia)
+				}
+				if got := c.relay.remote("1", agw.Core); got != coreMedia {
+					t.Errorf("the core termination sends to %v %s, want %v of the answer to the INVITE", got, when, coreMedia)
+				}
+				d := c.dialog(t)
+				if d.Relay == nil || d.Relay.AccessRemote != ueMedia || d.Relay.CoreRemote != coreMedia {
+					t.Errorf("the Dialog keeps %+v as the last offer and answer %s, want %v and %v of the INVITE", d.Relay, when, ueMedia, coreMedia)
+				}
+				wantAuthorised(t, pcrf, when, ueMedia)
+				if d.Authorized == nil || audio(t, d.Authorized.SDP.Offer) != ueMedia {
+					t.Errorf("the Dialog keeps %+v as the media that the PCRF has %s, want those of the INVITE", d.Authorized, when)
+				}
+				if n := c.relay.held(); n != 1 {
+					t.Errorf("the relay holds %d contexts %s, want the one of the call", n, when)
+				}
 			}
-			if got := c.relay.remote("1", agw.Core); got != coreMedia {
-				t.Errorf("the core termination sends to %v after the %d, want %v of the answer to the INVITE again", got, status, coreMedia)
-			}
-			d := c.dialog(t)
-			if d.Relay == nil || d.Relay.AccessRemote != ueMedia || d.Relay.CoreRemote != coreMedia {
-				t.Errorf("the Dialog keeps %+v as the last offer and answer, want %v and %v of the INVITE", d.Relay, ueMedia, coreMedia)
-			}
+			wantAt(after)
 			if n := len(pcrf.mediaRequests()); n != authorised+2 {
 				t.Errorf("the PCRF got %d service information for the re-INVITE, want two: the answer of the 183, and the media before it again", n-authorised)
 			}
-			wantAuthorised(t, pcrf, "after the "+strconv.Itoa(status), ueMedia)
-			if d.Authorized == nil || audio(t, d.Authorized.SDP.Offer) != ueMedia {
-				t.Errorf("the Dialog keeps %+v as the media that the PCRF has, want those of the INVITE", d.Authorized)
+			t.Logf("%s: core termination told %v, access termination told %v", after,
+				remotes(c.relay.modified("1", agw.Core)), remotes(c.relay.modified("1", agw.Access)))
+
+			ct, st = c.reinvite(t, "4", "4", ueMedia)
+			resync := sip.NewResponse(st.Request, 200, "")
+			resync.Add("Contact", "<"+c.farContact+">")
+			resync.Add("Content-Type", "application/sdp")
+			resync.Body = sdp.Offer("4", coreMedia).Bytes()
+			st.Respond(resync)
+			if got := final(t, ct.Responses(), 3*time.Second); got.StatusCode != 200 {
+				t.Fatalf("the re-INVITE that offers the session anew got %d, want the 200 of the far end", got.StatusCode)
 			}
-			if n := c.relay.held(); n != 1 {
-				t.Errorf("the relay holds %d contexts after the %d, want the one of the call", n, status)
+			c.ack("4")
+			if m := nextRequest(t, "the far end", c.farGot); m.Method != sip.ACK {
+				t.Fatalf("the far end got %s, want the ACK of the re-INVITE that offers the session anew", m.Method)
 			}
+			wantAt("after the re-INVITE that offers the session anew")
+			if n := len(pcrf.mediaRequests()); n != authorised+3 {
+				t.Errorf("the PCRF got %d service information since the INVITE, want three: the answer of the 183, the media before it again, and the answer of the new re-INVITE", n-authorised)
+			}
+			noRequest(t, "the far end", c.farGot)
+			noRequest(t, "the UE", c.ueGot)
 		})
 	}
 }
@@ -694,7 +677,7 @@ func TestRefusedAnswerOfThe2xxAfterAReliableAnswerWithPreconditionsKeepsTheCall(
 	c := newRawINVITEWith(t, pcrf)
 	c.upCall(t)
 	farMoved := netip.MustParseAddrPort("192.0.2.99:6008")
-	ct, st := c.readyWithPreconditions(t, pcrf, moved, farMoved)
+	ct, st := c.answerInAReliable183(t, pcrf, moved, farMoved, true)
 
 	c.relay.refuseModify(agw.Core)
 	answer := sip.NewResponse(st.Request, 200, "")

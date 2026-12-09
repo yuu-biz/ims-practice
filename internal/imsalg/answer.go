@@ -46,25 +46,18 @@ const (
 	// well as the new one since it sent the offer (RFC 3264 8.3.1), so
 	// sending there again takes nothing from it.
 	Offered
-	// Answered is a request whose answer a 2xx, or a reliable provisional
-	// response without preconditions, has carried, or a re-INVITE without
-	// an offer whose offer the PRACK has answered. The offer and answer
-	// are done, and the change counts as executed (RFC 6141 3.3), so a
-	// UAS that follows that clause answers the re-INVITE with a 2xx. When
-	// an error response comes all the same, the UAC takes the session
-	// before the re-INVITE again (RFC 3261 14.1, RFC 6337 3.4) and offers
-	// it anew (RFC 6141 3.4). Rollback keeps the change until that offer
-	// comes (SIMPLIFIED there).
+	// Answered is a request whose answer a 2xx or a reliable provisional
+	// response has carried, or a re-INVITE without an offer whose offer
+	// the PRACK has answered. The offer and answer are done. When an error
+	// response comes all the same, it takes the session back to that
+	// before the re-INVITE (Rollback): that holds with preconditions or
+	// without, whether the change counts as executed or not (RFC 6141
+	// 3.2, 3.3).
 	Answered
-	// Ready is a request whose answer a reliable provisional response
-	// with preconditions has carried. The offer and answer are done, but
-	// they only make the new media ready to be used (RFC 6141 3.3): until
-	// a 2xx comes, an error response says that the UAS executed nothing.
-	Ready
 )
 
 func (a Answer) String() string {
-	return [...]string{"Unanswered", "Previewed", "Offered", "Answered", "Ready"}[a]
+	return [...]string{"Unanswered", "Previewed", "Offered", "Answered"}[a]
 }
 
 // Response is the kind of a response to the request, a provisional
@@ -76,31 +69,23 @@ const (
 	// may show the answer before the response that carries it (RFC 3261
 	// 13.2.1).
 	Unreliable Response = iota
-	// Reliable is a reliable provisional response whose session
-	// description sets no precondition.
+	// Reliable is a reliable provisional response.
 	Reliable
-	// ReliableWithPreconditions is a reliable provisional response whose
-	// session description sets a precondition.
-	ReliableWithPreconditions
 	// Success is a 2xx.
 	Success
 )
 
 func (r Response) String() string {
-	return [...]string{"Unreliable", "Reliable", "Reliable with preconditions", "Success"}[r]
+	return [...]string{"Unreliable", "Reliable", "Success"}[r]
 }
 
 // ResponseOf is the kind of resp, a provisional response or a 2xx.
-// preconditions is whether its session description sets a precondition,
-// which the node tells from the SDP that it reads.
-func ResponseOf(resp *sip.Message, preconditions bool) Response {
+func ResponseOf(resp *sip.Message) Response {
 	switch {
 	case resp.StatusCode/100 == 2:
 		return Success
 	case !sip.ReliableNonFailure(resp):
 		return Unreliable
-	case preconditions:
-		return ReliableWithPreconditions
 	}
 	return Reliable
 }
@@ -112,10 +97,9 @@ func ResponseOf(resp *sip.Message, preconditions bool) Response {
 // response carries the answer, or the offer of a re-INVITE without one
 // (RFC 3261 13.2.1). Once one has, the session description of a later
 // response repeats it (Done): the UAC ignores that description, and
-// takes it as the first one when it differs (RFC 6337 3.1.1), so
-// preconditions in it make nothing Ready. Only a 2xx moves on a request
-// that is Ready or Offered: the request has succeeded, and the change
-// with it.
+// takes it as the first one when it differs (RFC 6337 3.1.1). Only a
+// 2xx moves on a request that is Offered: the request has succeeded,
+// and the change with it.
 func (a Answer) Next(r Response, offerInRequest bool) Answer {
 	switch {
 	case r == Success:
@@ -126,8 +110,6 @@ func (a Answer) Next(r Response, offerInRequest bool) Answer {
 		return Previewed
 	case !offerInRequest:
 		return Offered
-	case r == ReliableWithPreconditions:
-		return Ready
 	}
 	return Answered
 }
@@ -150,7 +132,7 @@ func (a Answer) AnswerInPRACK() Answer {
 // tell such a response from the one that carries the answer or the
 // offer.
 func (a Answer) Done() bool {
-	return a == Offered || a == Answered || a == Ready
+	return a == Offered || a == Answered
 }
 
 // Rollback is what the IMS-ALG puts back when a request within a dialog
@@ -173,22 +155,20 @@ type Rollback struct {
 	// before the request, and what the IMS-ALG keeps of them, such as the
 	// media that the PCRF has authorised, goes back there.
 	//
-	// The offers and answers that another request within the re-INVITE,
-	// such as an UPDATE, has done since go too. After the error the UAC
-	// has the session parameters before the re-INVITE again, though
-	// offers and answers were done in between (RFC 3261 14.1, RFC 6337
-	// 3.4, RFC 6141 3.1). When a change had been executed, it then sends
-	// a new offer as close to them as it can, so that both parties have
-	// one view of the session (RFC 6141 3.4, RFC 6337 3.4), and that offer
-	// goes through the relay as any other. So each termination goes back
-	// from where it sends when the request fails, also one that only that
-	// other request moved. An UPDATE whose offer and answer came with
-	// preconditions, such as the one that tells that the resources are
-	// reserved (RFC 3312 7), executes nothing either (RFC 6141 3.3), and
-	// the error says what both parties hold. One without preconditions
-	// has executed a change (the same clause), and a UAS that follows that
-	// clause would have sent a 2xx: the error comes from a UAS that does
-	// not, or after messages that crossed (RFC 6141 3.4, 3.7).
+	// An error response to a re-INVITE leaves no state changed by the
+	// re-INVITE or by any transaction within it (RFC 6141 3.1), and the
+	// session parameters are those before it, though offers and answers
+	// were done in between and media has flowed with them (RFC 3261 14.1,
+	// RFC 6337 3.4). The UAS that sends that error after it executed a
+	// change asks with it to have the change undone (RFC 6141 3.2), and
+	// the UAC that gets it takes the session before the re-INVITE again
+	// (RFC 6141 3.7). So both parties take their media there once the
+	// error has passed the IMS-ALG, which puts the relay there too, also
+	// each termination that only another request within the re-INVITE,
+	// such as an UPDATE, moved. Whether the change was executed only
+	// decides whether the UAC then offers that session anew, so that both
+	// parties surely hold one view of it (RFC 6141 3.4): that offer goes
+	// through the relay as any other.
 	Undo bool
 }
 
@@ -196,38 +176,23 @@ type Rollback struct {
 // with an offer of its own when offerInRequest is set, and a re-INVITE
 // without one otherwise, whose offer comes in a response.
 //
-// SIMPLIFIED: RFC 6141 3.3. With preconditions, the change also counts
-// as executed once a party has sent or received media with the new
-// parameters, or once an offer and answer without preconditions are done
-// in another request within the re-INVITE, such as an UPDATE. Answer has
-// no input for either: the IMS-ALG does not ask the relay whether such
-// media has passed, and does not look at the other requests within the
-// re-INVITE. So a Ready request is undone after the error as one that
-// executed nothing, also when such an UPDATE has executed the change,
-// rather than kept as an Answered one is. The UAC takes the session
-// before the re-INVITE again either way (Undo). Nor does it take back the offer that a re-INVITE without one
-// gets in a reliable provisional response, and the answer in its PRACK,
-// when they came with preconditions: once the PRACK has answered that
-// offer, the request is Answered and puts nothing back.
-//
-// SIMPLIFIED: RFC 6141 3.4. An Answered request puts nothing back when
-// it fails. A UAS that follows RFC 6141 3.3 answers such a re-INVITE
-// with a 2xx, so an error response comes from one that does not, or
-// after messages that crossed (RFC 6141 3.7). The UAC then takes the
-// session before the re-INVITE again (RFC 3261 14.1, RFC 6337 3.4) and
-// offers it anew, as close to it as it can. The relay keeps sending
-// each party's media where the answer said, and what the IMS-ALG keeps
-// of that answer, such as the media that the PCRF has authorised, stays,
-// until that offer passes and moves them as any other.
+// SIMPLIFIED: RFC 3261 14.1. A re-INVITE without an offer puts nothing
+// back once the PRACK has answered the offer that a reliable provisional
+// response to it carried: the relay keeps sending where that offer and
+// answer said, and what the IMS-ALG keeps of them, such as the media
+// that the PCRF has authorised, stays, though the error takes the
+// session back to that before the re-INVITE (RFC 6141 3.1). No node of
+// this project sends a re-INVITE without an offer, and its answer comes
+// in a PRACK, which may pass another instance of the node while the
+// error passes this one: undoing it would need the node to order the
+// two in the store. Until the PRACK, the offer is no offer and answer,
+// and it goes back.
 func (a Answer) Rollback(offerInRequest bool) Rollback {
-	switch {
-	case a == Answered:
-		// The change is executed, and stays until the UAC offers anew.
-		return Rollback{}
-	case !offerInRequest:
+	if !offerInRequest {
 		// Only the session description of a response has moved the relay,
-		// and no offer and answer is done.
+		// and no offer and answer is done, unless the PRACK has answered
+		// the offer of a reliable one.
 		return Rollback{FacingUAS: a == Previewed || a == Offered}
 	}
-	return Rollback{FacingUAC: true, FacingUAS: a != Unanswered, Undo: a == Ready}
+	return Rollback{FacingUAC: true, FacingUAS: a != Unanswered, Undo: a == Answered}
 }
