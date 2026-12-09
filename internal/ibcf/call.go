@@ -503,8 +503,9 @@ func (c *call) offeredBy(d interconnect.Direction) netip.AddrPort {
 // that offer. The RAck of prack names the request of that response (RFC
 // 3262 7.2). Any other PRACK with SDP carries an offer of its own. Once
 // that PRACK has answered the offer, the offer and answer are done
-// (imsalg.Answer.AnswerInPRACK), and they stay though the request of the
-// response then gets no 2xx (a SIMPLIFIED of imsalg.Answer.Rollback).
+// (imsalg.Answer.AnswerInPRACK). When the request of the response then
+// gets no 2xx all the same, rollBack undoes them, as it undoes an answer
+// in a reliable provisional response to a request that offers.
 //
 // The request may have got its final response other than 2xx first, and
 // the offer is then withdrawn (rollBack). The PRACK may still come: the
@@ -579,9 +580,10 @@ func (c *call) Refused(req *sip.Message, d b2bua.Direction, status int) {
 // releases the call (ok false).
 //
 // That holds also after an answer in a reliable provisional response to
-// req, with preconditions or without: the offer and answer are done,
-// and the error takes both sides back to the session before req all the
-// same (RFC 6337 3.4, RFC 6141 3.1, 3.2; imsalg.Answered). Both
+// req, with preconditions or without, and after the PRACK that answered
+// the offer of one to a re-INVITE without an offer: the offer and answer
+// are done, and the error takes the session back to that before req all
+// the same (RFC 6337 3.4, RFC 6141 3.1, 3.2; imsalg.Answered). Both
 // terminations go back where the offer and answer before req said, and
 // those are the last ones again (rollBack). When the change had been
 // executed, the UAC of req then offers that session anew (RFC 6141 3.4),
@@ -623,7 +625,11 @@ func (c *call) Unanswered(req *sip.Message, d b2bua.Direction) bool {
 // req. That is how this implementation follows the error response that
 // rolls the offer and answer back (RFC 6337 2.3): RFC 3262 3 still has
 // the UAS process a PRACK of that response that comes later, and such a
-// PRACK goes on without moving the TrGW (prackAnswers).
+// PRACK goes on without moving the TrGW (prackAnswers). An error
+// response that rollBack takes while a PRACK that prackAnswers has let
+// answer is still on its way to the TrGW leaves the offer and answer of
+// that PRACK, which throughTrGW and agree then set: the UAS sent that
+// error before it had the answer.
 func (c *call) rollBack(req *sip.Message, d interconnect.Direction) []Side {
 	from, to := facing(d)
 	c.mediaMu.Lock()

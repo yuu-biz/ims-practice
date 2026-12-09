@@ -450,18 +450,21 @@ func TestFailedReINVITEWithoutAnOfferAfterAPreviewGoesBack(t *testing.T) {
 	}
 }
 
-// TestFailedReINVITEWithoutAnOfferAfterAPreviewAndAReliableOfferKeepsTheOffer:
+// TestFailedReINVITEWithoutAnOfferAfterAPreviewAndAReliableOfferGoesBack:
 // the far end shows an offer in a 183 that is not reliable, which moves
 // the core termination, then carries its offer in a reliable 183, with
 // preconditions or without, which the UE answers in its PRACK (RFC 3262
 // 5), and then turns the re-INVITE down with 488. That offer and answer
-// are done, and nothing of the reliable 183 goes back: the termination
-// keeps sending where its offer said, not where the 183 before it, or
-// the INVITE, said.
-func TestFailedReINVITEWithoutAnOfferAfterAPreviewAndAReliableOfferKeepsTheOffer(t *testing.T) {
+// are done, and the PCRF has their media (TS 29.214 A.1), yet the error
+// leaves the session as it was before the re-INVITE (RFC 3261 14.1, RFC
+// 6141 3.1, RFC 6337 3.4). So both terminations go back where the
+// INVITE and its answer said, the Dialog keeps those addresses, and the
+// PCRF gets the media of the INVITE again (TS 29.214 4.4.2).
+func TestFailedReINVITEWithoutAnOfferAfterAPreviewAndAReliableOfferGoesBack(t *testing.T) {
 	for _, preconditions := range []bool{false, true} {
 		t.Run(fmt.Sprintf("preconditions=%t", preconditions), func(t *testing.T) {
-			c := newRawINVITEWith(t, &fakePolicy{})
+			pcrf := &fakePolicy{}
+			c := newRawINVITEWith(t, pcrf)
 			c.upCall(t)
 
 			ct, st := c.reinviteWithoutOffer(t, "2")
@@ -484,6 +487,7 @@ func TestFailedReINVITEWithoutAnOfferAfterAPreviewAndAReliableOfferKeepsTheOffer
 			if r := next(t, ct.Responses()); r.StatusCode != 183 {
 				t.Fatalf("the UE got %d, want the reliable 183 with the offer", r.StatusCode)
 			}
+			authorised := len(pcrf.mediaRequests())
 			prack := c.inDialog(sip.PRACK, "3")
 			prack.Add("RAck", "1 2 INVITE")
 			prack.Add("Content-Type", "application/sdp")
@@ -498,16 +502,34 @@ func TestFailedReINVITEWithoutAnOfferAfterAPreviewAndAReliableOfferKeepsTheOffer
 			if m := nextRequest(t, "the far end", c.farGot); m.Method != sip.PRACK {
 				t.Fatalf("the far end got %s, want the PRACK with the answer", m.Method)
 			}
+			if a, c := c.relay.remote("1", agw.Access), c.relay.remote("1", agw.Core); a != ueMoved || c != farMoved {
+				t.Fatalf("the relay sends to the UE at %v and to the far end at %v after the PRACK, want %v and %v", a, c, ueMoved, farMoved)
+			}
+			if n := len(pcrf.mediaRequests()) - authorised; n != 1 {
+				t.Fatalf("the PCRF got %d service information for the PRACK, want one: its answer", n)
+			}
+			authorised++
 
 			st.Respond(sip.NewResponse(st.Request, 488, ""))
 			if r := final(t, ct.Responses(), 3*time.Second); r.StatusCode != 488 {
 				t.Fatalf("the re-INVITE got %d, want the 488 of the far end", r.StatusCode)
 			}
-			if got := c.relay.remote("1", agw.Core); got != farMoved {
-				t.Errorf("the core termination sends to %v after the 488, want %v of the reliable 183", got, farMoved)
+			if got := c.relay.remote("1", agw.Core); got != coreMedia {
+				t.Errorf("the core termination sends to %v after the 488, want %v of the answer to the INVITE again", got, coreMedia)
 			}
-			if got := c.relay.remote("1", agw.Access); got != ueMoved {
-				t.Errorf("the access termination sends to %v after the 488, want %v of the PRACK", got, ueMoved)
+			if got := c.relay.remote("1", agw.Access); got != ueMedia {
+				t.Errorf("the access termination sends to %v after the 488, want %v of the INVITE again", got, ueMedia)
+			}
+			d := c.dialog(t)
+			if d.Relay == nil || d.Relay.AccessRemote != ueMedia || d.Relay.CoreRemote != coreMedia {
+				t.Errorf("the Dialog keeps %+v as the last offer and answer after the 488, want %v and %v of the INVITE", d.Relay, ueMedia, coreMedia)
+			}
+			if n := len(pcrf.mediaRequests()) - authorised; n != 1 {
+				t.Errorf("the PCRF got %d service information for the 488, want one: the media before the re-INVITE", n)
+			}
+			wantAuthorised(t, pcrf, "after the 488", ueMedia)
+			if d.Authorized == nil || audio(t, d.Authorized.SDP.Offer) != ueMedia {
+				t.Errorf("the Dialog keeps %+v as the media that the PCRF has, want those of the INVITE", d.Authorized)
 			}
 			noRequest(t, "the far end", c.farGot)
 			noRequest(t, "the UE", c.ueGot)

@@ -245,17 +245,17 @@ PCRF が変わったサービス情報を受け取るのは、そのあとです
 
 ```go
 func (a Answer) Rollback(offerInRequest bool) Rollback {
-	if !offerInRequest {
-		// Only the session description of a response has moved the relay,
-		// and no offer and answer is done, unless the PRACK has answered
-		// the offer of a reliable one.
+	switch {
+	case a == Answered:
+		return Rollback{FacingUAC: true, FacingUAS: true, Undo: true}
+	case !offerInRequest:
 		return Rollback{FacingUAS: a == Previewed || a == Offered}
 	}
-	return Rollback{FacingUAC: true, FacingUAS: a != Unanswered, Undo: a == Answered}
+	return Rollback{FacingUAC: true, FacingUAS: a != Unanswered}
 }
 ```
 
-アンサーがまだ無いとき（`Unanswered`）に中継ノードを動かしたのは、要求のオファーだけです。そのため、UAC に面したターミネーションだけを戻します。信頼性のない 183 のあと（`Previewed`）は、もう一方も戻します。成立したアンサーのあと（`Answered`）は両方を戻し、`Undo` は、成立したオファーとアンサーを無かったことにするという意味です。オファーの無い re-INVITE で戻すものがあるのは、オファーとアンサーがまだ成立していないときだけです。信頼性のない 183 のあと（`Previewed`）と、信頼性のある 183 のオファーにまだ PRACK が答えていないとき（`Offered`）です。PRACK がそのオファーに答えたあとは何も戻しません。これはこの実装の簡略化です（コードの `SIMPLIFIED:`）。これは後の [オファーの無い re-INVITE](#オファーの無い-re-invite) で扱います。
+アンサーがまだ無いとき（`Unanswered`）に中継ノードを動かしたのは、要求のオファーだけです。そのため、UAC に面したターミネーションだけを戻します。信頼性のない 183 のあと（`Previewed`）は、もう一方も戻します。成立したアンサーのあと（`Answered`）は両方を戻し、`Undo` は、成立したオファーとアンサーを無かったことにするという意味です。オファーの無い re-INVITE では、オファーとアンサーがまだ成立していないあいだは、応答が動かしたターミネーションだけを戻します。信頼性のない 183 のあと（`Previewed`）と、信頼性のある 183 のオファーにまだ PRACK が答えていないとき（`Offered`）です。PRACK がそのオファーに答えると、オファーとアンサーは成立し（`Answered`）、オファーのある要求と同じように取り消します。これは後の [オファーの無い re-INVITE](#オファーの無い-re-invite) で扱います。
 
 戻す操作は `goBack` です。
 
@@ -572,8 +572,9 @@ re-INVITE への応答は、`offerInResponse` の次の部分を通ります。
 		//
 		// Whether the PRACK has answered, and the withdrawal of the offer
 		// when it has not, are one step in the Store: a PRACK that crosses
-		// the final response either answered first, and nothing goes back,
-		// or finds the offer Withdrawn, and changes nothing.
+		// the final response either answered first, and its offer and
+		// answer go back with the re-INVITE, or finds the offer Withdrawn,
+		// and changes nothing.
 		now, known, err := p.store.UpdateDialog(context.Background(), d.Key, func(now *Dialog) {
 			if stage != imsalg.Offered || now.answeredInPRACK(cseq.Number, toUE) {
 				return
@@ -592,14 +593,30 @@ re-INVITE への応答は、`offerInResponse` の次の部分を通ります。
 			}
 			rc = now.Relay
 		}
-		if stage.Rollback(false).FacingUAS && !p.goBack(rc, side, moved, log) {
+		back := stage.Rollback(false)
+		if back.Undo {
+			// takeBack has the Dialog and the PCRF have the offer and answer
+			// before the re-INVITE again, and both terminations go back
+			// there from where the Dialog had them send until then: the one
+			// facing the party that offered from its offer, the other from
+			// the answer of the PRACK.
+			if kept := p.takeBack(d, log); kept != nil {
+				rc = kept
+			}
+			uac := facingSender(toUE)
+			if rc != nil && (!p.goBack(d.Relay, uac, rc.agreed(uac), log) || !p.goBack(d.Relay, side, rc.agreed(side), log)) {
+				releasing = releaseWhenEnded
+			}
+			return
+		}
+		if back.FacingUAS && !p.goBack(rc, side, moved, log) {
 			releasing = releaseWhenEnded
 		}
 ```
 
-ダイアログの記録は、信頼性のある 183 が通ったときに、オファーのアドレスを成立したものとして受け取っています。PRACK がまだオファーに答えていなければ、保存先の同じ 1 回の更新で、記録を re-INVITE の前のアドレスに戻します。ただし、その側でほかの要求がオファーとアンサーをすでに終えていれば戻しません。そのあと `goBack` がターミネーションをそこへ戻します（`internal/pcscf/interleave_test.go` の `TestReINVITEWithoutAnOfferThatFailsBeforeThePRACKGoesBack`）。PRACK がもう答えていれば、`AnswerInPRACK` が段階を `Answered` にします。プリコンディションの有無を問わず、そのオファーとアンサーは成立しており、`Rollback` は何も返しません。これはこの実装の簡略化です。
+ダイアログの記録は、信頼性のある 183 が通ったときに、オファーのアドレスを成立したものとして受け取っています。PRACK がまだオファーに答えていなければ、保存先の同じ 1 回の更新で、記録を re-INVITE の前のアドレスに戻します。ただし、その側でほかの要求がオファーとアンサーをすでに終えていれば戻しません。そのあと `goBack` がターミネーションをそこへ戻します（`internal/pcscf/interleave_test.go` の `TestReINVITEWithoutAnOfferThatFailsBeforeThePRACKGoesBack`）。PRACK がもう答えていれば、`AnswerInPRACK` が段階を `Answered` にします。プリコンディションの有無を問わず、そのオファーとアンサーは成立していますが、誤りの応答のあとのセッションは re-INVITE の前のものです（RFC 3261 14.1、RFC 6141 3.1）。そこで `Rollback` は、オファーのある re-INVITE への信頼性のある 183 にアンサーが入ったあとと同じく、両方のターミネーションと `Undo` を返します。`takeBack` がダイアログの記録と PCRF を `d` に戻し、各ターミネーションは、記録の上で送っていた先から戻ります。相手に面したほうはそのオファーから、もう一方は PRACK のアンサーから戻ります（`internal/pcscf/offerless_test.go` の `TestFailedReINVITEWithoutAnOfferAfterAPreviewAndAReliableOfferGoesBack`）。1 つだけ行き違いが残ります。`answeringPRACK` を含む保存先の更新がアンサーを記録してから、`answerInRequest` が中継ノードを動かし、記録を書き、PCRF に伝えるまでには間があります。そのあいだに誤りの応答が通ると、オファーとアンサーを取り消したあとで、PRACK の書き込みがそれを元に戻します。このような誤りの応答は、UAS がアンサーを受け取る前に送ったものです。
 
-同じ 1 回の更新で、記録が持つオファーに `Withdrawn` の印を付け、記録に残しておきます。UE は、誤りの応答が届く前に、アンサーを入れた PRACK を送っていることがあります。相手は、最終応答を送ったあとに来たその 183 の PRACK も処理するので（RFC 3262 3）、その PRACK は先へ渡ります。`answeringPRACK` はその PRACK にもこのオファーを見つけるので、PRACK の SDP が PRACK 自身のオファーとして `renegotiate` へ行くことはありません。セッションは re-INVITE の前のものなので、その SDP は何にも答えていません。`answerInRequest` は、その SDP が UE ではなく中継ノードを示すように書き換えるだけで（`showRelay`）、中継ノードを動かさず、記録を変えず、PCRF にも伝えません（`TestPRACKAfterTheFailureOfItsReINVITEChangesNothing`）。PRACK が答えたかどうかを読むことと、オファーに印を付けることは、保存先の同じ 1 回の更新です。そのため、誤りの応答と行き違った PRACK は、先に答えていて何も戻らないか、印の付いたオファーを見つけて何も変えないかの、どちらかになります。
+同じ 1 回の更新で、記録が持つオファーに `Withdrawn` の印を付け、記録に残しておきます。UE は、誤りの応答が届く前に、アンサーを入れた PRACK を送っていることがあります。相手は、最終応答を送ったあとに来たその 183 の PRACK も処理するので（RFC 3262 3）、その PRACK は先へ渡ります。`answeringPRACK` はその PRACK にもこのオファーを見つけるので、PRACK の SDP が PRACK 自身のオファーとして `renegotiate` へ行くことはありません。セッションは re-INVITE の前のものなので、その SDP は何にも答えていません。`answerInRequest` は、その SDP が UE ではなく中継ノードを示すように書き換えるだけで（`showRelay`）、中継ノードを動かさず、記録を変えず、PCRF にも伝えません（`TestPRACKAfterTheFailureOfItsReINVITEChangesNothing`）。PRACK が答えたかどうかを読むことと、オファーに印を付けることは、保存先の同じ 1 回の更新です。そのため、誤りの応答と行き違った PRACK は、先に答えていてそのオファーとアンサーが re-INVITE と一緒に戻るか、印の付いたオファーを見つけて何も変えないかの、どちらかになります。
 
 オファーがまだ成立していない（`stage.Done()` が偽の）うちに、中継ノードが 2xx のオファーを受け取らないことがあります。そのような 183 のあとでも同じです。このとき P-CSCF は、中継ノードのアドレスを書いた自分の SDP を作れません。2xx は要求の最終応答なので、届いたまま先へ渡し、`release` に `true` を渡してその ACK を待ちます。BYE が 2xx を追い越さないためです。記録はオファーを持たないので、その ACK のアンサーは中継ノードにも PCRF にも届きません。保存先がオファーを受け取らなかったときも、P-CSCF は同じようにダイアログを解放します。ACK や PRACK のアンサーを PCRF に届けられず、ACK は届いたまま先へ進んでしまうためです。どちらのときも `releasing` は `releaseAfterACK` です。オファーが 183 に入っていて、そのあと re-INVITE が 2xx を得ずに終わったときは、2xx への ACK は来ません。`finishRelease` は、183 のアンサーのときと同じように、その応答を渡したところで BYE を送ります。
 
@@ -678,7 +695,7 @@ PCRF がオファーとアンサーを受け取るのは、PRACK が通るとき
 | 中継ノードが応答のアンサーを受け取らない。信頼性のない 183 がアンサーを先に見せたあとも同じ | 応答した側に面した側が分からない | 決められない | 2xx を渡してから、両方へ BYE |
 | 信頼性のない 183 がオファーを先に見せたあとで、オファーの無い re-INVITE が 2xx を得ない | その SDP のアドレスに動いている | 最後に成立したアドレス。応答を渡す前に戻す | 続く |
 | 信頼性のある 183 のオファーに PRACK が答える前に、オファーの無い re-INVITE が 2xx を得ない。信頼性のない 183 がオファーを先に見せたあとも同じ | そのオファーのアドレスに動いている | 最後に成立したアドレス。応答を渡す前に戻す | 続く |
-| 信頼性のある 183 のオファーに PRACK が答えたあとで、オファーの無い re-INVITE が 2xx を得ない | そのオファーとアンサーに一致 | 戻さない。そのオファーとアンサーが残る（この実装の簡略化） | 続く |
+| 信頼性のある 183 のオファーに PRACK が答えたあとで、オファーの無い re-INVITE が 2xx を得ない | そのオファーとアンサーに一致 | re-INVITE の前に最後に成立したもの。両側とも、応答を渡す前に戻す。PCRF にはそのメディアをもう一度渡す | 続く |
 | 信頼性のある 183 のオファーへのアンサーを入れた PRACK が、re-INVITE への誤りの応答のあとに通る | 最後のオファーとアンサーが示す先に戻っている | 戻さない。PRACK は中継ノードのアドレスで先へ渡る | 続く |
 | オファーの無い re-INVITE への 2xx に入ったオファーを、中継ノードが受け取らない。そのような 183 のあとも同じ | オファーした側に面した側が分からない | 決められない | 2xx とその ACK を渡してから、両方へ BYE |
 | オファーの無い re-INVITE への 183 のオファーを中継ノードが受け取らず、その re-INVITE が 2xx を得ない。183 に信頼性があってもなくても同じ | オファーした側に面した側が分からない | 決められない | 最終応答を渡してから、すぐに両方へ BYE |
@@ -714,13 +731,13 @@ PCRF がオファーとアンサーを受け取るのは、PRACK が通るとき
 **P-CSCF。** オファーが通るときに中継ノードを動かし、2xx 以外の応答を渡す前に戻します。PCRF には、アンサーが 2xx、信頼性のある暫定応答、オファーの無い re-INVITE に続く ACK か PRACK のどれかで成立してから、変わったメディアを伝えます。そのため、再交渉が失敗しても、PCRF に伝えたメディアは最後に成立したオファーとアンサーのものです。信頼性のある暫定応答に入ったアンサーのあとは、re-INVITE の前のメディアを PCRF にもう一度渡します。成立したアドレスは、ダイアログの記録と一緒に、台が共有する保存先に置きます。re-INVITE が 1 台目を通り、その次の UPDATE が 2 台目を通っても、2 台目が戻せます。限界は次のとおりです。
 
 - 成立したアドレスを保存先に書けなかったときは、そのあと断られたオファーで、1 つ前の成立したアドレスへ戻ります。信頼性のある暫定応答にアンサーが入ったあとに失敗した re-INVITE で、`takeBack` が書けなかったときも同じです。
-- オファーの無い re-INVITE への信頼性のある暫定応答に入ったオファーに PRACK が答えたあとは、そのオファーを取り消しません。誤りの応答のあと、セッションは re-INVITE の前のものに戻りますが、中継ノード、ダイアログの記録、PCRF はそのオファーとアンサーのままです（コードの `SIMPLIFIED:`。RFC 3261 14.1、RFC 6141 3.1）。このプロジェクトのどのノードもオファーの無い re-INVITE を送りません。また、誤りの応答がこの台を通るあいだに、PRACK がほかの台を通ることがあります。
+- オファーの無い re-INVITE への信頼性のある 183 のオファーに答える PRACK が、まだ P-CSCF を通っている途中で、その re-INVITE への誤りの応答が通ることがあります。保存先がアンサーを記録したあとで、`answerInRequest` がそれを書く前です。このときは、中継ノード、ダイアログの記録、PCRF がそのオファーとアンサーのままになります。このような誤りの応答は、UAS がアンサーを受け取る前に送ったものです。
 - オファーの無い re-INVITE への 2xx か信頼性のある暫定応答に入ったオファーを保存先に書けなかったときは、ダイアログを解放します。ACK や PRACK のアンサーを PCRF に届けられず、ACK ではメディアが中継ノードを通らなくなるためです。
 - 中継ノードが応答しないときに、中継ノードの状態を確かめる手段がありません。呼を終わらせます。
 - 中継ノードの失敗で呼を終わらせるときの BYE は 5.2.8.1.2 の手順ですが、その節はこのきっかけを挙げていません。この実装の選択です。BYE の Reason は `SIP;cause=503;text="Service Unavailable"` です。
 - PCRF が変わったメディアを断ったときは、P-CSCF はログに残すだけです。呼は前に許可されたまま続きます（コードの `SIMPLIFIED:`。TS 29.214 4.4.2）。
 
-**IBCF。** TrGW に対してすることは、P-CSCF が中継ノードに対してすることと同じです。2xx 以外の応答を渡す前に TrGW を戻し、戻せなければ呼を解放します。要求ごとの `imsalg.Answer` を呼の `requests` に持ち（`answering`）、応答が通るたびに `Next` で進めます。信頼性のある暫定応答のオファーに PRACK が答えたときは、`AnswerInPRACK` で進めます。要求が失敗すると、`rollBack` が `Rollback` の示すターミネーションを選びます。応答がアンサーを運んだあとは、`answering` がそのアンサーの前の `agreed` も保持し、`rollBack` がそれを戻して、両方のターミネーションも戻します。簡略化したことも P-CSCF と同じです。戻す先は要求が失敗した時点の `agreed` なので、その間にほかの要求が終えたオファーとアンサーは、P-CSCF と同じように残ります。`rollBack` が取り消す re-INVITE の中で UPDATE が済ませたものは、一緒に取り消します。`goBack` は、どの要求が動かしたかによらず、各ターミネーションを今の送り先（`sends`）から `agreed` へ戻します（`TestReINVITEAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt`）。アンサーかオファーを運んだ応答のあとの応答の SDP は、それを繰り返したものです（RFC 6337 3.1.1）。`agreed` も段階も変えません。そのあと要求が失敗すると、各ターミネーションは、あとの SDP が動かした先から戻ります（`internal/ibcf/interleave_internal_test.go` の `TestReINVITEAnsweredInAReliable183ThatFailsGoesBackToBeforeIt`）。信頼性のある 183 のオファーに PRACK が答える前に要求が失敗すると、`rollBack` はそのオファーを捨てずに `withdrawn` の印を付けます。発信側が誤りの応答を受け取る前に送った、アンサーを入れた PRACK が、そのあとに呼へ届いても、`prackAnswers` はこのオファーを見つけるので、その SDP が PRACK 自身のオファーとして扱われることはありません。PRACK は TrGW のアドレスで先へ渡り（`showTrGW`）、TrGW には何も伝えません。`prackAnswers` は、TrGW に何かを伝える前に、呼のロックの中でオファーを読んで押さえます。そのため、誤りの応答と行き違った PRACK は、先に答えていて何も戻らないか、印の付いたオファーを見つけるかの、どちらかになります（`internal/ibcf/interleave_internal_test.go` の `TestPRACKAfterTheFailureOfItsReINVITEChangesNothing`）。IBCF が誤りの応答を渡したあとに来た PRACK は、呼まで届きません。IBCF はその区間の UAS で、その UA が自分で 200 を返します。違うのは、成立したアドレスの置き場です。IBCF は B2BUA で、呼の 2 つのダイアログは、その INVITE を受けた台のプロセスの中にあります。ダイアログの中の要求は、いつも同じ台に戻ってきます。そのため、成立したアドレスもその台のメモリに置けば足ります。台が止まれば呼も止まり、保存先が残っていれば、同じ名前で起動し直した台がその記録から呼を終わらせます（[網間接続](interconnect.md) と [保守で止めることと、突然失うこと](design-maintenance.md)）。
+**IBCF。** TrGW に対してすることは、P-CSCF が中継ノードに対してすることと同じです。2xx 以外の応答を渡す前に TrGW を戻し、戻せなければ呼を解放します。要求ごとの `imsalg.Answer` を呼の `requests` に持ち（`answering`）、応答が通るたびに `Next` で進めます。信頼性のある暫定応答のオファーに PRACK が答えたときは、`AnswerInPRACK` で進めます。要求が失敗すると、`rollBack` が `Rollback` の示すターミネーションを選びます。応答がアンサーを運んだあと、オファーの無い re-INVITE なら応答がオファーを運んだあとは、`answering` がその前の `agreed` も保持します。アンサーが成立していれば、`rollBack` がその `agreed` を戻して、両方のターミネーションも戻します。オファーの無い re-INVITE では、PRACK が答えたあとがこれに当たります（`TestReINVITEWithoutAnOfferThatFailsAfterThePRACKGoesBack`）。戻す先は要求が失敗した時点の `agreed` なので、その間にほかの要求が終えたオファーとアンサーは、P-CSCF と同じように残ります。`rollBack` が取り消す re-INVITE の中で UPDATE が済ませたものは、一緒に取り消します。`goBack` は、どの要求が動かしたかによらず、各ターミネーションを今の送り先（`sends`）から `agreed` へ戻します（`TestReINVITEAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt`）。アンサーかオファーを運んだ応答のあとの応答の SDP は、それを繰り返したものです（RFC 6337 3.1.1）。`agreed` も段階も変えません。そのあと要求が失敗すると、各ターミネーションは、あとの SDP が動かした先から戻ります（`internal/ibcf/interleave_internal_test.go` の `TestReINVITEAnsweredInAReliable183ThatFailsGoesBackToBeforeIt`）。信頼性のある 183 のオファーに PRACK が答える前に要求が失敗すると、`rollBack` はそのオファーを捨てずに `withdrawn` の印を付けます。発信側が誤りの応答を受け取る前に送った、アンサーを入れた PRACK が、そのあとに呼へ届いても、`prackAnswers` はこのオファーを見つけるので、その SDP が PRACK 自身のオファーとして扱われることはありません。PRACK は TrGW のアドレスで先へ渡り（`showTrGW`）、TrGW には何も伝えません。`prackAnswers` は、TrGW に何かを伝える前に、呼のロックの中でオファーを読んで押さえます。そのため、誤りの応答と行き違った PRACK は、先に答えていて何も戻らないか、印の付いたオファーを見つけるかの、どちらかになります（`internal/ibcf/interleave_internal_test.go` の `TestPRACKAfterTheFailureOfItsReINVITEChangesNothing`）。IBCF が誤りの応答を渡したあとに来た PRACK は、呼まで届きません。IBCF はその区間の UAS で、その UA が自分で 200 を返します。違うのは、成立したアドレスの置き場です。IBCF は B2BUA で、呼の 2 つのダイアログは、その INVITE を受けた台のプロセスの中にあります。ダイアログの中の要求は、いつも同じ台に戻ってきます。そのため、成立したアドレスもその台のメモリに置けば足ります。台が止まれば呼も止まり、保存先が残っていれば、同じ名前で起動し直した台がその記録から呼を終わらせます（[網間接続](interconnect.md) と [保守で止めることと、突然失うこと](design-maintenance.md)）。
 
 **同時に進むオファー。** 2 つの当事者が、別々の要求でそれぞれオファーを送ることがあります。IBCF は、ある要求が失敗したとき、その要求が動かしたターミネーションだけを戻します（`rollBack`）。もう一方の要求が動かしたターミネーションは、その要求の結果を待ちます。
 
@@ -746,7 +763,7 @@ PCRF がオファーとアンサーを受け取るのは、PRACK が通るとき
 - 同じファイルの `TestACKWithTheAnswerSentAgainReachesThePCRFOnce`、`TestOfferInThe2xxSentAgainReachesThePCRFOnce`、`TestACKOfAnotherRequestLeavesTheOfferOfThe2xxWaiting`。送り直された ACK や 2xx は PCRF にもう届かないことと、送り直された INVITE の ACK や、re-INVITE と同じ CSeq の番号を持つ相手の ACK では、オファーが自分の ACK を待ち続けることを確かめています。
 - 同じファイルの `TestOfferOfTheNextUPDATEThatFailsGoesBackToTheOfferOfThe2xx`。2xx のオファーと ACK のアンサーが最後に成立したものになり、そのあとの UPDATE が断られると、中継ノードがそこへ戻ることを確かめています。
 - 同じファイルの `TestFailedReINVITEWithoutAnOfferAfterAPreviewGoesBack` と `TestFailedReINVITEWithoutAnOfferEndsTheCallWhenTheRelayDoesNotGoBack`。信頼性のない 183 がオファーを先に見せたあとの 488 で、コア側のターミネーションが戻り、呼が続き、PCRF が何も受け取らないことを確かめています。中継ノードが戻らなければ、488 のあとで両方に BYE が届きます。
-- 同じファイルの `TestFailedReINVITEWithoutAnOfferAfterAPreviewAndAReliableOfferKeepsTheOffer`。信頼性のない 183 がオファーを見せ、続く信頼性のある 183 がオファーを運び（プリコンディションの有無の両方）、UE が PRACK でアンサーを返したあとで、re-INVITE が 488 で終わります。何も戻らないことを確かめています。各ターミネーションは、最初の 183 が示した先ではなく、信頼性のある 183 のオファーと PRACK のアンサーが示した先へ送り続け、どちらにも BYE は届きません。
+- 同じファイルの `TestFailedReINVITEWithoutAnOfferAfterAPreviewAndAReliableOfferGoesBack`。信頼性のない 183 がオファーを見せ、続く信頼性のある 183 がオファーを運び（プリコンディションの有無の両方）、UE が PRACK でアンサーを返したあとで、re-INVITE が 488 で終わります。両方のターミネーションが INVITE とそのアンサーの示した先へ戻ること、ダイアログの記録がそのアドレスとメディアに戻ること、PCRF が PRACK のメディアのあとで INVITE のメディアをもう一度受け取ること、どちらにも BYE が届かないことを確かめています。
 - 同じファイルの `TestRefusedOfferInThe2xxReleasesTheDialog` と `TestRefusedOfferInThe2xxAfterAPreviewReleasesTheDialog`。中継ノードが 2xx のオファーを受け取らないと、その前に 183 があってもなくても、2xx が渡り、その ACK のあとに BYE が届き、PCRF が何も受け取らないことを確かめています。
 - 同じファイルの `TestRefusedOfferOfA183ToAReINVITEWithoutAnOfferThatFailsIsReleasedAtOnce` と `TestRefusedOfferOfA183ToAReINVITEWithoutAnOfferThatSucceedsIsReleasedAfterTheACK`。中継ノードが 183 のオファーを受け取らず、そのあと re-INVITE が 486 か取り消しの 487 で終わるか、最終応答の来ないまま終わると、その応答を渡したところで両方へ BYE が届き、コンテキストと PCRF のセッションが解放されることを確かめています。183 に信頼性があってもなくても同じです。re-INVITE が代わりに 2xx を得たときは、BYE はその ACK を待ちます。
 - 同じファイルの `TestPRACKOfARefusedOfferInAReliable183GoesOnAsItCame`。中継ノードが信頼性のある 183 のオファーを受け取らないと、アンサーの入った PRACK が、UE の送ったときと同じ SDP、`Content-Type`、`RAck` のまま相手に届くことを確かめています。access のターミネーションは動かず、ラッチし直しも求められず、PCRF は何も受け取らず、2xx への ACK のあとに両方へ BYE が届きます。
@@ -759,7 +776,7 @@ PCRF がオファーとアンサーを受け取るのは、PRACK が通るとき
 - `internal/pcscf/refusedanswer_test.go` の `TestRefusedAnswerWithinTheDialogReleasesTheCall`。応答のアンサーを中継ノードが受け取らないと、200 が渡ったあと（re-INVITE なら ACK のあと）に BYE が届くことを確かめています。
 - `internal/ibcf/rollback_test.go` の `TestRejectedOfferPutsTheTrGWBack`、`TestRejectedOfferEndsTheCallWhenTheTrGWDoesNotGoBack`、`TestCancelledReInvitePutsTheTrGWBack`、`TestRejectedOfferAfterAPreviewGoesBackToTheLastOfferAndAnswer`、`TestRejectedOfferAfterAReliableAnswerGoesBack`。IBCF と TrGW で同じ規則が働くことを確かめています。信頼性のある 183 でプリコンディションの無いアンサーが成立したあとの 488 でも、プリコンディションのあるアンサーのあとの 580 でも、どちらのアンサーのあとに UE A1 が取り消して着信側が返す 487 でも、それぞれの TrGW で、両方のターミネーションが re-INVITE の前の送り先へ戻ります。
 - `internal/ibcf/interleave_internal_test.go` の `TestReINVITEAnsweredInAReliable183ThatFailsGoesBackToBeforeIt`。信頼性のある 183 のアンサーのあと（プリコンディションの有無の両方）、または別のポートを示す 2 つ目の信頼性のある 183 のあとの 488 で、TrGW の両方のターミネーションと `agreed` が INVITE とその 200 のものに戻ることを確かめています。発信者がそのあとでそのセッションを re-INVITE で改めてオファーしても、そのままです。
-- `internal/pcscf/interleave_test.go` と `internal/ibcf/interleave_internal_test.go` の `TestUPDATEThatCrossedTheAnswerOfAReINVITEAndFailsKeepsThatAnswer` と `TestReINVITEWithoutAnOfferThatFailsBeforeThePRACKGoesBack`、前者の `TestReINVITEThatFailsAfterASecondReliable183GoesBackToBeforeIt`、後者の `TestReINVITEWithoutAnOfferThatFailsAfterThePRACKKeepsTheOffer`。re-INVITE の 2xx と行き違ったオファーの UPDATE が 491 を受けても、ターミネーションはその 2xx のアンサーに残ります。オファーの無い re-INVITE が、信頼性のある 183 のオファーに PRACK が答える前に失敗すると、オファーした側に面するターミネーションは INVITE の示した先へ戻り、ダイアログの記録も戻ります。その前に信頼性のない 183 があってもなくても同じです。PRACK のあとなら何も戻しません。アンサーを返した信頼性のある 183 のあとに、別のポートを示す信頼性のある 183 が続き、580 で終わると、中継ノードとダイアログの記録は INVITE のものに戻ります。
+- `internal/pcscf/interleave_test.go` と `internal/ibcf/interleave_internal_test.go` の `TestUPDATEThatCrossedTheAnswerOfAReINVITEAndFailsKeepsThatAnswer` と `TestReINVITEWithoutAnOfferThatFailsBeforeThePRACKGoesBack`、前者の `TestReINVITEThatFailsAfterASecondReliable183GoesBackToBeforeIt`、後者の `TestReINVITEWithoutAnOfferThatFailsAfterThePRACKGoesBack`。re-INVITE の 2xx と行き違ったオファーの UPDATE が 491 を受けても、ターミネーションはその 2xx のアンサーに残ります。オファーの無い re-INVITE が、信頼性のある 183 のオファーに PRACK が答える前に失敗すると、オファーした側に面するターミネーションは INVITE の示した先へ戻り、ダイアログの記録も戻ります。その前に信頼性のない 183 があってもなくても同じです。PRACK のあとなら両方のターミネーションが戻り、呼は INVITE のアドレスを再び保持します。アンサーを返した信頼性のある 183 のあとに、別のポートを示す信頼性のある 183 が続き、580 で終わると、中継ノードとダイアログの記録は INVITE のものに戻ります。
 - `internal/pcscf/interleave_test.go` と `internal/ibcf/interleave_internal_test.go` の `TestPRACKAfterTheFailureOfItsReINVITEChangesNothing`。re-INVITE への誤りの応答のあとに通る、アンサーを入れた PRACK は、中継ノードか TrGW のアドレスで先へ渡り、それも成立したアドレスも動かしません。P-CSCF では PCRF にも届きません。
 - `internal/sip/indialog_test.go` の `TestA481WithinTheDialogEndsTheCall` と `internal/sip/reinviteprack_test.go` の `TestPRACKOfAReINVITEThatGets481EndsTheCall`。ダイアログの中の要求が 481 を受けると、UA が BYE で呼を終わらせることを確かめています。re-INVITE そのものの時間切れを確かめる試験は無く、その場合の UA の動きは、上で引いた `lost` を呼ぶコードから読んだものです。
 

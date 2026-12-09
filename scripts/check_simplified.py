@@ -168,7 +168,6 @@ BESIDE_THE_CODE = [
     ("internal/fivegc/README.md", "internal/fivegc/README.ja.md"),
     ("internal/ftp/README.md", "internal/ftp/README.ja.md"),
     ("internal/h248/README.md", "internal/h248/README.ja.md"),
-    ("internal/imsalg/README.md", "internal/imsalg/README.ja.md"),
     ("internal/jex/README.md", "internal/jex/README.ja.md"),
     ("internal/kvstore/README.md", "internal/kvstore/README.ja.md"),
     ("internal/mns/README.md", "internal/mns/README.ja.md"),
