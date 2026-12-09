@@ -639,6 +639,7 @@ units:
       - internal/pcscf/interleave_test.go:TestReINVITEReadyWithPreconditionsThatFailsAfterAnUPDATEGoesBackToBeforeIt
       - internal/pcscf/interleave_test.go:TestReINVITEOfTheFarEndReadyWithPreconditionsThatFailsAfterAnUPDATEGoesBackToBeforeIt
       - internal/pcscf/interleave_test.go:TestReINVITEReadyWithPreconditionsThatFailsWhileTheStoreFailsGoesBackFromItsOwnAddresses
+      - internal/pcscf/interleave_test.go:TestReINVITEReadyWithPreconditionsThatFailsAfterTheStoreMissedItsAnswerGoesBack
       - internal/ibcf/interleave_internal_test.go:TestUPDATEThatCrossedTheAnswerOfAReINVITEAndFailsKeepsThatAnswer
       - internal/ibcf/interleave_internal_test.go:TestReINVITEWithoutAnOfferThatFailsBeforeThePRACKGoesBack
       - internal/ibcf/interleave_internal_test.go:TestReINVITEWithoutAnOfferThatFailsAfterThePRACKKeepsTheOffer
@@ -657,7 +658,7 @@ units:
       - TS 24.229 V18.11.0 5.2.8.1.2, 5.10.2.4, 5.10.3.4, 6.1.4.2, 6.1.4.3, 6.7.2.1
       - TS 29.214 V20.0.0 4.4.2, A.1
     evidence: [code, test, illustration]
-    verified: b9c192c64a79c2c50df41e0a9415ae012cfc7848
+    verified: 7699f996847bd1f46125586502197e63fc9a57c2
   - id: design-maintenance
     question:
       ja: 保守で外すとき、正常に止めるとき、プロセスが消えるとき、保存先を失うとき、どの仕事を断り、どれを終えるか
