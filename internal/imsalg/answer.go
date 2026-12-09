@@ -173,17 +173,19 @@ type Rollback struct {
 	//
 	// The offer of such a request that has no answer yet when the error
 	// passes is the exception. It has done no offer and answer (RFC 3264
-	// 4), so the error has nothing of it to undo, and the party that sent
-	// it takes its media where it says from the moment it offered (RFC
-	// 3264 8.3.1). The termination that sends for it stays, and the 2xx
-	// of that request then completes an offer and answer after the
-	// re-INVITE, which the IMS-ALG follows as any other. RFC 6141 3.5
-	// leaves such a crossing of an UPDATE and an error response to the
-	// UAC's new offer of RFC 6141 3.4, which also brings the two parties
-	// to one view should one of them have taken the UPDATE as undone.
+	// 4), so the error has none of it to undo, and the party that sent it
+	// is ready to receive where it says as well as where the last offer
+	// and answer said (RFC 3264 8.3.1). The termination that sends for it
+	// stays, so that the relay follows the record when the 2xx of that
+	// request then completes an offer and answer after the re-INVITE.
+	// RFC 6141 3.5 leaves such a crossing of an UPDATE and an error
+	// response to the UAC's new offer of RFC 6141 3.4, and says nothing
+	// of the UPDATE itself. Letting it stand is the choice of this
+	// package: a party may as well take the UPDATE as gone with the
+	// re-INVITE, and the new offer brings the two parties to one view
+	// again.
 	//
-	// Whether the UAS has gone back there too, the
-	// IMS-ALG cannot tell. One that follows RFC 6141 3.3 sends a 2xx rather
+	// Whether the UAS has gone back there too, the IMS-ALG cannot tell. One that follows RFC 6141 3.3 sends a 2xx rather
 	// than the error after a change that it executed; one that does not,
 	// or messages that crossed, can leave the UAS on other parameters. So
 	// after an executed change the UAC offers the session before the
