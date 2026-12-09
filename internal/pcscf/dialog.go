@@ -129,12 +129,24 @@ type ResponseOffer struct {
 	SDP []byte
 	UE  netip.Addr
 	// Authorized is true once the ACK or the PRACK has brought the
-	// answer, which the PCRF then has when the session has a PCRF (and
-	// answeredInPRACK reads for a PRACK). The far end sends
-	// its 2xx again until the ACK comes, so the same ACK comes again; a
-	// PRACK may come again too (RFC 3262 4). The PCRF gets that answer
-	// once (TS 29.214 A.1).
+	// answer. The PCRF gets that answer once (TS 29.214 A.1), when the
+	// session has a policy session, though the same ACK comes again
+	// while the far end sends its 2xx again, and a PRACK may come again
+	// too (RFC 3262 4). For a PRACK it also tells that the offer and
+	// answer are done, which answeredInPRACK reads.
 	Authorized bool
+	// Withdrawn is true for the offer of a reliable provisional
+	// response whose re-INVITE got a final response other than 2xx
+	// before the PRACK brought the answer. The session is as it was
+	// before the re-INVITE (RFC 3261 14.1), and the P-CSCF has put the
+	// relay back (offerInResponse). The UAS still processes a PRACK for
+	// that response that comes after the final response (RFC 3262 3),
+	// and the UAC may have sent it with the answer before it saw the
+	// final response. That PRACK still finds this offer
+	// (answeringPRACK), so that its SDP is not taken for an offer of its
+	// own, and it goes on with the relay's address in its SDP, without
+	// moving the relay or reaching the PCRF (answerInRequest).
+	Withdrawn bool
 	// NotRelayed is true for the offer of a reliable provisional response
 	// that the relay did not take. That response went on as it came, and
 	// the P-CSCF releases the dialog (offerInResponse). Its PRACK still
@@ -410,15 +422,31 @@ func (d *Dialog) answeredInPRACK(cseq uint32, toUE bool) bool {
 	return o != nil && o.CSeq == cseq && o.ToUE == toUE && o.RSeq != 0 && o.Authorized
 }
 
+// withdraw marks the offer of a reliable provisional response to the
+// re-INVITE with the CSeq number cseq, which went towards the UE when
+// toUE is set, as Withdrawn, when the Dialog still keeps it. It is a
+// copy that it marks, as in answered.
+func (d *Dialog) withdraw(cseq uint32, toUE bool) {
+	o := d.PendingOffer
+	if o == nil || o.CSeq != cseq || o.ToUE != toUE || o.RSeq == 0 {
+		return
+	}
+	withdrawn := *o
+	withdrawn.Withdrawn = true
+	d.PendingOffer = &withdrawn
+}
+
 // answered gives the offer that the Dialog keeps to the request that
 // answers it, with first true the first time, and marks it Authorized.
+// A Withdrawn offer is never the first time: no answer to it reaches the
+// PCRF.
 //
 // The Dialogs that the Store gives out may share one ResponseOffer, so
 // the one that answered marks is a copy, as for a RelayContext
 // (agreeing).
 func (d *Dialog) answered() (offer *ResponseOffer, first bool) {
 	offer = d.PendingOffer
-	if offer.Authorized {
+	if offer.Authorized || offer.Withdrawn {
 		return offer, false
 	}
 	authorized := *offer

@@ -112,6 +112,55 @@ func TestReINVITEWithoutAnOfferThatFailsBeforeThePRACKGoesBack(t *testing.T) {
 	}
 }
 
+// TestPRACKAfterTheFailureOfItsReINVITEChangesNothing: as above, but
+// the UE had sent the PRACK with its answer before it saw the 488, and
+// that PRACK passes the P-CSCF after it. The far end still processes it
+// (RFC 3262 3), so it goes on. The 488 left the session as it was before
+// the re-INVITE (RFC 3261 14.1), so its answer is none: the relay, the
+// Dialog and the PCRF stay as the rollback left them, and the far end
+// sees the relay's address rather than the UE's.
+func TestPRACKAfterTheFailureOfItsReINVITEChangesNothing(t *testing.T) {
+	pcrf := &fakePolicy{}
+	c := newRawINVITEWith(t, pcrf)
+	c.upCall(t)
+	access, core := c.relay.remote("1", agw.Access), c.relay.remote("1", agw.Core)
+	told := len(c.relay.modified("1", agw.Access))
+
+	ct, st := c.reinviteWithoutOffer(t, "2")
+	c.offerInReliable183(t, ct, st, "1", "3", netip.MustParseAddrPort("192.0.2.99:6008"))
+	st.Respond(sip.NewResponse(st.Request, 488, ""))
+	if r := final(t, ct.Responses(), 3*time.Second); r.StatusCode != 488 {
+		t.Fatalf("the re-INVITE got %d, want the 488 of the far end", r.StatusCode)
+	}
+	authorised := len(pcrf.mediaRequests())
+
+	if got := c.prackWithAnswer(t, "3", "1 2 INVITE", "4", netip.MustParseAddrPort("192.0.2.10:4006")); got.StatusCode != 200 {
+		t.Fatalf("the PRACK got %d, want the 200 of the far end", got.StatusCode)
+	}
+	prack := nextRequest(t, "the far end", c.farGot)
+	if prack.Method != sip.PRACK {
+		t.Fatalf("the far end got %s, want the PRACK", prack.Method)
+	}
+	if got := audio(t, prack.Body); got != relayCore {
+		t.Errorf("the SDP of the PRACK names %v at the far end, want the core termination %v", got, relayCore)
+	}
+	if got := c.relay.remote("1", agw.Access); got != access {
+		t.Errorf("the access termination sends to %v after the PRACK, want %v of the INVITE's offer", got, access)
+	}
+	if n := len(c.relay.modified("1", agw.Access)); n != told {
+		t.Errorf("the access termination was told %d changes for the re-INVITE and its PRACK, want none", n-told)
+	}
+	if got := c.relay.remote("1", agw.Core); got != core {
+		t.Errorf("the core termination sends to %v after the PRACK, want %v of the INVITE's answer", got, core)
+	}
+	if rc := c.dialog(t).Relay; rc == nil || rc.AccessRemote != access || rc.CoreRemote != core {
+		t.Errorf("the Dialog keeps the relay context %+v, want the UE at %v and the far end at %v", rc, access, core)
+	}
+	if n := len(pcrf.mediaRequests()); n != authorised {
+		t.Errorf("the PCRF got %d service information for the PRACK, want none", n-authorised)
+	}
+}
+
 // TestReliable183WithPreconditionsAfterTheAnswerChangesNothing: the far
 // end answers a re-INVITE of the UE in a reliable 183 without
 // preconditions, and sends another reliable 183 after it, whose SDP has
