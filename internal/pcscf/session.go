@@ -485,25 +485,21 @@ func (p *PCSCF) subsequent(st *sip.ServerTransaction, out *sip.Message, log *slo
 // too. When the relay does not take the change back, the termination
 // keeps sending where the party no longer takes
 // the media, and the P-CSCF releases the dialog once the response has
-// gone, as for an answer that the relay did not take. An answer without
-// preconditions that the relay took in a reliable provisional response
-// counts though the re-INVITE then fails (imsalg.Answered): that offer
-// and answer are done, and the change counts as carried out (RFC 6141
-// 3.3). The UAC has the session before the re-INVITE again after the
-// error all the same, and offers it anew (RFC 6337 3.4, RFC 6141 3.4).
-// The relay, the Dialog and the PCRF keep that answer until that offer
-// goes through the relay as any other (a SIMPLIFIED of imsalg). An answer
-// with preconditions does not count so (imsalg.Ready): that offer and
-// answer only make the new media ready (RFC 6141 3.3). After the error
-// the UAC has the session before the re-INVITE again, though an UPDATE
+// gone, as for an answer that the relay did not take. An answer that
+// the relay took in a reliable provisional response is done, and the
+// Dialog and the PCRF have it (imsalg.Answered). After an error to the
+// re-INVITE all the same, both parties have the session before the
+// re-INVITE again, with preconditions or without, and though an UPDATE
 // within the re-INVITE has done an offer and answer since (RFC 3261
-// 14.1, RFC 6337 3.4, RFC 6141 3.1), and offers anew when a change had
-// been executed (RFC 6141 3.4), as imsalg.Rollback.Undo has it. So the
-// offer and answer before the request are the last again: takeBack has
-// the Dialog keep those again and the PCRF get their service
-// information again, and both terminations go back there from where the
-// Dialog had them send until then. Which terminations go back, and when
-// the offer and answer are undone, imsalg.Answer.Rollback says.
+// 14.1, RFC 6337 3.4, RFC 6141 3.1, 3.2), as imsalg.Rollback.Undo has
+// it. So the offer and answer before the request are the last again:
+// takeBack has the Dialog keep those again and the PCRF get their
+// service information again, and both terminations go back there from
+// where the Dialog had them send until then. When the change had been
+// executed, the UAC then offers that session anew (RFC 6141 3.4), and
+// that offer goes through the relay as any other. Which terminations go
+// back, and when the offer and answer are undone, imsalg.Answer.Rollback
+// says.
 //
 // When the SDP is not pointed at the relay, renegotiate returns the
 // error, and the request goes no further: the P-CSCF, as an IMS-ALG, is
@@ -555,13 +551,13 @@ func (p *PCSCF) renegotiate(out *sip.Message, d Dialog, toUE bool, ue netip.Addr
 	// provisional response carries it (RFC 3261 13.2.1). The SDP of a
 	// provisional response that is not reliable may show that answer
 	// before it comes, and previewed is where the relay then sends to the
-	// party that answers. prepared is where it sends to that party once
-	// an answer with preconditions has made the request imsalg.Ready.
-	// unrecorded is set when the Store failed to keep that answer.
+	// party that answers. carried is where it sends to that party once a
+	// reliable provisional response has carried the answer. unrecorded is
+	// set when the Store failed to keep that answer.
 	authorized, unrecorded := false, false
 	releasing := noRelease
 	stage := imsalg.Unanswered
-	var previewed, prepared netip.AddrPort
+	var previewed, carried netip.AddrPort
 	// told is the relay context as the responses of this request have
 	// left it: where each termination was last told to send. A response
 	// that tells it the same again, such as the 2xx after a 183 with the
@@ -578,12 +574,12 @@ func (p *PCSCF) renegotiate(out *sip.Message, d Dialog, toUE bool, ue netip.Addr
 			return
 		}
 		// The session is as it was before the request (RFC 3261 14.1), on
-		// both sides when an answer showed in a provisional response only,
-		// or came with preconditions.
+		// both sides once a provisional response has shown or carried an
+		// answer.
 		back := stage.Rollback(true)
 		moved := previewed
-		if stage == imsalg.Ready {
-			moved = prepared
+		if stage.Done() {
+			moved = carried
 		}
 		// The last offer and answer that are done are those that the
 		// Dialog keeps now: another request, such as a re-INVITE whose
@@ -601,7 +597,7 @@ func (p *PCSCF) renegotiate(out *sip.Message, d Dialog, toUE bool, ue netip.Addr
 				uac = sendingFrom(d.Relay, now, facingSender(toUE), offered, unrecorded)
 				uas = sendingFrom(d.Relay, now, facingSender(!toUE), moved, unrecorded)
 			}
-		case back != (imsalg.Rollback{}):
+		default:
 			rc = p.relayNow(d, log)
 		}
 		if (back.FacingUAC && !p.goBack(rc, facingSender(toUE), uac, log)) ||
@@ -634,7 +630,7 @@ func (p *PCSCF) renegotiate(out *sip.Message, d Dialog, toUE bool, ue netip.Addr
 			}
 			return
 		}
-		kind := imsalg.ResponseOf(resp, withPreconditions(received))
+		kind := imsalg.ResponseOf(resp)
 		done := stage.Done()
 		stage = stage.Next(kind, true)
 		if kind == imsalg.Unreliable {
@@ -670,8 +666,8 @@ func (p *PCSCF) renegotiate(out *sip.Message, d Dialog, toUE bool, ue netip.Addr
 				unrecorded = true
 			}
 		}
-		if !done && stage == imsalg.Ready {
-			prepared = sent
+		if !done {
+			carried = sent
 		}
 		// A 2xx to a re-INVITE comes again until its ACK arrives.
 		if authorized || d.PolicySession == "" || p.policy == nil {
@@ -749,8 +745,8 @@ func (p *PCSCF) renegotiate(out *sip.Message, d Dialog, toUE bool, ue netip.Addr
 // than 2xx before that PRACK takes it back the same way (RFC 3261 14.1,
 // RFC 6141 3.3): the Dialog keeps again where the termination sent
 // before it. Once a 2xx has carried the offer, or the PRACK has
-// answered that of a reliable provisional response, with preconditions
-// or without, nothing goes back (imsalg.Answer.Rollback).
+// answered that of a reliable provisional response, nothing goes back
+// (a SIMPLIFIED of imsalg.Answer.Rollback).
 func (p *PCSCF) offerInResponse(out *sip.Message, d Dialog, toUE bool, ue netip.Addr, log *slog.Logger) (answer func(*sip.Message), unanswered, answered func(final *sip.Message, err error)) {
 	cseq, _ := sip.ParseCSeq(out.Get("CSeq"))
 	// told is the relay context as the responses of this request have
@@ -836,7 +832,7 @@ func (p *PCSCF) offerInResponse(out *sip.Message, d Dialog, toUE bool, ue netip.
 		// (RFC 3261 13.2.1); the SDP of one that is not reliable shows it
 		// before it comes, and a refusal of the offer after it still
 		// releases the dialog.
-		kind := imsalg.ResponseOf(resp, withPreconditions(received))
+		kind := imsalg.ResponseOf(resp)
 		stage = stage.Next(kind, false)
 		moved = sent
 		if kind == imsalg.Unreliable {
@@ -982,7 +978,8 @@ func (p *PCSCF) answerInRequest(out *sip.Message, d Dialog, offered ResponseOffe
 // answer whose service information the PCRF got last
 // (Dialog.Authorized). When the Store fails, the Dialog keeps the media
 // before them, which the PCRF gets again only after a re-INVITE whose
-// answer came with preconditions and that then fails (takeBack).
+// answer came in a reliable provisional response and that then fails
+// (takeBack).
 func (p *PCSCF) noteAuthorized(key DialogKey, media AuthorizedMedia, log *slog.Logger) {
 	_, _, err := p.store.UpdateDialog(context.Background(), key, func(d *Dialog) { d.Authorized = &media })
 	if err != nil {
@@ -992,10 +989,9 @@ func (p *PCSCF) noteAuthorized(key DialogKey, media AuthorizedMedia, log *slog.L
 
 // takeBack puts the Dialog and the PCRF back to d, the Dialog as it was
 // before a re-INVITE whose answer came in a reliable provisional
-// response with preconditions and that then got no 2xx (renegotiate).
-// That offer and answer only made the new media ready (RFC 6141 3.3),
-// and the session is as it was before the request (RFC 3261 14.1), so
-// the last offer and answer are again those before it. That holds
+// response and that then got no 2xx (renegotiate). The session is as it
+// was before the request (RFC 3261 14.1), so the last offer and answer
+// are again those before it. That holds
 // though other offers and answers were done within the re-INVITE, such
 // as that of an UPDATE: the UAC has the session parameters before the
 // re-INVITE again after the error all the same (RFC 6337 3.4,
@@ -1019,8 +1015,8 @@ func (p *PCSCF) noteAuthorized(key DialogKey, media AuthorizedMedia, log *slog.L
 // resources of the new media before it can use them, and gives the
 // change up when it cannot (TS 24.229 6.1.4.2 item b, 6.1.4.3). After the
 // error the bearer would carry the media of a change that the session
-// never made, so the PCRF gets the service information of the offer and
-// answer before it again, as the P-CSCF may change the service
+// no longer has, so the PCRF gets the service information of the offer
+// and answer before it again, as the P-CSCF may change the service
 // information of the session at any time (TS 29.214 4.4.2). When the PCRF
 // refuses it, the P-CSCF only logs it, as for any changed service
 // information, and the Dialog keeps the media that the PCRF still has.
@@ -1091,13 +1087,6 @@ func (p *PCSCF) relayNow(d Dialog, log *slog.Logger) *RelayContext {
 		return d.Relay
 	}
 	return now.Relay
-}
-
-// withPreconditions reports whether body, the SDP of a response, sets a
-// precondition on its audio stream (sdp.Session.AudioConditional).
-func withPreconditions(body []byte) bool {
-	s, err := sdp.Parse(body)
-	return err == nil && s.AudioConditional()
 }
 
 // goBack has side, the termination of rc that faces the party of an

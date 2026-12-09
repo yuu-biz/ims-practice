@@ -570,7 +570,6 @@ units:
       - internal/pcscf/session.go:relayNow
       - internal/pcscf/session.go:takeBack
       - internal/pcscf/session.go:noteAuthorized
-      - internal/pcscf/session.go:withPreconditions
       - internal/pcscf/dialog.go:AuthorizedMedia
       - internal/sdp/precondition.go:AudioConditional
       - internal/pcscf/dialog.go:relatching
@@ -602,8 +601,7 @@ units:
       - internal/pcscf/latch_test.go:TestRejectedOfferAsksTheAccessTerminationToLatchBack
       - internal/pcscf/renegotiate_test.go:TestRejectedOfferAfterAPreviewKeepsTheAuthorisedMedia
       - internal/pcscf/renegotiate_test.go:TestAnswerAfterAPreviewIsAuthorisedOnce
-      - internal/pcscf/renegotiate_test.go:TestRejectedOfferAfterAReliableAnswerKeepsTheNewMedia
-      - internal/pcscf/renegotiate_test.go:TestRejectedOfferAfterAReliableAnswerWithPreconditionsGoesBack
+      - internal/pcscf/renegotiate_test.go:TestRejectedOfferAfterAReliableAnswerGoesBack
       - internal/pcscf/renegotiate_test.go:TestRefusedAnswerOfThe2xxAfterAPreviewReleasesTheDialog
       - internal/pcscf/renegotiate_test.go:TestRefusedAnswerOfThe2xxAfterAReliableAnswerWithPreconditionsKeepsTheCall
       - internal/pcscf/offerless_test.go:TestOfferInThe2xxOfAReINVITEWithoutAnOfferIsRelayedAndAuthorised
@@ -631,19 +629,18 @@ units:
       - internal/ibcf/rollback_test.go:TestRejectedOfferEndsTheCallWhenTheTrGWDoesNotGoBack
       - internal/ibcf/rollback_test.go:TestCancelledReInvitePutsTheTrGWBack
       - internal/ibcf/rollback_test.go:TestRejectedOfferAfterAPreviewGoesBackToTheLastOfferAndAnswer
-      - internal/ibcf/rollback_test.go:TestRejectedOfferAfterAReliableAnswerKeepsIt
-      - internal/ibcf/rollback_test.go:TestRejectedOfferAfterAReliableAnswerWithPreconditionsGoesBack
+      - internal/ibcf/rollback_test.go:TestRejectedOfferAfterAReliableAnswerGoesBack
       - internal/pcscf/interleave_test.go:TestUPDATEThatCrossedTheAnswerOfAReINVITEAndFailsKeepsThatAnswer
       - internal/pcscf/interleave_test.go:TestReINVITEWithoutAnOfferThatFailsBeforeThePRACKGoesBack
-      - internal/pcscf/interleave_test.go:TestReliable183WithPreconditionsAfterTheAnswerChangesNothing
+      - internal/pcscf/interleave_test.go:TestReINVITEThatFailsAfterASecondReliable183GoesBackToBeforeIt
       - internal/pcscf/interleave_test.go:TestReINVITEReadyWithPreconditionsThatFailsAfterAnUPDATEGoesBackToBeforeIt
       - internal/pcscf/interleave_test.go:TestReINVITEOfTheFarEndReadyWithPreconditionsThatFailsAfterAnUPDATEGoesBackToBeforeIt
       - internal/pcscf/interleave_test.go:TestReINVITEReadyWithPreconditionsThatFailsWhileTheStoreFailsGoesBackFromItsOwnAddresses
-      - internal/pcscf/interleave_test.go:TestReINVITEReadyWithPreconditionsThatFailsAfterTheStoreMissedItsAnswerGoesBack
+      - internal/pcscf/interleave_test.go:TestReINVITEAnsweredInAReliable183ThatFailsAfterTheStoreMissedItsAnswerGoesBack
       - internal/ibcf/interleave_internal_test.go:TestUPDATEThatCrossedTheAnswerOfAReINVITEAndFailsKeepsThatAnswer
       - internal/ibcf/interleave_internal_test.go:TestReINVITEWithoutAnOfferThatFailsBeforeThePRACKGoesBack
       - internal/ibcf/interleave_internal_test.go:TestReINVITEWithoutAnOfferThatFailsAfterThePRACKKeepsTheOffer
-      - internal/ibcf/interleave_internal_test.go:TestReliable183WithPreconditionsAfterTheAnswerChangesNothing
+      - internal/ibcf/interleave_internal_test.go:TestReINVITEAnsweredInAReliable183ThatFailsGoesBackToBeforeIt
       - internal/ibcf/interleave_internal_test.go:TestReINVITEReadyWithPreconditionsThatFailsAfterAnUPDATEGoesBackToBeforeIt
       - internal/sip/indialog_test.go:TestA481WithinTheDialogEndsTheCall
       - internal/sip/reinviteprack_test.go:TestPRACKOfAReINVITEThatGets481EndsTheCall
@@ -653,7 +650,7 @@ units:
       - RFC 3264 8.3.1
       - RFC 3311 5.3
       - RFC 3312 7
-      - RFC 6141 3.1, 3.3, 3.4, 3.7
+      - RFC 6141 3.1, 3.2, 3.3, 3.4, 3.7
       - RFC 6337 3.1.1, 3.4, 4.1
       - TS 24.229 V18.11.0 5.2.8.1.2, 5.10.2.4, 5.10.3.4, 6.1.4.2, 6.1.4.3, 6.7.2.1
       - TS 29.214 V20.0.0 4.4.2, A.1

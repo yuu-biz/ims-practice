@@ -2222,9 +2222,9 @@ steps:
     text: UE 1 can stop listening on B. Its incoming audio already goes to A.
 ```
 
-The figure follows the access side of the P-CSCF. It omits the hops to the peer. A reliable provisional answer without preconditions can already settle a change. A failed restore can release the call. The Book also covers preconditions, 408, 481 and timeout.
+The figure follows the access side of the P-CSCF. It omits the hops to the peer. After an answer in a reliable provisional response, the error puts both terminations back too. A failed restore can release the call. The Book also covers preconditions, 408, 481 and timeout.
 
-> Book: [When a media renegotiation fails](../../../docs/book/en/design-media-rollback.md). RFC 3261 14.1, RFC 6141 3.3.
+> Book: [When a media renegotiation fails](../../../docs/book/en/design-media-rollback.md). RFC 3261 14.1, RFC 6141 3.1.
 
 ---
 

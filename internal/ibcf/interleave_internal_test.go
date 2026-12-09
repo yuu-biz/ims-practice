@@ -280,41 +280,87 @@ func TestPRACKAfterTheFailureOfItsReINVITEChangesNothing(t *testing.T) {
 	}
 }
 
-// TestReliable183WithPreconditionsAfterTheAnswerChangesNothing: the
-// callee answers a re-INVITE of the caller in a reliable 183 without
-// preconditions, and sends another reliable 183 after it, whose SDP has
-// preconditions and another port. Only the first SDP in a reliable
-// response is the answer (RFC 3261 13.2.1, RFC 6337 3.1.1), so that
-// offer and answer are done without preconditions, and the change
-// counts as carried out (RFC 6141 3.3). When the callee then ends the
-// re-INVITE with 580, nothing goes back: the TrGW is left where the
-// responses of the re-INVITE last told it. A UAS sends every SDP of its
-// responses the same, or none after the answer in a reliable one (RFC
-// 6337 3.1.1); the other port of the second 183 is of a UAS that does
-// not, and only makes the difference between the two SDPs visible.
-func TestReliable183WithPreconditionsAfterTheAnswerChangesNothing(t *testing.T) {
-	c, trgw := interleavedCall(t)
+// TestReINVITEAnsweredInAReliable183ThatFailsGoesBackToBeforeIt: the
+// caller offers a new port in a re-INVITE, and the callee answers it at
+// a new port of its own in a reliable 183, which the caller
+// acknowledges. That offer and answer are done (RFC 3261 13.2.1, RFC
+// 3262 5), with preconditions or without. The callee then ends the
+// re-INVITE with 488, which leaves the session as it was before the
+// re-INVITE (RFC 3261 14.1, RFC 6337 3.4): without preconditions the
+// change counted as executed (RFC 6141 3.3), and the callee asks with
+// the error to have it undone (RFC 6141 3.2). So both terminations go
+// back where the INVITE and its 200 said, and the call keeps those
+// addresses as the last offer and answer. In one case the callee sends
+// another reliable 183 before the error, at another port: only the first
+// SDP in a reliable response is the answer (RFC 6337 3.1.1), the TrGW
+// takes the second one all the same, and the terminations go back from
+// there.
+//
+// Where the change was executed, the caller then offers the session
+// before the re-INVITE anew (RFC 6141 3.4), and that re-INVITE and its
+// 200 leave the TrGW and the call at the same addresses.
+func TestReINVITEAnsweredInAReliable183ThatFailsGoesBackToBeforeIt(t *testing.T) {
 	moved := netip.MustParseAddrPort("192.0.2.10:4002")
 	answered := netip.MustParseAddrPort("198.51.100.20:6002")
 	later := netip.MustParseAddrPort("198.51.100.20:6004")
+	before := map[Side]netip.AddrPort{CoreSide: callerMedia, PeerSide: calleeMedia}
+	for _, tc := range []struct {
+		name          string
+		qos, repeated bool
+	}{
+		{name: "without preconditions"},
+		{name: "with preconditions", qos: true},
+		{name: "after a second reliable 183 at another port", repeated: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, trgw := interleavedCall(t)
+			reinvite := withSDP(request(sip.INVITE, 2), "3", moved)
+			progress := reliable(withSDP(response(reinvite, 183), "3", answered), 1)
+			if tc.qos {
+				reinvite.Body = withQoS(t, reinvite.Body)
+				progress.Body = withQoS(t, progress.Body)
+			}
+			crossRequest(t, c, reinvite, b2bua.ToCallee)
+			crossResponse(t, c, progress, reinvite, b2bua.ToCaller)
+			crossRequest(t, c, prack(1, 2), b2bua.ToCallee)
+			want := map[Side]netip.AddrPort{CoreSide: moved, PeerSide: answered}
+			if tc.repeated {
+				crossResponse(t, c, reliable(withSDP(response(reinvite, 183), "3", later), 2), reinvite, b2bua.ToCaller)
+				crossRequest(t, c, prack(2, 2), b2bua.ToCallee)
+				want[PeerSide] = later
+			}
+			if got := trgw.sends(); !maps.Equal(got, want) {
+				t.Fatalf("the TrGW sends to %v after the 183, want %v", got, want)
+			}
 
-	reinvite := withSDP(request(sip.INVITE, 2), "3", moved)
-	crossRequest(t, c, reinvite, b2bua.ToCallee)
-	crossResponse(t, c, reliable(withSDP(response(reinvite, 183), "3", answered), 1), reinvite, b2bua.ToCaller)
-	crossRequest(t, c, prack(1, 2), b2bua.ToCallee)
-	second := reliable(withSDP(response(reinvite, 183), "3", later), 2)
-	second.Body = withQoS(t, second.Body)
-	crossResponse(t, c, second, reinvite, b2bua.ToCaller)
-	crossRequest(t, c, prack(2, 2), b2bua.ToCallee)
-	before := trgw.sends()
-	if !c.Unanswered(reinvite, b2bua.ToCallee) {
-		t.Fatal("the IBCF releases the call after the 580")
-	}
+			if !c.Unanswered(reinvite, b2bua.ToCallee) {
+				t.Fatal("the IBCF releases the call after the 488")
+			}
+			if got := trgw.sends(); !maps.Equal(got, before) {
+				t.Errorf("the TrGW sends to %v after the 488, want %v of the INVITE and its 200", got, before)
+			}
+			if !maps.Equal(c.agreed, before) {
+				t.Errorf("the call keeps %v as the last offer and answer after the 488, want %v of the INVITE and its 200", c.agreed, before)
+			}
+			t.Logf("after the 488: peer termination told %v, core termination told %v", trgw.told(PeerSide), trgw.told(CoreSide))
 
-	if got := trgw.sends(); !maps.Equal(got, before) {
-		t.Errorf("the TrGW sends to %v after the 580, want %v as before it", got, before)
+			resync := withSDP(request(sip.INVITE, 3), "4", callerMedia)
+			crossRequest(t, c, resync, b2bua.ToCallee)
+			crossResponse(t, c, withSDP(response(resync, 200), "4", calleeMedia), resync, b2bua.ToCaller)
+			if _, ok := c.Ack(request(sip.ACK, 3), b2bua.ToCallee); !ok {
+				t.Fatal("the ACK of the re-INVITE that offers the session anew was held back")
+			}
+			if got := trgw.sends(); !maps.Equal(got, before) {
+				t.Errorf("the TrGW sends to %v after the re-INVITE that offers the session anew, want %v", got, before)
+			}
+			if !maps.Equal(c.agreed, before) {
+				t.Errorf("the call keeps %v after the re-INVITE that offers the session anew, want %v", c.agreed, before)
+			}
+			if len(c.requests) != 0 {
+				t.Errorf("the call keeps %d requests after the re-INVITE that offers the session anew, want none", len(c.requests))
+			}
+		})
 	}
-	t.Logf("peer termination told %v, core termination told %v", trgw.told(PeerSide), trgw.told(CoreSide))
 }
 
 // prack is the PRACK of the reliable response with rseq to the INVITE

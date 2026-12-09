@@ -72,9 +72,9 @@ type Dialog struct {
 	PolicySession policy.SessionID
 	// Authorized is the offer and answer whose service information the
 	// PCRF got last in PolicySession, or nil before it has any. After a
-	// re-INVITE whose answer came with preconditions and that then gets
-	// no 2xx, the PCRF gets them again, as the session is the one before
-	// the re-INVITE (renegotiate). That re-INVITE may pass another
+	// re-INVITE whose answer came in a reliable provisional response and
+	// that then gets no 2xx, the PCRF gets them again, as the session is
+	// the one before the re-INVITE (renegotiate). That re-INVITE may pass another
 	// P-CSCF instance than the request that agreed on them, so the
 	// Dialog keeps them.
 	Authorized *AuthorizedMedia
@@ -236,16 +236,13 @@ type RelayContext struct {
 	// the UE, and the party on the network side, take their media. A
 	// request whose offer gets no 2xx leaves the session as it was before
 	// the request (RFC 3261 14.1, RFC 3311 5.3), and the termination that
-	// the offer moved goes back there (goBack). An answer without
-	// preconditions in a reliable provisional response carries the change
-	// out, and stays though the re-INVITE then fails, until the UAC offers
-	// anew (imsalg.Answered); one with
-	// preconditions only makes the new media ready (RFC 6141 3.3), and
-	// after such a failure both terminations go back, and the Dialog
-	// keeps the addresses before the re-INVITE again (takeBack). The relay
-	// cannot be asked, and the next request of the dialog may pass another
-	// P-CSCF instance, so the Dialog keeps them. Not valid in a Dialog of
-	// a P-CSCF that kept neither.
+	// the offer moved goes back there (goBack). After an answer in a
+	// reliable provisional response, such a failure takes both
+	// terminations back, and the Dialog keeps the addresses before the
+	// re-INVITE again (takeBack). The relay cannot be asked, and the next
+	// request of the dialog may pass another P-CSCF instance, so the
+	// Dialog keeps them. Not valid in a Dialog of a P-CSCF that kept
+	// neither.
 	AccessRemote netip.AddrPort
 	CoreRemote   netip.AddrPort
 }
