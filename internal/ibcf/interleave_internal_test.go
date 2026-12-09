@@ -383,7 +383,7 @@ func withQoS(t *testing.T, body []byte) []byte {
 	return s.Bytes()
 }
 
-// TestReINVITEReadyWithPreconditionsThatFailsAfterAnUPDATEGoesBackToBeforeIt:
+// TestReINVITEAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt:
 // the caller offers in a re-INVITE, and the callee answers with
 // preconditions in a reliable 183, which the caller acknowledges. Before
 // the re-INVITE has its final response, one side sends an UPDATE whose
@@ -398,7 +398,7 @@ func withQoS(t *testing.T, body []byte) []byte {
 // each termination goes back where the INVITE and its 200 said,
 // whichever request moved it, and the call keeps those addresses as the
 // last offer and answer.
-func TestReINVITEReadyWithPreconditionsThatFailsAfterAnUPDATEGoesBackToBeforeIt(t *testing.T) {
+func TestReINVITEAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt(t *testing.T) {
 	moved := netip.MustParseAddrPort("192.0.2.10:4002")
 	answered := netip.MustParseAddrPort("198.51.100.20:6002")
 	callerAgain := netip.MustParseAddrPort("192.0.2.10:4020")
@@ -432,9 +432,9 @@ func TestReINVITEReadyWithPreconditionsThatFailsAfterAnUPDATEGoesBackToBeforeIt(
 			reinvite := withSDP(request(sip.INVITE, 2), "3", tc.offer)
 			reinvite.Body = withQoS(t, reinvite.Body)
 			crossRequest(t, c, reinvite, b2bua.ToCallee)
-			ready := reliable(withSDP(response(reinvite, 183), "3", tc.answer), 1)
-			ready.Body = withQoS(t, ready.Body)
-			crossResponse(t, c, ready, reinvite, b2bua.ToCaller)
+			progress := reliable(withSDP(response(reinvite, 183), "3", tc.answer), 1)
+			progress.Body = withQoS(t, progress.Body)
+			crossResponse(t, c, progress, reinvite, b2bua.ToCaller)
 			crossRequest(t, c, prack(1, 2), b2bua.ToCallee)
 
 			toOffer, toAnswer := b2bua.ToCaller, b2bua.ToCallee

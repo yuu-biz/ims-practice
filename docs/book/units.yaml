@@ -632,15 +632,15 @@ units:
       - internal/pcscf/interleave_test.go:TestUPDATEThatCrossedTheAnswerOfAReINVITEAndFailsKeepsThatAnswer
       - internal/pcscf/interleave_test.go:TestReINVITEWithoutAnOfferThatFailsBeforeThePRACKGoesBack
       - internal/pcscf/interleave_test.go:TestReINVITEThatFailsAfterASecondReliable183GoesBackToBeforeIt
-      - internal/pcscf/interleave_test.go:TestReINVITEReadyWithPreconditionsThatFailsAfterAnUPDATEGoesBackToBeforeIt
-      - internal/pcscf/interleave_test.go:TestReINVITEOfTheFarEndReadyWithPreconditionsThatFailsAfterAnUPDATEGoesBackToBeforeIt
-      - internal/pcscf/interleave_test.go:TestReINVITEReadyWithPreconditionsThatFailsWhileTheStoreFailsGoesBackFromItsOwnAddresses
+      - internal/pcscf/interleave_test.go:TestReINVITEAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt
+      - internal/pcscf/interleave_test.go:TestReINVITEOfTheFarEndAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt
+      - internal/pcscf/interleave_test.go:TestReINVITEAnsweredInAReliable183ThatFailsWhileTheStoreFailsGoesBackFromItsOwnAddresses
       - internal/pcscf/interleave_test.go:TestReINVITEAnsweredInAReliable183ThatFailsAfterTheStoreMissedItsAnswerGoesBack
       - internal/ibcf/interleave_internal_test.go:TestUPDATEThatCrossedTheAnswerOfAReINVITEAndFailsKeepsThatAnswer
       - internal/ibcf/interleave_internal_test.go:TestReINVITEWithoutAnOfferThatFailsBeforeThePRACKGoesBack
       - internal/ibcf/interleave_internal_test.go:TestReINVITEWithoutAnOfferThatFailsAfterThePRACKKeepsTheOffer
       - internal/ibcf/interleave_internal_test.go:TestReINVITEAnsweredInAReliable183ThatFailsGoesBackToBeforeIt
-      - internal/ibcf/interleave_internal_test.go:TestReINVITEReadyWithPreconditionsThatFailsAfterAnUPDATEGoesBackToBeforeIt
+      - internal/ibcf/interleave_internal_test.go:TestReINVITEAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt
       - internal/sip/indialog_test.go:TestA481WithinTheDialogEndsTheCall
       - internal/sip/reinviteprack_test.go:TestPRACKOfAReINVITEThatGets481EndsTheCall
     standards:
