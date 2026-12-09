@@ -476,12 +476,24 @@ type ResponseOffer struct {
 	SDP []byte
 	UE  netip.Addr
 	// Authorized is true once the ACK or the PRACK has brought the
-	// answer, which the PCRF then has when the session has a PCRF (and
-	// answeredInPRACK reads for a PRACK). The far end sends
-	// its 2xx again until the ACK comes, so the same ACK comes again; a
-	// PRACK may come again too (RFC 3262 4). The PCRF gets that answer
-	// once (TS 29.214 A.1).
+	// answer. The PCRF gets that answer once (TS 29.214 A.1), when the
+	// session has a policy session, though the same ACK comes again
+	// while the far end sends its 2xx again, and a PRACK may come again
+	// too (RFC 3262 4). For a PRACK it also tells that the offer and
+	// answer are done, which answeredInPRACK reads.
 	Authorized bool
+	// Withdrawn is true for the offer of a reliable provisional
+	// response whose re-INVITE got a final response other than 2xx
+	// before the PRACK brought the answer. The session is as it was
+	// before the re-INVITE (RFC 3261 14.1), and the P-CSCF has put the
+	// relay back (offerInResponse). The UAS still processes a PRACK for
+	// that response that comes after the final response (RFC 3262 3),
+	// and the UAC may have sent it with the answer before it saw the
+	// final response. That PRACK still finds this offer
+	// (answeringPRACK), so that its SDP is not taken for an offer of its
+	// own, and it goes on with the relay's address in its SDP, without
+	// moving the relay or reaching the PCRF (answerInRequest).
+	Withdrawn bool
 	// NotRelayed is true for the offer of a reliable provisional response
 	// that the relay did not take. That response went on as it came, and
 	// the P-CSCF releases the dialog (offerInResponse). Its PRACK still
@@ -544,10 +556,16 @@ The offer of a reliable 183 brings the stage to `Offered`, and no further until 
 ```go
 		side := facingSender(!toUE)
 		rc := d.Relay
+		//
+		// Whether the PRACK has answered, and the withdrawal of the offer
+		// when it has not, are one step in the Store: a PRACK that crosses
+		// the final response either answered first, and nothing goes back,
+		// or finds the offer Withdrawn, and changes nothing.
 		now, known, err := p.store.UpdateDialog(context.Background(), d.Key, func(now *Dialog) {
 			if stage != imsalg.Offered || now.answeredInPRACK(cseq.Number, toUE) {
 				return
 			}
+			now.withdraw(cseq.Number, toUE)
 			if now.Relay != nil && d.Relay != nil && now.Relay.agreed(side) == moved {
 				now.Relay = now.Relay.agreeing(side, d.Relay.agreed(side))
 			}
@@ -567,6 +585,8 @@ The offer of a reliable 183 brings the stage to `Offered`, and no further until 
 ```
 
 The record took the address of the offer as done when the reliable 183 passed. When no PRACK has answered the offer, the same step of the store has the record keep again the address from before the re-INVITE, unless another request has done an offer and answer on that side since, and `goBack` then puts the termination back there (`TestReINVITEWithoutAnOfferThatFailsBeforeThePRACKGoesBack` in `internal/pcscf/interleave_test.go`). When the PRACK has answered it, `AnswerInPRACK` makes the stage `Answered`: that offer and answer are done, with preconditions or without, and `Rollback` names nothing.
+
+The same step marks the offer that the record keeps as `Withdrawn`, and keeps it there. The UE may have sent its PRACK with the answer before the error response reached it, and the far end still processes a PRACK of that 183 that comes after its final response (RFC 3262 3), so that PRACK goes on. `answeringPRACK` still finds the offer for it, so its SDP is not taken for an offer of its own, which would go to `renegotiate`. That SDP answers nothing, since the session is the one before the re-INVITE. `answerInRequest` has it name the relay rather than the UE (`showRelay`), and neither moves the relay, nor changes the record, nor tells the PCRF (`TestPRACKAfterTheFailureOfItsReINVITEChangesNothing`). Whether the PRACK answered and the withdrawal are one step of the store, so a PRACK that crosses the error response has either answered first, and nothing goes back, or finds the offer withdrawn, and changes nothing.
 
 When the relay does not take the offer of the 2xx before an offer is done (`stage.Done()` is false), after such a 183 too, the P-CSCF has no SDP of its own with the address of the relay to pass on. The 2xx is the final response of the request and goes on as it came, and `release` with `true` waits for its ACK, so that no BYE overtakes the 2xx. The record then keeps no offer, and the answer of that ACK reaches neither the relay nor the PCRF. The P-CSCF releases the dialog in the same way when the store does not take the offer: the answer of the ACK or the PRACK could then not reach the PCRF, and the ACK would go on as it came. Either way `releasing` is `releaseAfterACK`. When the offer came in a 183 and the re-INVITE then ends without a 2xx, no ACK of a 2xx comes, and `finishRelease` sends the BYEs once that response has gone, as it does after an answer in a 183.
 
@@ -615,8 +635,11 @@ A PRACK may also answer an offer that the relay did not take. When the relay doe
 [internal/pcscf/session.go](../../../internal/pcscf/session.go)
 
 ```go
-	if offered.NotRelayed {
+	switch {
+	case offered.NotRelayed:
 		return nil
+	case offered.Withdrawn:
+		return showRelay(out, d.Relay, toUE)
 	}
 ```
 
@@ -643,6 +666,7 @@ The table lists the four failures and the cases close to them.
 | A re-INVITE without an offer gets no 2xx after a 183 that is not reliable showed the offer | Moved to the address of that SDP | The last that is done, before the response goes on | Goes on |
 | A re-INVITE without an offer gets no 2xx before the PRACK has answered the offer of a reliable 183, also after a 183 that is not reliable showed one | Moved to the address of that offer | The last that is done, before the response goes on | Goes on |
 | A re-INVITE without an offer gets no 2xx after the PRACK has answered the offer of a reliable 183 | Matches that offer and answer | Nothing; that offer and answer stay | Goes on |
+| The PRACK with the answer to the offer of a reliable 183 passes after the error response to its re-INVITE | Back where the last offer and answer said | Nothing; the PRACK goes on with the address of the relay | Goes on |
 | The relay does not take the offer in the 2xx of a re-INVITE without an offer, also after such a 183 | Not known on the side that offered | Cannot be decided | The 2xx and its ACK go on, then a BYE to each party |
 | The relay does not take the offer of a 183 to a re-INVITE without an offer, reliable or not, and the re-INVITE then gets no 2xx | Not known on the side that offered | Cannot be decided | The final response goes on, then at once a BYE to each party |
 | The relay does not take the offer of a reliable 183 to a re-INVITE without an offer, and the re-INVITE then gets its 2xx | Not known on the side that offered | Cannot be decided | The 183, its PRACK with the answer, the 2xx and its ACK go on as they came, then a BYE to each party |
@@ -717,6 +741,7 @@ The explanation of this chapter was checked against the following code and tests
 - `TestRefusedAnswerWithinTheDialogReleasesTheCall` in `internal/pcscf/refusedanswer_test.go`. When the relay does not take the answer of a response, the BYEs come after the 200 has gone on (after the ACK for a re-INVITE).
 - `TestRejectedOfferPutsTheTrGWBack`, `TestRejectedOfferEndsTheCallWhenTheTrGWDoesNotGoBack`, `TestCancelledReInvitePutsTheTrGWBack`, `TestRejectedOfferAfterAPreviewGoesBackToTheLastOfferAndAnswer`, `TestRejectedOfferAfterAReliableAnswerKeepsIt` and `TestRejectedOfferAfterAReliableAnswerWithPreconditionsGoesBack` in `internal/ibcf/rollback_test.go`. The same rules hold for the IBCF and the TrGW: a 488 after an answer without preconditions that a reliable 183 completed puts nothing back, and a 580 after an answer with preconditions puts both terminations of each TrGW back where they sent before the re-INVITE.
 - `TestUPDATEThatCrossedTheAnswerOfAReINVITEAndFailsKeepsThatAnswer`, `TestReINVITEWithoutAnOfferThatFailsBeforeThePRACKGoesBack` and `TestReliable183WithPreconditionsAfterTheAnswerChangesNothing` in `internal/pcscf/interleave_test.go` and `internal/ibcf/interleave_internal_test.go`, and `TestReINVITEWithoutAnOfferThatFailsAfterThePRACKKeepsTheOffer` in the latter. An UPDATE whose offer crossed the 2xx of a re-INVITE and that gets 491 leaves the termination at the answer of that 2xx. A re-INVITE without an offer that fails before the PRACK has answered the offer of a reliable 183, with a 183 that is not reliable before it or without, puts the termination that faces the party that offered back where the INVITE said, and the record of the dialog with it; after that PRACK nothing goes back. After a reliable 183 that answered without preconditions, a later reliable 183 with preconditions and a 580 move nothing back.
+- `TestPRACKAfterTheFailureOfItsReINVITEChangesNothing` in `internal/pcscf/interleave_test.go`. A PRACK with the answer that passes after the error response to its re-INVITE goes on with the address of the relay, and moves neither the relay nor the record of the dialog, nor reaches the PCRF.
 - `TestA481WithinTheDialogEndsTheCall` in `internal/sip/indialog_test.go` and `TestPRACKOfAReINVITEThatGets481EndsTheCall` in `internal/sip/reinviteprack_test.go`. A request within a dialog that gets 481 has the UA end the call with a BYE. No test times out a re-INVITE itself; what the UA does then is read from the code that calls `lost`, cited above.
 
 ## If you want to run it yourself

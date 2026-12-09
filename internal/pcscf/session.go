@@ -761,10 +761,16 @@ func (p *PCSCF) offerInResponse(out *sip.Message, d Dialog, toUE bool, ue netip.
 		// on that side since.
 		side := facingSender(!toUE)
 		rc := d.Relay
+		//
+		// Whether the PRACK has answered, and the withdrawal of the offer
+		// when it has not, are one step in the Store: a PRACK that crosses
+		// the final response either answered first, and nothing goes back,
+		// or finds the offer Withdrawn, and changes nothing.
 		now, known, err := p.store.UpdateDialog(context.Background(), d.Key, func(now *Dialog) {
 			if stage != imsalg.Offered || now.answeredInPRACK(cseq.Number, toUE) {
 				return
 			}
+			now.withdraw(cseq.Number, toUE)
 			if now.Relay != nil && d.Relay != nil && now.Relay.agreed(side) == moved {
 				now.Relay = now.Relay.agreeing(side, d.Relay.agreed(side))
 			}
@@ -897,9 +903,19 @@ func (p *PCSCF) keepNotRelayed(key DialogKey, cseq uint32, toUE bool, resp *sip.
 // there, so out goes on as it came too: put through the relay, it would
 // pair an offer past the relay with an answer at the relay, and the
 // PCRF would get media that the session is ending without.
+//
+// The answer to an offer that the re-INVITE's final response withdrew
+// (ResponseOffer.Withdrawn) is no answer: that final response left the
+// session as it was before the re-INVITE (RFC 3261 14.1). The relay and
+// the Dialog stay as the rollback left them, and the PCRF gets nothing.
+// out still names the relay rather than the party that answered, as
+// every SDP that the P-CSCF passes on does (TS 24.229 6.7.2.1).
 func (p *PCSCF) answerInRequest(out *sip.Message, d Dialog, offered ResponseOffer, first, toUE bool, log *slog.Logger) error {
-	if offered.NotRelayed {
+	switch {
+	case offered.NotRelayed:
 		return nil
+	case offered.Withdrawn:
+		return showRelay(out, d.Relay, toUE)
 	}
 	received := out.Body
 	sent, err := p.relaySDP(out, d.Relay, toUE)
@@ -1321,6 +1337,32 @@ func (p *PCSCF) relaySDP(m *sip.Message, rc *RelayContext, toUE bool) (sender ne
 	}
 	m.Body = description.Bytes()
 	return sender, nil
+}
+
+// showRelay has the SDP in m name the termination of rc that faces
+// where m goes, as relaySDP does, without telling the relay anything.
+// Without a context, a session description, or an audio stream with a
+// port, m is left as it is.
+func showRelay(m *sip.Message, rc *RelayContext, toUE bool) error {
+	if rc == nil || !sip.HasSessionDescription(m) {
+		return nil
+	}
+	description, err := sdp.Parse(m.Body)
+	if err != nil {
+		return fmt.Errorf("%w: %w", errMalformedSDP, err)
+	}
+	if _, _, err := description.Audio(); err != nil {
+		return nil
+	}
+	shown := rc.Core
+	if toUE {
+		shown = rc.Access
+	}
+	if err := description.SetAudio(shown); err != nil {
+		return err
+	}
+	m.Body = description.Bytes()
+	return nil
 }
 
 // advertise is the address of a termination as the SDP shows it. A UE
