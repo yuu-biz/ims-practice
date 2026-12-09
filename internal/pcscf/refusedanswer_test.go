@@ -190,6 +190,10 @@ type rawINVITE struct {
 	// for the test to answer, instead of to ueGot.
 	ueByHand       atomic.Bool
 	ueTransactions chan *sip.ServerTransaction
+	// farByHand has the requests other than INVITE that reach the far end
+	// go to farTransactions, for the test to answer, instead of to farGot.
+	farByHand       atomic.Bool
+	farTransactions chan *sip.ServerTransaction
 }
 
 func newRawINVITE(t *testing.T) *rawINVITE {
@@ -211,7 +215,7 @@ func newRawINVITEWithTimers(t *testing.T, pcrf *fakePolicy, timers sip.Timers) *
 	t.Helper()
 	c := &rawINVITE{relay: newFakeRelay(), store: NewMemoryStore(), pcrf: pcrf,
 		farGot: make(chan *sip.Message, 4), ueGot: make(chan *sip.Message, 4),
-		ueTransactions: make(chan *sip.ServerTransaction, 4)}
+		ueTransactions: make(chan *sip.ServerTransaction, 4), farTransactions: make(chan *sip.ServerTransaction, 4)}
 	invites := make(chan *sip.ServerTransaction, 2)
 	c.invites = invites
 	far := newStackConfig(t, sip.Config{Timers: sip.DefaultTimers(),
@@ -219,6 +223,10 @@ func newRawINVITEWithTimers(t *testing.T, pcrf *fakePolicy, timers sip.Timers) *
 		OnRequest: func(st *sip.ServerTransaction) {
 			if st.Request.Method == sip.INVITE {
 				invites <- st
+				return
+			}
+			if c.farByHand.Load() {
+				c.farTransactions <- st
 				return
 			}
 			c.farGot <- st.Request

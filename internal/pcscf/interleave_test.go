@@ -221,6 +221,148 @@ func TestReliable183WithPreconditionsAfterTheAnswerChangesNothing(t *testing.T) 
 		remotes(c.relay.modified("1", agw.Core)), remotes(c.relay.modified("1", agw.Access)))
 }
 
+// TestReINVITEReadyWithPreconditionsThatFailsAfterAnUPDATEGoesBackToBeforeIt:
+// the UE offers in a re-INVITE with preconditions, and the far end
+// answers with preconditions in a reliable 183, which the UE
+// acknowledges. Before the re-INVITE has its final response, one party
+// sends an UPDATE whose offer the other party answers in its 200: the
+// UPDATE of a party that moves its media again, or the one of the UE that
+// tells that the preconditions of its side are met (RFC 3312 7). The
+// relay, the Dialog and the PCRF then have the media of that UPDATE. The
+// far end ends the re-INVITE with 580. That error says that nothing was
+// carried out, of the re-INVITE or of any transaction within it (RFC
+// 6141 3.1, 3.3), and the session is as it was before the re-INVITE,
+// though offers and answers were done in between (RFC 6337 3.4). So each
+// termination goes back where the INVITE and its answer said, whichever
+// request moved it, one that only the UPDATE moved as well, the Dialog
+// keeps those addresses, and the PCRF gets the service information of
+// those media again (TS 29.214 4.4.2).
+func TestReINVITEReadyWithPreconditionsThatFailsAfterAnUPDATEGoesBackToBeforeIt(t *testing.T) {
+	farMoved := netip.MustParseAddrPort("192.0.2.99:6008")
+	ueAgain := netip.MustParseAddrPort("192.0.2.10:4020")
+	farAgain := netip.MustParseAddrPort("192.0.2.99:6020")
+	for _, tc := range []struct {
+		name string
+		// ue and far are where the re-INVITE and the answer of its 183
+		// have the UE and the far end take their media.
+		ue, far netip.AddrPort
+		// fromUE is set for an UPDATE of the UE, and of the far end
+		// otherwise. updateOffer and updateAnswer are where its offer and
+		// the answer in its 200 have the party that sends it and the other
+		// party take theirs. qos sets preconditions on its offer.
+		fromUE                    bool
+		updateOffer, updateAnswer netip.AddrPort
+		qos                       bool
+	}{
+		{name: "UPDATE of the far end moves both sides",
+			ue: moved, far: farMoved, updateOffer: farAgain, updateAnswer: ueAgain},
+		{name: "UPDATE of the UE moves both sides", fromUE: true,
+			ue: moved, far: farMoved, updateOffer: ueAgain, updateAnswer: farAgain},
+		{name: "UPDATE of the far end moves the side that the re-INVITE left",
+			ue: moved, far: coreMedia, updateOffer: farAgain, updateAnswer: moved},
+		{name: "UPDATE of the UE moves the side that the re-INVITE left", fromUE: true,
+			ue: ueMedia, far: farMoved, updateOffer: ueAgain, updateAnswer: farMoved},
+		{name: "UPDATE of the UE confirms the preconditions", fromUE: true,
+			ue: moved, far: farMoved, updateOffer: moved, updateAnswer: farMoved, qos: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pcrf := &fakePolicy{}
+			c := newRawINVITEWith(t, pcrf)
+			c.upCall(t)
+			ct, st := c.readyWithPreconditions(t, pcrf, tc.ue, tc.far)
+
+			access, core := tc.updateAnswer, tc.updateOffer
+			if tc.fromUE {
+				access, core = tc.updateOffer, tc.updateAnswer
+			}
+			c.updateWithin(t, tc.fromUE, tc.updateOffer, tc.updateAnswer, tc.qos)
+			if got := c.relay.remote("1", agw.Access); got != access {
+				t.Fatalf("the access termination sends to %v after the UPDATE, want %v of its offer and answer", got, access)
+			}
+			if got := c.relay.remote("1", agw.Core); got != core {
+				t.Fatalf("the core termination sends to %v after the UPDATE, want %v of its offer and answer", got, core)
+			}
+			if rc := c.dialog(t).Relay; rc == nil || rc.AccessRemote != access || rc.CoreRemote != core {
+				t.Fatalf("the Dialog keeps the relay context %+v after the UPDATE, want the UE at %v and the far end at %v", rc, access, core)
+			}
+			authorised := len(pcrf.mediaRequests())
+
+			st.Respond(sip.NewResponse(st.Request, 580, ""))
+			if r := final(t, ct.Responses(), 3*time.Second); r.StatusCode != 580 {
+				t.Fatalf("the re-INVITE got %d, want the 580 of the far end", r.StatusCode)
+			}
+			if got := c.relay.remote("1", agw.Access); got != ueMedia {
+				t.Errorf("the access termination sends to %v after the 580, want %v of the INVITE again", got, ueMedia)
+			}
+			if got := c.relay.remote("1", agw.Core); got != coreMedia {
+				t.Errorf("the core termination sends to %v after the 580, want %v of the answer to the INVITE again", got, coreMedia)
+			}
+			d := c.dialog(t)
+			if d.Relay == nil || d.Relay.AccessRemote != ueMedia || d.Relay.CoreRemote != coreMedia {
+				t.Errorf("the Dialog keeps %+v as the last offer and answer after the 580, want %v and %v of the INVITE", d.Relay, ueMedia, coreMedia)
+			}
+			if n := len(pcrf.mediaRequests()) - authorised; n != 1 {
+				t.Errorf("the PCRF got %d service information for the 580, want one: the media before the re-INVITE", n)
+			}
+			wantAuthorised(t, pcrf, "after the 580", ueMedia)
+			if d.Authorized == nil || audio(t, d.Authorized.SDP.Offer) != ueMedia {
+				t.Errorf("the Dialog keeps %+v as the media that the PCRF has, want those of the INVITE", d.Authorized)
+			}
+			t.Logf("core termination told %v, access termination told %v",
+				remotes(c.relay.modified("1", agw.Core)), remotes(c.relay.modified("1", agw.Access)))
+		})
+	}
+}
+
+// updateWithin has the UE of c, when fromUE is set, or the far end
+// otherwise, send an UPDATE with an offer at offer, with preconditions
+// when qos is set, which the other party answers at answer in its 200.
+// It returns once the 200 has reached the party that sent the UPDATE.
+func (c *rawINVITE) updateWithin(t *testing.T, fromUE bool, offer, answer netip.AddrPort, qos bool) {
+	t.Helper()
+	body := sdp.Offer("4", offer).Bytes()
+	if qos {
+		role := precondition.Terminating
+		if fromUE {
+			role = precondition.Originating
+		}
+		body = withQoS(t, sdp.Offer("4", offer), role, nil)
+	}
+	update, from, contact := c.fromFarEnd(sip.UPDATE, "1"), c.far, "<"+c.ueContact+">"
+	c.ueByHand.Store(true)
+	transactions := c.ueTransactions
+	if fromUE {
+		update, from, contact = c.inDialog(sip.UPDATE, "4"), c.ue, "<"+c.farContact+">"
+		update.Add("Contact", c.st.Request.Get("Contact"))
+		c.farByHand.Store(true)
+		transactions = c.farTransactions
+	} else {
+		update.Add("Contact", "<"+c.farContact+">")
+	}
+	update.Add("Content-Type", "application/sdp")
+	update.Body = body
+	ct, err := from.SendRequest(update, sip.Destination{Transport: sip.UDP, Addr: c.pcscf.LocalAddr()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st *sip.ServerTransaction
+	select {
+	case st = <-transactions:
+	case <-time.After(3 * time.Second):
+		t.Fatal("the other party got no UPDATE")
+	}
+	ok := sip.NewResponse(st.Request, 200, "")
+	ok.Add("Contact", contact)
+	ok.Add("Content-Type", "application/sdp")
+	ok.Body = sdp.Offer("5", answer).Bytes()
+	st.Respond(ok)
+	if r := final(t, ct.Responses(), 3*time.Second); r.StatusCode != 200 {
+		t.Fatalf("the UPDATE got %d, want the 200 of the other party", r.StatusCode)
+	}
+	c.ueByHand.Store(false)
+	c.farByHand.Store(false)
+}
+
 // remotes are the addresses that changes told a termination to send to.
 func remotes(changes []agw.TerminationRequest) []netip.AddrPort {
 	var to []netip.AddrPort

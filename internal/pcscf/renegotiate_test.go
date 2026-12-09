@@ -580,19 +580,19 @@ func withQoS(t *testing.T, s sdp.Session, role precondition.Role, offer []byte) 
 	return s.Bytes()
 }
 
-// readyWithPreconditions has the UE of c offer a new port at moved in a
+// readyWithPreconditions has the UE of c offer its media at ueMoved in a
 // re-INVITE with preconditions, and the far end answer it at farMoved
 // with preconditions in a reliable 183, which the UE acknowledges with a
 // PRACK that reaches the far end (RFC 3262, RFC 3312). It returns the transaction of the UE and
 // the one that the far end answers by hand, with the re-INVITE waiting
 // for its final response.
-func (c *rawINVITE) readyWithPreconditions(t *testing.T, pcrf *fakePolicy, farMoved netip.AddrPort) (*sip.ClientTransaction, *sip.ServerTransaction) {
+func (c *rawINVITE) readyWithPreconditions(t *testing.T, pcrf *fakePolicy, ueMoved, farMoved netip.AddrPort) (*sip.ClientTransaction, *sip.ServerTransaction) {
 	t.Helper()
 	m := c.inDialog(sip.INVITE, "2")
 	m.Add("Contact", c.st.Request.Get("Contact"))
 	m.Add("Require", sip.OptionPrecondition)
 	m.Add("Content-Type", "application/sdp")
-	m.Body = withQoS(t, sdp.Offer("2", moved), precondition.Originating, nil)
+	m.Body = withQoS(t, sdp.Offer("2", ueMoved), precondition.Originating, nil)
 	ct, st := c.sendReINVITE(t, m)
 	progress := sip.NewResponse(st.Request, 183, "")
 	progress.Add("Contact", "<"+c.farContact+">")
@@ -621,7 +621,7 @@ func (c *rawINVITE) readyWithPreconditions(t *testing.T, pcrf *fakePolicy, farMo
 	if m := nextRequest(t, "the far end", c.farGot); m.Method != sip.PRACK {
 		t.Fatalf("the far end got %s, want the PRACK of the 183", m.Method)
 	}
-	wantAuthorised(t, pcrf, "for the answer of the reliable 183", moved)
+	wantAuthorised(t, pcrf, "for the answer of the reliable 183", ueMoved)
 	if got := c.relay.remote("1", agw.Core); got != farMoved {
 		t.Fatalf("the core termination sends to %v after the 183, want %v of its answer", got, farMoved)
 	}
@@ -651,7 +651,7 @@ func TestRejectedOfferAfterAReliableAnswerWithPreconditionsGoesBack(t *testing.T
 			authorised := len(pcrf.mediaRequests())
 
 			farMoved := netip.MustParseAddrPort("192.0.2.99:6008")
-			ct, st := c.readyWithPreconditions(t, pcrf, farMoved)
+			ct, st := c.readyWithPreconditions(t, pcrf, moved, farMoved)
 
 			st.Respond(sip.NewResponse(st.Request, status, ""))
 			if got := final(t, ct.Responses(), 3*time.Second); got.StatusCode != status {
@@ -694,7 +694,7 @@ func TestRefusedAnswerOfThe2xxAfterAReliableAnswerWithPreconditionsKeepsTheCall(
 	c := newRawINVITEWith(t, pcrf)
 	c.upCall(t)
 	farMoved := netip.MustParseAddrPort("192.0.2.99:6008")
-	ct, st := c.readyWithPreconditions(t, pcrf, farMoved)
+	ct, st := c.readyWithPreconditions(t, pcrf, moved, farMoved)
 
 	c.relay.refuseModify(agw.Core)
 	answer := sip.NewResponse(st.Request, 200, "")

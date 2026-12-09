@@ -13,6 +13,9 @@
 // moved. Each node then has them send where the last offer and answer
 // that are done say, as the node holds them when the request fails:
 // another request may have done an offer and answer in the meantime.
+// When Rollback undoes the offer and answer of the request, those of the
+// other requests within it go too, and each termination goes back from
+// where it sends then, whichever request moved it there.
 package imsalg
 
 import "github.com/yuu-biz/ims-practice/internal/sip"
@@ -165,7 +168,13 @@ type Rollback struct {
 	// Undo is set when the offer and answer of the request, which are
 	// done, count for nothing: the last offer and answer are again those
 	// before the request, and what the IMS-ALG keeps of them, such as the
-	// media that the PCRF has authorised, goes back there.
+	// media that the PCRF has authorised, goes back there. That holds
+	// though another request within it, such as an UPDATE, has done an
+	// offer and answer since: the error response says that nothing of the
+	// re-INVITE or of any transaction within it was executed (RFC 6141
+	// 3.1, 3.3), and the session parameters before it stay (RFC 6337
+	// 3.4). So each termination goes back from where it sends when the
+	// request fails, also one that only that other request moved.
 	Undo bool
 }
 
