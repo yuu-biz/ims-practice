@@ -79,7 +79,10 @@ var (
 )
 
 // interleavedCall is a call of the IBCF whose INVITE offered
-// callerMedia and whose 200 answered calleeMedia, both through trgw.
+// callerMedia and whose 200 answered calleeMedia, both through trgw. The
+// SDP of the INVITE goes through the TrGW in a copy, as the IBCF takes it
+// (crossing.req), so that the INVITE that the 200 answers still offers
+// callerMedia, as the one of the caller does.
 func interleavedCall(t *testing.T) (*call, *recordingTrGW) {
 	t.Helper()
 	trgw := &recordingTrGW{}
@@ -89,7 +92,7 @@ func interleavedCall(t *testing.T) (*call, *recordingTrGW) {
 	c := &call{b: b, crossing: &crossing{direction: interconnect.Exit, border: border, log: log}}
 	invite := withSDP(&sip.Message{Method: sip.INVITE}, "1", callerMedia)
 	invite.Set("CSeq", "1 INVITE")
-	if err := c.throughTrGW(invite, interconnect.Exit); err != nil {
+	if err := c.throughTrGW(invite.Clone(), interconnect.Exit); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := c.Response(withSDP(response(invite, 200), "2", calleeMedia), invite, b2bua.ToCaller); !ok {
@@ -97,6 +100,9 @@ func interleavedCall(t *testing.T) (*call, *recordingTrGW) {
 	}
 	if got := trgw.sends(); got[CoreSide] != callerMedia || got[PeerSide] != calleeMedia {
 		t.Fatalf("the TrGW sends to %v for the INVITE, want %v and %v", got, callerMedia, calleeMedia)
+	}
+	if want := map[Side]netip.AddrPort{CoreSide: callerMedia, PeerSide: calleeMedia}; !maps.Equal(c.agreed, want) {
+		t.Fatalf("the call keeps %v as the offer and answer of the INVITE, want %v", c.agreed, want)
 	}
 	return c, trgw
 }
