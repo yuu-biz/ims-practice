@@ -1030,7 +1030,8 @@ func (p *PCSCF) takeBack(d Dialog, log *slog.Logger) {
 // now, with the addresses of the last offer and answer that are done,
 // for the request of d that has failed. When the Store fails, or no
 // longer has the dialog, it is that of d, the Dialog as it was when the
-// request came.
+// request came. The Store has no plain read of a dialog, so relayNow
+// reads it with an UpdateDialog that changes nothing.
 func (p *PCSCF) relayNow(d Dialog, log *slog.Logger) *RelayContext {
 	now, known, err := p.store.UpdateDialog(context.Background(), d.Key, func(*Dialog) {})
 	if err != nil || !known {
