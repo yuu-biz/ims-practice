@@ -255,7 +255,7 @@ MMTel AS が呼の経路に入ったあとは、UE 2 への ACK が UE 1 への 
 
 1 回の実行は、このホストで 2 分から 4 分ほどでした。ノードのイメージを取ってくる最初の回が長く、イメージがすでにあった 2 回目は短く済みました。キャプチャを始めてから確認を終えるまでは、どちらも 1 分半ほどです。
 
-CI のジョブは `.github/workflows/kind.yml` にあります。2 つの構成を matrix で回し、pcap とログを成果物として上げます。
+CI のジョブは `.github/workflows/kind.yml` にあります。2 つの構成を matrix で回します。pcap とログは保存しません。
 
 ### GitHub の runner で tshark が pcap を読めなかったこと
 

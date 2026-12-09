@@ -640,7 +640,7 @@ none "SIP requests over 1300 bytes on UDP" "sip.Method && udp && udp.length > 13
 guide_filters docs/guide/en/volte.md
 
 # The ladder of the registrations, the calls, Rx and the EPC stub's API,
-# for the guide and the CI artifact.
+# for the guide.
 # Port 8085 is the maintenance API, which the OAM reads all the time for
 # the alarm notifications; it is no part of the flows.
 docker compose exec -T capture tshark -r "$pcap" -T fields -E separator=/t \

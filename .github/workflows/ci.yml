@@ -16,8 +16,8 @@ jobs:
   # what each output means; its tests (scripts/ci_changes_test.py) run
   # them on changes of each kind. "python3 scripts/ci_changes.py
   # --explain" prints the same decision for a change made in a clone:
-  # the jobs, the commands that run them there, and the captures to
-  # read. In short:
+  # the jobs, the commands that run them there, and the captures that a
+  # local run of the e2e scripts writes. In short:
   # - A change of code runs every job, and so does a path that no rule
   #   names.
   # - A change of Go tests alone (_test.go files, testdata) runs the go
@@ -215,13 +215,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-diameter.sh
-      - name: upload the capture
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: diameter-capture
-          path: captures/*.pcap
-          if-no-files-found: warn
       - name: clean up
         if: always()
         run: docker compose down --rmi all -v --remove-orphans
@@ -233,13 +226,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-registration.sh
-      - name: upload the capture
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: registration-capture
-          path: captures/*.pcap
-          if-no-files-found: warn
       - name: clean up
         if: always()
         run: docker compose --profile ue down --rmi all -v --remove-orphans
@@ -255,15 +241,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-oam.sh
-      # The file of subscribers is not uploaded: it holds the password
-      # of each of them, test values though they are.
-      - name: upload the capture
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: oam-capture
-          path: captures/*.pcap
-          if-no-files-found: warn
       - name: clean up
         if: always()
         run: docker compose --profile ue down --rmi all -v --remove-orphans
@@ -279,15 +256,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-fm.sh
-      - name: upload the capture and the ladder of the OSS
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: fm-capture
-          path: |
-            captures/*.pcap
-            e2e-out/fm-ladder.txt
-          if-no-files-found: warn
       - name: clean up
         if: always()
         run: docker compose --profile oss down --rmi all -v --remove-orphans
@@ -301,13 +269,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-admission.sh
-      - name: upload the capture
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: admission-capture
-          path: captures/*.pcap
-          if-no-files-found: warn
       - name: clean up
         if: always()
         run: docker compose --profile ue down --rmi all -v --remove-orphans
@@ -319,15 +280,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-call.sh
-      - name: upload the capture and the recordings
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: call-capture
-          path: |
-            captures/*.pcap
-            captures/*.wav
-          if-no-files-found: warn
       - name: clean up
         if: always()
         run: docker compose --profile ue down --rmi all -v --remove-orphans
@@ -339,15 +291,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-lab.sh
-      - name: upload the capture and the Lab's view
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: lab-capture
-          path: |
-            captures/*.pcap
-            e2e-out/lab-messages.json
-          if-no-files-found: warn
       - name: clean up
         if: always()
         run: docker compose --profile ue --profile phones down --rmi all -v --remove-orphans
@@ -359,15 +302,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-sms.sh
-      - name: upload the capture and the ladder of the short messages
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: sms-capture
-          path: |
-            captures/*.pcap
-            e2e-out/sms-ladder.txt
-          if-no-files-found: warn
       - name: clean up
         if: always()
         run: docker compose --profile ue down --rmi all -v --remove-orphans
@@ -379,17 +313,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-volte.sh
-      - name: upload the capture, the recordings, the ladder and the logs of the UEs
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: volte-capture
-          path: |
-            captures/*.pcap
-            captures/volte-*.amr
-            e2e-out/volte-ladder.txt
-            e2e-out/*.log
-          if-no-files-found: warn
       - name: clean up
         if: always()
         run: docker compose --profile ue --profile volte down --rmi all -v --remove-orphans
@@ -404,16 +327,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-esp.sh
-      - name: upload the capture, the kernel's security associations and the logs of the UEs
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: esp-capture
-          path: |
-            captures/*.pcap
-            e2e-out/esp-xfrm.txt
-            e2e-out/*.log
-          if-no-files-found: warn
       - name: clean up
         if: always()
         run: docker compose -f compose.yaml -f deploy/esp/esp.yaml --profile volte down --rmi all -v --remove-orphans
@@ -428,17 +341,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-esp-encryption.sh
-      - name: upload the capture, its ESP SAs table, the kernel's security associations and the logs of the UEs
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: esp-encryption-capture
-          path: |
-            captures/*.pcap
-            captures/esp_sa
-            e2e-out/esp-encryption-xfrm.txt
-            e2e-out/*.log
-          if-no-files-found: warn
       - name: clean up
         if: always()
         run: docker compose -f compose.yaml -f deploy/esp/esp.yaml -f deploy/esp/encryption.yaml --profile volte down --rmi all -v --remove-orphans
@@ -450,16 +352,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-mmtel.sh
-      - name: upload the capture, the ladder and the logs of the UEs
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: mmtel-capture
-          path: |
-            captures/*.pcap
-            e2e-out/mmtel-ladder.txt
-            e2e-out/ims-practice-*.log
-          if-no-files-found: warn
       - name: clean up
         if: always()
         run: docker compose --profile ue down --rmi all -v --remove-orphans
@@ -471,18 +363,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-mrf.sh
-      - name: upload the capture, the ladder and the logs of the UEs
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: mrf-capture
-          path: |
-            captures/*.pcap
-            captures/mrf-cat-received.raw
-            e2e-out/mrf-ladder.txt
-            e2e-out/mrf-*.log
-            e2e-out/ims-practice-*.log
-          if-no-files-found: warn
       - name: clean up
         if: always()
         run: docker compose --profile ue --profile phones down --rmi all -v --remove-orphans
@@ -494,16 +374,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-interconnect.sh
-      - name: upload the captures of network A, network B and the link between them
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: interconnect-capture
-          path: |
-            captures/*.pcap
-            captures/b/*.pcap
-            captures/nni/*.pcap
-          if-no-files-found: warn
       - name: clean up
         if: always()
         run: >-
@@ -539,15 +409,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-h248.sh
-      - name: upload the capture and the recordings
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: h248-capture
-          path: |
-            captures/*.pcap
-            captures/*.wav
-          if-no-files-found: warn
       - name: clean up
         if: always()
         run: docker compose --profile ue down --rmi all -v --remove-orphans
@@ -570,13 +431,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-observability.sh
-      - name: upload the capture
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: observability-capture
-          path: captures/*.pcap
-          if-no-files-found: warn
       - name: clean up
         if: always()
         run: docker compose --profile ue down --rmi all -v --remove-orphans
@@ -599,13 +453,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-maintenance-sip.sh
-      - name: upload the capture
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: maintenance-sip-capture
-          path: captures/*.pcap
-          if-no-files-found: warn
       - name: clean up
         if: always()
         run: docker compose --profile ue down --rmi all -v --remove-orphans
@@ -620,13 +467,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-maintenance-sms.sh
-      - name: upload the capture
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: maintenance-sms-capture
-          path: captures/*.pcap
-          if-no-files-found: warn
       - name: clean up
         if: always()
         run: docker compose --profile ue down --rmi all -v --remove-orphans
@@ -641,13 +481,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-maintenance-hss.sh
-      - name: upload the capture
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: maintenance-hss-capture
-          path: captures/*.pcap
-          if-no-files-found: warn
       - name: clean up
         if: always()
         run: docker compose --profile ue down --rmi all -v --remove-orphans
@@ -663,15 +496,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-trace.sh
-      - name: upload the capture, the trace files and the logs of the UEs
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: trace-capture
-          path: |
-            captures/*.pcap
-            e2e-out/trace/
-          if-no-files-found: warn
       - name: clean up
         if: always()
         run: docker compose --profile ue down --rmi all -v --remove-orphans
@@ -708,15 +532,6 @@ jobs:
       - name: down between the scenarios
         run: docker compose --profile ue down -v --remove-orphans
       - run: scripts/e2e-sms.sh
-      - name: upload the captures and the ladder
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: redundancy-registration-sms-capture
-          path: |
-            captures/*.pcap
-            e2e-out/sms-ladder.txt
-          if-no-files-found: warn
       - name: clean up
         if: always()
         run: docker compose --profile ue --profile phones down --rmi all -v --remove-orphans
@@ -742,16 +557,6 @@ jobs:
       - run: scripts/e2e-mrf.sh
       - name: the MRFC and the MRFP keep their state in the store
         run: scripts/redundancy-mrf-store.sh
-      - name: upload the captures, the recordings and the ladder
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: redundancy-call-mrf-capture
-          path: |
-            captures/*.pcap
-            captures/*.wav
-            e2e-out/mrf-ladder.txt
-          if-no-files-found: warn
       - name: clean up
         if: always()
         run: docker compose --profile ue --profile phones down --rmi all -v --remove-orphans

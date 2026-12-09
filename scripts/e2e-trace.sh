@@ -257,7 +257,7 @@ else
 fi
 
 # The files as the TCE took them, and their messages, for the checks
-# and for the CI artifact.
+# and for reading.
 #
 # fetch_files DIR reads the list of the files of the job into
 # DIR/files.json and DIR/files.txt, and the messages of each file into

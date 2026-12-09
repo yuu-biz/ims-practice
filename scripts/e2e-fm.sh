@@ -475,7 +475,7 @@ guide_filters docs/guide/en/oss.md
 
 # The ladder of the exchanges between the OSS and the OAM, with the
 # Diameter messages of the HSS that raise and clear the alarms, for the
-# guide and the CI artifact.
+# guide.
 docker compose exec -T capture tshark -r "$pcap" -T fields -E separator=/t \
 	-Y "(http && ip.addr == $oss) || (diameter.cmd.code in {257, 282} && ip.addr == $hss)" \
 	-e frame.number -e frame.time_relative -e ip.src -e ip.dst -e _ws.col.Info | tr -d '\r' >e2e-out/fm-ladder.txt

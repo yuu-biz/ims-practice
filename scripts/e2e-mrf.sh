@@ -521,7 +521,7 @@ none "SIP requests over 1300 bytes on UDP" 'sip.Method && udp && udp.length > 13
 # in this capture.
 guide_filters docs/guide/en/mrf.md
 
-# The ladder of the calls and the MRF, for the guide and the CI artifact.
+# The ladder of the calls and the MRF, for the guide.
 # Port 8085 is the maintenance API, which the OAM reads all the time for
 # the alarm notifications; it is no part of the flows.
 docker compose exec -T capture tshark -r "$pcap" -T fields -E separator=/t \

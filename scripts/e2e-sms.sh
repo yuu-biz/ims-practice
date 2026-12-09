@@ -777,7 +777,7 @@ guide_filters docs/guide/en/sms.md
 guide_filters docs/guide/en/capture.md
 
 # The ladder of the short messages, the Sh messages and the SGd and S6c
-# messages, Ready-For-SM among them, for the guide and the CI artifact.
+# messages, Ready-For-SM among them, for the guide.
 mkdir -p e2e-out
 docker compose exec -T capture tshark -r "$pcap" -T fields -E separator=/t \
 	-Y 'sip.CSeq.method == "MESSAGE" || (sip && ip.addr == 172.28.0.70) || diameter.cmd.code in {306, 307, 8388645, 8388646, 8388647, 8388648, 8388649, 16777214}' \

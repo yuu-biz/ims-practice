@@ -91,13 +91,13 @@ BUILDX_BUILDER=ims-practice docker compose up -d --build
 
 クラウドの開発環境など、Docker が使えないか、`docker compose` のネットワークやキャプチャが動かない環境でも開発を続けられます。次のように置き換えます。
 
-- 何を確かめるかは、まず `python3 scripts/ci_changes.py --explain` で調べます。CI の `changes` のジョブと同じ判断で、`origin/main` との差分（コミットしていない変更と、まだ Git に入れていないファイルを含む）について、手元で実行するコマンド（そのジョブが起動するサービスと、設定する環境変数を含む）、CI で実行されるジョブと実行されないジョブ、`kind` と `slides` のワークフローが動くかどうか、Docker が要る e2e のスクリプト、信号が変わりうる pcap（CI の成果物の名前）を出します。ファイルを指定するときは `--explain --files <パス>...` です。
+- 何を確かめるかは、まず `python3 scripts/ci_changes.py --explain` で調べます。CI の `changes` のジョブと同じ判断で、`origin/main` との差分（コミットしていない変更と、まだ Git に入れていないファイルを含む）について、手元で実行するコマンド（そのジョブが起動するサービスと、設定する環境変数を含む）、CI で実行されるジョブと実行されないジョブ、`kind` と `slides` のワークフローが動くかどうか、Docker が要る e2e のスクリプト、信号が変わりうる pcap（e2e のスクリプトが `captures/` に書くもの）を出します。ファイルを指定するときは `--explain --files <パス>...` です。
 - Go の試験はホストの Go で `GOTOOLCHAIN=auto go test ./...` を実行します。`go.mod` のバージョン（1.27.4）がホストに無くても、Go がそのバージョンを取ってきます。`-race` は `CGO_ENABLED=1` を付けます。
 - フロントエンドの試験はホストの Node で `web/lab` と `web/oam` の `npm ci && npm test && npm run build` を実行します。`node_modules` と `dist` は Git の対象外です。
 - `go test` には必ず `-timeout` を付けます（パッケージ全体なら `-timeout 500s`、`-count=N` で繰り返すなら回数に合わせて延ばします）。`-timeout 0` は使いません。止まった試験のプロセスが、ほかの実行の邪魔をし続けるためです。
 - 試験は、ほかのプロセスが握っているかもしれない固定のポートに頼りません。待つときは期限を付け、期限が切れたら、何を待っていたかを出して失敗します。
 - 登録と通話の流れは `internal/ue` の試験で、SMS の流れは `internal/ipsmgw` の試験で確かめます。どちらの試験も IMS 全体を 1 つのプロセスの中で動かします。
-- Compose の e2e と pcap の確認は、PR の CI に任せます。CI の結果を `gh run view` で確かめるまで、作業を終えたと報告しないでください。pcap は `gh run download` で CI の成果物から取り出せます。どの成果物を読むかは `--explain` が表示します。
+- Compose の e2e と pcap の確認は、PR の CI に任せます。CI の結果を `gh run view` で確かめるまで、作業を終えたと報告しないでください。CI は pcap を保存しません。e2e のスクリプトが tshark で行う確認が、CI での確認のすべてです。Docker が使えない環境では pcap を読めません。pcap を読むときは、Docker が動く環境でそのスクリプトを実行します。どのスクリプトを実行するかは `--explain` が表示します。
 - 実行できなかった確認は報告にそう書きます。CI で通ったものと、手元で通ったものを分けて書きます。
 
 

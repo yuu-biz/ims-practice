@@ -75,13 +75,3 @@ jobs:
           chmod +x kind kubectl
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - run: deploy/k8s/e2e-kind.sh ${{ matrix.overlay }}
-      - name: upload the capture and the logs
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: kind-${{ matrix.overlay }}
-          path: |
-            e2e-out/kind-${{ matrix.overlay }}/*.pcap
-            e2e-out/kind-${{ matrix.overlay }}/*.txt
-            e2e-out/kind-${{ matrix.overlay }}/logs/
-          if-no-files-found: warn

@@ -47,7 +47,7 @@ IMS の仕組みを図と段階で見せるスライドです。説明の本文�
 
 条項番号は、手順書が挙げている版のものです。ほかの版を開くと、番号が違うことがあります。
 
-自分で動かしたい人は、デッキが案内する手順書の節で構成を起動し、キャプチャを開けます。動かさなくても、CI の成果物に各シナリオのキャプチャがあります。`registration-capture`、`sms-capture`、`mmtel-capture`、`mrf-capture`、`volte-capture`（AMR の録音と UE のログも）、`interconnect-capture`（両方の網と網のあいだ）です。
+自分で動かしたい人は、デッキが案内する手順書の節で構成を起動し、キャプチャを開けます。各シナリオのキャプチャは e2e のスクリプト（`scripts/e2e-registration.sh`、`e2e-sms.sh`、`e2e-mmtel.sh`、`e2e-mrf.sh`、`e2e-volte.sh`、`e2e-interconnect.sh`）が書くので、読むにはスクリプトを実行します。
 
 ## ビルドする
 
