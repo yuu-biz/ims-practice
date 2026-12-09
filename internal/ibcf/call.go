@@ -849,6 +849,13 @@ func (c *call) Response(resp, req *sip.Message, d b2bua.Direction) (b2bua.Messag
 			// not reliable shows the answer before the response that
 			// counts, which the IBCF put through the TrGW all the same: the
 			// far end may have it only there. Neither is an answer.
+			//
+			// A UAS sends every SDP of its responses the same, or none after
+			// the answer in a reliable one (RFC 6337 3.1.1, UAS behavior).
+			// One whose later SDP differs has had it go through the TrGW
+			// above all the same, so the termination facing that UAS sends
+			// where the later SDP says, while agreed keeps the first one,
+			// which is the one that the UAC holds to.
 		case sip.HasSessionDescription(req):
 			// The answer to the offer of req.
 			c.agree(c.across(d), offerOf(req))

@@ -121,6 +121,13 @@ UE がポート A で受けている通話で、UE がポート B へ移る re-I
 			previewed = sent
 			return
 		}
+		// Once the answer is done, the SDP of a later response repeats it
+		// (RFC 6337 3.1.1). A UAS sends every SDP of its responses the
+		// same, or none after the answer in a reliable one (the UAS
+		// behavior there). One whose later SDP differs has had it go
+		// through the relay above all the same, so the termination facing
+		// that UAS sends where the later SDP says, while the Dialog keeps
+		// the first one, which is the one that the UAC holds to.
 		if !done && d.Relay != nil {
 			_, _, err := p.store.UpdateDialog(context.Background(), d.Key, func(d *Dialog) {
 				if d.Relay != nil {

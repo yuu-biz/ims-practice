@@ -636,6 +636,13 @@ func (p *PCSCF) renegotiate(out *sip.Message, d Dialog, toUE bool, ue netip.Addr
 			previewed = sent
 			return
 		}
+		// Once the answer is done, the SDP of a later response repeats it
+		// (RFC 6337 3.1.1). A UAS sends every SDP of its responses the
+		// same, or none after the answer in a reliable one (the UAS
+		// behavior there). One whose later SDP differs has had it go
+		// through the relay above all the same, so the termination facing
+		// that UAS sends where the later SDP says, while the Dialog keeps
+		// the first one, which is the one that the UAC holds to.
 		if !done && d.Relay != nil {
 			_, _, err := p.store.UpdateDialog(context.Background(), d.Key, func(d *Dialog) {
 				if d.Relay != nil {
@@ -834,7 +841,10 @@ func (p *PCSCF) offerInResponse(out *sip.Message, d Dialog, toUE bool, ue netip.
 			// does a 2xx or a later reliable provisional response that
 			// repeats the offer that the PRACK has answered (RFC 3262 5).
 			// Each leaves the offer that the Dialog keeps, and whether the
-			// PCRF has its answer, as they were (Dialog.answering).
+			// PCRF has its answer, as they were (Dialog.answering). The
+			// address of the termination facing the UAS follows each of
+			// them, so a later SDP that differs, which a UAS does not send
+			// (RFC 6337 3.1.1, UAS behavior), moves it in the Dialog too.
 			if d.PendingOffer == nil || d.PendingOffer.CSeq != offer.CSeq || d.PendingOffer.ToUE != offer.ToUE {
 				d.PendingOffer = &offer
 			}
