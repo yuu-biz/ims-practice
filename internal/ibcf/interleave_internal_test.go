@@ -336,3 +336,86 @@ func withQoS(t *testing.T, body []byte) []byte {
 	s.AudioMedia().SetPreconditions(precondition.NewSegmented(precondition.Terminating, precondition.Mandatory, precondition.Optional).Offer())
 	return s.Bytes()
 }
+
+// TestReINVITEReadyWithPreconditionsThatFailsAfterAnUPDATEGoesBackToBeforeIt:
+// the caller offers in a re-INVITE, and the callee answers with
+// preconditions in a reliable 183, which the caller acknowledges. Before
+// the re-INVITE has its final response, one side sends an UPDATE whose
+// offer the other side answers in its 200: the UPDATE of a side that
+// moves its media again, or the one of the caller that tells that the
+// preconditions of its side are met (RFC 3312 7). The callee then ends
+// the re-INVITE with 580. That error says that nothing was carried out,
+// of the re-INVITE or of any transaction within it (RFC 6141 3.1, 3.3),
+// and the session is as it was before the re-INVITE, though offers and
+// answers were done in between (RFC 6337 3.4). So each termination goes
+// back where the INVITE and its 200 said, whichever request moved it,
+// and the call keeps those addresses as the last offer and answer.
+func TestReINVITEReadyWithPreconditionsThatFailsAfterAnUPDATEGoesBackToBeforeIt(t *testing.T) {
+	moved := netip.MustParseAddrPort("192.0.2.10:4002")
+	answered := netip.MustParseAddrPort("198.51.100.20:6002")
+	callerAgain := netip.MustParseAddrPort("192.0.2.10:4020")
+	calleeAgain := netip.MustParseAddrPort("198.51.100.20:6020")
+	for _, tc := range []struct {
+		name string
+		// offer and answer are where the re-INVITE and the answer of its
+		// 183 have the caller and the callee take their media.
+		offer, answer netip.AddrPort
+		// fromCaller is set for an UPDATE of the caller, and of the callee
+		// otherwise. updateOffer and updateAnswer are where its offer and
+		// the answer in its 200 have the side that sends it and the other
+		// side take theirs. qos sets preconditions on its offer.
+		fromCaller                bool
+		updateOffer, updateAnswer netip.AddrPort
+		qos                       bool
+	}{
+		{name: "UPDATE of the callee moves both sides",
+			offer: moved, answer: answered, updateOffer: calleeAgain, updateAnswer: callerAgain},
+		{name: "UPDATE of the caller moves both sides", fromCaller: true,
+			offer: moved, answer: answered, updateOffer: callerAgain, updateAnswer: calleeAgain},
+		{name: "UPDATE of the callee moves the side that the re-INVITE left",
+			offer: moved, answer: calleeMedia, updateOffer: calleeAgain, updateAnswer: moved},
+		{name: "UPDATE of the caller moves the side that the re-INVITE left", fromCaller: true,
+			offer: callerMedia, answer: answered, updateOffer: callerAgain, updateAnswer: answered},
+		{name: "UPDATE of the caller confirms the preconditions", fromCaller: true,
+			offer: moved, answer: answered, updateOffer: moved, updateAnswer: answered, qos: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, trgw := interleavedCall(t)
+			reinvite := withSDP(request(sip.INVITE, 2), "3", tc.offer)
+			reinvite.Body = withQoS(t, reinvite.Body)
+			crossRequest(t, c, reinvite, b2bua.ToCallee)
+			ready := reliable(withSDP(response(reinvite, 183), "3", tc.answer), 1)
+			ready.Body = withQoS(t, ready.Body)
+			crossResponse(t, c, ready, reinvite, b2bua.ToCaller)
+			crossRequest(t, c, prack(1, 2), b2bua.ToCallee)
+
+			toOffer, toAnswer := b2bua.ToCaller, b2bua.ToCallee
+			updated := map[Side]netip.AddrPort{CoreSide: tc.updateAnswer, PeerSide: tc.updateOffer}
+			if tc.fromCaller {
+				toOffer, toAnswer = b2bua.ToCallee, b2bua.ToCaller
+				updated = map[Side]netip.AddrPort{CoreSide: tc.updateOffer, PeerSide: tc.updateAnswer}
+			}
+			update := withSDP(request(sip.UPDATE, 3), "4", tc.updateOffer)
+			if tc.qos {
+				update.Body = withQoS(t, update.Body)
+			}
+			crossRequest(t, c, update, toOffer)
+			crossResponse(t, c, withSDP(response(update, 200), "4", tc.updateAnswer), update, toAnswer)
+			if got := trgw.sends(); !maps.Equal(got, updated) {
+				t.Fatalf("the TrGW sends to %v after the UPDATE, want %v of its offer and answer", got, updated)
+			}
+
+			if !c.Unanswered(reinvite, b2bua.ToCallee) {
+				t.Fatal("the IBCF releases the call after the 580")
+			}
+			before := map[Side]netip.AddrPort{CoreSide: callerMedia, PeerSide: calleeMedia}
+			if got := trgw.sends(); !maps.Equal(got, before) {
+				t.Errorf("the TrGW sends to %v after the 580, want %v of the INVITE and its 200", got, before)
+			}
+			if !maps.Equal(c.agreed, before) {
+				t.Errorf("the call keeps %v as the last offer and answer after the 580, want %v of the INVITE and its 200", c.agreed, before)
+			}
+			t.Logf("peer termination told %v, core termination told %v", trgw.told(PeerSide), trgw.told(CoreSide))
+		})
+	}
+}
