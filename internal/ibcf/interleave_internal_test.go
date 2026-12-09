@@ -493,11 +493,11 @@ func TestReINVITEAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt(
 // but the 580 of the callee reaches the hooks while the UPDATE still
 // waits for its final response: the callee sent its UPDATE and then
 // failed the re-INVITE, or the 580 crossed the UPDATE of the caller. The
-// UPDATE had done no offer and answer, so the error has nothing of it to
-// undo (RFC 3264 4): the termination facing the side that sent the
-// UPDATE keeps sending where its offer said, since that side takes its
-// media there from the moment it offered (RFC 3264 8.3.1), and the
-// other termination and the call go back to the INVITE and its 200. The
+// UPDATE had done no offer and answer (RFC 3264 4), so the error has
+// none of it to undo. The termination facing the side that sent the
+// UPDATE keeps sending where its offer said, where that side is ready to
+// receive since it offered (RFC 3264 8.3.1), and the other termination
+// and the call go back to the INVITE and its 200. The
 // 200 of the UPDATE then completes an offer and answer after the
 // re-INVITE has ended, and both terminations and the call take its
 // media. A 488 to the UPDATE instead leaves the session that the 580
