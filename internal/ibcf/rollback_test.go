@@ -493,7 +493,11 @@ func withQoS(t *testing.T, body []byte, role precondition.Role, offer []byte) []
 // offer and answer are done (RFC 3261 13.2.1, RFC 3262 5). The callee
 // then ends the re-INVITE with 488, or, when both SDPs set preconditions,
 // with the 580 of a UE whose network cannot reserve the resources (TS
-// 24.229 6.1.4.3). The error leaves the session as it was before the
+// 24.229 6.1.4.3). Or UE A1 cancels the re-INVITE, as a UE does whose
+// own network cannot reserve them (6.1.4.2 item b), and the callee
+// answers 487 (RFC 3261 9.2); a callee that follows RFC 6141 3.8 does so
+// when it has carried nothing out, as with preconditions, and answers
+// 2xx otherwise. The error leaves the session as it was before the
 // re-INVITE (RFC 3261 14.1, RFC 6337 3.4): without preconditions the
 // change counted as executed (RFC 6141 3.3), and the callee asks with the
 // error to have it undone (RFC 6141 3.2). So each IBCF puts both
@@ -503,9 +507,14 @@ func TestRejectedOfferAfterAReliableAnswerGoesBack(t *testing.T) {
 		name   string
 		qos    bool
 		status int
+		// cancel has UE A1 cancel the re-INVITE, which the callee then
+		// answers with status.
+		cancel bool
 	}{
-		{"488 without preconditions", false, 488},
-		{"580 with preconditions", true, 580},
+		{"488 without preconditions", false, 488, false},
+		{"580 with preconditions", true, 580, false},
+		{"487 after a CANCEL with preconditions", true, 487, true},
+		{"487 after a CANCEL without preconditions", false, 487, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := newPair(t, nil)
@@ -556,6 +565,16 @@ func TestRejectedOfferAfterAReliableAnswerGoesBack(t *testing.T) {
 			}
 			if got := onlyContext(t, p.b.trgw).remote[ibcf.CoreSide]; got != answered {
 				t.Fatalf("TrGW-B sends to %s after the 183, want %s of its answer", got, answered)
+			}
+			if tc.cancel {
+				if err := call.CancelReInvite(); err != nil {
+					t.Fatalf("CancelReInvite: %v", err)
+				}
+				select {
+				case <-st.Cancelled():
+				case <-time.After(10 * time.Second):
+					t.Fatal("the CANCEL did not reach the callee")
+				}
 			}
 			st.Respond(sip.NewResponse(st.Request, tc.status, ""))
 			select {
