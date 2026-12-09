@@ -602,20 +602,20 @@ func (c *call) Unanswered(req *sip.Message, d b2bua.Direction) bool {
 // within a dialog that crosses in d and got no 2xx, as
 // imsalg.Answer.Rollback names them from how far the answer to req has
 // come (answers): the one facing the side that sent an offer in req, and
-// the one facing the other side when a response to req moved it. When
-// a response carried the answer, it also has agreed be again what
-// answers kept before that answer. A termination that another request moved, one with an offer of
-// its own on the way, is not among them: that request leaves its own
-// offer open, and puts its own termination back when it fails. Each
-// termination goes back where agreed says when req fails, so an offer
-// and answer that another request has done in the meantime, as a
-// re-INVITE whose 2xx crossed an UPDATE of the other side (RFC 6337
-// 4.1), stays (RFC 3311 5.3). An Undo is the exception: after the error
-// the UAC has the session before req again, though the requests within
-// req, such as an UPDATE, have done offers and answers since (RFC 3261
-// 14.1, RFC 6337 3.4, RFC 6141 3.1), and those go with its own
-// (imsalg.Rollback.Undo). agreed is then that before the answer of req,
-// and both terminations go back there from where they send now
+// the one facing the other side when a response to req moved it. When a
+// response carried the answer, it also has agreed be again what answers
+// kept before that answer. A termination that another request moved,
+// one with an offer of its own on the way, is not among them: that
+// request leaves its own offer open, and puts its own termination back
+// when it fails. Each termination goes back where agreed says when req
+// fails, so an offer and answer that another request has done in the
+// meantime, as a re-INVITE whose 2xx crossed an UPDATE of the other side
+// (RFC 6337 4.1), stays (RFC 3311 5.3). An Undo is the exception: after
+// the error the UAC has the session before req again, though the
+// requests within req, such as an UPDATE, have done offers and answers
+// since (RFC 3261 14.1, RFC 6337 3.4, RFC 6141 3.1), and those go with
+// its own (imsalg.Rollback.Undo). agreed is then that before the answer
+// of req, and both terminations go back there from where they send now
 // (goBack), whichever request moved them.
 //
 // The offer that a reliable provisional response to a re-INVITE without
