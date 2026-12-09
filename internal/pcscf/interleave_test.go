@@ -456,6 +456,112 @@ func TestReINVITEReadyWithPreconditionsThatFailsWhileTheStoreFailsGoesBackFromIt
 	wantAuthorised(t, pcrf, "after the 580", ueMedia)
 }
 
+// TestReINVITEReadyWithPreconditionsThatFailsAfterTheStoreMissedItsAnswerGoesBack:
+// as TestRejectedOfferAfterAReliableAnswerWithPreconditionsGoesBack, with
+// a Store that fails only while the reliable 183 passes, so that the
+// Dialog does not get the offer and answer of the re-INVITE, though the
+// relay sends where they say. The Store is back when the far end ends
+// the re-INVITE with 580, and its Dialog shows no move of either
+// termination. Each termination goes back from where this request had
+// it send all the same: both are told to send where the INVITE and its
+// answer said, and the Dialog and the PCRF end with those media. When
+// an UPDATE of the far end moves both terminations again after the 183,
+// and the Store keeps that, each goes back from where the UPDATE had it
+// send.
+func TestReINVITEReadyWithPreconditionsThatFailsAfterTheStoreMissedItsAnswerGoesBack(t *testing.T) {
+	farMoved := netip.MustParseAddrPort("192.0.2.99:6008")
+	ueAgain := netip.MustParseAddrPort("192.0.2.10:4020")
+	farAgain := netip.MustParseAddrPort("192.0.2.99:6020")
+	for _, tc := range []struct {
+		name   string
+		update bool
+	}{
+		{name: "nothing moves the relay after the 183"},
+		{name: "UPDATE of the far end moves both sides after the 183", update: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pcrf := &fakePolicy{}
+			c := newRawINVITEWith(t, pcrf)
+			c.upCall(t)
+			before := c.dialog(t)
+
+			m := c.inDialog(sip.INVITE, "2")
+			m.Add("Contact", c.st.Request.Get("Contact"))
+			m.Add("Require", sip.OptionPrecondition)
+			m.Add("Content-Type", "application/sdp")
+			m.Body = withQoS(t, sdp.Offer("2", moved), precondition.Originating, nil)
+			ct, st := c.sendReINVITE(t, m)
+			progress := sip.NewResponse(st.Request, 183, "")
+			progress.Add("Contact", "<"+c.farContact+">")
+			progress.Add("Require", sip.Option100rel+", "+sip.OptionPrecondition)
+			progress.Add("RSeq", "1")
+			progress.Add("Content-Type", "application/sdp")
+			progress.Body = withQoS(t, sdp.Offer("3", farMoved), precondition.Terminating, st.Request.Body)
+			c.failing.down.Store(true)
+			st.Respond(progress)
+			r := next(t, ct.Responses())
+			for r.StatusCode == 100 {
+				r = next(t, ct.Responses())
+			}
+			c.failing.down.Store(false)
+			if r.StatusCode != 183 {
+				t.Fatalf("the UE got %d, want the reliable 183 of the far end", r.StatusCode)
+			}
+			prack := c.inDialog(sip.PRACK, "3")
+			prack.Set("To", progress.Get("To"))
+			prack.Add("RAck", "1 2 INVITE")
+			pct, err := c.ue.SendRequest(prack, sip.Destination{Transport: sip.UDP, Addr: c.pcscf.LocalAddr()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := final(t, pct.Responses(), 3*time.Second); got.StatusCode != 200 {
+				t.Fatalf("the PRACK got %d, want the 200 of the far end", got.StatusCode)
+			}
+			if m := nextRequest(t, "the far end", c.farGot); m.Method != sip.PRACK {
+				t.Fatalf("the far end got %s, want the PRACK of the 183", m.Method)
+			}
+			if a, c := c.relay.remote("1", agw.Access), c.relay.remote("1", agw.Core); a != moved || c != farMoved {
+				t.Fatalf("the relay sends to the UE at %v and to the far end at %v after the 183, want %v and %v", a, c, moved, farMoved)
+			}
+			if rc := c.dialog(t).Relay; rc == nil || rc.AccessRemote != ueMedia || rc.CoreRemote != coreMedia {
+				t.Fatalf("the Dialog keeps %+v after the 183, want %v and %v of the INVITE: the store failed", rc, ueMedia, coreMedia)
+			}
+			fromAccess, fromCore := moved, farMoved
+			if tc.update {
+				c.updateWithin(t, false, farAgain, ueAgain, false)
+				fromAccess, fromCore = ueAgain, farAgain
+				if a, c := c.relay.remote("1", agw.Access), c.relay.remote("1", agw.Core); a != fromAccess || c != fromCore {
+					t.Fatalf("the relay sends to the UE at %v and to the far end at %v after the UPDATE, want %v and %v", a, c, fromAccess, fromCore)
+				}
+			}
+			authorised := len(pcrf.mediaRequests())
+			toAccess, toCore := len(c.relay.modified("1", agw.Access)), len(c.relay.modified("1", agw.Core))
+
+			st.Respond(sip.NewResponse(st.Request, 580, ""))
+			if r := final(t, ct.Responses(), 3*time.Second); r.StatusCode != 580 {
+				t.Fatalf("the re-INVITE got %d, want the 580 of the far end", r.StatusCode)
+			}
+			if changes := c.relay.modified("1", agw.Access)[toAccess:]; len(changes) != 1 || changes[0].Remote != ueMedia {
+				t.Errorf("the access termination was told %v for the 580, want %v of the INVITE: it sent to %v", remotes(changes), ueMedia, fromAccess)
+			}
+			if changes := c.relay.modified("1", agw.Core)[toCore:]; len(changes) != 1 || changes[0].Remote != coreMedia {
+				t.Errorf("the core termination was told %v for the 580, want %v of the answer to the INVITE: it sent to %v", remotes(changes), coreMedia, fromCore)
+			}
+			d := c.dialog(t)
+			if d.Relay == nil || d.Relay.AccessRemote != ueMedia || d.Relay.CoreRemote != coreMedia {
+				t.Errorf("the Dialog keeps %+v as the last offer and answer after the 580, want %v and %v of the INVITE", d.Relay, ueMedia, coreMedia)
+			}
+			if d.Authorized == nil || before.Authorized == nil || audio(t, d.Authorized.SDP.Offer) != audio(t, before.Authorized.SDP.Offer) {
+				t.Errorf("the Dialog keeps %+v as the media that the PCRF has, want those of the INVITE", d.Authorized)
+			}
+			if n := len(pcrf.mediaRequests()) - authorised; n != 1 {
+				t.Errorf("the PCRF got %d service information for the 580, want one: the media before the re-INVITE", n)
+			}
+			wantAuthorised(t, pcrf, "after the 580", ueMedia)
+		})
+	}
+}
+
 // updateWithin has the UE of c, when fromUE is set, or the far end
 // otherwise, send an UPDATE with an offer at offer, with preconditions
 // when qos is set, which the other party answers at answer in its 200.
