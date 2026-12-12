@@ -132,7 +132,8 @@ func parseName(s string) (Name, error) {
 	if len(rest) <= len(startLayout) || rest[len(startLayout)] != '-' {
 		return Name{}, errors.New("no YYYYMMDD.HHMMSS+hhmm followed by -")
 	}
-	start, err := time.Parse(startLayout, rest[:len(startLayout)])
+	// In UTC for the same reason as parseDateTime.
+	start, err := time.ParseInLocation(startLayout, rest[:len(startLayout)], time.UTC)
 	if err != nil {
 		return Name{}, fmt.Errorf("no YYYYMMDD.HHMMSS+hhmm followed by -: %w", err)
 	}
