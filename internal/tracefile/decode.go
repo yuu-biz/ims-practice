@@ -387,7 +387,10 @@ func parseDateTime(n *node, name, v string) (time.Time, error) {
 	if !dateTimeForm.MatchString(v) {
 		return time.Time{}, n.errorf("%s %q is not a date and time with its UTC offset of hours 00 to 23 and minutes 00 to 59", name, v)
 	}
-	t, err := time.Parse(time.RFC3339Nano, v)
+	// time.Parse names the time by the zone of the host when that zone
+	// has the offset of the file. In UTC, no zone has it, so the time
+	// keeps only its offset and reads the same on every host.
+	t, err := time.ParseInLocation(time.RFC3339Nano, v, time.UTC)
 	if err != nil {
 		return time.Time{}, n.errorf("%s %q: %v", name, v, err)
 	}

@@ -270,3 +270,29 @@ func TestDecodeBoundsTheElements(t *testing.T) {
 		t.Errorf("a file of %d octets cost %d MiB to turn down, more than 64 times its size", len(empty), spent>>20)
 	}
 }
+
+// TestTheTimesReadTheSameOnEveryHost: a host whose own zone has the
+// offset of the file, as Japan Standard Time has +09:00, reads the times
+// of the file and of its name as a host in another zone does, by their
+// offset alone.
+func TestTheTimesReadTheSameOnEveryHost(t *testing.T) {
+	local := time.Local
+	t.Cleanup(func() { time.Local = local })
+	time.Local = time.FixedZone("JST", 9*60*60)
+
+	f, err := Decode([]byte(handWritten))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "2026-12-03 10:15:00 +0900 +0900"
+	if got := f.BeginTime.String(); got != want {
+		t.Errorf("beginTime reads as %s, want %s", got, want)
+	}
+	n, err := ParseName("A20261203.101500+0900-PCSCF.pcscf.00F11000012A.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := n.Start.String(); got != want {
+		t.Errorf("the time of the name reads as %s, want %s", got, want)
+	}
+}
