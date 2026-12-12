@@ -274,7 +274,7 @@ class TheWorkflow(unittest.TestCase):
         image = re.search(r"^        image: (\S+)$", go, re.M).group(1)
         here = plan["here"]
         start = next(i for i, l in enumerate(here) if l.startswith("docker run "))
-        self.assertIn(f"-p 6379:6379 {image}", here[start])
+        self.assertIn(f"-p 127.0.0.1:6379:6379 {image}", here[start])
         self.assertIn("export KVSTORE_VALKEY_ADDR=127.0.0.1:6379 PPTX_XMLLINT=xmllint", here)
         test = here.index("CGO_ENABLED=1 GOTOOLCHAIN=auto go test -race -timeout 500s ./internal/kvstore")
         self.assertLess(start, test)

@@ -680,7 +680,10 @@ def set_up(name, job):
     before, after = [], []
     for service, (image, ports) in job_services(job).items():
         container = f"ims-practice-ci-{name}-{service}"
-        published = "".join(f" -p {p}" for p in ports)
+        # On the loopback address only, as compose.yaml publishes its
+        # ports, so that the network of the machine that runs the
+        # command here does not reach the service.
+        published = "".join(f" -p 127.0.0.1:{p}" for p in ports)
         before.append(f"docker run -d --rm --name {container}{published} {image}"
                       f"  # the service {service} of the job; without Docker, the tests that need it are skipped")
         after.append(f"docker rm -f {container}")
