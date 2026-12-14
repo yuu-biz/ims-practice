@@ -32,7 +32,7 @@ The editions of the specifications in this chapter are TS 24.229 V18.11.0 and TS
 
 ## The way of the INVITE
 
-![The INVITE goes from UE 1 to the P-CSCF, the S-CSCF, the MMTel AS, the S-CSCF and the I-CSCF; after the LIR to the HSS it comes back to the same S-CSCF, passes the MMTel AS once more, and reaches UE 2 through the P-CSCF](figures/05-call.overview.path.svg)
+![The INVITE goes from UE 1 to the P-CSCF, the S-CSCF, the MMTel AS, the S-CSCF and the I-CSCF; after the LIR to the HSS it comes back to the same S-CSCF, passes the MMTel AS once more and returns to the S-CSCF, and reaches UE 2 through the P-CSCF](figures/05-call.overview.path.svg)
 
 The INVITE goes in this order. The numbers in brackets are those of the ladder in the guide, and the arrows of the figure carry the same numbers.
 
@@ -112,7 +112,7 @@ The `switch` looks at its cases from the top.
 4. The parameter `orig` marks a request that an application server sends on behalf of a user. The call of this chapter does not use it.
 5. Otherwise the S-CSCF goes to `terminating` as the node that serves the callee.
 
-UE 1's INVITE is the third case. The S-CSCF checks that the user of P-Asserted-Identity is registered. Then it adds the tel URI of UE 1 as a second P-Asserted-Identity, and puts the ICSI of MMTel in P-Asserted-Service (TS 24.229 5.4.3.2 steps 9 and 4C).
+UE 1's INVITE is the third case. The S-CSCF checks that the user of P-Asserted-Identity is registered. Then it adds the tel URI of UE 1 as a second P-Asserted-Identity, and puts the ICSI of MMTel (the identifier that names an IMS service) in P-Asserted-Service (TS 24.229 5.4.3.2 steps 9 and 4C).
 
 ## The MMTel AS joins on both sides
 
