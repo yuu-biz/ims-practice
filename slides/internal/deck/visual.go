@@ -160,13 +160,14 @@ const (
 )
 
 // Basis says what a diagram shows: the behaviour of this implementation
-// as the guides describe it, what a specification says, or an example
-// made up to explain something. The writers print it under the diagram,
+// as the guides describe it, the packages and interfaces of its code,
+// what a specification says, or an example made up to explain something. The writers print it under the diagram,
 // so that no drawing passes for a capture.
 type Basis string
 
 const (
 	BasisRepository   Basis = "repository"
+	BasisCode         Basis = "code"
 	BasisStandard     Basis = "standard"
 	BasisIllustration Basis = "illustration"
 )
