@@ -176,6 +176,8 @@ func (as *AS) serve(in *sip.IncomingCall) {
 
 ### 場合ごとのサービスの順
 
+表の OCB は発信の規制、ICB は着信の規制、ACR は匿名の着信の拒否です。
+
 | 場合 | AS が動かすサービスの順 |
 | --- | --- |
 | orig | OCB、OIR、応答に TIP |
@@ -570,8 +572,8 @@ e2e のスクリプトは、すべてのサービスを 1 つのキャプチャ�
 
 | 場所 | 主なもの |
 | --- | --- |
-| AS | 181 で音声ガイダンスを流さない。設定を購読せず、通話ごとに読む。BIC-Roam は成り立たない。 |
-| XCAP | GBA が無い。キャプチャで XML を読めるように平文の HTTP。nonce count の繰り返しに気づかない。xcap-diff の購読が無い。 |
+| AS | 181 で音声ガイダンスを流さない。設定を購読せず、通話ごとに読む。ローミング中の着信の規制（BIC-Roam）は成り立たない。 |
+| XCAP | GBA が無い。キャプチャで XML を読めるように平文の HTTP。nonce count の繰り返しに気づかない。設定の変化を知らせる xcap-diff の購読が無い。 |
 | simservs | 一部の条件と serv-cap が無い。国は国番号で決め、国番号 1 の国々は 1 つになる。 |
 | CSCF と HSS | History-Info の非通知を掛けない。公開サービス識別子と ORIGINATING_UNREGISTERED が無い。 |
 

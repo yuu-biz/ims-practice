@@ -176,6 +176,8 @@ func (as *AS) serve(in *sip.IncomingCall) {
 
 ### The order of the services in each case
 
+In the table, OCB is the barring of outgoing calls, ICB the barring of incoming calls, and ACR the rejection of anonymous calls.
+
 | Case | The order of the services the AS runs |
 | --- | --- |
 | orig | OCB, OIR, then TIP for the responses |
@@ -570,8 +572,8 @@ The e2e script leaves every service in one capture. The display filters for each
 
 | Where | The main items |
 | --- | --- |
-| AS | No announcement on the 181. No subscription to the settings; read for each call. BIC-Roam never holds. |
-| XCAP | No GBA. Plain HTTP, so that the capture shows the XML. A replayed nonce count is not detected. No xcap-diff subscription. |
+| AS | No announcement on the 181. No subscription to the settings; read for each call. The barring of incoming calls while roaming (BIC-Roam) never holds. |
+| XCAP | No GBA. Plain HTTP, so that the capture shows the XML. A replayed nonce count is not detected. No subscription to xcap-diff, which reports changes of the settings. |
 | simservs | Some conditions and the serv-cap are missing. A country is its country code, so the countries under 1 count as one. |
 | CSCFs and HSS | No privacy on History-Info entries. No public service identities, no ORIGINATING_UNREGISTERED. |
 
