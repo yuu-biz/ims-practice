@@ -678,6 +678,7 @@ units:
       - internal/pcscf/pcscf.go:register
       - internal/pcscf/maintenance.go:refusal
       - internal/icscf/maintenance.go:refuse
+      - internal/icscf/session.go:OnCANCEL
       - internal/hss/maintenance.go:Function
       - internal/mmtel/maintenance.go:Function
       - internal/smsc/maintenance.go:Function
@@ -685,6 +686,9 @@ units:
       - internal/diameter/peergroup.go:Request
       - internal/ibcf/recovery.go:ReleaseLeftovers
       - cmd/ims/main.go:stopNode
+      - internal/scscf/scscf.go:Close
+      - internal/pcscf/pcscf.go:Close
+      - internal/ipsmgw/ipsmgw.go:Close
     tests:
       - internal/maintenance/state_test.go:TestShutDownWaitsForTheLastUserToQuit
       - internal/maintenance/state_test.go:TestShutDownWithoutUsersLocksAtOnce
@@ -722,7 +726,7 @@ units:
       - TS 29.334 5.17.3.2
       - TS 23.333 8.30
     evidence: [code, test]
-    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
+    verified: 2ef85d816e8af93b4c8f5cf74ba13c16345f6c5e
   - id: overview-nodes-and-paths
     question:
       ja: IMS のノードはそれぞれ何を受け持ち、信号と声はどこを通るのか

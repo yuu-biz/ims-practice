@@ -1,6 +1,6 @@
 # Taking a node out for maintenance, and losing it
 
-When an operator wants to stop a node for maintenance, the first step is to take the node out of service (shut down). A node taken out refuses new work and carries the work it has begun to its end. The senders of the refused work send it to another instance. The answer to the operator's request comes at once, but it means "the node has started to go out of service". Whether the work in progress has finished shows afterwards, in whether the state of the node becomes `LOCKED`. Even then, `LOCKED` means the end of the work only when no deadline cut it.
+When an operator wants to stop a node for maintenance, the first step is to take the node out of service (shut down). A node taken out refuses new work and carries the work it has begun to its end. The senders of the refused work send it to another instance. The answer to the operator's request comes at once, but it means "the node has started to go out of service". Whether the work in progress has finished shows afterwards, in whether the state of the node becomes `LOCKED`. Even then, `LOCKED` means the end of the work only when it came before the deadline passed.
 
 When the process of a node is stopped, when it disappears all at once, or when the store is lost, the node has no choice about its work. What is left depends on where the state of each piece of work lives. State in a store that the instances share can be taken over by another instance. State in the process goes with the process. State that the other node holds comes back when that node sends again.
 
@@ -40,7 +40,7 @@ This implementation is built so that the following properties hold when a node i
 
 1. **Only new work is refused, never what carries on the work begun.** A SIP role taken out still serves the requests within a dialog, such as the BYE of a call in progress: refusing it would keep that call from ending properly.
 2. **A refusal leaves the sender able to pick the next instance.** In SIP that is a 503 with Retry-After, in Diameter a DPR, and over the control of a media relay a 503 to `Add`.
-3. **`LOCKED` promises only what was counted.** A role counts what this process holds, not by searching the store, so that nothing walks all the subscribers. A deadline or a lock that cuts what is left makes it `LOCKED` as well.
+3. **`LOCKED` promises only what was counted.** A role counts what this process holds, not by searching the store, so that nothing walks all the subscribers. When the deadline passes, or on a lock, the role becomes `LOCKED` even with work left. Only the HSS and the SC, which close their connections, cut what is left there. The SIP roles and the media relay carry on the work left.
 4. **Stopping does not break the state that the instances share.** An orderly stop ends the work that the roles do of their own accord, then the SIP stacks, then the Diameter connections.
 5. **What cannot be read is not taken for what is not there.** When the store cannot be read, the answer is 500 in SIP and DIAMETER_UNABLE_TO_COMPLY in Diameter.
 
@@ -92,9 +92,9 @@ The answer to the operator's request carries the state at that moment.
 | --- | --- | --- |
 | `SHUTTINGDOWN` | The node took the request and has started to refuse new work. Work it counts is left | When it will end |
 | `LOCKED` (the last piece of work ended) | No work that this process counts is left | Work it does not count; the work of other instances |
-| `LOCKED` (the deadline passed, or a lock) | It serves no one any more | The work that was left has been cut |
+| `LOCKED` (the deadline passed, or a lock) | It takes no new work. The HSS and the SC have closed their connections and cut the work that was left | At the SIP roles and the media relay, whether the work that was left has ended. They do not cut the work they carry on; it is cut when the process is stopped |
 
-So the success of the operation and the end of the work are two things. After a `SHUTTINGDOWN`, the operator keeps reading the state until it is `LOCKED`. As `LOCKED` comes in two kinds, whether a deadline cut the work is told by whether one was set, and by the log. When the OAM server sends a request to each node of a role, the answers come back per node too: one node of a role may fail to answer while the others succeed.
+So the success of the operation and the end of the work are two things. After a `SHUTTINGDOWN`, the operator keeps reading the state until it is `LOCKED`. As `LOCKED` comes in two kinds, whether a deadline made it `LOCKED` is told by whether one was set, and by the log. When the OAM server sends a request to each node of a role, the answers come back per node too: one node of a role may fail to answer while the others succeed.
 
 What `LOCKED` promises depends on what the role counts as its users. It counts what this process holds, not by searching the store, so that nothing walks all the subscribers.
 
@@ -119,7 +119,7 @@ What a role refuses and what it carries on while out of service depends on what 
 | Role | New work it refuses | Work it carries on | How the sender learns |
 | --- | --- | --- | --- |
 | P-CSCF | The REGISTERs that start or refresh a registration | The calls of the UEs registered through this instance, the requests within a dialog, the deregistrations | 503, Retry-After 300 s |
-| I-CSCF | Every request | A CANCEL for an INVITE it is forwarding (the transaction takes it) | 503, Retry-After 30 s |
+| I-CSCF | Every request but CANCEL | A CANCEL for an INVITE it is forwarding (the transaction takes it). A CANCEL that matches no transaction is forwarded too, as before the node was taken out | 503, Retry-After 30 s |
 | S-CSCF | Requests outside a dialog (REGISTER and a new INVITE) | Requests within a dialog, and requests that an AS sends back with the original dialog identifier | 503, Retry-After 30 s |
 | HSS | New connections (it stops listening) | The requests on its connections while `SHUTTINGDOWN`; at `LOCKED` it closes them | The DPR when it becomes `LOCKED` (Disconnect-Cause `REBOOTING`) |
 | MMTel AS | The INVITE of a new call, an INVITE that creates a conference, new Ut requests | Requests within a dialog, the diversion of a call in progress, joining a conference it is the focus of | 503, Retry-After 30 s |
@@ -144,6 +144,7 @@ func (s *SCSCF) OnRequest(st *sip.ServerTransaction) {
 		return
 	}
 	s.register(st)
+}
 ```
 
 Each request first counts as a transaction in progress. When it ends, `transactionEnded` takes it off the count and tells whoever waits for the shut down. When the S-CSCF is not `UNLOCKED` and the request does not carry on with something begun, the S-CSCF refuses it with 503. `carriesOn` tells which requests carry on.
@@ -260,7 +261,7 @@ func stopNode(work, stacks []func(), stopDiameter func()) {
 }
 ```
 
-`work` is the work that the roles do of their own accord: the sweeps of the registration expiries, and the deliveries of the SC. It stops first, and the node waits for all of it. A sweep claims no new expiry and finishes the NOTIFYs and SARs of the expiries it has claimed; an expiry that falls due from then on belongs to another instance. The SC cuts its attempts short. Then the SIP stacks close. The transactions still running end, and the roles take that for no answer of the peer. Diameter closes last, since the requests that came over SIP may still be using it.
+`work` is the work that the roles do of their own accord: the sweeps that handle expiries, and the deliveries of the SC. The sweep of the S-CSCF handles the expiries of the registrations, that of the P-CSCF the expiries of the reg event subscriptions, and that of the IP-SM-GW the deliveries whose wait for a delivery report has run out. All of this stops first, and the node waits for all of it. A sweep claims no new expiry and finishes handling the expiries it has claimed, which at the S-CSCF means sending their NOTIFYs and SARs; an expiry that falls due from then on belongs to another instance. The SC cuts its attempts short. Then the SIP stacks close. The transactions still running end, and the roles take that for no answer of the peer. Diameter closes last, since the requests that came over SIP may still be using it.
 
 This order keeps intact the state that the instances share. It is not an order that carries work to its end: an orderly stop refuses no new work and waits for no call in progress. To stop a node once its work is done, shut it down first, wait for `LOCKED`, and then stop it.
 
@@ -270,7 +271,7 @@ The ways to take a node out fall into four. This implementation combines them pe
 
 | Way | What it does | When it fits | What it gives up | Roles that use it here |
 | --- | --- | --- | --- | --- |
-| Drain | Refuse new work and stop once the work in progress has ended | The work is tied to the instance and cannot move | No bound on the time: the P-CSCF waits until its UEs register again, the AS until its calls end. A deadline cuts the work left | P-CSCF, MMTel AS, media relay |
+| Drain | Refuse new work and stop once the work in progress has ended | The work is tied to the instance and cannot move | No bound on the time: the P-CSCF waits until its UEs register again, the AS until its calls end. A deadline makes the role `LOCKED` with work left, which is cut once the process is stopped | P-CSCF, MMTel AS, media relay |
 | Refuse new work only | Refusing is enough, and the node can stop at once | The instance holds nothing of its own, or everything it holds is in a shared store | The time the refused senders take to send again | I-CSCF, S-CSCF |
 | Hand over | Another instance reads the state of the work and carries it on | The state is in a shared store, and every instance is reached by the same name | An attempt in progress is made again, and duplicates can happen | SC, IP-SM-GW, the expiries of the S-CSCF's registrations |
 | Let the senders retry | Refuse, or close the connection, and the sender picks the next instance | The sender knows a next instance (DNS SRV, a list of peers, a list of relays) | With no next instance, the user sees the failure | SIP's 503, Diameter's DPR, the relay's 503 to `Add` |
