@@ -119,6 +119,7 @@ events:
     proto: Cx
     note: (1 回目)
     fields:
+      - 対応する UAR: 1 回目
       - Experimental-Result: DIAMETER_FIRST_REGISTRATION (2001)
       - Server-Capabilities: 必須の能力 1。S-CSCF の名前ではない
   - id: icscf-select
@@ -276,6 +277,7 @@ events:
     proto: Cx
     note: (2 回目)
     fields:
+      - 対応する UAR: 2 回目
       - Experimental-Result: DIAMETER_SUBSEQUENT_REGISTRATION (2002)
       - Server-Name: MAR のときに HSS が記録した S-CSCF
   - id: reg2-i-s
@@ -347,6 +349,12 @@ events:
     fields:
       - User-Data: "利用者のプロファイル（XML）。Wireshark では `Cx-User-Data`"
       - 中身: 一緒に登録される識別子と iFC
+  - id: scscf-register
+    do: 登録情報を保存する
+    at: scscf
+    fields:
+      - 保存するもの: Contact、Path、有効期限、識別子、iFC
+      - 時点: SAA を受けたあと、200 OK を返す前
   - id: ok-s-i
     msg: 200 OK
     from: scscf
@@ -1463,7 +1471,7 @@ steps:
 
 ```ims-scene
 id: challenge
-nodes: [ue, pcscf, dns, icscf, hss, scscf]
+nodes: [ue, pcscf, icscf, hss, scscf]
 lead: S-CSCF は HSS の H(A1) と自分で作った nonce を保存し、同じ nonce を 401 に載せます。
 steps:
   - id: mar
@@ -1539,7 +1547,7 @@ steps:
 - HSS はパスワードを送りません。送るのは H(A1) です。
 - S-CSCF は 401 と一緒にタイマー reg-await-auth（4 分）を始めます（手順書の 6）。
 
-> 手順書 [5](../../../docs/guide/ja/registration.md#5-s-cscf-が認証の情報を求めるmar-と-maa) と [6](../../../docs/guide/ja/registration.md#6-s-cscf-が-ue-に認証を求める401)。TS 24.229 5.4.1.1、5.4.1.2.1、5.4.1.2.1B。TS 29.228 6.3。RFC 2617。
+> 手順書 [5](../../../docs/guide/ja/registration.md#5-s-cscf-が認証の情報を求めるmar-と-maa) と [6](../../../docs/guide/ja/registration.md#6-s-cscf-が-ue-に認証を求める401)。TS 24.229 5.4.1.1、5.4.1.2.1、5.4.1.2.1B。TS 29.228 6.3。RFC 7616。
 
 ---
 
@@ -1547,7 +1555,7 @@ steps:
 
 ```ims-scene
 id: second-register
-nodes: [ue, pcscf, dns, icscf, hss, scscf]
+nodes: [ue, pcscf, icscf, hss, scscf]
 lead: 2 回目の REGISTER が同じ S-CSCF に届くのは、HSS が記録しているからです。
 steps:
   - id: answer
@@ -1622,7 +1630,7 @@ steps:
 
 ```ims-scene
 id: accept
-nodes: [ue, pcscf, dns, icscf, hss, scscf]
+nodes: [ue, pcscf, icscf, hss, scscf]
 lead: 認証応答が正しいと分かってから、S-CSCF は HSS に知らせ、200 OK を返します。
 steps:
   - id: verify
@@ -1675,6 +1683,13 @@ steps:
     text: |
       照合を終えた S-CSCF は、Server-Assignment-Type が REGISTRATION（1）の SAR を送り、HSS は利用者がこの S-CSCF に登録されたと記録します。
       SAA の User-Data には、一緒に登録される識別子と iFC が入っています。
+  - id: save
+    title: S-CSCF が登録情報を保存する
+    show: [scscf-register]
+    hide: [scscf-verify]
+    active: scscf-register
+    focus: [scscf]
+    text: SAA でプロファイルを受け取ってから、Contact、Path、有効期限、識別子、iFC を登録情報として保存します。保存できてから 200 OK を返します。
   - id: ok
     title: 200 OK が I-CSCF へ
     show: [ok-s-i]

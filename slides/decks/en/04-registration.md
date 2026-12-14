@@ -119,6 +119,7 @@ events:
     proto: Cx
     note: (1st)
     fields:
+      - answers: the first UAR
       - Experimental-Result: DIAMETER_FIRST_REGISTRATION (2001)
       - Server-Capabilities: mandatory capability 1, not the name of an S-CSCF
   - id: icscf-select
@@ -276,6 +277,7 @@ events:
     proto: Cx
     note: (2nd)
     fields:
+      - answers: the second UAR
       - Experimental-Result: DIAMETER_SUBSEQUENT_REGISTRATION (2002)
       - Server-Name: the S-CSCF that the HSS stored at the MAR
   - id: reg2-i-s
@@ -347,6 +349,12 @@ events:
     fields:
       - User-Data: "the user profile in XML; Wireshark says `Cx-User-Data`"
       - contents: the identities registered together, and the iFCs
+  - id: scscf-register
+    do: Stores the binding
+    at: scscf
+    fields:
+      - what it stores: Contact, Path, expiry, identities, iFCs
+      - when: after the SAA, before the 200 OK
   - id: ok-s-i
     msg: 200 OK
     from: scscf
@@ -1464,7 +1472,7 @@ The filter is `diameter.cmd.code == 300`.
 
 ```ims-scene
 id: challenge
-nodes: [ue, pcscf, dns, icscf, hss, scscf]
+nodes: [ue, pcscf, icscf, hss, scscf]
 lead: The S-CSCF stores the H(A1) from the HSS with a nonce of its own, then sends that nonce in the 401.
 steps:
   - id: mar
@@ -1540,7 +1548,7 @@ The filter is `diameter.cmd.code == 303 || sip.Status-Code == 401`.
 - The HSS never sends the password. It sends H(A1).
 - With the 401 the S-CSCF starts the timer reg-await-auth, 4 minutes (step 6 of the guide).
 
-> Guide: [5](../../../docs/guide/en/registration.md#5-the-s-cscf-asks-for-authentication-data-mar-and-maa) and [6](../../../docs/guide/en/registration.md#6-the-s-cscf-challenges-the-ue-401). TS 24.229 5.4.1.1, 5.4.1.2.1, 5.4.1.2.1B. TS 29.228 6.3. RFC 2617.
+> Guide: [5](../../../docs/guide/en/registration.md#5-the-s-cscf-asks-for-authentication-data-mar-and-maa) and [6](../../../docs/guide/en/registration.md#6-the-s-cscf-challenges-the-ue-401). TS 24.229 5.4.1.1, 5.4.1.2.1, 5.4.1.2.1B. TS 29.228 6.3. RFC 7616.
 
 ---
 
@@ -1548,7 +1556,7 @@ The filter is `diameter.cmd.code == 303 || sip.Status-Code == 401`.
 
 ```ims-scene
 id: second-register
-nodes: [ue, pcscf, dns, icscf, hss, scscf]
+nodes: [ue, pcscf, icscf, hss, scscf]
 lead: The second REGISTER reaches the same S-CSCF because the HSS remembers it.
 steps:
   - id: answer
@@ -1623,7 +1631,7 @@ steps:
 
 ```ims-scene
 id: accept
-nodes: [ue, pcscf, dns, icscf, hss, scscf]
+nodes: [ue, pcscf, icscf, hss, scscf]
 lead: Only when the answer checks out does the S-CSCF tell the HSS and return 200 OK.
 steps:
   - id: verify
@@ -1676,10 +1684,17 @@ steps:
     text: |
       Done with the check, the S-CSCF sends a SAR whose Server-Assignment-Type is REGISTRATION (1), and the HSS records that the user is registered at this S-CSCF.
       The User-Data of the SAA holds the identities registered together, and the iFCs.
+  - id: save
+    title: The S-CSCF stores the binding
+    show: [scscf-register]
+    hide: [scscf-verify]
+    active: scscf-register
+    focus: [scscf]
+    text: With the profile from the SAA, it stores the Contact, Path, expiry, identities and iFCs as the binding. Only once that is stored does it return 200 OK.
   - id: ok
     title: The 200 OK goes to the I-CSCF
     show: [ok-s-i]
-    text: After storing the binding, the S-CSCF returns 200 OK with Contact and Service-Route.
+    text: The S-CSCF returns 200 OK with Contact and Service-Route.
   - id: relay
     title: The P-CSCF keeps the routes
     show: [ok-i-p, pcscf-store]

@@ -6,7 +6,7 @@ On initial registration with SIP Digest, the UE puts its identity in Authorizati
 
 ## The setup of this chapter
 
-The example in this chapter is the `deploy/compose` setup, with a softphone UE that has no SIM card and registers with SIP Digest. There are five nodes: the UE, the P-CSCF, the I-CSCF, the S-CSCF and the HSS. This chapter leaves out how the P-CSCF finds the I-CSCF with DNS. A VoLTE phone that registers with IMS AKA has an exchange of the same shape; the content of the challenge in the 401 and the security associations with the P-CSCF differ, which [Registration and calls over VoLTE](volte.md) covers.
+The example in this chapter is the `deploy/compose` setup, with a softphone UE that has no SIM card and registers with SIP Digest. There are five nodes: the UE, the P-CSCF, the I-CSCF, the S-CSCF and the HSS. This chapter leaves out how the P-CSCF finds the I-CSCF with DNS. The figure where the I-CSCF chooses an S-CSCF shows DNS too, but no arrow of this exchange goes to it. A VoLTE phone that registers with IMS AKA has an exchange of the same shape; the content of the challenge in the 401 and the security associations with the P-CSCF differ, which [Registration and calls over VoLTE](volte.md) covers.
 
 This chapter cites TS 24.229 V18.11.0, TS 29.228 V18.0.0 and TS 29.229 V18.1.0. The figures are diagrams of how this setup behaves, drawn from the guide. They are not captures.
 
@@ -23,6 +23,8 @@ The two REGISTERs differ in three headers.
 | Authorization | The private identity in `username`. `nonce` and `response` are empty | The `nonce` from the 401 and the `response` to it. Also `cnonce`, `nc=00000001` and `qop=auth` |
 | Call-ID | A value the UE chose | The same as the first |
 | CSeq | 1 | One higher, 2 |
+
+The three parameters of the second Authorization are those of RFC 7616 3.4. `cnonce` is a random value the UE chooses; it goes into the computation of `response` together with the S-CSCF's nonce. `nc` (nonce count) is the number, in hexadecimal, of requests the UE has sent with that nonce. This is the first use of the nonce from the 401, so it is `00000001`. `qop` (quality of protection) names the protection; `auth` means authentication only, with no integrity protection of the body.
 
 The first Authorization is not empty. It gives the network the private identity used for the authentication before any challenge comes. The S-CSCF asks the HSS for the authentication data with this identity.
 
@@ -79,7 +81,7 @@ The UE computes the answer from the password and the nonce, and sends the second
 
 The I-CSCF does not remember the first REGISTER, so it sends another UAR. This time the HSS answers differently.
 
-![The second UAA returns DIAMETER_SUBSEQUENT_REGISTRATION and the Server-Name, and the I-CSCF sends the REGISTER to the same S-CSCF](figures/04-registration.second-register.compare.svg)
+![To the second UAR, the HSS returns DIAMETER_SUBSEQUENT_REGISTRATION and the Server-Name. The tables below set the first UAA (DIAMETER_FIRST_REGISTRATION and Server-Capabilities) beside the second](figures/04-registration.second-register.compare.svg)
 
 The answer changes because the record of the HSS has changed. In the code of the HSS, the answer to a UAR ends like this.
 
@@ -129,13 +131,13 @@ func (s *SCSCF) check(req *sip.Message, c sip.Credentials, ch Challenge) verdict
 The inputs are the REGISTER that arrived, `req`, the value of its Authorization, `c`, and the stored challenge, `ch`. The function checks four things in order.
 
 1. Is the Call-ID the same as in the challenged REGISTER, is the realm the one the S-CSCF gave out, and do `cnonce` and `nc` come with the answer? If not, the request does not answer the challenge (TS 24.229 5.4.1.2.2A).
-2. Is the algorithm that the UE named in its Authorization one the 401 offered? Here that is MD5, and an answer that names no algorithm counts as MD5 (RFC 2617 3.2.1). An answer for an algorithm that was not offered is wrong without any further check.
+2. Is the algorithm that the UE named in its Authorization one the 401 offered? Here that is MD5, and an answer that names no algorithm counts as MD5: RFC 7616 takes a missing `algorithm` as MD5 (3.3). An answer for an algorithm that was not offered is `wrong` at this condition, before any H(A1) is looked up.
 3. Does the answer computed from the H(A1) of that algorithm match the UE's `response`? If not, the password is wrong. For SIP Digest, what `ch.digestHA1` returns is the H(A1) from the HSS itself. For IMS AKA, the same function makes the H(A1) from the authentication vector ([Registration and calls over VoLTE](volte.md)).
-4. Is this the first answer to the nonce that is pending now? If the password is right but the nonce is old, the S-CSCF treats it as stale, not wrong, and challenges again with a new nonce (TS 24.229 5.4.1.2.3B).
+4. Is this the first answer to the nonce that is pending now? An `nc` of `00000001` says that the UE uses that nonce for the first time. If the password is right but the nonce is old, the S-CSCF treats it as stale, not wrong, and challenges again with a new nonce (TS 24.229 5.4.1.2.3B).
 
-If the verdict is `valid`, the S-CSCF removes the challenge and sends the HSS a SAR (Server-Assignment-Request) with Server-Assignment-Type `REGISTRATION` (1). The HSS records that the user is registered at this S-CSCF and returns the user profile in the User-Data of the SAA. The profile holds the identities registered together and the iFCs. After that, the S-CSCF stores the binding and answers 200 OK.
+If the verdict is `valid`, the S-CSCF removes the challenge and sends the HSS a SAR (Server-Assignment-Request) with Server-Assignment-Type `REGISTRATION` (1). The HSS records that the user is registered at this S-CSCF and returns the user profile in the User-Data of the SAA. The profile holds the identities registered together and the iFCs. After that, the S-CSCF stores the binding and answers 200 OK. On the 200 OK, the P-CSCF stores the Service-Route and the identities of P-Associated-URI (TS 24.229 5.2.2.1), and makes an IP association that binds the UE's source IP address and port to those identities (5.2.2.3).
 
-![The S-CSCF checks the answer, stores the binding after the SAR and the SAA, and the 200 OK goes back to the UE](figures/04-registration.accept.registered.svg)
+![The S-CSCF checks the answer and stores the binding after the SAR and the SAA. On the 200 OK, the P-CSCF stores the routes and the IP association, and the 200 OK goes back to the UE](figures/04-registration.accept.registered.svg)
 
 In this flow, what the three nodes know does not change at the same moment.
 
@@ -165,9 +167,11 @@ The shape of the exchange and the steps of `check` are the same with IMS AKA. Wh
 | What the HSS gives in the MAA | H(A1) | An authentication vector (RAND, AUTN, XRES, CK, IK) |
 | The nonce of the 401 | A random value the S-CSCF makes | The base64 of RAND and AUTN together (RFC 3310 3.2) |
 | When the UE checks the network | On the `rspauth` of the 200 OK | On checking the AUTN of the 401 |
-| The password of the response | The user's password | RES (AKAv1-MD5, RFC 3310 3.3), or a value made from RES, IK and CK (AKAv2-SHA-256, RFC 4169 2.1) |
+| The password of the response | The user's password | RES (AKAv1-MD5, RFC 3310 3.3), or a value made from RES, IK and CK (AKAv2-SHA-256) |
 | Algorithms the 401 offers | MD5 | AKAv2-SHA-256, then AKAv1-MD5 |
 | What remains after registration | The registration | The registration, and the security associations with the P-CSCF made from CK and IK |
+
+How the password is made from RES, IK and CK is RFC 4169 2.1. The only algorithm RFC 4169 names as an example is `AKAv2-MD5`; the name `AKAv2-SHA-256` is the one TS 24.229 uses (5.4.1.2.1A).
 
 On the S-CSCF's side, the difference fits in one function that picks the expected H(A1).
 
@@ -187,14 +191,16 @@ func (c Challenge) digestHA1(algorithm string) string {
 }
 ```
 
-For SIP Digest it returns the H(A1) of the MAA as it is; for IMS AKA it makes the password from XRES (with IK and CK) for the algorithm the UE chose, and computes H(A1) from it. For an algorithm the 401 did not offer it returns nothing, so `check` gives `wrong` at its second condition. The 401 of IMS AKA and the security associations with the P-CSCF are in [Registration and calls over VoLTE](volte.md).
+For SIP Digest it returns the H(A1) of the MAA as it is; for IMS AKA it makes the password from XRES (with IK and CK) for the algorithm the UE chose, and computes H(A1) from it. An answer for an algorithm the 401 did not offer is `wrong` at the second condition of `check` (`offers`), before `check` calls `digestHA1`. `digestHA1` too returns nothing for such an algorithm. The 401 of IMS AKA and the security associations with the P-CSCF are in [Registration and calls over VoLTE](volte.md).
 
 ## When there are not two REGISTERs
 
 This chapter followed a normal initial registration. In these cases, the number of REGISTERs changes.
 
 - **A stale answer.** If the password is right but the nonce is old, the S-CSCF challenges again with a new 401 that has `stale=true`. There are three REGISTERs or more.
-- **An answer after the deadline.** When reg-await-auth runs out, the authentication has failed (TS 24.229 5.4.1.2.3). The S-CSCF sends the HSS a SAR with Server-Assignment-Type AUTHENTICATION_TIMEOUT, and ends the challenge once the HSS has answered. When no answer comes, it sends the same SAR again a while later. An answer that comes after the deadline is handled as a REGISTER with no authentication pending. It carries a digest response, so the S-CSCF challenges again with a new nonce and `stale=true` (5.4.1.2.2A step 1).
+- **An answer after the deadline.** When reg-await-auth runs out, the authentication has failed (TS 24.229 5.4.1.2.3). The S-CSCF sends the HSS a SAR with Server-Assignment-Type AUTHENTICATION_TIMEOUT. How it sends the SAR, and when it removes the challenge, depend on which comes first: the handling of the deadline, or the late REGISTER.
+  - The deadline first: the S-CSCF sends the SAR, and removes the challenge once the HSS has answered. When no answer comes, it keeps the challenge and sends the same SAR again a while later.
+  - The late REGISTER first: the S-CSCF removes the challenge first, then sends the SAR once and does not send it again even if the HSS does not answer. The REGISTER is handled as one with no authentication pending. It carries a digest response, so the S-CSCF challenges again with a new nonce and `stale=true` (5.4.1.2.2A step 1). The MAR of the new challenge marks the authentication as pending at the HSS again.
 - **Deregistration.** If the P-CSCF holds an IP association, the deregistering REGISTER carries `ip-assoc-yes`, and the S-CSCF handles it without a challenge. One REGISTER is enough.
 - **Re-registration.** The S-CSCF removed the challenge when it accepted the registration. So a SIP Digest re-registration is challenged with a new 401 too, and there are two REGISTERs again. The 401 to a REGISTER that answers with the earlier nonce has `stale=true` (TS 24.229 5.4.1.2.2A).
 
