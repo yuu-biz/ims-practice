@@ -348,3 +348,28 @@ func TestCompactMapKeepsNodeOrder(t *testing.T) {
 		t.Errorf("whole map spacing %v; local map spacing %v", gap(whole), gap(local))
 	}
 }
+
+// TestEventHeadingCarriesTheNote makes sure that the detail of a step
+// tells two messages of the same name apart by their notes, as their
+// lines do.
+func TestEventHeadingCarriesTheNote(t *testing.T) {
+	source := "---\ntitle: T\nfooter: F\nlang: en\nformat: visual\n---\n\n```ims-model\nnodes:\n" +
+		"  - {id: a, label: A, at: [0, 0]}\n  - {id: b, label: B, at: [1, 0]}\nevents:\n" +
+		"  - {id: one, msg: UAA, from: b, to: a, proto: Cx, note: (1st)}\n" +
+		"  - {id: two, msg: UAA, from: b, to: a, proto: Cx, note: (2nd)}\n" +
+		"  - {id: plain, msg: UAR, from: a, to: b, proto: Cx}\n```\n\n---\n\n# T\n"
+	d, err := deck.Parse("heading.md", source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{
+		"one":   "UAA (1st) (Cx)  B → A",
+		"two":   "UAA (2nd) (Cx)  B → A",
+		"plain": "UAR (Cx)  A → B",
+	} {
+		e, _ := d.Model.Event(id)
+		if got := EventHeading(d.Model, e); got != want {
+			t.Errorf("the heading of %s is %q, want %q", id, got, want)
+		}
+	}
+}

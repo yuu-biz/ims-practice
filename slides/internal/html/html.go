@@ -295,7 +295,14 @@ func (w *writer) stepText(st deck.Step) {
 
 func (w *writer) fields(e deck.Event) {
 	b := &w.b
-	fmt.Fprintf(b, `<h4>%s</h4><dl>`, html.EscapeString(layout.EventHeading(w.d.Model, e)))
+	// A browser may break a line after the hyphen of "S-CSCF"; the ends
+	// of a message stay on one line.
+	name, ends := layout.EventHeadingParts(w.d.Model, e)
+	if ends == "" {
+		fmt.Fprintf(b, `<h4>%s</h4><dl>`, html.EscapeString(name))
+	} else {
+		fmt.Fprintf(b, `<h4>%s <span class="ends">%s</span></h4><dl>`, html.EscapeString(name), html.EscapeString(ends))
+	}
 	for _, f := range e.Fields {
 		fmt.Fprintf(b, `<dt>%s</dt><dd>`, html.EscapeString(f.Name))
 		flowSpans(b, f.Value, w.o.Repository)

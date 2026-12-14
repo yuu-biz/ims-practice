@@ -85,6 +85,9 @@ func TestSceneMarkup(t *testing.T) {
 		`<a id="translation" href="../ja/scene.html" hreflang="ja" lang="ja">日本語</a>`,
 		`<article id="reading" hidden`,
 		`<figure class="checkpoint">`,
+		// The ends of a message stay on one line: "S-CSCF" breaks after its
+		// hyphen in a browser.
+		`<h4>REQ (SIP) <span class="ends">A → B</span></h4>`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page has no %s", want)
