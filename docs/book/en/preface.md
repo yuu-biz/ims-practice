@@ -57,8 +57,10 @@ A code block right below a paragraph that is nothing but a link to a file copies
 
 The examples of this implementation are from `deploy/compose` unless a chapter says otherwise. One node of each role sits on one Docker network. So that a capture can be read, the signalling is not encrypted by default. The ports are the standard ones, such as 5060 for SIP and 3868 for Diameter.
 
-- **The softphone UE.** It has no SIM, knows the P-CSCF from its configuration, and registers with a SIP Digest password. This leaves out the procedures of the access network to look at IMS alone.
-- **The VoLTE UE.** Like a mobile phone, it attaches to the EPC and registers with IMS AKA and the keys of its USIM. The EPC is a stub.
+The list below uses terms that the introduction explains in turn, such as EPC, attach, IMS AKA, SIP Digest and the P-CSCF. You need not remember them now. Skip the list on a first reading and come back to it after the introduction, as a summary of the configuration.
+
+- **The softphone UE.** It has no SIM, knows the P-CSCF, the entrance to IMS, from its configuration, and registers with SIP Digest, which authenticates with a password. This leaves out the procedures for connecting to the network to look at IMS alone.
+- **The VoLTE UE.** Like a mobile phone, it first connects to the network (it attaches to the EPC) and registers with IMS AKA, the authentication that uses the keys of its USIM. The EPC is the 4G core network that handles the connection of the phone. In this implementation it is a stub that does only the minimum.
 - **Values.** The phone numbers are fictitious, +1 202 555 01xx; the subscriber identities and keys are test values; the domain is `ims.mnc001.mcc001.3gppnetwork.org`.
 
 ## Versions of the specifications
