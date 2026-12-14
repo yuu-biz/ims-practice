@@ -836,7 +836,7 @@ events:
     do: decides how CW shows
     at: as2
     fields:
-      - The operator's setting: The caller is not told (`false`)
+      - The operator's setting: "`calling-user-receives-notification-his-call-is-waiting` is `false`"
       - Result: The Alert-Info goes; the 180 goes on
   - id: cw-180-as2-s
     msg: "180"
