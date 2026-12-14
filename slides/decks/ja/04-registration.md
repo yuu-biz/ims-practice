@@ -731,9 +731,7 @@ events:
     do: 登録をそのまま残す
     at: scscf
     fields:
-      - Contact と期限: 変えない
-      - CSeq: 5 のまま
-      - HSS: 解除の SAR を送らない
+      - 結果: Contact、期限、Call-ID A、CSeq 5 を変えず、HSS に SAR を送らない
   - id: ord-other
     msg: REGISTER
     from: icscf
@@ -2016,7 +2014,7 @@ steps:
     title: 500 で断り、登録を残す
     show: [ord-500, ord-kept]
     active: ord-500
-    detail: [ord-500, ord-kept]
+    detail: [ord-late, ord-500, ord-kept]
     checkpoint: true
     text: |
       S-CSCF は 500 で応答し、Contact、期限、CSeq を変えません。HSS へ解除の SAR も送りません。
