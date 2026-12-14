@@ -367,7 +367,7 @@ This implementation takes the second way, and for calls a form of the third (a c
 
 Neither this implementation nor its tests show calls kept up through a failure. What they show is what the list above says.
 
-## What was checked
+## What this explanation rests on
 
 The statements of this chapter were checked against the tests below, all Go tests of this repository. The tests of `internal/kvstore` ran on the store in the process; they run on a Valkey server only when the environment variable `KVSTORE_VALKEY_ADDR` is set, which it was not when this chapter was written.
 
@@ -381,6 +381,8 @@ The statements of this chapter were checked against the tests below, all Go test
 - `TestRegisterWhenTheLockFails`, `TestInitialRequestsWhenTheStoreFails`, `TestRefreshWhenTheStoreFails` and `TestAnExpiryIsClaimedAgainWhenTheStoreFails` in `internal/scscf/storefailure_test.go`.
 
 That an MMTel AS instance created again answers 481 is read from the configuration of the AS, which hands no request for an unknown dialog to the role (it does not use `OnUnknownDialog` of `sip.UAConfig`), and from the test of the UA. No test creates the AS again. The figure shows the packages and interfaces of this implementation and how they relate. It does not show behaviour, and it is not a capture.
+
+## Seeing it in the guides and slides
 
 How to start the setup with the state in the store, and how to look at the keys in it, is in [The state of the users in a store outside the nodes](../../guide/en/README.md#the-state-of-the-users-in-a-store-outside-the-nodes). How SIP tries one destination after another is in [The P-CSCF finds the I-CSCF and forwards the REGISTER](../../guide/en/registration.md#2-the-p-cscf-finds-the-i-cscf-and-forwards-the-register), and what shows when an IBCF instance is created again is in [When an IBCF instance starts again](../../guide/en/interconnect.md#when-an-ibcf-instance-starts-again).
 

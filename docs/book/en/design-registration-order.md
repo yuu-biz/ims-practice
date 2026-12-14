@@ -505,7 +505,7 @@ The scope of the lock matches the scope of the records that one step reads and w
 - When the shared store stops, no lock can be taken, and the REGISTER of every user gets 500.
 - The Compose setup runs one S-CSCF. The behaviour of several instances is what the Go tests check by running two instances on one store.
 
-## What was checked
+## What this explanation rests on
 
 The account of this chapter was checked against the code and the tests below. Each test was run and passes as a Go test of the repository. The tests of `internal/kvstore` ran on the store in the process; they run on a Valkey server only when the environment variable `KVSTORE_VALKEY_ADDR` is set, which it was not when this chapter was written.
 
@@ -524,6 +524,8 @@ The account of this chapter was checked against the code and the tests below. Ea
 - `TestOnlyOneInstanceHoldsTheLock`, `TestMutualExclusion` and `TestStoppedHolder` in `internal/kvstore/kvlock/kvlock_test.go`.
 
 What the missing fencing can do is read from the code and its comment; no test makes it happen. The ways in which a REGISTER after an expired challenge ends without a MAR are read from the code of `register`, `reregister` and `deregister` too. Of the figures, the one of the registration order is an illustration, and the one of the lock a schematic of the idea. Neither is a capture.
+
+## Seeing it in the guides and slides
 
 To see the challenge, the answer and reg-await-auth in a capture, the guide has the steps in [The S-CSCF challenges the UE](../../guide/en/registration.md#6-the-s-cscf-challenges-the-ue-401) and [The UE answers the challenge](../../guide/en/registration.md#7-the-ue-answers-the-challenge). The setup with the state in a shared store starts as [The state of the users in a store outside the nodes](../../guide/en/README.md#the-state-of-the-users-in-a-store-outside-the-nodes) shows. The tests run with, for example, `go test ./internal/scscf -run 'TestRegistrationRejectsExpiredChallengeBeforeSweep|TestExpiredChallengeKeepsTheRegistration'`.
 

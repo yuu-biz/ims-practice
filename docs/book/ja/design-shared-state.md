@@ -367,7 +367,7 @@ MMTel AS は、作り直した台が前のプロセスの呼を、続けるこ�
 
 障害のあいだも呼が保たれることを、この実装と試験は示していません。示しているのは、上に挙げた範囲です。
 
-## 確かめた範囲
+## 試験で確かめていること
 
 この章の主張は、次の試験に照らして確かめました。どれもこのリポジトリの Go の試験です。`internal/kvstore` の試験は、プロセスの中の保存先で動かしています。Valkey のサーバーでの実行は、環境変数 `KVSTORE_VALKEY_ADDR` があるときだけ行われ、この章を書くときには行っていません。
 
@@ -381,6 +381,8 @@ MMTel AS は、作り直した台が前のプロセスの呼を、続けるこ�
 - `internal/scscf/storefailure_test.go` の `TestRegisterWhenTheLockFails`、`TestInitialRequestsWhenTheStoreFails`、`TestRefreshWhenTheStoreFails`、`TestAnExpiryIsClaimedAgainWhenTheStoreFails`。
 
 作り直した MMTel AS の台が 481 を返すことは、AS が知らないダイアログの要求を役割に渡さない設定（`sip.UAConfig` の `OnUnknownDialog` を使わないこと）と、UA の試験から読み取ったものです。AS を作り直す試験はありません。図は、この実装のパッケージとインタフェースの関係を描いたもので、動きの図でもキャプチャでもありません。
+
+## 手順書とスライドで見る
 
 状態を保存先に置く構成の起動と、保存先のキーの見方は、手順書の [利用者の状態をノードの外の保存先に置く](../../guide/ja/README.md#利用者の状態をノードの外の保存先に置く) にあります。SIP の宛先を順に試す動きは [P-CSCF が I-CSCF を探して REGISTER を転送する](../../guide/ja/registration.md#2-p-cscf-が-i-cscf-を探して-register-を転送する) に、IBCF の台を作り直したときに見えるものは [IBCF の台が起動し直したとき](../../guide/ja/interconnect.md#ibcf-の台が起動し直したとき) にあります。
 

@@ -294,7 +294,7 @@ The ways to take a node out fall into four. This implementation combines them pe
 - **This network has one instance of each role.** A refused sender has no next instance, so while a node is out, users see failures.
 - **The Compose scenarios check the behaviour with no work in progress.** `scripts/e2e-maintenance-sip.sh`, `scripts/e2e-maintenance-hss.sh` and `scripts/e2e-maintenance-sms.sh` take a node out while it has nothing in progress, and check in the capture that the node, `LOCKED` at once, refuses new work, and that it comes back after the unlock. `scripts/e2e-fault.sh` stops, kills and recreates the MMTel AS node, which holds no registration and no call, and checks that the fault agent works. What happens with work left is what the Go tests below check.
 
-## What was checked
+## What this explanation rests on
 
 The explanation of this chapter was checked against the following code and tests. Each test was run and passes as a Go test of this repository. The Compose scenarios were read, not run, for this chapter.
 
@@ -311,6 +311,8 @@ The explanation of this chapter was checked against the following code and tests
 - `TestACallGoesOnWhenItsRecordCannotBeWritten` and `TestAnInstanceThatCannotReadItsCallsDoesNotStart` in `internal/ibcf/storefailure_test.go`. A call goes on when the records after its answer cannot be written, and an instance that cannot read the records of its earlier process does not start.
 - `TestRegisterWhenTheStoreFails` in `internal/scscf/storefailure_test.go` and in `internal/pcscf/storefailure_test.go`, and `TestInviteWhenTheStoreFails` in `internal/pcscf/storefailure_test.go`. While the store cannot be used, a REGISTER, and an INVITE from the UE or to it, get 500 and go no further.
 - `TestRequestsWhoseSubscriberCannotBeRead` in `internal/hss/storefailure_test.go`. An HSS that cannot read its store answers each request with DIAMETER_UNABLE_TO_COMPLY.
+
+## Seeing it in the guides and slides
 
 The steps to take each node out of service, and what a capture shows, are in these guide sections: [Take the S-CSCF out of service](../../guide/en/registration.md#take-the-s-cscf-out-of-service), [Take the P-CSCF out of service](../../guide/en/registration.md#take-the-p-cscf-out-of-service), [Take the I-CSCF out of service](../../guide/en/registration.md#take-the-i-cscf-out-of-service), [Take the HSS out of service](../../guide/en/registration.md#take-the-hss-out-of-service), [Take the MMTel AS out of service](../../guide/en/mmtel.md#take-the-mmtel-as-out-of-service), [Take the IP-SM-GW out of service](../../guide/en/sms.md#take-the-ip-sm-gw-out-of-service), [Take the Service Centre out of service](../../guide/en/sms.md#take-the-service-centre-out-of-service) and [Take a media relay out of service](../../guide/en/call.md#take-a-media-relay-out-of-service). What an IBCF instance that starts again does is in [When an IBCF instance starts again](../../guide/en/interconnect.md#when-an-ibcf-instance-starts-again). How to stop, kill and recreate a node with a fault is in [the README of deploy/chaos](../../../deploy/chaos/README.md).
 

@@ -505,7 +505,7 @@ func (l *Locker) release(key, version string) {
 - 共有の保存先が止まるとロックを取れないので、どの利用者の REGISTER も 500 を受けます。
 - Compose の構成が動かす S-CSCF は 1 台です。複数の台の動きは、Go の試験が 1 つの保存先の上で 2 つの台を動かして確かめた範囲です。
 
-## 確かめた範囲
+## 試験で確かめていること
 
 この章の説明は、次のコードと試験に照らして確かめたものです。試験は、どれもこのリポジトリの Go の試験として通ることを確かめています。`internal/kvstore` の試験は、プロセスの中の保存先で動かしています。Valkey のサーバーでの実行は、環境変数 `KVSTORE_VALKEY_ADDR` があるときだけ行われ、この章を書くときには行っていません。
 
@@ -524,6 +524,8 @@ func (l *Locker) release(key, version string) {
 - `internal/kvstore/kvlock/kvlock_test.go` の `TestOnlyOneInstanceHoldsTheLock`、`TestMutualExclusion`、`TestStoppedHolder`。
 
 フェンシングが無いことの影響は、コードとそのコメントから読み取ったもので、試験で起こしたものではありません。期限を過ぎた認証応答のあとで MAR を送らずに終わる道も、`register`、`reregister`、`deregister` のコードから読み取ったものです。図のうち、登録の比較の図は説明のための例で、ロックの図はロックの考え方の模式図です。どちらもキャプチャではありません。
+
+## 手順書とスライドで見る
 
 認証のチャレンジと認証応答、reg-await-auth の扱いをキャプチャで見たいときは、手順書の [S-CSCF が UE に認証を求める](../../guide/ja/registration.md#6-s-cscf-が-ue-に認証を求める401) と [UE がチャレンジに認証応答を返す](../../guide/ja/registration.md#7-ue-がチャレンジに認証応答を返す) に手順があります。状態を共有の保存先に置く構成は、手順書の [利用者の状態をノードの外の保存先に置く](../../guide/ja/README.md#利用者の状態をノードの外の保存先に置く) で起動できます。試験は、たとえば `go test ./internal/scscf -run 'TestRegistrationRejectsExpiredChallengeBeforeSweep|TestExpiredChallengeKeepsTheRegistration'` で動かせます。
 
