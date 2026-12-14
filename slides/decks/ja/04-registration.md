@@ -119,7 +119,6 @@ events:
     proto: Cx
     note: (1 回目)
     fields:
-      - 対応する UAR: 1 回目
       - Experimental-Result: DIAMETER_FIRST_REGISTRATION (2001)
       - Server-Capabilities: 必須の能力 1。S-CSCF の名前ではない
   - id: icscf-select
@@ -277,7 +276,6 @@ events:
     proto: Cx
     note: (2 回目)
     fields:
-      - 対応する UAR: 2 回目
       - Experimental-Result: DIAMETER_SUBSEQUENT_REGISTRATION (2002)
       - Server-Name: MAR のときに HSS が記録した S-CSCF
   - id: reg2-i-s

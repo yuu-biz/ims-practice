@@ -119,7 +119,6 @@ events:
     proto: Cx
     note: (1st)
     fields:
-      - answers: the first UAR
       - Experimental-Result: DIAMETER_FIRST_REGISTRATION (2001)
       - Server-Capabilities: mandatory capability 1, not the name of an S-CSCF
   - id: icscf-select
@@ -277,7 +276,6 @@ events:
     proto: Cx
     note: (2nd)
     fields:
-      - answers: the second UAR
       - Experimental-Result: DIAMETER_SUBSEQUENT_REGISTRATION (2002)
       - Server-Name: the S-CSCF that the HSS stored at the MAR
   - id: reg2-i-s
