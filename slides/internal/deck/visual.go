@@ -160,8 +160,9 @@ const (
 )
 
 // Basis says what a diagram shows: the behaviour of this implementation
-// as the guides describe it, the packages and interfaces of its code,
-// what a specification says, or an example made up to explain something. The writers print it under the diagram,
+// as the guides describe it, the structure of its code (how packages,
+// types and interfaces relate), what a specification says, or an example
+// made up to explain something. The writers print it under the diagram,
 // so that no drawing passes for a capture.
 type Basis string
 

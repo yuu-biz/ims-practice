@@ -77,7 +77,7 @@ go run ./cmd/slides -repo-url https://github.com/<owner>/<repository>/blob/<comm
 
 The text of the Book is plain Markdown in [docs/book/](../docs/book/en/README.md), which the repository host shows as it is. The generator reads three shapes in the text:
 
-- An image that points to `figures/<deck>.<scene>.<step>.svg` is a figure. It draws the scene and step from the deck in the same language. Maps normally show the network. On a map without groups, opening a node frames its parts and the endpoints of every visible signal. A ladder diagram shows its first visible row through its last. Below the diagram go the table of the fields that the step shows in `detail`, and below that the legend of the line styles and the basis of the diagram (the behaviour of this implementation, how its packages relate, a procedure of the specification, or an example for the explanation). The SVG uses no CSS and no script, so it opens on its own as an image.
+- An image that points to `figures/<deck>.<scene>.<step>.svg` is a figure. It draws the scene and step from the deck in the same language. Maps normally show the network. On a map without groups, opening a node frames its parts and the endpoints of every visible signal. A ladder diagram shows its first visible row through its last. Below the diagram go the table of the fields that the step shows in `detail`, and below that the legend of the line styles and the basis of the diagram (the behaviour of this implementation, the structure of its code, a procedure of the specification, or an example for the explanation). The SVG uses no CSS and no script, so it opens on its own as an image.
 - A code block right below a paragraph that is only a link to a file is an excerpt of that file. As in the decks, it must equal consecutive lines of the file.
 - A link to a chapter file in the same directory is a link to a chapter.
 
@@ -376,7 +376,7 @@ The name of a message is the name of the signal (`REGISTER`, `UAA`, `200 OK`) an
 | `view` | `map` (the default): the nodes on their grid, each message between its two nodes. `ladder`: a lifeline for each node and a row for each event, in the order in which the steps show them. |
 | `nodes` | The nodes that the scene draws. A map draws every node of the model by default, a ladder those that its events touch. |
 | `lead` | One line under the title: the answer to the question of the scene. |
-| `basis` | What the diagram is drawn from: `repository` (the default; this implementation, as the guides describe it), `code` (the packages and interfaces of this implementation and how they relate), `standard` (a procedure of a specification) or `illustration` (an example made up to explain an idea). The diagram says it in a line under it, so that no drawing passes for a capture. |
+| `basis` | What the diagram is drawn from: `repository` (the default; this implementation, as the guides describe it), `code` (the structure of this implementation's code: how its packages, types and interfaces relate), `standard` (a procedure of a specification) or `illustration` (an example made up to explain an idea). The diagram says it in a line under it, so that no drawing passes for a capture. |
 | `steps` | The steps, in order. |
 
 **A step.**
