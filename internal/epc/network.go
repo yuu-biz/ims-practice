@@ -81,7 +81,10 @@ func (e *EPC) address(imsi string) (netip.Addr, error) {
 // SIMPLIFIED: TS 23.401 5.3.2.1. Authentication, NAS security and the
 // HSS (S6a) are left out; the stub serves the IMSIs of its
 // configuration. ATTACH REJECT is not sent: a request the stub cannot
-// serve gets an error from the API.
+// serve gets an error from the API. The stub serves the PDN connection
+// to the IMS APN only, and only within the attach: a network takes any
+// APN in the attach (IR.92 4.4.1 Note 1), and a UE that attached to
+// another APN asks for the PDN connection to the IMS APN afterwards.
 func (e *EPC) Attach(ctx context.Context, imsi string, req AttachRequest) (AttachAccept, error) {
 	addr, err := e.address(imsi)
 	if err != nil {

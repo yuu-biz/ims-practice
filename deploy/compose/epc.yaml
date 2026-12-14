@@ -13,7 +13,7 @@ epc:
   #   DELETE /network-initiated/ues/<IMSI>/bearers/<EBI>
   #   POST   /network-initiated/ues/<IMSI>/detach
   api: 0.0.0.0:8080
-  # The APN of the IMS PDN (IR.92 4.3).
+  # The APN of the IMS PDN (IR.92 4.4.1).
   apn: ims
   # Handed to the UE in the PCO, the first one preferred (TS 24.229
   # L.2.2.1).
