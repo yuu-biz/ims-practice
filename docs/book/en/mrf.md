@@ -14,7 +14,7 @@ The split between the MRFC and the MRFP and how the AS asks with a Request-URI a
 
 ## The setup and the editions of this chapter
 
-The example is the `deploy/compose` setup. For the announcement and the ringback tone, UE 1 (`tel:+12025550101`, 172.28.0.100) is the caller and UE 2 (`tel:+12025550102`, 172.28.0.101) the callee. The conference is made with phone1, phone2 and phone3 of the `phones` profile. The MMTel AS is 172.28.0.75, the MRFC 172.28.0.85, the MRFP 172.28.0.86.
+The example is the `deploy/compose` setup. For the announcement and the ringback tone, UE 1 (`tel:+12025550101`, 172.28.0.100) is the caller and UE 2 (`tel:+12025550102`, 172.28.0.101) the callee. The conference is made with phone1, phone2 and phone3 of the `phones` profile, because it needs UEs that keep two calls and are put on hold and merged from the Lab screen. UE 1 and UE 2 are UE simulators that start for one command and end, while phone1 to phone3 stay up and do what the Lab asks. The MMTel AS is 172.28.0.75, the MRFC 172.28.0.85, the MRFP 172.28.0.86.
 
 The whole chapter builds on two things. The AS as a B2BUA that holds three dialogs for a call is in the chapter [iFC and the supplementary services of the MMTel AS](mmtel.md#the-odi-and-three-dialogs), and the contexts and terminations of the media relay (the IMS-AGW) are in the chapter [From a number to the other phone](call.md#the-voice-goes-through-the-relay). Why the AS uses the MRF at all is in [What application servers add](services.md#the-mrf-that-the-mmtel-as-uses).
 
@@ -193,7 +193,7 @@ These lines are copied from the capture of one run of the script in the guide. T
 
 ## Who asks for the tone the callee chose, when, and how does it reach the caller
 
-This part follows CAT, the tone that the callee chooses. It builds on the steps of the previous part: the AS asks the MRFC with an INVITE without SDP and answers the caller in the gateway model (`reserveMedia` and `earlyMediaOffer`). It also uses how preconditions keep the callee from ringing until the resources are there ([Registration and calls over VoLTE](volte.md#no-ringing-until-the-resources-are-there)), how the AS reads the user's settings from the HSS ([iFC and the supplementary services of the MMTel AS](mmtel.md#the-settings-are-one-document-in-the-hss)), and the Alert-Info of a waiting call ([CW and HOLD](mmtel.md#cw-and-hold) in the same chapter).
+This part follows CAT, the tone that the callee chooses. It builds on the steps of the previous part: the AS asks the MRFC with an INVITE without SDP and answers the caller in the gateway model (`reserveMedia` and `earlyMediaOffer`). It also uses preconditions (RFC 3312): the caller and the callee show the state of their voice resources in SDP, and the callee does not start ringing (does not send a 180) until the mandatory resources are there. The caller tells that its resources are there with an UPDATE. An UPDATE (RFC 3311) is a request that exchanges SDP again within a dialog, even before the call is established. In this part the AS also uses an UPDATE to bring the SDP of the tone to the caller. [Registration and calls over VoLTE](volte.md#no-ringing-until-the-resources-are-there) follows the values of the preconditions. Besides, it uses how the AS reads the user's settings from the HSS ([iFC and the supplementary services of the MMTel AS](mmtel.md#the-settings-are-one-document-in-the-hss)), and the Alert-Info of a waiting call ([CW and HOLD](mmtel.md#cw-and-hold) in the same chapter).
 
 The answer first. The terminating AS asks for the tone: before it sends the INVITE to the callee, it asks the MRFC with `repeat=forever`. When the caller uses preconditions, the SDP of the MRFP reaches the caller in an UPDATE that the AS sends on the callee's 180, ahead of that 180; when it does not, in the 18x itself. When the callee answers, the AS stops the tone and moves the caller's media to the callee. A call that waits gets no tone.
 
@@ -470,7 +470,7 @@ The lines of frames and the 1.08 s of this chapter are values of the capture of 
 
 | Where | The main items |
 | --- | --- |
-| MRFC | PCMU only, and no transcoding: an offer without PCMU gets 488 with a Warning. Only provisioned announcements, so no Cr. The Contact is the URI of the instance, not a GRUU. |
+| MRFC | PCMU only, and no transcoding: an offer without PCMU gets 488 with a Warning. Only provisioned announcements, so no Cr. The Contact is the URI of the instance, not a GRUU (a URI that reaches one particular UA only). |
 | MRFP | The mixer takes PCMU, keeps no more than 40 ms of a party for jitter beyond what the pace of its packets accounts for, writes no CSRC list and sends no RTCP. |
 | AS, the tone | The callee's 183 with preconditions goes to the caller as it came, and the tone starts without a look at the caller's preconditions. |
 | AS, the conference | Every served user may create one; there is no conference policy. A REFER that asks the focus to remove a participant is refused with 403. |
