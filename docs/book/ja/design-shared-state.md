@@ -276,43 +276,9 @@ RFC 3261 12.2.2 は、作り直した UAS が、知らないダイアログの�
 
 IBCF は、止まったプロセスの呼を、作り直した台が終わらせる役割です。TS 24.229 5.10.2.2 の手順 2 と 5.10.3.2 の手順 2 は、トランスポートプレーンを制御する IBCF に、呼の Contact、CSeq、Record-Route を保持するよう求めています。IBCF が自分でセッションを解放できるようにするためです（5.10.2.4、5.10.3.4）。
 
-IBCF の各台は、自分の呼の記録を、自分の名前の下に置きます。記録には、TrGW のコンテキストと、応答のあとは 2 つのダイアログが入り、呼の中で要求が来るたびに書き直します。同じ名前で起動し直した台は、UA を動かす前に自分の記録を読み、`ReleaseLeftovers` に渡します。
+IBCF の各台は、自分の呼の記録を、自分の名前の下に置きます。記録には、TrGW のコンテキストと、応答のあとは 2 つのダイアログが入り、呼の中で要求が来るたびに書き直します。同じ名前で起動し直した台は、UA を動かす前に自分の記録を読み、`ReleaseLeftovers` に渡します。この関数は、[網間接続](interconnect.md#ibcf-の台が起動し直したとき) の章で読みました。記録ごとに、TrGW のコンテキストを解放し、網の内側と外側にある 2 つのダイアログで、それぞれ BYE を送り、記録を消します。
 
-[internal/ibcf/recovery.go](../../../internal/ibcf/recovery.go)
-
-```go
-func (b *IBCF) ReleaseLeftovers(records []CallRecord) {
-	var wg sync.WaitGroup
-	for _, r := range records {
-		log := b.log.With("call_record", r.ID, "peer", r.Peer, "direction", string(r.Direction))
-		log.Info("ending a call that an earlier process of this instance left")
-		if r.Media != nil {
-			b.releaseMedia(*r.Media, log)
-		}
-		for _, d := range []struct {
-			s      side
-			dialog *sip.Dialog
-		}{{b.inside(), r.Home}, {b.outside(), r.PeerSide}} {
-			if d.dialog == nil {
-				continue
-			}
-			wg.Add(1)
-			go func(s side, dialog sip.Dialog) {
-				defer wg.Done()
-				b.byeInLeftover(s, dialog)
-			}(d.s, *d.dialog)
-		}
-		if err := b.store.DeleteCall(context.Background(), r.Instance, r.ID); err != nil {
-			// The record stays for the next process of the instance,
-			// whose BYEs get 481 and whose release finds no context.
-			log.Warn("cannot remove the record of the ended call", "error", err.Error())
-		}
-	}
-	wg.Wait()
-}
-```
-
-記録ごとに、TrGW のコンテキストを解放し、網の内側と外側にある 2 つのダイアログで、それぞれ BYE を送り、記録を消します。BYE を送る `byeInLeftover` は、CSeq を記録の値より 65536（`staleSeqGap`）大きくします。記録を書いたあとにも、要求が進んでいたかもしれないからです。相手は、最後に見た番号より大きい CSeq の要求を受け付けます（RFC 3261 12.2.2）。応答の前に止まった呼の記録にはダイアログが無いので、TrGW のコンテキストだけを解放します。その呼の INVITE は、新しいプロセスから最終応答を受けず、時間切れになります。
+状態の引き継ぎとして見ると、新しいプロセスが頼れるのは、記録に残った値だけです。記録が持つのは最後に書いたときの値で、そのあとに要求が進んでいたかもしれません。そこで BYE の CSeq を記録の値より大きく取ります（RFC 3261 12.2.2）。応答の前に止まった呼の記録にはダイアログが無いので、終わらせられるのは TrGW のコンテキストだけで、その呼の INVITE は時間切れになります。
 
 `internal/ibcf/network_test.go` の `TestRestartedInstanceEndsTheCallsItLeft` が、これを確かめています。台の最初のプロセスが境界を越える呼を持ったまま止まり、次のプロセスが起動します。結果として、発信者も着信者も、自分のダイアログで BYE を 1 つずつ受けます。両方の網にある TrGW のコンテキストは解放され、記録は残りません。新しいプロセスは、新しい呼も受けます。試験は 2 通りに動きます。何代かのプロセスが 1 つの `Store` を共有する形と、共有の保存先の上でプロセスごとに `ibcfstore.Store` を作る形です。
 

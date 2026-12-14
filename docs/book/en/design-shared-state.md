@@ -276,43 +276,9 @@ There is also a result in the other direction: a call goes on when the store can
 
 The IBCF is the role in which an instance created again ends the calls of the process before it. TS 24.229 5.10.2.2 step 2 and 5.10.3.2 step 2 ask an IBCF that controls the transport plane to save the Contact, the CSeq and the Record-Route of a call, so that it can release the session itself (5.10.2.4, 5.10.3.4).
 
-Each IBCF instance keeps the records of its calls under its own name. A record holds the TrGW context and, once the call is answered, the two dialogs, and it is written again after each request within the call. An instance that starts again under the same name reads its own records before it starts its UAs, and hands them to `ReleaseLeftovers`.
+Each IBCF instance keeps the records of its calls under its own name. A record holds the TrGW context and, once the call is answered, the two dialogs, and it is written again after each request within the call. An instance that starts again under the same name reads its own records before it starts its UAs, and hands them to `ReleaseLeftovers`. This function is in the chapter [Interconnection between networks](interconnect.md#when-an-ibcf-instance-starts-again). For each record it releases the TrGW context, sends a BYE in each of the two dialogs, the one inside the network and the one outside, and deletes the record.
 
-[internal/ibcf/recovery.go](../../../internal/ibcf/recovery.go)
-
-```go
-func (b *IBCF) ReleaseLeftovers(records []CallRecord) {
-	var wg sync.WaitGroup
-	for _, r := range records {
-		log := b.log.With("call_record", r.ID, "peer", r.Peer, "direction", string(r.Direction))
-		log.Info("ending a call that an earlier process of this instance left")
-		if r.Media != nil {
-			b.releaseMedia(*r.Media, log)
-		}
-		for _, d := range []struct {
-			s      side
-			dialog *sip.Dialog
-		}{{b.inside(), r.Home}, {b.outside(), r.PeerSide}} {
-			if d.dialog == nil {
-				continue
-			}
-			wg.Add(1)
-			go func(s side, dialog sip.Dialog) {
-				defer wg.Done()
-				b.byeInLeftover(s, dialog)
-			}(d.s, *d.dialog)
-		}
-		if err := b.store.DeleteCall(context.Background(), r.Instance, r.ID); err != nil {
-			// The record stays for the next process of the instance,
-			// whose BYEs get 481 and whose release finds no context.
-			log.Warn("cannot remove the record of the ended call", "error", err.Error())
-		}
-	}
-	wg.Wait()
-}
-```
-
-For each record it releases the TrGW context, sends a BYE in each of the two dialogs, the one inside the network and the one outside, and deletes the record. `byeInLeftover`, which sends the BYE, sets its CSeq 65536 (`staleSeqGap`) above that of the record, since a request may have gone on after the record was written; the far end takes a request whose CSeq is above the last one it saw (RFC 3261 12.2.2). The record of a call that stopped before it was answered has no dialogs, and only its TrGW context is released. The INVITE of that call gets no final response from the new process and times out.
+Seen as a handover of state, the new process can rely only on the values left in the record. The record holds the values of its last write, and a request may have gone on after it. So the CSeq of the BYE is taken above that of the record (RFC 3261 12.2.2). The record of a call that stopped before it was answered has no dialogs, so only its TrGW context can be released, and the INVITE of that call times out.
 
 `TestRestartedInstanceEndsTheCallsItLeft` in `internal/ibcf/network_test.go` checks this. The first process of an instance stops with a call across the border, and the next process starts. The caller and the callee each get one BYE in their dialog, the TrGW contexts of both networks are released, and no record is left. The new process takes new calls. The test runs two ways: with processes that share one `Store` in the program, and with each process making its own `ibcfstore.Store` on a shared store.
 

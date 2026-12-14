@@ -528,7 +528,7 @@ func (b *IBCF) ReleaseLeftovers(records []CallRecord) {
 }
 ```
 
-For each record it releases the TrGW context, sends a BYE in each of the two dialogs (`r.Home` on the home network's side, `r.PeerSide` on the peer's), and deletes the record. `byeInLeftover` starts the CSeq of the BYE well above the value of the record, since the dialog may have moved on after the record was written (RFC 3261 12.2.2). The record of a call not answered yet has no dialogs, so only its context is released. Each instance reads only its own records, so no instance searches the calls of the whole network.
+For each record it releases the TrGW context, sends a BYE in each of the two dialogs (`r.Home` on the home network's side, `r.PeerSide` on the peer's), and deletes the record. `byeInLeftover` sets the CSeq of the BYE 65536 (`staleSeqGap`) above the value of the record, since the dialog may have moved on after the record was written; the far end takes a request whose CSeq is above the last one it saw (RFC 3261 12.2.2). The record of a call not answered yet has no dialogs, so only its context is released. The INVITE of that call gets no final response from the new process and times out. Each instance reads only its own records, so no instance searches the calls of the whole network.
 
 A record lasts only as long as the `Store` that holds it. A node whose settings have a `store` section of kind `valkey` keeps its records there, and a recreated container reads them back. The two IBCFs of this setup have no `store` section, so their records are in the memory of the process. When IBCF-A is recreated during a call, the new process reads nothing and ends nothing: it answers the BYE of one side with 481, and TrGW-A keeps the context of that call.
 
