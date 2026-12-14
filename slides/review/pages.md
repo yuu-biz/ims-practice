@@ -112,7 +112,7 @@
 | 13 | `ue-subscribe` | UE も登録の状態を購読する（13、14） | 保持 | [registration-lifecycle](../../docs/book/ja/registration-lifecycle.md) |
 | 14 | `third-party` | アプリケーションサーバーへの第三者登録（15〜18） | 保持 | [registration-lifecycle](../../docs/book/ja/registration-lifecycle.md) |
 | 15 | `deregister` | 登録の解除 | 保持 | [registration-lifecycle](../../docs/book/ja/registration-lifecycle.md) |
-| 16 | `registration-order` | 遅れて届いた登録の解除 | 保持 | [design-registration-order](../../docs/book/ja/design-registration-order.md)、[registration-stale-deregistration](../../docs/book/ja/registration-stale-deregistration.md) |
+| 16 | `registration-order` | REGISTER の順序を Call-ID と CSeq で比べる | 保持 | [design-registration-order](../../docs/book/ja/design-registration-order.md)、[registration-stale-deregistration](../../docs/book/ja/registration-stale-deregistration.md) |
 | 17 | `failures` | 失敗の例 | 保持 | [registration-lifecycle](../../docs/book/ja/registration-lifecycle.md) |
 | 18 | `18` | 参照 / Reference | 保持 |  |
 | 19 | `19` | ラボで同じ流れを見る / The same flow in the Lab | 保持 |  |

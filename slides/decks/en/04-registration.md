@@ -696,7 +696,7 @@ events:
       - User-Name: the private identity
   # A deregistration that comes late (an example to explain the rule)
   - id: ord-stored
-    do: Holds the registration
+    do: "Stored: Call-ID A, CSeq 5"
     at: scscf
     fields:
       - Call-ID: A (a long value, written short for the example)
@@ -737,7 +737,7 @@ events:
     from: icscf
     to: scscf
     proto: SIP
-    note: (another Call-ID)
+    note: (another Call-ID B, CSeq 2)
     fields:
       - Call-ID: B
       - CSeq: 2 (the answer to the 401)
@@ -1990,7 +1990,7 @@ steps:
 
 ---
 
-## A deregistration that comes late
+## Comparing the order of REGISTERs by Call-ID and CSeq
 
 ```ims-scene
 id: registration-order
@@ -2012,7 +2012,7 @@ steps:
     show: [ord-compare]
     text: The Call-ID is the same, so the S-CSCF compares the CSeq. 3 is not higher than 5.
   - id: refuse
-    title: A 500, and the registration stays
+    title: The late deregistration gets a 500, and the registration stays
     show: [ord-500, ord-kept]
     active: ord-500
     detail: [ord-late, ord-500, ord-kept]
@@ -2027,9 +2027,11 @@ steps:
     detail: [ord-other, ord-other-compare]
     text: The Call-ID differs, so the S-CSCF does not compare the CSeq.
   - id: accepted
-    title: An SAR, and the values of B are stored
+    title: A REGISTER with another Call-ID is accepted without comparing the CSeq
     show: [ord-other-sar, ord-other-saa, ord-other-ok]
+    hide: [ord-other-compare]
     active: ord-other-ok
+    detail: [ord-other-sar, ord-other-ok]
     checkpoint: true
     text: The S-CSCF sends an SAR of RE_REGISTRATION and answers 200 OK. From now on, Call-ID B and CSeq 2 are the values to compare with.
 ```

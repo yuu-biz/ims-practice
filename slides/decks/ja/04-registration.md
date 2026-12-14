@@ -696,7 +696,7 @@ events:
       - User-Name: プライベートユーザ識別子
   # 遅れて届いた登録の解除（説明のための例）
   - id: ord-stored
-    do: 登録を保存している
+    do: "保存した登録: Call-ID A、CSeq 5"
     at: scscf
     fields:
       - Call-ID: A（例のために短く書いた値）
@@ -737,7 +737,7 @@ events:
     from: icscf
     to: scscf
     proto: SIP
-    note: (別の Call-ID)
+    note: (別の Call-ID B、CSeq 2)
     fields:
       - Call-ID: B
       - CSeq: 2（401 への認証応答）
@@ -1989,7 +1989,7 @@ steps:
 
 ---
 
-## 遅れて届いた登録の解除
+## REGISTER の順序を Call-ID と CSeq で比べる
 
 ```ims-scene
 id: registration-order
@@ -2011,7 +2011,7 @@ steps:
     show: [ord-compare]
     text: Call-ID が同じなので、S-CSCF は CSeq を比べます。3 は 5 より大きくありません。
   - id: refuse
-    title: 500 で断り、登録を残す
+    title: 遅れた解除を 500 で断り、登録を残す
     show: [ord-500, ord-kept]
     active: ord-500
     detail: [ord-late, ord-500, ord-kept]
@@ -2026,9 +2026,11 @@ steps:
     detail: [ord-other, ord-other-compare]
     text: Call-ID が違うので、S-CSCF は CSeq を比べません。
   - id: accepted
-    title: SAR を送り、B の値を保存する
+    title: 別の Call-ID の REGISTER を、CSeq を比べずに受け付ける
     show: [ord-other-sar, ord-other-saa, ord-other-ok]
+    hide: [ord-other-compare]
     active: ord-other-ok
+    detail: [ord-other-sar, ord-other-ok]
     checkpoint: true
     text: S-CSCF は RE_REGISTRATION の SAR を送り、200 OK で応答します。このあとは Call-ID B と CSeq 2 が、比べる値になります。
 ```
