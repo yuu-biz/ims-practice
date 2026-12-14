@@ -6,7 +6,7 @@ SIP Digest 認証で初回登録するとき、UE は自分の識別子を Autho
 
 ## この章で扱う構成
 
-例は `deploy/compose` の構成で、SIM カードの無いソフトフォン型の UE が SIP Digest 認証で登録する場合です。ノードは UE、P-CSCF、I-CSCF、S-CSCF、HSS の 5 つです。P-CSCF が I-CSCF を DNS で探す処理はこの章では省きます。VoLTE の端末が IMS-AKA で登録する場合も往復の形は同じで、401 のチャレンジの内容と、P-CSCF とのあいだのセキュリティアソシエーションが異なります。それは [VoLTE の登録と通話](volte.md) で扱います。
+例は `deploy/compose` の構成で、SIM カードの無いソフトフォン型の UE が SIP Digest 認証で登録する場合です。ノードは UE、P-CSCF、I-CSCF、S-CSCF、HSS の 5 つです。P-CSCF が I-CSCF を DNS で探す処理はこの章では省きます。I-CSCF が S-CSCF を選ぶ図には DNS も描かれていますが、この章の往復では DNS への矢印はありません。VoLTE の端末が IMS-AKA で登録する場合も往復の形は同じで、401 のチャレンジの内容と、P-CSCF とのあいだのセキュリティアソシエーションが異なります。それは [VoLTE の登録と通話](volte.md) で扱います。
 
 この章が引用する仕様の版は TS 24.229 V18.11.0、TS 29.228 V18.0.0、TS 29.229 V18.1.0 です。 図は、この構成の動きを手順書から描いた模式図で、キャプチャそのものではありません。
 
@@ -23,6 +23,8 @@ UE から見ると、やり取りは REGISTER、401、REGISTER、200 OK の 4 �
 | Authorization | `username` にプライベートユーザ識別子。`nonce` と `response` は空 | 401 で受け取った `nonce` と、それに対する `response`。`cnonce`、`nc=00000001`、`qop=auth` も入る |
 | Call-ID | UE が選んだ値 | 1 回目と同じ |
 | CSeq | 1 | 1 つ増えて 2 |
+
+2 回目の Authorization にある 3 つのパラメータは、RFC 7616 3.4 が定めるものです。`cnonce` は UE が選ぶ乱数で、S-CSCF の nonce と一緒に `response` の計算に入ります。`nc`（nonce count）は、UE がその nonce を使って送った要求の数を 16 進数で数えた値です。401 で受け取った nonce を初めて使うので `00000001` になります。`qop`（quality of protection）は保護の方式で、`auth` は認証だけを行い、本文の完全性は守らないことを表します。
 
 1 回目の Authorization ヘッダは空ではありません。認証に使うプライベートユーザ識別子を、チャレンジを受け取る前に網へ伝えています。S-CSCF はこの識別子で HSS に認証情報を要求します。
 
@@ -65,11 +67,11 @@ REGISTER を受け取った S-CSCF は、HSS に MAR（Multimedia-Auth-Request�
 ![HSS が MAR を受け取り、この S-CSCF を利用者の担当として記録し、認証中の印を付ける](figures/04-registration.challenge.assign.svg)
 
 - **HSS** は、MAR を送ってきた S-CSCF をこの利用者の担当として記録し、認証中の印を付けます。登録が完了したわけではありません。
-- **S-CSCF** は、自分で生成した nonce と HSS から受け取った H(A1) を、検証待ちのチャレンジとして保存します。認証を求めた REGISTER の Call-ID と、401 で提示するアルゴリズムも一緒に保存します。そして、認証応答を待つタイマー reg-await-auth（TS 24.229 Table 7.8.1 で 4 分）を開始します。
+- **S-CSCF** は、自分で生成した nonce と HSS から受け取った H(A1) を、チャレンジとして認証待ちの記録に保存します。認証を求めた REGISTER の Call-ID と、401 で提示するアルゴリズムも一緒に保存します。そして、認証応答を待つタイマー reg-await-auth（TS 24.229 Table 7.8.1 で 4 分）を開始します。
 
 MAA に含まれるのはパスワードそのものではなく H(A1) です。H(A1) は、ユーザー名、レルム、パスワードから計算したハッシュ値です（RFC 7616 3.4.2）。S-CSCF はこれだけで UE の認証応答を検証できます。ただし H(A1) を知っていれば同じレルムで正しい認証応答を作成できるので、パスワードではないとはいえ認証用の秘密情報として扱います。
 
-![S-CSCF は自分で生成した nonce を検証待ちの記録に保存する。図の N1 はこの nonce を表す例示値](figures/04-registration.challenge.store.svg)
+![S-CSCF は自分で生成した nonce を認証待ちの記録に保存する。図の N1 はこの nonce を表す例示値](figures/04-registration.challenge.store.svg)
 
 S-CSCF は 401 Unauthorized を返します。TS 24.229 5.4.1.2.1B は、S-CSCF が使える Digest のアルゴリズムごとに WWW-Authenticate を 1 つずつ入れ、最も優先するアルゴリズムを先に並べるよう求めています。それぞれにレルム、nonce、algorithm、qop が入ります。Digest の規定は RFC 7616 と RFC 8760 によるもので（5.4.1.2.2A）、MD5 は以前の版との互換のためだけに残っています。この S-CSCF が提示するのは MD5 だけです。HSS のスタブが MD5 の H(A1) しか渡さないためで、これは簡略化です。そのため WWW-Authenticate は 1 つで、レルム、nonce、`algorithm=MD5`、`qop="auth"` が入ります。401 という応答コードが常に正常な処理を表すわけではありませんが、初回の REGISTER に対する 401 は、登録を受け付ける前に認証応答を求めるための、手順どおりの応答です。
 
@@ -79,7 +81,7 @@ UE はパスワードと nonce から認証応答を計算し、2 回目の REGI
 
 I-CSCF は 1 回目の REGISTER を保持していないので、もう一度 UAR を送ります。今度は HSS の応答が異なります。
 
-![2 回目の UAA は DIAMETER_SUBSEQUENT_REGISTRATION と Server-Name を返し、I-CSCF は同じ S-CSCF へ REGISTER を送る](figures/04-registration.second-register.compare.svg)
+![2 回目の UAR に対して、HSS は DIAMETER_SUBSEQUENT_REGISTRATION と Server-Name を返す。下の表は、1 回目の UAA（DIAMETER_FIRST_REGISTRATION と Server-Capabilities）と 2 回目の UAA を並べたもの](figures/04-registration.second-register.compare.svg)
 
 応答が変わるのは、HSS の記録が変わったからです。HSS のコードでは、UAR への応答の最後が次のようになっています。
 
@@ -129,13 +131,13 @@ func (s *SCSCF) check(req *sip.Message, c sip.Credentials, ch Challenge) verdict
 入力は、届いた REGISTER `req`、その Authorization ヘッダの値 `c`、保存していたチャレンジ `ch` です。関数は 4 つの条件を順に確かめます。
 
 1. Call-ID が認証を求めた REGISTER と同じか、レルムが S-CSCF の提示したものか、認証応答に `cnonce` と `nc` があるか。どれかが欠ければ、チャレンジへの認証応答になっていません（TS 24.229 5.4.1.2.2A）。
-2. UE が Authorization ヘッダに書いたアルゴリズムが、401 で提示したものか。ここでは MD5 です。アルゴリズムを書かない認証応答も MD5 とみなします（RFC 2617 3.2.1）。提示していないアルゴリズムの認証応答は、計算するまでもなく誤りです。
+2. UE が Authorization ヘッダに書いたアルゴリズムが、401 で提示したものか。ここでは MD5 です。アルゴリズムを書かない認証応答も MD5 とみなします。RFC 7616 は、`algorithm` が無いときは MD5 とみなすと定めています（3.3）。提示していないアルゴリズムの認証応答は、H(A1) を求める前に、この条件で `wrong` になります。
 3. そのアルゴリズムの H(A1) から計算した期待値が、UE の `response` と一致するか。一致しなければパスワードが異なります。SIP Digest 認証では、`ch.digestHA1` が返すのは HSS から受け取った H(A1) そのものです。同じ関数は、IMS-AKA では認証ベクトルから H(A1) を計算します（[VoLTE の登録と通話](volte.md)）。
-4. 認証応答が、いま検証を待っている nonce への最初の認証応答か。パスワードは正しいのに nonce が古い場合は、誤りではなく `stale` として扱い、新しい nonce でチャレンジし直します（TS 24.229 5.4.1.2.3B）。
+4. 認証応答が、いま認証待ちの nonce への最初の認証応答か。`nc` が `00000001` なら、UE がその nonce を初めて使ったことになります。パスワードは正しいのに nonce が古い場合は、誤りではなく `stale` として扱い、新しい nonce でチャレンジし直します（TS 24.229 5.4.1.2.3B）。
 
-`valid` なら、S-CSCF はチャレンジを削除し、Server-Assignment-Type が `REGISTRATION`（1）の SAR（Server-Assignment-Request）を HSS に送ります。HSS は利用者がこの S-CSCF に登録されたと記録し、SAA の User-Data で利用者のプロファイルを返します。プロファイルには、一緒に登録されるパブリックユーザ識別子と iFC が含まれます。S-CSCF はそのあとで登録情報を保存し、200 OK を返します。
+`valid` なら、S-CSCF はチャレンジを削除し、Server-Assignment-Type が `REGISTRATION`（1）の SAR（Server-Assignment-Request）を HSS に送ります。HSS は利用者がこの S-CSCF に登録されたと記録し、SAA の User-Data で利用者のプロファイルを返します。プロファイルには、一緒に登録されるパブリックユーザ識別子と iFC が含まれます。S-CSCF はそのあとで登録情報を保存し、200 OK を返します。200 OK を受け取った P-CSCF は、Service-Route と P-Associated-URI の識別子を保存し（TS 24.229 5.2.2.1）、UE の送信元の IP アドレスとポートを識別子に結び付ける IP の対応付けを作ります（5.2.2.3）。
 
-![S-CSCF が認証応答を検証し、SAR と SAA のあとで登録情報を保存し、200 OK が UE に戻る](figures/04-registration.accept.registered.svg)
+![S-CSCF が認証応答を検証し、SAR と SAA のあとで登録情報を保存する。P-CSCF は 200 OK を受けて経路と IP の対応付けを保存し、200 OK が UE に戻る](figures/04-registration.accept.registered.svg)
 
 この流れの中で、3 つのノードが持つ情報は同時には変わりません。
 
@@ -165,9 +167,11 @@ HSS の「登録済み」の記録、S-CSCF による登録情報の保存、UE 
 | MAA で HSS が渡す値 | H(A1) | 認証ベクトル（RAND、AUTN、XRES、CK、IK） |
 | 401 の nonce | S-CSCF が作る乱数 | RAND と AUTN を並べて base64 にしたもの（RFC 3310 3.2） |
 | UE が網を確かめる時点 | 200 OK の `rspauth` を受け取ったとき | 401 の AUTN を検証したとき |
-| 認証応答のパスワード | 利用者のパスワード | RES（AKAv1-MD5、RFC 3310 3.3）、または RES、IK、CK から作った値（AKAv2-SHA-256、RFC 4169 2.1） |
+| 認証応答のパスワード | 利用者のパスワード | RES（AKAv1-MD5、RFC 3310 3.3）、または RES、IK、CK から作った値（AKAv2-SHA-256） |
 | 401 で提示するアルゴリズム | MD5 | AKAv2-SHA-256、AKAv1-MD5 の順 |
 | 登録のあとに残るもの | 登録情報 | 登録情報と、CK と IK から作った P-CSCF とのセキュリティアソシエーション |
+
+RES、IK、CK からパスワードを作る方法は RFC 4169 2.1 が定めています。RFC 4169 が名前を挙げる例は `AKAv2-MD5` だけで、`AKAv2-SHA-256` というアルゴリズムの名前は TS 24.229 が使います（5.4.1.2.1A）。
 
 S-CSCF の側では、この違いが期待値の H(A1) を選ぶ 1 つの関数に収まっています。
 
@@ -187,14 +191,16 @@ func (c Challenge) digestHA1(algorithm string) string {
 }
 ```
 
-SIP Digest 認証なら MAA の H(A1) をそのまま返し、IMS-AKA なら、UE が選んだアルゴリズムに合わせて XRES（と IK、CK）からパスワードを作り、H(A1) を計算します。401 で提示していないアルゴリズムには空を返すので、`check` の 2 つ目の条件で `wrong` になります。IMS-AKA の 401 と、P-CSCF とのセキュリティアソシエーションは [VoLTE の登録と通話](volte.md) で説明します。
+SIP Digest 認証なら MAA の H(A1) をそのまま返し、IMS-AKA なら、UE が選んだアルゴリズムに合わせて XRES（と IK、CK）からパスワードを作り、H(A1) を計算します。提示していないアルゴリズムの認証応答は、`check` が `digestHA1` を呼ぶ前に、2 つ目の条件（`offers`）で `wrong` になります。`digestHA1` も、401 で提示していないアルゴリズムには空を返します。IMS-AKA の 401 と、P-CSCF とのセキュリティアソシエーションは [VoLTE の登録と通話](volte.md) で説明します。
 
 ## REGISTER が 2 回にならない場合
 
 この章で説明したのは正常な初回登録です。次の場合は REGISTER の回数が変わります。
 
 - **nonce が古い場合**: パスワードは正しいのに nonce が古ければ、S-CSCF は `stale=true` を付けた新しい 401 でチャレンジし直します。REGISTER は 3 回以上になります。
-- **認証応答が期限に遅れた場合**: reg-await-auth が切れると認証は失敗です（TS 24.229 5.4.1.2.3）。S-CSCF は Server-Assignment-Type が AUTHENTICATION_TIMEOUT の SAR を HSS に送り、HSS が応答したらチャレンジを終了します。応答が無ければ、しばらくあとで同じ SAR を送り直します。期限を過ぎて届いた認証応答は、検証待ちのチャレンジが無い REGISTER として扱います。認証応答を含む REGISTER なので、S-CSCF は新しい nonce と `stale=true` を付けた 401 でチャレンジし直します（5.4.1.2.2A の手順 1）。
+- **認証応答が期限に遅れた場合**: reg-await-auth が切れると認証は失敗です（TS 24.229 5.4.1.2.3）。S-CSCF は Server-Assignment-Type が AUTHENTICATION_TIMEOUT の SAR を HSS に送ります。SAR の送り方とチャレンジを削除する時点は、期限の処理と遅れた REGISTER のどちらが先に動くかで異なります。
+  - 期限の処理が先の場合: S-CSCF は SAR を送り、HSS が応答してからチャレンジを削除します。応答が無ければチャレンジを残し、しばらくあとで同じ SAR を送り直します。
+  - 遅れた REGISTER が先の場合: S-CSCF は先にチャレンジを削除してから SAR を 1 回だけ送り、HSS が応答しなくても送り直しません。この REGISTER は、認証待ちの記録が無い REGISTER として扱います。認証応答を含む REGISTER なので、S-CSCF は新しい nonce と `stale=true` を付けた 401 でチャレンジし直します（5.4.1.2.2A の手順 1）。新しいチャレンジの MAR で、HSS には認証中の印がまた付きます。
 - **登録の解除**: P-CSCF が IP の対応付けを持っていれば、解除の REGISTER には `ip-assoc-yes` が付き、S-CSCF はチャレンジせずに処理します。1 回で完了します。
 - **再登録**: S-CSCF は登録を受け付けたときにチャレンジを削除しています。そのため SIP Digest 認証の再登録も新しい 401 でチャレンジされ、REGISTER はまた 2 回になります。前の nonce で認証応答を送ってきた REGISTER への 401 には `stale=true` が付きます（TS 24.229 5.4.1.2.2A）。
 

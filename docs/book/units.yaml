@@ -24,6 +24,9 @@ units:
       - internal/scscf/scscf.go:challenge
       - internal/scscf/scscf.go:check
       - internal/scscf/scscf.go:accept
+      - internal/scscf/scscf.go:regAwaitAuthExpired
+      - internal/scscf/scscf.go:endRegAwaitAuth
+      - internal/pcscf/pcscf.go:registered
       - internal/scscf/store.go:Challenge
       - internal/scscf/store.go:digestHA1
     tests:
@@ -36,14 +39,14 @@ units:
       - internal/icscf/icscf_test.go:TestFirstRegistrationChoosesAnSCSCFByCapability
       - internal/ue/ue_test.go:TestRegisterRefreshAndDeregisterThroughTheWholeIMS
     standards:
-      - TS 24.229 V18.11.0 5.4.1.2.1, 5.4.1.2.1B, 5.4.1.2.2A, 5.4.1.2.3, 5.4.1.2.3B, 5.2.2.3, Table 7.8.1
+      - TS 24.229 V18.11.0 5.4.1.2.1, 5.4.1.2.1A, 5.4.1.2.1B, 5.4.1.2.2A, 5.4.1.2.3, 5.4.1.2.3B, 5.2.2.1, 5.2.2.3, Table 7.8.1
       - TS 29.228 V18.0.0 6.1.1, 6.1.1.1, 6.3, 6.7
-      - RFC 7616 3.4.2, 3.5
+      - RFC 7616 3.3, 3.4, 3.4.2, 3.5
       - RFC 8760 2.3
       - RFC 3310 3.2, 3.3
       - RFC 4169 2.1
     evidence: [code, test]
-    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
+    verified: 2ac0dbe4b15283f91604b7592c1f65a9e109b956
   - id: registration-routes
     question:
       ja: 登録が残した Path と Service-Route を、各ノードはどの条件で使うのか
