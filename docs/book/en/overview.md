@@ -51,7 +51,7 @@ The headers and values of this setup are followed in [Three things that registra
 
 ## The nodes that the signalling of one call passes
 
-![The INVITE goes from UE 1 through the P-CSCF to the S-CSCF, visits the MMTel AS, asks the I-CSCF for the S-CSCF of the callee, visits the MMTel AS again and reaches UE 2 from the P-CSCF](figures/05-call.overview.term.svg)
+![The INVITE goes from UE 1 through the P-CSCF to the S-CSCF, visits the MMTel AS, asks the I-CSCF for the S-CSCF of the callee, visits the MMTel AS again and reaches UE 2 from the P-CSCF](figures/05-call.overview.path.svg)
 
 All UE 1 knows is the number `tel:+1-202-555-0102`. The INVITE reaches UE 2 through the following legs.
 

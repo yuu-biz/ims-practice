@@ -59,6 +59,7 @@ events:
   # The caller's side (steps 1 to 3)
   - id: inv-ue1-p
     msg: INVITE
+    note: (1)
     from: ue1
     to: pcscf.route
     proto: SIP
@@ -120,6 +121,7 @@ events:
       - "c= and m= of the SDP": The core termination of context 1
   - id: inv-p-s
     msg: INVITE
+    note: (2)
     from: pcscf.sdp
     to: scscf
     proto: SIP
@@ -144,7 +146,7 @@ events:
     from: scscf
     to: mmtel
     proto: SIP
-    note: (orig)
+    note: (3, orig)
     fields:
       - Route: "The AS on top, then the S-CSCF with `odi`"
       - P-Served-User: "`sescase=orig`"
@@ -171,7 +173,7 @@ events:
     from: mmtel
     to: scscf
     proto: SIP
-    note: (orig)
+    note: (3, orig)
     fields:
       - Call-ID: A new one of the AS
       - Route: "The S-CSCF with `odi`"
@@ -217,6 +219,7 @@ events:
       - What it finds: As in registration, the I-CSCF, the entry point of the home network
   - id: inv-s-i
     msg: INVITE
+    note: (4)
     from: scscf
     to: icscf
     proto: SIP
@@ -225,6 +228,7 @@ events:
       - Via: "`SIP/2.0/TCP` the INVITE is over 1300 bytes"
   - id: lir
     msg: LIR
+    note: (5)
     from: icscf
     to: hss
     proto: Cx
@@ -232,6 +236,7 @@ events:
       - Public-Identity: "`sip:+12025550102@ims.mnc001.mcc001.3gppnetwork.org`"
   - id: lia
     msg: LIA
+    note: (5)
     from: hss
     to: icscf
     proto: Cx
@@ -240,6 +245,7 @@ events:
       - Server-Name: The S-CSCF where UE 2 is registered
   - id: inv-i-s
     msg: INVITE
+    note: (5)
     from: icscf
     to: scscf
     proto: SIP
@@ -259,7 +265,7 @@ events:
     from: scscf
     to: mmtel
     proto: SIP
-    note: (term)
+    note: (6, term)
     fields:
       - P-Served-User: "`sescase=term`"
   - id: udr2
@@ -285,7 +291,7 @@ events:
     from: mmtel
     to: scscf
     proto: SIP
-    note: (term)
+    note: (6, term)
     fields:
       - Call-ID: A new one of the AS
   - id: s-path
@@ -298,6 +304,7 @@ events:
       - Route: The Path of UE 2's REGISTER
   - id: inv-s-p
     msg: INVITE
+    note: (6)
     from: scscf
     to: pcscf
     proto: SIP
@@ -341,6 +348,7 @@ events:
     note: (context 2)
   - id: inv-p-ue2
     msg: INVITE
+    note: (7)
     from: pcscf
     to: ue2
     proto: SIP
@@ -696,7 +704,7 @@ events:
     from: agw.c1
     to: agw.c2
     fields:
-      - The way: "Access (1), core (1), core (2), access (2)"
+      - The way: "Access 1, core 1, core 2, access 2"
       - Where core 1 sends: The address of core 2, which the SDP of the answer gave
   - id: relay-c2-a2
     flow: RTP
@@ -706,7 +714,7 @@ events:
     do: passes two contexts
     at: agw
     fields:
-      - The way: "Access (1), core (1), core (2), access (2)"
+      - The way: "Access 1, core 1, core 2, access 2"
       - Context 1: Made by the P-CSCF on the caller's side
       - Context 2: Made by the P-CSCF on the callee's side
   - id: rtp-agw-ue2
@@ -1218,6 +1226,15 @@ steps:
     text: |
       Serving the callee now, the S-CSCF visits the same AS, then follows the Path to UE 2.
       The new INVITEs of the AS give the call three dialogs: UE 1 with the caller's AS, the two ASs, and the callee's AS with UE 2.
+  - id: path
+    title: The way of the INVITE from UE 1 to UE 2 (1 to 7)
+    whole: true
+    checkpoint: true
+    active: ''
+    detail: []
+    text: |
+      The INVITE passes the S-CSCF twice, visits the AS each time, passes the I-CSCF at the entry point, and reaches UE 2.
+      The numbers on the arrows are those of the guide's ladder.
 ```
 
 - `orig` is the originating position, the caller's side; `term` the terminating position, the callee's side.

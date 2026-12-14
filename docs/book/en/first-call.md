@@ -43,7 +43,7 @@ The INVITE does not go straight to the other phone: UE 1 knows only the callee's
 
 The responses retrace the way the INVITE came, back to UE 1. In this configuration, the INVITE passes these nodes:
 
-![The INVITE goes from UE 1 through the P-CSCF to the S-CSCF, visits the MMTel AS, asks the I-CSCF for the callee's S-CSCF, visits the MMTel AS again, and reaches UE 2 through the P-CSCF](figures/05-call.overview.term.svg)
+![The INVITE goes from UE 1 through the P-CSCF to the S-CSCF, visits the MMTel AS, asks the I-CSCF for the callee's S-CSCF, visits the MMTel AS again, and reaches UE 2 through the P-CSCF](figures/05-call.overview.path.svg)
 
 In this configuration both users are in the same network, so one S-CSCF takes both the caller's and the callee's side, and the call passes the MMTel AS, which provides supplementary services, twice. Which header each node uses to decide its part is in [From a number to the other phone](call.md).
 
