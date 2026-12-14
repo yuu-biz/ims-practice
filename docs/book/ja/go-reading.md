@@ -426,7 +426,7 @@ func (m RPAck) Marshal() ([]byte, error) {
 			tpdu: DeliverReport{},
 ```
 
-`02` は MS から網への RP-ACK、`06` は RP-MR、`41` は RP-User-Data の IEI、`02` はその長さ、`00 00` は SMS-DELIVER-REPORT です。同じ 1 行で、`Marshal` が書くものと `ParseRP` が読むものの両方を確かめます。Wireshark で RP-ACK を開くと、同じバイト列が見えます。
+`02` は MS から網への RP-ACK、`06` は RP-MR、`41` は RP-User-Data の情報要素の識別子（IEI）、`02` はその長さ、`00 00` は SMS-DELIVER-REPORT です。同じ 1 行で、`Marshal` が書くものと `ParseRP` が読むものの両方を確かめます。Wireshark で RP-ACK を開くと、同じバイト列が見えます。
 
 ## 読む順
 
