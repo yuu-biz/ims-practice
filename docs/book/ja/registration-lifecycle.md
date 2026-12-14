@@ -216,7 +216,7 @@ IP-SM-GW が応答しないときは、iFC の DefaultHandling に従います�
 
 ### IP-SM-GW が HSS に書く条件
 
-IP-SM-GW は 200 OK を返し、[3 つの購読者と SUBSCRIBE の経路](#3-つの購読者と-subscribe-の経路) の表のとおり登録の状態を購読します。最初の NOTIFY を受けると、利用者が IP で SMS を受けられるかを次の関数で調べます。
+IP-SM-GW は 200 OK を返し、[3 つの購読者と SUBSCRIBE の経路](#3-つの購読者と-subscribe-の経路) の表のとおり登録の状態を購読します。購読を続ける NOTIFY を受けるたびに、利用者が IP で SMS を受けられるかを次の関数で調べます。
 
 [internal/ipsmgw/regevent.go](../../../internal/ipsmgw/regevent.go)
 
@@ -245,7 +245,7 @@ func takesShortMessages(doc reginfo.Document, publicID string) bool {
 
 ![IP-SM-GW が PUR で、この利用者の SMS を受け持つことを HSS に書き、HSS が PUA を返す](figures/04-registration.third-party.pur.svg)
 
-受けられるなら、IP-SM-GW は Sh の UDR で利用者の IMSI を読み、PUR（Profile-Update-Request、Sh のコマンド 307、TS 29.328 6.1.2）を HSS に送ります。Data-Reference は SMSRegistrationInfo（24）で、Sh-User-Data の `<IP-SM-GW-Number>` に IP-SM-GW の番号 `12025550199` が入ります。HSS は DIAMETER_SUCCESS（2001）の PUA を返します。これで、ほかの網から届く SMS の宛先として、HSS がこの IP-SM-GW を応答するようになります。UE が `+g.3gpp.smsip` を付けずに登録したときは、PUR を送りません。同じ状態の NOTIFY がもう 1 度届いても、PUR は送りません。最後の NOTIFY を受けると、`<IP-SM-GW-Number>` を空にした PUR で HSS から自分の登録を消します。SMS の配達そのものは [SMS の章](sms.md) で扱います。
+受けられるなら、IP-SM-GW は Sh の UDR で利用者の IMSI を読み、PUR（Profile-Update-Request、Sh のコマンド 307、TS 29.328 6.1.2）を HSS に送ります。Data-Reference は SMSRegistrationInfo（24）で、Sh-User-Data の `<IP-SM-GW-Number>` に IP-SM-GW の番号 `12025550199` が入ります。HSS は DIAMETER_SUCCESS（2001）の PUA を返します。これで、ほかの網から届く SMS の宛先として、HSS がこの IP-SM-GW を応答するようになります。UE が `+g.3gpp.smsip` を付けずに登録したときは、PUR を送りません。IP-SM-GW が PUR を送るのは、この関数の結果が前の NOTIFY から変わったときだけです。同じ状態の NOTIFY がもう 1 度届いても送らず、結果が false に変われば `<IP-SM-GW-Number>` を空にした PUR を送ります。最後の NOTIFY を受けたときも、`<IP-SM-GW-Number>` を空にした PUR で HSS から自分の登録を消します。SMS の配達そのものは [SMS の章](sms.md) で扱います。
 
 ## 再登録で何が変わり、何が変わらないのか
 

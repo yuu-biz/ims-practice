@@ -247,32 +247,7 @@ When the SC asks the HSS where to deliver, the HSS can name the IP-SM-GW because
 
 R1 to R5 are the names that the guide and the slides give these steps.
 
-Step 3 decides in this function.
-
-[internal/ipsmgw/regevent.go](../../../internal/ipsmgw/regevent.go)
-
-```go
-func takesShortMessages(doc reginfo.Document, publicID string) bool {
-	for _, r := range doc.Registrations {
-		if r.State != reginfo.Active || !ims.SamePublicIdentity(r.AOR, publicID) {
-			continue
-		}
-		for _, c := range r.Contacts {
-			if c.State != reginfo.Active {
-				continue
-			}
-			for _, p := range c.UnknownParams {
-				if strings.EqualFold(p.Name, featureSMSOverIP) {
-					return true
-				}
-			}
-		}
-	}
-	return false
-}
-```
-
-The input is the reginfo of the NOTIFY and the public user identity of the user it subscribed to. It is true when an active contact of an active registration has `+g.3gpp.smsip`. The IP-SM-GW updates the HSS only when this result changed since the NOTIFY before: a PUR with its number when it turned true, one with an empty number when it turned false.
+From the NOTIFY of step 3, the IP-SM-GW checks whether an active registration of the user it subscribed to has an active contact with `+g.3gpp.smsip` (TS 24.341 5.3.3.2). The function that decides this, `takesShortMessages`, is in the chapter [Refresh, deregistration, subscription and removal by the network](registration-lifecycle.md#when-the-ip-sm-gw-writes-to-the-hss). The IP-SM-GW updates the HSS only when this result changed since the NOTIFY before: a PUR with its number when it turned true, one with an empty number when it turned false.
 
 ![The IP-SM-GW writes its number into the HSS with a PUR: Data-Reference 24, SMSRegistrationInfo, with 12025550199 in IP-SM-GW-Number](figures/06-sms.register.pur.svg)
 

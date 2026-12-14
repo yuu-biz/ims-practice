@@ -216,7 +216,7 @@ If the IP-SM-GW does not answer, the DefaultHandling of the iFC applies. In this
 
 ### When the IP-SM-GW writes to the HSS
 
-The IP-SM-GW answers 200 OK and subscribes to the registration state, as the table in [The three subscribers and the path of their SUBSCRIBE](#the-three-subscribers-and-the-path-of-their-subscribe) shows. When the first NOTIFY comes, it checks with this function whether the user can take short messages over IP.
+The IP-SM-GW answers 200 OK and subscribes to the registration state, as the table in [The three subscribers and the path of their SUBSCRIBE](#the-three-subscribers-and-the-path-of-their-subscribe) shows. On each NOTIFY that keeps the subscription, it checks with this function whether the user can take short messages over IP.
 
 [internal/ipsmgw/regevent.go](../../../internal/ipsmgw/regevent.go)
 
@@ -245,7 +245,7 @@ The input is the reginfo document `doc` of the NOTIFY and the identity `publicID
 
 ![The IP-SM-GW writes into the HSS with a PUR that it handles the short messages of this user, and the HSS answers with a PUA](figures/04-registration.third-party.pur.svg)
 
-If the user can, the IP-SM-GW reads the IMSI of the user with an Sh UDR, and sends the HSS a PUR (Profile-Update-Request, Sh command 307, TS 29.328 6.1.2). Its Data-Reference is SMSRegistrationInfo (24), and its Sh-User-Data has the number of the IP-SM-GW, `12025550199`, in `<IP-SM-GW-Number>`. The HSS answers with a PUA of DIAMETER_SUCCESS (2001). From then on, the HSS names this IP-SM-GW as the destination of short messages that come from other networks. If the UE registered without `+g.3gpp.smsip`, no PUR is sent. Nor is one sent when a NOTIFY of the same state comes again. When the last NOTIFY comes, the IP-SM-GW removes its own registration from the HSS with a PUR whose `<IP-SM-GW-Number>` is empty. The delivery of short messages itself is in the [chapter on SMS](sms.md).
+If the user can, the IP-SM-GW reads the IMSI of the user with an Sh UDR, and sends the HSS a PUR (Profile-Update-Request, Sh command 307, TS 29.328 6.1.2). Its Data-Reference is SMSRegistrationInfo (24), and its Sh-User-Data has the number of the IP-SM-GW, `12025550199`, in `<IP-SM-GW-Number>`. The HSS answers with a PUA of DIAMETER_SUCCESS (2001). From then on, the HSS names this IP-SM-GW as the destination of short messages that come from other networks. If the UE registered without `+g.3gpp.smsip`, no PUR is sent. The IP-SM-GW sends a PUR only when the result of this function changed since the NOTIFY before: none when a NOTIFY of the same state comes again, and one whose `<IP-SM-GW-Number>` is empty when the result turned false. When the last NOTIFY comes, the IP-SM-GW likewise removes its own registration from the HSS with a PUR whose `<IP-SM-GW-Number>` is empty. The delivery of short messages itself is in the [chapter on SMS](sms.md).
 
 ## What a re-registration changes, and what it leaves
 
