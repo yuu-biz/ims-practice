@@ -111,7 +111,7 @@ The four criteria for INVITE are split by what the request is to the user (the s
 
 The S-CSCF orders the criteria by priority, smallest first, and tries them from the top. When UE 1 calls UE 2, the INVITE matches the criterion of priority 10 at the caller's S-CSCF.
 
-![The S-CSCF matches UE 1's INVITE against the iFCs, adds P-Served-User and a Route with the ODI, and sends it to the MMTel AS](figures/07-mmtel.ifc.send.svg)
+![The S-CSCF matches UE 1's INVITE against the iFCs, adds P-Served-User, a Route with the ODI and a Record-Route, and sends it to the MMTel AS](figures/07-mmtel.ifc.send.svg)
 
 The INVITE that the S-CSCF sends to the AS gets two headers for invoking the AS. One is Route: the AS first, then the S-CSCF's own URI with the ODI.
 

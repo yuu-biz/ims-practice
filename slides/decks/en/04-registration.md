@@ -1420,7 +1420,7 @@ The filter is `dns.qry.type == 35 || dns.qry.type == 33`.
 
 ```ims-scene
 id: select
-nodes: [ue, pcscf, dns, icscf, hss, scscf]
+nodes: [ue, pcscf, icscf, hss, scscf]
 lead: The first UAA returns capabilities, not the name of an S-CSCF. The I-CSCF chooses.
 steps:
   - id: arrive
@@ -2068,7 +2068,7 @@ steps:
 
 ```ims-scene
 id: failures
-nodes: [ue, pcscf, dns, icscf, hss, scscf]
+nodes: [ue, pcscf, icscf, hss, scscf]
 lead: Both failures branch off a normal registration. They start at different nodes.
 steps:
   - id: wrong
@@ -2083,7 +2083,7 @@ steps:
     detail: [wp-sar, wp-clear]
     text: |
       The S-CSCF removes the pending challenge and sends a SAR with AUTHENTICATION_FAILURE (9).
-      The HSS forgets the S-CSCF it stored, so the next attempt starts from the beginning.
+      This is an initial registration and the user is still Not Registered, so the HSS forgets the S-CSCF it stored. The next attempt starts from the beginning.
   - id: forbidden
     title: The 403 goes back to the UE
     show: [wp-403-s-i, wp-403-i-p, wp-403-p-ue]

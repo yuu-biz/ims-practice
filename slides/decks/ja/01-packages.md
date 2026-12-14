@@ -133,6 +133,7 @@ events:
 ```ims-scene
 id: one-binary
 nodes: [cmd-ims, config, pcscf, icscf, scscf, hss]
+basis: code
 lead: 何のノードになるかは、コードではなく設定ファイルの roles が決めます。
 steps:
   - id: read
@@ -177,6 +178,7 @@ home_domain: ims.mnc001.mcc001.3gppnetwork.org
 ```ims-scene
 id: layers
 nodes: [pcscf, icscf, scscf, hss, cx, sip, diameter]
+basis: code
 lead: 矢印は import の向きです。役割は下の層を使い、下の層は上の層を知りません。
 steps:
   - id: sip
@@ -279,6 +281,7 @@ steps:
 ```ims-scene
 id: boundaries
 nodes: [pcscf, relay, agw-client, mediactl, ipsmgw, centre, sc-stub, iwmsc]
+basis: code
 lead: 差し替えられるのは、1 つの部品に 2 つのやり方がある所だけです。どちらも設定で選びます。
 steps:
   - id: relay

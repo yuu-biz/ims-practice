@@ -1526,11 +1526,11 @@ steps:
 
 ```ladder
 volte10, P-CSCF, PCRF, volte12
-volte10 -> P-CSCF: INVITE // curr:qos local none
-P-CSCF -> volte12: INVITE, through the S-CSCFs and the ASs
+volte10 -> P-CSCF -> volte12: INVITE // curr:qos local none, through the S-CSCFs and the ASs
 P-CSCF <-- volte12: 183 // conf:qos remote sendrecv
 P-CSCF <-> PCRF: AAR, AAA for each side // a bearer each
-volte10 <-- P-CSCF: 183, then the PRACK and its 200
+volte10 <-- P-CSCF: 183
+volte10 -> P-CSCF -> volte12: PRACK // its 200 comes back the same way
 volte10 -> P-CSCF -> volte12: UPDATE // curr:qos local sendrecv
 volte10 <-- P-CSCF <-- volte12: 200 (UPDATE) // both segments sendrecv
 volte10 <-- P-CSCF <-- volte12: 180 // only now

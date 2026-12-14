@@ -1419,7 +1419,7 @@ steps:
 
 ```ims-scene
 id: select
-nodes: [ue, pcscf, dns, icscf, hss, scscf]
+nodes: [ue, pcscf, icscf, hss, scscf]
 lead: 最初の UAA が返すのは、S-CSCF の名前ではなく、必要な能力です。選ぶのは I-CSCF です。
 steps:
   - id: arrive
@@ -2067,7 +2067,7 @@ steps:
 
 ```ims-scene
 id: failures
-nodes: [ue, pcscf, dns, icscf, hss, scscf]
+nodes: [ue, pcscf, icscf, hss, scscf]
 lead: 2 つの失敗は、どちらも正常な登録の途中から分かれます。始まるノードが違います。
 steps:
   - id: wrong
@@ -2082,7 +2082,7 @@ steps:
     detail: [wp-sar, wp-clear]
     text: |
       S-CSCF は認証待ちの記録を消し、AUTHENTICATION_FAILURE（9）の SAR を送ります。
-      HSS は記録した S-CSCF を消すので、次の試行はまた最初から始まります。
+      最初の登録で利用者がまだ Not Registered なので、HSS は記録した S-CSCF を消します。次の試行はまた最初から始まります。
   - id: forbidden
     title: 403 が UE に戻る
     show: [wp-403-s-i, wp-403-i-p, wp-403-p-ue]

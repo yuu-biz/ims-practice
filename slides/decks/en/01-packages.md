@@ -133,6 +133,7 @@ The lists of packages, the addresses of the nodes and the handles for reading th
 ```ims-scene
 id: one-binary
 nodes: [cmd-ims, config, pcscf, icscf, scscf, hss]
+basis: code
 lead: Which node it becomes is decided by roles in the settings file, not by the code.
 steps:
   - id: read
@@ -177,6 +178,7 @@ home_domain: ims.mnc001.mcc001.3gppnetwork.org
 ```ims-scene
 id: layers
 nodes: [pcscf, icscf, scscf, hss, cx, sip, diameter]
+basis: code
 lead: An arrow points the way of an import. A role uses the layers below it, and a layer below knows nothing of those above.
 steps:
   - id: sip
@@ -279,6 +281,7 @@ steps:
 ```ims-scene
 id: boundaries
 nodes: [pcscf, relay, agw-client, mediactl, ipsmgw, centre, sc-stub, iwmsc]
+basis: code
 lead: Only where one part has two ways of working can it be replaced. The settings choose either way.
 steps:
   - id: relay

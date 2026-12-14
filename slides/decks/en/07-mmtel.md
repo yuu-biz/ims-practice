@@ -67,6 +67,7 @@ events:
     fields:
       - P-Served-User: "`<sip:+12025550101@…>;sescase=orig;regstate=reg`"
       - Route: "`<sip:mmtel.…:5060;lr>,<sip:scscf.…:5060;lr;odi=...>`"
+      - Record-Route: "`<sip:scscf.…:5060;lr>`"
   - id: as1-served
     do: picks the served user and case
     at: as1
@@ -1033,7 +1034,7 @@ steps:
     show: [c1-s-as1]
     zoom: [scscf, hss, as1]
     checkpoint: true
-    text: The ServerName of the criterion is where it goes. The S-CSCF adds P-Served-User, and a Route with the ODI.
+    text: The ServerName of the criterion is where it goes. The S-CSCF adds P-Served-User, and a Route with the ODI. An INVITE creates a dialog, so it also adds a Record-Route with its own URI.
   - id: default
     title: When the AS does not answer
     show: [scscf-default]
