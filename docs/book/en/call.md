@@ -143,11 +143,11 @@ The INVITE that comes back from the AS still has `tel:+1-202-555-0102` as its Re
 	}
 ```
 
-`globalNumber` checks whether the Request-URI is a number that ENUM looks up. A tel URI is one. `ENUM` asks DNS for the NAPTR record of a name made of the digits of the number in reverse, one label each (RFC 6116). For `+12025550102` the name is `2.0.1.0.5.5.5.2.0.2.1.e164.arpa`. The service of the record is `E2U+sip`, and its regular expression makes `sip:+12025550102@ims.mnc001.mcc001.3gppnetwork.org` from the number. That is the new Request-URI (TS 24.229 5.4.3.2 step 10).
+`globalNumber` checks whether the Request-URI is a number that ENUM looks up. A tel URI is one. `ENUM` asks DNS for the NAPTR record of a name made of the digits of the number in reverse, one label each (RFC 6116). For `+12025550102` the name is `2.0.1.0.5.5.5.2.0.2.1.e164.arpa`. The service of the record is `E2U+sip`, and its regular expression makes `sip:+12025550102@ims.mnc001.mcc001.3gppnetwork.org` from the number. That is the new Request-URI (TS 24.229 5.4.3.2 step 10). Where there are several records, `ENUM` applies their regular expressions in turn and takes the first record whose result reads as a SIP or SIPS URI. A record whose result does not read is not used, and the next one is tried.
 
 ![From the answer of the ENUM NAPTR, the S-CSCF rewrites the Request-URI from a tel URI to a SIP URI](figures/05-call.orig-scscf.uri.svg)
 
-For a number without a record, `ENUM` returns an error and the S-CSCF answers 404. A real network can send a number outside the IMS to the telephone network through a BGCF. This project has no BGCF, so the S-CSCF answers the caller instead. TS 24.229 5.4.3.2 step 10 allows that answer too.
+For a number without a record that it can use, `ENUM` returns an error and the S-CSCF answers 404. A real network can send a number outside the IMS to the telephone network through a BGCF. This project has no BGCF, so the S-CSCF answers the caller instead. TS 24.229 5.4.3.2 step 10 allows that answer too.
 
 With the number turned, the S-CSCF puts itself in Record-Route and sends the INVITE on. The domain of the new Request-URI, `ims.mnc001.mcc001.3gppnetwork.org`, resolved with NAPTR and SRV as the P-CSCF did at registration, gives the I-CSCF at the entry of that domain. On this hop the INVITE is larger than 1300 bytes, so it goes over TCP rather than UDP (RFC 3261 18.1.1).
 

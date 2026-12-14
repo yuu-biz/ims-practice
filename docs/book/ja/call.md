@@ -143,11 +143,11 @@ AS から戻った INVITE の Request-URI は、まだ `tel:+1-202-555-0102` で
 	}
 ```
 
-`globalNumber` は、Request-URI が ENUM で引く番号かを見ます。tel URI は当たります。`ENUM` は、番号の数字を逆に並べ、1 桁ずつラベルにした名前の NAPTR レコードを DNS に尋ねます（RFC 6116）。`+12025550102` なら、名前は `2.0.1.0.5.5.5.2.0.2.1.e164.arpa` です。このレコードのサービスは `E2U+sip` で、正規表現が番号から `sip:+12025550102@ims.mnc001.mcc001.3gppnetwork.org` を作ります。これが新しい Request-URI です（TS 24.229 5.4.3.2 の手順 10）。
+`globalNumber` は、Request-URI が ENUM で引く番号かを見ます。tel URI は当たります。`ENUM` は、番号の数字を逆に並べ、1 桁ずつラベルにした名前の NAPTR レコードを DNS に尋ねます（RFC 6116）。`+12025550102` なら、名前は `2.0.1.0.5.5.5.2.0.2.1.e164.arpa` です。このレコードのサービスは `E2U+sip` で、正規表現が番号から `sip:+12025550102@ims.mnc001.mcc001.3gppnetwork.org` を作ります。これが新しい Request-URI です（TS 24.229 5.4.3.2 の手順 10）。レコードが複数あれば、`ENUM` は順に正規表現を当て、SIP か SIPS の URI として読める結果を作った最初のレコードを使います。読めない結果を作ったレコードは使わず、次のレコードを試します。
 
 ![S-CSCF は ENUM の NAPTR の応答から、Request-URI を tel URI から SIP URI に書き換える](figures/05-call.orig-scscf.uri.svg)
 
-レコードの無い番号では `ENUM` が誤りを返し、S-CSCF は 404 を返します。実際の網では、IMS の外の番号を BGCF から電話網へ送ることもできます。このプロジェクトには BGCF が無いので、S-CSCF が発信者に応答を返します。TS 24.229 5.4.3.2 の手順 10 は、この応答も認めています。
+使えるレコードの無い番号では `ENUM` が誤りを返し、S-CSCF は 404 を返します。実際の網では、IMS の外の番号を BGCF から電話網へ送ることもできます。このプロジェクトには BGCF が無いので、S-CSCF が発信者に応答を返します。TS 24.229 5.4.3.2 の手順 10 は、この応答も認めています。
 
 番号を変えた S-CSCF は、Record-Route に自分を入れて、INVITE を先へ送ります。新しい Request-URI のドメイン `ims.mnc001.mcc001.3gppnetwork.org` を、登録のときの P-CSCF と同じく NAPTR と SRV で引くと、そのドメインの入口の I-CSCF が見つかります。この区間の INVITE は 1300 バイトを超えるので、UDP ではなく TCP で送ります（RFC 3261 18.1.1）。
 
