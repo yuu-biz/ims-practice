@@ -42,6 +42,7 @@ events:
   - {id: sh-mmtel, rel: Sh, from: mmtel, to: hss, proto: Diameter}
   - {id: sgd, rel: SGd, from: ipsmgw, to: sc, proto: Diameter}
   - {id: s6c, rel: S6c, from: sc, to: hss, proto: Diameter}
+  - {id: s6c-ipsmgw, rel: S6c, from: hss, to: ipsmgw, proto: Diameter}
   - {id: rx, rel: Rx, from: pcscf, to: epc, proto: Diameter}
   # HTTP、H.248、メディア
   - {id: ut, rel: Ut, from: ue, to: mmtel, proto: HTTP}
@@ -260,7 +261,7 @@ steps:
     text: 利用者の設定、その番号、Ut で使うパスワードを読み書きします。
   - id: sms
     title: SMS の SGd と S6c
-    show: [sgd, s6c]
+    show: [sgd, s6c, s6c-ipsmgw]
     focus: [ipsmgw, sc, hss]
     checkpoint: true
     text: SGd はショートメッセージそのものを、S6c は宛先を担当するノードと、メッセージを抱える SC を運びます。
@@ -277,6 +278,7 @@ steps:
   I-CSCF   --- Cx  ---> HSS <--- Cx  --- S-CSCF
   IP-SM-GW --- Sh  ---> HSS <--- Sh  --- MMTel AS
   IP-SM-GW --- SGd ---> SC  --- S6c ---> HSS
+  IP-SM-GW --- S6c ---> HSS
   P-CSCF   --- Rx  ---> PCRF (EPC stub)
 ```
 
@@ -285,7 +287,7 @@ steps:
 | Cx | CSCF と HSS | どの S-CSCF が担当か、認証の情報、ユーザープロファイル |
 | Sh | AS と HSS | 利用者の設定、その番号、Ut で使うパスワード |
 | SGd | IP-SM-GW と SC | ショートメッセージそのもの。UE から送られたものと UE 宛のもの |
-| S6c | SC と HSS | 宛先をどのノードが担当しているか。また受け取れるようになった利用者宛のショートメッセージを、どの SC が抱えているか |
+| S6c | SC と HSS、IP-SM-GW と HSS | 宛先をどのノードが担当しているか。また受け取れるようになった利用者宛のショートメッセージを、どの SC が抱えているか。IP-SM-GW からは、それぞれの配達の結果 |
 | Rx | P-CSCF と PCRF | 通話のメディアの許可と、そのメディアを失ったときの知らせ |
 
 - 接続は 7 本、どれも 3868 番で、最初の問い合わせの前に CER と CEA で開きます。キャプチャの手順書に一覧があります。
@@ -362,7 +364,7 @@ steps:
     text: ENUM、メディア中継ノード、1 つの通話の両側を、通話のデッキと本の「番号から相手の電話へ」で読みます。
   - id: sms
     title: SMS は ISC、Sh、SGd、S6c を通る
-    only: [isc-ipsmgw, sh-ipsmgw, sgd, s6c]
+    only: [isc-ipsmgw, sh-ipsmgw, sgd, s6c, s6c-ipsmgw]
     active: ''
     focus: [scscf, ipsmgw, sc, hss]
     text: SMS のデッキと、本の「SMS の配達と報告」で読みます。
@@ -393,7 +395,7 @@ steps:
     text: 網間接続のデッキと、本の「網間接続」で読みます。
   - id: whole
     title: 入門の章は地図の全体を先に通す
-    only: [gm, mw-p-i, mw-i-s, isc-mmtel, isc-ipsmgw, mr, mx, ici, cx-i, cx-s, sh-ipsmgw, sh-mmtel, sgd, s6c, rx, ut, mp, iq, izi]
+    only: [gm, mw-p-i, mw-i-s, isc-mmtel, isc-ipsmgw, mr, mx, ici, cx-i, cx-s, sh-ipsmgw, sh-mmtel, sgd, s6c, s6c-ipsmgw, rx, ut, mp, iq, izi]
     active: ''
     whole: true
     text: |
