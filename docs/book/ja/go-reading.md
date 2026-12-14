@@ -121,7 +121,7 @@ type RPMessage interface {
 }
 ```
 
-RP 層のメッセージは 5 種類あり、それぞれが別の型で、どれも `RPMessage` を満たします。`ParseRP` はこのインタフェースで返し、受け取った側が実際の型で分けます。
+TS 24.011 の 7.3 が定める RP 層のメッセージは、RP-DATA、RP-SMMA、RP-ACK、RP-ERROR の 4 つです。この実装は RP-DATA を向き（網から MS へ、MS から網へ）で 2 つの型に分け、全部で 5 つの型にしています。どれも `RPMessage` を満たします。`ParseRP` はこのインタフェースで返し、受け取った側が実際の型で分けます。
 
 [internal/ipsmgw/message.go](../../../internal/ipsmgw/message.go)
 
@@ -134,7 +134,7 @@ RP 層のメッセージは 5 種類あり、それぞれが別の型で、ど�
 	case sms.RPAck, sms.RPError:
 ```
 
-`switch m := rp.(type)` は、`rp` の実際の型で分かれ、それぞれの `case` の中では `m` がその型になります。UE から網への RP-DATA なら `submit` に、RP-SMMA なら `memoryAvailable` に渡します。1 つの型だけを取り出すときは `s, ok := tpdu.(Submit)` と書きます。`ok` を受けずに型が違うと、プログラムは panic で止まります。
+`switch m := rp.(type)` は、`rp` の実際の型で分かれ、型を 1 つだけ書いた `case` の中では、`m` がその型になります。型を 2 つ以上並べた `case`（上の `sms.RPAck, sms.RPError`）では、`m` は元のインタフェースの型（`RPMessage`）のままなので、その型のフィールドは読めません。UE から網への RP-DATA なら `submit` に、RP-SMMA なら `memoryAvailable` に渡します。1 つの型だけを取り出すときは `s, ok := tpdu.(Submit)` と書きます。`ok` を受けずに型が違うと、プログラムは panic で止まります。
 
 ## エラーは値
 
@@ -194,7 +194,7 @@ func (p *Peer) Request(ctx context.Context, request *diam.Message) (*diam.Messag
 
 `Request` は Diameter の応答を待つ時間に上限を付け、`defer cancel()` で関数を抜けるときに後始末をします。`select` は、先に準備ができた channel を 1 つ選びます。ここでは「ピアの goroutine に要求を渡せた」「ピアが終わった」「時間切れ」の 3 つです。時間切れでは、まだ何も送っていないので、そのことを `errNotSent` で伝えます。`answerTimeout` はノードの Answer のタイマーを返し、呼んだ側が `ctx` に別の待ち時間を値として入れていれば、そちらを返します。
 
-context は取り消しと期限にだけ使い、値の受け渡しには使っていません。`cmd/ims/main.go` は `signal.NotifyContext` で、SIGTERM を受けたらノード全体の context を取り消します。
+context は主に取り消しと期限に使い、値として運ぶのは、待ち時間を上書きする `WithAnswerTimeout` だけです。`cmd/ims/main.go` は `signal.NotifyContext` で、SIGTERM を受けたらノード全体の context を取り消します。
 
 ## goroutine と channel
 

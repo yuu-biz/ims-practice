@@ -121,7 +121,7 @@ type RPMessage interface {
 }
 ```
 
-There are five kinds of RP messages, each a type of its own, and all of them satisfy `RPMessage`. `ParseRP` returns this interface, and the caller tells the actual type apart.
+TS 24.011 7.3 defines four RP messages: RP-DATA, RP-SMMA, RP-ACK and RP-ERROR. This implementation splits RP-DATA by direction (network to MS, MS to network) into two types, so there are five types in all. Each satisfies `RPMessage`. `ParseRP` returns this interface, and the caller tells the actual type apart.
 
 [internal/ipsmgw/message.go](../../../internal/ipsmgw/message.go)
 
@@ -134,7 +134,7 @@ There are five kinds of RP messages, each a type of its own, and all of them sat
 	case sms.RPAck, sms.RPError:
 ```
 
-`switch m := rp.(type)` branches on the actual type of `rp`, and inside each `case` `m` has that type. An RP-DATA from the UE to the network goes to `submit`, an RP-SMMA to `memoryAvailable`. To take out one type alone, write `s, ok := tpdu.(Submit)`. Without `ok`, a wrong type stops the program with a panic.
+`switch m := rp.(type)` branches on the actual type of `rp`, and inside a `case` that lists one type, `m` has that type. In a `case` that lists two or more types (`sms.RPAck, sms.RPError` above), `m` keeps the type of the interface (`RPMessage`), so the fields of either type cannot be read through it. An RP-DATA from the UE to the network goes to `submit`, an RP-SMMA to `memoryAvailable`. To take out one type alone, write `s, ok := tpdu.(Submit)`. Without `ok`, a wrong type stops the program with a panic.
 
 ## Errors are values
 
@@ -194,7 +194,7 @@ func (p *Peer) Request(ctx context.Context, request *diam.Message) (*diam.Messag
 
 `Request` puts a limit on the wait for a Diameter answer, and `defer cancel()` cleans up when the function returns. `select` takes the first of several channels that is ready: here "the goroutine of the peer took the request", "the peer has ended" and "time is up". When time is up nothing has been sent yet, and `errNotSent` says so. `answerTimeout` returns the Answer timer of the node, or a different wait if the caller put one in `ctx` as a value.
 
-A context is used only for cancellation and deadlines, never to pass values. `cmd/ims/main.go` uses `signal.NotifyContext` to cancel the context of the whole node when it receives SIGTERM.
+A context is used mainly for cancellation and deadlines; the only value it carries is the waiting time that `WithAnswerTimeout` overrides. `cmd/ims/main.go` uses `signal.NotifyContext` to cancel the context of the whole node when it receives SIGTERM.
 
 ## Goroutines and channels
 

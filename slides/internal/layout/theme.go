@@ -88,13 +88,13 @@ var tagWords = map[string]map[string]string{
 var BasisWords = map[string]map[deck.Basis]string{
 	"en": {
 		deck.BasisRepository:   "A schematic of what this implementation does, drawn from the guide. It is not a capture.",
-		deck.BasisCode:         "The packages and interfaces of this implementation and how they relate. It is not a capture.",
+		deck.BasisCode:         "The structure of this implementation's code: how its packages, types and interfaces relate. It is not a capture.",
 		deck.BasisStandard:     "A schematic of the procedure of the specification. It is not a capture.",
 		deck.BasisIllustration: "An example made up to explain the idea, not values or a capture of this implementation.",
 	},
 	"ja": {
 		deck.BasisRepository:   "この構成の動きを手順書から描いた模式図です。キャプチャそのものではありません。",
-		deck.BasisCode:         "この実装のパッケージとインタフェースの関係を描いた図です。キャプチャではありません。",
+		deck.BasisCode:         "この実装のコードの構造（パッケージ、型、インタフェースの関係）を描いた図です。キャプチャではありません。",
 		deck.BasisStandard:     "仕様の手順を描いた模式図です。キャプチャそのものではありません。",
 		deck.BasisIllustration: "考え方を説明するための例です。この構成の値やキャプチャではありません。",
 	},
