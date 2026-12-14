@@ -836,7 +836,7 @@ events:
     do: 割込通話の知らせ方を決める
     at: as2
     fields:
-      - 事業者の設定: 発信者に知らせない（`false`）
+      - 事業者の設定: "`calling-user-receives-notification-his-call-is-waiting` が `false`"
       - 結果: Alert-Info を取り除いて渡す
   - id: cw-180-as2-s
     msg: "180"
