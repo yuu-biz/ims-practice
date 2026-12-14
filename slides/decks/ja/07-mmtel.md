@@ -405,7 +405,7 @@ events:
     at: as2
     fields:
       - OIP: UE 2 は持っている
-      - "Privacy の `id`": 残す。UE 2 は発信者が隠したことを知る
+      - "Privacy の id": 残す。UE 2 は発信者が隠したことを知る
   - id: oir-c3-as2-s
     msg: INVITE
     from: as2

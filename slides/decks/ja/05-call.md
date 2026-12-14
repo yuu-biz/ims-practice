@@ -117,7 +117,7 @@ events:
     fields:
       - P-Asserted-Identity: UE 1 の既定のパブリックユーザ識別子
       - Record-Route: P-CSCF。あとの要求がここを通る
-      - "SDP の `c=` と `m=`": コンテキスト 1 のコア側のターミネーション
+      - "SDP の c= と m=": コンテキスト 1 のコア側のターミネーション
   - id: inv-p-s
     msg: INVITE
     from: pcscf.sdp
@@ -126,7 +126,7 @@ events:
     fields:
       - Route: "Service-Route の `sip:orig@scscf...`"
       - P-Asserted-Identity: UE 1 の既定のパブリックユーザ識別子
-      - "SDP の `c=` と `m=`": 中継ノードの 172.28.0.50
+      - "SDP の c= と m=": 中継ノードの 172.28.0.50
   - id: s-orig
     do: 発信者を担当すると判断する
     at: scscf
@@ -346,13 +346,14 @@ events:
     proto: SIP
     fields:
       - 送り先: UE 2 の REGISTER が来たアドレス。Contact ではない
-      - "SDP の `c=` と `m=`": コンテキスト 2 のアクセス側のターミネーション
+      - "SDP の c= と m=": コンテキスト 2 のアクセス側のターミネーション
   # 183（手順 8）
   - id: r183-ue2-p
     msg: "183"
     from: ue2
     to: pcscf
     proto: SIP
+    note: (ダイアログ 3)
     fields:
       - SDP のアンサー: PCMU と、UE 2 のアドレスとポート
       - Require: "`100rel` と `precondition`"
@@ -380,7 +381,7 @@ events:
     proto: SIP
     note: (ダイアログ 3)
     fields:
-      - "SDP の `c=` と `m=`": コンテキスト 2 のコア側のターミネーション
+      - "SDP の c= と m=": コンテキスト 2 のコア側のターミネーション
   - id: r183-s-as3
     msg: "183"
     from: scscf
@@ -444,7 +445,7 @@ events:
     proto: SIP
     note: (ダイアログ 1)
     fields:
-      - "SDP の `c=` と `m=`": コンテキスト 1 のアクセス側のターミネーション
+      - "SDP の c= と m=": コンテキスト 1 のアクセス側のターミネーション
       - 書き換え: P-CSCF が 2 回書き換えている
   # PRACK（手順 9）
   - id: prack-ue1-p

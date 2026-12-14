@@ -38,7 +38,7 @@ A capture of one leg does not show the whole call: it shows the dialogs that cro
 
 A capture next to UE 1, for example, has only one Call-ID. The call still has three dialogs; the other two show between the S-CSCF and the MMTel AS. In this chapter, "three dialogs" is the number for the whole call, ASs included. The number comes from the AS joining on both sides in this setup; a call in another network does not always have three.
 
-The editions of the specifications in this chapter are TS 24.229 V18.11.0 and TS 29.228 V18.0.0, and RFC 3261, RFC 3262 and RFC 3264.
+The editions of the specifications in this chapter are TS 24.229 V18.11.0, TS 29.228 V18.0.0, TS 23.003 V20.1.0 and GSMA IR.92 v24.0, and RFC 3261, RFC 3262, RFC 3264, RFC 3312, RFC 3326 and RFC 6141.
 
 ## A response follows Via, and a request within a dialog follows the route set
 
@@ -46,7 +46,7 @@ By RFC 3261 17, a transaction is a request with its responses, provisional and f
 
 There is one transaction per hop. A proxy makes a server transaction when it gets a request, and a client transaction when it sends it on. A response goes back over the same nodes in reverse, taking off one Via of the request at each.
 
-A dialog is a relation between two UAs. A Call-ID and the tags of both ends identify it (RFC 3261 12). On the UAC's side, a response with a tag in To makes the dialog.
+A dialog is a relation between two UAs. A Call-ID and the tags of both ends identify it (RFC 3261 12). On the UAC's side, a response to the INVITE makes the dialog when it has a tag in To and is a 101 to 199 or a 2xx (RFC 3261 12.1). A failure such as 486 or 404 makes no dialog, even with a tag in To.
 
 [internal/sip/dialog.go](../../../internal/sip/dialog.go)
 
@@ -200,7 +200,7 @@ The P-CSCF rewrites both the offer and the answer. Each time an SDP passes the P
 }
 ```
 
-This is the second half of `relaySDP`. Its inputs are the message `m` with the SDP, the context of that pass `rc`, whether the message goes to the UE `toUE`, and the sender's address in the SDP `sender`. The P-CSCF first tells the termination that faces the sender, with `Modify`, where the sender receives. Then it rewrites the address of the SDP to that of the termination that faces where the message goes: the access side when it goes to the UE, the core side when it goes to the network (TS 24.229 6.7.2.1).
+This is the second half of `relaySDP`. Its three inputs are the message `m` with the SDP, the context of that pass `rc`, and whether the message goes to the UE `toUE`. `sender` is the sender's address, which the first half of the function takes from the SDP of `m`. The P-CSCF first tells the termination that faces the sender, with `Modify`, where the sender receives. Then it rewrites the address of the SDP to that of the termination that faces where the message goes: the access side when it goes to the UE, the core side when it goes to the network (TS 24.229 6.7.2.1).
 
 The `Modify` can also carry an order about latching. The access termination latches onto the source of the first packet that reaches it, and sends there. Once it has latched, a new address in `Remote` does not change where it sends. So only when the UE moves its media in the SDP (when `rc.agreed(side)` and `sender` differ) does `relatching` return `NAPTRelatch`, which asks the termination to latch again onto the new source. A response that tells the same address again, and the core termination, get no such order: the core termination does not latch, and sends to the address of the SDP. `TestOfferThatMovesTheUEAsksTheAccessTerminationToLatchAgain` and `TestOfferThatLeavesTheUEWhereItIsAsksForNoRelatch` in `internal/pcscf/latch_test.go` check this.
 
@@ -235,7 +235,7 @@ The request that ends a call early differs before and after the 200 OK.
 | Who answers | At each hop, the node that gets it answers 200 | The far end of the dialog answers 200 |
 | What becomes of the INVITE | 487 Request Terminated | It has already ended with 200 OK |
 
-A CANCEL is a transaction of its own, with the same Call-ID, From, To and CSeq number as the INVITE it cancels, and with its top Via (RFC 3261 9.1). When the user of UE 1 hangs up before the answer, UE 1 sends a CANCEL. The P-CSCF, the S-CSCF and the I-CSCF answer the CANCEL they get with 200 at once, and send a CANCEL for the INVITE transaction that they sent on (RFC 3261 16.10). The SIP stack of this implementation sends a CANCEL where the INVITE went. So a CANCEL passes the I-CSCF too.
+A CANCEL is a transaction of its own, with the same Call-ID, From, To and CSeq number as the INVITE it cancels, and with its top Via (RFC 3261 9.1). When the user of UE 1 hangs up before the answer, UE 1 sends a CANCEL. The P-CSCF, the S-CSCF and the I-CSCF answer the CANCEL they get with 200 at once, and send a CANCEL for the INVITE transaction that they sent on (RFC 3261 16.10). A CANCEL must go to the same address, port and transport as the INVITE (RFC 3261 9.1). So a CANCEL passes the I-CSCF too.
 
 At the MMTel AS, when the dialog of the side it got ends with a CANCEL, the AS cancels the INVITE of the side it sent as well.
 

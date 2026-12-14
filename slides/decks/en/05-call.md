@@ -117,7 +117,7 @@ events:
     fields:
       - P-Asserted-Identity: UE 1's default public identity
       - Record-Route: The P-CSCF. Later requests pass it
-      - "`c=` and `m=` of the SDP": The core termination of context 1
+      - "c= and m= of the SDP": The core termination of context 1
   - id: inv-p-s
     msg: INVITE
     from: pcscf.sdp
@@ -126,7 +126,7 @@ events:
     fields:
       - Route: "The Service-Route `sip:orig@scscf...`"
       - P-Asserted-Identity: UE 1's default public identity
-      - "`c=` and `m=` of the SDP": The media relay, 172.28.0.50
+      - "c= and m= of the SDP": The media relay, 172.28.0.50
   - id: s-orig
     do: serves the caller
     at: scscf
@@ -346,13 +346,14 @@ events:
     proto: SIP
     fields:
       - Sent to: The address UE 2's REGISTER came from, not the Contact
-      - "`c=` and `m=` of the SDP": The access termination of context 2
+      - "c= and m= of the SDP": The access termination of context 2
   # The 183 (step 8)
   - id: r183-ue2-p
     msg: "183"
     from: ue2
     to: pcscf
     proto: SIP
+    note: (dialog 3)
     fields:
       - The SDP answer: PCMU, and UE 2's address and port
       - Require: "`100rel` and `precondition`"
@@ -380,7 +381,7 @@ events:
     proto: SIP
     note: (dialog 3)
     fields:
-      - "`c=` and `m=` of the SDP": The core termination of context 2
+      - "c= and m= of the SDP": The core termination of context 2
   - id: r183-s-as3
     msg: "183"
     from: scscf
@@ -444,7 +445,7 @@ events:
     proto: SIP
     note: (dialog 1)
     fields:
-      - "`c=` and `m=` of the SDP": The access termination of context 1
+      - "c= and m= of the SDP": The access termination of context 1
       - Rewritten: Twice, by the P-CSCF
   # PRACK (step 9)
   - id: prack-ue1-p
