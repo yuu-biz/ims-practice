@@ -19,7 +19,7 @@ The IBCF takes care of the SIP and the TrGW of the media. The Diameter Edge Agen
 | Apply the agreement between the operators, and refuse with a response what does not fit it | IBCF | `Border.ExitRequest`, `Border.EntryRequest`, `ScreenMethod`, `NormalizeNumber`, `FilterCodecs` | [What the agreement decides](#what-the-agreement-decides), [When the agreements do not match, an IBCF refuses](#when-the-agreements-do-not-match-an-ibcf-refuses) |
 | Drop, with no answer, a request from a sender outside every agreement | IBCF | `IBCF.Screen` | [No answer for a sender outside every agreement](#no-answer-for-a-sender-outside-every-agreement) |
 | Put the media of a call through the TrGW of the home network | IBCF and TrGW | `throughTrGW` | [The media goes through two TrGWs](#the-media-goes-through-two-trgws) |
-| Relay the Diameter between the networks | DEA | `RoutingTable.Lookup` | [Short messages across](#short-messages-across) |
+| Relay the Diameter between the networks | DEA | `Relay.relay`, `RoutingTable.Lookup` | [Short messages across](#short-messages-across) |
 
 That a number belongs to the other network shows when the S-CSCF looks the number up with ENUM. If the answer is a SIP URI of the other network's domain, the S-CSCF sends the request to the IBCF of its own network. The three responsibilities that come after that are shown first on the example call.
 
@@ -113,7 +113,7 @@ The result is a SIP URI of network B's domain with the number in international f
 	}
 ```
 
-`globalNumber` returns the number when the Request-URI is a tel URI, or a SIP URI of the home domain with `user=phone`, holding a number in international form. When ENUM has no answer, the S-CSCF answers 404: in the standard such a call leaves the IMS through a BGCF, and this setup has none.
+`globalNumber` returns the number of a Request-URI that is a tel URI. For a SIP URI, it returns the number only when the URI is of the home domain, has `user=phone`, holds a number in international form, and is no GRUU (a URI with the `gr` parameter). A GRUU reaches one device of the user, so with the answer of ENUM in its place the request would be for the public user identity instead of that device (RFC 5627 3.1). When ENUM has no answer, the S-CSCF answers 404: in the standard such a call leaves the IMS through a BGCF, and this setup has none.
 
 `exitIBCF`, which comes next, decides whether the destination needs the interconnect functions (steps 11 and 12). When the S-CSCF has an IBCF in its settings, no AS has put a Route of its own, and the host of the Request-URI is neither an address nor the home domain, it returns the URI of the IBCF. The S-CSCF puts it on top of Route, and record-routes itself as always (step 13). Without the setting `ibcf`, the S-CSCF tries to send to network B's domain by itself, and with no way onto the link the request reaches nothing.
 
@@ -186,8 +186,8 @@ func (b Border) ExitRequest(req *sip.Message) error {
 ```
 
 1. `screenRequest` checks the method and the option tags (TS 24.229 5.10.6). A method that is optional and not in the agreement is refused here.
-2. `RemoveNotApplicable` removes the header fields that the II-NNI does not carry.
-3. `ApplyTrustDomain` removes the header fields that must not leave the trust domain (TS 24.229 4.4). The two operators have an agreement, so in this setup each is in the other's trust domain (`trusted: true`, 4.4.1) and P-Asserted-Identity crosses. P-Charging-Function-Addresses crosses towards no one (5.10.2.2 step 9).
+2. `RemoveNotApplicable` removes the header fields that the II-NNI does not carry. P-Charging-Function-Addresses is one of them, and crosses towards no one (5.10.2.2 step 9).
+3. `ApplyTrustDomain` removes the header fields that must not leave the trust domain (TS 24.229 4.4). The two operators have an agreement, so in this setup each is in the other's trust domain (`trusted: true`, 4.4.1) and P-Asserted-Identity crosses.
 4. `RemoveReceivedRealm`, `ApplyPrivacy` and `ApplyHeaderRules` remove the received-realm parameter of Via, and apply the privacy the user asked for and the operator's own rules for header fields (5.10.6.2). The rules of this setup remove User-Agent and Server, so that the names of network A's software do not leave it.
 5. `NormalizeNumbers` puts the numbers into the form of the agreement (TS 29.165 8.1).
 6. `filterRequestBody` removes from the SDP the codecs that the peer does not take (TS 29.165 7.1). With no speech codec left, it refuses with 488.
@@ -200,7 +200,7 @@ The Call-ID and the From tag of the new INVITE are made by IBCF-A, and its CSeq 
 
 ## Into network B and on to UE B1
 
-The INVITE on the link arrives on the outer side of IBCF-B. The source address 172.28.2.10 is in the `sources` that the settings (`ibcf.yaml`) list for network A, so IBCF-B knows the request comes from network A. It applies the agreement `network-a.yaml` in the same order, and removes its own URI from Route (TS 24.229 5.10.3.2 step 1C). No Route is left, so it sends a new INVITE in a dialog of its own to the I-CSCF of its settings (step 4). The media goes through TrGW-B in the same way, so the SDP that reaches network B names 172.28.1.91, the inner address of TrGW-B.
+The INVITE on the link arrives on the outer side of IBCF-B. The source address 172.28.2.10 is in the `sources` that the settings (`ibcf.yaml`) list for network A, so IBCF-B knows the request comes from network A. It applies the agreement `network-a.yaml` with the steps of the entry point, `Border.EntryRequest`, and then removes its own URI from Route (TS 24.229 5.10.3.2 step 1C). Those steps are not in the order of the exit point: `CheckOrig` comes first and refuses with 403 a request outside a dialog from a peer outside the trust domain whose topmost Route has `orig`, and `RemoveReceivedRealm` and `ApplyPrivacy` are not applied. No Route is left, so it sends a new INVITE in a dialog of its own to the I-CSCF of its settings (step 4). The media goes through TrGW-B in the same way, so the SDP that reaches network B names 172.28.1.91, the inner address of TrGW-B.
 
 ![The I-CSCF of network B turns the Request-URI, a SIP URI with user=phone, into tel:+12025550151 before it asks the HSS](figures/10-interconnect.entry.tel.svg)
 
@@ -327,9 +327,30 @@ func NormalizeNumber(uri string, format NumberFormat, host string, p Profile) (s
 		}
 	}
 	if strings.HasPrefix(number, "+") {
+		// A global number has no phone-context (RFC 3966 3).
+		n.Params.Remove("phone-context")
+	}
+	if format == "" {
+		format = NumberFormatTel
+		if n.SIP != nil {
+			format = NumberFormatSIP
+		}
+	}
+	if format == NumberFormatTel {
+		return "tel:" + number + n.Params.String(), nil
+	}
+	u := sip.URI{Scheme: "sip", Host: host, Params: sip.Params{{Name: "user", Value: "phone"}}}
+	if n.SIP != nil {
+		u = *n.SIP
+	} else if host == "" {
+		return "", fmt.Errorf("interconnect: no host for %s as a SIP URI", uri)
+	}
+	u.User = number + n.Params.String()
+	return u.String(), nil
+}
 ```
 
-When the input URI stands for a number and a rule matches its `phone-context`, the global prefix goes in front. When no rule matches and the agreement does not allow local numbers, the result is `ErrLocalNumber`, which `NormalizeNumbers`, its caller, turns into 404 (the local policy of TS 24.229 5.10.1). Network A's `network-b-local-numbers.yaml` passes local numbers as they are, so IBCF-A does not refuse. Network B's agreement does not allow them, so IBCF-B refuses here.
+When the input URI stands for a number and a rule matches its `phone-context`, the global prefix goes in front. When no rule matches and the agreement does not allow local numbers, the result is `ErrLocalNumber`, which `NormalizeNumbers`, its caller, turns into 404 (the local policy of TS 24.229 5.10.1). A number in international form loses its `phone-context`. The number is then written again in the form of `format`: the agreement's `number_format` at the exit point, and the form the home network writes numbers in at the entry point. It becomes a tel URI for tel, a SIP URI with `user=phone` for sip, and keeps the form of the input when `format` is empty. The host of that SIP URI is the input's own when the input is a SIP URI, and `host` when it is a tel URI. Network A's `network-b-local-numbers.yaml` passes local numbers as they are, so IBCF-A does not refuse. Network B's agreement does not allow them, so IBCF-B refuses here.
 
 The check of the codecs, `FilterCodecs`, removes from the m= lines of the SDP the payload formats that the agreement's `codecs` does not list. telephone-event carries no speech, so a stream that has only that left counts as lost too. When a stream in use has no speech codec left, the IBCF refuses with 488. There is no transcoding: it would need codecs in the TrGW, and the nodes of this project neither encode nor decode AMR.
 
@@ -499,6 +520,12 @@ func (b *IBCF) ReleaseLeftovers(records []CallRecord) {
 		}
 		if err := b.store.DeleteCall(context.Background(), r.Instance, r.ID); err != nil {
 			// The record stays for the next process of the instance,
+			// whose BYEs get 481 and whose release finds no context.
+			log.Warn("cannot remove the record of the ended call", "error", err.Error())
+		}
+	}
+	wg.Wait()
+}
 ```
 
 For each record it releases the TrGW context, sends a BYE in each of the two dialogs (`r.Home` on the home network's side, `r.PeerSide` on the peer's), and deletes the record. `byeInLeftover` starts the CSeq of the BYE well above the value of the record, since the dialog may have moved on after the record was written (RFC 3261 12.2.2). The record of a call not answered yet has no dialogs, so only its context is released. Each instance reads only its own records, so no instance searches the calls of the whole network.
@@ -517,8 +544,8 @@ A record lasts only as long as the `Store` that holds it. A node whose settings 
 | An optional method that the agreement does not list | IBCF (`ScreenMethod`) | The request goes no further | 405 with `Allow` | TS 29.165 Table 6.1. The form of the response is the local policy of TS 24.229 5.10.1, a choice of this implementation |
 | No rule matches a number that does not start with `+`, and the agreement does not allow local numbers | IBCF (`NormalizeNumber`) | The request goes no further | 404 | The local policy of TS 24.229 5.10.1, a choice of this implementation |
 | A stream in use has no speech codec left | IBCF (`FilterCodecs`) | The request goes no further | 488 | TS 29.165 7.1. No transcoding is a simplification |
-| Every check of the agreement passes at the exit point | IBCF-A (`Border.ExitRequest`) | A context of the call in TrGW-A; a dialog with network A and one with network B | A new INVITE with `c=` set to 172.28.2.11 and IBCF-B in Route; IBCF-A does not record-route itself | TS 24.229 5.10.2.2 step 2B and NOTE 3, 6.7.1.4.1 |
-| The source is in the `sources` of a peer, and no Route is left once the IBCF removes its own | IBCF-B (`Border.EntryRequest`) | A context of the call in TrGW-B; a dialog | A new INVITE to the I-CSCF of the settings | TS 24.229 5.10.3.2 steps 1C and 4 |
+| Every check of the agreement passes at the exit point | IBCF-A (`IBCF.prepare` removes its own Route, chooses the peer and applies `Border.ExitRequest`; `throughTrGW` makes the context in TrGW-A) | A context of the call in TrGW-A; a dialog with network A and one with network B | A new INVITE with `c=` set to 172.28.2.11 and IBCF-B in Route; IBCF-A does not record-route itself | TS 24.229 5.10.2.2 step 2B and NOTE 3, 6.7.1.4.1 |
+| The source is in the `sources` of a peer, and no Route is left once the IBCF removes its own | IBCF-B (`IBCF.prepare` chooses the peer by `sources`, applies `Border.EntryRequest`, then removes the Route; `throughTrGW` makes the context in TrGW-B) | A context of the call in TrGW-B; a dialog | A new INVITE to the I-CSCF of the settings | TS 24.229 5.10.3.2 steps 1C and 4 |
 | The source is in the `sources` of no peer | The SIP stack of the IBCF (`IBCF.Screen`) | No transaction, nothing kept; counted as discarded | No answer at all, for retransmissions too | A choice of this implementation |
 | The Request-URI is a SIP URI with `user=phone`, its number starts with `+`, and it is no GRUU | I-CSCF (`telURIOf`) | Unchanged | The Request-URI becomes a tel URI before the LIR | TS 24.229 5.3.2.1 item 1 b |
 | A TrGW did not take an SDP | IBCF | Unchanged | That SDP is not passed across the border | TS 24.229 6.7.1.4.1 |
@@ -526,7 +553,7 @@ A record lasts only as long as the `Store` that holds it. A node whose settings 
 | A SUBSCRIBE to the conference URI outside a dialog | IBCF-B | Unchanged | 403; the participant subscribes again within the dialog | Local policy, a simplification. Subscribing again is TS 24.147 5.3.1.2 |
 | The recipient's number is in a number range of another network | SC (`routeTo`) | Unchanged | An SRR with the realm and no Destination-Host goes to the DEA of the home network; the TFR goes through the DEA too | TS 29.338 5.3.1.1.2, TS 23.003 19.2 |
 | The recipient's number is in no range | SC (`routeTo`) | Unchanged | The short message is refused | The number ranges are a simplification |
-| A request reaches a DEA | DEA (`RoutingTable.Lookup`) | The request kept pending under the Hop-by-Hop Identifier sent to the next peer; a Route-Record added | To a connected Destination-Host if there is one, otherwise by the order of the routing table | RFC 6733 6.1.5, 6.1.6, 6.1.9 |
+| A request reaches a DEA | DEA (`Relay.relay`, `RoutingTable.Lookup`) | The request kept pending under the Hop-by-Hop Identifier sent to the next peer; a Route-Record added | To a connected Destination-Host if there is one, otherwise by the order of the routing table | RFC 6733 6.1.5, 6.1.6, 6.1.9 |
 | An SRR comes from a node other than the user's IP-SM-GW | HSS | Unchanged | The SRR is forwarded to that IP-SM-GW | TS 29.338 5.3.1.1.3, TS 23.204 6.4 NOTE 1 |
 | UE B1 answers the short message with 480 | IP-SM-GW-B and HSS-B | The address of the SC of network A in the message waiting data of UE B1 | DIAMETER_ERROR_ABSENT_USER to the TFR; an ALR when UE B1 registers again | TS 23.204 6.5a step 17, 6.5b, TS 29.338 5.3.1.2 |
 | An instance that starts again under the same name can read the records of its calls from its `Store` | IBCF (`ReleaseLeftovers`) | The records are deleted | The TrGW contexts are released, and a BYE goes in each of the two dialogs | TS 24.229 5.10.2.2 step 2, 5.10.3.2 step 2 |
