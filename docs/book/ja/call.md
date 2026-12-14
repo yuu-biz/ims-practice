@@ -116,7 +116,7 @@ UE 1 の INVITE は 3 番目に当たります。S-CSCF は、P-Asserted-Identit
 
 ## MMTel AS が両側で加わる
 
-S-CSCF は、利用者のプロファイルにある iFC（initial filter criteria）に従って、要求をアプリケーションサーバーに送ります。この構成では、どの加入者にも、INVITE をまず MMTel AS に送る iFC があります（TS 24.229 5.4.3.2 の手順 5）。
+S-CSCF は、ユーザープロファイルにある iFC（initial filter criteria）に従って、要求をアプリケーションサーバーに送ります。この構成では、どの加入者にも、INVITE をまず MMTel AS に送る iFC があります（TS 24.229 5.4.3.2 の手順 5）。
 
 S-CSCF は INVITE の Route の先頭に AS の URI を置き、その次に、元のダイアログの識別子（`odi`）を付けた自分の URI を置きます。P-Served-User には、発信者の側であることを示す `sescase=orig` を入れます。AS に送る INVITE の Record-Route にも、自分を入れます。信頼ドメインの中の AS に送る要求を Record-Route するかを、TS 24.229 は運用者の方針に任せていて（5.4.3.2 の手順 13、5.4.3.3 の手順 13）、この実装はいつも入れます。AS は利用者のサービスの設定を Sh（UDR と UDA）で HSS から読みます。この構成の既定の設定では、通話は何も変わりません。AS は新しい INVITE を作り、受け取った Route の残り、つまり `odi` の付いた S-CSCF に送り返します。
 

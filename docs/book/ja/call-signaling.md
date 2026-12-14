@@ -308,7 +308,7 @@ ENUM の場合は、前の章で見た `routeOriginating` の部分が 404 を�
 
 ![未登録の着信者への INVITE では、LIA が能力を返し、I-CSCF が選んだ S-CSCF が SAR でプロファイルを受け取り、MMTel AS がそのまま送り返した INVITE に 480 を返す](figures/05-call.unregistered.refuse.svg)
 
-選ばれた S-CSCF は、Server-Assignment-Type が UNREGISTERED_USER の SAR で利用者のプロファイルを受け取り、未登録の状態の iFC で MMTel AS に送ります（TS 24.229 5.4.3.3）。着信転送を設定していないので、AS は INVITE をそのまま送り返します。送る先の登録が無いので、S-CSCF の `routeUnregistered` が 480 を返します。
+選ばれた S-CSCF は、Server-Assignment-Type が UNREGISTERED_USER の SAR でユーザープロファイルを受け取り、未登録の状態の iFC で MMTel AS に送ります（TS 24.229 5.4.3.3）。着信転送を設定していないので、AS は INVITE をそのまま送り返します。送る先の登録が無いので、S-CSCF の `routeUnregistered` が 480 を返します。
 
 応答を作ったノードは、その応答を運ぶ最初のパケットの送信元で分かります。このとき注意が要るのは MMTel AS です。AS は受けた応答を、自分の受けた側のダイアログにコピーして送り直します。そのため、キャプチャで AS から出た 480 を見つけても、作ったのは AS とは限りません。上の例で最初に 480 を送ったのは、S-CSCF から AS へのパケットです。ENUM の 404 も、S-CSCF が AS の新しい INVITE に応答したものです。
 
@@ -419,7 +419,7 @@ MMTel AS も、自分の 2 つのダイアログを終えます。UE 1 の BYE �
 | CSCF が宛先を決めないスキームの Request-URI | I-CSCF の `session`、S-CSCF の `terminating` と `forward`、P-CSCF の `initial` と `subsequent` | Request-URI が `ims.UnsupportedScheme` に当たる。URI として読めるが、SIP URI でも SIPS URI でも tel URI でもない。`forward` と `subsequent`、それに UE からの要求での `initial` がこの応答を返すのは、Route が残っておらず、Request-URI で宛先を決めるときだけ | 416 Unsupported URI Scheme | `TestARequestURIOfAnotherSchemeGets416`、`TestACallToAnotherSchemeThroughTheAS`、`TestARequestURIOfAnotherSchemeGets416AtThePCSCF` |
 | Contact が SIP URI として読めない 2xx | SIP スタックの UAC の `receive2xx` と `abandonUnreadable`、B2BUA の `Answer` | 2xx が `sip.MalformedSIPURI` に当たる相手の Contact をダイアログに与える | 発信者の UA は ACK と BYE を送り、その通話は `sip.ErrUnreadableTarget` で終わる。MMTel AS のような B2BUA は 2xx の代わりに 500 Server Internal Error を発信者に返す | `TestA2xxWhoseContactDoesNotReadIsAcknowledgedAndThenEndedWithABYE`、`TestA2xxWhoseContactDoesNotReadThroughTheWholeIMS`、`TestA2xxWhoseContactDoesNotReadReleasesTheCall` |
 
-ほかのスキームの Request-URI への 416 も、[失敗の応答を決めるノード](#失敗の応答を決めるノード) の 480 や 404 と同じように AS を通ります。この S-CSCF は iFC を当てたあとでスキームを確かめるので、UE 1 の `mailto:` への INVITE は MMTel AS に届きます。この順序はこの実装の選択で、理由は[標準が任せていることと、この実装の選択](#標準が任せていることとこの実装の選択)の表にあります。この 416 は S-CSCF が AS の新しい INVITE に応答したもので、プロキシは理解しないスキームに 416 を返すべき（`SHOULD`）と RFC 3261 16.3 の 2 がしている応答です。CSCF が宛先を決めるのは SIP URI、SIPS URI、tel URI だけです。公開ユーザー識別子は SIP URI か tel URI です（TS 23.003 13.4）。
+ほかのスキームの Request-URI への 416 も、[失敗の応答を決めるノード](#失敗の応答を決めるノード) の 480 や 404 と同じように AS を通ります。この S-CSCF は iFC を当てたあとでスキームを確かめるので、UE 1 の `mailto:` への INVITE は MMTel AS に届きます。この順序はこの実装の選択で、理由は[標準が任せていることと、この実装の選択](#標準が任せていることとこの実装の選択)の表にあります。この 416 は S-CSCF が AS の新しい INVITE に応答したもので、プロキシは理解しないスキームに 416 を返すべき（`SHOULD`）と RFC 3261 16.3 の 2 がしている応答です。CSCF が宛先を決めるのは SIP URI、SIPS URI、tel URI だけです。パブリックユーザ識別子は SIP URI か tel URI です（TS 23.003 13.4）。
 
 ### Request-URI を読めない要求への応答
 
@@ -447,7 +447,7 @@ RFC 3261 12.1.2 は、UAC が 2xx の Contact の URI を相手の Contact（ダ
 
 RFC 3261 8.1.1.8、12.1.1、12.1.2 は、ダイアログを作る要求や応答の送り手に、Contact へ SIP URI か SIPS URI を入れるよう求めています。受け手にはスキームを確かめる決まりが無く、Contact の URI を相手の Contact にするとだけあります。
 
-この実装では、UA は tel URI を相手の Contact にします。UAS は INVITE から、UAC は 2xx から取ります。ルートセットがあれば、その後にダイアログの中で送る要求は Request-URI を tel URI にして先頭の Route へ送られ、Route が残っていないプロキシが、その要求をどうするかを決めます。たとえば S-CSCF は ダイアログの中の要求で Request-URI が tel URI のものに 404 Not Found を返します。ルートセットが無ければ、tel URI には送り先のホストが無いので、2xx への ACK もその後の要求も送れず、BYE は手元で通話を終えるだけになります。
+この実装では、UA は tel URI を相手の Contact にします。UAS は INVITE から、UAC は 2xx から取ります。ルートセットがあれば、その後にダイアログの中で送る要求は Request-URI を tel URI にして先頭の Route へ送られ、Route が残っていないプロキシが、その要求をどうするかを決めます。たとえば S-CSCF はダイアログの中の要求で Request-URI が tel URI のものに 404 Not Found を返します。ルートセットが無ければ、tel URI には送り先のホストが無いので、2xx への ACK もその後の要求も送れず、BYE は手元で通話を終えるだけになります。
 
 ## 試験で確かめていること
 
