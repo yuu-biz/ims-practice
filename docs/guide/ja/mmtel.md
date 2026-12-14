@@ -358,7 +358,7 @@ UE 1  P-CSCF S-CSCF  MMTel AS(UE 1)  I-CSCF  MMTel AS(UE 2)        UE 3
   - 理由の値は CFU が 302、CFB が 486、CFNR が 408、CFNL が 404、CFNRc が 503 です（TS 24.604 Annex C）。
 - **S-CSCF は ODI の付いた要求の Request-URI が変わったことに気づき**、転送のあとの UE 2 の発信側のサービスを動かします。INVITE は `orig-cdiv` を付けてもう一度 AS に届きます（TS 24.229 5.4.3.3 step 3、RFC 8498）。UE 2 の発信の規制はここで UE 3 への通話に掛かります（TS 24.611 4.6.7）。そのあと S-CSCF は番号を ENUM で UE 3 の SIP URI に変え（5.4.3.2 step 10）、通話はほかの通話と同じように、UE 3 の AS を通って UE 3 に届きます。
 
-AS は 1 つの通話の転送を、hss.yaml の事業者の設定どおり 5 回までにします。回数は History-Info のうち理由の付いた項目で数えます。それを超えると、`Warning: 399 ... "Too many diversions appeared"` を付けた 480 を返します（TS 24.604 4.5.2.6.1）。
+AS は 1 つの通話の転送を、hss.yaml の事業者の設定どおり 5 回までにします。回数は History-Info のうち理由の付いた項目で数えます。それを超えると、`Warning: 399 ... "Too many diversions appeared"` を付けた 480（CFB のときは 486）を返します（TS 24.604 4.5.2.6.1）。
 
 ## CFB（着信者が話し中）
 

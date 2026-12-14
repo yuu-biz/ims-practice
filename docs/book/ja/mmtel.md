@@ -179,7 +179,7 @@ func (as *AS) serve(in *sip.IncomingCall) {
 | 場合 | AS が動かすサービスの順 |
 | --- | --- |
 | orig | OCB、OIR、応答に TIP |
-| term | ICB と ACR、CFU と CFNL、OIP と TIR、利用者への通話。終わり方で CFB か CFNR |
+| term | ICB と ACR、CFU と CFNL、OIP、CAT、利用者への通話。終わり方で CFB、CFNRc、CFNR。応答に TIR と CW（転送先の利用者なら History-Info も） |
 | orig-cdiv | 転送元の利用者の OCB |
 
 着信側の手順は次の関数です。
@@ -227,7 +227,7 @@ func (c *call) terminating() {
 }
 ```
 
-規制が最初です（TS 24.611 4.6.7）。`barIncoming` が通話を断れば、そこで終わり、転送も呼び出しもしません。次に `divertAtSetup` が CFU と、登録していない利用者の CFNL を評価します。どちらも INVITE が届いた時点で転送するので、利用者を呼び出しません。そのあと OIP、TIR、CAT を INVITE に当て、`c.attempt` が利用者への区間を試します。`attempt` の結果 `r` が、利用者がどう応答したかです。`divertOn` は、486 なら CFB、無応答のタイマーが切れたなら CFNR、届かなかったなら CFNRc として規則を評価します。どれにも当たらなければ `c.finish(r)` が利用者の応答をそのまま発信者に返します。
+規制が最初です（TS 24.611 4.6.7）。`barIncoming` が通話を断れば、そこで終わり、転送も呼び出しもしません。次に `divertAtSetup` が CFU と、登録していない利用者の CFNL を評価します。どちらも INVITE が届いた時点で転送するので、利用者を呼び出しません。そのあと OIP、TIR、CAT を INVITE に当て、`c.attempt` が利用者への区間を試します。`attempt` の結果 `r` が、利用者がどう応答したかです。`divertOn` は、486 なら CFB、無応答のタイマーが切れたなら CFNR、届かなかったなら CFNRc として規則を評価します。どれにも当たらなければ `c.finish(r)` が利用者の応答をそのまま発信者に返します。応答に掛けるサービスは、別の関数 `servicesOnResponse` が動かします。着信側では、TIR が応答の Privacy に `id` を入れ、CW が割込通話の 180 の Alert-Info を扱います。
 
 この順のため、着信を規制し、かつ CFU も設定している利用者への通話は、転送されずに断られます。また CFU では UE 2 の電話は鳴らず、CFNR では鳴ります。CFU は `attempt` より前に、CFNR は `attempt` のあとに決まるからです。
 
@@ -275,7 +275,7 @@ UE 1 から UE 2 への通話は、ダイアログ C1、C2、C3 の 3 つにな�
 
 | 見るもの | 見どころ |
 | --- | --- |
-| Call-ID | 1 つの通話に 3 つ。転送した通話ではさらに 3 つ増える。 |
+| Call-ID | 1 つの通話に 3 つ。転送した通話では最大 6 つ（UE 2 を呼び出さない CFU では C3 が無く 5 つ）。 |
 | P-Charging-Vector の icid-value | 網の中では 3 つとも同じ。ラボはこれで 1 つの通話にまとめる。 |
 | LIR | ダイアログ C2 のもの。 |
 | PRACK と ACK | ダイアログごとに進む。200 が UE 1 に届くより先に、ACK が UE 2 に届くことがある。 |
@@ -283,7 +283,7 @@ UE 1 から UE 2 への通話は、ダイアログ C1、C2、C3 の 3 つにな�
 
 LIR が C2 のものなのは、S-CSCF が ENUM を引いて I-CSCF に送るのが、UE 1 の AS が送り返した INVITE だからです。200 が UE 1 に届くより先に ACK が UE 2 に届くことがあるのは、AS が自分の側で受けた 2xx にすぐ ACK を返すからです。P-Charging-Vector は P-CSCF が UE に送るものから消すので、UE との区間には出ません。
 
-転送した通話では、ダイアログの数が 6 つになります。UE 1 の発信側の C1、UE 2 の AS までの C2、UE 2 の AS から UE 2 への C3（CFU では作られない）に加えて、転送の INVITE の C4、転送元の利用者の発信側サービスを通った C5、UE 3 の AS から UE 3 への C6 です。手順書のシーケンス図には C1 から C6 までが並んでいます。
+転送した通話では、ダイアログの数が最大 6 つになります。UE 1 の発信側の C1、UE 2 の AS までの C2、UE 2 の AS から UE 2 への C3 に加えて、転送の INVITE の C4、転送元の利用者の発信側サービスを通った C5、UE 3 の AS から UE 3 への C6 です。CFU では UE 2 を呼び出さないので C3 が作られず、5 つです。手順書の CFNR のシーケンス図には C1 から C6 までが並んでいます。
 
 ### 転送に気づく S-CSCF
 
@@ -323,13 +323,13 @@ UE は規則を追加しません。ある規則を変えてサービスを有�
 
 ### 通常の通話と TIP
 
-![UE 2 の P-CSCF が INVITE の P-Called-Party-ID を 200 OK の P-Asserted-Identity に入れ、それが UE 1 に届く](figures/07-mmtel.normal.tip.svg)
+![UE 2 の 200 OK を受けた P-CSCF が、INVITE の P-Called-Party-ID をその 200 OK の P-Asserted-Identity に入れる](figures/07-mmtel.normal.answer.svg)
 
 既定の文書では、AS は通話を何も変えません。それでも INVITE は AS を 2 回通り、AS はそのたびに UDR で served user の文書を読みます。どの利用者も既定で TIP を持ち、UE 2 の P-CSCF が INVITE の P-Called-Party-ID を、UE 2 の 200 OK の P-Asserted-Identity に入れます（TS 24.229 5.2.6.4.4 step 1、TS 24.608 4.5.2.4）。UE 1 はこれで、誰が応答したかを知ります。
 
 ### OIR と OIP
 
-![UE 2 の S-CSCF は Privacy に id がある INVITE から P-Asserted-Identity を取り除き、UE 2 には匿名の From だけが届く](figures/07-mmtel.oir.strip.svg)
+![UE 2 の S-CSCF は Privacy に id がある INVITE から P-Asserted-Identity を取り除き、UE 2 には UE 1 を示さない匿名の From が届く](figures/07-mmtel.oir.deliver.svg)
 
 UE 1 が `ue xcap oir restricted` で既定を非通知にしてから発信すると、次のノードがそれぞれ 1 つずつ変えます。
 
@@ -353,7 +353,7 @@ CFU では、UE 2 の AS が INVITE を受けた時点で転送します（TS 24
 | History-Info | index 1 が UE 2、index 1.1 が UE 3 で `mp=1`。 |
 | 181 | 転送先の項目に `Privacy=history`。UE 3 が番号の表示を許すかを UE 2 の AS が知らないため。 |
 
-理由の値は、`internal/mmtel/diversion.go` の定数のとおり、CFU が 302、CFB が 486、CFNR が 408、CFNL が 404、CFNRc が 503 です（TS 24.604 Annex C）。転送は 1 つの通話で 5 回まで（`hss.yaml` の事業者の設定）で、超えると `Warning: 399` を付けた 480 を返します（4.5.2.6.1）。
+理由の値は、`internal/mmtel/diversion.go` の定数のとおり、CFU が 302、CFB が 486、CFNR が 408、CFNL が 404、CFNRc が 503 です（TS 24.604 Annex C）。転送は 1 つの通話で 5 回まで（`hss.yaml` の事業者の設定）で、超えると `Warning: 399` を付けた 480（CFB のときは 486）を返します（4.5.2.6.1）。
 
 CFB では、AS はまず UE 2 を呼び出します。UE 2 が C3 に 486 Busy Here を返すと、AS は ACK を返し、181 を送って、`cause=486` で転送します。CFNL では、登録していない UE 2 への通話が、優先度 12 の TERMINATING_UNREGISTERED の条件で AS に届きます。
 
@@ -476,7 +476,7 @@ IR.92 は割込通話を網ではなく UE で行うよう求めています（2
 
 最初の 401 は、AS が利用者について何も読まずに返します。チャレンジの realm はホームドメインで、どの利用者でも同じなので、XUI が実在の利用者を指していてもいなくても 401 は同じになります（TS 24.623 5.3.2.2）。2 つのチャレンジは SHA-256、MD5 の順で（RFC 7616 3.3）、UE はそのうち自分が使える最初のもの、ここでは SHA-256 に応答します。2 回目の GET の Authorization を読むと、`algorithm=SHA-256` になっています。AS はここで初めて、Service-Indication `Ut-Digest-Credential` の repository data から、パスワードそのものではなく HA1 の値を読み、応答を確かめます。
 
-ETag は、HSS の repository data の Sequence Number です。HSS は更新のたびにこの番号を確かめて 1 つ進めます（TS 29.328 6.1.2.1）。
+ETag は、HSS の repository data の Sequence Number です。AS は読んだ番号を 1 つ進めて PUR で送り、HSS は、それが今の番号の次であることを確かめてから保存します（TS 29.328 6.1.2.1）。
 
 ### 版が合わないときの 412
 
@@ -539,7 +539,7 @@ HSS の応答が DIAMETER_ERROR_TRANSPARENT_DATA_OUT_OF_SYNC（5105）なら、�
 | 無応答の規則があり、最初の 180 が届く | `noReplyTimer` と `attempt` | 無応答のタイマー | 切れると Reason が 408 の CANCEL、199、`cause=408` で転送 | TS 24.604 4.5.2.6.3 item 2 |
 | 無応答の規則が一致しない | `noReplyTimer` が 0 | タイマーは動かない | 利用者の応答をそのまま返す | この実装の選択 |
 | 着信側の AS が別の宛先へ送り返す | `sameTarget` が偽で `retargeted` | 着信側の照らし合わせをやめる | `orig-cdiv` で AS へ。転送元の OCB だけを動かす | TS 24.229 5.4.3.3 step 3 |
-| 転送が 5 回を超える | 事業者の設定の上限（`hss.yaml`） | なし | `Warning: 399` を付けた 480 | TS 24.604 4.5.2.6.1 |
+| 転送が 5 回を超える | 事業者の設定の上限（`hss.yaml`） | なし | `Warning: 399` を付けた 480（CFB のときは 486） | TS 24.604 4.5.2.6.1 |
 | BOIC で、着信者の国番号がホーム網と同じ | `international` | なし | 規制しない | TS 24.611 4.9.1.4 |
 | PUT の If-Match が、読んだ版の ETag と違う | `precondition` | 文書は変わらない | 412。PUR を送らない | RFC 4825 7.11 |
 | 読んでから PUR までに別の書き込みが入る | HSS が 5105 で PUR を断る | HSS の版はほかの書き込みで進んでいる | 条件付きの PUT は 412。条件の無い PUT は読み直してやり直す | TS 29.328 6.1.2.1 |
@@ -586,7 +586,7 @@ MRF の章で見る音声ガイダンス、呼び出し音、会議も、頼む�
 - `internal/ifc` のパッケージの試験。trigger point の照らし合わせを確かめます。
 - `internal/scscf/services_test.go` の `TestPServedUser`、`TestTerminatingApplicationServer`、`TestDefaultHandling`。P-Served-User、着信側で AS が宛先を変えたときの経路、DefaultHandling ごとの結果を確かめます。`TestDefaultHandling` が使うのは SMS の条件で、試験の相手役が返す 486 は一般の応答ではありません。
 - `internal/mmtel/relay_test.go` の `TestINVITEWithoutAServedUser`。P-Served-User の無い INVITE に 403 を返すことを確かめます。
-- `internal/mmtel/diversion_test.go` の `TestCommunicationForwardingNoReply`。無応答のタイマーが最初の 180 で始まり、長さが利用者の 5 秒であること、切れると Reason が SIP cause 408 の CANCEL が出て、発信者に 199、181 が届き、転送の INVITE が `cause=408` を持つことを確かめます。タイマーは試験が手で切るので、実際に 5 秒待つ試験ではありません。`TestNoReplyTimerOnlyWithARule` は、無応答の規則が無ければタイマーが動かないことを確かめます。
+- `internal/mmtel/diversion_test.go` の `TestCommunicationForwardingNoReply`。UE 2 の AS だけを動かす試験で、試験の発信者は UE 1 の AS の位置で応答を受けます。そのため、UE 2 の AS が C2 に送る 199 が発信者に届きます。この試験は、無応答のタイマーが最初の 180 で始まり、長さが利用者の 5 秒であること、切れると Reason が SIP cause 408 の CANCEL が出て、発信者に 199、181 が届き、転送の INVITE が `cause=408` を持つことを確かめます。タイマーは試験が手で切るので、実際に 5 秒待つ試験ではありません。`TestNoReplyTimerOnlyWithARule` は、無応答の規則が無ければタイマーが動かないことを確かめます。
 - `internal/mmtel/network_test.go` の `TestCFUSetOverUt`、`TestCFBThroughTheIMS`、`TestCFNRThroughTheIMS`、`TestCFNLThroughTheIMS`、`TestBarringThroughTheIMS`、`TestHoldThroughTheIMS`。IMS 全体を 1 つのプロセスで動かし、各サービスの結果を確かめます。
 - `internal/xcap/handler_test.go` の `TestConcurrentWritersRetry` と `TestWriterBetweenReadAndWrite`。古い版の PUT が 412 になり、読み直した PUT が通ること、読んでから書くまでのあいだに別の書き込みが入ると、条件付きの PUT は 412、条件の無い PUT はやり直して通ることを確かめます。上で見た 2 台の端末の例は、前の試験の手順です。
 - `internal/xcap/digest_test.go` の `TestChallengeOrder`。チャレンジが SHA-256、MD5 の順に出ることを確かめます。

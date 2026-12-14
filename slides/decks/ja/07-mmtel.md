@@ -316,25 +316,25 @@ events:
     from: as2
     to: hss
     proto: Sh
-    note: (もう一度)
+    note: (パスワード)
   - id: ut-uda-cred2
     msg: UDA
     from: hss
     to: as2
     proto: Sh
-    note: (もう一度)
+    note: (パスワード)
   - id: ut-udr-doc2
     msg: UDR
     from: as2
     to: hss
     proto: Sh
-    note: (もう一度)
+    note: (文書)
   - id: ut-uda-doc2
     msg: UDA
     from: hss
     to: as2
     proto: Sh
-    note: (もう一度)
+    note: (文書)
   - id: as2-replace
     do: 規則を置き換えて確かめる
     at: as2
@@ -835,7 +835,7 @@ events:
     do: 割込通話の知らせ方を決める
     at: as2
     fields:
-      - 事業者の設定: "`calling-user-receives-notification-his-call-is-waiting` が `false`"
+      - 事業者の設定: 発信者に知らせない（`false`）
       - 結果: Alert-Info を取り除いて渡す
   - id: cw-180-as2-s
     msg: "180"
@@ -1369,6 +1369,7 @@ steps:
     title: 誰が応答したかを P-CSCF が示す
     only: [ok-ue2-p, pcscf-tip]
     active: pcscf-tip
+    detail: [pcscf-tip]
     text: UE 2 の P-CSCF は INVITE の P-Called-Party-ID を 200 OK の P-Asserted-Identity に入れます。
   - id: tip
     title: 誰が応答したかが UE 1 に伝わる（TIP）
@@ -1431,6 +1432,7 @@ steps:
     show: [oir-c3-s-p, oir-c3-p-ue2]
     active: oir-c3-p-ue2
     zoom: [pcscf, ue2]
+    detail: [scscf-strip, oir-c3-p-ue2]
     text: "匿名の From と `Privacy: id` を持ち、UE 1 を示すものは何も入っていません。"
 ```
 
@@ -1508,7 +1510,7 @@ steps:
 | History-Info | index 1 が UE 2、index 1.1 が UE 3 で `mp=1`。 |
 | S-CSCF から AS への INVITE | `orig-cdiv`。UE 2 の発信の規制がここで掛かる。 |
 
-- 転送は 1 つの通話で 5 回までです。超えると `Warning: 399` を付けた 480 です。
+- 転送は 1 つの通話で 5 回までです。超えると `Warning: 399` を付けた 480（CFB のときは 486）です。
 - cause は CFU が 302、CFB が 486、CFNR が 408、CFNL が 404、CFNRc が 503 です（TS 24.604 Annex C）。手順書のシーケンス図にはダイアログが C1 から C6 まで 6 つあります。
 - UE 3 の項目に `Privacy=history` が付くのはなぜでしょうか。UE 3 が番号の表示を許すかどうかを、UE 2 の AS は知らないからです。
 
@@ -1778,7 +1780,7 @@ steps:
 
 - IR.92 は、割込通話を網ではなく UE で行うよう求めています（2.3.4）。
   - 着信者の UE が `Alert-Info: <urn:alert:service:call-waiting>` の 180 を送ります。
-  - AS はそれを渡すか、事業者の設定で Alert-Info を取り除きます。
+  - AS はそれを渡すか、事業者の設定で Alert-Info を取り除きます。この網の文書は `calling-user-receives-notification-his-call-is-waiting` が `false` で、発信者に知らせない設定です。
 - HOLD は `a=sendonly` の re-INVITE です。AS はもう一方の側にそのまま渡します。
 - `ue serve` は、通話中に 2 本目の着信を受けられます。その Alert-Info で呼び出し、`POST /answer` で 1 本目を保留にして、待っている着信に出ます。CW は `scripts/e2e-mrf.sh` がキャプチャで見せます。1 つのプロセスの試験 `TestCommunicationWaiting`、`TestHoldThroughTheIMS`、`TestServeTwoCalls` でも確かめています。
 

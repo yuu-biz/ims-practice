@@ -179,7 +179,7 @@ func (as *AS) serve(in *sip.IncomingCall) {
 | Case | The order of the services the AS runs |
 | --- | --- |
 | orig | OCB, OIR, then TIP for the responses |
-| term | ICB and ACR, CFU and CFNL, OIP and TIR, the leg to the user; by how it ends, CFB or CFNR |
+| term | ICB and ACR, CFU and CFNL, OIP, CAT, the leg to the user; by how it ends, CFB, CFNRc or CFNR; then TIR and CW for the responses (and History-Info for a diverted-to user) |
 | orig-cdiv | The OCB of the diverting user |
 
 This function holds the steps of the terminating case.
@@ -227,7 +227,7 @@ func (c *call) terminating() {
 }
 ```
 
-Barring comes first (TS 24.611 4.6.7). When `barIncoming` rejects the call, it ends there, with no diversion and no alerting. Next, `divertAtSetup` evaluates CFU, and CFNL for a user who is not registered. Both divert when the INVITE arrives, so the user is not alerted. Then OIP, TIR and CAT act on the INVITE, and `c.attempt` tries the leg to the user. Its result `r` is how the user answered. `divertOn` evaluates the rules as CFB for a 486, CFNR when the no reply timer expired, and CFNRc when the user could not be reached. When none applies, `c.finish(r)` passes the user's answer to the caller as it is.
+Barring comes first (TS 24.611 4.6.7). When `barIncoming` rejects the call, it ends there, with no diversion and no alerting. Next, `divertAtSetup` evaluates CFU, and CFNL for a user who is not registered. Both divert when the INVITE arrives, so the user is not alerted. Then OIP, TIR and CAT act on the INVITE, and `c.attempt` tries the leg to the user. Its result `r` is how the user answered. `divertOn` evaluates the rules as CFB for a 486, CFNR when the no reply timer expired, and CFNRc when the user could not be reached. When none applies, `c.finish(r)` passes the user's answer to the caller as it is. The services that act on the responses run in another function, `servicesOnResponse`. On the terminating side, TIR puts `id` into the Privacy of a response, and CW handles the Alert-Info of a 180 for a waiting call.
 
 Because of this order, a call to a user who bars incoming calls and also has CFU set is rejected, not diverted. And UE 2's phone does not ring with CFU but does with CFNR: CFU is decided before `attempt`, CFNR after it.
 
@@ -275,7 +275,7 @@ A call from UE 1 to UE 2 becomes three dialogs, C1, C2 and C3.
 
 | What to see | What to look for |
 | --- | --- |
-| Call-ID | Three per call. A diverted call adds three more. |
+| Call-ID | Three per call. A diverted call has up to six (five with CFU, which does not alert UE 2 and so has no C3). |
 | icid-value of P-Charging-Vector | The same in all three, inside the network. The Lab joins them into one call by it. |
 | LIR | It belongs to dialog C2. |
 | PRACK and ACK | They go dialog by dialog. The ACK can reach UE 2 before the 200 reaches UE 1. |
@@ -283,7 +283,7 @@ A call from UE 1 to UE 2 becomes three dialogs, C1, C2 and C3.
 
 The LIR belongs to C2 because what the S-CSCF sends to the I-CSCF after ENUM is the INVITE that UE 1's AS sent back. The ACK can reach UE 2 before the 200 reaches UE 1 because the AS acknowledges each 2xx on its own side at once. The P-CSCF removes P-Charging-Vector from what it sends to a UE, so it does not show on the legs to the UEs.
 
-A diverted call has six dialogs: C1 on UE 1's originating side, C2 up to UE 2's AS, C3 from UE 2's AS to UE 2 (not made with CFU), then C4 for the diverted INVITE, C5 after the originating services of the diverting user, and C6 from UE 3's AS to UE 3. The ladder of the guide shows C1 to C6.
+A diverted call has up to six dialogs: C1 on UE 1's originating side, C2 up to UE 2's AS, C3 from UE 2's AS to UE 2, then C4 for the diverted INVITE, C5 after the originating services of the diverting user, and C6 from UE 3's AS to UE 3. CFU does not alert UE 2, so it makes no C3 and has five. The CFNR ladder of the guide shows C1 to C6.
 
 ### The S-CSCF notices a diversion
 
@@ -323,13 +323,13 @@ The UE adds no rule. It turns a service on by changing a rule (GSMA IR.92 2.3.2 
 
 ### A plain call, and TIP
 
-![UE 2's P-CSCF puts the P-Called-Party-ID of the INVITE into the P-Asserted-Identity of the 200 OK, which reaches UE 1](figures/07-mmtel.normal.tip.svg)
+![The P-CSCF that gets UE 2's 200 OK puts the P-Called-Party-ID of the INVITE into the P-Asserted-Identity of that 200 OK](figures/07-mmtel.normal.answer.svg)
 
 With the default document, the AS changes nothing in the call. Still, the INVITE goes through the AS twice, and each time the AS reads the document of the served user with a UDR. Every user has TIP by default: UE 2's P-CSCF puts the P-Called-Party-ID of the INVITE into the P-Asserted-Identity of UE 2's 200 OK (TS 24.229 5.2.6.4.4 step 1, TS 24.608 4.5.2.4). That is how UE 1 learns who answered.
 
 ### OIR and OIP
 
-![UE 2's S-CSCF removes P-Asserted-Identity from an INVITE with id in Privacy, and UE 2 gets only an anonymous From](figures/07-mmtel.oir.strip.svg)
+![UE 2's S-CSCF removes P-Asserted-Identity from an INVITE with id in Privacy, and UE 2 gets an anonymous From that does not point to UE 1](figures/07-mmtel.oir.deliver.svg)
 
 When UE 1 sets its default to restricted with `ue xcap oir restricted` and calls, these nodes each change one thing.
 
@@ -353,7 +353,7 @@ With CFU, UE 2's AS diverts the call when the INVITE arrives (TS 24.604 4.5.2.6.
 | History-Info | Index 1 is UE 2; index 1.1 is UE 3, with `mp=1`. |
 | 181 | The target's entry has `Privacy=history`: UE 2's AS does not know whether UE 3 allows its number to be shown. |
 
-The reasons are the constants of `internal/mmtel/diversion.go`: 302 for CFU, 486 for CFB, 408 for CFNR, 404 for CFNL and 503 for CFNRc (TS 24.604 Annex C). A call can be diverted five times at most (the operator setting of `hss.yaml`); beyond that, the AS answers 480 with `Warning: 399` (4.5.2.6.1).
+The reasons are the constants of `internal/mmtel/diversion.go`: 302 for CFU, 486 for CFB, 408 for CFNR, 404 for CFNL and 503 for CFNRc (TS 24.604 Annex C). A call can be diverted five times at most (the operator setting of `hss.yaml`); beyond that, the AS answers 480 (486 for CFB) with `Warning: 399` (4.5.2.6.1).
 
 With CFB, the AS first alerts UE 2. When UE 2 answers C3 with 486 Busy Here, the AS acknowledges it, sends the 181, and diverts with `cause=486`. With CFNL, a call to UE 2, who is not registered, reaches the AS by the TERMINATING_UNREGISTERED criterion of priority 12.
 
@@ -476,7 +476,7 @@ IR.92 asks for call waiting to be done by the UE, not the network (2.3.4). Durin
 
 The AS sends the first 401 without reading anything about the user. The realm of the challenges is the home domain, the same for every user, so the 401 is the same whether or not the XUI names a real user (TS 24.623 5.3.2.2). The two challenges come SHA-256 first, then MD5 (RFC 7616 3.3), and the UE answers the first it supports, here SHA-256. The Authorization of the second GET reads `algorithm=SHA-256`. Only now does the AS read the repository data with the Service-Indication `Ut-Digest-Credential`, which holds HA1 values and not the password, and checks the answer.
 
-The ETag is the Sequence Number of the repository data in the HSS. The HSS checks that number and moves it on by one at each update (TS 29.328 6.1.2.1).
+The ETag is the Sequence Number of the repository data in the HSS. The AS sends the number it read, moved on by one, in the PUR, and the HSS stores the update only after checking that this number comes next after its own (TS 29.328 6.1.2.1).
 
 ### 412 when the version does not match
 
@@ -539,7 +539,7 @@ The ladders of the Lab show neither XCAP nor Sh: neither belongs to a SIP reques
 | A rule for no answer, and the first 180 arrives | `noReplyTimer` and `attempt` | The no reply timer | On expiry, a CANCEL with Reason 408, a 199, and diversion with `cause=408` | TS 24.604 4.5.2.6.3 item 2 |
 | No rule for no answer matches | `noReplyTimer` gives 0 | No timer runs | The user's answer is passed on as it is | The choice of this implementation |
 | The terminating AS sends the request back to another target | `sameTarget` is false, so `retargeted` | The terminating evaluation stops | To the AS with `orig-cdiv`, which runs only the OCB of the diverting user | TS 24.229 5.4.3.3 step 3 |
-| The call is diverted more than five times | The operator's limit (`hss.yaml`) | None | 480 with `Warning: 399` | TS 24.604 4.5.2.6.1 |
+| The call is diverted more than five times | The operator's limit (`hss.yaml`) | None | 480 (486 for CFB) with `Warning: 399` | TS 24.604 4.5.2.6.1 |
 | BOIC, and the callee's country code is the home network's | `international` | None | Not barred | TS 24.611 4.9.1.4 |
 | The If-Match of a PUT differs from the ETag of the version read | `precondition` | The document does not change | 412, and no PUR | RFC 4825 7.11 |
 | Another write comes between the read and the PUR | The HSS refuses the PUR with 5105 | The version in the HSS has moved on by the other write | 412 for a conditional PUT; an unconditional one reads again and tries again | TS 29.328 6.1.2.1 |
@@ -586,7 +586,7 @@ The author ran these tests and saw them pass.
 - The tests of the `internal/ifc` package. They check how trigger points match.
 - `TestPServedUser`, `TestTerminatingApplicationServer` and `TestDefaultHandling` in `internal/scscf/services_test.go`. They check P-Served-User, the route when a terminating AS changes the target, and the result of each DefaultHandling. `TestDefaultHandling` uses an SMS criterion, and the 486 that its test peer answers is not a general response.
 - `TestINVITEWithoutAServedUser` in `internal/mmtel/relay_test.go`. An INVITE without P-Served-User gets 403.
-- `TestCommunicationForwardingNoReply` in `internal/mmtel/diversion_test.go`. The no reply timer starts with the first 180 and runs for the user's 5 s; when it expires, a CANCEL with Reason SIP cause 408 goes out, the caller gets 199 and 181, and the diverted INVITE has `cause=408`. The test fires the timer by hand, so it does not wait 5 s. `TestNoReplyTimerOnlyWithARule` checks that no timer runs without a rule for no answer.
+- `TestCommunicationForwardingNoReply` in `internal/mmtel/diversion_test.go`. The test runs only UE 2's AS, and its caller takes the responses where UE 1's AS would, so the 199 that UE 2's AS sends on C2 reaches the caller. The test checks that the no reply timer starts with the first 180 and runs for the user's 5 s; when it expires, a CANCEL with Reason SIP cause 408 goes out, the caller gets 199 and 181, and the diverted INVITE has `cause=408`. The test fires the timer by hand, so it does not wait 5 s. `TestNoReplyTimerOnlyWithARule` checks that no timer runs without a rule for no answer.
 - `TestCFUSetOverUt`, `TestCFBThroughTheIMS`, `TestCFNRThroughTheIMS`, `TestCFNLThroughTheIMS`, `TestBarringThroughTheIMS` and `TestHoldThroughTheIMS` in `internal/mmtel/network_test.go`. They run the whole IMS in one process and check the result of each service.
 - `TestConcurrentWritersRetry` and `TestWriterBetweenReadAndWrite` in `internal/xcap/handler_test.go`. A PUT on an old version gets 412 and a PUT after a new read goes through; when another write comes between the read and the write, a conditional PUT gets 412 and an unconditional one tries again and goes through. The example of the two devices above is the first of these tests.
 - `TestChallengeOrder` in `internal/xcap/digest_test.go`. The challenges come SHA-256 first, then MD5.
