@@ -70,7 +70,7 @@ A dialog is a relation between two UAs. A Call-ID and the tags of both ends iden
 }
 ```
 
-This is the end of `NewUACDialog`. Its inputs are the INVITE that the UAC sent and the response `resp` that arrived. The ID of the dialog is made of the Call-ID of the INVITE, the tag of From (its own) and the tag of To of the response (the other end's). The route set is the Record-Route of the response. The Record-Route of a response lists the proxies from the UAS's side, so the UAC reverses it to put the proxy nearest to it first (RFC 3261 12.1.2). `RemoteTarget` is the Contact of the other end. The later requests within the dialog go with the other end's Contact as their Request-URI and this route set as their Route (RFC 3261 12.2.1.1).
+This is the end of `NewUACDialog`. Its inputs are the INVITE that the UAC sent and the response `resp` that arrived. The ID of the dialog is made of the Call-ID of the INVITE, the tag of From (its own) and the tag of To of the response (the other end's). The route set is the Record-Route of the response. The Record-Route of a response lists the proxies starting from the one nearest the UAS (the side that answers the request), so the UAC reverses it to put the proxy nearest to it first (RFC 3261 12.1.2). `RemoteTarget` is the Contact of the other end. The later requests within the dialog go with the other end's Contact as their Request-URI and this route set as their Route (RFC 3261 12.2.1.1).
 
 So a request within a dialog passes only the nodes that added Record-Route. The I-CSCF adds none, so it is in no route set. The next figure draws the 183 and its PRACKs together.
 
@@ -259,7 +259,7 @@ The other way round, when the callee's side hangs up while it rings, the UE of t
 
 To hang up after the 200 OK, a UE sends a BYE. A BYE is a request within a dialog, so it follows the route set, and the far end of the dialog answers 200 (RFC 3261 15.1.1, 15.1.2). The UE of this implementation puts `Reason: RELEASE_CAUSE;cause=1;text="User ends call"` in the BYE (TS 24.229 5.1.5).
 
-A call that rings with nobody answering is normally ended by the caller who gives up, with a CANCEL. The proxies have a timer to end it too. A proxy starts Timer C when it sends the INVITE, extends it at each provisional response, and cancels the INVITE when it runs out (RFC 3261 16.6 step 11, 16.7 step 2, 16.8). Timer C of this implementation is 3 minutes 30 seconds. A UE that keeps ringing sends a 180 every minute, so that the proxies do not end the INVITE (RFC 3261 13.3.1.1). A service that forwards a call nobody answers belongs to the MMTel AS ([iFC and the supplementary services of the MMTel AS](mmtel.md)).
+A call that rings with nobody answering is normally ended by the caller who gives up, with a CANCEL. The proxies have a timer to end it too. A proxy starts Timer C when it sends the INVITE, extends it at each provisional response other than 100 (101 to 199), and cancels the INVITE when it runs out (RFC 3261 16.6 step 11, 16.7 step 2, 16.8). Timer C of this implementation is 3 minutes 30 seconds. A UE that keeps ringing sends a 180 every minute, so that the proxies do not end the INVITE (RFC 3261 13.3.1.1). A service that forwards a call nobody answers belongs to the MMTel AS ([iFC and the supplementary services of the MMTel AS](mmtel.md)).
 
 ## The node that decides a failure
 
@@ -379,7 +379,7 @@ The cases of a failure response are in the tables of [The node that decides a fa
 | The caller hangs up before the 200 OK | The handling of CANCEL at each node, `Attempt` of the AS | Cancels the INVITE transaction under way | 200 at each hop; every INVITE ends with 487 | RFC 3261 9.1, 9.2, 16.10, RFC 3326 2 |
 | The callee's side hangs up while it rings | UE 2 | — | 603 Decline | What this implementation does |
 | A UE hangs up after the 200 OK | The UE | Ends the dialog | A BYE with a Reason; the far end of the dialog answers 200 | RFC 3261 15.1.1, 15.1.2, TS 24.229 5.1.5 |
-| It keeps ringing with nobody answering | Timer C of the proxies | Each provisional response extends Timer C | When it runs out, the proxy cancels the INVITE; the UE sends a 180 every minute | RFC 3261 16.6 step 11, 16.7 step 2, 16.8, 13.3.1.1 |
+| It keeps ringing with nobody answering | Timer C of the proxies | Each provisional response other than 100 (101 to 199) extends Timer C | When it runs out, the proxy cancels the INVITE; the UE sends a 180 every minute | RFC 3261 16.6 step 11, 16.7 step 2, 16.8, 13.3.1.1 |
 | The final response of the INVITE is 300 or more, it could not be sent, or the P-CSCF gave it up | `setup.forward` of the P-CSCF | Frees the context and the policy session | Gives the final response back first, then frees | What this implementation does |
 | The response to a BYE is a 2xx, a 481 or a 408, or none comes | `byeEndsDialog` of the P-CSCF | Frees the context | The dialog ends | RFC 3261 15.1.1 |
 | Any other response to a BYE (a 500 and so on) | `byeEndsDialog` of the P-CSCF | Keeps the context | The dialog stays, and waits for the right BYE | RFC 3261 12.2.2 |
