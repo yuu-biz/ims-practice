@@ -35,7 +35,7 @@ Around default handling, general rules of SIP apply too.
 | Rule of the standard | What it means for this chapter |
 | --- | --- |
 | A SIP sender tries the next target that DNS returned after a 503, a transport error or a timeout (RFC 3263 4.3) | When the name of the AS has several targets, the next one is tried before default handling |
-| A proxy stops a 100 (Trying) at the hop it came over and does not send it on (RFC 3261 16.7 step 5) | A 100 does not reach the user, and is no sign that the AS has taken the request on |
+| A proxy stops a 100 (Trying) at the hop it came over and does not send it on (RFC 3261 16.7 step 5) | A 100 does not reach the user. This implementation does not count a 100 as a 1xx (a simplification of the condition in the standard; see "After a provisional response") |
 | A proxy does not forward a 503 as it is (RFC 3261 16.7 step 6) | A 503 from the AS goes back to the user as another response |
 
 What the standard leaves to the operator and the implementation:
@@ -117,7 +117,7 @@ That the request came back is kept in the record of the ODI.
 
 The records of the ODIs are in the store that every S-CSCF instance shares, because the request that the AS sends back may reach an instance other than the one that sent it. When the first instance gets the failure from the AS, it reads `Returned` from the store. If it cannot read it, it cannot tell a failure from an answer, and it answers 500. A record goes away after 4 minutes, long enough to cover Timer C (more than 3 minutes), the wait of a proxy for the final response to an INVITE.
 
-`TestFailureAfterTheRequestCameBack` checks this case. The first AS sends the request back, and the AS of the second iFC answers 503. The second iFC is SESSION_TERMINATED. The test checks that the user gets 500, that nothing reaches the destination I-CSCF, and that the second AS gets the request only once.
+`TestFailureAfterTheRequestCameBack` checks this case. The first AS sends the request back, and the AS of the second iFC answers 503. The first iFC is SESSION_CONTINUED and the second is SESSION_TERMINATED. If default handling of the first iFC applied to the 503 after the request came back, the request would go on to the destination I-CSCF; the test checks that nothing reaches it. It also checks that the user gets 500 and that the second AS gets the request only once.
 
 ### The answer of the AS
 
