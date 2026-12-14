@@ -158,7 +158,7 @@ phone1 calls phone2; then phone3 calls phone1. IR.92 asks the UE, not the networ
 ```
 
 - **phone1 rings with the call-waiting Alert-Info** (TS 24.615 4.5.5.3.2, RFC 7462) and does not answer by itself.
-- **The AS of phone1 takes the Alert-Info out** of the 180 to phone3: the operator part of CW in `deploy/compose/hss.yaml` says that the caller does not learn that its call waits (TS 24.615 4.5.5.2.3). With the other setting the AS passes it on, and when an announcement is configured, plays it to the caller while the call waits.
+- **The AS of phone1 takes the Alert-Info out** of the 180 to phone3: the operator part of CW in `deploy/compose/hss.yaml` says that the caller does not learn that its call waits (TS 24.615 4.5.5.2.3). With the other setting the AS passes it on, and when an announcement is configured, plays it once to the waiting caller.
 - **Answering the waiting call holds the first** with a re-INVITE whose offer is `sendonly` (TS 24.615 4.5.5.3.3, TS 24.610). **Swap** holds one call and takes back the other.
 
 ## A conference of three

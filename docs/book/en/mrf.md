@@ -18,11 +18,13 @@ The example is the `deploy/compose` setup. For the announcement and the ringback
 
 The whole chapter builds on two things. The AS as a B2BUA that holds three dialogs for a call is in the chapter [iFC and the supplementary services of the MMTel AS](mmtel.md#the-odi-and-three-dialogs), and the contexts and terminations of the media relay (the IMS-AGW) are in the chapter [From a number to the other phone](call.md#the-voice-goes-through-the-relay). Why the AS uses the MRF at all is in [What application servers add](services.md#the-mrf-that-the-mmtel-as-uses).
 
+The figures and the lists of frames name the dialogs as that chapter does: `C1` is the dialog between UE 1 and the originating AS, and `C3` the one between the terminating AS and UE 2. The dialog between an AS and the MRFC is `M`.
+
 The clause numbers are those of the editions of the guide: TS 23.228 V20.1.0, TS 24.229 V20.1.0, TS 24.182 V19.0.0 (CAT), TS 24.628 V19.0.0 (announcements and early media), TS 24.611 V19.0.0 (barring), TS 24.615 V19.0.0 (CW), TS 24.147 V19.0.0 (conferences), TS 23.333 V19.0.0 (MRFP), RFC 4240, RFC 4575 and GSMA IR.92 v24.0.
 
 ## The MRFC and the MRFP
 
-![The MRFC drives the MRFP over Mp; the MRFP plays audio on terminations and adds the audio of terminations together](figures/08-mrf.roles.mrfp.svg)
+![The MMTel AS asks the MRFC over Mr', the MRFC drives the MRFP over Mp, and the RTP of the MRFP reaches UE 1 through the IMS-AGW](figures/08-mrf.roles.media.svg)
 
 The MRF is the node of the IMS that makes media of its own (TS 23.228 4.7). It has a SIP side, the MRFC, and an RTP side, the MRFP.
 
@@ -69,6 +71,7 @@ func (as *AS) announcementURI(name string, repeat int) (string, error) {
 		u.Params.Set("repeat", strconv.Itoa(repeat))
 	}
 	return u.String(), nil
+}
 ```
 
 The inputs are the name of what to play, `name`, and how many times, `repeat`. From the URI of the MRFC in the configuration, it sets the user part to `annc`, and `play` to `/provisioned/` and the name. A negative `repeat` gives `repeat=forever`, a positive one that count. An announcement asks with 0 (once), a ringback tone with -1 (until stopped). The `conf=` URI of a conference comes in the part on conferences.
@@ -126,7 +129,7 @@ func (c *call) earlyMediaOffer() (sdp.Session, bool) {
 }
 ```
 
-The input is the caller's INVITE. A caller without `100rel` in Supported or Require, and a caller that requires preconditions, get no early media from the MRF. The MRFC writes no precondition attributes, so it cannot answer a caller that requires them. An offer without PCMU gets none either: the MRFP plays PCMU only. In any of these cases the AS plays nothing and goes on at once; for barring, it answers 603 at once. The ringback tone of the next part uses this function in the same way.
+The input is the caller's INVITE. A caller without `100rel` in Supported or Require, and a caller that requires preconditions, get no early media from the MRF. The MRFC writes no precondition attributes, so it cannot answer a caller that requires them. An offer without PCMU gets none either: the MRFP plays PCMU only. In any of these cases the AS plays nothing and goes on at once; for barring, it answers 603 at once. The ringback tone of the next part uses this function in the same way. To require preconditions is to put `precondition` in the `Require` of the INVITE. A caller that lists it only in `Supported` uses preconditions and still gets the early media of the MRF; UE 1 in the next part is one.
 
 ### An announcement before a barred call is rejected
 
@@ -168,9 +171,13 @@ These are the steps of the AS.
 
 The AS waits for the PRACK before it sends the ACK so that no frame of the announcement is lost before UE 1 has the SDP. Until UE 1 has read the SDP of the 183, it does not know where audio will come from. With the ACK first, UE 1 could drop the first frames that the MRFP plays.
 
-![The MRFC sends a BYE when the announcement has played, and the AS rejects the call with a 603 that carries a Reason](figures/08-mrf.announce.bye.svg)
+![The MRFC sends a BYE 1.08 s after the ACK, once notice has played](figures/08-mrf.announce.bye.svg)
 
-When a play of limited length ends, the MRFC ends the dialog with a BYE (TS 24.229 5.8.3.2.1). In the capture of the guide, the AS's ACK to the MRFC's BYE takes 1.08 s. That is the length of the WAV file of `notice`: the MRFC sends the BYE when the play ends. On the BYE, the AS answers 603 with `Reason: SIP;cause=603;text="Decline"`. The caller has an early dialog already, so the reason for the rejection goes there (TS 24.628 4.2.4).
+When a play of limited length ends, the MRFC ends the dialog with a BYE (TS 24.229 5.8.3.2.1). In the capture of the guide, the AS's ACK to the MRFC's BYE takes 1.08 s. That is the length of the WAV file of `notice`: the MRFC sends the BYE when the play ends.
+
+![On the BYE, the AS rejects UE 1's call with a 603 that carries a Reason](figures/08-mrf.announce.reject.svg)
+
+On the BYE, the AS answers 603 with `Reason: SIP;cause=603;text="Decline"`. The caller has an early dialog already, so the reason for the rejection goes there (TS 24.628 4.2.4).
 
 ```text
 #525  MMTel  -> MRFC   M  INVITE   sip:annc@mrfc...;play=/provisioned/notice, no SDP
@@ -188,7 +195,7 @@ These lines are copied from the capture of one run of the script in the guide. T
 
 This part follows CAT, the tone that the callee chooses. It builds on the steps of the previous part: the AS asks the MRFC with an INVITE without SDP and answers the caller in the gateway model (`reserveMedia` and `earlyMediaOffer`). It also uses how preconditions keep the callee from ringing until the resources are there ([Registration and calls over VoLTE](volte.md#no-ringing-until-the-resources-are-there)), how the AS reads the user's settings from the HSS ([iFC and the supplementary services of the MMTel AS](mmtel.md#the-settings-are-one-document-in-the-hss)), and the Alert-Info of a waiting call ([CW and HOLD](mmtel.md#cw-and-hold) in the same chapter).
 
-The answer first. The terminating AS asks for the tone: before it sends the INVITE to the callee, it asks the MRFC with `repeat=forever`. The SDP of the MRFP reaches the caller in an UPDATE after the 180 in which the callee starts to alert when the caller uses preconditions, and in the 18x itself when it does not. When the callee answers, the AS stops the tone and moves the caller's media to the callee. A call that waits gets no tone.
+The answer first. The terminating AS asks for the tone: before it sends the INVITE to the callee, it asks the MRFC with `repeat=forever`. When the caller uses preconditions, the SDP of the MRFP reaches the caller in an UPDATE that the AS sends on the callee's 180, ahead of that 180; when it does not, in the 18x itself. When the callee answers, the AS stops the tone and moves the caller's media to the callee. A call that waits gets no tone.
 
 ### The terminating AS asks before it alerts
 
@@ -230,9 +237,9 @@ Nothing happens when the configuration has no MRFC, when the AS withholds the ca
 
 ![After UE 2 starts to alert, the AS sends UE 1 an UPDATE with the SDP of the MRFP and a=content:g.3gpp.cat](figures/08-mrf.cat.tone.svg)
 
-UE 1 uses preconditions. So UE 2's 183 reaches UE 1 as it came, with the table of preconditions, and the tone comes in an UPDATE after the 180 in which UE 2 starts to alert (TS 24.182 4.5.5.3.7 b 1). For a caller without preconditions, the SDP of the tone goes in the 18x itself.
+UE 1 uses preconditions. So UE 2's 183 reaches UE 1 as it came, with the table of preconditions (TS 24.182 4.5.5.3.7 b 1). On the 180 that says that UE 2 alerts, the AS sends UE 1 an UPDATE with the SDP of the MRFP before it passes the 180 on. UE 1 gets the UPDATE before the 180. For a caller without preconditions, the SDP of the tone goes in the 18x itself.
 
-The attribute `a=content:g.3gpp.cat` (RFC 4796) marks the SDP as that of the tone, and the header `P-Early-Media: sendonly` allows the audio (TS 24.182 4.5.5.3.7 b 2). When UE 1 answers the UPDATE, the AS sends the ACK to the MRFC, and the audio of the MRFP reaches UE 1 through the IMS-AGW before the answer.
+The attribute `a=content:g.3gpp.cat` (RFC 4796) marks the SDP as that of the tone, and the header `P-Early-Media: sendonly` allows the audio (TS 24.182 4.5.5.3.7 b 2). When UE 1 answers the UPDATE, the AS sends the ACK to the MRFC, and only then passes the 180 on to UE 1. The audio of the MRFP reaches UE 1 through the IMS-AGW before the answer.
 
 ### The answer stops it and moves the media to the callee
 
@@ -251,13 +258,13 @@ Side by side with a call to a subscriber whose tone is off, the tone adds only t
 
 ### When the call waits
 
-For a second call to a user who is in a call, the callee's UE answers with a 180 that has the call-waiting Alert-Info (TS 24.615 4.5.5.3.2). The terminating AS then plays no tone: a call that waits gets the waiting indication instead of a ringback tone (the second option of TS 24.182 4.6.11). If the AS had asked the MRFC for a tone already, it ends that dialog without playing the tone. The document of this network does not tell the caller, so the AS takes the Alert-Info out before it passes the 180 on, and no audio of the MRF reaches the caller. With a setting that tells the caller, and an announcement configured, the AS passes that Alert-Info on and plays the caller the announcement while the call waits (TS 24.615 4.5.5.2.3). That setting is when the MRF comes in.
+For a second call to a user who is in a call, the callee's UE answers with a 180 that has the call-waiting Alert-Info (TS 24.615 4.5.5.3.2). The terminating AS then plays no tone: a call that waits gets the waiting indication instead of a ringback tone (the second option of TS 24.182 4.6.11). If the AS had asked the MRFC for a tone already, it ends that dialog without playing the tone. The document of this network does not tell the caller, so the AS takes the Alert-Info out before it passes the 180 on, and no audio of the MRF reaches the caller. With a setting that tells the caller, and an announcement configured, the AS passes that Alert-Info on and plays the waiting caller the announcement once (TS 24.615 4.5.5.2.3): `announceWaiting` gives `reserveMedia` a repeat count of 0. That setting is when the MRF comes in.
 
 ## How is a conference of three made, and when does it end
 
 This part follows phone1 merging two calls into a conference of three, and answers these questions. Who finds the conference URI, and how? Whose audio does the MRFP give to whom? How does the state of the parties reach whom? When a party that left comes back, how does the AS tell apart the two INVITEs that reach it for the same URI? When a party leaves, when does the conference end?
 
-Its steps do not depend on the two parts before it. The AS asks the MRFC with a `conf=` URI and sends the party's offer with it. So this part uses [The MRFC and the MRFP](#the-mrfc-and-the-mrfp) and [The AS asks with a Request-URI](#the-as-asks-with-a-request-uri) from the start of the chapter, and not the INVITE without SDP. It also builds on these chapters.
+Its steps do not depend on the two parts before it. The AS asks the MRFC with a `conf=` URI. For the creator, and for a party that sends an INVITE to the conference URI to join (one that comes back included), it sends that party's offer with it. For a peer invited by REFER, it sends an INVITE without SDP, and puts the offer of the MRFP from the 200 in its INVITE to the peer; the peer's answer goes in the ACK to the MRFC. This part uses [The MRFC and the MRFP](#the-mrfc-and-the-mrfp) and [The AS asks with a Request-URI](#the-as-asks-with-a-request-uri) from the start of the chapter, and [the INVITE without SDP](#an-invite-without-sdp-lets-the-as-choose-when-the-play-starts) from the first part. It also builds on these chapters.
 
 - P-Served-User and the session case, which tell apart the INVITEs of a party that comes back: [iFC and the supplementary services of the MMTel AS](mmtel.md#the-session-case-and-p-served-user).
 - How SUBSCRIBE and NOTIFY carry the state of an event, with the registration event as the example: [Refresh, deregistration, subscription and removal by the network](registration-lifecycle.md#who-learns-of-a-change-in-the-registration-and-how).
@@ -295,7 +302,7 @@ The AS is the focus of the conference and its notification service too (TS 24.14
 
 A party chooses how much audio it puts in a packet, up to the 240 ms of the `a=maxptime:240` in the MRFC's answer (RFC 8866 6.5). The mixer works on 20 ms all the same: the MRFP collects the samples of each party's packets into frames of 20 ms, mixes one frame of each party every 20 ms, and sends each mix in packets of 20 ms. A party sends a packet once it has its last sample, so after a packet of 240 ms the next packets come while most of it still waits to be mixed. That audio is due, not jitter, and it stays when the party changes to shorter packets. Only what comes earlier than the pace of the packets explains, as a burst after a pause in the network does, is cut beyond 40 ms.
 
-So a conference of three has three RTP streams between the MRFP and the IMS-AGW in each direction: there are three parties, each sends its own voice to the MRFP and gets the sum of the other two. The mix a party gets is louder than the tone of any one party. The invited peers use preconditions too, so each answers the offer of the MRFP in a reliable 183 and sends its 200 without SDP. The AS passes that answer to the MRFC in the ACK (RFC 3262 5).
+So a conference of three has three RTP streams between the MRFP and the IMS-AGW in each direction: there are three parties, each sends its own voice to the MRFP and gets the sum of the other two. The mix a party gets is louder than the tone of any one party. The invited peers use preconditions too, so each answers the offer of the MRFP in a reliable 183 and sends its 200 without SDP (RFC 3262 5). The AS passes that answer to the MRFC in the ACK (the same order as RFC 3725 4.1).
 
 ### The conference event package
 
@@ -387,7 +394,7 @@ func (f *conference) left(p *party) {
 }
 ```
 
-`p` is the party that left. First `p.media.Bye()` ends that party's dialog with the MRFC, which gives up the termination of the MRFP. The party's status becomes `disconnected`, and the parties still connected are counted. `ends` is true when the party that left is the creator, or none is left. If it is false, a NOTIFY goes to the other subscribers and only that party is removed. If it is true, `end` follows. `end` sends a BYE to every remaining party, and after each BYE that party's dialog with the MRFC ends too. Then it ends every subscription to the conference event package with a last NOTIFY, and gives the conference URI up (TS 24.147 5.3.2.7).
+`p` is the party that left. First `p.media.Bye()` ends that party's dialog with the MRFC, which gives up the termination of the MRFP. The party's status becomes `disconnected`, and the parties still connected are counted. `ends` is true when the party that left is the creator, or none is left. If it is false, a NOTIFY goes to the other subscribers and only that party is removed. If it is true, `end` follows. `end` first ends every subscription to the conference event package with a last NOTIFY. Then it sends a BYE to every remaining party. For a party that subscribed within the dialog of its conference session, the BYE goes behind that NOTIFY: a BYE ends only the session, not the subscription in the same dialog (RFC 5057 5.5). After each BYE, that party's dialog with the MRFC ends too. Once every BYE is done, `end` gives the conference URI up (TS 24.147 5.3.2.7).
 
 Since the URI is given up, a call to the URI of a conference that has ended gets 404. The same goes for the creator who tries to come back.
 
@@ -426,11 +433,11 @@ The resources of the parties of a conference are tied to the end of the conferen
 | The caller has acknowledged the 183 with a PRACK | `media.start` | the MRFP starts to play | an ACK whose answer has the address of the caller's media | TS 24.229 5.8.2.2.1 |
 | A play of limited length is over | the MRFC | the dialog with the MRFC ends | the BYE of the MRFC; a 603 with a Reason | TS 24.229 5.8.3.2.1, TS 24.628 4.2.4 |
 | The callee has a tone, the caller can take early media, and the AS does not withhold the answer for a diversion | `startAlertingTone` | the state of the tone in `c.cat`; a dialog with the MRFC | an INVITE with `repeat=forever`; P-Early-Media taken out of the INVITE to the callee | TS 24.182 4.5.5.3.7 |
-| There is a tone, and the callee's 18x requires preconditions (the caller uses them) | `alertWithTone`, `offerTone` | the callee's 183 goes on as it came; the AS waits for the 180 | after the 180, an UPDATE with the SDP of the MRFP, `a=content:g.3gpp.cat` and P-Early-Media; the ACK to the MRFC after its 200 | TS 24.182 4.5.5.3.7 b 1, b 2 |
+| There is a tone, and the callee's 18x requires preconditions (the caller uses them) | `alertWithTone`, `offerTone` | the callee's 183 goes on as it came; the AS waits for the 180 | on the 180, before it goes on, an UPDATE with the SDP of the MRFP, `a=content:g.3gpp.cat` and P-Early-Media; the ACK to the MRFC after its 200; then the 180 | TS 24.182 4.5.5.3.7 b 1, b 2 |
 | There is a tone, and the callee's 18x requires no preconditions | `alertWithTone` | the tone plays | the SDP of the MRFP and P-Early-Media in the 18x; the ACK to the MRFC | TS 24.182 4.5.5.3.7 b 1, b 2 |
 | The callee answers with 200 while the tone plays | `answerAfterTone` | the tone stops | a BYE to the MRFC; an UPDATE with the callee's SDP to the caller, then the 200 | TS 24.182 4.5.5.3.7, TS 24.628 Annex G |
 | The callee's 180 has the call-waiting Alert-Info, and the setting does not tell the caller | `alertWithTone`, `notifyWaiting` | a tone asked for already stops without playing | the 180 goes on without the Alert-Info; no audio of the MRF | TS 24.182 4.6.11, TS 24.615 4.5.5.2.3 |
-| The same 180, with a setting that tells the caller and an announcement configured | `announceWaiting` | a dialog with the MRFC for the announcement | the Alert-Info goes on, and the caller hears the announcement while the call waits | TS 24.615 4.5.5.2.3 |
+| The same 180, with a setting that tells the caller and an announcement configured | `announceWaiting` | a dialog with the MRFC for the announcement | the Alert-Info goes on, and the waiting caller hears the announcement once | TS 24.615 4.5.5.2.3 |
 | phone1, with two answered calls, sends an INVITE to the factory URI | the focus | the conference, and the mix of the MRFP (the first `conf=`) | a 200 with the conference URI and `isfocus` in Contact; a REFER per peer, and an INVITE with a Replaces | TS 24.147 5.3.1.3.3, IR.92 2.3.3 |
 | A REFER reaches the focus | the focus | none | 200, not 202 | RFC 7647 5 |
 | An INVITE without P-Served-User whose Request-URI is a conference URI | `serve` | none | goes to `joinConference` | TS 24.229 5.7.1.3A |
@@ -438,7 +445,7 @@ The resources of the parties of a conference are tied to the end of the conferen
 | No conference has that URI | `conferenceAt` is nil | none | 404 | TS 24.147 5.3.2.4.1 step 1 |
 | The conference has six parties | the focus | none | 403 | a policy of this AS |
 | A party that is not the creator leaves, and others are still there | `ends` in `left` is false | that party becomes `disconnected` and is removed | a BYE to the MRFC; a NOTIFY to the other subscribers | TS 24.147 5.3.2.7 |
-| The creator leaves, or none is left | `ends` in `left` is true; `end` | the conference ends, and its URI is given up | a BYE to every remaining party; the last NOTIFYs; 404 to any INVITE after that | TS 24.147 5.3.2.7 |
+| The creator leaves, or none is left | `ends` in `left` is true; `end` | the conference ends, and its URI is given up | the last NOTIFYs; a BYE to every remaining party; 404 to any INVITE after that | TS 24.147 5.3.2.7 |
 
 ## What the standard asks, and what this implementation chooses
 
