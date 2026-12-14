@@ -264,7 +264,7 @@ UE は、登録の期限が切れる前に再登録します。前の登録が 1
 
 ### 認証応答が誤っているとき
 
-![認証応答が一致しないと、S-CSCF は 403 を返し、AUTHENTICATION_FAILURE の SAR を送り、HSS は記録した S-CSCF を消す](figures/04-registration.failures.forbidden.svg)
+![最初の登録で認証応答が一致しないと、S-CSCF は 403 を返し、AUTHENTICATION_FAILURE の SAR を送り、HSS は記録した S-CSCF を消す](figures/04-registration.failures.forbidden.svg)
 
 パスワードが誤っていると、2 回目の REGISTER までは正常な登録と同じに進み、S-CSCF の認証応答の検証で分かれます。S-CSCF は 403 を返し、AUTHENTICATION_FAILURE（9）の SAR を送ります（TS 24.229 5.4.1.2.3B）。最初の登録なら、HSS は記録していた担当の S-CSCF を消し（TS 29.228 6.1.2.1）、次の試行はまた DIAMETER_FIRST_REGISTRATION から始まります。401 と 403 の違いは [REGISTER が 2 回送られる理由](registration-two-registers.md) で見ました。
 
@@ -283,7 +283,11 @@ Contact の無い REGISTER は、登録を変えません。S-CSCF が利用者�
 	}
 ```
 
-`answerQuery` は、保存した Contact と、その期限の残りを Contact の `expires` に入れた 200 OK を返します（RFC 3261 10.3 の手順 8）。登録が無い利用者には、Contact の無い 200 OK を返し、登録先を作りません。どちらの場合も、登録先の Contact も期限も変えず、NOTIFY も第三者 REGISTER も送りません。購読者に知らせる変化が無いからです。HSS への SAR も送りませんが、これはこの実装の選択です。TS 24.229 5.4.1.2.2 と 5.4.1.2.2A の手順 5 は、S-CSCF がチャレンジへの認証応答を確かめたあとに SAR を送るとし、Contact の無い REGISTER を除いていません。RFC 3261 10.3 の手順 6 が飛ばすのは、バインディングの更新だけです。書かれたとおりに当てると、登録が無い利用者では SAR が `REGISTRATION` になり、S-CSCF が登録先を持たない利用者を、HSS が Registered として持つことになります。手順書は送らない SAR を[このプロジェクトで簡略化していること](../../guide/ja/registration.md#このプロジェクトで簡略化していること)に挙げています。SAR を送らないので、登録が無い利用者では、チャレンジの MAR が残したものを HSS が持ち続けます。S-CSCF の名前と、認証中の印です（TS 29.228 6.3.1）。この印を消すのは SAR だけです（TS 29.228 6.1.2.1）。そのため、あとで `*` と Expires 0 の REGISTER を送ると、I-CSCF の UAA に記録した名前が入り（TS 29.228 6.1.1.1）、消す Contact の無い S-CSCF は取得の前なら 403 だったところを 481 で応答します（TS 24.229 5.4.1.4.1）。TS 24.229 5.1.1.4.1 は、UE が最初の登録を終えたあとはいつでもバインディングを取得できるとしていて、登録していない利用者の取得は扱っていません。この実装もその場合のための扱いを追加していません。この要求の Expires ヘッダは期間ではないので、S-CSCF は読みません。I-CSCF もこのヘッダを読まず、何が入っていても `REGISTRATION` の UAR で HSS に問い合わせます。P-CSCF も、この 200 OK を UE に渡し、IP の対応付けはそのままにします。
+`answerQuery` は、保存した Contact と、その期限の残りを Contact の `expires` に入れた 200 OK を返します（RFC 3261 10.3 の手順 8）。登録が無い利用者には、Contact の無い 200 OK を返し、登録先を作りません。どちらの場合も、登録先の Contact も期限も変えず、NOTIFY も第三者 REGISTER も送りません。購読者に知らせる変化が無いからです。
+
+この要求の Expires ヘッダは期間ではないので、S-CSCF は読みません。I-CSCF もこのヘッダを読まず、何が入っていても `REGISTRATION` の UAR で HSS に問い合わせます。P-CSCF も、この 200 OK を UE に渡し、IP の対応付けはそのままにします。
+
+HSS への SAR も送りませんが、これはこの実装の選択です。TS 24.229 5.4.1.2.2 と 5.4.1.2.2A の手順 5 は、S-CSCF がチャレンジへの認証応答を確かめたあとに SAR を送るとし、Contact の無い REGISTER を除いていません。RFC 3261 10.3 の手順 6 が飛ばすのは、登録先の更新だけです。書かれたとおりに当てると、登録が無い利用者では SAR が `REGISTRATION` になり、S-CSCF が登録先を持たない利用者を、HSS が Registered として持つことになります。手順書は送らない SAR を[このプロジェクトで簡略化していること](../../guide/ja/registration.md#このプロジェクトで簡略化していること)に挙げています。SAR を送らないので、登録が無い利用者では、チャレンジの MAR が残したものを HSS が持ち続けます。S-CSCF の名前と、認証中の印です（TS 29.228 6.3.1）。この印を消すのは SAR だけです（TS 29.228 6.1.2.1）。そのため、あとで `*` と Expires 0 の REGISTER を送ったときの応答が、取得の前とあとで変わります。取得の前なら、HSS に担当の S-CSCF が無いので UAA が失敗し、I-CSCF が 403 を返します（TS 24.229 5.3.1.3）。取得のあとは、I-CSCF の UAA に記録した名前が入り（TS 29.228 6.1.1.1）、REGISTER は S-CSCF に届きます。S-CSCF には消す Contact が無いので、481 で応答します（TS 24.229 5.4.1.4.1）。TS 24.229 5.1.1.4.1 は、UE が最初の登録を終えたあとはいつでも登録先を取得できるとしていて、登録していない利用者の取得は扱っていません。この実装もその場合のための扱いを追加していません。
 
 ## 登録はどう終わるのか
 
@@ -337,7 +341,7 @@ I-CSCF は、Expires が 0 の REGISTER なので、UAR の User-Authorization-T
 	}
 ```
 
-TS 29.228 が UAR の種類を決めているのは、期間が 0 のときと 0 でないときだけです。読めない Expires や、Expires 0 を伴わない `*` のように読めない期間には種類が無く、そうした REGISTER にどう応答するかを決めた文書もありません。HSS に問い合わせる前に 400 を返すのは、この実装の選択です。I-CSCF は REGISTER が書いていない期間を HSS に伝えず、その REGISTER は利用者が登録していてもいなくても同じ応答を受けます。読めない Contact の `expires` パラメータは別の場合です。RFC 3261 10.2 は 3600 として扱うよう勧めている（`SHOULD`）ので、その REGISTER は 1 時間の登録として進みます。このときも Expires ヘッダよりパラメータが優先されるので（RFC 3261 10.3 の手順 7）、`Expires: 0` と一緒に `;expires="0"` を付けた Contact は、登録の解除ではなく 1 時間の登録になります。
+TS 29.228 6.1.1 が UAR の種類を決めているのは、期間が 0 のときと 0 でないときだけです。読めない Expires や、Expires 0 を伴わない `*` のように、期間が読めない REGISTER の UAR の種類は決めていません。そのうち `*` と 0 以外の期間を一緒に書いた REGISTER は、レジストラが 400 で断ると RFC 3261 10.3 の手順 6 が定めています（`MUST`）。この実装は、期間が読めない REGISTER に、I-CSCF が HSS に問い合わせる前に 400 を返します。HSS に問い合わせずに I-CSCF で断るのは、この実装の選択です。I-CSCF は REGISTER が書いていない期間を HSS に伝えず、その REGISTER は利用者が登録していてもいなくても同じ応答を受けます。読めない Contact の `expires` パラメータは別の場合です。RFC 3261 10.2 は 3600 として扱うよう勧めている（`SHOULD`）ので、その REGISTER は 1 時間の登録として進みます。このときも Expires ヘッダよりパラメータが優先されるので（RFC 3261 10.3 の手順 7）、`Expires: 0` と一緒に `;expires="0"` を付けた Contact は、登録の解除ではなく 1 時間の登録になります。`expires` パラメータの値は数字だけを並べる形と決まっていて（RFC 3261 25.1 の `c-p-expires` と `delta-seconds`）、引用符で囲んだ `"0"` はその形に合わず、読めない値になるからです。
 
 Expires が 0 の解除は、DE_REGISTRATION（1）の UAR になります（TS 29.228 6.1.1）。HSS は担当の S-CSCF の名前を返し、I-CSCF はそこへ REGISTER を送ります。S-CSCF の `register` では、Expires が 0 の要求を、認証を求める前に次の分岐で扱います。
 
@@ -361,9 +365,9 @@ Expires が 0 の解除は、DE_REGISTRATION（1）の UAR になります（TS 
 	}
 ```
 
-登録が無い利用者の解除には、認証の前に 481 を返します。期限の過ぎた登録も、S-CSCF がその期限をまだ処理していなくても、ここでは無いものとして数えます。登録があり、`integrity-protected` が `ip-assoc-yes` なら、チャレンジし直さずに `deregister` へ進みます（TS 24.229 5.4.1.4.1）。IP の対応付けは、この UE が P-CSCF を通って正しく登録したことを示しているからです。`ip-assoc-yes` が無い解除の要求は、この分岐を抜け、普通の REGISTER と同じく 401 でチャレンジし直されます。
+登録が無い利用者の解除には、認証の前に 481 を返します。期限の過ぎた登録も、S-CSCF がその期限をまだ処理していなくても、ここでは無いものとして数えます。登録があり、`integrity-protected` が `ip-assoc-yes` なら、チャレンジし直さずに `deregister` へ進みます（TS 24.229 5.4.1.4.1）。IP の対応付けは、この UE が P-CSCF を通って正しく登録したことを示しているからです。IMS-AKA の UE が保護された経路で送る解除（`integrity-protected` が `yes`）も、同じくチャレンジし直さずに進みます（TS 24.229 5.4.1.2.2 の手順 2）。どちらの印も無い解除の要求は、この分岐を抜け、普通の REGISTER と同じく 401 でチャレンジし直されます。待っているチャレンジへの正しい認証応答なら、その確認のあとで `deregister` へ進みます。
 
-`deregister` は、Contact が保存した登録先と同じかを確かめ、違えば 481 を返します。続けて順序が古くないかを確かめ（[遅れて届いた登録の解除が、新しい登録を消さない理由](registration-stale-deregistration.md)）、HSS に Server-Assignment-Type が USER_DEREGISTRATION（5）の SAR を送ります。SAA が成功を返したあとの処理が次の数行です。
+`deregister` は、Contact が `*` でなければ、保存した登録先と同じかを確かめ、違えば 481 を返します。`*` の解除は、どの登録先とも比べません。続けて順序が古くないかを確かめ（[遅れて届いた登録の解除が、新しい登録を消さない理由](registration-stale-deregistration.md)）、HSS に Server-Assignment-Type が USER_DEREGISTRATION（5）の SAR を送ります。SAA が成功を返したあとの処理が次の数行です。
 
 [internal/scscf/scscf.go](../../../internal/scscf/scscf.go)
 
@@ -396,7 +400,6 @@ UE が期限までに再登録しないと、登録の期限が切れます。S-
 [internal/scscf/scscf.go](../../../internal/scscf/scscf.go)
 
 ```go
-	}
 	// Under the lock, the registration may have ended or been refreshed
 	// since its expiry came up.
 	if !ok || time.Now().Before(reg.Expires) {
@@ -499,7 +502,7 @@ UE は `event` を見て、次の動きを決めます。`ue serve` では次の
 | 期限が切れる | S-CSCF | 無い | TIMEOUT_DEREGISTRATION の SAR | `expired` | 送らない | 自分からは登録し直さない |
 | HSS が加入を削除する | HSS | 無い | RTR（PERMANENT_TERMINATION）と RTA。SAR は無い | `rejected` | Expires 0 | 登録し直さず、ダイアログを解放する |
 | HSS が担当を変える | HSS | 無い | RTR（SERVER_CHANGE）と RTA | `deactivated` | Expires 0 | 最初の登録をやり直す |
-| 第三者 REGISTER が失敗し、iFC が SESSION_TERMINATED | S-CSCF | 無い | ADMINISTRATIVE_DEREGISTRATION の SAR | `rejected` | Expires 0 | 登録し直さない |
+| 第三者 REGISTER が失敗し、iFC が SESSION_TERMINATED | S-CSCF | 無い | ADMINISTRATIVE_DEREGISTRATION の SAR | `rejected` | Expires 0 | 登録し直さず、ダイアログを解放する |
 
 この構成の iFC は SESSION_CONTINUED なので、最後の行の場合は起きません。この構成の HSS が SERVER_CHANGE の RTR を送るのは、登録中の利用者について、既定の識別子を運用者が変えたときです。識別子をすべて規制したときは、加入の削除と同じ PERMANENT_TERMINATION です。
 
@@ -520,12 +523,12 @@ UE は `event` を見て、次の動きを決めます。`ue serve` では次の
 | 別の Contact の再登録 | `accept` | 新しい登録先に置き換える | 新しい id の `registered` と、古い登録先の `unregistered` | TS 24.229 5.4.2.1.2 |
 | 認証応答が誤っている | S-CSCF の `register` | 最初の登録なら HSS が担当を消す。再登録なら登録は残る | 403、AUTHENTICATION_FAILURE の SAR | TS 24.229 5.4.1.2.3B、TS 29.228 6.1.2.1 |
 | REGISTER に Contact が無い | I-CSCF の `register` から `accept`、`answerQuery` | 無い | Expires に何が入っていても `REGISTRATION` の UAR。保存した Contact と残りの期限の 200 OK。SAR、NOTIFY、第三者 REGISTER は無い | RFC 3261 10.2.3、10.3 |
-| Contact のある REGISTER の期間が読めない。name-addr でない Contact、Expires 0 を伴わない `*`、`expires` パラメータが無く Expires が読めない | I-CSCF の `register` | 無い | 400。UAR は送らない | この実装の選択。TS 29.228 6.1.1 はこの場合の UAR の種類を決めていない（RFC 3261 21.4.1） |
+| Contact のある REGISTER の期間が読めない。name-addr でない Contact、Expires 0 を伴わない `*`、`expires` パラメータが無く Expires が読めない | I-CSCF の `register` | 無い | 400。UAR は送らない | I-CSCF で断るのはこの実装の選択。TS 29.228 6.1.1 はこの場合の UAR の種類を決めていない。`*` と 0 以外の期間は RFC 3261 10.3 の手順 6 で 400（RFC 3261 21.4.1） |
 | REGISTER の Contact の `expires` パラメータが読めない | `sip.RequestedExpires` | 3600 として登録先を作る | `REGISTRATION` の UAR と、`expires=3600` の 200 OK。S-CSCF の上限のほうが短ければその値 | RFC 3261 10.2（`SHOULD`） |
 | 解除で、登録が無いか期限が過ぎた | S-CSCF の `register` | 無い | 481 | TS 24.229 5.4.1.4.1 |
-| 解除で、`ip-assoc-yes` がある | S-CSCF の `register` | 無い | チャレンジし直さずに `deregister` へ | TS 24.229 5.4.1.4.1 |
-| 解除で、`ip-assoc-yes` が無い | S-CSCF の `register` | チャレンジを保存する | 401 | TS 24.229 5.4.1.4.1 |
-| 解除の Contact が登録先と違う | `deregister` | 無い | 481 | TS 24.229 5.4.1.4.1 |
+| 解除で、`ip-assoc-yes` か、IMS-AKA の保護を示す `yes` がある | S-CSCF の `register` | 無い | チャレンジし直さずに `deregister` へ | TS 24.229 5.4.1.4.1、5.4.1.2.2 の手順 2 |
+| 解除で、どちらの印も無く、待っているチャレンジへの認証応答でもない | S-CSCF の `register` | チャレンジを保存する | 401 | TS 24.229 5.4.1.4.1 |
+| 解除の Contact が `*` でなく、登録先と違う | `deregister` | 無い | 481 | TS 24.229 5.4.1.4.1 |
 | 解除の SAA が成功か、別の S-CSCF に登録済み | `deregister` | 登録を消す | `expires=0` の 200 OK、`unregistered` の NOTIFY、Expires 0 の第三者 REGISTER | TS 24.229 5.4.1.4.1、TS 29.228 8.1.2 |
 | 解除の SAA が返らないか失敗 | `deregister` | 登録を残す | 500 | TS 29.228 6.1.2.1 |
 | 期限が過ぎた | `registrationExpired` | HSS が応答したら登録を消す | `expired` の NOTIFY、TIMEOUT_DEREGISTRATION の SAR | TS 24.229 5.4.2.1.2、TS 29.228 6.1.2 |

@@ -684,6 +684,7 @@ events:
     do: 記録した S-CSCF を消す
     at: hss
     fields:
+      - 消す条件: 最初の登録で、利用者が Not Registered
       - 次の試行: また DIAMETER_FIRST_REGISTRATION から始まる
   - id: rtr
     msg: RTR
