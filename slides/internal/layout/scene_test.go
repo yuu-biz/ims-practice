@@ -326,6 +326,51 @@ func TestWholeLongLadderFitsAPage(t *testing.T) {
 	}
 }
 
+// TestWholeLadderThatFitsIsWholeOnItsPage makes sure that a page of a step
+// that shows the whole of a ladder a little longer than a view draws its
+// first rows too, when the page has room for them: a page that names the
+// whole flow does not leave out its start.
+func TestWholeLadderThatFitsIsWholeOnItsPage(t *testing.T) {
+	var events, first, second strings.Builder
+	for i := range 12 {
+		fmt.Fprintf(&events, "  - {id: m%d, msg: M%d, from: a, to: e, proto: SIP}\n", i, i)
+		shown := &first
+		if i >= 6 {
+			shown = &second
+		}
+		fmt.Fprintf(shown, "m%d, ", i)
+	}
+	source := "---\ntitle: T\nfooter: F\nlang: en\nformat: visual\n---\n\n```ims-model\nnodes:\n" +
+		"  - {id: a, label: A, at: [0, 0]}\n  - {id: b, label: B, at: [1, 0]}\n  - {id: c, label: C, at: [2, 0]}\n" +
+		"  - {id: d, label: D, at: [3, 0]}\n  - {id: e, label: E, at: [4, 0]}\nevents:\n" + events.String() +
+		"```\n\n---\n\n# T\n\n---\n\n## S\n\n```ims-scene\nid: l\nview: ladder\nnodes: [a, b, c, d, e]\nsteps:\n" +
+		"  - {id: half, title: Half, show: [" + strings.TrimSuffix(first.String(), ", ") + "], checkpoint: true, text: Half of it.}\n" +
+		"  - {id: all, title: All, show: [" + strings.TrimSuffix(second.String(), ", ") + "], whole: true, checkpoint: true, text: The whole flow.}\n```\n"
+	d, err := deck.Parse("whole.md", source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages, err := scenePages(d, d.Slides[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var all []Page
+	for _, p := range pages {
+		if p.Step == "all" {
+			all = append(all, p)
+		}
+	}
+	if len(all) != 1 {
+		t.Fatalf("the whole step has %d pages, want 1", len(all))
+	}
+	names := shapeNames(all[0].Elements)
+	for i := range 12 {
+		if !names[fmt.Sprintf("event m%d", i)] {
+			t.Errorf("the page of the whole ladder does not draw m%d", i)
+		}
+	}
+}
+
 // A local comparison closes gaps without changing the global network map.
 func TestCompactMapKeepsNodeOrder(t *testing.T) {
 	source := strings.ReplaceAll(sceneSource, "at: [1,", "at: [3,")

@@ -45,7 +45,19 @@ func scenePages(d *deck.Deck, s deck.Slide) ([]Page, error) {
 		if !step.Checkpoint {
 			continue
 		}
-		cp, err := checkpointPages(d, s, diagram, from, k)
+		var cp []Page
+		var err error
+		if diagram.View == deck.ViewLadder && step.Whole && diagram.Opens[k] == nil {
+			// A step that shows the whole ladder shows it whole on its
+			// page too, when the page has room for it beside the text;
+			// otherwise its last rows, as the still camera frames them.
+			if whole, err := checkpointPages(d, s, diagram, from, k, diagram.Cameras[k]); err == nil && len(whole) == 1 {
+				cp = whole
+			}
+		}
+		if cp == nil {
+			cp, err = checkpointPages(d, s, diagram, from, k, diagram.StillCamera(k, step, s.Scene, from-1))
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -63,10 +75,10 @@ func scenePages(d *deck.Deck, s deck.Slide) ([]Page, error) {
 }
 
 // checkpointPages lays out the page of the checkpoint at step k, with the
-// text of the steps from from to k. A diagram that is too large to
+// part camera of the diagram and the text of the steps from from to k. A diagram that is too large to
 // share a page with its text gets a page of its own, and the text the
 // page after it; both belong to the checkpoint.
-func checkpointPages(d *deck.Deck, s deck.Slide, diagram *Diagram, from, k int) ([]Page, error) {
+func checkpointPages(d *deck.Deck, s deck.Slide, diagram *Diagram, from, k int, camera Box) ([]Page, error) {
 	scene := s.Scene
 	step := scene.Steps[k]
 	page := Page{Slide: s.Number, Step: step.ID, Layout: deck.LayoutContent, Background: Colors.ColorPaper, Scale: 1}
@@ -89,7 +101,6 @@ func checkpointPages(d *deck.Deck, s deck.Slide, diagram *Diagram, from, k int) 
 	captionY := BodyBottom - lineHeight(sizeCaption, lineHeightText)
 	page.Elements = append(page.Elements, &TextBox{X: MarginX, Y: captionY, W: SlideWidth - 2*MarginX, H: lineHeight(sizeCaption, lineHeightText), Paragraphs: caption})
 	bottom := captionY - 6
-	camera := diagram.StillCamera(k, step, scene, from-1)
 
 	// A still page of a ladder shows LadderRows rows. Every row that the
 	// steps of the page add has to be among them, or the page would tell
