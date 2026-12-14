@@ -50,22 +50,7 @@ INVITE は次の順に進みます。括弧の番号は手順書のシーケン�
 
 P-CSCF と S-CSCF は、届いた INVITE が発信者の側のものか、着信者の側のものかを、一番上の Route で見分けます。どちらも、その値は登録のときに自分で配ったものです。
 
-P-CSCF は、登録のときに `sip:term@pcscf...` を Path に入れました。着信者の S-CSCF は、この Path を Route にして、UE あての要求を送ってきます。そのため、一番上の Route のユーザー部が `term` なら UE に向かう要求で、そうでなければ UE から来た要求です。
-
-[internal/pcscf/session.go](../../../internal/pcscf/session.go)
-
-```go
-	out := req.Clone()
-	top, popped := sip.PopOwnRoute(out, p.ownURIs()...)
-	// The Path URI that the P-CSCF put in the REGISTER marks requests to
-	// the UE (5.2.6.2).
-	l := originating
-	if popped && top.User == "term" {
-		l = terminating
-	}
-```
-
-`PopOwnRoute` は、一番上の Route が自分の URI なら取り除き、それを `top` として返します。UE 1 の INVITE で一番上にある Route は、UE 1 が先頭に置いた P-CSCF の URI で、ユーザー部がありません。そのため `l` は `originating` のままです（TS 24.229 5.2.6.2）。
+P-CSCF は、登録のときに `sip:term@pcscf...` を Path に入れました。着信者の S-CSCF は、この Path を Route にして、UE あての要求を送ってきます。そのため、一番上の Route のユーザー部が `term` なら UE に向かう要求で、そうでなければ UE から来た要求です。UE 1 の INVITE で一番上にある Route は、UE 1 が先頭に置いた P-CSCF の URI で、ユーザー部がありません。そのため P-CSCF は、この INVITE を発信者の側のものとして扱います（TS 24.229 5.2.6.2）。
 
 発信者の側の P-CSCF は、次のことをしてから S-CSCF に送ります（TS 24.229 5.2.6.3.3）。
 
@@ -74,45 +59,9 @@ P-CSCF は、登録のときに `sip:term@pcscf...` を Path に入れました�
 - Record-Route に自分を入れます。この通話のあとの要求も P-CSCF を通るようにするためです。
 - メディア中継ノードにコンテキストを作らせ、SDP のアドレスを中継ノードのものに書き換えます。これは「音声は中継ノードを通る」の節で見ます。
 
-S-CSCF も、同じように一番上の Route で立場を決めます。登録の 200 OK で配った Service-Route には、ユーザー部 `orig` がありました。
+S-CSCF も、同じように一番上の Route で立場を決めます。登録の 200 OK で配った Service-Route には、ユーザー部 `orig` がありました。UE 1 の INVITE の一番上の Route はこの Service-Route なので、S-CSCF は発信者を担当する側として `originating` に進みます（TS 24.229 5.4.3.1）。一番上の Route に `odi` の引数があれば、MMTel AS が送り返してきた INVITE です。これは次の節で見ます。ダイアログの中の要求は立場を決め直さず、どの印も無い要求は着信者を担当する側として扱います。2 つのノードがこの判断をするコードと、S-CSCF が見る条件の順は、[Path と Service-Route の使い分け](registration-routes.md#向きは一番上の-route-で決まる) にあります。
 
-[internal/scscf/session.go](../../../internal/scscf/session.go)
-
-```go
-	top, popped := sip.PopOwnRoute(out, s.ownURI())
-	log := s.log.With("method", string(out.Method), "call_id", out.Get("Call-ID"))
-	odi, returned := top.Params.Get(odiParam)
-	if !ims.IsInDialog(st.Request) {
-		s.chargeRequest(out)
-	}
-	switch {
-	case ims.IsInDialog(st.Request):
-		// A request within a dialog follows the route set the dialog
-		// already has (RFC 3261 16.12).
-		s.forward(st, out, nil, log)
-	case popped && returned:
-		s.fromApplicationServer(st, out, odi, log)
-	case popped && top.User == "orig":
-		s.startedSession(st, ims.OriginatingSession)
-		s.originating(st, out, false, log)
-	case popped && onBehalf(top):
-		s.startedSession(st, ims.OriginatingSession)
-		s.originating(st, out, true, log)
-	default:
-		s.startedSession(st, ims.TerminatingSession)
-		s.terminating(st, out, log)
-	}
-```
-
-`switch` は上から順に条件を見ます。
-
-1. ダイアログの中の要求（To にタグがある要求）は、立場を決め直さず、ダイアログのルートセットに沿って先へ送ります。
-2. 一番上の Route に `odi` のパラメータがあれば、MMTel AS が送り返してきた INVITE です。次の節で見ます。
-3. ユーザー部が `orig` なら、Service-Route を使った UE の要求なので、発信者を担当する側として `originating` に進みます（TS 24.229 5.4.3.1）。
-4. `orig` のパラメータは、アプリケーションサーバーが利用者の代わりに送る要求の印です。この章の通話では使いません。
-5. どれでもなければ、着信者を担当する側として `terminating` に進みます。
-
-UE 1 の INVITE は 3 番目に当たります。S-CSCF は、P-Asserted-Identity の利用者が登録済みかを確かめます。そして、UE 1 の tel URI を 2 つ目の P-Asserted-Identity として追加し、MMTel の ICSI（IMS のサービスを指す識別子）を P-Asserted-Service に入れます（TS 24.229 5.4.3.2 の手順 9 と 4C）。
+発信者を担当する S-CSCF は、P-Asserted-Identity の利用者が登録済みかを確かめます。そして、UE 1 の tel URI を 2 つ目の P-Asserted-Identity として追加し、MMTel の ICSI（IMS のサービスを指す識別子）を P-Asserted-Service に入れます（TS 24.229 5.4.3.2 の手順 9 と 4C）。
 
 ## MMTel AS が両側で加わる
 

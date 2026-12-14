@@ -63,6 +63,12 @@ The S-CSCF works the same way, by 5.4.3.1 of TS 24.229: a request that uses the 
 [internal/scscf/session.go](../../../internal/scscf/session.go)
 
 ```go
+	top, popped := sip.PopOwnRoute(out, s.ownURI())
+	log := s.log.With("method", string(out.Method), "call_id", out.Get("Call-ID"))
+	odi, returned := top.Params.Get(odiParam)
+	if !ims.IsInDialog(st.Request) {
+		s.chargeRequest(out)
+	}
 	switch {
 	case ims.IsInDialog(st.Request):
 		// A request within a dialog follows the route set the dialog
@@ -82,7 +88,7 @@ The S-CSCF works the same way, by 5.4.3.1 of TS 24.229: a request that uses the 
 	}
 ```
 
-A request within a dialog is the one case split off before the topmost Route is looked at (`ims.IsInDialog`): its route was set by the dialog, not by registration.
+As at the P-CSCF, `top` and `popped` come from `PopOwnRoute`; `returned` says whether the removed Route has the `odi` parameter. Before it decides the direction of a request outside a dialog, the S-CSCF puts this network's orig-ioi in its P-Charging-Vector, if it has one (`chargeRequest`). The `switch` looks at its cases from the top. A request within a dialog (one with a tag in To) is the one case split off before the topmost Route is looked at (`ims.IsInDialog`): its route was set by the dialog, not by registration.
 
 | The arriving request | What the S-CSCF decides |
 | --- | --- |

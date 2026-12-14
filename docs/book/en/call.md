@@ -50,22 +50,7 @@ The figure leaves out the DNS and the media relay. The sections below draw the m
 
 The P-CSCF and the S-CSCF tell whether an INVITE belongs to the caller's side or to the callee's by the Route on top. In both cases the value is one that the node handed out itself at registration.
 
-At registration, the P-CSCF put `sip:term@pcscf...` in Path. The callee's S-CSCF sends requests for the UE with this Path as their Route. So when the user part of the top Route is `term`, the request goes to the UE; otherwise it comes from the UE.
-
-[internal/pcscf/session.go](../../../internal/pcscf/session.go)
-
-```go
-	out := req.Clone()
-	top, popped := sip.PopOwnRoute(out, p.ownURIs()...)
-	// The Path URI that the P-CSCF put in the REGISTER marks requests to
-	// the UE (5.2.6.2).
-	l := originating
-	if popped && top.User == "term" {
-		l = terminating
-	}
-```
-
-`PopOwnRoute` removes the top Route when it is the node's own URI, and returns it as `top`. The top Route of UE 1's INVITE is the URI of the P-CSCF that UE 1 put first, without a user part. So `l` stays `originating` (TS 24.229 5.2.6.2).
+At registration, the P-CSCF put `sip:term@pcscf...` in Path. The callee's S-CSCF sends requests for the UE with this Path as their Route. So when the user part of the top Route is `term`, the request goes to the UE; otherwise it comes from the UE. The top Route of UE 1's INVITE is the URI of the P-CSCF that UE 1 put first, without a user part. So the P-CSCF treats this INVITE as one of the caller's side (TS 24.229 5.2.6.2).
 
 On the caller's side, the P-CSCF does the following before it sends the INVITE to the S-CSCF (TS 24.229 5.2.6.3.3).
 
@@ -74,45 +59,9 @@ On the caller's side, the P-CSCF does the following before it sends the INVITE t
 - It puts itself in Record-Route, so that the later requests of this call pass the P-CSCF too.
 - It has the media relay make a context, and rewrites the addresses of the SDP to the relay's. The section "The voice goes through the relay" shows this.
 
-The S-CSCF also decides its position by the Route on top. The Service-Route that it handed out in the 200 OK of the registration has the user part `orig`.
+The S-CSCF also decides its position by the Route on top. The Service-Route that it handed out in the 200 OK of the registration has the user part `orig`. The top Route of UE 1's INVITE is this Service-Route. With the user part `orig`, the S-CSCF goes to `originating` as the node that serves the caller (TS 24.229 5.4.3.1). With the parameter `odi` in the top Route, it is an INVITE that the MMTel AS sent back; the next section covers this. A request within a dialog does not decide the position again, and a request with none of these marks is handled as one for the callee. The code with which the two nodes decide, and the order in which the S-CSCF looks at its conditions, are in [Which request follows Path and which follows Service-Route](registration-routes.md#the-topmost-route-decides-the-direction).
 
-[internal/scscf/session.go](../../../internal/scscf/session.go)
-
-```go
-	top, popped := sip.PopOwnRoute(out, s.ownURI())
-	log := s.log.With("method", string(out.Method), "call_id", out.Get("Call-ID"))
-	odi, returned := top.Params.Get(odiParam)
-	if !ims.IsInDialog(st.Request) {
-		s.chargeRequest(out)
-	}
-	switch {
-	case ims.IsInDialog(st.Request):
-		// A request within a dialog follows the route set the dialog
-		// already has (RFC 3261 16.12).
-		s.forward(st, out, nil, log)
-	case popped && returned:
-		s.fromApplicationServer(st, out, odi, log)
-	case popped && top.User == "orig":
-		s.startedSession(st, ims.OriginatingSession)
-		s.originating(st, out, false, log)
-	case popped && onBehalf(top):
-		s.startedSession(st, ims.OriginatingSession)
-		s.originating(st, out, true, log)
-	default:
-		s.startedSession(st, ims.TerminatingSession)
-		s.terminating(st, out, log)
-	}
-```
-
-The `switch` looks at its cases from the top.
-
-1. A request within a dialog (one with a tag in To) does not decide the position again: it goes on along the route set of the dialog.
-2. With the parameter `odi` in the top Route, it is an INVITE that the MMTel AS sent back. The next section covers this.
-3. With the user part `orig`, it is a request of the UE along the Service-Route, so the S-CSCF goes to `originating` as the node that serves the caller (TS 24.229 5.4.3.1).
-4. The parameter `orig` marks a request that an application server sends on behalf of a user. The call of this chapter does not use it.
-5. Otherwise the S-CSCF goes to `terminating` as the node that serves the callee.
-
-UE 1's INVITE is the third case. The S-CSCF checks that the user of P-Asserted-Identity is registered. Then it adds the tel URI of UE 1 as a second P-Asserted-Identity, and puts the ICSI of MMTel (the identifier that names an IMS service) in P-Asserted-Service (TS 24.229 5.4.3.2 steps 9 and 4C).
+The S-CSCF that serves the caller checks that the user of P-Asserted-Identity is registered. Then it adds the tel URI of UE 1 as a second P-Asserted-Identity, and puts the ICSI of MMTel (the identifier that names an IMS service) in P-Asserted-Service (TS 24.229 5.4.3.2 steps 9 and 4C).
 
 ## The MMTel AS joins on both sides
 

@@ -63,6 +63,12 @@ S-CSCF も同じ考え方で、TS 24.229 の 5.4.3.1 に従います。Service-R
 [internal/scscf/session.go](../../../internal/scscf/session.go)
 
 ```go
+	top, popped := sip.PopOwnRoute(out, s.ownURI())
+	log := s.log.With("method", string(out.Method), "call_id", out.Get("Call-ID"))
+	odi, returned := top.Params.Get(odiParam)
+	if !ims.IsInDialog(st.Request) {
+		s.chargeRequest(out)
+	}
 	switch {
 	case ims.IsInDialog(st.Request):
 		// A request within a dialog follows the route set the dialog
@@ -82,7 +88,7 @@ S-CSCF も同じ考え方で、TS 24.229 の 5.4.3.1 に従います。Service-R
 	}
 ```
 
-ダイアログの中の要求だけは、一番上の Route を見る前に分けます（`ims.IsInDialog`）。その経路は、登録ではなくダイアログで決まっているからです。
+`top` と `popped` は P-CSCF と同じく `PopOwnRoute` の結果で、`returned` は、取り除いた Route に `odi` の引数があったかどうかです。ダイアログの外の要求には、向きを決める前に、P-Charging-Vector があればその orig-ioi をこの網のものに付け替えます（`chargeRequest`）。`switch` は上から順に条件を見ます。ダイアログの中の要求（To にタグがある要求）だけは、一番上の Route を見る前に分けます（`ims.IsInDialog`）。その経路は、登録ではなくダイアログで決まっているからです。
 
 | 届いた要求 | S-CSCF の判断 |
 | --- | --- |
