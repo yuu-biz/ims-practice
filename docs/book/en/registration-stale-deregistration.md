@@ -105,6 +105,7 @@ The second is the deregistration, `deregister`.
 	if outOfOrder(st.Request, reg) {
 		s.refuseOutOfOrder(st, reg, log)
 		return
+	}
 ```
 
 If the Contact to deregister differs from the stored Contact, there is nothing to remove, so the S-CSCF answers 481. If it is the same, the S-CSCF compares the order. A deregistration that writes `*` in Contact to remove everything (`wildcard`) skips the check of the Contact, but the order is still compared. For this case the rule is step 6 of RFC 3261 10.3, which compares the Call-ID and the CSeq with each binding in the same way.
@@ -115,7 +116,7 @@ If the P-CSCF holds an IP association, the deregistering REGISTER carries `integ
 
 ## What a refused request leaves unchanged
 
-![The stored registration has Call-ID A and CSeq 5. The late deregistration with CSeq 3 is compared, answered with a 500, and the registration stays as it is](figures/04-registration.registration-order.refuse.svg)
+![The stored registration has Call-ID A and CSeq 5. The late deregistration with Call-ID A and CSeq 3 is compared, answered with a 500, and the registration stays as it is](figures/04-registration.registration-order.refuse.svg)
 
 When the S-CSCF finds a request out of order, it returns a 500 in `refuseOutOfOrder`. The Contact, the expiry, the Call-ID and the CSeq of the binding do not change, and no SAR goes to the HSS.
 
@@ -125,7 +126,7 @@ On the re-registration side, the challenge that the refused request used was rem
 
 ## A request with another Call-ID is not compared
 
-![A REGISTER with Call-ID B is not compared with the CSeq of A, and the values of B are stored after a RE_REGISTRATION SAR](figures/04-registration.registration-order.accepted.svg)
+![A registration with Call-ID A and CSeq 5 is stored, and a REGISTER with Call-ID B and CSeq 2 arrives. Its CSeq is not compared, a RE_REGISTRATION SAR is sent, and the 200 OK stores the values of B](figures/04-registration.registration-order.accepted.svg)
 
 A request with a different Call-ID is not refused by the size of its CSeq. For example, the UE restarts and registers again with a new Call-ID, B. Even if the CSeq of B is 2, it is not compared with the 5 of A. If the answer to the authentication is right, the S-CSCF sends a RE_REGISTRATION SAR and answers 200 OK, and the registration keeps the Call-ID and the CSeq of B. Later comparisons use the values of B.
 
@@ -140,9 +141,10 @@ Here are the S-CSCF's decisions on a REGISTER, condition by condition. In every 
 | Same Contact and Call-ID as the binding, CSeq above the stored value | Yes (`outOfOrder` is false) | Accept | SAR, then update the registration, or remove it for a deregistration | 200 |
 | Same Contact and Call-ID as the binding, CSeq not above the stored value | Yes (`outOfOrder` is true) | Refuse | Unchanged, no SAR | 500 |
 | A deregistration with `*` in Contact | Yes (step 6) | The same decision on the CSeq | As in the two rows above | 200 or 500 |
-| Call-ID differs from the binding | No | Accept if the answer is right | SAR, then store the new Call-ID and CSeq | 200 |
+| Call-ID differs from the binding | No | Accept (a challenged request only with the right answer) | SAR, then store the new Call-ID and CSeq for a registration, or remove the registration for a deregistration | 200 |
 | A deregistration whose Contact differs from the binding | No | Nothing to remove | Unchanged | 481 |
-| The binding has expired | No | Treat as a new registration | SAR of `REGISTRATION` | 200 |
+| A registration or re-registration, and the binding has expired | No | Treat as a new registration | SAR of `REGISTRATION` | 200 |
+| A deregistration, and the binding has expired | No | Nothing to remove | Unchanged, no SAR | 481 |
 
 What the standard sets is the condition for comparing, and that an old request fails (RFC 3261 10.3 steps 6 and 7). Answering the failure with 500 is, as above, this implementation's choice.
 
@@ -175,6 +177,6 @@ The same CSeq arriving twice is not the same as a retransmission of one request.
 
 ## Seeing it in the guides and slides
 
-To cause this comparison on the setup, a delayed request has to be made in the network, and the guide's usual steps do not do that. You can run the test with `go test ./internal/scscf -run TestRegisterOutOfOrderLeavesTheBindingAlone`. In the slides, the scene "A deregistration that comes late" of the [registration deck](../../../slides/decks/en/04-registration.md) shows the two figures of this chapter in steps.
+To cause this comparison on the setup, a delayed request has to be made in the network, and the guide's usual steps do not do that. You can run the test with `go test ./internal/scscf -run TestRegisterOutOfOrderLeavesTheBindingAlone`. In the slides, the scene "Comparing the order of REGISTERs by Call-ID and CSeq" of the [registration deck](../../../slides/decks/en/04-registration.md) shows the two figures of this chapter in steps.
 
 The next chapter looks at what follows registration: refresh, deregistration, subscription and removal by the network. [Refresh, deregistration, subscription and removal by the network](registration-lifecycle.md)

@@ -105,6 +105,7 @@ S-CSCF がこの関数を呼ぶ場所は 2 つあります。どちらも、HSS 
 	if outOfOrder(st.Request, reg) {
 		s.refuseOutOfOrder(st, reg, log)
 		return
+	}
 ```
 
 解除する Contact が保存した Contact と違えば、消すものが無いので 481 を返します。同じなら、順序を比べます。Contact に `*` を書いてすべてを消す解除（`wildcard`）も、Contact の確かめは飛ばしますが、順序は比べます。この場合の規則は RFC 3261 10.3 の手順 6 で、登録先ごとに同じように Call-ID と CSeq を比べます。
@@ -115,7 +116,7 @@ S-CSCF がこの関数を呼ぶ場所は 2 つあります。どちらも、HSS 
 
 ## 断った要求で変わらないもの
 
-![保存した登録の Call-ID は A、CSeq は 5。遅れて届いた CSeq 3 の解除を比べ、500 を返し、登録をそのまま残す](figures/04-registration.registration-order.refuse.svg)
+![保存した登録は Call-ID A、CSeq 5。遅れて届いた Call-ID A、CSeq 3 の解除を比べ、500 を返し、登録をそのまま残す](figures/04-registration.registration-order.refuse.svg)
 
 順序が古いと判断すると、S-CSCF は `refuseOutOfOrder` で 500 を返します。登録先の Contact、期限、Call-ID、CSeq は変わらず、HSS への SAR も送りません。
 
@@ -125,7 +126,7 @@ S-CSCF がこの関数を呼ぶ場所は 2 つあります。どちらも、HSS 
 
 ## 別の Call-ID の要求は比べない
 
-![Call-ID B の REGISTER は A の CSeq と比べず、RE_REGISTRATION の SAR のあとで B の値を保存する](figures/04-registration.registration-order.accepted.svg)
+![Call-ID A、CSeq 5 の登録があるところに、Call-ID B、CSeq 2 の REGISTER が届く。CSeq を比べずに RE_REGISTRATION の SAR を送り、200 OK で B の値を保存する](figures/04-registration.registration-order.accepted.svg)
 
 Call-ID が違う要求は、CSeq の大小で断りません。たとえば UE が起動し直し、新しい Call-ID B で登録し直した場合です。B の CSeq が 2 でも、A の 5 とは比べません。認証応答が正しければ、RE_REGISTRATION の SAR を送り、200 OK を返し、登録には B の Call-ID と CSeq が残ります。このあとの比較は、B の値と行います。
 
@@ -140,9 +141,10 @@ S-CSCF が REGISTER を受けたときの判断を、条件ごとにまとめま
 | Contact と Call-ID が登録先と同じで、CSeq が保存した値より大きい | 比べる（`outOfOrder` が偽） | 受け付ける | SAR を送り、登録を更新するか、解除なら消す | 200 |
 | Contact と Call-ID が登録先と同じで、CSeq が保存した値以下 | 比べる（`outOfOrder` が真） | 断る | 変わらない。SAR は送らない | 500 |
 | Contact に `*` を書いた解除 | 比べる（手順 6） | CSeq で同じように判断する | 上の 2 行と同じ | 200 か 500 |
-| Call-ID が登録先と違う | 比べない | 認証応答が正しければ受け付ける | SAR を送り、新しい Call-ID と CSeq を保存する | 200 |
+| Call-ID が登録先と違う | 比べない | 受け付ける（認証を求めた要求は、認証応答が正しいとき） | SAR を送り、登録なら新しい Call-ID と CSeq を保存し、解除なら登録を消す | 200 |
 | 解除で、Contact が登録先と違う | 比べない | 消すものが無い | 変わらない | 481 |
-| 登録先の期限が切れている | 比べない | 新しい登録として扱う | `REGISTRATION` の SAR | 200 |
+| 登録か再登録で、登録先の期限が切れている | 比べない | 新しい登録として扱う | `REGISTRATION` の SAR | 200 |
+| 解除で、登録先の期限が切れている | 比べない | 消すものが無い | 変わらない。SAR は送らない | 481 |
 
 標準が定めているのは、比べる条件と、古い要求が失敗することです（RFC 3261 10.3 の手順 6 と 7）。失敗に 500 を返すのは、上で見たとおりこの実装の選択です。
 
@@ -175,6 +177,6 @@ S-CSCF を複数台で動かし、登録を共有の保存先に置くと、比�
 
 ## 手順書とスライドで見る
 
-この比較を構成の上で起こすには、遅れた要求を網の中で作る必要があり、手順書の通常の手順にはありません。試験は `go test ./internal/scscf -run TestRegisterOutOfOrderLeavesTheBindingAlone` で動かせます。スライドでは [登録のデッキ](../../../slides/decks/ja/04-registration.md) の「遅れて届いた登録の解除」のシーンが、この章の 2 つの図を段階に分けて見せます。
+この比較を構成の上で起こすには、遅れた要求を網の中で作る必要があり、手順書の通常の手順にはありません。試験は `go test ./internal/scscf -run TestRegisterOutOfOrderLeavesTheBindingAlone` で動かせます。スライドでは [登録のデッキ](../../../slides/decks/ja/04-registration.md) の「REGISTER の順序を Call-ID と CSeq で比べる」のシーンが、この章の 2 つの図を段階に分けて見せます。
 
 次の章では、登録のあとに続くこと、つまり登録の更新、解除、購読、網からの取り消しを見ます。[登録の更新、解除、購読、網からの取り消し](registration-lifecycle.md)
