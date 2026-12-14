@@ -514,6 +514,16 @@ events:
     proto: SIP
     fields:
       - RAck: 183 の RSeq と、INVITE の CSeq
+  - id: prack-p-12
+    msg: PRACK
+    from: pcscf
+    to: volte12
+    proto: SIP
+  - id: prack-ok-12
+    msg: 200 (PRACK)
+    from: volte12
+    to: pcscf
+    proto: SIP
   - id: prack-ok
     msg: 200 (PRACK)
     from: pcscf
@@ -1454,7 +1464,7 @@ steps:
       発信側のリソースがそろったことは、このあとの UPDATE で伝えます。
   - id: prack
     title: PRACK で 183 の受信を確認する
-    show: [prack, prack-ok]
+    show: [prack, prack-p-12, prack-ok-12, prack-ok]
     active: prack-ok
     detail: [prack]
     text: 183 は信頼性のある暫定応答なので、確認が要ります。UPDATE はこの 200 を待ちます。

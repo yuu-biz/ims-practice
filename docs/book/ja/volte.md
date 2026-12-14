@@ -71,7 +71,7 @@ ATTACH ACCEPT には 3 つのものが入っています。EPS ベアラ 5 は�
 
 ### IMS-AKA の最初の REGISTER と 401
 
-最初の REGISTER は、SIP Digest のときと同じく「誰か」を伝えるだけです。違いは 3 つあります。REGISTER に `Security-Client` と `Require: sec-agree` が付くこと、P-CSCF がその申し出を保持して `integrity-protected="no"` を付けること、そして S-CSCF がその印を見て認証の方式を IMS-AKA に決めることです。
+最初の REGISTER は、SIP Digest のときと同じく「誰か」を伝えるだけです。違いは 3 つあります。REGISTER に `Security-Client` と、`Require` と `Proxy-Require` の `sec-agree` が付くこと、P-CSCF がその申し出を保持して `integrity-protected="no"` を付けること、そして S-CSCF がその印を見て認証の方式を IMS-AKA に決めることです。
 
 S-CSCF のコードでは、この分岐が次の数行です。
 
@@ -89,7 +89,7 @@ S-CSCF のコードでは、この分岐が次の数行です。
 
 ![S-CSCF が MAR を送り、HSS が認証ベクトルを計算して、MAA で RAND と AUTN、XRES、CK、IK を返す](figures/09-volte.challenge.maa.svg)
 
-図の MAA には RAND、AUTN、XRES、CK、IK が並びます。この 1 回の認証に使う値がここでそろい、加入者の秘密鍵 K 自体は HSS から送り出されません。HSS は SQN_HE を 1 つ進め、新しい RAND を選び、加入者の K と OPc から MILENAGE で残りの値を計算します（TS 33.102 6.3.2、TS 35.206）。
+図の MAA には RAND、AUTN、XRES、CK、IK が並びます。この 1 回の認証に使う値がここでそろい、加入者の秘密鍵 K 自体は HSS から送り出されません。SQN は、1 つずつ増やす部分（SEQ）と、USIM が受け入れた SEQ を覚えておく配列の位置を選ぶ部分（IND）をつないだものです（TS 33.102 C.1.1.1、C.1.2）。HSS は SQN_HE の SEQ を 1 つ進め、IND も次の位置に移し（C.1.1.2、C.3.4）、新しい RAND を選び、加入者の K と OPc から MILENAGE で残りの値を計算します（TS 33.102 6.3.2、TS 35.206）。
 
 [internal/aka/aka.go](../../../internal/aka/aka.go)
 
@@ -194,7 +194,7 @@ func (u *USIM) Authenticate(rand RAND, autn AUTN) (Response, error) {
 
 入力は nonce から取り出した RAND と AUTN です。関数は、AK で隠された SQN を戻し、自分の K で MAC を計算し直して、AUTN の MAC と比べます。一致すれば、網が同じ K を知っていると分かります。一致しなければ `ErrMACFailure` で、端末は認証応答を作りません。次に SQN が新しいかを確かめ（TS 33.102 C.2）、古ければ `SynchronisationFailure` を返します。この失敗には AUTS が付き、端末はそれを次の REGISTER に入れます。2 つの失敗のあとに S-CSCF が何をするかは、[次の節](#チャレンジや保護の申し出を受け入れられないとき) で追います。両方の確認を通ったときだけ、USIM は自分の SQN を進め、RES、CK、IK を返します。
 
-端末は、自分が対応する algorithm のうち 401 で最初に並んでいるもの、ここでは `AKAv2-SHA-256` を選び、Authorization に書きます（TS 24.229 5.1.1.5.1）。この版の Digest のパスワードは、RES、IK、CK を鍵にした HMAC-SHA-256 から作り、Digest も SHA-256 で計算します（RFC 4169 2.1）。そのため response は、端末が RES だけでなくセッションの鍵も持っていることを示します。`AKAv1-MD5` なら、パスワードは RES そのもので、Digest は MD5 です（RFC 3310 3.3）。2 回目の REGISTER の送り先は、端末の保護サーバーポート 5062 番から P-CSCF の保護サーバーポート 5064 番に変わります。端末は Security-Client をもう一度入れ、受け取った Security-Server を `Security-Verify` にコピーします。途中の誰かが強い方式の申し出を消していないかを、P-CSCF が確かめられるようにするためです（RFC 3329）。
+端末は、自分が対応する algorithm のうち 401 で最初に並んでいるもの、ここでは `AKAv2-SHA-256` を選び、Authorization に書きます（TS 24.229 5.1.1.5.1）。この版のパスワードは、RES、IK、CK を鍵にした HMAC から作ります（RFC 4169 2.1）。RFC 4169 2.1 は、この HMAC のハッシュを Digest の計算と同じものにすると決め、例に `AKAv2-MD5` を挙げています。`AKAv2-SHA-256` という名前と、S-CSCF がそれを最も優先して示すことは TS 33.203 6.1.1 が決めています。algorithm の値は AKA の版のあとに Digest のハッシュを書いたもので（RFC 3310 3.1）、SHA-256 の Digest は RFC 7616 3.3 が決めています。そのため、この版では HMAC も Digest も SHA-256 です。response は、端末が RES だけでなくセッションの鍵も持っていることを示します。`AKAv1-MD5` なら、パスワードは RES そのもので、Digest は MD5 です（RFC 3310 3.3）。標準では、端末は保護する要求を、自分の保護クライアントポートから P-CSCF の保護サーバーポートへ送ります（TS 33.203 7.1）。ESP をかけない既定の構成では、端末は保護クライアントポートを使わず、2 回目の REGISTER を、自分の保護サーバーポート 5062 番から、P-CSCF の保護サーバーポート 5064 番に送ります。これはこの実装の簡略化で、理由は [既定では ESP をかけない](#既定では-esp-をかけない) にあります。端末は Security-Client をもう一度入れ、受け取った Security-Server を `Security-Verify` にコピーします。途中の誰かが強い方式の申し出を消していないかを、P-CSCF が確かめられるようにするためです（RFC 3329）。
 
 P-CSCF は、REGISTER が保護ポートに届いたこと、アソシエーションのプライベートユーザ識別子が同じこと、Security-Verify と Security-Client が自分の保持したものと同じことを確かめ、`integrity-protected="yes"` を付けて転送します（TS 24.229 5.2.2.2）。どれかが違えば 403 か 494 で断ります。
 
@@ -216,7 +216,7 @@ func (c Challenge) digestHA1(algorithm string) string {
 }
 ```
 
-パスワードの作り方は端末と同じで、RES の代わりに XRES を使います。`AKAv1-MD5` なら XRES だけを、`AKAv2-SHA-256` なら XRES、IK、CK を使います。401 で示していない algorithm には H(A1) が無いので、その response は 403 で断ります。最後の `c.HA1` は、HSS が H(A1) を渡す SIP Digest のチャレンジのものです。S-CSCF はこの H(A1) で Digest を計算して端末の response と比べ、一致すれば SAR で HSS に登録を知らせます（TS 24.229 5.4.1.2.2）。
+パスワードの作り方は端末と同じで、RES の代わりに XRES を使います。`AKAv1-MD5` なら XRES だけを、`AKAv2-SHA-256` なら XRES、IK、CK を使います。401 で示していない algorithm の response は、`check`（`internal/scscf/scscf.go`）が H(A1) を作る前に誤りとします。`registerAKA` は、ほかの誤った認証応答と同じく、チャレンジを消し、AUTHENTICATION_FAILURE の SAR を送って、403 で断ります（TS 24.229 5.4.1.2.3A）。最後の `c.HA1` は、HSS が H(A1) を渡す SIP Digest のチャレンジのものです。S-CSCF はこの H(A1) で Digest を計算して端末の response と比べ、一致すれば SAR で HSS に登録を知らせます（TS 24.229 5.4.1.2.2）。
 
 ![200 OK が P-CSCF の 5064 番から端末の 5062 番へ戻り、アソシエーションが確立する](figures/09-volte.answer.ok.svg)
 
@@ -258,7 +258,7 @@ USIM が `ErrMACFailure` を返すと、端末は response も auts も無い RE
 
 `protected` は、P-CSCF が書いた `integrity-protected` が `yes` かどうかです。`pending` は、この利用者に IMS-AKA のチャレンジを保存しているかどうかです。保護されていない REGISTER が保存中のチャレンジの nonce を名指ししていなければ、新しい初回登録として新しいチャレンジを返します（TS 24.229 5.4.1.2.3）。名指ししていれば、端末がチャレンジを受け入れなかったという知らせです（5.4.1.2.1）。S-CSCF は保存していたチャレンジを消し、auts があれば `resynchronise` が、保存していた RAND と AUTS を MAR で HSS に渡します。HSS が SQN_HE を合わせ直したベクトルで、S-CSCF はチャレンジし直します（5.4.1.2.3A、TS 33.203 6.1.3）。auts が無ければ、端末は AUTN の MAC で網を認証できなかったことになります（TS 33.203 6.1.2.2）。`authenticationFailed` が AUTHENTICATION_FAILURE の SAR を HSS に送り、403 を返します。
 
-保護されて届いた REGISTER では、同じ関数の続きが認証応答を確かめます。response か Call-ID が違えば 403 です（5.4.1.2.3A）。古いチャレンジへの応答（stale）なら、新しいチャレンジを返します（5.4.1.2.3B）。
+保護されて届いた REGISTER では、同じ関数の続きが認証応答を確かめます。response か Call-ID が違えば 403 です（5.4.1.2.3A）。古いチャレンジへの応答（stale）なら、SIP Digest の手順（5.4.1.2.3B）にならって、新しいチャレンジを返します。IMS-AKA の手順（5.4.1.2.3A）は、この場合を決めていません。
 
 P-CSCF は、REGISTER を S-CSCF へ転送する前に、`receiveSecAgree` で保護の申し出を確かめます。
 
@@ -266,8 +266,8 @@ P-CSCF は、REGISTER を S-CSCF へ転送する前に、`receiveSecAgree` で�
 | --- | --- | --- |
 | Security-Client が無いか、使える仕組みが無い | 494 | TS 24.229 5.2.2.2 の 2 a、3 a、3 b |
 | 端末と共通のアルゴリズムが無い | 494 | TS 33.203 7.3.2.1 |
-| 保護ポートに届いたが、その端末のアソシエーションが無い | 403 | TS 33.203 7.1 の 3 |
-| ESP をかける構成で、アソシエーションの保護クライアントポートでないポートから届いた | 403 | TS 33.203 7.1 の 4 |
+| 保護ポートに届いたが、その端末のアソシエーションが無い | 403 | TS 33.203 7.1 のポートの項目 1 は、保護ポートでは保護されていないメッセージを受け取らないと決めている。403 で断るのはこの実装の選択 |
+| ESP をかける構成で、アソシエーションにある端末の保護ポート（port-c または port-s）でないポートから届いた | 403 | TS 33.203 7.1 の規則 1、4 |
 | アソシエーションのプライベートユーザ識別子が REGISTER と違う | 403 | TS 24.229 5.2.2.2 の 3 c |
 | 一時的なアソシエーションの上で、Security-Verify か Security-Client が保持したものと違う | 494 | TS 24.229 5.2.2.2 の 3 a、TS 33.203 Annex H |
 
@@ -415,7 +415,7 @@ func (t *Table) Met() bool {
 
 ### AMR-WB で話す
 
-VoLTE の端末の offer は、AMR-WB を先に、次に AMR を、それぞれ RFC 4867 の 2 つのペイロード形式で並べます。bandwidth-efficient（96、98）を octet-aligned（97、99）より先に置くのは、IR.92 3.2.5 が発信側にそれを優先させるためです。mode-set は付けないので、すべてのモードを使えます（IR.92 2.4.3.2）。最後に PCMU を残しているのは、PCMU しか知らないソフトフォンとも話せるようにするためです。そのため b=AS は PCMU に合わせた 80 になり、P-CSCF が PCRF に求める上りの帯域もこの値になります。volte12 は `m=audio 60734 RTP/AVP 96 100` と `b=AS:41` を返します。bandwidth-efficient の AMR-WB と、16000 Hz の telephone-event です。
+VoLTE の端末の offer は、AMR-WB を先に、次に AMR を、それぞれ RFC 4867 の 2 つのペイロード形式で並べます。bandwidth-efficient（96、98）を octet-aligned（97、99）より先に置くのは、IR.92 3.2.5 が発信側にそれを優先させるためです。mode-set は付けないので、すべてのモードを使えます（IR.92 2.4.3.2）。最後に PCMU を残しているのは、PCMU しか知らないソフトフォンとも話せるようにするためです。そのため b=AS は PCMU に合わせた 80 になります。TS 29.213 6.2 の表 6.2.1 は、端末から網へ送る SDP の b=AS を下りの帯域に、網から端末へ送る SDP の b=AS を上りの帯域にします。この 80 は、発信側の AAR では下りの帯域に、着信側の AAR では上りの帯域になります。volte12 は `m=audio 60734 RTP/AVP 96 100` と `b=AS:41` を返します。bandwidth-efficient の AMR-WB と、16000 Hz の telephone-event です。
 
 この UE は AMR を符号化も復号もしません。RFC 4867 5 章の格納形式で用意したフレームを、1 パケットに 20 ms のフレーム 1 つずつ送ります。そのため CMR に従えません。これも簡略化の 1 つです。RTCP は RTP の 1 つ上のポートで送り（RFC 3550 11、IR.92 3.2.4）、DTMF は telephone-event で送ります（RFC 4733）。
 
@@ -464,7 +464,7 @@ BYE の材料は、P-CSCF が `Store` に保存したダイアログの Contact�
 | SQN が古い | `USIM.Authenticate` と `resynchronise` | S-CSCF はチャレンジを消し、HSS が SQN_HE を合わせ直す | auts 付きの REGISTER。S-CSCF は RAND と AUTS を MAR で渡し、チャレンジし直す | TS 33.102 C.2、TS 24.229 5.4.1.2.3A、TS 33.203 6.1.3 |
 | 保護の申し出が食い違う | P-CSCF の `receiveSecAgree` | — | 403 か 494。REGISTER は S-CSCF に届かない | TS 24.229 5.2.2.2、TS 33.203 7.1、7.3.2.1 |
 | response か Call-ID が違う | `registerAKA` | チャレンジを消す | AUTHENTICATION_FAILURE の SAR と 403 | TS 24.229 5.4.1.2.3A |
-| 401 で示していない algorithm の response | `Challenge.digestHA1` | — | 403 | この実装の照合 |
+| 401 で示していない algorithm の response | `check` と `registerAKA` | チャレンジを消す | AUTHENTICATION_FAILURE の SAR と 403 | TS 24.229 5.4.1.2.3A |
 | response が期待値と一致する | `registerAKA` と `accept` | 登録を保存し、P-CSCF はアソシエーションを確立する（寿命は登録 + 30 秒） | SAR のあと 200 OK | TS 24.229 5.4.1.2.2、5.2.2.2 |
 | 確立したアソシエーションの上の再登録 | `reregister` | 登録の期限を延ばす | チャレンジせずに 200 OK | TS 24.229 5.4.1.2.2 の手順 1 |
 | 登録が成功した | P-CSCF の `watchSignallingPath` | 応答を待つ期限（`SignallingPathPendingUntil`）を記録する | AF_SIGNALLING の AAR | TS 29.214 A.4 |
@@ -478,7 +478,7 @@ BYE の材料は、P-CSCF が `Store` に保存したダイアログの Contact�
 | mandatory の行がすべてそろう | 同上 | — | 180 を返して呼び出す | RFC 3312 6 |
 | ダイアログの確定後に音声のベアラを失う | P-CSCF の `PolicyEvent` と `sendBYEs` | 2 つの BYE に応答が来たらダイアログを消す | ASA と STR、`Reason: SIP;cause=503` の BYE を両側へ | TS 29.214 4.4.6.1、4.4.6.2、TS 24.229 5.2.8.1.2 |
 | 応答の前に音声のベアラを失う | P-CSCF の `PolicyEvent` | — | INVITE に 500、着信側へ CANCEL | TS 24.229 5.2.8.1.1 |
-| 端末が信号のベアラを失う | P-CSCF の `signallingPathLost` | 登録の Rx のセッションを空にする | 通話ごとの扱いは、PCRF が各通話の Rx のセッションを終える知らせに任せる | TS 29.214 4.4.6.1、この実装の簡略化 |
+| 端末が信号のベアラを失う | P-CSCF の `signallingPathLost` | 登録の Rx のセッションを空にし、登録し直すまで端末あての要求を断る印を付ける | 端末あての要求に 500。通話ごとの扱いは、PCRF が各通話の Rx のセッションを終える知らせに任せる | TS 29.214 4.4.6.1、TS 24.229 5.2.6.4.3 の 1、この実装の簡略化 |
 | 端末が BYE で通話を終える | P-CSCF | Rx のセッションを終える | DIAMETER_LOGOUT の STR | TS 29.214 4.4.4 |
 
 ## 標準が決めていることと、この実装が選んだこと
@@ -523,7 +523,7 @@ BYE の材料は、P-CSCF が `Store` に保存したダイアログの Contact�
 - `internal/ue/aka_ims_test.go` の `TestIMSAKAAnswersWithAKAv2`。最初の REGISTER に algorithm が無く、端末が `AKAv2-SHA-256` を選んで、SHA-256 の 64 桁の response を返すことを確かめています。
 - `internal/pcscf/secagree_test.go` の `TestIMSAKASecurityAgreement`。Security-Client が P-CSCF にとどまり、401 から `ik` と `ck` が消えて Security-Server が追加され、保護されて届いた応答に `integrity-protected="yes"` が付くことを確かめています。
 - `internal/aka/aka_test.go` の `TestUSIMAcceptsTheNetworksVector` と `TestResynchronisation`。USIM が網のベクトルを受け入れて同じ RES と鍵を出すこと、SQN が合わないときに AUTS で同期し直せることを確かめています。
-- `internal/aka/digest_test.go` の `TestAKAv2DigestPasswordFromTestSet1`。AKAv2-SHA-256 のパスワードが、TS 35.208 の試験データにあるベクトルの RES、IK、CK から RFC 4169 2.1 のとおりに作られることを確かめています。
+- `internal/aka/digest_test.go` の `TestAKAv2DigestPasswordFromTestSet1`。AKAv2-SHA-256 のパスワードが、TS 35.208 の試験データにあるベクトルの RES、IK、CK から、RFC 4169 2.1 の作り方を SHA-256 に当てはめたとおりに作られることを確かめています。
 - `internal/pcscf/esp_test.go` の `TestESPConfidentialityPolicy` と `TestESPKeysForWireshark`。秘匿を求める方針の P-CSCF が `ealg=aes-cbc` を `ealg=null` より先に示して AES-CBC を選ぶこと、設定したファイルに、アソシエーションごとの鍵を Wireshark が読む ESP SA の表の行として書くことを確かめています。
 - `internal/pcscf/policy_test.go` の `TestUEWithoutIPCANSessionRegistersWithoutPolicyControl` と `TestTerminatingCallHasItsMediaAuthorised`。PCRF が知らない端末も登録でき、着信側の P-CSCF が answer で通話のメディアの許可を求めることを確かめています。
 - `internal/pcscf/policy_test.go` の `TestCallToAUEWhoseSubscriptionIsPendingHasItsMediaAuthorised`。信号の経路の AAR への応答を待っている登録の端末が通話に応答すると、P-CSCF がメディアの許可を PCRF に求め、PCRF が IP-CAN セッションを見つけられなければ、通話がポリシー制御なしで続くことを確かめています。
