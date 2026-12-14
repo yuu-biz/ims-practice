@@ -113,9 +113,29 @@ async function checkMotion(browser, url) {
       grown: Number(f.getAttribute('width')) >= Number(i.dataset.w) - 0.5,
       waiting: document.querySelectorAll('#stage > .slide:not([hidden]) .pending').length };
   });
+  // A goto that changes only the hash of the address does not load the
+  // page again: it returns once the address has changed, and the page
+  // shows the step later, when its hashchange event runs. A key pressed
+  // in between would step from the state before, so visit waits until the
+  // page shows the step of the address.
+  const visit = async (hash) => {
+    await page.goto(url + hash);
+    const [scene, step] = hash.slice(1).split('/');
+    const shown = (want) => {
+      const slide = document.querySelector('#stage > .slide:not([hidden])');
+      const text = slide ? slide.querySelector('.panel .step:not([hidden])') : null;
+      const now = (slide ? slide.id.replace(/^slide-/, '') : '') + '/' + (text ? text.dataset.step : '');
+      return want ? now === want : now;
+    };
+    try {
+      await page.waitForFunction(shown, scene + '/' + step, { timeout: 5000 });
+    } catch (e) {
+      throw new Error('the page did not show ' + hash + ' within 5 s of opening it; it shows ' + await page.evaluate(shown).catch(() => '(unknown)'));
+    }
+  };
   try {
     await page.clock.install();
-    await page.goto(url + '#challenge/assign');
+    await visit('#challenge/assign');
     await page.clock.pauseAt(new Date(Date.now() + 1000));
     await page.keyboard.press('ArrowRight');
     await page.clock.runFor(80);
@@ -129,17 +149,17 @@ async function checkMotion(browser, url) {
     await page.reload();
     if (await page.evaluate(stateOf) !== stopped) throw new Error('stopped state differs from direct link');
     await page.keyboard.press('m');
-    await page.goto(url + '#challenge/assign');
+    await visit('#challenge/assign');
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowLeft');
-    await page.goto(url + '#routes/path');
+    await visit('#routes/path');
     await page.clock.runFor(700);
     if (await dot.count()) throw new Error('old signal survived navigation');
 
     // Replay uses the authored predecessor, even when the URL opened
     // directly on MAA. Backgrounding settles that same stop and cancels
     // the next autoplay tick.
-    await page.goto(url + '#challenge/maa');
+    await visit('#challenge/maa');
     const landed = await page.evaluate(stateOf);
     await page.locator('#replay').click();
     await page.clock.runFor(80);
@@ -158,7 +178,7 @@ async function checkMotion(browser, url) {
 
     // The S-CSCF opens: the view moves first, then the frame grows out
     // of the box, then the values come.
-    await page.goto(url + '#challenge/maa');
+    await visit('#challenge/maa');
     await page.keyboard.press('ArrowRight');
     await page.clock.runFor(100);
     let s = await inside();
@@ -172,7 +192,7 @@ async function checkMotion(browser, url) {
     if (s.opening || !s.grown || s.waiting) throw new Error('the S-CSCF did not end open: ' + JSON.stringify(s));
 
     // Stepping faster than the motion ends where the address opens.
-    await page.goto(url + '#challenge/maa');
+    await visit('#challenge/maa');
     for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
     await page.clock.runFor(4000);
     const fast = await page.evaluate(stateOf);
@@ -180,7 +200,7 @@ async function checkMotion(browser, url) {
     if (await page.evaluate(stateOf) !== fast) throw new Error('fast stepping left another state than the address of the step opens:\n' + fast);
 
     // The S-CSCF closes before the view moves away from it.
-    await page.goto(url + '#challenge/challenge-401');
+    await visit('#challenge/challenge-401');
     await page.keyboard.press('ArrowRight');
     await page.clock.runFor(100);
     s = await inside();
