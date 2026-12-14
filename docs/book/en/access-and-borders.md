@@ -24,7 +24,7 @@ If everything stayed in the left column, the callee could ring before the voice 
 
 ![The map of the nodes of the VoLTE setup: VoLTE adds the two VoLTE phones and the EPC stub with the PCRF, and from the P-CSCF on are the I-CSCF, S-CSCF, HSS and MMTel AS as before](figures/09-volte.nodes.added.svg)
 
-In this setup the EPC stub (role `epc`) stands for the access network. In a real network the PDN GW and the PCRF are separate nodes with Gx between them; the stub serves both in one node. There is no radio and no NAS encoding. The messages and their fields are named as in the specifications, and go between the phone and the stub as JSON over HTTP. A softphone works as before: the PCRF does not know a phone that does not come through the stub, and the P-CSCF serves it without policy control.
+In this setup the EPC stub (role `epc`) stands for the access network. In a real network the PDN GW and the PCRF are separate nodes with Gx between them; the stub serves both in one node. There is no radio, and no encoding of NAS, the control signalling between the phone and the packet core. The messages and their fields are named as in the specifications, and go between the phone and the stub as JSON over HTTP. A softphone works as before: the PCRF does not know a phone that does not come through the stub, and the P-CSCF serves it without policy control.
 
 ### The attach gives the address of the P-CSCF
 
@@ -64,9 +64,9 @@ The IBCF takes care of the SIP, the TrGW of the media, and the Diameter Edge Age
 
 ## About the parts of a 5GC
 
-The repository also has a stub of a 5GC access network (`internal/fivegc`) and the parts with which the P-CSCF would talk N5 to the PCF of a 5GC (`internal/n5`). These are parts, and no node runs them. The mobile access in this book is the EPC; calls over a 5GC (VoNR) are not its subject.
+The repository also has a stub of a 5GC access network (`internal/fivegc`) and the parts with which the P-CSCF would talk to the PCF, which handles policy control in a 5GC as the PCRF does in 4G, over the reference point between them, N5 (`internal/n5`). These are parts, and no node runs them. The mobile access in this book is the EPC; calls over a 5GC (VoNR) are not its subject.
 
-The P-CSCF keeps its policy control behind a boundary called `PolicyControl`, and the phone keeps its access network behind a boundary called `AccessNetwork`. Rx and the EPC stub are one implementation behind each. In 5GC too, SIP signalling uses a QoS flow of 5QI 5 and voice one of 5QI 1, the same idea as QCI 5 and QCI 1 in EPS.
+The P-CSCF keeps its policy control behind a boundary called `PolicyControl`, and the phone keeps its access network behind a boundary called `AccessNetwork`. Rx and the EPC stub are one implementation behind each. A QoS class is named by a number, called the 5QI in 5GC and the QCI in EPS. In 5GC too, SIP signalling uses a QoS flow of 5QI 5 and voice one of 5QI 1, the same idea as QCI 5 and QCI 1 in EPS.
 
 ## What this explanation rests on
 
