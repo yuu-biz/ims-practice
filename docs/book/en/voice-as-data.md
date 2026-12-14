@@ -22,7 +22,7 @@ package g711
 
 The G.711 of this implementation makes one byte of each sample. The mu-law mapping takes finer steps for quiet sounds and coarser ones for loud sounds, so that 8 bits do not flatten a quiet voice.
 
-Mobile networks usually carry the same voice in fewer bits with other methods, called codecs. GSMA IR.92, the VoLTE profile, requires phones to support AMR and AMR-WB (IR.92 v24.0 3.2.1). AMR-WB carries sound up to 7 kHz in far fewer bits than G.711. Whatever the codec, the shape is the same: cut time into pieces, make numbers of them, carry the numbers.
+Mobile networks usually carry the same voice in fewer bits with other methods, called codecs. Voice calls carried over a 4G network are called VoLTE ([Circuits and packets](circuits-and-packets.md) explains it). The GSMA, the industry body of mobile operators, sets out what VoLTE phones and networks must do in a document called IR.92, which requires phones to support AMR and AMR-WB (IR.92 v24.0 3.2.1). [Who makes the standards](standards.md) explains the GSMA and where this document stands. AMR-WB carries sound up to 7 kHz in far fewer bits than G.711. Whatever the codec, the shape is the same: cut time into pieces, make numbers of them, carry the numbers.
 
 ## Packets of 20 milliseconds
 
