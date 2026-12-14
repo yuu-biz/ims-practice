@@ -199,25 +199,9 @@ func (u *USIM) Authenticate(rand RAND, autn AUTN) (Response, error) {
 
 P-CSCF は、REGISTER が保護ポートに届いたこと、アソシエーションのプライベートユーザ識別子が同じこと、Security-Verify と Security-Client が自分の保持したものと同じことを確かめ、`integrity-protected="yes"` を付けて転送します（TS 24.229 5.2.2.2）。どれかが違えば 403 か 494 で断ります。
 
-S-CSCF は、端末が書いた algorithm が 401 で示したものかを確かめてから、その algorithm の H(A1) を、保存していたチャレンジから作ります。
+S-CSCF は、端末が書いた algorithm が 401 で示したものかを確かめてから、その algorithm の H(A1) を、保存していたチャレンジから作ります。H(A1) を選ぶ関数 `digestHA1`（`internal/scscf/store.go`）は、[REGISTER が 2 回送られる理由](registration-two-registers.md#sip-digest-と-ims-aka-の違い) の章で読みました。SIP Digest と比べて AKA で変わるのは、パスワードの作り方です。
 
-[internal/scscf/store.go](../../../internal/scscf/store.go)
-
-```go
-func (c Challenge) digestHA1(algorithm string) string {
-	switch {
-	case !c.offers(algorithm):
-		return ""
-	case strings.EqualFold(algorithm, sip.AlgorithmAKAv1MD5):
-		return sip.HA1(algorithm, c.PrivateIdentity, c.Realm, aka.DigestPassword(c.XRES))
-	case strings.EqualFold(algorithm, sip.AlgorithmAKAv2SHA256):
-		return sip.HA1(algorithm, c.PrivateIdentity, c.Realm, aka.AKAv2DigestPassword(c.XRES, c.IK, c.CK))
-	}
-	return c.HA1
-}
-```
-
-パスワードの作り方は端末と同じで、RES の代わりに XRES を使います。`AKAv1-MD5` なら XRES だけを、`AKAv2-SHA-256` なら XRES、IK、CK を使います。401 で示していない algorithm の response は、`check`（`internal/scscf/scscf.go`）が H(A1) を作る前に誤りとします。`registerAKA` は、ほかの誤った認証応答と同じく、チャレンジを消し、AUTHENTICATION_FAILURE の SAR を送って、403 で断ります（TS 24.229 5.4.1.2.3A）。最後の `c.HA1` は、HSS が H(A1) を渡す SIP Digest のチャレンジのものです。S-CSCF はこの H(A1) で Digest を計算して端末の response と比べ、一致すれば SAR で HSS に登録を知らせます（TS 24.229 5.4.1.2.2）。
+パスワードの作り方は端末と同じで、RES の代わりに XRES を使います。`AKAv1-MD5` なら XRES だけを、`AKAv2-SHA-256` なら XRES、IK、CK を使います。401 で示していない algorithm の response は、`check`（`internal/scscf/scscf.go`）が H(A1) を作る前に誤りとします。`registerAKA` は、ほかの誤った認証応答と同じく、チャレンジを消し、AUTHENTICATION_FAILURE の SAR を送って、403 で断ります（TS 24.229 5.4.1.2.3A）。S-CSCF は、作った H(A1) で Digest を計算して端末の response と比べ、一致すれば SAR で HSS に登録を知らせます（TS 24.229 5.4.1.2.2）。
 
 ![200 OK が P-CSCF の 5064 番から端末の 5062 番へ戻り、アソシエーションが確立する](figures/09-volte.answer.ok.svg)
 
