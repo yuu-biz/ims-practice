@@ -355,7 +355,46 @@ func drawMap(m *deck.Model, s *deck.Scene) *Diagram {
 		}
 		return area
 	}
+	// The events of one direction of a pair of nodes that some step
+	// draws together get lanes side by side; the others share a lane.
+	// The lines are placed first, so that the box of a process keeps
+	// off the lines drawn with it, such as the tip of the message that
+	// its node takes.
 	shapes := map[string]EventShape{}
+	sides := map[string][2]float64{}
+	lanes := map[[2]string]map[string]int{}
+	for _, id := range s.Events() {
+		e, shape := eventShape(m, id, numbers)
+		if e.Kind.Inside() || e.Kind == deck.EventProcess {
+			continue
+		}
+		key := [2]string{e.From, e.To}
+		if lanes[key] == nil {
+			lanes[key] = map[string]int{}
+		}
+		k := 0
+		for lane := true; lane; {
+			lane = false
+			for other, l := range lanes[key] {
+				if l == k && drawnTogether(s, other, id) {
+					k, lane = k+1, true
+				}
+			}
+		}
+		lanes[key][id] = k
+		shape.lane = k
+		x1, y1, x2, y2, sx, sy := laneLine(boxes[e.From], boxes[e.To], k, shape.Undirected)
+		shape.X1, shape.Y1, shape.X2, shape.Y2 = x1, y1, x2, y2
+		shapes[id], sides[id] = shape, [2]float64{sx, sy}
+	}
+	crossesLine := func(b Box, id string) bool {
+		for other, l := range shapes {
+			if l.Kind != deck.EventProcess && drawnTogether(s, other, id) && b.crosses(l.X1, l.Y1, l.X2, l.Y2) {
+				return true
+			}
+		}
+		return false
+	}
 	for _, id := range s.Events() {
 		e, shape := eventShape(m, id, numbers)
 		if e.Kind != deck.EventProcess {
@@ -376,11 +415,15 @@ func drawMap(m *deck.Model, s *deck.Scene) *Diagram {
 		for extra := 1.0; extra <= 3; extra++ {
 			candidates = append(candidates, Box{cx - w/2, b.Y + b.H + 10 + extra*(processH+6), w, processH})
 		}
+		// The first place that keeps clear of the lines too; where every
+		// place is on a line, the first that keeps clear of the boxes.
 		shape.Box = candidates[0]
-		for _, c := range candidates {
-			if free(c, id) {
-				shape.Box = c
-				break
+		placed := false
+		for _, clearOfLines := range []bool{true, false} {
+			for _, c := range candidates {
+				if !placed && free(c, id) && !(clearOfLines && crossesLine(c.grow(3, 3), id)) {
+					shape.Box, placed = c, true
+				}
 			}
 		}
 		taken = append(taken, claim{shape.Box.grow(3, 3), id})
@@ -388,37 +431,19 @@ func drawMap(m *deck.Model, s *deck.Scene) *Diagram {
 		shape.LabelW, shape.LabelH = w, processH
 		shapes[id] = shape
 	}
-	// The events of one direction of a pair of nodes that some step
-	// draws together get lanes side by side; the others share a lane.
-	lanes := map[[2]string]map[string]int{}
 	for _, id := range s.Events() {
-		e, shape := eventShape(m, id, numbers)
-		if e.Kind.Inside() {
+		e, ok := m.Event(id)
+		if !ok || e.Kind.Inside() {
 			continue
 		}
+		shape := shapes[id]
 		if e.Kind == deck.EventProcess {
-			shape = shapes[id]
 			d.Events = append(d.Events, shape)
 			d.Bounds = d.Bounds.union(shape.Box)
 			continue
 		}
-		key := [2]string{e.From, e.To}
-		if lanes[key] == nil {
-			lanes[key] = map[string]int{}
-		}
-		k := 0
-		for lane := true; lane; {
-			lane = false
-			for other, l := range lanes[key] {
-				if l == k && drawnTogether(s, other, id) {
-					k, lane = k+1, true
-				}
-			}
-		}
-		lanes[key][id] = k
-		shape.lane = k
-		x1, y1, x2, y2, sx, sy := laneLine(boxes[e.From], boxes[e.To], k, shape.Undirected)
-		shape.X1, shape.Y1, shape.X2, shape.Y2 = x1, y1, x2, y2
+		x1, y1, x2, y2 := shape.X1, shape.Y1, shape.X2, shape.Y2
+		sx, sy := sides[id][0], sides[id][1]
 		sizeLabel(&shape, false)
 		placeLabel(&shape, x1, y1, x2, y2, sx, sy, labelLift(shape, sx, sy), labelSpots, func(b Box) float64 { return cover(b, id) })
 		taken = append(taken, claim{shape.LabelBox().grow(2, 2), id})
@@ -651,6 +676,30 @@ func (d *Diagram) storyNodes(step deck.Step, before []string) []string {
 
 func (b Box) overlaps(o Box) bool {
 	return b.X < o.X+o.W && o.X < b.X+b.W && b.Y < o.Y+o.H && o.Y < b.Y+b.H
+}
+
+// crosses reports whether the segment from (x1, y1) to (x2, y2) passes
+// through the box, by clipping it to each of its sides in turn.
+func (b Box) crosses(x1, y1, x2, y2 float64) bool {
+	t0, t1 := 0.0, 1.0
+	dx, dy := x2-x1, y2-y1
+	for _, side := range [4][2]float64{{-dx, x1 - b.X}, {dx, b.X + b.W - x1}, {-dy, y1 - b.Y}, {dy, b.Y + b.H - y1}} {
+		p, q := side[0], side[1]
+		switch {
+		case p == 0:
+			if q < 0 {
+				return false
+			}
+		case p < 0:
+			t0 = max(t0, q/p)
+		default:
+			t1 = min(t1, q/p)
+		}
+		if t0 > t1 {
+			return false
+		}
+	}
+	return true
 }
 
 func (b Box) contains(x, y float64) bool {
