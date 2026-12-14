@@ -38,7 +38,7 @@ What changed with LTE, the 4G radio, is that its access network (E-UTRAN) does n
 
 TS 23.002 3.3a describes IMS as the core network elements that provide multimedia services, such as voice, video and text, delivered over the PS domain. And 4.1 of TS 23.228 (V18.12.0) says that IMS is independent of the CS domain: a network does not need a CS domain to build IMS.
 
-Making calls through IMS over LTE is called **VoLTE** (Voice over LTE). The 5G radio (NR) and core network (5GC) also carry only packets, and calls over them are called **VoNR** (Voice over NR). TS 23.228 4.0 gives GPRS (the packets of 2G and 3G), EPC with E-UTRAN (4G) and 5GS (5G) as examples of access that IMS can use. Across generations of access, IMS takes on calls in the same way.
+Making calls through IMS over LTE is called **VoLTE** (Voice over LTE). The 5G radio (NR) and core network (5GC) also carry only packets, and calls over them are called **VoNR** (Voice over NR). TS 23.228 4.0 gives GPRS (the packets of 2G and 3G), EPC (the 4G packet core) with E-UTRAN (the 4G radio access network), and 5GS (5G) as examples of access that IMS can use. Across generations of access, IMS takes on calls in the same way.
 
 ## Mechanisms for the move away from circuits
 
