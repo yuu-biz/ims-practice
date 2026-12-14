@@ -208,7 +208,7 @@ func (s *SCSCF) notifyApplicationServers(req *sip.Message, reg Registration, exp
 
 S-CSCF がこの関数を呼ぶのは、登録を受け付けたとき、UE が解除したとき（Expires 0）、網が登録を取り消したときです。期限切れでは呼びません。TS 24.229 5.4.1.7 が第三者 REGISTER を送る場面に期限切れは入っておらず、アプリケーションサーバーは第三者 REGISTER の Expires で期限を知っているからです（TS 23.218 6.3）。
 
-![S-CSCF が IP-SM-GW に第三者 REGISTER を送る。From と Contact は S-CSCF、To は利用者、本文に MSISDN が入る](figures/04-registration.third-party.register.svg)
+![S-CSCF が IP-SM-GW に第三者 REGISTER を送る。From と Contact は S-CSCF、To は利用者、本文に利用者の電話番号（MSISDN）が入る](figures/04-registration.third-party.register.svg)
 
 第三者 REGISTER の Request-URI は iFC の ServerName、From と Contact は S-CSCF、To は利用者の既定の識別子、Expires は UE に返したのと同じ 3600 です。本文は `application/3gpp-ims+xml` で、iFC の ServiceInfo の MSISDN `12025550101` が入ります（TS 24.229 5.4.1.7A）。
 
@@ -431,7 +431,7 @@ UE が期限までに再登録しないと、登録の期限が切れます。S-
 
 購読そのものが更新されずに期限を迎えたときも、S-CSCF はその時点の状態で最後の NOTIFY を送ります（RFC 6665 4.2.1.4）。理由は `timeout` です。登録の期限がすでに過ぎていれば、contact は `terminated` の `expired` になります。
 
-知らせることと消すことの順は、SAR に応答が来なかったときに効きます。そのとき S-CSCF には、SAR が HSS に届かなかったのか、SAA だけが失われたのかが分かりません。登録が終わったことを HSS に知らせるものも、ほかにありません。そのときは、`tellTimeoutDeregistration` が HSS は応答しなかったと返し、登録は保存先に残り、この処理は誤りを返します。誤りで終わった期限は、リースが切れる 15 秒ほどあとに、次にその期限のリースを取得した台がもう一度処理し、同じ SAR を送り直します。HSS は、この SAR を 1 回受け取っても 2 回受け取っても、利用者を Not Registered にします（TS 29.228 6.1.2.1）。残った登録は、`Expires` が過ぎているので、そのあいだも登録先ではありません。
+知らせることと消すことの順は、SAR に応答が来なかったときに効きます。そのとき S-CSCF には、SAR が HSS に届かなかったのか、SAA だけが失われたのかが分かりません。登録が終わったことを HSS に知らせるものも、ほかにありません。そのときは、`tellTimeoutDeregistration` が HSS は応答しなかったと返し、登録は保存先に残り、この処理は誤りを返します。S-CSCF は複数台で動き、どの台も 1 秒ごとに、期限の来たものを保存先から探します。同じ期限を 2 台が処理しないように、台は期限ごとに 15 秒の一時的な処理の権利（リース）を取ってから処理します（[複数台と障害で引き継ぐもの](design-shared-state.md#期限を別の台が処理する)）。誤りで終わった期限は、リースが切れる 15 秒ほどあとに、次にその期限のリースを取得した台がもう一度処理し、同じ SAR を送り直します。HSS は、この SAR を 1 回受け取っても 2 回受け取っても、利用者を Not Registered にします（TS 29.228 6.1.2.1）。残った登録は、`Expires` が過ぎているので、そのあいだも登録先ではありません。
 
 送り直しは、次のどれかで止まります。
 
@@ -447,7 +447,7 @@ NOTIFY を受けた P-CSCF は、解除のときと同じく UE の IP の対応
 
 利用者の登録を終わらせるのは、UE だけではありません。運用者が HSS から加入を削除すると、HSS は利用者を登録している S-CSCF に RTR（Registration-Termination-Request、Cx のコマンド 304）を送ります（TS 29.228 6.1.3）。User-Name はプライベートユーザ識別子で、Deregistration-Reason の Reason-Code は PERMANENT_TERMINATION（0）です。
 
-![HSS が RTR を送り、S-CSCF は登録を消して rejected の NOTIFY を P-CSCF と UE に送り、RTA を返す](figures/04-registration.failures.rejected.svg)
+![HSS が RTR を送り、S-CSCF は登録を消して rejected の NOTIFY を P-CSCF と UE に送り、RTA を返す。IP-SM-GW への第三者 REGISTER は図に描いていない](figures/04-registration.failures.rejected.svg)
 
 S-CSCF は、Reason-Code から、NOTIFY で UE に伝える `event` を決めます（TS 24.229 5.4.1.5）。
 
