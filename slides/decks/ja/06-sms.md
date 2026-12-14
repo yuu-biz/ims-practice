@@ -357,7 +357,7 @@ events:
     fields:
       - Result-Code: DIAMETER_SUCCESS (2001)
       - Origin-Host: UE 2 の IP-SM-GW。HSS がその応答を返す
-      - IP-SM-GW-Name: UE 2 を担当する IP-SM-GW。R5 で登録したもの
+      - IP-SM-GW-Name: UE 2 を担当する IP-SM-GW。登録のときに HSS に書いたもの
       - User-Name: UE 2 の IMSI ではなく MT Correlation ID
   - id: ofa
     msg: OFA
@@ -2081,6 +2081,15 @@ steps:
     text: |
       SC は status report を、ふつうのショートメッセージと同じ経路で送信者に届けます。
       status report は受信者に届いたことを伝えます。
+  - id: all
+    title: 6 通の MESSAGE を全体で見る
+    whole: true
+    active: ''
+    detail: []
+    checkpoint: true
+    text: |
+      202 と 200 は MESSAGE が届いたことを、submit report と delivery report の RP-ACK はショートメッセージを引き受けたことを伝えます。
+      status report は、受信者に届いたことをあとから送信者に伝えます。
 ```
 
 | 順 | 向き | ボディ | 手順 |
@@ -2090,7 +2099,7 @@ steps:
 | 3 | IP-SM-GW から UE 2 | RP-DATA と SMS-DELIVER | 8 から 10 |
 | 4 | UE 2 から IP-SM-GW | delivery report。RP-ACK と SMS-DELIVER-REPORT | 11 と 12 |
 | 5 | IP-SM-GW から UE 1 | status report。RP-DATA と SMS-STATUS-REPORT | 14 |
-| 6 | UE 1 から IP-SM-GW | delivery report。RP-ACK | 15 |
+| 6 | UE 1 から IP-SM-GW | delivery report。RP-ACK と SMS-DELIVER-REPORT | 15 |
 
 - 6 通はそれぞれ別の Call-ID を持ちます。
 - SIP の応答（202 と 200）は、MESSAGE が届いたことしか伝えません。ショートメッセージがどうなったかは、報告の MESSAGE が伝えます。
