@@ -1247,7 +1247,7 @@ units:
       - TS 29.338 V19.3.0 6.2.1
       - TS 29.311 6.1.4.4.1
     evidence: [code, test]
-    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
+    verified: 5791177f3c8ebf93f1850e43572096518f8ea5e5
   - id: sms-routing
     question:
       ja: S-CSCF はどの要求を IP-SM-GW に渡し、SC は受信者を受け持つ IP-SM-GW をどう知るのか
@@ -1299,7 +1299,7 @@ units:
       - RFC 6733 6.1.3, 6.1.9, 6.2.2, 7.1.3
       - RFC 3841 7.2.4
     evidence: [code, test]
-    verified: 45f2658e0fcde0782d67ae52247526406b4ff3f6
+    verified: 5791177f3c8ebf93f1850e43572096518f8ea5e5
   - id: sms-holding
     question:
       ja: 受信者が受け取れないとき、SC と HSS は何を覚え、何が送り直しと預かりの終わりを決めるのか
@@ -1349,7 +1349,7 @@ units:
       - TS 29.311 6.1.4.4.1
       - TS 29.338 V19.3.0 5.2.2, 5.2.3, 5.2.3.1, 5.2.3.2, 5.2.3.3, 5.2.3.4, 5.3.3.8, 5.3.3.19, 7.3.3
     evidence: [code, test]
-    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
+    verified: 5791177f3c8ebf93f1850e43572096518f8ea5e5
   - id: intro-phone-call
     question:
       ja: 番号を押すと、なぜ相手が鳴って音声が届くのか
