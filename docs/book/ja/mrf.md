@@ -323,28 +323,17 @@ AS は会議のフォーカスであり、通知サービスでもあります�
 
 会議を抜けた参加者は、会議が続いているあいだなら戻れます。フォーカスの Contact で知った会議の URI に INVITE を送ります（TS 24.147 5.3.1.4.1）。この INVITE は、その利用者が行うほかの発信と同じ経路を通ります。S-CSCF は発信側のサービスのために、この INVITE を `sescase=orig` の P-Served-User を付けて AS に渡します。B2BUA の AS は、同じ URI に宛てた新しい INVITE を S-CSCF に返し、S-CSCF は DNS でフォーカスを見つけます。そのため AS には、同じ Request-URI の INVITE が 2 回届きます。
 
-AS は P-Served-User の有無で 2 つを見分けます。
+AS は P-Served-User の有無で 2 つを見分けます。この判断は、AS が INVITE を受けたときに最初に動く `serve` の冒頭にあります。関数の全体と、P-Served-User の無い INVITE が会議の URI 宛てでなければ 403 で断ることは、[iFC と MMTel AS の付加サービス](mmtel.md#as-は-p-served-user-で側を知る) の章で読みました。会議に関わるのは次の分岐です。
 
 [internal/mmtel/call.go](../../../internal/mmtel/call.go)
 
 ```go
-func (as *AS) serve(in *sip.IncomingCall) {
-	req := in.Request
-	log := as.log.With("call_id", req.Get("Call-ID"))
-	// TS 24.229 5.7.1.3A: the S-CSCF names the served user in
-	// P-Served-User, and this S-CSCF always adds the session case. A
-	// request without one came by no filter criterion. The INVITE to a
-	// conference URI comes that way, by DNS (conference.go).
 	served, err := sip.ParsePServedUser(req.Get("P-Served-User"))
 	if err != nil || served.SessionCase == sip.SessionCaseNone {
 		if _, ok := as.conferenceID(req.RequestURI); ok {
 			as.joinConference(in, log)
 			return
 		}
-		log.Info("INVITE without a served user and its session case", "p_served_user", req.Get("P-Served-User"))
-		in.Reject(403, as.warning("No served user"))
-		return
-	}
 ```
 
 フォーカスに INVITE を届けるのはフィルタ条件ではなく DNS なので、フォーカス宛ての INVITE には P-Served-User がありません。`served.SessionCase` が空で、Request-URI が会議の URI なら、`joinConference` に進みます。P-Served-User があれば、利用者のサービスのための INVITE として扱い、B2BUA として同じ URI に送り返します。
