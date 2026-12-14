@@ -357,6 +357,11 @@ func (p *parser) event(at int, r rawEvent, m *Model) (Event, error) {
 			if name == "" || value == "" {
 				return fail("a field has a name and a value")
 			}
+			// The name is drawn as it is written, so markup in it would show
+			// as its marks.
+			if spans, err := parseInline(name); err != nil || len(spans) != 1 || spans[0] != (Span{Text: name}) {
+				return fail("the name of a field %q is plain text; inline markup goes in its value", name)
+			}
 			spans, err := p.inline(at, value)
 			if err != nil {
 				return Event{}, err
