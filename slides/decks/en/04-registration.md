@@ -684,6 +684,7 @@ events:
     do: forgets the stored S-CSCF
     at: hss
     fields:
+      - when: an initial registration, with the user Not Registered
       - next attempt: starts again from DIAMETER_FIRST_REGISTRATION
   - id: rtr
     msg: RTR

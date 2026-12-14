@@ -264,7 +264,7 @@ How a re-registration REGISTER that the network reorders is handled is in [Why a
 
 ### When the answer is wrong
 
-![When the answer does not match, the S-CSCF answers 403, sends a SAR with AUTHENTICATION_FAILURE, and the HSS removes the S-CSCF it recorded](figures/04-registration.failures.forbidden.svg)
+![When the answer to an initial registration does not match, the S-CSCF answers 403, sends a SAR with AUTHENTICATION_FAILURE, and the HSS removes the S-CSCF it recorded](figures/04-registration.failures.forbidden.svg)
 
 With a wrong password, everything up to the second REGISTER goes as in a normal registration, and the paths part at the check of the answer in the S-CSCF. The S-CSCF answers 403 and sends a SAR with AUTHENTICATION_FAILURE (9) (TS 24.229 5.4.1.2.3B). At an initial registration, the HSS removes the serving S-CSCF it recorded (TS 29.228 6.1.2.1), and the next attempt starts again from DIAMETER_FIRST_REGISTRATION. The difference between 401 and 403 was in [Why a UE sends REGISTER twice](registration-two-registers.md).
 
@@ -283,7 +283,11 @@ A REGISTER without a Contact changes nothing in the registration. It asks the S-
 	}
 ```
 
-`answerQuery` returns a 200 OK with the stored Contact, and what is left of its expiry in the `expires` of the Contact (step 8 of RFC 3261 10.3). A user with no registration gets a 200 OK without a Contact, and no binding is made. Either way, the Contact and the expiry of the binding stay as they are, and no NOTIFY and no third-party REGISTER go out: there is no change to tell the subscribers. No SAR goes to the HSS either, and that is this implementation's choice. TS 24.229 5.4.1.2.2 and 5.4.1.2.2A step 5 have the S-CSCF send a SAR once it has checked the answer to the challenge, with no exception for a REGISTER without a Contact; RFC 3261 10.3 step 6 skips only the update of the bindings. Taken as written, the SAR would carry `REGISTRATION` for a user with no registration, and the HSS would hold as Registered a user whom the S-CSCF holds no binding for. The guide lists the SAR left out in [What this project simplifies](../../guide/en/registration.md#what-this-project-simplifies). Without it, for a user with no registration, the HSS keeps what the MAR of the challenge left: the name of the S-CSCF, with the authentication marked as pending (TS 29.228 6.3.1). Only a SAR takes that mark away (TS 29.228 6.1.2.1). So a later REGISTER with `*` and Expires 0 gets the stored name in the UAA of the I-CSCF (TS 29.228 6.1.1.1), and the S-CSCF, with no contact to remove, answers 481 where the same REGISTER before the fetch got 403 (TS 24.229 5.4.1.4.1). TS 24.229 5.1.1.4.1 says that a UE can fetch its bindings at any time after its initial registration has been completed, and describes no fetch by a user who is not registered; this implementation adds no handling for that case. The Expires header of this request is not an interval, so the S-CSCF does not read it. The I-CSCF does not read it either, and asks the HSS with a UAR of `REGISTRATION` whatever it holds. The P-CSCF passes this 200 OK to the UE and leaves the IP association as it is.
+`answerQuery` returns a 200 OK with the stored Contact, and what is left of its expiry in the `expires` of the Contact (step 8 of RFC 3261 10.3). A user with no registration gets a 200 OK without a Contact, and no binding is made. Either way, the Contact and the expiry of the binding stay as they are, and no NOTIFY and no third-party REGISTER go out: there is no change to tell the subscribers.
+
+The Expires header of this request is not an interval, so the S-CSCF does not read it. The I-CSCF does not read it either, and asks the HSS with a UAR of `REGISTRATION` whatever it holds. The P-CSCF passes this 200 OK to the UE and leaves the IP association as it is.
+
+No SAR goes to the HSS either, and that is this implementation's choice. TS 24.229 5.4.1.2.2 and 5.4.1.2.2A step 5 have the S-CSCF send a SAR once it has checked the answer to the challenge, with no exception for a REGISTER without a Contact; RFC 3261 10.3 step 6 skips only the update of the bindings. Taken as written, the SAR would carry `REGISTRATION` for a user with no registration, and the HSS would hold as Registered a user whom the S-CSCF holds no binding for. The guide lists the SAR left out in [What this project simplifies](../../guide/en/registration.md#what-this-project-simplifies). Without it, for a user with no registration, the HSS keeps what the MAR of the challenge left: the name of the S-CSCF, with the authentication marked as pending (TS 29.228 6.3.1). Only a SAR takes that mark away (TS 29.228 6.1.2.1). So a later REGISTER with `*` and Expires 0 gets a different answer after the fetch than before it. Before the fetch, the HSS holds no serving S-CSCF, so the UAA fails and the I-CSCF answers 403 (TS 24.229 5.3.1.3). After the fetch, the UAA of the I-CSCF carries the stored name (TS 29.228 6.1.1.1), and the REGISTER reaches the S-CSCF. The S-CSCF has no contact to remove, so it answers 481 (TS 24.229 5.4.1.4.1). TS 24.229 5.1.1.4.1 says that a UE can fetch its bindings at any time after its initial registration has been completed, and describes no fetch by a user who is not registered; this implementation adds no handling for that case.
 
 ## How a registration ends
 
@@ -337,7 +341,7 @@ The I-CSCF changes the User-Authorization-Type of the UAR, since the REGISTER ha
 	}
 ```
 
-TS 29.228 gives the UAR a type for an interval of zero and for one that is not. It gives none for an interval that cannot be read, such as an Expires that does not read or a `*` without an Expires of 0, and no text names the response to such a REGISTER. Answering it with 400 before the HSS is asked is the choice of this implementation: the I-CSCF claims no interval that the REGISTER did not state, and the REGISTER gets the same answer whether the user is registered or not. An `expires` parameter of the Contact that does not read is another case. RFC 3261 10.2 recommends (`SHOULD`) taking it as 3600, so the REGISTER goes on as a registration for an hour. The parameter still decides over the Expires header (RFC 3261 10.3 step 7), so a Contact with `;expires="0"` beside an `Expires: 0` registers for an hour instead of deregistering.
+TS 29.228 6.1.1 gives the UAR a type for an interval of zero and for one that is not. It gives none for a REGISTER whose interval cannot be read, such as one with an Expires that does not read or a `*` without an Expires of 0. Of these, RFC 3261 10.3 step 6 has the registrar refuse a REGISTER that puts a `*` together with an interval other than zero with a 400 (`MUST`). This implementation answers 400 to any REGISTER whose interval cannot be read, at the I-CSCF before the HSS is asked. Refusing it at the I-CSCF without asking the HSS is the choice of this implementation: the I-CSCF claims no interval that the REGISTER did not state, and the REGISTER gets the same answer whether the user is registered or not. An `expires` parameter of the Contact that does not read is another case. RFC 3261 10.2 recommends (`SHOULD`) taking it as 3600, so the REGISTER goes on as a registration for an hour. The parameter still decides over the Expires header (RFC 3261 10.3 step 7), so a Contact with `;expires="0"` beside an `Expires: 0` registers for an hour instead of deregistering. The value of an `expires` parameter is digits only (`c-p-expires` and `delta-seconds` in RFC 3261 25.1), so a quoted `"0"` does not fit it and does not read.
 
 The deregistration with an Expires of 0 gets a UAR with DE_REGISTRATION (1) (TS 29.228 6.1.1). The HSS returns the name of the serving S-CSCF, and the I-CSCF sends the REGISTER there. In `register` of the S-CSCF, a request with an Expires of 0 takes this branch before any challenge.
 
@@ -361,9 +365,9 @@ The deregistration with an Expires of 0 gets a UAR with DE_REGISTRATION (1) (TS 
 	}
 ```
 
-A deregistration of a user with no registration gets 481 before any authentication. A registration past its expiry counts as none here, even while the S-CSCF has not handled that expiry yet. With a registration and an `integrity-protected` of `ip-assoc-yes`, the S-CSCF goes on to `deregister` without a new challenge (TS 24.229 5.4.1.4.1). The IP association shows that this UE registered correctly through the P-CSCF. A deregistering request without `ip-assoc-yes` gets past this branch and is challenged with a 401, as any other REGISTER.
+A deregistration of a user with no registration gets 481 before any authentication. A registration past its expiry counts as none here, even while the S-CSCF has not handled that expiry yet. With a registration and an `integrity-protected` of `ip-assoc-yes`, the S-CSCF goes on to `deregister` without a new challenge (TS 24.229 5.4.1.4.1). The IP association shows that this UE registered correctly through the P-CSCF. A deregistration that a UE with IMS AKA sends over the protected path (an `integrity-protected` of `yes`) goes on without a new challenge too (TS 24.229 5.4.1.2.2 step 2). A deregistering request with neither mark gets past this branch and is challenged with a 401, as any other REGISTER. When it carries a correct answer to the pending challenge, it goes on to `deregister` once that answer is checked.
 
-`deregister` checks that the Contact is the stored binding, and answers 481 if it is not. Then it checks that the request is not out of order ([Why a late deregistration does not remove a newer registration](registration-stale-deregistration.md)), and sends the HSS a SAR with Server-Assignment-Type USER_DEREGISTRATION (5). These lines run after the SAA has returned success.
+`deregister` checks that a Contact other than `*` is the stored binding, and answers 481 if it is not. A deregistration with `*` is compared with no binding. Then it checks that the request is not out of order ([Why a late deregistration does not remove a newer registration](registration-stale-deregistration.md)), and sends the HSS a SAR with Server-Assignment-Type USER_DEREGISTRATION (5). These lines run after the SAA has returned success.
 
 [internal/scscf/scscf.go](../../../internal/scscf/scscf.go)
 
@@ -396,7 +400,6 @@ When the UE does not register again before the expiry, the registration expires.
 [internal/scscf/scscf.go](../../../internal/scscf/scscf.go)
 
 ```go
-	}
 	// Under the lock, the registration may have ended or been refreshed
 	// since its expiry came up.
 	if !ok || time.Now().Before(reg.Expires) {
@@ -499,7 +502,7 @@ Suppose the user whose subscription was removed sends a REGISTER again. The HSS 
 | The expiry passes | S-CSCF | None | SAR with TIMEOUT_DEREGISTRATION | `expired` | None | Does not register again by itself |
 | The HSS removes the subscription | HSS | None | RTR (PERMANENT_TERMINATION) and RTA. No SAR | `rejected` | Expires 0 | Does not register again, and releases its dialogs |
 | The HSS changes the serving S-CSCF | HSS | None | RTR (SERVER_CHANGE) and RTA | `deactivated` | Expires 0 | Makes a new initial registration |
-| A third-party REGISTER fails, and the iFC is SESSION_TERMINATED | S-CSCF | None | SAR with ADMINISTRATIVE_DEREGISTRATION | `rejected` | Expires 0 | Does not register again |
+| A third-party REGISTER fails, and the iFC is SESSION_TERMINATED | S-CSCF | None | SAR with ADMINISTRATIVE_DEREGISTRATION | `rejected` | Expires 0 | Does not register again, and releases its dialogs |
 
 The iFC of this setup is SESSION_CONTINUED, so the case of the last row does not happen here. The HSS of this setup sends an RTR with SERVER_CHANGE when the operator changes the default identity of a registered user. When every identity is barred, it is PERMANENT_TERMINATION, as for the removal of the subscription.
 
@@ -520,12 +523,12 @@ The iFC of this setup is SESSION_CONTINUED, so the case of the last row does not
 | A re-registration of another Contact | `accept` | The new binding replaces the old | `registered` with a new id, and `unregistered` for the old binding | TS 24.229 5.4.2.1.2 |
 | The answer is wrong | `register` of the S-CSCF | At an initial registration the HSS removes the serving S-CSCF. At a re-registration the registration stays | 403, a SAR with AUTHENTICATION_FAILURE | TS 24.229 5.4.1.2.3B, TS 29.228 6.1.2.1 |
 | The REGISTER has no Contact | `register` of the I-CSCF, then `accept` and `answerQuery` | None | A UAR with `REGISTRATION` whatever the Expires holds, and a 200 OK with the stored Contact and the expiry left. No SAR, no NOTIFY, no third-party REGISTER | RFC 3261 10.2.3, 10.3 |
-| The interval of a REGISTER with a Contact cannot be read: a Contact that is no name-addr, a `*` without an Expires of 0, or an Expires that does not read with no `expires` parameter | `register` of the I-CSCF | None | 400, with no UAR | A choice of this implementation: TS 29.228 6.1.1 names no UAR type for it (RFC 3261 21.4.1) |
+| The interval of a REGISTER with a Contact cannot be read: a Contact that is no name-addr, a `*` without an Expires of 0, or an Expires that does not read with no `expires` parameter | `register` of the I-CSCF | None | 400, with no UAR | Refusing it at the I-CSCF is a choice of this implementation: TS 29.228 6.1.1 names no UAR type for it. A `*` with an interval other than zero gets 400 by RFC 3261 10.3 step 6 (RFC 3261 21.4.1) |
 | The `expires` parameter of the Contact of a REGISTER does not read | `sip.RequestedExpires` | The binding, as for 3600 | A UAR with `REGISTRATION`, and a 200 OK with `expires=3600`, or the S-CSCF's maximum if that is shorter | RFC 3261 10.2 (`SHOULD`) |
 | A deregistration with no registration, or one past its expiry | `register` of the S-CSCF | None | 481 | TS 24.229 5.4.1.4.1 |
-| A deregistration with `ip-assoc-yes` | `register` of the S-CSCF | None | On to `deregister` without a new challenge | TS 24.229 5.4.1.4.1 |
-| A deregistration without `ip-assoc-yes` | `register` of the S-CSCF | A challenge is stored | 401 | TS 24.229 5.4.1.4.1 |
-| The Contact of a deregistration is not the binding | `deregister` | None | 481 | TS 24.229 5.4.1.4.1 |
+| A deregistration with `ip-assoc-yes`, or with the `yes` of IMS AKA protection | `register` of the S-CSCF | None | On to `deregister` without a new challenge | TS 24.229 5.4.1.4.1, 5.4.1.2.2 step 2 |
+| A deregistration with neither mark that answers no pending challenge | `register` of the S-CSCF | A challenge is stored | 401 | TS 24.229 5.4.1.4.1 |
+| The Contact of a deregistration is not `*` and not the binding | `deregister` | None | 481 | TS 24.229 5.4.1.4.1 |
 | The SAA of a deregistration succeeds, or the user is registered at another S-CSCF | `deregister` | The registration is removed | A 200 OK with `expires=0`, a NOTIFY with `unregistered`, a third-party REGISTER with Expires 0 | TS 24.229 5.4.1.4.1, TS 29.228 8.1.2 |
 | The SAA of a deregistration does not come, or fails | `deregister` | The registration stays | 500 | TS 29.228 6.1.2.1 |
 | The expiry has passed | `registrationExpired` | The registration is removed once the HSS answers | A NOTIFY with `expired`, a SAR with TIMEOUT_DEREGISTRATION | TS 24.229 5.4.2.1.2, TS 29.228 6.1.2 |
