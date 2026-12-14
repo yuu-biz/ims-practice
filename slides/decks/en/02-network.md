@@ -42,6 +42,7 @@ events:
   - {id: sh-mmtel, rel: Sh, from: mmtel, to: hss, proto: Diameter}
   - {id: sgd, rel: SGd, from: ipsmgw, to: sc, proto: Diameter}
   - {id: s6c, rel: S6c, from: sc, to: hss, proto: Diameter}
+  - {id: s6c-ipsmgw, rel: S6c, from: hss, to: ipsmgw, proto: Diameter}
   - {id: rx, rel: Rx, from: pcscf, to: epc, proto: Diameter}
   # HTTP, H.248 and the media
   - {id: ut, rel: Ut, from: ue, to: mmtel, proto: HTTP}
@@ -260,7 +261,7 @@ steps:
     text: The settings of the user, its number, and the password for Ut are read and written.
   - id: sms
     title: SGd and S6c for SMS
-    show: [sgd, s6c]
+    show: [sgd, s6c, s6c-ipsmgw]
     focus: [ipsmgw, sc, hss]
     checkpoint: true
     text: SGd carries the short messages themselves; S6c which node serves the recipient, and which SC holds messages for it.
@@ -277,6 +278,7 @@ steps:
   I-CSCF   --- Cx  ---> HSS <--- Cx  --- S-CSCF
   IP-SM-GW --- Sh  ---> HSS <--- Sh  --- MMTel AS
   IP-SM-GW --- SGd ---> SC  --- S6c ---> HSS
+  IP-SM-GW --- S6c ---> HSS
   P-CSCF   --- Rx  ---> PCRF (inside the EPC stub)
 ```
 
@@ -285,7 +287,7 @@ steps:
 | Cx | a CSCF and the HSS | which S-CSCF serves the user, the authentication data, the user profile |
 | Sh | an AS and the HSS | the settings of a user, its number, the password it uses on Ut |
 | SGd | the IP-SM-GW and the SC | the short message itself, from a UE and to one |
-| S6c | the SC and the HSS | which node serves the recipient, and which SCs hold short messages for a user who can take them again |
+| S6c | the SC and the HSS, the IP-SM-GW and the HSS | which node serves the recipient, and which SCs hold short messages for a user who can take them again; from the IP-SM-GW, how each delivery ended |
 | Rx | the P-CSCF and the PCRF | authorisation for the media of a call, and word when that media is lost |
 
 - Seven connections, all to port 3868, and each one opens with a CER and a CEA before its first question. The capture guide's table lists them.
@@ -362,7 +364,7 @@ steps:
     text: ENUM, the media relay and both sides of one call are in the deck on the call, and in the book in "From a number to the other phone".
   - id: sms
     title: SMS goes over ISC, Sh, SGd and S6c
-    only: [isc-ipsmgw, sh-ipsmgw, sgd, s6c]
+    only: [isc-ipsmgw, sh-ipsmgw, sgd, s6c, s6c-ipsmgw]
     active: ''
     focus: [scscf, ipsmgw, sc, hss]
     text: Read it in the deck on SMS, and in the book in "Delivering SMS and reporting on it".
@@ -393,7 +395,7 @@ steps:
     text: Read it in the deck on interconnection, and in the book in "Interconnection between networks".
   - id: whole
     title: The introduction goes through the whole map first
-    only: [gm, mw-p-i, mw-i-s, isc-mmtel, isc-ipsmgw, mr, mx, ici, cx-i, cx-s, sh-ipsmgw, sh-mmtel, sgd, s6c, rx, ut, mp, iq, izi]
+    only: [gm, mw-p-i, mw-i-s, isc-mmtel, isc-ipsmgw, mr, mx, ici, cx-i, cx-s, sh-ipsmgw, sh-mmtel, sgd, s6c, s6c-ipsmgw, rx, ut, mp, iq, izi]
     active: ''
     whole: true
     text: |

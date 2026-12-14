@@ -745,7 +745,8 @@ units:
     setup: deploy/compose, softphone UEs that register with SIP Digest; UE 1 registers and calls UE 2 through the P-CSCF, the I-CSCF, the S-CSCF, the HSS, the MMTel AS and the media relay
     chapter: overview
     scenes: [02-network/jobs, 02-network/sip-points, 02-network/diameter-points, 04-registration/overview, 05-call/overview, 05-call/media]
-    code: []
+    code:
+      - cmd/ims/main.go:roleApplications
     tests:
       - internal/ue/ue_test.go:TestRegisterRefreshAndDeregisterThroughTheWholeIMS
       - internal/ue/call_test.go:TestCallThroughTheWholeIMS
@@ -756,7 +757,7 @@ units:
       - TS 29.333, TS 29.334
       - RFC 3263, RFC 6116
     evidence: [code, test]
-    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
+    verified: 4d979f078ed24cf4cf26ab0aeb2cf63c7f75a4ca
   - id: overview-roles-by-configuration
     question:
       ja: 役割を設定で選ぶとはどういうことで、台数を増やすときに何を意味するのか
@@ -772,10 +773,11 @@ units:
     tests:
       - internal/config/config_test.go:TestParseCombinedRoles
       - internal/config/config_test.go:TestParseRejects
+      - internal/config/dea_test.go:TestParseDEARejects
     standards:
       - TS 23.228 V20.1.0
     evidence: [code, test]
-    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
+    verified: 4d979f078ed24cf4cf26ab0aeb2cf63c7f75a4ca
   - id: observing-observed-and-inferred
     question:
       ja: キャプチャとラボのシーケンス図は、それぞれ何を観測し、何を推定しているのか
