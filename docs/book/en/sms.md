@@ -53,6 +53,8 @@ SIP only takes the place of what carries these two layers. The Content-Type of t
 
 ## Three kinds of "received"
 
+The IP-SM-GW and the SC hand short messages to each other over SGd, a Diameter interface. The request that hands the sender's short message to the SC is the OFR, and its answer the OFA. The request with which the SC hands a short message on for delivery to the recipient is the TFR, and its answer the TFA.
+
 ![Between UE 1 and UE 2 there are six MESSAGEs. The 202 and 200 are the answers to each MESSAGE; the OFA and the submit report are the SC's acceptance; the delivery report and the TFA are the outcome of the delivery; the last status report says that the message reached the recipient](figures/06-sms.overview.all.svg)
 
 The figure leaves out the CSCFs and draws only what passes between the UEs, the IP-SM-GW, the SC and the HSS. UE 1 sent one short message, but there are six independent MESSAGE requests in the figure. Each has its own Call-ID. Following just the first one would miss the delivery status that reaches UE 1 later.
@@ -188,7 +190,7 @@ DefaultHandling says what happens when the AS does not answer. The operator choo
 
 After its 202, the IP-SM-GW checks the RP-DATA: that RP-DA is the number of its SC, that the SMS-SUBMIT inside decodes, and that P-Asserted-Identity has a tel URI of the sender. The S-CSCF adds the tel URI as a second P-Asserted-Identity when it serves the sender (TS 24.229 5.4.3.2). The SC deals with the sender by telephone number, and the IP-SM-GW passes that number on (TS 24.341 5.3.1.2 NOTE 2).
 
-The IP-SM-GW hands the SMS-SUBMIT to the SC in an OFR (MO-Forward-Short-Message, SGd; TS 23.204 6.3, TS 29.338 6.2.1). Before the SC takes it, it asks the HSS with an SRR (Send-Routing-Info-for-SM, S6c) whether a user has the recipient's number. TS 23.040 8.2.2 lets the SMS-IWMSC make that query as an option. There it retrieves the recipient's IMSI from the HLR to check that an SMS interworking agreement exists, and returns an error when the HLR returns one. This SC uses the query to refuse a number that the HSS does not know. For UE 2, which has an IP-SM-GW registered, the HSS does not answer the query itself but forwards it to that IP-SM-GW, which answers in its place; [Until the SC delivers it](#until-the-sc-delivers-it-delivery-report-and-tfa) shows how.
+The IP-SM-GW hands the SMS-SUBMIT to the SC in an OFR (MO-Forward-Short-Message, SGd; TS 23.204 6.3, TS 29.338 6.2.1). Before the SC takes it, it asks the HSS with an SRR (Send-Routing-Info-for-SM, S6c) whether a user has the recipient's number. TS 23.040 8.2.2 lets the SMS-IWMSC make that query as an option. There it retrieves the recipient's IMSI from the HLR (the subscriber database of 2G and 3G) to check that an SMS interworking agreement exists, and returns an error when the HLR returns one. This SC uses the query to refuse a number that the HSS does not know. For UE 2, which has an IP-SM-GW registered, the HSS does not answer the query itself but forwards it to that IP-SM-GW, which answers in its place; [Until the SC delivers it](#until-the-sc-delivers-it-delivery-report-and-tfa) shows how.
 
 ![The IP-SM-GW hands the message to the SC in an OFR; the SC checks the recipient's number with the HSS in an SRR, the HSS forwards it to UE 2's IP-SM-GW, whose SRA comes back with its address and an MT Correlation ID, so the SC takes the message on in the OFA](figures/06-sms.sc-accept.ofa.svg)
 
@@ -224,7 +226,7 @@ The IP-SM-GW turns this answer into the submit report.
 | --- | --- | --- |
 | A registered subscriber | Takes it on | RP-ACK, with TP-SCTS in the SMS-SUBMIT-REPORT |
 | A subscriber who is not registered (`+12025550103`) | Takes it on; the delivery finds the user absent, and the SC holds it | RP-ACK |
-| No subscriber has the number (`+12025550198`) | Refuses: the SRA is DIAMETER_ERROR_USER_UNKNOWN (5001) | RP-ERROR with RP-Cause 1 (unassigned number) and TP-FCS 0xC3 (invalid SME address) |
+| No subscriber has the number (`+12025550198`) | Refuses: the SRA is DIAMETER_ERROR_USER_UNKNOWN (5001) | RP-ERROR with RP-Cause 1 (unassigned number) and TP-FCS 0xC3 (invalid SME address; an SME is anything that sends or receives short messages) |
 
 A sender who mistyped the number learns of the failure in the submit report, without waiting for a status report. `TestRefusals` in `internal/smsc/smsc_test.go` checks the answer and the TP-FCS of each case in which the SC refuses, among them the number that no user has.
 
