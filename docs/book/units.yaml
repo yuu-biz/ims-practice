@@ -591,6 +591,8 @@ units:
       - internal/ibcf/call.go:rollBack
       - internal/ibcf/call.go:noteOffer
       - internal/ibcf/call.go:callStays
+      - internal/ibcf/call.go:agree
+      - internal/ibcf/call.go:notPassedOn
       - internal/sip/indialog.go:lost
     tests:
       - internal/imsalg/answer_test.go:TestRollback
@@ -648,6 +650,8 @@ units:
       - internal/ibcf/interleave_internal_test.go:TestReINVITEAnsweredInAReliable183ThatFailsGoesBackToBeforeIt
       - internal/ibcf/interleave_internal_test.go:TestReINVITEAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt
       - internal/ibcf/interleave_internal_test.go:TestUPDATEAnsweredAfterTheErrorOfItsReINVITE
+      - internal/ibcf/interleave_internal_test.go:TestPRACKAfterTheFailureOfItsReINVITEChangesNothing
+      - internal/ibcf/refusedanswer_test.go:TestRefusedAnswerWithinTheCallEndsTheCall
       - internal/sip/indialog_test.go:TestA481WithinTheDialogEndsTheCall
       - internal/sip/reinviteprack_test.go:TestPRACKOfAReINVITEThatGets481EndsTheCall
     standards:
