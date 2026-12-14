@@ -67,6 +67,7 @@ events:
     fields:
       - P-Served-User: "`<sip:+12025550101@…>;sescase=orig;regstate=reg`"
       - Route: "`<sip:mmtel.…:5060;lr>,<sip:scscf.…:5060;lr;odi=...>`"
+      - Record-Route: "`<sip:scscf.…:5060;lr>`"
   - id: as1-served
     do: served user と場合を決める
     at: as1
@@ -1033,7 +1034,7 @@ steps:
     show: [c1-s-as1]
     zoom: [scscf, hss, as1]
     checkpoint: true
-    text: 送り先は条件の ServerName です。S-CSCF は P-Served-User と、ODI を付けた Route を追加します。
+    text: 送り先は条件の ServerName です。S-CSCF は P-Served-User と、ODI を付けた Route を追加します。INVITE はダイアログを作るので、自分の URI を入れた Record-Route も追加します。
   - id: default
     title: AS が応答しないとき
     show: [scscf-default]

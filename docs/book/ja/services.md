@@ -111,7 +111,7 @@ INVITE の 4 つの条件は、要求が利用者の何であるか（session ca
 
 S-CSCF は条件を優先度の小さい順に並べ、上から照らし合わせます。UE 1 が UE 2 に電話をかけると、INVITE は発信側の S-CSCF で優先度 10 の条件に一致します。
 
-![S-CSCF が UE 1 の INVITE を iFC と照らし合わせ、P-Served-User と ODI 付きの Route を追加して MMTel AS に送る](figures/07-mmtel.ifc.send.svg)
+![S-CSCF が UE 1 の INVITE を iFC と照らし合わせ、P-Served-User と ODI 付きの Route と Record-Route を追加して MMTel AS に送る](figures/07-mmtel.ifc.send.svg)
 
 S-CSCF が AS に送る INVITE には、AS を呼ぶためのヘッダが 2 つ加わります。1 つは Route です。先頭に AS、その次に ODI を付けた S-CSCF 自身の URI が入ります。
 

@@ -10,6 +10,8 @@ It is for people who have made phone calls but do not know mobile networks, core
 
 ## Four parts
 
+The right-hand column uses terms that the chapters of each part explain for the first time, such as packet core, reference point, header and capture. You need not know them yet. After finishing a part, come back to the table to check what you can now explain.
+
 | Part | The question it answers | What you can explain after reading it |
 | --- | --- | --- |
 | Introduction | In one call, what goes where, and who does what | The paths of signalling and voice, circuits and packets, how radio access, the packet core and IMS share the work, how to read the standards, connecting versus registering, a first registration, one call |
@@ -44,6 +46,7 @@ The last line of every figure says what it was drawn from.
 | Basis line | Meaning |
 | --- | --- |
 | A schematic of what this implementation does, drawn from the guide | What this implementation does, in the order and with the values checked in the guide and the code |
+| The structure of this implementation's code: how its packages, types and interfaces relate | How the code of this implementation is put together; not an order of signals but the relations of packages, types and interfaces |
 | A schematic of the procedure of the specification, a schematic of the architecture of the specification | A procedure or architecture that the specifications define; not limited to this implementation |
 | An example made up to explain the idea | An example made up for the explanation; the values are shortened and are not those of this configuration |
 

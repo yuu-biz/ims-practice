@@ -1526,11 +1526,11 @@ steps:
 
 ```ladder
 volte10, P-CSCF, PCRF, volte12
-volte10 -> P-CSCF: INVITE // curr:qos local none
-P-CSCF -> volte12: INVITE。各 S-CSCF と AS を通る
+volte10 -> P-CSCF -> volte12: INVITE // curr:qos local none。各 S-CSCF と AS を通る
 P-CSCF <-- volte12: 183 // conf:qos remote sendrecv
 P-CSCF <-> PCRF: 両側の AAR と AAA // ベアラを 1 つずつ
-volte10 <-- P-CSCF: 183。続いて PRACK とその 200
+volte10 <-- P-CSCF: 183
+volte10 -> P-CSCF -> volte12: PRACK // 200 が同じ経路で戻る
 volte10 -> P-CSCF -> volte12: UPDATE // curr:qos local sendrecv
 volte10 <-- P-CSCF <-- volte12: 200 (UPDATE) // 両方の区間が sendrecv
 volte10 <-- P-CSCF <-- volte12: 180 // ここで初めて

@@ -444,6 +444,7 @@
 | 音声を運ぶ dedicated bearer | bearer を、Book と同じ「ベアラ」（デフォルトベアラ、専用ベアラ、EPS ベアラ）と書くように改めた。シーンの題と手順書の見出しもそれに合わせ、リンクのアンカーを付け替えた。意味は変えていない | 訂正 | `slides/decks/ja/09-volte.md#音声を運ぶ専用ベアラ` | `音声を運ぶ dedicated bearer` |
 | 音声を運ぶ dedicated bearer | bearer を、Book と同じ「ベアラ」（デフォルトベアラ、専用ベアラ、EPS ベアラ）と書くように改めた。シーンの題と手順書の見出しもそれに合わせ、リンクのアンカーを付け替えた。意味は変えていない | 訂正 |  | `../../../docs/guide/ja/volte.md#bearer` |
 | プリコンディション（資源がそろうまで鳴らさない） | bearer を、Book と同じ「ベアラ」（デフォルトベアラ、専用ベアラ、EPS ベアラ）と書くように改めた。シーンの題と手順書の見出しもそれに合わせ、リンクのアンカーを付け替えた。意味は変えていない | 訂正 |  | `P-CSCF <-> PCRF: 両側の AAR と AAA // bearer を 1 つずつ` |
+| プリコンディション（資源がそろうまで鳴らさない） | 文字のシーケンス図で、PRACK とその 200 を volte10 と P-CSCF のあいだの行にしか書いていなかった。PRACK は着信側の端末まで届き、200 も同じ経路で戻るので、PRACK を volte12 まで届く行にした。スライドの高さに収めるため、INVITE の 2 行を 1 行にまとめ、各 S-CSCF と AS を通ることを注記に移した | 訂正 |  | `volte10 <-- P-CSCF: 183。続いて PRACK とその 200`、`volte10 -> P-CSCF: INVITE // curr:qos local none`、`P-CSCF -> volte12: INVITE。各 S-CSCF と AS を通る` |
 | 網が bearer を落とす | bearer を、Book と同じ「ベアラ」（デフォルトベアラ、専用ベアラ、EPS ベアラ）と書くように改めた。シーンの題と手順書の見出しもそれに合わせ、リンクのアンカーを付け替えた。意味は変えていない | 訂正 |  | `../../../docs/guide/ja/volte.md#網が-bearer-を落とす` |
 | bearer が落ちたときの見え方 | bearer を、Book と同じ「ベアラ」（デフォルトベアラ、専用ベアラ、EPS ベアラ）と書くように改めた。シーンの題と手順書の見出しもそれに合わせ、リンクのアンカーを付け替えた。意味は変えていない | 訂正 | `slides/decks/ja/09-volte.md#ベアラが落ちたときの見え方` | `bearer が落ちたときの見え方` |
 | IR.92 が求めること | bearer を、Book と同じ「ベアラ」（デフォルトベアラ、専用ベアラ、EPS ベアラ）と書くように改めた。シーンの題と手順書の見出しもそれに合わせ、リンクのアンカーを付け替えた。意味は変えていない | 訂正 |  | `bearer を失ったら網がセッションを終える` |
@@ -480,6 +481,7 @@
 | Next session | 2 つの境界と 5GC の 5QI の話は、アクセス網の境界のスライドと、本の 5GC の節に移した。網間接続の手順書へのリンクは作っていないもののスライドに残した | 移動 | `slides/decks/en/09-volte.md#the-boundary-between-the-ue-and-the-access-network-in-the-code`、`slides/decks/en/09-volte.md#what-is-not-built`、`docs/book/en/access-and-borders.md#about-the-parts-of-a-5gc`、`docs/guide/en/volte.md#clean-up` | `5QI 5`、`PolicyControl`、`the interconnect guide`、`--profile phones` |
 | Next session | 後片付けのコマンドは、手順書の「後片付け」のものに任せた。手順書のものは `phones` のプロファイルも止め、イメージは残す | 訂正 | `docs/guide/en/volte.md#clean-up` | `docker compose --profile ue --profile volte down --rmi all -v --remove-orphans` |
 | The identities in the capture | キャプチャの 4 行と、IMSI がどの要求にも現れないことを確かめるフィルタは、識別子のシーンの詳しい説明に移した。S-CSCF が P-Associated-URI を並べること、端末が最初の URI を既定の識別子として覚えること、P-CSCF が P-Asserted-Identity を入れることは、シーンの段階とフィールドで見せる | 統合 | `slides/decks/en/09-volte.md#identity` | `P-Associated-URI`、`P-Preferred-Identity`、`frame contains "sip:001010000000010@ims"` |
+| Preconditions (no ringing until the resources are there) | 文字のシーケンス図で、PRACK とその 200 を volte10 と P-CSCF のあいだの行にしか書いていなかった。PRACK は着信側の端末まで届き、200 も同じ経路で戻るので、PRACK を volte12 まで届く行にした。スライドの高さに収めるため、INVITE の 2 行を 1 行にまとめ、各 S-CSCF と AS を通ることを注記に移した | 訂正 |  | `volte10 <-- P-CSCF: 183, then the PRACK and its 200`、`volte10 -> P-CSCF: INVITE // curr:qos local none`、`P-CSCF -> volte12: INVITE, through the S-CSCFs and the ASs` |
 
 ## ja/10-interconnect.md
 
