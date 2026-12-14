@@ -30,7 +30,7 @@ A design that takes nodes out can only choose on top of what the standards fix. 
 | A request with no answer may be sent again to another peer with the T flag, and the receiver tells duplicates apart by the End-to-End Identifier and the Origin-Host (RFC 6733 5.5.4) | A request in flight moves to the next instance, and the same request may arrive twice |
 | DIAMETER_TOO_BUSY may be used only when a request names one server and that server cannot serve it (RFC 6733 7.1.3) | A request to the HSS that names no host cannot be refused with this answer |
 | A node takes connections on port 3868 at all times (RFC 6733 2.1) | To stop listening is to depart from the standard |
-| An IMS-AGW or MRFP tells its controllers that it goes out of service with a ServiceChange with the method `GRACEFUL` (TS 29.334 5.17.3.2, TS 23.333 8.30) | Taking a media relay out is, by the standard, told to its controllers over H.248 |
+| An IMS-AGW or MRFP tells its controllers that it goes out of service with a ServiceChange, an H.248 command, with the method `GRACEFUL` (TS 29.334 5.17.3.2, TS 23.333 8.30) | Taking a media relay out is, by the standard, told to its controllers over H.248 |
 
 The standards leave other things open: which work to refuse while out of service and which to carry on; what to count as users, and when to become `LOCKED`; whether a shut down has a deadline, and how long it is. This chapter compares the choices in that open part. A way that goes against the standard, such as answering DIAMETER_TOO_BUSY to requests that name no host, is not among them. Two points of this implementation still differ from the standard. The HSS and the SC stop listening while out of service, which is a deliberate departure. The media relay tells no controller that it is out of service, which is a simplification. Both are explained in the section on the choices of this implementation and its limits.
 
@@ -60,7 +60,7 @@ Each role has two states. The administrative state is set by the operator, and t
 | `SHUTTINGDOWN` | May serve only the users it has | On a shut down, while users are left |
 | `LOCKED` | Serves no one | On a lock; when a `SHUTTINGDOWN` role has no user left; when the deadline of a shut down has passed |
 
-![A role that gets a shut down refuses new work, and locks once no user is left or the deadline passes](illustrations/design-maintenance.svg)
+![A role that gets a shut down refuses new work, and becomes `LOCKED` once no user is left or the deadline passes](illustrations/design-maintenance.svg)
 
 The operational state is `ENABLED` or `DISABLED`. The S-CSCF and the I-CSCF, for example, are `DISABLED` while no instance of the HSS takes their Cx requests.
 
@@ -170,7 +170,7 @@ The P-CSCF refuses REGISTERs only, and among them lets the deregistrations throu
 	}
 ```
 
-A UE sends every request to the P-CSCF that it registered through, so the users of a P-CSCF do not move to another instance by themselves. A P-CSCF taken out refuses the REGISTERs that start or refresh a registration with 503, and waits for its UEs to register through another P-CSCF. Its Retry-After of 300 s is longer than the UE's Timer F (128 s), because TS 24.229 5.1.1.2.1 has a UE that gets a 503 with a Retry-After longer than that treat its P-CSCF as unavailable. No specification gives the 300 s; it is this implementation's choice.
+A UE sends every request to the P-CSCF that it registered through, so the users of a P-CSCF do not move to another instance by themselves. A P-CSCF taken out refuses the REGISTERs that start or refresh a registration with 503, and waits for its UEs to register through another P-CSCF. Its Retry-After of 300 s is longer than the UE's Timer F (128 s, 64 times the T1 of 2 s that TS 24.229 Table 7.7.1 gives the UE), because TS 24.229 5.1.1.2.1 has a UE that gets a 503 with a Retry-After longer than that treat its P-CSCF as unavailable. No specification gives the 300 s; it is this implementation's choice.
 
 The HSS cannot refuse in a response as SIP does. The CSCFs and the application servers reach the HSS over Diameter connections, so the HSS acts on the connections instead.
 
@@ -233,7 +233,7 @@ When the HSS cannot read its store, it answers each request with DIAMETER_UNABLE
 
 The SC holds its short messages in the store, per recipient. Any instance takes a short message, and any instance delivers it. What ties a piece of work to one instance is only the lease on a recipient that an instance holds while it attempts a delivery.
 
-An SC taken out of service finishes the delivery attempt it is making. After that it claims neither the next short message of that recipient nor any other recipient. In the store that recipient is due at once, and an instance in service delivers the rest. A `LOCKED` SC still takes an OFR that arrives on a connection it has, and puts the short message in the store; an instance in service delivers it. When no other instance shares the store, the SC holds what arrives until it is unlocked.
+An SC taken out of service finishes the delivery attempt it is making. After that it claims neither the next short message of that recipient nor any other recipient. In the store that recipient is due at once, and an instance in service delivers the rest. A `LOCKED` SC still takes an OFR that arrives on a connection it has, and puts the short message in the store; an instance in service delivers it. The SC does not refuse an OFR by its administrative state, so it takes as ever an OFR that arrives after it becomes `LOCKED` and before it sends the DPR to each peer. A request that arrives on a connection after the DPR is not handled. When no other instance shares the store, the SC holds what arrives until it is unlocked.
 
 On a lock, and when the deadline of a shut down passes, the node closes its connections, so a TFR that waits for its TFA gets no answer. The SC takes that as a system failure that may pass, and keeps the short message for its next retry. Stopped in order, the SC cuts its attempts short and hands their recipients at once to an instance in service. When its process disappears, nobody claims the recipient until the lease runs out; then another instance takes it over.
 
@@ -243,7 +243,7 @@ When the contents of the store are lost, the short messages that were held are g
 
 ## An orderly stop is not a drain
 
-A node that gets SIGTERM stops in this order.
+To refuse new work and stop once the work in progress has ended is to drain. A node that gets SIGTERM stops in this order.
 
 [cmd/ims/main.go](../../../cmd/ims/main.go)
 
@@ -286,7 +286,7 @@ The ways to take a node out fall into four. This implementation combines them pe
 
 ## What this implementation chooses, and its limits
 
-- **The HSS and the SC do not listen on port 3868 while out of service.** RFC 6733 2.1 requires a node to take connections on this port at all times. This implementation departs from that, only while the node is out of service. The `REBOOTING` it sent says that the node is about to reboot (5.4.3), and a rebooting node holds no socket either, so a refused connection and another attempt after Tc are what the peer expects. It is a deliberate departure from the standard, not a choice the standard leaves open.
+- **The HSS and the SC do not listen on port 3868 while out of service.** RFC 6733 2.1 requires a node to take connections on this port at all times. This implementation departs from that, only while the node is out of service. The `REBOOTING` it sent says that the node is about to reboot (5.4.3), and a rebooting node holds no socket either, so a refused connection and another attempt after Tc, the timer that waits before connecting again (RFC 6733 2.1), are what the peer expects. It is a deliberate departure from the standard, not a choice the standard leaves open.
 - **The media relay tells no controller that it is out of service.** A real IMS-AGW or MRFP tells its controllers with a ServiceChange with the method `GRACEFUL`. Here a controller learns of it when its next `Add` is refused (a `SIMPLIFIED:` in the code; TS 29.334 5.17.3.2, TS 23.333 8.30).
 - **An MMTel AS created again does not carry on the calls of its earlier process.** It answers the requests within them with 481 (a `SIMPLIFIED:` in the code; RFC 3261 12.2.2).
 - **The IBCF ends the calls of an earlier process only in an instance that comes back under the same name.** The records of an instance that never comes back stay in the store (a `SIMPLIFIED:` in the code; TS 24.229 5.10.2.4, 5.10.3.4).
