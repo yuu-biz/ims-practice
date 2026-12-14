@@ -318,7 +318,7 @@ events:
       - the side that sends: the dialog in network B
   # When the two agreements do not match
   - id: ibcfb-codec
-    do: remove the codecs the peer does not take
+    do: remove the codecs the agreement does not allow
     at: ibcf-b
     fields:
       - the codecs of network B's agreement: AMR-WB alone
@@ -654,7 +654,7 @@ events:
     fields:
       - Destination-Host: "`sc.ims.mnc001.mcc001.3gppnetwork.org`, from `service_centres`"
       - Destination-Realm: "`ims.mnc001.mcc001.3gppnetwork.org`, not a realm of network B"
-      - why DEA-B: the SC of network A has no connection to this HSS
+      - why DEA-B: the realm of the SC is not one of network B
   - id: abs-alr-nni
     msg: ALR
     from: dea-b
@@ -724,6 +724,7 @@ events:
     to: icscf-b
     proto: SIP
     fields:
+      - Contact: as it came, with `isfocus` on it
       - Record-Route: IBCF-B puts its own internal name in
   - id: conf-sub
     msg: SUBSCRIBE

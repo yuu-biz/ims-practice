@@ -318,7 +318,7 @@ events:
       - 新しく送る側: 網 B のダイアログ
   # 取り決めが食い違うとき
   - id: ibcfb-codec
-    do: 相手網が受けないコーデックを外す
+    do: 取り決めが認めないコーデックを外す
     at: ibcf-b
     fields:
       - 網 B の取り決めの codecs: AMR-WB だけ
@@ -654,7 +654,7 @@ events:
     fields:
       - Destination-Host: "`sc.ims.mnc001.mcc001.3gppnetwork.org`。`service_centres` から"
       - Destination-Realm: "`ims.mnc001.mcc001.3gppnetwork.org`。網 B の realm ではない"
-      - DEA-B に送る理由: 網 A の SC はこの HSS に接続していない
+      - DEA-B に送る理由: SC の realm が網 B のものではない
   - id: abs-alr-nni
     msg: ALR
     from: dea-b
@@ -724,6 +724,7 @@ events:
     to: icscf-b
     proto: SIP
     fields:
+      - Contact: 届いたまま。`isfocus` が付いている
       - Record-Route: IBCF-B が自分の内側の名前を入れる
   - id: conf-sub
     msg: SUBSCRIBE

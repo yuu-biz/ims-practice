@@ -19,7 +19,7 @@ IBCF は SIP を、TrGW はメディアを受け持ちます。Diameter Edge Age
 | 事業者どうしの取り決めを当て、合わない要求を応答で断る | IBCF | `Border.ExitRequest`、`Border.EntryRequest`、`ScreenMethod`、`NormalizeNumber`、`FilterCodecs` | [取り決めが決めること](#取り決めが決めること)、[取り決めが食い違うと IBCF が断る](#取り決めが食い違うと-ibcf-が断る) |
 | 取り決めの外にいる送り手からの要求を、応答せずに捨てる | IBCF | `IBCF.Screen` | [取り決めの外の送り手には応答しない](#取り決めの外の送り手には応答しない) |
 | 呼のメディアを自網の TrGW に通す | IBCF と TrGW | `throughTrGW` | [メディアは 2 つの TrGW を通る](#メディアは-2-つの-trgw-を通る) |
-| 網のあいだの Diameter を中継する | DEA | `RoutingTable.Lookup` | [網をまたぐショートメッセージ](#網をまたぐショートメッセージ) |
+| 網のあいだの Diameter を中継する | DEA | `Relay.relay`、`RoutingTable.Lookup` | [網をまたぐショートメッセージ](#網をまたぐショートメッセージ) |
 
 番号が相手網のものだと分かるのは、S-CSCF が番号を ENUM で引いたときです。応答が相手網のドメインの SIP URI なら、S-CSCF はその要求を自網の IBCF へ送ります。そこから先の 3 つの責務を、通話の例で先に見ておきます。
 
@@ -113,7 +113,7 @@ NAPTR 10 100 "u" "E2U+sip" "!^.*$!sip:+12025550151@ims.mnc002.mcc001.3gppnetwork
 	}
 ```
 
-`globalNumber` は、Request-URI が tel URI か、自網のドメインで `user=phone` を持つ SIP URI で、国際形式の番号のときに番号を返します。ENUM に応答が無ければ、S-CSCF は 404 を返します。標準ではそうした呼は BGCF から IMS の外へ出ますが、この構成には BGCF が無いためです。
+`globalNumber` は、Request-URI が tel URI なら、その番号を返します。SIP URI なら、自網のドメインで `user=phone` を持ち、番号が国際形式で、GRUU（`gr` パラメータの付いた URI）でないときだけ番号を返します。GRUU は利用者の 1 台の端末に届く URI なので、ENUM の結果に置き換えると、その端末ではなくパブリックユーザ識別子に宛てた要求になってしまうためです（RFC 5627 3.1）。ENUM に応答が無ければ、S-CSCF は 404 を返します。標準ではそうした呼は BGCF から IMS の外へ出ますが、この構成には BGCF が無いためです。
 
 続く `exitIBCF` が、相互接続の機能が要る宛先かを決めます（手順 11、12）。S-CSCF に IBCF の設定があり、AS が自分の Route を入れておらず、Request-URI のホストがアドレスでも自網のドメインでもないときに、IBCF の URI を返します。S-CSCF はそれを Route の先頭に入れ、今までどおり Record-Route に自分を入れます（手順 13）。設定 `ibcf` が無ければ、S-CSCF は網 B のドメインに自分で送ろうとし、網のあいだに届く経路が無いので、どこにも届きません。
 
@@ -186,8 +186,8 @@ func (b Border) ExitRequest(req *sip.Message) error {
 ```
 
 1. `screenRequest` が、メソッドと option tag を調べます（TS 24.229 5.10.6）。取り決めに無い任意のメソッドなら、ここで断ります。
-2. `RemoveNotApplicable` が、II-NNI で使わないヘッダを消します。
-3. `ApplyTrustDomain` が、信頼ドメインの外に出してはいけないヘッダを消します（TS 24.229 4.4）。2 つの事業者には取り決めがあるので、この構成では互いに信頼ドメインに入り（`trusted: true`、4.4.1）、P-Asserted-Identity は境界を越えます。P-Charging-Function-Addresses は、どの相手にも越えません（5.10.2.2 の手順 9）。
+2. `RemoveNotApplicable` が、II-NNI で使わないヘッダを消します。P-Charging-Function-Addresses もその 1 つで、どの相手にも越えません（5.10.2.2 の手順 9）。
+3. `ApplyTrustDomain` が、信頼ドメインの外に出してはいけないヘッダを消します（TS 24.229 4.4）。2 つの事業者には取り決めがあるので、この構成では互いに信頼ドメインに入り（`trusted: true`、4.4.1）、P-Asserted-Identity は境界を越えます。
 4. `RemoveReceivedRealm`、`ApplyPrivacy`、`ApplyHeaderRules` が、Via の received-realm のパラメータを外し、利用者が求めた秘匿と、事業者が決めたヘッダの規則（5.10.6.2）を当てます。この構成の規則は、網 A のソフトウェアの名前を出さないように User-Agent と Server を消します。
 5. `NormalizeNumbers` が、番号を取り決めの形に直します（TS 29.165 8.1）。
 6. `filterRequestBody` が、相手網が受けないコーデックを SDP から外します（TS 29.165 7.1）。音声のコーデックが 1 つも残らなければ 488 で断ります。
@@ -200,7 +200,7 @@ func (b Border) ExitRequest(req *sip.Message) error {
 
 ## 網 B に入って UE B1 に届くまで
 
-網のあいだの INVITE は、IBCF-B の外側に届きます。IBCF-B は、送信元のアドレス 172.28.2.10 が、設定（`ibcf.yaml`）で網 A の送信元として挙げた `sources` にあるので、網 A からの要求だと分かります。取り決め `network-a.yaml` を同じ順に当て、Route から自分の URI を外します（TS 24.229 5.10.3.2 の手順 1C）。Route が残っていないので、設定した I-CSCF へ、自分のダイアログで新しい INVITE を送ります（手順 4）。メディアも同じように TrGW-B に通すので、網 B に届く SDP は、TrGW-B で網の中に面したアドレス 172.28.1.91 を指します。
+網のあいだの INVITE は、IBCF-B の外側に届きます。IBCF-B は、送信元のアドレス 172.28.2.10 が、設定（`ibcf.yaml`）で網 A の送信元として挙げた `sources` にあるので、網 A からの要求だと分かります。取り決め `network-a.yaml` を入口の手順 `Border.EntryRequest` で当ててから、Route から自分の URI を外します（TS 24.229 5.10.3.2 の手順 1C）。入口の手順は出口と順が違います。最初の `CheckOrig` は、信頼ドメインの外の相手から、Route の先頭に `orig` を付けたダイアログの外の要求が届くと、403 で断ります。`RemoveReceivedRealm` と `ApplyPrivacy` は当てません。Route が残っていないので、設定した I-CSCF へ、自分のダイアログで新しい INVITE を送ります（手順 4）。メディアも同じように TrGW-B に通すので、網 B に届く SDP は、TrGW-B で網の中に面したアドレス 172.28.1.91 を指します。
 
 ![網 B の I-CSCF が user=phone の付いた SIP URI の Request-URI を tel:+12025550151 に直してから HSS に尋ねる](figures/10-interconnect.entry.tel.svg)
 
@@ -327,9 +327,30 @@ func NormalizeNumber(uri string, format NumberFormat, host string, p Profile) (s
 		}
 	}
 	if strings.HasPrefix(number, "+") {
+		// A global number has no phone-context (RFC 3966 3).
+		n.Params.Remove("phone-context")
+	}
+	if format == "" {
+		format = NumberFormatTel
+		if n.SIP != nil {
+			format = NumberFormatSIP
+		}
+	}
+	if format == NumberFormatTel {
+		return "tel:" + number + n.Params.String(), nil
+	}
+	u := sip.URI{Scheme: "sip", Host: host, Params: sip.Params{{Name: "user", Value: "phone"}}}
+	if n.SIP != nil {
+		u = *n.SIP
+	} else if host == "" {
+		return "", fmt.Errorf("interconnect: no host for %s as a SIP URI", uri)
+	}
+	u.User = number + n.Params.String()
+	return u.String(), nil
+}
 ```
 
-入力の URI が番号を表すとき、`phone-context` に合う規則があれば国際形式の頭を付けます。規則が無く、取り決めが国内形式の番号を認めていなければ `ErrLocalNumber` になり、呼び出し側の `NormalizeNumbers` が 404 にします（TS 24.229 5.10.1 の局所的な方針）。網 A の `network-b-local-numbers.yaml` は国内形式をそのまま通すので、IBCF-A では断られません。網 B の取り決めは認めないので、IBCF-B がここで断ります。
+入力の URI が番号を表すとき、`phone-context` に合う規則があれば国際形式の頭を付けます。規則が無く、取り決めが国内形式の番号を認めていなければ `ErrLocalNumber` になり、呼び出し側の `NormalizeNumbers` が 404 にします（TS 24.229 5.10.1 の局所的な方針）。国際形式の番号からは `phone-context` を外します。そのうえで、番号を `format` の形で書き直します。`format` は、出口では取り決めの `number_format`、入口では自網で番号を書く形です。tel なら tel URI に、sip なら `user=phone` を付けた SIP URI にし、空なら入力の形のままにします。SIP URI のホストは、入力が SIP URI ならそのホスト、tel URI なら `host` です。網 A の `network-b-local-numbers.yaml` は国内形式をそのまま通すので、IBCF-A では断られません。網 B の取り決めは認めないので、IBCF-B がここで断ります。
 
 コーデックの検査 `FilterCodecs` は、取り決めの `codecs` に無いペイロードの形式を、SDP の m= の行から外します。telephone-event は音声を運ばないので、それだけが残ったストリームも使えないものとして数えます。使っていたストリームに音声のコーデックが 1 つも残らなければ、IBCF は 488 で断ります。コーデックの変換はしません。変換には TrGW にコーデックが要り、このプロジェクトのノードは AMR を符号化も復号もしないためです。
 
@@ -499,6 +520,12 @@ func (b *IBCF) ReleaseLeftovers(records []CallRecord) {
 		}
 		if err := b.store.DeleteCall(context.Background(), r.Instance, r.ID); err != nil {
 			// The record stays for the next process of the instance,
+			// whose BYEs get 481 and whose release finds no context.
+			log.Warn("cannot remove the record of the ended call", "error", err.Error())
+		}
+	}
+	wg.Wait()
+}
 ```
 
 記録ごとに、TrGW のコンテキストを解放し、2 つのダイアログ（`r.Home` が自網の側、`r.PeerSide` が相手網の側）のそれぞれで BYE を送り、記録を消します。BYE の CSeq は、`byeInLeftover` が記録の値より十分に大きくします。記録を書いたあとも、ダイアログが進んでいたかもしれないためです（RFC 3261 12.2.2）。応答される前の呼の記録にはダイアログが無いので、コンテキストだけを解放します。各台は自分の記録だけを読むので、網全体の呼を探し回る台はありません。
@@ -517,8 +544,8 @@ func (b *IBCF) ReleaseLeftovers(records []CallRecord) {
 | 取り決めに無い任意のメソッド | IBCF（`ScreenMethod`） | 要求を先へ送らない | `Allow` を付けた 405 | TS 29.165 Table 6.1。応答の形は TS 24.229 5.10.1 の局所的な方針で、この実装の選択 |
 | `+` で始まらない番号に合う規則が無く、取り決めが国内形式を認めない | IBCF（`NormalizeNumber`） | 要求を先へ送らない | 404 | TS 24.229 5.10.1 の局所的な方針で、この実装の選択 |
 | 使っていたストリームに音声のコーデックが 1 つも残らない | IBCF（`FilterCodecs`） | 要求を先へ送らない | 488 | TS 29.165 7.1。変換しないのは簡略化 |
-| 出口で取り決めの検査をすべて通る | IBCF-A（`Border.ExitRequest`） | TrGW-A に呼のコンテキスト。網 A と網 B のそれぞれにダイアログ | `c=` を 172.28.2.11 にし、Route に IBCF-B を入れた新しい INVITE。Record-Route に自分を入れない | TS 24.229 5.10.2.2 の手順 2B と NOTE 3、6.7.1.4.1 |
-| 送信元が相手網の `sources` にあり、自分の Route を外すと Route が残らない | IBCF-B（`Border.EntryRequest`） | TrGW-B に呼のコンテキスト。ダイアログ | 設定した I-CSCF へ新しい INVITE | TS 24.229 5.10.3.2 の手順 1C と 4 |
+| 出口で取り決めの検査をすべて通る | IBCF-A（`IBCF.prepare` が Route から自分を外し、相手網を選んで `Border.ExitRequest` を当てる。TrGW-A のコンテキストは `throughTrGW` が作る） | TrGW-A に呼のコンテキスト。網 A と網 B のそれぞれにダイアログ | `c=` を 172.28.2.11 にし、Route に IBCF-B を入れた新しい INVITE。Record-Route に自分を入れない | TS 24.229 5.10.2.2 の手順 2B と NOTE 3、6.7.1.4.1 |
+| 送信元が相手網の `sources` にあり、自分の Route を外すと Route が残らない | IBCF-B（`IBCF.prepare` が `sources` で相手網を選び、`Border.EntryRequest` を当ててから Route を外す。TrGW-B のコンテキストは `throughTrGW` が作る） | TrGW-B に呼のコンテキスト。ダイアログ | 設定した I-CSCF へ新しい INVITE | TS 24.229 5.10.3.2 の手順 1C と 4 |
 | 送信元がどの相手網の `sources` にも無い | IBCF の SIP のスタック（`IBCF.Screen`） | トランザクションを作らず、何も保持しない。捨てた要求として数える | 何も応答しない。再送も同じ | この実装の選択 |
 | Request-URI が `user=phone` の SIP URI で、番号が `+` で始まり、GRUU でない | I-CSCF（`telURIOf`） | 変わらない | tel URI に置き換えてから LIR | TS 24.229 5.3.2.1 の手順 1 の b |
 | TrGW がある SDP を受け取らなかった | IBCF | 変わらない | その SDP を境界の向こうへ渡さない | TS 24.229 6.7.1.4.1 |
@@ -526,7 +553,7 @@ func (b *IBCF) ReleaseLeftovers(records []CallRecord) {
 | 会議の URI に宛てた、ダイアログの外の SUBSCRIBE | IBCF-B | 変わらない | 403。参加者はダイアログの中で購読し直す | 局所的な方針で、簡略化。購読し直すのは TS 24.147 5.3.1.2 |
 | 受信者の番号が、ほかの網が持つ番号の範囲にある | SC（`routeTo`） | 変わらない | Destination-Host の無い realm の SRR を自網の DEA へ送る。TFR も DEA を通す | TS 29.338 5.3.1.1.2、TS 23.003 19.2 |
 | 受信者の番号が、どの範囲にも入らない | SC（`routeTo`） | 変わらない | ショートメッセージを断る | 番号の範囲は簡略化 |
-| DEA に要求が届く | DEA（`RoutingTable.Lookup`） | 次の相手に付けた Hop-by-Hop Identifier で待ち受けの記録を残す。Route-Record を追加する | 接続している Destination-Host があればそこへ、無ければ経路表の順に送る | RFC 6733 6.1.5、6.1.6、6.1.9 |
+| DEA に要求が届く | DEA（`Relay.relay`、`RoutingTable.Lookup`） | 次の相手に付けた Hop-by-Hop Identifier で待ち受けの記録を残す。Route-Record を追加する | 接続している Destination-Host があればそこへ、無ければ経路表の順に送る | RFC 6733 6.1.5、6.1.6、6.1.9 |
 | SRR が利用者の IP-SM-GW 以外から届く | HSS | 変わらない | その IP-SM-GW へ SRR を回す | TS 29.338 5.3.1.1.3、TS 23.204 6.4 の NOTE 1 |
 | UE B1 がショートメッセージに 480 を返す | IP-SM-GW-B と HSS-B | UE B1 の message waiting data に網 A の SC のアドレス | TFR に DIAMETER_ERROR_ABSENT_USER。UE B1 が登録し直すと ALR | TS 23.204 6.5a の手順 17、6.5b、TS 29.338 5.3.1.2 |
 | 同じ名前で起動し直した台が、`Store` から呼の記録を読める | IBCF（`ReleaseLeftovers`） | 記録を消す | TrGW のコンテキストを解放し、2 つのダイアログに BYE を送る | TS 24.229 5.10.2.2 の手順 2、5.10.3.2 の手順 2 |
