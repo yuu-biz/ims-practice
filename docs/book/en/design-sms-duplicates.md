@@ -6,7 +6,7 @@ There is a similar gap on the delivery side: the message can reach the recipient
 
 This implementation has three mechanisms that keep the same work from being done twice. The first applies when the IP-SM-GW sends an OFR that got no answer to another SC instance. The SC tells the retransmission by the pair of Origin-Host and End-to-End Identifier, and returns the answer that the first instance left in the store. The second applies when several SC instances try to deliver to the same recipient. A lease per recipient lets only one instance at a time deliver. The third is that the IP-SM-GW ends one delivery only once. Whichever comes first, the delivery report or the end of the wait for it, the SC hears the outcome once.
 
-Each of them is a guarantee with conditions. After a TFR that got no answer, after an SMS-SUBMIT repeated with TP-RD set, after a delivery report that arrives after the IP-SM-GW has stopped waiting, and in some other cases, the recipient may get the same short message twice. This implementation cannot say "delivered exactly once under any failure". This chapter shows, one by one, the conditions under which delivery happens once, and the cases where it does not.
+Each of them is a guarantee with conditions. After a TFR that got no answer, after an SMS-SUBMIT repeated with TP-RD set (the mark that asks the SC to refuse a duplicate), after a delivery report that arrives after the IP-SM-GW has stopped waiting, and in some other cases, the recipient may get the same short message twice. This implementation cannot say "delivered exactly once under any failure". This chapter shows, one by one, the conditions under which delivery happens once, and the cases where it does not.
 
 The chapter goes through what the standards settle, the properties this implementation keeps, the places where an answer is lost and the mechanism for each, the options, the choices and limits of this implementation, and the conditions each option fits, in that order. It builds on [Delivering SMS and reporting on it](sms.md) and [What several nodes and failures hand over](design-shared-state.md).
 
@@ -37,7 +37,7 @@ As long as the key is the End-to-End Identifier, keeping the record longer than 
 This implementation is built so that the following properties hold when answers are lost or instances stop. Each of the sections below is a mechanism that keeps one of them.
 
 1. **One OFR is accepted once.** However many instances get OFRs with the same Origin-Host and End-to-End Identifier at once, only one puts the short message in the queue. A copy gets the first answer.
-2. **When a new request cannot be told from a copy, it is not accepted.** When a failure of the store keeps the SC from beginning the record, it refuses with SC congestion.
+2. **When a new request cannot be told from a copy, it is not accepted.** When a failure of the store keeps the SC from beginning the record, it refuses in the OFA, giving SC congestion as the reason.
 3. **Only one instance at a time attempts delivery to each recipient.** Only the instance that holds the right to deliver, the lease, sends a TFR.
 4. **A lease that has been taken over does not change the store.** An old instance that comes back late cannot change the queue of the instance that took over.
 5. **The SC hears the outcome of one delivery once.** Whichever of the delivery report, the response to a MESSAGE that failed, and the end of the wait for the report comes first, the delivery is ended once.
@@ -234,7 +234,7 @@ The tests check the following.
 
 | Test | Case | What it checks |
 | --- | --- | --- |
-| `TestTwoInstancesDeliverOnce` | A short message whose first attempt failed becomes due on two instances at once. The MME holds the TFR | Only the instance that claimed first sends a TFR. The other does nothing, as the recipient is under a lease. The TFRs are two: the first attempt and one retry |
+| `TestTwoInstancesDeliverOnce` | A short message whose first attempt failed becomes due on two instances at once. The delivery target that receives the TFR in the test (playing the MME) holds the TFR | Only the instance that claimed first sends a TFR. The other does nothing, as the recipient is under a lease. The TFRs are two: the first attempt and one retry |
 | `TestLeaseTakenOver` | The first instance stops while it holds the recipient | During the lease, the second instance sends no TFR. It sends one after the lease ends |
 | `TestAStoppingInstanceLeavesItsAttemptToAnother` | An instance is stopped while it waits for a TFA | The stopped instance does not count the attempt, and makes the recipient due at once. An instance in service delivers without waiting for the end of the lease |
 
@@ -351,7 +351,7 @@ The two procedures left out would prevent these duplicates if they were added.
 | Handling TP-RD at the SC (TS 23.040 9.2.3.6, 9.2.3.25) | The SMS-SUBMIT a handset repeats after a lost submit report | A record in the store that finds the earlier SMS-SUBMIT by sender and TP-MR | Only handsets that set TP-RD. TP-MR wraps from 255 to 0 |
 | Sending a TFR that got no answer again, with the same End-to-End Identifier and the T flag (RFC 6733 3, 5.5.4) | The delivery after a lost TFA | The request and its identifier kept with the queue | Only retransmissions within 4 minutes. A later retry is a new request |
 
-Handling TP-RD is behavior the standard asks for, as the table in [What the standards settle](#what-the-standards-settle) says. When the SC discards a repeat, it answers with an RP-ERROR that carries an SMS-SUBMIT-REPORT whose TP-FCS is `SM Rejected – Duplicate SM`. For compatibility with older handsets, an SC may also be set to answer with an RP-ACK.
+Handling TP-RD is behavior the standard recommends, as the table in [What the standards settle](#what-the-standards-settle) says. When the SC discards a repeat, it answers with an RP-ERROR that carries an SMS-SUBMIT-REPORT whose TP-FCS is `SM Rejected – Duplicate SM`. For compatibility with older handsets, an SC may also be set to answer with an RP-ACK.
 
 For copies of a TFR, the IP-SM-GW side is already there. When the IP-SM-GW gets a copy of a TFR with the same pair, it begins no delivery of its own and answers with the outcome of the first TFR's delivery (`TestTFRSentAgainToAnotherInstance` in `internal/ipsmgw/sgd_test.go`). What is missing is on the side of the SC. The current SC has whichever instance holds the recipient at the time make a new TFR for each attempt. To send a copy, the request and its identifier would have to be kept in the store with the queue, and an instance that takes over the lease would have to use them.
 
