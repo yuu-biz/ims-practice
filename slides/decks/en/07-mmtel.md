@@ -316,25 +316,25 @@ events:
     from: as2
     to: hss
     proto: Sh
-    note: (again)
+    note: (password)
   - id: ut-uda-cred2
     msg: UDA
     from: hss
     to: as2
     proto: Sh
-    note: (again)
+    note: (password)
   - id: ut-udr-doc2
     msg: UDR
     from: as2
     to: hss
     proto: Sh
-    note: (again)
+    note: (document)
   - id: ut-uda-doc2
     msg: UDA
     from: hss
     to: as2
     proto: Sh
-    note: (again)
+    note: (document)
   - id: as2-replace
     do: replaces the rule and checks it
     at: as2
@@ -835,7 +835,7 @@ events:
     do: decides how CW shows
     at: as2
     fields:
-      - The operator's setting: "`calling-user-receives-notification-his-call-is-waiting` is `false`"
+      - The operator's setting: The caller is not told (`false`)
       - Result: The Alert-Info goes; the 180 goes on
   - id: cw-180-as2-s
     msg: "180"
@@ -1369,6 +1369,7 @@ steps:
     title: The P-CSCF asserts who answered
     only: [ok-ue2-p, pcscf-tip]
     active: pcscf-tip
+    detail: [pcscf-tip]
     text: UE 2's P-CSCF puts the P-Called-Party-ID of the INVITE into the P-Asserted-Identity of the 200 OK.
   - id: tip
     title: UE 1 learns who answered (TIP)
@@ -1431,6 +1432,7 @@ steps:
     show: [oir-c3-s-p, oir-c3-p-ue2]
     active: oir-c3-p-ue2
     zoom: [pcscf, ue2]
+    detail: [scscf-strip, oir-c3-p-ue2]
     text: "It has the anonymous From and `Privacy: id`, and nothing that points to UE 1."
 ```
 
@@ -1508,7 +1510,7 @@ steps:
 | History-Info | Index 1 is UE 2; index 1.1 is UE 3, with `mp=1`. |
 | INVITE from the S-CSCF to the AS | `orig-cdiv`. UE 2's outgoing barring applies here. |
 
-- A call is diverted at most 5 times. After that, 480 with `Warning: 399`.
+- A call is diverted at most 5 times. After that, 480 (486 for CFB) with `Warning: 399`.
 - The causes are 302 for CFU, 486 for CFB, 408 for CFNR, 404 for CFNL and 503 for CFNRc (TS 24.604 Annex C). The guide's ladder has six dialogs, C1 to C6.
 - Why does UE 3's entry carry `Privacy=history`? UE 2's AS does not know whether UE 3 lets its identity be shown.
 
@@ -1778,7 +1780,7 @@ steps:
 
 - IR.92 asks for call waiting done by the UE, not the network (2.3.4).
   - The callee's UE sends a 180 with `Alert-Info: <urn:alert:service:call-waiting>`.
-  - The AS passes it on, or takes the Alert-Info out by the operator's setting.
+  - The AS passes it on, or takes the Alert-Info out by the operator's setting. The document of this network has `calling-user-receives-notification-his-call-is-waiting` set to `false`, so the caller is not told.
 - HOLD is a re-INVITE with `a=sendonly`. The AS passes it on to the other leg as it came.
 - `ue serve` takes a second call while it has one: it rings with that Alert-Info, and `POST /answer` holds the first call and takes the waiting one. `scripts/e2e-mrf.sh` shows CW in the capture, and the in-process tests `TestCommunicationWaiting`, `TestHoldThroughTheIMS` and `TestServeTwoCalls` check it.
 
