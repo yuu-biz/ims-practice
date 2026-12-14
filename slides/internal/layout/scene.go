@@ -247,8 +247,22 @@ func (b builder) fields(m *deck.Model, ids []string) []eventFields {
 }
 
 // EventHeading names an event and its ends, as the detail of a step
-// heads its fields: "UAA (Cx) HSS → I-CSCF".
+// heads its fields: "UAA (Cx) HSS → I-CSCF". The note of a message, as
+// its line carries it, tells apart two of the same name, such as
+// "UAA (2nd) (Cx) HSS → I-CSCF".
 func EventHeading(m *deck.Model, e deck.Event) string {
+	name, ends := EventHeadingParts(m, e)
+	if ends == "" {
+		return name
+	}
+	return name + "  " + ends
+}
+
+// EventHeadingParts splits the heading of a message or a relation into
+// its name, "UAA (2nd) (Cx)", and its ends, "HSS → I-CSCF", so that a
+// writer that wraps the heading can keep the names of the nodes on one
+// line. The heading of the other kinds of events is all name.
+func EventHeadingParts(m *deck.Model, e deck.Event) (name, ends string) {
 	label := deck.PlainText(e.Label)
 	n, _ := m.Node(e.Actor)
 	part := func(id string) string {
@@ -257,19 +271,23 @@ func EventHeading(m *deck.Model, e deck.Event) string {
 	}
 	switch e.Kind {
 	case deck.EventProcess:
-		return n.Label + ": " + label
+		return n.Label + ": " + label, ""
 	case deck.EventValue:
 		// "S-CSCF, 認証待ちの記録: N1"
-		return n.Label + ", " + part(e.AtPart) + ": " + label
+		return n.Label + ", " + part(e.AtPart) + ": " + label, ""
 	case deck.EventFlow:
-		return label + "  " + n.Label + ": " + part(e.FromPart) + " → " + part(e.ToPart)
+		return label + "  " + n.Label + ": " + part(e.FromPart) + " → " + part(e.ToPart), ""
+	}
+	name = label
+	if note := deck.PlainText(e.Note); note != "" {
+		name += " " + note
 	}
 	if e.Protocol != "" && e.Protocol != label {
-		label += " (" + e.Protocol + ")"
+		name += " (" + e.Protocol + ")"
 	}
 	from, _ := m.Node(e.From)
 	to, _ := m.Node(e.To)
-	return label + "  " + from.Label + " → " + to.Label
+	return name, from.Label + " → " + to.Label
 }
 
 const fieldNameShare = 0.42

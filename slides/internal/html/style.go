@@ -125,12 +125,14 @@ code, .mono, kbd { font-family: $MONO; }
   display: flex; flex-direction: column; gap: 10px; }
 .fields { padding: 10px 16px; border-top: 2px solid $ACCENT; background: $PAPER; }
 .fields h4 { border-bottom: 1px solid $RULE; padding-bottom: 6px; margin: 0 0 8px; font-size: 16px; line-height: 1.3; color: $INK; }
+.fields h4 .ends { white-space: nowrap; }
 .fields dl { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 0; }
 .fields dt { font: 13.5px/1.4 $MONO; color: $MUTED; overflow-wrap: anywhere; }
 .fields dd { margin: 0 0 6px; font-size: 18px; line-height: 1.4; font-weight: 600; color: $INK; overflow-wrap: anywhere; }
 /* Paired request and response fields share one vertical measure. */
 .detail:has(.fields:not([hidden]) ~ .fields:not([hidden])) { gap: 5px; }
 .detail:has(.fields:not([hidden]) ~ .fields:not([hidden])) .fields { padding: 6px 12px; }
+.detail:has(.fields:not([hidden]) ~ .fields:not([hidden])) h4 { padding-bottom: 4px; margin-bottom: 4px; }
 .detail:has(.fields:not([hidden]) ~ .fields:not([hidden])) dl { gap: 0; }
 .detail:has(.fields:not([hidden]) ~ .fields:not([hidden])) dd { margin-bottom: 2px; }
 .fields dd:last-child { margin-bottom: 0; }
