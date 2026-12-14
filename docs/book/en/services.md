@@ -113,7 +113,7 @@ The S-CSCF orders the criteria by priority, smallest first, and tries them from 
 
 ![The S-CSCF matches UE 1's INVITE against the iFCs, adds P-Served-User and a Route with the ODI, and sends it to the MMTel AS](figures/07-mmtel.ifc.send.svg)
 
-The INVITE that the S-CSCF sends to the AS gets two headers. One is Route: the AS first, then the S-CSCF's own URI with the ODI.
+The INVITE that the S-CSCF sends to the AS gets two headers for invoking the AS. One is Route: the AS first, then the S-CSCF's own URI with the ODI.
 
 ```text
 Route: <sip:mmtel.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>,<sip:scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr;odi=...>
@@ -127,7 +127,9 @@ The other is P-Served-User. It tells the AS whom the request is for, and in whic
 P-Served-User: <sip:+12025550101@ims.mnc001.mcc001.3gppnetwork.org>;sescase=orig;regstate=reg
 ```
 
-The code that makes these two headers, and how the AS reads the P-Served-User it gets, are in the chapter [iFC and the supplementary services of the MMTel AS](mmtel.md#the-as-learns-the-side-from-p-served-user).
+Besides these, the S-CSCF adds a Record-Route with its own URI when the request creates a dialog, as an INVITE does. TS 24.229 leaves it to operator policy whether a request to an AS in the trust domain is record-routed (5.4.3.2 step 13, 5.4.3.3 step 13), and this S-CSCF always adds it. So the later requests inside the dialog pass the S-CSCF too. How Record-Route decides the path of a dialog is in the chapter [Transactions, dialogs and media negotiation in a call](call-signaling.md#the-nodes-that-add-record-route-and-what-each-keeps-during-the-call).
+
+The code that makes Route and P-Served-User, and how the AS reads the P-Served-User it gets, are in the chapter [iFC and the supplementary services of the MMTel AS](mmtel.md#the-as-learns-the-side-from-p-served-user).
 
 ## When the AS sends the request back, the S-CSCF goes on with the next criterion
 
@@ -170,8 +172,9 @@ With forwarding, the AS acting for UE 2 sends the INVITE back to UE 3 instead of
 | --- | --- | --- |
 | The order of the iFCs, and how a request goes to an AS | TS 24.229 5.4.3.2 (originating) and 5.4.3.3 (terminating): by priority, with the AS and the S-CSCF with an ODI in Route | as the standard says |
 | `sescase` and `regstate` of P-Served-User | operator policy decides whether to add them | the S-CSCF always adds them |
+| Record-Route on a request to an AS | for an AS in the trust domain, operator policy decides whether to add it (TS 24.229 5.4.3.2 and 5.4.3.3, step 13) | the S-CSCF always adds it to a request that creates a dialog |
 | How an AS acts | an AS may act as a UA, a proxy or a B2BUA (TS 24.229 5.7) | the MMTel AS is a B2BUA for every service; the IP-SM-GW is a UA |
-| The settings that the AS reads | the AS may subscribe to changes of the settings (TS 29.364) | it does not subscribe and reads them for each call, a simplification that leaves out the subscription |
+| The settings that the AS reads | after an AS has read the settings from the HSS, it should subscribe to notifications of their changes (TS 29.364 8.1); the subscription is Sh-Subs-Notif, SNR and SNA in Diameter (TS 29.328 6.1.3) | it does not subscribe and reads them for each call, a simplification that leaves out the subscription |
 | Which calls an AS gets | the operator writes the iFCs | every INVITE of every subscriber goes through the MMTel AS |
 
 ## What the tests check
