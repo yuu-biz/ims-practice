@@ -38,7 +38,7 @@ I-CSCF を通って 183 が戻ってきたのに、その 183 を確認する PR
 
 たとえば UE 1 のそばのキャプチャには Call-ID が 1 つしかありません。それでも通話にはダイアログが 3 つあり、残りの 2 つは S-CSCF と MMTel AS のあいだに見えます。この章の「ダイアログが 3 つ」は、AS を含めた通話全体でのダイアログの数です。ダイアログの数は、この構成で AS が両側に加わることから決まるもので、どの網でも 3 つになるわけではありません。
 
-この章が引く仕様の版は、TS 24.229 V18.11.0、TS 29.228 V18.0.0 と、RFC 3261、RFC 3262、RFC 3264 です。
+この章が引く仕様の版は、TS 24.229 V18.11.0、TS 29.228 V18.0.0、TS 23.003 V20.1.0、GSMA IR.92 v24.0 と、RFC 3261、RFC 3262、RFC 3264、RFC 3312、RFC 3326、RFC 6141 です。
 
 ## 応答は Via を、ダイアログの中の要求はルートセットをたどる
 
@@ -46,7 +46,7 @@ RFC 3261 17 によれば、トランザクションは 1 つの要求と、そ�
 
 トランザクションは区間ごとにあります。プロキシは要求を受けるとサーバーのトランザクションを作り、先へ送るときにクライアントのトランザクションを作ります。応答は、要求に積まれた Via を 1 つずつ外しながら、同じノードを逆にたどります。
 
-ダイアログは 2 つの UA を結ぶ関係です。Call-ID と、両端のタグで識別します（RFC 3261 12）。UAC の側のダイアログは、To にタグのある応答から作られます。
+ダイアログは 2 つの UA を結ぶ関係です。Call-ID と、両端のタグで識別します（RFC 3261 12）。UAC の側のダイアログは、INVITE への応答のうち、To にタグのある 101〜199 の応答か 2xx の応答から作られます（RFC 3261 12.1）。486 や 404 のような失敗の応答は、To にタグがあってもダイアログを作りません。
 
 [internal/sip/dialog.go](../../../internal/sip/dialog.go)
 
@@ -200,7 +200,7 @@ P-CSCF は、オファーとアンサーの両方を書き換えます。SDP が
 }
 ```
 
-`relaySDP` の後半です。入力は SDP の入ったメッセージ `m`、その通過のコンテキスト `rc`、メッセージが UE に向かうか `toUE`、SDP に書かれた送り手のアドレス `sender` です。P-CSCF は、まず送り手に面したターミネーションに、送り手がどこで受けるかを `Modify` で伝えます。そのあとで SDP のアドレスを、メッセージが向かう側に面したターミネーションのものに書き換えます。UE に向かうならアクセス側、網に向かうならコア側です（TS 24.229 6.7.2.1）。
+`relaySDP` の後半です。入力は SDP の入ったメッセージ `m`、その通過のコンテキスト `rc`、メッセージが UE に向かうか `toUE` の 3 つです。`sender` は、関数の前半で `m` の SDP から取り出した送り手のアドレスです。P-CSCF は、まず送り手に面したターミネーションに、送り手がどこで受けるかを `Modify` で伝えます。そのあとで SDP のアドレスを、メッセージが向かう側に面したターミネーションのものに書き換えます。UE に向かうならアクセス側、網に向かうならコア側です（TS 24.229 6.7.2.1）。
 
 `Modify` には、ラッチングの指示も入ることがあります。アクセス側のターミネーションは、最初に届いたパケットの送信元にラッチして、そこへ送ります。ラッチしたあとは、`Remote` に新しいアドレスを書いても送り先は変わりません。そこで、UE が SDP でメディアのアドレスを変えたとき（`rc.agreed(side)` と `sender` が違うとき）だけ、`relatching` が `NAPTRelatch` を返し、新しい送信元にラッチし直すよう求めます。同じアドレスをもう一度伝える応答や、コア側のターミネーションには、指示を入れません。コア側はラッチングをせず、SDP のアドレスへ送るからです。この動きは `internal/pcscf/latch_test.go` の `TestOfferThatMovesTheUEAsksTheAccessTerminationToLatchAgain` と `TestOfferThatLeavesTheUEWhereItIsAsksForNoRelatch` が確かめています。
 
@@ -235,7 +235,7 @@ UE 2 の利用者が応答すると、UE 2 は INVITE に 200 OK を返し、UE 
 | 誰が応答するか | 各区間で、受けたノードが 200 を返す | ダイアログの相手が 200 を返す |
 | INVITE の結果 | 487 Request Terminated | すでに 200 OK で終わっている |
 
-CANCEL は、取り消す INVITE と同じ Call-ID、From、To、CSeq の番号と、一番上の Via を持つ、別のトランザクションです（RFC 3261 9.1）。応答の前に UE 1 の利用者が切ると、UE 1 は CANCEL を送ります。P-CSCF、S-CSCF、I-CSCF は、受けた CANCEL にすぐ 200 を返し、自分が先へ送った INVITE のトランザクションに CANCEL を送ります（RFC 3261 16.10）。この実装の SIP のスタックは、CANCEL を INVITE と同じ宛先へ送ります。そのため CANCEL は I-CSCF も通ります。
+CANCEL は、取り消す INVITE と同じ Call-ID、From、To、CSeq の番号と、一番上の Via を持つ、別のトランザクションです（RFC 3261 9.1）。応答の前に UE 1 の利用者が切ると、UE 1 は CANCEL を送ります。P-CSCF、S-CSCF、I-CSCF は、受けた CANCEL にすぐ 200 を返し、自分が先へ送った INVITE のトランザクションに CANCEL を送ります（RFC 3261 16.10）。CANCEL は、INVITE と同じ宛先、ポート、トランスポートへ送らなければなりません（RFC 3261 9.1）。そのため CANCEL は I-CSCF も通ります。
 
 MMTel AS では、受けた側のダイアログが CANCEL で終わると、送った側の INVITE も取り消します。
 
@@ -458,7 +458,7 @@ RFC 3261 8.1.1.8、12.1.1、12.1.2 は、ダイアログを作る要求や応答
 - `internal/sip/dialog_test.go` の `TestUACDialogFromAProvisionalResponse`。To にタグのある 183 から UAC の初期ダイアログが作られ、その ID が Call-ID と両端のタグに、ルートセットが応答の Record-Route を逆にしたものになることを確かめています。
 - `internal/sip/prack_test.go` の `TestUASRetransmitsAReliableProvisionalUntilThePRACK`。`100rel` に対応した INVITE への 183 に `Require: 100rel` と RSeq が付き、PRACK が来るまで T1、2×T1 の間隔で同じ 183 が送り直されること、別の RSeq への PRACK が 481 になることを確かめています。同じファイルの `TestUASRejectsTheINVITEWithoutAPRACK` は、64×T1 のあいだ PRACK が来なければ INVITE が 500 で終わることを確かめています。
 - `internal/ue/call_test.go` の `TestAnswerInTheReliable183`。着信者が信頼性のある 183 でアンサーを送り、SDP の無い 200 で応答しても、発信者が音声を送れることを確かめています。
-- `internal/pcscf/session_test.go` の `TestOriginatingCallGoesThroughTheRelay`。P-CSCF が網へ出るオファーをコア側に、UE に届くアンサーをアクセス側に向けること、486 で INVITE が終わると中継ノードのコンテキストが無くなることを確かめています。同じファイルの `TestBYEThatIsRejectedKeepsTheMedia` は、500 で断られた BYE ではコンテキストが残ることを、`TestBYEAnswered481EndsTheMedia` は、481 で応答できた BYE ではコンテキストが無くなることを確かめています。
+- `internal/pcscf/session_test.go` の `TestOriginatingCallGoesThroughTheRelay`。P-CSCF が網へ出るオファーをコア側に、UE に届くアンサーをアクセス側に向けること、486 で INVITE が終わると中継ノードのコンテキストが無くなることを確かめています。同じファイルの `TestBYEThatIsRejectedKeepsTheMedia` は、500 で断られた BYE ではコンテキストが残ることを、`TestBYEAnswered481EndsTheMedia` は、481 が返った BYE ではコンテキストが無くなることを確かめています。
 - `internal/pcscf/latch_test.go` の `TestOfferThatMovesTheUEAsksTheAccessTerminationToLatchAgain` と `TestOfferThatLeavesTheUEWhereItIsAsksForNoRelatch`。UE がメディアのアドレスを変えたオファーだけが、アクセス側のターミネーションにラッチし直しを求めることを確かめています。
 - `internal/mmtel/relay_test.go` の `TestCallThroughTheAS`。MMTel AS が送り返す INVITE が自分の Call-ID を持ち、Route が `odi` の付いた S-CSCF になることと、発信者に 183、180、200 が届くことを確かめています。同じファイルの `TestCancelThroughTheAS` は、発信者が CANCEL すると、発信者には 487 が届き、着信者の INVITE も、発信者と同じ Reason の CANCEL で終わることを確かめています。
 - `internal/ue/call_test.go` の `TestBusyCallee`、`TestCallToAnUnregisteredCallee`、`TestCallerGivesUpOnACalleeThatDoesNotAnswer`。IMS の全体を 1 つのプロセスで動かし、それぞれ 486、480、CANCEL のあとの 487 で通話が終わることを確かめています。この試験の網には MMTel AS が無く、未登録の着信者に未登録のサービスも無いので、480 を返すのは I-CSCF です。

@@ -405,7 +405,7 @@ events:
     at: as2
     fields:
       - OIP: UE 2 has it
-      - "The `id` of Privacy": Kept, so that UE 2 learns the caller withheld
+      - "The id of Privacy": Kept, so that UE 2 learns the caller withheld
   - id: oir-c3-as2-s
     msg: INVITE
     from: as2
