@@ -21,11 +21,11 @@ The captures are written by the e2e scripts of each scenario (`scripts/e2e-regis
 | [Announcements, ringback tones and conferences of the MRF](mrf.md) | "Run it" and "Open the capture" in [the MRF guide](../../guide/en/mrf.md) |
 | [Registration and calls over VoLTE](volte.md) | "Run it" and "Open the capture" in [the VoLTE guide](../../guide/en/volte.md) |
 | [Interconnection between networks](interconnect.md) | "Run it" in [the interconnection guide](../../guide/en/interconnect.md) |
-| The advanced chapters | "Run it yourself" at the end of each. For several instances, "The state of the users in a store outside the nodes" in the [index of the guides](../../guide/en/README.md) |
+| The advanced chapters | "Seeing it in the guides and slides" at the end of each. For several instances, "The state of the users in a store outside the nodes" in the [index of the guides](../../guide/en/README.md) |
 
 ## Run the tests
 
-The tests that "What this account rests on" names in each chapter are Go tests. With Go on the host, run `GOTOOLCHAIN=auto go test -timeout 500s ./internal/<package>/ -run <name of the test>`; without it, use the Go in a container as the index of the guides shows. Each test runs IMS, or a part of it, in one process, and needs no network to be set up.
+The tests that each chapter names in "What the tests check" or "What this explanation rests on" are Go tests. With Go on the host, run `GOTOOLCHAIN=auto go test -timeout 500s ./internal/<package>/ -run <name of the test>`; without it, use the Go in a container as the index of the guides shows. Each test runs IMS, or a part of it, in one process, and needs no network to be set up.
 
 ## Clean up
 
