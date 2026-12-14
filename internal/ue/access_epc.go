@@ -11,7 +11,7 @@ import (
 	"github.com/yuu-biz/ims-practice/internal/epc"
 )
 
-// IMSAPN is the access point name of the IMS PDN (IR.92 4.3, TS 23.003
+// IMSAPN is the access point name of the IMS PDN (IR.92 4.4.1, TS 23.003
 // 9.1).
 const IMSAPN = "ims"
 
