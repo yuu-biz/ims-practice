@@ -2,9 +2,9 @@
 
 UE が通話中に音声の受信ポートを A から B に変えるとします。P-CSCF は re-INVITE のオファーを転送する前に、メディア中継ノードの送り先を B に変えます。相手がアンサーを返す前に 488 で断ると、合意したポートは A のままなのに、中継ノードは B へ送ります（RFC 3261 14.1。UPDATE は RFC 3311 5.3）。
 
-![中継先がAへ戻った応答を待って、P-CSCFが488をUEへ渡す](figures/05-call.rollback.forwarded.svg)
+![中継先が A へ戻った応答を待って、P-CSCF が 488 を UE 1 へ渡す](figures/05-call.rollback.forwarded.svg)
 
-図はUE 1側の区間を示します。AとBは説明用のポートです。488を受け取ったP-CSCFは、中継先がAに戻ったことをHTTPの200応答で確かめてから、UE 1に488を渡します。 [図を原寸で開く](figures/05-call.rollback.forwarded.svg)
+図は UE 1 側の区間を示します。A と B は説明用のポートです。488 を受け取った P-CSCF は、中継先が A に戻ったことを HTTP の 200 応答で確かめてから、UE 1 に 488 を渡します。
 
 再交渉が失敗したとき、中継ノードをどの状態へ戻し、呼を続けるか終えるか。この章はこの問いに答えます。
 
@@ -14,7 +14,7 @@ UE が通話中に音声の受信ポートを A から B に変えるとしま�
 
 ## この章で扱う構成と前提
 
-例にするのは `deploy/compose` の構成で、P-CSCF が IMS-ALG として、メディア中継ノード（IMS-AGW）を制御します。P-CSCF は中継ノードに、呼ごとのコンテキストを `Add` で作らせ、ターミネーションの送り先を `Modify` で伝え、`Subtract` で解放させます。アクセス側のターミネーションは UE に面し、コア側のターミネーションは網の側に面します。`deploy/interconnect` の IBCF と TrGW も、同じ規則で動きます。違うところは章の後半で述べます。
+例にするのは `deploy/compose` の構成で、メディア中継ノード（IMS-AGW）を制御するのは、P-CSCF の機能の 1 つである IMS-ALG です。P-CSCF は中継ノードに、呼ごとのコンテキストを `Add` で作らせ、ターミネーションの送り先を `Modify` で伝え、`Subtract` で解放させます。アクセス側のターミネーションは UE に面し、コア側のターミネーションは網の側に面します。`deploy/interconnect` の IBCF と TrGW も、同じ規則で動きます。違うところは章の後半で述べます。
 
 オファーとアンサー、re-INVITE、信頼性のある暫定応答と PRACK は、[通話のトランザクション、ダイアログ、メディアの交渉](call-signaling.md) で扱います。IBCF と TrGW は [網間接続](interconnect.md) で、P-CSCF の台が共有する保存先は [複数台と障害で引き継ぐもの](design-shared-state.md) で扱います。
 
@@ -812,7 +812,23 @@ PCRF がオファーとアンサーを受け取るのは、PRACK が通るとき
 - 中継ノードの失敗で呼を終わらせるときの BYE は 5.2.8.1.2 の手順ですが、その節はこのきっかけを挙げていません。この実装の選択です。BYE の Reason は `SIP;cause=503;text="Service Unavailable"` です。
 - PCRF が変わったメディアを断ったときは、P-CSCF はログに残すだけです。呼は前に許可されたまま続きます（コードの `SIMPLIFIED:`。TS 29.214 4.4.2）。
 
-**IBCF。** 2xx 以外の応答を渡す前に TrGW を戻し、戻せなければ呼を解放するのは、P-CSCF が中継ノードに対してすることと同じです。違うのは、TrGW が 2xx の SDP を受け取らないときです。IBCF はその 2xx を先へ渡しません。その SDP は、TrGW の向こうにある、2xx を送った側のアドレスを示すためです。応答を待っている要求には 2xx の代わりに 500 を返し、両方へ BYE を送ります（`internal/ibcf/call.go` の `notPassedOn`、`internal/ibcf/refusedanswer_test.go` の `TestRefusedAnswerWithinTheCallEndsTheCall`）。要求ごとの `imsalg.Answer` を呼の `requests` に持ち（`answering`）、応答が通るたびに `Next` で進めます。信頼性のある暫定応答のオファーに PRACK が答えたときは、`AnswerInPRACK` で進めます。要求が失敗すると、`rollBack` が `Rollback` の示すターミネーションを選びます。応答がアンサーを運んだあと、オファーの無い re-INVITE なら応答がオファーを運んだあとは、`answering` がその前の `agreed` も保持します。アンサーが成立していれば、`rollBack` がその `agreed` を戻して、両方のターミネーションも戻します。オファーの無い re-INVITE では、PRACK が答えたあとがこれに当たります（`TestReINVITEWithoutAnOfferThatFailsAfterThePRACKGoesBack`）。戻す先は要求が失敗した時点の `agreed` なので、その間にほかの要求が終えたオファーとアンサーは、P-CSCF と同じように残ります。`rollBack` が取り消す re-INVITE の中で UPDATE が済ませたものは、一緒に取り消します。`goBack` は、どの要求が動かしたかによらず、各ターミネーションを今の送り先（`sends`）から `agreed` へ戻します（`TestReINVITEAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt`）。まだアンサーの来ていない要求のオファーに従って送っているターミネーションは、取り消すときもそうでないときも、そのままにします。そのような要求は、IBCF がオファーを TrGW に通した時点から、呼の `offering` が示します（`TestUPDATEAnsweredAfterTheErrorOfItsReINVITE`）。アンサーかオファーを運んだ応答のあとの応答の SDP は、それを繰り返したものです（RFC 6337 3.1.1）。`agreed` も段階も変えません。そのあと要求が失敗すると、各ターミネーションは、あとの SDP が動かした先から戻ります（`internal/ibcf/interleave_internal_test.go` の `TestReINVITEAnsweredInAReliable183ThatFailsGoesBackToBeforeIt`）。信頼性のある 183 のオファーに PRACK が答える前に要求が失敗すると、`rollBack` はそのオファーを捨てずに `withdrawn` の印を付けます。発信側が誤りの応答を受け取る前に送った、アンサーを入れた PRACK が、そのあとに呼へ届いても、`prackAnswers` はこのオファーを見つけるので、その SDP が PRACK 自身のオファーとして扱われることはありません。PRACK は TrGW のアドレスで先へ渡り（`showTrGW`）、TrGW には何も伝えません。`prackAnswers` は、TrGW に何かを伝える前に、呼のロックの中でオファーを読んで押さえます。そのため、誤りの応答と行き違った PRACK は、先に答えていてそのオファーとアンサーが re-INVITE と一緒に戻るか、印の付いたオファーを見つけて何も変えないかの、どちらかになります（`internal/ibcf/interleave_internal_test.go` の `TestReINVITEWithoutAnOfferThatFailsAfterThePRACKGoesBack` と `TestPRACKAfterTheFailureOfItsReINVITEChangesNothing`）。1 つだけ行き違いが残ります。`prackAnswers` が PRACK の答えを認めてから、その SDP が TrGW を通り、`agree` が `agreed` に書くまでには間があります。そのあいだに誤りの応答が通ると、`rollBack` がオファーとアンサーを取り消したあとで、`agree` がそれを `agreed` に書き戻します。このような誤りの応答は、UAS がアンサーを受け取る前に送ったものです。IBCF が誤りの応答を渡したあとに来た PRACK は、呼まで届きません。IBCF はその区間の UAS で、その UA が自分で 200 を返します。もう 1 つ違うのは、成立したアドレスの置き場です。IBCF は B2BUA で、呼の 2 つのダイアログは、その INVITE を受けた台のプロセスの中にあります。ダイアログの中の要求は、いつも同じ台に戻ってきます。そのため、成立したアドレスもその台のメモリに置けば足ります。台が止まれば呼も止まり、保存先が残っていれば、同じ名前で起動し直した台がその記録から呼を終わらせます（[網間接続](interconnect.md) と [保守で止めることと、突然失うこと](design-maintenance.md)）。
+**IBCF。** 2xx 以外の応答を渡す前に TrGW を戻し、戻せなければ呼を解放するのは、P-CSCF が中継ノードに対してすることと同じです。どこへ戻すかは、次の規則で決めます。
+
+- 要求ごとの `imsalg.Answer` を呼の `requests` に持ち（`answering`）、応答が通るたびに `Next` で進めます。信頼性のある暫定応答のオファーに PRACK が答えたときは、`AnswerInPRACK` で進めます。要求が失敗すると、`rollBack` が `Rollback` の示すターミネーションを選びます。
+- 応答がアンサーを運んだあと、オファーの無い re-INVITE なら応答がオファーを運んだあとは、`answering` がその前の `agreed` も保持します。アンサーが成立していれば、`rollBack` がその `agreed` を戻して、両方のターミネーションも戻します。オファーの無い re-INVITE では、PRACK が答えたあとがこれに当たります（`TestReINVITEWithoutAnOfferThatFailsAfterThePRACKGoesBack`）。
+- 戻す先は要求が失敗した時点の `agreed` なので、その間にほかの要求が終えたオファーとアンサーは、P-CSCF と同じように残ります。`rollBack` が取り消す re-INVITE の中で UPDATE が済ませたものは、一緒に取り消します。`goBack` は、どの要求が動かしたかによらず、各ターミネーションを今の送り先（`sends`）から `agreed` へ戻します（`TestReINVITEAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt`）。
+- まだアンサーの来ていない要求のオファーに従って送っているターミネーションは、取り消すときもそうでないときも、そのままにします。そのような要求は、IBCF がオファーを TrGW に通した時点から、呼の `offering` が示します（`TestUPDATEAnsweredAfterTheErrorOfItsReINVITE`）。
+- アンサーかオファーを運んだ応答のあとの応答の SDP は、それを繰り返したものです（RFC 6337 3.1.1）。`agreed` も段階も変えません。そのあと要求が失敗すると、各ターミネーションは、あとの SDP が動かした先から戻ります（`internal/ibcf/interleave_internal_test.go` の `TestReINVITEAnsweredInAReliable183ThatFailsGoesBackToBeforeIt`）。
+- 信頼性のある 183 のオファーに PRACK が答える前に要求が失敗すると、`rollBack` はそのオファーを捨てずに `withdrawn` の印を付けます。発信側が誤りの応答を受け取る前に送った、アンサーを入れた PRACK が、そのあとに呼へ届いても、`prackAnswers` はこのオファーを見つけるので、その SDP が PRACK 自身のオファーとして扱われることはありません。PRACK は TrGW のアドレスで先へ渡り（`showTrGW`）、TrGW には何も伝えません。`prackAnswers` は、TrGW に何かを伝える前に、呼のロックの中でオファーを読んで押さえます。そのため、誤りの応答と行き違った PRACK は、先に答えていてそのオファーとアンサーが re-INVITE と一緒に戻るか、印の付いたオファーを見つけて何も変えないかの、どちらかになります（`internal/ibcf/interleave_internal_test.go` の `TestReINVITEWithoutAnOfferThatFailsAfterThePRACKGoesBack` と `TestPRACKAfterTheFailureOfItsReINVITEChangesNothing`）。
+
+P-CSCF と違うところは 2 つです。
+
+- TrGW が 2xx の SDP を受け取らないときです。IBCF はその 2xx を先へ渡しません。その SDP は、TrGW の向こうにある、2xx を送った側のアドレスを示すためです。応答を待っている要求には 2xx の代わりに 500 を返し、両方へ BYE を送ります（`internal/ibcf/call.go` の `notPassedOn`、`internal/ibcf/refusedanswer_test.go` の `TestRefusedAnswerWithinTheCallEndsTheCall`）。
+- 成立したアドレスの置き場です。IBCF は B2BUA で、呼の 2 つのダイアログは、その INVITE を受けた台のプロセスの中にあります。ダイアログの中の要求は、いつも同じ台に戻ってきます。そのため、成立したアドレスもその台のメモリに置けば足ります。台が止まれば呼も止まり、保存先が残っていれば、同じ名前で起動し直した台がその記録から呼を終わらせます（[網間接続](interconnect.md) と [保守で止めることと、突然失うこと](design-maintenance.md)）。
+
+限界は次のとおりです。
+
+- PRACK の行き違いが 1 つだけ残ります。`prackAnswers` が PRACK の答えを認めてから、その SDP が TrGW を通り、`agree` が `agreed` に書くまでには間があります。そのあいだに誤りの応答が通ると、`rollBack` がオファーとアンサーを取り消したあとで、`agree` がそれを `agreed` に書き戻します。このような誤りの応答は、UAS がアンサーを受け取る前に送ったものです。IBCF が誤りの応答を渡したあとに来た PRACK は、呼まで届きません。IBCF はその区間の UAS で、その UA が自分で 200 を返します。
 
 **同時に進むオファー。** 2 つの当事者が、別々の要求でそれぞれオファーを送ることがあります。IBCF は、ある要求が失敗したとき、その要求が動かしたターミネーションだけを戻します（`rollBack`）。もう一方の要求が動かしたターミネーションは、その要求の結果を待ちます。失敗した要求が、オファーとアンサーを取り消す re-INVITE のときも同じです。
 
