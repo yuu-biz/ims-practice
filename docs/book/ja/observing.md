@@ -66,7 +66,7 @@ UE が何もしないうちから、ファイルには Diameter の接続がで�
 
 | 見るもの | 何が見えるか |
 | --- | --- |
-| CER と CEA | 接続を開いたノードどうしが、互いの識別子（Origin-Host と Origin-Realm）と扱うアプリケーションを伝え合う（RFC 6733 5.3）。3868 番への接続は 7 本で、I-CSCF と S-CSCF は Cx、2 つの AS は Sh、IP-SM-GW から SC へは SGd、SC から HSS へは S6c、P-CSCF から PCRF へは Rx |
+| CER と CEA | 接続を開いたノードどうしが、互いの識別子（Origin-Host と Origin-Realm）と扱うアプリケーションを伝え合う（RFC 6733 5.3）。3868 番への接続は 7 本で、I-CSCF と S-CSCF は Cx、2 つの AS は Sh（IP-SM-GW は同じ接続で S6c も使う）、IP-SM-GW から SC へは SGd、SC から HSS へは S6c、P-CSCF から PCRF へは Rx |
 | DWR と DWA | 約 30 秒なにも受け取らなかった側が、相手が動いているかを確かめる（RFC 3539 3.4.1） |
 | DPR と DPA | 止まるノードが、接続を閉じる前に相手に伝える。S-CSCF を止めると Disconnect-Cause が `REBOOTING` の DPR を送る |
 

@@ -226,12 +226,13 @@ func TestGuideREADMEListsTheServicesOfUp(t *testing.T) {
 	}
 }
 
-// applications names the Diameter application of a connection from the
-// role of the client and the kind of the peer in its configuration.
+// applications names the Diameter applications of a connection from the
+// role of the client and the kind of the peer in its configuration. The
+// IP-SM-GW speaks both Sh and S6c to the HSS over its one connection.
 var applications = map[[2]string]string{
 	{"icscf", "hss"}:  "Cx",
 	{"scscf", "hss"}:  "Cx",
-	{"ipsmgw", "hss"}: "Sh",
+	{"ipsmgw", "hss"}: "Sh, S6c",
 	{"ipsmgw", "sc"}:  "SGd",
 	{"sc", "hss"}:     "S6c",
 	{"mmtel", "hss"}:  "Sh",
@@ -293,7 +294,9 @@ func TestCaptureGuideListsEveryDiameterConnection(t *testing.T) {
 			rows := tableRows(t, lang.capture, lang.diameter)
 			got := byKey(t, lang.capture, rows,
 				func(r []string) string { return r[0] + " -> " + r[1] },
-				func(r []string) string { return r[2] + ", port " + r[3] })
+				// The Japanese guide lists the applications with the
+				// Japanese comma.
+				func(r []string) string { return strings.ReplaceAll(r[2], "、", ", ") + ", port " + r[3] })
 			compare(t, "the Diameter table of "+lang.capture, "connection", want, got)
 		})
 	}

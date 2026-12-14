@@ -66,7 +66,7 @@ Before any UE does anything, the file holds the Diameter connections coming up. 
 
 | Look at | What to see |
 | --- | --- |
-| CER and CEA | When a connection opens, the two nodes tell each other who they are (Origin-Host and Origin-Realm) and which applications they handle (RFC 6733 5.3). There are seven connections to port 3868: Cx from the I-CSCF and the S-CSCF, Sh from the two ASs, SGd from the IP-SM-GW to the SC, S6c from the SC to the HSS, Rx from the P-CSCF to the PCRF |
+| CER and CEA | When a connection opens, the two nodes tell each other who they are (Origin-Host and Origin-Realm) and which applications they handle (RFC 6733 5.3). There are seven connections to port 3868: Cx from the I-CSCF and the S-CSCF, Sh from the two ASs (the IP-SM-GW also uses S6c over the same connection), SGd from the IP-SM-GW to the SC, S6c from the SC to the HSS, Rx from the P-CSCF to the PCRF |
 | DWR and DWA | A side that has heard nothing for about 30 seconds asks whether its peer is alive (RFC 3539 3.4.1) |
 | DPR and DPA | A node that stops tells its peer before it closes the connection. A stopped S-CSCF sends a DPR with Disconnect-Cause `REBOOTING` |
 

@@ -62,7 +62,7 @@ docker compose --profile ue --profile phones --profile volte --profile oss down 
 | サービス | アドレス | 何か |
 | --- | --- | --- |
 | `dns` | 172.28.0.2 | ホーム網のドメインの DNS。NAPTR、SRV、A のレコードと ENUM。 |
-| `hss` | 172.28.0.10 | HSS のスタブ。CSCF には Cx、アプリケーションサーバーには Sh、SMS のサービスセンタには S6c で応えます。 |
+| `hss` | 172.28.0.10 | HSS のスタブ。CSCF には Cx、アプリケーションサーバーには Sh、SMS のサービスセンタと IP-SM-GW には S6c で応えます。 |
 | `icscf` | 172.28.0.20 | I-CSCF。 |
 | `scscf` | 172.28.0.30 | S-CSCF。 |
 | `pcscf` | 172.28.0.40 | P-CSCF。 |
