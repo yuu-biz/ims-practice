@@ -32,9 +32,9 @@ The editions of the specifications in this chapter are TS 24.229 V18.11.0 and TS
 
 ## The way of the INVITE
 
-![The INVITE goes from UE 1 to the P-CSCF, the S-CSCF, the MMTel AS, the S-CSCF and the I-CSCF; after the LIR to the HSS it comes back to the same S-CSCF, passes the MMTel AS once more, and reaches UE 2 through the P-CSCF](figures/05-call.overview.term.svg)
+![The INVITE goes from UE 1 to the P-CSCF, the S-CSCF, the MMTel AS, the S-CSCF and the I-CSCF; after the LIR to the HSS it comes back to the same S-CSCF, passes the MMTel AS once more, and reaches UE 2 through the P-CSCF](figures/05-call.overview.path.svg)
 
-The INVITE goes in this order. The numbers in brackets are those of the ladder in the guide.
+The INVITE goes in this order. The numbers in brackets are those of the ladder in the guide, and the arrows of the figure carry the same numbers.
 
 1. UE 1 sends the P-CSCF an INVITE whose Request-URI is the number, `tel:+1-202-555-0102` (1).
 2. The P-CSCF sends it to the S-CSCF of the Service-Route (2).
@@ -118,7 +118,7 @@ UE 1's INVITE is the third case. The S-CSCF checks that the user of P-Asserted-I
 
 The S-CSCF sends requests to application servers as the iFCs (initial filter criteria) of the user's profile say. In this setup every subscriber has an iFC that sends an INVITE to the MMTel AS first (TS 24.229 5.4.3.2 step 5).
 
-The S-CSCF puts the URI of the AS on top of the Route of the INVITE, and under it its own URI with an original dialog identifier (`odi`). In P-Served-User it puts `sescase=orig`, which says that this is the caller's side. The AS reads the settings of the user's services from the HSS over Sh (UDR and UDA). With the default settings of this setup, nothing changes in the call. The AS makes a new INVITE, and sends it back to the rest of the Route it got: the S-CSCF with the `odi`.
+The S-CSCF puts the URI of the AS on top of the Route of the INVITE, and under it its own URI with an original dialog identifier (`odi`). In P-Served-User it puts `sescase=orig`, which says that this is the caller's side. It also puts itself in Record-Route of the INVITE to the AS. TS 24.229 leaves it to operator policy whether a request to an AS in the trust domain is record-routed (5.4.3.2 step 13, 5.4.3.3 step 13), and this implementation always does it. The AS reads the settings of the user's services from the HSS over Sh (UDR and UDA). With the default settings of this setup, nothing changes in the call. The AS makes a new INVITE, and sends it back to the rest of the Route it got: the S-CSCF with the `odi`.
 
 The top Route of the INVITE that comes back has the `odi`. By it the S-CSCF takes the second case of the `switch` above, and goes on after that iFC. On the callee's side the same happens at the same AS, with `sescase=term`.
 
@@ -174,7 +174,7 @@ The top Route of the INVITE that comes back is the S-CSCF's URI that the I-CSCF 
 - It makes the Contact that UE 2 registered the Request-URI.
 - It puts the Path of UE 2's REGISTER in the Route.
 
-The last two are the handling that [Which request follows Path and which follows Service-Route](registration-routes.md) looks at condition by condition. The INVITE reaches the P-CSCF of the Path. The top Route is the P-CSCF's own `term` URI, so it decides that this pass is on the callee's side (TS 24.229 5.2.6.4.3). It sends the INVITE not to UE 2's Contact but to the address that UE 2's REGISTER came from: a UE behind NAT is reached only there.
+The last two are the handling that [Which request follows Path and which follows Service-Route](registration-routes.md) looks at condition by condition. The INVITE reaches the P-CSCF of the Path. The top Route is the P-CSCF's own `term` URI, so it decides that this pass is on the callee's side (TS 24.229 5.2.6.4.3). As on the caller's side, it puts itself in Record-Route, so that the later requests pass the P-CSCF on the callee's side too. It sends the INVITE not to UE 2's Contact but to the address that UE 2's REGISTER came from: a UE behind NAT is reached only there.
 
 The Request-URI changed twice before it reached UE 2. The caller's S-CSCF turned the tel URI into a SIP URI, and the callee's S-CSCF turned it into UE 2's Contact.
 
@@ -203,7 +203,7 @@ The P-CSCF makes this way. Each time an INVITE passes, the P-CSCF has the relay 
 
 This one line asks for the two terminations. The access side sends back to the source of the first packet that arrives. This is called latching: a UE behind NAT sends from an address that its SDP cannot know. The core side does not latch (`NAPTOff`): it sends to the address in the SDP of the network side.
 
-Each time, the P-CSCF rewrites the address of `c=` and `m=` in the SDP to that of a termination of the relay. In the offer that leaves UE 1 for the network it writes the core side; in the answer that reaches UE 1 it writes the access side. The pass on the callee's side does the same. As a result each UE exchanges voice with the relay only, and never learns the other UE's address. What the P-CSCF tells the relay, and which address it writes in the SDP, each time an SDP passes, is in a table in [The P-CSCF rewrites the addresses to the relay's each time an SDP passes](call-signaling.md#the-p-cscf-rewrites-the-addresses-to-the-relays-each-time-an-sdp-passes).
+Each time, the P-CSCF rewrites the address of `c=` and the port of `m=` in the SDP to those of a termination of the relay. Which one it writes depends on the way the SDP goes: an SDP toward the network gets the core side, and an SDP toward the UE the access side. On the caller's side, the offer that leaves UE 1 for the network gets the core side, and the answer that reaches UE 1 the access side. On the callee's side, the offer that reaches UE 2 gets the access side, and the answer that goes back to the network the core side. As a result each UE exchanges voice with the relay only, and never learns the other UE's address. What the P-CSCF tells the relay, and which address it writes in the SDP, each time an SDP passes, is in a table in [The P-CSCF rewrites the addresses to the relay's each time an SDP passes](call-signaling.md#the-p-cscf-rewrites-the-addresses-to-the-relays-each-time-an-sdp-passes).
 
 One call has two contexts: one on the caller's side and one on the callee's. UE 1's voice goes in this order.
 
@@ -220,7 +220,7 @@ The ways of the signalling and of the voice part because their jobs differ. The 
 
 ## Ending the call deletes the contexts in the relay
 
-When the user of UE 1 hangs up, UE 1 sends a BYE within the dialog (RFC 3261 15.1.1). The BYE carries `Reason: RELEASE_CAUSE;cause=1;text="User ends call"`, which tells why the call ended (TS 24.229 5.1.5). Like the ACK, the BYE follows the route built from Record-Route, and does not pass the I-CSCF.
+When the user of UE 1 hangs up, UE 1 sends a BYE within the dialog (RFC 3261 15.1.1). The BYE that the UE of this setup sends carries `Reason: RELEASE_CAUSE;cause=1;text="User ends call"`, which tells why the call ended. TS 24.229 5.1.5 requires a UE that sends a BYE to include, when applicable, a Reason with the protocol `RELEASE_CAUSE` and a cause; whether to add the `text` parameter is left to the UE. The cause value 1 and its text `User ends call` are set by the table of 7.2A.18.11.2 of the same specification. Like the ACK, the BYE follows the route built from Record-Route, and does not pass the I-CSCF.
 
 The MMTel AS on the caller's side answers UE 1's BYE with 200, and sends a BYE of its own in the next dialog. So the BYE reaches UE 2 dialog by dialog, and the last 200 comes from UE 2. When a 200 to a BYE passes the P-CSCF, the P-CSCF deletes from the relay the context of that pass. A BYE can be refused, so it waits for the response before it deletes. When an INVITE does not succeed, the P-CSCF deletes the context of that pass too. On which responses the P-CSCF takes the dialog as ended is in [The P-CSCF frees the context when the INVITE fails or a BYE ends the dialog](call-signaling.md#the-p-cscf-frees-the-context-when-the-invite-fails-or-a-bye-ends-the-dialog), with a figure of the BYE going dialog by dialog.
 
@@ -231,11 +231,11 @@ For the INVITE that this chapter followed, here are the values by which each nod
 | Node and position | Values it decides by | What it changes in the INVITE | Basis |
 | --- | --- | --- | --- |
 | P-CSCF (caller's side) | The user part of the top Route is not `term` | Checks the Route against the Service-Route. Adds P-Asserted-Identity and Record-Route. Points the SDP at the relay | TS 24.229 5.2.6.2, 5.2.6.3.3 |
-| S-CSCF (caller's side) | The user part `orig` of the top Route | Adds a P-Asserted-Identity with the tel URI, and P-Asserted-Service. Puts the URI of the AS, and its own URI with the `odi`, on top of the Route | TS 24.229 5.4.3.1, 5.4.3.2 steps 4C, 5 and 9 |
-| S-CSCF (INVITE back from the AS) | The `odi` in the top Route | Goes on after that iFC. With none left, turns the Request-URI into a SIP URI with ENUM, and adds Record-Route | TS 24.229 5.4.3.2 step 10 |
+| S-CSCF (caller's side) | The user part `orig` of the top Route | Adds a P-Asserted-Identity with the tel URI, and P-Asserted-Service. Puts the URI of the AS, and its own URI with the `odi`, on top of the Route. Puts itself in Record-Route of the INVITE to the AS | TS 24.229 5.4.3.1, 5.4.3.2 steps 4C, 5, 9 and 13 |
+| S-CSCF (INVITE back from the AS) | The `odi` in the top Route | Goes on after that iFC. With none left, turns the Request-URI into a SIP URI with ENUM, and adds Record-Route | TS 24.229 5.4.3.2 steps 10 and 13 |
 | I-CSCF | The Server-Name of the LIA | Puts the callee's S-CSCF on top of the Route. Adds no Record-Route | TS 24.229 5.3.2.1, TS 29.228 6.1.4 |
-| S-CSCF (callee's side) | Neither `orig` nor `odi` in the top Route | After the AS, adds Record-Route and P-Called-Party-ID, makes the Contact the Request-URI and the Path the Route | TS 24.229 5.4.3.3 |
-| P-CSCF (callee's side) | The user part `term` of the top Route | Sends the INVITE to the address that UE 2's REGISTER came from. Points the SDP at the relay | TS 24.229 5.2.6.4.3 |
+| S-CSCF (callee's side) | Neither `orig` nor `odi` in the top Route | Puts itself in Record-Route of the INVITE to the AS. To the INVITE back from the AS, adds Record-Route and P-Called-Party-ID, makes the Contact the Request-URI and the Path the Route | TS 24.229 5.4.3.3 |
+| P-CSCF (callee's side) | The user part `term` of the top Route | Adds Record-Route. Sends the INVITE to the address that UE 2's REGISTER came from. Points the SDP at the relay | TS 24.229 5.2.6.4.3 |
 
 ## What the tests check
 

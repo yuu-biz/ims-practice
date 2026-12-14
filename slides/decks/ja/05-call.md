@@ -59,6 +59,7 @@ events:
   # 発信側（手順 1 から 3）
   - id: inv-ue1-p
     msg: INVITE
+    note: (1)
     from: ue1
     to: pcscf.route
     proto: SIP
@@ -120,6 +121,7 @@ events:
       - "SDP の c= と m=": コンテキスト 1 のコア側のターミネーション
   - id: inv-p-s
     msg: INVITE
+    note: (2)
     from: pcscf.sdp
     to: scscf
     proto: SIP
@@ -144,7 +146,7 @@ events:
     from: scscf
     to: mmtel
     proto: SIP
-    note: (発信側)
+    note: (3、発信側)
     fields:
       - Route: "先頭に AS、次に `odi` 付きの S-CSCF"
       - P-Served-User: "`sescase=orig`"
@@ -171,7 +173,7 @@ events:
     from: mmtel
     to: scscf
     proto: SIP
-    note: (発信側)
+    note: (3、発信側)
     fields:
       - Call-ID: AS が新しく作ったもの
       - Route: "`odi` 付きの S-CSCF"
@@ -217,6 +219,7 @@ events:
       - 見つかるもの: 登録のときと同じく、ホーム網の入口の I-CSCF
   - id: inv-s-i
     msg: INVITE
+    note: (4)
     from: scscf
     to: icscf
     proto: SIP
@@ -225,6 +228,7 @@ events:
       - Via: "`SIP/2.0/TCP` INVITE が 1300 バイトを超えた"
   - id: lir
     msg: LIR
+    note: (5)
     from: icscf
     to: hss
     proto: Cx
@@ -232,6 +236,7 @@ events:
       - Public-Identity: "`sip:+12025550102@ims.mnc001.mcc001.3gppnetwork.org`"
   - id: lia
     msg: LIA
+    note: (5)
     from: hss
     to: icscf
     proto: Cx
@@ -240,6 +245,7 @@ events:
       - Server-Name: UE 2 が登録している S-CSCF
   - id: inv-i-s
     msg: INVITE
+    note: (5)
     from: icscf
     to: scscf
     proto: SIP
@@ -259,7 +265,7 @@ events:
     from: scscf
     to: mmtel
     proto: SIP
-    note: (着信側)
+    note: (6、着信側)
     fields:
       - P-Served-User: "`sescase=term`"
   - id: udr2
@@ -285,7 +291,7 @@ events:
     from: mmtel
     to: scscf
     proto: SIP
-    note: (着信側)
+    note: (6、着信側)
     fields:
       - Call-ID: AS が新しく作ったもの
   - id: s-path
@@ -298,6 +304,7 @@ events:
       - Route: UE 2 の REGISTER にあった Path
   - id: inv-s-p
     msg: INVITE
+    note: (6)
     from: scscf
     to: pcscf
     proto: SIP
@@ -341,6 +348,7 @@ events:
     note: (コンテキスト 2)
   - id: inv-p-ue2
     msg: INVITE
+    note: (7)
     from: pcscf
     to: ue2
     proto: SIP
@@ -685,7 +693,7 @@ events:
     proto: RTP
     fields:
       - 間隔と大きさ: 20 ms ごと。G.711 μ-law が 160 バイト
-      - 宛先: コンテキスト 1 のアクセス側のターミネーション
+      - 宛先: コンテキスト 1 のアクセス側
       - ポート: 受信と同じポートから送る。対称 RTP
   - id: relay-a1-c1
     flow: RTP
@@ -696,7 +704,7 @@ events:
     from: agw.c1
     to: agw.c2
     fields:
-      - 経路: "アクセス（1）、コア（1）、コア（2）、アクセス（2）"
+      - 経路: "アクセス 1、コア 1、コア 2、アクセス 2"
       - コア側 1 の送り先: アンサーの SDP で知ったコア側 2 のアドレス
   - id: relay-c2-a2
     flow: RTP
@@ -706,7 +714,7 @@ events:
     do: 2 つのコンテキストを通す
     at: agw
     fields:
-      - 経路: "アクセス（1）、コア（1）、コア（2）、アクセス（2）"
+      - 経路: "アクセス 1、コア 1、コア 2、アクセス 2"
       - コンテキスト 1: 発信側を通る P-CSCF が作った
       - コンテキスト 2: 着信側を通る P-CSCF が作った
   - id: rtp-agw-ue2
@@ -715,7 +723,7 @@ events:
     to: ue2
     proto: RTP
     fields:
-      - 送信元: コンテキスト 2 のアクセス側のターミネーション
+      - 送信元: コンテキスト 2 のアクセス側
   - id: rtp-ue2-agw
     msg: RTP
     from: ue2
@@ -1218,6 +1226,15 @@ steps:
     text: |
       着信者を担当する立場で同じ AS に寄り、Path に沿って UE 2 に届きます。
       AS の新しい INVITE で、ダイアログが 3 つできます。UE 1 と発信側の AS、2 つの AS のあいだ、着信側の AS と UE 2 です。
+  - id: path
+    title: INVITE が UE 1 から UE 2 に届くまでの道筋（1〜7）
+    whole: true
+    checkpoint: true
+    active: ''
+    detail: []
+    text: |
+      INVITE は S-CSCF を 2 回通り、そのたびに AS に寄り、網の入口で I-CSCF を通って、UE 2 に届きます。
+      矢印の番号は、手順書のシーケンス図の番号です。
 ```
 
 - `orig` は発信側の立場（originating）、`term` は着信側の立場（terminating）です。

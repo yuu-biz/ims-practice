@@ -51,7 +51,7 @@ UE が知っている網のアドレスは、P-CSCF のものだけです。ソ�
 
 ## 1 回の通話の信号が通るノード
 
-![INVITE は UE 1 から P-CSCF を通って S-CSCF に届き、MMTel AS に寄ってから I-CSCF で着信者の S-CSCF を尋ね、もう一度 MMTel AS に寄って、P-CSCF から UE 2 に届く](figures/05-call.overview.term.svg)
+![INVITE は UE 1 から P-CSCF を通って S-CSCF に届き、MMTel AS に寄ってから I-CSCF で着信者の S-CSCF を尋ね、もう一度 MMTel AS に寄って、P-CSCF から UE 2 に届く](figures/05-call.overview.path.svg)
 
 UE 1 が知っているのは、相手の番号 `tel:+1-202-555-0102` だけです。INVITE は次の区間を通って UE 2 に届きます。
 

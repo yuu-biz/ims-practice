@@ -32,9 +32,9 @@
 
 ## INVITE の道筋
 
-![INVITE は UE 1 から P-CSCF、S-CSCF、MMTel AS、S-CSCF、I-CSCF と進み、HSS への LIR のあとで同じ S-CSCF に戻り、もう一度 MMTel AS を通ってから P-CSCF を経て UE 2 に届く](figures/05-call.overview.term.svg)
+![INVITE は UE 1 から P-CSCF、S-CSCF、MMTel AS、S-CSCF、I-CSCF と進み、HSS への LIR のあとで同じ S-CSCF に戻り、もう一度 MMTel AS を通ってから P-CSCF を経て UE 2 に届く](figures/05-call.overview.path.svg)
 
-INVITE は次の順に進みます。括弧の番号は、手順書のシーケンス図の番号です。
+INVITE は次の順に進みます。括弧の番号は手順書のシーケンス図の番号で、図の矢印にも同じ番号を付けています。
 
 1. UE 1 が、Request-URI を番号の `tel:+1-202-555-0102` にした INVITE を P-CSCF に送ります（1）。
 2. P-CSCF が、Service-Route の S-CSCF へ送ります（2）。
@@ -118,7 +118,7 @@ UE 1 の INVITE は 3 番目に当たります。S-CSCF は、P-Asserted-Identit
 
 S-CSCF は、利用者のプロファイルにある iFC（initial filter criteria）に従って、要求をアプリケーションサーバーに送ります。この構成では、どの加入者にも、INVITE をまず MMTel AS に送る iFC があります（TS 24.229 5.4.3.2 の手順 5）。
 
-S-CSCF は INVITE の Route の先頭に AS の URI を置き、その次に、元のダイアログの識別子（`odi`）を付けた自分の URI を置きます。P-Served-User には、発信者の側であることを示す `sescase=orig` を入れます。AS は利用者のサービスの設定を Sh（UDR と UDA）で HSS から読みます。この構成の既定の設定では、通話は何も変わりません。AS は新しい INVITE を作り、受け取った Route の残り、つまり `odi` の付いた S-CSCF に送り返します。
+S-CSCF は INVITE の Route の先頭に AS の URI を置き、その次に、元のダイアログの識別子（`odi`）を付けた自分の URI を置きます。P-Served-User には、発信者の側であることを示す `sescase=orig` を入れます。AS に送る INVITE の Record-Route にも、自分を入れます。信頼ドメインの中の AS に送る要求を Record-Route するかを、TS 24.229 は運用者の方針に任せていて（5.4.3.2 の手順 13、5.4.3.3 の手順 13）、この実装はいつも入れます。AS は利用者のサービスの設定を Sh（UDR と UDA）で HSS から読みます。この構成の既定の設定では、通話は何も変わりません。AS は新しい INVITE を作り、受け取った Route の残り、つまり `odi` の付いた S-CSCF に送り返します。
 
 戻ってきた INVITE の一番上の Route には `odi` があります。S-CSCF はそれを見て、前の `switch` の 2 番目に進み、その iFC の次から処理を続けます。着信者の側でも、同じ AS に `sescase=term` で同じことが起きます。
 
@@ -174,7 +174,7 @@ LIA の Server-Name に入っているのは、UE 2 の登録を担当した S-C
 - Request-URI を、UE 2 が登録した Contact にします。
 - UE 2 の REGISTER にあった Path を Route に入れます。
 
-最後の 2 つは、[Path と Service-Route の使い分け](registration-routes.md) で条件ごとに詳しく見る処理です。INVITE は Path の P-CSCF に届きます。P-CSCF は、一番上の Route が自分の `term` の URI なので、着信者の側の通過だと判断します（TS 24.229 5.2.6.4.3）。そして、INVITE を UE 2 の Contact ではなく、UE 2 の REGISTER が来たアドレスに送ります。NAT の内側にいる UE には、そのアドレスでしか届かないからです。
+最後の 2 つは、[Path と Service-Route の使い分け](registration-routes.md) で条件ごとに詳しく見る処理です。INVITE は Path の P-CSCF に届きます。P-CSCF は、一番上の Route が自分の `term` の URI なので、着信者の側の通過だと判断します（TS 24.229 5.2.6.4.3）。発信者の側と同じく、Record-Route に自分を入れます。このあとの要求も、着信者の側の P-CSCF を通るようにするためです。そして、INVITE を UE 2 の Contact ではなく、UE 2 の REGISTER が来たアドレスに送ります。NAT の内側にいる UE には、そのアドレスでしか届かないからです。
 
 Request-URI は、UE 2 に届くまでに 2 回変わりました。発信者の S-CSCF が tel URI を SIP URI に変え、着信者の S-CSCF が UE 2 の Contact に変えました。
 
@@ -203,7 +203,7 @@ MMTel AS はダイアログの端です。そのため、PRACK、ACK、BYE は A
 
 この 1 行が、2 つのターミネーションを求めます。アクセス側は、最初に届いたパケットの送信元に送り返します。これをラッチングと呼びます。NAT の内側の UE は、SDP に書けないアドレスから送ってくるからです。コア側はラッチングをせず（`NAPTOff`）、網の側の SDP に書かれたアドレスへ送ります。
 
-P-CSCF は、SDP の `c=` と `m=` のアドレスを、そのたびに中継ノードのターミネーションのアドレスに書き換えます。UE 1 から網へ出ていくオファーにはコア側を、UE 1 に届くアンサーにはアクセス側を書きます。着信者の側の通過でも同じことをします。その結果、どちらの UE も中継ノードとだけ音声をやり取りし、相手の UE のアドレスを知りません。SDP が通るたびに中継ノードに何を伝え、SDP にどのアドレスを書くかは、[P-CSCF は SDP が通るたびにアドレスを中継ノードのものに書き換える](call-signaling.md#p-cscf-は-sdp-が通るたびにアドレスを中継ノードのものに書き換える) で表にしています。
+P-CSCF は、SDP の `c=` のアドレスと `m=` のポートを、そのたびに、中継ノードにあるターミネーションの値に書き換えます。どちらを書くかは SDP の向きで決まり、網へ向かう SDP にはコア側を、UE へ向かう SDP にはアクセス側を書きます。発信者の側では、UE 1 から網へ出ていくオファーがコア側、UE 1 に届くアンサーがアクセス側です。着信者の側では、UE 2 に届くオファーがアクセス側、網へ戻るアンサーがコア側です。その結果、どちらの UE も中継ノードとだけ音声をやり取りし、相手の UE のアドレスを知りません。SDP が通るたびに中継ノードに何を伝え、SDP にどのアドレスを書くかは、[P-CSCF は SDP が通るたびにアドレスを中継ノードのものに書き換える](call-signaling.md#p-cscf-は-sdp-が通るたびにアドレスを中継ノードのものに書き換える) で表にしています。
 
 1 回の通話には、発信者の側と着信者の側で、コンテキストが 2 つできます。UE 1 の音声は、次の順に進みます。
 
@@ -220,7 +220,7 @@ P-CSCF と中継ノードのあいだの要求は、このプロジェクトの�
 
 ## 通話を終えると中継ノードのコンテキストを削除する
 
-UE 1 の利用者が電話を切ると、UE 1 はダイアログの中で BYE を送ります（RFC 3261 15.1.1）。BYE には、通話を終えた理由を示す `Reason: RELEASE_CAUSE;cause=1;text="User ends call"` が入ります（TS 24.229 5.1.5）。BYE も ACK と同じく、Record-Route から作った経路に沿って進み、I-CSCF を通りません。
+UE 1 の利用者が電話を切ると、UE 1 はダイアログの中で BYE を送ります（RFC 3261 15.1.1）。この構成の UE が送る BYE には、通話を終えた理由を示す `Reason: RELEASE_CAUSE;cause=1;text="User ends call"` が入ります。TS 24.229 5.1.5 は、BYE を送る UE に、当てはまるときはプロトコルを `RELEASE_CAUSE` にし、cause を付けた Reason を入れることを求めています。`text` のパラメータを付けるかは UE に任されています。cause の値 1 と、それに当たる文 `User ends call` は、同じ仕様の 7.2A.18.11.2 の表が決めています。BYE も ACK と同じく、Record-Route から作った経路に沿って進み、I-CSCF を通りません。
 
 発信者の側の MMTel AS は、UE 1 の BYE に 200 を返し、次のダイアログに自分の BYE を送ります。BYE はこうしてダイアログごとに UE 2 まで届き、最後の 200 は UE 2 から返ります。P-CSCF は、自分を通る BYE に 200 が返るときに、その通過で作ったコンテキストを中継ノードから削除します。BYE が断られることもあるので、応答を待ってから削除します。INVITE が成功しなかったときも、P-CSCF はその通過のコンテキストを削除します。どの応答でダイアログが終わったと判断するかは、BYE がダイアログごとに進む図とともに [P-CSCF は INVITE の失敗か BYE の終わりでコンテキストを解放する](call-signaling.md#p-cscf-は-invite-の失敗か-bye-の終わりでコンテキストを解放する) で見ます。
 
@@ -231,11 +231,11 @@ UE 1 の利用者が電話を切ると、UE 1 はダイアログの中で BYE �
 | ノードと立場 | 決めるときに見る値 | INVITE に加える変更 | 根拠 |
 | --- | --- | --- | --- |
 | P-CSCF（発信者の側） | 一番上の Route のユーザー部が `term` でない | Route を Service-Route と照らし合わせる。P-Asserted-Identity と Record-Route を入れる。SDP を中継ノードのアドレスにする | TS 24.229 5.2.6.2、5.2.6.3.3 |
-| S-CSCF（発信者の側） | 一番上の Route のユーザー部 `orig` | tel URI の P-Asserted-Identity と P-Asserted-Service を追加する。AS の URI と、`odi` を付けた自分の URI を Route の先頭に置く | TS 24.229 5.4.3.1、5.4.3.2 の手順 4C、5、9 |
-| S-CSCF（AS から戻った INVITE） | 一番上の Route の `odi` | 次の iFC から続ける。残りが無ければ、ENUM で Request-URI を SIP URI にし、Record-Route を入れる | TS 24.229 5.4.3.2 の手順 10 |
+| S-CSCF（発信者の側） | 一番上の Route のユーザー部 `orig` | tel URI の P-Asserted-Identity と P-Asserted-Service を追加する。AS の URI と、`odi` を付けた自分の URI を Route の先頭に置く。AS に送る INVITE の Record-Route に自分を入れる | TS 24.229 5.4.3.1、5.4.3.2 の手順 4C、5、9、13 |
+| S-CSCF（AS から戻った INVITE） | 一番上の Route の `odi` | 次の iFC から続ける。残りが無ければ、ENUM で Request-URI を SIP URI にし、Record-Route を入れる | TS 24.229 5.4.3.2 の手順 10、13 |
 | I-CSCF | LIA の Server-Name | 着信者の S-CSCF を Route の一番上に入れる。Record-Route は入れない | TS 24.229 5.3.2.1、TS 29.228 6.1.4 |
-| S-CSCF（着信者の側） | 一番上の Route に `orig` も `odi` も無い | AS に送ったあと、Record-Route と P-Called-Party-ID を入れ、Request-URI を Contact に、Route を Path にする | TS 24.229 5.4.3.3 |
-| P-CSCF（着信者の側） | 一番上の Route のユーザー部 `term` | UE 2 の REGISTER が来たアドレスへ送る。SDP を中継ノードのアドレスにする | TS 24.229 5.2.6.4.3 |
+| S-CSCF（着信者の側） | 一番上の Route に `orig` も `odi` も無い | AS に送る INVITE の Record-Route に自分を入れる。AS から戻った INVITE に Record-Route と P-Called-Party-ID を入れ、Request-URI を Contact に、Route を Path にする | TS 24.229 5.4.3.3 |
+| P-CSCF（着信者の側） | 一番上の Route のユーザー部 `term` | Record-Route を入れる。UE 2 の REGISTER が来たアドレスへ送る。SDP を中継ノードのアドレスにする | TS 24.229 5.2.6.4.3 |
 
 ## 試験で確かめていること
 

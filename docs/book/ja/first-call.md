@@ -43,7 +43,7 @@ INVITE は相手の端末へ直接は届きません。UE 1 は相手の電話�
 
 応答は INVITE が通った経路を逆にたどって UE 1 に戻ります。この構成で INVITE が経由するノードは次の図のとおりです。
 
-![INVITE は UE 1 から P-CSCF を通って S-CSCF に届き、MMTel AS を経由してから I-CSCF で着信者の S-CSCF を問い合わせ、再び MMTel AS を経由して、P-CSCF から UE 2 に届く](figures/05-call.overview.term.svg)
+![INVITE は UE 1 から P-CSCF を通って S-CSCF に届き、MMTel AS を経由してから I-CSCF で着信者の S-CSCF を問い合わせ、再び MMTel AS を経由して、P-CSCF から UE 2 に届く](figures/05-call.overview.path.svg)
 
 この構成では 2 人が同じ網にいるので、1 台の S-CSCF が発信側と着信側の両方を担当し、付加サービスを提供する MMTel AS を 2 回経由します。各ノードがどのヘッダで発信側か着信側かを判断するかは、[番号から相手の電話へ](call.md) で説明します。
 
