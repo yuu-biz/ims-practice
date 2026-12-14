@@ -18,8 +18,9 @@ The example is the setup of `deploy/compose` with the two phones of the profile 
 
 | Node | Address | Its part in this chapter |
 | --- | --- | --- |
-| volte10 | 172.28.0.120 | The calling phone, number `tel:+12025550110`. Its USIM holds K and OPc |
+| volte10 | 172.28.0.120 | The calling phone, number `tel:+12025550110`. Its USIM holds K and OPc (the operator's value OP transformed with K) |
 | volte12 | 172.28.0.121 | The called phone, number `tel:+12025550112` |
+| ue2 | 172.28.0.101 | A softphone that does not attach, number `tel:+12025550102`. It offers PCMU only and registers with SIP Digest. Used to compare with a phone that does not come through the EPC stub |
 | EPC stub and PCRF | 172.28.0.80 | Stands for the access network. It answers the phones over HTTP and the P-CSCF over Rx |
 | P-CSCF | 172.28.0.40 | Listens on 5060 and on 5064, the protected server port for phones with IMS AKA. A client of Rx |
 | I-CSCF, S-CSCF, HSS | 172.28.0.20, 30, 10 | As in the chapters on registration. The HSS makes the authentication vectors |
@@ -108,7 +109,7 @@ func NewAuthenticationVector(secret Secret, rand RAND, sqn SQN, amf AMF) Authent
 }
 ```
 
-f1 to f5 are the functions of MILENAGE. f1 makes the MAC that authenticates the network, f2 the XRES that the phone's answer should match, f3 and f4 the keys CK and IK of the associations, and f5 the key AK that hides the SQN. AUTN is SQN ⊕ AK (6 octets), the AMF (2 octets) and the MAC (8 octets) in a row. A USIM with the same K and OPc can redo the same computation once it has RAND and AUTN.
+f1 to f5 are the functions of MILENAGE. f1 makes the MAC that authenticates the network, f2 the XRES that the phone's answer should match, f3 and f4 the keys CK and IK of the associations, and f5 the key AK that hides the SQN. AUTN is SQN ⊕ AK (6 octets), the AMF (the authentication management field of 2 octets, not the AMF of the 5GC) and the MAC (8 octets) in a row. A USIM with the same K and OPc can redo the same computation once it has RAND and AUTN.
 
 The S-CSCF puts RAND and AUTN side by side in base64 as the nonce of the 401 (RFC 3310 3.2). It hands CK and IK to the P-CSCF in the parameters `ik` and `ck` (TS 24.229 5.4.1.2.1A). With the challenge it stores RAND, XRES, IK and CK: RAND to hand back to the HSS for a re-synchronisation, the other three to check the answer. The 401 has one WWW-Authenticate for each algorithm it offers.
 
@@ -162,7 +163,7 @@ func (p *PCSCF) challenged(st *sip.ServerTransaction, final *sip.Message, a *sec
 
 The P-CSCF reads each WWW-Authenticate of the 401, takes `ik` and `ck` out when they are there, and writes the value again without them. The keys never travel to the phone: it can compute the same keys from its own K and RAND, so there is no need to send them. TS 24.229 5.2.2.2 item 2 has the P-CSCF forward the 401 only if it has removed `ck` and `ik`, so a 401 without the keys does not reach the phone. The clause does not say what the P-CSCF sends instead. This implementation answers 500, because it could not set up associations with the phone.
 
-Further on, the P-CSCF chooses its SPIs and protected ports, and adds them to the 401 in `Security-Server`. The protected server port is 5064. At the same time it puts temporary associations with IK and CK into the SA table, with the time to wait for the answer as their expiry (TS 33.203 7.2). The 401 reaches the phone over the same pair of ports 5060 as the REGISTER that went out.
+Further on, the P-CSCF chooses its SPIs (the numbers that name the security associations) and protected ports, and adds them to the 401 in `Security-Server`. The protected server port is 5064. At the same time it puts temporary associations with IK and CK into the SA table, with the time to wait for the answer as their expiry (TS 33.203 7.2). The 401 reaches the phone over the same pair of ports 5060 as the REGISTER that went out.
 
 ### The phone checks the network and answers
 
@@ -417,7 +418,7 @@ The 200 (INVITE) has no SDP: the answer came in the reliable 183.
 
 The offer of a VoLTE phone lists AMR-WB first and AMR next, each in the two payload formats of RFC 4867. Bandwidth-efficient (96, 98) goes before octet-aligned (97, 99) because IR.92 3.2.5 has the caller prefer it. There is no mode-set, so every mode may be used (IR.92 2.4.3.2). PCMU stays last, so that the phone can talk to a softphone that knows PCMU only. That makes b=AS the value for PCMU, 80. TS 29.213 6.2, Table 6.2.1, takes the b=AS of an SDP that goes from the phone to the network for the downlink, and that of an SDP that goes from the network to the phone for the uplink. So this 80 is the downlink bandwidth in the caller's AAR and the uplink bandwidth in the callee's AAR. volte12 answers `m=audio 60734 RTP/AVP 96 100` with `b=AS:41`: AMR-WB in bandwidth-efficient mode, and telephone-event at 16000 Hz.
 
-This UE neither encodes nor decodes AMR. It sends frames prepared in the storage format of RFC 4867 clause 5, one 20 ms frame per packet. So it cannot follow the CMR, which is one of the simplifications. RTCP goes on the port above RTP (RFC 3550 11, IR.92 3.2.4), and DTMF as telephone-events (RFC 4733).
+This UE neither encodes nor decodes AMR. It sends frames prepared in the storage format of RFC 4867 clause 5, one 20 ms frame per packet. So it cannot follow the CMR, in which the receiving side asks the sending side for a codec mode. That is one of the simplifications. RTCP goes on the port above RTP (RFC 3550 11, IR.92 3.2.4), and DTMF as telephone-events (RFC 4733).
 
 ### When the network takes the bearer, the P-CSCF ends the call
 
@@ -504,7 +505,7 @@ The main simplifications that touch this chapter. Each of them has a `SIMPLIFIED
 | Where | What is left out | Why |
 | --- | --- | --- |
 | EPC stub | No NAS encoding, S1-AP, radio, GTP-U, Gx or authentication of the attach. A bearer is a record, and no QoS is enforced | What is read is the procedure, not the encoding. The PCRF and the PDN GW are in one node |
-| PCRF | Audio only, with QCI 1. No DRA | A call of this network has one audio stream |
+| PCRF | Audio only, with QCI 1. No DRA, which sends the Diameter of one UE to the same PCRF when there are several PCRFs | A call of this network has one audio stream |
 | P-CSCF and UE | No ESP by default (the setup in `deploy/esp` has it) | So that the captures read |
 | UE | Uses only the first P-CSCF of the list in the PCO | In every setup the stub gives one address |
 | P-CSCF | Releases at once when a bearer is lost, and sends a BYE to the served phone too | A call has one audio stream. Without the BYE the phone would stay in the call |
