@@ -247,32 +247,7 @@ SC が配達先を HSS に尋ねたとき、HSS が IP-SM-GW を応答できる�
 
 R1 から R5 は、手順書とスライドがこの手順に付けている名前です。
 
-3 の判断は次の関数です。
-
-[internal/ipsmgw/regevent.go](../../../internal/ipsmgw/regevent.go)
-
-```go
-func takesShortMessages(doc reginfo.Document, publicID string) bool {
-	for _, r := range doc.Registrations {
-		if r.State != reginfo.Active || !ims.SamePublicIdentity(r.AOR, publicID) {
-			continue
-		}
-		for _, c := range r.Contacts {
-			if c.State != reginfo.Active {
-				continue
-			}
-			for _, p := range c.UnknownParams {
-				if strings.EqualFold(p.Name, featureSMSOverIP) {
-					return true
-				}
-			}
-		}
-	}
-	return false
-}
-```
-
-入力は NOTIFY の reginfo と、購読している利用者のパブリックユーザ識別子です。active な登録の中で、active な連絡先に `+g.3gpp.smsip` があれば true です。IP-SM-GW は、この結果が前の NOTIFY から変わったときだけ HSS を更新します。true になれば番号を入れた PUR を、false になれば番号を空にした PUR を送ります。
+3 で届いた NOTIFY から、IP-SM-GW は、購読している利用者の active な登録の中に、`+g.3gpp.smsip` を持つ active の連絡先があるかを調べます（TS 24.341 5.3.3.2）。この判断をする関数 `takesShortMessages` は、[登録の更新、解除、購読、網からの取り消し](registration-lifecycle.md#ip-sm-gw-が-hss-に書く条件) の章で読みました。IP-SM-GW は、この結果が前の NOTIFY から変わったときだけ HSS を更新します。true になれば番号を入れた PUR を、false になれば番号を空にした PUR を送ります。
 
 ![IP-SM-GW が PUR で HSS に自分の番号を書く。Data-Reference は 24 の SMSRegistrationInfo で、IP-SM-GW-Number に 12025550199 が入る](figures/06-sms.register.pur.svg)
 
