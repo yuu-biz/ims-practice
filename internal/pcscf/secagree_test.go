@@ -304,8 +304,9 @@ var largerThanUDP = sip.HeaderField{Name: "User-Agent", Value: strings.Repeat("x
 func (h *akaHarness) ueKey() netip.AddrPort { return h.ueProtected.LocalAddr() }
 
 // noSecurityAssociations checks that the UE has no entry in the SA
-// table: its REGISTER to the protected port is refused, as ESP would
-// drop it (TS 33.203 7.1 item 3).
+// table: its REGISTER to the protected port is refused, since the
+// protected server port takes no unprotected message (TS 33.203 7.1,
+// item 1 of the ports).
 //
 // The other checks of the SA table read the Store: the keys, the SPIs
 // and the expiry of an entry are what ESP would use, and this project
@@ -642,8 +643,8 @@ func TestNetworkFailureToARegisterOverTCP(t *testing.T) {
 	}
 }
 
-// TS 33.203 7.1 item 3: a REGISTER to the protected port from an
-// address without security associations is refused.
+// TS 33.203 7.1, item 1 of the ports: a REGISTER to the protected port
+// from an address without security associations is refused.
 func TestIMSAKAWithoutSecurityAssociations(t *testing.T) {
 	h := newAKAHarness(t, true)
 	if r, got := h.register(true, "6629fae49393a05397450978507c4ef1", "600000"); r.StatusCode != 403 || got != nil {
