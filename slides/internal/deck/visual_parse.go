@@ -410,8 +410,8 @@ func (p *parser) scene(d *Deck, lines []line, ids map[string]bool) (*Scene, []li
 	if s.Basis == "" {
 		s.Basis = BasisRepository
 	}
-	if !slices.Contains([]Basis{BasisRepository, BasisStandard, BasisIllustration}, s.Basis) {
-		return nil, nil, fail("basis is repository, standard or illustration")
+	if !slices.Contains([]Basis{BasisRepository, BasisCode, BasisStandard, BasisIllustration}, s.Basis) {
+		return nil, nil, fail("basis is repository, code, standard or illustration")
 	}
 	if s.Lead, err = p.inline(at, raw.Lead); err != nil {
 		return nil, nil, err
