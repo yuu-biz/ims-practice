@@ -208,7 +208,7 @@ The input is the REGISTER `req` of the UE, the accepted registration `reg`, and 
 
 The S-CSCF calls this function when it accepts a registration, when the UE deregisters (with Expires 0), and when the network cancels a registration. It does not call it at an expiry. The cases in which TS 24.229 5.4.1.7 sends a third-party REGISTER do not include an expiry, and the application server knows the expiry from the Expires of the third-party REGISTER (TS 23.218 6.3).
 
-![The S-CSCF sends the IP-SM-GW a third-party REGISTER. From and Contact are the S-CSCF, To is the user, and the body has the MSISDN](figures/04-registration.third-party.register.svg)
+![The S-CSCF sends the IP-SM-GW a third-party REGISTER. From and Contact are the S-CSCF, To is the user, and the body has the user's phone number (MSISDN)](figures/04-registration.third-party.register.svg)
 
 The Request-URI of the third-party REGISTER is the ServerName of the iFC. From and Contact are the S-CSCF, To is the default identity of the user, and Expires is 3600, as the UE was given. The body is `application/3gpp-ims+xml` and holds the MSISDN `12025550101` from the ServiceInfo of the iFC (TS 24.229 5.4.1.7A).
 
@@ -431,7 +431,7 @@ The search runs every second, so these two messages can come about a second afte
 
 When the subscription itself reaches its expiry without a refresh, the S-CSCF also sends a last NOTIFY with the state as it is then (RFC 6665 4.2.1.4), with the reason `timeout`. If the expiry of the registration has passed already, the contact is `terminated` with `expired`.
 
-The order of telling and removing decides what happens when the SAR gets no answer. The S-CSCF cannot tell then whether the SAR did not reach the HSS or only the SAA was lost, and nothing else would tell the HSS that the registration has ended. In that case `tellTimeoutDeregistration` reports that the HSS did not answer, the registration stays in the store, and the function returns an error. An expiry that ends in an error is handled again once its claim runs out, about 15 seconds later, by whichever instance claims it, and that instance sends the same SAR again. The HSS sets the user Not Registered whether it takes the SAR once or twice (TS 29.228 6.1.2.1). The registration that stays is no binding meanwhile, because its `Expires` has passed.
+The order of telling and removing decides what happens when the SAR gets no answer. The S-CSCF cannot tell then whether the SAR did not reach the HSS or only the SAA was lost, and nothing else would tell the HSS that the registration has ended. In that case `tellTimeoutDeregistration` reports that the HSS did not answer, the registration stays in the store, and the function returns an error. The S-CSCF runs as several instances, and every second each of them looks in the store for what is due. So that two instances do not handle the same expiry, an instance first claims the expiry, which gives it alone the right to handle it for 15 seconds ([What several nodes and failures hand over](design-shared-state.md#another-instance-handles-the-expiry)). An expiry that ends in an error is handled again once its claim runs out, about 15 seconds later, by whichever instance claims it, and that instance sends the same SAR again. The HSS sets the user Not Registered whether it takes the SAR once or twice (TS 29.228 6.1.2.1). The registration that stays is no binding meanwhile, because its `Expires` has passed.
 
 The attempts stop at one of these.
 
@@ -447,7 +447,7 @@ The P-CSCF that gets the NOTIFY ends the IP association of the UE, as at a dereg
 
 The UE is not the only one that ends a registration. When the operator removes a subscription from the HSS, the HSS sends an RTR (Registration-Termination-Request, Cx command 304) to the S-CSCF where the user is registered (TS 29.228 6.1.3). The User-Name is the private identity, and the Reason-Code of the Deregistration-Reason is PERMANENT_TERMINATION (0).
 
-![The HSS sends an RTR, the S-CSCF removes the registration, sends the P-CSCF and the UE a NOTIFY with rejected, and answers with an RTA](figures/04-registration.failures.rejected.svg)
+![The HSS sends an RTR, the S-CSCF removes the registration, sends the P-CSCF and the UE a NOTIFY with rejected, and answers with an RTA. The third-party REGISTER to the IP-SM-GW is not drawn](figures/04-registration.failures.rejected.svg)
 
 The S-CSCF decides from the Reason-Code which `event` the NOTIFY tells the UE (TS 24.229 5.4.1.5).
 
