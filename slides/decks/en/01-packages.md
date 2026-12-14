@@ -223,6 +223,7 @@ steps:
 ```ims-scene
 id: state
 nodes: [scscf, store, memory, shared, valkey]
+basis: code
 lead: The state of the users can live outside the node. What a role reads and writes is only the interface Store.
 steps:
   - id: uses

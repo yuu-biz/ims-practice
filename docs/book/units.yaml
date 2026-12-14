@@ -170,6 +170,7 @@ units:
       - internal/scscf/scscf.go:register
       - internal/scscf/scscf.go:deregister
       - internal/scscf/scscf.go:registrationExpired
+      - internal/scscf/scscf.go:regAwaitAuthExpired
       - internal/scscf/scscf.go:tellTimeoutDeregistration
       - internal/scscf/scscf.go:registration
       - internal/scscf/regevent.go:currentRegInfo
@@ -441,6 +442,7 @@ units:
       - internal/scscf/scscf.go:answered
       - internal/scscf/scscf.go:tellTimeoutDeregistration
       - internal/scscf/scscf.go:registrationExpired
+      - internal/scscf/scscf.go:regAwaitAuthExpired
       - internal/scscf/scscf.go:lastAttempt
       - internal/scscf/scscf.go:outOfOrder
       - internal/scscf/scscf.go:accept
@@ -506,6 +508,7 @@ units:
       - internal/scscf/scscf.go:assignedName
       - internal/scscf/scscf.go:storeFailed
       - internal/scscf/scscf.go:registrationExpired
+      - internal/scscf/scscf.go:regAwaitAuthExpired
       - internal/ims/route.go:Targets
       - internal/diameter/peergroup.go:Request
       - internal/diameter/peergroup.go:serving

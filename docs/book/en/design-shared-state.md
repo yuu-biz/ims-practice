@@ -35,7 +35,7 @@ Ways against the standard, such as sending a SAR under another name than the one
 
 This implementation is built so that these properties hold when an instance stops or requests arrive side by side. Each section below is a mechanism that keeps one of them.
 
-1. **One instance handles each expiry.** It claims the expiry, takes the lock of the user, reads the item again and checks the time once more before it acts.
+1. **One instance handles each expiry.** It claims the expiry, takes the lock of the user, reads the item again and checks that the expiry still stands (the time for a registration, the nonce for an authentication in progress) before it acts.
 2. **Notices go out before state is removed.** The NOTIFY and the SAR of an expiry go out, and the registration is removed only after the HSS has answered, unless the HSS has not answered even by the last chance. A stop half way loses no notice; at worst one SAR is repeated.
 3. **Failing to read is not taken for absence.** When the store cannot be read, the answer is 500 in SIP and DIAMETER_UNABLE_TO_COMPLY in Diameter, never "not registered" or "no such user".
 4. **The name the HSS assigned is used.** Whichever instance carries on, the SAR goes under the Server-Name in the record.
@@ -83,7 +83,7 @@ The state that this chapter talks about, by where it lives and how long:
 
 | State | Where | How long | What ends it |
 | --- | --- | --- | --- |
-| Registration of the S-CSCF | `registration:` in the store | Until the `Expires` of the registration; while the HSS does not answer the SAR of the expiry, kept until `KeepUntil` (with a time to live until `KeepUntil`) | `registrationExpired` at the instance that claims the expiry. The time to live, when the HSS never answers that SAR |
+| Registration of the S-CSCF | `registration:` in the store | Until the `Expires` of the registration; while the HSS does not answer the SAR of the expiry, kept until `KeepUntil` (with a time to live until `KeepUntil`) | `registrationExpired` at the instance that claims the expiry. When the HSS does not answer that SAR, it sends it again, and at the last attempt before `KeepUntil` it removes the registration without an answer. The time to live, when no instance handles the expiry or the removal fails |
 | Authentication in progress at the S-CSCF | `challenge:` in the store | A time to live until `KeepUntil` | The REGISTER with the answer, or `regAwaitAuthExpired` at the instance that claims the expiry. The time to live, when the HSS does not answer the SAR of the timeout |
 | Original dialog identifier of the S-CSCF | `original-dialog:` in the store | A time to live of 4 minutes | The store |
 | The times of the expiries, and their claims | The time index in the store | A claim lasts 15 seconds | `Done` at the instance that handled it. The claim of a stopped instance runs out |
@@ -131,7 +131,7 @@ The time of an expiry goes into a time index in the store, next to its item. Eve
 	Done(ctx context.Context, e Expiry) error
 ```
 
-A claimed expiry goes to no other instance. When the instance that claimed it stops without `Done`, another instance claims it again once the claim runs out. A claim does not prove that the expiry has really come: between the claim and the lock, the UE may have refreshed the registration. So the instance that handles it takes the lock of the user, reads the item again and checks the time once more ([Registration order and expiry](design-registration-order.md)).
+A claimed expiry goes to no other instance. When the instance that claimed it stops without `Done`, another instance claims it again once the claim runs out. A claim does not prove that the expiry has really come: between the claim and the lock, the UE may have refreshed the registration. So the instance that handles it takes the lock of the user, reads the item again and checks that the expiry still stands ([Registration order and expiry](design-registration-order.md)). For a registration it checks the time, and for an authentication in progress the nonce, because the next REGISTER of the user replaces that record with one of another nonce, or removes it.
 
 The tests of `internal/kvstore/scscfstore` check this:
 
@@ -357,13 +357,13 @@ This implementation takes the second way, and for calls a form of the third (a c
 
 ## What this implementation chooses, and its limits
 
-- Instances that share the store take over the registrations, the authentications in progress, the expiries and new requests. One instance handles each expiry, and that instance checks the time again.
+- Instances that share the store take over the registrations, the authentications in progress, the expiries and new requests. One instance handles each expiry, and that instance checks again that the expiry still stands.
 - The instance that handles an expiry first removes the subscriptions from the store and sends their NOTIFYs, then sends the SAR, and removes the registration only after the HSS has answered. If the instance stops before the answer, the registration stays in the store, and the instance that claims the expiry again sends the SAR again. The subscriptions are gone by then, so no NOTIFY arrives twice. If the HSS does not answer even at the last chance to keep the registration in the store, the S-CSCF removes it without sending the SAR again; the HSS may then keep the user registered at this S-CSCF.
 - The lock per user holds only within its lease, and there is no fencing ([Registration order and expiry](design-registration-order.md)).
 - A registration that has started is bound to the HSS instance that answered its MAR. When that instance stops, the user registers again.
 - A call in progress at the MMTel AS lives in the process of the instance that took its INVITE and does not go on when that instance stops. An instance created again answers 481, and the records stay. The record in the store serves only to translate a Replaces.
 - At the IBCF, an instance created again under the same name ends the calls of the process before it with BYEs and releases their TrGW contexts.
-- The store is one server. When it stops, every role that uses it answers its requests with 500.
+- The store is one server. When it stops, a request that reads or writes the state is refused, with 500 in SIP and DIAMETER_UNABLE_TO_COMPLY in Diameter. A call of the MMTel AS in progress goes on, and an IBCF instance created again does not start ([When the store itself stops](#when-the-store-itself-stops)).
 
 Neither this implementation nor its tests show calls kept up through a failure. What they show is what the list above says.
 
@@ -380,7 +380,7 @@ The statements of this chapter were checked against the tests below, all Go test
 - `TestRestartedInstanceEndsTheCallsItLeft` in `internal/ibcf/network_test.go`, and `TestAnInstanceThatCannotReadItsCallsDoesNotStart` in `internal/ibcf/storefailure_test.go`.
 - `TestRegisterWhenTheLockFails`, `TestInitialRequestsWhenTheStoreFails`, `TestRefreshWhenTheStoreFails` and `TestAnExpiryIsClaimedAgainWhenTheStoreFails` in `internal/scscf/storefailure_test.go`.
 
-That an MMTel AS instance created again answers 481 is read from the configuration of the AS, which hands no request for an unknown dialog to the role (it does not use `OnUnknownDialog` of `sip.UAConfig`), and from the test of the UA. No test creates the AS again. The figure is a schematic of this setup, not a capture.
+That an MMTel AS instance created again answers 481 is read from the configuration of the AS, which hands no request for an unknown dialog to the role (it does not use `OnUnknownDialog` of `sip.UAConfig`), and from the test of the UA. No test creates the AS again. The figure shows the packages and interfaces of this implementation and how they relate. It does not show behaviour, and it is not a capture.
 
 How to start the setup with the state in the store, and how to look at the keys in it, is in [The state of the users in a store outside the nodes](../../guide/en/README.md#the-state-of-the-users-in-a-store-outside-the-nodes). How SIP tries one destination after another is in [The P-CSCF finds the I-CSCF and forwards the REGISTER](../../guide/en/registration.md#2-the-p-cscf-finds-the-i-cscf-and-forwards-the-register), and what shows when an IBCF instance is created again is in [When an IBCF instance starts again](../../guide/en/interconnect.md#when-an-ibcf-instance-starts-again).
 

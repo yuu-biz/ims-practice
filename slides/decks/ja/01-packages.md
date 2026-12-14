@@ -223,6 +223,7 @@ steps:
 ```ims-scene
 id: state
 nodes: [scscf, store, memory, shared, valkey]
+basis: code
 lead: 利用者の状態はノードの外に置けます。役割が読み書きするのは Store というインタフェースだけです。
 steps:
   - id: uses
