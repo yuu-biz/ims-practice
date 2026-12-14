@@ -53,6 +53,8 @@ SIP はこの 2 つの層を運ぶ部分を置き換えているだけです。�
 
 ## 3 つの「受け取った」
 
+IP-SM-GW と SC は、Diameter の SGd でショートメッセージを渡します。送信者のショートメッセージを SC に渡す要求が OFR で、その応答が OFA です。SC が受信者に届けるために渡す要求が TFR で、その応答が TFA です。
+
 ![UE 1 と UE 2 のあいだに MESSAGE が 6 通ある。202 と 200 は各 MESSAGE への応答で、OFA と submit report が SC の受け付け、delivery report と TFA が配達の結果、最後の status report が受信者に届いたことを伝える](figures/06-sms.overview.all.svg)
 
 図は CSCF を省き、UE、IP-SM-GW、SC、HSS のあいだのやり取りだけを描いています。UE 1 が送った SMS は 1 通でも、図には MESSAGE が 6 通あります。それぞれが自分の Call-ID を持つので、最初の MESSAGE だけを追うと、UE 1 が後から受け取る配達結果を見落とします。
@@ -188,7 +190,7 @@ DefaultHandling は、AS が応答しないときの扱いです。どちらに�
 
 202 を返した IP-SM-GW は、RP-DATA を確かめます。RP-DA が自分の SC の番号であること、中の SMS-SUBMIT をデコードできること、P-Asserted-Identity に送信者の tel URI があることです。S-CSCF は、送信者を担当するときに tel URI を 2 つ目の P-Asserted-Identity として加えます（TS 24.229 5.4.3.2）。SC は送信者を電話番号で扱うので、IP-SM-GW はこの番号を SC に渡します（TS 24.341 5.3.1.2 NOTE 2）。
 
-IP-SM-GW は SMS-SUBMIT を OFR（MO-Forward-Short-Message、SGd）で SC に渡します（TS 23.204 6.3、TS 29.338 6.2.1）。SC は受け取る前に、受信者の番号を持つ利用者がいるかを SRR（Send-Routing-Info-for-SM、S6c）で HSS に尋ねます。TS 23.040 8.2.2 は、SMS-IWMSC がこの問い合わせを任意で行えるとしています。そこでは、受信者の IMSI を HLR から取り出し、SMS の網間の取り決め（interworking agreement）があるかを確かめます。HLR が誤りを返したときは、誤りを返します。この SC は、この問い合わせで、HSS が知らない番号を断ります。IP-SM-GW が登録されている UE 2 については、HSS は自分で応答せず、問い合わせをその IP-SM-GW に回し、IP-SM-GW が代わりに応答します。その仕組みは [SC が配達するまで](#sc-が配達するまでdelivery-report-と-tfa) で見ます。
+IP-SM-GW は SMS-SUBMIT を OFR（MO-Forward-Short-Message、SGd）で SC に渡します（TS 23.204 6.3、TS 29.338 6.2.1）。SC は受け取る前に、受信者の番号を持つ利用者がいるかを SRR（Send-Routing-Info-for-SM、S6c）で HSS に尋ねます。TS 23.040 8.2.2 は、SMS-IWMSC がこの問い合わせを任意で行えるとしています。そこでは、受信者の IMSI を HLR（2G と 3G の加入者のデータベース）から取り出し、SMS の網間の取り決め（interworking agreement）があるかを確かめます。HLR が誤りを返したときは、誤りを返します。この SC は、この問い合わせで、HSS が知らない番号を断ります。IP-SM-GW が登録されている UE 2 については、HSS は自分で応答せず、問い合わせをその IP-SM-GW に回し、IP-SM-GW が代わりに応答します。その仕組みは [SC が配達するまで](#sc-が配達するまでdelivery-report-と-tfa) で見ます。
 
 ![IP-SM-GW が OFR で SC に渡し、SC が SRR で受信者の番号を HSS に確かめる。HSS はそれを UE 2 の IP-SM-GW に回し、IP-SM-GW のアドレスと MT Correlation ID の入った SRA が返るので、SC は OFA で引き受ける](figures/06-sms.sc-accept.ofa.svg)
 
@@ -224,7 +226,7 @@ IP-SM-GW は、この応答を submit report に写します。
 | --- | --- | --- |
 | 登録している加入者 | 引き受ける | RP-ACK。中の SMS-SUBMIT-REPORT に TP-SCTS |
 | 登録していない加入者（`+12025550103`） | 引き受ける。配達で届かないと分かり、預かる | RP-ACK |
-| 番号を持つ加入者がいない（`+12025550198`） | 断る。SRA が DIAMETER_ERROR_USER_UNKNOWN（5001） | RP-ERROR。RP-Cause 1（unassigned number）、TP-FCS 0xC3（invalid SME address） |
+| 番号を持つ加入者がいない（`+12025550198`） | 断る。SRA が DIAMETER_ERROR_USER_UNKNOWN（5001） | RP-ERROR。RP-Cause 1（unassigned number）、TP-FCS 0xC3（invalid SME address。SME はショートメッセージを送受信するもの） |
 
 番号を間違えた送信者は、status report を待たずに submit report で失敗を知ります。`internal/smsc/smsc_test.go` の `TestRefusals` が、番号を持つ利用者がいない場合を含む、SC が断る場合ごとの応答と TP-FCS を確かめています。
 
