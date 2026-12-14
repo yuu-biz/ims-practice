@@ -43,7 +43,7 @@
 
 ## この章で扱う構成
 
-`deploy/redundancy/redundancy.yaml` は、Compose の構成に Valkey のサーバーを 1 つ追加し、利用者の状態を持つノードの設定に、その保存先を指す `store` の節を加えます。状態を持つのは、HSS、S-CSCF、P-CSCF、IP-SM-GW、SMS のサービスセンタ、MMTel AS、MRFC と、2 つのメディア中継ノードです。I-CSCF は利用者の状態を持たないので、変わりません。ノードのアドレス、設定、やり取りするメッセージは、Compose の構成と同じです。変わるのは、各ノードが知ったことを置く場所だけです。
+`deploy/redundancy/redundancy.yaml` は、Compose の構成に Valkey のサーバーを 1 つ追加し、利用者の状態を持つノードの設定に、その保存先を指す `store` の節を加えます。状態を持つのは、HSS、S-CSCF、P-CSCF、IP-SM-GW、SMS のサービスセンタ、MMTel AS、MRFC と、2 つのメディア中継ノードです。I-CSCF は利用者の状態を持たないので、変わりません。この章の後半で扱う IBCF は、この構成にはありません。IBCF のノードも、設定に種類が `valkey` の `store` の節があれば、呼の記録をその保存先に置きます。しかし `deploy/interconnect` の IBCF のノードにはこの節が無いので、記録はプロセスのメモリの中にあり、プロセスと一緒に消えます。止まったプロセスの呼を終わらせる動きは、Go の試験が確かめています。ノードのアドレス、設定、やり取りするメッセージは、Compose の構成と同じです。変わるのは、各ノードが知ったことを置く場所だけです。
 
 ![S-CSCF は scscf.Store を通して状態を読み書きする。その実装は、プロセスの中の MemoryStore か、共有の保存先 Valkey の上に作った scscfstore](figures/01-packages.state.shared.svg)
 
