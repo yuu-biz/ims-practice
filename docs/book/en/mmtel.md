@@ -600,4 +600,4 @@ The values in the tables are those of the tests, the `deploy/compose` configurat
 
 The steps to start the setup and try the services one at a time are in "Run it" of the guide [Supplementary services with the MMTel AS](../../guide/en/mmtel.md#run-it), and the display filters in its "Wireshark display filters". Setting them from the Lab is in [Watch the IMS in the Lab](../../guide/en/lab.md#drive-the-ue-simulators). In the slides, the [supplementary services deck](../../../slides/decks/en/07-mmtel.md) shows the figures of this chapter as the steps of its scenes.
 
-The next intermediate chapter follows the audio that the MMTel AS asks the MRF for. [Announcements, ringback tones and conferences of the MRF](mrf.md)
+The next intermediate chapter uses the same registration and iFCs to follow a short message through the Service Centre to the other party. [Delivering SMS and reporting on it](sms.md)

@@ -190,4 +190,6 @@ The author ran these tests and saw them pass. The values in the tables are those
 
 To see P-Served-User and the ODI in a real INVITE, the section "A plain call through the AS" of the guide [Supplementary services with the MMTel AS](../../guide/en/mmtel.md#a-plain-call-through-the-as) lists the frames of a capture. The third-party REGISTER to the IP-SM-GW is in the guide [Follow a short message through the IMS](../../guide/en/sms.md). In the slides, the scenes "Where supplementary services run" and "The ODI, and three dialogs for one call" of the [supplementary services deck](../../../slides/decks/en/07-mmtel.md) show the figures of this chapter step by step.
 
-The intermediate chapter that follows traces the conditions of the iFCs and the decisions behind each service of the MMTel AS. [iFC and the supplementary services of the MMTel AS](mmtel.md)
+The conditions of the iFCs and the decisions behind each service of the MMTel AS are traced in detail in the intermediate chapter [iFC and the supplementary services of the MMTel AS](mmtel.md).
+
+The next chapter looks at what changes before and beneath registration and calls when a mobile phone uses the IMS, and at the border with another operator's network. [Mobile access and other operators' networks](access-and-borders.md)
