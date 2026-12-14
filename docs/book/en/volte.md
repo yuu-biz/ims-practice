@@ -199,25 +199,9 @@ The phone takes the topmost algorithm of the 401 that it supports, here `AKAv2-S
 
 The P-CSCF checks that the REGISTER came to the protected port, that the associations have the same private user identity, and that Security-Verify and Security-Client are those it kept, and forwards it with `integrity-protected="yes"` (TS 24.229 5.2.2.2). If one of them differs, it refuses with 403 or 494.
 
-The S-CSCF checks that the algorithm the phone named is one the 401 offered, and then makes the H(A1) of that algorithm from the challenge it stored.
+The S-CSCF checks that the algorithm the phone named is one the 401 offered, and then makes the H(A1) of that algorithm from the challenge it stored. The function that picks the H(A1), `digestHA1` (`internal/scscf/store.go`), is in the chapter [Why a UE sends REGISTER twice](registration-two-registers.md#how-sip-digest-and-ims-aka-differ). What AKA changes from SIP Digest is how the password is made.
 
-[internal/scscf/store.go](../../../internal/scscf/store.go)
-
-```go
-func (c Challenge) digestHA1(algorithm string) string {
-	switch {
-	case !c.offers(algorithm):
-		return ""
-	case strings.EqualFold(algorithm, sip.AlgorithmAKAv1MD5):
-		return sip.HA1(algorithm, c.PrivateIdentity, c.Realm, aka.DigestPassword(c.XRES))
-	case strings.EqualFold(algorithm, sip.AlgorithmAKAv2SHA256):
-		return sip.HA1(algorithm, c.PrivateIdentity, c.Realm, aka.AKAv2DigestPassword(c.XRES, c.IK, c.CK))
-	}
-	return c.HA1
-}
-```
-
-The password is made as the phone makes it, with XRES in place of RES: XRES alone for `AKAv1-MD5`, XRES, IK and CK for `AKAv2-SHA-256`. A response for an algorithm the 401 did not offer is found wrong by `check` (`internal/scscf/scscf.go`) before any H(A1) is made. `registerAKA` treats it as any other wrong answer: it deletes the challenge, sends a SAR of AUTHENTICATION_FAILURE, and refuses with 403 (TS 24.229 5.4.1.2.3A). The last line, `c.HA1`, is for a challenge of SIP Digest, whose H(A1) the HSS hands over. The S-CSCF computes the Digest with this H(A1) and compares it with the phone's response; if they match, it tells the HSS of the registration with a SAR (TS 24.229 5.4.1.2.2).
+The password is made as the phone makes it, with XRES in place of RES: XRES alone for `AKAv1-MD5`, XRES, IK and CK for `AKAv2-SHA-256`. A response for an algorithm the 401 did not offer is found wrong by `check` (`internal/scscf/scscf.go`) before any H(A1) is made. `registerAKA` treats it as any other wrong answer: it deletes the challenge, sends a SAR of AUTHENTICATION_FAILURE, and refuses with 403 (TS 24.229 5.4.1.2.3A). The S-CSCF computes the Digest with the H(A1) it made and compares it with the phone's response; if they match, it tells the HSS of the registration with a SAR (TS 24.229 5.4.1.2.2).
 
 ![The 200 OK goes back from port 5064 of the P-CSCF to port 5062 of the phone, and the associations are established](figures/09-volte.answer.ok.svg)
 
