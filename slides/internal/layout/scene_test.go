@@ -371,6 +371,34 @@ func TestWholeLadderThatFitsIsWholeOnItsPage(t *testing.T) {
 	}
 }
 
+// TestProcessKeepsOffTheLinesDrawnWithIt makes sure that the box of a
+// process is not put on a line that a step draws with it: below its node
+// is the first place it tries, and there a message leaves the node.
+func TestProcessKeepsOffTheLinesDrawnWithIt(t *testing.T) {
+	source := "---\ntitle: T\nfooter: F\nlang: en\nformat: visual\n---\n\n```ims-model\nnodes:\n" +
+		"  - {id: a, label: A, at: [0, 0]}\n  - {id: b, label: B, at: [0, 1]}\nevents:\n" +
+		"  - {id: down, msg: DOWN, from: a, to: b, proto: SIP}\n" +
+		"  - {id: work, do: thinks, at: a}\n```\n\n---\n\n# T\n\n---\n\n## S\n\n```ims-scene\nid: s\nnodes: [a, b]\nsteps:\n" +
+		"  - {id: both, title: Both, show: [down, work], text: A thinks and sends.}\n```\n"
+	d, err := deck.Parse("process.md", source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	diagram := Draw(d.Model, d.Slides[1].Scene)
+	var line, process EventShape
+	for _, e := range diagram.Events {
+		switch e.ID {
+		case "down":
+			line = e
+		case "work":
+			process = e
+		}
+	}
+	if process.Box.crosses(line.X1, line.Y1, line.X2, line.Y2) {
+		t.Errorf("the process at %v is on the line from (%.0f, %.0f) to (%.0f, %.0f)", process.Box, line.X1, line.Y1, line.X2, line.Y2)
+	}
+}
+
 // A local comparison closes gaps without changing the global network map.
 func TestCompactMapKeepsNodeOrder(t *testing.T) {
 	source := strings.ReplaceAll(sceneSource, "at: [1,", "at: [3,")
