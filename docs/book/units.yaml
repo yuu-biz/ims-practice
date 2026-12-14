@@ -882,7 +882,7 @@ units:
       - RFC 6116
       - RFC 3261 18.1.1
     evidence: [code, test]
-    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
+    verified: 5791177f3c8ebf93f1850e43572096518f8ea5e5
   - id: call-media-path
     question:
       ja: 音声はなぜ信号と違う道を通り、誰がその道を作るのか
@@ -902,7 +902,7 @@ units:
       - RFC 3261 15.1.1
       - TS 24.229 V18.11.0 5.1.5, 7.2A.18.11.2
     evidence: [code, test]
-    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
+    verified: 5791177f3c8ebf93f1850e43572096518f8ea5e5
   - id: call-dialogs
     question:
       ja: 1 回の通話のトランザクションとダイアログは、どのノードを通り、どのノードが何を持つのか
@@ -922,7 +922,7 @@ units:
       - RFC 3261 12, 12.1.2, 12.2.1.1, 17
       - TS 24.229 V18.11.0 5.4.3.4, 5.7.5
     evidence: [code, test]
-    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
+    verified: 5791177f3c8ebf93f1850e43572096518f8ea5e5
   - id: call-offer-answer
     question:
       ja: 信頼性のある 183 と PRACK と SDP で、メディアはどう決まり、P-CSCF はどこを書き換えるのか
@@ -949,7 +949,7 @@ units:
       - RFC 3312 6
       - TS 24.229 V18.11.0 6.7.2.1
     evidence: [code, test]
-    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
+    verified: 5791177f3c8ebf93f1850e43572096518f8ea5e5
   - id: call-failures-release
     question:
       ja: 通話が失敗するときと終わるときに、どのノードが応答を決め、何を解放するのか
@@ -1025,7 +1025,7 @@ units:
       - RFC 5031 1
       - TS 29.228 V18.0.0 6.1.4.1
     evidence: [code, test]
-    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
+    verified: 5791177f3c8ebf93f1850e43572096518f8ea5e5
   - id: access-and-borders
     question:
       ja: 携帯のアクセス網と別の事業者の網は、登録と通話に何を加えるのか
