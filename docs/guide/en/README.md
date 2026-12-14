@@ -62,7 +62,7 @@ The capture files stay in `captures/` until you delete them.
 | Service | Address | What it is |
 | --- | --- | --- |
 | `dns` | 172.28.0.2 | DNS of the home network domain: NAPTR, SRV and A records, and ENUM. |
-| `hss` | 172.28.0.10 | HSS stub. Cx for the CSCFs, Sh for the application servers, S6c for the Service Centre of SMS. |
+| `hss` | 172.28.0.10 | HSS stub. Cx for the CSCFs, Sh for the application servers, S6c for the Service Centre of SMS and the IP-SM-GW. |
 | `icscf` | 172.28.0.20 | I-CSCF. |
 | `scscf` | 172.28.0.30 | S-CSCF. |
 | `pcscf` | 172.28.0.40 | P-CSCF. |
