@@ -560,7 +560,7 @@ units:
       - TS 29.228 V18.0.0 6.4, 8.1.2
       - TS 29.229 V18.1.0 5.5
     evidence: [code, test]
-    verified: f8414c13bdac44dfd63df6d57aa24b243d63a8b3
+    verified: 5791177f3c8ebf93f1850e43572096518f8ea5e5
   - id: design-media-rollback
     question:
       ja: メディアの再交渉が失敗したとき、どの状態へ戻し、呼を続けるか終えるか
@@ -682,7 +682,7 @@ units:
       - TS 24.229 V18.11.0 5.2.8.1.2, 5.10.2.4, 5.10.3.4, 6.1.4.2, 6.1.4.3, 6.7.2.1
       - TS 29.214 V20.0.0 4.4.2, A.1
     evidence: [code, test, illustration]
-    verified: 4ba100d89706536c8b350accdbe89362bc9ebbb0
+    verified: 5791177f3c8ebf93f1850e43572096518f8ea5e5
   - id: design-maintenance
     question:
       ja: 保守で外すとき、正常に止めるとき、プロセスが消えるとき、保存先を失うとき、どの仕事を断り、どれを終えるか
@@ -853,7 +853,7 @@ units:
       - RFC 3550 5.1
       - TS 24.011 table 7.7
     evidence: [code, test]
-    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
+    verified: 5791177f3c8ebf93f1850e43572096518f8ea5e5
   - id: call-route
     question:
       ja: 電話番号しか知らない UE の INVITE は、どうやって相手の UE に届くのか
