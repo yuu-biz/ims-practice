@@ -429,7 +429,7 @@ UE が期限までに再登録しないと、登録の期限が切れます。S-
 
 購読そのものが更新されずに期限を迎えたときも、S-CSCF はその時点の状態で最後の NOTIFY を送ります（RFC 6665 4.2.1.4）。理由は `timeout` です。登録の期限がすでに過ぎていれば、contact は `terminated` の `expired` になります。
 
-知らせることと消すことの順は、SAR に応答が来なかったときに効きます。そのとき S-CSCF には、SAR が HSS に届かなかったのか、SAA だけが失われたのかが分かりません。登録が終わったことを HSS に知らせるものも、ほかにありません。そのときは、`tellTimeoutDeregistration` が HSS は応答しなかったと返し、登録は保存先に残り、この処理は誤りを返します。誤りで終わった期限は、リースが切れる 15 秒ほどあとに、次にその期限のリースを取得した台がもう一度処理し、同じ SAR を送り直します。HSS は、この SAR を 1 回受け取っても 2 回受け取っても、利用者を Not Registered にします（TS 29.228 6.1.2.1）。残った登録は、`Expires` が過ぎているので、そのあいだもバインディングではありません。
+知らせることと消すことの順は、SAR に応答が来なかったときに効きます。そのとき S-CSCF には、SAR が HSS に届かなかったのか、SAA だけが失われたのかが分かりません。登録が終わったことを HSS に知らせるものも、ほかにありません。そのときは、`tellTimeoutDeregistration` が HSS は応答しなかったと返し、登録は保存先に残り、この処理は誤りを返します。誤りで終わった期限は、リースが切れる 15 秒ほどあとに、次にその期限のリースを取得した台がもう一度処理し、同じ SAR を送り直します。HSS は、この SAR を 1 回受け取っても 2 回受け取っても、利用者を Not Registered にします（TS 29.228 6.1.2.1）。残った登録は、`Expires` が過ぎているので、そのあいだも登録先ではありません。
 
 送り直しは、次のどれかで止まります。
 
@@ -578,7 +578,7 @@ UE は自分を登録するので、REGISTER の From と To は同じ識別子�
 - 同じファイルの `TestRegEventSubscriptionThatExpiresAfterTheBindingReportsTheExpiry`。登録の期限が過ぎたあとで購読が期限を迎えると、最後の NOTIFY が contact を `terminated` の `expired` とし、Subscription-State を `terminated` と `timeout` にすることを確かめています。
 - `internal/ue/regevent_test.go` の `TestRegEventReportsTheExpiryThroughTheWholeIMS`。IMS 全体を 1 つのプロセスで動かし、期限切れの NOTIFY が UE と P-CSCF に届き、P-CSCF が IP の対応付けを終えることを確かめています。
 - `internal/scscf/registration_deadline_test.go` の `TestRegisterAfterTheBindingExpiredStartsAfresh`、`TestDeregisterAfterTheBindingExpiredGets481`、`TestProtectedRegisterAfterTheBindingExpiredIsRefused`、`TestTheExpiryOfAReplacedBindingLeavesTheNewRegistration`。見回りを 1 時間に 1 回にして、期限が切れたあとの REGISTER が `REGISTRATION` の SAR と新しい id の contact で 200 OK を受けること、解除が 481 を受けること、IMS-AKA の保護された REGISTER が 500 を受けることを確かめています。新しい登録のあとで処理した期限は、その登録を残し、SAR を送りません。
-- `internal/scscf/scscf_test.go` の `TestTheSAROfATimeoutDeregistrationIsSentAgain` と `TestARegistrationWhoseExpiryTheHSSHasNotHeardIsNoBinding`。期限の SAR が失われると送り直され、そのあいだ登録は保存先に残ってもバインディングにはならず、HSS が応答すると登録が消えて利用者が Not Registered になることを確かめています。
+- `internal/scscf/scscf_test.go` の `TestTheSAROfATimeoutDeregistrationIsSentAgain` と `TestARegistrationWhoseExpiryTheHSSHasNotHeardIsNoBinding`。期限の SAR が失われると送り直され、そのあいだ登録は保存先に残っても登録先にはならず、HSS が応答すると登録が消えて利用者が Not Registered になることを確かめています。
 - `internal/scscf/registration_deadline_test.go` の `TestAnExpiryHandledAgainLeavesANewRegistration` と `TestTheLastAttemptOfAnExpiryRemovesTheRegistration`、`internal/scscf/scscf_test.go` の `TestTheSAROfATimeoutDeregistrationStopsAtTheKeepUntil`。送り直しの前に利用者が登録し直せば TIMEOUT_DEREGISTRATION の SAR は送らず新しい登録が残ること、HSS が応答しないままでも送り直しは `KeepUntil` で止まり、最後の試みが登録を消すことを確かめています。
 - `internal/pcscf/regevent_test.go` の `TestPCSCFSubscribesToTheRegEventAndEndsTheAssociation`。P-CSCF の SUBSCRIBE のヘッダ、再登録で購読し直さないこと、最後の NOTIFY のあと対応付けをしばらく残して UE あての要求を通し、UE からの要求は捨てることを確かめています。同じファイルの `TestRemovedByTheNetwork` は、上に引いた関数の場合分けの試験です。
 - `internal/scscf/services_test.go` の `TestThirdPartyRegister`。第三者 REGISTER の To、Contact、Expires、本文の MSISDN と、解除での Expires 0 の第三者 REGISTER を確かめています。

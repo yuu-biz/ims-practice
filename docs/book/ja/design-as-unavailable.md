@@ -10,7 +10,7 @@ S-CSCF は、iFC に一致した要求をアプリケーションサーバー（
 
 ## 標準が決めていること
 
-利用者のプロファイルでは、iFC の ApplicationServer が DefaultHandling を 1 つ持てます（TS 29.228 B.2.2）。AS に届かなかったときにダイアログを解放するかどうかを表し、値は SESSION_CONTINUED と SESSION_TERMINATED です。XML では 0 と 1 で書きます（TS 29.228 Annex E）。書かなくてもかまいません。
+ユーザープロファイルでは、iFC の ApplicationServer が DefaultHandling を 1 つ持てます（TS 29.228 B.2.2）。AS に届かなかったときにダイアログを解放するかどうかを表し、値は SESSION_CONTINUED と SESSION_TERMINATED です。XML では 0 と 1 で書きます（TS 29.228 Annex E）。書かなくてもかまいません。
 
 S-CSCF がこの値を使う条件は、TS 24.229 が決めています。利用者が発信する要求（5.4.3.2）と、利用者が受ける要求（5.4.3.3）で、条件は同じです。
 

@@ -135,7 +135,7 @@ func (s *SCSCF) check(req *sip.Message, c sip.Credentials, ch Challenge) verdict
 3. そのアルゴリズムの H(A1) から計算した期待値が、UE の `response` と一致するか。一致しなければパスワードが異なります。SIP Digest 認証では、`ch.digestHA1` が返すのは HSS から受け取った H(A1) そのものです。同じ関数は、IMS-AKA では認証ベクトルから H(A1) を計算します（[VoLTE の登録と通話](volte.md)）。
 4. 認証応答が、いま認証待ちの nonce への最初の認証応答か。`nc` が `00000001` なら、UE がその nonce を初めて使ったことになります。パスワードは正しいのに nonce が古い場合は、誤りではなく `stale` として扱い、新しい nonce でチャレンジし直します（TS 24.229 5.4.1.2.3B）。
 
-`valid` なら、S-CSCF はチャレンジを削除し、Server-Assignment-Type が `REGISTRATION`（1）の SAR（Server-Assignment-Request）を HSS に送ります。HSS は利用者がこの S-CSCF に登録されたと記録し、SAA の User-Data で利用者のプロファイルを返します。プロファイルには、一緒に登録されるパブリックユーザ識別子と iFC が含まれます。S-CSCF はそのあとで登録情報を保存し、200 OK を返します。200 OK を受け取った P-CSCF は、Service-Route と P-Associated-URI の識別子を保存し（TS 24.229 5.2.2.1）、UE の送信元の IP アドレスとポートを識別子に結び付ける IP の対応付けを作ります（5.2.2.3）。
+`valid` なら、S-CSCF はチャレンジを削除し、Server-Assignment-Type が `REGISTRATION`（1）の SAR（Server-Assignment-Request）を HSS に送ります。HSS は利用者がこの S-CSCF に登録されたと記録し、SAA の User-Data でユーザープロファイルを返します。プロファイルには、一緒に登録されるパブリックユーザ識別子と iFC が含まれます。S-CSCF はそのあとで登録情報を保存し、200 OK を返します。200 OK を受け取った P-CSCF は、Service-Route と P-Associated-URI の識別子を保存し（TS 24.229 5.2.2.1）、UE の送信元の IP アドレスとポートを識別子に結び付ける IP の対応付けを作ります（5.2.2.3）。
 
 ![S-CSCF が認証応答を検証し、SAR と SAA のあとで登録情報を保存する。P-CSCF は 200 OK を受けて経路と IP の対応付けを保存し、200 OK が UE に戻る](figures/04-registration.accept.registered.svg)
 
