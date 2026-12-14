@@ -1008,6 +1008,8 @@ units:
     code:
       - internal/ue/access.go:AccessNetwork
       - internal/policy/policy.go:PolicyControl
+      - internal/policy/sdp.go:MediaComponents
+      - cmd/ue/main.go:openUE
     tests:
       - internal/ue/volte_epc_test.go:TestVoLTECallOverTheEPCStub
       - internal/ue/volte_epc_test.go:TestNetworkEndsTheCallWhenItTakesTheBearer
@@ -1018,8 +1020,9 @@ units:
     standards:
       - GSMA IR.92 v24.0
       - TS 29.165 V20.0.0
-    evidence: [code, test]
-    verified: e78e1059d44bb0b663f931ca5c9af698432261ce
+      - TS 33.203 V20.0.0 7.1
+    evidence: [code, test, standard]
+    verified: 46c7a0f1e6c6b3da9655efabba89000e1fb3c57a
   - id: volte-registration
     question:
       ja: VoLTE の端末は、P-CSCF をどう見つけ、IMS-AKA で網とどう確かめ合うのか
