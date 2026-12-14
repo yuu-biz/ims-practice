@@ -33,8 +33,8 @@ import (
 // captures stay readable. With Config.ESP the P-CSCF puts the four
 // security associations of the agreement into the kernel
 // (internal/ipsec), which then protects every message between the
-// protected ports and discards what arrives there without ESP, as 7.1
-// items 3 and 4 ask. Without ESP:
+// protected ports and discards what arrives there without ESP, as items
+// 1 and 2 of the ports in 7.1 ask. Without ESP:
 //   - The UE and the P-CSCF send and receive every protected message on
 //     their protected server ports. internal/sip sends a message from
 //     the socket it listens on unless a protected client port is bound,
@@ -576,9 +576,10 @@ func (p *PCSCF) AdmitUnprotected(req *sip.Message, source sip.Destination) bool 
 // of the UE's address through, since the policies it would have to
 // break cover the protected ports alone, and the sent-by of its Via is
 // enough to name the UE (ueSourceOf); this is what keeps such a request
-// out. It is discarded, as TS 24.229 5.2.1 NOTE 8 has the
-// P-CSCF discard an unprotected message and 7.1 item 3 allows: nothing
-// goes back, not even a 100 (Trying).
+// out. It is discarded, as TS 24.229 5.2.1 NOTE 8 has the P-CSCF
+// discard an unprotected message, which TS 33.203 7.1, item 1 of the
+// ports, keeps off the protected server port: nothing goes back, not
+// even a 100 (Trying).
 //
 // A REGISTER goes through: the security agreement itself checks the
 // ports of the set it claims, and refuses with a response that tells
@@ -692,15 +693,20 @@ func (p *PCSCF) receiveSecAgree(st *sip.ServerTransaction, out *sip.Message, pri
 		case err != nil:
 			return nil, storeFailed(req, err, log)
 		case !ok:
-			// TS 33.203 7.1 item 3: ESP would have dropped it.
+			// TS 33.203 7.1, item 1 of the ports: the protected server
+			// port takes no unprotected message, and a UE with no
+			// associations has none to protect it with. The standard does
+			// not say how the P-CSCF turns it away; refusing it with 403
+			// is the choice of this implementation.
 			return refuse(403, "no security associations")
 		case p.cfg.ESP != nil && !sas.protect(st.Source.Addr.Port()):
 			// TS 33.203 7.1 rule 4: the associations of a protected
 			// message are the ones of the ports it crossed. Without ESP
 			// the port it came from is the key of the set, so there is
-			// nothing left to check; with ESP it is the protected
-			// client port, and a message from any other port of the
-			// UE's address rode no association of this set.
+			// nothing left to check; with ESP it has to be one of the
+			// UE's protected ports of this set, port-c or port-s (rule
+			// 1), and a message from any other port of the UE's
+			// address rode no association of this set.
 			return refuse(403, "not a protected port of these security associations")
 		case !strings.EqualFold(sas.PrivateIdentity, privateID):
 			// Item 3 c.

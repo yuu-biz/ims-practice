@@ -40,13 +40,14 @@ import (
 // internal/hss).
 
 // MTCorrelationLifetime is how long an MT Correlation ID stands for the
-// IMSI it was given out for. TS 23.040 3.2.7a asks only that the ID be
-// unique for its lifetime. The SMS-GMSC sends the TFR as soon as the
-// answer to its query is in (TS 23.040 10.1, operations 1 and 2), and
-// tries the other instances of the IP-SM-GW within the same attempt, so
-// the lifetime covers the longest an attempt takes, the TFA that waits
-// for the delivery report (DefaultOutcomeWait), with room to spare. A
-// later attempt asks the HSS anew and gets an ID of its own.
+// IMSI it was given out for. TS 23.040 3.2.7a sets no lifetime: it asks
+// that the Sender ID be unique for its lifetime and allocated at random
+// rather than in sequence (mtCorrelationID). The SMS-GMSC sends the TFR
+// as soon as the answer to its query is in (TS 23.040 10.1, operations 1
+// and 2), and tries the other instances of the IP-SM-GW within the same
+// attempt, so the lifetime covers the longest an attempt takes, the TFA
+// that waits for the delivery report (DefaultOutcomeWait), with room to
+// spare. A later attempt asks the HSS anew and gets an ID of its own.
 const MTCorrelationLifetime = 5 * time.Minute
 
 // mtCorrelationDraws bounds the Sender IDs that one answer draws: one

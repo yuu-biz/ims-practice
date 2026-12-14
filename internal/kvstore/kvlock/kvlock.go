@@ -25,9 +25,13 @@
 //   - the S-CSCF waits for one Cx answer, the MAA of a challenge or the
 //     SAA of a registration or a deregistration, and then sends the reg
 //     event NOTIFY of each subscription to the user. A REGISTER that
-//     finds a challenge past its reg-await-auth has it wait for two: the
-//     SAA of the AUTHENTICATION_TIMEOUT that ends that challenge, and
-//     the MAA of the new one. For each NOTIFY it
+//     finds a challenge past its reg-await-auth has it wait for at most
+//     two: the SAA of the AUTHENTICATION_TIMEOUT that ends that
+//     challenge, and then the one answer above that the REGISTER goes on
+//     to, usually the MAA of a new challenge, or the SAA of a
+//     deregistration or a re-registration that needs no new challenge.
+//     A REGISTER refused before any of these, with a 481 or a 423 for
+//     instance, waits for the SAA alone. For each NOTIFY it
 //     finds the next hop in DNS (RFC 3263) and, where the NOTIFY goes
 //     over TCP and no connection is open, opens one, which may take up
 //     to 2 s for each target (package sip);
