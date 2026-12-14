@@ -357,7 +357,7 @@ events:
     fields:
       - Result-Code: DIAMETER_SUCCESS (2001)
       - Origin-Host: UE 2's IP-SM-GW. The HSS passes its answer back
-      - IP-SM-GW-Name: The IP-SM-GW of UE 2, the one registered in R5
+      - IP-SM-GW-Name: The IP-SM-GW of UE 2, the one written into the HSS at registration
       - User-Name: An MT Correlation ID, not UE 2's IMSI
   - id: ofa
     msg: OFA
@@ -2082,6 +2082,15 @@ steps:
     text: |
       The SC delivers the status report to the sender the same way as any short message.
       The status report says that the message reached the recipient.
+  - id: all
+    title: The six MESSAGEs as a whole
+    whole: true
+    active: ''
+    detail: []
+    checkpoint: true
+    text: |
+      The 202 and 200 say that a MESSAGE arrived; the RP-ACK of the submit report and of the delivery report says that the short message was taken.
+      The status report tells the sender later that the message reached the recipient.
 ```
 
 | No. | Direction | Body | Steps |
@@ -2091,7 +2100,7 @@ steps:
 | 3 | IP-SM-GW to UE 2 | RP-DATA with SMS-DELIVER | 8 to 10 |
 | 4 | UE 2 to IP-SM-GW | Delivery report: RP-ACK with SMS-DELIVER-REPORT | 11 and 12 |
 | 5 | IP-SM-GW to UE 1 | Status report: RP-DATA with SMS-STATUS-REPORT | 14 |
-| 6 | UE 1 to IP-SM-GW | Delivery report: RP-ACK | 15 |
+| 6 | UE 1 to IP-SM-GW | Delivery report: RP-ACK with SMS-DELIVER-REPORT | 15 |
 
 - Each of the six has a Call-ID of its own.
 - The SIP responses (202 and 200) only say that a MESSAGE arrived. What became of the short message is in the reports.
