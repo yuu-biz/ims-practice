@@ -222,3 +222,28 @@ func TestWrapTextBreaksAtABreak(t *testing.T) {
 		t.Errorf("lines = %q, want first and second on two lines", lines)
 	}
 }
+
+// TestWrapTextBreaksALongNameAfterItsHyphens makes sure that a name too
+// wide for its box breaks after a hyphen, as the applications break it,
+// and not in the middle of one of its words.
+func TestWrapTextBreaksALongNameAfterItsHyphens(t *testing.T) {
+	name := "calling-user-receives-notification-his-call-is-waiting"
+	runs := []Run{{Text: name, Code: true}, {Text: " is false"}}
+	width := 240.0
+	lines := WrapText(runs, 16, width)
+	if len(lines) < 2 {
+		t.Fatalf("lines = %q, want the name on several lines", lines)
+	}
+	for _, line := range lines[:len(lines)-1] {
+		if !strings.HasSuffix(line, "-") && !strings.HasSuffix(line, "waiting") {
+			t.Errorf("lines = %q: %q breaks a word of the name in the middle", lines, line)
+		}
+	}
+	if got := countLines(runs, 16, width); got != len(lines) {
+		t.Errorf("countLines = %d, but the text is drawn on %d lines %q", got, len(lines), lines)
+	}
+	// A hyphenated name that fits on a line is not broken.
+	if got := countLines([]Run{{Text: "aa-bb cc-dd"}}, 20, 70); got != 2 {
+		t.Errorf("countLines = %d for two hyphenated words on a line of one, want 2", got)
+	}
+}
