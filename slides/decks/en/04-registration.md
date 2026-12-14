@@ -395,6 +395,11 @@ events:
     fields:
       - What it stores: "The Service-Route of the 200 OK, `sip:orig@scscf...`"
       - When it is used: When the UE sends a new request
+  - id: route-sr-pcscf
+    do: Records the Service-Route
+    at: pcscf
+    fields:
+      - When it is used: To check the Route that the UE put in
   - id: mt-s-p
     msg: INVITE
     from: scscf
@@ -1736,14 +1741,14 @@ lead: Registration sets up both routes, but a different node keeps each, and the
 steps:
   - id: register
     title: Registration sets up two routes
-    only: [route-path-store, route-sr-store]
-    focus: [scscf, ue]
-    detail: [route-path-store, route-sr-store]
+    only: [route-path-store, route-sr-store, route-sr-pcscf]
+    focus: [scscf, pcscf, ue]
+    detail: [route-path-store, route-sr-store, route-sr-pcscf]
     whole: true
     checkpoint: true
     text: |
       The S-CSCF stores the Path that the P-CSCF put in the REGISTER, with the binding.
-      The UE stores the Service-Route that the S-CSCF put in the 200 OK.
+      The UE stores the Service-Route that the S-CSCF put in the 200 OK, and the P-CSCF records it too.
   - id: path-route
     title: The S-CSCF puts the stored Path in the Route
     only: [route-path-store, mt-s-p]
@@ -1780,7 +1785,7 @@ steps:
       An outgoing INVITE takes this route, and so does the SUBSCRIBE of the UE later in this deck.
   - id: both
     title: The two routes run in opposite directions
-    only: [route-path-store, route-sr-store, mt-s-p, mt-p-ue, mo-ue-p, mo-p-s]
+    only: [route-path-store, route-sr-store, route-sr-pcscf, mt-s-p, mt-p-ue, mo-ue-p, mo-p-s]
     active: ''
     detail: []
     whole: true

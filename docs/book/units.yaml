@@ -56,6 +56,7 @@ units:
     scenes: [04-registration/routes]
     code:
       - internal/pcscf/pcscf.go:pathURI
+      - internal/pcscf/secagree.go:protectedPathURI
       - internal/pcscf/session.go:session
       - internal/pcscf/session.go:initial
       - internal/scscf/scscf.go:bindingResponse
@@ -69,11 +70,12 @@ units:
       - internal/pcscf/session_test.go:TestOriginatingCallGoesThroughTheRelay
     standards:
       - TS 24.229 V18.11.0 5.1.2A.1.1, 5.2.2.1, 5.2.6.2, 5.2.6.3.3, 5.2.6.4.3, 5.4.1.2.2F, 5.4.3.1, 5.4.3.2, 5.4.3.3
+      - RFC 3261 6, 19.1.1
       - RFC 3327 5.3, 5.4
       - RFC 3608 6.1
       - RFC 3841 7.2.4
     evidence: [code, test]
-    verified: f8414c13bdac44dfd63df6d57aa24b243d63a8b3
+    verified: fe15775ea0822186d0b240b49dd5b2ae40961227
   - id: registration-stale-deregistration
     question:
       ja: 遅れて届いた解除が、新しい登録を消さないのはなぜか
