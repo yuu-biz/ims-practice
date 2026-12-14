@@ -48,7 +48,7 @@ The same document can renumber its clauses from one version to the next, so this
 
 ## The documents behind one registration
 
-One procedure spans several documents. The IMS registration of [The first registration](first-registration.md), for example, is set by these:
+One procedure spans several documents. The IMS registration of [The first registration](first-registration.md), for example, is set by these. The names of the protocols and procedures in the table are explained in the chapters that follow.
 
 | What it sets | Document |
 | --- | --- |
@@ -57,7 +57,7 @@ One procedure spans several documents. The IMS registration of [The first regist
 | The headers of an IMS REGISTER and the behaviour of each piece of equipment | TS 24.229, 5.1.1, 5.2.2, 5.4.1 |
 | The authentication method (IMS AKA) and the protection between the phone and the P-CSCF | TS 33.203, 6.1 and 7 |
 | How the response to the authentication is made | RFC 3310, RFC 4169 |
-| What the S-CSCF and the HSS exchange | TS 29.228, TS 29.229 |
+| What the I-CSCF, the S-CSCF and the HSS exchange (Cx) | TS 29.228, TS 29.229 |
 | What VoLTE phones and networks must implement | GSMA IR.92 |
 
 There is no need to memorize the standards. This book says, as it goes, which document and where a statement comes from, so that readers who want to check the original can find it by its number and version.
