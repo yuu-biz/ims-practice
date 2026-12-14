@@ -399,6 +399,34 @@ func TestProcessKeepsOffTheLinesDrawnWithIt(t *testing.T) {
 	}
 }
 
+// TestLabelsOfLanesStackTogether makes sure that the labels of two
+// messages of one direction that a step draws together sit one right
+// after the other, so that the label of the outer one stays near its
+// line rather than a gap away from the label of the inner one.
+func TestLabelsOfLanesStackTogether(t *testing.T) {
+	source := "---\ntitle: T\nfooter: F\nlang: en\nformat: visual\n---\n\n```ims-model\nnodes:\n" +
+		"  - {id: a, label: A, at: [0, 0]}\n  - {id: b, label: B, at: [1, 0]}\nevents:\n" +
+		"  - {id: second, msg: UAA, from: b, to: a, proto: Cx, note: (2nd)}\n" +
+		"  - {id: first, msg: UAA, from: b, to: a, proto: Cx, note: (1st)}\n```\n\n---\n\n# T\n\n---\n\n## S\n\n```ims-scene\nid: s\nnodes: [a, b]\nsteps:\n" +
+		"  - {id: both, title: Both, show: [second, first], text: The two answers.}\n```\n"
+	d, err := deck.Parse("lanes.md", source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	diagram := Draw(d.Model, d.Slides[1].Scene)
+	labels := map[string]Box{}
+	for _, e := range diagram.Events {
+		labels[e.ID] = e.LabelBox()
+	}
+	inner, outer := labels["second"], labels["first"]
+	if inner.overlaps(outer) {
+		t.Fatalf("the labels %v and %v overlap", inner, outer)
+	}
+	if gap := outer.Y - (inner.Y + inner.H); gap > 6 {
+		t.Errorf("the label of the outer lane is %.0f below the label of the inner one, want them one right after the other", gap)
+	}
+}
+
 // A local comparison closes gaps without changing the global network map.
 func TestCompactMapKeepsNodeOrder(t *testing.T) {
 	source := strings.ReplaceAll(sceneSource, "at: [1,", "at: [3,")

@@ -529,10 +529,13 @@ func laneLine(a, b Box, k int, undirected bool) (x1, y1, x2, y2, sx, sy float64)
 
 // labelLift is how far the label of a message sits from its line, on
 // the outer side of its lane, far enough that it does not cover the
-// line; the labels of more lanes in one direction stack outwards.
+// line; the labels of more lanes in one direction stack outwards, one
+// right after the other. The line of a lane further out is already
+// mapLaneStep further from the lines inside it, so its label comes that
+// much less far from it.
 func labelLift(e EventShape, sx, sy float64) float64 {
 	reach := labelReach(e.LabelW, e.LabelH, sx, sy)
-	return mapLane + 4 + reach + float64(e.lane)*(2*reach+4)
+	return mapLane + 4 + reach + float64(e.lane)*(2*reach+4-mapLaneStep)
 }
 
 // labelSpots are the places along a line, from its start, that a label
