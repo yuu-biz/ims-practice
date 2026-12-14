@@ -14,7 +14,7 @@ From the phone inwards, a mobile network can be seen in three layers. The 3GPP s
 
 Beyond lies the other end. If the callee is with the same operator, the call stays in the same IMS; with another operator, it crosses the border to the callee's IMS; for a fixed phone, it goes through equipment at the border of the telephone network.
 
-The equipment of the packet core is of two kinds. The MME (the AMF in 5G) controls the packet core itself: the phone's attachment, mobility and authentication. The S-GW and the PDN GW (the UPF in 5G) carry the user's packets themselves. The PDN GW is the exit of the packet core as the phone sees it; beyond it are IMS and the internet.
+The equipment of the packet core is of two kinds: equipment that controls, and equipment that carries the user's packets. The MME (the AMF in 5G) controls the packet core itself: the phone's attachment, mobility and authentication (TS 23.401 V18.8.0 4.4.2, TS 23.501 V18.12.0 6.2.1). The S-GW and the PDN GW (the UPF in 5G) carry the user's packets themselves. The PDN GW is the exit of the packet core as the phone sees it; beyond it are IMS and the internet. In 4G, the PDN GW is also what gives the phone its IP address (TS 23.401 4.4.3.3). In 5G, that job belongs to the SMF, on the control side. The SMF also sets how the UPF forwards the packets (TS 23.501 6.2.2).
 
 ## Up to the packet core, signalling and voice share the path
 
@@ -67,7 +67,7 @@ The CSCFs control signalling; they do not carry packets of voice. The voice flow
 
 As the band at the bottom of the figure shows, this repository implements the IMS part.
 
-- **IMS.** The P-CSCF, I-CSCF, S-CSCF, HSS, application servers and the equipment that handles media run as nodes that really exchange SIP and Diameter. The voice goes through a relay node that the P-CSCF controls.
+- **IMS.** The P-CSCF, I-CSCF, S-CSCF, HSS and application servers run as nodes that really exchange SIP and Diameter. Diameter is the protocol that IMS equipment uses, among other things, to ask the HSS for subscriber data. The voice of a call (RTP) goes through a media relay node. This node is the equipment that relays the voice in the previous section: it uses neither SIP nor Diameter, and relays the RTP at the P-CSCF's command.
 - **Packet core.** There is a stub of the EPC that plays the MME, S-GW, PDN GW and PCRF in one. The VoLTE UE attaches to the stub over an HTTP API and receives its IP address and the address of the P-CSCF. The stub keeps, as state, the default bearer for signalling and a dedicated bearer for the voice of each call, set up at the P-CSCF's request. The packets themselves do not go through any bearer; they flow directly over the Docker network.
 - **Radio access.** None.
 
