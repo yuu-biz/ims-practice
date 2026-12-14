@@ -323,28 +323,17 @@ The limit of six is a policy of this AS. Neither TS 24.147 nor IR.92 names a num
 
 A party that has left can come back while the conference goes on, with an INVITE to the conference URI that it learned from the Contact of the focus (TS 24.147 5.3.1.4.1). That INVITE goes the way of any other call of that user. The S-CSCF hands it to the AS for the originating services, with a P-Served-User of `sescase=orig`. The AS, a B2BUA, sends a new INVITE to the same URI back to the S-CSCF, which finds the focus by DNS. So two INVITEs with the same Request-URI reach the AS.
 
-The AS tells them apart by whether there is a P-Served-User.
+The AS tells them apart by whether there is a P-Served-User. This decision is at the start of `serve`, which runs first when an INVITE reaches the AS. The whole function, and the 403 for an INVITE without P-Served-User that is not for a conference URI, are in the chapter [iFC and the supplementary services of the MMTel AS](mmtel.md#the-as-learns-the-side-from-p-served-user). The branch for the conference is this one.
 
 [internal/mmtel/call.go](../../../internal/mmtel/call.go)
 
 ```go
-func (as *AS) serve(in *sip.IncomingCall) {
-	req := in.Request
-	log := as.log.With("call_id", req.Get("Call-ID"))
-	// TS 24.229 5.7.1.3A: the S-CSCF names the served user in
-	// P-Served-User, and this S-CSCF always adds the session case. A
-	// request without one came by no filter criterion. The INVITE to a
-	// conference URI comes that way, by DNS (conference.go).
 	served, err := sip.ParsePServedUser(req.Get("P-Served-User"))
 	if err != nil || served.SessionCase == sip.SessionCaseNone {
 		if _, ok := as.conferenceID(req.RequestURI); ok {
 			as.joinConference(in, log)
 			return
 		}
-		log.Info("INVITE without a served user and its session case", "p_served_user", req.Get("P-Served-User"))
-		in.Reject(403, as.warning("No served user"))
-		return
-	}
 ```
 
 What brings an INVITE to the focus is DNS, not a filter criterion, so an INVITE for the focus has no P-Served-User. When `served.SessionCase` is empty and the Request-URI is a conference URI, it goes to `joinConference`. With a P-Served-User, it is an INVITE for the user's services, and the AS, as a B2BUA, sends it back to the same URI.
