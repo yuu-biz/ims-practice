@@ -731,9 +731,7 @@ events:
     do: Keeps the registration as it is
     at: scscf
     fields:
-      - Contact and expiry: Unchanged
-      - CSeq: Still 5
-      - HSS: No SAR for a deregistration
+      - Result: Contact, expiry, Call-ID A and CSeq 5 stay. No SAR to the HSS
   - id: ord-other
     msg: REGISTER
     from: icscf
@@ -2017,7 +2015,7 @@ steps:
     title: A 500, and the registration stays
     show: [ord-500, ord-kept]
     active: ord-500
-    detail: [ord-500, ord-kept]
+    detail: [ord-late, ord-500, ord-kept]
     checkpoint: true
     text: |
       The S-CSCF answers 500 and changes neither the Contact, nor the expiry, nor the CSeq. No SAR for a deregistration goes to the HSS.
