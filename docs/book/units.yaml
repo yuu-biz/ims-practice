@@ -1389,12 +1389,15 @@ units:
     chapter: connect-then-register
     code:
       - internal/epc/api.go:ActivateDefaultEPSBearerContextRequest
+      - internal/epc/network.go:Attach
+      - internal/ue/access_epc.go:Attach
     standards:
       - TS 23.228 V18.12.0 4.3.3.1, 4.3.3.2, 4.3.3.4, 5.1.0, 5.1.1.0, 5.2.2.3
-      - TS 23.401 V18.8.0 4.3.5.8, 4.7.2.1
+      - TS 23.401 V18.8.0 3.1, 4.3.5.8, 4.7.2.1, 5.3.2.1
       - TS 33.203 V18.1.0 6.1.1
+      - GSMA IR.92 v24.0 4.4.1, 4.4.2, 4.5
     evidence: [code, standard, illustration]
-    verified: f8414c13bdac44dfd63df6d57aa24b243d63a8b3
+    verified: 46c7a0f1e6c6b3da9655efabba89000e1fb3c57a
   - id: intro-first-registration
     question:
       ja: 最初の登録で、誰が本人を確かめ、何を記録するのか

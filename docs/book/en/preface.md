@@ -63,6 +63,6 @@ The examples of this implementation are from `deploy/compose` unless a chapter s
 
 ## Versions of the specifications
 
-A clause number in a chapter belongs to the version that the chapter names. The introduction was checked against the text of Release 18 versions (TS 23.002 V18.0.0, TS 23.228 V18.12.0, TS 23.401 V18.8.0, TS 33.203 V18.1.0, TS 24.229 V18.11.0) and of the RFCs it names. An intermediate chapter uses the version of the guide it points to, and was checked against that text. Another version may number its clauses differently. How to find the documents and read their numbers is in [Who makes the standards](standards.md).
+A clause number in a chapter belongs to the version that the chapter names. The introduction was checked against the text of Release 18 versions (TS 23.002 V18.0.0, TS 23.228 V18.12.0, TS 23.401 V18.8.0, TS 33.203 V18.1.0, TS 24.229 V18.11.0), of GSMA IR.92 v24.0 and of the RFCs it names. An intermediate chapter uses the version of the guide it points to, and was checked against that text. Another version may number its clauses differently. How to find the documents and read their numbers is in [Who makes the standards](standards.md).
 
 The first chapter starts with the four jobs of a phone call. [What happens when you make a call](phone-call.md)
