@@ -101,7 +101,7 @@ func (t TriggerPoint) matches(req *sip.Message, sc SessionCase) bool {
 }
 ```
 
-入力は要求 `req` と、S-CSCF がいま扱っている session case `sc` です。SPT ごとに `spt.matches` を求め、`ConditionNegated` なら結果を反転して、グループごとに結果を集めます。`ConditionTypeCNF` が真なら、成り立つ SPT が 1 つも無いグループがあれば `false` を返します。偽なら、すべての SPT が成り立つグループが 1 つあれば `true` です。session case の SPT は `*s.SessionCase == sc` を比べるだけなので、同じ INVITE でも、発信側の S-CSCF では優先度 10 に、着信側の S-CSCF では優先度 11 に一致します。どの条件も 1 つの session case にしか一致しないので、4 つが互いに競うことはありません。SMS の 2 つの条件（優先度 0 と 1）は REGISTER と MESSAGE の条件で、INVITE には一致しません。
+入力は要求 `req` と、S-CSCF がいま扱っている session case `sc` です。SPT ごとに `spt.matches` を求め、`ConditionNegated` なら結果を反転して（否定の SPT は、その条件が成り立たないときに成り立ちます）、グループごとに結果を集めます。`ConditionTypeCNF` が真なら、成り立つ SPT が 1 つも無いグループがあれば `false` を返します。同じグループの SPT は OR、グループどうしは AND で結ばれる、ということです（TS 29.228 B.2.3）。偽なら、すべての SPT が成り立つグループが 1 つあれば `true` です。session case の SPT は `*s.SessionCase == sc` を比べるだけなので、同じ INVITE でも、発信側の S-CSCF では優先度 10 に、着信側の S-CSCF では優先度 11 に一致します。どの条件も 1 つの session case にしか一致しないので、4 つが互いに競うことはありません。SMS の 2 つの条件（優先度 0 と 1）は REGISTER と MESSAGE の条件で、INVITE には一致しません。
 
 ### DefaultHandling が発信側と着信側で違う理由
 
