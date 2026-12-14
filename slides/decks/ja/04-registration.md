@@ -395,6 +395,11 @@ events:
     fields:
       - 保存するもの: "200 OK の Service-Route の `sip:orig@scscf...`"
       - 使うとき: UE が新しい要求を出すとき
+  - id: route-sr-pcscf
+    do: Service-Route を記録する
+    at: pcscf
+    fields:
+      - 使うとき: UE が入れた Route と比べるとき
   - id: mt-s-p
     msg: INVITE
     from: scscf
@@ -1735,14 +1740,14 @@ lead: どちらも登録で決まる経路ですが、保存する側と使う�
 steps:
   - id: register
     title: 登録で 2 つの経路が決まる
-    only: [route-path-store, route-sr-store]
-    focus: [scscf, ue]
-    detail: [route-path-store, route-sr-store]
+    only: [route-path-store, route-sr-store, route-sr-pcscf]
+    focus: [scscf, pcscf, ue]
+    detail: [route-path-store, route-sr-store, route-sr-pcscf]
     whole: true
     checkpoint: true
     text: |
       S-CSCF は、P-CSCF が REGISTER に付けた Path を、登録先と一緒に保存します。
-      S-CSCF が 200 OK に付けた Service-Route は、UE が保存します。
+      S-CSCF が 200 OK に付けた Service-Route は、UE が保存し、P-CSCF も記録します。
   - id: path-route
     title: S-CSCF が保存した Path を Route に入れる
     only: [route-path-store, mt-s-p]
@@ -1779,7 +1784,7 @@ steps:
       発信の INVITE と、このあとの UE の SUBSCRIBE がこの経路を通ります。
   - id: both
     title: 2 つの経路は向きが逆
-    only: [route-path-store, route-sr-store, mt-s-p, mt-p-ue, mo-ue-p, mo-p-s]
+    only: [route-path-store, route-sr-store, route-sr-pcscf, mt-s-p, mt-p-ue, mo-ue-p, mo-p-s]
     active: ''
     detail: []
     whole: true

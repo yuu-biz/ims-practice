@@ -8,11 +8,11 @@
 
 ## 登録が残す 2 つの経路
 
-![S-CSCF は REGISTER の Path を登録先と一緒に保存し、UE は 200 OK の Service-Route を保存する](figures/04-registration.routes.register.svg)
+![S-CSCF は REGISTER の Path を登録先と一緒に保存し、UE は 200 OK の Service-Route を保存し、P-CSCF も同じ Service-Route を記録する](figures/04-registration.routes.register.svg)
 
 2 つの経路は、別のノードが作り、別のノードが保存します。
 
-- **Path**: P-CSCF は、REGISTER を I-CSCF へ転送する前に、自分の URI を Path に入れます（TS 24.229 5.2.2.1）。この構成の値は `sip:term@pcscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr` です。S-CSCF は、登録を受け付けるときに、Path の並びを Contact と期限と一緒に保存します。RFC 3327 5.3 は、レジストラが Path の並びを、その Contact の登録に結び付けて保存するよう定めています。
+- **Path**: P-CSCF は、REGISTER を I-CSCF へ転送する前に、自分の URI を Path に入れます（TS 24.229 5.2.2.1）。この構成の値は、SIP Digest で登録した UE では `sip:term@pcscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr` です。IMS-AKA で登録した UE では、REGISTER が保護されたポートで届くので、P-CSCF は保護されたサーバーポートの URI（`...:5064;lr`）を入れます。着信の要求も、そのポートに届くようにするためです。末尾の `;lr` は、この URI のノードが loose routing に従うという印です（RFC 3261 19.1.1）。loose routing では、Request-URI は最終的な宛先のまま残り、Route の URI は途中で通る経由地だけを表します（RFC 3261 6）。S-CSCF は、登録を受け付けるときに、Path の並びを Contact と期限と一緒に保存します。RFC 3327 5.3 は、レジストラが Path の並びを、その Contact の登録に結び付けて保存するよう定めています。
 - **Service-Route**: S-CSCF は、200 OK に自分の URI を Service-Route として入れます（TS 24.229 5.4.1.2.2F）。UE はそれを保存し、P-CSCF も同じ 200 OK から記録します。
 
 S-CSCF が 200 OK を組み立てる部分の最初が、この 2 つです。
@@ -82,12 +82,14 @@ S-CSCF も同じ考え方で、TS 24.229 の 5.4.3.1 に従います。Service-R
 	}
 ```
 
-| 一番上の Route（S-CSCF 自身の URI） | S-CSCF の判断 |
+ダイアログの中の要求だけは、一番上の Route を見る前に分けます（`ims.IsInDialog`）。その経路は、登録ではなくダイアログで決まっているからです。
+
+| 届いた要求 | S-CSCF の判断 |
 | --- | --- |
 | ダイアログの中の要求 | 向きを決めず、ダイアログの経路に従って転送する |
-| アプリケーションサーバーから戻った印（`odi`）がある | 途中だったサービスの続き |
-| ユーザー部が `orig`（Service-Route） | 登録した UE の発信 |
-| 引数 `orig` がある | アプリケーションサーバーが利用者の代わりに出す発信 |
+| 一番上の Route が自分の URI で、アプリケーションサーバーから戻った印（`odi`）がある | 途中だったサービスの続き |
+| 一番上の Route が自分の URI で、ユーザー部が `orig`（Service-Route） | 登録した UE の発信 |
+| 一番上の Route が自分の URI で、引数 `orig` がある | アプリケーションサーバーが利用者の代わりに出す発信 |
 | どれでもない | 着信。保存した登録へ届ける |
 
 Path と Service-Route は、行き先を示すだけでなく、届いた要求の向きを受け手に教える役目も持っているのです。
@@ -98,7 +100,7 @@ Path と Service-Route は、行き先を示すだけでなく、届いた要求
 
 1. **要求がすでに Route を持っているか**: アプリケーションサーバーが経路を決めて返してきた要求は、その Route に従います。
 2. **登録があるか**: 登録が無い、または期限が過ぎていれば、届ける宛先がありません。
-3. **発信者の条件に Contact が合うか**: 発信者が Accept-Contact で端末の能力を求め、登録した Contact がそれを満たさなければ、届ける宛先がありません（RFC 3841 7.2.4）。
+3. **発信者の条件に Contact が合うか**: 発信者が Accept-Contact で端末の能力を求め、登録した Contact がそれを満たさなければ、届ける宛先がありません（TS 24.229 5.4.3.3 の手順 9、RFC 3841 7.2.4）。
 
 [internal/scscf/session.go](../../../internal/scscf/session.go)
 
@@ -117,7 +119,7 @@ Path と Service-Route は、行き先を示すだけでなく、届いた要求
 	}
 ```
 
-`d.ServedUser` は着信者のパブリックユーザ識別子です。`RegistrationOf` が、その識別子の登録を保存先から引きます。見つからなければ 480 を返します。保存先そのものを読めないとき（`err`）は、「登録が無い」と取り違えないように、別の応答（500）にします。期限を過ぎた登録は、片付けの処理が来る前でも、ここで「無い」として扱われます。
+`d.ServedUser` は着信者のパブリックユーザ識別子です。`RegistrationOf` が、その識別子の登録を保存先から引きます。見つからなければ 480 を返します。登録があっても、Contact が Accept-Contact の条件を満たさなければ、同じく 480 を返します。保存先そのものを読めないとき（`err`）は、「登録が無い」と取り違えないように、別の応答（500）にします。期限を過ぎた登録は、片付けの処理が来る前でも、ここで「無い」として扱われます。
 
 条件を満たすと、S-CSCF は Request-URI と Route を書き換えます。
 
@@ -176,7 +178,7 @@ func (u *UE) routeSet(reg Registration) []string {
 		}
 ```
 
-`a` は、この UE の登録のときに P-CSCF が記録した内容です。残りの Route が Service-Route と違えば、P-CSCF は Route を消して Service-Route に入れ直します。TS 24.229 5.2.6.3.3 の手順 2 の ii は、違うときに 400 で断る方法と入れ直す方法の両方を挙げており、この実装は入れ直す方法を選んでいます。どちらでも、登録していない S-CSCF に UE の発信が届くことはありません。
+`a` は、この UE の登録のときに P-CSCF が記録した内容です。残りの Route が Service-Route と違えば、P-CSCF は Route を消して Service-Route に入れ直します。TS 24.229 5.2.6.3.3 の手順 2 の ii は、違うときに 400 で断る方法と入れ直す方法の両方を挙げており、この実装は入れ直す方法を選んでいます。どちらでも、UE が登録した S-CSCF のほかに、UE の発信が届くことはありません。
 
 | ヘッダ | 値 | 役目 |
 | --- | --- | --- |
@@ -195,13 +197,14 @@ S-CSCF は一番上の Route の `orig` で発信側と判断します。この�
 | P-CSCF | 着信で、Contact に当たる記録が無い | 480 | この実装の選択 |
 | S-CSCF | 一番上の Route が自分の `orig` | 発信側の手順 | TS 24.229 5.4.3.1 |
 | S-CSCF | 着信で、登録が無いか期限が過ぎた | 480 | TS 24.229 5.4.3.3 |
+| S-CSCF | 着信で、Accept-Contact を満たす Contact が無い | 480 | TS 24.229 5.4.3.3、RFC 3841 7.2.4 |
 | S-CSCF | 着信で、登録がある | Request-URI を Contact に、Route を Path にする | TS 24.229 5.4.3.3、RFC 3327 5.4 |
 
 ## 標準の求めと、この実装の値
 
 TS 24.229 の 5.4.1.2.2F の c) A) は、Service-Route の S-CSCF の URI に、その経路を通って届く要求が、登録した UE の Contact（複数の登録の仕組みを使うなら、その登録の流れと Contact）から送られ、発信として扱うものだという印を入れるよう求めています。印の形は、URI の引数、ユーザー部の文字列、ポートのどれでもよいとしています。
 
-この実装の印は、ユーザー部の `orig` で、どの登録にも同じ値を返します。そのため S-CSCF は、URI からは「発信である」ことだけを知り、どの登録の Contact から来たかは区別しません。発信者が誰かは、TS 24.229 の 5.4.3.2 の手順 1 に従い、P-CSCF が入れた P-Asserted-Identity から決めます。Service-Route の値を、すべての網でこの形になる標準の例として読まないでください。
+この実装の印は、ユーザー部の `orig` で、どの登録にも同じ値を返します。そのため S-CSCF は、URI からは「発信である」ことだけを知り、どの登録の Contact から来たかは区別しません。発信者が誰かは、TS 24.229 の 5.4.3.2 の手順 1 で決めます。手順 1 は、P-Served-User があればそれを、無ければ P-Asserted-Identity を使います。UE の発信では P-Served-User が無いので、P-CSCF が入れた P-Asserted-Identity から決めます。Service-Route の値を、すべての網でこの形になる標準の例として読まないでください。
 
 ## Via と Record-Route は別の役目
 
