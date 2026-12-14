@@ -514,6 +514,16 @@ events:
     proto: SIP
     fields:
       - RAck: the RSeq of the 183 and the CSeq of the INVITE
+  - id: prack-p-12
+    msg: PRACK
+    from: pcscf
+    to: volte12
+    proto: SIP
+  - id: prack-ok-12
+    msg: 200 (PRACK)
+    from: volte12
+    to: pcscf
+    proto: SIP
   - id: prack-ok
     msg: 200 (PRACK)
     from: pcscf
@@ -1454,7 +1464,7 @@ steps:
       The caller tells that its resources are there in the UPDATE that follows.
   - id: prack
     title: The PRACK acknowledges the 183
-    show: [prack, prack-ok]
+    show: [prack, prack-p-12, prack-ok-12, prack-ok]
     active: prack-ok
     detail: [prack]
     text: The 183 is a reliable provisional response, so it needs an acknowledgement. The UPDATE waits for this 200.

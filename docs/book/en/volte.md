@@ -71,7 +71,7 @@ The order in which the network and the phone authenticate each other with IMS AK
 
 ### The first REGISTER of IMS AKA, and the 401
 
-The first REGISTER only says who, as with SIP Digest. Three things differ: the REGISTER carries `Security-Client` and `Require: sec-agree`; the P-CSCF keeps that offer and adds `integrity-protected="no"`; and the S-CSCF sees that mark and picks IMS AKA as the scheme.
+The first REGISTER only says who, as with SIP Digest. Three things differ: the REGISTER carries `Security-Client`, and `sec-agree` in both `Require` and `Proxy-Require`; the P-CSCF keeps that offer and adds `integrity-protected="no"`; and the S-CSCF sees that mark and picks IMS AKA as the scheme.
 
 In the code of the S-CSCF, this fork is these lines.
 
@@ -89,7 +89,7 @@ In the code of the S-CSCF, this fork is these lines.
 
 ![The S-CSCF sends a MAR, the HSS computes an authentication vector and returns RAND and AUTN, XRES, CK and IK in the MAA](figures/09-volte.challenge.maa.svg)
 
-The MAA in the figure carries RAND, AUTN, XRES, CK and IK. Together they form the vector for this one authentication. The HSS does not send the subscriber’s secret key K in the MAA. The HSS steps SQN_HE once, picks a new RAND, and computes the other values from the subscriber's K and OPc with MILENAGE (TS 33.102 6.3.2, TS 35.206).
+The MAA in the figure carries RAND, AUTN, XRES, CK and IK. Together they form the vector for this one authentication. The HSS does not send the subscriber’s secret key K in the MAA. An SQN joins two parts: SEQ, which goes up one at a time, and IND, which picks the place in an array where the USIM keeps the SEQ values it has accepted (TS 33.102 C.1.1.1, C.1.2). The HSS steps the SEQ of SQN_HE once, moves IND to the next place (C.1.1.2, C.3.4), picks a new RAND, and computes the other values from the subscriber's K and OPc with MILENAGE (TS 33.102 6.3.2, TS 35.206).
 
 [internal/aka/aka.go](../../../internal/aka/aka.go)
 
@@ -194,7 +194,7 @@ func (u *USIM) Authenticate(rand RAND, autn AUTN) (Response, error) {
 
 The input is the RAND and AUTN taken out of the nonce. The function recovers the SQN that AK hides, computes the MAC again with its own K, and compares it with the MAC of the AUTN. If they match, the network knows the same K. If not, it fails with `ErrMACFailure` and the phone makes no answer. It then checks that the SQN is fresh (TS 33.102 C.2), and returns `SynchronisationFailure` if not. That failure carries an AUTS, which the phone puts into its next REGISTER. What the S-CSCF does after either failure is followed in [the next section](#when-a-challenge-or-an-offer-of-protection-is-not-accepted). Only a challenge that passes both checks moves the USIM's SQN forward and gives RES, CK and IK.
 
-The phone takes the topmost algorithm of the 401 that it supports, here `AKAv2-SHA-256`, and names it in its Authorization (TS 24.229 5.1.1.5.1). The Digest password of that version is made from an HMAC-SHA-256 keyed with RES, IK and CK, and the Digest is computed with SHA-256 too (RFC 4169 2.1). So the response shows that the phone holds the session keys and not RES alone. With `AKAv1-MD5` the password is RES itself and the Digest is MD5 (RFC 3310 3.3). The second REGISTER goes from the phone's protected server port 5062 to the P-CSCF's protected server port 5064. The phone puts its Security-Client in again and copies the Security-Server it got into `Security-Verify`, so that the P-CSCF can check that nobody on the way removed a stronger offer (RFC 3329).
+The phone takes the topmost algorithm of the 401 that it supports, here `AKAv2-SHA-256`, and names it in its Authorization (TS 24.229 5.1.1.5.1). The password of that version is made from an HMAC keyed with RES, IK and CK (RFC 4169 2.1). RFC 4169 2.1 has that HMAC use the same hash as the Digest, and gives `AKAv2-MD5` as its example. The name `AKAv2-SHA-256`, and that the S-CSCF offers it as the most preferred, come from TS 33.203 6.1.1. The algorithm value puts the hash of the Digest after the AKA version (RFC 3310 3.1), and RFC 7616 3.3 defines the Digest with SHA-256. So in this version both the HMAC and the Digest use SHA-256. The response shows that the phone holds the session keys and not RES alone. With `AKAv1-MD5` the password is RES itself and the Digest is MD5 (RFC 3310 3.3). In the standard, the phone sends what it protects from its protected client port to the P-CSCF's protected server port (TS 33.203 7.1). In the default setup without ESP, the phone does not use its protected client port, and sends the second REGISTER from its protected server port 5062 to the P-CSCF's protected server port 5064. This is a simplification of this implementation, and [No ESP by default](#no-esp-by-default) gives the reason. The phone puts its Security-Client in again and copies the Security-Server it got into `Security-Verify`, so that the P-CSCF can check that nobody on the way removed a stronger offer (RFC 3329).
 
 The P-CSCF checks that the REGISTER came to the protected port, that the associations have the same private user identity, and that Security-Verify and Security-Client are those it kept, and forwards it with `integrity-protected="yes"` (TS 24.229 5.2.2.2). If one of them differs, it refuses with 403 or 494.
 
@@ -216,7 +216,7 @@ func (c Challenge) digestHA1(algorithm string) string {
 }
 ```
 
-The password is made as the phone makes it, with XRES in place of RES: XRES alone for `AKAv1-MD5`, XRES, IK and CK for `AKAv2-SHA-256`. An algorithm the 401 did not offer has no H(A1), so its response is refused with 403. The last line, `c.HA1`, is for a challenge of SIP Digest, whose H(A1) the HSS hands over. The S-CSCF computes the Digest with this H(A1) and compares it with the phone's response; if they match, it tells the HSS of the registration with a SAR (TS 24.229 5.4.1.2.2).
+The password is made as the phone makes it, with XRES in place of RES: XRES alone for `AKAv1-MD5`, XRES, IK and CK for `AKAv2-SHA-256`. A response for an algorithm the 401 did not offer is found wrong by `check` (`internal/scscf/scscf.go`) before any H(A1) is made. `registerAKA` treats it as any other wrong answer: it deletes the challenge, sends a SAR of AUTHENTICATION_FAILURE, and refuses with 403 (TS 24.229 5.4.1.2.3A). The last line, `c.HA1`, is for a challenge of SIP Digest, whose H(A1) the HSS hands over. The S-CSCF computes the Digest with this H(A1) and compares it with the phone's response; if they match, it tells the HSS of the registration with a SAR (TS 24.229 5.4.1.2.2).
 
 ![The 200 OK goes back from port 5064 of the P-CSCF to port 5062 of the phone, and the associations are established](figures/09-volte.answer.ok.svg)
 
@@ -258,7 +258,7 @@ When the USIM returns `ErrMACFailure`, the phone sends a REGISTER with neither a
 
 `protected` says whether the `integrity-protected` that the P-CSCF wrote is `yes`. `pending` says whether the S-CSCF holds a challenge of IMS AKA for this user. An unprotected REGISTER that does not name the nonce of the pending challenge is a new initial registration, and gets a new challenge (TS 24.229 5.4.1.2.3). One that does name it says that the phone did not accept the challenge (5.4.1.2.1). The S-CSCF deletes the challenge it stored. With auts, `resynchronise` hands the RAND it stored and the AUTS to the HSS in a MAR, and the S-CSCF challenges again with a vector for which the HSS has set SQN_HE right (5.4.1.2.3A, TS 33.203 6.1.3). Without auts, the phone could not authenticate the network from the MAC of the AUTN (TS 33.203 6.1.2.2): `authenticationFailed` sends the HSS a SAR of AUTHENTICATION_FAILURE and answers 403.
 
-For a REGISTER that came protected, the rest of the same function checks the answer. A wrong response or Call-ID gets 403 (5.4.1.2.3A). An answer to a stale challenge gets a new challenge (5.4.1.2.3B).
+For a REGISTER that came protected, the rest of the same function checks the answer. A wrong response or Call-ID gets 403 (5.4.1.2.3A). An answer to a stale challenge gets a new challenge, as the procedure of SIP Digest does (5.4.1.2.3B). The procedure of IMS AKA (5.4.1.2.3A) does not cover this case.
 
 Before it forwards the REGISTER to the S-CSCF, the P-CSCF checks the offer of protection in `receiveSecAgree`.
 
@@ -266,8 +266,8 @@ Before it forwards the REGISTER to the S-CSCF, the P-CSCF checks the offer of pr
 | --- | --- | --- |
 | No Security-Client, or none with a usable mechanism | 494 | TS 24.229 5.2.2.2 items 2 a, 3 a and 3 b |
 | No algorithm in common with the phone | 494 | TS 33.203 7.3.2.1 |
-| Came to the protected port, but the phone has no associations | 403 | TS 33.203 7.1 item 3 |
-| With ESP, came from a port that is not the protected client port of the associations | 403 | TS 33.203 7.1 rule 4 |
+| Came to the protected port, but the phone has no associations | 403 | Item 1 of the port list in TS 33.203 7.1 says that the protected ports take no unprotected message. Refusing it with 403 is this implementation's choice |
+| With ESP, came from a port that is not a protected port of the phone (port-c or port-s) in the associations | 403 | TS 33.203 7.1 rules 1 and 4 |
 | The private user identity of the associations is not that of the REGISTER | 403 | TS 24.229 5.2.2.2 item 3 c |
 | Over temporary associations, Security-Verify or Security-Client differs from what the P-CSCF kept | 494 | TS 24.229 5.2.2.2 item 3 a, TS 33.203 Annex H |
 
@@ -415,7 +415,7 @@ The 200 (INVITE) has no SDP: the answer came in the reliable 183.
 
 ### Speaking AMR-WB
 
-The offer of a VoLTE phone lists AMR-WB first and AMR next, each in the two payload formats of RFC 4867. Bandwidth-efficient (96, 98) goes before octet-aligned (97, 99) because IR.92 3.2.5 has the caller prefer it. There is no mode-set, so every mode may be used (IR.92 2.4.3.2). PCMU stays last, so that the phone can talk to a softphone that knows PCMU only. That makes b=AS the value for PCMU, 80, and the uplink bandwidth that the P-CSCF asks the PCRF for takes the same value. volte12 answers `m=audio 60734 RTP/AVP 96 100` with `b=AS:41`: AMR-WB in bandwidth-efficient mode, and telephone-event at 16000 Hz.
+The offer of a VoLTE phone lists AMR-WB first and AMR next, each in the two payload formats of RFC 4867. Bandwidth-efficient (96, 98) goes before octet-aligned (97, 99) because IR.92 3.2.5 has the caller prefer it. There is no mode-set, so every mode may be used (IR.92 2.4.3.2). PCMU stays last, so that the phone can talk to a softphone that knows PCMU only. That makes b=AS the value for PCMU, 80. TS 29.213 6.2, Table 6.2.1, takes the b=AS of an SDP that goes from the phone to the network for the downlink, and that of an SDP that goes from the network to the phone for the uplink. So this 80 is the downlink bandwidth in the caller's AAR and the uplink bandwidth in the callee's AAR. volte12 answers `m=audio 60734 RTP/AVP 96 100` with `b=AS:41`: AMR-WB in bandwidth-efficient mode, and telephone-event at 16000 Hz.
 
 This UE neither encodes nor decodes AMR. It sends frames prepared in the storage format of RFC 4867 clause 5, one 20 ms frame per packet. So it cannot follow the CMR, which is one of the simplifications. RTCP goes on the port above RTP (RFC 3550 11, IR.92 3.2.4), and DTMF as telephone-events (RFC 4733).
 
@@ -464,7 +464,7 @@ The standard has the P-CSCF wait, for a time the operator sets, for a SIP messag
 | The SQN is stale | `USIM.Authenticate` and `resynchronise` | The S-CSCF deletes the challenge, and the HSS sets SQN_HE right | A REGISTER with auts; the S-CSCF hands RAND and AUTS over in a MAR and challenges again | TS 33.102 C.2, TS 24.229 5.4.1.2.3A, TS 33.203 6.1.3 |
 | The offers of protection disagree | `receiveSecAgree` of the P-CSCF | — | 403 or 494; the REGISTER does not reach the S-CSCF | TS 24.229 5.2.2.2, TS 33.203 7.1, 7.3.2.1 |
 | The response or the Call-ID is wrong | `registerAKA` | The challenge is deleted | A SAR of AUTHENTICATION_FAILURE and 403 | TS 24.229 5.4.1.2.3A |
-| A response for an algorithm the 401 did not offer | `Challenge.digestHA1` | — | 403 | This implementation's check |
+| A response for an algorithm the 401 did not offer | `check` and `registerAKA` | The challenge is deleted | A SAR of AUTHENTICATION_FAILURE, and 403 | TS 24.229 5.4.1.2.3A |
 | The response matches | `registerAKA` and `accept` | The registration is stored, and the P-CSCF establishes the associations (registration plus 30 seconds) | A SAR, then 200 OK | TS 24.229 5.4.1.2.2, 5.2.2.2 |
 | A re-registration over established associations | `reregister` | The registration's expiry moves on | 200 OK with no challenge | TS 24.229 5.4.1.2.2 step 1 |
 | A registration has succeeded | `watchSignallingPath` of the P-CSCF | It records until when it waits for the answer (`SignallingPathPendingUntil`) | An AAR with AF_SIGNALLING | TS 29.214 A.4 |
@@ -478,7 +478,7 @@ The standard has the P-CSCF wait, for a time the operator sets, for a SIP messag
 | Every mandatory row is met | The same | — | 180, and the phone alerts | RFC 3312 6 |
 | The voice bearer is lost after the dialog is confirmed | `PolicyEvent` and `sendBYEs` of the P-CSCF | The dialog is deleted once both BYEs have answers | ASA and STR, and BYEs with `Reason: SIP;cause=503` to both sides | TS 29.214 4.4.6.1, 4.4.6.2, TS 24.229 5.2.8.1.2 |
 | The voice bearer is lost before the answer | `PolicyEvent` of the P-CSCF | — | 500 to the INVITE, a CANCEL towards the callee | TS 24.229 5.2.8.1.1 |
-| The phone loses its signalling bearer | `signallingPathLost` of the P-CSCF | The registration's Rx session is emptied | Each call is left to the news that the PCRF ends its Rx session | TS 29.214 4.4.6.1, a simplification of this implementation |
+| The phone loses its signalling bearer | `signallingPathLost` of the P-CSCF | The registration's Rx session is emptied, and a mark refuses requests to the phone until it registers again | 500 to requests to the phone. Each call is left to the news that the PCRF ends its Rx session | TS 29.214 4.4.6.1, TS 24.229 5.2.6.4.3 item 1, a simplification of this implementation |
 | A phone ends the call with a BYE | The P-CSCF | The Rx session ends | An STR with DIAMETER_LOGOUT | TS 29.214 4.4.4 |
 
 ## What the standard fixes and what this implementation chose
@@ -523,7 +523,7 @@ The explanation in this chapter was checked against the following code and tests
 - `TestIMSAKAAnswersWithAKAv2` in `internal/ue/aka_ims_test.go`. The first REGISTER has no algorithm, and the phone chooses `AKAv2-SHA-256` and answers with a SHA-256 response of 64 hex digits.
 - `TestIMSAKASecurityAgreement` in `internal/pcscf/secagree_test.go`. The Security-Client stays at the P-CSCF, the 401 loses `ik` and `ck` and gains Security-Server, and the answer that comes protected goes on with `integrity-protected="yes"`.
 - `TestUSIMAcceptsTheNetworksVector` and `TestResynchronisation` in `internal/aka/aka_test.go`. The USIM accepts the network's vector and gives the same RES and keys, and an SQN out of step is set right with the AUTS.
-- `TestAKAv2DigestPasswordFromTestSet1` in `internal/aka/digest_test.go`. The password of AKAv2-SHA-256 is made from the RES, IK and CK of a vector of the TS 35.208 test data as RFC 4169 2.1 says.
+- `TestAKAv2DigestPasswordFromTestSet1` in `internal/aka/digest_test.go`. The password of AKAv2-SHA-256 is made from the RES, IK and CK of a vector of the TS 35.208 test data as RFC 4169 2.1 says, with SHA-256 as the hash.
 - `TestESPConfidentialityPolicy` and `TestESPKeysForWireshark` in `internal/pcscf/esp_test.go`. A P-CSCF whose policy asks for confidentiality offers `ealg=aes-cbc` before `ealg=null` and selects AES-CBC, and writes the keys of each set of associations to the configured file, as rows of Wireshark's ESP SAs table.
 - `TestUEWithoutIPCANSessionRegistersWithoutPolicyControl` and `TestTerminatingCallHasItsMediaAuthorised` in `internal/pcscf/policy_test.go`. A phone the PCRF does not know registers all the same, and the callee's P-CSCF asks for the media of a call with the answer.
 - `TestCallToAUEWhoseSubscriptionIsPendingHasItsMediaAuthorised` in `internal/pcscf/policy_test.go`. When a phone whose registration awaits the answer to the AAR of its signalling path answers a call, the P-CSCF asks the PCRF for the media, and when the PCRF finds no IP-CAN session, the call goes on without policy control.
