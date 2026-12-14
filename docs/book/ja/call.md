@@ -32,7 +32,7 @@
 
 ## INVITE の道筋
 
-![INVITE は UE 1 から P-CSCF、S-CSCF、MMTel AS、S-CSCF、I-CSCF と進み、HSS への LIR のあとで同じ S-CSCF に戻り、もう一度 MMTel AS を通ってから P-CSCF を経て UE 2 に届く](figures/05-call.overview.path.svg)
+![INVITE は UE 1 から P-CSCF、S-CSCF、MMTel AS、S-CSCF、I-CSCF と進み、HSS への LIR のあとで同じ S-CSCF に戻り、もう一度 MMTel AS を通って S-CSCF に戻り、P-CSCF を経て UE 2 に届く](figures/05-call.overview.path.svg)
 
 INVITE は次の順に進みます。括弧の番号は手順書のシーケンス図の番号で、図の矢印にも同じ番号を付けています。
 
@@ -112,7 +112,7 @@ S-CSCF も、同じように一番上の Route で立場を決めます。登録
 4. `orig` のパラメータは、アプリケーションサーバーが利用者の代わりに送る要求の印です。この章の通話では使いません。
 5. どれでもなければ、着信者を担当する側として `terminating` に進みます。
 
-UE 1 の INVITE は 3 番目に当たります。S-CSCF は、P-Asserted-Identity の利用者が登録済みかを確かめます。そして、UE 1 の tel URI を 2 つ目の P-Asserted-Identity として追加し、MMTel の ICSI を P-Asserted-Service に入れます（TS 24.229 5.4.3.2 の手順 9 と 4C）。
+UE 1 の INVITE は 3 番目に当たります。S-CSCF は、P-Asserted-Identity の利用者が登録済みかを確かめます。そして、UE 1 の tel URI を 2 つ目の P-Asserted-Identity として追加し、MMTel の ICSI（IMS のサービスを指す識別子）を P-Asserted-Service に入れます（TS 24.229 5.4.3.2 の手順 9 と 4C）。
 
 ## MMTel AS が両側で加わる
 
