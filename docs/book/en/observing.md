@@ -14,7 +14,7 @@ Both messages appear in a capture on the bridge. But the MAR contains no copy of
 
 This chapter is about what a capture and the ladder of the Lab each observe, and what they infer. The content of a message, and what the identifiers written in it settle, are observed. Transactions and dialogs can be told apart from the identifiers in a capture alone, by the rules of RFC 3261. Which SIP request a Cx or Rx message was for, and which dialogs are one call, are written in no message. The Lab infers them, from the order of the procedures and from a value of P-Charging-Vector. For each condition, the chapter follows which function decides what, which state changes, and what the ladder shows.
 
-The chapter builds on the registration and the call of [The first registration](first-registration.md) and [One call](first-call.md) in the introduction.
+The chapter builds on the nodes, the reference points and the three dialogs of a call in [What IMS does](overview.md), and on the registration and the call of [The first registration](first-registration.md) and [One call](first-call.md) in the introduction.
 
 ## The setup of this chapter
 
@@ -29,7 +29,7 @@ There are two sources of evidence. A capture is the packets themselves that cros
 | The content of SIP and Diameter messages | Observed, as it crossed the bridge | Observed, as in the copies of the nodes. Diameter as JSON |
 | A message a node sent to itself | Not there | Observed: an arrow back to the same column |
 | Which SIP request a Cx or Rx message was for | Written nowhere | Inferred: the rule of 2 seconds and the same user |
-| Which dialogs are one call | The icid-value header can be observed | The Lab's reading of the icid-value |
+| Which dialogs are one call | The icid-value of P-Charging-Vector can be observed | The Lab's reading of the icid-value |
 | RTP, HTTP, DNS | Observed | Not drawn |
 | The PPR and RTR that the HSS sends on its own | Observed | Not drawn |
 | The UE cards, the access network, the faults panel | Not concerned | Not from the copies: the state that the APIs of the UE simulator, the EPC stub and the fault agent return |
@@ -42,7 +42,7 @@ The figures of the book are neither. They are schematics drawn from the guides a
 
 The `capture` container does not join the network of the nodes; it uses the network of the host as it is. From there it runs tcpdump on the bridge `ims0` and writes every packet to `captures/ims-<start time in UTC>.pcap`. The nodes start only after tcpdump runs in this container, so the first message of each node is in the file too. Each start makes a new file, and a file stays until it is deleted. In the setup that joins two networks, each of the three bridges, those of the two networks and that of the link between them, gets a capture container and a file of its own.
 
-Some things are not in a capture. One is a message that a node sends to itself. This network has one S-CSCF, so it serves both the caller and the callee. The first INVITE goes through the I-CSCF, but the S-CSCF adds itself to Record-Route on both sides. So the PRACK, ACK and BYE of the dialog, and their responses, go from the S-CSCF to the same S-CSCF. Those messages never leave the container, so the bridge never shows them. The other is a packet that tcpdump missed. The capture script explains how that happens, and what it sets to make it rarer.
+Some things are not in a capture. One is a message that a node sends to itself. This network has one S-CSCF, so it serves both the caller and the callee. The first INVITE goes through the I-CSCF, but the S-CSCF adds itself to Record-Route on both sides. So the PRACK (the request that confirms a reliable provisional response such as 183, RFC 3262), ACK and BYE of the dialog, and their responses, go from the S-CSCF to the same S-CSCF. Those messages never leave the container, so the bridge never shows them. The other is a packet that tcpdump missed. The capture script explains how that happens, and what it sets to make it rarer.
 
 [images/capture/capture.sh](../../../images/capture/capture.sh)
 
@@ -66,13 +66,13 @@ Before any UE does anything, the file holds the Diameter connections coming up. 
 
 | Look at | What to see |
 | --- | --- |
-| CER and CEA | Seven connections to port 3868: Cx from the I-CSCF and the S-CSCF, Sh from the two ASs, SGd from the IP-SM-GW to the SC, S6c from the SC to the HSS, Rx from the P-CSCF to the PCRF |
+| CER and CEA | When a connection opens, the two nodes tell each other who they are (Origin-Host and Origin-Realm) and which applications they handle (RFC 6733 5.3). There are seven connections to port 3868: Cx from the I-CSCF and the S-CSCF, Sh from the two ASs, SGd from the IP-SM-GW to the SC, S6c from the SC to the HSS, Rx from the P-CSCF to the PCRF |
 | DWR and DWA | A side that has heard nothing for about 30 seconds asks whether its peer is alive (RFC 3539 3.4.1) |
 | DPR and DPA | A node that stops tells its peer before it closes the connection. A stopped S-CSCF sends a DPR with Disconnect-Cause `REBOOTING` |
 
 ## Transactions and dialogs in a capture
 
-To read SIP in a capture, look at transactions and dialogs apart. A transaction is one request with its responses (RFC 3261 17). A dialog is a relation between two UAs that lasts: an INVITE starts it and a BYE ends it (RFC 3261 12). Both are settled by the identifiers written in the messages alone. That is why a capture alone can tell them apart.
+To read SIP in a capture, look at transactions and dialogs apart. A transaction is one request with its responses (RFC 3261 17). A dialog is a relation between two UAs (SIP endpoints, such as phones) that lasts: an INVITE starts it and a BYE ends it (RFC 3261 12). Both are settled by the identifiers written in the messages alone. That is why a capture alone can tell them apart.
 
 ![An INVITE goes from UE 1 through the P-CSCF and the S-CSCF to the MMTel AS. The branch of the top Via is new on each leg, and the Call-ID does not change](figures/03-captures.transactions.hops.svg)
 
@@ -102,7 +102,7 @@ type serverKey struct {
 }
 ```
 
-`clientKey` finds the transaction of a request sent, for a response (RFC 3261 17.1.3). A CANCEL uses the same branch as its INVITE, so without the method a 200 to the CANCEL would be taken for the 200 to the INVITE. `serverKey` tells a new request from a retransmission (17.2.3).
+`clientKey` finds the transaction of a request sent, for a response (RFC 3261 17.1.3). A CANCEL uses the same branch as its INVITE, so without the method a 200 to the CANCEL would be taken for the 200 to the INVITE. `serverKey` tells a new request from one that belongs to a server transaction already there (17.2.3): a retransmission of a request, or the ACK to a final response that is not 2xx.
 
 A dialog is set by the Call-ID and two tags.
 
@@ -122,15 +122,15 @@ The side that sends the request puts the tag of From, and the side that answers 
 
 ![The ACK goes with a new branch and is not part of the INVITE transaction, but its Call-ID and tags are the same, so it belongs to the same dialog](figures/03-captures.transactions.ack.svg)
 
-The ACK to a 2xx is another transaction, with a new branch (RFC 3261 17, 8.1.1.7). The INVITE transaction ends with the 200 OK, and the UAC sends the ACK as a request inside the dialog. The ACK to a final response that is not 2xx has the same branch as the INVITE and is part of its transaction. Comparing the branches of the INVITE, the 200 OK and the ACK in a capture shows the difference.
+The ACK to a 2xx is another transaction, with a new branch (RFC 3261 17, 8.1.1.7). The UAC (the side that sends the request) sends the ACK as a request inside the dialog. A 2xx settles the answer of the INVITE transaction, but does not end it at once. The client side stays in a state called Accepted until Timer M fires, to receive a 2xx sent again, and the server side until Timer L fires, to absorb an INVITE sent again (RFC 6026 7.1, 7.2). Under the original rule of RFC 3261 a 2xx ended the transaction; RFC 6026 changed that. The SIP stack of this implementation follows RFC 6026. The ACK to a final response that is not 2xx has the same branch as the INVITE and is part of its transaction. Comparing the branches of the INVITE, the 200 OK and the ACK in a capture shows the difference.
 
 ### Three dialogs in one call
 
-![An MMTel AS on the originating side and one on the terminating side make the call from UE 1 to UE 2 three dialogs. The Lab joins them into one call by the icid-value](figures/03-captures.dialogs.icid.svg)
+![The MMTel AS enters in two roles, on the originating side and on the terminating side, and makes the call from UE 1 to UE 2 three dialogs. The Lab joins them into one call by the icid-value](figures/03-captures.dialogs.icid.svg)
 
-A proxy makes no dialog, but the MMTel AS does. It is a routeing B2BUA (TS 24.229 5.7.5): it answers the INVITE it receives itself and sends a new INVITE with a Call-ID of its own. So a call from UE 1 to UE 2 is three dialogs: UE 1 and the originating AS, the two ASs, and the terminating AS and UE 2. A filter on the Call-ID keeps one of them.
+A proxy makes no dialog, but the MMTel AS does. It is a routeing B2BUA (TS 24.229 5.7.5): it answers the INVITE it receives itself and sends a new INVITE with a Call-ID of its own. This setup has one MMTel AS, and it receives the INVITE in both roles, the originating and the terminating. So a call from UE 1 to UE 2 is three dialogs: UE 1 and the AS in its originating role, the originating role and the terminating role, and the AS in its terminating role and UE 2. A filter on the Call-ID keeps one of them.
 
-The identifiers settle each dialog, but showing the three dialogs as one call is the Lab's reading. What it goes by is the icid-value of P-Charging-Vector, which every dialog inside the network carries. The caller's P-CSCF puts it in and each AS keeps it (TS 24.229 5.2.6.3.3 step 7, 5.7.5.1). The value itself is observed; calling the dialogs with the same value one call is what the Lab decides.
+The identifiers settle each dialog, but showing the three dialogs as one call is the Lab's reading. What it goes by is the icid-value of P-Charging-Vector, which every dialog inside the network carries. The caller's P-CSCF puts it in and the AS keeps it in both roles (TS 24.229 5.2.6.3.3 step 7, 5.7.5.1). The value itself is observed; calling the dialogs with the same value one call is what the Lab decides.
 
 [internal/lab/store.go](../../../internal/lab/store.go)
 
@@ -215,11 +215,11 @@ When an arrow of a Cx or Rx message is selected, the page of the Lab says in **L
 | Condition | Function that decides | State that changes | Result | Basis |
 | --- | --- | --- | --- | --- |
 | A response has the branch of the top Via and the CSeq method of a request sent | `clientKey` | None | Taken as a response of that request's transaction | RFC 3261 17.1.3 |
-| A request received has the branch, sent-by and method of an earlier one (an ACK counts as its INVITE) | `serverKey` | None | Taken as a retransmission, not a new request | RFC 3261 17.2.3 |
+| A request received has the branch, sent-by and method of an earlier one (an ACK counts as its INVITE) | `serverKey` | None | Taken as a retransmission in that transaction, or as the ACK to a final response that is not 2xx, not as a new request | RFC 3261 17.2.3 |
 | The Call-ID and the two tags are the same | `DialogID` | None | The same dialog, on both sides of a proxy as well | RFC 3261 12 |
 | A copy of an INVITE with no tag in To has an icid-value | `joinCall` | The dialog is added to the call of that icid-value | The dialogs with the same icid-value are shown as one call | The value: TS 24.229 5.2.6.3.3 step 7, 5.7.5.1. Joining them is the Lab's reading |
 | The UE's own copy of its INVITE, with no P-Charging-Vector | `joinCall` | None | The dialog joins with the P-CSCF's copy of the next leg | This implementation |
-| The user of a Cx or Rx request matches a SIP request that the same node received at most 2 seconds before | `callIDOf` | The session records that Call-ID | It is on the ladder of that request; the answer and the later messages of the session take the same Call-ID | The Lab's inference |
+| The user of a Cx or Rx request matches a SIP request (for Rx, also a response with SDP) that the same node received at most 2 seconds before | `callIDOf` | The session records that Call-ID | It is on the ladder of that request; the answer and the later messages of the session take the same Call-ID | The Lab's inference |
 | Requests of the same user less than 2 seconds apart | `callIDOf` | The Call-ID of the newest request is recorded | It can go on the ladder of the later request | The Lab's inference |
 | The user does not match, another node received the request, it is more than 2 seconds older, or the HSS sent the request on its own | `callIDOf` | No link is recorded | On no ladder; the capture has it | The Lab's inference |
 
@@ -239,7 +239,7 @@ From here on, the chapter shows how the copies used in the sections above become
 
 A node whose configuration has a `hep` section sends the Lab a copy of every SIP and Diameter message it sends or receives. The UE simulator sends them with `-hep lab:9060`. The copies are HEP version 3, sent to UDP port 9060 and never answered. No node waits for the Lab, and the Lab asks no node for its state. The Lab is not part of the IMS and not on the path of any call.
 
-Two copies of one message arrive: one from its sender, one from its receiver. The copies cross the bridge too, so the capture has them as UDP packets to port 9060. Wireshark does not decode HEP as it comes, so `not udp.port == 9060` hides them.
+Two copies of one message arrive: one from its sender, one from its receiver. The copies cross the bridge too, so the capture has them as UDP packets to port 9060. Wireshark does not decode HEP as it comes, so the copies show as UDP data whose content it cannot read. They are not signalling of the network, so `not udp.port == 9060` takes them out of the view.
 
 HEP does not say whether the node sent the message or received it. The Lab compares the source and the destination of the message with the addresses of the node that sent the copy, and finds the direction from that.
 

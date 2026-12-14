@@ -808,8 +808,9 @@ units:
     tests: []
     standards:
       - RFC 3261 8.1.1.7, 12, 16.6, 16.7, 17, 17.1.3, 17.2.3
+      - RFC 6026 7.1, 7.2
     evidence: [code, illustration]
-    verified: e8f935ee2b25c4e0a63533ac3397d3c2bc46aaa7
+    verified: 4d979f078ed24cf4cf26ab0aeb2cf63c7f75a4ca
   - id: go-reading-excerpts
     question:
       ja: コードの抜き出しに出てくる Go の書き方は、それぞれ何を意味するのか
