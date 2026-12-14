@@ -276,7 +276,7 @@ Before such an answer, the termination that faces the party that offered, the UA
 
 A termination goes back to the address that is done as the record of the dialog has it when the request fails, which `relayNow` reads from the store, not to that of `d`, the record as it was when the request came. The two differ when another request has done an offer and answer in the meantime. RFC 6337 4.1 shows one such order: the far end has sent a 2xx with the answer to a re-INVITE of the UE, and then an UPDATE with an offer of its own, and the two cross. The UE turns the UPDATE down with 491, since its re-INVITE has no ACK yet. RFC 3311 5.3 has the session parameters after a failed UPDATE be as if no UPDATE had been sent, which is the session of the re-INVITE and its 2xx. So the core termination, which the offer of the UPDATE moved, goes back to the answer of that 2xx, not to the address before the re-INVITE (`TestUPDATEThatCrossedTheAnswerOfAReINVITEAndFailsKeepsThatAnswer` in `internal/pcscf/interleave_test.go`). The P-CSCF cannot ask the relay where the termination sends now, so it may send a `Modify` to the address where the termination sends already. Only an `Undo` goes back to `d`: the offer and answer of this request count for nothing, and those before it are the last again. The offers and answers of other requests within it count for nothing either, so each termination goes from where the record had it send until then, which `takeBack` returns, as a subsection below shows.
 
-The rule is that of `imsalg`. The IBCF keeps the same stage for each request and takes the same `Rollback` ([The choice of this implementation and its limits](#the-choice-of-this-implementation-and-its-limits)):
+The rule is that of `imsalg`. The IBCF keeps the same stage for each request and takes the same `Rollback` ([What this implementation chooses, and its limits](#what-this-implementation-chooses-and-its-limits)):
 
 [internal/imsalg/answer.go](../../../internal/imsalg/answer.go)
 
@@ -799,7 +799,7 @@ A further way is to **change the relay only when the answer comes**. The relay i
 
 The controller could also ask the relay for its setting before it decides, which would leave fewer cases unknown. But the control operations of this implementation have none that reads the setting of a termination, and the response would wait for the question as well.
 
-## The choice of this implementation and its limits
+## What this implementation chooses, and its limits
 
 **The P-CSCF.** It moves the relay when the offer passes, and puts it back before a non-2xx response goes on. It tells the PCRF of the changed media only once the answer is done, in a 2xx, in a reliable provisional response, or in the ACK or the PRACK of a re-INVITE without an offer, so a failed renegotiation leaves the PCRF with the media of the last offer and answer that are done; after an answer in a reliable provisional response, it gives the PCRF those media again. It keeps the addresses that are done with the record of the dialog, in the store that the instances share. When a re-INVITE passes the first instance and the next UPDATE the second, the second can put the relay back. The limits are these.
 
@@ -874,7 +874,7 @@ The explanation of this chapter was checked against the following code and tests
 - `TestPRACKAfterTheFailureOfItsReINVITEChangesNothing` in `internal/pcscf/interleave_test.go` and `internal/ibcf/interleave_internal_test.go`. A PRACK with the answer that passes after the error response to its re-INVITE goes on with the address of the relay or the TrGW, and moves neither it nor the addresses that are done; at the P-CSCF it does not reach the PCRF either.
 - `TestA481WithinTheDialogEndsTheCall` in `internal/sip/indialog_test.go` and `TestPRACKOfAReINVITEThatGets481EndsTheCall` in `internal/sip/reinviteprack_test.go`. A request within a dialog that gets 481 has the UA end the call with a BYE. No test times out a re-INVITE itself; what the UA does then is read from the code that calls `lost`, cited above.
 
-## If you want to run it yourself
+## Seeing it in the guides and slides
 
 The usual setup of the guides has no far end that turns an offer down and no relay that fails to answer. The tests above run these flows, for example `go test ./internal/pcscf -run 'TestRejectedOffer|TestRefusedOffer|TestCancelledReInvite'`. Sequence diagrams of the signalling are in the guide sections [When the relay does not take an offer](../../guide/en/call.md#when-the-relay-does-not-take-an-offer), [When the far end turns an offer down](../../guide/en/call.md#when-the-far-end-turns-an-offer-down) and [A re-INVITE that asks for an offer](../../guide/en/call.md#a-re-invite-that-asks-for-an-offer), and for interconnection in [A re-INVITE within the call](../../guide/en/interconnect.md#a-re-invite-within-the-call) and [When the TrGW does not take an SDP](../../guide/en/interconnect.md#when-the-trgw-does-not-take-an-sdp).
 

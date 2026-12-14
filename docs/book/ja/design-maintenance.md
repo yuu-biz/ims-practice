@@ -294,7 +294,7 @@ func stopNode(work, stacks []func(), stopDiameter func()) {
 - **この網では、どの役割も 1 台です。** 断られた送り手には次の台が無いので、外しているあいだ、利用者には失敗が見えます。
 - **Compose の場面で確かめているのは、仕事の無いときの動きです。** `scripts/e2e-maintenance-sip.sh`、`scripts/e2e-maintenance-hss.sh`、`scripts/e2e-maintenance-sms.sh` は、処理中のものが無い状態でノードを外し、すぐに `LOCKED` になったノードが新しい仕事を断ることと、lock を解いたあとに戻ることを、キャプチャで確かめます。`scripts/e2e-fault.sh` は、登録も呼も持たない MMTel AS のノードを止め、殺し、作り直し、障害注入の仕組みが働くことを確かめます。仕事が残っているときの動きは、次の Go の試験が確かめています。
 
-## 確かめた範囲
+## 試験で確かめていること
 
 この章の説明は、次のコードと試験に照らして確かめたものです。どの試験も、このリポジトリの Go の試験として通ることを確かめています。Compose の場面は読んだだけで、この章のために動かしてはいません。
 
@@ -311,6 +311,8 @@ func stopNode(work, stacks []func(), stopDiameter func()) {
 - `internal/ibcf/storefailure_test.go` の `TestACallGoesOnWhenItsRecordCannotBeWritten` と `TestAnInstanceThatCannotReadItsCallsDoesNotStart`。応答のあとの記録が書けなくても呼が続くことと、前のプロセスの記録を読めない台は起動しないことを確かめています。
 - `internal/scscf/storefailure_test.go` と `internal/pcscf/storefailure_test.go` の `TestRegisterWhenTheStoreFails`、`internal/pcscf/storefailure_test.go` の `TestInviteWhenTheStoreFails`。保存先が使えないとき、REGISTER と、UE からの INVITE と UE への INVITE が 500 を受け、先へ進まないことを確かめています。
 - `internal/hss/storefailure_test.go` の `TestRequestsWhoseSubscriberCannotBeRead`。保存先を読めない HSS が、各要求に DIAMETER_UNABLE_TO_COMPLY を返すことを確かめています。
+
+## 手順書とスライドで見る
 
 各ノードを運用から外す手順と、キャプチャで見えるものは、手順書の次の節にあります。[S-CSCF を運用から外す](../../guide/ja/registration.md#s-cscf-を運用から外す)、[P-CSCF を運用から外す](../../guide/ja/registration.md#p-cscf-を運用から外す)、[I-CSCF を運用から外す](../../guide/ja/registration.md#i-cscf-を運用から外す)、[HSS を運用から外す](../../guide/ja/registration.md#hss-を運用から外す)、[MMTel AS を運用から外す](../../guide/ja/mmtel.md#mmtel-as-を運用から外す)、[IP-SM-GW を運用から外す](../../guide/ja/sms.md#ip-sm-gw-を運用から外す)、[サービスセンタを運用から外す](../../guide/ja/sms.md#サービスセンタを運用から外す)、[メディア中継ノードを運用から外す](../../guide/ja/call.md#メディア中継ノードを運用から外す) です。IBCF の台が起動し直したときの動きは [IBCF の台が起動し直したとき](../../guide/ja/interconnect.md#ibcf-の台が起動し直したとき) にあります。ノードを止める、殺す、作り直す障害の入れ方は [deploy/chaos の README](../../../deploy/chaos/README.ja.md) にあります。
 
