@@ -80,6 +80,15 @@ type piece struct {
 	width float64
 	space bool
 	text  string
+	// hyphens are the places right after a hyphen inside a word.
+	hyphens []hyphen
+}
+
+// hyphen is a place in the text of a piece where a word may break after
+// a hyphen: its byte offset, and the width of the text before it.
+type hyphen struct {
+	at    int
+	width float64
 }
 
 // noLineStart are the characters that may not begin a line, and
@@ -147,6 +156,9 @@ func pieces(runs []Run, size float64) []piece {
 			}
 			current.width += w
 			current.text += string(r)
+			if r == '-' && len(current.text) > 1 {
+				current.hyphens = append(current.hyphens, hyphen{len(current.text), current.width})
+			}
 			open = true
 			glue = strings.ContainsRune(noLineEnd, r)
 			lastNarrow = !wide(r)
@@ -180,10 +192,36 @@ func countLines(runs []Run, size, width float64) int {
 	return lines
 }
 
+// atHyphens cuts each word wider than a whole line after its hyphens, as
+// the applications break a long name such as
+// "calling-user-receives-notification-his-call-is-waiting": a word that
+// fits on a line stays whole, and a word cut at its hyphens is cut in the
+// middle of its letters only where one part is still wider than a line.
+func atHyphens(ps []piece, limit float64) []piece {
+	var out []piece
+	for _, p := range ps {
+		if p.space || p.width <= limit {
+			out = append(out, p)
+			continue
+		}
+		start, before := 0, 0.0
+		for _, h := range p.hyphens {
+			if h.at < len(p.text) {
+				out = append(out, piece{width: h.width - before, text: p.text[start:h.at]})
+				start, before = h.at, h.width
+			}
+		}
+		out = append(out, piece{width: p.width - before, text: p.text[start:]})
+	}
+	return out
+}
+
 // wrap fills lines greedily and returns how many it takes. Spaces at the
-// end of a line take no room; a piece wider than a whole line is cut
-// where it reaches the edge, as the applications do with a long address.
+// end of a line take no room; a word wider than a whole line breaks after
+// its hyphens, and a piece still wider than a line is cut where it
+// reaches the edge, as the applications do with a long address.
 func wrap(ps []piece, limit float64) int {
+	ps = atHyphens(ps, limit)
 	lines := 1
 	used := 0.0
 	pendingSpace := 0.0
@@ -247,6 +285,7 @@ func WrapText(runs []Run, size, width float64) []string {
 
 // wrapLines fills lines as wrap does and returns their text.
 func wrapLines(ps []piece, limit float64) []string {
+	ps = atHyphens(ps, limit)
 	var lines []string
 	var line strings.Builder
 	used, pendingSpace, pending := 0.0, 0.0, ""
