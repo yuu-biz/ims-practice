@@ -144,39 +144,7 @@ The criterion of priority 1 is this.
 
 The three SPTs are in three groups, and `condition_type_cnf: true` makes the criterion match only when all three hold: the method is MESSAGE, the Content-Type is the media type of SMS over IP, and the session case is that of a request that a registered user sends. A MESSAGE with another body, such as a text chat, does not go to the IP-SM-GW.
 
-The S-CSCF evaluates the combination like this.
-
-[internal/ifc/ifc.go](../../../internal/ifc/ifc.go)
-
-```go
-func (t TriggerPoint) matches(req *sip.Message, sc SessionCase) bool {
-	groups := map[int][]bool{}
-	for _, spt := range t.SPT {
-		result := spt.matches(req, sc) != spt.ConditionNegated
-		for _, g := range spt.Group {
-			groups[g] = append(groups[g], result)
-		}
-	}
-	if t.ConditionTypeCNF {
-		// Every group needs one SPT that holds.
-		for _, results := range groups {
-			if !slices.Contains(results, true) {
-				return false
-			}
-		}
-		return true
-	}
-	// One group needs all of its SPTs to hold.
-	for _, results := range groups {
-		if !slices.Contains(results, false) {
-			return true
-		}
-	}
-	return false
-}
-```
-
-The result of each SPT is inverted by `ConditionNegated` first, so that a negated SPT holds when its condition does not, then gathered by group. In conjunctive normal form, every group needs one SPT that holds: the SPTs of one group are joined by OR, and the groups by AND (TS 29.228 B.2.3). Priority 1 has one SPT in each group, so it is the AND of three.
+The S-CSCF takes a criterion in conjunctive normal form (`condition_type_cnf: true`) as matching when every group has one SPT that holds: the SPTs of one group are joined by OR, and the groups by AND (TS 29.228 B.2.3). Priority 1 has one SPT in each group, so it is the AND of three. The function that evaluates the combination is in the chapter [iFC and the supplementary services of the MMTel AS](mmtel.md#when-a-criterion-matches).
 
 The second, third and fifth MESSAGE, from the IP-SM-GW to a UE, are new requests that the IP-SM-GW starts as a UA. The IP-SM-GW sends them to the entry point of the home network, the I-CSCF, which finds the user's S-CSCF with an LIR (TS 24.229 5.7.3). For the S-CSCF, each is a MESSAGE to the user, of the terminating case. No criterion of the user is for that case, so the S-CSCF calls no AS and goes on to the contacts of the user (TS 24.229 5.4.3.3 step 4). A criterion that matched a MESSAGE with an SMS body to the user would bring each of these MESSAGEs back to the IP-SM-GW that sent it (TS 23.218 5.2.3 NOTE 5). A short message for the user from another network does not come in a MESSAGE either: the SC of that network hands it to the IP-SM-GW over SGd, which is the subject of [Interconnection between networks](interconnect.md).
 

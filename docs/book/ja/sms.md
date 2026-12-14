@@ -144,39 +144,7 @@ S-CSCF は、どの要求をどの AS へ送るかを、登録のときに SAA �
 
 3 つの SPT は別々の Group にあり、`condition_type_cnf: true` なので、3 つすべてが成り立つときだけ一致します。メソッドが MESSAGE であること、Content-Type が SMS over IP のメディアタイプであること、登録済みの利用者が送る要求のセッションケースであることです。テキストのチャットなど、ほかのボディの MESSAGE は IP-SM-GW へ行きません。
 
-S-CSCF は、この組み合わせを次のように評価します。
-
-[internal/ifc/ifc.go](../../../internal/ifc/ifc.go)
-
-```go
-func (t TriggerPoint) matches(req *sip.Message, sc SessionCase) bool {
-	groups := map[int][]bool{}
-	for _, spt := range t.SPT {
-		result := spt.matches(req, sc) != spt.ConditionNegated
-		for _, g := range spt.Group {
-			groups[g] = append(groups[g], result)
-		}
-	}
-	if t.ConditionTypeCNF {
-		// Every group needs one SPT that holds.
-		for _, results := range groups {
-			if !slices.Contains(results, true) {
-				return false
-			}
-		}
-		return true
-	}
-	// One group needs all of its SPTs to hold.
-	for _, results := range groups {
-		if !slices.Contains(results, false) {
-			return true
-		}
-	}
-	return false
-}
-```
-
-各 SPT の結果を `ConditionNegated` で反転してから（否定の SPT は、その条件が成り立たないときに成り立ちます）、Group ごとに集めます。連言標準形では、どの Group にも成り立つ SPT が 1 つは要ります。同じ Group の SPT は OR、Group どうしは AND になる、ということです（TS 29.228 B.2.3）。優先度 1 では各 Group に SPT が 1 つずつなので、3 つの AND です。
+S-CSCF は、連言標準形（`condition_type_cnf: true`）の条件を、どの Group にも成り立つ SPT が 1 つはあるときに、一致したものとして扱います。同じ Group の SPT は OR、Group どうしは AND です（TS 29.228 B.2.3）。優先度 1 では各 Group に SPT が 1 つずつなので、3 つの AND です。この組み合わせを評価する関数は、[iFC と MMTel AS の付加サービス](mmtel.md#1-つの条件が一致するとき) の章で読みました。
 
 IP-SM-GW から UE へ向かう 2、3、5 通目は、IP-SM-GW が UA として新しく始める要求です。IP-SM-GW はこれをホーム網の入口の I-CSCF へ送り、I-CSCF が LIR で利用者の S-CSCF を探します（TS 24.229 5.7.3）。S-CSCF にとっては、利用者に宛てた着信側の MESSAGE です。利用者の条件に着信側のものは無いので、S-CSCF は AS を呼ばず、利用者の連絡先へ進みます（TS 24.229 5.4.3.3 の手順 4）。利用者に宛てた SMS のボディの MESSAGE に一致する条件があると、これらの MESSAGE は、送った IP-SM-GW にまた戻ってしまいます（TS 23.218 5.2.3 NOTE 5）。ほかの網から利用者に届くショートメッセージも、MESSAGE では来ません。その網の SC が SGd で IP-SM-GW に渡します。それは [網間接続](interconnect.md) の主題です。
 

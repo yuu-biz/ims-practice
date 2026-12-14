@@ -101,7 +101,7 @@ func (t TriggerPoint) matches(req *sip.Message, sc SessionCase) bool {
 }
 ```
 
-The inputs are the request `req` and the session case `sc` that the S-CSCF is handling. For each SPT, `spt.matches` gives a result, turned over when `ConditionNegated` is set, and the results are collected by group. When `ConditionTypeCNF` is true, a group in which no SPT holds makes it return `false`. When it is false, one group in which every SPT holds makes it `true`. The SPT of a session case only compares `*s.SessionCase == sc`, so the same INVITE matches priority 10 at the caller's S-CSCF and priority 11 at the callee's. Each criterion matches one session case only, so the four never compete. The two criteria of SMS (priorities 0 and 1) are for REGISTER and MESSAGE, and match no INVITE.
+The inputs are the request `req` and the session case `sc` that the S-CSCF is handling. For each SPT, `spt.matches` gives a result, turned over when `ConditionNegated` is set (a negated SPT holds when its condition does not), and the results are collected by group. When `ConditionTypeCNF` is true, a group in which no SPT holds makes it return `false`: the SPTs of one group are joined by OR, and the groups by AND (TS 29.228 B.2.3). When it is false, one group in which every SPT holds makes it `true`. The SPT of a session case only compares `*s.SessionCase == sc`, so the same INVITE matches priority 10 at the caller's S-CSCF and priority 11 at the callee's. Each criterion matches one session case only, so the four never compete. The two criteria of SMS (priorities 0 and 1) are for REGISTER and MESSAGE, and match no INVITE.
 
 ### Why DefaultHandling differs between the two sides
 
