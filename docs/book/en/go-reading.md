@@ -435,7 +435,7 @@ func (m RPAck) Marshal() ([]byte, error) {
 3. The package of a role next to its guide, such as `internal/scscf` with the [guide on registration](../../guide/en/registration.md).
 4. How it all fits together: `run` in `cmd/ims/main.go`.
 
-## What this explanation rests on
+## What the tests check
 
 - `TestRPMessages` and the `Example` of `internal/sms`, and `TestRoundTrip` of `internal/rtp`, were run and pass on the code as it is.
 - The results with the row for RP-SMMA added and with `version << 6` changed to `version << 5` come from runs in which the author replaced the files through the `-overlay` of the Go build, without changing the files of the repository.

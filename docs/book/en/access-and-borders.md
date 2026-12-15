@@ -68,7 +68,7 @@ The repository also has a stub of a 5GC access network (`internal/fivegc`) and t
 
 The P-CSCF keeps its policy control behind a boundary called `PolicyControl`, and the phone keeps its access network behind a boundary called `AccessNetwork`. Rx and the EPC stub are one implementation behind each. A QoS class is named by a number, called the 5QI in 5GC and the QCI in EPS. In 5GC too, SIP signalling uses a QoS flow of 5QI 5 and voice one of 5QI 1, the same idea as QCI 5 and QCI 1 in EPS.
 
-## What this explanation rests on
+## What the tests check
 
 The explanation in this chapter was checked against the following tests. Each test was run and passes as a Go test of this repository.
 

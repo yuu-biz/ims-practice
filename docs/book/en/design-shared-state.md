@@ -333,7 +333,7 @@ This implementation takes the second way, and for calls a form of the third (a c
 
 Neither this implementation nor its tests show calls kept up through a failure. What they show is what the list above says.
 
-## What this explanation rests on
+## What the tests check
 
 The statements of this chapter were checked against the tests below, all Go tests of this repository. The tests of `internal/kvstore` ran on the store in the process; they run on a Valkey server only when the environment variable `KVSTORE_VALKEY_ADDR` is set, which it was not when this chapter was written.
 

@@ -575,7 +575,7 @@ The main simplifications that touch this chapter. Each of them has a `SIMPLIFIED
 | SC | The network of a number comes from the number ranges of the SC alone, with no number portability | The numbers of the two networks do not overlap, and none moves |
 | IBCF | The records of an instance that never comes back stay in the `Store`, with their TrGW contexts | Instances come back under the same name |
 
-## What this explanation rests on
+## What the tests check
 
 The explanation in this chapter was checked against the following code and tests. Each test was run and passes as a Go test of this repository.
 

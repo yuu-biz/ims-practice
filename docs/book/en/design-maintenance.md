@@ -294,7 +294,7 @@ The ways to take a node out fall into four. This implementation combines them pe
 - **This network has one instance of each role.** A refused sender has no next instance, so while a node is out, users see failures.
 - **The Compose scenarios check the behaviour with no work in progress.** `scripts/e2e-maintenance-sip.sh`, `scripts/e2e-maintenance-hss.sh` and `scripts/e2e-maintenance-sms.sh` take a node out while it has nothing in progress, and check in the capture that the node, `LOCKED` at once, refuses new work, and that it comes back after the unlock. `scripts/e2e-fault.sh` stops, kills and recreates the MMTel AS node, which holds no registration and no call, and checks that the fault agent works. What happens with work left is what the Go tests below check.
 
-## What this explanation rests on
+## What the tests check
 
 The explanation of this chapter was checked against the following code and tests. Each test was run and passes as a Go test of this repository. The Compose scenarios were read, not run, for this chapter.
 

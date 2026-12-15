@@ -174,7 +174,7 @@ Inside the package of a role, each procedure has its own file. In `internal/scsc
 
 Each guide has a table of "What this project simplifies", which says what was left out of that flow and why.
 
-## What this explanation rests on
+## What the tests check
 
 - `TestRegisterRefreshAndDeregisterThroughTheWholeIMS` in `internal/ue/ue_test.go`. It runs the P-CSCF, the I-CSCF, the S-CSCF and the HSS in one process, and checks that a registration, a refresh and a deregistration go through.
 - `TestCallThroughTheWholeIMS` in `internal/ue/call_test.go`. On the same network two UEs register, one calls the other, the other answers, and the 25 RTP packets that the caller sent reach the callee unchanged. The network of this test has neither the MMTel AS nor a media relay, so the path through the MMTel AS and the voice through the relay are outside this test. They are the flows of the guides that the figures are drawn from.
