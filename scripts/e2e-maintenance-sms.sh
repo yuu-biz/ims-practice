@@ -245,18 +245,26 @@ echo "the short message while the IP-SM-GW is shut down"
 # S-CSCF passes the failure on (5.4.3.2), and as a proxy turns the 503
 # into 500 (RFC 3261 16.7 step 6).
 #
-# The S-CSCF answers the UE before it registers the user anywhere else
-# (TS 24.229 5.4.1.7), so the 200 of the registration comes before both
-# of them. The Service-Route tells that 200 from the one of a
-# deregistration, which carries none, and the service-info of the
-# third-party REGISTER tells a registration from a deregistration: "ue
-# sms" deregisters once it has its submit report, and the third-party
-# REGISTER of a deregistration carries no body.
+# The S-CSCF sends the third-party REGISTER once the registration has
+# succeeded (TS 24.229 5.4.1.7), after it has handed the 200 to its
+# transport. The two need not cross the bridge in that order: a REGISTER
+# with credentials is larger than 1300 bytes, so it comes over TCP (RFC
+# 3261 18.1.1), and the 200 goes back on that connection, while the
+# third-party REGISTER goes over UDP. The third-party REGISTER is
+# therefore looked for after the REGISTER that the 200 answers. The
+# Service-Route tells that 200 from the one of a deregistration, which
+# carries none, and the service-info of the third-party REGISTER tells a
+# registration from a deregistration: "ue sms" deregisters once it has
+# its submit report, and the third-party REGISTER of a deregistration
+# carries no body.
 message='sip.CSeq.method == "MESSAGE"'
 sms='sip.Content-Type == "application/vnd.3gpp.sms"'
 thirdParty="sip.Method == \"REGISTER\" && ip.src == $scscf && ip.dst == $ipsmgw && sip.msg_body contains \"<service-info>12025550101</service-info>\""
 expect "200 S-CSCF -> I-CSCF for UE 1's registration, with Service-Route" "$register && sip.Status-Code == 200 && ip.src == $scscf && ip.dst == $icscf && sip.Service-Route && sip.To contains \"+12025550101\""
 registered="$last"
+answered="$register && sip.Method == \"REGISTER\" && ip.src == $icscf && ip.dst == $scscf && sip.Call-ID == \"$(field sip.Call-ID)\" && sip.CSeq.seq == $(field sip.CSeq.seq)"
+last=0
+expect "REGISTER I-CSCF -> S-CSCF that the 200 answers" "$answered"
 expect "third-party REGISTER S-CSCF -> IP-SM-GW" "$thirdParty"
 refusedRegister="$last"
 expect "503 IP-SM-GW -> S-CSCF for the third-party REGISTER, with Retry-After 30" "$register && sip.Status-Code == 503 && ip.src == $ipsmgw && ip.dst == $scscf && sip.Retry-After == 30"
