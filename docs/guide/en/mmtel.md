@@ -30,8 +30,8 @@ MWI and ECT, which IR.92 leaves optional for the network (2.3.5, 2.3.11), are no
 | UE 1 | 172.28.0.100 | The caller, `tel:+12025550101`. |
 | UE 2 | 172.28.0.101 | The served user who sets up its services, `tel:+12025550102`. |
 | UE 3 | 172.28.0.103 | Where UE 2 forwards its calls, `tel:+12025550103`. |
-| P-CSCF | 172.28.0.40 | Asserts who calls and who answers, and keeps a withheld identity from the UE. |
-| S-CSCF | 172.28.0.30 | Serves all three users. Its iFCs send every INVITE to the MMTel AS. |
+| P-CSCF | 172.28.0.40 | Asserts who calls and who answers, and keeps a withheld identity of the answering user from the UE (TIR). |
+| S-CSCF | 172.28.0.30 | Serves all three users. Its iFCs send every INVITE to the MMTel AS. On the terminating side, removes the withheld identity of the caller (OIR). |
 | I-CSCF | 172.28.0.20 | Finds the S-CSCF of the callee (LIR), also for a callee who is not registered. |
 | MMTel AS | 172.28.0.75 | The `mmtel` role: `mmtel.ims.mnc001.mcc001.3gppnetwork.org` for SIP and `xcap.ims.mnc001.mcc001.3gppnetwork.org` for Ut. |
 | HSS | 172.28.0.10 | Holds the iFCs (Cx), and each user's `MMTelServices` document and Ut password as Sh repository data. |
@@ -69,7 +69,7 @@ Element by element (TS 29.228 Annex E; [the SMS guide](sms.md) explains the elem
 | --- | --- | --- |
 | `Priority` | 10 to 13 | After the SMS criteria, 0 and 1. A criterion matches only one session case, so the four never compete. |
 | `ConditionTypeCNF` | `true` | Group 0 and group 1 are ANDed (TS 29.228 B.2.3). |
-| `SPT` with `Method` | `INVITE` | Only calls. The services of IR.92 act on INVITE alone (TS 24.604 Annex B). |
+| `SPT` with `Method` | `INVITE` | Only calls. The services of the user that the AS runs on these conditions (identity presentation and restriction, call forwarding, barring) act on INVITE alone. The example iFC for CDIV also has INVITE as its Method (TS 24.604 Annex B). |
 | `SPT` with `SessionCase` | `0`, `1`, `2`, `4` | ORIGINATING_REGISTERED: a call that the user makes. TERMINATING_REGISTERED: a call to the user. TERMINATING_UNREGISTERED: a call to the user while not registered, which CFNL needs. ORIGINATING_CDIV: a call that the AS forwarded away from the user, which then gets the user's originating services, such as the barring of the forwarded-to number (TS 24.229 5.4.3.3 step 3). |
 | `ServerName` | `sip:mmtel...:5060` | The AS, found in DNS. |
 | `DefaultHandling` | `1` SESSION_TERMINATED for the originating cases, `0` SESSION_CONTINUED for the terminating ones | Barring must hold, so a call that the user makes ends when the AS does not answer. A call to the user goes on without the AS (TS 24.229 5.4.3.2 step 5, 5.4.3.3 step 4). |
@@ -89,8 +89,8 @@ P-Served-User: <sip:+12025550102@ims.mnc001.mcc001.3gppnetwork.org>;orig-cdiv;re
 
 The AS determines the served user from it (TS 24.229 5.7.1.3A) and runs the services of that case in a fixed order (`internal/mmtel/sessioncase.go`):
 
-- **orig**: OCB first, then OIR, then TIP for the responses.
-- **term**: ICB and ACR first, then CFU and CFNL, then OIP and TIR, then the leg to the user; on how it ends, CFB or CFNR.
+- **orig**: outgoing barring (OCB) first, then OIR, then TIP for the responses.
+- **term**: incoming barring (ICB) and anonymous communication rejection (ACR) first, then CFU and CFNL, then OIP and TIR, then the leg to the user; on how it ends, CFB or CFNR.
 - **orig-cdiv**: the OCB of the diverting user.
 
 An INVITE without P-Served-User did not come from the S-CSCF, and the AS answers 403. The S-CSCF removes P-Served-User before a request leaves the network (5.4.3.2 step 14A, 5.4.3.3 step 13A).
@@ -263,7 +263,16 @@ In another terminal, call UE 2 from UE 1:
 docker compose run --rm ue call tel:+12025550102
 ```
 
-UE 1 logs `"msg":"call progress","status":181` and then `"msg":"call answered"`; UE 3 logs the incoming call. Switch the service off again with `set cfu off`. The other commands are `ue xcap get`, `set SERVICE on|off [TARGET]` for `cfu`, `cfb`, `cfnr`, `cfnrc`, `cfnl`, `baic`, `bic-roam`, `acr`, `baoc`, `boic` and `boic-exhc`, `oir restricted|not-restricted`, and `noreply SECONDS`. The `ue2` service has a fixed address, so `ue2 xcap` cannot run while another container of `ue2` does.
+UE 1 logs `"msg":"call progress","status":181` and then `"msg":"call answered"`; UE 3 logs the incoming call. To switch the service off again, run `set cfu off` with the same `-impi`, `-impu` and `-password` as when setting it. Without them, `ue xcap` changes the settings of UE 1, its default user.
+
+```sh
+docker compose run --rm ue2 xcap \
+  -impi 001010000000002@ims.mnc001.mcc001.3gppnetwork.org \
+  -impu sip:+12025550102@ims.mnc001.mcc001.3gppnetwork.org \
+  -password test-password-2 set cfu off
+```
+
+The other commands are `ue xcap get`, `set SERVICE on|off [TARGET]` for `cfu`, `cfb`, `cfnr`, `cfnrc`, `cfnl`, `baic`, `bic-roam`, `acr`, `baoc`, `boic` and `boic-exhc`, `oir restricted|not-restricted`, and `noreply SECONDS`. The `ue2` service has a fixed address, so `ue2 xcap` cannot run while another container of `ue2` does.
 
 The Lab does the same from the UE cards: see "Drive the UE simulators" in [the Lab guide](lab.md). Its ladder draws all the dialogs of a call in one diagram, with a column for the MMTel AS.
 
