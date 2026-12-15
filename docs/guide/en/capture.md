@@ -72,7 +72,7 @@ The nodes use these addresses. The Service column is the name in `compose.yaml`.
 
 The `capture` service has no address: it shares the network of the host and captures on the bridge `ims0`.
 
-Six nodes open a Diameter connection, each to the node in the Server column, on TCP:
+Six nodes open seven Diameter connections, each to the node in the Server column, on TCP. The IP-SM-GW opens one to the HSS and one to the SC:
 
 | Client | Server | Application | Port |
 | --- | --- | --- | --- |
