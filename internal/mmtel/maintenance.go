@@ -123,7 +123,18 @@ func (as *AS) Function(hssAvailable func() bool) maintenance.Function {
 // the AS is UNLOCKED.
 func (as *AS) Manage(m *maintenance.ManagedFunction) { as.managed.Store(m) }
 
-// unlocked reports whether the operator lets the AS take new work.
+// unlocked reports whether the operator lets the AS take new work. Only
+// the requests that would start something new read it
+// (newSessionRefused, Ut).
+//
+// SIMPLIFIED: ITU-T X.731 8.1.1.3. LOCKED prohibits the function from
+// serving its users, but a LOCKED AS goes on with what it has begun as
+// a SHUTTINGDOWN one does, and ends none of the calls and conferences
+// it holds. A shut down never meets them, as it makes the AS LOCKED
+// once the last of them has ended (X.731 7.1.3); only a lock with a
+// call up does. Refusing their requests would not end them either: a
+// BYE that the AS refused would end a call for the user who sent it
+// alone (RFC 3261 15.1.1), and the other leg would stay up.
 func (as *AS) unlocked() bool {
 	m := as.managed.Load()
 	return m == nil || m.AdministrativeState() == maintenance.Unlocked
