@@ -319,7 +319,7 @@ INVITE の記録は、ノードが送るか受ける BYE への最初の最終�
 
 ラボはこの見比べをシーケンス図の上で行います。通話のシーケンス図の上にある **Trace files** にチェックを入れると、ファイルにあるコピーにはインタフェースを書いたバッジが、ほかのコピーには `no file` が付きます。読み方はこの通話を例にした [シーケンス図にトレースのファイルを重ねる](lab.md#シーケンス図にトレースのファイルを重ねる) にあります。
 
-鍵にも違いが表れます。[VoLTE の呼の流れ](volte.md) のような IMS-AKA の登録では、S-CSCF が P-CSCF に送る 401 の WWW-Authenticate のヘッダに `ck` と `ik` があります。HEP のコピーとキャプチャには値がそのまま入り、その 401 を記録したトレースのファイルでは、同じ数の 0 に置き換わります。これを行うのは [`internal/trace/recorder/keys.go`](../../../internal/trace/recorder/keys.go) の関数 `ZeroKeys` で、メッセージのほかのバイトが元のままであることは [`internal/trace/recorder/recorder_test.go`](../../../internal/trace/recorder/recorder_test.go) の試験 `TestZeroKeys` が確かめます。
+鍵にも違いが表れます。[VoLTE の呼の流れ](volte.md) のような IMS-AKA の登録では、S-CSCF が P-CSCF に送る 401 の WWW-Authenticate のヘッダに `ck` と `ik` があります。HEP のコピーとキャプチャには値がそのまま入り、その 401 を記録したトレースのファイルでは、同じ数の 0 に置き換わります。0 に置き換えるのは [`internal/trace/recorder/keys.go`](../../../internal/trace/recorder/keys.go) の関数 `ZeroKeys` で、メッセージのほかのバイトが元のままであることは [`internal/trace/recorder/recorder_test.go`](../../../internal/trace/recorder/recorder_test.go) の試験 `TestZeroKeys` が確かめます。
 
 ## Wireshark の表示フィルタ
 
