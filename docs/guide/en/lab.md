@@ -160,10 +160,10 @@ printf "PUT /oam/v1/subscriptions/001010000000005@ims.mnc001.mcc001.3gppnetwork.
 A row for it appears in the Subscribers panel. Register it with a UE simulator, which stays registered until it is stopped:
 
 ```sh
-docker compose run --no-deps -d --name lab-subscriber-ue ue register \
-  --impi 001010000000005@ims.mnc001.mcc001.3gppnetwork.org \
-  --impu sip:001010000000005@ims.mnc001.mcc001.3gppnetwork.org \
-  --password test-password-5
+docker compose run -d --name lab-subscriber-ue ue register \
+  -impi 001010000000005@ims.mnc001.mcc001.3gppnetwork.org \
+  -impu sip:001010000000005@ims.mnc001.mcc001.3gppnetwork.org \
+  -password test-password-5
 ```
 
 The Registrations panel gets a row for `sip:001010000000005@ims.mnc001.mcc001.3gppnetwork.org`. Select the identity to draw the ladder of that REGISTER.
