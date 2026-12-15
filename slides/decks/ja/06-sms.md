@@ -2072,6 +2072,16 @@ steps:
     text: |
       SC は IP-SM-GW に配達を頼み、MESSAGE が UE 2 に届きます。
       UE 2 は 200 で MESSAGE が届いたことを、delivery report の RP-ACK でショートメッセージを受け取ったことを伝えます。
+  - id: settle
+    title: 受け付けも配達も、応答を返す前に済む（5〜12）
+    whole: true
+    active: ''
+    focus: [ipsmgw, sc]
+    detail: []
+    checkpoint: true
+    text: |
+      SC は待ち行列に入れてから OFA を返し、IP-SM-GW は UE 2 の delivery report を受けてから TFA を返します。
+      応答は済んだことをあとから伝えるので、処理が済んだまま応答だけが失われることがあります。
   - id: status
     title: status report が UE 1 に届く（13〜15）
     whole: true

@@ -50,7 +50,7 @@ SC がショートメッセージを保存した直後に、その応答だけ�
 
 ## 4 つの出来事
 
-![UE 1 の MESSAGE に IP-SM-GW が 202 を返し、OFR と OFA で SC が引き受け、submit report が UE 1 に戻る。SC が TFR を送り、IP-SM-GW が UE 2 に配達し、UE 2 の delivery report のあとで TFA が SC に返る](figures/06-sms.overview.deliver.svg)
+![UE 1 の MESSAGE に IP-SM-GW が 202 を返し、OFR と OFA で SC が引き受け、submit report が UE 1 に戻る。SC が TFR を送り、IP-SM-GW が UE 2 に配達し、UE 2 の delivery report のあとで TFA が SC に返る](figures/06-sms.overview.settle.svg)
 
 図の上から、4 つの出来事を順に分けます。
 

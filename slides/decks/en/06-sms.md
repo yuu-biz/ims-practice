@@ -2073,6 +2073,16 @@ steps:
     text: |
       The SC asks the IP-SM-GW to deliver, and the MESSAGE reaches UE 2.
       UE 2 says with the 200 that the MESSAGE arrived, and with the RP-ACK of the delivery report that it took the short message.
+  - id: settle
+    title: Taking the message and delivering it are done before the answers (5 to 12)
+    whole: true
+    active: ''
+    focus: [ipsmgw, sc]
+    detail: []
+    checkpoint: true
+    text: |
+      The SC puts the message in its queue before it sends the OFA, and the IP-SM-GW sends the TFA after UE 2's delivery report.
+      An answer tells later of what is done, so the work can be done while only its answer is lost.
   - id: status
     title: The status report reaches UE 1 (13 to 15)
     whole: true
