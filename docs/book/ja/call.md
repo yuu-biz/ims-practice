@@ -59,7 +59,7 @@ P-CSCF は、登録のときに `sip:term@pcscf...` を Path に入れました�
 - Record-Route に自分を入れます。この通話のあとの要求も P-CSCF を通るようにするためです。
 - メディア中継ノードにコンテキストを作らせ、SDP のアドレスを中継ノードのものに書き換えます。これは「音声は中継ノードを通る」の節で見ます。
 
-S-CSCF も、同じように一番上の Route で立場を決めます。登録の 200 OK で配った Service-Route には、ユーザー部 `orig` がありました。UE 1 の INVITE の一番上の Route はこの Service-Route なので、S-CSCF は発信者を担当する側として `originating` に進みます（TS 24.229 5.4.3.1）。一番上の Route に `odi` の引数があれば、MMTel AS が送り返してきた INVITE です。これは次の節で見ます。ダイアログの中の要求は立場を決め直さず、どの印も無い要求は着信者を担当する側として扱います。2 つのノードがこの判断をするコードと、S-CSCF が見る条件の順は、[Path と Service-Route の使い分け](registration-routes.md#向きは一番上の-route-で決まる) にあります。
+S-CSCF も、同じように一番上の Route で立場を決めます。登録の 200 OK で配った Service-Route には、ユーザー部 `orig` がありました。UE 1 の INVITE の一番上の Route はこの Service-Route なので、S-CSCF は発信者を担当する側として `originating` に進みます（TS 24.229 5.4.3.1）。一番上の Route に `odi` のパラメータがあれば、MMTel AS が送り返してきた INVITE です。これは次の節で見ます。ダイアログの中の要求は立場を決め直さず、どの印も無い要求は着信者を担当する側として扱います。2 つのノードがこの判断をするコードと、S-CSCF が見る条件の順は、[Path と Service-Route の使い分け](registration-routes.md#向きは一番上の-route-で決まる) にあります。
 
 発信者を担当する S-CSCF は、P-Asserted-Identity の利用者が登録済みかを確かめます。そして、UE 1 の tel URI を 2 つ目の P-Asserted-Identity として追加し、MMTel の ICSI（IMS のサービスを指す識別子）を P-Asserted-Service に入れます（TS 24.229 5.4.3.2 の手順 9 と 4C）。
 
