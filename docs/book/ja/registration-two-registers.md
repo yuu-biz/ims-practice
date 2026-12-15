@@ -24,7 +24,7 @@ UE から見ると、やり取りは REGISTER、401、REGISTER、200 OK の 4 �
 | Call-ID | UE が選んだ値 | 1 回目と同じ |
 | CSeq | 1 | 1 つ増えて 2 |
 
-2 回目の Authorization にある 3 つのパラメータは、RFC 7616 3.4 が定めるものです。`cnonce` は UE が選ぶ乱数で、S-CSCF の nonce と一緒に `response` の計算に入ります。`nc`（nonce count）は、UE がその nonce を使って送った要求の数を 16 進数で数えた値です。401 で受け取った nonce を初めて使うので `00000001` になります。`qop`（quality of protection）は保護の方式で、`auth` は認証だけを行い、本文の完全性は守らないことを表します。
+2 回目の Authorization にある 3 つのパラメータは、RFC 7616 3.4 が定めるものです。`cnonce` は UE が選ぶ乱数で、S-CSCF の nonce と一緒に `response` の計算に入ります。`nc`（nonce count）は、UE がその nonce を使って送った要求の数を 16 進数で数えた値です。401 で受け取った nonce を初めて使うので `00000001` になります。`qop`（quality of protection）は保護の方式で、`auth` は認証だけで、本文の完全性は守らないことを表します。
 
 1 回目の Authorization ヘッダは空ではありません。認証に使うプライベートユーザ識別子を、チャレンジを受け取る前に網へ伝えています。S-CSCF はこの識別子で HSS に認証情報を要求します。
 
