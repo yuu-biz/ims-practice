@@ -54,11 +54,11 @@ Every node of the Compose project serves a maintenance API on port 8085. The OAM
 
 Each role has two states. The administrative state is set by the operator, and the operational state by the role itself. The values are those of TS 28.622 5.3.1 and 5.3.3, and the transitions follow ITU-T X.731 7.1.3.
 
-| Administrative state | Meaning | When this implementation enters it |
-| --- | --- | --- |
-| `UNLOCKED` | May serve its users | At start, and on an unlock |
-| `SHUTTINGDOWN` | May serve only the users it has | On a shut down, while users are left |
-| `LOCKED` | Serves no one | On a lock; when a `SHUTTINGDOWN` role has no user left; when the deadline of a shut down has passed |
+| Administrative state | Meaning in ITU-T X.731 8.1.1.3 | What the roles of this implementation do | When this implementation enters it |
+| --- | --- | --- | --- |
+| `UNLOCKED` | May serve its users | Take new work | At start, and on an unlock |
+| `SHUTTINGDOWN` | May serve only the users it has | Refuse new work, and carry on the work they have | On a shut down, while users are left |
+| `LOCKED` | Serves no one | Refuse new work. The HSS and the SC close their connections; the SIP roles and the media relay carry on the work left | On a lock; when a `SHUTTINGDOWN` role has no user left; when the deadline of a shut down has passed |
 
 ![A role that gets a shut down refuses new work, and becomes `LOCKED` once no user is left or the deadline passes](illustrations/design-maintenance.svg)
 
