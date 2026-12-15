@@ -47,7 +47,7 @@ REGISTER の Request-URI は、サーバーではなくホーム網のドメイ�
 
 1 回目の REGISTER は「誰か」を伝え、2 回目の REGISTER は「本人であること」を示します。1 回目の Authorization にはプライベートユーザ識別子だけが入り、認証応答は空です。S-CSCF は HSS から認証の情報を受け取り、401 でチャレンジ（nonce）を返します。UE はパスワードと nonce から認証応答を計算し、2 回目の REGISTER に入れます。
 
-HSS は S-CSCF にパスワードを渡しません。渡すのは、ユーザー名、レルム、パスワードから計算したハッシュの H(A1) です。S-CSCF はこれだけで認証応答を確かめられます。200 OK の Authentication-Info の `rspauth` は、S-CSCF も H(A1) を知っていることの証明で、UE はこれで網の側も本物だと確かめます。入門の IMS-AKA では端末が 401 の AUTN で網を認証しましたが、SIP Digest では 200 OK の `rspauth` で網を認証します。
+HSS は S-CSCF にパスワードを渡しません。渡すのは、ユーザー名、realm、パスワードから計算したハッシュの H(A1) です。S-CSCF はこれだけで認証応答を確かめられます。200 OK の Authentication-Info の `rspauth` は、S-CSCF も H(A1) を知っていることの証明で、UE はこれで網の側も本物だと確かめます。入門の IMS-AKA では端末が 401 の AUTN で網を認証しましたが、SIP Digest では 200 OK の `rspauth` で網を認証します。
 
 I-CSCF は 1 回の登録で HSS に 2 回尋ねます。1 回目の応答は DIAMETER_FIRST_REGISTRATION と、担当に必要な能力（Server-Capabilities）で、I-CSCF がそれに合う S-CSCF を選びます。2 回目の応答は DIAMETER_SUBSEQUENT_REGISTRATION と、HSS が MAR のときに記録した S-CSCF の名前（Server-Name）です。そのため 2 回目の REGISTER も同じ S-CSCF に届きます。
 
