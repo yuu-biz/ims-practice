@@ -28,11 +28,19 @@ import (
 const odiParam = "odi"
 
 // originalDialogLifetime is how long the Store keeps an original dialog
-// identifier. It covers the longest wait for the final response of the
-// server: Timer F, 32 s, for a MESSAGE, and Timer C, more than 3
-// minutes (RFC 3261 16.6 step 11), for an INVITE that rings. A server
-// that sends back the request with the same identifier again later
-// (5.4.3.4 NOTE) is served within this time too.
+// identifier, from the moment the S-CSCF sends the request to the
+// server; the request coming back does not extend it. It covers the
+// wait for the final response of the server while the default handling
+// can still apply, before any 1xx other than a 100: Timer F, 32 s, for
+// a MESSAGE, and Timer C, 3 min 30 s by default (sip.DefaultTimerC,
+// RFC 3261 16.6 step 11), for an INVITE. It does not cover the 64*T1,
+// 32 s, that the INVITE may still wait for its final response after
+// Timer C fires and the S-CSCF cancels it (RFC 3261 16.8, 9.1). A 408
+// or 5xx that comes then, from a server that sent the request back,
+// finds no identifier, and the S-CSCF applies the default handling as
+// if the request had not come back. A server that sends back the
+// request with the same identifier again later (5.4.3.4 NOTE) is
+// served only within this time.
 const originalDialogLifetime = 4 * time.Minute
 
 // invokeApplicationServers takes the criteria of d after d.Invoked in

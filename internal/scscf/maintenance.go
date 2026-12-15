@@ -62,6 +62,13 @@ func (s *SCSCF) unlocked() bool {
 // back with the original dialog identifier. The S-CSCF serves those
 // while it is shut down or locked, so that the sessions and the
 // services in progress end as they would have.
+//
+// SIMPLIFIED: ITU-T X.731 8.1.1.3. LOCKED prohibits the function from
+// serving its users, but a LOCKED S-CSCF serves these requests as a
+// SHUTTINGDOWN one does, and ends none of the sessions it is on. The
+// S-CSCF keeps no state of the dialogs it routes, so it has none to
+// release, and a BYE that it refused would end the session for the
+// user who sent it alone (RFC 3261 15.1.1).
 func (s *SCSCF) carriesOn(req *sip.Message) bool {
 	return ims.IsInDialog(req) || s.sentBack(req)
 }
