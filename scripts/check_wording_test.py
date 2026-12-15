@@ -38,6 +38,30 @@ class FindsTheReplacedTerms(unittest.TestCase):
                 self.assertIn("拒否する", problems(text)[0])
         self.assertEqual(problems("広い範囲は拒否します。\n"), [])
 
+    def test_a_wordy_phrase_names_the_shorter_form(self):
+        for text, form in [
+            ("登録することができます。\n", "できる"),
+            ("IMS において使います。\n", "で"),
+            ("登録に関して説明します。\n", "について"),
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(len(problems(text)), 1)
+                self.assertIn(form, problems(text)[0])
+        self.assertEqual(problems("IMS における登録です。\n"), [])
+
+    def test_a_word_that_leaves_its_sense_to_the_reader(self):
+        for text in [
+            "タイマーを適切に設定します。\n",
+            "適切な値を入れます。\n",
+            "様々な網で使います。\n",
+            "さまざまな網で使います。\n",
+            "柔軟に構成できます。\n",
+            "しっかり確かめます。\n",
+            "効果的に使います。\n",
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(len(problems(text)), 1)
+
     def test_the_reader_is_not_addressed(self):
         self.assertEqual(len(problems("適用するかどうかは、あなたが決めます。\n")), 1)
         self.assertEqual(problems("適用するかどうかは、自分で判断します。\n"), [])
@@ -54,6 +78,7 @@ class FindsTheReplacedTerms(unittest.TestCase):
 class LeavesWhatIsNotUsed(unittest.TestCase):
     def test_a_word_in_brackets_is_named(self):
         self.assertEqual(problems("「資源」ではなくリソースと書きます。「（か X）」は「（または X）」にします。\n"), [])
+        self.assertEqual(problems("「様々」「さまざまな」「することができます」は使いません。\n"), [])
         self.assertEqual(len(problems("「OpenTofu が資源を作ります」は直します。\n")), 1)
 
     def test_code(self):
@@ -71,6 +96,18 @@ class LeavesWhatIsNotUsed(unittest.TestCase):
         ]:
             with self.subTest(text=text):
                 self.assertEqual(problems(text), [])
+
+
+class ReportsTheFormsOfOkonauWithoutFailing(unittest.TestCase):
+    def test_each_form_is_reported_and_is_not_a_problem(self):
+        for text in ["登録を行う。\n", "登録を行い、通話します。\n", "登録を行って通話します。\n", "登録を行います。\n"]:
+            with self.subTest(text=text):
+                self.assertEqual(len(check_wording.reports(text)), 1)
+                self.assertEqual(problems(text), [])
+
+    def test_a_named_form_or_code_is_not_reported(self):
+        self.assertEqual(check_wording.reports("「を行う」は動詞で言い切ります。`登録を行い` は `登録し` にします。\n"), [])
+        self.assertEqual(check_wording.reports("登録し、通話します。\n"), [])
 
 
 class FindsAListLabelThatEndsTheSentence(unittest.TestCase):
@@ -115,7 +152,9 @@ class TheDocumentsItReads(unittest.TestCase):
             right = os.path.join(directory, "right.md")
             pathlib.Path(wrong).write_text("Docker の資源を片付けます。\n", encoding="utf-8")
             pathlib.Path(right).write_text("Docker のリソースを片付けます。\n", encoding="utf-8")
-            for path, code in [(wrong, 1), (right, 0)]:
+            reported = os.path.join(directory, "reported.md")
+            pathlib.Path(reported).write_text("登録を行います。\n", encoding="utf-8")
+            for path, code in [(wrong, 1), (right, 0), (reported, 0)]:
                 with self.subTest(path=path), contextlib.redirect_stdout(io.StringIO()) as out:
                     argv, sys.argv = sys.argv, ["check_wording.py", path]
                     try:
@@ -124,6 +163,8 @@ class TheDocumentsItReads(unittest.TestCase):
                         sys.argv = argv
                 if code:
                     self.assertIn(f"{wrong}:1: 資源: write リソース", out.getvalue())
+                if path == reported:
+                    self.assertIn(f"{reported}:1: (to decide) を行う", out.getvalue())
 
 
 if __name__ == "__main__":
