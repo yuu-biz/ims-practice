@@ -51,8 +51,9 @@ type ESP struct {
 // on security associations with the P-CSCF, derives IK and CK, and
 // sends every protected message from its protected server port to the
 // P-CSCF's; its protected client port is agreed but never bound, and
-// its Security-Client offers no encryption algorithm, where TS 33.203
-// 5.1.3 item 1 has the UE always offer the ones it supports. With
+// its Security-Client offers ealg=null alone and not the encryption
+// algorithm it supports (AES-CBC), where TS 33.203 5.1.3 item 1 has the
+// UE always offer the ones it supports. With
 // AKA.ESP it binds that port, sends its requests from it, offers the
 // encryption algorithm as well and puts the four security associations
 // of the agreement into the kernel (internal/ipsec). A UE that sets no
