@@ -92,7 +92,7 @@ answer() {
 	local name="$1" service="$2" flags
 	shift 2
 	mapfile -t flags < <(flags_of "$service")
-	if ! docker compose run --no-deps -d --name "$name" "$service" answer "${flags[@]}" "$@" >/dev/null ||
+	if ! docker compose run -d --name "$name" "$service" answer "${flags[@]}" "$@" >/dev/null ||
 		! wait_log "$name" '"msg":"waiting for a call"'; then
 		echo "FAIL $name did not register"
 		fail=1
@@ -101,7 +101,7 @@ answer() {
 # call ARGS... is UE 1's "ue call", whose log it prints. The UE exits 1
 # when the call fails, as the barred calls do; the checks read the log,
 # hence "|| true".
-call() { docker compose run --no-deps --rm ue call --tone 1s "$@" 2>&1 || true; }
+call() { docker compose run --rm ue call --tone 1s "$@" 2>&1 || true; }
 mkdir -p e2e-out
 
 echo "a plain call through the MMTel AS of each user"
@@ -138,7 +138,7 @@ echo "CFU: UE 2 diverts every call to UE 3, while it is registered"
 # "ue xcap" of UE 2 runs in the container of ue2, at UE 2's address, so
 # it runs while no other container of ue2 does.
 set_service "UE 2" ue2 cfu on tel:+12025550103
-docker compose run --no-deps -d --name ims-practice-ue2-reg ue2 register "${ue2[@]}" >/dev/null
+docker compose run -d --name ims-practice-ue2-reg ue2 register "${ue2[@]}" >/dev/null
 wait_log ims-practice-ue2-reg '"msg":"registered"' || fail=1
 answer ims-practice-ue3-cfu ue3 --ring 500ms --tone 1s
 out="$(call tel:+12025550102)"
