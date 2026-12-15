@@ -2,7 +2,7 @@
 
 [English](../en/README.md)
 
-> 初めて読むときは、登録のシーケンス図で UE に戻る 401 と 200 OK を見比べると、最初の REGISTER から登録が成立するまでを追えます。各手順書には実行例とその結果を載せています。仕組みを順に読むには、[本](../../book/ja/README.md)を参照してください。
+> 初めて読むときは、[登録のシーケンス図](registration.md#シーケンス)で UE に戻る 401 と 200 OK を見比べると、最初の REGISTER から登録が成立するまでを追えます。各手順書には実行例とその結果を載せています。仕組みを順に読むには、[本](../../book/ja/README.md)を参照してください。
 
 この手順書では、手元のマシンで IMS を動かし、そのメッセージをキャプチャで 1 つの手順ずつ追います。最初にこのページを読んでください。手順書を読む順、最初に打つコマンド、片付けの方法、Docker Compose のプロジェクトが起動するものをまとめています。
 
@@ -44,7 +44,7 @@ docker compose run --rm ue register -deregister-after 5s
 どの手順書も、最後に、起動したものをすべて止めます。
 
 ```sh
-docker compose --profile ue --profile phones --profile volte down -v --remove-orphans
+docker compose --profile ue --profile phones --profile volte --profile oss down -v --remove-orphans
 ```
 
 このコマンドはイメージを残すので、次の手順書をビルドし直さずに始められます。手順書をすべて終えたら、イメージも削除します。
@@ -200,13 +200,13 @@ agw:
     controller: pcscf.ims.mnc001.mcc001.3gppnetwork.org:2944
 ```
 
-2944 番は、H.248 をテキストで符号化するときの標準のポートです。メッセージは暗号化しないので、Wireshark はキャプチャの中でこれを `megaco` として読みます。
+2944 番は、H.248 をテキストで符号化するときの標準のポートです。メッセージは暗号化しないので、Wireshark はキャプチャの中でこれを `megaco` として読みます。まず[音声通話の流れを追う](call.md#発信する)の手順で 1 回通話してから、次のコマンドで H.248 の制御を見ます。
 
 ```sh
 docker compose exec capture sh -c 'tshark -r "$(ls -t /captures/ims-*.pcap | head -n 1)" -Y megaco'
 ```
 
-先に通話をしておくと、2 つのノード間の制御が最初から最後まで出てきます。
+出力には、2 つのノード間の制御が最初から最後まで出てきます。
 
 - 中継ノードからの `ServiceChange=ROOT`。起動したことと、コンテキストを 1 つも持っていないことを P-CSCF に伝えるメッセージです。P-CSCF は応答でこれを受け入れます。`ROOT` は、ゲートウェイ全体を表す終端です。
 - P-CSCF からの `Modify=ROOT`。P-CSCF から一定の時間なにも届かなかったら報告するように、中継ノードに頼みます。

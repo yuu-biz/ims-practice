@@ -159,7 +159,7 @@ While a trace job of the OAM is active, the S-CSCF and the P-CSCF send each reco
 
 ## Stop the system
 
-- To stop the nodes and the UEs of every profile and keep the images, run `docker compose --profile ue --profile phones --profile volte down -v --remove-orphans`. The other guides end with the same command, so the next guide starts without a new build.
+- To stop the nodes and the UEs of every profile and keep the images, run `docker compose --profile ue --profile phones --profile volte --profile oss down -v --remove-orphans`. The other guides end with the same command, so the next guide starts without a new build.
 - When you have finished with the guides, delete the images that the build created as well:
 
   ```sh

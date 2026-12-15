@@ -2,7 +2,7 @@
 
 [日本語](../ja/README.md)
 
-> Start with the registration ladder. The 401 and the later 200 OK in the UE column show what happens between the first REGISTER and successful registration. The guides include commands for reproducing the examples. For the reasoning behind them, see [the book](../../book/en/README.md).
+> Start with [the registration ladder](registration.md#the-sequence). The 401 and the later 200 OK in the UE column show what happens between the first REGISTER and successful registration. The guides include commands for reproducing the examples. For the reasoning behind them, see [the book](../../book/en/README.md).
 
 These guides run the IMS on your machine and follow its messages in a capture, one procedure at a time. Start here: this page gives the order to read them in, the first commands, how to clean up, and what the Docker Compose project starts.
 
@@ -44,7 +44,7 @@ The first command starts the nodes and the capture. Before the second, wait unti
 Each guide ends by stopping everything it started:
 
 ```sh
-docker compose --profile ue --profile phones --profile volte down -v --remove-orphans
+docker compose --profile ue --profile phones --profile volte --profile oss down -v --remove-orphans
 ```
 
 This keeps the images, so the next guide starts without a new build. When you have finished with the guides, delete the images too:
@@ -200,13 +200,13 @@ agw:
     controller: pcscf.ims.mnc001.mcc001.3gppnetwork.org:2944
 ```
 
-Port 2944 is the standard port for the text encoding of H.248, and nothing encrypts the messages, so Wireshark reads them in the capture as `megaco`:
+Port 2944 is the standard port for the text encoding of H.248, and nothing encrypts the messages, so Wireshark reads them in the capture as `megaco`. First make one call as [Follow a voice call through the IMS](call.md#make-a-call) shows, then look at the control of H.248 with this command:
 
 ```sh
 docker compose exec capture sh -c 'tshark -r "$(ls -t /captures/ims-*.pcap | head -n 1)" -Y megaco'
 ```
 
-Make a call first, and the output holds the whole life of the control between the two nodes:
+The output holds the whole life of the control between the two nodes:
 
 - `ServiceChange=ROOT` from the relay, which is how it tells the P-CSCF that it has started and has no contexts, and the P-CSCF's reply accepting it. `ROOT` is the termination that stands for the whole gateway.
 - `Modify=ROOT` from the P-CSCF, which asks the relay to report when it has heard nothing from the P-CSCF for a while.
