@@ -374,6 +374,13 @@ func (w *writer) reading(pages map[int]layout.Page, diagrams map[int]*layout.Dia
 				continue
 			}
 			camera := diagram.StillCamera(k, st, scene, from-1)
+			if diagram.View == deck.ViewLadder && st.Whole && diagram.Opens[k] == nil {
+				// The reading view flows down the page and has room for
+				// any length: a step that shows the whole ladder shows it
+				// whole here too, not the last rows that a still page of
+				// a fixed size keeps.
+				camera = diagram.Cameras[k]
+			}
 			b.WriteString(`<figure class="checkpoint">`)
 			diagramSVG(b, w.d, s, diagram, k, fmt.Sprintf("r-%s-%s", scene.ID, st.ID), camera)
 			fmt.Fprintf(b, `<figcaption>%s</figcaption></figure>`, html.EscapeString(layout.BasisWords[w.d.Lang][scene.Basis]))

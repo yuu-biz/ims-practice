@@ -3,6 +3,7 @@ package html
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -124,6 +125,41 @@ func TestLadderBandCoversTheRoomAboveTheHeads(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), `<text class="role"`) || !strings.Contains(out.String(), ">sends</text>") {
 		t.Error("the head of a has no role")
+	}
+}
+
+// TestReadingShowsAWholeLadderWhole makes sure that the reading view
+// draws the whole of a ladder at a step that shows the whole, as the
+// stage does, and not only its last rows: the text of such a step speaks
+// of the whole flow, from its first message.
+func TestReadingShowsAWholeLadderWhole(t *testing.T) {
+	var events, ids strings.Builder
+	for i := range 14 {
+		fmt.Fprintf(&events, "  - {id: m%d, msg: M%d, from: a, to: b, proto: SIP}\n", i, i)
+		fmt.Fprintf(&ids, "m%d, ", i)
+	}
+	source := "---\ntitle: T\nfooter: F\nlang: en\nformat: visual\n---\n\n```ims-model\nnodes:\n" +
+		"  - {id: a, label: A, at: [0, 0]}\n  - {id: b, label: B, at: [1, 0]}\nevents:\n" + events.String() +
+		"```\n\n---\n\n# T\n\n---\n\n## S\n\n```ims-scene\nid: l\nview: ladder\nsteps:\n" +
+		"  - {id: all, title: All, show: [" + strings.TrimSuffix(ids.String(), ", ") + "], whole: true, checkpoint: true, text: The whole flow.}\n```\n"
+	d, err := deck.Parse("whole.md", source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages, problems := layout.Deck(d)
+	if len(problems) > 0 {
+		t.Fatal(problems)
+	}
+	var out bytes.Buffer
+	if err := WriteWith(&out, d, pages, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	page := out.String()
+	reading := page[strings.Index(page, `<article id="reading"`):]
+	got := regexp.MustCompile(`<figure class="checkpoint"><svg [^>]*viewBox="([^"]*)"`).FindStringSubmatch(reading)
+	diagram := layout.Draw(d.Model, d.Slides[1].Scene)
+	if want := viewBox(diagram.Cameras[0]); got == nil || got[1] != want {
+		t.Errorf("the reading view frames %v, want the whole ladder %s", got, want)
 	}
 }
 
