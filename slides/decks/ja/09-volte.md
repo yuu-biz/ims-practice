@@ -1840,7 +1840,7 @@ a=fmtp:97 mode-change-capability=2; max-red=0; octet-align=1
 - volte12 は `m=audio 60734 RTP/AVP 96 100` と `b=AS:41` の answer を返します。PCMU しか知らない ue2 は `RTP/AVP 0 101` を返し、VoLTE の UE は PCMU で話します。ue2 は attach していないので、通話の AAR は volte10 の側にだけあります。
 - b=RS:0 と b=RR:4000 は、送信者と受信者の RTCP の帯域で、単位は bit/s です（RFC 3556 2）。UE はこれから報告の間隔を計算します（RFC 3550 6.3.1）。5 秒より短くはなりません。
 
-> 手順書 [「offer と answer」](../../../docs/guide/ja/volte.md#offer-と-answer)。offer の全体は手順書にあります。AMR が 98 と 99、PCMU が 0、telephone-event が 100 と 101 で、telephone-event は音声のコーデックごとのクロックレートです（TS 26.114 Annex G）。ptime は 20、maxptime は 240 です。RFC 4867。
+> 手順書 [「オファーとアンサー」](../../../docs/guide/ja/volte.md#オファーとアンサー)。offer の全体は手順書にあります。AMR が 98 と 99、PCMU が 0、telephone-event が 100 と 101 で、telephone-event は音声のコーデックごとのクロックレートです（TS 26.114 Annex G）。ptime は 20、maxptime は 240 です。RFC 4867。
 
 ---
 

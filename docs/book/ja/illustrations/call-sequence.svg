@@ -15,7 +15,7 @@
   <line x1="340" y1="88" x2="340" y2="300" stroke="#6b7b88" stroke-width="1.5" stroke-dasharray="4 4" />
   <line x1="340" y1="372" x2="340" y2="470" stroke="#6b7b88" stroke-width="1.5" stroke-dasharray="4 4" />
   <line x1="90" y1="116" x2="340" y2="116" stroke="#203447" stroke-width="2.5" marker-end="url(#a)" />
-  <text x="215.0" y="109" fill="#203447" font-size="13" font-weight="700" text-anchor="middle">INVITE（offer）</text>
+  <text x="215.0" y="109" fill="#203447" font-size="13" font-weight="700" text-anchor="middle">INVITE（オファー）</text>
   <line x1="340" y1="140" x2="90" y2="140" stroke="#203447" stroke-width="2.5" marker-end="url(#a)" />
   <text x="215.0" y="133" fill="#203447" font-size="13" font-weight="400" text-anchor="middle">100 Trying</text>
   <line x1="340" y1="158" x2="590" y2="158" stroke="#203447" stroke-width="2.5" marker-end="url(#a)" />
@@ -25,9 +25,9 @@
   <line x1="340" y1="194" x2="90" y2="194" stroke="#203447" stroke-width="2.5" marker-end="url(#a)" />
   <text x="215.0" y="187" fill="#203447" font-size="13" font-weight="700" text-anchor="middle">180 Ringing</text>
   <line x1="590" y1="232" x2="340" y2="232" stroke="#203447" stroke-width="2.5" marker-end="url(#a)" />
-  <text x="465.0" y="225" fill="#203447" font-size="13" font-weight="700" text-anchor="middle">200 OK（answer）</text>
+  <text x="465.0" y="225" fill="#203447" font-size="13" font-weight="700" text-anchor="middle">200 OK（アンサー）</text>
   <line x1="340" y1="232" x2="90" y2="232" stroke="#203447" stroke-width="2.5" marker-end="url(#a)" />
-  <text x="215.0" y="225" fill="#203447" font-size="13" font-weight="700" text-anchor="middle">200 OK（answer）</text>
+  <text x="215.0" y="225" fill="#203447" font-size="13" font-weight="700" text-anchor="middle">200 OK（アンサー）</text>
   <line x1="90" y1="270" x2="340" y2="270" stroke="#203447" stroke-width="2.5" marker-end="url(#a)" />
   <text x="215.0" y="263" fill="#203447" font-size="13" font-weight="700" text-anchor="middle">ACK</text>
   <line x1="340" y1="270" x2="590" y2="270" stroke="#203447" stroke-width="2.5" marker-end="url(#a)" />

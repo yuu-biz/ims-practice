@@ -6,7 +6,7 @@ VoLTE の端末も、ソフトフォンと同じく REGISTER を 2 回送って�
 
 - **接続**: 端末は登録の前にアクセス網に attach し、P-CSCF のアドレスを ATTACH ACCEPT の PCO で受け取ります。端末は一覧の先頭のアドレスを最初の REGISTER の送り先にします。
 - **認証と保護**: S-CSCF は REGISTER の `integrity-protected` を見て IMS-AKA を選び、1 回だけ使う認証ベクトルでチャレンジします。端末は AUTN で網を認証してから認証応答を返し、P-CSCF とセキュリティアソシエーションを取り決めます。MAC や SQN が合わないとき、保護の申し出が食い違うときは、別の応答になります。
-- **品質**: P-CSCF は SDP の answer を見て、Rx で PCRF に音声のリソースを求めます。網は端末ごとに音声のベアラを作り、着信側は両方のリソースがそろうまで鳴りません。網がベアラを取り上げると、端末が切らなくても P-CSCF が通話を終えます。
+- **品質**: P-CSCF は SDP のアンサーを見て、Rx で PCRF に音声のリソースを求めます。網は端末ごとに音声のベアラを作り、着信側は両方のリソースがそろうまで鳴りません。網がベアラを取り上げると、端末が切らなくても P-CSCF が通話を終えます。
 
 この章は 3 つの順に、条件ごとに判断する関数、変わる状態、結果（応答、送る要求、保存する値）を、仕様の条項と試験で追います。最後に [条件と結果のまとめ](#条件と結果のまとめ) の表と、[標準が決めていることと、この実装が選んだこと](#標準が決めていることとこの実装が選んだこと) の表を置きます。
 
@@ -20,7 +20,7 @@ attach と P-CSCF の発見が登録の前に要る理由は入門の [網への
 | --- | --- | --- |
 | volte10 | 172.28.0.120 | 発信側の端末。番号は `tel:+12025550110`。USIM に K と OPc（事業者の値 OP を K で変換した値）がある |
 | volte12 | 172.28.0.121 | 着信側の端末。番号は `tel:+12025550112` |
-| ue2 | 172.28.0.101 | attach しないソフトフォン。番号は `tel:+12025550102`。PCMU だけを offer し、SIP Digest で登録する。EPC スタブを通らない端末との比べ合いに使う |
+| ue2 | 172.28.0.101 | attach しないソフトフォン。番号は `tel:+12025550102`。PCMU だけをオファーし、SIP Digest で登録する。EPC スタブを通らない端末との比べ合いに使う |
 | EPC スタブと PCRF | 172.28.0.80 | アクセス網の代わり。端末には HTTP で、P-CSCF には Rx で応答する |
 | P-CSCF | 172.28.0.40 | 5060 番と、IMS-AKA を使う端末のための保護サーバーポート 5064 番で待つ。Rx のクライアント |
 | I-CSCF、S-CSCF、HSS | 172.28.0.20、30、10 | 登録の章と同じ。HSS が認証ベクトルを作る |
@@ -292,7 +292,7 @@ attach していないソフトフォンでも、P-CSCF は同じ AAR を送り�
 
 ### 通話のメディアの AAR
 
-通話では、両側の P-CSCF が SDP の answer を見て AAR を送ります（TS 29.214 A.1）。着信側の P-CSCF は volte12 からの 183 で、発信側の P-CSCF は volte10 へ向かう同じ 183 で、answer を手にします。1 回の通話で、信号の経路とは別に、メディアの Rx のセッションが側ごとに 1 つずつできます。
+通話では、両側の P-CSCF が SDP のアンサーを見て AAR を送ります（TS 29.214 A.1）。着信側の P-CSCF は volte12 からの 183 で、発信側の P-CSCF は volte10 へ向かう同じ 183 で、アンサーを手にします。1 回の通話で、信号の経路とは別に、メディアの Rx のセッションが側ごとに 1 つずつできます。
 
 [internal/pcscf/setup.go](../../../internal/pcscf/setup.go)
 
@@ -335,9 +335,9 @@ func (s *setup) authorize(answer []byte) error {
 }
 ```
 
-入力の `answer` は、端末から見た SDP の answer です。最初の条件で、すでに許可を受けた answer なら何もしません。同じ answer は、信頼性の無い 183 のあとの 2xx や、2xx の再送にも入っているためです。次に、登録が信号の経路について何を知っているかを読みます。Rx のセッションがあれば、`AuthorizeMedia` が AAR を送ります。offer と answer の両方と、端末のアドレスと、知らせてほしい事象（ベアラの喪失、解放、割り当ての失敗）を渡します。PCRF が断れば、`authorize` は `errResources` を返し、P-CSCF は通話をここで終わらせます。INVITE には 500 を返し（発信側では、メディアのベアラか QoS を失ったことを示す Reason を付けます。TS 24.229 5.2.7.2、7.2A.18.12.2）、先へは CANCEL を送ります。セッションが無く、その応答を待ってもいなければ、この実装はポリシー制御を省きます。`authorize` は 2 つ目の条件で戻ります。
+入力の `answer` は、端末から見た SDP のアンサーです。最初の条件で、すでに許可を受けたアンサーなら何もしません。同じアンサーは、信頼性の無い 183 のあとの 2xx や、2xx の再送にも入っているためです。次に、登録が信号の経路について何を知っているかを読みます。Rx のセッションがあれば、`AuthorizeMedia` が AAR を送ります。オファーとアンサーの両方と、端末のアドレスと、知らせてほしい事象（ベアラの喪失、解放、割り当ての失敗）を渡します。PCRF が断れば、`authorize` は `errResources` を返し、P-CSCF は通話をここで終わらせます。INVITE には 500 を返し（発信側では、メディアのベアラか QoS を失ったことを示す Reason を付けます。TS 24.229 5.2.7.2、7.2A.18.12.2）、先へは CANCEL を送ります。セッションが無く、その応答を待ってもいなければ、この実装はポリシー制御を省きます。`authorize` は 2 つ目の条件で戻ります。
 
-その間にあるのが、信号の経路の AAR への応答をまだ待っている登録です。P-CSCF は REGISTER への 200 とこの AAR を送りましたが、AAA はまだ来ていません。P-CSCF は、その応答がいつまで来うるか（`SignallingPathPendingUntil`）を登録に記録します。P-CSCF がこの AAR の応答を待つのをやめる時刻です。真偽の印ではなく時刻なので、AAR を送った P-CSCF が AAA の前に止まったときのように応答が書かれないままでも、応答を待つ状態はひとりでに終わります。登録したばかりの端末には、この間にも通話が届き、端末は 183 で answer を返せます。P-CSCF には、その端末が EPC を通ったかどうかがまだ分からないので、メディアの AAR をそれでも送ります。PCRF は端末の IP-CAN セッションに結び付けるか、attach していない端末なら 5065（IP-CAN_SESSION_NOT_AVAILABLE）で応答します。5065 のときは、通話をポリシー制御なしで続けます。ここで AAR を送らなければ、着信側には音声のベアラができず、リソースがいつまでもそろわないので、呼び出しも始まりません。
+その間にあるのが、信号の経路の AAR への応答をまだ待っている登録です。P-CSCF は REGISTER への 200 とこの AAR を送りましたが、AAA はまだ来ていません。P-CSCF は、その応答がいつまで来うるか（`SignallingPathPendingUntil`）を登録に記録します。P-CSCF がこの AAR の応答を待つのをやめる時刻です。真偽の印ではなく時刻なので、AAR を送った P-CSCF が AAA の前に止まったときのように応答が書かれないままでも、応答を待つ状態はひとりでに終わります。登録したばかりの端末には、この間にも通話が届き、端末は 183 でアンサーを返せます。P-CSCF には、その端末が EPC を通ったかどうかがまだ分からないので、メディアの AAR をそれでも送ります。PCRF は端末の IP-CAN セッションに結び付けるか、attach していない端末なら 5065（IP-CAN_SESSION_NOT_AVAILABLE）で応答します。5065 のときは、通話をポリシー制御なしで続けます。ここで AAR を送らなければ、着信側には音声のベアラができず、リソースがいつまでもそろわないので、呼び出しも始まりません。
 
 セッションが無く、応答も待っていない登録は、端末が EPC を通っていないことの証拠にはなりません。登録のセッションが空になる経路は、いくつかあります。PCRF が 5065 を返したときは、PCRF がその端末の IP-CAN セッションを知らないことが分かります。ホストのソフトフォンのように EPC を通らない端末は、これに当たります。一方、PCRF が別のエラーで応答したとき、`SignallingPathPendingUntil` までに応答が来なかったとき、P-CSCF が結果を登録に書けなかったとき、端末が信号のベアラを失ってセッションが終わったときも、セッションは空になります（`internal/pcscf/policy.go` の `watchSignallingPath` と、`internal/pcscf/release.go` の `signallingPathLost`）。`authorize` はこれらを区別せず、どれでもポリシー制御を省きます。PCRF の障害や応答の遅れでも、通話はポリシー制御なしで進むということです。障害のときにどう振る舞うべきかは、この判断とは別の設計の問題です。
 
@@ -362,7 +362,7 @@ PCRF は AAA を先に返し、ベアラを作る処理 `carryOut` は応答を�
 
 ベアラはイベントストリームで端末に届きます。EPS ベアラ 6 が音声のベアラで、`linked_eps_bearer_identity` はデフォルトベアラの 5 です。トラフィックフローテンプレート（TFT）には、端末と中継ノードのあいだの RTP と RTCP の上りと下りで 4 つのパケットフィルタがあります。端末はこのベアラを受け取ると、自分の区間のリソースを確保したとみなします（TS 24.229 L.2.2.5.1B、IR.92 2.4.3.1）。
 
-attach していない ue2 にかけた場合は、ue2 の側には、信号の経路に対する Rx のセッションが無いので、`authorize` の 2 つ目の条件で戻ります。通話の AAR は volte10 の側にだけあります。ue2 は PCMU しか知らないので、answer は `RTP/AVP 0 101` になり、VoLTE の端末は PCMU で話します。
+attach していない ue2 にかけた場合は、ue2 の側には、信号の経路に対する Rx のセッションが無いので、`authorize` の 2 つ目の条件で戻ります。通話の AAR は volte10 の側にだけあります。ue2 は PCMU しか知らないので、アンサーは `RTP/AVP 0 101` になり、VoLTE の端末は PCMU で話します。
 
 ### リソースがそろうまで鳴らさない
 
@@ -394,13 +394,13 @@ func (t *Table) Met() bool {
 }
 ```
 
-表の行は、区間（local と remote）と向き（send と recv）の組です。強さが mandatory で、まだリソースが無い（`Current` が false の）行が 1 つでもあれば、false です。着信側の端末はこれが true になるまで 180 を返さず、利用者を呼び出しません。そのため着信側から見ると、180 はいつも UPDATE への 200 のあとです。発信側では、180 が UPDATE への 200 より先に届くことがあります。P-CSCF が新しい answer の AAR のあいだ、その 200 を止めておくためです。
+表の行は、区間（local と remote）と向き（send と recv）の組です。強さが mandatory で、まだリソースが無い（`Current` が false の）行が 1 つでもあれば、false です。着信側の端末はこれが true になるまで 180 を返さず、利用者を呼び出しません。そのため着信側から見ると、180 はいつも UPDATE への 200 のあとです。発信側では、180 が UPDATE への 200 より先に届くことがあります。P-CSCF が新しいアンサーの AAR のあいだ、その 200 を止めておくためです。
 
-200 (INVITE) には SDP がありません。answer は信頼性のある 183 で届いているためです。
+200 (INVITE) には SDP がありません。アンサーは信頼性のある 183 で届いているためです。
 
 ### AMR-WB で話す
 
-VoLTE の端末の offer は、AMR-WB を先に、次に AMR を、それぞれ RFC 4867 の 2 つのペイロード形式で並べます。bandwidth-efficient（96、98）を octet-aligned（97、99）より先に置くのは、IR.92 3.2.5 が発信側にそれを優先させるためです。mode-set は付けないので、すべてのモードを使えます（IR.92 2.4.3.2）。最後に PCMU を残しているのは、PCMU しか知らないソフトフォンとも話せるようにするためです。そのため b=AS は PCMU に合わせた 80 になります。TS 29.213 6.2 の表 6.2.1 は、端末から網へ送る SDP の b=AS を下りの帯域に、網から端末へ送る SDP の b=AS を上りの帯域にします。この 80 は、発信側の AAR では下りの帯域に、着信側の AAR では上りの帯域になります。volte12 は `m=audio 60734 RTP/AVP 96 100` と `b=AS:41` を返します。bandwidth-efficient の AMR-WB と、16000 Hz の telephone-event です。
+VoLTE の端末のオファーは、AMR-WB を先に、次に AMR を、それぞれ RFC 4867 の 2 つのペイロード形式で並べます。bandwidth-efficient（96、98）を octet-aligned（97、99）より先に置くのは、IR.92 3.2.5 が発信側にそれを優先させるためです。mode-set は付けないので、すべてのモードを使えます（IR.92 2.4.3.2）。最後に PCMU を残しているのは、PCMU しか知らないソフトフォンとも話せるようにするためです。そのため b=AS は PCMU に合わせた 80 になります。TS 29.213 6.2 の表 6.2.1 は、端末から網へ送る SDP の b=AS を下りの帯域に、網から端末へ送る SDP の b=AS を上りの帯域にします。この 80 は、発信側の AAR では下りの帯域に、着信側の AAR では上りの帯域になります。volte12 は `m=audio 60734 RTP/AVP 96 100` と `b=AS:41` を返します。bandwidth-efficient の AMR-WB と、16000 Hz の telephone-event です。
 
 この UE は AMR を符号化も復号もしません。RFC 4867 5 章の格納形式で用意したフレームを、1 パケットに 20 ms のフレーム 1 つずつ送ります。そのため、受ける側が送る側に求める符号化のモード（CMR）に従えません。これも簡略化の 1 つです。RTCP は RTP の 1 つ上のポートで送り（RFC 3550 11、IR.92 3.2.4）、DTMF は telephone-event で送ります（RFC 4733）。
 
@@ -454,7 +454,7 @@ BYE の材料は、P-CSCF が `Store` に保存したダイアログの Contact�
 | 確立したアソシエーションの上の再登録 | `reregister` | 登録の期限を延ばす | チャレンジせずに 200 OK | TS 24.229 5.4.1.2.2 の手順 1 |
 | 登録が成功した | P-CSCF の `watchSignallingPath` | 応答を待つ期限（`SignallingPathPendingUntil`）を記録する | AF_SIGNALLING の AAR | TS 29.214 A.4 |
 | その AAR に PCRF が 5065 を返す | 同上 | 登録の Rx のセッションは空 | 登録は成功し、ポリシー制御なしで扱う | この実装の選択 |
-| answer が届き、登録に Rx のセッションがあるか、応答を待っている | `setup.authorize` | 許可した answer とセッションを保持する | メディアの AAR。AAA のあとで 183 を先へ送る | TS 29.214 A.1、TS 29.213 6.2 |
+| アンサーが届き、登録に Rx のセッションがあるか、応答を待っている | `setup.authorize` | 許可したアンサーとセッションを保持する | メディアの AAR。AAA のあとで 183 を先へ送る | TS 29.214 A.1、TS 29.213 6.2 |
 | 応答を待っている登録の AAR に 5065 | 同上 | — | 通話をポリシー制御なしで続ける | この実装の選択 |
 | 登録に Rx のセッションが無く、応答も待っていない | 同上 | — | AAR を送らない | この実装の選択 |
 | PCRF がメディアの AAR を断る | 同上（`errResources`） | — | INVITE に 500、先へ CANCEL | TS 24.229 5.2.7.2、7.2A.18.12.2 |
@@ -499,7 +499,7 @@ BYE の材料は、P-CSCF が `Store` に保存したダイアログの Contact�
 
 この章の説明は、次のコードと試験に照らして確かめたものです。どの試験も、このリポジトリの Go の試験として通ることを確かめています。判断する関数は、上のまとめの表の列に挙げたもので、中心になるのは `USIM.Authenticate`、`registerAKA`、`challenged`、`setup.authorize`、`Table.Met`、`sendBYEs` です。
 
-- `internal/ue/volte_epc_test.go` の `TestVoLTECallOverTheEPCStub`。両方の端末が EPC スタブに attach し、P-CSCF が 183 の answer で両側のメディアの許可を PCRF に求め、スタブが端末ごとに音声のベアラを作り、発信側が UPDATE でリソースの確保を伝え、着信側が呼び出すことを確かめています。発信側の信号が INVITE、183、PRACK、UPDATE、180、200、ACK、BYE の順になることも確かめます。
+- `internal/ue/volte_epc_test.go` の `TestVoLTECallOverTheEPCStub`。両方の端末が EPC スタブに attach し、P-CSCF が 183 のアンサーで両側のメディアの許可を PCRF に求め、スタブが端末ごとに音声のベアラを作り、発信側が UPDATE でリソースの確保を伝え、着信側が呼び出すことを確かめています。発信側の信号が INVITE、183、PRACK、UPDATE、180、200、ACK、BYE の順になることも確かめます。
 - `internal/ue/volte_epc_test.go` の `TestNetworkEndsTheCallWhenItTakesTheBearer`。スタブが発信側の音声のベアラを解放すると、PCRF が P-CSCF に知らせ、P-CSCF が両側に BYE を送って通話を終えることを確かめています。
 - `internal/ue/volte_epc_test.go` の `TestCallReachesAUEWhoseSubscriptionIsUnanswered`。着信側で、信号の経路の AAR への応答が P-CSCF に届く前に通話が届いても、P-CSCF が着信側のメディアの許可を求め、スタブが音声のベアラを作り、着信側が両方のリソースがそろってから呼び出して、通話が応答されることを確かめています。
 - `internal/ue/aka_ims_test.go` の `TestIMSAKAThroughTheWholeIMS`。すべてのノードを通して、USIM が HSS より先に進んだ端末が 1 回の再同期のあとで登録し、保護サーバーポートを通して通話とショートメッセージを送ることを確かめています。
@@ -510,7 +510,7 @@ BYE の材料は、P-CSCF が `Store` に保存したダイアログの Contact�
 - `internal/aka/aka_test.go` の `TestUSIMAcceptsTheNetworksVector` と `TestResynchronisation`。USIM が網のベクトルを受け入れて同じ RES と鍵を出すこと、SQN が合わないときに AUTS で同期し直せることを確かめています。
 - `internal/aka/digest_test.go` の `TestAKAv2DigestPasswordFromTestSet1`。AKAv2-SHA-256 のパスワードが、TS 35.208 の試験データにあるベクトルの RES、IK、CK から、RFC 4169 2.1 の作り方を SHA-256 に当てはめたとおりに作られることを確かめています。
 - `internal/pcscf/esp_test.go` の `TestESPConfidentialityPolicy` と `TestESPKeysForWireshark`。秘匿を求める方針の P-CSCF が `ealg=aes-cbc` を `ealg=null` より先に示して AES-CBC を選ぶこと、設定したファイルに、アソシエーションごとの鍵を Wireshark が読む ESP SA の表の行として書くことを確かめています。
-- `internal/pcscf/policy_test.go` の `TestUEWithoutIPCANSessionRegistersWithoutPolicyControl` と `TestTerminatingCallHasItsMediaAuthorised`。PCRF が知らない端末も登録でき、着信側の P-CSCF が answer で通話のメディアの許可を求めることを確かめています。
+- `internal/pcscf/policy_test.go` の `TestUEWithoutIPCANSessionRegistersWithoutPolicyControl` と `TestTerminatingCallHasItsMediaAuthorised`。PCRF が知らない端末も登録でき、着信側の P-CSCF がアンサーで通話のメディアの許可を求めることを確かめています。
 - `internal/pcscf/policy_test.go` の `TestCallToAUEWhoseSubscriptionIsPendingHasItsMediaAuthorised`。信号の経路の AAR への応答を待っている登録の端末が通話に応答すると、P-CSCF がメディアの許可を PCRF に求め、PCRF が IP-CAN セッションを見つけられなければ、通話がポリシー制御なしで続くことを確かめています。
 - `internal/epc/epc_test.go` の `TestAttachGivesTheAddressAndTheP_CSCFs` と `TestTheMediaOfACallGetAVoiceBearer`。ATTACH ACCEPT が QCI 5 のデフォルトベアラ、静的なアドレス、P-CSCF のアドレスを渡すこと、通話の AAR で QCI 1 の音声のベアラができることを確かめています。
 - `internal/precondition/precondition_test.go` の `TestVoLTEFlow`。上の表にある 4 つの SDP の、プリコンディションの行を確かめています。
