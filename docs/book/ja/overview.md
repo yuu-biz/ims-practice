@@ -44,7 +44,7 @@ UE が知っている網のアドレスは、P-CSCF のものだけです。ソ�
 | UE | REGISTER を P-CSCF に送る。401 のチャレンジを受けて、認証応答を入れた 2 回目の REGISTER を送る | 登録の有効期限と、自分の要求の経路（Service-Route） |
 | P-CSCF | REGISTER のあて先のドメインから、DNS でホーム網の I-CSCF を探して送る | UE ごとの IP の対応付けと Service-Route、その UE の登録の状態への購読 |
 | I-CSCF | 担当の S-CSCF を HSS に UAR で尋ねる。最初の登録ではまだ担当がおらず、HSS が返す必要な能力を持つ S-CSCF を選ぶ。2 回目の REGISTER でももう一度尋ね、同じ S-CSCF に送る | 利用者ごとの状態を長く持たない |
-| S-CSCF | 認証に使う情報を HSS に MAR で求め、401 でチャレンジを返す。認証応答を確かめ、SAR で HSS に登録を知らせてユーザープロファイルを受け取る。登録先を保存して 200 OK を返す | UE の連絡先（Contact）、UE に届く要求の経路（Path）、有効期限、ユーザープロファイル |
+| S-CSCF | 認証に使う情報を HSS に MAR で求め、401 でチャレンジを返す。認証応答を確かめ、SAR で HSS に登録を知らせてユーザープロファイルを受け取る。登録先を保存して 200 OK を返す | UE の登録先（Contact）、UE に届く要求の経路（Path）、有効期限、ユーザープロファイル |
 | HSS | UAR、MAR、SAR に応答する | 担当の S-CSCF |
 
 表には、保持するもののうち主なものだけを挙げました。この構成のヘッダと値は [登録で決まる 3 つのこと](registration.md) で追います。なぜ REGISTER が 2 回なのかは [REGISTER が 2 回送られる理由](registration-two-registers.md) で、2 つの経路の使い分けは [Path と Service-Route の使い分け](registration-routes.md) で説明します。

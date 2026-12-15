@@ -272,7 +272,7 @@ REGISTER（第三者 REGISTER を含む）、MESSAGE とその応答、reg イ�
 
 ### R1. UE が SMS over IP の機能タグを付けて登録する
 
-登録は登録の手順書のとおりで、違いは 1 つだけです。REGISTER の Contact に機能タグ `+g.3gpp.smsip` が付いています（TS 24.341 5.3.2.2、RFC 3840）。この連絡先が IP でショートメッセージを受けられることを示すタグで、GSMA の IR.92 はすべての VoLTE 端末にこれを求めています。S-CSCF は連絡先のパラメータを保存し、NOTIFY の reginfo に載せ（R4）、あとでショートメッセージの送り先を選ぶときにも使います（下の手順 9）。
+登録は登録の手順書のとおりで、違いは 1 つだけです。REGISTER の Contact に機能タグ `+g.3gpp.smsip` が付いています（TS 24.341 5.3.2.2、RFC 3840）。この登録先が IP でショートメッセージを受けられることを示すタグで、GSMA の IR.92 はすべての VoLTE 端末にこれを求めています。S-CSCF は登録先のパラメータを保存し、NOTIFY の reginfo に載せ（R4）、あとでショートメッセージの送り先を選ぶときにも使います（下の手順 9）。
 
 ### R2. S-CSCF が第三者 REGISTER を送る
 
@@ -288,7 +288,7 @@ IP-SM-GW のほかの要求と同じく、SUBSCRIBE はホーム網の入口の 
 
 ### R4. S-CSCF が状態を知らせる（NOTIFY）
 
-S-CSCF はすぐに、IP-SM-GW へ直接 NOTIFY を送ります。SUBSCRIBE への 200 OK は I-CSCF を通って戻るので、キャプチャでは NOTIFY がその前にも後にも来ることがあります。購読のダイアログを作るのは、200 OK ではなく NOTIFY です（RFC 6665 4.4.1）。reginfo には利用者の連絡先が並び、連絡先の機能タグは `<unknown-param>` の要素で示されます（TS 24.229 5.4.2.1.2）。
+S-CSCF はすぐに、IP-SM-GW へ直接 NOTIFY を送ります。SUBSCRIBE への 200 OK は I-CSCF を通って戻るので、キャプチャでは NOTIFY がその前にも後にも来ることがあります。購読のダイアログを作るのは、200 OK ではなく NOTIFY です（RFC 6665 4.4.1）。reginfo には利用者の登録先が並び、登録先の機能タグは `<unknown-param>` の要素で示されます（TS 24.229 5.4.2.1.2）。
 
 ```xml
 <registration aor="sip:+12025550102@ims.mnc001.mcc001.3gppnetwork.org" id="reg1" state="active">
@@ -299,17 +299,17 @@ S-CSCF はすぐに、IP-SM-GW へ直接 NOTIFY を送ります。SUBSCRIBE へ�
 </registration>
 ```
 
-IP-SM-GW は 200 OK を返し、`+g.3gpp.smsip` を持つ active の連絡先が利用者にあるかを調べます（TS 24.341 5.3.3.2）。
+IP-SM-GW は 200 OK を返し、`+g.3gpp.smsip` を持つ active の登録先が利用者にあるかを調べます（TS 24.341 5.3.3.2）。
 
 ### R5. IP-SM-GW が HSS に自分を登録する（UDR、UDA、PUR、PUA）
 
-そのような連絡先があるので、IP-SM-GW は、これからこの利用者のショートメッセージを自分が配達することを HSS に伝えます。
+そのような登録先があるので、IP-SM-GW は、これからこの利用者のショートメッセージを自分が配達することを HSS に伝えます。
 
 まず、Data-Reference に 32（IMSI、TS 29.328 7.6.24）を指定した UDR（コマンド 306）で利用者の IMSI を読み、購読と一緒に保存します。この IMSI は、IP-SM-GW の中で利用者を引く索引です。着信のとき、IP-SM-GW は SC の経路の問い合わせに応答して MT Correlation ID を払い出し、ID と IMSI の対応を保存先に置きます。続く TFR は受信者をその ID で示し、IP-SM-GW は ID を IMSI に戻して利用者を見つけます。TFR の User-Name が、IP-SM-GW の払い出した ID でなければ、その値を IMSI として読みます。IP-SM-GW は、IMSI を読み、利用者がショートメッセージを受け取れることと一緒に保存してから、登録を送ります。この IP-SM-GW をサービスセンタに教えるのは登録そのもので、HSS は登録を受けるとすぐに、待っているサービスセンタに知らせます。そのため、IP-SM-GW が登録の応答を受け取る前に、ショートメッセージが届くことがあります。登録が失敗したら、受け取れることを取り消し、次の NOTIFY でもう一度登録します。
 
 続いて登録そのものです。TS 24.341 5.3.3.2 と TS 23.204 6.1 では MAP の更新（TS 29.002）で行いますが、このプロジェクトでは代わりに Sh の更新を使います（TS 29.328 6.1.2）。PUR（コマンド 307）は利用者を R2 の MSISDN で示し、Data-Reference に 24（SMSRegistrationInfo、TS 29.328 7.6.16）を使い、Sh-Data の `<IP-SM-GW-Number>` に IP-SM-GW の番号 `12025550199` を入れます。番号の下、スキーマが置く位置である 3 つの `<Extension>` の中には、この IP-SM-GW に S6c で届くことを示す `<IP-SM-GW-S6cSupportIndication>1</IP-SM-GW-S6cSupportIndication>` が入ります。これにより HSS は、番号だけでなく Diameter の名前も保存し、この利用者を受け持つノードとして SMS-GMSC に教えられるようになります（TS 29.328 6.1.2.1）。HSS は DIAMETER_SUCCESS（2001）の PUA で応答します。
 
-IP-SM-GW が PUR を送るのは、そのような連絡先があるかどうかが NOTIFY で変わったときだけです。`+g.3gpp.smsip` を付けずに登録した UE には PUR が送られないので、HSS にはその利用者の IP-SM-GW が登録されません。
+IP-SM-GW が PUR を送るのは、そのような登録先があるかどうかが NOTIFY で変わったときだけです。`+g.3gpp.smsip` を付けずに登録した UE には PUR が送られないので、HSS にはその利用者の IP-SM-GW が登録されません。
 
 ### 再登録と登録の解除
 
@@ -382,7 +382,7 @@ UE 1 の `ue sms` は送る直前に登録するので、キャプチャには U
 TS 24.341 5.3.1.2 の手順です。次の点を見てください。
 
 - **Request-URI と To.** `tel:+12025550100` で、SC の公開サービス識別子（PSI）です。UE はショートメッセージを受信者に直接送らず、自分の SC へ送ります。無線で送る端末と同じです。
-- **From.** UE 1 の公開ユーザー識別子です。
+- **From.** UE 1 のパブリックユーザ識別子です。
 - **Content-Type: application/vnd.3gpp.sms** と 47 オクテットのボディ。ボディは RP-DATA で、受信者の番号と本文を持つ SMS-SUBMIT が入っています。下の「ボディを読む」で分解します。
 - **Route.** INVITE と同じで、P-CSCF と、UE 1 の Service-Route です。
 
@@ -423,7 +423,7 @@ SC がメッセージを受け取ったので、IP-SM-GW は submit report を�
 
 - **Request-URI.** UE 1 の SIP URI です。手順 1 の MESSAGE の 1 つ目の P-Asserted-Identity から取ります。
 - **P-Asserted-Identity.** IP-SM-GW の SIP URI です。
-- **Accept-Contact: \*;+g.3gpp.smsip;require;explicit** と **Request-Disposition: fork**。機能タグを登録した連絡先だけが受け取れます（手順 9 を参照）。
+- **Accept-Contact: \*;+g.3gpp.smsip;require;explicit** と **Request-Disposition: fork**。機能タグを持つ登録先だけが受け取れます（手順 9 を参照）。
 - **In-Reply-To.** 手順 1 の Call-ID です。UE 1 はこれで、どのショートメッセージの報告かを知ります（TS 24.341 5.3.1.2）。
 - **P-Charging-Vector.** 新しい icid-value と orig-ioi を持ちます。IP-SM-GW は発信側の UA として動く AS なので、自分の MESSAGE はどれもこの形で始めます（TS 24.229 5.7.3）。
 - **ボディ.** RP-DATA と同じ RP-MR を持つ RP-ACK で、中に SC のタイムスタンプ（TP-SCTS）を持つ SMS-SUBMIT-REPORT が入っています。
@@ -478,9 +478,9 @@ IP-SM-GW は UE 2 を見つけ、ショートメッセージを MESSAGE に入�
 
 TFA が時間内に来なければ、SC は同じ TFR を送り直すことがあります。送り直した TFR は、IP-SM-GW のほかの台に届くことがあります。送り直した TFR は、最初のものと同じ Origin-Host と End-to-End Identifier を持ち、ヘッダの T フラグが立っています（RFC 6733 3）。TFR の配達を始めた台は、この 2 つの値にどの配達が当たるかを、IP-SM-GW のすべての台が共有する保存先に 4 分のあいだ置きます。送り直した TFR を受けた台は、UE 2 に自分の MESSAGE を送りません。最初の TFR の配達の結果を待って、同じ TFA を返します。UE 2 が受け取るショートメッセージは 1 つです。ただし、このプロジェクトの SC は、このような送り直しをしません。TFR に応答が来なければ、あとで新しい TFR で試し直します。新しい TFR は別の End-to-End Identifier を持つので、UE 2 がショートメッセージを受け取っていて TFA だけが失われたときは、UE 2 に 2 度届きます（「このプロジェクトで簡略化していること」を参照）。
 
-### 9. S-CSCF が発信者の希望で連絡先を選ぶ
+### 9. S-CSCF が発信者の希望で登録先を選ぶ
 
-今度は S-CSCF が UE 2 を担当します（TS 24.229 5.4.3.3）。UE 2 宛ての MESSAGE に一致する UE 2 の条件は無いので、AS を呼びません（step 4）。S-CSCF は要求の Accept-Contact を、UE 2 が登録した連絡先のパラメータと照らし合わせます（step 9、RFC 3841 7.2.4）。`require` は一致しない連絡先を外し、`explicit` は連絡先が `+g.3gpp.smsip` を自分で明示していることを求めます。UE 2 の連絡先はこれを持っているので残ります。音声だけを登録した UE なら一致せず、S-CSCF は 480 を返します（`internal/ue/sms_ims_test.go` の `TestShortMessageToAUEWithoutSMSOverIP`）。`no-fork` は連絡先を 1 つだけにすることを求めます（step 10 a、RFC 3841 9.1）。そのあとは通話と同じで、S-CSCF は P-Called-Party-ID を入れ、UE 2 の Path に沿って MESSAGE を送ります。
+今度は S-CSCF が UE 2 を担当します（TS 24.229 5.4.3.3）。UE 2 宛ての MESSAGE に一致する UE 2 の条件は無いので、AS を呼びません（step 4）。S-CSCF は要求の Accept-Contact を、UE 2 の登録先のパラメータと照らし合わせます（step 9、RFC 3841 7.2.4）。`require` は一致しない登録先を外し、`explicit` は登録先が `+g.3gpp.smsip` を自分で明示していることを求めます。UE 2 の登録先はこれを持っているので残ります。音声だけを登録した UE なら一致せず、S-CSCF は 480 を返します（`internal/ue/sms_ims_test.go` の `TestShortMessageToAUEWithoutSMSOverIP`）。`no-fork` は登録先を 1 つだけにすることを求めます（step 10 a、RFC 3841 9.1）。そのあとは通話と同じで、S-CSCF は P-Called-Party-ID を入れ、UE 2 の Path に沿って MESSAGE を送ります。
 
 ### 10. UE 2 が 200 を返す
 
@@ -622,7 +622,7 @@ UE 2 の制御 API に `PUT /sms-availability` で `{"available": false}` を送
   :         :         :         :         :         :  the resend of A8 and A9 follows
 ```
 
-- **C1.** UE 2 は、登録の期限が切れる前に登録し直します。UE は本来これを自分で行い、`POST /register` はそれをすぐに行わせます。連絡先には、前と同じく `+g.3gpp.smsip` が付いています。
+- **C1.** UE 2 は、登録の期限が切れる前に登録し直します。UE は本来これを自分で行い、`POST /register` はそれをすぐに行わせます。登録先には、前と同じく `+g.3gpp.smsip` が付いています。
 - **C2.** S-CSCF は、ほかの再登録と同じく、IP-SM-GW に第三者 REGISTER を送ります。IP-SM-GW が購読を更新する SUBSCRIBE と、S-CSCF の NOTIFY は、シーケンス図では省いています（[再登録と登録の解除](#再登録と登録の解除)）。どれも状態が変わらないので、PUR は送られません（TS 24.341 5.3.3.2）。
 - **C3.** 登録は、UE がそこにいることを示します（TS 23.204 6.5b の step 2a）。IP-SM-GW は、A3 で立てた UE 2 の UNRI をまだ持っているので、それを落として、A6 と同じ知らせを HSS に送ります。MAP の READY_FOR_SM の代わりにこのプロジェクトが決めたコマンド、Ready-For-SM です。
 - **C4.** HSS は自分の UNRI を落とし、A7 と同じく SC に知らせます（TS 23.040 3.2.6 の 2c）。C3 の知らせが無ければ、UE 2 が登録し直すだけのあいだ、UNRI を落とすものはありません。SC の SRR には毎回 DIAMETER_ERROR_ABSENT_USER が返り、UE 2 宛の新しいショートメッセージの SRR にも同じものが返ります。
@@ -803,7 +803,7 @@ IP-SM-GW が 1 つの SIP トランザクションより長く持つものは、
 続けるものは次のとおりです。
 
 - **配達の報告を運ぶ MESSAGE**: MESSAGE はどれもダイアログの外から届きますが、この MESSAGE は `In-Reply-To` でほかと見分けられます（TS 24.341 5.3.2.4 の項目 d）。この網がすでに配達したショートメッセージに対する RP-ACK か RP-ERROR で、始まっている配達の終わりです。503 を返すと、その配達はタイマーが切れるまで待ち、SC は、UE が受け取っていたショートメッセージについて失敗を受け取ることになります。`In-Reply-To` がこの網のどの配達も指していない報告も受け取り、[失敗するとき](#失敗するとき)の 488 Not Acceptable Here を返します。報告と新しいショートメッセージを見分けるのはこのヘッダで、ほかの台にもその配達は無いためです。
-- **登録状態への購読の NOTIFY**: この網が送った SUBSCRIBE のダイアログの中にあり、その続きです。最初の NOTIFY がそのダイアログを完成させ、どの NOTIFY も、利用者がショートメッセージを受け取る連絡先を今も持っているかを伝えます（上の R4）。503 を返すと、その内容は次の NOTIFY まで失われ、HSS には合わなくなった登録が残ります。
+- **登録状態への購読の NOTIFY**: この網が送った SUBSCRIBE のダイアログの中にあり、その続きです。最初の NOTIFY がそのダイアログを完成させ、どの NOTIFY も、利用者がショートメッセージを受け取る登録先を今も持っているかを伝えます（上の R4）。503 を返すと、その内容は次の NOTIFY まで失われ、HSS には合わなくなった登録が残ります。
 - **ノードの中にある SC のスタブが渡す配達**: サービスセンタを置かない構成のものです。スタブが頼むのは、その仕事を始めた台だけです。この台が UE から受け取ったショートメッセージの SMS-DELIVER と、この台が終えた配達の status report です。サービスセンタが SGd で持ち込むショートメッセージは断ります。そのサービスセンタは、ほかの台に頼めるためです。
 - **報告を待つ時間が切れた配達**: 自分が送ったものも、ほかの台が送ったものもです。SC はどの配達の結果も待っています。報告が来なかった配達は、どこかの台が終わらせるまで結果を持ちません。
 
@@ -1057,7 +1057,7 @@ octet 2: lowest 2 bits of 'l' (00), then rest of 'e' (110010) = 0011 0010 = 32
 | --- | --- | --- |
 | IP-SM-GW、TS 24.229 5.7.1.1 と 5.7.3 | 第三者 REGISTER の icid-value と orig-ioi も、IP-SM-GW が自分で送る要求への応答の term-ioi も保存しない。 | どれも IP-SM-GW が課金の記録に使うもので、このプロジェクトのノードは課金の記録を作らない。 |
 | IP-SM-GW、RFC 6665 4.1.2.4 | Timer N は、SUBSCRIBE を送ったインスタンスの中で動く。そのインスタンスが Timer N の切れる前に止まると、NOTIFY の来なかった購読は、期限が切れるか、次の第三者 REGISTER が置き換えるか更新するまで残る。 | ほかのインスタンスがタイマーを引き継ぐには、保存先に締め切りの索引が要るため。S-CSCF は、受け付けた SUBSCRIBE のすべてに、すぐ NOTIFY を送る。 |
-| IP-SM-GW、TS 24.341 5.3.3.2 | service-info に MSISDN が無いとき、PUR では利用者を公開ユーザー識別子で示す。UE の REGISTER の IMSI は使わない。 | IMSI は message/sip のボディに入った UE の REGISTER から取るが、S-CSCF はそのボディを送らない。Sh は公開ユーザー識別子も受け付ける（TS 29.328 Table 7.6.1）。 |
+| IP-SM-GW、TS 24.341 5.3.3.2 | service-info に MSISDN が無いとき、PUR では利用者をパブリックユーザ識別子で示す。UE の REGISTER の IMSI は使わない。 | IMSI は message/sip のボディに入った UE の REGISTER から取るが、S-CSCF はそのボディを送らない。Sh はパブリックユーザ識別子も受け付ける（TS 29.328 Table 7.6.1）。 |
 | IP-SM-GW、TS 24.341 5.3.3.4.1 | In-Reply-To の無い delivery report は捨てる。 | TS 24.341 5.3.2.4 は UE に In-Reply-To を付けさせている。RP-MR だけで配達を探すには、Store に 2 つ目のキーが要る。 |
 | IP-SM-GW、TS 23.204 6.4 step 5 と 6.5a | ドメインを選ばない。IMS だけに配達し、失敗したら CS や PS のドメインを試さずにそのまま報告する。 | このプロジェクトには IP-SM-GW から呼べる MSC、SGSN、MME、SMSF が無く、次に試すドメインが無い。 |
 | IP-SM-GW、TS 23.204 6.5a step 18 と 6.5b step 2 | 配達に失敗したあと、UE に転送の層でまた届くようになったときの 1 回限りの通知を、HSS に申し込まない。この通知は、MME、SGSN、AMF が HSS に伝えたことを HSS が送るもの。TS 29.328 には、AS が UE reachability for IP を申し込む手順がある（6.1.3、7.6.17）。 | このプロジェクトには、UE に転送の層で届くようになったことを HSS に伝えるノードが無く、通知は来ない。IMS で UE が戻ったことは、もともと持っている登録状態の購読と、利用者からの要求で分かる。 |
@@ -1065,7 +1065,7 @@ octet 2: lowest 2 bits of 'l' (00), then rest of 'e' (110010) = 0011 0010 = 32
 | IP-SM-GW、TS 29.338 Table 6.2.2.1/2 | SGd で届いたショートメッセージへの応答に SMS-DELIVER-REPORT を入れない。 | IP-SM-GW が保存するのは配達の結果だけで、report そのものではない。report は応答を返す台とは別の台に届くことがあるためである。この要素は任意で、結果コードと失敗の理由が同じことを伝える。 |
 | IP-SM-GW、TS 29.338 Table 6.2.1.1/1 | IP-SM-GW が SGd でサービスセンタに渡すショートメッセージは、送り手を MSISDN だけで表す。登録のときに読んだ IMSI は入れない。 | サービスセンタとの境界は、送り手を E.164 の番号で運ぶ。SMS-DELIVER の発信元のアドレスに要るのがその番号だからである。この要求の IMSI を読むノードは、このプロジェクトには無い。 |
 | SC、TS 23.204 6.3 と 6.4、TS 23.040 3.2.1 と 3.2.6 | SC のスタブは、SGd と S6c も MAP も話さず、IMS と CS や PS のドメインを選ばず、ショートメッセージを預かって送り直すこともしない。すぐに配達できないものは捨て、そのことを status report で伝える。message waiting data も持たず、有効期間も読まない。このスタブを使うのは、自分のサービスセンタを持たない IP-SM-GW である。 | IMS を 1 つのプロセスの中で動かす試験で、スタブがサービスセンタの代わりをする。この網の `sc` のノードは、ドメインの選択を除いてすべて行う。 |
-| SC、TS 23.204 6.4 step 3 | スタブでは、経路の情報の問い合わせ（SRI for SM や S6c）の代わりに、番号を持つ公開ユーザー識別子を Sh で読む。 | スタブは利用者を IMS の利用者としてだけ知っている。`sc` のノードは問い合わせ自体を行う。 |
+| SC、TS 23.204 6.4 step 3 | スタブでは、経路の情報の問い合わせ（SRI for SM や S6c）の代わりに、番号を持つパブリックユーザ識別子を Sh で読む。 | スタブは利用者を IMS の利用者としてだけ知っている。`sc` のノードは問い合わせ自体を行う。 |
 | SGd と S6c、TS 29.338 4.6 | この 2 つのインタフェースは、このプロジェクトのほかの Diameter 接続と同じく TCP で動かす。条項が求める SCTP は使わない。 | RFC 6733 2.1 は、基本プロトコルをどちらで運んでもよいとしている。TCP はこのプロジェクトのコンテナを動かすどの機械でも使えるが、SCTP はそうではない。 |
 | SC、TS 29.338 5.3.3.5 | サービスセンタがショートメッセージを受け取る前に、その番号を持つ利用者がいるかを確かめる経路の問い合わせには、`SM-Delivery-Not-Intended` を入れない。そのため HSS は、配達のための問い合わせと同じように読む。 | この要素で動きを変えるノードはこのプロジェクトに無く、この確認は配達と同じ応答を求めている。 |
 | SC、TS 29.338 5.2.3.2 | 受信者に届かなかった配達と、受信者のメモリに空きが無かった配達を、サービスセンタはすべて報告する。経路の問い合わせへの応答で、HSS がサービスセンタのアドレスとその失敗の印をもう持っていると分かったときも報告する。 | そうした報告は HSS で何も変えない。IP-SM-GW を通した失敗の印 UNRI を示すビットは、その応答に無い。 |
@@ -1093,21 +1093,21 @@ octet 2: lowest 2 bits of 'l' (00), then rest of 'e' (110010) = 0011 0010 = 32
 | HSS、TS 23.040 3.2.6 の項目 1a と 1b | 利用者が不在だったとき、どのノードからの報告でも IP で届かないことを示すフラグを立てます。MSC からの報告と SGSN からの報告でフラグを分けません。 | HSS はそのような serving node を示さないので、失敗するのは IP-SM-GW を通る配送だけです。 |
 | HSS、TS 29.338 5.2.1.3 | 配送先の問い合わせに応答するとき、着信ショートメッセージのテレサービスに加入しているかと、着信を禁止されていないかを確かめない。そのため DIAMETER_ERROR_SERVICE_NOT_SUBSCRIBED と DIAMETER_ERROR_SERVICE_BARRED を返さない。 | この HSS の加入者はどれもショートメッセージを受け取れ、事業者が決める発着信規制を持たない。 |
 | HSS、TS 29.338 5.2.1.3 と Table 5.2.1.1-2 | 配送先の問い合わせで serving node が見つからないとき、CS と PS のドメインごとのフラグの代わりに、IP で届かないことを示すフラグ（UNRI）を立てる。そのあとで IP-SM-GW が問い合わせると、DIAMETER_ERROR_ABSENT_USER の応答に IMSI が入らない。CS と PS のフラグを UNRI と分けて持つ HSS なら、IMSI を入れる。 | HSS は CS と PS のドメインの serving node を示さず、届かない利用者を示すフラグを 1 つだけ持つ。 |
-| HSS、TS 29.338 Table 5.2.1.1-2 | 非公開ユーザー識別子が IMSI から作られていない加入、たとえばソフトフォンが番号で登録する加入では、IMSI を入れるべき応答、つまり成功の応答と IP-SM-GW への DIAMETER_ERROR_ABSENT_USER の応答に IMSI を入れない。Sh で IMSI を読んだときも、そのような加入には利用者のデータを返さない。 | HSS は IMSI を独立して持たず、TS 23.003 13.3 の IMSI を非公開ユーザー識別子から読む。 |
+| HSS、TS 29.338 Table 5.2.1.1-2 | プライベートユーザ識別子が IMSI から作られていない加入、たとえばソフトフォンが番号で登録する加入では、IMSI を入れるべき応答、つまり成功の応答と IP-SM-GW への DIAMETER_ERROR_ABSENT_USER の応答に IMSI を入れない。Sh で IMSI を読んだときも、そのような加入には利用者のデータを返さない。 | HSS は IMSI を独立して持たず、TS 23.003 13.3 の IMSI をプライベートユーザ識別子から読む。 |
 | HSS、TS 29.338 Table 5.2.1.1-2 と TS 23.040 10.1 の operation 7 | 経路の問い合わせへの応答で、利用者を待っているもの（`MWD-Status`）をサービスセンタに伝えるのは、serving node を返すときだけである。DIAMETER_ERROR_ABSENT_USER のときは伝えない。 | サービスセンタがこれを読むのは成功した配達のあとだけで、その配達は serving node を返した応答のあとに行われている。 |
 | HSS、TS 29.329 7.1 | Supported-Features で機能を取り決めない。HSS は、省略できる機能にどれも対応しない AS と同じように扱うので、要求は Data-Reference を 1 つだけ指定し、Repository Data では Service-Indication か RepositoryData も 1 つだけにする。HSS にデータが無いときの応答には User-Data が無い。 | このプロジェクトの IP-SM-GW は、省略できる機能をどれも示さない。 |
 | HSS、TS 29.328 6.2 | AS ごとの権限が無く、接続したピアならどれでも Sh を使える。 | Sh を使う AS は IP-SM-GW と MMTel AS だけである。どちらもこの網のノードとして HSS に直接つながり、自分の役割のデータだけを読み書きする。 |
-| HSS、TS 29.328 6.1.1.1 と 6.1.2.1 step 2a | User-Name の非公開ユーザー識別子を読まず、確かめない。 | IP-SM-GW はそれを送らない。 |
-| HSS、TS 29.328 7.6.9 | MSISDN は独立したデータではなく、公開ユーザー識別子のうち最初の tel URI から取る。 | 設定に各番号を 1 回だけ書けば済み、tel URI を通して MSISDN で利用者を見つけられる。 |
+| HSS、TS 29.328 6.1.1.1 と 6.1.2.1 step 2a | User-Name のプライベートユーザ識別子を読まず、確かめない。 | IP-SM-GW はそれを送らない。 |
+| HSS、TS 29.328 7.6.9 | MSISDN は独立したデータではなく、パブリックユーザ識別子のうち最初の tel URI から取る。 | 設定に各番号を 1 回だけ書けば済み、tel URI を通して MSISDN で利用者を見つけられる。 |
 | HSS、TS 29.328 7.6.2 | IMPLICIT_IDENTITIES と ALIAS_IDENTITIES は ALL_IDENTITIES と同じ集合を返し、利用者を MSISDN で指定したときも断らない。 | 試験用の加入はどれも、1 つのサービスプロファイルを持つ 1 つの暗黙の登録セットであるため。 |
 | ユーザープロファイル、TS 29.228 Annex E | ServiceProfile は 1 つで、省略できる要素は BarringIndication、公開サービス識別子の `IdentityType` と `WildcardedPSI`、条件のほかに無く、スキーマの XML の名前空間も無い。 | 試験用の加入と PSI ユーザーには、それ以上は要らない。 |
 | iFC、TS 29.228 Annex E と B.2.3 | SessionDescription の SPT は断り、ProfilePartIndicator、RegistrationType、IncludeRegisterRequest、IncludeRegisterResponse は読み飛ばす。REGISTER の SPT はすべての REGISTER に一致する。 | SMS と MMTel AS の iFC には、どれも要らない。RegistrationType は S-CSCF にとって省略できる。 |
 | S-CSCF、TS 24.229 5.4.0 | S-CSCF は、最初の第三者 REGISTER を送ったアドレスを保存せず、要求のたびに AS を DNS で引く。 | AS の各役割は、すべてのノードで共有する Store に状態を置くので、どのノードでも次の要求を受けられる。 |
-| S-CSCF、TS 24.229 5.4.1.7 item c | 第三者 REGISTER の To は、いつも既定の公開ユーザー識別子にする。item i にはコピーするものが無く、item j、l、m はこのプロジェクトに無い機能のためのものである。 | どの識別子にするかはオペレータが選べる。HSS のスタブは課金のアドレスを送らない。 |
+| S-CSCF、TS 24.229 5.4.1.7 item c | 第三者 REGISTER の To は、いつも既定のパブリックユーザ識別子にする。item i にはコピーするものが無く、item j、l、m はこのプロジェクトに無い機能のためのものである。 | どの識別子にするかはオペレータが選べる。HSS のスタブは課金のアドレスを送らない。 |
 | S-CSCF、RFC 3261 10.2 | 第三者 REGISTER ごとに新しい Call-ID を使う。 | 利用者と AS の組ごとに Call-ID を 1 つ保つと、Store の状態が増える。レジストラは新しい Call-ID を受け付ける（RFC 3261 10.3 step 7）。 |
 | S-CSCF、TS 24.229 5.4.1.7 | 第三者 REGISTER の応答の term-ioi を保存しない。 | この IOI は S-CSCF が課金の記録に使うもので、このプロジェクトのノードは課金の記録を作らない。 |
 | S-CSCF、TS 24.229 5.4.3.2 と 5.4.3.3 | AS からの 100（Trying）は、DefaultHandling を止める 1xx として数えない。 | プロキシは 100 を、それが来たホップで止める（RFC 3261 16.7 step 5）。 |
-| S-CSCF、RFC 3841 7.2.4 と 9.1、TS 24.229 5.4.3.3 step 10 a | 宛先の候補は、非公開ユーザー識別子ごとに保つ 1 つの連絡先だけなので、照合はそれを残すかどうかだけを決める。Qa と q 値は計算せず、Request-Disposition にも従わない。 | 連絡先が 1 つなら、どの指示でも同じ連絡先に届く。 |
+| S-CSCF、RFC 3841 7.2.4 と 9.1、TS 24.229 5.4.3.3 step 10 a | 宛先の候補は、プライベートユーザ識別子ごとに保つ 1 つの登録先だけなので、照合はそれを残すかどうかだけを決める。Qa と q 値は計算せず、Request-Disposition にも従わない。 | 登録先が 1 つなら、どの指示でも同じ登録先に届く。 |
 | S-CSCF、RFC 3841 8 | 機能タグの否定の値（`!x`）と数値（`#>=4`）は、ただのトークンとして比べる。 | SMS over IP と TS 24.229 7.9 のタグは、どちらも使わない。 |
 
 ### UE が送るべき知らせを消すもの

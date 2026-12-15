@@ -146,7 +146,7 @@ S-CSCF は、どの要求をどの AS へ送るかを、登録のときに SAA �
 
 S-CSCF は、連言標準形（`condition_type_cnf: true`）の条件を、どの Group にも成り立つ SPT が 1 つはあるときに、一致したものとして扱います。同じ Group の SPT は OR、Group どうしは AND です（TS 29.228 B.2.3）。優先度 1 では各 Group に SPT が 1 つずつなので、3 つの AND です。この組み合わせを評価する関数は、[iFC と MMTel AS の付加サービス](mmtel.md#1-つの条件が一致するとき) の章で読みました。
 
-IP-SM-GW から UE へ向かう 2、3、5 通目は、IP-SM-GW が UA として新しく始める要求です。IP-SM-GW はこれをホーム網の入口の I-CSCF へ送り、I-CSCF が LIR で利用者の S-CSCF を探します（TS 24.229 5.7.3）。S-CSCF にとっては、利用者に宛てた着信側の MESSAGE です。利用者の条件に着信側のものは無いので、S-CSCF は AS を呼ばず、利用者の連絡先へ進みます（TS 24.229 5.4.3.3 の手順 4）。利用者に宛てた SMS のボディの MESSAGE に一致する条件があると、これらの MESSAGE は、送った IP-SM-GW にまた戻ってしまいます（TS 23.218 5.2.3 NOTE 5）。ほかの網から利用者に届くショートメッセージも、MESSAGE では来ません。その網の SC が SGd で IP-SM-GW に渡します。それは [網間接続](interconnect.md) の主題です。
+IP-SM-GW から UE へ向かう 2、3、5 通目は、IP-SM-GW が UA として新しく始める要求です。IP-SM-GW はこれをホーム網の入口の I-CSCF へ送り、I-CSCF が LIR で利用者の S-CSCF を探します（TS 24.229 5.7.3）。S-CSCF にとっては、利用者に宛てた着信側の MESSAGE です。利用者の条件に着信側のものは無いので、S-CSCF は AS を呼ばず、利用者の登録先へ進みます（TS 24.229 5.4.3.3 の手順 4）。利用者に宛てた SMS のボディの MESSAGE に一致する条件があると、これらの MESSAGE は、送った IP-SM-GW にまた戻ってしまいます（TS 23.218 5.2.3 NOTE 5）。ほかの網から利用者に届くショートメッセージも、MESSAGE では来ません。その網の SC が SGd で IP-SM-GW に渡します。それは [網間接続](interconnect.md) の主題です。
 
 ![IP-SM-GW が UE 2 へ送る 3 通目の MESSAGE は、UE 2 のどの条件にも一致せず、S-CSCF から P-CSCF へ進む](figures/06-sms.ifc.deliver-on.svg)
 
@@ -208,14 +208,14 @@ IP-SM-GW は、この応答を submit report に写します。
 
 SC が配達先を HSS に尋ねたとき、HSS が IP-SM-GW を応答できるのは、IP-SM-GW が前もって自分を HSS に書いているからです。それは利用者の登録のときに起きます（TS 24.341 5.3.3.2）。
 
-1. UE 2 は、REGISTER の Contact に機能タグ `+g.3gpp.smsip` を付けて登録します（TS 24.341 5.3.2.2）。この連絡先が IP でショートメッセージを受けられる、という印です（R1）。
+1. UE 2 は、REGISTER の Contact に機能タグ `+g.3gpp.smsip` を付けて登録します（TS 24.341 5.3.2.2）。この登録先が IP でショートメッセージを受けられる、という印です（R1）。
 2. 登録が済むと、S-CSCF は優先度 0 の条件に従って、IP-SM-GW へ第三者 REGISTER を送ります（TS 24.229 5.4.1.7）。ボディの `<service-info>` に利用者の MSISDN が入ります（R2）。
-3. 第三者 REGISTER には UE の Contact が無いので、UE が機能タグを付けたかは分かりません。そこで IP-SM-GW は、利用者の reg イベントを購読します（TS 24.229 5.7.1.1）。S-CSCF の NOTIFY の reginfo に、連絡先ごとの機能タグが `<unknown-param>` として並びます（R3、R4）。
-4. 機能タグを持つ active の連絡先があれば、IP-SM-GW は Sh の UDR で利用者の IMSI を読み、PUR で自分の番号を HSS に書きます（R5。TS 29.328 6.1.2、7.6.16）。
+3. 第三者 REGISTER には UE の Contact が無いので、UE が機能タグを付けたかは分かりません。そこで IP-SM-GW は、利用者の reg イベントを購読します（TS 24.229 5.7.1.1）。S-CSCF の NOTIFY の reginfo に、登録先ごとの機能タグが `<unknown-param>` として並びます（R3、R4）。
+4. 機能タグを持つ active の登録先があれば、IP-SM-GW は Sh の UDR で利用者の IMSI を読み、PUR で自分の番号を HSS に書きます（R5。TS 29.328 6.1.2、7.6.16）。
 
 R1 から R5 は、手順書とスライドがこの手順に付けている名前です。
 
-3 で届いた NOTIFY から、IP-SM-GW は、購読している利用者の active な登録の中に、`+g.3gpp.smsip` を持つ active の連絡先があるかを調べます（TS 24.341 5.3.3.2）。この判断をする関数 `takesShortMessages` は、[登録の更新、解除、購読、網からの取り消し](registration-lifecycle.md#ip-sm-gw-が-hss-に書く条件) の章で読みました。IP-SM-GW は、この結果が前の NOTIFY から変わったときだけ HSS を更新します。true になれば番号を入れた PUR を、false になれば番号を空にした PUR を送ります。
+3 で届いた NOTIFY から、IP-SM-GW は、購読している利用者の active な登録の中に、`+g.3gpp.smsip` を持つ active の登録先があるかを調べます（TS 24.341 5.3.3.2）。この判断をする関数 `takesShortMessages` は、[登録の更新、解除、購読、網からの取り消し](registration-lifecycle.md#ip-sm-gw-が-hss-に書く条件) の章で読みました。IP-SM-GW は、この結果が前の NOTIFY から変わったときだけ HSS を更新します。true になれば番号を入れた PUR を、false になれば番号を空にした PUR を送ります。
 
 ![IP-SM-GW が PUR で HSS に自分の番号を書く。Data-Reference は 24 の SMSRegistrationInfo で、IP-SM-GW-Number に 12025550199 が入る](figures/06-sms.register.pur.svg)
 
@@ -304,7 +304,7 @@ SRA は IP-SM-GW の名前と MT Correlation ID を返します。SC は TFR（M
 
 ![SC が配達のための SRR で HSS に尋ね、HSS がそれを IP-SM-GW に回し、IP-SM-GW が MT Correlation ID を払い出す。SC は SRA が返した IP-SM-GW へ、その ID で TFR を送る](figures/06-sms.sc-deliver.tfr.svg)
 
-IP-SM-GW は、MT Correlation ID を保存先で IMSI に戻し（`internal/ipsmgw/routing.go` の `recipientOfUserName`）、登録のときに UDR で読んだ IMSI から UE 2 を見つけ、3 通目の MESSAGE を UE 2 の tel URI に宛てて送ります。この MESSAGE には `Accept-Contact: *;+g.3gpp.smsip;require;explicit` が付きます。UE 2 の S-CSCF は、これを UE 2 が登録した連絡先のパラメータと照らし合わせ（RFC 3841 7.2.4）、機能タグを登録していない UE なら送らずに 480 を返します。同じ MESSAGE には `Request-Disposition: no-fork` も付き、利用者の連絡先が複数あっても 1 つだけに送るよう求めます（TS 24.341 5.3.3.4.2、RFC 3841 9.1）。この S-CSCF はプライベートユーザ識別子ごとに連絡先を 1 つしか持たないので、この指示が無くても届く連絡先は同じです。`internal/ue/sms_ims_test.go` の `TestShortMessageToAUEWithoutSMSOverIP` が、MMTel だけを登録した UE への MESSAGE が 480 になり、UE が何も受け取らないことを確かめています。
+IP-SM-GW は、MT Correlation ID を保存先で IMSI に戻し（`internal/ipsmgw/routing.go` の `recipientOfUserName`）、登録のときに UDR で読んだ IMSI から UE 2 を見つけ、3 通目の MESSAGE を UE 2 の tel URI に宛てて送ります。この MESSAGE には `Accept-Contact: *;+g.3gpp.smsip;require;explicit` が付きます。UE 2 の S-CSCF は、これを UE 2 の登録先のパラメータと照らし合わせ（RFC 3841 7.2.4）、機能タグを登録していない UE なら送らずに 480 を返します。同じ MESSAGE には `Request-Disposition: no-fork` も付き、利用者の登録先が複数あっても 1 つだけに送るよう求めます（TS 24.341 5.3.3.4.2、RFC 3841 9.1）。この S-CSCF はプライベートユーザ識別子ごとに登録先を 1 つしか持たないので、この指示が無くても届く登録先は同じです。`internal/ue/sms_ims_test.go` の `TestShortMessageToAUEWithoutSMSOverIP` が、MMTel だけを登録した UE への MESSAGE が 480 になり、UE が何も受け取らないことを確かめています。
 
 UE 2 は 200 を返し、続けて 4 通目の delivery report を送ります。IP-SM-GW は In-Reply-To の Call-ID で配達を見つけ、202 を返します。TFR への応答 TFA は、このときに初めて SC に返ります。そのあとで IP-SM-GW は配達を HSS に報告します。報告は [受信者が受け取れないとき](#受信者が受け取れないとき) と [知らせが無いときの再送と、印の後始末](#知らせが無いときの再送と印の後始末) で見ます。
 
@@ -552,15 +552,15 @@ SC は、待ち行列を配達に回すたびに、まず期限を見ます。
 | 条件 | 判断 | 状態 | 結果 |
 | --- | --- | --- | --- |
 | 登録済みの UE が、Content-Type が `application/vnd.3gpp.sms` の MESSAGE を送る | S-CSCF の `TriggerPoint.matches` が優先度 1 に一致 | なし | Route の先頭に IP-SM-GW を入れて送る |
-| IP-SM-GW が UE に宛てて MESSAGE を送る | 着信側の MESSAGE に一致する条件が無い | なし | AS を呼ばず、利用者の連絡先へ進む |
+| IP-SM-GW が UE に宛てて MESSAGE を送る | 着信側の MESSAGE に一致する条件が無い | なし | AS を呼ばず、利用者の登録先へ進む |
 | UE が送る MESSAGE に IP-SM-GW が応答しない | 優先度 1 の DefaultHandling（SESSION_TERMINATED） | なし | S-CSCF が MESSAGE を終え、UE は失敗の応答を受ける |
 | In-Reply-To の無い MESSAGE が IP-SM-GW に届く | IP-SM-GW の `message` | なし | ボディを読む前に 202 |
 | ボディを RP として読めない | `refuseUndecodable` | なし | 202 のあと、RP-Cause 96 の RP-ERROR を別の MESSAGE で返す |
 | IP-SM-GW が SC に尋ねられない | IP-SM-GW の `submit` | なし | RP-Cause 41 の RP-ERROR の submit report |
 | 受信者の番号を持つ利用者がいない | SC の `checkRecipient` が SRA の DIAMETER_ERROR_USER_UNKNOWN を読む | SC は預からない | OFA で断る。submit report は RP-Cause 1、TP-FCS 0xC3 の RP-ERROR |
 | 受信者の番号を持つ利用者がいる | `checkRecipient` | SC が TP-SCTS を付けて待ち行列に入れる | OFA に SMS-SUBMIT-REPORT。submit report は RP-ACK |
-| UE の active の連絡先に `+g.3gpp.smsip` がある | IP-SM-GW の `takesShortMessages` が真 | IP-SM-GW が IMSI を保存し、PUR で HSS に自分の番号を書く | 待っている SC があれば、HSS がその SC に知らせる |
-| 連絡先に機能タグが無い | `takesShortMessages` が偽 | HSS にその利用者の IP-SM-GW が無い | SC の問い合わせに配達先が返らない |
+| UE の active の登録先に `+g.3gpp.smsip` がある | IP-SM-GW の `takesShortMessages` が真 | IP-SM-GW が IMSI を保存し、PUR で HSS に自分の番号を書く | 待っている SC があれば、HSS がその SC に知らせる |
+| 登録先に機能タグが無い | `takesShortMessages` が偽 | HSS にその利用者の IP-SM-GW が無い | SC の問い合わせに配達先が返らない |
 | SMS-GMSC の SRR で、利用者に配達先がある | HSS の `servingNode` と `routeToServingNode` | なし | 問い合わせを IP-SM-GW に回す。IP-SM-GW が自分のアドレスと MT Correlation ID で応答する |
 | 登録した IP-SM-GW がつながっていないか、DIAMETER_TOO_BUSY を返す | HSS の `forwardToIPSMGW` | なし | 同じ realm のほかの IP-SM-GW に回す。どれも DIAMETER_TOO_BUSY なら最後のその応答を返す。つながった台が無いか、回した先が応答しなければ DIAMETER_UNABLE_TO_DELIVER |
 | SMS-GMSC の SRR で、利用者に配達先が無い（PUR が無いか、UNRI が立っている） | `servingNode` が配達先を返さない | HSS が SC のアドレスを MWD に入れ、UNRI を立てる | SRA は 5550。SC は TFR を送らずに預かる |
