@@ -39,7 +39,7 @@ The AS names the service in the user part of the Request-URI of its INVITE to th
 | --- | --- |
 | `sip:annc@mrfc.ims.mnc001.mcc001.3gppnetwork.org:5060;play=/provisioned/notice` | Play the announcement `notice` once (RFC 4240 3). |
 | `sip:annc@...;play=/provisioned/cat1;repeat=forever` | Play `cat1` until the AS ends the dialog. |
-| `sip:conf=conf-pcn6hpat5alr@mrfc...` | Join the conference `conf-pcn6hpat5alr`, which the first INVITE creates (RFC 4240 5). |
+| `sip:conf=conf-dqbrsch57wy3@mrfc...` | Join the conference `conf-dqbrsch57wy3`, which the first INVITE creates (RFC 4240 5). |
 
 The INVITE for an announcement has no SDP, so the MRFC answers with an offer of the MRFP's termination in its 200, and the AS sends the answer in the ACK. The MRFP starts to play on the ACK (TS 24.229 5.8.2.2.1) and the MRFC ends the dialog with BYE when a play that has an end is over (5.8.3.2.1). The AS therefore chooses the moment the play starts, after the caller is ready for it.
 
@@ -96,15 +96,15 @@ Open the newest file in `captures/` in Wireshark with this display filter:
 UE 1 bars its outgoing calls with `ue xcap set baoc on` and calls UE 2. UE 1's AS bars the call (TS 24.611 4.5.2.4.1), but first plays `notice` (TS 24.628 4.2.4):
 
 ```text
-#361  UE 1   -> P-CSCF C1 INVITE tel:+12025550102
-#525  MMTel  -> MRFC   M  INVITE   sip:annc@mrfc...;play=/provisioned/notice, no SDP
-#546  MRFC   -> MMTel  M  200 OK   SDP offer: the MRFP 172.28.0.86, PCMU, sendonly
-#559  P-CSCF -> UE 1   C1 183      Require: 100rel, P-Early-Media: sendonly, SDP answer from the MRFP
-#564  UE 1   -> P-CSCF C1 PRACK
-#582  MMTel  -> MRFC   M  ACK      SDP answer: UE 1's media, recvonly
-#598  MRFP   -> agw       RTP      PCMU, notice, on to UE 1 (#601)
-#728  MRFC   -> MMTel  M  BYE      notice has played, 1.08 s after the ACK
-#746  P-CSCF -> UE 1   C1 603      Reason: SIP;cause=603;text="Decline"
+#547  UE 1   -> P-CSCF C1 INVITE tel:+12025550102
+#688  MMTel  -> MRFC   M  INVITE   sip:annc@mrfc...;play=/provisioned/notice, no SDP
+#710  MRFC   -> MMTel  M  200 OK   SDP offer: the MRFP 172.28.0.86, PCMU, sendonly
+#723  P-CSCF -> UE 1   C1 183      Require: 100rel, P-Early-Media: sendonly, SDP answer from the MRFP
+#727  UE 1   -> P-CSCF C1 PRACK
+#747  MMTel  -> MRFC   M  ACK      SDP answer: UE 1's media, recvonly
+#763  MRFP   -> agw       RTP      PCMU, notice, on to UE 1 (#766)
+#894  MRFC   -> MMTel  M  BYE      notice has played, 1.11 s after the ACK
+#915  P-CSCF -> UE 1   C1 603      Reason: SIP;cause=603;text="Decline"
 ```
 
 - **The AS waits for the PRACK** before it sends the ACK, so no frame of the announcement is lost before UE 1 has the SDP.
@@ -116,19 +116,19 @@ UE 1 bars its outgoing calls with `ue xcap set baoc on` and calls UE 2. UE 1's A
 The operator provisions the CAT of a user in the HSS (TS 24.182 4.5.2); here the OAM does it, with `PUT /oam/v1/subscriptions/{private identity}/customized-alerting-tone` and `{"tone": "cat1", "active": true}`, which it passes on to the HSS. The user has no standard way to set it (4.8). The terminating AS of UE 2 reads it over Sh for each call (UDR with Service-Indication `Customized-Alerting-Tone`), asks the MRFC for the tone before it sends the INVITE to UE 2, and gives it to UE 1 while UE 2 rings (TS 24.182 4.5.5.3.7):
 
 ```text
-#1288 12.471 UE 1   -> P-CSCF C1 INVITE tel:+12025550102
-#1489 12.530 MMTel  -> MRFC   M  INVITE   sip:annc@mrfc...;play=/provisioned/cat1;repeat=forever
-#1497 12.532 MRFC   -> MMTel  M  200 OK   SDP offer of the MRFP
-#1517 12.539 P-CSCF -> UE 2   C3 INVITE
-#1560 12.543 P-CSCF -> UE 1   C1 183      UE 2's answer with the precondition table, as it came
-#1627 12.558 UE 2   -> P-CSCF C3 180      UE 2 alerts its user
-#1670 12.572 P-CSCF -> UE 1   C1 UPDATE   P-Early-Media: sendonly, SDP of the MRFP: sendonly, a=content:g.3gpp.cat
-#1695 12.577 MMTel  -> MRFC   M  ACK      the tone starts
-#1795 12.600 MRFP   -> agw       RTP      cat1, on to UE 1 (#1796)
-#2105 15.540 UE 2   -> P-CSCF C3 200 OK   UE 2 answers
-#2137 15.551 MMTel  -> MRFC   M  BYE      the tone stops
-#2175 15.573 P-CSCF -> UE 1   C1 UPDATE   SDP of UE 2: UE 1's media moves to UE 2
-#2221 15.580 P-CSCF -> UE 1   C1 200 OK   (INVITE)
+#1564  8.738 UE 1   -> P-CSCF C1 INVITE tel:+12025550102
+#1763  8.771 MMTel  -> MRFC   M  INVITE   sip:annc@mrfc...;play=/provisioned/cat1;repeat=forever
+#1771  8.773 MRFC   -> MMTel  M  200 OK   SDP offer of the MRFP
+#1792  8.777 P-CSCF -> UE 2   C3 INVITE
+#1836  8.781 P-CSCF -> UE 1   C1 183      UE 2's answer with the precondition table, as it came
+#1898  8.789 UE 2   -> P-CSCF C3 180      UE 2 alerts its user
+#1944  8.795 P-CSCF -> UE 1   C1 UPDATE   P-Early-Media: sendonly, SDP of the MRFP: sendonly, a=content:g.3gpp.cat
+#1968  8.799 MMTel  -> MRFC   M  ACK      the tone starts
+#2068  8.820 MRFP   -> agw       RTP      cat1, on to UE 1 (#2069)
+#2390 11.777 UE 2   -> P-CSCF C3 200 OK   UE 2 answers
+#2415 11.781 MMTel  -> MRFC   M  BYE      the tone stops
+#2459 11.787 P-CSCF -> UE 1   C1 UPDATE   SDP of UE 2: UE 1's media moves to UE 2
+#2512 11.792 P-CSCF -> UE 1   C1 200 OK   (INVITE)
 ```
 
 The BYE near the bottom ends the ringback dialog with the MRFC. The following UPDATE carries UE 2’s SDP: UE 1 switches from the tone to the party that answered.
@@ -145,16 +145,16 @@ Then the script switches the tone off (`"active": false`) and calls again. UE 2'
 phone1 calls phone2; then phone3 calls phone1. IR.92 asks the UE, not the network, to handle the waiting call (2.3.4):
 
 ```text
-#4772 29.049 phone1   -> P-CSCF A1 INVITE tel:+12025550102
-#5171 30.097 P-CSCF -> phone1   A1 200 OK   phone2 answered
-#5869 34.181 phone3   -> P-CSCF    INVITE tel:+12025550101
-#5986 34.212 P-CSCF -> phone1   A2 INVITE
-#6093 34.228 phone1   -> P-CSCF A2 180      Alert-Info: <urn:alert:service:call-waiting>
-#6134 34.232 P-CSCF -> phone3      180      without that Alert-Info
-#6278 38.256 phone1   -> P-CSCF A1 INVITE   re-INVITE, a=sendonly: phone2 on hold
-#6389 38.277 phone1   -> P-CSCF A2 200 OK   phone1 answers phone3
-#7172 42.361 phone1   -> P-CSCF A2 INVITE   Swap: phone3 on hold
-#7283 42.394 phone1   -> P-CSCF A1 INVITE   Swap: phone2 back, a=sendrecv
+#5176 22.239 phone1   -> P-CSCF A1 INVITE tel:+12025550102
+#5609 23.269 P-CSCF -> phone1   A1 200 OK   phone2 answered
+#6320 27.322 phone3   -> P-CSCF    INVITE tel:+12025550101
+#6443 27.345 P-CSCF -> phone1   A2 INVITE
+#6556 27.362 phone1   -> P-CSCF A2 180      Alert-Info: <urn:alert:service:call-waiting>
+#6593 27.364 P-CSCF -> phone3      180      without that Alert-Info
+#6763 31.786 phone1   -> P-CSCF A1 INVITE   re-INVITE, a=sendonly: phone2 on hold
+#6888 31.800 phone1   -> P-CSCF A2 200 OK   phone1 answers phone3
+#7771 37.996 phone1   -> P-CSCF A2 INVITE   Swap: phone3 on hold
+#7885 38.011 phone1   -> P-CSCF A1 INVITE   Swap: phone2 back, a=sendrecv
 ```
 
 - **phone1 rings with the call-waiting Alert-Info** (TS 24.615 4.5.5.3.2, RFC 7462) and does not answer by itself.
@@ -163,28 +163,28 @@ phone1 calls phone2; then phone3 calls phone1. IR.92 asks the UE, not the networ
 
 ## A conference of three
 
-phone1 has two answered calls and presses **Merge**. It creates a conference at the conference factory URI and asks the focus, the MMTel AS, to bring each peer in with a REFER whose Refer-To carries a Replaces of phone1's call with that peer (TS 24.147 5.3.1.3.3, option 2b, which IR.92 2.3.3 asks for). This ladder comes from the capture of another run than the one of call waiting and hold above, so its frame numbers and times do not follow on from those:
+phone1 has two answered calls and presses **Merge**. It creates a conference at the conference factory URI and asks the focus, the MMTel AS, to bring each peer in with a REFER whose Refer-To carries a Replaces of phone1's call with that peer (TS 24.147 5.3.1.3.3, option 2b, which IR.92 2.3.3 asks for):
 
 ```text
-#7480 40.121 phone1   -> P-CSCF F  INVITE sip:mmtel@conf-factory.ims.mnc001.mcc001.3gppnetwork.org
-#7511 40.131 MMTel  -> MRFC   M1 INVITE sip:conf=conf-o47ha7ifxyni@mrfc..., with phone1's offer
-#7534 40.136 P-CSCF -> phone1   F  200 OK  Contact: <sip:conf-o47ha7ifxyni@conf.ims.mnc001.mcc001.3gppnetwork.org>;isfocus
-#7549 40.138 phone1   -> P-CSCF F  SUBSCRIBE sip:conf-o47ha7ifxyni@conf...  Event: conference
-#7565 40.142 S-CSCF -> DNS       NAPTR? conf.ims.mnc001.mcc001.3gppnetwork.org
-#7568 40.143 DNS    -> S-CSCF    SRV _sip._udp.conf...: 5060 mmtel.ims.mnc001.mcc001.3gppnetwork.org
-#7571 40.144 S-CSCF -> MMTel  F  SUBSCRIBE sip:conf-o47ha7ifxyni@conf...
-#7602 40.150 phone1   -> P-CSCF F  REFER   Refer-To: <sip:+12025550102@...;user=phone?Replaces=...>
-#7635 40.156 P-CSCF -> phone1   F  200 OK  (REFER), not 202
-#7662 40.164 MMTel  -> MRFC   M2 INVITE sip:conf=conf-o47ha7ifxyni@mrfc..., no SDP
-#7667 40.165 MRFC   -> MMTel  M2 200 OK  SDP offer of a new termination of the MRFP
-#7712 40.179 P-CSCF -> phone2      INVITE  Replaces: phone2's call with phone1, the MRFP's offer
-#7716 40.180 phone2   -> P-CSCF    183     phone2's answer
-#7825 40.196 phone2   -> P-CSCF    200 OK  without SDP
-#7867 40.201 phone2   -> P-CSCF    BYE     the call that was replaced
-#7887 40.204 MMTel  -> MRFC   M2 ACK     phone2's answer from its 183
-#7943 40.213 P-CSCF -> phone1   F  NOTIFY  Event: conference, phone1 and phone2
-#8040 40.225 phone1   -> P-CSCF F  REFER   the same for phone3
-#8398 40.306 P-CSCF -> phone1   F  NOTIFY  Event: conference, three users
+#8090 40.809 phone1   -> P-CSCF F  INVITE sip:mmtel@conf-factory.ims.mnc001.mcc001.3gppnetwork.org
+#8122 40.816 MMTel  -> MRFC   M1 INVITE sip:conf=conf-dqbrsch57wy3@mrfc..., with phone1's offer
+#8146 40.821 P-CSCF -> phone1   F  200 OK  Contact: <sip:conf-dqbrsch57wy3@conf.ims.mnc001.mcc001.3gppnetwork.org>;isfocus
+#8155 40.822 phone1   -> P-CSCF F  SUBSCRIBE sip:conf-dqbrsch57wy3@conf...  Event: conference
+#8174 40.825 S-CSCF -> DNS       NAPTR? conf.ims.mnc001.mcc001.3gppnetwork.org
+#8180 40.826 DNS    -> S-CSCF    SRV _sip._udp.conf...: 5060 mmtel.ims.mnc001.mcc001.3gppnetwork.org
+#8183 40.826 S-CSCF -> MMTel  F  SUBSCRIBE sip:conf-dqbrsch57wy3@conf...
+#8210 40.829 phone1   -> P-CSCF F  REFER   Refer-To: <sip:+12025550102@...;user=phone?Replaces=...>
+#8244 40.833 P-CSCF -> phone1   F  200 OK  (REFER), not 202
+#8271 40.837 MMTel  -> MRFC   M2 INVITE sip:conf=conf-dqbrsch57wy3@mrfc..., no SDP
+#8276 40.838 MRFC   -> MMTel  M2 200 OK  SDP offer of a new termination of the MRFP
+#8356 40.855 P-CSCF -> phone2      INVITE  Replaces: phone2's call with phone1, the MRFP's offer
+#8360 40.856 phone2   -> P-CSCF    183     phone2's answer
+#8499 40.869 phone2   -> P-CSCF    200 OK  without SDP
+#8539 40.873 phone2   -> P-CSCF    BYE     the call that was replaced
+#8562 40.875 MMTel  -> MRFC   M2 ACK     phone2's answer from its 183
+#8619 40.879 P-CSCF -> phone1   F  NOTIFY  Event: conference, phone1 and phone2
+#8631 40.880 phone1   -> P-CSCF F  REFER   the same for phone3
+#9198 40.934 P-CSCF -> phone1   F  NOTIFY  Event: conference, three users
 ```
 
 - **The conference URI is a public service identity (PSI) of the home network** (TS 23.228 4.3.6), `sip:conf-<id>@conf.ims.mnc001.mcc001.3gppnetwork.org`. The operator defines its domain, and it has no port, which a PSI that may leave the network should not have (TS 23.003 13.5). It names no node: the subdomain `conf` stands for the conferences of the AS. The NAPTR and SRV records of the subdomain lead to the AS that hosts them (`deploy/compose/dns`), so the S-CSCF finds the focus as it finds any host, by RFC 3263: for the SUBSCRIBE of phone1, and for each request within a dialog with the focus. This is the subdomain way of TS 23.228 5.4.12.3. A request from another network comes in through the I-CSCF, which knows the subdomain (`psi_subdomains` in `deploy/compose/icscf.yaml`) and sends the request by DNS too, without asking the HSS (TS 24.229 5.3.2.1 step 3). A conference lives on one instance of the AS, with its dialogs. With several instances, each would have a subdomain of its own, so that DNS sends the requests of a conference to the instance that has it.
@@ -230,22 +230,22 @@ phone1 has two answered calls and presses **Merge**. It creates a conference at 
 
 ## How the focus invites a peer
 
-The INVITE that brings phone2 in (#7712 above) does not go straight from the AS to phone2. The focus sends it to the S-CSCF, which routes it as it routes a call of a user:
+The INVITE that brings phone2 in (#8356 above) does not go straight from the AS to phone2. The focus sends it to the S-CSCF, which routes it as it routes a call of a user:
 
 ```text
 focus    S-CSCF   HSS      I-CSCF   MMTel AS  P-CSCF   phone2
                                     services
  |        |        |        |        |         |        |  INVITE tel:+12025550102 with Replaces, Route: <sip:scscf...;lr;orig>,
- |        |        |        |        |         |        |  P-Asserted-Identity: <sip:conf-o47ha7ifxyni@conf...>
+ |        |        |        |        |         |        |  P-Asserted-Identity: <sip:conf-dqbrsch57wy3@conf...>
  |------->|        |        |        |         |        |
- |        |------->|        |        |         |        |  SAR UNREGISTERED_USER, sip:conf-o47ha7ifxyni@conf...
+ |        |------->|        |        |         |        |  SAR UNREGISTERED_USER, sip:conf-dqbrsch57wy3@conf...
  |        |<-------|        |        |         |        |  SAA, the profile of the PSI user, with no iFCs
  |        |---------------->|        |         |        |  INVITE sip:+12025550102@ims...;user=phone, from ENUM
  |        |<----------------|        |         |        |  after the LIR: to the S-CSCF of phone2
  |        |------------------------->|         |        |  P-Served-User: phone2;sescase=term
  |        |<-------------------------|         |        |  the INVITE of the B2BUA
  |        |----------------------------------->|        |
- |        |        |        |        |         |------->|  INVITE, Contact: <sip:conf-o47ha7ifxyni@conf...>;isfocus
+ |        |        |        |        |         |------->|  INVITE, Contact: <sip:conf-dqbrsch57wy3@conf...>;isfocus
 ```
 
 - **The focus is an originating UA on behalf of the conference URI** (TS 24.147 5.3.2.2.1, TS 24.229 5.7.3). The conference URI is a PSI that the AS hosts. It is in P-Asserted-Identity, where TS 24.147 5.3.2.5.4 step 2 puts it, and it is also the identity that the S-CSCF serves. The AS does not route the INVITE itself: it puts the S-CSCF on top of Route with the `orig` parameter. That S-CSCF is the one that brought phone1's INVITE to the factory URI.
@@ -260,13 +260,13 @@ A participant that has left can come back while the conference goes on. It sends
 ```text
 phone2     P-CSCF   S-CSCF   MMTel AS              MRFC
                            services  focus
- | INVITE sip:conf-o47ha7ifxyni@conf...            |
+ | INVITE sip:conf-dqbrsch57wy3@conf...            |
  |-------->|------->|------->|        |            |  P-Served-User: phone2;sescase=orig
  |         |        |<-------|        |            |  the INVITE of the B2BUA, to the same URI
  |         |        |---------------->|            |  by DNS, without P-Served-User
- |         |        |        |        |----------->|  INVITE sip:conf=conf-o47ha7ifxyni@mrfc..., phone2's offer
+ |         |        |        |        |----------->|  INVITE sip:conf=conf-dqbrsch57wy3@mrfc..., phone2's offer
  |         |        |        |        |<-----------|  200 OK, the answer of the MRFP
- |         |        |<----------------|            |  200 OK, Contact: <sip:conf-o47ha7ifxyni@conf...>;isfocus
+ |         |        |<----------------|            |  200 OK, Contact: <sip:conf-dqbrsch57wy3@conf...>;isfocus
  |         |        |------->|        |            |
  |<--------|<-------|<-------|        |            |  200 OK, the same Contact
 ```
