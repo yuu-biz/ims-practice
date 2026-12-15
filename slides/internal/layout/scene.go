@@ -349,12 +349,25 @@ func placeFields(fields []eventFields, x, y, width float64) []Element {
 }
 
 // The sizes of the text of a diagram on a page, in points. They follow
-// the scale of the diagram, but no further down than these.
+// the scale of the diagram, but no further down than these, unless the
+// text would then be wider than its box (fitWidth).
 const (
 	minNodeSize  = 11.0
 	minRoleSize  = 8.0
 	minLabelSize = 9.0
 )
+
+// fitWidth is size, or smaller if the text needs it to stay on one line
+// of width. The boxes of the nodes follow the scale of the diagram all
+// the way down, and the least sizes above do not: a role at its least
+// size would wrap in a small box and run out of it, and so would the
+// words of a process.
+func fitWidth(text string, size, width float64, bold bool) float64 {
+	if w, limit := textWidth(text, size, false, bold), width*fillLimit; w > limit {
+		return math.Floor(size*limit/w*10) / 10
+	}
+	return size
+}
 
 // The sizes of the text of the inside of a node on a page, in points, at
 // the least, and the room around the name of a part, in diagram units.
@@ -411,7 +424,7 @@ func drawDiagram(diagram *Diagram, scene *deck.Scene, n int, camera Box, k, x, y
 			g.Elements = append(g.Elements,
 				&Line{Name: "lifeline " + l.ID, X1: lx, Y1: ly1, X2: lx, Y2: ly2, Color: Colors.ColorDimLine, Width: 1},
 				&TextBox{Name: "node " + l.ID, X: hx, Y: hy, W: hw, H: hh, Fill: fill, Line: line, Round: true, Anchor: AnchorMiddle,
-					Paragraphs: headParagraphs(l, nodeSize*0.8, roleSize*l.RoleSize/DiagramRoleSize, color)})
+					Paragraphs: headParagraphs(l, fitWidth(l.Label, nodeSize*0.8, hw, true), fitWidth(deck.PlainText(l.Role), roleSize*l.RoleSize/DiagramRoleSize, hw, false), color)})
 		}
 	}
 	for _, n := range diagram.Nodes {
@@ -433,11 +446,14 @@ func drawDiagram(diagram *Diagram, scene *deck.Scene, n int, camera Box, k, x, y
 		if n.NameSize > 0 {
 			nameSize = math.Round(nodeSize*n.NameSize/DiagramNodeSize*2) / 2
 		}
+		const inset = 2
+		nameSize = fitWidth(n.Label, nameSize, bw-2*inset, true)
 		paragraphs := []Paragraph{{Runs: []Run{{Text: n.Label}}, Size: nameSize, LineHeight: lineHeight(nameSize, lineHeightTitle), Color: color, Bold: true, Align: AlignCenter}}
 		if len(n.Role) > 0 {
+			roleSize := fitWidth(deck.PlainText(n.Role), roleSize, bw-2*inset, false)
 			paragraphs = append(paragraphs, Paragraph{Runs: runsOf([][]deck.Span{n.Role}), Size: roleSize, LineHeight: lineHeight(roleSize, lineHeightText), Color: Colors.ColorMuted, Align: AlignCenter})
 		}
-		g.Elements = append(g.Elements, &TextBox{Name: "node " + n.ID, X: bx, Y: by, W: bw, H: bh, Inset: 2, Fill: fill, Line: line, LineWidth: width, Round: true, Anchor: AnchorMiddle, Paragraphs: paragraphs})
+		g.Elements = append(g.Elements, &TextBox{Name: "node " + n.ID, X: bx, Y: by, W: bw, H: bh, Inset: inset, Fill: fill, Line: line, LineWidth: width, Round: true, Anchor: AnchorMiddle, Paragraphs: paragraphs})
 	}
 	open := diagram.Opens[n]
 	var later []EventShape
@@ -480,8 +496,10 @@ func drawEvent(view deck.View, e EventShape, step deck.Step, at func(float64, fl
 			if active {
 				lineW = 1.75
 			}
-			out = append(out, &TextBox{Name: "event " + e.ID, X: bx, Y: by, W: bw, H: bh, Inset: 2, Fill: Colors.ColorProcessFill, Line: Colors.ColorProcessLine, LineWidth: lineW, Round: true, Anchor: AnchorMiddle,
-				Paragraphs: []Paragraph{{Runs: []Run{{Text: e.LabelText()}}, Size: labelSize * 0.9, LineHeight: lineHeight(labelSize*0.9, lineHeightText), Color: labelColor, Bold: active, Align: AlignCenter}}})
+			const inset = 2
+			size := fitWidth(e.LabelText(), labelSize*0.9, bw-2*inset, active)
+			out = append(out, &TextBox{Name: "event " + e.ID, X: bx, Y: by, W: bw, H: bh, Inset: inset, Fill: Colors.ColorProcessFill, Line: Colors.ColorProcessLine, LineWidth: lineW, Round: true, Anchor: AnchorMiddle,
+				Paragraphs: []Paragraph{{Runs: []Run{{Text: e.LabelText()}}, Size: size, LineHeight: lineHeight(size, lineHeightText), Color: labelColor, Bold: active, Align: AlignCenter}}})
 			return out
 		}
 		x1, y1 := at(e.X1, e.Y1)
