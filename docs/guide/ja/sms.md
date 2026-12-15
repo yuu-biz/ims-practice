@@ -728,7 +728,7 @@ TFA のあとで、ID と一緒に持っている経路の問い合わせの MSI
 
 IP-SM-GW が 1 つの SIP トランザクションより長く持つものは、すべて保存先にあります。配達の報告を待っている配達と、報告をあきらめる時刻、それに利用者の登録状態への購読です。商用の網は、フィルタ条件がサーバーとして書く 1 つの名前の後ろに IP-SM-GW を何台も置き、DNS が新しい要求を振り分けます。保存先にあるものはどれも 1 台に結び付いていないので、配達の報告は DNS が導いた台に届き、NOTIFY も同じです。SUBSCRIBE の Contact はその 1 つの名前で、1 台を指していません。運用者が外した台に残るのは、その時点で手元にある仕事だけです。
 
-この操作のために、IP-SM-GW のノードはポート 8085 で保守用の API を出します。`deploy/compose/ipsmgw.yaml` の `maintenance` の節が決める待ち受けです。この API はパスワードを求めないので、ポートをホストに公開していません。要求は IP-SM-GW のコンテナの中から送ります。administrative state の値は TS 28.622 5.3.1 のものです。`UNLOCKED` は新しい仕事を受け、`SHUTTINGDOWN` は受け持っているものだけを扱い、`LOCKED` は何も受けません。
+この操作のために、IP-SM-GW のノードはポート 8085 で保守用の API を出します。`deploy/compose/ipsmgw.yaml` の `maintenance` の節が決める待ち受けです。この API はパスワードを求めないので、ポートをホストに公開していません。要求は IP-SM-GW のコンテナの中から送ります。管理上の状態（administrative state）の値は TS 28.622 5.3.1 のものです。`UNLOCKED` は新しい仕事を受け、`SHUTTINGDOWN` は受け持っているものだけを扱い、`LOCKED` は何も受けません。
 
 1. IP-SM-GW を shut down します。
 
@@ -856,7 +856,7 @@ TFA が届かなかったためにサービスセンタが送り直した TFR �
 
 Wireshark では `sip.Status-Code == 503 && ip.src == 172.28.0.70` で IP-SM-GW の 503 が見られます。PUT の要求はコンテナのループバックを通るので、キャプチャには入りません。
 
-administrative state はノードのプロセスにあります。起動し直したノードは `UNLOCKED` です。`scripts/e2e-maintenance-sms.sh` がこの手順を実行し、キャプチャを確かめます。
+管理上の状態はノードのプロセスにあります。起動し直したノードは `UNLOCKED` です。`scripts/e2e-maintenance-sms.sh` がこの手順を実行し、キャプチャを確かめます。
 
 ## サービスセンタを運用から外す
 
@@ -935,7 +935,7 @@ administrative state はノードのプロセスにあります。起動し直�
 
 Wireshark では `diameter.cmd.code == 282 && ip.src == 172.28.0.71` でサービスセンタの DPR が見られます。PUT の要求はコンテナのループバックを通るので、キャプチャには入りません。
 
-administrative state はノードのプロセスにあります。起動し直したノードは `UNLOCKED` です。`scripts/e2e-maintenance-sms.sh` がこの手順を実行し、キャプチャを確かめます。
+管理上の状態はノードのプロセスにあります。起動し直したノードは `UNLOCKED` です。`scripts/e2e-maintenance-sms.sh` がこの手順を実行し、キャプチャを確かめます。
 
 ## ボディを読む
 

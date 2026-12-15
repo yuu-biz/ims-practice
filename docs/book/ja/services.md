@@ -14,7 +14,7 @@ iFC の条件を評価する関数、AS がサービスを動かす順、転送�
 | --- | --- | --- |
 | MMTel AS | `mmtel` | 電話の付加サービス。識別子の通知と非通知、着信転送、規制、割込通話と保留。Ut での設定。会議のフォーカス。 |
 | IP-SM-GW | `ipsmgw` | SIP の MESSAGE で運ぶショートメッセージと、SMS の網のサービスセンタ（SC）とのあいだの橋渡し。 |
-| MRF | `mrfc` と `mrfp` | 網が自分で流す音声。音声ガイダンス、呼び出し音、会議の混ぜ合わせ。MMTel AS が頼む。 |
+| MRF | `mrfc` と `mrfp` | 網が自分で流す音声。音声ガイダンス、呼び出し音、会議の混合。MMTel AS が頼む。 |
 
 MRF は iFC で呼ばれるサーバーではありません。MMTel AS が自分の判断で MRF に頼みます。この章では、AS が使うリソースとしてまとめて扱います。
 
@@ -60,7 +60,7 @@ MRF は 2 つに分かれます。MRFC は SIP を話し、AS からの INVITE �
 | --- | --- |
 | `sip:annc@mrfc...;play=/provisioned/notice` | 音声ガイダンス `notice` を 1 回流す |
 | `sip:annc@mrfc...;play=/provisioned/cat1;repeat=forever` | AS がやめるまで呼び出し音 `cat1` を流し続ける |
-| `sip:conf=conf-...@mrfc...` | 会議の混ぜ合わせに加わる |
+| `sip:conf=conf-...@mrfc...` | 会議の混合に加わる |
 
 流すと決めるのは AS で、流すのは MRFP です。この分け方で、どの通話にいつ音声を流すかの判断は、利用者の設定を読む AS の中にまとまります。詳しくは [MRF の音声ガイダンス、呼び出し音、会議](mrf.md) の章にあります。
 
