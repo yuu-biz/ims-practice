@@ -61,7 +61,7 @@ xcap() {
 	local service="$1" flags
 	shift
 	mapfile -t flags < <(flags_of "$service")
-	docker compose run --no-deps --rm "$service" xcap "${flags[@]}" "$@" 2>&1
+	docker compose run --rm "$service" xcap "${flags[@]}" "$@" 2>&1
 }
 # set_service WHO UE NAME on|off [TARGET] changes one service of that UE
 # and checks that the settings say so afterwards.
