@@ -47,7 +47,7 @@ AS は、MRFC に送る INVITE の Request-URI のユーザー部でサービス
 | --- | --- |
 | `sip:annc@mrfc...:5060;play=/provisioned/notice` | `notice` を 1 回流します。 |
 | `sip:annc@...;play=/provisioned/cat1;repeat=forever` | AS がダイアログを終えるまで `cat1` を流し続けます。 |
-| `sip:conf=conf-pcn6hpat5alr@mrfc...` | その会議に加わります。最初の INVITE が会議を作ります。 |
+| `sip:conf=conf-dqbrsch57wy3@mrfc...` | その会議に加わります。最初の INVITE が会議を作ります。 |
 
 `annc` は再生、`conf=` は会議への参加です（RFC 4240 3、5）。`play=` は MRFP の設定にあるファイルの名前で、`deploy/compose/mrfp.yaml` が `notice`、`cat1`、`cat2` を `deploy/announcements` の WAV ファイルに対応させます。AS がこの URI を作るのは次の関数です。
 
@@ -171,22 +171,22 @@ AS の手順は次の部分です。
 
 AS が PRACK を待ってから ACK を送るのは、UE 1 が SDP を受け取る前に、音声ガイダンスのフレームが失われないようにするためです。UE 1 は 183 の SDP を読むまで、どのアドレスから何が届くかを知りません。ACK を先に送ると、MRFP が流し始めた最初のフレームを UE 1 が捨てるかもしれません。
 
-![notice を流し終えた MRFC が、ACK から 1.08 秒後に BYE を送る](figures/08-mrf.announce.bye.svg)
+![notice を流し終えた MRFC が、ACK から 1.11 秒後に BYE を送る](figures/08-mrf.announce.bye.svg)
 
-終わりのある再生が済むと、MRFC が BYE でダイアログを終えます（TS 24.229 5.8.3.2.1）。手順書のキャプチャでは、AS の ACK から MRFC の BYE までが 1.08 秒です。`notice` の WAV ファイルの長さと同じで、再生が終わると MRFC が BYE を送るからです。
+終わりのある再生が済むと、MRFC が BYE でダイアログを終えます（TS 24.229 5.8.3.2.1）。手順書のキャプチャでは、AS の ACK から MRFC の BYE までが 1.11 秒です。`notice` の WAV ファイルの長さは 1.08 秒で、再生が終わると MRFC が BYE を送るからです。
 
 ![BYE を受けた AS は、Reason を付けた 603 で UE 1 の通話を断る](figures/08-mrf.announce.reject.svg)
 
 BYE を受けた AS は、`Reason: SIP;cause=603;text="Decline"` を付けた 603 を返します。発信者にはすでに early dialog があるので、断る理由をそこで伝えます（TS 24.628 4.2.4）。
 
 ```text
-#525  MMTel  -> MRFC   M  INVITE   sip:annc@mrfc...;play=/provisioned/notice, no SDP
-#546  MRFC   -> MMTel  M  200 OK   SDP offer: the MRFP 172.28.0.86, PCMU, sendonly
-#559  P-CSCF -> UE 1   C1 183      Require: 100rel, P-Early-Media: sendonly, SDP answer from the MRFP
-#564  UE 1   -> P-CSCF C1 PRACK
-#582  MMTel  -> MRFC   M  ACK      SDP answer: UE 1's media, recvonly
-#728  MRFC   -> MMTel  M  BYE      notice has played, 1.08 s after the ACK
-#746  P-CSCF -> UE 1   C1 603      Reason: SIP;cause=603;text="Decline"
+#688  MMTel  -> MRFC   M  INVITE   sip:annc@mrfc...;play=/provisioned/notice, no SDP
+#710  MRFC   -> MMTel  M  200 OK   SDP offer: the MRFP 172.28.0.86, PCMU, sendonly
+#723  P-CSCF -> UE 1   C1 183      Require: 100rel, P-Early-Media: sendonly, SDP answer from the MRFP
+#727  UE 1   -> P-CSCF C1 PRACK
+#747  MMTel  -> MRFC   M  ACK      SDP answer: UE 1's media, recvonly
+#894  MRFC   -> MMTel  M  BYE      notice has played, 1.11 s after the ACK
+#915  P-CSCF -> UE 1   C1 603      Reason: SIP;cause=603;text="Decline"
 ```
 
 この並びは手順書の、スクリプトを 1 回動かしたときのキャプチャから写したものです。フレームの番号は実行ごとに変わります。
@@ -453,7 +453,7 @@ MRF のリソースは、MRFC とのダイアログと同じあいだだけあ�
 | 会議の URI | ホーム網の PSI（TS 23.228 4.3.6）。ドメインは事業者が決める。網の外に出うる PSI にはポート番号を付けないほうがよい（TS 23.003 13.5） | `sip:conf-<id>@conf.ims.mnc001.mcc001.3gppnetwork.org`。ノードの名前とポート番号を含まない |
 | フォーカスの見つけ方 | RFC 3263 の DNS（TS 23.228 5.4.12.3） | NAPTR と SRV が会議を受け持つ AS を指す。S-CSCF は HSS に問い合わせない |
 
-この章のフレームの並びと 1.08 秒は手順書のキャプチャの値で、図はこの構成の動きの模式図です。どちらも説明のための例で、標準が決める値ではありません。
+この章のフレームの並びと 1.11 秒は手順書のキャプチャの値で、図はこの構成の動きの模式図です。どちらも説明のための例で、標準が決める値ではありません。
 
 ## 簡略化していること
 
@@ -478,7 +478,7 @@ PCMU だけなのは、会議で混ぜるのが復号した音声で、このリ
 - `internal/agw/mix_test.go` の `TestConferenceTakesEachPacketDuration`。10、20、30、40、240 ms のパケットを送る参加者の音声が、サンプルを 1 つも欠かさず、送った順に、20 ms のパケットでほかの参加者に届くことを確かめます。`TestConferenceKeepsEverySampleWhenThePacketsChangeLength` は、240 ms や 40 ms から 10 ms に、10 ms から 40 ms にパケットの長さを変えても同じであることを確かめます。`TestConferencePadsTheTailOnceAndMixesAgain` は、参加者が止まったときに残る半分のフレームが、後ろを無音で埋めて 1 回だけ送られることを確かめます。`TestConferenceDropsWhatABurstBringsBeyondTheJitter` は、まとめて届いた 20 個のパケットのうち、聞こえるのは最後のものとその前の 40 ms だけであることを確かめます。`TestConferenceDropsAPacketBeyondMaxptime` は、240 ms より長いパケットが誰にも聞こえないことを確かめます。
 - `internal/mrfc` と `internal/netann` のパッケージの試験。MRFC と、RFC 4240 の Request-URI の読み方を確かめます。
 
-1.08 秒とフレームの並びは、手順書のキャプチャから写した値です。著者がこの章のために測ったものではありません。図は手順書から描いたこの構成の動きの模式図で、キャプチャそのものではありません。
+1.11 秒とフレームの並びは、手順書のキャプチャから写した値です。著者がこの章のために測ったものではありません。図は手順書から描いたこの構成の動きの模式図で、キャプチャそのものではありません。
 
 ## 手順書とスライドで見る
 

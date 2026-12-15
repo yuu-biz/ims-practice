@@ -47,7 +47,7 @@ The AS names the service in the user part of the Request-URI of its INVITE to th
 | --- | --- |
 | `sip:annc@mrfc...:5060;play=/provisioned/notice` | Play `notice` once. |
 | `sip:annc@...;play=/provisioned/cat1;repeat=forever` | Play `cat1` until the AS ends the dialog. |
-| `sip:conf=conf-pcn6hpat5alr@mrfc...` | Join that conference, which the first INVITE creates. |
+| `sip:conf=conf-dqbrsch57wy3@mrfc...` | Join that conference, which the first INVITE creates. |
 
 `annc` plays, and `conf=` joins a conference (RFC 4240 3, 5). `play=` names a file in the configuration of the MRFP: `deploy/compose/mrfp.yaml` maps `notice`, `cat1` and `cat2` to the WAV files of `deploy/announcements`. The AS builds this URI in the following function.
 
@@ -171,22 +171,22 @@ These are the steps of the AS.
 
 The AS waits for the PRACK before it sends the ACK so that no frame of the announcement is lost before UE 1 has the SDP. Until UE 1 has read the SDP of the 183, it does not know where audio will come from. With the ACK first, UE 1 could drop the first frames that the MRFP plays.
 
-![The MRFC sends a BYE 1.08 s after the ACK, once notice has played](figures/08-mrf.announce.bye.svg)
+![The MRFC sends a BYE 1.11 s after the ACK, once notice has played](figures/08-mrf.announce.bye.svg)
 
-When a play of limited length ends, the MRFC ends the dialog with a BYE (TS 24.229 5.8.3.2.1). In the capture of the guide, the AS's ACK to the MRFC's BYE takes 1.08 s. That is the length of the WAV file of `notice`: the MRFC sends the BYE when the play ends.
+When a play of limited length ends, the MRFC ends the dialog with a BYE (TS 24.229 5.8.3.2.1). In the capture of the guide, the AS's ACK to the MRFC's BYE takes 1.11 s. The WAV file of `notice` is 1.08 s long: the MRFC sends the BYE when the play ends.
 
 ![On the BYE, the AS rejects UE 1's call with a 603 that carries a Reason](figures/08-mrf.announce.reject.svg)
 
 On the BYE, the AS answers 603 with `Reason: SIP;cause=603;text="Decline"`. The caller has an early dialog already, so the reason for the rejection goes there (TS 24.628 4.2.4).
 
 ```text
-#525  MMTel  -> MRFC   M  INVITE   sip:annc@mrfc...;play=/provisioned/notice, no SDP
-#546  MRFC   -> MMTel  M  200 OK   SDP offer: the MRFP 172.28.0.86, PCMU, sendonly
-#559  P-CSCF -> UE 1   C1 183      Require: 100rel, P-Early-Media: sendonly, SDP answer from the MRFP
-#564  UE 1   -> P-CSCF C1 PRACK
-#582  MMTel  -> MRFC   M  ACK      SDP answer: UE 1's media, recvonly
-#728  MRFC   -> MMTel  M  BYE      notice has played, 1.08 s after the ACK
-#746  P-CSCF -> UE 1   C1 603      Reason: SIP;cause=603;text="Decline"
+#688  MMTel  -> MRFC   M  INVITE   sip:annc@mrfc...;play=/provisioned/notice, no SDP
+#710  MRFC   -> MMTel  M  200 OK   SDP offer: the MRFP 172.28.0.86, PCMU, sendonly
+#723  P-CSCF -> UE 1   C1 183      Require: 100rel, P-Early-Media: sendonly, SDP answer from the MRFP
+#727  UE 1   -> P-CSCF C1 PRACK
+#747  MMTel  -> MRFC   M  ACK      SDP answer: UE 1's media, recvonly
+#894  MRFC   -> MMTel  M  BYE      notice has played, 1.11 s after the ACK
+#915  P-CSCF -> UE 1   C1 603      Reason: SIP;cause=603;text="Decline"
 ```
 
 These lines are copied from the capture of one run of the script in the guide. The frame numbers change from run to run.
@@ -453,7 +453,7 @@ The resources of the parties of a conference are tied to the end of the conferen
 | The conference URI | a PSI of the home network (TS 23.228 4.3.6), with a domain that the operator chooses; a PSI that may leave the network had better have no port (TS 23.003 13.5) | `sip:conf-<id>@conf.ims.mnc001.mcc001.3gppnetwork.org`, with no node name and no port |
 | How the focus is found | DNS with RFC 3263 (TS 23.228 5.4.12.3) | NAPTR and SRV records point to the AS that hosts the conferences; the S-CSCF does not ask the HSS |
 
-The lines of frames and the 1.08 s of this chapter are values of the capture of the guide, and the figures are diagrams of how this setup behaves. Both are examples for the explanation, not values that the standard sets.
+The lines of frames and the 1.11 s of this chapter are values of the capture of the guide, and the figures are diagrams of how this setup behaves. Both are examples for the explanation, not values that the standard sets.
 
 ## What this project simplifies
 
@@ -478,7 +478,7 @@ The author ran these tests and saw them pass.
 - `TestConferenceTakesEachPacketDuration` in `internal/agw/mix_test.go`. A party that sends packets of 10, 20, 30, 40 or 240 ms is heard by another party sample for sample, in order, in packets of 20 ms; `TestConferenceKeepsEverySampleWhenThePacketsChangeLength` checks the same when a party goes from 240 or 40 ms to 10 ms, or from 10 to 40 ms; `TestConferencePadsTheTailOnceAndMixesAgain` that the half frame left when a party stops goes out once with silence after it; `TestConferenceDropsWhatABurstBringsBeyondTheJitter` that of a burst of 20 packets only the last and the 40 ms before it are heard; and `TestConferenceDropsAPacketBeyondMaxptime` that a packet longer than 240 ms is not heard.
 - The tests of the `internal/mrfc` and `internal/netann` packages. They check the MRFC and the reading of the Request-URIs of RFC 4240.
 
-The 1.08 s and the lines of frames are copied from the capture of the guide; the author did not measure them for this chapter. The figures are diagrams of how this setup behaves, drawn from the guide. They are not captures.
+The 1.11 s and the lines of frames are copied from the capture of the guide; the author did not measure them for this chapter. The figures are diagrams of how this setup behaves, drawn from the guide. They are not captures.
 
 ## Seeing it in the guides and slides
 

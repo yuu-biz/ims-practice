@@ -110,7 +110,7 @@ events:
     proto: SIP
     note: (M)
     fields:
-      - When: "1.08 s after the ACK, the length of the WAV file of `notice` (TS 24.229 5.8.3.2.1)"
+      - When: "1.11 s after the ACK; the WAV file of `notice` is 1.08 s long (TS 24.229 5.8.3.2.1)"
   # The announcement before a rejection: the dialog C1 between the phone and the AS
   - id: an-c1-inv
     msg: INVITE
@@ -229,7 +229,7 @@ events:
     to: pcscf
     proto: SIP
     fields:
-      - Request-URI: "`sip:conf-o47ha7ifxyni@conf.ims.mnc001.mcc001.3gppnetwork.org`"
+      - Request-URI: "`sip:conf-dqbrsch57wy3@conf.ims.mnc001.mcc001.3gppnetwork.org`"
       - Event: "`conference`"
   - {id: psi-sub-p-s, msg: SUBSCRIBE, from: pcscf, to: scscf, proto: SIP}
   - id: psi-naptr
@@ -259,7 +259,7 @@ events:
     proto: SIP
     note: (one per participant)
     fields:
-      - Request-URI: "`sip:conf=conf-o47ha7ifxyni@mrfc...`"
+      - Request-URI: "`sip:conf=conf-dqbrsch57wy3@mrfc...`"
       - The first INVITE: makes the mix
       - Each later INVITE: adds a termination
   - {id: mix-up-1, msg: RTP, from: phone1, to: agw, proto: RTP}
@@ -302,7 +302,7 @@ events:
     proto: SIP
     note: (M1)
     fields:
-      - Request-URI: "`sip:conf=conf-o47ha7ifxyni@mrfc...`"
+      - Request-URI: "`sip:conf=conf-dqbrsch57wy3@mrfc...`"
       - SDP: phone1's offer. The first `conf=` makes the mix
   - id: cf-200
     msg: 200 OK
@@ -310,7 +310,7 @@ events:
     to: phone1
     proto: SIP
     fields:
-      - Contact: "`<sip:conf-o47ha7ifxyni@conf.ims.mnc001.mcc001.3gppnetwork.org>;isfocus`"
+      - Contact: "`<sip:conf-dqbrsch57wy3@conf.ims.mnc001.mcc001.3gppnetwork.org>;isfocus`"
       - the conference URI: a PSI of the home network, with no name of a node and no port
   - id: cf-sub
     msg: SUBSCRIBE
@@ -399,7 +399,7 @@ events:
     to: pcscf
     proto: SIP
     fields:
-      - Request-URI: "`sip:conf-o47ha7ifxyni@conf...`, the conference URI learnt from the Contact of the focus"
+      - Request-URI: "`sip:conf-dqbrsch57wy3@conf...`, the conference URI learnt from the Contact of the focus"
   - {id: rj-inv-p-s, msg: INVITE, from: pcscf, to: scscf, proto: SIP}
   - id: rj-inv-s-as
     msg: INVITE
@@ -436,7 +436,7 @@ events:
     to: mrfc
     proto: SIP
     fields:
-      - Request-URI: "`sip:conf=conf-o47ha7ifxyni@mrfc...`"
+      - Request-URI: "`sip:conf=conf-dqbrsch57wy3@mrfc...`"
       - SDP: the offer of phone2
   - {id: rj-conf-200, msg: 200 OK, from: mrfc, to: focus, proto: SIP}
   - id: rj-200-f-s
@@ -445,7 +445,7 @@ events:
     to: scscf
     proto: SIP
     fields:
-      - Contact: "`<sip:conf-o47ha7ifxyni@conf...>;isfocus`"
+      - Contact: "`<sip:conf-dqbrsch57wy3@conf...>;isfocus`"
       - SDP: the answer of the MRFP
   - {id: rj-200-s-as, msg: 200 OK, from: scscf, to: mmtel, proto: SIP}
   - {id: rj-200-as-s, msg: 200 OK, from: mmtel, to: scscf, proto: SIP}
@@ -631,7 +631,7 @@ steps:
     title: The MRFC has played it and sends a BYE
     show: [an-bye]
     checkpoint: true
-    text: In the capture of the guide, the ACK to the BYE takes 1.08 s, the length of the WAV file of `notice`.
+    text: In the capture of the guide, the ACK to the BYE takes 1.11 s. The WAV file of `notice` is 1.08 s long.
   - id: reject
     title: The AS rejects the call with a 603
     show: [an-c1-603]
@@ -652,7 +652,7 @@ UE 1 <-- P-CSCF <-- MMTel AS: 603, Reason cause=603
 
 - UE 1 bars its own outgoing calls, so its AS rejects the call (TS 24.611 4.5.2.4.1), but plays `notice` first (TS 24.628 4.2.4).
 - The AS waits for the PRACK before it sends the ACK, so no frame of the announcement is lost before UE 1 has the SDP.
-- In the capture of the guide, the ACK to the BYE takes 1.08 s. That is the length of the WAV file of `notice`: the MRFC sends the BYE when the play ends.
+- In the capture of the guide, the ACK to the BYE takes 1.11 s. The WAV file of `notice` is 1.08 s long: the MRFC sends the BYE when the play ends.
 
 > Guide: ["An announcement before a rejection"](../../../docs/guide/en/mrf.md#an-announcement-before-a-rejection)
 
@@ -1048,7 +1048,7 @@ Reference points and nodes, Request-URIs, reading the captures, the code, what i
 | --- | --- |
 | `sip:annc@mrfc...:5060;play=/provisioned/notice` | Play `notice` once. |
 | `sip:annc@...;play=/provisioned/cat1;repeat=forever` | Play `cat1` until the AS ends the dialog. |
-| `sip:conf=conf-pcn6hpat5alr@mrfc...` | Join that conference, which the first INVITE creates. |
+| `sip:conf=conf-dqbrsch57wy3@mrfc...` | Join that conference, which the first INVITE creates. |
 
 - The service is in the user part of the Request-URI: `annc` plays, `conf=` joins a conference. `play=` names a file of the MRFP's configuration.
 - The first `conf=` INVITE creates the mix, and every later one adds a termination to it.
