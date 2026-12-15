@@ -143,7 +143,7 @@ docker compose up -d --build
 これで、手順書のどのコマンドもこの構成で動きます。この変数が無いシェルでは、`docker compose` のたびに `-f compose.yaml -f deploy/redundancy/redundancy.yaml` を付けます。ノードのアドレスも、設定も、やり取りするメッセージも変わらないので、キャプチャは手順書のとおりに読めます。変わるのは、各ノードが知ったことをどこに置くかです。
 
 ```sh
-docker compose run --no-deps -d --name registered-ue ue register
+docker compose run -d --name registered-ue ue register
 docker compose exec valkey valkey-cli --scan --pattern 'ims:*'
 ```
 

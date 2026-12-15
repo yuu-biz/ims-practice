@@ -143,7 +143,7 @@ docker compose up -d --build
 Every command of the guides then runs on that deployment. In a shell without the variable, pass `-f compose.yaml -f deploy/redundancy/redundancy.yaml` to each `docker compose` instead. The nodes keep their addresses, their configuration and their messages, so the capture reads as it does in the guides. What changes is where each node puts what it learns.
 
 ```sh
-docker compose run --no-deps -d --name registered-ue ue register
+docker compose run -d --name registered-ue ue register
 docker compose exec valkey valkey-cli --scan --pattern 'ims:*'
 ```
 
