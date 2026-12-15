@@ -86,7 +86,7 @@ printf "PUT /oam/v1/subscriptions/001010000000002@ims.mnc001.mcc001.3gppnetwork.
 `captures/` の最新のファイルを Wireshark で開き、次の表示フィルタを使います。
 
 ```text
-(sip && !(sip.CSeq.method in {"REGISTER", "SUBSCRIBE", "NOTIFY", "MESSAGE"})) || (sip.Event contains "conference") || (http && ip.addr == 172.28.0.86)
+(sip && !(sip.CSeq.method in {"REGISTER", "SUBSCRIBE", "NOTIFY", "MESSAGE"})) || (sip.Event contains "conference") || (sip.Event contains "refer") || (http && ip.addr == 172.28.0.86)
 ```
 
 **Telephony > RTP > RTP Streams** に、MRFP（172.28.0.86）のストリームが並びます。**Play Streams** で再生できます。RTP の中には、それを説明する SDP を Wireshark が読む前に流れ始めるものがあります。すべてを復号するには、**Analyze > Enabled Protocols > RTP > rtp_udp** を有効にします（tshark では `-o rtp.heuristic_rtp:TRUE`）。
@@ -164,6 +164,8 @@ phone1 が phone2 に発信し、そのあと phone3 が phone1 に発信しま�
 ## 3 人の会議
 
 phone1 は応答済みの通話を 2 つ持っていて、**Merge** を押します。phone1 は会議ファクトリの URI に会議を作り、フォーカスである MMTel AS に、相手ごとに REFER を送ります。REFER の Refer-To には、phone1 とその相手の通話を置き換える Replaces が入っています（TS 24.147 5.3.1.3.3 の option 2b。IR.92 2.3.3 が求める方法です）。
+
+この並びは、上の割込通話と保留とは別の実行で取ったキャプチャのものです。フレームの番号と時刻は、上の並びに続きません。
 
 ```text
 #7480 40.121 phone1   -> P-CSCF F  INVITE sip:mmtel@conf-factory.ims.mnc001.mcc001.3gppnetwork.org
@@ -314,6 +316,12 @@ MRFC が始めたものを続けなければならないのは、ダイアログ
 
 MRFC のノードはそのための保守用の API をポート 8085 で出しています。`deploy/compose/mrfc.yaml` の `maintenance` の節の待ち受けです。この API はパスワードを求めないので、ポートはホストに公開していません。要求は MRFC のコンテナの中から送ります。管理上の状態は TS 28.622 5.3.1 の値を取ります。`UNLOCKED` は新しい仕事を受け、`SHUTTINGDOWN` は持っているものだけを扱い、`LOCKED` は新しいものを何も受けません。
 
+この節と次の節では、加入者 1 の UE を `ue` のサービスで動かします。ラボの `phone1`、`phone2`、`phone3` は加入者 1、2、3 を使うので、動かしているときは先に止めます。同じ加入者の UE が 2 台あると、互いの登録を上書きしてしまいます（[ラボの手順書](lab.md) の「UE シミュレータを操作する」）。
+
+```sh
+docker compose --profile phones rm -sf phone1 phone2 phone3
+```
+
 1. MRFC を shut down します。
 
    ```sh
@@ -398,11 +406,11 @@ MRFP だけのものは、断りがどこに届くかです。MRFC は音声ガ�
 1. [MRFC を運用から外す](#mrfc-を運用から外す)と同じように UE 1 の発信を Ut で禁止してから、MRFP を shut down して UE 2 に発信します。
 
    ```sh
+   docker compose run --rm ue xcap set baoc on
    docker compose exec mrfp sh -c '
    body="{\"administrative_state\":\"SHUTTINGDOWN\",\"operator\":\"learner\"}"
    printf "PUT /maintenance/v1/functions/mrfp/administrative-state HTTP/1.0\r\nContent-Type: application/json\r\nContent-Length: ${#body}\r\n\r\n%s" "$body" |
      nc -w 5 127.0.0.1 8085'
-   docker compose run --rm ue xcap set baoc on
    docker compose run --rm ue call tel:+12025550102
    ```
 
@@ -444,6 +452,8 @@ MRFP だけのものは、断りがどこに届くかです。MRFC は音声ガ�
    ```
 
    UE 1 は、603 の前に音声ガイダンスをまた聞きます。最後のコマンドは、このあとの場面のために、UE 1 の発信を通すように戻します。
+
+ラボの電話をまた使うときは、`docker compose --profile phones up -d phone1 phone2 phone3` で起動し直します。
 
 Wireshark では、`http.response.code == 503 && ip.src == 172.28.0.86` でドレイン中の MRFP の断りが、`sip.Status-Code == 503 && ip.src == 172.28.0.85` で MRFC が AS に渡す 503 が見られます。
 
