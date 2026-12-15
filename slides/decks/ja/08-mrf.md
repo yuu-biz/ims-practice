@@ -110,7 +110,7 @@ events:
     proto: SIP
     note: (M)
     fields:
-      - いつ: "ACK から 1.08 秒。`notice` の WAV ファイルの長さ（TS 24.229 5.8.3.2.1）"
+      - いつ: "ACK から 1.11 秒。`notice` の WAV ファイルの長さは 1.08 秒（TS 24.229 5.8.3.2.1）"
   # 通話を断る前の音声ガイダンス。C1 のダイアログを端末と AS のあいだで見る
   - id: an-c1-inv
     msg: INVITE
@@ -229,7 +229,7 @@ events:
     to: pcscf
     proto: SIP
     fields:
-      - Request-URI: "`sip:conf-o47ha7ifxyni@conf.ims.mnc001.mcc001.3gppnetwork.org`"
+      - Request-URI: "`sip:conf-dqbrsch57wy3@conf.ims.mnc001.mcc001.3gppnetwork.org`"
       - Event: "`conference`"
   - {id: psi-sub-p-s, msg: SUBSCRIBE, from: pcscf, to: scscf, proto: SIP}
   - id: psi-naptr
@@ -259,7 +259,7 @@ events:
     proto: SIP
     note: (参加者ごと)
     fields:
-      - Request-URI: "`sip:conf=conf-o47ha7ifxyni@mrfc...`"
+      - Request-URI: "`sip:conf=conf-dqbrsch57wy3@mrfc...`"
       - 最初の INVITE: 混合を作る
       - そのあとの INVITE: ターミネーションを追加する
   - {id: mix-up-1, msg: RTP, from: phone1, to: agw, proto: RTP}
@@ -302,7 +302,7 @@ events:
     proto: SIP
     note: (M1)
     fields:
-      - Request-URI: "`sip:conf=conf-o47ha7ifxyni@mrfc...`"
+      - Request-URI: "`sip:conf=conf-dqbrsch57wy3@mrfc...`"
       - SDP: phone1 のオファー。最初の `conf=` が混合を作る
   - id: cf-200
     msg: 200 OK
@@ -310,7 +310,7 @@ events:
     to: phone1
     proto: SIP
     fields:
-      - Contact: "`<sip:conf-o47ha7ifxyni@conf.ims.mnc001.mcc001.3gppnetwork.org>;isfocus`"
+      - Contact: "`<sip:conf-dqbrsch57wy3@conf.ims.mnc001.mcc001.3gppnetwork.org>;isfocus`"
       - 会議の URI: ホーム網の PSI。ノードの名前もポートも無い
   - id: cf-sub
     msg: SUBSCRIBE
@@ -399,7 +399,7 @@ events:
     to: pcscf
     proto: SIP
     fields:
-      - Request-URI: "`sip:conf-o47ha7ifxyni@conf...`。フォーカスの Contact で知った会議の URI"
+      - Request-URI: "`sip:conf-dqbrsch57wy3@conf...`。フォーカスの Contact で知った会議の URI"
   - {id: rj-inv-p-s, msg: INVITE, from: pcscf, to: scscf, proto: SIP}
   - id: rj-inv-s-as
     msg: INVITE
@@ -436,7 +436,7 @@ events:
     to: mrfc
     proto: SIP
     fields:
-      - Request-URI: "`sip:conf=conf-o47ha7ifxyni@mrfc...`"
+      - Request-URI: "`sip:conf=conf-dqbrsch57wy3@mrfc...`"
       - SDP: phone2 のオファー
   - {id: rj-conf-200, msg: 200 OK, from: mrfc, to: focus, proto: SIP}
   - id: rj-200-f-s
@@ -445,7 +445,7 @@ events:
     to: scscf
     proto: SIP
     fields:
-      - Contact: "`<sip:conf-o47ha7ifxyni@conf...>;isfocus`"
+      - Contact: "`<sip:conf-dqbrsch57wy3@conf...>;isfocus`"
       - SDP: MRFP のアンサー
   - {id: rj-200-s-as, msg: 200 OK, from: scscf, to: mmtel, proto: SIP}
   - {id: rj-200-as-s, msg: 200 OK, from: mmtel, to: scscf, proto: SIP}
@@ -631,7 +631,7 @@ steps:
     title: 流し終えた MRFC が BYE を送る
     show: [an-bye]
     checkpoint: true
-    text: 手順書のキャプチャでは、ACK から BYE までが 1.08 秒です。`notice` の WAV ファイルの長さと同じです。
+    text: 手順書のキャプチャでは、ACK から BYE までが 1.11 秒です。`notice` の WAV ファイルの長さは 1.08 秒です。
   - id: reject
     title: AS が 603 で通話を断る
     show: [an-c1-603]
@@ -652,7 +652,7 @@ UE 1 <-- P-CSCF <-- MMTel AS: 603、Reason cause=603
 
 - UE 1 は自分の発信を規制しているので、UE 1 の AS は通話を断ります（TS 24.611 4.5.2.4.1）。断る前に `notice` を流します（TS 24.628 4.2.4）。
 - AS は PRACK を待ってから ACK を送ります。UE 1 が SDP を受け取る前に、音声ガイダンスのフレームが失われないようにするためです。
-- 手順書のキャプチャでは、ACK から BYE までが 1.08 秒です。`notice` の WAV ファイルの長さと同じで、再生が終わると MRFC が BYE を送るからです。
+- 手順書のキャプチャでは、ACK から BYE までが 1.11 秒です。`notice` の WAV ファイルの長さは 1.08 秒で、再生が終わると MRFC が BYE を送るからです。
 
 > 手順書 [「通話を断る前の音声ガイダンス」](../../../docs/guide/ja/mrf.md#通話を断る前の音声ガイダンス)
 
@@ -1048,7 +1048,7 @@ steps:
 | --- | --- |
 | `sip:annc@mrfc...:5060;play=/provisioned/notice` | `notice` を 1 回流します。 |
 | `sip:annc@...;play=/provisioned/cat1;repeat=forever` | AS がダイアログを終えるまで `cat1` を流し続けます。 |
-| `sip:conf=conf-pcn6hpat5alr@mrfc...` | その会議に加わります。最初の INVITE が会議を作ります。 |
+| `sip:conf=conf-dqbrsch57wy3@mrfc...` | その会議に加わります。最初の INVITE が会議を作ります。 |
 
 - サービスは Request-URI のユーザー部で指定します。`annc` は再生、`conf=` は会議への参加です。`play=` は MRFP の設定にあるファイルの名前です。
 - 最初の `conf=` の INVITE が混合を作り、そのあとの INVITE はそこにターミネーションを追加します。
