@@ -27,7 +27,7 @@ The guide follows 3GPP Release 18 (TS 24.229 V18.11.0, TS 29.228 V18.0.0, TS 29.
 
 The home network domain is `ims.mnc001.mcc001.3gppnetwork.org`. The test user has the private identity `001010000000001@ims.mnc001.mcc001.3gppnetwork.org` and the public identity `sip:+12025550101@ims.mnc001.mcc001.3gppnetwork.org`. The password is `test-password-1`.
 
-The UE of this guide is a softphone without a SIM card. Its identities and its password are configured in it, as an IMC holds them (TS 24.229 5.1.1.1B.1), so it registers the public identity it was given and uses that identity in its other requests too. That identity is the SIP URI of the user's number, the identity other networks see the user by, and it is not barred. A VoLTE phone whose card has a USIM and no ISIM registers a temporary public identity derived from the IMSI instead, which the network bars: see [The identities of a phone without an ISIM](volte.md#the-identities-of-a-phone-without-an-isim).
+The UE of this guide is a softphone without a SIM card. Its identities and its password are configured in it, as the IMS credentials kept in the device itself (IMC) hold them (TS 24.229 5.1.1.1B.1), so it registers the public identity it was given and uses that identity in its other requests too. That identity is the SIP URI of the user's number, the identity other networks see the user by, and it is not barred. A VoLTE phone whose card has a USIM and no ISIM registers a temporary public identity derived from the IMSI instead, which the network bars: see [The identities of a phone without an ISIM](volte.md#the-identities-of-a-phone-without-an-isim).
 
 ## Run a registration
 
@@ -61,10 +61,10 @@ Without `-deregister-after`, the UE stays registered and re-registers before the
 Open the newest file in `captures/` in Wireshark and use this display filter:
 
 ```text
-sip || diameter.cmd.code >= 300 || dns.qry.type == 35 || dns.qry.type == 33
+sip || diameter.cmd.code >= 300 || dns.qry.type == 35 || dns.qry.type == 33 || dns.qry.type == 1
 ```
 
-It shows the SIP messages, the Cx messages, and the NAPTR and SRV lookups, and hides the Diameter watchdogs. **Statistics > Flow Graph** with **Limit to display filter** draws the ladder below.
+It shows the SIP messages, the Cx and Sh messages, and the NAPTR, SRV and A lookups, and hides the Diameter watchdogs. **Statistics > Flow Graph** with **Limit to display filter** draws the ladder below.
 
 ## The sequence
 
@@ -235,7 +235,7 @@ Right after it passes the 200 OK to the UE, the P-CSCF sends a SUBSCRIBE (TS 24.
 - **Request-URI** and **To** are the default public identity, the first P-Associated-URI of the 200 OK.
 - **From** is the P-CSCF's own URI, `sip:pcscf...:5060`.
 - **Event** is `reg`.
-- **Expires** is 3761. It must be longer than the 3600 seconds of the registration.
+- **Expires** is 3761. TS 24.229 5.2.3 asks for a subscription longer than the registration, and this is the 3600 seconds of the registration and the 161 seconds that RFC 3680 4.4 puts between the two defaults.
 - **P-Asserted-Identity** is the URI that the P-CSCF put in Path, `sip:term@pcscf...`. The S-CSCF checks the subscriber with it.
 
 The P-CSCF is in the home network, so the SUBSCRIBE goes to the I-CSCF, which DNS gives as for the REGISTER. The I-CSCF asks the HSS where the user is with a **Location-Info-Request** (LIR, Cx command 302, TS 29.228 6.1.4). It forwards the SUBSCRIBE to the S-CSCF that the answer names.
@@ -298,7 +298,7 @@ The NOTIFY carries a Route with the P-CSCF, which the Record-Route of the SUBSCR
 
 ## Register the user at the application server: third-party REGISTER
 
-The first iFC of the profile matches every REGISTER, and names the IP-SM-GW, the application server of SMS over IP. So once the UE has its 200 OK, the S-CSCF registers the user at the IP-SM-GW too. The IP-SM-GW then subscribes to the registration state, as the P-CSCF does, and tells the HSS over Sh that it takes the user's short messages. `diameter.cmd.code == 307` shows the Sh messages of this flow.
+The first iFC of the profile matches every REGISTER, and names the IP-SM-GW, the application server of SMS over IP. So once the UE has its 200 OK, the S-CSCF registers the user at the IP-SM-GW too. The IP-SM-GW then subscribes to the registration state, as the P-CSCF does, reads the user's IMSI over Sh, and tells the HSS that it takes the user's short messages. `diameter.cmd.code == 306 || diameter.cmd.code == 307` shows the Sh messages of this flow.
 
 ```text
  S-CSCF            IP-SM-GW          I-CSCF            HSS
@@ -316,7 +316,9 @@ The first iFC of the profile matches every REGISTER, and names the IP-SM-GW, the
  |  NOTIFY (17)      |<----------------|                 |
  |------------------>|                 |                 |
  |  200 OK           |                 |                 |
- |<------------------|  PUR, PUA (18)  |                 |
+ |<------------------|  UDR, UDA (18)  |                 |
+ |                   |<--------------------------------->|
+ |                   |  PUR, PUA       |                 |
  |                   |<--------------------------------->|
 ```
 
@@ -336,7 +338,7 @@ The IP-SM-GW answers 200 OK with the binding in Contact (RFC 3261 10.3, as table
 The IP-SM-GW subscribes to the registration state of the user in To (TS 24.341 5.3.3.2, TS 24.229 5.7.1.1). The SUBSCRIBE looks like the P-CSCF's of step 11:
 
 - **Request-URI** and **To** are the public identity, and **From** and **Contact** the IP-SM-GW.
-- **Expires** is 3761, the 3600 seconds of the registration and the 161 seconds that RFC 3680 4.4 puts between the two defaults.
+- **Expires** is 3761, as in step 11.
 - **P-Asserted-Identity** is the URI of the IP-SM-GW. The S-CSCF accepts the subscription because it is the ServerName of an iFC of the user (TS 24.229 5.4.2.1.1).
 
 Like every request of the IP-SM-GW, the SUBSCRIBE goes to the entry point of the home network: the I-CSCF finds the S-CSCF with an LIR. Each re-registration brings another third-party REGISTER, and the IP-SM-GW then refreshes the subscription within its dialog, straight to the S-CSCF.
@@ -347,9 +349,9 @@ The S-CSCF sends the NOTIFY at once, as in step 12, to the Contact of the IP-SM-
 
 The IP-SM-GW looks in the reginfo for an active contact with `<unknown-param name="+g.3gpp.smsip">`. That feature tag says that the UE can receive short messages over IP (TS 24.341 5.3.2.2).
 
-### 18. The IP-SM-GW tells the HSS: PUR and PUA
+### 18. The IP-SM-GW tells the HSS: UDR, UDA, PUR and PUA
 
-The user can now receive short messages through the IP-SM-GW, so the IP-SM-GW tells the HSS (TS 24.341 5.3.3.2). It sends a **Profile-Update-Request** (PUR, Sh command 307, TS 29.328 6.1.2) with these AVPs:
+The user can now receive short messages through the IP-SM-GW, so the IP-SM-GW tells the HSS (TS 24.341 5.3.3.2). First it reads the user's IMSI with a **User-Data-Request** (UDR, Sh command 306, TS 29.328 6.1.1) whose Data-Reference is IMSI (32), and gets it in the **User-Data-Answer** (UDA). The IP-SM-GW tells the recipient of an incoming short message by that IMSI; [Follow a short message through the IMS](sms.md) has the details. Then it sends a **Profile-Update-Request** (PUR, Sh command 307, TS 29.328 6.1.2) with these AVPs:
 
 - **User-Identity** with the **MSISDN** of the third-party REGISTER. Wireshark shows it as digits, `12025550101`.
 - **Data-Reference** **SMSRegistrationInfo** (24).
@@ -357,7 +359,7 @@ The user can now receive short messages through the IP-SM-GW, so the IP-SM-GW te
 
 The HSS answers with a **Profile-Update-Answer** (PUA) with DIAMETER_SUCCESS (2001). TS 24.341 describes this update in MAP; this project uses Sh.
 
-A UE that registers without `+g.3gpp.smsip` gets no PUR: the NOTIFY tells the IP-SM-GW that no contact of the user takes short messages.
+A UE that registers without `+g.3gpp.smsip` gets no UDR and no PUR: the NOTIFY tells the IP-SM-GW that no contact of the user takes short messages.
 
 ## Fetch the bindings
 
@@ -397,7 +399,7 @@ A REGISTER that comes in that time finds no binding either. The S-CSCF takes it 
 
 A refresh of a reg event subscription that comes in that time gets 200 OK, and the NOTIFY that follows it tells the state as it is then (RFC 6665 4.2.1.2). Its contact is `terminated` with `event="expired"` (RFC 3680 4.7.1), and its Subscription-State is `terminated;reason=noresource`, because no registration is left active (TS 24.229 5.4.2.1.2). The NOTIFY of the expiry that the S-CSCF sends afterwards goes to the subscriptions that are left, so no subscriber gets a NOTIFY of the expiry twice.
 
-Every SAR names its S-CSCF in **Server-Name**. A SAR from an S-CSCF other than the one that the HSS holds for the user changes nothing, whatever its `Server-Assignment-Type`. The HSS answers **DIAMETER_ERROR_IDENTITY_ALREADY_REGISTERED** (5005), or DIAMETER_UNABLE_TO_COMPLY (5012) for NO_ASSIGNMENT, and the SAA carries the Server-Name of the S-CSCF that the HSS holds (TS 29.228 8.1.2 and Table 6.1.2.2).
+Every SAR names its S-CSCF in **Server-Name**. A SAR from an S-CSCF other than the one that the HSS holds for the user changes nothing, whatever its `Server-Assignment-Type`. The HSS answers **DIAMETER_ERROR_IDENTITY_ALREADY_REGISTERED** (Experimental-Result-Code 5005), or DIAMETER_UNABLE_TO_COMPLY (Result-Code 5012) for NO_ASSIGNMENT, and the SAA carries the Server-Name of the S-CSCF that the HSS holds (TS 29.228 8.1.2 and Table 6.1.2.2).
 
 The rule matters when a user registers again at another S-CSCF, for example because the first one did not answer. The MAR of the new S-CSCF takes the user over (TS 29.228 8.1.1). The same clause has the HSS also end the registration at the old S-CSCF with a Registration-Termination-Request (RTR), but this HSS sends none ([What this project simplifies](#what-this-project-simplifies)).
 
@@ -441,7 +443,7 @@ A profile that the hss key `service_profiles` does not define is refused with 40
 
 Whatever the body leaves out goes, so a `PUT` with none of `repository_data`, `mmtel_services` and `ut_password` leaves the subscription with the document of the hss key `mmtel_services`, and the supplementary services the user set over Ut are back to that default. `"repository_data": [{"service_indication": "MMTEL-Services", "service_data": "<MMTelServices ...>"}]` carries the Sh repository data as it is to be stored, in place of `mmtel_services`, `ut_password` and `customized_alerting_tone`; an empty array asks for a subscription with no repository data at all.
 
-What the running subscriber has stays: the registration state, the S-CSCF serving it, the short messages waiting for it and SQN_HE. The one exception is a registered user whom the `PUT` gives another default public identity, whom the HSS deregisters ([Change the service profile of a registered user](#change-the-service-profile-of-a-registered-user)); the answer, a dry run's too, shows the user Not Registered. `aka.sqn` is therefore read only where the subscription is new, so sending the same file again never takes SQN_HE back and lets an authentication vector be used twice.
+What the running subscriber has stays: the registration state, the S-CSCF serving it, the short messages waiting for it and the AKA sequence number that the HSS keeps (SQN_HE). The one exception is a registered user whom the `PUT` gives another default public identity, whom the HSS deregisters ([Change the service profile of a registered user](#change-the-service-profile-of-a-registered-user)); the answer, a dry run's too, shows the user Not Registered. `aka.sqn` is therefore read only where the subscription is new, so sending the same file again never takes SQN_HE back and lets an authentication vector be used twice.
 
 The answer is `{"result": "created", "subscription": {…}}`, with `updated` for a subscription that changed and `unchanged` for one that the body already describes, credentials and repository data included. The status is 201 for a subscription it created and 200 otherwise. `?dry_run=true` changes nothing and answers what the request would do, which is 200 even where it says `created`.
 
@@ -486,6 +488,15 @@ On `event="rejected"` the UE does not register again, and releases its dialogs (
 
 An operator gives a user another service profile while the user is registered, with a `PATCH` of `service_profile` or of `test_user`, or changes the user profile otherwise with a `PUT`, by barring an identity or changing the identities of the set. The S-CSCF has the criteria of the old profile, from the SAA of the registration. The HSS does not leave it with them until the user registers again: it sends the whole user profile there at once, in a **Push-Profile-Request** (PPR, Cx command 305) (TS 29.228 6.2.2 and 6.6.1). In Wireshark, `diameter.cmd.code == 305` shows this flow.
 
+The HSS sends a PPR only for a registered user, so first register subscriber 3 in another terminal and leave it registered. Go back to the first terminal once it logs `"msg":"registered"`.
+
+```sh
+docker compose run --rm ue3 register \
+  -impi 001010000000003@ims.mnc001.mcc001.3gppnetwork.org \
+  -impu sip:+12025550103@ims.mnc001.mcc001.3gppnetwork.org \
+  -password test-password-3
+```
+
 While subscriber 3 is registered, move it to the profile `no-services`, which holds no criteria at all. The provisioning API is not published on the host, so the request goes from inside the container of the HSS. BusyBox `wget` sends no method but `GET` and `POST`, and a `PATCH` is not one of them, hence the request written out to `nc`:
 
 ```sh
@@ -509,7 +520,7 @@ printf "PATCH /subscriptions/001010000000003@ims.mnc001.mcc001.3gppnetwork.org H
 2. The S-CSCF replaces what it holds for those identities with what it was given and answers a **Push-Profile-Answer** (PPA) with DIAMETER_SUCCESS (2001) (6.2.2.1). The registration itself stays, with its expiry and its bindings: the UE learns nothing of the change, and the user's next request is evaluated against the new criteria. A PPR for a user whose profile the S-CSCF does not hold gets DIAMETER_ERROR_USER_UNKNOWN (5001), and user information it cannot read DIAMETER_ERROR_NOT_SUPPORTED_USER_DATA (5009), with what it has left as it was (Table 6.2.2.1.1). A profile that bars every identity of a registered user is one it cannot take: the default public identity is the first identity that is not barred (6.5.1.1), and such a profile has none.
 3. The HSS answers the provisioning request once the PPA is in. A PPR that gets no answer, or a PPA with an error, is written to the log of the HSS, and the request is still answered 200 with the new subscription: the subscription is stored either way, and the S-CSCF gets the new profile at the next registration.
 
-With `no-services`, no criterion of subscriber 3 matches anything any more: its short messages no longer reach the IP-SM-GW and its calls no longer reach the MMTel AS. The same `PATCH` with `"service_profile":"default"` pushes the criteria back.
+With `no-services`, no criterion of subscriber 3 matches anything any more: its short messages no longer reach the IP-SM-GW and its calls no longer reach the MMTel AS. The same `PATCH` with `"service_profile":"default"` pushes the criteria back. When you are done, stop the UE of subscriber 3 with Ctrl+C; it deregisters.
 
 The HSS pushes for a user it has as registered, and for a user in the unregistered state, where an S-CSCF keeps the profile for calls to a user who is not registered (6.6.1). For any other user it writes the subscription and nothing more: the next registration brings the profile. It also pushes only when the user profile it would send really changes, so a `test_user` mark that picks the same service profile as before sends nothing.
 
@@ -702,7 +713,7 @@ The random part spreads the attempts of UEs that lost their registration at the 
 
 An operator takes a node out of service without cutting what it serves: the node takes nothing new and goes on with what it has begun, until nothing is left. This is called a drain. A commercial network runs several instances of the S-CSCF, which share the state of the users, so the new work goes to the other instances and no user has to register again.
 
-The node of the S-CSCF serves a maintenance API for this on port 8085, the listener of the `maintenance` section of `deploy/compose/scscf.yaml`, next to the metrics that Prometheus scrapes there. The API asks for no password, so the port is not published on the host: send the requests from inside the container of the S-CSCF. The administrative state of the S-CSCF has the values of TS 28.622 5.3.1. `UNLOCKED` takes new work, `SHUTTINGDOWN` serves only what it has, and `LOCKED` takes nothing new. A shut down makes the S-CSCF `SHUTTINGDOWN` while it still has transactions in progress, and `LOCKED` once the last one has ended (ITU-T X.731 7.1.3).
+The node of the S-CSCF serves a maintenance API for this on port 8085, the listener of the `maintenance` section of `deploy/compose/scscf.yaml`, next to the metrics that Prometheus scrapes there. The API asks for no password, so the port is not published on the host: send the requests from inside the container of the S-CSCF. The administrative state of the S-CSCF has the values of TS 28.622 5.3.1. In ITU-T X.731 8.1.1.3, `UNLOCKED` permits service to the users, `SHUTTINGDOWN` permits only the existing instances of use, and `LOCKED` prohibits service to the users. This S-CSCF still finishes what it has started once it is `LOCKED` (the paragraph after step 2). A shut down makes the S-CSCF `SHUTTINGDOWN` while it still has transactions in progress, and `LOCKED` once the last one has ended (ITU-T X.731 7.1.3).
 
 1. Shut the S-CSCF down:
 
@@ -928,7 +939,7 @@ An instance out of service could answer every new request `DIAMETER_TOO_BUSY` in
  |              |              |               |<------------>|
 ```
 
-- The HSS sends the DPR, the peer answers the DPA, and the peer that received the DPA closes the transport connection (RFC 6733 5.4). The ladder has the two Cx connections; the IP-SM-GW and the MMTel AS hold an Sh connection each and get a DPR too, so four of these exchanges go out. `docker compose logs hss` shows `stopped accepting connections` after them.
+- The HSS sends the DPR, the peer answers the DPA, and the peer that received the DPA closes the transport connection (RFC 6733 5.4). The ladder has the two Cx connections; the IP-SM-GW and the MMTel AS hold an Sh connection each, and the service centre an S6c connection. They get a DPR too, so five of these exchanges go out. `docker compose logs hss` shows `stopped accepting connections` after them.
 - In Wireshark, `diameter.cmd.code == 282` shows the DPRs and the DPAs. The Disconnect-Cause AVP of each DPR reads `REBOOTING (0)`.
 - The I-CSCF and the S-CSCF now have no instance of the HSS to take their requests. `docker compose exec icscf wget -qO- http://127.0.0.1:8085/maintenance/v1/state` shows `"operational_state":"DISABLED"` for the I-CSCF: it cannot work without the HSS, although the operator has not taken it out of service.
 - Each of them tries to connect again every Tc, 30 seconds, and is refused until the unlock. `docker compose logs icscf` shows `connection failed` once per attempt. In Wireshark, `tcp.flags.reset == 1 && tcp.srcport == 3868` shows the resets with which the HSS refuses them.
@@ -1039,7 +1050,7 @@ The nodes of one operator trust each other with some header fields: the identity
 | Relayed-Charge, Service-Interact-Info | removed | removed | TS 24.229 4.4.17, 4.4.18 |
 | Cellular-Network-Info | stays | removed from requests | TS 24.229 4.4.19 |
 
-The P-CSCF adds a P-Charging-Vector of its own to what it forwards from the UE (5.2.2.1 item 3, 5.2.6.3.3 step 7). A request to the UE goes the other way round: the P-CSCF stores its icid-value and orig-ioi before it removes the header field, and writes them, with its own term-ioi, into the UE's response (5.2.6.4.3 item 9, 5.2.6.4.4 item 6). [Follow a voice call through the IMS](call.md) follows one call by its icid-value. In Wireshark, `sip.P-Charging-Vector && ip.src == 172.28.0.40 && ip.dst == 172.28.0.100` finds nothing: the 401 and the 200 to the REGISTER reach the UE without it.
+The P-CSCF adds a P-Charging-Vector of its own to what it forwards from the UE (5.2.2.1 item 3, 5.2.6.3.3 step 7). A request to the UE goes the other way round: the P-CSCF stores its icid-value and the orig-ioi, the charging identifier (IOI) of the sending network, before it removes the header field, and writes them, with its own term-ioi for the receiving network, into the UE's response (5.2.6.4.3 item 9, 5.2.6.4.4 item 6). [Follow a voice call through the IMS](call.md) follows one call by its icid-value. In Wireshark, `sip.P-Charging-Vector && ip.src == 172.28.0.40 && ip.dst == 172.28.0.100` finds nothing: the 401 and the 200 to the REGISTER reach the UE without it.
 
 A Reason in a response to the UE stays. When an application server rejects a call after an announcement, it sends the cause in a Reason towards the caller (TS 24.628 Annex G), and TS 24.229 4.4.1 lets the trust domain of each header field have its own edge.
 
@@ -1081,9 +1092,9 @@ These parts of the specifications are left out or shortened. Each has a `SIMPLIF
 | HSS, TS 29.228 6.2.2.1 | A PPA that reports an error leaves the registration state as it is: the HSS neither sets a user that the S-CSCF does not know to not registered nor deregisters the user with SERVER_CHANGE. | A push that failed does not take the user's registration away. The S-CSCF reads the profile again at the next registration, and asks the HSS anew for a user it does not know. |
 | HSS, TS 29.228 6.5.2.3, 6.5.2.4 and 6.5.2.5 | A PPR carries the user profile alone: no charging addresses, no changed SIP Digest password, and none of the other user information that a PPR may update. | The HSS holds no charging addresses, and between two registrations the S-CSCF keeps no password of the user for a new one to replace. |
 | HSS, TS 29.228 8.1.1 | When the MAR of another S-CSCF takes over a registered user, the HSS sends the old S-CSCF no RTR. | The I-CSCF gives every user the same S-CSCF and picks no other when that one does not answer, so no user moves to another S-CSCF in this network. The old S-CSCF ends the registration when it expires, which 8.1.1 also provides for, and the HSS then refuses its SAR. |
-| User profile, TS 29.228 Annex E | One service profile. Of the optional elements, only the barring indication, the type of a public service identity and the iFCs. | The test subscriptions and PSI users need nothing more. |
+| User profile, TS 29.228 Annex E | One service profile. Of the optional elements, only the barring indication, the type of a public service identity and the iFCs. | The test subscriptions and the PSI users, which hold public service identities (PSIs), need nothing more. |
 | HSS and S-CSCF, TS 23.228 4.3.3.4 and 4.2.7.2 | A public identity belongs to one private identity, so several UEs cannot share it. A request to a public identity goes to the one contact of its one registration: the S-CSCF never forks. | Each subscriber of this project has one UE. |
-| iFC, TS 29.228 B.2.3 and Annex E | No SessionDescription SPT, RegistrationType, ProfilePartIndicator, IncludeRegisterRequest or IncludeRegisterResponse. | The iFCs of SMS and of the MMTel AS need none of them. RegistrationType is optional for the S-CSCF. |
+| iFC, TS 29.228 B.2.3 and Annex E | No SessionDescription SPT (a condition of an iFC), RegistrationType, ProfilePartIndicator, IncludeRegisterRequest or IncludeRegisterResponse. | The iFCs of SMS and of the MMTel AS need none of them. RegistrationType is optional for the S-CSCF. |
 | S-CSCF, TS 24.229 5.4.1.7 | The third-party REGISTER always names the default public identity in To, and has a new Call-ID each time. The term-ioi of its answer is not stored. | The operator may choose the identity. One Call-ID would need more state for each user and server. The term-ioi is for the charging records of the S-CSCF, which no node of this project writes. |
 | S-CSCF, TS 24.229 5.4.0 | The S-CSCF looks the application server up in DNS for each request. It does not keep the address that the first third-party REGISTER went to. | Each application server role keeps its state in a Store that all its nodes share. |
 | IP-SM-GW, TS 24.341 5.3.3.2 | Without an MSISDN in service-info, the PUR names the user by the public identity, not by the IMSI of the UE's REGISTER. | The IMSI would come from the UE's REGISTER in a message/sip body, which the S-CSCF does not send. Sh accepts a public identity (TS 29.328 Table 7.6.1). |
