@@ -502,9 +502,18 @@ expect "CEA 2001 SC -> IP-SM-GW" "diameter.cmd.code == 257 && $ans && ip.src == 
 
 echo "UE 2 registers at the IP-SM-GW too (TS 24.229 5.4.1.7, TS 24.341 5.3.3.2)"
 last=0
-# The S-CSCF answers the UE before it registers the user anywhere else.
 expect "200 OK S-CSCF -> I-CSCF to UE 2's REGISTER" "sip.Status-Code == 200 && sip.CSeq.method == \"REGISTER\" && ip.src == $scscf && ip.dst == $icscf && sip.Service-Route && sip.To contains \"+12025550102\""
 ue2_registered="$last"
+# The S-CSCF hands the 200 to its transport and then sends the
+# third-party REGISTER, but the two need not cross the bridge in that
+# order: a REGISTER with credentials is larger than 1300 bytes, so it
+# comes over TCP (RFC 3261 18.1.1), and the 200 goes back on that
+# connection, while the third-party REGISTER goes over UDP. The
+# third-party REGISTER is therefore looked for after the REGISTER that
+# the 200 answers.
+answered="sip.Method == \"REGISTER\" && ip.src == $icscf && ip.dst == $scscf && sip.Call-ID == \"$(field sip.Call-ID)\" && sip.CSeq.seq == $(field sip.CSeq.seq)"
+last=0
+expect "REGISTER I-CSCF -> S-CSCF that the 200 answers" "$answered"
 expect "third-party REGISTER S-CSCF -> IP-SM-GW with the MSISDN in service-info" "sip.Method == \"REGISTER\" && ip.src == $scscf && ip.dst == $ipsmgw && sip.Content-Type == \"application/3gpp-ims+xml\" && sip.msg_body contains \"<service-info>12025550102</service-info>\" && sip.Expires == 3600"
 expect "200 OK IP-SM-GW -> S-CSCF with the binding" "sip.Status-Code == 200 && sip.CSeq.method == \"REGISTER\" && ip.src == $ipsmgw && sip.Contact contains \"expires=3600\" && sip.P-Charging-Vector contains \"term-ioi=\""
 expect "SUBSCRIBE IP-SM-GW -> I-CSCF to UE 2's registration state, with the entry point in Route" "sip.Method == \"SUBSCRIBE\" && sip.Event == \"reg\" && ip.src == $ipsmgw && ip.dst == $icscf && sip.Route contains \"<sip:ims.mnc001.mcc001.3gppnetwork.org;lr>\" && sip.r-uri.user == \"+12025550102\" && sip.P-Asserted-Identity contains \"ipsmgw\" && sip.Expires == 3761 && sip.P-Charging-Vector contains \"orig-ioi=\""
