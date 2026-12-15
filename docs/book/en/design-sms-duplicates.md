@@ -20,7 +20,7 @@ The mechanisms against duplicates are chosen on top of these fixed rules of the 
 | A request that got no answer and is sent to another peer has the T flag set and the same End-to-End Identifier as the first (RFC 6733 5.5.4) | A copy of an OFR may reach another SC instance |
 | The T flag only says that a request may be a copy. The original request may arrive after the copy that was sent again, and a server that uses the flag as a hint must still find copies that arrive in that order (RFC 6733 Appendix C) | Requests without the T flag are checked too |
 | An SC does not have more than one SMS-DELIVER without a report outstanding to one MS (TS 23.040 6.2) | However many SC instances there are, only one at a time attempts delivery to each recipient |
-| A handset that gets no answer repeats the SMS-SUBMIT with the same TP-MR and TP-RD set. The SC should discard an SMS-SUBMIT with TP-RD set that has the same TP-MR as the previous one from the same sender (TS 23.040 9.2.3.6, 9.2.3.25) | A repeat by the handset arrives as a new MESSAGE and a new OFR. What tells it apart is the SC's handling of TP-RD |
+| A handset that gets no answer repeats the SMS-SUBMIT with the same TP-MR and TP-RD set. The SC should discard an SMS-SUBMIT with TP-RD set that has the same TP-MR as the previous one from the same sender (TS 23.040 9.2.3.6). By the definition of TP-RD, an SMS-SUBMIT with TP-RD set instructs the SC to reject it when a short message from the same sender that the SC still holds has the same TP-MR and the same recipient (TP-DA) (9.2.3.25) | A repeat by the handset arrives as a new MESSAGE and a new OFR. What tells it apart is the SC's handling of TP-RD |
 | The SC is responsible for a short message during its validity period (TS 23.040 6.1) | The limit for holding a message is separate from the limit for telling duplicates apart |
 | The recipient's handset can tell a second SMS-DELIVER by the sender's number and the TP-SCTS, and looks at other values too in deciding whether to discard it (TS 23.040 3.1) | There is a last line of defense outside the network too |
 | A retransmission of the same SIP MESSAGE on one hop is absorbed by the transaction layer, which sends the earlier response again (RFC 3261 17.2) | Retransmissions on each hop do not reach the handling of the short message |
@@ -131,7 +131,7 @@ Only the instance that got `true` checks the short message and queues it, in `ta
 
 Keeping the record longer than 4 minutes causes trouble. When the sender uses the same End-to-End Identifier for a new request after 4 minutes, the SC would take it for a copy and return an old answer to a new short message. As long as the key is the End-to-End Identifier, the record cannot outlast the time for which that identifier is unique.
 
-4 minutes is enough because the senders of this setup send again well within that time. The Diameter layer of the IP-SM-GW fits all the attempts at one request into one Answer timer. The Answer timer of this setup is 5 seconds.
+4 minutes is enough because the senders of this setup send again well within that time. The Diameter layer of the IP-SM-GW has a limit on how long it waits for the answer to one request, called the Answer timer (the application-defined timer that RFC 6733 5.6.2 has expire while waiting for an answer). It fits all the attempts at one request into this one Answer timer. The Answer timer of this setup is 5 seconds.
 
 An instance that gets a copy waits for the answer of the first instance up to the same Answer timer.
 
@@ -183,6 +183,7 @@ That right is the lease.
 [internal/smsc/store.go](../../../internal/smsc/store.go)
 
 ```go
+// Lease is the right of one SC instance to deliver to one destination
 // for a while. TS 23.040 6.2 allows only one outstanding SMS-DELIVER to
 // an MS at a time; the lease is how several instances that share a
 // Store keep to that, and how none of them delivers a message that
@@ -296,7 +297,7 @@ A delivery that has ended is gone from the store. A delivery report that arrives
 		return
 ```
 
-The IP-SM-GW answers 488 and tells the SC nothing. If the delivery ended because the wait ran out, the SC has already heard of a failure and will try again later. UE 2 then gets the same short message once more. `TestFailedMessageEndsTheDelivery` checks that a report arriving after its delivery has ended is answered 488. `TestNoDeliveryReportEndsTheDelivery` checks that when the wait passes with no report, the SC hears of a failure.
+The IP-SM-GW answers 488 and tells the SC nothing. If the delivery ended because the wait ran out, the SC has already heard of a failure and will try again later. UE 2 then gets the same short message once more. `TestFailedMessageEndsTheDelivery` checks that the IP-SM-GW answers 488 to a report that arrives after its delivery has ended. `TestNoDeliveryReportEndsTheDelivery` checks that when the wait passes with no report, the SC hears of a failure.
 
 The IP-SM-GW also tells copies of a TFR apart. When a TFR with the same Origin-Host and End-to-End Identifier arrives, it begins no delivery of its own and answers with the outcome of the delivery that the first TFR began (`TestTFRSentAgainToAnotherInstance` in `internal/ipsmgw/sgd_test.go`). But the SC of this network sends no copies of a TFR. [What this implementation chooses, and its limits](#what-this-implementation-chooses-and-its-limits) below takes this up.
 
@@ -348,7 +349,7 @@ The two procedures left out would prevent these duplicates if they were added.
 
 | Option | Duplicates it prevents | What it needs | Limits |
 | --- | --- | --- | --- |
-| Handling TP-RD at the SC (TS 23.040 9.2.3.6, 9.2.3.25) | The SMS-SUBMIT a handset repeats after a lost submit report | A record in the store that finds the earlier SMS-SUBMIT by sender and TP-MR | Only handsets that set TP-RD. TP-MR wraps from 255 to 0 |
+| Handling TP-RD at the SC (TS 23.040 9.2.3.6, 9.2.3.25) | The SMS-SUBMIT a handset repeats after a lost submit report | A record in the store that finds the earlier SMS-SUBMIT, still held by the SC, by sender, recipient and TP-MR | Only handsets that set TP-RD. TP-MR wraps from 255 to 0 |
 | Sending a TFR that got no answer again, with the same End-to-End Identifier and the T flag (RFC 6733 3, 5.5.4) | The delivery after a lost TFA | The request and its identifier kept with the queue | Only retransmissions within 4 minutes. A later retry is a new request |
 
 Handling TP-RD is behavior the standard recommends, as the table in [What the standards settle](#what-the-standards-settle) says. When the SC discards a repeat, it answers with an RP-ERROR that carries an SMS-SUBMIT-REPORT whose TP-FCS is `SM Rejected – Duplicate SM`. For compatibility with older handsets, an SC may also be set to answer with an RP-ACK.

@@ -20,7 +20,7 @@ SC がショートメッセージを保存した直後に、その応答だけ�
 | 応答の来なかった要求を別の相手へ送り直すときは、T フラグを立て、End-to-End Identifier を最初と同じにする（RFC 6733 5.5.4） | OFR のコピーは、SC の別の台に届くことがある |
 | T フラグは、コピーかもしれないことを示すだけ。最初の要求が、送り直したコピーよりあとに届くこともあり、フラグを手がかりにするサーバーも、その順で届いたコピーを見つけなければならない（RFC 6733 Appendix C） | T フラグの無い要求も調べる |
 | SC は 1 つの端末に、報告の来ていない SMS-DELIVER を 2 つ以上持たない（TS 23.040 6.2） | SC の台が何台あっても、受信者ごとに、配達を試みるのは 1 度に 1 台 |
-| 端末は、応答が無ければ、同じ TP-MR で TP-RD を立てて SMS-SUBMIT を繰り返す。SC は、同じ送信者から前と同じ TP-MR で TP-RD の立った SMS-SUBMIT が来たら、捨てることが勧められる（TS 23.040 9.2.3.6、9.2.3.25） | 端末の繰り返しは、新しい MESSAGE と新しい OFR として届く。見分けるのは、SC の TP-RD の扱い |
+| 端末は、応答が無ければ、同じ TP-MR で TP-RD を立てて SMS-SUBMIT を繰り返す。SC は、同じ送信者から前と同じ TP-MR で TP-RD の立った SMS-SUBMIT が来たら、捨てることが勧められる（TS 23.040 9.2.3.6）。TP-RD の定義では、TP-RD を立てた SMS-SUBMIT は、同じ送信者が前に送り、SC がまだ持っているショートメッセージと TP-MR も受信者（TP-DA）も同じなら断るよう、SC に指示する（9.2.3.25） | 端末の繰り返しは、新しい MESSAGE と新しい OFR として届く。見分けるのは、SC の TP-RD の扱い |
 | SC は、有効期間のあいだショートメッセージに責任を持つ（TS 23.040 6.1） | 預かる期限は、重複を見分ける期限とは別のもの |
 | 受信者の端末は、送信者の番号と TP-SCTS で 2 つ目の SMS-DELIVER を見分けられる。捨てるかどうかは、ほかの値も見て決める（TS 23.040 3.1） | 網の外にも、最後の守りがある |
 | SIP の同じ MESSAGE の区間ごとの再送は、トランザクションの層が受け止め、前の応答を送り直す（RFC 3261 17.2） | 区間ごとの再送は、ショートメッセージの処理に届かない |
@@ -131,7 +131,7 @@ SC の台は、OFR を受けるとまず、この鍵で記録を始めます。
 
 記録を 4 分より長く保つと、困ったことが起きます。送り手が 4 分を過ぎて同じ End-to-End Identifier を新しい要求に使ったとき、それをコピーと読み違え、新しいショートメッセージに古い応答を返してしまいます。鍵が End-to-End Identifier である限り、記録はその一意である期間より長く保てません。
 
-4 分で足りるのは、この構成の送り手が送り直す時間が、それより十分に短いからです。IP-SM-GW の Diameter の層は、1 つの要求について、すべての試みを 1 つの Answer timer の中に収めます。この構成の Answer timer は 5 秒です。
+4 分で足りるのは、この構成の送り手が送り直す時間が、それより十分に短いからです。IP-SM-GW の Diameter の層は、1 つの要求の応答を待つ上限を持ちます。これを Answer timer と呼びます（RFC 6733 5.6.2 が、応答を待つあいだに切れるとする、アプリケーションが決めるタイマー）。1 つの要求について、すべての試みをこの 1 つの Answer timer の中に収めます。この構成の Answer timer は 5 秒です。
 
 コピーを受けた台は、最初の台の応答を、同じ Answer timer まで待ちます。
 
@@ -183,6 +183,7 @@ SC の台は、OFR を受けるとまず、この鍵で記録を始めます。
 [internal/smsc/store.go](../../../internal/smsc/store.go)
 
 ```go
+// Lease is the right of one SC instance to deliver to one destination
 // for a while. TS 23.040 6.2 allows only one outstanding SMS-DELIVER to
 // an MS at a time; the lease is how several instances that share a
 // Store keep to that, and how none of them delivers a message that
@@ -296,7 +297,7 @@ func (g *IPSMGW) endDelivery(ctx context.Context, callID string, outcome Outcome
 		return
 ```
 
-IP-SM-GW は 488 を返し、SC には何も伝えません。報告を待つ時間で終わった配達なら、SC はもう失敗を聞いていて、あとで試し直します。UE 2 には、同じショートメッセージがもう一度届きます。`TestFailedMessageEndsTheDelivery` は、配達が終わったあとに届いた報告が 488 で応答できることを確かめています。`TestNoDeliveryReportEndsTheDelivery` は、報告が来ないまま待つ時間が過ぎると、SC に失敗が伝わることを確かめています。
+IP-SM-GW は 488 を返し、SC には何も伝えません。報告を待つ時間で終わった配達なら、SC はもう失敗を聞いていて、あとで試し直します。UE 2 には、同じショートメッセージがもう一度届きます。`TestFailedMessageEndsTheDelivery` は、配達が終わったあとに届いた報告に、IP-SM-GW が 488 で応答することを確かめています。`TestNoDeliveryReportEndsTheDelivery` は、報告が来ないまま待つ時間が過ぎると、SC に失敗が伝わることを確かめています。
 
 IP-SM-GW は、TFR のコピーも見分けます。同じ Origin-Host と End-to-End Identifier の TFR が来ると、自分では配達を始めず、最初の TFR で行った配達の結果で応答します（`internal/ipsmgw/sgd_test.go` の `TestTFRSentAgainToAnotherInstance`）。ただし、この網の SC は TFR のコピーを送りません。これは下の [この実装の判断と限界](#この実装の判断と限界) で扱います。
 
@@ -348,7 +349,7 @@ IP-SM-GW は、TFR のコピーも見分けます。同じ Origin-Host と End-t
 
 | 方法 | 防ぐ重複 | 要るもの | 限界 |
 | --- | --- | --- | --- |
-| TP-RD を SC で扱う（TS 23.040 9.2.3.6、9.2.3.25） | 失われた submit report のあとで、端末が繰り返す SMS-SUBMIT | 送信者と TP-MR から、前の SMS-SUBMIT を探せる記録を保存先に置く | TP-RD を立てる端末だけ。TP-MR は 0 から 255 で回る |
+| TP-RD を SC で扱う（TS 23.040 9.2.3.6、9.2.3.25） | 失われた submit report のあとで、端末が繰り返す SMS-SUBMIT | 送信者、受信者、TP-MR から、SC がまだ持っている前の SMS-SUBMIT を探せる記録を保存先に置く | TP-RD を立てる端末だけ。TP-MR は 0 から 255 で回る |
 | 応答の来なかった TFR を、同じ End-to-End Identifier と T フラグで送り直す（RFC 6733 3、5.5.4） | 失われた TFA のあとの配達 | 要求とその識別子を、待ち行列と一緒に置く | 4 分のうちの送り直しだけ。それより遅い試し直しは、新しい要求になる |
 
 TP-RD の扱いは、[標準が決めていること](#標準が決めていること) の表のとおり、標準が勧めている動きです。SC が繰り返しを捨てるときは、TP-FCS が `SM Rejected – Duplicate SM` の SMS-SUBMIT-REPORT を RP-ERROR に入れて応答します。古い端末との互換のために、RP-ACK を返す設定も認められています。
