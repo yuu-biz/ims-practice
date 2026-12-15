@@ -633,7 +633,9 @@ func (d *Diagram) camera(step deck.Step, before []string, boxes map[string]Box) 
 			continue
 		}
 		if e.Kind == deck.EventProcess {
-			if view.contains(e.Box.Center()) {
+			// A process sits beside its node, often outside the box of
+			// the nodes; the view keeps it whole with its node.
+			if view.contains(e.Box.Center()) || slices.ContainsFunc(e.Nodes, func(n string) bool { return slices.Contains(zoom, n) }) {
 				view = view.union(e.Box)
 			}
 			continue

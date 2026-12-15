@@ -2,6 +2,7 @@ package layout
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -396,6 +397,42 @@ func TestProcessKeepsOffTheLinesDrawnWithIt(t *testing.T) {
 	}
 	if process.Box.crosses(line.X1, line.Y1, line.X2, line.Y2) {
 		t.Errorf("the process at %v is on the line from (%.0f, %.0f) to (%.0f, %.0f)", process.Box, line.X1, line.Y1, line.X2, line.Y2)
+	}
+}
+
+// TestCameraKeepsTheProcessesOfItsNodes makes sure that a step framed on
+// a node shows whole the processes that it draws at that node, also one
+// put beside the node, outside the box of the nodes in view: the stage
+// does not cut what the node did.
+func TestCameraKeepsTheProcessesOfItsNodes(t *testing.T) {
+	source := "---\ntitle: T\nfooter: F\nlang: en\nformat: visual\n---\n\n```ims-model\nnodes:\n" +
+		"  - {id: i, label: I-CSCF, at: [2, 0]}\n  - {id: h, label: HSS, at: [3, 0]}\n  - {id: s, label: S-CSCF, at: [3, 1]}\nevents:\n" +
+		"  - {id: stored, do: \"Stored: Call-ID A, CSeq 5\", at: s}\n" +
+		"  - {id: late, msg: REGISTER, from: i, to: s, proto: SIP}\n" +
+		"  - {id: compare, do: Compares the order, at: s}\n" +
+		"  - {id: refused, msg: \"500\", from: s, to: i, proto: SIP}\n" +
+		"  - {id: kept, do: Keeps the registration as it is, at: s}\n```\n\n---\n\n# T\n\n---\n\n## S\n\n" +
+		"```ims-scene\nid: order\nnodes: [i, h, s]\nsteps:\n" +
+		"  - {id: stored, title: Stored, only: [stored], focus: [s], text: S keeps it.}\n" +
+		"  - {id: late, title: Late, show: [late], text: A late one.}\n" +
+		"  - {id: compare, title: Compare, show: [compare], text: S compares.}\n" +
+		"  - {id: refuse, title: Refuse, show: [refused, kept], active: refused, text: S refuses.}\n```\n"
+	d, err := deck.Parse("processes.md", source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	diagram := Draw(d.Model, d.Slides[1].Scene)
+	if len(diagram.Problems) > 0 {
+		t.Fatal(diagram.Problems)
+	}
+	camera := diagram.Cameras[3]
+	if camera == diagram.Bounds {
+		t.Fatalf("the step refuse shows the whole diagram %v; the test needs a step framed on its nodes", camera)
+	}
+	for _, e := range diagram.Events {
+		if e.Kind == deck.EventProcess && slices.Contains(d.Slides[1].Scene.Steps[3].Events, e.ID) && !camera.holds(e.Box) {
+			t.Errorf("the view %v of the step refuse cuts the process %s at %v", camera, e.ID, e.Box)
+		}
 	}
 }
 
