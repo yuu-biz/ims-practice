@@ -86,7 +86,7 @@ Then open http://localhost:8080 and call `phone2` from `phone1`. For the waiting
 Open the newest file in `captures/` in Wireshark with this display filter:
 
 ```text
-(sip && !(sip.CSeq.method in {"REGISTER", "SUBSCRIBE", "NOTIFY", "MESSAGE"})) || (sip.Event contains "conference") || (http && ip.addr == 172.28.0.86)
+(sip && !(sip.CSeq.method in {"REGISTER", "SUBSCRIBE", "NOTIFY", "MESSAGE"})) || (sip.Event contains "conference") || (sip.Event contains "refer") || (http && ip.addr == 172.28.0.86)
 ```
 
 **Telephony > RTP > RTP Streams** lists the streams of the MRFP (172.28.0.86); **Play Streams** plays them. Some RTP starts before Wireshark has read the SDP that describes it: switch on **Analyze > Enabled Protocols > RTP > rtp_udp** (in tshark, `-o rtp.heuristic_rtp:TRUE`) to decode all of it.
@@ -163,7 +163,7 @@ phone1 calls phone2; then phone3 calls phone1. IR.92 asks the UE, not the networ
 
 ## A conference of three
 
-phone1 has two answered calls and presses **Merge**. It creates a conference at the conference factory URI and asks the focus, the MMTel AS, to bring each peer in with a REFER whose Refer-To carries a Replaces of phone1's call with that peer (TS 24.147 5.3.1.3.3, option 2b, which IR.92 2.3.3 asks for):
+phone1 has two answered calls and presses **Merge**. It creates a conference at the conference factory URI and asks the focus, the MMTel AS, to bring each peer in with a REFER whose Refer-To carries a Replaces of phone1's call with that peer (TS 24.147 5.3.1.3.3, option 2b, which IR.92 2.3.3 asks for). This ladder comes from the capture of another run than the one of call waiting and hold above, so its frame numbers and times do not follow on from those:
 
 ```text
 #7480 40.121 phone1   -> P-CSCF F  INVITE sip:mmtel@conf-factory.ims.mnc001.mcc001.3gppnetwork.org
@@ -314,6 +314,12 @@ The MRFC has to go on with what it has begun, because each dialog lives in the i
 
 The node of the MRFC serves a maintenance API for this on port 8085, the listener of the `maintenance` section of `deploy/compose/mrfc.yaml`. The API asks for no password, so the port is not published on the host: send the requests from inside the container of the MRFC. The administrative state has the values of TS 28.622 5.3.1. `UNLOCKED` takes new work, `SHUTTINGDOWN` serves only what it has, and `LOCKED` takes nothing new.
 
+This section and the next run subscriber 1's UE as the `ue` service. The Lab's `phone1`, `phone2` and `phone3` use subscribers 1, 2 and 3, so stop them first if they are running; two UEs of the same subscriber replace each other's registration (the "Drive the UE simulators" section of [the Lab guide](lab.md)):
+
+```sh
+docker compose --profile phones rm -sf phone1 phone2 phone3
+```
+
 1. Shut the MRFC down:
 
    ```sh
@@ -398,11 +404,11 @@ What is its own is where the refusal lands. The MRFC asks an MRFP for a context 
 1. Shut the MRFP down, with UE 1's own calls barred over Ut as in [Take the MRFC out of service](#take-the-mrfc-out-of-service), and call UE 2:
 
    ```sh
+   docker compose run --rm ue xcap set baoc on
    docker compose exec mrfp sh -c '
    body="{\"administrative_state\":\"SHUTTINGDOWN\",\"operator\":\"learner\"}"
    printf "PUT /maintenance/v1/functions/mrfp/administrative-state HTTP/1.0\r\nContent-Type: application/json\r\nContent-Length: ${#body}\r\n\r\n%s" "$body" |
      nc -w 5 127.0.0.1 8085'
-   docker compose run --rm ue xcap set baoc on
    docker compose run --rm ue call tel:+12025550102
    ```
 
@@ -444,6 +450,8 @@ A party of a conference whose mix is already in a drained MRFP still joins it: t
    ```
 
    UE 1 hears the announcement before the 603 again. The last command lets its outgoing calls through, for the scenarios that follow.
+
+To use the phones of the Lab again, start them with `docker compose --profile phones up -d phone1 phone2 phone3`.
 
 In Wireshark, `http.response.code == 503 && ip.src == 172.28.0.86` shows the refusals of the drained MRFP, and `sip.Status-Code == 503 && ip.src == 172.28.0.85` the 503 that the MRFC passes to the AS.
 
