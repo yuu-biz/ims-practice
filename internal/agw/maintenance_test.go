@@ -152,6 +152,36 @@ func TestTheDrainWaitsForTheContextsOfTheRelay(t *testing.T) {
 	}
 }
 
+// TestALockedRelayGoesOnWithTheContextsItHolds: a lock makes a relay
+// that holds a context LOCKED at once, and the relay still serves that
+// context as a shut down one does: the controller points a termination
+// at the other party and subtracts the context. Only a new context is
+// refused (Relay.unlocked).
+func TestALockedRelayGoesOnWithTheContextsItHolds(t *testing.T) {
+	r := newRelay(t, 4)
+	node := managed(t, r)
+	call, err := r.Add(TerminationRequest{ID: Access}, TerminationRequest{ID: Core})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if f := setState(t, node, maintenance.Locked); f.AdministrativeState != maintenance.Locked || f.Users == nil || *f.Users != 1 {
+		t.Fatalf("the lock left the relay %+v, want LOCKED with its one context", f)
+	}
+	if _, err := r.Modify(call.ID, Access, TerminationRequest{Mode: SendReceive, Remote: addr(udp(t))}); err != nil {
+		t.Errorf("Modify of a context of a locked relay: %v", err)
+	}
+	if _, err := r.Add(TerminationRequest{ID: "t1"}); !errors.Is(err, ErrOutOfService) {
+		t.Errorf("Add while locked = %v, want ErrOutOfService", err)
+	}
+	if _, err := r.Subtract(call.ID); err != nil {
+		t.Errorf("Subtract of a context of a locked relay: %v", err)
+	}
+	if f, users := relayState(t, node); f.AdministrativeState != maintenance.Locked || users != 0 {
+		t.Errorf("the relay is %s with %d users, want LOCKED with no context", f.AdministrativeState, users)
+	}
+}
+
 // TestTheControlAPIRefusesANewContextWithServiceUnavailable: over the
 // control API, a media node out of service answers the Add of a new
 // context with 503 and the error code out_of_service, and its client
