@@ -1112,7 +1112,7 @@ Ready-For-SM names the user by MSISDN, where MAP names the IMSI, gives the reaso
 ## Clean up
 
 ```sh
-docker compose --profile ue --profile phones --profile volte down -v --remove-orphans
+docker compose --profile ue --profile phones --profile volte --profile oss down -v --remove-orphans
 ```
 
 This stops the nodes and the UEs of every profile and keeps the images, so the next guide starts without a new build. To delete the images as well, see [Stop the system](capture.md#stop-the-system).

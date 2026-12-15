@@ -631,7 +631,7 @@ A node that is told to stop ends its calls without a BYE and then removes their 
 ## Clean up
 
 ```sh
-docker compose --profile ue --profile phones --profile volte down -v --remove-orphans
+docker compose --profile ue --profile phones --profile volte --profile oss down -v --remove-orphans
 ```
 
 This stops the nodes and the UEs of every profile and keeps the images, so the next guide starts without a new build. To delete the images as well, see [Stop the system](capture.md#stop-the-system).

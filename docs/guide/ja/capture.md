@@ -159,7 +159,7 @@ OAM のトレースのジョブが動いているあいだ、S-CSCF と P-CSCF �
 
 ## システムを止める
 
-- すべてのプロファイルのノードと UE を止め、イメージは残すときは `docker compose --profile ue --profile phones --profile volte down -v --remove-orphans` を実行します。ほかの手順書も最後に同じコマンドを打つので、次の手順書をビルドし直さずに始められます。
+- すべてのプロファイルのノードと UE を止め、イメージは残すときは `docker compose --profile ue --profile phones --profile volte --profile oss down -v --remove-orphans` を実行します。ほかの手順書も最後に同じコマンドを打つので、次の手順書をビルドし直さずに始められます。
 - 手順書をすべて終えたら、ビルドで作ったイメージも削除します。
 
   ```sh

@@ -372,7 +372,7 @@ INVITE の記録は、ノードが送るか受ける BYE への最初の最終�
 ## 後片付け
 
 ```sh
-docker compose --profile ue --profile phones --profile volte down -v --remove-orphans
+docker compose --profile ue --profile phones --profile volte --profile oss down -v --remove-orphans
 ```
 
 ノードとすべてのプロファイルの UE を止め、イメージは残すので、次の手順書は新しくビルドせずに始められます。`-v` で OAM と TCE のボリュームが消え、トレースのジョブとトレースのファイルも消えます。
