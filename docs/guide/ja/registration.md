@@ -522,7 +522,7 @@ UE は `event="rejected"` を受けると、登録し直さず、ダイアログ
 
 運用者は、利用者が登録しているあいだに、その利用者のサービスプロファイルを変えられます。`service_profile` か `test_user` を `PATCH` で変えるか、`PUT` で加入ごと置き換えます。`PUT` では、識別子を禁止にしたり、組の識別子を変えたりしても、ユーザープロファイルが変わります。S-CSCF が持っているのは、登録のときの SAA で受け取った前のプロファイルの iFC です。HSS は、次の登録までそのままにはしません。ユーザープロファイル全体を **Push-Profile-Request**（PPR、Cx のコマンド 305）ですぐに送ります（TS 29.228 6.2.2、6.6.1）。Wireshark では、`diameter.cmd.code == 305` でこの流れが見られます。
 
-加入者 3 が登録しているあいだに、iFC を 1 つも持たないプロファイル `no-services` に移してみます。プロビジョニングの API はホストに公開していないので、要求は HSS のコンテナの中から送ります。BusyBox の `wget` は `PATCH` を送れないので、要求を書き下して `nc` に渡します。
+加入者 3 が登録しているあいだに、iFC を 1 つも持たないプロファイル `no-services` に移してみます。プロビジョニングの API はホストに公開していないので、要求は HSS のコンテナの中から送ります。BusyBox の `wget` は `GET` と `POST` のほかのメソッドを送れず、`PATCH` もその 1 つなので、要求を書き下して `nc` に渡します。
 
 ```sh
 docker compose exec hss sh -c '
@@ -589,7 +589,7 @@ length="$(wc -c </tmp/new-subscribers.jsonl | tr -d " ")"
 } | nc -w 30 127.0.0.1 8080'
 ```
 
-BusyBox の `wget` は `GET` と `POST` のほかのメソッドを送れず、本文も自分では作れません。そのため要求を書き出して `nc` に渡しています。応答は、できたところから返ってきます。記録ごとに 1 行、最後にまとめです。
+`wget` に `--post-file` と `--header` を付ければ、この `POST` は BusyBox の `wget` でも送れます。ここでは、`PUT`、`PATCH`、`DELETE` のように `wget` が送れない要求と同じ形にそろえ、要求の全体が見えるように、書き出して `nc` に渡しています。応答は、できたところから返ってきます。記録ごとに 1 行、最後にまとめです。
 
 ```text
 {"outcome":{"line":1,"private_identity":"001010000000120@ims.mnc001.mcc001.3gppnetwork.org","result":"created"}}

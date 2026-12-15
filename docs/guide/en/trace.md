@@ -74,7 +74,7 @@ UE 1, subscriber 1, is the target. It calls UE 2 and hangs up. The drawing leave
 
 ## Run it
 
-The OAM API is on no address of the host, since it asks for no password, so the requests go from inside the container of the OAM. BusyBox `wget` sends `GET` and `POST` without a body, so a request with a body is written out to `nc`, as in [Run the network from the OAM](registration.md#run-the-network-from-the-oam).
+The OAM API is on no address of the host, since it asks for no password, so the requests go from inside the container of the OAM. BusyBox `wget` sends no method but `GET` and `POST`, and the `DELETE` that stops a job is one it cannot send. So every request here, the `POST` with a body included, is written out to `nc`, as in [Run the network from the OAM](registration.md#run-the-network-from-the-oam).
 
 1. Make the trace job. A job traces one subscriber, given as one Public User Identity, which must be test data:
 
