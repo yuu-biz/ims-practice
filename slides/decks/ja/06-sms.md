@@ -2492,7 +2492,7 @@ steps:
 
 - `+g.3gpp.smsip` を登録していない UE には届かず、S-CSCF が 480 を返します。登録した機能タグをここで使います。
 
-> 手順書 [8](../../../docs/guide/ja/sms.md#8-sc-がメッセージを転送しip-sm-gw-が配達するtfr-と-sms-deliver) から [10](../../../docs/guide/ja/sms.md#10-ue-2-が-200-を返す)、[9](../../../docs/guide/ja/sms.md#9-s-cscf-が発信者の希望で連絡先を選ぶ) に S-CSCF の照らし合わせ。TS 24.341 5.3.3.4.2、5.3.2.3。TS 24.229 5.4.3.3。RFC 3841 7.2.4、9.1。
+> 手順書 [8](../../../docs/guide/ja/sms.md#8-sc-がメッセージを転送しip-sm-gw-が配達するtfr-と-sms-deliver) から [10](../../../docs/guide/ja/sms.md#10-ue-2-が-200-を返す)、[9](../../../docs/guide/ja/sms.md#9-s-cscf-が発信者の希望で登録先を選ぶ) に S-CSCF の照らし合わせ。TS 24.341 5.3.3.4.2、5.3.2.3。TS 24.229 5.4.3.3。RFC 3841 7.2.4、9.1。
 
 ---
 

@@ -319,7 +319,7 @@ AS が着信側の INVITE を別の宛先に送り返したとき、S-CSCF は�
             </cp:rule>
 ```
 
-UE は規則を追加しません。ある規則を変えてサービスを有効にします（GSMA IR.92 2.3.2 Note 3）。CFU を有効にするなら、この規則から `<rule-deactivated/>` を外し、`<target>` に転送先を入れます。文書のアドレスは `http://xcap.ims.mnc001.mcc001.3gppnetwork.org/simservs.ngn.etsi.org/users/<XUI>/simservs.xml` で、XUI は利用者の公開識別子です。
+UE は規則を追加しません。ある規則を変えてサービスを有効にします（GSMA IR.92 2.3.2 Note 3）。CFU を有効にするなら、この規則から `<rule-deactivated/>` を外し、`<target>` に転送先を入れます。文書のアドレスは `http://xcap.ims.mnc001.mcc001.3gppnetwork.org/simservs.ngn.etsi.org/users/<XUI>/simservs.xml` で、XUI は利用者のパブリックユーザ識別子です。
 
 ## サービスごとの判断
 

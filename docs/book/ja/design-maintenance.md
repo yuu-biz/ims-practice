@@ -120,7 +120,7 @@ S-CSCF の `LOCKED` は、処理中のトランザクションが無いことを
 | --- | --- | --- | --- |
 | P-CSCF | 登録を始める REGISTER と、更新する REGISTER | この台を通って登録した UE の呼、ダイアログの中の要求、登録の解除 | 503、Retry-After 300 秒 |
 | I-CSCF | CANCEL を除くすべての要求 | 転送中の INVITE への CANCEL（トランザクションが受ける）。どのトランザクションにも合わない CANCEL も、外す前と同じように転送する | 503、Retry-After 30 秒 |
-| S-CSCF | ダイアログの外の要求（REGISTER と新しい INVITE） | ダイアログの中の要求、AS が元のダイアログの識別子を付けて送り返した要求 | 503、Retry-After 30 秒 |
+| S-CSCF | ダイアログの外の要求（REGISTER と新しい INVITE） | ダイアログの中の要求、AS がオリジナルダイアログ識別子（ODI）を付けて送り返した要求 | 503、Retry-After 30 秒 |
 | HSS | 新しい接続（待ち受けをやめる） | `SHUTTINGDOWN` のあいだは今の接続の要求。`LOCKED` で接続を閉じる | `LOCKED` になるときの DPR（Disconnect-Cause は `REBOOTING`） |
 | MMTel AS | 新しい呼の INVITE、会議を作る INVITE、新しい Ut の要求 | ダイアログの中の要求、通話中の呼の転送、自分がフォーカスの会議への参加 | 503、Retry-After 30 秒 |
 | IP-SM-GW | 第三者登録、UE からのショートメッセージ | delivery report、reg event の NOTIFY、SC から渡された配達 | 503、Retry-After 30 秒 |

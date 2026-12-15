@@ -42,7 +42,7 @@
 | 機能 | IMS で担うもの | 説明する章 |
 | --- | --- | --- |
 | 発信者の確認 | 加入者情報を持つ HSS と、登録を受け付ける S-CSCF | [初回登録](first-registration.md) |
-| 着信者の所在の特定 | 登録のときに記録した端末の連絡先 | [網への接続と IMS への登録](connect-then-register.md)、[初回登録](first-registration.md) |
+| 着信者の所在の特定 | 登録のときに記録した端末の登録先 | [網への接続と IMS への登録](connect-then-register.md)、[初回登録](first-registration.md) |
 | 呼の制御 | SIP の信号を中継する CSCF | [通話の確立から終了まで](first-call.md) |
 | 音声の伝送 | 端末どうし。網は IP のパケットとして転送する | [音声をパケットで運ぶ](voice-as-data.md)、[通話の確立から終了まで](first-call.md) |
 
