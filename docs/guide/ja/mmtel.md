@@ -37,8 +37,8 @@ IR.92 が網の対応を任意としている MWI と ECT（2.3.5、2.3.11）は
 | UE 1 | 172.28.0.100 | 発信者。`tel:+12025550101`。 |
 | UE 2 | 172.28.0.101 | サービスを設定する利用者（served user）。`tel:+12025550102`。 |
 | UE 3 | 172.28.0.103 | UE 2 が着信を転送する先。`tel:+12025550103`。 |
-| P-CSCF | 172.28.0.40 | 誰が発信し、誰が応答したかを網として示す。隠された識別子を UE に渡さない。 |
-| S-CSCF | 172.28.0.30 | 3 人の利用者をすべて担当する。iFC に従って、すべての INVITE を MMTel AS に送る。 |
+| P-CSCF | 172.28.0.40 | 誰が発信し、誰が応答したかを網として示す。隠された応答者の識別子を UE に渡さない（TIR）。 |
+| S-CSCF | 172.28.0.30 | 3 人の利用者をすべて担当する。iFC に従って、すべての INVITE を MMTel AS に送る。着信者の側で、隠された発信者の識別子を取り除く（OIR）。 |
 | I-CSCF | 172.28.0.20 | 着信者の S-CSCF を探す（LIR）。着信者が登録していないときも探す。 |
 | MMTel AS | 172.28.0.75 | 役割 `mmtel`。SIP は `mmtel.ims.mnc001.mcc001.3gppnetwork.org`、Ut は `xcap.ims.mnc001.mcc001.3gppnetwork.org`。 |
 | HSS | 172.28.0.10 | iFC を持つ（Cx）。利用者ごとの `MMTelServices` の文書と Ut のパスワードを、Sh の repository data として持つ。 |
@@ -76,7 +76,7 @@ IR.92 が網の対応を任意としている MWI と ECT（2.3.5、2.3.11）は
 | --- | --- | --- |
 | `Priority` | 10 から 13 | SMS の条件（0 と 1）のあとに評価する。どの条件も 1 つの session case にしか一致しないので、4 つが競合することはない。 |
 | `ConditionTypeCNF` | `true` | グループ 0 とグループ 1 の AND（TS 29.228 B.2.3）。 |
-| `SPT` の `Method` | `INVITE` | 通話だけ。IR.92 のサービスは INVITE にだけ働く（TS 24.604 Annex B）。 |
+| `SPT` の `Method` | `INVITE` | 通話だけ。この条件で AS が動かす利用者のサービス（識別子の通知と非通知、着信転送、規制）は、INVITE にだけ働く。CDIV の iFC の例も Method を INVITE にしている（TS 24.604 Annex B）。 |
 | `SPT` の `SessionCase` | `0`、`1`、`2`、`4` | ORIGINATING_REGISTERED は利用者がかける通話。TERMINATING_REGISTERED は利用者への通話。TERMINATING_UNREGISTERED は登録していない利用者への通話で、CFNL に要る。ORIGINATING_CDIV は利用者への通話を AS が転送したもので、転送先への発信を規制するような、利用者の発信側のサービスを受ける（TS 24.229 5.4.3.3 step 3）。 |
 | `ServerName` | `sip:mmtel...:5060` | AS。DNS でアドレスを引く。 |
 | `DefaultHandling` | 発信側は `1`（SESSION_TERMINATED）、着信側は `0`（SESSION_CONTINUED） | 規制は確実に効かせる必要があるので、AS が応答しなければ利用者の発信は終わる。利用者への通話は AS 無しで続ける（TS 24.229 5.4.3.2 step 5、5.4.3.3 step 4）。 |
@@ -96,8 +96,8 @@ P-Served-User: <sip:+12025550102@ims.mnc001.mcc001.3gppnetwork.org>;orig-cdiv;re
 
 AS はこれで served user を決め（TS 24.229 5.7.1.3A）、その場合のサービスを決まった順に動かします（`internal/mmtel/sessioncase.go`）。
 
-- **orig**: まず OCB、次に OIR、応答には TIP。
-- **term**: まず ICB と ACR、次に CFU と CFNL、次に OIP と TIR、そのあと利用者への通話。その通話がどう終わったかで CFB か CFNR。
+- **orig**: まず発信の規制（OCB）、次に OIR、応答には TIP。
+- **term**: まず着信の規制（ICB）と匿名の着信の拒否（ACR）、次に CFU と CFNL、次に OIP と TIR、そのあと利用者への通話。その通話がどう終わったかで CFB か CFNR。
 - **orig-cdiv**: 転送元の利用者の OCB。
 
 P-Served-User の無い INVITE は S-CSCF から来たものではないので、AS は 403 で断ります。S-CSCF は、要求が網の外に出る前に P-Served-User を取り除きます（5.4.3.2 step 14A、5.4.3.3 step 13A）。
@@ -270,7 +270,16 @@ docker compose run --rm ue3 answer \
 docker compose run --rm ue call tel:+12025550102
 ```
 
-UE 1 は `"msg":"call progress","status":181` を、続いて `"msg":"call answered"` をログに出します。UE 3 は着信をログに出します。`set cfu off` でサービスを止めます。ほかのコマンドは `ue xcap get`、`set SERVICE on|off [TARGET]`（`cfu`、`cfb`、`cfnr`、`cfnrc`、`cfnl`、`baic`、`bic-roam`、`acr`、`baoc`、`boic`、`boic-exhc`）、`oir restricted|not-restricted`、`noreply SECONDS` です。サービス `ue2` のアドレスは決まっているので、`ue2` のほかのコンテナが動いているあいだは `ue2 xcap` を動かせません。
+UE 1 は `"msg":"call progress","status":181` を、続いて `"msg":"call answered"` をログに出します。UE 3 は着信をログに出します。サービスを止めるときは、設定のときと同じ `-impi`、`-impu`、`-password` を付けて `set cfu off` を実行します。これらを付けないと、`ue xcap` は既定の UE 1 の設定を変えます。
+
+```sh
+docker compose run --rm ue2 xcap \
+  -impi 001010000000002@ims.mnc001.mcc001.3gppnetwork.org \
+  -impu sip:+12025550102@ims.mnc001.mcc001.3gppnetwork.org \
+  -password test-password-2 set cfu off
+```
+
+ほかのコマンドは `ue xcap get`、`set SERVICE on|off [TARGET]`（`cfu`、`cfb`、`cfnr`、`cfnrc`、`cfnl`、`baic`、`bic-roam`、`acr`、`baoc`、`boic`、`boic-exhc`）、`oir restricted|not-restricted`、`noreply SECONDS` です。サービス `ue2` のアドレスは決まっているので、`ue2` のほかのコンテナが動いているあいだは `ue2 xcap` を動かせません。
 
 ラボの UE のカードからも同じことができます。[ラボの手順書](lab.md) の「UE シミュレータを操作する」を見てください。シーケンス図は通話のすべてのダイアログを MMTel AS の列も含めて 1 つの図に描きます。
 
