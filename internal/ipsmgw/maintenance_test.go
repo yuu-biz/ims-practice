@@ -313,6 +313,47 @@ func TestAShutDownWaitsForTheWorkOfTheIPSMGW(t *testing.T) {
 		"the IP-SM-GW to be LOCKED once the short message is done")
 }
 
+// A lock makes an IP-SM-GW with a short message in hand LOCKED at once,
+// and the IP-SM-GW still finishes that short message, as a shut down one
+// does: once the SC answers, the submit report goes out to the UE. Only
+// another short message is refused (IPSMGW.unlocked).
+func TestALockedIPSMGWGoesOnWithTheWorkInItsHands(t *testing.T) {
+	h := newHarness(t, ipsmgw.NewMemoryStore(), time.Minute, answerOK)
+	node := h.manage()
+	// The SC holds the short message until the test lets it answer, so
+	// that the MESSAGE is in the IP-SM-GW's hands while the lock comes.
+	answered := make(chan struct{})
+	var answer sync.Once
+	letAnswer := func() { answer.Do(func() { close(answered) }) }
+	t.Cleanup(letAnswer)
+	h.sc.mu.Lock()
+	h.sc.answer = func() (*sms.SubmitReport, error) {
+		<-answered
+		return &sms.SubmitReport{ServiceCentreTimeStamp: time.Now()}, nil
+	}
+	h.sc.mu.Unlock()
+	mo := message(submitBody(t, 12, scAddress, hello))
+	go h.send(mo)
+	h.nextSubmit()
+	waitFor(t, func() bool { return inHand(t, node) == 1 }, "the IP-SM-GW to count the short message as its user")
+
+	if f := setState(t, node, maintenance.Locked); f.AdministrativeState != maintenance.Locked || f.Users == nil || *f.Users != 1 {
+		t.Fatalf("lock gave %+v, want LOCKED with the one short message in hand", f)
+	}
+	refusal(t, h.send(message(submitBody(t, 13, scAddress, hello))))
+	h.noSubmit()
+
+	letAnswer()
+	if report := h.next(); report.Get("In-Reply-To") != mo.Get("Call-ID") {
+		t.Errorf("the entry point got %s in reply to %q while the IP-SM-GW is locked, want the submit report of the short message",
+			report.Method, report.Get("In-Reply-To"))
+	}
+	waitFor(t, func() bool { return inHand(t, node) == 0 }, "the IP-SM-GW to count no user once the short message is done")
+	if f := gwState(t, node); f.AdministrativeState != maintenance.Locked {
+		t.Errorf("the IP-SM-GW is %s, want LOCKED", f.AdministrativeState)
+	}
+}
+
 // The short message that a shut down instance refuses loses nothing:
 // every IP-SM-GW of the network reads the same Store, so the S-CSCF
 // sends the MESSAGE on to the next instance that DNS gave it for the

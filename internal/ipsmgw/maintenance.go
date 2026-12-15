@@ -208,7 +208,21 @@ func (g *IPSMGW) Function(hssAvailable func() bool) maintenance.Function {
 func (g *IPSMGW) Manage(f *maintenance.ManagedFunction) { g.managed.Store(f) }
 
 // unlocked reports whether the operator lets the IP-SM-GW take new
-// work.
+// work. Only what would start something new reads it (newWorkRefused,
+// and the SGd requests in routing.go and sgd.go).
+//
+// SIMPLIFIED: ITU-T X.731 8.1.1.3. LOCKED prohibits the function from
+// serving its users, but a LOCKED IP-SM-GW goes on with what it has
+// begun as a SHUTTINGDOWN one does (the list at the top of this file),
+// and drops none of the work in its hands. A shut down never meets that
+// work, as it makes the IP-SM-GW LOCKED once the last of it has ended
+// (X.731 7.1.3); only a lock with work in hand does. Dropping it would
+// not take the delivery out of the network either, since the delivery
+// and its TR1N are in the Store: a delivery report that the IP-SM-GW
+// refused would leave the delivery waiting until TR1N ran out, and the
+// SC would hear System Failure for a short message that the UE did
+// have, and a TFR that it dropped would leave the SMS-GMSC to its own
+// timer.
 func (g *IPSMGW) unlocked() bool {
 	f := g.managed.Load()
 	return f == nil || f.AdministrativeState() == maintenance.Unlocked
