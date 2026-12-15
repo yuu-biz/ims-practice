@@ -486,7 +486,7 @@ On `event="rejected"` the UE does not register again, and releases its dialogs (
 
 An operator gives a user another service profile while the user is registered, with a `PATCH` of `service_profile` or of `test_user`, or changes the user profile otherwise with a `PUT`, by barring an identity or changing the identities of the set. The S-CSCF has the criteria of the old profile, from the SAA of the registration. The HSS does not leave it with them until the user registers again: it sends the whole user profile there at once, in a **Push-Profile-Request** (PPR, Cx command 305) (TS 29.228 6.2.2 and 6.6.1). In Wireshark, `diameter.cmd.code == 305` shows this flow.
 
-While subscriber 3 is registered, move it to the profile `no-services`, which holds no criteria at all. The provisioning API is not published on the host, so the request goes from inside the container of the HSS. BusyBox `wget` cannot send a `PATCH`, hence the request written out to `nc`:
+While subscriber 3 is registered, move it to the profile `no-services`, which holds no criteria at all. The provisioning API is not published on the host, so the request goes from inside the container of the HSS. BusyBox `wget` sends no method but `GET` and `POST`, and a `PATCH` is not one of them, hence the request written out to `nc`:
 
 ```sh
 docker compose exec hss sh -c '
@@ -553,7 +553,7 @@ length="$(wc -c </tmp/new-subscribers.jsonl | tr -d " ")"
 } | nc -w 30 127.0.0.1 8080'
 ```
 
-BusyBox `wget` sends no method but `GET` and `POST` and no body of its own, hence the request written out to `nc`. The answer comes back as it is made, one line for each record and the summary last:
+BusyBox `wget` could send this `POST` with `--post-file` and `--header`. It is written out to `nc` all the same, in the form of the requests that `wget` cannot send (`PUT`, `PATCH`, `DELETE`), so that the whole request is in view. The answer comes back as it is made, one line for each record and the summary last:
 
 ```text
 {"outcome":{"line":1,"private_identity":"001010000000120@ims.mnc001.mcc001.3gppnetwork.org","result":"created"}}

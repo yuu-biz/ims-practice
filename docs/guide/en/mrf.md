@@ -70,7 +70,7 @@ docker compose up -d --build
 docker compose --profile phones up -d phone1 phone2 phone3
 ```
 
-Give subscriber 2 the alerting tone `cat1`. The operator provisions it through the OAM, whose port is on no address of the host, so the request goes from inside the OAM's container. BusyBox `wget` cannot send a `PUT`, hence the request written out to `nc`:
+Give subscriber 2 the alerting tone `cat1`. The operator provisions it through the OAM, whose port is on no address of the host, so the request goes from inside the OAM's container. BusyBox `wget` sends no method but `GET` and `POST`, and a `PUT` is not one of them, hence the request written out to `nc`:
 
 ```sh
 docker compose exec oam sh -c '

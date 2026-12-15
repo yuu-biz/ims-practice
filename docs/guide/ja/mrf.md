@@ -70,7 +70,7 @@ docker compose up -d --build
 docker compose --profile phones up -d phone1 phone2 phone3
 ```
 
-加入者 2 に呼び出し音 `cat1` を設定します。設定するのは事業者で、OAM から行います。OAM のポートはホストのどのアドレスにもないので、要求は OAM のコンテナの中から送ります。BusyBox の `wget` は `PUT` を送れないので、要求を書き下して `nc` に渡します。
+加入者 2 に呼び出し音 `cat1` を設定します。設定するのは事業者で、OAM から行います。OAM のポートはホストのどのアドレスにもないので、要求は OAM のコンテナの中から送ります。BusyBox の `wget` は `GET` と `POST` のほかのメソッドを送れず、`PUT` もその 1 つなので、要求を書き下して `nc` に渡します。
 
 ```sh
 docker compose exec oam sh -c '
