@@ -202,6 +202,43 @@ func TestAShutDownWaitsForTheCallsOfTheAS(t *testing.T) {
 		"the AS to be LOCKED once its last call has ended")
 }
 
+// A lock makes an AS with a call up LOCKED at once, and the AS still
+// relays the requests within the dialogs of that call, as a shut down
+// one does: the HOLD and the BYE reach the callee (AS.unlocked).
+func TestALockedASGoesOnWithTheCallsItHolds(t *testing.T) {
+	hss := &documents{docs: map[string]string{}}
+	as := startAS(t, hss, mmtel.Config{})
+	node := manage(t, as, available)
+	calls := make(chan *sip.IncomingCall, 1)
+	callee := newUA(t, "bob", func(c *sip.IncomingCall) {
+		c.Handle(func(r *sip.InDialogRequest) { r.Accept(held) })
+		calls <- c
+		c.Accept(answer)
+	})
+	caller := newUA(t, "alice", func(c *sip.IncomingCall) { c.Reject(480) })
+	out, err := caller.Invite(viaAS(t, as, callee, "orig", offer))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := readAll(t, out); got[len(got)-1].StatusCode != 200 {
+		t.Fatalf("the call got %v, want 200", statuses(got))
+	}
+	in := receive(t, calls, "the call at the callee")
+
+	if f := setState(t, node, maintenance.Locked); f.AdministrativeState != maintenance.Locked || f.Users == nil || *f.Users != 1 {
+		t.Fatalf("lock gave %+v, want LOCKED with the one user of the call it serves", f)
+	}
+	if resp, err := out.ReInvite(hold); err != nil || resp.StatusCode != 200 {
+		t.Errorf("the HOLD of the call got %v, %v while the AS is locked; want 200", resp, err)
+	}
+	if err := out.Bye(); err != nil {
+		t.Fatal(err)
+	}
+	receive(t, in.Done(), "the end of the callee's call")
+	waitFor(t, func() bool { f := asState(t, node); return f.Users != nil && *f.Users == 0 },
+		"the AS to count no user once the call has ended")
+}
+
 // Without an instance of the HSS that takes its Sh requests the AS can
 // serve no call: it reads the settings of the served user's services
 // for every initial INVITE. So it reports itself DISABLED, without the
