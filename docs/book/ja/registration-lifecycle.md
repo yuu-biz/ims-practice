@@ -466,7 +466,7 @@ PERMANENT_TERMINATION は、ほかの S-CSCF も割り当てられないとい�
 
 S-CSCF は、利用者の待っている認証と登録を消し、最後の NOTIFY を送り、第三者 REGISTER で IP-SM-GW にも知らせます。そして DIAMETER_SUCCESS の RTA を返します。SAR は送りません。HSS がすでに登録を解除しているからです（TS 29.228 A.4.4.2）。S-CSCF が知らない利用者の RTR には、DIAMETER_ERROR_USER_UNKNOWN を返します（TS 29.229 6.2.2.1）。
 
-TS 24.229 5.4.1.5 は、NOTIFY の前に S-CSCF がその Contact のセッションを解放することも求めています（5.4.5.1.2）。この S-CSCF は中継するダイアログの状態を持たないので、それを行いません。これは簡略化で、通話を解放するのは NOTIFY を受けた UE です。
+TS 24.229 5.4.1.5 は、NOTIFY の前に S-CSCF がその Contact のセッションを解放することも求めています（5.4.5.1.2）。この S-CSCF は中継するダイアログの状態を持たないので、セッションを解放しません。これは簡略化で、通話を解放するのは NOTIFY を受けた UE です。
 
 UE は `event` を見て、次の動きを決めます。`ue serve` では次の数行です。
 
