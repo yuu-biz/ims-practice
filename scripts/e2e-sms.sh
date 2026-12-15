@@ -786,10 +786,12 @@ guide_filters docs/guide/en/sms.md
 guide_filters docs/guide/en/capture.md
 
 # The ladder of the short messages, the Sh messages and the SGd and S6c
-# messages, Ready-For-SM among them, for the guide.
+# messages, Ready-For-SM among them, for the guide. The SUBSCRIBE of the
+# IP-SM-GW and its 200 OK on the leg from the I-CSCF to the S-CSCF do not
+# pass the address of the IP-SM-GW, so its From picks them.
 mkdir -p e2e-out
 docker compose exec -T capture tshark -r "$pcap" -T fields -E separator=/t \
-	-Y 'sip.CSeq.method == "MESSAGE" || (sip && ip.addr == 172.28.0.70) || diameter.cmd.code in {306, 307, 8388645, 8388646, 8388647, 8388648, 8388649, 16777214}' \
+	-Y 'sip.CSeq.method == "MESSAGE" || (sip && ip.addr == 172.28.0.70) || (sip.CSeq.method == "SUBSCRIBE" && sip.from.host == "ipsmgw.ims.mnc001.mcc001.3gppnetwork.org") || diameter.cmd.code in {306, 307, 8388645, 8388646, 8388647, 8388648, 8388649, 16777214}' \
 	-e frame.number -e ip.src -e ip.dst -e _ws.col.Info -e gsm_sms.sms_text | tr -d '\r' >e2e-out/sms-ladder.txt
 
 if [ "$fail" -ne 0 ]; then
