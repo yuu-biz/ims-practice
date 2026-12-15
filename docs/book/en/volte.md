@@ -495,7 +495,7 @@ The main simplifications that touch this chapter. Each of them has a `SIMPLIFIED
 | P-CSCF | Releases at once when a bearer is lost, and sends a BYE to the served phone too | A call has one audio stream. Without the BYE the phone would stay in the call |
 | UE and AMR | The CMR and the mode-set are not followed | The UE cannot encode |
 
-## What this explanation rests on
+## What the tests check
 
 The explanation in this chapter was checked against the following code and tests. Each test was run and passes as a Go test of this repository. The functions that decide are those in the column of the table of conditions and results; the main ones are `USIM.Authenticate`, `registerAKA`, `challenged`, `setup.authorize`, `Table.Met` and `sendBYEs`.
 

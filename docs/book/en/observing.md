@@ -351,7 +351,7 @@ The guide on interconnection has a table of filters for the three captures of th
 
 Wireshark also draws what a filter kept. **Statistics > Flow Graph** with **Limit to display filter** ticked makes a ladder diagram of the messages left. **Telephony > VoIP Calls** lists each SIP dialog as a call, and **Play Streams** plays its audio.
 
-## What this explanation rests on
+## What the tests check
 
 - `TestCxMessagesGetTheCallIDOfTheirCause` in `internal/lab/causes_test.go`. It checks that the UAR, MAR and SAR of a registration, the SAR sent after the 200 of a deregistration, and the LIRs for the same user and for different users each get the Call-ID of the right request, and that nothing is linked when the user does not match, when another node received the request, or for a timer more than 2 seconds later.
 - `TestCxLinkDoesNotDependOnArrivalOrder` in the same file. It checks that the link is the same when the copies reach the Lab in another order. `TestRxSessionsGetTheCallIDOfTheirCause` checks the link of an Rx session.

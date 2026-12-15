@@ -6,7 +6,7 @@ Comparing Call-ID and CSeq prevents this. For a request with the same Call-ID th
 
 ## The setup of this chapter
 
-As in the two previous chapters, the example is the `deploy/compose` setup with a softphone UE that registers with SIP Digest. The S-CSCF of this implementation stores only one Contact for one private identity (TS 24.229 5.4.1.2.2A, when reg-id is not used). The example in this chapter also has one binding.
+As in the two previous chapters, the example is the `deploy/compose` setup with a softphone UE that registers with SIP Digest. The S-CSCF of this implementation stores only one Contact for one private identity (TS 24.229 5.4.1.2.2A). That holds for a registration without the Contact parameter reg-id (RFC 5626), which tells apart the registration flows that one device has at the same time. The example in this chapter also has one binding.
 
 In the figures and tables of this chapter, the long Call-IDs are written A and B, and the Contact C. They are examples for the explanation, not values from a capture.
 

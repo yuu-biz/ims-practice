@@ -832,7 +832,7 @@ The limit is this.
 
 **Offers at the same time.** The two parties may each send an offer, in two requests. When one request fails, the IBCF puts back only the terminations that this request moved (`rollBack`). A termination that the other request moved waits for the outcome of that request, also when the request that fails is a re-INVITE whose offer and answer are undone.
 
-## What this explanation rests on
+## What the tests check
 
 The explanation of this chapter was checked against the following code and tests. Each test was run and passes as a Go test of this repository. The parties and the relays of the tests are test doubles, and the tests drive the flow with the responses those give.
 

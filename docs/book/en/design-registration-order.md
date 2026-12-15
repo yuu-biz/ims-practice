@@ -505,7 +505,7 @@ The scope of the lock matches the scope of the records that one step reads and w
 - When the shared store stops, no lock can be taken, and the REGISTER of every user gets 500.
 - The Compose setup runs one S-CSCF. The behaviour of several instances is what the Go tests check by running two instances on one store.
 
-## What this explanation rests on
+## What the tests check
 
 The account of this chapter was checked against the code and the tests below. Each test was run and passes as a Go test of the repository. The tests of `internal/kvstore` ran on the store in the process; they run on a Valkey server only when the environment variable `KVSTORE_VALKEY_ADDR` is set, which it was not when this chapter was written.
 
