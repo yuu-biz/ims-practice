@@ -753,7 +753,7 @@ docker compose run --rm ue register -deregister-after 2s \
 
 運用者は、ノードが受け持っているものを切らずに、そのノードを運用から外せます。ノードは新しいものを受けず、始めたものは続け、それが無くなるのを待ちます。これをドレインと呼びます。商用の網は S-CSCF を複数台で動かし、どの台も利用者の状態を共有します。そのため、新しい仕事はほかの台へ行き、利用者は登録し直さなくて済みます。
 
-S-CSCF のノードはそのための保守用の API をポート 8085 で出しています。`deploy/compose/scscf.yaml` の `maintenance` の節にある待ち受けで、Prometheus が集める指標と同じ所です。この API はパスワードを求めないので、ポートはホストに公開していません。要求は S-CSCF のコンテナの中から送ります。S-CSCF の管理上の状態は TS 28.622 5.3.1 の値を取ります。ITU-T X.731 8.1.1.3 では、`UNLOCKED` は利用者への仕事を認め、`SHUTTINGDOWN` は今ある利用だけを認め、`LOCKED` は利用者への仕事を禁じます。この S-CSCF は、`LOCKED` になったあとも、始めたものを終わらせます（手順 2 のあとの段落）。shut down を送ると、S-CSCF は処理中のトランザクションがあるあいだは `SHUTTINGDOWN` になり、最後の 1 つが終わると `LOCKED` になります（ITU-T X.731 7.1.3）。
+S-CSCF のノードはそのための保守用の API をポート 8085 で出しています。`deploy/compose/scscf.yaml` の `maintenance` の節にある待ち受けで、Prometheus が集める指標と同じ所です。この API はパスワードを求めないので、ポートはホストに公開していません。要求は S-CSCF のコンテナの中から送ります。S-CSCF の管理上の状態（administrative state）は TS 28.622 5.3.1 の値を取ります。ITU-T X.731 8.1.1.3 では、`UNLOCKED` は利用者への仕事を認め、`SHUTTINGDOWN` は今ある利用だけを認め、`LOCKED` は利用者への仕事を禁じます。この S-CSCF は、`LOCKED` になったあとも、始めたものを終わらせます（手順 2 のあとの段落）。shut down を送ると、S-CSCF は処理中のトランザクションがあるあいだは `SHUTTINGDOWN` になり、最後の 1 つが終わると `LOCKED` になります（ITU-T X.731 7.1.3）。
 
 1. S-CSCF を shut down します。
 
@@ -1019,9 +1019,9 @@ HSS のノードも同じ保守用の API をポート 8085 で出していま�
 
    ノードはまた待ち受けを始めます。I-CSCF と S-CSCF は遅くとも Tc 後の次の試行で戻ってきます。`docker compose logs icscf` には、新しい CER と CEA、それに `"to":"I-Open (OKAY)"` が出ます。次の `ue register` は前と同じように登録します。CEA を受けると、各ノードはアラームを解除します。
 
-lock を解くとき、ノードはポート 3868 をもう一度確保しますが、運用から外しているあいだにほかのものがそのポートを取っていれば失敗します。失敗しても HSS の管理状態は `UNLOCKED` で、`"operational_state":"DISABLED"` を返し、`docker compose logs hss` には `cannot listen for Diameter connections again` が出ます。HSS はすでに `UNLOCKED` なので、もう一度 lock を解いても何も起きません。ポートを取り直させるには、lock をかけて、もう一度解きます。
+lock を解くとき、ノードはポート 3868 をもう一度確保しますが、運用から外しているあいだにほかのものがそのポートを取っていれば失敗します。失敗しても HSS の管理上の状態は `UNLOCKED` で、`"operational_state":"DISABLED"` を返し、`docker compose logs hss` には `cannot listen for Diameter connections again` が出ます。HSS はすでに `UNLOCKED` なので、もう一度 lock を解いても何も起きません。ポートを取り直させるには、lock をかけて、もう一度解きます。
 
-管理状態はノードのプロセスのものです。起動し直したノードは `UNLOCKED` です。`scripts/e2e-maintenance-hss.sh` はこの手順も実行し、キャプチャで DPR を、保守用の API でノードのアラームを確かめます。
+管理上の状態はノードのプロセスのものです。起動し直したノードは `UNLOCKED` です。`scripts/e2e-maintenance-hss.sh` はこの手順も実行し、キャプチャで DPR を、保守用の API でノードのアラームを確かめます。
 
 ### HSS についてのアラームを読む
 
@@ -1092,7 +1092,7 @@ P-CSCF が扱うのは、自分を通って登録した UE だけです。IP の
 
 UE から受けて転送する要求には、P-CSCF が自分の P-Charging-Vector を付けます（5.2.2.1 の 3 番目の項目、5.2.6.3.3 の手順 7）。UE にあてた要求では、向きが逆になります。P-CSCF はヘッダを消す前に icid-value と、送る側の網を示す課金の識別子（IOI）である orig-ioi を保存しておき、UE の応答に、受ける側の網を示す自分の term-ioi と一緒に書き込みます（5.2.6.4.3 の 9 番目の項目、5.2.6.4.4 の 6 番目の項目）。1 つの通話を icid-value でたどる方法は、[音声通話の流れを追う](call.md) にあります。Wireshark で `sip.P-Charging-Vector && ip.src == 172.28.0.40 && ip.dst == 172.28.0.100` と入力しても、何も見つかりません。REGISTER への 401 と 200 も、P-Charging-Vector を付けずに UE に届きます。
 
-UE への応答の Reason は残します。アプリケーションサーバーがアナウンスを流してから通話を断るときは、理由を Reason に入れて発信者へ送るからです（TS 24.628 Annex G）。TS 24.229 4.4.1 は、ヘッダごとに信頼のドメインの境界が違ってよいとしています。
+UE への応答の Reason は残します。アプリケーションサーバーが音声ガイダンスを流してから通話を断るときは、理由を Reason に入れて発信者へ送るからです（TS 24.628 Annex G）。TS 24.229 4.4.1 は、ヘッダごとに信頼のドメインの境界が違ってよいとしています。
 
 ## 自分のマシンから NAT 越しに登録する
 
