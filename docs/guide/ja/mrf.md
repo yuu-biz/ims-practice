@@ -33,7 +33,7 @@ MRFP は、P-CSCF のメディアゲートウェイ（agw ノード）と同じ�
 
 ## RFC 4240 で AS が MRF に頼む
 
-AS は、MRFC への INVITE の Request-URI の user part でサービスを指定します。形は RFC 4240 が決めています。
+AS は、MRFC への INVITE の Request-URI のユーザー部でサービスを指定します。形は RFC 4240 が決めています。
 
 | Request-URI | サービス |
 | --- | --- |

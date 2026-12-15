@@ -436,7 +436,7 @@ UE 1 は In-Reply-To を自分のショートメッセージと照らし合わ�
 
 submit report はそれ自体が 1 つの要求で、手順 1 の MESSAGE とも、その 202 とも結び付いていません（RFC 3428 2）。そのため、手順 4 の 202 より先に UE 1 に届くことがあります。UE 1 は送った時点から Call-ID を記録しているので、先に届いた submit report も同じように受け取ります。
 
-RP-ACK は RP-DATA への応答で、これが届いた時点で UE のリレー層は Wait for RP-ACK の状態を抜けています（TS 24.011 6.3.1）。そのあとで手順 1 の MESSAGE がどうなっても、結果は変わりません。202 が遅れて届いても、届かなくても、2xx 以外の最終応答が届いても、ショートメッセージは受け付けられたままです。
+RP-ACK は RP-DATA への応答で、これが届いた時点で UE の中継層は Wait for RP-ACK の状態を抜けています（TS 24.011 6.3.1）。そのあとで手順 1 の MESSAGE がどうなっても、結果は変わりません。202 が遅れて届いても、届かなくても、2xx 以外の最終応答が届いても、ショートメッセージは受け付けられたままです。
 
 制御 API の `POST /sms` は、MESSAGE が終わった時点で、`GET /sms` が示すとおりのショートメッセージを返します。そのため、応答がすでに `"state": "accepted"` のことがあります。submit report のあとで MESSAGE が失敗したときも、その状態を 200 で返します。UE はその失敗を `"msg":"sms MESSAGE got no 2xx after its submit report"` としてログに出します。先に届いたのが RP-ERROR のときも同じように残り、`"state": "failed"` になります。`POST /sms` が失敗するのは、submit report が届く前に MESSAGE が失敗したときだけです。このときは、UE はそのショートメッセージの記録を残しません。
 
@@ -1103,7 +1103,7 @@ octet 2: lowest 2 bits of 'l' (00), then rest of 'e' (110010) = 0011 0010 = 32
 | ユーザープロファイル、TS 29.228 Annex E | ServiceProfile は 1 つで、省略できる要素は BarringIndication、公開サービス識別子の `IdentityType` と `WildcardedPSI`、条件のほかに無く、スキーマの XML の名前空間も無い。 | 試験用の加入と PSI ユーザーには、それ以上は要らない。 |
 | iFC、TS 29.228 Annex E と B.2.3 | SessionDescription の SPT は断り、ProfilePartIndicator、RegistrationType、IncludeRegisterRequest、IncludeRegisterResponse は読み飛ばす。REGISTER の SPT はすべての REGISTER に一致する。 | SMS と MMTel AS の iFC には、どれも要らない。RegistrationType は S-CSCF にとって省略できる。 |
 | S-CSCF、TS 24.229 5.4.0 | S-CSCF は、最初の第三者 REGISTER を送ったアドレスを保存せず、要求のたびに AS を DNS で引く。 | AS の各役割は、すべてのノードで共有する Store に状態を置くので、どのノードでも次の要求を受けられる。 |
-| S-CSCF、TS 24.229 5.4.1.7 item c | 第三者 REGISTER の To は、いつも既定のパブリックユーザ識別子にする。item i にはコピーするものが無く、item j、l、m はこのプロジェクトに無い機能のためのものである。 | どの識別子にするかはオペレータが選べる。HSS のスタブは課金のアドレスを送らない。 |
+| S-CSCF、TS 24.229 5.4.1.7 item c | 第三者 REGISTER の To は、いつも既定のパブリックユーザ識別子にする。item i にはコピーするものが無く、item j、l、m はこのプロジェクトに無い機能のためのものである。 | どの識別子にするかは運用者が選べる。HSS のスタブは課金のアドレスを送らない。 |
 | S-CSCF、RFC 3261 10.2 | 第三者 REGISTER ごとに新しい Call-ID を使う。 | 利用者と AS の組ごとに Call-ID を 1 つ保つと、Store の状態が増える。レジストラは新しい Call-ID を受け付ける（RFC 3261 10.3 の手順 7）。 |
 | S-CSCF、TS 24.229 5.4.1.7 | 第三者 REGISTER の応答の term-ioi を保存しない。 | この IOI は S-CSCF が課金の記録に使うもので、このプロジェクトのノードは課金の記録を作らない。 |
 | S-CSCF、TS 24.229 5.4.3.2 と 5.4.3.3 | AS からの 100（Trying）は、DefaultHandling を止める 1xx として数えない。 | プロキシは 100 を、それが来たホップで止める（RFC 3261 16.7 の手順 5）。 |

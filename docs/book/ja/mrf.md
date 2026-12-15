@@ -41,7 +41,7 @@ Mp の操作は、ターミネーションの追加、変更（モード、相�
 
 ## AS は Request-URI で頼む
 
-AS は、MRFC に送る INVITE の Request-URI の user part でサービスを指定します。形は RFC 4240 が決めています。
+AS は、MRFC に送る INVITE の Request-URI のユーザー部でサービスを指定します。形は RFC 4240 が決めています。
 
 | Request-URI | サービス |
 | --- | --- |
