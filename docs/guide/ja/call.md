@@ -78,8 +78,10 @@
 `captures/` の一番新しいファイルを Wireshark で開き、次の表示フィルタを使います。
 
 ```text
-sip || diameter.cmd.code == 302 || dns.qry.type == 35 || rtp || rtcp
+sip || diameter.cmd.code in {302, 306} || dns.qry.type in {33, 35} || rtp || rtcp
 ```
+
+Diameter の 302 は I-CSCF の LIR と LIA（手順 5）、306 は MMTel AS が Sh でサービスの設定を読む UDR と UDA（手順 3 と 6）です。DNS の 35 は NAPTR、33 は SRV で、S-CSCF が番号を引く ENUM（手順 3）と、I-CSCF を見つける問い合わせ（手順 4）が入ります。
 
 **Telephony > VoIP Calls** に通話が表示されます。選んで次のボタンを押します。
 
@@ -115,6 +117,8 @@ RTP は SDP でしか知らされないポートを使います。キャプチ�
     | BYE, 200 (BYE) (13) |          |          |          |          |          |          |          |
 ```
 
+この網の P-CSCF と S-CSCF は 1 台ずつです。図では、発信者を担当する役と着信者を担当する役を分けて、それぞれ 2 列に描いています。アドレスごとに列を作る Wireshark の Flow Sequence では、どちらも 1 列にまとまります。
+
 I-CSCF の列には最初の INVITE とその応答があるのに、後半の PRACK、ACK、BYE はありません。I-CSCF は INVITE に Record-Route を付けていないので、その後の要求が使うルートセットから外れます。
 
 MMTel AS は、利用者ごとに 1 回ずつ、合わせて 2 回加わります（手順 3 と 6）。AS は routeing B2BUA です（TS 24.229 5.7.5）。受けた INVITE に自分で応答し、自分の Call-ID で新しい INVITE を送ります。そのため、1 本の通話にダイアログが 3 つできます。UE 1 と発信者の AS、その AS と着信者の AS、その AS と UE 2 のあいだです。ダイアログの中の要求はそのダイアログの相手で終わり、AS が次のダイアログに送り直します。
@@ -127,7 +131,7 @@ TS 24.229 5.1.3.1 と 5.1.2A.1.1 の手順です。次の点を見てくださ�
 - **Route.** 2 つあります。P-CSCF と、UE 1 が登録で受け取った Service-Route（`sip:orig@scscf...`）です。UE の要求はすべて、P-CSCF を通って自分の S-CSCF に届きます。
 - **Supported: 100rel, timer, 199, precondition.** UE 1 は信頼性のある暫定応答（RFC 3262 4）、セッションタイマー（RFC 4028）、199 の応答（RFC 6228）、プリコンディション（RFC 3312）を受け付けます。プリコンディションは Supported に入れるだけで、Require には入れません（TS 24.229 5.1.3.1）。
 - **Session-Expires: 1800.** IR.92 2.2.8 が UE に求めるセッションの間隔です。着信者の 200 で UE 1 がセッションを更新する側に決まり、間隔の半分が過ぎると UE 1 が UPDATE で更新します。
-- **P-Early-Media: supported.** UE 1 が網からの早期メディアの許可を受け付けることを示します（TS 24.229 5.1.3.1、RFC 5009）。**P-Preferred-Service** と **Accept-Contact** にはマルチメディア電話（MMTel）の ICSI が入り（TS 24.229 5.1.2A.1.1）、**User-Agent** には UE の名前が入ります（IR.92 2.6）。Contact にも同じ ICSI と `audio` の機能タグが入ります（IR.92 2.2.4）。
+- **P-Early-Media: supported.** UE 1 が網からの早期メディアの許可を受け付けることを示します（TS 24.229 5.1.3.1、RFC 5009）。**P-Preferred-Service** と **Accept-Contact** には、マルチメディア電話（MMTel）の ICSI（IMS のサービスを表す識別子）が入り（TS 24.229 5.1.2A.1.1）、**User-Agent** には UE の名前が入ります（IR.92 2.6）。Contact にも同じ ICSI と `audio` の機能タグが入ります（IR.92 2.2.4）。
 - **SDP のオファー**（RFC 3264 5.1）。`c=` と `m=audio` に UE 1 自身のアドレスと RTP のポートがあります。`a=rtpmap:0 PCMU/8000` で G.711 を、`a=rtpmap:101 telephone-event/8000` で DTMF を提示しています（TS 24.229 6.1.1）。`b=AS`、`b=RS`、`b=RR` は RTP と RTCP の帯域です（IR.92 3.2.2.4、3.2.4）。`a=curr` と `a=des` の行がプリコンディションです。UE 1 にはリソースを確保するアクセス網が無いので、自分のリソースはすでにあると示します（TS 24.229 6.1.2）。
 
 `-epc` を付けて起動した UE は先に EPC スタブに接続し、VoLTE の UE として動きます。PCMU より前に AMR-WB と AMR を提示し、網が音声のベアラを作るまでは、リソースを確保していないとオファーに書きます。この呼の流れは [VoLTE の呼の流れ](volte.md) で追います。
@@ -383,17 +387,31 @@ UE 1 はトーンを 1 回流したあと、どちらかが切断するまで通
 
 503 を返すのは、新しいコンテキストを作る `Add` です。新しく始まる操作はこれだけです。
 
-3. 同じ要求に `UNLOCKED` を入れて中継ノードを unlock し、もう一度発信します。
+3. 同じ要求に `UNLOCKED` を入れて中継ノードを unlock します。
 
    ```sh
    docker compose exec agw sh -c '
    body="{\"administrative_state\":\"UNLOCKED\",\"operator\":\"learner\"}"
    printf "PUT /maintenance/v1/functions/agw/administrative-state HTTP/1.0\r\nContent-Type: application/json\r\nContent-Length: ${#body}\r\n\r\n%s" "$body" |
      nc -w 5 127.0.0.1 8085'
+   ```
+
+4. 別の端末で、UE 2 を着信の待ち受けにします。`ue2 answer` は 1 回の通話を終えると止まるので、[発信する](#発信する)で起動した UE 2 はもう待っていません。
+
+   ```sh
+   docker compose run --rm ue2 answer \
+     -impi 001010000000002@ims.mnc001.mcc001.3gppnetwork.org \
+     -impu sip:+12025550102@ims.mnc001.mcc001.3gppnetwork.org \
+     -password test-password-2
+   ```
+
+5. もとの端末で、もう一度発信します。
+
+   ```sh
    docker compose run --rm ue call tel:+12025550102
    ```
 
-   呼はまた中継ノードを通ります。MRFP のノードも同じようにドレインします。パスとサービスの名前の `agw` を `mrfp` に替えるだけです。MRFP のドレインが MRFC に何をもたらすかは、[MRFP を運用から外す](mrf.md#mrfp-を運用から外す)にあります。
+   呼はまた中継ノードを通り、UE 2 が応答します。MRFP のノードも同じようにドレインします。パスとサービスの名前の `agw` を `mrfp` に替えるだけです。MRFP のドレインが MRFC に何をもたらすかは、[MRFP を運用から外す](mrf.md#mrfp-を運用から外す)にあります。
 
 Wireshark では `http.request.uri == "/contexts" && http.request.method == "POST"` でコンテキストを求める要求が、`http.response.code == 503 && ip.src == 172.28.0.50` でドレイン中の中継ノードの断りが見られます。PUT の要求はコンテナのループバックを通るので、キャプチャには入りません。
 

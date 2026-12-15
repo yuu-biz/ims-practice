@@ -68,8 +68,10 @@ To try the failures:
 Open the newest file in `captures/` in Wireshark with this display filter:
 
 ```text
-sip || diameter.cmd.code == 302 || dns.qry.type == 35 || rtp || rtcp
+sip || diameter.cmd.code in {302, 306} || dns.qry.type in {33, 35} || rtp || rtcp
 ```
+
+Diameter command 302 is the LIR and LIA of the I-CSCF (step 5), and 306 the UDR and UDA with which the MMTel AS reads the service settings over Sh (steps 3 and 6). DNS type 35 is NAPTR and 33 is SRV: they hold the ENUM query with which the S-CSCF looks up the number (step 3) and the queries that find the I-CSCF (step 4).
 
 **Telephony > VoIP Calls** lists the call. Select it and press **Flow Sequence** for the ladder, or **Play Streams** to hear both directions.
 
@@ -102,6 +104,8 @@ RTP runs on ports that only the SDP announces. Wireshark finds them when the cap
     | BYE, 200 (BYE) (13) |          |          |          |          |          |          |          |
 ```
 
+This network has one P-CSCF and one S-CSCF. The ladder draws each of them in two columns, one for the role that serves the caller and one for the role that serves the callee. The Flow Sequence of Wireshark makes one column per address, so each of them gets a single column there.
+
 The I-CSCF column carries the initial INVITE and its responses, then stays empty for the PRACK, ACK and BYE. The I-CSCF did not add Record-Route to the INVITE, so it is absent from the route set for those later requests.
 
 The MMTel AS takes part twice, once for each user (steps 3 and 6). It is a routeing B2BUA (TS 24.229 5.7.5): it answers the INVITE that it gets and sends a new one, with a Call-ID of its own. The call therefore has three dialogs: UE 1 with the caller's AS, that AS with the callee's AS, and that AS with UE 2. A request within a dialog ends at the far end of its dialog, and the AS sends it on in the next one.
@@ -114,7 +118,7 @@ TS 24.229 5.1.3.1 and 5.1.2A.1.1. Look at:
 - **Route** with two entries: the P-CSCF, then the Service-Route that UE 1 got at registration (`sip:orig@scscf...`). Every request of a UE goes through its P-CSCF to its S-CSCF.
 - **Supported: 100rel, timer, 199, precondition**. UE 1 accepts reliable provisional responses (RFC 3262 4), the session timer (RFC 4028), the 199 response (RFC 6228) and the precondition mechanism (RFC 3312). Preconditions are only supported here, not required (TS 24.229 5.1.3.1).
 - **Session-Expires: 1800**, the session interval that IR.92 2.2.8 asks a UE for. The callee's 200 makes UE 1 the refresher, and UE 1 refreshes the session with an UPDATE after half the interval.
-- **P-Early-Media: supported**, which says that UE 1 takes the network's authorization of early media (TS 24.229 5.1.3.1, RFC 5009). **P-Preferred-Service** and **Accept-Contact** carry the ICSI of multimedia telephony (TS 24.229 5.1.2A.1.1), and **User-Agent** names the UE (IR.92 2.6). The Contact carries the same ICSI and the `audio` feature tag (IR.92 2.2.4).
+- **P-Early-Media: supported**, which says that UE 1 takes the network's authorization of early media (TS 24.229 5.1.3.1, RFC 5009). **P-Preferred-Service** and **Accept-Contact** carry the ICSI of multimedia telephony, the identifier that names an IMS service (TS 24.229 5.1.2A.1.1), and **User-Agent** names the UE (IR.92 2.6). The Contact carries the same ICSI and the `audio` feature tag (IR.92 2.2.4).
 - **The SDP offer** (RFC 3264 5.1). `c=` and `m=audio` name UE 1's own address and RTP port. `a=rtpmap:0 PCMU/8000` offers G.711, and `a=rtpmap:101 telephone-event/8000` offers DTMF (TS 24.229 6.1.1). `b=AS`, `b=RS` and `b=RR` give the bandwidth of RTP and RTCP (IR.92 3.2.2.4, 3.2.4). The `a=curr` and `a=des` lines are the preconditions: UE 1 has no access network that reserves resources, so it says that its own are there already (TS 24.229 6.1.2).
 
 A UE started with `-epc` attaches to the EPC stub first and is a VoLTE UE: it offers AMR-WB and AMR before PCMU, and its offer says that its resources are not reserved until the network sets up its voice bearer. [The VoLTE call flow](volte.md) follows that call.
@@ -362,17 +366,31 @@ It goes on with:
 
 It answers 503 to the `Add` of a new context, the one operation that would start something new.
 
-3. Unlock the relay with the same request and `UNLOCKED`, and call again:
+3. Unlock the relay with the same request and `UNLOCKED`:
 
    ```sh
    docker compose exec agw sh -c '
    body="{\"administrative_state\":\"UNLOCKED\",\"operator\":\"learner\"}"
    printf "PUT /maintenance/v1/functions/agw/administrative-state HTTP/1.0\r\nContent-Type: application/json\r\nContent-Length: ${#body}\r\n\r\n%s" "$body" |
      nc -w 5 127.0.0.1 8085'
+   ```
+
+4. In another terminal, let UE 2 wait for a call. `ue2 answer` stops after one call, so the UE 2 that you started in [Make a call](#make-a-call) no longer waits:
+
+   ```sh
+   docker compose run --rm ue2 answer \
+     -impi 001010000000002@ims.mnc001.mcc001.3gppnetwork.org \
+     -impu sip:+12025550102@ims.mnc001.mcc001.3gppnetwork.org \
+     -password test-password-2
+   ```
+
+5. In the first terminal, call again:
+
+   ```sh
    docker compose run --rm ue call tel:+12025550102
    ```
 
-   The call goes through the relay again. The node of the MRFP is drained the same way, with `mrfp` in the place of `agw` in the path and in the service name; what its drain costs the MRFC is in [Take the MRFP out of service](mrf.md#take-the-mrfp-out-of-service).
+   The call goes through the relay again, and UE 2 answers. The node of the MRFP is drained the same way, with `mrfp` in the place of `agw` in the path and in the service name; what its drain costs the MRFC is in [Take the MRFP out of service](mrf.md#take-the-mrfp-out-of-service).
 
 In Wireshark, `http.request.uri == "/contexts" && http.request.method == "POST"` shows each request for a context, and `http.response.code == 503 && ip.src == 172.28.0.50` the refusals of the drained relay. The PUT request travels over the loopback interface of the container, so the capture does not hold it.
 
