@@ -64,7 +64,7 @@ An IBCF has two sides. In this project it is a **B2BUA** (TS 24.229 5.10.5, TS 2
 - it takes the codecs that the other network does not take out of the SDP (TS 29.165 7.1),
 - and it puts the media through its TrGW, whose address it writes into the SDP (TS 24.229 6.7.1.4.1).
 
-Nothing that routes a message inside one network belongs to the dialog with the other network: the Via, Route, Record-Route and Contact of the nodes of network A, and its Call-IDs and tags, never reach network B. That is how the B2BUA hides the topology of its network. TS 24.229 5.10.4 describes another way, for an IBCF that passes the requests on as a proxy: it seals those entries into encrypted tokens. A B2BUA has nothing to seal. The one Contact that does cross as it came is that of a GRUU or a conference focus (see "A conference across the border").
+Nothing that routes a message inside one network belongs to the dialog with the other network: the Via, Route, Record-Route and Contact of the nodes of network A, and its Call-IDs and tags, never reach network B. That is how the B2BUA hides the topology of its network. TS 24.229 5.10.4 describes another way, for an IBCF that passes the requests on as a proxy: it seals those entries into encrypted tokens. A B2BUA has nothing to seal. The one Contact that does cross as it came is that of a GRUU (a URI that reaches one device of a user) or a conference focus (see "A conference across the border").
 
 The TrGW is the media relay of the `agw` role again, on both networks. Its `core` termination faces its own network, and its `access` termination the TrGW of the other network. TS 29.165 3.2 names the reference point between the IBCF and the TrGW Ix, whose protocol is H.248 (TS 29.238). In this project the IBCF drives the relay over the same HTTP control API, with the same client, that the P-CSCF uses for its media relay. The operations carry the names of the H.248 commands: Add reserves a context with a termination on each side, Modify tells a termination where its side takes the media, and Subtract releases the context (the `TrGW` interface in `internal/ibcf/trgw.go`). The relay writes one address for both terminations, so the IBCF shows the TrGW's address in each network in the SDP of that side, with the port that the relay chose.
 
@@ -121,7 +121,7 @@ The two dialogs of a call live in the IBCF process that took the INVITE. Each IB
 
    UE B1 sends from a registration of its own. With a second one still there, the status report could go to that one instead.
 
-7. To see a short message wait for UE B1, run UE B1 as a phone that stays up, with its control API, and stop it taking short messages:
+7. To see a short message wait for UE B1, first stop the UE A1 registration of step 6, so that two `ue` services never run at once. Then run UE B1 as a phone that stays up, with its control API, and stop it taking short messages:
 
    ```sh
    docker compose -f compose.yaml -f deploy/interconnect/compose.yaml run -d --name ue-b1 ue-b1 serve -control 0.0.0.0:8090 <flags of step 2>
@@ -189,7 +189,7 @@ The S-CSCF still record-routes (step 13), so the requests of the dialog come bac
 IBCF-A takes the request on its internal side, as the UAS of a dialog with network A, and does the steps of TS 24.229 5.10.2.2:
 
 - It removes its own URI from the top of Route (step 1A).
-- It finds the peer network from the host of the Request-URI, and with it the profile `profiles/network-b.yaml`.
+- It finds the peer network from the host of the Request-URI, and with it the profile `deploy/interconnect/profiles/network-b.yaml`.
 - It applies the profile (the sections below) to a copy of the request: the trust domain, the header rules, the numbers and the codecs. P-Charging-Function-Addresses goes (step 9).
 - It reserves a context in TrGW-A, tells the `core` termination where network A takes the media (the media relay, 172.28.0.50), and writes the address of the other termination, 172.28.2.11, into the SDP: in `c=` and `o=` (TS 24.229 6.7.1.4.1).
 - It sends a new INVITE from its external side, as the UAC of a dialog with network B: a new Call-ID and From tag, its own Via and Contact, CSeq 1, and IBCF-B, the entry point that its profile names, in Route (5.10.2.2 NOTE 3). The new INVITE carries the header fields of the copy that do not belong to one dialog, the body, and the Supported and Session-Expires of the caller.
@@ -198,7 +198,7 @@ It does not record-route (step 2B): the later requests of the call reach it as t
 
 ### 5. IBCF-B: the entry point
 
-IBCF-B takes the request on its external side. It tells the peer by the address the request came from, 172.28.2.10, which its profile for network A lists. It applies the profile `profiles/network-a.yaml`, removes its own URI from Route (TS 24.229 5.10.3.2 step 1C), and, with no Route left, sends a new INVITE in a dialog of its own to its preconfigured I-CSCF (step 4). It puts the media through TrGW-B in the same way: the SDP that network B gets points at 172.28.1.91.
+IBCF-B takes the request on its external side. It tells the peer by the address the request came from, 172.28.2.10, which its profile for network A lists. It applies the profile `deploy/interconnect/profiles/network-a.yaml`, removes its own URI from Route (TS 24.229 5.10.3.2 step 1C), and, with no Route left, sends a new INVITE in a dialog of its own to its preconfigured I-CSCF (step 4). It puts the media through TrGW-B in the same way: the SDP that network B gets points at 172.28.1.91.
 
 ### 6. The I-CSCF of network B finds the callee
 
@@ -633,7 +633,7 @@ The agreement of network A with network B is `deploy/interconnect/profiles/netwo
 
 `IBCF_A_PROFILE` and `IBCF_B_PROFILE` pick another file for an IBCF. Compose then starts that IBCF again with it. The calls in progress through it are lost, since their dialogs were in the process that stopped and the new one has no record of them (see "When an IBCF instance starts again"), so change a profile between calls.
 
-`profiles/example-ttc-jj-90.30.yaml` is an example in the style of a Japanese interconnect, after TTC JJ-90.30. It is not used by any scenario, and it shows the format of a profile, not the values of the standard ([TS 29.165, GSMA IR.95 and TTC](#ts-29165-gsma-ir95-and-ttc)).
+`deploy/interconnect/profiles/example-ttc-jj-90.30.yaml` is an example in the style of a Japanese interconnect, after TTC JJ-90.30. It is not used by any scenario, and it shows the format of a profile, not the values of the standard ([TS 29.165, GSMA IR.95 and TTC](#ts-29165-gsma-ir95-and-ttc)).
 
 ## When the profiles do not match
 
@@ -915,7 +915,7 @@ The configuration refuses ranges with a `home_domain` that is not of the form `i
 
 GSMA IR.95 is the GSMA's profile of the SIP and SDP between IMS networks. This guide does not show how it narrows TS 29.165.
 
-The Japanese standard for the interconnect between IMS operators is TTC JJ-90.30. `profiles/example-ttc-jj-90.30.yaml` is an example of the kind of choices that such a national standard makes on top of TS 29.165, such as SIP over UDP only and G.711 in every offer. It shows the format, not the standard: read the standard itself for its values. Two kinds of rule that a national standard can make cannot be written in a profile of this project: a session timer on every session, and a limit on the tel URIs in P-Asserted-Identity. JJ-90.31 (carrier ENUM) and JJ-90.32 (DNS between operators) are the Japanese standards for what the DNS of each network does here.
+The Japanese standard for the interconnect between IMS operators is TTC JJ-90.30. `deploy/interconnect/profiles/example-ttc-jj-90.30.yaml` is an example of the kind of choices that such a national standard makes on top of TS 29.165, such as SIP over UDP only and G.711 in every offer. It shows the format, not the standard: read the standard itself for its values. Two kinds of rule that a national standard can make cannot be written in a profile of this project: a session timer on every session, and a limit on the tel URIs in P-Asserted-Identity. JJ-90.31 (carrier ENUM) and JJ-90.32 (DNS between operators) are the Japanese standards for what the DNS of each network does here.
 
 ## Where the code is
 
