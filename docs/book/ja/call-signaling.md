@@ -368,7 +368,7 @@ MMTel AS も、自分の 2 つのダイアログを終えます。UE 1 の BYE �
 | --- | --- | --- | --- | --- |
 | INVITE への応答（183、180、200 OK） | SIP のスタックのトランザクション | 各区間で Via を 1 つ外す | INVITE が通ったノードを逆にたどる。I-CSCF も通る | RFC 3261 17 |
 | ダイアログの中の要求（PRACK、2xx への ACK、BYE） | `NewUACDialog` | UAC が応答の Record-Route を逆にしてルートセットに保存する | Record-Route を付けた P-CSCF と S-CSCF だけを通り、ダイアログの相手で終わる | RFC 3261 12.1.2、12.2.1.1 |
-| 初期ダイアログに信頼性のある暫定応答か 2xx が来る | SIP スタックの `receiveProvisional` と `confirmByUAC` | 応答に Contact があれば、UAC はその URI で相手の Contact（ダイアログの `RemoteTarget`）を置き換える | その応答への PRACK と、そのあとの要求は、新しい URI を Request-URI にする（[初期ダイアログの相手の Contact](#初期ダイアログの相手の-contact)） | RFC 6141 4.7、4.9、RFC 3262 4、RFC 3261 12.2.1.1、13.2.2.4 |
+| early dialog に信頼性のある暫定応答か 2xx が来る | SIP スタックの `receiveProvisional` と `confirmByUAC` | 応答に Contact があれば、UAC はその URI で相手の Contact（ダイアログの `RemoteTarget`）を置き換える | その応答への PRACK と、そのあとの要求は、新しい URI を Request-URI にする（[early dialog の相手の Contact](#early-dialog-の相手の-contact)） | RFC 6141 4.7、4.9、RFC 3262 4、RFC 3261 12.2.1.1、13.2.2.4 |
 | S-CSCF が AS に INVITE を送る | S-CSCF の `invoke` | `OriginalDialog` を保存する（4 分で消える） | Route に AS と `odi` 付きの自分を置き、Record-Route と P-Served-User を入れる | TS 24.229 5.4.3.2 の手順 5、5.4.3.4 |
 | INVITE の Supported に `100rel` がある | SIP のスタックの `progress` | PRACK が届くまで 183 を送り直す | 183 に `Require: 100rel` と RSeq。UE 1 は RAck の付いた PRACK を返す | RFC 3262 3、4 |
 | 64×T1 のあいだ PRACK が来ない | SIP のスタックの `progress` | 送り直しをやめる | INVITE を 500 で断る | RFC 3262 3 |
@@ -384,11 +384,11 @@ MMTel AS も、自分の 2 つのダイアログを終えます。UE 1 の BYE �
 | BYE への応答が 2xx、481、408 か、応答が無い | P-CSCF の `byeEndsDialog` | コンテキストを解放する | ダイアログは終わる | RFC 3261 15.1.1 |
 | BYE への応答がそれ以外（500 など） | P-CSCF の `byeEndsDialog` | コンテキストを残す | ダイアログは残り、正しい BYE を待つ | RFC 3261 12.2.2 |
 
-### 初期ダイアログの相手の Contact
+### early dialog の相手の Contact
 
-初期ダイアログに信頼性のある暫定応答か 2xx が来たとき、応答に Contact があれば、UAC はその URI で相手の Contact（ダイアログの `RemoteTarget`）を置き換えます。信頼性の無い暫定応答は何も置き換えません。RFC 6141 4.7 はこの決まりを、相手の Contact を更新する要求（target refresh request）への応答について定め、4.9 がそれを初期 INVITE の初期ダイアログにも当てます。暫定応答のうち 4.9 がはっきり書いているのは、信頼性の無いものだけです。
+early dialog に信頼性のある暫定応答か 2xx が来たとき、応答に Contact があれば、UAC はその URI で相手の Contact（ダイアログの `RemoteTarget`）を置き換えます。信頼性の無い暫定応答は何も置き換えません。RFC 6141 4.7 はこの決まりを、相手の Contact を更新する要求（target refresh request）への応答について定め、4.9 がそれを初期 INVITE の early dialog にも当てます。暫定応答のうち 4.9 がはっきり書いているのは、信頼性の無いものだけです。
 
-その応答への PRACK と、そのあとの要求は、新しい URI を Request-URI にします。これをそのまま書いた条項は無く、2 つの条項から導かれます。PRACK は、その応答が属するダイアログの中の要求であり（RFC 3262 4）、ダイアログの中の要求は相手の Contact を Request-URI にします（RFC 3261 12.2.1.1）。Contact の無い 2xx は、相手の Contact を初期ダイアログのときのままにしてダイアログを確定させ、ACK もそこへ送ります。
+その応答への PRACK と、そのあとの要求は、新しい URI を Request-URI にします。これをそのまま書いた条項は無く、2 つの条項から導かれます。PRACK は、その応答が属するダイアログの中の要求であり（RFC 3262 4）、ダイアログの中の要求は相手の Contact を Request-URI にします（RFC 3261 12.2.1.1）。Contact の無い 2xx は、相手の Contact を early dialog のときのままにしてダイアログを確定させ、ACK もそこへ送ります。
 
 ## 標準が任せていることと、この実装の選択
 
@@ -429,7 +429,7 @@ RFC 3261 16.3 の 1 は、転送に使う部分の構文が誤っている要求
 
 ### Contact が SIP URI として読めない 2xx
 
-RFC 3261 12.1.2 は、UAC が 2xx の Contact の URI を相手の Contact（ダイアログの `RemoteTarget`）にするとしています。初期ダイアログを確定させる 2xx では、RFC 6141 4.7 と 4.9 により、その Contact が相手の Contact を更新します。RFC 3261 12.2.1.1 は、ダイアログの中で送る要求の Request-URI をその URI にするとしています。ルートセットの先頭の URI に `lr` があれば、要求はその先頭の Route に送るので（8.1.2）、送るために Request-URI を読むことはありません。13.2.2.4 は、UAC が 2xx のそれぞれに ACK を送り、そのダイアログを続けないときは ACK のあとで BYE を送るとしています。UAC が読めない Contact をどう扱うかは、RFC に書かれていません。
+RFC 3261 12.1.2 は、UAC が 2xx の Contact の URI を相手の Contact（ダイアログの `RemoteTarget`）にするとしています。early dialog を確定させる 2xx では、RFC 6141 4.7 と 4.9 により、その Contact が相手の Contact を更新します。RFC 3261 12.2.1.1 は、ダイアログの中で送る要求の Request-URI をその URI にするとしています。ルートセットの先頭の URI に `lr` があれば、要求はその先頭の Route に送るので（8.1.2）、送るために Request-URI を読むことはありません。13.2.2.4 は、UAC が 2xx のそれぞれに ACK を送り、そのダイアログを続けないときは ACK のあとで BYE を送るとしています。UAC が読めない Contact をどう扱うかは、RFC に書かれていません。
 
 この実装では、UAC は ACK を送り、続けてすぐに BYE を送ります。どちらの Request-URI も Contact に書かれていたままの URI にします。通話は `sip.ErrUnreadableTarget` で終わります。2xx が再送されると ACK をもう一度送り、2 度目の BYE は送りません。
 
@@ -439,9 +439,9 @@ RFC 3261 12.1.2 は、UAC が 2xx の Contact の URI を相手の Contact（ダ
 
 確立したダイアログで UA が送った re-INVITE や UPDATE への 2xx も、同じに扱います。12.2.1.2 は、Contact があれば（if present）、その 2xx の Contact の URI で相手の Contact を置き換えるとしています。この実装は SIP URI として読めない Contact も「ある」と読み、UA はその URI を取ってダイアログを終えます。name-addr として読めない Contact には URI が無いので、相手の Contact はそのまま残ります。
 
-初期ダイアログを確定させる 2xx も同じように読みます。Contact が無いか、URI を含まない Contact なら、ダイアログは初期ダイアログの相手の Contact を保ち、通話は続きます。確定させる初期ダイアログが無ければ、そうした 2xx はダイアログを作りません。
+early dialog を確定させる 2xx も同じように読みます。Contact が無いか、URI を含まない Contact なら、ダイアログは early dialog の相手の Contact を保ち、通話は続きます。確定させる early dialog が無ければ、そうした 2xx はダイアログを作りません。
 
-信頼性のある暫定応答の Contact が読めないときも、その URI が初期ダイアログの相手の Contact になります（RFC 6141 4.7 と 4.9）。先頭の URI に `lr` のあるルートセットがあれば、その暫定応答への PRACK は Request-URI をその URI にして先頭の Route へ送られます。ルートセットが空なら PRACK は送れず、UA は送れなかったことをログに書くだけで何も送りません。PRACK を受けない着信者は暫定応答を送り直し、PRACK の無いまま 64×T1 が過ぎると、INVITE を 5xx で断ります（`SHOULD`、RFC 3262 3）。この時点では UA は通話を終えません。ダイアログを確定させる 2xx が相手の Contact をもう一度決め、その結果が読めない URI のときだけ通話が終わります。
+信頼性のある暫定応答の Contact が読めないときも、その URI が early dialog の相手の Contact になります（RFC 6141 4.7 と 4.9）。先頭の URI に `lr` のあるルートセットがあれば、その暫定応答への PRACK は Request-URI をその URI にして先頭の Route へ送られます。ルートセットが空なら PRACK は送れず、UA は送れなかったことをログに書くだけで何も送りません。PRACK を受けない着信者は暫定応答を送り直し、PRACK の無いまま 64×T1 が過ぎると、INVITE を 5xx で断ります（`SHOULD`、RFC 3262 3）。この時点では UA は通話を終えません。ダイアログを確定させる 2xx が相手の Contact をもう一度決め、その結果が読めない URI のときだけ通話が終わります。
 
 ### Contact の tel URI
 
@@ -455,7 +455,7 @@ RFC 3261 8.1.1.8、12.1.1、12.1.2 は、ダイアログを作る要求や応答
 
 ### ふつうの通話とよくある失敗
 
-- `internal/sip/dialog_test.go` の `TestUACDialogFromAProvisionalResponse`。To にタグのある 183 から UAC の初期ダイアログが作られ、その ID が Call-ID と両端のタグに、ルートセットが応答の Record-Route を逆にしたものになることを確かめています。
+- `internal/sip/dialog_test.go` の `TestUACDialogFromAProvisionalResponse`。To にタグのある 183 から UAC の early dialog が作られ、その ID が Call-ID と両端のタグに、ルートセットが応答の Record-Route を逆にしたものになることを確かめています。
 - `internal/sip/prack_test.go` の `TestUASRetransmitsAReliableProvisionalUntilThePRACK`。`100rel` に対応した INVITE への 183 に `Require: 100rel` と RSeq が付き、PRACK が来るまで T1、2×T1 の間隔で同じ 183 が送り直されること、別の RSeq への PRACK が 481 になることを確かめています。同じファイルの `TestUASRejectsTheINVITEWithoutAPRACK` は、64×T1 のあいだ PRACK が来なければ INVITE が 500 で終わることを確かめています。
 - `internal/ue/call_test.go` の `TestAnswerInTheReliable183`。着信者が信頼性のある 183 でアンサーを送り、SDP の無い 200 で応答しても、発信者が音声を送れることを確かめています。
 - `internal/pcscf/session_test.go` の `TestOriginatingCallGoesThroughTheRelay`。P-CSCF が網へ出るオファーをコア側に、UE に届くアンサーをアクセス側に向けること、486 で INVITE が終わると中継ノードのコンテキストが無くなることを確かめています。同じファイルの `TestBYEThatIsRejectedKeepsTheMedia` は、500 で断られた BYE ではコンテキストが残ることを、`TestBYEAnswered481EndsTheMedia` は、481 が返った BYE ではコンテキストが無くなることを確かめています。
@@ -465,16 +465,16 @@ RFC 3261 8.1.1.8、12.1.1、12.1.2 は、ダイアログを作る要求や応答
 - `internal/icscf/icscf_test.go` の `TestCallToAnUnregisteredCalleeGets480` と `TestCallToAnUnknownCalleeGets404`。LIA が未登録を示すと 480、利用者がいないと 404 になることを確かめています。
 - `internal/scscf/unregistered_test.go` の `TestUnregisteredCalleeServices`。TERMINATING_UNREGISTERED の iFC の AS が INVITE をそのまま送り返すと、S-CSCF が 480 を返すことを確かめています。`internal/scscf/session_test.go` の `TestOriginatingCallToANumberWithoutENUMGets404` は、ENUM のレコードが無い番号が 404 になることを確かめています。
 
-### 初期ダイアログの相手の Contact とルートセット
+### early dialog の相手の Contact とルートセット
 
-- `internal/sip/earlytarget_test.go` の `TestAReliableProvisionalResponseRefreshesTheTargetOfTheEarlyDialog`。Record-Route の付いた信頼性のある 180 が初期ダイアログを作ったあと、信頼性のある 183 への PRACK が先頭の Route へ送られ、その Request-URI が、183 の Contact の URI になること、183 に Contact が無ければ 180 の Contact の URI になること、読めない URI なら書かれていたままの URI になることと、そのあとで Contact を読める 200 が来れば通話が続くことを確かめています。同じファイルの `TestAnUnreliableProvisionalResponseLeavesTheTargetOfTheEarlyDialog` は、別の Contact を持つ 2 つ目の信頼性の無い 180 が相手の Contact を変えないことを、`TestA2xxWithoutAContactKeepsTheTargetOfTheEarlyDialog` は、Contact の無い 200 や、name-addr として読めない Contact の 200 が、180 の初期ダイアログを確定させ、ACK と BYE が 180 の Contact へ送られることを確かめています。`TestARepeatedOrOutOfOrderReliableProvisionalResponseRefreshesNothing` は、再送された信頼性のある 180 と、順番の飛んだ 183 には PRACK を送らず、相手の Contact も変えないことを、`TestAReliableProvisionalResponseRefreshesOnlyItsOwnEarlyDialog` は、分岐した INVITE が作った 2 つの初期ダイアログのうち、183 の来た方だけが相手の Contact を変えることを、`TestAPRACKToATargetThatDoesNotReadWithoutARouteSetDoesNotGoOut` は、ルートセットが無いとき、Contact を読めない 183 への PRACK は送られず、通話は続いて、Contact を読める 200 への ACK まで進むことを確かめています。
-- `internal/sip/dialog_test.go` の `TestA2xxRecomputesTheRouteSetAndTheTarget` と `TestA2xxWhoseRecordRouteDoesNotReadLeavesTheEarlyDialog`。初期ダイアログを確定させる 2xx が、2xx の Record-Route を逆にしたものをルートセットにし、次の要求がそれを Route に入れることと、2xx の Contact の URI を相手の Contact にすることと、Record-Route を解析できない 2xx では初期ダイアログがそのまま残ることを確かめています。`internal/sip/earlytarget_test.go` の `TestA2xxWhoseRecordRouteDoesNotReadEndsTheCall` は、そうした 2xx には ACK を送らず、通話が終わることを確かめています。
+- `internal/sip/earlytarget_test.go` の `TestAReliableProvisionalResponseRefreshesTheTargetOfTheEarlyDialog`。Record-Route の付いた信頼性のある 180 が early dialog を作ったあと、信頼性のある 183 への PRACK が先頭の Route へ送られ、その Request-URI が、183 の Contact の URI になること、183 に Contact が無ければ 180 の Contact の URI になること、読めない URI なら書かれていたままの URI になることと、そのあとで Contact を読める 200 が来れば通話が続くことを確かめています。同じファイルの `TestAnUnreliableProvisionalResponseLeavesTheTargetOfTheEarlyDialog` は、別の Contact を持つ 2 つ目の信頼性の無い 180 が相手の Contact を変えないことを、`TestA2xxWithoutAContactKeepsTheTargetOfTheEarlyDialog` は、Contact の無い 200 や、name-addr として読めない Contact の 200 が、180 の early dialog を確定させ、ACK と BYE が 180 の Contact へ送られることを確かめています。`TestARepeatedOrOutOfOrderReliableProvisionalResponseRefreshesNothing` は、再送された信頼性のある 180 と、順番の飛んだ 183 には PRACK を送らず、相手の Contact も変えないことを、`TestAReliableProvisionalResponseRefreshesOnlyItsOwnEarlyDialog` は、分岐した INVITE が作った 2 つの early dialog のうち、183 の来た方だけが相手の Contact を変えることを、`TestAPRACKToATargetThatDoesNotReadWithoutARouteSetDoesNotGoOut` は、ルートセットが無いとき、Contact を読めない 183 への PRACK は送られず、通話は続いて、Contact を読める 200 への ACK まで進むことを確かめています。
+- `internal/sip/dialog_test.go` の `TestA2xxRecomputesTheRouteSetAndTheTarget` と `TestA2xxWhoseRecordRouteDoesNotReadLeavesTheEarlyDialog`。early dialog を確定させる 2xx が、2xx の Record-Route を逆にしたものをルートセットにし、次の要求がそれを Route に入れることと、2xx の Contact の URI を相手の Contact にすることと、Record-Route を解析できない 2xx では early dialog がそのまま残ることを確かめています。`internal/sip/earlytarget_test.go` の `TestA2xxWhoseRecordRouteDoesNotReadEndsTheCall` は、そうした 2xx には ACK を送らず、通話が終わることを確かめています。
 
 ### 読めない URI と、ほかのスキーム
 
 - `internal/ue/brackets_test.go` の `TestARequestURIWithAHostInBracketsThatIsNoIPv6AddressGets400`。IMS 全体を 1 つのプロセスで動かし、角括弧の中のホストが IPv6 アドレスでない Request-URI の INVITE と MESSAGE が、発信側の S-CSCF、I-CSCF、着信側の S-CSCF のどこで断られても 400 になり、着信者に届かないことと、利用者を指さない Request-URI が 404 になることを確かめています。`internal/pcscf/brackets_test.go` の `TestARequestWhoseNextHopDoesNotReadGets400` は、P-CSCF でも同じ 400 になることを、UE からの要求、ダイアログの中の要求、UE への要求について確かめています。
 - `internal/ue/requesturischeme_test.go` の `TestARequestURIOfAnotherSchemeGets416` と `TestARequestURIWithNoSchemeGets400`。IMS 全体を 1 つのプロセスで動かし、`mailto:`、`im:`、`pres:`、`http:` の Request-URI の INVITE と MESSAGE が 416 に、スキームの無い文字列のものが 400 になることを、発信側の S-CSCF、I-CSCF、着信側の S-CSCF のそれぞれで確かめています。どれも着信者には届きません。ダイアログの中の BYE を S-CSCF に送っても同じ応答になることを確かめています。`internal/mmtel/requesturischeme_network_test.go` の `TestACallToAnotherSchemeThroughTheAS` は、`deploy/compose/hss.yaml` の iFC で、UE 1 の `mailto:` への INVITE が MMTel AS に届き、416 が UE 1 に返ることを確かめています。
-- `internal/sip/contact2xx_test.go` の `TestA2xxWhoseContactDoesNotReadIsAcknowledgedAndThenEndedWithABYE`。ルートセットがあるとき、Contact を読めない 2xx への ACK と、そのあとの BYE が、Request-URI をその Contact の URI にして先頭の Route へ送られること、通話が `sip.ErrUnreadableTarget` で終わること、再送された 2xx には ACK をもう一度送り、2 度目の BYE は送らないことを確かめています。同じファイルの `TestA2xxWhoseContactDoesNotReadWithoutARouteSetSendsNothing` は、ルートセットが無ければ何も送らずに通話が終わることを、`TestA2xxToATargetRefreshWhoseContactDoesNotReadEndsTheCall` は、re-INVITE と UPDATE への 2xx でも最初の試験と同じになることを、`TestA2xxWhoseContactReadsKeepsTheCall` と `TestA2xxWithoutAContactCreatesNoDialog` は、読める Contact では通話が続くことと、初期ダイアログが無いときに Contact の無い 2xx には ACK を送らないことを、`TestThe2xxSetsTheTargetOfTheEarlyDialog` は、先に来た 180 の Contact ではなく 2xx の Contact で決まることを確かめています。
+- `internal/sip/contact2xx_test.go` の `TestA2xxWhoseContactDoesNotReadIsAcknowledgedAndThenEndedWithABYE`。ルートセットがあるとき、Contact を読めない 2xx への ACK と、そのあとの BYE が、Request-URI をその Contact の URI にして先頭の Route へ送られること、通話が `sip.ErrUnreadableTarget` で終わること、再送された 2xx には ACK をもう一度送り、2 度目の BYE は送らないことを確かめています。同じファイルの `TestA2xxWhoseContactDoesNotReadWithoutARouteSetSendsNothing` は、ルートセットが無ければ何も送らずに通話が終わることを、`TestA2xxToATargetRefreshWhoseContactDoesNotReadEndsTheCall` は、re-INVITE と UPDATE への 2xx でも最初の試験と同じになることを、`TestA2xxWhoseContactReadsKeepsTheCall` と `TestA2xxWithoutAContactCreatesNoDialog` は、読める Contact では通話が続くことと、early dialog が無いときに Contact の無い 2xx には ACK を送らないことを、`TestThe2xxSetsTheTargetOfTheEarlyDialog` は、先に来た 180 の Contact ではなく 2xx の Contact で決まることを確かめています。
 - `internal/sip/telcontact_test.go` の `TestA2xxWithATelContact` と `TestAnInviteWithATelContact`。UAC と UAS のそれぞれで、Contact の tel URI が相手の Contact になることを確かめています。ルートセットがあれば、その後の要求（UAC の ACK と、どちらの側の BYE も）は Request-URI を tel URI にして先頭の Route へ送られ、無ければ何も送られず、BYE は手元で通話を終えます。`internal/ue/requesturischeme_test.go` の `TestARequestURIWithNoSchemeGets400` は、Request-URI が tel URI で Route の無い、ダイアログの中の BYE に、S-CSCF が 404 を返すことを確かめています。
 - `internal/ue/contact2xx_test.go` の `TestA2xxWhoseContactDoesNotReadThroughTheWholeIMS`。IMS 全体を 1 つのプロセスで動かします。発信者の通話は `sip.ErrUnreadableTarget` で失敗し、ACK も BYE も着信者に届きません。着信者は 64×T1 のあとで BYE を送って通話を終え、発信者はその BYE に 481 を返します。その時点でも、発信者の BYE には応答が来ていません。`internal/b2bua/contact_test.go` の `TestA2xxWhoseContactDoesNotReadReleasesTheCall` は、そうした 2xx のとき、B2BUA の発信者が 500 を受け、着信者の通話も終わることを確かめています。
 

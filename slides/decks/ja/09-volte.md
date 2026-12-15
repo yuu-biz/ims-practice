@@ -1878,7 +1878,7 @@ Adaptive Multi-Rate
 - メディアのベアラを失って終わった通話では、UE の Reason の cause は 3 です。P-CSCF の BYE は `Reason: SIP;cause=503` です。早期メディアを許可するノードが無いので、発信側は 180 のあと自分で呼び出し音を鳴らします。
 - 保留の re-INVITE は、そのまま MMTel AS を通ります。保留と DTMF のある通話は、e2e のスクリプトがラボから動かすものです。
 
-> 手順書 [「セッションタイマー、Reason、早期メディア」](../../../docs/guide/ja/volte.md#セッションタイマーreason早期メディア) と [「保留、再開、DTMF」](../../../docs/guide/ja/volte.md#保留再開dtmf)。IR.92 2.2.8、2.2.4、2.2.7。RFC 4028 9。TS 24.229 7.2A.18.11。RFC 5009。TS 24.610 4.5.2.1。
+> 手順書 [「セッションタイマー、Reason、early media」](../../../docs/guide/ja/volte.md#セッションタイマーreasonearly-media) と [「保留、再開、DTMF」](../../../docs/guide/ja/volte.md#保留再開dtmf)。IR.92 2.2.8、2.2.4、2.2.7。RFC 4028 9。TS 24.229 7.2A.18.11。RFC 5009。TS 24.610 4.5.2.1。
 
 ---
 

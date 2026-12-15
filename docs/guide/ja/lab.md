@@ -66,7 +66,7 @@ P-CSCF の Rx のセッションも同じように結び付けます（TS 29.214
 
 Cx と Rx の矢印を選ぶと、詳細の **Link to this ladder** の欄に、この結び付きはラボがこの決まりで推定したもので、メッセージには書かれていないことが表示されます。
 
-MMTel AS を通る通話は、1 つのダイアログではありません。AS は routeing B2BUA で（TS 24.229 5.7.5）、S-CSCF から届いた INVITE に自分で応答し、自分の Call-ID を付けた新しい INVITE を送ります。そのため UE 1 から UE 2 への通話は、UE 1 とその AS、その AS と UE 2 の AS、UE 2 の AS と UE 2 の 3 つのダイアログになり、転送した通話ではさらに増えます。網の中では、どのダイアログの P-Charging-Vector にも、発信側の P-CSCF が入れてそれぞれの AS が残した、同じ icid-value が入っています（TS 24.229 5.2.6.3.3 step 7、5.7.5.1）。P-CSCF は、UE に送るものからこのヘッダを消します。ラボは、icid-value が同じダイアログを 1 つの通話として表示します。行には発信者のダイアログの Call-ID、状態、応答のコードを出し、Dialogs の列にダイアログの数を出します。シーケンス図にはすべてのダイアログを、MMTel AS の列も含めて描きます。矢印を選ぶと、そのメッセージの Call-ID が分かります。転送した通話とほかのサービスは、[MMTel AS の付加サービス](mmtel.md) で説明しています。
+MMTel AS を通る通話は、1 つのダイアログではありません。AS は routeing B2BUA で（TS 24.229 5.7.5）、S-CSCF から届いた INVITE に自分で応答し、自分の Call-ID を付けた新しい INVITE を送ります。そのため UE 1 から UE 2 への通話は、UE 1 とその AS、その AS と UE 2 の AS、UE 2 の AS と UE 2 の 3 つのダイアログになり、転送した通話ではさらに増えます。網の中では、どのダイアログの P-Charging-Vector にも、発信側の P-CSCF が入れてそれぞれの AS が残した、同じ icid-value が入っています（TS 24.229 5.2.6.3.3 の手順 7、5.7.5.1）。P-CSCF は、UE に送るものからこのヘッダを消します。ラボは、icid-value が同じダイアログを 1 つの通話として表示します。行には発信者のダイアログの Call-ID、状態、応答のコードを出し、Dialogs の列にダイアログの数を出します。シーケンス図にはすべてのダイアログを、MMTel AS の列も含めて描きます。矢印を選ぶと、そのメッセージの Call-ID が分かります。転送した通話とほかのサービスは、[MMTel AS の付加サービス 0 で説明しています。
 
 ノードが自分自身にメッセージを送ることもあります。S-CSCF が発信側と着信側の両方を受け持つときがそうです。シーケンス図では同じ縦の線に戻る矢印になります。このメッセージはコンテナの外に出ないので、Docker のネットワークでのキャプチャには入りません。ラボには表示されて pcap には無いメッセージは、これだけです。
 
@@ -243,7 +243,7 @@ docker compose --profile phones up -d --build
 
 ボタンを押すたびに、UE が自分で XCAP の要求を送ります。最初に文書全体を GET し、次に変える規則 1 つだけを `If-Match` を付けて PUT し、一覧を表示するためにもう一度 GET します。XCAP サーバーは、HSS にある文書を Sh で読み書きします（UDR と PUR、Service-Indication は `MMTEL-Services`）。HTTP も、この Sh の要求も SIP の要求には結び付かないので、シーケンス図には出ません。キャプチャには、80 番ポートの HTTP と 3868 番ポートの Diameter としてすべて残ります。最初の GET には 401 が返り、HTTP Digest のチャレンジが SHA-256、MD5 の順に 2 つ付いています。UE は先頭の SHA-256 で認証応答を返します。
 
-利用者に電話をかけた人が聞く呼び出し音（CAT、customized alerting tone、TS 24.182）を鳴らすには、加入者 2 に `cat1` を OAM から設定します。設定の仕方は [CAT（着信側の利用者が選ぶ呼び出し音）](mrf.md#cat着信側の利用者が選ぶ呼び出し音) にあります。設定すると、その行の Alerting tone (CAT) の欄が変わります。MMTel AS は、その利用者への着信のたびにこの設定を Sh で読みます。もう一度 `phone1` から `phone2` に発信すると、`phone2` が応答するまで MRFP がその音をアーリーメディアとして `phone1` に流します。`phone1` の Session の行には `rang with early media from the network` と表示されます。音を鳴らさない設定に戻すと、同じ行は `rang with the UE's own ringing tone` になります。
+利用者に電話をかけた人が聞く呼び出し音（CAT、customized alerting tone、TS 24.182）を鳴らすには、加入者 2 に `cat1` を OAM から設定します。設定の仕方は [CAT（着信側の利用者が選ぶ呼び出し音）](mrf.md#cat着信側の利用者が選ぶ呼び出し音) にあります。設定すると、その行の Alerting tone (CAT) の欄が変わります。MMTel AS は、その利用者への着信のたびにこの設定を Sh で読みます。もう一度 `phone1` から `phone2` に発信すると、`phone2` が応答するまで MRFP がその音を early media として `phone1` に流します。`phone1` の Session の行には `rang with early media from the network` と表示されます。音を鳴らさない設定に戻すと、同じ行は `rang with the UE's own ringing tone` になります。
 
 2 つ目の着信を受け、2 つの通話から会議を作るには、次のようにします（TS 24.615、TS 24.147）。
 

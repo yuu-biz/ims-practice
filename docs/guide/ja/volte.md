@@ -599,11 +599,11 @@ Wireshark はキャプチャの中のフレームを見せます。RTP を再生
 
 両方の UE は、RTCP の送信者レポート（RFC 3550 6.4.1）を、中継ノードを通して RTP の 1 つ上のポートに送ります（RFC 3550 11、IR.92 3.2.4）。DTMF の数字は RTP のストリームの中で telephone-event として送ります（RFC 4733）。1 つの数字は続けて送るパケットで表し、最後の 3 つに終わりのビットが立ちます。中継ノードはそのまま渡します。
 
-## セッションタイマー、Reason、早期メディア
+## セッションタイマー、Reason、early media
 
 - **セッションタイマー**: INVITE には `Supported: timer` と `Session-Expires: 1800` があります（IR.92 2.2.8）。着信側の 200 には `Require: timer` と `Session-Expires: 1800;refresher=uac` があります（RFC 4028 9 章）。発信側は 900 秒ごとに UPDATE でセッションを更新し、更新が来なければどちらの側もセッションを終えます。
 - **Reason**: UE の BYE には `Reason: RELEASE_CAUSE;cause=1;text="User ends call"` があります（TS 24.229 7.2A.18.11、IR.92 2.2.4）。メディアのベアラを失って終えた通話では cause が 3 になります。P-CSCF が送る BYE には `Reason: SIP;cause=503` があります。
-- **早期メディア**: INVITE には `P-Early-Media: supported` があります（RFC 5009、IR.92 2.2.7）。この手順書の通話では、着信者の volte12 に呼び出し音の差し替え（CAT）を設定していないので、180 は早期メディアを認める `P-Early-Media` を伴わずに届きます。そのため 180 のあと、発信側の状態には自分で呼び出し音を鳴らしていることが出ます。同じ網でも、MMTel AS が MRF の音声ガイダンスや CAT を流すときは、`P-Early-Media: sendonly` で早期メディアを認めます（[mrf.md](mrf.md)）。UE は 199（RFC 6228）にも対応しています。199 は CFNR で MMTel AS が送ります（[mmtel.md](mmtel.md)）。
+- **early media**: INVITE には `P-Early-Media: supported` があります（RFC 5009、IR.92 2.2.7）。この手順書の通話では、着信者の volte12 に呼び出し音の差し替え（CAT）を設定していないので、180 は early media を認める `P-Early-Media` を伴わずに届きます。そのため 180 のあと、発信側の状態には自分で呼び出し音を鳴らしていることが出ます。同じ網でも、MMTel AS が MRF の音声ガイダンスや CAT を流すときは、`P-Early-Media: sendonly` で early media を認めます（[mrf.md](mrf.md)）。UE は 199（RFC 6228）にも対応しています。199 は CFNR で MMTel AS が送ります（[mmtel.md](mmtel.md)）。
 
 ## 保留、再開、DTMF
 
@@ -784,7 +784,7 @@ docker compose run --rm --entrypoint sipp softphone -sf /etc/sipp/register-aka.x
 | P-CSCF、TS 29.213 Table 6.2.1、6.2.2 | TCP のメディア、b=TIAS に対応しない。ストリームが片方向になったときは、新しい向きのフローだけを残す。 | この網の通話はどれも使わない。 |
 | P-CSCF、TS 29.214 A.1 | AF-Application-Identifier を送るのは着信側の P-CSCF だけ。 | 発信側は Feature-Caps から取るが、それを書くノードが無い。 |
 | P-CSCF、TS 29.214 4.4.2 | サービスの情報の変更を断られても、ログに書くだけ。 | そのときには相手がもう応答している。TS 24.229 が断られたリソースを扱うのは最初の INVITE だけ。 |
-| P-CSCF、TS 29.214 A.3 | 分岐した INVITE の早期ダイアログを区別しない。 | S-CSCF は分岐しない。 |
+| P-CSCF、TS 29.214 A.3 | 分岐した INVITE の early dialog を区別しない。 | S-CSCF は分岐しない。 |
 | P-CSCF、TS 24.229 5.2.8.1.1、5.2.8.1.2 | メディアを取り除く SIP のメッセージを待たずに、すぐに解放する。信号を失った UE のほかのセッションは、それぞれの事象に任せる。 | 通話ごとに音声のストリームは 1 本で、P-CSCF は UE ごとのダイアログの索引を持たない。 |
 | P-CSCF、TS 24.229 5.2.8.1.2 | 確立した通話がリソースを失ったとき、ベアラを失ったことに served user の UE が自分で気づくのを待たない。この節は相手側にだけ BYE を送るが、P-CSCF は相手側の名前で UE にも BYE を送る。 | 網が音声のベアラだけを解放したあとも、UE には信号の経路が残っているため。ベアラを失ったことに対処しない UE は、BYE が来なければ、網が終えた通話にとどまってしまう。 |
 | P-CSCF、TS 24.229 5.2.8.1.4、5.2.8.3 | P-CSCF を通る BYE なしに終わったダイアログは `Store` に残る。応答済みのものは `ims_answered_sessions` にも残る。 | 利用者ごとのダイアログの索引か、P-CSCF のセッションタイマーが要る。 |
@@ -814,7 +814,7 @@ docker compose run --rm --entrypoint sipp softphone -sf /etc/sipp/register-aka.x
 | プリコンディション、RFC 4032 4.1、4.2 | ストリームが新しいアドレスに移ったことを見つけない。 | UE は通話のあいだアドレスを変えない。 |
 | SDP、RFC 8866 5.7 | c= には IPv4 のユニキャストのアドレスだけを受け付ける。 | この網のノードはどれも IPv4 を使う。 |
 | SDP、TS 26.114 5.2.1.1 | NR のアクセスで使うオファー（`sdp.VoNRCodecs`）に EVS を入れない。そのため超広帯域の音声もオファーしない。LTE と同じオファーになる。 | UE には EVS のコーデックが無い。EVS のペイロードタイプをオファーすると、UE が送れない EVS Primary のビットレートを示すことになる。 |
-| UA、RFC 3261 12.2.1.2 | PRACK の失敗などで早期ダイアログを失っても、ログに書くだけ。 | INVITE への最終応答がどのみち通話を終わらせる。 |
+| UA、RFC 3261 12.2.1.2 | PRACK の失敗などで early dialog を失っても、ログに書くだけ。 | INVITE への最終応答がどのみち通話を終わらせる。 |
 | UA、RFC 3261 13.2.2.4 | 2xx にオファーがあったダイアログを BYE で終えるときは、すべてのストリームを断るアンサーを入れた ACK を先に送る。UA が読めない SDP のオファーには、本文の無い ACK を送る。 | そのとき UA は自分のセッションを持たず、読めないオファーのどのストリームを断ればよいか分からない。 |
 | UA、RFC 4028 7.1、10 | timer を Supported に入れるのは INVITE とそのダイアログの要求だけ。更新に失敗してもログに書くだけで、期限切れでセッションが終わる。 | セッションタイマーは通話のダイアログのもので、ダイアログの中の要求に認証を求めるノードは無い。 |
 
