@@ -91,6 +91,15 @@ func (r *Relay) Function(role string) maintenance.Function {
 func (r *Relay) Manage(m *maintenance.ManagedFunction) { r.managed.Store(m) }
 
 // unlocked reports whether the operator lets the relay make a context.
+// Only Add reads it.
+//
+// SIMPLIFIED: ITU-T X.731 8.1.1.3. LOCKED prohibits the function from
+// serving its users, but a LOCKED relay goes on with the contexts it
+// holds as a SHUTTINGDOWN one does, and releases none of them. The node
+// tells no controller that it is going out of service, so a relay that
+// released its contexts would cut the media of calls whose signalling
+// goes on, and the controllers would learn of it only from the errors
+// of their next operations on those contexts.
 func (r *Relay) unlocked() bool {
 	m := r.managed.Load()
 	return m == nil || m.AdministrativeState() == maintenance.Unlocked
