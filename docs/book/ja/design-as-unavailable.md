@@ -1,6 +1,6 @@
 # アプリケーションサーバーが使えないとき
 
-S-CSCF は、iFC に一致した要求をアプリケーションサーバー（AS）に送ります。その AS が応答しないとき、または 408 か 5xx を返したとき、S-CSCF はその iFC の DefaultHandling に従います。この扱いを既定の処理（default handling）と呼びます。SESSION_CONTINUED なら、その AS を飛ばして、優先度の低い iFC から照らし合わせを続けます。SESSION_TERMINATED なら、要求をそこで終え、利用者に失敗を返します。
+S-CSCF は、iFC に一致した要求をアプリケーションサーバー（AS）に送ります。その AS が応答しないとき、または 408（Request Timeout）か 5xx を返したとき、S-CSCF はその iFC の DefaultHandling に従います。この扱いを既定の処理（default handling）と呼びます。SESSION_CONTINUED なら、その AS を飛ばして、優先度の低い iFC から照らし合わせを続けます。SESSION_TERMINATED なら、要求をそこで終え、利用者に失敗を返します。
 
 ただし、DefaultHandling が働くのは、AS がまだ要求を引き受けていないと S-CSCF が判断できるあいだだけです。AS から暫定応答が届いたあとや、AS が要求を S-CSCF に送り返したあとの 408 と 5xx は、AS の故障ではなくセッションの応答として、そのまま利用者に返します。AS が 408 を除く 4xx や 6xx で断ったときも、それは AS の応答です。DefaultHandling は関係しません。
 
@@ -36,7 +36,7 @@ AS の側にも、既定の処理を避ける手段があります。受けた�
 | --- | --- |
 | SIP の送り手は、503、トランスポートの誤り、時間切れのとき、DNS が返した次の宛先を試す（RFC 3263 4.3） | AS の名前に宛先が複数あれば、既定の処理より先に次の宛先が試される |
 | プロキシは 100（Trying）を、届いた区間で止めて先へ送らない（RFC 3261 16.7 の step 5） | 100 は利用者に届かない。この実装は 100 を 1xx に数えない（標準の条件の簡略化。「暫定応答が来たあと」を参照） |
-| プロキシは 503 をそのまま転送しない（RFC 3261 16.7 の step 6） | AS の 503 は、利用者には別の応答として返す |
+| 503（Service Unavailable）は、返したサーバーが一時的に要求を処理できないことを示す（RFC 3261 21.5.4）。プロキシは、このあと送る要求もすべて 503 になると分かるときを除いて、503 を転送しないことが勧められ、受けた応答が 503 だけなら 500 を返すことが勧められる（RFC 3261 16.7 の step 6） | AS の 503 は、利用者には別の応答として返す |
 
 一方、標準が運用者と実装に任せているのは次のことです。
 
@@ -75,7 +75,7 @@ S-CSCF が AS に送る要求の Route には、AS の URI と、その次に OD
 | 暫定応答の前に 408 か 5xx が来る | 働く | 受けた応答。503 は 500 | `TestDefaultHandling` |
 | 暫定応答のあとに 408 か 5xx が来る | 働かない | 受けた応答。503 は 500 | コードから読んだ動き |
 | AS が要求を送り返したあとに 408 か 5xx が来る | 働かない | 受けた応答。503 は 500 | `TestFailureAfterTheRequestCameBack` |
-| AS が 408 を除く 4xx、6xx、3xx、2xx を返す | 関係しない | 受けた応答 | 下の規制の例 |
+| AS が 408 を除く 4xx、6xx、3xx、2xx を返す | 関係しない | 受けた応答 | `TestUnregisteredCalleeServices`、`TestOriginatingSMSGoesToTheApplicationServer` |
 
 SESSION_CONTINUED の iFC なら、「働く」の行で要求は次の iFC へ進みます。「働かない」と「関係しない」の行は、値にかかわらず同じです。
 
@@ -89,7 +89,7 @@ DNS が AS の名前に宛先を複数返すときは、先に SIP のスタッ�
 
 「決めた時間」は、この実装ではトランザクションのタイマーです。MESSAGE のような INVITE 以外の要求では Timer F、INVITE では Timer B で、どちらも既定では 32 秒です（RFC 3261 17.1.1.2、17.1.2.2）。ノードの設定 `transaction_timeout` で短くできます。
 
-INVITE には注意が要ります。AS の SIP のスタックが動いていれば、アプリケーションが応答しなくても、スタックが 200 ミリ秒で 100（Trying）を返します（RFC 3261 17.2.1）。100 が来ると Timer B は止まり、S-CSCF はプロキシの Timer C で待ちます。この実装の Timer C は 3 分 30 秒です（RFC 3261 16.6 の step 11 は 3 分より長くとしか決めていません）。Timer C が切れると、S-CSCF は CANCEL を送り、さらに 64*T1（32 秒）だけ最終応答を待ちます（RFC 3261 16.8、9.1）。それでも来なければ、ようやく既定の処理に進みます。AS のホストごと止まっていれば 32 秒で済みますが、アプリケーションだけが止まった AS では 4 分あまりかかります。そのあいだ、発信者には呼び出し音も届きません。
+INVITE には注意が要ります。AS の SIP のスタックが動いていれば、アプリケーションが応答しなくても、スタックが 200 ミリ秒で 100（Trying）を返します（RFC 3261 17.2.1）。100 が来ると Timer B は止まり、S-CSCF はプロキシの Timer C で待ちます。この実装の Timer C は 3 分 30 秒です（RFC 3261 16.6 の step 11 は 3 分より長くとしか決めていません）。Timer C が切れると、S-CSCF は CANCEL を送り、さらに 64×T1（32 秒）だけ最終応答を待ちます（RFC 3261 16.8、9.1）。T1 は、RFC 3261 が往復時間の見積もりとする値で、既定は 500 ミリ秒です（17.1.1.1）。それでも来なければ、ようやく既定の処理に進みます。AS のホストごと止まっていれば 32 秒で済みますが、アプリケーションだけが止まった AS では 4 分あまりかかります。そのあいだ、発信者には呼び出し音も届きません。
 
 ### 暫定応答が来たあと
 
@@ -115,13 +115,17 @@ MMTel AS は B2BUA で、受けた INVITE に UA として応答し、新しい 
 	}
 ```
 
-ODI の記録は、S-CSCF のどの台も共有する保存先にあります。AS が送り返した要求は、最初に要求を送った台とは別の台に届くこともあるからです。最初の台は、AS の失敗を受けたときに保存先から `Returned` を読みます。読めなければ、故障か応答かを見分けられないので、500 を返します。記録は 4 分で消えます。プロキシが INVITE の最終応答を待つ Timer C（3 分より長い）を覆う長さです。
+ODI の記録は、S-CSCF のどの台も共有する保存先にあります。AS が送り返した要求は、最初に要求を送った台とは別の台に届くこともあるからです。最初の台は、AS の失敗を受けたときに保存先から `Returned` を読みます。読めなければ、故障か応答かを見分けられないので、500 を返します。
 
-`TestFailureAfterTheRequestCameBack` は、この場合を確かめています。1 つ目の AS が要求を送り返し、2 つ目の iFC の AS が 503 を返します。1 つ目の iFC は SESSION_CONTINUED、2 つ目の iFC は SESSION_TERMINATED です。要求が戻ったあとの 503 で 1 つ目の iFC の既定の処理が働けば、要求は宛先の I-CSCF へ進むはずですが、試験は何も届かないことを確かめます。そのほかに、利用者が 500 を受けることと、2 つ目の AS には要求が 1 度だけ届くことも確かめます。
+記録は、S-CSCF が AS に要求を送るときに作り、そこから 4 分で消えます。要求が戻ったときにも延ばしません。4 分は、プロキシが INVITE の最終応答を待つ Timer C（この実装では 3 分 30 秒）を覆いますが、Timer C が切れたあとの CANCEL と 64×T1（32 秒）の待ちまでは覆いません。要求が戻ったあと、AS が 100 以外の暫定応答を 1 つも返さないまま、4 分を過ぎてから 408 か 5xx を返すか、応答の無いまま待ちが終わると、記録はもう読めません。そのとき S-CSCF は要求が戻っていないと読み、既定の処理に進みます。この実装の限界です。
+
+`TestFailureAfterTheRequestCameBack` は、この場合を確かめています。1 つ目の AS が要求を送り返し、2 つ目の iFC の AS が 503 を返します。1 つ目の iFC は SESSION_CONTINUED、2 つ目の iFC は SESSION_TERMINATED です。2 つ目の AS の 503 は、2 つ目の iFC の既定の処理で 500 になり、1 つ目の AS を通って最初の S-CSCF に戻ります。そこで 1 つ目の iFC の既定の処理が働けば、照らし合わせは 1 つ目の iFC の次から続き、2 つ目の AS に要求がもう一度届くはずです。試験は、2 つ目の AS に要求が 1 度だけ届くこと、利用者が 500 を受けること、宛先の I-CSCF に何も届かないことを確かめます。区別の手がかりは 1 つ目です。既定の処理が働いても、2 度目の 503 で 2 つ目の iFC が要求を終えるので、I-CSCF には何も届かないからです。
 
 ### AS の応答
 
 AS が 408 を除く 4xx や 6xx を返したときは、AS がその要求を処理した結果です。408 は、上の状況のとおり、暫定応答の前なら既定の処理の対象です。たとえば発信の規制では、MMTel AS が 603（Decline）を返します（`internal/mmtel/barring_test.go` の `TestOutgoingCommunicationBarring`）。S-CSCF はこの 603 を利用者に返し、優先度の低い iFC を照らし合わせません。DefaultHandling の値は関係しません。
+
+`TestOutgoingCommunicationBarring` は MMTel AS だけを動かす試験で、S-CSCF を通りません。S-CSCF が AS の応答を利用者に返すことは、`internal/scscf` の試験が確かめています。`TestUnregisteredCalleeServices` では AS の 486 が発信者に届き、`TestOriginatingSMSGoesToTheApplicationServer` では IP-SM-GW の 202 が利用者に届いて、宛先の I-CSCF には何も進みません。どちらの試験も iFC を 1 つしか置かないので、優先度の低い iFC を照らし合わせないことは、上に引いた `invoke` のコードから読んだ動きです。
 
 ## この実装が状況を分けるところ
 
@@ -164,7 +168,7 @@ S-CSCF は `invoke` で 1 つの iFC の AS に要求を送り、応答を待ち
 	return true
 ```
 
-入力は 3 つです。DNS で AS の宛先を引いた結果 `err`、AS の最終応答 `final`、そして AS から暫定応答が来たかを表す `provisional` です。`ProxyWith` は暫定応答を利用者へ中継するたびに、渡した関数を呼びます。その関数が `provisional` を立てます。
+入力は 3 つです。DNS で AS の宛先を引いた結果と、`ProxyWith` が要求を送って待った結果を表す `err`、AS の最終応答 `final`、そして AS から暫定応答が来たかを表す `provisional` です。`ProxyWith` は、利用者へ中継する応答（100 以外の暫定応答と、INVITE の 2xx）ごとに、渡した関数を呼びます。その関数は、200 未満のときだけ `provisional` を立てます。
 
 既定の処理に進むのは、3 つの条件がそろったときだけです。
 
@@ -206,7 +210,7 @@ func Finish(st *sip.ServerTransaction, final *sip.Message, err error) {
 }
 ```
 
-応答が来なかったときは 504（Server Time-out）です。標準は、最初の INVITE に 408 か 5xx を返すとしています。この実装は、どのメソッドでも 504 を選んでいます。AS が 503 を返したときは、503 を渡さずに 500 にします。プロキシは 503 をそのまま転送しないためです（RFC 3261 16.7 の step 6）。503 は、それを返したサーバーが今は要求を受けないことを示します。S-CSCF が転送すると、S-CSCF 自身がそうであるように読めてしまいます。ほかの応答は、受けたまま返します。
+応答が来なかったときは 504（Server Time-out）です。標準は、最初の INVITE に 408 か 5xx を返すとしています。この実装は、どのメソッドでも 504 を選んでいます。AS が 503 を返したときは、503 を渡さずに 500 にします。プロキシは、受けた応答が 503 だけなら、500 を返すことが勧められているためです（RFC 3261 16.7 の step 6）。503 は、それを返したサーバーが今は要求を受けないことを示します。S-CSCF が転送すると、S-CSCF 自身がそうであるように読めてしまいます。ほかの応答は、受けたまま返します。
 
 続ける場合の呼び出し元は、iFC を順に試す `invokeApplicationServers` です。
 
@@ -323,7 +327,7 @@ S-CSCF は、第三者 REGISTER の失敗を次の行で読みます。
 - DNS が AS の宛先を返さないときは、応答が来ない場合と同じに扱い、待たずに既定の処理に進みます。
 - 「決めた時間」は Timer F と Timer B で、既定は 32 秒です。INVITE では、AS のスタックが 100 を返すと Timer C（3 分 30 秒）と CANCEL のあとの 32 秒を待つので、アプリケーションだけが止まった AS では、既定の処理まで 4 分あまりかかります。そのあいだ、発信者には呼び出し音も届きません。
 - 応答が来なかったときは、どのメソッドでも 504 を返します。AS の 503 は 500 にします。
-- 要求が戻ったかどうかは、共有の保存先にある ODI の記録に 4 分のあいだ残します。読めなければ 500 を返し、次の iFC へ進みません。
+- 要求が戻ったかどうかは、共有の保存先にある ODI の記録に、AS へ要求を送ったときから 4 分のあいだ残します。読めなければ 500 を返し、次の iFC へ進みません。4 分は Timer C を覆いますが、CANCEL のあとの 32 秒までは覆いません。要求が戻ったあとに 100 以外の暫定応答が無いまま 4 分を過ぎて失敗が来ると、既定の処理に進みます。
 - この構成は、発信側（優先度 1、10、13）を SESSION_TERMINATED に、着信側（優先度 11、12）と第三者 REGISTER（優先度 0）を SESSION_CONTINUED にしています。AS が止まると、着信の規制と転送は働かず、IP-SM-GW が戻っても次の再登録までその利用者は SMS を受け取れません。
 - この構成は、どの AS も 1 台で動かしています。そのため、上の表の結果は、AS が止まるとすぐに起きます。
 
@@ -342,10 +346,11 @@ S-CSCF は、第三者 REGISTER の失敗を次の行で読みます。
 この章の説明は、次のコードと試験で確かめたものです。試験は、このリポジトリの Go の試験として通ることを確かめています。
 
 - `internal/scscf/services_test.go` の `TestDefaultHandling`。上の表にある 4 つの場合です。
-- `internal/scscf/services_test.go` の `TestFailureAfterTheRequestCameBack`。要求が戻ったあとの 503 は、SESSION_TERMINATED でも既定の処理にならず、500 として利用者に返ることを確かめています。
+- `internal/scscf/services_test.go` の `TestFailureAfterTheRequestCameBack`。要求が戻ったあとで 2 つ目の AS が 503 を返しても、要求を送り返した 1 つ目の iFC（SESSION_CONTINUED）の既定の処理にはならず、2 つ目の AS に要求が 1 度だけ届き、利用者は 500 を受けることを確かめています。
+- `internal/scscf/unregistered_test.go` の `TestUnregisteredCalleeServices` と `internal/scscf/services_test.go` の `TestOriginatingSMSGoesToTheApplicationServer`。AS の 486 と 202 が、S-CSCF を通って利用者に届くことを確かめています。
 - `internal/scscf/services_test.go` の `TestRequestBackFromAProxyAS`。要求が ODI 付きで戻ると、次の iFC か宛先へ進むことを確かめています。
 - `internal/scscf/services_test.go` の `TestThirdPartyRegisterThatFails`、`TestAnOlderThirdPartyRegisterThatFailsKeepsTheRegistration`、`TestAThirdPartyRegisterThatTheStopCutsIsNoFailure`。第三者 REGISTER の既定の処理です。
-- `internal/mmtel/barring_test.go` の `TestOutgoingCommunicationBarring` と `TestIncomingCommunicationBarring`。規制した通話に AS が 603 か 433 を返すことを確かめています。
+- `internal/mmtel/barring_test.go` の `TestOutgoingCommunicationBarring` と `TestIncomingCommunicationBarring`。規制した通話に AS が 603 か 433 を返すことを確かめています。S-CSCF は通りません。
 
 応答が来ない場合と、暫定応答のあとの場合は、上に引いたコードと、`internal/sip` のタイマーから読んだ動きです。図は、この構成の動きを手順書から描いた模式図で、キャプチャそのものではありません。
 
