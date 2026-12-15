@@ -427,6 +427,71 @@ func TestLabelsOfLanesStackTogether(t *testing.T) {
 	}
 }
 
+// TestTextStaysInItsBoxOnASmallPage makes sure that the name and the
+// role of a node, and the words of a process, stay on one line in their
+// box when a wide diagram is drawn small on its page: the box follows the
+// scale of the diagram, so the text has to follow it too, even below the
+// least sizes of a page. Otherwise a role wraps and runs out of the
+// bottom of its box.
+func TestTextStaysInItsBoxOnASmallPage(t *testing.T) {
+	// Seven heads of a ladder, or six boxes of a map, side by side draw
+	// the diagram at less than half its size.
+	for view, width := range map[string]int{"ladder": 7, "map": 6} {
+		var nodes, ids, events, shown strings.Builder
+		for i := range width {
+			fmt.Fprintf(&nodes, "  - {id: n%d, label: MMTel AS, role: entry of the home network, at: [%d, 0]}\n", i, i)
+			fmt.Fprintf(&ids, "n%d, ", i)
+		}
+		for i := range 12 {
+			fmt.Fprintf(&events, "  - {id: m%d, msg: INVITE, from: n0, to: n%d, proto: SIP}\n", i, width-1)
+			fmt.Fprintf(&shown, "m%d, ", i)
+		}
+		events.WriteString("  - {id: check, do: checks the authentication response, at: n1}\n")
+		shown.WriteString("check, ")
+		source := "---\ntitle: T\nfooter: F\nlang: en\nformat: visual\n---\n\n```ims-model\nnodes:\n" + nodes.String() +
+			"events:\n" + events.String() + "```\n\n---\n\n# T\n\n---\n\n## S\n\n```ims-scene\nid: l\nview: " + view +
+			"\nnodes: [" + strings.TrimSuffix(ids.String(), ", ") + "]\nsteps:\n" +
+			"  - {id: all, title: All, show: [" + strings.TrimSuffix(shown.String(), ", ") + "], active: check, whole: true, checkpoint: true, text: The whole flow.}\n```\n"
+		d, err := deck.Parse("small.md", source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pages, problems := Deck(d)
+		if len(problems) > 0 {
+			t.Fatal(problems)
+		}
+		heads := 0
+		var walk func([]Element)
+		walk = func(list []Element) {
+			for _, e := range list {
+				switch e := e.(type) {
+				case *Group:
+					walk(e.Elements)
+				case *TextBox:
+					if !strings.HasPrefix(e.Name, "node ") && e.Name != "event check" {
+						continue
+					}
+					heads++
+					for _, p := range e.Paragraphs {
+						if n := countLines(p.Runs, p.Size, e.W-2*e.Inset); n != 1 {
+							t.Errorf("%s: %s says %q at %.1f points in %d lines of a box %.1f wide", view, e.Name, p.Runs[0].Text, p.Size, n, e.W)
+						}
+					}
+					if h := paragraphsHeight(e.Paragraphs, e.W-2*e.Inset); h > e.H-2*e.Inset {
+						t.Errorf("%s: the text of %s is %.1f high in a box %.1f high", view, e.Name, h, e.H)
+					}
+				}
+			}
+		}
+		for _, p := range pages {
+			walk(p.Elements)
+		}
+		if heads != width+1 {
+			t.Fatalf("%s: %d boxes of nodes and processes drawn on the pages, want %d", view, heads, width+1)
+		}
+	}
+}
+
 // A local comparison closes gaps without changing the global network map.
 func TestCompactMapKeepsNodeOrder(t *testing.T) {
 	source := strings.ReplaceAll(sceneSource, "at: [1,", "at: [3,")
