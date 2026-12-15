@@ -173,7 +173,7 @@ IP-SM-GW は、UE がまたショートメッセージを受け取れるよう�
 | TS 23.040 V20.0.0 3.2.6 の 2c と 2f | HLR/HSS が 2 つの知らせを受けたときの動きです。2c は IMS への登録か、UE がまた使えるようになったことで、UNRI を落として SC に知らせます。2f はメモリの空きで、SC に知らせて UNRI を落とします。 |
 | TS 23.040 V20.0.0 3.2.8 の Case 1 | HLR は MS Memory Capacity Available の知らせを受けたら、SC に知らせ、MWD を更新し、MCEF を落とします。IP-SM-GW 経由で届く UE なら UNRI も落とします。2f が触れていない MCEF を落とす根拠です。 |
 | TS 23.040 V20.0.0 10.3 | ReadyForSM（operation 11）を TS 29.002 の手順とし、VLR、SGSN、MME から HLR への知らせとして説明します。IP-SM-GW には触れていません。 |
-| TS 24.341 V19.0.0 5.3.3.4.1 | RP-SMMA を受けた IP-SM-GW は、受信者の MSISDN を RP の IMSI の欄に入れ、それを適切なメッセージで HSS に渡します。どのメッセージかは書いていません。 |
+| TS 24.341 V19.0.0 5.3.3.4.1 | RP-SMMA を受けた IP-SM-GW は、受信者の MSISDN を RP の IMSI の欄に入れ、それをメッセージに入れて HSS に渡します。どのメッセージかは書いていません。 |
 | TS 29.002 V19.1.0 12.4.1 | MAP-READY-FOR-SM は、IP-SM-GW と HLR のあいだでも使います。IP-SM-GW は、利用者がメモリの空きを示したときと、message waiting flag が立っている利用者に IMS で届くようになったときに、このサービスを始めます。 |
 | TS 29.002 V19.1.0 7.6.8.8、7.6.8.10A、ReadyForSM-Arg | Alert Reason の値は ms-Present と memoryAvailable です。Additional Alert Reason Indicator は、IMS での動きによる知らせであることを示します。ASN.1 の注釈は、IP-SM-GW からの知らせにだけこの印を付けるとしています。利用者は IMSI で名指しします。 |
 | TS 29.338 V19.3.0 Table 5.3.2.2/1 | S6c のコマンドは SRR/SRA、ALR/ALA、RDR/RDA の 3 組だけです。IP-SM-GW は SRR（5.2.1.1、SMS Router の機能として）と RDR（5.2.3.1）を送る側に入ります。ALR は HSS から SMS-IWMSC への知らせで、IP-SM-GW から HSS へ「また受け取れる」と知らせるコマンドはありません。 |
