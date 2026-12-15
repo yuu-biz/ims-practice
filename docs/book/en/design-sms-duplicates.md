@@ -50,7 +50,7 @@ The chapter cites TS 23.040 V18.0.0 and RFC 6733.
 
 ## Four events
 
-![The IP-SM-GW answers UE 1's MESSAGE with 202, the SC takes the message with OFR and OFA, and the submit report goes back to UE 1. The SC sends a TFR, the IP-SM-GW delivers to UE 2, and after UE 2's delivery report the TFA goes back to the SC](figures/06-sms.overview.deliver.svg)
+![The IP-SM-GW answers UE 1's MESSAGE with 202, the SC takes the message with OFR and OFA, and the submit report goes back to UE 1. The SC sends a TFR, the IP-SM-GW delivers to UE 2, and after UE 2's delivery report the TFA goes back to the SC](figures/06-sms.overview.settle.svg)
 
 From the top of the figure, the four events divide as follows.
 
