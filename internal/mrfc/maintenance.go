@@ -113,6 +113,16 @@ func (m *MRFC) Function() maintenance.Function {
 func (m *MRFC) Manage(f *maintenance.ManagedFunction) { m.managed.Store(f) }
 
 // unlocked reports whether the operator lets the MRFC take new dialogs.
+// Only an INVITE outside a dialog reads it (onCall).
+//
+// SIMPLIFIED: ITU-T X.731 8.1.1.3. LOCKED prohibits the function from
+// serving its users, but a LOCKED MRFC goes on with the dialogs it
+// holds as a SHUTTINGDOWN one does, and ends none of them. A shut down
+// never meets them, as it makes the MRFC LOCKED once the last of them
+// has ended (X.731 7.1.3); only a lock with a dialog up does. Refusing
+// their requests would not end them either: a BYE that the MRFC refused
+// would end the dialog for the AS alone (RFC 3261 15.1.1), and the
+// termination of that dialog would stay in the MRFP.
 func (m *MRFC) unlocked() bool {
 	f := m.managed.Load()
 	return f == nil || f.AdministrativeState() == maintenance.Unlocked

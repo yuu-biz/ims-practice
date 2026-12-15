@@ -224,6 +224,40 @@ func TestAShutDownWaitsForThePartiesOfTheConferencesOfTheMRFC(t *testing.T) {
 	waitNoContexts(t, media.relay)
 }
 
+// A lock makes an MRFC with a party in a mix LOCKED at once, and the
+// MRFC still serves the dialog of that party, as a shut down one does:
+// its re-INVITE gets 200, and its BYE takes its termination out of the
+// MRFP (MRFC.unlocked).
+func TestALockedMRFCGoesOnWithTheDialogsItHolds(t *testing.T) {
+	media := startMRFP(t)
+	m := startMRFC(t, mrfc.NewMemoryStore(), media.processor("mrfp1"))
+	node := manage(t, m)
+	as := newUA(t, "mmtel", nil)
+	room := "sip:conf=room@" + m.host
+	p := party(t)
+	out := invite(t, as, room, offerFrom(t, addrOf(p), "sendrecv"))
+	if ok := final(t, out); ok.StatusCode != 200 {
+		t.Fatalf("the party got %d, want 200", ok.StatusCode)
+	}
+
+	waitFor(t, func() bool { return users(t, node) == 1 }, "the MRFC to count the party of the conference as its user")
+	if f := setState(t, node, maintenance.Locked); f.AdministrativeState != maintenance.Locked || f.Users == nil || *f.Users != 1 {
+		t.Fatalf("lock gave %+v, want LOCKED with the one user of the party in the mix", f)
+	}
+	resp, err := out.ReInvite(offerFrom(t, addrOf(p), "sendonly"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != 200 {
+		t.Errorf("the re-INVITE of the party got %d while the MRFC is locked, want 200", resp.StatusCode)
+	}
+	if err := out.Bye(); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { return users(t, node) == 0 }, "the MRFC to count no user once the party has left")
+	waitNoContexts(t, media.relay)
+}
+
 // A conference of the MRFC is tied to no instance of it: the Store
 // names the MRFP and the context that hold the mix. So the party that a
 // shut down instance refuses loses nothing. The AS sends the INVITE on
