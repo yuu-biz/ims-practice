@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Check the Japanese name for sequence diagrams outside code blocks.
+"""Check the Japanese name for sequence diagrams outside code blocks,
+and that no control character is left in the text.
 
 Usage: check_japanese.py [path ...] (default: tracked Markdown).
 """
@@ -10,6 +11,10 @@ import sys
 CODE = re.compile(r"`[^`]*`")
 # A text that names the old word, in brackets as a word, may say it.
 OLD_TERM = re.compile(r"(?<!「)ラダー図(?!」)|ラダー(?=を|の|に|で|が|は)")
+# A control character other than a tab is never text: a tool that set
+# code spans aside under such marks and did not put them back leaves
+# them where the reader expected the code.
+CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 # This script and its test spell out what they look for.
 SKIPPED = re.compile(r"^scripts/check_japanese(?:_test)?\.py$")
 
@@ -25,7 +30,9 @@ def findings(text):
     """The line numbers and the problems of one file."""
     found = []
     fenced = False
-    for number, line in enumerate(text.splitlines(), 1):
+    for number, line in enumerate(text.split("\n"), 1):
+        if CONTROL.search(line):
+            found.append((number, "a control character: put back the text it stands for"))
         if line.lstrip().startswith(("```", "~~~")):
             fenced = not fenced
             continue

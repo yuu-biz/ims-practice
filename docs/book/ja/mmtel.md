@@ -341,7 +341,7 @@ UE 1 が `ue xcap oir restricted` で既定を非通知にしてから発信す�
 | UE 2 の AS | OIP を動かす。`id` を残す。 |
 | UE 2 の S-CSCF | P-Asserted-Identity を取り除く。UE は信頼ドメインの外にある。 |
 
-網の中では、識別子は網が保証したまま残ります。隠すのは、信頼の範囲の外にある UE に対してだけです（TS 24.229 5.4.3.3 の手順 12、4.4.2）。OIR は一時モードなので、UE は  0 を付ければ、その通話だけ番号を通知できます（TS 24.607 4.5.2.4）。TIR は同じ仕組みの逆向きです。UE 2 の AS が応答の Privacy に  1 を入れ、UE 1 の P-CSCF が P-Asserted-Identity を取り除きます（TS 24.608 4.5.2.9、RFC 3325 7）。
+網の中では、識別子は網が保証したまま残ります。隠すのは、信頼の範囲の外にある UE に対してだけです（TS 24.229 5.4.3.3 の手順 12、4.4.2）。OIR は一時モードなので、UE は `Privacy: none` を付ければ、その通話だけ番号を通知できます（TS 24.607 4.5.2.4）。TIR は同じ仕組みの逆向きです。UE 2 の AS が応答の Privacy に `id` を入れ、UE 1 の P-CSCF が P-Asserted-Identity を取り除きます（TS 24.608 4.5.2.9、RFC 3325 7）。
 
 ### CFU、CFB、CFNL
 
@@ -529,18 +529,18 @@ HSS の応答が DIAMETER_ERROR_TRANSPARENT_DATA_OUT_OF_SYNC（5105）なら、�
 
 | 条件 | 判断 | 状態 | 結果 | 根拠 |
 | --- | --- | --- | --- | --- |
-| 発信者の S-CSCF に、登録した利用者の INVITE が届く |  0 が優先度 10 に一致 | ODI に一致した条件の番号を保存 | Route に AS と ODI 付きの S-CSCF。 1 の P-Served-User で AS へ | TS 24.229 5.4.3.2 の手順 3、5 |
-| 着信者の S-CSCF に、その利用者への INVITE が届く | 登録していれば優先度 11、していなければ 12 に一致 | 同上 |  0 の P-Served-User で AS へ | TS 24.229 5.4.3.3 の手順 2A、4 |
+| 発信者の S-CSCF に、登録した利用者の INVITE が届く | `TriggerPoint.matches` が優先度 10 に一致 | ODI に一致した条件の番号を保存 | Route に AS と ODI 付きの S-CSCF。`sescase=orig` の P-Served-User で AS へ | TS 24.229 5.4.3.2 の手順 3、5 |
+| 着信者の S-CSCF に、その利用者への INVITE が届く | 登録していれば優先度 11、していなければ 12 に一致 | 同上 | `sescase=term` の P-Served-User で AS へ | TS 24.229 5.4.3.3 の手順 2A、4 |
 | AS が届かないか、暫定応答の前に 408 か 5xx を返す | 一致した条件の DefaultHandling | なし | 発信側の条件なら通話を終える。着信側の条件なら AS 無しで着信者へ | この構成の iFC |
 | AS が要求を送り返す | `invokeApplicationServers` が `d.Invoked + 1` から照らす | ODI に結び付けた状態を読む | 次に一致した条件の AS へ。残っていなければ宛先へ | TS 24.229 5.4.3.4 |
 | P-Served-User の無い INVITE が AS に届く | `serve` | なし | 会議の URI 宛てなら会議に入れる。そうでなければ 403 | TS 24.229 5.7.1.3A |
 | 着信を規制する規則が一致する | `barIncoming` | なし | 音声ガイダンスのあと 603（ACR なら 433）。転送も呼び出しもしない | TS 24.611 4.6.7 |
 | CFU の規則が有効 | `divertAtSetup` | なし | 181。`cause=302` の転送の INVITE。UE 2 は鳴らない | TS 24.604 4.5.2.6.3 item 1 |
-| 登録していない利用者に CFNL の規則 | 優先度 12 の条件と  0 | LIA の 2003、UNREGISTERED_USER の SAR | すぐに  1 で転送 | TS 29.228 6.1.4.1 の手順 3 |
+| 登録していない利用者に CFNL の規則 | 優先度 12 の条件と `divertAtSetup` | LIA の 2003、UNREGISTERED_USER の SAR | すぐに `cause=404` で転送 | TS 29.228 6.1.4.1 の手順 3 |
 | 利用者が 486 を返し、CFB の規則 | `divertOn` | なし | ACK、181、`cause=486` で転送 | TS 24.604 4.5.2.6.3 |
 | 無応答の規則があり、最初の 180 が届く | `noReplyTimer` と `attempt` | 無応答のタイマー | 切れると Reason が 408 の CANCEL、199、`cause=408` で転送 | TS 24.604 4.5.2.6.3 item 2 |
 | 無応答の規則が一致しない | `noReplyTimer` が 0 | タイマーは動かない | 利用者の応答をそのまま返す | この実装の選択 |
-| 着信側の AS が別の宛先へ送り返す |  0 が偽で  1 | 着信側の照らし合わせをやめる |  2 で AS へ。転送元の OCB だけを動かす | TS 24.229 5.4.3.3 の手順 3 |
+| 着信側の AS が別の宛先へ送り返す | `sameTarget` が偽で `retargeted` | 着信側の照らし合わせをやめる | `orig-cdiv` で AS へ。転送元の OCB だけを動かす | TS 24.229 5.4.3.3 の手順 3 |
 | 転送が 5 回を超える | 事業者の設定の上限（`hss.yaml`） | なし | `Warning: 399` を付けた 480（CFB のときは 486） | TS 24.604 4.5.2.6.1 |
 | BOIC で、着信者の国番号がホーム網と同じ | `international` | なし | 規制しない | TS 24.611 4.9.1.4 |
 | PUT の If-Match が、読んだ版の ETag と違う | `precondition` | 文書は変わらない | 412。PUR を送らない | RFC 4825 7.11 |

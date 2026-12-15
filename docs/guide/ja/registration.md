@@ -219,7 +219,7 @@ S-CSCF は次のことを確かめます（TS 24.229 5.4.1.2.2A）。
 - realm と nonce が自分の出したものであること。
 - response が、H(A1) から自分で計算した値と一致すること。
 
-次に、 0 を ** 1**（1）にした **Server-Assignment-Request**（SAR、Cx のコマンド 301）を送ります。HSS は、利用者がこの S-CSCF に登録されたと記録します。そして、利用者のプロファイルを **User-Data** で返します。Wireshark での名前は  2 です。プロファイルは XML の文書で（TS 29.228 Annex E）、一緒に登録される識別子の一覧が入っています。利用者の要求にどのアプリケーションサーバーを加えるかを S-CSCF に伝える iFC（initial filter criteria）も入っています。 3 では、すべての利用者に SMS over IP の iFC を 2 つ設定しています。1 つ目の iFC が REGISTER で何をするかは、手順 15 で説明します。
+次に、`Server-Assignment-Type` を **`REGISTRATION`**（1）にした **Server-Assignment-Request**（SAR、Cx のコマンド 301）を送ります。HSS は、利用者がこの S-CSCF に登録されたと記録します。そして、利用者のプロファイルを **User-Data** で返します。Wireshark での名前は `Cx-User-Data` です。プロファイルは XML の文書で（TS 29.228 Annex E）、一緒に登録される識別子の一覧が入っています。利用者の要求にどのアプリケーションサーバーを加えるかを S-CSCF に伝える iFC（initial filter criteria）も入っています。`deploy/compose/hss.yaml` では、すべての利用者に SMS over IP の iFC を 2 つ設定しています。1 つ目の iFC が REGISTER で何をするかは、手順 15 で説明します。
 
 HSS はこの記録を数えています。利用者が登録しているあいだ、そのパブリックユーザ識別子は `ims_hss_registered_public_identities` に、プライベートユーザ識別子は `ims_hss_registered_private_identities` に入り、登録の解除で外れます。HSS のノードはコンテナの中の `http://127.0.0.1:8085/metrics` に、この 2 つと `ims_hss_subscriptions`、`ims_hss_public_identities` を出します。後の 2 つは、登録している利用者がいるかどうかに関わらず、HSS が持っているものの数です。同じ待ち受けに、HSS を運用から外すための保守用の API も出ます（[HSS を運用から外す](#hss-を運用から外す)）。
 
@@ -563,7 +563,7 @@ HSS が push するのは、登録中の利用者と、未登録の状態の利�
 登録中の利用者が持つ既定のパブリックユーザ識別子を `PUT` で変えたときは、PPR を送りません。既定の識別子は、組のうち規制されていない最初の識別子です（6.5.1.1）。組の順番を変える、最初の識別子を規制する、その前の識別子の規制を解く、最初の識別子を組から外す、すべてを規制する、のどれでも、既定の識別子が別のものになるか、無くなります。登録中の組にある既定の識別子を PPR で変えてはならず、HSS は代わりに RTR でその組の登録を解除します（6.5.2.1）。HSS はその利用者を Not Registered にします。RTR には、加入を消したときと同じく Public-Identity がありません。Reason-Code は、何が残るかで決まります。
 
 - 組に規制されていない識別子が残っていれば、加入はそのまま有効で、利用者は登録し直せば済みます。Reason-Code は **SERVER_CHANGE**（2）で、S-CSCF はこれを受けて利用者に登録し直しを求めます（6.1.3.1）。NOTIFY は `event="deactivated"` で、UE はすぐに登録し直します（TS 24.229 5.1.1.7）。その登録の SAA で、新しい既定の識別子が届きます。
-- すべての識別子が規制されていれば、登録し直しても無駄です。その利用者の UAR は DIAMETER_AUTHORIZATION_REJECTED（5003）で断られます（6.1.1.1 の手順 4）。Reason-Code は **PERMANENT_TERMINATION**（0）で、NOTIFY は加入を消したときと同じく  0 です。
+- すべての識別子が規制されていれば、登録し直しても無駄です。その利用者の UAR は DIAMETER_AUTHORIZATION_REJECTED（5003）で断られます（6.1.1.1 の手順 4）。Reason-Code は **PERMANENT_TERMINATION**（0）で、NOTIFY は加入を消したときと同じく `event="rejected"` です。
 
 加入の種類ごとにサービスプロファイルを決める 2 つの設定、`default_service_profile` と `test_user_service_profile` を変えたときも、同じように push します（設定を動かしたまま変える手順は[試験用の利用者だけを収容する](#試験用の利用者だけを収容する)にあります）。ここに別のプロファイルを書くと、その設定から名前を取る加入のユーザープロファイルがどれも変わるので、HSS は、そのうち S-CSCF がプロファイルを持っている利用者それぞれに、1 人 1 通の PPR を送ります。送る相手はこれだけです。自分の `service_profile` を持つ加入はどちらの設定も使いませんし、どの S-CSCF も扱っていない利用者には、置き換えるプロファイルがどこにもありません。HSS は、S-CSCF がプロファイルを持っている利用者を、サービスプロファイルの名前をどこから取るかで分けて索引に入れています。変えた設定の組だけをページごとに読むので、1 回の変更の手間は、関わる利用者 1 人につき PPR 1 通で、関わらない加入を読むことはありません。
 

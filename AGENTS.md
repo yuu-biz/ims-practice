@@ -171,7 +171,7 @@ BUILDX_BUILDER=ims-practice docker compose up -d --build
 - 信号の順を縦に並べた図は、日本語では「シーケンス図」と呼びます。「ラダー図」は日本語の読み手になじみが無いためです。英語では ladder diagram のままにします。
 - 手順書、README、設計の記録、Book の主要な章を組み直すときは、tsuzuri スキルで読み手と構成を決めてから書き始めます。tsuzuri の中で推敲した範囲を再び全文処理しません。tsuzuri の記録はリポジトリの外に置き、`.gitignore` を書き換えさせません。
 
-`python3 scripts/check_japanese.py` が、見出しの中の「。」と「ラダー図」を出力します。コミットの前に実行します。スライドの見出しと段階の題は `go run ./cmd/slides check` も調べます。
+`python3 scripts/check_japanese.py` が、見出しの中の「。」と「ラダー図」、文書に残った制御文字を出力します。コミットの前に実行します。スライドの見出しと段階の題は `go run ./cmd/slides check` も調べます。
 
 学習者向けの文書は英語版と日本語版を同じコミットで更新します。片方だけを更新しないでください。README は `README.md`（英語）と `README.ja.md`（日本語）に分けます。用語集（`docs/glossary.md`）は、1 つの表に両方の言語を並べます。Book、手順書、README で使う略語は用語集に載せます。`python3 scripts/check_glossary.py` が、用語集に無い略語を出力します。コミットの前に実行します。
 
