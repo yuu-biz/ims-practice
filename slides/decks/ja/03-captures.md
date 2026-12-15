@@ -739,7 +739,7 @@ sip || diameter.cmd.code >= 300 || dns.qry.type == 35 || dns.qry.type == 33
 | UE simulators | UE シミュレータごとのカード。識別子、登録しているかどうか、今の通話、送受信したショートメッセージ、付加サービスの設定。ボタンとフォームで UE を操作する。 |
 | Calls | 通話ごとの行。発信者、着信者、状態、最終応答のコード、ダイアログの数。 |
 | Ladder diagram | 選んだ通話か登録の、SIP と Cx のメッセージ。ノードごとに縦の線を引く。 |
-| Registrations | 登録を確認できた公開ユーザー識別子ごとの行。Contact、有効期限、S-CSCF。 |
+| Registrations | 登録を確認できたパブリックユーザ識別子ごとの行。Contact、有効期限、S-CSCF。 |
 | Subscribers (HSS) | HSS にある加入の一覧。このパネルは加入を変えない。加入を作るのは運用者で、OAM から行う。 |
 | Access network (EPC) | EPC のスタブに接続した UE ごとの行。アドレス、EPS ベアラ、通話の Rx セッション。 |
 | Faults | 障害注入のエージェントが持つ障害の一覧と、注入するフォーム。エージェントを起動するまで使えない。 |

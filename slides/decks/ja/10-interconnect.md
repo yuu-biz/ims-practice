@@ -199,13 +199,13 @@ events:
     fields:
       - 経路: UE B1 の Path に沿って網 B の P-CSCF へ
       - SDP: "`c=` は TrGW-B の 172.28.1.91"
-  # 通話。answer が戻る（手順 7）
+  # 通話。アンサーが戻る（手順 7）
   - id: r183-ue-sb
     msg: "183"
     from: ue-b1
     to: scscf-b
     proto: SIP
-    note: (answer)
+    note: (アンサー)
     fields:
       - SDP: UE B1 のアドレスとポート
   - id: r183-sb-i
@@ -322,7 +322,7 @@ events:
     at: ibcf-b
     fields:
       - 網 B の取り決めの codecs: AMR-WB だけ
-      - UE A1 の offer: PCMU
+      - UE A1 のオファー: PCMU
       - 残る音声のコーデック: 無い
   - id: r488
     msg: "488"
@@ -1014,7 +1014,7 @@ steps:
       I-CSCF は番号を tel URI に直してから HSS に問い合わせ、UE B1 の S-CSCF を教わります。
       そこから先は網 B の中のいつもの着信です。
   - id: answer
-    title: answer が UE A1 まで戻る（7）
+    title: アンサーが UE A1 まで戻る（7）
     only: [r183-ue-sb, r183-sb-i, r183-i-ib, r183-ib-ia, r183-ia-s, r183-s-ue]
     active: r183-s-ue
     detail: []
@@ -1043,7 +1043,7 @@ S-CSCF -> IBCF-A: INVITE。Route の先頭に IBCF // 3
 IBCF-A -> IBCF-B: 網のあいだの INVITE。IBCF-A 自身のダイアログ // 4
 IBCF-B -> I-CSCF: INVITE。番号は SIP URI のまま // 5
 I-CSCF -> UE B1: INVITE tel:+12025550151。S-CSCF と P-CSCF を通る // 6
-UE A1 <-- S-CSCF <-- IBCF-A <-- IBCF-B <-- I-CSCF <-- UE B1: answer を載せた 183 // 7
+UE A1 <-- S-CSCF <-- IBCF-A <-- IBCF-B <-- I-CSCF <-- UE B1: アンサーを載せた 183 // 7
 ```
 
 - S-CSCF は、AS がもう残っていない段階で番号を ENUM で変換し（TS 24.229 5.4.3.2 step 10）、自網のドメインでない宛先を自網の IBCF へ送ります（step 11）。
@@ -1203,7 +1203,7 @@ steps:
       S-CSCF は着信側として扱い、UE B1 の Path に沿って網 B の P-CSCF へ送ります。
       UE B1 に届く SDP が指すのは TrGW-B です。相手網のアドレスは入っていません。
   - id: answer
-    title: UE B1 が answer を載せた 183 を返す
+    title: UE B1 がアンサーを載せた 183 を返す
     show: [r183-ue-sb, r183-sb-i, r183-i-ib]
     active: r183-i-ib
     detail: [r183-ue-sb]
@@ -1359,7 +1359,7 @@ steps:
     zoom: [ibcf-b, trgw-b, ue-b1]
     checkpoint: true
     text: |
-      UE B1 の answer は網 B の P-CSCF、S-CSCF、I-CSCF を通って IBCF-B に戻っています。この区間は図に出していません。
+      UE B1 のアンサーは網 B の P-CSCF、S-CSCF、I-CSCF を通って IBCF-B に戻っています。この区間は図に出していません。
       網 B の SDP が指すのは UE B1 です。網 B には P-CSCF のメディア中継ノードがありません。
   - id: nni
     title: 網のあいだの 183 は TrGW-B のアドレスを運ぶ
@@ -1432,7 +1432,7 @@ steps:
     zoom: [ibcf-a, ibcf-b]
     text: |
       相手網が受けるコーデックは取り決めの `codecs` にあります。
-      IBCF-B はそこに無いコーデックを offer から外します。
+      IBCF-B はそこに無いコーデックをオファーから外します。
   - id: c488
     title: IBCF-B が 488 を返す
     show: [r488]
@@ -1466,7 +1466,7 @@ steps:
 
 | 食い違い | 起きること | 合わせた取り決め |
 | --- | --- | --- |
-| 網 B が AMR-WB しか受けない | IBCF-B が UE A1 の PCMU の offer から音声のコーデックを全部外し、488（Not Acceptable Here）を返します。 | PCMU を挙げた `network-a.yaml` |
+| 網 B が AMR-WB しか受けない | IBCF-B が UE A1 の PCMU のオファーから音声のコーデックを全部外し、488（Not Acceptable Here）を返します。 | PCMU を挙げた `network-a.yaml` |
 | ローカル番号がそのまま越える | 網 B の取り決めはグローバル番号しか認めないので、IBCF-B がローカルポリシーで INVITE を 404（Not Found）で断ります。 | `network-b-global-numbers.yaml`。IBCF-A が出す前にグローバル番号にします |
 
 - 失敗させているのは UE ではなく、取り決めに従った IBCF です。断った IBCF は、応答を運ぶ最初のパケットの送信元で分かります。取り決めに無いメソッドも、同じように 405（Method Not Allowed）で断られます（TS 29.165 Table 6.1）。IBCF は断った要求を先へ送らないので、488 と 404 になった INVITE は網 B の中に届きません。

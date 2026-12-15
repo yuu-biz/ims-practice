@@ -360,7 +360,7 @@ events:
     fields:
       - Request-URI: "`tel:+12025550112`"
       - Supported: "`100rel, timer, 199, precondition`。Require には入れない"
-      - SDP: offer。AMR-WB が先で、PCMU は最後
+      - SDP: オファー。AMR-WB が先で、PCMU は最後
       - "curr:qos local": "`none`。まだリソースを確保していない"
       - "des:qos": "local は `mandatory`、remote は `optional`"
   - id: inv-p-12
@@ -376,30 +376,30 @@ events:
     proto: SIP
     fields:
       - Require: "`100rel`、`precondition`"
-      - SDP: "answer。`m=audio 60734 RTP/AVP 96 100` と `b=AS:41`"
+      - SDP: "アンサー。`m=audio 60734 RTP/AVP 96 100` と `b=AS:41`"
       - "conf:qos": "`remote sendrecv`。発信側のリソースがそろったら知らせてほしい"
       - "des:qos": 発信側の区間も mandatory に上げる
   - id: pc-offer-as
     val: b=AS:80
-    note: offer。volte10 が受ける帯域
+    note: オファー。volte10 の受信帯域
     at: pcscf.sdp
     slot: offer
   - id: pc-answer-as
     val: b=AS:41
-    note: answer。volte12 が受ける帯域
+    note: アンサー。volte12 の受信帯域
     at: pcscf.sdp
     slot: answer
     fields:
-      - offer の b=AS: 80。PCMU に合わせた値
-      - answer の b=AS: 41。volte12 が選んだ AMR-WB
-      - フローの両端: 上りは answer の c= から、offer の c= と m= のポートへ。offer が指すのは中継ノード
+      - オファーの b=AS: 80。PCMU に合わせた値
+      - アンサーの b=AS: 41。volte12 が選んだ AMR-WB
+      - フローの両端: 上りはアンサーの c= から、オファーの c= と m= のポートへ。オファーが指すのは中継ノード
   - id: pc-map
     flow: TS 29.213
     from: pcscf.sdp
     to: pcscf.aar
     fields:
-      - 上りの帯域: 下りの SDP（相手が送った offer）の b=AS から。相手が受けられる量
-      - 下りの帯域: 上りの SDP（volte12 が送った answer）の b=AS から
+      - 上りの帯域: 下りの SDP（相手が送ったオファー）の b=AS から。相手が受けられる量
+      - 下りの帯域: 上りの SDP（volte12 が送ったアンサー）の b=AS から
       - 単位: kbit/s の b=AS を 1000 倍して bit/s にする
   - id: pc-ul
     val: UL 80000
@@ -482,7 +482,7 @@ events:
     proto: Rx
     note: (発信側のメディア)
     fields:
-      - きっかけ: volte10 へ向かう 183。同じ answer を持っている
+      - きっかけ: volte10 へ向かう 183。同じアンサーを持っている
       - Framed-IP-Address: 172.28.0.120
   - id: aaa-10
     msg: AAA
@@ -635,7 +635,7 @@ events:
     to: pcscf
     proto: SIP
     fields:
-      - SDP: 無い。answer は 183 で届いている
+      - SDP: 無い。アンサーは 183 で届いている
   - id: ok-inv-10
     msg: 200 (INVITE)
     from: pcscf
@@ -872,7 +872,7 @@ steps:
     title: ue2 と MMTel AS（172.28.0.101、75）
     focus: [ue2, mmtel]
     text: |
-      ue2 は attach しないソフトフォンで、PCMU だけを offer します。
+      ue2 は attach しないソフトフォンで、オファーに PCMU だけを入れます。
       MMTel AS は付加サービスのデッキと同じで、VoLTE の通話もすべてここを通ります。
   - id: added
     title: VoLTE が加える 3 つのノード
@@ -1321,24 +1321,24 @@ steps:
 id: media
 view: ladder
 nodes: [volte10, volte12, pcscf, epc]
-lead: 音声の経路は、SDP の answer を見た P-CSCF が頼んで作られます。
+lead: 音声の経路は、SDP のアンサーを見た P-CSCF が頼んで作られます。
 steps:
   - id: answer
-    title: 183 が answer を運ぶ
+    title: 183 がアンサーを運ぶ
     only: [inv-p-12, r183-12-p]
     active: r183-12-p
     detail: [r183-12-p]
     checkpoint: true
     text: |
       INVITE は通話のデッキと同じ経路で届きます。図は両側の S-CSCF と MMTel AS を省いています。
-      183 の answer で、どのコーデックをどのポートで使うかが決まります。
+      183 のアンサーで、どのコーデックをどのポートで使うかが決まります。
   - id: sdp
-    title: P-CSCF が offer と answer の帯域を読む
+    title: P-CSCF がオファーとアンサーの帯域を読む
     open: pcscf
     show: [pc-offer-as, pc-answer-as]
     active: pc-answer-as
     text: |
-      offer には volte10 が、answer には volte12 が、自分の受けられる帯域を b=AS で書いています。
+      オファーには volte10 が、アンサーには volte12 が、自分の受けられる帯域を b=AS で書いています。
       フローの両端のアドレスとポートも、同じ 2 つの SDP から読みます。
   - id: derive
     title: 上りの帯域は相手が受けられる量から決まる
@@ -1356,7 +1356,7 @@ steps:
     checkpoint: true
     text: |
       帯域を組み立てた部分から AAR が出ます。RTP と RTCP のフローはそれぞれの両端のアドレスで書きます。
-      offer と answer の m= の行は `Codec-Data` にそのまま入ります。
+      オファーとアンサーの m= の行は `Codec-Data` にそのまま入ります。
   - id: grant
     title: PCRF が音声を許可する
     open: epc
@@ -1391,7 +1391,7 @@ steps:
     show: [ue12-reserved]
     text: 着信側はここでプリコンディションの自分の区間を満たします。呼び出しはまだ始めません。
   - id: caller
-    title: 同じ answer が発信側でも AAR になる
+    title: 同じアンサーが発信側でも AAR になる
     show: [aar-10, aaa-10]
     active: aar-10
     detail: [aar-10]
@@ -1415,7 +1415,7 @@ steps:
       許可されなければ、通話をここで終わらせます。
 ```
 
-両側の P-CSCF は、SDP の answer がそろうと AAR を送ります。着信側は volte12 からの 183、発信側は volte10 に向かう 183 がきっかけです。
+両側の P-CSCF は、SDP のアンサーがそろうと AAR を送ります。着信側は volte12 からの 183、発信側は volte10 に向かう 183 がきっかけです。
 
 | AVP | 着信側の AAR（#1036）の値 |
 | --- | --- |
@@ -1423,9 +1423,9 @@ steps:
 | `Media-Sub-Component` | フロー 1 と 2。RTP と RTCP の `Flow-Description` |
 | `Max-Requested-Bandwidth-UL`、`-DL` | 80000 と 41000。b=AS から。単位は bit/s |
 | `Flow-Status` | `ENABLED`（2）。sendrecv から |
-| `Codec-Data` | offer と answer の m= の行と属性 |
+| `Codec-Data` | オファーとアンサーの m= の行と属性 |
 | `Specific-Action` | 2、4、9。ベアラの喪失、解放、割り当ての失敗 |
-| `Rx-Request-Type` | INITIAL_REQUEST。以後の offer と answer は UPDATE_REQUEST |
+| `Rx-Request-Type` | INITIAL_REQUEST。以後のオファーとアンサーは UPDATE_REQUEST |
 
 > 手順書 [「通話のメディア」](../../../docs/guide/ja/volte.md#通話のメディア)。TS 29.214 A.1。TS 29.213 6.2 Table 6.2.1、6.3。
 
@@ -1440,7 +1440,7 @@ nodes: [volte10, pcscf, volte12]
 lead: 着信側が鳴り始めるのは、両方の区間のリソースがそろってからです。
 steps:
   - id: invite
-    title: INVITE が offer を運ぶ
+    title: INVITE がオファーを運ぶ
     only: [inv-10-p, inv-p-12]
     active: inv-10-p
     detail: [inv-10-p]
@@ -1449,7 +1449,7 @@ steps:
       `curr:qos local` が `none` です。発信側はまだ音声のベアラを持っていません。
       このしくみは Supported で申し出るだけで、Require には入れません。
   - id: answer
-    title: 183 が answer を返し、知らせを求める
+    title: 183 がアンサーを返し、知らせを求める
     open: volte12
     show: [q12-local-none, q12-remote-none, q12-alert-wait, r183-12-p]
     checkpoint: true
@@ -1513,7 +1513,7 @@ steps:
     detail: [r180-p-10, update-ok-10]
     checkpoint: true
     text: |
-      P-CSCF は新しい answer の AAR のあいだ 200 を止めるので、180 が先に届くことがあります。着信側から見ると、180 はいつも UPDATE への 200 のあとです。
+      P-CSCF は新しいアンサーの AAR のあいだ 200 を止めるので、180 が先に届くことがあります。着信側から見ると、180 はいつも UPDATE への 200 のあとです。
       200 が届くと、発信側の表でも remote が sendrecv になります。
   - id: answered
     title: 応答と ACK で通話が確定する
@@ -1521,7 +1521,7 @@ steps:
     active: ack
     detail: [ok-inv-12]
     whole: true
-    text: 200 (INVITE) に SDP はありません。answer は信頼性のある 183 で届いています。
+    text: 200 (INVITE) に SDP はありません。アンサーは信頼性のある 183 で届いています。
 ```
 
 ```ladder
@@ -1538,7 +1538,7 @@ volte10 <-- P-CSCF <-- volte12: 200 (INVITE)。続いて ACK
 ```
 
 - INVITE は `Supported: 100rel, timer, 199, precondition` です。Require には入れません。183 は `Require: 100rel, precondition` です。UPDATE は、PRACK に 200 が返ってから送ります。
-- 発信側では、UPDATE への 200 より先に 180 が来ることがあります。P-CSCF が新しい answer の AAR のために、その 200 を止めておくからです。フィルタは `sip.Require contains "precondition"`、プリコンディションの行をすべて探すなら `sdp.media_attr contains "qos"` です。
+- 発信側では、UPDATE への 200 より先に 180 が来ることがあります。P-CSCF が新しいアンサーの AAR のために、その 200 を止めておくからです。フィルタは `sip.Require contains "precondition"`、プリコンディションの行をすべて探すなら `sdp.media_attr contains "qos"` です。
 
 > 手順書 [「プリコンディション」](../../../docs/guide/ja/volte.md#プリコンディション)。RFC 3312。IR.92 2.4.1。TS 24.229 5.1.3.1。シーケンス図の全体とフレームの番号は手順書にあります。
 
@@ -1756,7 +1756,7 @@ func NewAuthenticationVector(secret Secret, rand RAND, sqn SQN, amf AMF) Authent
 - 通話の AAR は、キャプチャでは `diameter.Codec-Data` で見つかります。Media-Component-Description の番号 1 が最初の m= の行です。
 - Flow-Description の 1 つは `permit in 17 from 172.28.0.121 to 172.28.0.50 40004` です。メディアの相手は、もう一方の UE ではなく中継ノードです。
 - AF-Application-Identifier を送るのは着信側の P-CSCF だけです。発信側は Feature-Caps から取るはずですが、それを書くノードがありません。簡略化の一覧に入っています。
-- Service-Info-Status は FINAL_SERVICE_INFORMATION です。情報が offer だけでなく answer に基づいているからです。
+- Service-Info-Status は FINAL_SERVICE_INFORMATION です。情報がオファーだけでなくアンサーに基づいているからです。
 - 保留すると、発信側の Flow-Status は `ENABLED-UPLINK`（0）、着信側は `ENABLED-DOWNLINK`（1）になります。
 
 ---
@@ -1816,13 +1816,13 @@ func (t *Table) Met() bool {
 
 - 表の行は、区間（local と remote）と向き（send と recv）の組です。
 - 着信側の UE は、この関数が true になるまで呼び出しを始めません。関数のすぐ上のコメントが RFC 3312 6 を指しています。
-- 同じファイルの `NeedsOffer` は、UE 自身のリソースが変わったときに新しい offer（UPDATE）が要るかを決めます。発信側の UPDATE はここから出ます。表を使うのは `internal/ue/session.go` です。
+- 同じファイルの `NeedsOffer` は、UE 自身のリソースが変わったときに新しいオファー（UPDATE）が要るかを決めます。発信側の UPDATE はここから出ます。表を使うのは `internal/ue/session.go` です。
 
 > 手順書 [「コードの場所」](../../../docs/guide/ja/volte.md#コードの場所)。RFC 3312 5、6。
 
 ---
 
-## コーデックの offer と answer
+## コーデックのオファーとアンサー
 
 ```text
 m=audio 53946 RTP/AVP 96 97 98 99 0 100 101
@@ -1837,10 +1837,10 @@ a=fmtp:97 mode-change-capability=2; max-red=0; octet-align=1
 
 - 96 と 98 は bandwidth-efficient、97 と 99 は octet-aligned です。発信側は前者を優先します（IR.92 3.2.5）。mode-set は付けません（IR.92 2.4.3.2）。
 - PCMU を最後に残します。PCMU しか知らないソフトフォンとも話せるようにするためです。b=AS:80 は PCMU に合わせた値で、上りの帯域もこの値になります。
-- volte12 は `m=audio 60734 RTP/AVP 96 100` と `b=AS:41` の answer を返します。PCMU しか知らない ue2 は `RTP/AVP 0 101` を返し、VoLTE の UE は PCMU で話します。ue2 は attach していないので、通話の AAR は volte10 の側にだけあります。
+- volte12 は `m=audio 60734 RTP/AVP 96 100` と `b=AS:41` のアンサーを返します。PCMU しか知らない ue2 は `RTP/AVP 0 101` を返し、VoLTE の UE は PCMU で話します。ue2 は attach していないので、通話の AAR は volte10 の側にだけあります。
 - b=RS:0 と b=RR:4000 は、送信者と受信者の RTCP の帯域で、単位は bit/s です（RFC 3556 2）。UE はこれから報告の間隔を計算します（RFC 3550 6.3.1）。5 秒より短くはなりません。
 
-> 手順書 [「オファーとアンサー」](../../../docs/guide/ja/volte.md#オファーとアンサー)。offer の全体は手順書にあります。AMR が 98 と 99、PCMU が 0、telephone-event が 100 と 101 で、telephone-event は音声のコーデックごとのクロックレートです（TS 26.114 Annex G）。ptime は 20、maxptime は 240 です。RFC 4867。
+> 手順書 [「オファーとアンサー」](../../../docs/guide/ja/volte.md#オファーとアンサー)。オファーの全体は手順書にあります。AMR が 98 と 99、PCMU が 0、telephone-event が 100 と 101 で、telephone-event は音声のコーデックごとのクロックレートです（TS 26.114 Annex G）。ptime は 20、maxptime は 240 です。RFC 4867。
 
 ---
 
@@ -1864,18 +1864,18 @@ Adaptive Multi-Rate
 
 ---
 
-## セッションタイマー、Reason、早期メディア、保留
+## セッションタイマー、Reason、early media、保留
 
 | 項目 | キャプチャで見るもの |
 | --- | --- |
 | セッションタイマー | INVITE の `Session-Expires: 1800`。200 の `refresher=uac`。発信側が 900 秒ごとに UPDATE。 |
 | UE の Reason | BYE の `RELEASE_CAUSE;cause=1;text="User ends call"`。 |
-| 早期メディア | INVITE の `P-Early-Media: supported`。許可するノードは無い。 |
+| early media | INVITE の `P-Early-Media: supported`。許可するノードは無い。 |
 | 保留と再開 | `a=sendonly` の re-INVITE と `a=recvonly` の 200。両方の Rx が更新される。 |
 
 フィルタは `sip.Session-Expires` と `sip.Reason` です。
 
-- メディアのベアラを失って終わった通話では、UE の Reason の cause は 3 です。P-CSCF の BYE は `Reason: SIP;cause=503` です。早期メディアを許可するノードが無いので、発信側は 180 のあと自分で呼び出し音を鳴らします。
+- メディアのベアラを失って終わった通話では、UE の Reason の cause は 3 です。P-CSCF の BYE は `Reason: SIP;cause=503` です。early media を許可するノードが無いので、発信側は 180 のあと自分で呼び出し音を鳴らします。
 - 保留の re-INVITE は、そのまま MMTel AS を通ります。保留と DTMF のある通話は、e2e のスクリプトがラボから動かすものです。
 
 > 手順書 [「セッションタイマー、Reason、early media」](../../../docs/guide/ja/volte.md#セッションタイマーreasonearly-media) と [「保留、再開、DTMF」](../../../docs/guide/ja/volte.md#保留再開dtmf)。IR.92 2.2.8、2.2.4、2.2.7。RFC 4028 9。TS 24.229 7.2A.18.11。RFC 5009。TS 24.610 4.5.2.1。

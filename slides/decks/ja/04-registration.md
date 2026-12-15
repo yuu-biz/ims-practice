@@ -152,7 +152,7 @@ events:
     proto: Cx
     fields:
       - 3GPP-SIP-Authentication-Scheme: "`SIP Digest`"
-      - Digest-Realm: レルム
+      - Digest-Realm: realm
       - Digest-Algorithm: "`MD5`"
       - Digest-QoP: "`auth`"
       - Digest-HA1: H(A1)。パスワードそのものではない
@@ -198,7 +198,7 @@ events:
     to: icscf
     proto: SIP
     fields:
-      - WWW-Authenticate: 'レルム、`nonce`、`algorithm=MD5`、`qop="auth"`'
+      - WWW-Authenticate: 'realm、`nonce`、`algorithm=MD5`、`qop="auth"`'
   - id: r401-i-p
     msg: "401"
     note: nonce=N1
@@ -223,7 +223,7 @@ events:
     note: H(A1) と N1 から計算
     at: ue.auth
     fields:
-      - H(A1): ユーザー名、レルム、パスワードから UE が自分で計算する
+      - H(A1): ユーザー名、realm、パスワードから UE が自分で計算する
       - response: "H(A1)、`nonce`、`nc`、`cnonce`、`qop`、メソッド、URI から計算する"
   - id: ue-authorization
     flow: Authorization
@@ -293,7 +293,7 @@ events:
     at: scscf
     fields:
       - Call-ID: 認証を求めた REGISTER と同じか
-      - レルムと nonce: 自分が出したものか
+      - realm と nonce: 自分が出したものか
       - response: H(A1) から計算した値と一致するか
   - id: reg2-response
     val: response
@@ -316,7 +316,7 @@ events:
     slot: answer
     fields:
       - Call-ID: 認証を求めた REGISTER と同じ
-      - レルムと nonce: 自分のレルム、保存した N1
+      - realm と nonce: 自分の realm、保存した N1
       - response: 保存した H(A1) で計算した値と同じ
       - 結果: "`valid`"
   - id: cleared-nonce
@@ -808,7 +808,7 @@ events:
     fields:
       - From, To: 登録するパブリックユーザ識別子
       - Authorization: "`username` にプライベートユーザ識別子。認証応答はまだ無い"
-      - Contact: 端末の連絡先と、希望する有効期限
+      - Contact: 端末の登録先と、希望する有効期限
       - Security-Client: P-CSCF とのセキュリティアソシエーションの申し出
   - id: aka-mar
     msg: MAR
@@ -913,7 +913,7 @@ events:
     to: icscf
     proto: SIP
     fields:
-      - Contact: 登録された連絡先と有効期限
+      - Contact: 登録先と有効期限
       - Path: P-CSCF が REGISTER に追加した経路
       - Service-Route: 端末が発信に使う経路
       - P-Associated-URI: 組になるパブリックユーザ識別子
@@ -1495,7 +1495,7 @@ steps:
     show: [maa]
     zoom: [icscf, hss, scscf]
     checkpoint: true
-    text: H(A1) はユーザー名、レルム、パスワードのハッシュです。S-CSCF はこれだけで UE の認証応答を検証できます。
+    text: H(A1) はユーザー名、realm、パスワードのハッシュです。S-CSCF はこれだけで UE の認証応答を検証できます。
   - id: nonce
     title: S-CSCF の中で nonce を作る
     open: scscf
@@ -1542,7 +1542,7 @@ steps:
 | --- | --- |
 | MAR の 3GPP-SIP-Authentication-Scheme | `Unknown`。方式の選択を HSS に任せている。 |
 | MAA の SIP-Digest-Authenticate | Digest-Realm、Digest-Algorithm、Digest-QoP、Digest-HA1。 |
-| 401 の WWW-Authenticate | レルム、`nonce`、`algorithm=MD5`、`qop="auth"`。 |
+| 401 の WWW-Authenticate | realm、`nonce`、`algorithm=MD5`、`qop="auth"`。 |
 | 401 の Via | 戻るたびに 1 つずつ減り、UE には自分の Via だけが届く。 |
 
 フィルタは `diameter.cmd.code == 303 || sip.Status-Code == 401` です。
@@ -1642,7 +1642,7 @@ steps:
     zoom: [scscf]
     only: [reg2-i-s]
     focus: [scscf]
-    text: Call-ID、レルム、algorithm などの条件を調べ、response と nonce を照合します。
+    text: Call-ID、realm、algorithm などの条件を調べ、response と nonce を照合します。
   - id: inside
     title: 届いた response と、保存しておいた N1
     open: scscf
@@ -1895,7 +1895,7 @@ steps:
 
 ---
 
-## アプリケーションサーバーへの第三者登録（15〜18）
+## アプリケーションサーバーへの第三者 REGISTER（15〜18）
 
 ```ims-scene
 id: third-party
@@ -2177,8 +2177,8 @@ steps:
 - 片付けは手順書 [「後片付け」](../../../docs/guide/ja/registration.md#後片付け) にあります。
 
 ```sh
-docker compose --profile ue --profile phones --profile volte down -v --remove-orphans
-docker compose --profile ue down --rmi all -v --remove-orphans
+docker compose --profile ue --profile phones --profile volte --profile oss down -v --remove-orphans
+docker compose --profile ue --profile phones --profile volte --profile oss down --rmi all -v --remove-orphans
 ```
 
 1 行目は、ノードと UE を止め、ボリュームを消し、イメージを残します。続けて通話のデッキの構成を、ビルドし直さずに起動できます。2 行目は、イメージも消します。どちらも `-v` で、キャプチャ以外の保存データ（ボリューム）が消えます。

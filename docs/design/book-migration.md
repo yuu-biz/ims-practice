@@ -41,7 +41,7 @@
 | 振り返りの答え | 3 の答え。HSS はパスワードを渡さず、H(A1) を渡す | 課題から解説へ | `slides/decks/ja/04-registration.md#challenge`、`docs/book/ja/registration.md#本人であること` | `H(A1)`、`パスワードを渡しません` |
 | 振り返りの答え | 4 の答え。S-CSCF は Path で UE あての要求をその UE の P-CSCF 経由で送り、UE は Service-Route で自分の要求を自分の S-CSCF へ送る | 課題から解説へ | `slides/decks/ja/04-registration.md#routes`、`docs/book/ja/registration.md#このあとの要求の経路`、`docs/book/ja/registration-routes.md#登録が残す-2-つの経路` | `Service-Route`、`UE あての要求の経路` |
 | 振り返りの答え | 5 の答え。P-CSCF がその UE の IP の対応付けを持ち、`ip-assoc-yes` を付けるので、解除で 401 が返らない | 課題から解説へ | `slides/decks/ja/04-registration.md#deregister`、`docs/book/ja/registration-lifecycle.md#ue-が登録を解除する` | `ip-assoc-yes`、`401 が返らない理由` |
-| 次の回 | 次に読むのは通話で、ここで決まる経路と IP の対応付けを使うこと。後片付けの 2 つのコマンドと、その違い | 移動 | `slides/decks/ja/04-registration.md#このデッキで分かること`、`slides/decks/ja/04-registration.md#自分で動かす場合` | `Path、Service-Route、IP の対応付け`、`docker compose --profile ue down --rmi all -v --remove-orphans`、`call.md` |
+| 次の回 | 次に読むのは通話で、ここで決まる経路と IP の対応付けを使うこと。後片付けの 2 つのコマンドと、その違い | 移動 | `slides/decks/ja/04-registration.md#このデッキで分かること`、`slides/decks/ja/04-registration.md#自分で動かす場合` | `Path、Service-Route、IP の対応付け`、`docker compose --profile ue --profile phones --profile volte --profile oss down --rmi all -v --remove-orphans`、`call.md` |
 | 失敗の例 | 表の「試し方」の列の、操作を指示する文を、起きることの言い方（運用者が加入を削除する）に書き直した。操作の手順はラボの手順書へのリンクに残る | 削除 |  | `ラボの手順書の「網が登録を取り消す」のとおり、登録中の加入を OAM から削除する。` |
 | ラボで同じ流れを見る | 画面を開いて選ぶ指示を、パネルが見せるものの説明に変えた。表の組み立て方と、Cx との結び付きが推定であることは本の章で説明する | 再編集 | `slides/decks/ja/04-registration.md#ラボで同じ流れを見る`、`docs/book/ja/registration-lifecycle.md#ラボが見せる登録` | `Registrations`、`HEP`、`推定` |
 | 最初の REGISTER と DNS（1、2） | private と public の user identity を「秘密」「公開」と訳していた。private は秘密の意味ではなく、TS 23.228 4.3.3.1 と 4.3.3.2 の名前どおり「プライベートユーザ識別子」「パブリックユーザ識別子」に改めた。セルの意味は変えていない | 訂正 |  | `` `username` に秘密の識別子。`nonce` と `response` は空。 `` |
@@ -53,6 +53,9 @@
 | 最初の REGISTER と DNS（1、2） | ヘッダを「足す」を、Book と同じ「追加する」に改めた。セルの意味は変えていない | 訂正 |  | `P-CSCF が足すヘッダ` |
 | 2 回目の REGISTER（7、8） | パラメータを「足す」を、Book と同じ「追加する」に改めた。セルの意味は変えていない | 訂正 |  | `P-CSCF が足すパラメータ` |
 | 登録の解除 | パラメータを「足す」を、Book と同じ「追加する」に改めた。セルの意味は変えていない | 訂正 |  | `P-CSCF が足すパラメータ` |
+| S-CSCF が認証を求める（5、6） | の語を、Book と手順書の日本語版でそろえた語に改めた（レルムを realm に）。スライドの中身は変えていない | 訂正 |  | ``レルム、`nonce`、`algorithm=MD5`、`qop="auth"`。`` |
+| アプリケーションサーバーへの第三者登録（15〜18） | 見出しの語を、Book と手順書の日本語版でそろえた語に改めた（第三者登録を第三者 REGISTER に）。スライドの中身は変えていない | 訂正 |  | `第三者登録` |
+| 次の回 | 後片付けの 2 つのコマンドを、手順書の「後片付け」と同じく `--profile oss` を加え、イメージも消す方は README と同じくすべてのプロファイルを挙げる形に改めた。OSS のプロファイルのサービスが残らないようにするため | 訂正 |  | `docker compose --profile ue --profile phones --profile volte down -v --remove-orphans` `docker compose --profile ue down --rmi all -v --remove-orphans` |
 
 ## en/04-registration.md
 
@@ -70,9 +73,10 @@
 | Looking back: answers | The answer to 3. The HSS does not give the password but H(A1) | 課題から解説へ | `slides/decks/en/04-registration.md#challenge`、`docs/book/en/registration.md#that-the-user-is-who-it-claims-to-be` | `H(A1)`、`does not give the password` |
 | Looking back: answers | The answer to 4. The S-CSCF uses Path to send requests for the UE through its P-CSCF, and the UE uses Service-Route to send its own requests to its S-CSCF | 課題から解説へ | `slides/decks/en/04-registration.md#routes`、`docs/book/en/registration.md#the-routes-of-later-requests`、`docs/book/en/registration-routes.md#the-two-routes-that-registration-leaves` | `Service-Route`、`the route of requests to the UE` |
 | Looking back: answers | The answer to 5. The P-CSCF has an IP association for the UE and adds `ip-assoc-yes`, so no 401 comes back at a deregistration | 課題から解説へ | `slides/decks/en/04-registration.md#deregister`、`docs/book/en/registration-lifecycle.md#the-ue-deregisters` | `ip-assoc-yes`、`Why no 401 comes back` |
-| Next session | A call is next, and it uses the routes and the IP association set up here. The two cleanup commands and how they differ | 移動 | `slides/decks/en/04-registration.md#what-this-deck-covers`、`slides/decks/en/04-registration.md#if-you-want-to-run-it` | `the Path, the Service-Route and the IP association`、`docker compose --profile ue down --rmi all -v --remove-orphans`、`call.md` |
+| Next session | A call is next, and it uses the routes and the IP association set up here. The two cleanup commands and how they differ | 移動 | `slides/decks/en/04-registration.md#what-this-deck-covers`、`slides/decks/en/04-registration.md#if-you-want-to-run-it` | `the Path, the Service-Route and the IP association`、`docker compose --profile ue --profile phones --profile volte --profile oss down --rmi all -v --remove-orphans`、`call.md` |
 | Watching it fail | The cell of the column "How to try it" that told the reader what to do now says what happens (the operator removes the subscription). The steps stay behind the link to the Lab guide | 削除 |  | `Remove the subscription of a registered user through the OAM, as "The network cancels a registration" in the Lab guide does.` |
 | The same flow in the Lab | The instructions to open the screen and pick an identity became a description of what the panel shows. How the table is built, and that the tie to Cx is inferred, are in the chapter of the book | 再編集 | `slides/decks/en/04-registration.md#the-same-flow-in-the-lab`、`docs/book/en/registration-lifecycle.md#how-the-lab-shows-a-registration` | `Registrations`、`HEP`、`inference` |
+| Next session | 後片付けの 2 つのコマンドを、手順書の「Clean up」と同じく `--profile oss` を加え、イメージも消す方は README と同じくすべてのプロファイルを挙げる形に改めた。OSS のプロファイルのサービスが残らないようにするため | 訂正 |  | `docker compose --profile ue --profile phones --profile volte down -v --remove-orphans` `docker compose --profile ue down --rmi all -v --remove-orphans` |
 
 ## ja/07-mmtel.md
 
@@ -94,6 +98,7 @@
 | 3 つのダイアログはキャプチャでどう見えるか | 認証の「問い」「答え」、Diameter と SIP の「答え」、「尋ねる」「覚える」を、Book と同じ「チャレンジ」「認証応答」「応答」「問い合わせる」「保持する」「記録する」に改めた。セルの意味は変えていない | 訂正 |  | `AS が答え、同じ Reason を付けた新しい BYE を次に送る。` |
 | OIR（発信者が識別子を隠す） | ヘッダを「足し」を、Book と同じ「追加し」に改めた。セルの意味は変えていない | 訂正 |  | `` `Privacy: id` を足し、From を `"Anonymous" <sip:anonymous@anonymous.invalid>` にする。P-Asserted-Identity は残す。 `` |
 | CFNR（誰も応答しない） | 「途中の CSCF も写す」を、英語版と同じく「各 CSCF がコピーする」に改めた。行が折り返さず、文字を縮めずに収まる。セルの意味は変えていない | 訂正 |  | `` `Reason: SIP;cause=408;text="Request Timeout"`。途中の CSCF も写す。 `` |
+| CFNR（誰も応答しない） | の語を、Book と手順書の日本語版でそろえた語に改めた（初期ダイアログを、用語集と同じ early dialog に）。スライドの中身は変えていない | 訂正 |  | `C2 で UE 2 の初期ダイアログを終える。UE 1 には届かない。` |
 
 ## en/07-mmtel.md
 
@@ -132,6 +137,12 @@
 | 簡略化していること | SIMPLIFIED を一覧するコマンドは任意の再現のスライドへ移した | 移動 | `slides/decks/ja/08-mrf.md#自分で動かす場合キャプチャと後片付け` | `grep -rn "SIMPLIFIED:" internal/mmtel internal/mrfc` |
 | 簡略化していること | 混ぜ合わせがためる量を、20 ms のパケット 3 つ分と書いていた。answer の `a=maxptime:240` のとおり、参加者は 240 ms までのパケットを送れる。そのため MRFP は、パケットの数ではなく、パケットの間隔から見込める量のほかに 40 ms までをためる。表の行をその量に改めた | 訂正 | `slides/decks/ja/08-mrf.md#簡略化していること` | `混ぜ合わせは PCMU だけを扱い、ジッタのために 3 フレームだけをためる。CSRC の一覧を書かず、RTCP も送らない。` |
 | 割込通話と保留 | 「の」が 4 つ続くセルを言い換えた。セルの意味は変えていない | 訂正 |  | `` この Alert-Info はありません。`hss.yaml` の CW の事業者の設定が、発信者に知らせないとしています（4.5.5.2.3）。 `` |
+| 通話を断る前の音声ガイダンス | シーケンス図の語を、Book と手順書の日本語版でそろえた語に改めた（offer と answer をオファーとアンサーに）。スライドの中身は変えていない | 訂正 |  | `MMTel AS -> MRFC: ACK、answer を入れて再生が始まる` `MMTel AS <-- MRFC: 200、MRFP の offer` |
+| CAT（着信側が選ぶ呼び出し音） | 表の語を、Book と手順書の日本語版でそろえた語に改めた（answer をアンサーに）。スライドの中身は変えていない | 訂正 |  | `UE 2 の answer が、プリコンディションの表とともにそのまま届きます。` |
+| 3 人の会議 | 表の語を、Book と手順書の日本語版でそろえた語に改めた（offer をオファーに）。スライドの中身は変えていない | 訂正 |  | ``AS は `conf=` と phone1 の offer で MRFC に頼み、`isfocus` を付けた会議の URI を Contact に入れて phone1 に応答します。`` `フォーカスは、その Replaces と MRFP の新しい offer を付けて相手に INVITE します。相手は置き換えられた通話を BYE で終えます。` |
+| フォーカスと混ぜ合わせ | 見出しと本文の語を、Book と手順書の日本語版でそろえた語に改めた（混ぜ合わせを混合に）。スライドの中身は変えていない | 訂正 |  | `フォーカスと混ぜ合わせ` |
+| 簡略化していること | 表の語を、Book と手順書の日本語版でそろえた語に改めた（offer をオファーに）。スライドの中身は変えていない | 訂正 |  | `PCMU だけで、トランスコードをしない。PCMU の無い offer には Warning を付けた 488 を返す。用意してある音声だけを流し、Cr が無い。Contact はその台の URI で、GRUU ではない。` |
+| コードで確かめる | 表の語を、Book と手順書の日本語版でそろえた語に改めた（混ぜ合わせを混合に）。スライドの中身は変えていない | 訂正 |  | `MRFP。ターミネーション、音声ガイダンス、混ぜ合わせ` |
 
 ## en/08-mrf.md
 
@@ -328,6 +339,7 @@
 | キャプチャに写らないメッセージ | S-CSCF が自分自身に送るのを INVITE としていた。最初の INVITE は I-CSCF を通る（`scripts/e2e-call.sh` が S-CSCF から I-CSCF、I-CSCF から S-CSCF の INVITE を確かめる）。S-CSCF は発信側と着信側の両方で Record-Route に自分を足すので、自分自身に送るのはダイアログの中の PRACK、ACK、BYE とその応答。`internal/ue` の `TestCallThroughTheWholeIMS` で、送り元と宛先が同じアドレスのメッセージを数えて確かめた（7 件。CI の `e2e-lab` の「inside a node」の数と同じ）。文字の図の INVITE を ACK に直し、この網に S-CSCF が 1 台しかないことを段階の文と詳しい説明に書いた | 訂正 | `slides/decks/ja/03-captures.md#not-captured` | `+---+  INVITE   同じ縦の線に戻る矢印        何も無い。メッセージが` |
 | 各パネルの内容 | bearer を、Book と同じ「ベアラ」（デフォルトベアラ、専用ベアラ、EPS ベアラ）と書くように改めた。シーンの題と手順書の見出しもそれに合わせ、リンクのアンカーを付け替えた。意味は変えていない | 訂正 |  | `EPC のスタブに接続した UE ごとの行。アドレス、EPS bearer、通話の Rx セッション。` |
 | 表示フィルタ | 「の」が 3 つ続くセルを言い換えた。セルの意味は変えていない | 訂正 |  | `そのプロトコルのパケットのすべて。`、`1 つのフィールドの複数の値。` |
+| 各パネルの内容 | の語を、Book と手順書の日本語版でそろえた語に改めた（公開ユーザー識別子をパブリックユーザ識別子に）。スライドの中身は変えていない | 訂正 |  | `登録を確認できた公開ユーザー識別子ごとの行。Contact、有効期限、S-CSCF。` |
 
 ## en/03-captures.md
 
@@ -382,6 +394,7 @@
 | UE 2 が信頼性のある 183 で答える（8） | 手順書の見出しを、Book と同じ「チャレンジ」「認証応答」「応答」「アンサー」の語に改めたので、リンクのアンカーを新しい見出しに付け替えた。リンク先の節は変わらない | 訂正 |  | `../../../docs/guide/ja/call.md#8-ue-2-がオファーに答える信頼性のある-183` |
 | INVITE と発信側の P-CSCF（1、2） | ヘッダを「足す」を「追加する」に、プリコンディションの「資源」を「リソース」に、Book と同じ語で改めた。セルの意味は変えていない | 訂正 |  | `P-CSCF が足すヘッダ`、`プリコンディション。UE 1 の資源はもうある。` |
 | UE 2 が信頼性のある 183 で答える（8） | プリコンディションの「資源」を、Book と同じ「リソース」に改めた。セルの意味は変えていない | 訂正 |  | ``両端とも資源がある。`a=conf` は無い。`` |
+| UE 2 が信頼性のある 183 で答える（8） | の語を、Book と手順書の日本語版でそろえた語に改めた（初期ダイアログを、用語集と同じ early dialog に）。スライドの中身は変えていない | 訂正 |  | `初期ダイアログができる。` |
 
 ## en/05-call.md
 
@@ -412,8 +425,8 @@
 
 | 旧の見出し | 内容 | 扱い | 行き先 | 確かめる語 |
 | --- | --- | --- | --- | --- |
-| セッションタイマー、Reason、早期メディア、保留 | 手順書の見出しの「早期メディア」を、用語集と同じ「early media」に改め、その見出しのアンカーへのリンクを直した。節の中身は変えていない | 訂正 |  | `../../../docs/guide/ja/volte.md#セッションタイマーreason早期メディア` |
-| コーデックの offer と answer | 手順書の見出しの「offer と answer」を、Book と手順書でそろえた「オファーとアンサー」に改め、その見出しのアンカーへのリンクを直した。節の中身は変えていない | 訂正 |  | `../../../docs/guide/ja/volte.md#offer-と-answer` |
+| セッションタイマー、Reason、早期メディア、保留 | 手順書の見出しの「早期メディア」を、用語集と同じ「early media」に改め、その見出しのアンカーへのリンクを直した。スライドの見出しと表の「早期メディア」も early media に改めた。節の中身は変えていない | 訂正 |  | `../../../docs/guide/ja/volte.md#セッションタイマーreason早期メディア` `早期メディア` |
+| コーデックの offer と answer | 手順書の見出しの「offer と answer」を、Book と手順書でそろえた「オファーとアンサー」に改め、その見出しのアンカーへのリンクを直した。スライドの見出しと本文の offer と answer もオファーとアンサーに改めた。節の中身は変えていない | 訂正 |  | `../../../docs/guide/ja/volte.md#offer-と-answer` |
 | この回で分かること | 回の言い方をやめ、最初の問いにその場で答え、本の章へ案内した | 再編集 | `slides/decks/ja/09-volte.md#このデッキで分かること` | `用意しているのは、両側の端末が使う音声のベアラです`、`VoLTE の登録と通話` |
 | 登場するノード | 表のセルの「MMTel AS の回」を「付加サービスのデッキ」と言い換えた。勉強会の回を指す言い方のため | 訂正 | `slides/decks/ja/09-volte.md#登場するノード` | `MMTel AS の回と同じ。中継は RTCP も通す。` |
 | キャプチャを用意する | e2e のスクリプトが行うこと、出力の置き場所、全体の表示フィルタ、フレームの番号が 1 回の実行のものであることは、手順書と、デッキの任意の案内に移した | 移動 | `docs/guide/ja/volte.md#動かしてみる`、`docs/guide/ja/volte.md#キャプチャを開く`、`slides/decks/ja/09-volte.md#自分で動かす場合` | `e2e-out/`、`diameter.cmd.code in {265, 274, 275, 303}`、`1 回動かしたとき` |
@@ -455,6 +468,7 @@
 | ソフトフォンの通話から変わること | 表の行の名前の「資源」を、Book と同じ「リソース」に改めた。セルの意味は変えていない | 訂正 |  | `資源` |
 | IMS-AKA の最初の REGISTER と 401（1〜6） | ヘッダを「足す」を、Book と同じ「追加する」に改めた。セルの意味は変えていない | 訂正 |  | `` `ik` と `ck` を外し、`Security-Server` を足す。 `` |
 | IMS-AKA で網を確かめて答える（7〜12） | Security-Server を「写す」を、Book と同じ「コピーする」に改めた。セルの意味は変えていない | 訂正 |  | `` `Security-Verify` に Security-Server を写す。RES で計算した response。 `` |
+| 通話のメディアの AAR | 表の語を、Book と手順書の日本語版でそろえた語に改めた（offer と answer をオファーとアンサーに）。スライドの中身は変えていない | 訂正 |  | `INITIAL_REQUEST。以後の offer と answer は UPDATE_REQUEST` `offer と answer の m= の行と属性` |
 
 ## en/09-volte.md
 
@@ -515,6 +529,8 @@
 | メディアが 2 つの TrGW を通る（9） | 「の」が 3 つ続くセルを言い換えた。セルの意味は変えていない | 訂正 |  | `網のあいだのキャプチャの SDP`、`` `c=` は 172.28.2.11 か 172.28.2.21。2 つの TrGW の網のあいだ側。 `` |
 | Wireshark の表示フィルタ | 「の」が 3 つ続くセルを言い換えた。セルの意味は変えていない | 訂正 |  | `網のあいだの IBCF の INVITE。Via は自分の 1 つだけです。`、`網のあいだの TrGW-A のアドレスが入った SDP。` |
 | コードで確かめる | 「の」が 3 つ続くセルを言い換えた。セルの意味は変えていない | 訂正 |  | `呼の 2 つのダイアログのあいだの中継` |
+| 網 A から網 B への通話 | シーケンス図の語を、Book と手順書の日本語版でそろえた語に改めた（answer をアンサーに）。スライドの中身は変えていない | 訂正 |  | `UE A1 <-- S-CSCF <-- IBCF-A <-- IBCF-B <-- I-CSCF <-- UE B1: answer を載せた 183 // 7` |
+| 2 つの取り決めが食い違うとき | 表の語を、Book と手順書の日本語版でそろえた語に改めた（offer をオファーに）。スライドの中身は変えていない | 訂正 |  | `IBCF-B が UE A1 の PCMU の offer から音声のコーデックを全部外し、488（Not Acceptable Here）を返します。` |
 
 ## en/10-interconnect.md
 

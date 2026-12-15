@@ -628,8 +628,8 @@ events:
     do: 199 を UE 1 に送らない
     at: as1
     fields:
-      - UE 1 との初期ダイアログ: 1 つのまま保つ
-      - 結果: UE 1 は 181 と UE 3 の応答を同じ初期ダイアログで受ける
+      - UE 1 との early dialog: 1 つのまま保つ
+      - 結果: UE 1 は 181 と UE 3 の応答を同じ early dialog で受ける
   - id: cfnr-181
     msg: "181"
     from: as2
@@ -761,7 +761,7 @@ events:
     proto: SIP
     note: (M)
     fields:
-      - SDP: offer。MRFP の 172.28.0.86、PCMU、sendonly
+      - SDP: オファー。MRFP の 172.28.0.86、PCMU、sendonly
   - id: bar-183
     msg: "183"
     from: as2
@@ -769,7 +769,7 @@ events:
     proto: SIP
     note: (C2)
     fields:
-      - SDP: MRFP を指す answer
+      - SDP: MRFP を指すアンサー
       - P-Early-Media: "`sendonly`"
       - 送り方: 信頼性のある暫定応答
   - id: bar-183-ue1
@@ -785,7 +785,7 @@ events:
     proto: SIP
     note: (M)
     fields:
-      - SDP: answer。発信者のメディア、recvonly
+      - SDP: アンサー。発信者のメディア、recvonly
       - いつ: 発信者が PRACK で 183 を受け取ったあと
   - id: bar-m-bye
     msg: BYE
@@ -1235,7 +1235,7 @@ steps:
 ```
 
 - 最初の文書には、IR.92 が求めるサービスすべての規則があります。CDIV と CB の規則は `rule-deactivated` で止めてあり、転送先もありません。UE は規則を追加しません。ある規則を変えて、サービスを有効にします。
-- 文書のアドレスは `http://xcap.ims.mnc001.mcc001.3gppnetwork.org/simservs.ngn.etsi.org/users/<XUI>/simservs.xml` です。XUI は利用者の公開識別子です。
+- 文書のアドレスは `http://xcap.ims.mnc001.mcc001.3gppnetwork.org/simservs.ngn.etsi.org/users/<XUI>/simservs.xml` です。XUI は利用者のパブリックユーザ識別子です。
 
 > 手順書 [「文書」](../../../docs/guide/ja/mmtel.md#文書)。GSMA IR.92 2.3.2 Note 3。
 
@@ -1594,10 +1594,10 @@ steps:
 id: cfnr-divert
 view: ladder
 nodes: [ue1, pcscf, scscf, as1, as2]
-lead: UE 2 の呼び出しを止めた AS は発信側に初期ダイアログの終わりを知らせてから転送します。UE 1 から見ると、初期ダイアログは 1 つのままです。
+lead: UE 2 の呼び出しを止めた AS は発信側に early dialog の終わりを知らせてから転送します。UE 1 から見ると、early dialog は 1 つのままです。
 steps:
   - id: early
-    title: 199 が UE 2 の初期ダイアログを終える
+    title: 199 が UE 2 の early dialog を終える
     show: [cfnr-199, cfnr-199-s-as1, as1-keep]
     active: as1-keep
     detail: [cfnr-199, as1-keep]
@@ -1614,13 +1614,13 @@ steps:
 | --- | --- |
 | CFNR のタイマー | 最初の 180 で始まる。長さは `NoReplyTimer`。e2e では 5 秒。 |
 | CFNR の CANCEL | `Reason: SIP;cause=408;text="Request Timeout"`。各 CSCF がコピーする。 |
-| 199 Early Dialog Terminated | C2 で UE 2 の初期ダイアログを終える。UE 1 には届かない。 |
+| 199 Early Dialog Terminated | C2 で UE 2 の early dialog を終える。UE 1 には届かない。 |
 | そのあと | 181 を送り、`cause=408` で転送する。 |
 
 フィルタは `sip.Method == "CANCEL" && sip.Reason` と `sip.Status-Code == 199` です。
 
 - NoReplyTimer が無ければ、事業者の既定の 20 秒になります。どちらでも、180 から CANCEL までの時間がタイマーの長さです。`noreply 10` にすれば 10 秒、`noreply 5` なら 5 秒です。
-- UE 1 の AS は UE 1 との初期ダイアログを 1 つのまま保つので、UE 1 は 181 と UE 3 の応答を同じ初期ダイアログで受けます。
+- UE 1 の AS は UE 1 との early dialog を 1 つのまま保つので、UE 1 は 181 と UE 3 の応答を同じ early dialog で受けます。
 
 > 手順書 [「CFNR」](../../../docs/guide/ja/mmtel.md#cfnr誰も応答しない)。TS 24.604 4.5.2.6.3 item 2、4.8.1。RFC 3326 2。RFC 6228。
 
