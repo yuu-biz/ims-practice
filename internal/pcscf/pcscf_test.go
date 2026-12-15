@@ -275,7 +275,8 @@ func TestRegisterThroughThePCSCF(t *testing.T) {
 
 // TestRegistrationWithoutAssociatedIdentities: a 200 to a REGISTER
 // without P-Associated-URI gives the P-CSCF no identity to bind to the
-// UE and no default one to assert (TS 24.229 5.2.2.1 items 3 and 4).
+// UE and no default one to assert (TS 24.229 5.2.2.1, items 3 and 4 of
+// the steps for a 200 (OK) to a REGISTER).
 // It passes the 200 on, as a proxy does, and the UE treats the identity
 // it registered as barred (5.1.1.2.1 item c). The P-CSCF keeps no IP
 // association, so a request of the UE is discarded as one from a UE
