@@ -201,7 +201,7 @@ IP-SM-GW が Timer F（32 秒）のあいだに MESSAGE に応答しないか、
 
 ### 配達が失敗する状態に UE を置く
 
-登録している利用者へのショートメッセージは、ふつう届きます。届かないのは、UE にメモリの空きが無い場合と、UE がショートメッセージをまったく受け取らない場合の 2 つです。`ue serve` は、どちらの状態も HTTP の制御 API で作れます。この API は、[通話の手順書](call.md) の「UE を HTTP で操作する」で紹介しています。
+登録している利用者へのショートメッセージは、ふつう届きます。届かないのは、UE にメモリの空きが無い場合と、UE がショートメッセージをまったく受け取らない場合の 2 つです。`ue serve` は、どちらの状態も HTTP の制御 API で作れます。この API は、[通話の手順書](call.md#http-で-ue-を操作する) の「HTTP で UE を操作する」で紹介しています。
 
 | 要求 | UE の動き |
 | --- | --- |
@@ -229,10 +229,10 @@ IP-SM-GW はこの配達を、不在の加入者（Absent Subscriber）として
 `captures/` の一番新しいファイルを Wireshark で開き、次の表示フィルタを使います。
 
 ```text
-sip.CSeq.method in {"MESSAGE", "REGISTER"} || (sip && ip.addr == 172.28.0.70) || diameter.cmd.code in {302, 306, 307, 8388645, 8388646, 8388647, 8388648, 8388649, 16777214}
+sip.CSeq.method in {"MESSAGE", "REGISTER"} || (sip && ip.addr == 172.28.0.70) || sip.CSeq.method in {"SUBSCRIBE", "NOTIFY"} || diameter.cmd.code in {302, 306, 307, 8388645, 8388646, 8388647, 8388648, 8388649, 16777214}
 ```
 
-REGISTER（第三者 REGISTER を含む）、MESSAGE とその応答、IP-SM-GW の SUBSCRIBE と NOTIFY、LIR、UDR、PUR とその応答、SGd と S6c の 5 つのコマンドとその応答、このプロジェクトの Ready-For-SM とその応答が表示されます。MESSAGE のボディは Wireshark が自分でデコードします。Info の列の最後に `(RP) RP-DATA (MS to Network)` のような RP のメッセージが表示され、パケットの詳細には`GSM A-I/F RP` の木と、その中の `GSM SMS TPDU` の木があります。**Statistics > Flow Graph** で **Limit to display filter** を選ぶと、シーケンス図を描けます。
+REGISTER（第三者 REGISTER を含む）、MESSAGE とその応答、reg イベントの SUBSCRIBE と NOTIFY、LIR、UDR、PUR とその応答、SGd と S6c の 5 つのコマンドとその応答、このプロジェクトの Ready-For-SM とその応答が表示されます。MESSAGE のボディは Wireshark が自分でデコードします。Info の列の最後に `(RP) RP-DATA (MS to Network)` のような RP のメッセージが表示され、パケットの詳細には`GSM A-I/F RP` の木と、その中の `GSM SMS TPDU` の木があります。SUBSCRIBE と NOTIFY をメソッドで選ぶのは、IP-SM-GW の SUBSCRIBE（R3）のうち、I-CSCF から S-CSCF への区間とその 200 OK が IP-SM-GW のアドレスを通らないためです。そのため、P-CSCF と UE による reg イベントの購読も表示されます。IP-SM-GW の SUBSCRIBE は、From が IP-SM-GW の URI であることで見分けられます。**Statistics > Flow Graph** で **Limit to display filter** を選ぶと、シーケンス図を描けます。
 
 ## IP-SM-GW が利用者の登録を知る
 
@@ -703,7 +703,7 @@ D3 が無いと、MCEF は立ったままです。あとで UE 2 が一度届か
 
 ## 失敗するとき
 
-送信者に何を返すかは、IP-SM-GW と SC が決めます。試せる場合は次のとおりです。
+送信者に何を返すかは、IP-SM-GW と SC が決めます。それぞれの場合に起きることは次のとおりです。
 
 | 場合 | 起きること | UE 1 が受け取るもの |
 | --- | --- | --- |
@@ -712,8 +712,11 @@ D3 が無いと、MCEF は立ったままです。あとで UE 2 が一度届か
 | 受信者に届かない、またはメモリに空きが無い | 上の[UE が受け取れないとき（預かる、知らせる、送り直す）](#ue-が受け取れないとき預かる知らせる送り直す)のとおり。 | まだ何も返らず、知らせで動いた配達が終わったあとに status report が返る。 |
 | 経路の問い合わせへの応答のあと、TFR の前に受信者が登録を解除した | TFR は、IP-SM-GW が知っている利用者に払い出した MT Correlation ID を名指している。そのため IP-SM-GW は DIAMETER_ERROR_USER_UNKNOWN ではなく DIAMETER_ERROR_ABSENT_USER で応答する（TS 29.338 6.2.2.2、TS 23.204 6.5b）。続きは[TFR の前に受信者が登録を解除したとき](#tfr-の前に受信者が登録を解除したとき)。 | まだ何も返らない。受信者がまた登録したときに、HSS の知らせで配達する。 |
 | RP-DATA をデコードできない | IP-SM-GW は 202 を返してから断る。 | RP-Cause 96（invalid mandatory information）の RP-ERROR（TS 24.341 5.3.3.4.1、TS 24.011 9.3.4）。 |
+| RP-DA がこの IP-SM-GW の SC の番号でない | IP-SM-GW は 202 を返してから、SC に渡さずに断る。SC の番号は電話番号の番号計画（E.164）で書く決まりなので（TS 23.040 9.1.2.5）、ほかの番号計画の RP-DA も断る。TS 24.011 には網が知らない SC を示す理由が無いので、この IP-SM-GW は転送を断ったことを示す理由を返す。 | 番号が違うときは RP-Cause 21（short message transfer rejected）の RP-ERROR、番号計画が違うときは RP-Cause 96（invalid mandatory information）の RP-ERROR（TS 24.341 5.3.3.4.1、TS 24.011 Table 8.4）。 |
+| P-Asserted-Identity に tel URI が無い | IP-SM-GW は 202 を返してから、SC に渡さずに断る。SC に伝える送信者の E.164 番号が無く（TS 24.341 5.3.1.2 NOTE 2）、その利用者はショートメッセージに加入していないものとして扱う。 | RP-Cause 50（requested facility not subscribed）の RP-ERROR（TS 24.011 Table 8.4）。 |
+| delivery report の `In-Reply-To` が、IP-SM-GW の送ったどのショートメッセージも指していない | IP-SM-GW が送っていないショートメッセージか、配達がすでに終わったショートメッセージへの報告なので、IP-SM-GW は受け付けない。 | UE 1 ではなく、報告を送った UE が 488 Not Acceptable Here を受け取る（TS 24.341 5.3.3.4.1）。 |
 
-デコードできない RP-DATA は、`internal/ipsmgw/network_test.go` の `TestShortMessagesThatFail` が IMS 全体を通して確かめています。
+デコードできない RP-DATA は、`internal/ipsmgw/network_test.go` の `TestShortMessagesThatFail` が IMS 全体を通して確かめています。RP-DA と tel URI で断る場合は `internal/ipsmgw/ipsmgw_test.go` の `TestShortMessageRefused` が、488 は `internal/ipsmgw/deliver_test.go` の `TestDeliveryReportForNoDelivery` が IP-SM-GW だけを動かして確かめています。
 
 ### TFR の前に受信者が登録を解除したとき
 
@@ -1093,7 +1096,7 @@ octet 2: lowest 2 bits of 'l' (00), then rest of 'e' (110010) = 0011 0010 = 32
 | HSS、TS 29.338 Table 5.2.1.1-2 | 非公開ユーザー識別子が IMSI から作られていない加入、たとえばソフトフォンが番号で登録する加入では、IMSI を入れるべき応答、つまり成功の応答と IP-SM-GW への DIAMETER_ERROR_ABSENT_USER の応答に IMSI を入れない。Sh で IMSI を読んだときも、そのような加入には利用者のデータを返さない。 | HSS は IMSI を独立して持たず、TS 23.003 13.3 の IMSI を非公開ユーザー識別子から読む。 |
 | HSS、TS 29.338 Table 5.2.1.1-2 と TS 23.040 10.1 の operation 7 | 経路の問い合わせへの応答で、利用者を待っているもの（`MWD-Status`）をサービスセンタに伝えるのは、serving node を返すときだけである。DIAMETER_ERROR_ABSENT_USER のときは伝えない。 | サービスセンタがこれを読むのは成功した配達のあとだけで、その配達は serving node を返した応答のあとに行われている。 |
 | HSS、TS 29.329 7.1 | Supported-Features で機能を取り決めない。HSS は、省略できる機能にどれも対応しない AS と同じように扱うので、要求は Data-Reference を 1 つだけ指定し、Repository Data では Service-Indication か RepositoryData も 1 つだけにする。HSS にデータが無いときの応答には User-Data が無い。 | このプロジェクトの IP-SM-GW は、省略できる機能をどれも示さない。 |
-| HSS、TS 29.328 6.2 | AS ごとの権限が無く、接続したピアならどれでも Sh を使える。 | このプロジェクトの AS は IP-SM-GW だけである。 |
+| HSS、TS 29.328 6.2 | AS ごとの権限が無く、接続したピアならどれでも Sh を使える。 | Sh を使う AS は IP-SM-GW と MMTel AS だけである。どちらもこの網のノードとして HSS に直接つながり、自分の役割のデータだけを読み書きする。 |
 | HSS、TS 29.328 6.1.1.1 と 6.1.2.1 step 2a | User-Name の非公開ユーザー識別子を読まず、確かめない。 | IP-SM-GW はそれを送らない。 |
 | HSS、TS 29.328 7.6.9 | MSISDN は独立したデータではなく、公開ユーザー識別子のうち最初の tel URI から取る。 | 設定に各番号を 1 回だけ書けば済み、tel URI を通して MSISDN で利用者を見つけられる。 |
 | HSS、TS 29.328 7.6.2 | IMPLICIT_IDENTITIES と ALIAS_IDENTITIES は ALL_IDENTITIES と同じ集合を返し、利用者を MSISDN で指定したときも断らない。 | 試験用の加入はどれも、1 つのサービスプロファイルを持つ 1 つの暗黙の登録セットであるため。 |

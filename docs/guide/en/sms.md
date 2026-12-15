@@ -194,7 +194,7 @@ The same can be done from the Lab: see "Drive the UE simulators" in [the Lab gui
 
 ### Put the UE in the states where a delivery fails
 
-A short message to a user who is registered usually arrives. The two states in which it does not are a UE with no memory left for it and a UE that takes no short messages at all. `ue serve` sets both over its HTTP control API, which "Drive a UE over HTTP" in [the call guide](call.md) introduces:
+A short message to a user who is registered usually arrives. The two states in which it does not are a UE with no memory left for it and a UE that takes no short messages at all. `ue serve` sets both over its HTTP control API, which "Drive a UE over HTTP" in [the call guide](call.md#drive-a-ue-over-http) introduces:
 
 | Request | What the UE does |
 | --- | --- |
@@ -222,10 +222,10 @@ The IP-SM-GW reports such a delivery to the SC as an absent subscriber (TS 24.34
 Open the newest file in `captures/` in Wireshark with this display filter:
 
 ```text
-sip.CSeq.method in {"MESSAGE", "REGISTER"} || (sip && ip.addr == 172.28.0.70) || diameter.cmd.code in {302, 306, 307, 8388645, 8388646, 8388647, 8388648, 8388649, 16777214}
+sip.CSeq.method in {"MESSAGE", "REGISTER"} || (sip && ip.addr == 172.28.0.70) || sip.CSeq.method in {"SUBSCRIBE", "NOTIFY"} || diameter.cmd.code in {302, 306, 307, 8388645, 8388646, 8388647, 8388648, 8388649, 16777214}
 ```
 
-It shows the REGISTERs (with the third-party ones), the MESSAGEs and their responses, the SUBSCRIBEs and NOTIFYs of the IP-SM-GW, the LIR, UDR and PUR with their answers, the five commands of SGd and S6c with theirs, and the Ready-For-SM of this project with its answers. Wireshark decodes the body of each MESSAGE by itself: the Info column ends with the RP message, such as `(RP) RP-DATA (MS to Network)`, and the packet details have a `GSM A-I/F RP` tree with a `GSM SMS TPDU` tree inside. **Statistics > Flow Graph** with **Limit to display filter** draws the ladder.
+It shows the REGISTERs (with the third-party ones), the MESSAGEs and their responses, the SUBSCRIBEs and NOTIFYs of the reg event, the LIR, UDR and PUR with their answers, the five commands of SGd and S6c with theirs, and the Ready-For-SM of this project with its answers. Wireshark decodes the body of each MESSAGE by itself: the Info column ends with the RP message, such as `(RP) RP-DATA (MS to Network)`, and the packet details have a `GSM A-I/F RP` tree with a `GSM SMS TPDU` tree inside. The SUBSCRIBEs and NOTIFYs are picked by their method because the SUBSCRIBE of the IP-SM-GW (R3) on its leg from the I-CSCF to the S-CSCF, and the 200 OK on that leg, do not pass the address of the IP-SM-GW. The subscriptions of the P-CSCF and the UEs to the reg event therefore show too. The SUBSCRIBE of the IP-SM-GW is the one whose From is the URI of the IP-SM-GW. **Statistics > Flow Graph** with **Limit to display filter** draws the ladder.
 
 ## Registration: the IP-SM-GW learns about the user
 
@@ -696,7 +696,7 @@ Without D3, MCEF would stay set. When UE 2 was away and back again later, its re
 
 ## When it fails
 
-The IP-SM-GW and the SC decide what goes back to the sender. The cases you can try are:
+The IP-SM-GW and the SC decide what goes back to the sender. What happens in each case is:
 
 | Case | What happens | What UE 1 gets |
 | --- | --- | --- |
@@ -705,8 +705,11 @@ The IP-SM-GW and the SC decide what goes back to the sender. The cases you can t
 | The recipient cannot be reached or has no memory | [Hold, alert and resend](#when-the-ue-cannot-take-it-hold-alert-and-resend) above. | Nothing yet, and then the status report of the delivery that the alert set off. |
 | The recipient deregisters after the routing info answer and before the TFR | The TFR names an MT Correlation ID that the IP-SM-GW gave out for a user it knew, so the IP-SM-GW answers DIAMETER_ERROR_ABSENT_USER and not DIAMETER_ERROR_USER_UNKNOWN (TS 29.338 6.2.2.2, TS 23.204 6.5b). See [When the recipient deregisters before the TFR](#when-the-recipient-deregisters-before-the-tfr). | Nothing yet. The alert of the HSS delivers the short message when the recipient registers again. |
 | The RP-DATA does not decode | The IP-SM-GW answers 202, then refuses it. | An RP-ERROR with RP-Cause 96 (invalid mandatory information) (TS 24.341 5.3.3.4.1, TS 24.011 9.3.4). |
+| The RP-DA is not the number of the SC of this IP-SM-GW | The IP-SM-GW answers 202, then refuses it without handing it to the SC. The address of an SC is always in the telephone numbering plan, E.164 (TS 23.040 9.1.2.5), so an RP-DA in any other plan is refused too. TS 24.011 has no cause for an SC that the network does not know, so this IP-SM-GW gives the cause that says the transfer was refused. | For another number, an RP-ERROR with RP-Cause 21 (short message transfer rejected); for another numbering plan, an RP-ERROR with RP-Cause 96 (invalid mandatory information) (TS 24.341 5.3.3.4.1, TS 24.011 Table 8.4). |
+| P-Asserted-Identity has no tel URI | The IP-SM-GW answers 202, then refuses it without handing it to the SC. It has no E.164 number to give the SC as the sender (TS 24.341 5.3.1.2 NOTE 2), and takes the user as one with no subscription to short messages. | An RP-ERROR with RP-Cause 50 (requested facility not subscribed) (TS 24.011 Table 8.4). |
+| The `In-Reply-To` of a delivery report names no short message that the IP-SM-GW sent | The report is for a short message the IP-SM-GW never sent, or one whose delivery has already ended, so the IP-SM-GW does not take it. | Not UE 1 but the UE that sent the report gets 488 (Not Acceptable Here) (TS 24.341 5.3.3.4.1). |
 
-`TestShortMessagesThatFail` in `internal/ipsmgw/network_test.go` runs the undecodable RP-DATA through the whole IMS.
+`TestShortMessagesThatFail` in `internal/ipsmgw/network_test.go` runs the undecodable RP-DATA through the whole IMS. `TestShortMessageRefused` in `internal/ipsmgw/ipsmgw_test.go` checks the refusals for the RP-DA and the tel URI, and `TestDeliveryReportForNoDelivery` in `internal/ipsmgw/deliver_test.go` the 488, each with the IP-SM-GW alone.
 
 ### When the recipient deregisters before the TFR
 
@@ -1084,7 +1087,7 @@ Each item has a `SIMPLIFIED:` comment in the code; `grep -rn "SIMPLIFIED:" inter
 | HSS, TS 29.338 Table 5.2.1.1-2 | A routing info answer leaves out the IMSI that it should carry, in a successful answer and in one with DIAMETER_ERROR_ABSENT_USER to the IP-SM-GW, for a subscription whose private identity is not derived from one, such as the one a softphone registers by its number. An Sh read of the IMSI answers such a subscription with no user data at all. | The HSS keeps no IMSI of its own. It reads the IMSI of TS 23.003 13.3 out of the private identity. |
 | HSS, TS 29.338 Table 5.2.1.1-2 and TS 23.040 10.1 operation 7 | The routing info answer tells the Service Centre what waits for the user (`MWD-Status`) only when it names a serving node, and not with DIAMETER_ERROR_ABSENT_USER. | The Service Centre reads it only after a delivery that succeeded, and that delivery came after an answer that named a serving node. |
 | HSS, TS 29.329 7.1 | No Supported-Features negotiation: the HSS acts as for an AS that supports none of the optional features, so a request names one Data-Reference, and for repository data one Service-Indication or one RepositoryData, and an answer leaves User-Data out when the HSS has none of the data. | The IP-SM-GW of this project announces no optional feature. |
-| HSS, TS 29.328 6.2 | No permissions per AS: every peer that connected may use Sh. | The IP-SM-GW is the only AS of this project. |
+| HSS, TS 29.328 6.2 | No permissions per AS: every peer that connected may use Sh. | The IP-SM-GW and the MMTel AS are the only ASs that use Sh. Both are nodes of this network that connect to the HSS directly, and each reads and writes only the data of its own role. |
 | HSS, TS 29.328 6.1.1.1 and 6.1.2.1 step 2a | The private identity in User-Name is not read or checked. | The IP-SM-GW does not send it. |
 | HSS, TS 29.328 7.6.9 | The MSISDN is the first tel URI among the public identities, not data of its own. | The configuration then states each number once, and the user is found by MSISDN through the tel URI. |
 | HSS, TS 29.328 7.6.2 | IMPLICIT_IDENTITIES and ALIAS_IDENTITIES return the same set as ALL_IDENTITIES, and are not refused when the user is named by MSISDN. | Each test subscription is one implicit registration set with one service profile. |
