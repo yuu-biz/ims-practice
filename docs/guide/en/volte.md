@@ -12,6 +12,7 @@ The guide follows these editions: TS 24.229 V20.1.0, TS 29.214 V20.0.0 (Rx), TS 
 
 - You have read [Follow a UE registering with the IMS](registration.md), [Follow a voice call through the IMS](call.md) and [Supplementary services with the MMTel AS](mmtel.md). This guide reuses what they show: the REGISTER through the I-CSCF and the S-CSCF, the INVITE, PRACK and ACK of a call, the media relay, and the three dialogs that the MMTel AS makes of each call.
 - The abbreviations are explained in the [glossary](../../glossary.md).
+- The commands in the sections before [Run it](#run-it), such as `curl` and `docker compose`, need the network of that section up. To try them as you read, start the network there first.
 
 ## How a VoLTE phone differs from a softphone
 
@@ -133,7 +134,7 @@ K and OPc are those of MILENAGE test set 1. OPc is derived from the operator's O
 #771  S-CSCF -> I-CSCF             200 OK
 #776  I-CSCF -> P-CSCF             200 OK
 #783  P-CSCF:5064 -> volte10:5062  200 OK
-#786  P-CSCF -> PCRF               AAR        the signalling path of 172.28.0.120 (see "Policy control")
+#786  P-CSCF -> PCRF               AAR        the signalling path of 172.28.0.120 (see "Policy control over Rx")
 #793  PCRF -> P-CSCF               AAA 2001
 ```
 
@@ -181,22 +182,30 @@ The first REGISTER is unprotected and carries an Authorization with an empty non
 
 ### Check the vector by hand
 
-Every value of the computation is in the capture. In the run above:
+Every value of the computation is in the capture. The values below are those of one registration of volte10; the RAND and the cnonce of another capture differ, so put in its own.
 
 - The nonce of the 401 is `sUr3Jqwn3AiGpqDGx4msLEZCHVKz2wAAlJATffjznNc=`. `echo sUr3Jqwn3AiGpqDGx4msLEZCHVKz2wAAlJATffjznNc= | base64 -d | od -An -tx1` gives the 32 octets of SIP-Authenticate in the MAA: RAND `b14af726ac27dc0886a6a0c6c789ac2c`, then AUTN `46421d52b3db 0000 9490137df8f39cd7`.
-- AUTN is SQN ⊕ AK (6 octets), AMF (2 octets) and MAC-A (8 octets) (TS 33.102 6.3.2). The AMF is `0000`, as hss.yaml sets it for this subscriber. SQN is hidden by AK, which only K and RAND give.
-- The `ck` and `ik` of the 401 from the S-CSCF are the Confidentiality-Key and Integrity-Key of the MAA.
-- The response of the second REGISTER is RFC 2617 Digest with the 8 octets of XRES as the password (RFC 3310 3.3). With the values of that REGISTER (username, realm, nonce, nc, cnonce, qop and uri) and the SIP-Authorization of the MAA, `927f738d28dc1790`, a shell computes the same response:
+- AUTN is SQN ⊕ AK (6 octets), AMF (2 octets) and MAC-A (8 octets) (TS 33.102 6.3.2). The AMF is `0000`, as hss.yaml sets it for this subscriber. SQN is hidden by AK, which only K and RAND give. With this RAND, AK is `46421d52b3fa`, so SQN is `000000000021`.
+- The SIP-Authorization of the MAA is XRES, `927f738d28dc1790`. Its Confidentiality-Key and Integrity-Key are CK, `426e3860ff991cbdce252d8f4f855e83`, and IK, `2a37b2d133a48ce4c44d33c8d20306d5`, the same values as the `ck` and `ik` of the 401 from the S-CSCF.
+- The second REGISTER says `algorithm=AKAv2-SHA-256`, so its response is a Digest with the password of RFC 4169 2.1: the base64 of HMAC-SHA-256 over the string `http-digest-akav2-password`, keyed with `XRES || IK || CK`, with SHA-256 as the hash of the Digest. With the values of that REGISTER (username, realm, nonce, nc, cnonce, qop and uri), a shell computes the same response. The nc and cnonce below are example values:
 
   ```sh
   user=001010000000010@ims.mnc001.mcc001.3gppnetwork.org
   realm=scscf.ims.mnc001.mcc001.3gppnetwork.org
   nonce=sUr3Jqwn3AiGpqDGx4msLEZCHVKz2wAAlJATffjznNc=
-  ha1=$( { printf '%s:%s:' "$user" "$realm"; printf '\x92\x7f\x73\x8d\x28\xdc\x17\x90'; } | md5sum | cut -d' ' -f1)
-  ha2=$(printf 'REGISTER:sip:ims.mnc001.mcc001.3gppnetwork.org' | md5sum | cut -d' ' -f1)
-  printf '%s:%s:00000001:OPSWEFQXM5HAX4ZR:auth:%s' "$ha1" "$nonce" "$ha2" | md5sum
-  # 3f158cbe664b17c52742ad50ff25d9f5, the response in the capture
+  xres=927f738d28dc1790
+  ik=2a37b2d133a48ce4c44d33c8d20306d5
+  ck=426e3860ff991cbdce252d8f4f855e83
+  password=$(printf 'http-digest-akav2-password' |
+    openssl dgst -sha256 -mac HMAC -macopt "hexkey:$xres$ik$ck" -binary | base64)
+  echo "$password"   # MiSVTc03KvZ/I89LcpBiqj4dhonB2xvGG4KqOSKw8Jo=
+  ha1=$(printf '%s:%s:%s' "$user" "$realm" "$password" | sha256sum | cut -d' ' -f1)
+  ha2=$(printf 'REGISTER:sip:ims.mnc001.mcc001.3gppnetwork.org' | sha256sum | cut -d' ' -f1)
+  printf '%s:%s:00000001:OPSWEFQXM5HAX4ZR:auth:%s' "$ha1" "$nonce" "$ha2" | sha256sum
+  # cfd063bc7027416e5ecce467555e7542a8065341d98155fc233bd155489239da
   ```
+
+  A phone that answers with `algorithm=AKAv1-MD5`, as SIPp does, uses the 8 octets of XRES themselves as the password, and MD5 as the hash (RFC 3310 3.3). With the same values, `ha1` is what `{ printf '%s:%s:' "$user" "$realm"; printf '\x92\x7f\x73\x8d\x28\xdc\x17\x90'; } | md5sum` prints, and `ha2` and the response computed with `md5sum` give `3f158cbe664b17c52742ad50ff25d9f5`.
 
 The RAND of a capture is random, so MILENAGE gives other outputs than the tables of TS 35.208. The tables check the computation itself: subscriber 10 has the K and OPc of test set 1, and with the RAND, SQN and AMF of that set the HSS's code gives exactly the outputs of TS 35.208 4.3.1:
 
@@ -243,7 +252,7 @@ docker compose exec pcscf ip xfrm state
 docker compose exec pcscf ip xfrm policy
 ```
 
-Each state is one association: the two addresses, `proto esp` with its SPI, `mode transport`, the integrity algorithm with IK_ESP and the 128 bits of its integrity check value, and null encryption with an empty key. IK_ESP is not IK: Annex I expands it from CK and IK with the key derivation function of TS 33.220 Annex B.2.0. Each policy binds one association to the two ports of its pair, once for UDP and once for TCP, since the two share the association (TS 33.203 7.1). The node runs the same commands a reader can type by hand, one of them being:
+Each state is one association: the two addresses, `proto esp` with its SPI, `mode transport`, the integrity algorithm with IK_ESP and the 128 bits of its integrity check value, and null encryption with an empty key. IK_ESP is not IK: Annex I expands it from CK and IK with the key derivation function of TS 33.220 Annex B.2.0. Each policy binds one association to the two ports of its pair, once for UDP and once for TCP, since the two share the association (TS 33.203 7.1). The node runs the same commands a reader can type by hand. The block below is not what `ip xfrm state` prints: it is one of the associations that the node puts into the kernel, written as the `ip xfrm` command that adds it (`Setup` in `internal/ipsec/ipsec.go`):
 
 ```sh
 ip xfrm state add src 172.28.0.120 dst 172.28.0.40 proto esp spi 0x3b9b0ea3 \
@@ -291,6 +300,8 @@ AES-CBC with a 128-bit key is the encryption algorithm of RFC 3602, and its key 
 docker compose exec pcscf ip xfrm state
 ```
 
+As above, here is an association that the node puts into the kernel, written as the `ip xfrm` command that adds it. Only the `enc` part changes:
+
 ```sh
 ip xfrm state add src 172.28.0.120 dst 172.28.0.40 proto esp spi 0x3b9b0ea3 \
   reqid 1000017571 mode transport replay-window 32 \
@@ -316,7 +327,7 @@ cat captures/esp_sa
 "IPv4","172.28.0.40","172.28.0.121","0x94c0a72e","AES-CBC [RFC3602]","0x<CK_ESP>","HMAC-SHA-256-128 [RFC4868]","0x<IK_ESP>"
 ```
 
-Each row is one association: the two addresses, the SPI, the encryption algorithm with CK_ESP and the integrity algorithm with IK_ESP. The four associations of one authentication share both keys (TS 33.203 6.2, 6.3) and differ in their addresses and SPIs. Nothing is ever removed from the file: a capture outlives the associations it holds, and the rows of every registration it recorded have to stay.
+These are the first two of the four rows that one authentication appends: the association from the UE's protected client port to the P-CSCF's protected server port, and the one the other way. The other two rows are the two between the P-CSCF's protected client port and the UE's protected server port, with SPIs of their own. Each row is one association: the two addresses, the SPI, the encryption algorithm with CK_ESP and the integrity algorithm with IK_ESP. The four associations of one authentication share both keys (TS 33.203 6.2, 6.3) and differ in their addresses and SPIs. Nothing is ever removed from the file: a capture outlives the associations it holds, and the rows of every registration it recorded have to stay.
 
 Those keys are the ones of this deployment's test subscribers, written in the clear so that a learner can read the capture. A network of real subscribers writes no such file: that is why the P-CSCF writes one only where the configuration names it, and why the file lives in the directory of the captures, which is as public as the captures themselves.
 
@@ -414,7 +425,7 @@ When a BYE passes, the P-CSCF of each side ends its Rx session with an STR, `Ter
 
 ### The network takes the bearer
 
-The stub can deactivate a bearer as a lost radio link would: the EPS bearer context deactivation that the network initiates (TS 24.301 6.4.4.2). A DELETE on `/network-initiated/ues/<IMSI>/bearers/<EBI>` starts it, and a POST on `/network-initiated/ues/<IMSI>/detach` starts the network initiated detach (5.5.2.3). The **Access network (EPC)** panel of the Lab has a button for each of them, next to the bearer and next to the UE ("Take a bearer away, and detach a UE" in [the Lab guide](lab.md)). The Lab also passes both requests on as they are, so on the host:
+The stub can deactivate a bearer as a lost radio link would: the EPS bearer context deactivation that the network initiates (TS 24.301 6.4.4.2). A DELETE on `/network-initiated/ues/<IMSI>/bearers/<EBI>` starts it, and a POST on `/network-initiated/ues/<IMSI>/detach` starts the network initiated detach (5.5.2.3). The **Access network (EPC)** panel of the Lab has a button for each of them, next to the bearer and next to the UE ("Take a bearer away, and detach a UE" in [the Lab guide](lab.md)). The Lab also passes both requests on as they are, so on the host, with the network of [Run it](#run-it) up and a call between volte10 and volte12 going on:
 
 ```sh
 curl http://localhost:8080/api/epc/ues/001010000000010                       # the bearers of volte10
@@ -500,7 +511,7 @@ a=maxptime:240
 ```
 
 - AMR-WB comes first, then AMR, each in both payload formats of RFC 4867: bandwidth-efficient (96, 98), which IR.92 3.2.5 has the caller prefer, and octet-aligned (97, 99). No mode-set: every mode is allowed (IR.92 2.4.3.2).
-- PCMU stays last, for softphones and the interconnection of JJ-90.30. It makes b=AS 80 kbit/s, the bandwidth of PCMU with its headers, and that is what the P-CSCF asks the PCRF for in the uplink.
+- PCMU stays last, for softphones and for TTC JJ-90.30, the Japanese standard for interconnection ([the interconnect guide](interconnect.md)). It makes b=AS 80 kbit/s, the bandwidth of PCMU with its headers, and that is what the P-CSCF asks the PCRF for in the uplink.
 - telephone-event comes at the clock rate of each speech codec (TS 26.114 Annex G).
 - b=RS:0 and b=RR:4000 are the RTCP bandwidth of senders and of receivers in bit/s (RFC 3556 2). The UE computes its report interval from them (RFC 3550 6.3.1), never below 5 seconds; both at 0 would turn RTCP off (IR.92 3.2.4). While the UE sends no RTP, its share is b=RR alone, so with b=RR:0 a UE that only receives sends no RTCP, not even a BYE at the end (RFC 3556 2, RFC 3550 6.3.7). b=RS:0 does not silence a UE that sends RTP: it shares b=RR with the receivers (RFC 3556 2). A `b=RS` or `b=RR` line before the first `m=` line holds for the stream too, and a line in the `m=audio` section overrides it (RFC 3556 4).
 
@@ -527,13 +538,20 @@ Nothing here decodes speech: the UE carries the frames, and a player on your own
 
 Each of the three ways below needs the network of this guide running (`docker compose up -d --build`), and each is a flow of its own: the UEs of the `volte` profile and the one-shot `docker compose run` commands share the addresses of volte10 and volte12, so only one of them holds those addresses at a time.
 
-**On your own machine.** Start volte12 of the profile, which waits for calls and answers by itself, then build the UE for your machine and run it beside the containers, as "Talk from your own machine" in [Follow a voice call through the IMS](call.md) shows. `-codecs` asks for AMR-WB, which a UE without `-epc` does not offer of its own accord, and `-play` plays what comes back as it arrives:
+**On your own machine.** Start volte12 of the profile, which waits for calls and answers by itself, then build the UE for your machine and run it beside the containers. "Talk from your own machine" in [Follow a voice call through the IMS](call.md) gives the ports of the P-CSCF and the relay that a UE on the host reaches. `-codecs` asks for AMR-WB, which a UE without `-epc` does not offer of its own accord, and `-play` plays what comes back as it arrives:
 
 ```sh
 docker compose --profile volte up -d --no-deps volte12
-docker run --rm -v "$PWD:/src" -w /src golang:1.27.4-alpine go build -o ue ./cmd/ue
+go build -o ue ./cmd/ue
 ./ue call -pcscf 127.0.0.1:5060 -listen 127.0.0.1:0 -media-listen 127.0.0.1:0 \
   -codecs AMR-WB,AMR,PCMU -play tel:+12025550112
+```
+
+`go build` builds with the Go of your machine, which with `GOTOOLCHAIN=auto` fetches the version of `go.mod` if it does not have it. To build in a container without installing Go, pass the operating system and architecture of your machine as `GOOS` and `GOARCH`: without them the binary is for Linux, and a Mac or a Windows machine cannot run it. On a Mac with Apple silicon, for example, the build is as below; on Windows, `-e GOOS=windows -e GOARCH=amd64` makes `ue.exe` (with `MSYS_NO_PATHCONV=1` in front in Git Bash).
+
+```sh
+docker run --rm -v "$PWD:/src" -w /src -e GOOS=darwin -e GOARCH=arm64 \
+  golang:1.27.4-alpine go build -o ue ./cmd/ue
 ```
 
 volte12 answers in AMR-WB and plays its tone, and you hear it. The UE starts `ffplay` itself, with the options the codec of the call needs, and writes the frames to it packet by packet. `-player /path/to/ffplay` names the program when the `PATH` does not reach it; it has to be `ffplay`, or a program that takes ffplay's options. With no player at all, the UE says so once and the call runs on as before, and so it does when the player stops or falls behind the call.
@@ -585,7 +603,7 @@ Both UEs send RTCP sender reports (RFC 3550 6.4.1) to the port above RTP, throug
 
 - **Session timer.** The INVITE has `Supported: timer` and `Session-Expires: 1800` (IR.92 2.2.8). The callee's 200 has `Require: timer` and `Session-Expires: 1800;refresher=uac` (RFC 4028 9): the caller refreshes the session with an UPDATE every 900 seconds, and either side ends it if no refresh comes.
 - **Reason.** The UE's BYE has `Reason: RELEASE_CAUSE;cause=1;text="User ends call"` (TS 24.229 7.2A.18.11, IR.92 2.2.4); a call ended because its media bearer was lost has cause 3. The P-CSCF's BYEs say `Reason: SIP;cause=503`.
-- **Early media.** The INVITE has `P-Early-Media: supported` (RFC 5009, IR.92 2.2.7). No node of this network authorises early media, so after the 180 the caller's status shows that it plays a ringing tone of its own. The UE also supports 199 (RFC 6228), which the MMTel AS sends in CFNR ([mmtel.md](mmtel.md)).
+- **Early media.** The INVITE has `P-Early-Media: supported` (RFC 5009, IR.92 2.2.7). In the call of this guide the callee, volte12, has no customized alerting tone (CAT) set, so its 180 comes without a `P-Early-Media` that authorises early media, and after the 180 the caller's status shows that it plays a ringing tone of its own. The same network does authorise early media with `P-Early-Media: sendonly` when the MMTel AS plays an announcement or a CAT from the MRF ([mrf.md](mrf.md)). The UE also supports 199 (RFC 6228), which the MMTel AS sends in CFNR ([mmtel.md](mmtel.md)).
 
 ## Hold, resume and DTMF
 
@@ -771,7 +789,7 @@ Each item has a `SIMPLIFIED:` comment in the code; `grep -rn "SIMPLIFIED:" inter
 | P-CSCF, TS 24.229 5.2.8.1.2 | When a confirmed call loses its resources, the served UE is not left to notice the lost bearer itself, as the clause has it: the P-CSCF sends it a BYE too, in the name of the other party. | After the network released only the voice bearer the UE still has its signalling, and a UE that does not act on the loss of that bearer would, without a BYE, stay in a call that the network has ended. |
 | P-CSCF, TS 24.229 5.2.8.1.4, 5.2.8.3 | A dialog that ends without a BYE through the P-CSCF stays in the Store, and an answered one stays in `ims_answered_sessions`. | It would need an index of dialogs by user, or a session timer of the P-CSCF. |
 | P-CSCF, RFC 3264, RFC 3262 | An initial INVITE without SDP gets no relay context and no authorisation. A re-INVITE without SDP has the relay context of the call, and the PCRF authorises the media of the offer in its 2xx or in a reliable 1xx and the answer in the ACK or the PRACK. | The UE simulator always offers in the INVITE. |
-| P-CSCF and UE, TS 33.203 5.1.3, 7.1, 7.2 | By default no IPsec ESP: the associations are agreed and kept, the protected server ports are used, the client ports are never bound, and the UE offers no encryption algorithm, where 5.1.3 item 1 has it always offer them. The deployment of `deploy/esp` sets ESP up and binds them, in the kernel of the one P-CSCF that set them up, which the SA table of a shared Store does not follow. | Captures stay readable either way. The standard has no IMS AKA without protection. A UE that sets no ESP up encrypts nothing whatever it offered. A kernel holds the associations of its own host alone. |
+| P-CSCF and UE, TS 33.203 5.1.3, 7.1, 7.2 | By default no IPsec ESP: the associations are agreed and kept, the protected server ports are used, the client ports are never bound, and the UE offers `ealg=null` alone and not the encryption algorithm it supports (AES-CBC), where 5.1.3 item 1 has it always offer them. The deployment of `deploy/esp` sets ESP up and binds them, in the kernel of the one P-CSCF that set them up, which the SA table of a shared Store does not follow. | Captures stay readable either way. The standard has no IMS AKA without protection. A UE that sets no ESP up encrypts nothing whatever it offered. A kernel holds the associations of its own host alone. |
 | P-CSCF and UE, TS 33.203 7.4.0 | With ESP, the protected client ports are the one port of each end’s configuration, for every UE and every authentication, where the standard has them change with each authenticated re-registration. | A port of its own for each set of associations would mean a socket for each. The associations of different UEs already differ by the UE’s address. |
 | UE, TS 33.203 7.4.1a | With ESP, after a re-registration that it started over the old associations fails, the UE does not keep the old associations, which 7.4.1a has it keep. They are already gone: the new associations were bound to the same ports and replaced them in the kernel when the UE answered the challenge. The UE forgets them too and registers again unprotected. | The protected client port is the one of the UE's configuration, as the row above says. 7.4.1a asks a UE that takes its associations for no longer active to register again unprotected. |
 | P-CSCF, TS 24.229 5.2.2.3 | A UE is known by the address and port its requests come from, and by the sent-by of its Via for a request over TCP, or for any request with ESP on. | Without ESP a TCP connection comes from a port of the moment, and nothing authenticates that sent-by. With ESP every request comes from the protected client port, which no entry holds, and the security associations authenticate the sender. |

@@ -12,6 +12,7 @@
 
 - [UE が IMS に登録する流れを追う](registration.md)、[音声通話の流れを追う](call.md)、[MMTel AS の付加サービス](mmtel.md) を読んでおくこと。この手順書はそこで説明したことをそのまま使います。I-CSCF と S-CSCF を通る REGISTER、通話の INVITE、PRACK、ACK、メディアの中継、MMTel AS が 1 つの通話から作る 3 つのダイアログです。
 - 略語の説明は [用語集](../../glossary.md) にあります。
+- [動かしてみる](#動かしてみる)より前の節にあるコマンド（`curl` や `docker compose`）は、その節の構成が動いていることを前提にしています。読みながら試すときは、先にその節で網を起動します。
 
 ## VoLTE の端末とソフトフォンの違い
 
@@ -133,7 +134,7 @@ K と OPc は MILENAGE の試験データ 1 の値です。OPc は事業者の O
 #771  S-CSCF -> I-CSCF             200 OK
 #776  I-CSCF -> P-CSCF             200 OK
 #783  P-CSCF:5064 -> volte10:5062  200 OK
-#786  P-CSCF -> PCRF               AAR        the signalling path of 172.28.0.120 (see "Policy control")
+#786  P-CSCF -> PCRF               AAR        the signalling path of 172.28.0.120（「Rx でのポリシー制御」を参照）
 #793  PCRF -> P-CSCF               AAA 2001
 ```
 
@@ -181,22 +182,30 @@ S-CSCF は、自分から登録を終わらせることがあります。その�
 
 ### 認証ベクトルを手で確かめる
 
-計算に使う値はすべてキャプチャにあります。上の実行では次のとおりです。
+計算に使う値はすべてキャプチャにあります。ここでは volte10 のある登録の値で示します。自分のキャプチャでは RAND も cnonce も違うので、その値に置き換えます。
 
 - 401 の nonce は `sUr3Jqwn3AiGpqDGx4msLEZCHVKz2wAAlJATffjznNc=` です。`echo sUr3Jqwn3AiGpqDGx4msLEZCHVKz2wAAlJATffjznNc= | base64 -d | od -An -tx1` で、MAA の SIP-Authenticate と同じ 32 オクテットになります。前半が RAND の `b14af726ac27dc0886a6a0c6c789ac2c`、後半が AUTN の `46421d52b3db 0000 9490137df8f39cd7` です。
-- AUTN は SQN ⊕ AK（6 オクテット）、AMF（2 オクテット）、MAC-A（8 オクテット）を並べたものです（TS 33.102 6.3.2）。AMF は hss.yaml でこの加入者に設定した `0000` です。SQN は AK で隠されていて、AK は K と RAND からしか計算できません。
-- S-CSCF が出す 401 の `ck` と `ik` は、MAA の Confidentiality-Key と Integrity-Key と同じです。
-- 2 回目の REGISTER の response は、XRES の 8 オクテットをパスワードにした RFC 2617 の Digest です（RFC 3310 3.3）。その REGISTER の値（username、realm、nonce、nc、cnonce、qop、uri）と、MAA の SIP-Authorization `927f738d28dc1790` を使うと、シェルで同じ response を計算できます。
+- AUTN は SQN ⊕ AK（6 オクテット）、AMF（2 オクテット）、MAC-A（8 オクテット）を並べたものです（TS 33.102 6.3.2）。AMF は hss.yaml でこの加入者に設定した `0000` です。SQN は AK で隠されていて、AK は K と RAND からしか計算できません。この RAND では AK が `46421d52b3fa` なので、SQN は `000000000021` です。
+- MAA の SIP-Authorization は XRES の `927f738d28dc1790` です。Confidentiality-Key と Integrity-Key は CK の `426e3860ff991cbdce252d8f4f855e83` と IK の `2a37b2d133a48ce4c44d33c8d20306d5` で、S-CSCF が出す 401 の `ck` と `ik` も同じ値です。
+- 2 回目の REGISTER は `algorithm=AKAv2-SHA-256` なので、response は RFC 4169 2.1 のパスワードで計算した Digest です。パスワードは、`XRES || IK || CK` を鍵にした文字列 `http-digest-akav2-password` の HMAC-SHA-256 を base64 にした値で、Digest のハッシュは SHA-256 です。その REGISTER の値（username、realm、nonce、nc、cnonce、qop、uri）を使うと、シェルで同じ response を計算できます。下の nc と cnonce は例の値です。
 
   ```sh
   user=001010000000010@ims.mnc001.mcc001.3gppnetwork.org
   realm=scscf.ims.mnc001.mcc001.3gppnetwork.org
   nonce=sUr3Jqwn3AiGpqDGx4msLEZCHVKz2wAAlJATffjznNc=
-  ha1=$( { printf '%s:%s:' "$user" "$realm"; printf '\x92\x7f\x73\x8d\x28\xdc\x17\x90'; } | md5sum | cut -d' ' -f1)
-  ha2=$(printf 'REGISTER:sip:ims.mnc001.mcc001.3gppnetwork.org' | md5sum | cut -d' ' -f1)
-  printf '%s:%s:00000001:OPSWEFQXM5HAX4ZR:auth:%s' "$ha1" "$nonce" "$ha2" | md5sum
-  # 3f158cbe664b17c52742ad50ff25d9f5, the response in the capture
+  xres=927f738d28dc1790
+  ik=2a37b2d133a48ce4c44d33c8d20306d5
+  ck=426e3860ff991cbdce252d8f4f855e83
+  password=$(printf 'http-digest-akav2-password' |
+    openssl dgst -sha256 -mac HMAC -macopt "hexkey:$xres$ik$ck" -binary | base64)
+  echo "$password"   # MiSVTc03KvZ/I89LcpBiqj4dhonB2xvGG4KqOSKw8Jo=
+  ha1=$(printf '%s:%s:%s' "$user" "$realm" "$password" | sha256sum | cut -d' ' -f1)
+  ha2=$(printf 'REGISTER:sip:ims.mnc001.mcc001.3gppnetwork.org' | sha256sum | cut -d' ' -f1)
+  printf '%s:%s:00000001:OPSWEFQXM5HAX4ZR:auth:%s' "$ha1" "$nonce" "$ha2" | sha256sum
+  # cfd063bc7027416e5ecce467555e7542a8065341d98155fc233bd155489239da
   ```
+
+  SIPp のように `algorithm=AKAv1-MD5` で答える端末では、パスワードは XRES の 8 オクテットそのもので、Digest のハッシュは MD5 です（RFC 3310 3.3）。同じ値なら、`ha1` は `{ printf '%s:%s:' "$user" "$realm"; printf '\x92\x7f\x73\x8d\x28\xdc\x17\x90'; } | md5sum` の出力になり、`ha2` と response も `md5sum` で計算すると `3f158cbe664b17c52742ad50ff25d9f5` になります。
 
 キャプチャの RAND はランダムなので、MILENAGE の出力は TS 35.208 の表の値になりません。表で確かめられるのは計算そのものです。加入者 10 の K と OPc は試験データ 1 と同じなので、その組の RAND、SQN、AMF を与えると、HSS のコードは TS 35.208 4.3.1 の出力をそのまま出します。
 
@@ -243,7 +252,7 @@ docker compose exec pcscf ip xfrm state
 docker compose exec pcscf ip xfrm policy
 ```
 
-state の 1 つ 1 つがアソシエーションです。両端のアドレス、`proto esp` と SPI、`mode transport`、IK_ESP と完全性チェック値の 128 ビットを持つ完全性のアルゴリズム、そして空の鍵による null の暗号化が並びます。IK_ESP は IK そのものではありません。Annex I が、TS 33.220 Annex B.2.0 の鍵導出関数で CK と IK から作ります。policy は、アソシエーションを 1 組のポートに結び付けるもので、UDP と TCP に 1 つずつあります。2 つのトランスポートが同じアソシエーションを使うためです（TS 33.203 7.1）。ノードは、読み手が手で打てるのと同じコマンドを実行します。その 1 つは次のようなものです。
+state の 1 つ 1 つがアソシエーションです。両端のアドレス、`proto esp` と SPI、`mode transport`、IK_ESP と完全性チェック値の 128 ビットを持つ完全性のアルゴリズム、そして空の鍵による null の暗号化が並びます。IK_ESP は IK そのものではありません。Annex I が、TS 33.220 Annex B.2.0 の鍵導出関数で CK と IK から作ります。policy は、アソシエーションを 1 組のポートに結び付けるもので、UDP と TCP に 1 つずつあります。2 つのトランスポートが同じアソシエーションを使うためです（TS 33.203 7.1）。ノードは、読み手が手で打てるのと同じコマンドを実行します。次のブロックは `ip xfrm state` の出力ではなく、ノードがカーネルに入れるアソシエーションの 1 つを、`ip xfrm` のコマンドで書いたものです（`internal/ipsec/ipsec.go` の `Setup`）。
 
 ```sh
 ip xfrm state add src 172.28.0.120 dst 172.28.0.40 proto esp spi 0x3b9b0ea3 \
@@ -291,6 +300,8 @@ docker compose -f compose.yaml -f deploy/esp/esp.yaml \
 docker compose exec pcscf ip xfrm state
 ```
 
+上と同じく、ノードがカーネルに入れるアソシエーションを `ip xfrm` のコマンドで書くと次のとおりです。変わるのは `enc` の部分だけです。
+
 ```sh
 ip xfrm state add src 172.28.0.120 dst 172.28.0.40 proto esp spi 0x3b9b0ea3 \
   reqid 1000017571 mode transport replay-window 32 \
@@ -316,7 +327,7 @@ cat captures/esp_sa
 "IPv4","172.28.0.40","172.28.0.121","0x94c0a72e","AES-CBC [RFC3602]","0x<CK_ESP>","HMAC-SHA-256-128 [RFC4868]","0x<IK_ESP>"
 ```
 
-1 行が 1 つのアソシエーションです。2 つのアドレス、SPI、暗号化アルゴリズムと CK_ESP、完全性のアルゴリズムと IK_ESP が並びます。1 回の認証で作る 4 つのアソシエーションは、どちらの鍵も同じで（TS 33.203 6.2、6.3）、アドレスと SPI だけが違います。このファイルからは何も消えません。キャプチャはアソシエーションより長く残るので、記録したすべての登録の行が残っていなければならないためです。
+上は 1 回の認証で追加する 4 行のうち、最初の 2 行です。UE の保護クライアントポートから P-CSCF の保護サーバーポートへのアソシエーションと、その逆向きのものです。残りの 2 行は、P-CSCF の保護クライアントポートと UE の保護サーバーポートのあいだの 2 つで、SPI が違います。1 行が 1 つのアソシエーションです。2 つのアドレス、SPI、暗号化アルゴリズムと CK_ESP、完全性のアルゴリズムと IK_ESP が並びます。1 回の認証で作る 4 つのアソシエーションは、どちらの鍵も同じで（TS 33.203 6.2、6.3）、アドレスと SPI だけが違います。このファイルからは何も消えません。キャプチャはアソシエーションより長く残るので、記録したすべての登録の行が残っていなければならないためです。
 
 ファイルにある鍵はこの構成にいる試験用の加入者のものです。学習者がキャプチャを読めるように、平文で書いてあります。実際の加入者の網はこのようなファイルを書きません。だから P-CSCF が書くのは、構成がファイルを指定したときだけです。置き場をキャプチャと同じ場所にしたのも同じ理由で、この鍵はキャプチャと同じだけ公開されるものです。
 
@@ -414,7 +425,7 @@ BYE が通ると、両側の P-CSCF は STR で Rx のセッションを終え�
 
 ### 網がベアラを落とす
 
-スタブは、無線の切断と同じようにベアラを非活性化できます。網が始める EPS ベアラコンテキストの非活性化です（TS 24.301 6.4.4.2）。`/network-initiated/ues/<IMSI>/bearers/<EBI>` への DELETE でこの手順が始まり、`/network-initiated/ues/<IMSI>/detach` への POST で網が始める detach（5.5.2.3）が始まります。ラボの **Access network (EPC)** のパネルには、ベアラの隣と UE の隣に、それぞれを開始するボタンがあります（[ラボの手順書](lab.md) の「ベアラを落とし、UE を切り離す」）。ラボは要求をそのまま取り次ぐので、ホストから次のように操作することもできます。
+スタブは、無線の切断と同じようにベアラを非活性化できます。網が始める EPS ベアラコンテキストの非活性化です（TS 24.301 6.4.4.2）。`/network-initiated/ues/<IMSI>/bearers/<EBI>` への DELETE でこの手順が始まり、`/network-initiated/ues/<IMSI>/detach` への POST で網が始める detach（5.5.2.3）が始まります。ラボの **Access network (EPC)** のパネルには、ベアラの隣と UE の隣に、それぞれを開始するボタンがあります（[ラボの手順書](lab.md) の「ベアラを落とし、UE を切り離す」）。ラボは要求をそのまま取り次ぐので、[動かしてみる](#動かしてみる)の構成で volte10 と volte12 が通話しているあいだに、ホストから次のように操作することもできます。
 
 ```sh
 curl http://localhost:8080/api/epc/ues/001010000000010                       # the bearers of volte10
@@ -500,7 +511,7 @@ a=maxptime:240
 ```
 
 - AMR-WB を先に、次に AMR を、それぞれ RFC 4867 の 2 つのペイロード形式で並べます。IR.92 3.2.5 が発信側に優先させる bandwidth-efficient（96、98）と、octet-aligned（97、99）です。mode-set は付けないので、すべてのモードを使えます（IR.92 2.4.3.2）。
-- PCMU はソフトフォンと JJ-90.30 の網間接続のために最後に残しています。そのため b=AS はヘッダを含めた PCMU の帯域の 80 kbit/s になり、P-CSCF が PCRF に求める上りの帯域もこの値になります。
+- PCMU はソフトフォンと、日本の網間接続の標準 TTC JJ-90.30（[網間接続の手順書](interconnect.md)）のために最後に残しています。そのため b=AS はヘッダを含めた PCMU の帯域の 80 kbit/s になり、P-CSCF が PCRF に求める上りの帯域もこの値になります。
 - telephone-event は音声のコーデックそれぞれのクロックで入れます（TS 26.114 Annex G）。
 - b=RS:0 と b=RR:4000 は送信者と受信者の RTCP の帯域です。単位は bit/s です（RFC 3556 2 章）。UE は報告の間隔をこれから計算し（RFC 3550 6.3.1）、5 秒より短くはしません。両方が 0 なら RTCP を送りません（IR.92 3.2.4）。RTP を送っていないあいだの UE が使える帯域は b=RR だけです。そのため b=RR が 0 なら、受信だけをしている UE は RTCP を送らず、通話の終わりの BYE も送りません（RFC 3556 2 章、RFC 3550 6.3.7）。b=RS が 0 でも、RTP を送っている UE は RTCP を送ります。受信者と同じく b=RR を分け合います（RFC 3556 2 章）。最初の `m=` の行より前にある `b=RS` と `b=RR` の行は、このストリームにも当たります。`m=audio` の部分に同じ行があれば、そちらが優先されます（RFC 3556 4 章）。
 
@@ -527,13 +538,20 @@ Adaptive Multi-Rate
 
 下の 3 つのやり方は、どれもこの手順書の網が動いていること（`docker compose up -d --build`）が前提です。そして、どれか 1 つだけを動かします。`volte` プロファイルの UE と、`docker compose run` で 1 回だけ動かす UE は、volte10 と volte12 のアドレスを共有するためです。
 
-**手元の機械で聞く。** まず `volte` プロファイルの volte12 を起動します。この UE は着信を待ち、自分で応答します。次に UE を手元の機械向けにビルドし、コンテナの隣で動かします。やり方は [音声通話の流れを追う](call.md) の「自分のマシンから話す」にあります。`-codecs` で AMR-WB を求めます（`-epc` の無い UE は自分からは AMR-WB を offer しません）。`-play` を付けると、返ってきた音声が届くたびに鳴ります。
+**手元の機械で聞く。** まず `volte` プロファイルの volte12 を起動します。この UE は着信を待ち、自分で応答します。次に UE を手元の機械向けにビルドし、コンテナの隣で動かします。手元の UE が使う、ホストに公開された P-CSCF と中継ノードのポートは、[音声通話の流れを追う](call.md) の「自分のマシンから話す」にあります。`-codecs` で AMR-WB を求めます（`-epc` の無い UE は自分からは AMR-WB を offer しません）。`-play` を付けると、返ってきた音声が届くたびに鳴ります。
 
 ```sh
 docker compose --profile volte up -d --no-deps volte12
-docker run --rm -v "$PWD:/src" -w /src golang:1.27.4-alpine go build -o ue ./cmd/ue
+go build -o ue ./cmd/ue
 ./ue call -pcscf 127.0.0.1:5060 -listen 127.0.0.1:0 -media-listen 127.0.0.1:0 \
   -codecs AMR-WB,AMR,PCMU -play tel:+12025550112
+```
+
+`go build` は手元の Go でビルドします。`go.mod` の版の Go が無くても、`GOTOOLCHAIN=auto` ならその版を取ってきます。Go を入れずにコンテナでビルドするときは、手元の機械のオペレーティングシステムとアーキテクチャを `GOOS` と `GOARCH` で渡します。渡さないと Linux のバイナリになり、Mac や Windows では実行できません。たとえば Apple シリコンの Mac では次のようにします。Windows では `-e GOOS=windows -e GOARCH=amd64` で `ue.exe` を作ります（Git Bash では先頭に `MSYS_NO_PATHCONV=1` を付けます）。
+
+```sh
+docker run --rm -v "$PWD:/src" -w /src -e GOOS=darwin -e GOARCH=arm64 \
+  golang:1.27.4-alpine go build -o ue ./cmd/ue
 ```
 
 volte12 は AMR-WB で応答して試験音を鳴らし、その音が聞こえます。UE は `ffplay` を自分で起動し、通話のコーデックに合った指定を渡して、フレームをパケットごとに書き込みます。`PATH` に無いときは `-player /path/to/ffplay` で場所を教えます。渡せるのは `ffplay` か、ffplay と同じ指定を受け取れるプログラムです。再生ソフトが無ければ、UE はそれを 1 度伝え、通話はそのまま続きます。再生ソフトが止まったときや、通話に追いつかなくなったときも同じです。
@@ -585,7 +603,7 @@ Wireshark はキャプチャの中のフレームを見せます。RTP を再生
 
 - **セッションタイマー**: INVITE には `Supported: timer` と `Session-Expires: 1800` があります（IR.92 2.2.8）。着信側の 200 には `Require: timer` と `Session-Expires: 1800;refresher=uac` があります（RFC 4028 9 章）。発信側は 900 秒ごとに UPDATE でセッションを更新し、更新が来なければどちらの側もセッションを終えます。
 - **Reason**: UE の BYE には `Reason: RELEASE_CAUSE;cause=1;text="User ends call"` があります（TS 24.229 7.2A.18.11、IR.92 2.2.4）。メディアのベアラを失って終えた通話では cause が 3 になります。P-CSCF が送る BYE には `Reason: SIP;cause=503` があります。
-- **早期メディア**: INVITE には `P-Early-Media: supported` があります（RFC 5009、IR.92 2.2.7）。この網には早期メディアを許可するノードが無いので、180 のあと、発信側の状態には自分で呼び出し音を鳴らしていることが出ます。UE は 199（RFC 6228）にも対応しています。199 は CFNR で MMTel AS が送ります（[mmtel.md](mmtel.md)）。
+- **早期メディア**: INVITE には `P-Early-Media: supported` があります（RFC 5009、IR.92 2.2.7）。この手順書の通話では、着信者の volte12 に呼び出し音の差し替え（CAT）を設定していないので、180 は早期メディアを認める `P-Early-Media` を伴わずに届きます。そのため 180 のあと、発信側の状態には自分で呼び出し音を鳴らしていることが出ます。同じ網でも、MMTel AS が MRF の音声ガイダンスや CAT を流すときは、`P-Early-Media: sendonly` で早期メディアを認めます（[mrf.md](mrf.md)）。UE は 199（RFC 6228）にも対応しています。199 は CFNR で MMTel AS が送ります（[mmtel.md](mmtel.md)）。
 
 ## 保留、再開、DTMF
 
@@ -771,7 +789,7 @@ docker compose run --rm --entrypoint sipp softphone -sf /etc/sipp/register-aka.x
 | P-CSCF、TS 24.229 5.2.8.1.2 | 確立した通話がリソースを失ったとき、ベアラを失ったことに served user の UE が自分で気づくのを待たない。この節は相手側にだけ BYE を送るが、P-CSCF は相手側の名前で UE にも BYE を送る。 | 網が音声のベアラだけを解放したあとも、UE には信号の経路が残っているため。ベアラを失ったことに対処しない UE は、BYE が来なければ、網が終えた通話にとどまってしまう。 |
 | P-CSCF、TS 24.229 5.2.8.1.4、5.2.8.3 | P-CSCF を通る BYE なしに終わったダイアログは `Store` に残る。応答済みのものは `ims_answered_sessions` にも残る。 | 利用者ごとのダイアログの索引か、P-CSCF のセッションタイマーが要る。 |
 | P-CSCF、RFC 3264、RFC 3262 | SDP の無い最初の INVITE には、中継のコンテキストも許可も無い。SDP の無い re-INVITE は呼の中継のコンテキストを使い、PCRF は、その 2xx か信頼性のある 1xx のオファーと、ACK か PRACK のアンサーのメディアを許可する。 | UE シミュレータはいつも INVITE で offer する。 |
-| P-CSCF と UE、TS 33.203 5.1.3、7.1、7.2 | 既定では IPsec の ESP をかけない。アソシエーションは取り決めて保存し、保護サーバーポートを使い、クライアントポートは使わない。UE は暗号化アルゴリズムを提示しない。5.1.3 の項目 1 は、どの UE にも必ず提示するよう求めている。`deploy/esp` の構成では ESP をかけ、このポートも開く。アソシエーションは、それを作った 1 台の P-CSCF のカーネルにあり、共有した Store の SA の表には付いてこない。 | どちらでもキャプチャを読めるようにするため。保護しない IMS-AKA は標準に無い。ESP をかけない UE は、何を提示しても暗号化しない。カーネルが持てるのは、その 1 台のアソシエーションだけ。 |
+| P-CSCF と UE、TS 33.203 5.1.3、7.1、7.2 | 既定では IPsec の ESP をかけない。アソシエーションは取り決めて保存し、保護サーバーポートを使い、クライアントポートは使わない。UE は `ealg=null` だけを提示し、自分が対応する暗号化アルゴリズム（AES-CBC）を提示しない。5.1.3 の項目 1 は、どの UE にも必ず提示するよう求めている。`deploy/esp` の構成では ESP をかけ、このポートも開く。アソシエーションは、それを作った 1 台の P-CSCF のカーネルにあり、共有した Store の SA の表には付いてこない。 | どちらでもキャプチャを読めるようにするため。保護しない IMS-AKA は標準に無い。ESP をかけない UE は、何を提示しても暗号化しない。カーネルが持てるのは、その 1 台のアソシエーションだけ。 |
 | P-CSCF と UE、TS 33.203 7.4.0 | ESP をかけるとき、保護クライアントポートはどちらの端も設定に書いた 1 つのポートで、UE が変わっても認証をやり直しても同じ。標準は、認証を伴う再登録のたびに変えることを求めている。 | アソシエーションの組ごとに別のポートにすると、組ごとにソケットが要るため。UE が違えば、アソシエーションはアドレスで区別できる。 |
 | UE、TS 33.203 7.4.1a | ESP をかけるとき、古いアソシエーションの上で始めた再登録が失敗しても、UE は古いアソシエーションを残さない。7.4.1a は残すよう求めている。古いアソシエーションは、すでに無くなっている。新しいアソシエーションは同じポートに結び付くので、UE が認証応答を返したときに、カーネルの中で古いものと入れ替わっている。UE も古いものを忘れ、保護しないで登録し直す。 | 上の行のとおり、保護クライアントポートは UE の設定に書いた 1 つのポートだから。7.4.1a は、アソシエーションがもう使えないとみなした UE に、保護しないで登録し直すよう求めている。 |
 | P-CSCF、TS 24.229 5.2.2.3 | UE は要求が届いたアドレスとポートで見分ける。TCP の要求と、ESP をかけたときのすべての要求は、Via の sent-by で見分ける。 | ESP が無いと、TCP の接続はそのときどきのポートから来て、その sent-by を認証するものも無い。ESP をかけると、すべての要求が保護クライアントポートから来る。このポートはどの記録の鍵でもなく、送り手はセキュリティアソシエーションで認証される。 |
