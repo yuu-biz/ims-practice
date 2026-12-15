@@ -33,7 +33,7 @@ IMS で電話をかけたり SMS を送ったりする前に、端末は登録�
 - パブリックユーザ識別子（public identity）。`sip:+12025550101@ims.mnc001.mcc001.3gppnetwork.org`。
 - パスワード。`test-password-1`。
 
-この手順書の UE は SIM カードの無いソフトフォンです。識別子とパスワードは、IMC に入っているのと同じように設定で与えられます（TS 24.229 5.1.1.1B.1）。そのため UE は与えられたパブリックユーザ識別子で登録し、ほかのリクエストでもその識別子を使います。この識別子は利用者の番号の SIP URI です。ほかの網から利用者が見えるのはこの識別子で、規制されていません。USIM があり ISIM の無い VoLTE の端末は、代わりに IMSI から作った一時的なパブリックユーザ識別子で登録し、網はその識別子を規制します。詳しくは [ISIM の無い端末の識別子](volte.md#isim-の無い端末の識別子) を参照してください。
+この手順書の UE は SIM カードの無いソフトフォンです。識別子とパスワードは、端末そのものに持つ IMS の識別子と鍵（IMC）と同じように、設定で与えられます（TS 24.229 5.1.1.1B.1）。そのため UE は与えられたパブリックユーザ識別子で登録し、ほかのリクエストでもその識別子を使います。この識別子は利用者の番号の SIP URI です。ほかの網から利用者が見えるのはこの識別子で、規制されていません。USIM があり ISIM の無い VoLTE の端末は、代わりに IMSI から作った一時的なパブリックユーザ識別子で登録し、網はその識別子を規制します。詳しくは [ISIM の無い端末の識別子](volte.md#isim-の無い端末の識別子) を参照してください。
 
 ## 登録を実行する
 
@@ -67,10 +67,10 @@ IMS で電話をかけたり SMS を送ったりする前に、端末は登録�
 `captures/` の一番新しいファイルを Wireshark で開き、次の表示フィルタを使います。
 
 ```text
-sip || diameter.cmd.code >= 300 || dns.qry.type == 35 || dns.qry.type == 33
+sip || diameter.cmd.code >= 300 || dns.qry.type == 35 || dns.qry.type == 33 || dns.qry.type == 1
 ```
 
-SIP のメッセージ、Cx のメッセージ、NAPTR と SRV の問い合わせが表示されます。Diameter の監視（DWR と DWA）は表示されません。**Statistics > Flow Graph** で **Limit to display filter** を選ぶと、次のシーケンス図が描かれます。
+SIP のメッセージ、Cx と Sh のメッセージ、NAPTR、SRV、A の問い合わせが表示されます。Diameter の監視（DWR と DWA）は表示されません。**Statistics > Flow Graph** で **Limit to display filter** を選ぶと、次のシーケンス図が描かれます。
 
 ## シーケンス
 
@@ -266,7 +266,7 @@ P-CSCF は、200 OK を UE に渡した直後に SUBSCRIBE を送ります（TS 
 - **Request-URI と To.** 既定のパブリックユーザ識別子です。200 OK の最初の P-Associated-URI です。
 - **From.** P-CSCF 自身の URI、`sip:pcscf...:5060` です。
 - **Event.** `reg` です。
-- **Expires.** 3761 です。登録の 3600 秒より長くする決まりです。
+- **Expires.** 3761 です。TS 24.229 5.2.3 は、購読の期限を登録の期限より長くするよう求めています。この値は、登録の 3600 秒に、RFC 3680 4.4 が 2 つの既定値の間に置いた 161 秒を足したものです。
 - **P-Asserted-Identity.** P-CSCF が Path に入れた URI、`sip:term@pcscf...` です。S-CSCF はこれで購読者を確かめます。
 
 P-CSCF はホーム網の中にあるので、SUBSCRIBE は I-CSCF へ送ります。I-CSCF の場所は、REGISTER のときと同じく DNS で分かります。I-CSCF は、利用者がどこにいるかを **Location-Info-Request**（LIR、Cx のコマンド 302、TS 29.228 6.1.4）で HSS に問い合わせます。そして、応答に書かれた S-CSCF へ SUBSCRIBE を転送します。
@@ -334,7 +334,7 @@ NOTIFY の Route には P-CSCF が入っています。SUBSCRIBE の Record-Rout
 
 ## アプリケーションサーバーにも登録する（第三者 REGISTER）
 
-プロファイルの 1 つ目の iFC はすべての REGISTER に一致し、SMS over IP のアプリケーションサーバーである IP-SM-GW を指しています。そのため S-CSCF は UE に 200 OK を返したあと、IP-SM-GW にも利用者を登録します。IP-SM-GW は P-CSCF と同じように登録の状態を購読し、この利用者の SMS を受け持つことを Sh で HSS に知らせます。この流れの Sh のメッセージは `diameter.cmd.code == 307` で表示できます。
+プロファイルの 1 つ目の iFC はすべての REGISTER に一致し、SMS over IP のアプリケーションサーバーである IP-SM-GW を指しています。そのため S-CSCF は UE に 200 OK を返したあと、IP-SM-GW にも利用者を登録します。IP-SM-GW は P-CSCF と同じように登録の状態を購読し、Sh で利用者の IMSI を読んでから、この利用者の SMS を受け持つことを HSS に知らせます。この流れの Sh のメッセージは `diameter.cmd.code == 306 || diameter.cmd.code == 307` で表示できます。
 
 ```text
  S-CSCF            IP-SM-GW          I-CSCF            HSS
@@ -352,7 +352,9 @@ NOTIFY の Route には P-CSCF が入っています。SUBSCRIBE の Record-Rout
  |  NOTIFY (17)      |<----------------|                 |
  |------------------>|                 |                 |
  |  200 OK           |                 |                 |
- |<------------------|  PUR, PUA (18)  |                 |
+ |<------------------|  UDR, UDA (18)  |                 |
+ |                   |<--------------------------------->|
+ |                   |  PUR, PUA       |                 |
  |                   |<--------------------------------->|
 ```
 
@@ -372,7 +374,7 @@ IP-SM-GW は Contact に登録を並べた 200 OK を返します（RFC 3261 10.
 IP-SM-GW は To の利用者について、登録の状態を購読します（TS 24.341 5.3.3.2、TS 24.229 5.7.1.1）。SUBSCRIBE はステップ 11 の P-CSCF のものと似ています。
 
 - **Request-URI と To.** パブリックユーザ識別子です。**From** と **Contact** は IP-SM-GW です。
-- **Expires.** 3761 です。登録の 3600 秒に、RFC 3680 4.4 が 2 つの既定値の間に置いた 161 秒を足した値です。
+- **Expires.** ステップ 11 と同じ 3761 です。
 - **P-Asserted-Identity.** IP-SM-GW の URI です。これが利用者の iFC にある ServerName なので、S-CSCF は購読を受け付けます（TS 24.229 5.4.2.1.1）。
 
 IP-SM-GW のほかの要求と同じく、SUBSCRIBE はホーム網の入口へ送ります。I-CSCF が LIR で S-CSCF を探します。再登録のたびに第三者 REGISTER が届くので、IP-SM-GW はそのたびに購読のダイアログの中で S-CSCF へ直接 SUBSCRIBE を送り、購読を更新します。
@@ -383,9 +385,9 @@ S-CSCF はステップ 12 と同じようにすぐに NOTIFY を送ります。�
 
 IP-SM-GW は reginfo の中に `<unknown-param name="+g.3gpp.smsip">` を持つ active の contact があるかを調べます。この機能タグは、UE が SMS over IP を受信できることを示します（TS 24.341 5.3.2.2）。
 
-### 18. IP-SM-GW が HSS に知らせる（PUR と PUA）
+### 18. IP-SM-GW が HSS に知らせる（UDR、UDA、PUR、PUA）
 
-利用者は IP-SM-GW を通して SMS を受け取れるようになったので、IP-SM-GW は HSS に知らせます（TS 24.341 5.3.3.2）。送るのは **Profile-Update-Request**（PUR、Sh のコマンド 307、TS 29.328 6.1.2）で、次の AVP が入っています。
+利用者は IP-SM-GW を通して SMS を受け取れるようになったので、IP-SM-GW は HSS に知らせます（TS 24.341 5.3.3.2）。その前に、Data-Reference を IMSI（32）にした **User-Data-Request**（UDR、Sh のコマンド 306、TS 29.328 6.1.1）で利用者の IMSI を読み、**User-Data-Answer**（UDA）で受け取ります。IP-SM-GW は着信のショートメッセージの宛先をこの IMSI で見分けます。詳しくは [SMS の流れを追う](sms.md) にあります。続いて送るのは **Profile-Update-Request**（PUR、Sh のコマンド 307、TS 29.328 6.1.2）で、次の AVP が入っています。
 
 - **User-Identity.** 第三者 REGISTER の **MSISDN** です。Wireshark は数字の `12025550101` として表示します。
 - **Data-Reference.** **SMSRegistrationInfo**（24）です。
@@ -393,7 +395,7 @@ IP-SM-GW は reginfo の中に `<unknown-param name="+g.3gpp.smsip">` を持つ 
 
 HSS は DIAMETER_SUCCESS（2001）の **Profile-Update-Answer**（PUA）で応答します。TS 24.341 はこの更新を MAP で説明していますが、このプロジェクトでは Sh を使います。
 
-UE が `+g.3gpp.smsip` を付けずに登録したときは、PUR は送られません。利用者の contact に SMS を受け取れるものが無いことが、NOTIFY から分かるからです。
+UE が `+g.3gpp.smsip` を付けずに登録したときは、UDR も PUR も送られません。利用者の contact に SMS を受け取れるものが無いことが、NOTIFY から分かるからです。
 
 ## バインディングを取得する
 
@@ -433,7 +435,7 @@ NOTIFY は送り直しません。S-CSCF は、購読ごとに最後の NOTIFY �
 
 この間に reg イベントの購読の更新が来たときは、200 OK を返し、続く NOTIFY でその時点の状態を伝えます（RFC 6665 4.2.1.2）。contact は `terminated` で `event="expired"` になり（RFC 3680 4.7.1）、Subscription-State は `terminated;reason=noresource` になります。active な registration が 1 つも残っていないからです（TS 24.229 5.4.2.1.2）。S-CSCF があとで送る期限切れの NOTIFY は残っている購読にだけ届くので、どの購読者も期限切れの NOTIFY を 2 度は受けません。
 
-SAR は、どの S-CSCF が送ったかを **Server-Name** で示します。HSS がその利用者について持っている S-CSCF とは別の S-CSCF から SAR が来ても、HSS は何も変えません。`Server-Assignment-Type` が何であっても同じです。HSS は **DIAMETER_ERROR_IDENTITY_ALREADY_REGISTERED**（5005）で応答します。NO_ASSIGNMENT のときは DIAMETER_UNABLE_TO_COMPLY（5012）です。SAA には、HSS が持っている S-CSCF の Server-Name が入ります（TS 29.228 8.1.2 と Table 6.1.2.2）。
+SAR は、どの S-CSCF が送ったかを **Server-Name** で示します。HSS がその利用者について持っている S-CSCF とは別の S-CSCF から SAR が来ても、HSS は何も変えません。`Server-Assignment-Type` が何であっても同じです。HSS は **DIAMETER_ERROR_IDENTITY_ALREADY_REGISTERED**（Experimental-Result-Code 5005）で応答します。NO_ASSIGNMENT のときは DIAMETER_UNABLE_TO_COMPLY（Result-Code 5012）です。SAA には、HSS が持っている S-CSCF の Server-Name が入ります（TS 29.228 8.1.2 と Table 6.1.2.2）。
 
 この決まりが働くのは、利用者が別の S-CSCF で登録し直したときです。たとえば最初の S-CSCF が応答しなかったときに起きます。新しい S-CSCF の MAR で、HSS は利用者をその S-CSCF に移します（TS 29.228 8.1.1）。同じ条項は、HSS が Registration-Termination-Request（RTR）で古い S-CSCF の登録も終わらせるよう勧めていますが、この HSS は RTR を送りません（[このプロジェクトで簡略化していること](#このプロジェクトで簡略化していること)）。
 
@@ -477,7 +479,7 @@ hss のキー `service_profiles` に無い名前は 400 で断ります。
 
 本文に書かなかったものは消えます。`repository_data`、`mmtel_services`、`ut_password` のどれも書かなければ、その加入が持つ文書は hss のキー `mmtel_services` のものになり、利用者が Ut で設定した付加サービスもその既定に戻ります。`"repository_data": [{"service_indication": "MMTEL-Services", "service_data": "<MMTelServices ...>"}]` は、Sh の Repository Data をそのまま渡すもので、`mmtel_services`、`ut_password`、`customized_alerting_tone` の代わりに使います。空の配列を書くと、Repository Data を 1 つも持たない加入になります。
 
-置き換えても変わらないものがあります。登録の状態、割り当てられている S-CSCF、届けられずに待っている短いメッセージの記録、SQN_HE は、そのまま残ります。例外は、登録中の利用者が持つ既定のパブリックユーザ識別子を `PUT` で変えたときで、HSS はその利用者の登録を解除します（[登録中の利用者のサービスプロファイルを変える](#登録中の利用者のサービスプロファイルを変える)）。応答は、dry run でも、利用者を Not Registered として示します。`aka.sqn` は、加入を新しく作るときだけ読みます。同じファイルを送り直しても SQN_HE が戻らないので、認証ベクタを 2 度使うことがありません。
+置き換えても変わらないものがあります。登録の状態、割り当てられている S-CSCF、届けられずに待っている短いメッセージの記録、HSS が持つ AKA の通し番号（SQN_HE）は、そのまま残ります。例外は、登録中の利用者が持つ既定のパブリックユーザ識別子を `PUT` で変えたときで、HSS はその利用者の登録を解除します（[登録中の利用者のサービスプロファイルを変える](#登録中の利用者のサービスプロファイルを変える)）。応答は、dry run でも、利用者を Not Registered として示します。`aka.sqn` は、加入を新しく作るときだけ読みます。同じファイルを送り直しても SQN_HE が戻らないので、認証ベクタを 2 度使うことがありません。
 
 応答は `{"result": "created", "subscription": {…}}` で、中身が変わったときは `updated`、資格情報と Repository Data を含めて本文のとおりだったときは `unchanged` を返します。状態コードは、加入を作ったときが 201 で、ほかは 200 になります。`?dry_run=true` を付けると、何も変えずに、その要求が何をするかだけを返します。`created` を返すときも、状態コードは 200 になります。
 
@@ -522,6 +524,15 @@ UE は `event="rejected"` を受けると、登録し直さず、ダイアログ
 
 運用者は、利用者が登録しているあいだに、その利用者のサービスプロファイルを変えられます。`service_profile` か `test_user` を `PATCH` で変えるか、`PUT` で加入ごと置き換えます。`PUT` では、識別子を禁止にしたり、組の識別子を変えたりしても、ユーザープロファイルが変わります。S-CSCF が持っているのは、登録のときの SAA で受け取った前のプロファイルの iFC です。HSS は、次の登録までそのままにはしません。ユーザープロファイル全体を **Push-Profile-Request**（PPR、Cx のコマンド 305）ですぐに送ります（TS 29.228 6.2.2、6.6.1）。Wireshark では、`diameter.cmd.code == 305` でこの流れが見られます。
 
+HSS が PPR を送るのは登録中の利用者だけです。そこで、まず別の端末で加入者 3 を登録し、登録したままにします。`"msg":"registered"` が出たら、元の端末に戻ります。
+
+```sh
+docker compose run --rm ue3 register \
+  -impi 001010000000003@ims.mnc001.mcc001.3gppnetwork.org \
+  -impu sip:+12025550103@ims.mnc001.mcc001.3gppnetwork.org \
+  -password test-password-3
+```
+
 加入者 3 が登録しているあいだに、iFC を 1 つも持たないプロファイル `no-services` に移してみます。プロビジョニングの API はホストに公開していないので、要求は HSS のコンテナの中から送ります。BusyBox の `wget` は `GET` と `POST` のほかのメソッドを送れず、`PATCH` もその 1 つなので、要求を書き下して `nc` に渡します。
 
 ```sh
@@ -545,7 +556,7 @@ printf "PATCH /subscriptions/001010000000003@ims.mnc001.mcc001.3gppnetwork.org H
 2. S-CSCF は、要求に入っている識別子について、持っているものを受け取ったもので置き換え、DIAMETER_SUCCESS（2001）の **Push-Profile-Answer**（PPA）で応答します（6.2.2.1）。登録そのものは、期限も Contact の対応付けもそのまま残ります。UE はこの変更を知らされず、その利用者の次の要求から新しい iFC で判定されます。S-CSCF がプロファイルを持っていない利用者の PPR には DIAMETER_ERROR_USER_UNKNOWN（5001）、読めないユーザー情報には DIAMETER_ERROR_NOT_SUPPORTED_USER_DATA（5009）を返し、持っているものはそのままにします（Table 6.2.2.1.1）。登録中の利用者が持つすべての識別子を禁止にしたプロファイルも、受け取れないものです。既定のパブリックユーザ識別子は禁止されていない最初の識別子で（6.5.1.1）、このプロファイルにはそれがありません。
 3. HSS は PPA を受け取ってから、プロビジョニングの要求に応答します。PPR に応答が無かったときと、PPA が誤りを返したときは、HSS のログに書きます。それでも要求には 200 と新しい加入を返します。加入はどちらの場合も書き込まれていて、新しいプロファイルは次の登録で S-CSCF に届きます。
 
-`no-services` にすると、加入者 3 の iFC はどれも一致しなくなります。この利用者の短いメッセージは IP-SM-GW に届かず、呼も MMTel AS に届きません。同じ `PATCH` を `"service_profile":"default"` で送れば、元の iFC が push されて戻ります。
+`no-services` にすると、加入者 3 の iFC はどれも一致しなくなります。この利用者の短いメッセージは IP-SM-GW に届かず、呼も MMTel AS に届きません。同じ `PATCH` を `"service_profile":"default"` で送れば、元の iFC が push されて戻ります。終わったら、加入者 3 の UE を Ctrl+C で止めます。UE は登録を解除します。
 
 HSS が push するのは、登録中の利用者と、未登録の状態の利用者です。未登録の状態は、登録していない利用者への呼のために S-CSCF がプロファイルを持っているあいだを指します（6.6.1）。ほかの利用者については、加入を書くだけです。プロファイルは次の登録で届きます。push するのは、送ることになるユーザープロファイルが実際に変わったときだけです。前と同じサービスプロファイルを選ぶ `test_user` の変更では、送るものがありません。
 
@@ -742,7 +753,7 @@ docker compose run --no-deps --rm ue register --deregister-after 2s \
 
 運用者は、ノードが受け持っているものを切らずに、そのノードを運用から外せます。ノードは新しいものを受けず、始めたものは続け、それが無くなるのを待ちます。これをドレインと呼びます。商用の網は S-CSCF を複数台で動かし、どの台も利用者の状態を共有します。そのため、新しい仕事はほかの台へ行き、利用者は登録し直さなくて済みます。
 
-S-CSCF のノードはそのための保守用の API をポート 8085 で出しています。`deploy/compose/scscf.yaml` の `maintenance` の節にある待ち受けで、Prometheus が集める指標と同じ所です。この API はパスワードを求めないので、ポートはホストに公開していません。要求は S-CSCF のコンテナの中から送ります。S-CSCF の管理上の状態は TS 28.622 5.3.1 の値を取ります。`UNLOCKED` は新しい仕事を受け、`SHUTTINGDOWN` は持っているものだけを扱い、`LOCKED` は新しいものを何も受けません。shut down を送ると、S-CSCF は処理中のトランザクションがあるあいだは `SHUTTINGDOWN` になり、最後の 1 つが終わると `LOCKED` になります（ITU-T X.731 7.1.3）。
+S-CSCF のノードはそのための保守用の API をポート 8085 で出しています。`deploy/compose/scscf.yaml` の `maintenance` の節にある待ち受けで、Prometheus が集める指標と同じ所です。この API はパスワードを求めないので、ポートはホストに公開していません。要求は S-CSCF のコンテナの中から送ります。S-CSCF の管理上の状態は TS 28.622 5.3.1 の値を取ります。ITU-T X.731 8.1.1.3 では、`UNLOCKED` は利用者への仕事を認め、`SHUTTINGDOWN` は今ある利用だけを認め、`LOCKED` は利用者への仕事を禁じます。この S-CSCF は、`LOCKED` になったあとも、始めたものを終わらせます（手順 2 のあとの段落）。shut down を送ると、S-CSCF は処理中のトランザクションがあるあいだは `SHUTTINGDOWN` になり、最後の 1 つが終わると `LOCKED` になります（ITU-T X.731 7.1.3）。
 
 1. S-CSCF を shut down します。
 
@@ -968,7 +979,7 @@ HSS のノードも同じ保守用の API をポート 8085 で出していま�
  |              |              |               |<------------>|
 ```
 
-- HSS が DPR を送り、相手が DPA を返し、DPA を受け取った側が TCP の接続を閉じます（RFC 6733 5.4）。シーケンス図にあるのは Cx の 2 本です。IP-SM-GW と MMTel AS も Sh の接続を 1 本ずつ持っていて、そちらにも DPR が出るので、このやり取りは全部で 4 回です。`docker compose logs hss` には、そのあとに `stopped accepting connections` が出ます。
+- HSS が DPR を送り、相手が DPA を返し、DPA を受け取った側が TCP の接続を閉じます（RFC 6733 5.4）。シーケンス図にあるのは Cx の 2 本です。IP-SM-GW と MMTel AS も Sh の接続を 1 本ずつ持ち、サービスセンタも S6c の接続を 1 本持っています。そちらにも DPR が出るので、このやり取りは全部で 5 回です。`docker compose logs hss` には、そのあとに `stopped accepting connections` が出ます。
 - Wireshark では、`diameter.cmd.code == 282` で DPR と DPA が見られます。どの DPR も `Disconnect-Cause` AVP は `REBOOTING (0)` です。
 - I-CSCF と S-CSCF には、要求を受ける HSS が 1 台も無くなりました。`docker compose exec icscf wget -qO- http://127.0.0.1:8085/maintenance/v1/state` を見ると、I-CSCF の `"operational_state":"DISABLED"` が出ます。運用者は I-CSCF を外していませんが、HSS が無ければ I-CSCF は動けないためです。
 - どちらも Tc ごと、つまり 30 秒ごとに接続し直そうとして、lock が解けるまで断られます。`docker compose logs icscf` には、試すたびに `connection failed` が出ます。Wireshark では、`tcp.flags.reset == 1 && tcp.srcport == 3868` で、HSS が接続を断るときのリセットが見られます。
@@ -1079,7 +1090,7 @@ P-CSCF が扱うのは、自分を通って登録した UE だけです。IP の
 | Relayed-Charge、Service-Interact-Info | 消す | 消す | TS 24.229 4.4.17、4.4.18 |
 | Cellular-Network-Info | 残す | 要求から消す | TS 24.229 4.4.19 |
 
-UE から受けて転送する要求には、P-CSCF が自分の P-Charging-Vector を付けます（5.2.2.1 の 3 番目の項目、5.2.6.3.3 の手順 7）。UE にあてた要求では、向きが逆になります。P-CSCF はヘッダを消す前に icid-value と orig-ioi を保存しておき、UE の応答に自分の term-ioi と一緒に書き込みます（5.2.6.4.3 の 9 番目の項目、5.2.6.4.4 の 6 番目の項目）。1 つの通話を icid-value でたどる方法は、[音声通話の流れを追う](call.md) にあります。Wireshark で `sip.P-Charging-Vector && ip.src == 172.28.0.40 && ip.dst == 172.28.0.100` と入力しても、何も見つかりません。REGISTER への 401 と 200 も、P-Charging-Vector を付けずに UE に届きます。
+UE から受けて転送する要求には、P-CSCF が自分の P-Charging-Vector を付けます（5.2.2.1 の 3 番目の項目、5.2.6.3.3 の手順 7）。UE にあてた要求では、向きが逆になります。P-CSCF はヘッダを消す前に icid-value と、送る側の網を示す課金の識別子（IOI）である orig-ioi を保存しておき、UE の応答に、受ける側の網を示す自分の term-ioi と一緒に書き込みます（5.2.6.4.3 の 9 番目の項目、5.2.6.4.4 の 6 番目の項目）。1 つの通話を icid-value でたどる方法は、[音声通話の流れを追う](call.md) にあります。Wireshark で `sip.P-Charging-Vector && ip.src == 172.28.0.40 && ip.dst == 172.28.0.100` と入力しても、何も見つかりません。REGISTER への 401 と 200 も、P-Charging-Vector を付けずに UE に届きます。
 
 UE への応答の Reason は残します。アプリケーションサーバーがアナウンスを流してから通話を断るときは、理由を Reason に入れて発信者へ送るからです（TS 24.628 Annex G）。TS 24.229 4.4.1 は、ヘッダごとに信頼のドメインの境界が違ってよいとしています。
 
@@ -1121,9 +1132,9 @@ rm ue.exe
 | HSS。TS 29.228 6.2.2.1 | 誤りを返す PPA を受けても、登録の状態をそのままにする。S-CSCF が知らない利用者を未登録にすることも、SERVER_CHANGE で登録を解除することもしない。 | 送れなかった push のために、利用者の登録を取り上げないため。S-CSCF は次の登録でプロファイルを読み直し、知らない利用者のことは HSS に問い合わせ直す。 |
 | HSS。TS 29.228 6.5.2.3、6.5.2.4、6.5.2.5 | PPR が運ぶのはユーザープロファイルだけ。課金のアドレスも、変わった SIP Digest のパスワードも、PPR が運べるほかのユーザー情報も送らない。 | HSS は課金のアドレスを持たない。パスワードは、登録と登録のあいだ S-CSCF が持っていないので、新しい値で置き換えるものが無いため。 |
 | HSS。TS 29.228 8.1.1 | 登録中の利用者を別の S-CSCF の MAR が引き取ったとき、HSS は古い S-CSCF に RTR を送らない。 | I-CSCF はどの利用者にも同じ S-CSCF を選び、その S-CSCF が応答しなくてもほかの S-CSCF を選び直さないので、この網では利用者が別の S-CSCF に移らないため。古い S-CSCF は、期限が切れたときに自分で登録を終わらせる。8.1.1 はこの終わり方も認めていて、そのときの SAR を HSS は断る。 |
-| 利用者のプロファイル。TS 29.228 Annex E | サービスプロファイルは 1 つ。任意の要素は、規制の表示、公開サービス識別子の種類、iFC のほかに入れない。 | 試験用の加入者と PSI ユーザーにはそれ以上要らないため。 |
+| 利用者のプロファイル。TS 29.228 Annex E | サービスプロファイルは 1 つ。任意の要素は、規制の表示、公開サービス識別子の種類、iFC のほかに入れない。 | 試験用の加入者と、公開サービス識別子（PSI）を受け持つ PSI ユーザーには、それ以上要らないため。 |
 | HSS と S-CSCF。TS 23.228 4.3.3.4、4.2.7.2 | パブリックユーザ識別子は 1 つのプライベートユーザ識別子にだけ属し、複数の UE で共有できない。パブリックユーザ識別子への要求は、その識別子が持つただ 1 つの登録の、ただ 1 つの Contact に届く。S-CSCF はフォークしない。 | このプロジェクトの加入者は、それぞれ UE を 1 台だけ使うため。 |
-| iFC。TS 29.228 B.2.3、Annex E | SPT の SessionDescription、RegistrationType、ProfilePartIndicator、IncludeRegisterRequest、IncludeRegisterResponse を扱わない。 | SMS と MMTel AS の iFC には、どれも要らないため。RegistrationType は S-CSCF にとって任意の機能。 |
+| iFC。TS 29.228 B.2.3、Annex E | SessionDescription の SPT（iFC の条件の 1 つ）、RegistrationType、ProfilePartIndicator、IncludeRegisterRequest、IncludeRegisterResponse を扱わない。 | SMS と MMTel AS の iFC には、どれも要らないため。RegistrationType は S-CSCF にとって任意の機能。 |
 | S-CSCF。TS 24.229 5.4.1.7 | 第三者 REGISTER の To はいつも既定のパブリックユーザ識別子にする。Call-ID は毎回新しくする。応答の term-ioi は保存しない。 | どの識別子にするかは運用者が選べる。Call-ID を変えないには、利用者とサーバーごとに状態が要る。term-ioi は S-CSCF が課金の記録に使うもので、このプロジェクトのノードは課金の記録を作らないため。 |
 | S-CSCF。TS 24.229 5.4.0 | アプリケーションサーバーのアドレスを要求のたびに DNS で引く。最初の第三者 REGISTER を送ったアドレスは保存しない。 | アプリケーションサーバーの役割は、すべての台で共有する Store に状態を置くため。 |
 | IP-SM-GW。TS 24.341 5.3.3.2 | service-info に MSISDN が無いとき、PUR では利用者をパブリックユーザ識別子で示す。UE の REGISTER の IMSI は使わない。 | IMSI は message/sip の本文に入った UE の REGISTER から取るが、S-CSCF はその本文を送らないため。Sh はパブリックユーザ識別子も受け付ける（TS 29.328 Table 7.6.1）。 |
