@@ -52,7 +52,19 @@ func (p *PCSCF) Function() maintenance.Function {
 func (p *PCSCF) Manage(m *maintenance.ManagedFunction) { p.managed.Store(m) }
 
 // unlocked reports whether the operator lets the P-CSCF take new
-// registrations.
+// registrations. Only a REGISTER that would start or refresh one reads
+// it (registration in pcscf.go).
+//
+// SIMPLIFIED: ITU-T X.731 8.1.1.3. LOCKED prohibits the function from
+// serving its users, but a LOCKED P-CSCF serves the UEs registered
+// through it as a SHUTTINGDOWN one does: their requests, the requests
+// to them and their deregistrations. A shut down never meets them, as
+// it makes the P-CSCF LOCKED once the Store has forgotten the last of
+// their IP associations (X.731 7.1.3); only a lock with a UE registered
+// does. Such a UE moves to another P-CSCF when a REGISTER of its own
+// gets the 503 (TS 24.229 5.1.1.2.1), at the latest at its next
+// refresh, so refusing its other requests would cut its calls and short
+// messages until then.
 func (p *PCSCF) unlocked() bool {
 	m := p.managed.Load()
 	return m == nil || m.AdministrativeState() == maintenance.Unlocked
