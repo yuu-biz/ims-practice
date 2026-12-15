@@ -341,7 +341,7 @@ A network that wants barring to hold on the terminating side too can make the te
 
 Whichever value fits a network, running the AS on several instances means that the value takes effect only when every instance has failed.
 
-## What this explanation rests on
+## What the tests check
 
 The explanation of this chapter was checked against the following code and tests. Each test was run and passes as a Go test of this repository.
 

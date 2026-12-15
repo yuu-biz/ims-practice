@@ -25,7 +25,7 @@ The captures are written by the e2e scripts of each scenario (`scripts/e2e-regis
 
 ## Run the tests
 
-The tests that each chapter names in "What the tests check" or "What this explanation rests on" are Go tests. With Go on the host, run `GOTOOLCHAIN=auto go test -timeout 500s ./internal/<package>/ -run <name of the test>`; without it, use the Go in a container as the index of the guides shows. Each test runs IMS, or a part of it, in one process, and needs no network to be set up.
+The tests that each chapter names in "What the tests check" are Go tests. With Go on the host, run `GOTOOLCHAIN=auto go test -timeout 500s ./internal/<package>/ -run <name of the test>`; without it, use the Go in a container as the index of the guides shows. Each test runs IMS, or a part of it, in one process, and needs no network to be set up.
 
 ## Clean up
 

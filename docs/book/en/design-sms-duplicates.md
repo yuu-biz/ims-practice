@@ -385,7 +385,7 @@ This is a claim limited to kinds of failure. For example, it covers an OFA lost 
 - Pinning the SC to one instance fits a network where what an instance holds may wait, while it is down, until it is back. It needs neither a lease nor a shared store.
 - A shorter lease is for taking over the recipients of a stopped instance sooner. But the lease has to be longer than one attempt, so it cannot be shorter than the SC's wait for the TFA (90 seconds in this setup).
 
-## What this explanation rests on
+## What the tests check
 
 The explanation of this chapter was checked against the following code and tests. Each test was run and passes as a Go test of this repository.
 
