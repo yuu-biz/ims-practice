@@ -160,10 +160,10 @@ printf "PUT /oam/v1/subscriptions/001010000000005@ims.mnc001.mcc001.3gppnetwork.
 Subscribers パネルにその行が出ます。止めるまで登録したままでいる UE シミュレータで、この加入を登録します。
 
 ```sh
-docker compose run --no-deps -d --name lab-subscriber-ue ue register \
-  --impi 001010000000005@ims.mnc001.mcc001.3gppnetwork.org \
-  --impu sip:001010000000005@ims.mnc001.mcc001.3gppnetwork.org \
-  --password test-password-5
+docker compose run -d --name lab-subscriber-ue ue register \
+  -impi 001010000000005@ims.mnc001.mcc001.3gppnetwork.org \
+  -impu sip:001010000000005@ims.mnc001.mcc001.3gppnetwork.org \
+  -password test-password-5
 ```
 
 Registrations パネルに `sip:001010000000005@ims.mnc001.mcc001.3gppnetwork.org` の行が出ます。この識別子を選ぶと、その REGISTER のシーケンス図を描きます。

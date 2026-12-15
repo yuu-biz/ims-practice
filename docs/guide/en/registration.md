@@ -578,9 +578,9 @@ The first of these subscribers registers like any other, with the password of it
 
 ```sh
 docker compose run --rm ue register \
-  --impi 001010000000120@ims.mnc001.mcc001.3gppnetwork.org \
-  --impu sip:+12025550120@ims.mnc001.mcc001.3gppnetwork.org \
-  --password test-password-0120 --deregister-after 5s
+  -impi 001010000000120@ims.mnc001.mcc001.3gppnetwork.org \
+  -impu sip:+12025550120@ims.mnc001.mcc001.3gppnetwork.org \
+  -password test-password-0120 -deregister-after 5s
 ```
 
 The capture then holds the UAR, the MAR and the SAR of a subscriber that no configuration file of the deployment names. A file of lines with `"delete": true` removes them again.
@@ -685,10 +685,10 @@ printf "PATCH /subscriptions/001010000000002@ims.mnc001.mcc001.3gppnetwork.org H
 Subscriber 1 is now refused and subscriber 2 registers:
 
 ```sh
-docker compose run --no-deps --rm ue register --deregister-after 2s
-docker compose run --no-deps --rm ue register --deregister-after 2s \
-  --impi 001010000000002@ims.mnc001.mcc001.3gppnetwork.org \
-  --impu sip:+12025550102@ims.mnc001.mcc001.3gppnetwork.org --password test-password-2
+docker compose run --rm ue register -deregister-after 2s
+docker compose run --rm ue register -deregister-after 2s \
+  -impi 001010000000002@ims.mnc001.mcc001.3gppnetwork.org \
+  -impu sip:+12025550102@ims.mnc001.mcc001.3gppnetwork.org -password test-password-2
 ```
 
 To leave the deployment as the rest of this guide describes it, send the same `PATCH` with `"hss.admission":"all"`, which is the `previous` value of the record above, and take the mark off subscriber 2 with `{"test_user":false}`. `scripts/e2e-admission.sh` runs this scenario and reads the UAA and the 403 out of a capture of its own.

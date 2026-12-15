@@ -614,9 +614,9 @@ OAM は 1 件ずつ読み、送り、報告します。そのため、ファイ�
 
 ```sh
 docker compose run --rm ue register \
-  --impi 001010000000120@ims.mnc001.mcc001.3gppnetwork.org \
-  --impu sip:+12025550120@ims.mnc001.mcc001.3gppnetwork.org \
-  --password test-password-0120 --deregister-after 5s
+  -impi 001010000000120@ims.mnc001.mcc001.3gppnetwork.org \
+  -impu sip:+12025550120@ims.mnc001.mcc001.3gppnetwork.org \
+  -password test-password-0120 -deregister-after 5s
 ```
 
 キャプチャには、この構成のどの設定ファイルにも書いていない加入者の UAR、MAR、SAR が入ります。`"delete": true` の行を並べたファイルを送れば、また消せます。
@@ -721,10 +721,10 @@ printf "PATCH /subscriptions/001010000000002@ims.mnc001.mcc001.3gppnetwork.org H
 加入者 1 は断られ、加入者 2 は登録できます。
 
 ```sh
-docker compose run --no-deps --rm ue register --deregister-after 2s
-docker compose run --no-deps --rm ue register --deregister-after 2s \
-  --impi 001010000000002@ims.mnc001.mcc001.3gppnetwork.org \
-  --impu sip:+12025550102@ims.mnc001.mcc001.3gppnetwork.org --password test-password-2
+docker compose run --rm ue register -deregister-after 2s
+docker compose run --rm ue register -deregister-after 2s \
+  -impi 001010000000002@ims.mnc001.mcc001.3gppnetwork.org \
+  -impu sip:+12025550102@ims.mnc001.mcc001.3gppnetwork.org -password test-password-2
 ```
 
 この手順書のほかの節と同じ構成に戻すには、同じ `PATCH` を `"hss.admission":"all"` で送ります。上の記録にある `previous` の値です。加入者 2 の印も `{"test_user":false}` で外します。`scripts/e2e-admission.sh` は、この流れを動かして、UAA と 403 を自分のキャプチャから読みます。
