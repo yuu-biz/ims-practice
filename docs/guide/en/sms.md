@@ -269,7 +269,7 @@ The registration is the one of the registration guide, with one addition: the Co
 
 ### R2. The S-CSCF sends a third-party REGISTER
 
-Right after the 200 OK, the S-CSCF sends the third-party REGISTER described above to the IP-SM-GW (TS 24.229 5.4.1.7, 5.4.1.7A), with the user's MSISDN in `<service-info>`. The IP-SM-GW answers 200 OK with the binding in Contact (TS 24.341 5.3.3.2; RFC 3261 10.3, as table B.3-2 of TS 24.341 shows). It keeps the MSISDN with the subscription of R3, to name the user in the PUR of R5.
+Right after the 200 OK, the S-CSCF sends the third-party REGISTER described above to the IP-SM-GW (TS 24.229 5.4.1.7, 5.4.1.7A), with the user's MSISDN in `<service-info>`. The IP-SM-GW answers 200 OK with the binding in Contact (TS 24.341 5.3.3.2; RFC 3261 10.3, as table B.3-2 of TS 24.341 shows). It keeps the MSISDN with the subscription of R3, to name the user in the PUR of R5. The 200 OK goes back on the TCP connection that the REGISTER came over, and the third-party REGISTER, which is smaller than 1300 bytes, goes over UDP, so the capture can show the third-party REGISTER before the 200 OK.
 
 Like every response of the IP-SM-GW, the 200 OK repeats the P-Charging-Vector of the request and adds a term-ioi (TS 24.229 5.7.2).
 
@@ -721,7 +721,7 @@ An operator takes a node out of service without cutting what it serves: the node
 
 Everything the IP-SM-GW keeps past one SIP transaction is in its store: the deliveries that wait for a delivery report, each with the time at which it gives up on one, and its subscriptions to the registration states. A commercial network runs several instances of the IP-SM-GW behind the one name that the filter criteria give as the server, and DNS spreads the new requests over them. None of the stored state is tied to one instance, so a delivery report reaches whichever instance DNS leads it to, and so does a NOTIFY: the Contact of the SUBSCRIBE is that one name and not one node. An instance that the operator takes out of service therefore has only what is in its hands at that moment to finish.
 
-The node of the IP-SM-GW serves a maintenance API for this on port 8085, the listener of the `maintenance` section of `deploy/compose/ipsmgw.yaml`. The API asks for no password, so the port is not published on the host: send the requests from inside the container of the IP-SM-GW. The administrative state has the values of TS 28.622 5.3.1. `UNLOCKED` takes new work, `SHUTTINGDOWN` serves only what it has, and `LOCKED` takes nothing new.
+The node of the IP-SM-GW serves a maintenance API for this on port 8085, the listener of the `maintenance` section of `deploy/compose/ipsmgw.yaml`. The API asks for no password, so the port is not published on the host: send the requests from inside the container of the IP-SM-GW. The administrative state has the values of TS 28.622 5.3.1. In ITU-T X.731 8.1.1.3, `UNLOCKED` permits service to the users, `SHUTTINGDOWN` permits only the existing instances of use, and `LOCKED` prohibits service to the users. This IP-SM-GW refuses only the requests that start something new while it is not `UNLOCKED`, and still finishes what it has begun once it is `LOCKED` (the lists after step 2).
 
 1. Shut the IP-SM-GW down:
 

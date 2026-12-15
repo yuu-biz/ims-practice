@@ -276,7 +276,7 @@ REGISTER（第三者 REGISTER を含む）、MESSAGE とその応答、reg イ�
 
 ### R2. S-CSCF が第三者 REGISTER を送る
 
-200 OK を返した直後に、S-CSCF は前に説明した第三者 REGISTER を IP-SM-GW へ送ります（TS 24.229 5.4.1.7、5.4.1.7A）。`<service-info>` には利用者の MSISDN が入っています。IP-SM-GW は Contact に登録を並べた 200 OK を返します（TS 24.341 5.3.3.2、RFC 3261 10.3。TS 24.341 の表 B.3-2 の例も同じです）。MSISDN は R3 の購読と一緒に保存し、R5 の PUR で利用者を示すのに使います。
+200 OK を返した直後に、S-CSCF は前に説明した第三者 REGISTER を IP-SM-GW へ送ります（TS 24.229 5.4.1.7、5.4.1.7A）。`<service-info>` には利用者の MSISDN が入っています。IP-SM-GW は Contact に登録を並べた 200 OK を返します（TS 24.341 5.3.3.2、RFC 3261 10.3。TS 24.341 の表 B.3-2 の例も同じです）。MSISDN は R3 の購読と一緒に保存し、R5 の PUR で利用者を示すのに使います。200 OK は REGISTER が来た TCP の接続で返り、第三者 REGISTER は 1300 バイトより小さいので UDP で出ます。そのため、キャプチャでは第三者 REGISTER が 200 OK より先に見えることがあります。
 
 IP-SM-GW のほかの応答と同じく、この 200 OK は要求の P-Charging-Vector を繰り返し、term-ioi を追加します（TS 24.229 5.7.2）。
 
@@ -728,7 +728,7 @@ TFA のあとで、ID と一緒に持っている経路の問い合わせの MSI
 
 IP-SM-GW が 1 つの SIP トランザクションより長く持つものは、すべて保存先にあります。配達の報告を待っている配達と、報告をあきらめる時刻、それに利用者の登録状態への購読です。商用の網は、フィルタ条件がサーバーとして書く 1 つの名前の後ろに IP-SM-GW を何台も置き、DNS が新しい要求を振り分けます。保存先にあるものはどれも 1 台に結び付いていないので、配達の報告は DNS が導いた台に届き、NOTIFY も同じです。SUBSCRIBE の Contact はその 1 つの名前で、1 台を指していません。運用者が外した台に残るのは、その時点で手元にある仕事だけです。
 
-この操作のために、IP-SM-GW のノードはポート 8085 で保守用の API を出します。`deploy/compose/ipsmgw.yaml` の `maintenance` の節が決める待ち受けです。この API はパスワードを求めないので、ポートをホストに公開していません。要求は IP-SM-GW のコンテナの中から送ります。管理上の状態（administrative state）の値は TS 28.622 5.3.1 のものです。`UNLOCKED` は新しい仕事を受け、`SHUTTINGDOWN` は受け持っているものだけを扱い、`LOCKED` は何も受けません。
+この操作のために、IP-SM-GW のノードはポート 8085 で保守用の API を出します。`deploy/compose/ipsmgw.yaml` の `maintenance` の節が決める待ち受けです。この API はパスワードを求めないので、ポートをホストに公開していません。要求は IP-SM-GW のコンテナの中から送ります。管理上の状態（administrative state）の値は TS 28.622 5.3.1 のものです。ITU-T X.731 8.1.1.3 では、`UNLOCKED` は利用者への仕事を認め、`SHUTTINGDOWN` は今ある利用だけを認め、`LOCKED` は利用者への仕事を禁じます。この IP-SM-GW は、`UNLOCKED` でないあいだ新しいものを始める要求だけを拒否し、`LOCKED` になったあとも、始めたものを終わらせます（手順 2 のあとの一覧）。
 
 1. IP-SM-GW を shut down します。
 
