@@ -12,6 +12,11 @@ class FindsTheRules(unittest.TestCase):
         self.assertEqual(check_japanese.findings("手順書のシーケンス図を見ます。`ladder` の行。\n"), [])
         self.assertEqual(check_japanese.findings("「ラダー図」とは呼びません。\n"), [])
 
+    def test_a_control_character_left_for_a_code_span(self):
+        self.assertEqual(len(check_japanese.findings("P-Served-User に \x000\x01 を入れます。\n")), 1)
+        self.assertEqual(len(check_japanese.findings("```\n\x000\x01\n```\n")), 1)
+        self.assertEqual(check_japanese.findings("表\tの中のタブ。\n"), [])
+
 
 if __name__ == "__main__":
     unittest.main()
