@@ -301,9 +301,10 @@ OSS                                OAM                       S-CSCF             
 
 ## ノードが応答しないとき: unreliableAlarmScope
 
-OAM は、ノードのアラームのコピーを持ちません。ノードが応答しなければ、OAM にはそのノードがどのアラームを持つかがわからないので、一覧のその部分は信頼できないと示します（TS 28.111 6.11）。MRFP のコンテナを一時停止して、プロセスを終わらせずに応答しないようにします。
+OAM は、ノードのアラームのコピーを持ちません。ノードが応答しなければ、OAM にはそのノードがどのアラームを持つかがわからないので、一覧のその部分は信頼できないと示します（TS 28.111 6.11）。MRFP のコンテナを一時停止して、プロセスを終わらせずに応答しないようにします。前の節の手順 6 で購読を消したので、先に購読し直します。購読が無いと通知は届きません。
 
 ```sh
+docker compose exec oss oss subscribe
 docker compose pause mrfp
 ```
 
@@ -336,7 +337,12 @@ docker compose exec oss oss alarms
 docker compose unpause mrfp
 ```
 
-MRFP が次に応答すると、OSS に同じ `href` の `notifyAlarmListRebuilt` が届きます。`reason` は `System-NE communication error`、`alarmListAlignmentRequirement` は `ALIGNMENT_REQUIRED` で、一覧から `unreliableAlarmScope` が消えます。`ALIGNMENT_REQUIRED` は、その部分の変化に通知していないものがあることを OSS に伝えます（TS 28.111 8.5.2）。OSS は、`contains(objectInstance,"ManagedElement=mrfp")` の `filter` で、その部分を読み直します。
+MRFP が次に応答すると、OSS に同じ `href` の `notifyAlarmListRebuilt` が届きます。`reason` は `System-NE communication error`、`alarmListAlignmentRequirement` は `ALIGNMENT_REQUIRED` で、一覧から `unreliableAlarmScope` が消えます。`ALIGNMENT_REQUIRED` は、その部分の変化に通知していないものがあることを OSS に伝えます（TS 28.111 8.5.2）。OSS は、その部分を `objectInstance` で選ぶ filter で読み直します。書き方は前の節と同じ形です。
+
+```sh
+docker compose exec oss oss alarms -filter \
+  '/AlarmList[id="1"]/attributes/alarmRecords/*[contains(objectInstance,"ManagedElement=mrfp")]'
+```
 
 OAM が `ALIGNMENT_REQUIRED` の `notifyAlarmListRebuilt` を送るのは、ほかに 3 つの場合です。どれも、通知していない変化があるためです。
 

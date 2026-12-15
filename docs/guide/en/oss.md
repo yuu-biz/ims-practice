@@ -301,9 +301,10 @@ Near the bottom, acknowledgement and recovery arrive as separate notifications. 
 
 ## When a node does not answer: unreliableAlarmScope
 
-The OAM keeps no copy of the alarms of a node. When a node does not answer, the OAM cannot say which alarms it holds, so it says that its part of the list is unreliable (TS 28.111 6.11). Pause the container of the MRFP, so that it stops answering without its process ending:
+The OAM keeps no copy of the alarms of a node. When a node does not answer, the OAM cannot say which alarms it holds, so it says that its part of the list is unreliable (TS 28.111 6.11). Pause the container of the MRFP, so that it stops answering without its process ending. Step 6 of the previous section ended the subscription, so subscribe again first, or no notification comes:
 
 ```sh
+docker compose exec oss oss subscribe
 docker compose pause mrfp
 ```
 
@@ -336,7 +337,12 @@ The records of the MRFP are not in the answer at all: they are unknown, not abse
 docker compose unpause mrfp
 ```
 
-At its next answer the OSS gets `notifyAlarmListRebuilt` about the same `href`, with `reason` `System-NE communication error` and `alarmListAlignmentRequirement` `ALIGNMENT_REQUIRED`, and `unreliableAlarmScope` leaves the list. `ALIGNMENT_REQUIRED` tells the OSS that changes of that part were not notified (TS 28.111 8.5.2), so it reads the part again, with a `filter` on `contains(objectInstance,"ManagedElement=mrfp")`.
+At its next answer the OSS gets `notifyAlarmListRebuilt` about the same `href`, with `reason` `System-NE communication error` and `alarmListAlignmentRequirement` `ALIGNMENT_REQUIRED`, and `unreliableAlarmScope` leaves the list. `ALIGNMENT_REQUIRED` tells the OSS that changes of that part were not notified (TS 28.111 8.5.2), so it reads the part again, with a filter in the form of the previous section that selects the records by their `objectInstance`:
+
+```sh
+docker compose exec oss oss alarms -filter \
+  '/AlarmList[id="1"]/attributes/alarmRecords/*[contains(objectInstance,"ManagedElement=mrfp")]'
+```
 
 The OAM sends `notifyAlarmListRebuilt` with `ALIGNMENT_REQUIRED` in three more cases, each time because some changes were not notified:
 
