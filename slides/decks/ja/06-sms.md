@@ -185,7 +185,7 @@ events:
     proto: SIP
     fields:
       - Subscription-State: "`active`"
-      - 本文: reginfo。連絡先に `<unknown-param name="+g.3gpp.smsip">`
+      - 本文: reginfo。登録先に `<unknown-param name="+g.3gpp.smsip">`
   - id: inotify-ok
     msg: 200 OK
     from: ipsmgw
@@ -193,10 +193,10 @@ events:
     proto: SIP
     note: (NOTIFY)
   - id: ipsmgw-check
-    do: SMS を受けられる連絡先を探す
+    do: SMS を受けられる登録先を探す
     at: ipsmgw
     fields:
-      - 探すもの: "`+g.3gpp.smsip` を持つ active の連絡先"
+      - 探すもの: "`+g.3gpp.smsip` を持つ active の登録先"
       - あれば: HSS に自分を登録する
       - 無ければ: PUR を送らない
   - id: udr
@@ -572,12 +572,12 @@ events:
       - 着信側の条件: 無い。UE 2 宛ての MESSAGE は優先度 1 のセッションケースに当たらない
       - あると: IP-SM-GW が送った MESSAGE が IP-SM-GW に戻り、ループになる
   - id: scscf-mt
-    do: 着信側の条件と連絡先を調べる
+    do: 着信側の条件と登録先を調べる
     at: scscf
     fields:
       - 着信側の iFC: UE 2 宛ての MESSAGE に一致するものは無い
-      - Accept-Contact: UE 2 の連絡先は `+g.3gpp.smsip` を持つので残る
-      - Request-Disposition: "`no-fork` 連絡先を 1 つだけ選ぶ"
+      - Accept-Contact: UE 2 の登録先は `+g.3gpp.smsip` を持つので残る
+      - Request-Disposition: "`no-fork` 登録先を 1 つだけ選ぶ"
   - id: m3a-ue2-p
     msg: 200 OK
     from: ue2
@@ -2157,12 +2157,12 @@ steps:
     checkpoint: true
     text: NOTIFY は IP-SM-GW へ直接届きます。SUBSCRIBE への 200 OK は I-CSCF を通るので、NOTIFY との順は決まっていません。
   - id: check
-    title: SMS を受けられる連絡先を探す
+    title: SMS を受けられる登録先を探す
     show: [inotify-ok, ipsmgw-check]
     active: ipsmgw-check
     focus: [ipsmgw]
     checkpoint: true
-    text: IP-SM-GW は 200 OK を返し、`+g.3gpp.smsip` を持つ active の連絡先を探します。
+    text: IP-SM-GW は 200 OK を返し、`+g.3gpp.smsip` を持つ active の登録先を探します。
   - id: udr
     title: 利用者の IMSI を読む（R5、UDR と UDA）
     only: [udr, uda]
@@ -2448,7 +2448,7 @@ steps:
 
 ```ims-scene
 id: mt
-lead: UE 2 への MESSAGE も I-CSCF から入ります。S-CSCF は登録の機能タグで送る連絡先を選びます。
+lead: UE 2 への MESSAGE も I-CSCF から入ります。S-CSCF は登録の機能タグで送る登録先を選びます。
 steps:
   - id: send
     title: IP-SM-GW が MESSAGE を送る（8）
@@ -2457,13 +2457,13 @@ steps:
     checkpoint: true
     text: 宛先は UE 2 の tel URI です。I-CSCF が LIR で UE 2 の S-CSCF を見つけます。
   - id: scscf
-    title: S-CSCF が条件と連絡先を調べる（9）
+    title: S-CSCF が条件と登録先を調べる（9）
     hide: [lir-m3, lia-m3]
     show: [m3-i-s, scscf-mt]
     active: scscf-mt
     focus: [scscf]
     text: |
-      Accept-Contact を、UE 2 が登録した連絡先のパラメータと照らし合わせます。
+      Accept-Contact を、UE 2 が持つ登録先のパラメータと照らし合わせます。
       `+g.3gpp.smsip` を登録していない UE なら一致せず、S-CSCF は 480 を返します。
   - id: ue2
     title: MESSAGE が UE 2 に届く

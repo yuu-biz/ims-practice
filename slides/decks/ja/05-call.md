@@ -367,7 +367,7 @@ events:
       - Require: "`100rel` と `precondition`"
       - RSeq: 信頼性のある暫定応答の番号
       - プリコンディション: "両端ともリソースがある。`a=conf` は無い"
-      - To のタグ、Contact、Record-Route: 初期ダイアログができる
+      - To のタグ、Contact、Record-Route: early dialog ができる
   - id: mod2-put
     msg: PUT .../terminations/access
     from: pcscf
@@ -1673,7 +1673,7 @@ steps:
 | 183 の SDP | アンサー。PCMU と、UE 2 のアドレスとポート。 |
 | 183 の Require と RSeq | `100rel` と `precondition`。信頼性のある暫定応答。 |
 | 183 のプリコンディション | 両端ともリソースがある。`a=conf` は無い。 |
-| 183 の To のタグ、Contact、Record-Route | 初期ダイアログができる。 |
+| 183 の To のタグ、Contact、Record-Route | early dialog ができる。 |
 | UE 1 に届いた 183 の SDP | P-CSCF が 2 回書き換えている。中継ノードを指す。 |
 
 - 183 は INVITE の Via をたどって戻るので、Record-Route を付けない I-CSCF も通ります。I-CSCF を通らないのは、このあとダイアログの中で送る要求です。

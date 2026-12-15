@@ -2178,8 +2178,8 @@ This deck is written to be read. The steps to see the same flow in a capture of 
 - Cleaning up is in the guide's ["Clean up"](../../../docs/guide/en/registration.md#clean-up).
 
 ```sh
-docker compose --profile ue --profile phones --profile volte down -v --remove-orphans
-docker compose --profile ue down --rmi all -v --remove-orphans
+docker compose --profile ue --profile phones --profile volte --profile oss down -v --remove-orphans
+docker compose --profile ue --profile phones --profile volte --profile oss down --rmi all -v --remove-orphans
 ```
 
 The first line stops the nodes and the UEs and removes the volumes, but keeps the images, so the system of the call deck starts without building again. The second removes the images too. Both remove the stored data of the volumes with `-v`; the captures stay.

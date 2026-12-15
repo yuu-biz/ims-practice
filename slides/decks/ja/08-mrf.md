@@ -68,7 +68,7 @@ events:
     to: mmtel
     proto: SIP
     fields:
-      - SDP: "MRFP（172.28.0.86）の offer。PCMU、`sendonly`"
+      - SDP: "MRFP（172.28.0.86）のオファー。PCMU、`sendonly`"
   - {id: an-183-as-s, msg: "183", from: mmtel, to: scscf, proto: SIP}
   - {id: an-183-s-p, msg: "183", from: scscf, to: pcscf, proto: SIP}
   - id: an-183-p-ue
@@ -80,7 +80,7 @@ events:
     fields:
       - Require: "`100rel`"
       - P-Early-Media: "`sendonly`。early media を認める（RFC 5009）"
-      - SDP: UE 1 の offer への、MRFP の SDP の answer
+      - SDP: UE 1 のオファーへの、MRFP の SDP のアンサー
   - id: an-ack
     msg: ACK
     from: mmtel
@@ -88,7 +88,7 @@ events:
     proto: SIP
     note: (M)
     fields:
-      - SDP: "answer。UE 1 のメディアで `recvonly`"
+      - SDP: "アンサー。UE 1 のメディアで `recvonly`"
   - id: an-play
     do: notice を流し始める
     at: mrfp
@@ -129,7 +129,7 @@ events:
     fields:
       - Require: "`100rel`"
       - P-Early-Media: "`sendonly`。early media を認める（RFC 5009）"
-      - SDP: UE 1 の offer への、MRFP の SDP の answer
+      - SDP: UE 1 のオファーへの、MRFP の SDP のアンサー
   - id: an-c1-prack
     msg: PRACK
     from: ue1
@@ -181,7 +181,7 @@ events:
     to: mmtel
     proto: SIP
     fields:
-      - SDP: MRFP の offer
+      - SDP: MRFP のオファー
   - {id: cat-inv-as-s, msg: INVITE, from: mmtel, to: scscf, proto: SIP}
   - {id: cat-inv-s-p, msg: INVITE, from: scscf, to: pcscf, proto: SIP}
   - {id: cat-inv-p-ue, msg: INVITE, from: pcscf, to: ue2, proto: SIP, note: (C3)}
@@ -251,7 +251,7 @@ events:
     fields:
       - 応答: "`mmtel.ims.mnc001.mcc001.3gppnetwork.org` の 5060 番"
   - {id: psi-sub-s-f, msg: SUBSCRIBE, from: scscf, to: focus, proto: SIP}
-  # フォーカスと混ぜ合わせ
+  # フォーカスと混合
   - id: mix-conf
     msg: INVITE
     from: focus
@@ -260,7 +260,7 @@ events:
     note: (参加者ごと)
     fields:
       - Request-URI: "`sip:conf=conf-o47ha7ifxyni@mrfc...`"
-      - 最初の INVITE: 混ぜ合わせを作る
+      - 最初の INVITE: 混合を作る
       - そのあとの INVITE: ターミネーションを追加する
   - {id: mix-up-1, msg: RTP, from: phone1, to: agw, proto: RTP}
   - {id: mix-up-2, msg: RTP, from: phone2, to: agw, proto: RTP}
@@ -303,7 +303,7 @@ events:
     note: (M1)
     fields:
       - Request-URI: "`sip:conf=conf-o47ha7ifxyni@mrfc...`"
-      - SDP: phone1 の offer。最初の `conf=` が混ぜ合わせを作る
+      - SDP: phone1 のオファー。最初の `conf=` が混合を作る
   - id: cf-200
     msg: 200 OK
     from: focus
@@ -352,7 +352,7 @@ events:
     proto: SIP
     note: (M2)
     fields:
-      - SDP: MRFP の新しいターミネーションの offer
+      - SDP: MRFP の新しいターミネーションのオファー
   - id: cf-inv2
     msg: INVITE
     from: focus
@@ -361,7 +361,7 @@ events:
     note: (S-CSCF と P-CSCF 経由)
     fields:
       - Replaces: phone2 と phone1 の通話
-      - SDP: MRFP の offer
+      - SDP: MRFP のオファー
   - id: cf-183
     msg: "183"
     from: phone2
@@ -369,7 +369,7 @@ events:
     proto: SIP
     note: (P-CSCF と S-CSCF 経由)
     fields:
-      - SDP: phone2 の answer。プリコンディションを使うので信頼性のある 183
+      - SDP: phone2 のアンサー。プリコンディションを使うので信頼性のある 183
   - id: cf-bye
     msg: BYE
     from: phone2
@@ -383,7 +383,7 @@ events:
     proto: SIP
     note: (M2)
     fields:
-      - SDP: phone2 が 183 で返した answer（RFC 3262 5）
+      - SDP: phone2 が 183 で返したアンサー（RFC 3262 5）
   - id: cf-notify
     msg: NOTIFY
     from: focus
@@ -437,7 +437,7 @@ events:
     proto: SIP
     fields:
       - Request-URI: "`sip:conf=conf-o47ha7ifxyni@mrfc...`"
-      - SDP: phone2 の offer
+      - SDP: phone2 のオファー
   - {id: rj-conf-200, msg: 200 OK, from: mrfc, to: focus, proto: SIP}
   - id: rj-200-f-s
     msg: 200 OK
@@ -446,7 +446,7 @@ events:
     proto: SIP
     fields:
       - Contact: "`<sip:conf-o47ha7ifxyni@conf...>;isfocus`"
-      - SDP: MRFP の answer
+      - SDP: MRFP のアンサー
   - {id: rj-200-s-as, msg: 200 OK, from: scscf, to: mmtel, proto: SIP}
   - {id: rj-200-as-s, msg: 200 OK, from: mmtel, to: scscf, proto: SIP}
   - {id: rj-200-s-p, msg: 200 OK, from: scscf, to: pcscf, proto: SIP}
@@ -504,12 +504,12 @@ steps:
     title: UE と MRFP の RTP は IMS-AGW を通る
     show: [media-ue, media-mrfp]
     focus: [agw, mrfp]
-    text: MRFP は IMS-AGW と同じ中継に、音声ガイダンスと混ぜ合わせを加えたものです。
+    text: MRFP は IMS-AGW と同じ中継に、音声ガイダンスと混合を加えたものです。
 ```
 
-- CSCF は経路を決め、付加サービスのデッキの AS は通話を変えます。どちらも音声は作りません。IMS の中で自分からメディアを作るノードが MRF です（TS 23.228 4.7）。音声ガイダンス、トーン、会議の混ぜ合わせた音声を作ります。
+- CSCF は経路を決め、付加サービスのデッキの AS は通話を変えます。どちらも音声は作りません。IMS の中で自分からメディアを作るノードが MRF です（TS 23.228 4.7）。音声ガイダンス、トーン、会議の混合した音声を作ります。
 - **MRFC** は SIP を話します。AS が INVITE でサービスを頼むと、MRFC はそれに要るメディアのリソースを決めます。
-- **MRFP** は RTP を扱います。ターミネーションに音声を流し、複数のターミネーションの音声を足し合わせて、それぞれに混ぜ合わせた音声を返します（TS 23.333 6.2.9）。
+- **MRFP** は RTP を扱います。ターミネーションに音声を流し、複数のターミネーションの音声を足し合わせて、それぞれに混合した音声を返します（TS 23.333 6.2.9）。
 
 ```text
   S-CSCF --- MMTel AS ---(Mr', SIP)--- MRFC
@@ -519,7 +519,7 @@ steps:
   UE --- P-CSCF --- agw -----(RTP)---- MRFP
 ```
 
-- MRFP は、P-CSCF のメディアゲートウェイ（agw）と同じ中継に、音声ガイダンスと混ぜ合わせを加えたものです。UE と MRFP の間の RTP は agw を通ります。
+- MRFP は、P-CSCF のメディアゲートウェイ（agw）と同じ中継に、音声ガイダンスと混合を加えたものです。UE と MRFP の間の RTP は agw を通ります。
 
 > 手順書 [「MRF とは」](../../../docs/guide/ja/mrf.md#mrf-とは)
 
@@ -543,12 +543,12 @@ steps:
     show: [an-annc]
     text: 音声ガイダンスを頼む INVITE には SDP が付きません。
   - id: offer
-    title: MRFC が MRFP の offer を返す
+    title: MRFC が MRFP のオファーを返す
     show: [an-annc-200]
     checkpoint: true
-    text: MRFC は MRFP のターミネーションの offer を 200 に入れて返します。
+    text: MRFC は MRFP のターミネーションのオファーを 200 に入れて返します。
   - id: early
-    title: AS が発信者の offer に MRFP の SDP を返す
+    title: AS が発信者のオファーに MRFP の SDP を返す
     show: [an-183-as-s, an-183-s-p, an-183-p-ue]
     active: an-183-p-ue
     checkpoint: true
@@ -560,7 +560,7 @@ steps:
     show: [an-ack, an-play]
     active: an-play
     detail: [an-ack, an-play]
-    text: AS は answer を ACK に入れます。MRFP は ACK のあとで流し始めます。
+    text: AS はアンサーを ACK に入れます。MRFP は ACK のあとで流し始めます。
   - id: rtp
     title: MRFP の音声が IMS-AGW に届く
     show: [an-rtp-p-agw]
@@ -578,9 +578,9 @@ steps:
       こうして AS は、発信者が受け取れるようになってから再生を始められます。
 ```
 
-- 音声ガイダンスを頼む INVITE には SDP が付きません。そのため MRFC は MRFP のターミネーションの offer を 200 に入れて返し、AS は answer を ACK に入れます。
+- 音声ガイダンスを頼む INVITE には SDP が付きません。そのため MRFC は MRFP のターミネーションのオファーを 200 に入れて返し、AS はアンサーを ACK に入れます。
 - MRFP は ACK を受けてから流し始め（TS 24.229 5.8.2.2.1）、終わりのある再生が済むと MRFC が BYE でダイアログを終えます（5.8.3.2.1）。こうして AS は、発信者が受け取れるようになってから再生を始められます。
-- 通話に応答する前に発信者へ音声を届けるため、AS は発信者の offer への answer として MRFP の SDP を自分から返し、`P-Early-Media: sendonly` で early media を認めます（RFC 5009）。TS 24.628 Annex G のゲートウェイのモデルです。
+- 通話に応答する前に発信者へ音声を届けるため、AS は発信者のオファーへのアンサーとして MRFP の SDP を自分から返し、`P-Early-Media: sendonly` で early media を認めます（RFC 5009）。TS 24.628 Annex G のゲートウェイのモデルです。
 - 発信者の UE は、自分の呼び出し音の代わりに届いた音声を流します（TS 24.628 4.7.2.1）。
 
 フィルタは `sip.P-Early-Media` です。
@@ -611,7 +611,7 @@ steps:
     show: [an-annc, an-annc-200]
     active: an-annc-200
     detail: [an-annc, an-annc-200]
-    text: SDP の無い INVITE に、MRFC が MRFP の offer で応答します。
+    text: SDP の無い INVITE に、MRFC が MRFP のオファーで応答します。
   - id: early
     title: 183 で MRFP の SDP が UE 1 に届く
     show: [an-c1-183]
@@ -642,10 +642,10 @@ steps:
 UE 1, P-CSCF, MMTel AS, MRFC
 UE 1 -> P-CSCF -> MMTel AS: INVITE // C1
 MMTel AS -> MRFC: INVITE annc、SDP なし // M
-MMTel AS <-- MRFC: 200、MRFP の offer
+MMTel AS <-- MRFC: 200、MRFP のオファー
 UE 1 <-- P-CSCF <-- MMTel AS: 183、P-Early-Media // C1
 UE 1 -> P-CSCF -> MMTel AS: PRACK
-MMTel AS -> MRFC: ACK、answer を入れて再生が始まる
+MMTel AS -> MRFC: ACK、アンサーを入れて再生が始まる
 MMTel AS <-- MRFC: BYE、notice を流し終えた
 UE 1 <-- P-CSCF <-- MMTel AS: 603、Reason cause=603
 ```
@@ -740,7 +740,7 @@ steps:
 | --- | --- |
 | UE 2 の AS の UDR | Service-Indication は `Customized-Alerting-Tone`。着信のたびに読みます。 |
 | AS から MRFC への INVITE | `play=/provisioned/cat1;repeat=forever`。UE 2 への INVITE より前に送ります。 |
-| UE 1 に届く 183 | UE 2 の answer が、プリコンディションの表とともにそのまま届きます。 |
+| UE 1 に届く 183 | UE 2 のアンサーが、プリコンディションの表とともにそのまま届きます。 |
 | UE 2 の 180 のあとの UPDATE | `P-Early-Media: sendonly` と、`a=content:g.3gpp.cat` の付いた MRFP の SDP。 |
 | 応答のとき | MRFC への BYE と、200 の前に UE 1 のメディアを UE 2 へ移す UPDATE。 |
 
@@ -769,9 +769,9 @@ steps:
       phone1 は応答済みの通話を 2 つ持っていて、**Merge** を押します。
       ファクトリの URI も PSI で、作る人のほかの発信と同じく、発信側のフィルタ条件で AS に届きます。
   - id: m1
-    title: フォーカスが MRFC に混ぜ合わせを頼む
+    title: フォーカスが MRFC に混合を頼む
     show: [cf-m1]
-    text: 最初の `conf=` の INVITE が混ぜ合わせを作ります。phone1 の offer を、そのまま MRFC に渡します。
+    text: 最初の `conf=` の INVITE が混合を作ります。phone1 のオファーを、そのまま MRFC に渡します。
   - id: focus
     title: 会議の URI が isfocus の Contact で phone1 に届く
     show: [cf-200]
@@ -787,10 +787,10 @@ steps:
 | 段階 | 見どころ |
 | --- | --- |
 | 1 | 会議ファクトリの URI `sip:mmtel@conf-factory...` への INVITE。 |
-| 2 | AS は `conf=` と phone1 の offer で MRFC に頼み、`isfocus` を付けた会議の URI を Contact に入れて phone1 に応答します。 |
+| 2 | AS は `conf=` と phone1 のオファーで MRFC に頼み、`isfocus` を付けた会議の URI を Contact に入れて phone1 に応答します。 |
 | 3 | phone1 がその会議の URI を SUBSCRIBE します。Event は `conference` です。 |
 | 4 | 相手ごとの REFER。Refer-To には、phone1 とその相手の通話を置き換える Replaces が入ります。 |
-| 5 | フォーカスは、その Replaces と MRFP の新しい offer を付けて相手に INVITE します。相手は置き換えられた通話を BYE で終えます。 |
+| 5 | フォーカスは、その Replaces と MRFP の新しいオファーを付けて相手に INVITE します。相手は置き換えられた通話を BYE で終えます。 |
 
 > 手順書 [「3 人の会議」](../../../docs/guide/ja/mrf.md#3-人の会議)
 
@@ -859,25 +859,25 @@ steps:
     show: [cf-m2, cf-m2-200]
     active: cf-m2-200
     detail: [cf-m2, cf-m2-200]
-    text: 2 つ目からの `conf=` の INVITE は、混ぜ合わせにターミネーションを追加します。SDP の無い INVITE なので、MRFC が offer を返します。
+    text: 2 つ目からの `conf=` の INVITE は、混合にターミネーションを追加します。SDP の無い INVITE なので、MRFC がオファーを返します。
   - id: invite
     title: フォーカスが Replaces を付けて phone2 を招く
     show: [cf-inv2]
     checkpoint: true
     text: フォーカスはこの INVITE を S-CSCF に送り、S-CSCF が利用者の発信と同じように送り先を決めます。
   - id: answer
-    title: phone2 が 183 で answer を返す
+    title: phone2 が 183 でアンサーを返す
     show: [cf-183]
-    text: phone2 もプリコンディションを使うので、MRFP の offer への answer を信頼性のある 183 で返します。200 には SDP を付けません。
+    text: phone2 もプリコンディションを使うので、MRFP のオファーへのアンサーを信頼性のある 183 で返します。200 には SDP を付けません。
   - id: replaced
     title: phone2 が置き換えられた通話を終える
     show: [cf-bye]
     checkpoint: true
     text: Replaces が指していた phone1 との通話を、phone2 が BYE で終えます。
   - id: ack
-    title: フォーカスが phone2 の answer を MRFC に渡す
+    title: フォーカスが phone2 のアンサーを MRFC に渡す
     show: [cf-m2-ack]
-    text: 183 で届いた answer を、M2 の ACK に入れます（RFC 3262 5）。
+    text: 183 で届いたアンサーを、M2 の ACK に入れます（RFC 3262 5）。
   - id: notify
     title: phone1 に会議の状態が届く
     show: [cf-notify]
@@ -894,7 +894,7 @@ steps:
 
 ---
 
-## フォーカスと混ぜ合わせ
+## フォーカスと混合
 
 ```ims-scene
 id: mix
@@ -915,7 +915,7 @@ steps:
     title: IMS-AGW が 3 本の RTP を MRFP に送る
     show: [mix-up-agw]
     detail: []
-    text: 混ぜ合わせるのは MRFP です。IMS-AGW は中継するだけです。
+    text: 混合するのは MRFP です。IMS-AGW は中継するだけです。
   - id: frames
     title: MRFP が 3 人の 20 ms をそろえる
     open: mrfp
@@ -946,9 +946,9 @@ steps:
 ```
 
 - AS は会議のフォーカスであり、通知サービスでもあります（TS 24.147 4）。参加者それぞれとダイアログを持ち、参加者のメディアのために MRFC とのダイアログも持ちます。
-- MRFC は最初の `conf=` の INVITE で混ぜ合わせを作り、そのあとの INVITE ごとにターミネーションを追加します。MRFP は、それぞれの参加者にほかの参加者から届いた音声の和を送ります（TS 23.333 6.2.9）。
-- 招かれた相手もプリコンディションを使うので、それぞれが MRFP の offer への answer を信頼性のある 183 で返し、200 には SDP を付けません。AS はその answer を ACK に入れて MRFC に渡します（RFC 3262 5）。
-- キャプチャでは、MRFP から agw への 3 つのストリームと、その逆の 3 つが見えます。ある参加者が受け取る混ぜ合わせた音声は、どの参加者 1 人のトーンよりも大きくなります。
+- MRFC は最初の `conf=` の INVITE で混合を作り、そのあとの INVITE ごとにターミネーションを追加します。MRFP は、それぞれの参加者にほかの参加者から届いた音声の和を送ります（TS 23.333 6.2.9）。
+- 招かれた相手もプリコンディションを使うので、それぞれが MRFP のオファーへのアンサーを信頼性のある 183 で返し、200 には SDP を付けません。AS はそのアンサーを ACK に入れて MRFC に渡します（RFC 3262 5）。
+- キャプチャでは、MRFP から agw への 3 つのストリームと、その逆の 3 つが見えます。ある参加者が受け取る混合した音声は、どの参加者 1 人のトーンよりも大きくなります。
 - 会議は作った人が抜けると終わります（TS 24.147 5.3.2.7）。phone1 が切ると、AS は phone2 と phone3 に BYE を送り、参加者ごとの MRFC とのダイアログにも BYE を送ります。
 
 > 手順書 [「3 人の会議」](../../../docs/guide/ja/mrf.md#3-人の会議)
@@ -1050,8 +1050,8 @@ steps:
 | `sip:annc@...;play=/provisioned/cat1;repeat=forever` | AS がダイアログを終えるまで `cat1` を流し続けます。 |
 | `sip:conf=conf-pcn6hpat5alr@mrfc...` | その会議に加わります。最初の INVITE が会議を作ります。 |
 
-- サービスは Request-URI の user part で指定します。`annc` は再生、`conf=` は会議への参加です。`play=` は MRFP の設定にあるファイルの名前です。
-- 最初の `conf=` の INVITE が混ぜ合わせを作り、そのあとの INVITE はそこにターミネーションを追加します。
+- サービスは Request-URI のユーザー部で指定します。`annc` は再生、`conf=` は会議への参加です。`play=` は MRFP の設定にあるファイルの名前です。
+- 最初の `conf=` の INVITE が混合を作り、そのあとの INVITE はそこにターミネーションを追加します。
 
 フィルタは `sip.r-uri contains "annc@"` と `sip.r-uri contains "conf="` です。
 
@@ -1137,13 +1137,13 @@ steps:
 
 | 場所 | 主なもの |
 | --- | --- |
-| MRFC | PCMU だけで、トランスコードをしない。PCMU の無い offer には Warning を付けた 488 を返す。用意してある音声だけを流し、Cr が無い。Contact はその台の URI で、GRUU ではない。 |
-| MRFP | 混ぜ合わせは PCMU だけを扱い、ジッタのためには参加者ごとに、パケットの間隔から見込める量のほかに 40 ms までしかためない。CSRC の一覧を書かず、RTCP も送らない。 |
+| MRFC | PCMU だけで、トランスコードをしない。PCMU の無いオファーには Warning を付けた 488 を返す。用意してある音声だけを流し、Cr が無い。Contact はその台の URI で、GRUU ではない。 |
+| MRFP | 混合は PCMU だけを扱い、ジッタのためには参加者ごとに、パケットの間隔から見込める量のほかに 40 ms までしかためない。CSRC の一覧を書かず、RTCP も送らない。 |
 | AS。呼び出し音 | プリコンディションの付いた着信者の 183 をそのまま発信者に渡し、発信者のプリコンディションを確かめずに呼び出し音を始める。 |
 | AS。会議 | AS が受け持つ利用者は誰でも会議を作れ、会議のポリシーが無い。参加者を外すようフォーカスに頼む REFER は 403 で断る。 |
 
 - どの項目にも、コードに `SIMPLIFIED:` で始まるコメントがあります。
-- PCMU だけなのはなぜか。会議で混ぜるのは復号した音声で、ここには AMR の復号器が無いからです。UE シミュレータは PCMU を offer に入れます。
+- PCMU だけなのはなぜか。会議で混ぜるのは復号した音声で、ここには AMR の復号器が無いからです。UE シミュレータは PCMU をオファーに入れます。
 
 > 手順書 [「このプロジェクトで簡略化していること」](../../../docs/guide/ja/mrf.md#このプロジェクトで簡略化していること)。項目ごとの仕様の条項と理由は手順書の表にあります。
 
@@ -1158,7 +1158,7 @@ steps:
 | AS の CW | `internal/mmtel/waiting.go` |
 | フォーカスと会議イベントパッケージ | `internal/mmtel` の `conference.go`、`conferenceevent.go` |
 | MRFC と、RFC 4240 の Request-URI | `internal/mrfc`、`internal/netann` |
-| MRFP。ターミネーション、音声ガイダンス、混ぜ合わせ | `internal/agw` |
+| MRFP。ターミネーション、音声ガイダンス、混合 | `internal/agw` |
 | Swap、Merge と、会議の UE の側 | `internal/ue` の `phone_conference.go`、`conference.go` |
 
 - 判断を読むなら、`internal/mmtel/mrf.go` の `reserveMedia`（SDP の無い INVITE）、`internal/mmtel/announcement.go` の `announce`（183、ACK、BYE の順）、`internal/mmtel/call.go` の `serve`（P-Served-User の有無）です。
