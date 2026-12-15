@@ -225,7 +225,7 @@ func telURIOf(uri string) (string, bool) {
 
 入力は届いた Request-URI です。番号を表す URI で、SIP URI で、番号が `+` で始まり、GRUU でないときだけ、番号とそのパラメータを持つ tel URI を返します。tel URI はすでに HSS が知っている形なので、置き換えません。網 B の S-CSCF には `tel:+12025550151` が届き、あとはいつもの着信と同じように、網 B の P-CSCF を通って UE B1 に届きます。
 
-UE B1 は answer を付けた信頼性のある 183 を返します。183 は Via に沿って戻るので、Record-Route を付けていない I-CSCF も通ります。各 IBCF は、受け取った 183 を、もう一方のダイアログで、自分の 183 として渡します。PRACK、ACK、BYE も、ダイアログごとにあります。
+UE B1 はアンサーを付けた信頼性のある 183 を返します。183 は Via に沿って戻るので、Record-Route を付けていない I-CSCF も通ります。各 IBCF は、受け取った 183 を、もう一方のダイアログで、自分の 183 として渡します。PRACK、ACK、BYE も、ダイアログごとにあります。
 
 ## 4 つのダイアログと 3 つのキャプチャ
 
@@ -278,11 +278,11 @@ UE A1 の相手は 172.28.0.50、UE B1 の相手は 172.28.1.91 で、どちら�
 
 失敗させるのは UE ではなく、取り決めに従った IBCF です。断った IBCF は応答を返し、要求を先へ送りません。
 
-![網 B の取り決めが AMR-WB しか受けないので、IBCF-B が、UE A1 の出した PCMU の offer から音声のコーデックをすべて外し、488 を返す](figures/10-interconnect.mismatch.c488.svg)
+![網 B の取り決めが AMR-WB しか受けないので、IBCF-B が、UE A1 の出した PCMU のオファーから音声のコーデックをすべて外し、488 を返す](figures/10-interconnect.mismatch.c488.svg)
 
 | 食い違い | 断る IBCF と応答 | 合わせた取り決め |
 | --- | --- | --- |
-| 網 B が AMR-WB しか受けない（`network-a-amr-wb-only.yaml`） | IBCF-B が 488（Not Acceptable Here）。UE A1 は PCMU を offer する | PCMU を挙げた `network-a.yaml` |
+| 網 B が AMR-WB しか受けない（`network-a-amr-wb-only.yaml`） | IBCF-B が 488（Not Acceptable Here）。UE A1 は PCMU をオファーする | PCMU を挙げた `network-a.yaml` |
 | 網 A の取り決めが国内形式の番号をそのまま通す（`network-b-local-numbers.yaml`） | IBCF-B が 404（Not Found）。網 B は国際形式の番号しか認めない | `network-b-global-numbers.yaml`。IBCF-A が送る前に `+12025550151` に直す |
 
 メソッドの検査は、取り決めの一覧に無いメソッドを 405（Method Not Allowed）で断ります。TS 29.165 Table 6.1 では、任意のメソッドに取り決めが要るためです。そうした要求を送るシナリオはありません。IBCF の試験が MESSAGE で確かめています。
@@ -569,7 +569,7 @@ func (b *IBCF) ReleaseLeftovers(records []CallRecord) {
 | IBCF | ダイアログの外の要求のうち、越えるのは INVITE と MESSAGE だけ。SUBSCRIBE には 403 を返す | ダイアログの外の SUBSCRIBE で作るダイアログを、両側で持つ部分を作っていない |
 | IBCF | 課金のデータを扱わず、IBCF からセッションタイマーも求めない | このプロジェクトのノードは課金の記録を作らない |
 | 境界 | コーデックの変換をしない | 変換には TrGW にコーデックが要り、ノードは AMR を符号化も復号もしない |
-| 境界 | IPv4 だけで、TrGW に通すのは最初の音声のストリームだけ | 2 つの網は IPv4 だけで、UE は音声のストリームを 1 つだけ offer する |
+| 境界 | IPv4 だけで、TrGW に通すのは最初の音声のストリームだけ | 2 つの網は IPv4 だけで、UE は音声のストリームを 1 つだけオファーする |
 | Ix | H.248 ではなく、メディア中継ノードの HTTP の制御 API で TrGW を動かす | P-CSCF が同じ API で動かす中継ノードを使う |
 | DEA | トポロジーを秘匿しない。後ろにあるノードの Diameter の名前は相手網に届く | リレーは Origin-Host を変えてはならず、エージェントがトポロジーを秘匿する方法を決めた 3GPP の条項も無い |
 | SC | 番号の網は SC の番号の範囲だけで決め、番号ポータビリティは扱わない | 2 つの網の番号は重ならず、移る番号も無い |
