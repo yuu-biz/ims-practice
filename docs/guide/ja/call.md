@@ -324,7 +324,7 @@ P-CSCF はブリッジのゲートウェイ 172.28.0.1 から来た UE を見分
 
    1 分より長く鳴り続ける通話では、UE が 1 分ごとに 180（Ringing）を送り、プロキシが INVITE を打ち切らないようにします（RFC 3261 13.3.1.1）。鳴っている間に UE を止めると、UE は 480（Temporarily Unavailable）で着信を断ります。
 
-通話中に `curl -X POST -H 'Content-Type: application/json' localhost:8090/hold` を送ると、UE 1 は `a=sendonly` を提示する re-INVITE で通話を保留にします。`/resume` で保留を解き、`curl -X POST -H 'Content-Type: application/json' localhost:8090/dtmf -d '{"digits": "123"}'` で DTMF を telephone-event として送ります。状態の `session` にはコーデック、メディアの方向、プリコンディション、受け取った数字が出ます。`POST` と `PUT` には、本文が無くても `Content-Type: application/json` を付けます。API はそれ以外に 415 を返します。ブラウザで開いたほかのサイトのページに、preflight なしで UE を操作させないためです（[ラボを開く](lab.md#ラボを開く)に説明があります）。
+通話中に `curl -X POST -H 'Content-Type: application/json' localhost:8090/hold` を送ると、UE 1 は `a=sendonly` を提示する re-INVITE で通話を保留にします。`/resume` で保留を解き、`curl -X POST -H 'Content-Type: application/json' localhost:8090/dtmf -d '{"digits": "123"}'` で DTMF を telephone-event として送ります。状態の `session` にはコーデック、メディアの方向、プリコンディション、受け取った数字が出ます。`POST` と `PUT` には、本文が無くても `Content-Type: application/json` を付けます。API はそれ以外に 415 を返します。ブラウザで開いたほかのサイトのページに、preflight なしで UE を操作させないためです。preflight は、ほかのサイトへその種類の要求を送る前に、ブラウザが `OPTIONS` 要求でサーバーに許可を問い合わせることです（[ラボを開く](lab.md#ラボを開く)に説明があります）。
 
 UE 1 はトーンを 1 回流したあと、どちらかが切断するまで通話を続けます。`curl -N localhost:8091/events` を使うと、状態が変わるたびに新しい状態を受け取れます。応答の方針には、2 秒鳴らしてから応答する `{"mode": "auto", "ring_seconds": 2}` と、すべて断る `{"mode": "reject", "reject_status": 486}` もあります。UE の回線は 1 つで、通話を 2 本まで持てます。2 本目を発信するには、先に 1 本目を保留にします（`POST /hold`）。保留にしないうちは、API が 409（Conflict）を返します。通話中に INVITE が届くと、UE はその着信を待たせ、`Alert-Info: <urn:alert:service:call-waiting>` を付けて呼び出すだけで自分からは応答しません。`POST /answer` を送ると、1 本目を保留にしてから待っている着信に応答します（TS 24.615 4.5.5.3）。3 本目の INVITE には 486（Busy Here）を返します。これらの要求は、シェルから `ue ctl` でも送れます。要求の一覧は `internal/ue/phone_http.go` の `Phone.Handler` のコメントにあります。
 
@@ -419,7 +419,7 @@ Wireshark では `http.request.uri == "/contexts" && http.request.method == "POS
 
 ## オファーを求める re-INVITE
 
-re-INVITE はふつうオファーを運び、その 2xx がアンサーを運びます。本文の無い re-INVITE は相手にオファーを求めます。このときオファーは 2xx に、アンサーは ACK に入ります（RFC 3261 13.2.1、14.1）。UE がこれを送るのは、転送のあとのように、自分からセッションを提案するのではなく、相手がいま提案するセッションを受け取りたいときです。
+re-INVITE はふつうオファーを運び、その 2xx がアンサーを運びます。本文の無い re-INVITE は相手にオファーを求めます。このときオファーは 2xx に、アンサーは ACK に入ります（RFC 3261 13.2.1、14.1）。UE がこれを送るのは、転送のあとのように、自分からセッションを提案するのではなく、相手がいま提案するセッションを受け取りたいときです。この節の流れは、そうした UE のために P-CSCF がすることです。このプロジェクトの UE シミュレータは、本文の無い re-INVITE を送らず、受けたときに 2xx でオファーを返すだけです。
 
 オファーとアンサーは、いつもと逆向きに P-CSCF を通り、どちらも呼の中継のコンテキストを通ります。
 
@@ -760,7 +760,7 @@ TS 24.229 がオファーのためにダイアログを解放するのは、オ�
 | P-CSCF。TS 24.229 5.2.6.4.4 の手順 1、5.2.6.4.8 の手順 2 | 応答した UE の P-Asserted-Identity に表示名を付けない。 | このプロジェクトの利用者のプロファイルには表示名が無いため。S-CSCF は登録のときに P-Associated-URI に表示名を入れず、P-CSCF にも付ける表示名が無い。 |
 | P-CSCF。TS 24.229 4.4.2、RFC 3325 5 | UE と網は P-CSCF の同じアドレスとポートに要求を送るので、P-CSCF は要求のあて先の形で網からの要求を見分ける。続きは[P-CSCF のポートに届くホストが送れる要求](#p-cscf-のポートに届くホストが送れる要求)。 | 実際の P-CSCF は、網からの要求（Mw）を専用のインタフェースで受け、そこには網のノードしか届かない。このプロジェクトのコンテナは 1 つのネットワークを共有し、商用網がこの境界にかけるセキュリティは対象外のため。 |
 | P-CSCF。TS 24.229 5.2.6.3.5 の手順 7、5.2.6.3.9 の手順 3 | INVITE のダイアログ以外で UE が送る要求（購読の更新など）には、P-Charging-Vector を付けない。そのようなダイアログでの UE の応答には、応答する要求の icid-value を使う。 | P-CSCF が持つのは INVITE のダイアログだけで、INVITE の icid-value もそこに持つため。 |
-| P-CSCF。RFC 3264、RFC 3262 | オファーの無い最初の INVITE には中継のコンテキストを作らない。このときオファーは 2xx か信頼性のある 1xx に、アンサーは PRACK か ACK に入るが、どちらも書き換えない。UPDATE と re-INVITE に入ったオファーは、INVITE のオファーと同じく中継ノードを通す。オファーの無い re-INVITE が 2xx か信頼性のある 1xx で受けたオファーと、ACK か PRACK に入ったアンサーも通す。 | UE シミュレータはオファーを必ず INVITE に入れ、このプロジェクトのどのノードもオファーの無い re-INVITE を送らないため。 |
+| P-CSCF。RFC 3264、RFC 3262 | オファーの無い最初の INVITE には中継のコンテキストを作らない。このときオファーは 2xx か信頼性のある 1xx に、アンサーは PRACK か ACK に入るが、どちらも書き換えない。UPDATE と re-INVITE に入ったオファーは、INVITE のオファーと同じく中継ノードを通す。オファーの無い re-INVITE が 2xx か信頼性のある 1xx で受けたオファーと、ACK か PRACK に入ったアンサーも通す。 | UE シミュレータは、発信する最初の INVITE に必ずオファーを入れるため。 |
 | P-CSCF。RFC 3264 6 | 中継ノードを通すのは、ポートのある最初の音声ストリームだけ。ほかのストリームにはターミネーションを作らず、オファーされたアドレスのままにする。そのアドレスは相手側に見える。 | UE シミュレータがオファーするストリームは 1 つだけのため。 |
 | P-CSCF。RFC 5621 4.2 と TS 24.229 6.7.2.1 | マルチパートの本文の一部に入った SDP は、中継ノードを通さない。その本文の入った要求には 415 を返し、応答なら、中継ノードがアンサーを受け取らないときと同じく呼を終わらせる。 | UA はマルチパートの本文を読まなければならず、緊急呼の SDP は UE の位置といっしょにマルチパートで届く。このプロジェクトには、INVITE のダイアログでマルチパートの本文を送るノードが無い。 |
 | P-CSCF。TS 24.229 5.2.8.1.1 | early dialog の中の要求（中継ノードがアンサーを受け取らなかった UPDATE など）が、INVITE とは別の P-CSCF のインスタンスを通ったときは、INVITE への次の応答が、その INVITE を転送しているインスタンスに届いたときに、はじめて INVITE に 500 を返して取り消す。続きは[early dialog の要求が別のインスタンスを通るとき](#early-dialog-の要求が別のインスタンスを通るとき)。 | INVITE に応答して取り消せるのは、その INVITE を転送しているインスタンスだけのため。 |

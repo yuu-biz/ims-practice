@@ -194,7 +194,7 @@ IP-SM-GW が Timer F（32 秒）のあいだに MESSAGE に応答しないか、
 
 失敗の場合も試せます。どちらも、ほかの UE は要りません。
 
-- **番号が無い**: `docker compose run --rm ue sms +12025550198 "Nobody has this number."`。この番号を持つ加入者はいません。submit report は RP-ERROR になり、`ue sms` は `the SC refused the short message: RP-Cause 1, TP-FCS 0xc3` で終わります。
+- **番号が無い**: `docker compose run --rm ue sms +12025550198 "Nobody has this number."`。この番号を持つ加入者はいません。submit report は RP-ERROR になり、`ue sms` は `the SC refused the short message: RP-Cause 1, TP-FCS 0xc3` で終わります。RP-Cause は中継層（RP）の失敗の理由で、TP-FCS（TP-Failure-Cause）は中の転送層（TP）の報告が運ぶ失敗の理由です（TS 23.040 9.2.3.22）。2 つの層は[ボディを読む](#ボディを読む)で説明します。
 - **受信者が登録していない**: `docker compose run --rm ue sms +12025550103 "Are you there?"`。加入者 3 は存在しますが、登録しません。SC はメッセージを受け取るので submit report は RP-ACK になり、そのあと預かります。加入者 3 を受け持つ IP-SM-GW が無いので、HSS は SC のアドレスを message waiting data に残し、ショートメッセージは、登録があれば送られる知らせを待ちます。
 
 同じことはラボでもできます。[ラボの手順書](lab.md) の「UE シミュレータを操作する」を見てください。UE のカードからショートメッセージを送れ、各 UE が送ったものと受けたものが、それぞれ新しいものから 50 通までが一覧に出ます。MESSAGE の詳細には、デコードしたショートメッセージが表示されます。
@@ -205,9 +205,9 @@ IP-SM-GW が Timer F（32 秒）のあいだに MESSAGE に応答しないか、
 
 | 要求 | UE の動き |
 | --- | --- |
-| `PUT /sms-memory` に `{"full": true}` | 着信したショートメッセージを入れるメモリが無くなる。蓄えるはずのショートメッセージには、RP-Cause 22（メモリの容量を超えた）と TP-FCS `0xd3` を入れた RP-ERROR を返し、中身を残さない。status report は蓄えないので、そのまま届く。最初に断ったときから、UE は網へ知らせを送るべき状態になる。 |
-| `PUT /sms-memory` に `{"full": false}` | メモリが戻る。送るべき知らせがあれば、すぐに送る。蓄えられなかったショートメッセージを運んできた IP-SM-GW へ、RP-SMMA を MESSAGE で送る。IP-SM-GW のアドレスをまだ知らないときは、SC の PSI へ送る（TS 24.341 5.3.2.5）。続きは[メモリが戻ったことの知らせの行方](#メモリが戻ったことの知らせの行方)。 |
-| `POST /sms-memory/notify` | 送るべきものの有無にかかわらず、知らせをもう 1 つ送る。RP-MR はそれ専用のものになる（TS 24.011 6.3.3.1.3）。携帯電話が、応答の返らなかった知らせを送り直すときの動きで、網がすでに応答した知らせも、もう一度送れる。 |
+| `PUT /sms-memory` に `{"full": true}` | 着信したショートメッセージを入れるメモリが無くなる。蓄えるはずのショートメッセージには、RP-Cause 22（メモリの容量を超えた）と、転送層で失敗の理由を示す TP-FCS `0xd3` を入れた RP-ERROR を返し、中身を残さない。status report は蓄えないので、そのまま届く。最初に断ったときから、UE は網へ知らせを送るべき状態になる。 |
+| `PUT /sms-memory` に `{"full": false}` | メモリが戻る。送るべき知らせがあれば、すぐに送る。蓄えられなかったショートメッセージを運んできた IP-SM-GW へ、メモリに空きができたことを伝える中継層のメッセージ RP-SMMA を、MESSAGE で送る（TS 24.011 7.3.2）。IP-SM-GW のアドレスをまだ知らないときは、SC の PSI へ送る（TS 24.341 5.3.2.5）。続きは[メモリが戻ったことの知らせの行方](#メモリが戻ったことの知らせの行方)。 |
+| `POST /sms-memory/notify` | 送るべきものの有無にかかわらず、知らせをもう 1 つ送る。RP-MR はそれ専用のものになる（TS 24.011 6.3.3.1.3）。携帯電話が、応答の返らなかった知らせを送り直すときの動きで、網がすでに応答した知らせも、もう一度送れる。RP-MR は中継層のメッセージの参照番号で、応答の RP-ACK と RP-ERROR が同じ値を持つ。 |
 | `PUT /sms-availability` に `{"available": false}` | ショートメッセージを受け取らなくなる。ショートメッセージを運んできた MESSAGE には 480（Temporarily Unavailable、RFC 3261 21.4.18）で応答し、delivery report を送らない。ここでは MESSAGE が UE 2 まで届き、UE 2 自身が 480 を返す。480 は受信者が今は要求を受けられないことを表し、有効な転送先を持たないプロキシも返すので、480 だけでは UE に届いたとは言えない。続きは[受け取らない UE への配達を IP-SM-GW が SC に伝える](#受け取らない-ue-への配達を-ip-sm-gw-が-sc-に伝える)。 |
 
 どの要求も、そのあとの状態を返します。たとえば `{"available": true, "memory_full": false, "memory_capacity_exceeded_notification": true}` です。最後の項目は、携帯電話が (U)SIM に持つ、メモリの容量を超えたことを知らせるためのフラグです（TS 23.040 10.3）。UE は、メモリ不足でショートメッセージを断ったときにこれを立て、知らせに応答が返ったときに下ろします。制御 API をポート 8091 に置いた UE なら、通話の手順書と同じ形で次のように送ります。
@@ -498,11 +498,11 @@ UE 2 は新しい MESSAGE を送ります（TS 24.341 5.3.2.4）。
 
 delivery report は、UE 2 が発信する要求で、SMS のボディを持つ MESSAGE です。そのため、UE 2 自身の 2 つ目の条件によって、手順 3 とまったく同じように ODI 付きで IP-SM-GW へ送られます。IP-SM-GW は 202 Accepted を返し（TS 24.341 5.3.3.4.1）、In-Reply-To の Call-ID で配達を見つけます。
 
-手順 8 の TFR に応答が返るのは、ここです。Result-Code 2001 を入れた **TFA** が、ショートメッセージが届いたことを SC に伝えます（TS 23.204 6.4 NOTE 4）。SC はそのメッセージを待ち行列から外し、送信者が頼んでいれば status report を送ります。つまり TFR は配達が終わるまで、ここでは最長 66 秒のあいだ応答を待ちます。SC が TFA をそれより長く待つのはこのためです。TS 23.204 6.5a の NOTE 1 は、SMS-GMSC のタイマーが短くて serving node に時間が足りないなら、そのタイマーを延ばすとしています。
+手順 8 の TFR に応答が返るのは、ここです。Result-Code 2001 を入れた **TFA** が、ショートメッセージが届いたことを SC に伝えます（TS 23.204 6.4 NOTE 4）。SC はそのメッセージを待ち行列から外し、送信者が頼んでいれば status report を送ります。つまり TFR は配達が終わるまで、ここでは最長 66 秒のあいだ応答を待ちます（66 秒の内訳は 2 つあとの段落にあります）。SC が TFA をそれより長く待つのはこのためです。TS 23.204 6.5a の NOTE 1 は、SMS-GMSC のタイマーが短くて serving node に時間が足りないなら、そのタイマーを延ばすとしています。
 
-TFA を返したあとで、IP-SM-GW は配達を HSS に報告します。UE 2 の MSISDN と TFR の SC-Address を入れ、`IP-SM-GW-SM-Delivery-Outcome` の `SM-Delivery-Cause` を SUCCESSFUL_TRANSFER にした **Report-SM-Delivery-Status**（RDR）です（TS 23.204 6.5 の手順 7、TS 29.338 5.2.3）。HSS は IP-SM-GW からの報告を受けます（TS 23.204 5.3.2）。UE 2 について持っているものを落とし、UE 2 を待っているほかのサービスセンタに知らせます（[メモリに空きができた知らせが失われたとき](#メモリに空きができた知らせが失われたとき)）。HSS が何を持っているかを IP-SM-GW は知らないので、届いた配達はそのたびに報告します。配達できなかったときは、次の節のとおり SC が報告します。
+TFA を返したあとで、IP-SM-GW は配達を HSS に報告します。UE 2 の MSISDN と TFR の SC-Address を入れ、`IP-SM-GW-SM-Delivery-Outcome` の `SM-Delivery-Cause` を SUCCESSFUL_TRANSFER にした **Report-SM-Delivery-Status**（RDR）です（TS 23.204 6.5 の手順 7、TS 29.338 5.2.3）。HSS は IP-SM-GW からの報告を受けます（TS 23.204 5.3.2）。UE 2 について持っているものを落とし、UE 2 を待っているほかのサービスセンタに知らせます（[メモリに空きができた知らせが失われたとき](#メモリに空きができた知らせが失われたとき)）。HSS が何を持っているかを IP-SM-GW は知らないので、届いた配達はそのたびに報告します。配達できなかったときは、IP-SM-GW と SC の両方が RDR を送ります。HSS は IP-SM-GW の報告の結果を message waiting data に反映し、SC の報告は受けても何も変えません（TS 23.204 6.5a の手順 17 と 19）。流れは[UE 2 がショートメッセージを受け取らない](#ue-2-がショートメッセージを受け取らない)にあります。
 
-TS 23.204 6.5 の手順 3 は、delivery report がショートメッセージを送った IP-SM-GW に届くことを求めています。ここでは DNS がほかの IP-SM-GW のノードを返すこともあります。そこで、IP-SM-GW のどのノードも配達の状態を共有の `Store` 1 つに置き、delivery report を受けたノードが配達を終わらせます（`internal/ipsmgw/network_test.go` の `TestDeliveryReportThroughAnotherIPSMGW`）。delivery report を待つ 64 秒も、配達と一緒に置きます。どのノードも 1 秒ごとに、待ち時間の過ぎた配達を探し、見つけたものを「確認できなかった」として SC に伝えます。そのため、メッセージを送ったノードが止まっても、配達の結果が分からないままにはなりません。
+TS 23.204 6.5 の手順 3 は、delivery report がショートメッセージを送った IP-SM-GW に届くことを求めています。ここでは DNS がほかの IP-SM-GW のノードを返すこともあります。そこで、IP-SM-GW のどのノードも配達の状態を共有の `Store` 1 つに置き、delivery report を受けたノードが配達を終わらせます（`internal/ipsmgw/network_test.go` の `TestDeliveryReportThroughAnotherIPSMGW`）。delivery report を待つ 64 秒も、配達と一緒に置きます。どのノードも 1 秒ごとに、待ち時間の過ぎた配達を探し、見つけたものを「確認できなかった」として SC に伝えます。そのため、メッセージを送ったノードが止まっても、配達の結果が分からないままにはなりません。TFR を受けたノードは、この 64 秒に、配達を探す間隔の 1 秒と、1 回の探索で `Store` を読み書きする余裕の 1 秒を加えた 66 秒まで、配達の結果を待ちます（`internal/ipsmgw/sgd.go` の `outcomeWait`）。
 
 ## status report
 
