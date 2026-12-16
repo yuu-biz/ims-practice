@@ -357,7 +357,7 @@ UE 1  P-CSCF S-CSCF  MMTel AS(UE 1)  I-CSCF  MMTel AS(UE 2)        UE 3
     History-Info: <sip:+12025550103@ims.mnc001.mcc001.3gppnetwork.org;user=phone;cause=302>;index=1.1;mp=1
     ```
 
-  - the cause values are 302 for CFU, 486 for CFB, 408 for CFNR, 404 for CFNL and 503 for CFNRc (TS 24.604 Annex C).
+  - the cause values are 302 for CFU, 486 for CFB, 408 for CFNR, 404 for CFNL and 503 for CFNRc (TS 24.604 Annex C). CFNRc is the diversion when the user cannot be reached. TS 24.604 4.5.2.6.6 recommends that the AS take a 408, 500 or 503 that comes with no provisional response other than 100 before it as a sign that the user is not reachable. This AS also takes no response at all as one (`divertOn` in `internal/mmtel/diversion.go`).
 - **The S-CSCF sees a new Request-URI** with the ODI and runs UE 2's originating services after the diversion: the INVITE goes to the AS again with `orig-cdiv` (TS 24.229 5.4.3.3 step 3, RFC 8498). UE 2's outgoing barring would apply here to the call to UE 3 (TS 24.611 4.6.7). Then the S-CSCF turns the number into UE 3's SIP URI with ENUM (5.4.3.2 step 10) and the call goes on to UE 3 like any other call, through UE 3's own AS.
 
 The AS limits a call to 5 diversions, the operator value in hss.yaml, by the entries with a cause in History-Info. After that it answers 480 (486 for CFB) with `Warning: 399 ... "Too many diversions appeared"` (TS 24.604 4.5.2.6.1).

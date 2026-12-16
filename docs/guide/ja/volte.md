@@ -81,7 +81,7 @@ ATTACH ACCEPT は ESM のメッセージのコンテナに IMS の APN のデフ
 }
 ```
 
-- EPS ベアラ 5 がデフォルトベアラです。QCI は IMS の信号の種類である 5 です（IR.92 4.4.1、TS 23.203 6.1.7）。
+- `eps_bearer_identity` は、UE のベアラの 1 つを指す番号（EBI）です。ESM のメッセージはこの番号でベアラを指します（TS 24.301）。EBI 5 のベアラがデフォルトベアラです。QCI は IMS の信号の種類である 5 です（IR.92 4.4.1、TS 23.203 6.1.7）。
 - PDN のアドレスは加入者の静的なアドレスです。UE はこれが P-CSCF に届くときの自分のアドレスと同じかを確かめ、違えば止まります。
 - プロトコル設定オプション（PCO）は、識別子 `000CH` のコンテナで P-CSCF のアドレスを運びます（TS 24.008 10.5.6.3）。これは TS 24.229 L.2.2.1 の方法 II で、IR.92 4.5 が求める方法です。一覧の先頭のアドレスがいちばん優先されます。UE は一覧を受け取りますが、使うのは先頭のアドレスだけです。PCO にはアドレスしか無いので、UE はそのアドレスのポート 5060 に送ります。
 
@@ -99,7 +99,7 @@ data: {"eps_bearer_identity":6,"linked_eps_bearer_identity":5,
        "tft":{"tft_operation_code":"create new TFT","packet_filters":[ ... RTP and RTCP to and from the relay ... ]}}
 ```
 
-この例では音声用に割り当てられた番号が 6、`linked_eps_bearer_identity` が指す既存のベアラが 5 です。5 が 6 に変わったわけではなく、SIP に使う経路を残したまま音声用の経路が加わります。
+この例では音声用に割り当てられた EBI が 6、`linked_eps_bearer_identity` が指す既存のベアラが 5 です。5 が 6 に変わったわけではなく、SIP に使う経路を残したまま音声用の経路が加わります。
 
 QCI 1 は帯域を保証する会話音声の種類です（IR.92 4.4.2）。速度の単位は kbit/s で、P-CSCF が求めた帯域から決まります。トラフィックフローテンプレート（TFT）には 4 つのパケットフィルタがあります。UE と、中継ノードのアクセス側のターミネーションとの間の RTP と RTCP を、それぞれ上りと下りで指定します。UE は `POST .../activate-dedicated-eps-bearer-context-accept` で応答し、このベアラを通話のリソースとして扱います（IR.92 2.4.3.1）。通話が終わると、ストリームに `DEACTIVATE EPS BEARER CONTEXT REQUEST` が届き、UE は `deactivate-eps-bearer-context-accept` で応答します。
 
@@ -145,7 +145,7 @@ K と OPc は MILENAGE の試験データ 1 の値です。OPc は事業者の O
 5. **401（#727）**: S-CSCF は RAND と AUTN を base64 にして nonce に入れ（RFC 3310 3.2）、IK と CK を P-CSCF 向けに `ik` と `ck` のパラメータに入れます（TS 24.229 5.4.1.2.1A）。WWW-Authenticate は示す algorithm ごとに 1 つ入れ、優先する順に並べます。先に `algorithm=AKAv2-SHA-256`、次に後方互換のために残されている `algorithm=AKAv1-MD5` です（TS 33.203 6.1.1）。どちらも 1 つの認証ベクトルを指すので、nonce は同じです。Authorization でどちらかの algorithm を指定してきた REGISTER には、その 1 つだけを返します。AKAv1-MD5 しか話さない独立したユーザーエージェントは、この形で登録します（5.4.1.2.1A の項目 1 c）。UE の認証応答を確かめるために、RAND、XRES、IK、CK を取っておきます。
 6. **P-CSCF が一時的なアソシエーションを作る（#737）**: P-CSCF は 401 から `ik` と `ck` を外します。鍵が UE まで運ばれることはありません。そのうえで自分のアソシエーションを `Security-Server: ipsec-3gpp;q=0.1;alg=hmac-sha2-256-128;ealg=null;spi-c=...;spi-s=...;port-c=50711;port-s=5064` で提示します（5.2.2.2、TS 33.203 7.2）。
 7. **UE が網を確かめる（#740）**: USIM は AUTN の MAC を計算し、AUTN の中の MAC と比べます。一致すれば、網が K を知っていると分かります。SQN が新しいことも確かめ（TS 33.102 6.3.3、C.2）、RES、CK、IK を計算します。
-8. **アソシエーションを通る REGISTER（#740）**: UE は保護サーバーポート 5062 から、P-CSCF の保護サーバーポート 5064 に認証応答を送ります（TS 33.203 7.1）。Security-Client をもう一度入れ、Security-Server を `Security-Verify` にコピーします。途中で誰かがもっと強い提案を消していないかを、P-CSCF が確かめられるようにするためです（RFC 3329）。UE は、自分が対応する algorithm のうち 401 で最初に並んでいる challenge を選び、その algorithm を Authorization に書きます（TS 24.229 5.1.1.5.1）。ここでは `AKAv2-SHA-256` です。AKAv2-SHA-256 のパスワードは、`RES || IK || CK` を鍵にして文字列 `http-digest-akav2-password` の HMAC-SHA-256 を取り、base64 にした値です。Digest は SHA-256 なので、response は 16 進で 64 桁になり、UE が RES だけでなくセッション鍵も持っていることを示します（RFC 4169 2.1）。`AKAv1-MD5` では、パスワードは RES そのもので、Digest は MD5 です（RFC 3310 3.3）。
+8. **アソシエーションを通る REGISTER（#740）**: UE は保護サーバーポート 5062 から、P-CSCF の保護サーバーポート 5064 に認証応答を送ります（TS 33.203 7.1）。UE が要求を保護サーバーポートから送るのは、ESP をかけない既定の構成での動きです。ESP をかけた構成では、要求は UE の保護クライアントポートから出ます（[ESP を使わない sec-agree](#esp-を使わない-sec-agree)）。Security-Client をもう一度入れ、Security-Server を `Security-Verify` にコピーします。途中で誰かがもっと強い提案を消していないかを、P-CSCF が確かめられるようにするためです（RFC 3329）。UE は、自分が対応する algorithm のうち 401 で最初に並んでいる challenge を選び、その algorithm を Authorization に書きます（TS 24.229 5.1.1.5.1）。ここでは `AKAv2-SHA-256` です。AKAv2-SHA-256 のパスワードは、`RES || IK || CK` を鍵にして文字列 `http-digest-akav2-password` の HMAC-SHA-256 を取り、base64 にした値です。Digest は SHA-256 なので、response は 16 進で 64 桁になり、UE が RES だけでなくセッション鍵も持っていることを示します（RFC 4169 2.1）。`AKAv1-MD5` では、パスワードは RES そのもので、Digest は MD5 です（RFC 3310 3.3）。
 9. **P-CSCF が取り決めを確かめる（#749）**: REGISTER は UE のアドレスとポートから保護ポートに届き、Security-Verify は P-CSCF が送ったものと一致します。1300 バイトを超える REGISTER は TCP で別のポートから届きます。そのときは、P-CSCF は UE のポートを Via から取ります。P-CSCF は Authorization に `integrity-protected="yes"` を入れます。
 10. **S-CSCF が RES を確かめる（#760、#764）**: S-CSCF は、UE が書いた algorithm のパスワードを認証ベクトルから作り、その Digest を計算して比べます。401 で示していない algorithm の response は、403 で断ります（TS 24.229 5.4.1.2.2、5.4.1.2.3A）。一致したので、SAR を送って UE を登録します。
 11. **200 OK（#783）**: 200 はアソシエーションを通って戻り、アソシエーションはこれで確立します。寿命は登録に合わせて決まります（5.2.2.2）。これ以降、UE はすべての要求をポート 5064 に送り、Route の P-CSCF の URI にもそのポートを書きます。P-CSCF は UE の 5062 番に送ります。P-CSCF が追加した Path も保護ポートを指します。
@@ -425,7 +425,7 @@ BYE が通ると、両側の P-CSCF は STR で Rx のセッションを終え�
 
 ### 網がベアラを落とす
 
-スタブは、無線の切断と同じようにベアラを非活性化できます。網が始める EPS ベアラコンテキストの非活性化です（TS 24.301 6.4.4.2）。`/network-initiated/ues/<IMSI>/bearers/<EBI>` への DELETE でこの手順が始まり、`/network-initiated/ues/<IMSI>/detach` への POST で網が始める detach（5.5.2.3）が始まります。ラボの **Access network (EPC)** のパネルには、ベアラの隣と UE の隣に、それぞれを開始するボタンがあります（[ラボの手順書](lab.md) の「ベアラを落とし、UE を切り離す」）。ラボは要求をそのまま取り次ぐので、[動かしてみる](#動かしてみる)の構成で volte10 と volte12 が通話しているあいだに、ホストから次のように操作することもできます。
+スタブは、無線の切断と同じようにベアラを非活性化できます。網が始める EPS ベアラコンテキストの非活性化です（TS 24.301 6.4.4.2）。`/network-initiated/ues/<IMSI>/bearers/<EBI>` への DELETE でこの手順が始まります。`<EBI>` は落とすベアラの EBI です。[ベアラ](#ベアラ)の例では、音声用のベアラが 6 です。`/network-initiated/ues/<IMSI>/detach` への POST では、網が始める detach（5.5.2.3）が始まります。ラボの **Access network (EPC)** のパネルには、ベアラの隣と UE の隣に、それぞれを開始するボタンがあります（[ラボの手順書](lab.md) の「ベアラを落とし、UE を切り離す」）。ラボは要求をそのまま取り次ぐので、[動かしてみる](#動かしてみる)の構成で volte10 と volte12 が通話しているあいだに、ホストから次のように操作することもできます。
 
 ```sh
 curl http://localhost:8080/api/epc/ues/001010000000010                       # the bearers of volte10

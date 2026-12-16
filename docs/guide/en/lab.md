@@ -262,7 +262,7 @@ The UE simulators use subscribers 1, 2 and 3, the same as the `ue`, `ue2` and `u
 
 The **Access network (EPC)** panel lists every UE that has attached to the EPC stub, which are `volte10` and `volte12` of the `volte` profile. Each row has the IMSI, the address the stub gave the UE, the access point name, the UE's EPS bearers and the Session-Ids of the Rx sessions that its P-CSCF holds for it.
 
-A UE that has attached has its default bearer, EBI 5 with QCI 5, which carries the SIP signaling (IR.92 4.4.1). While a call is set up, the dedicated bearer of the voice appears beside it, QCI 1 (4.4.2).
+A UE that has attached has its default bearer, EBI 5 with QCI 5, which carries the SIP signaling (IR.92 4.4.1). The EBI is the number that names one bearer of the UE, and the panel and the API of the stub name a bearer by it. While a call is set up, the dedicated bearer of the voice appears beside it, QCI 1 (4.4.2).
 
 - **Release** next to the voice bearer makes the network deactivate it, as a lost radio link would (TS 24.301 6.4.4.2). The PCRF aborts the Rx session of the call, the P-CSCF ends the call with a BYE in the user's name, and both UE cards go back to no call. "The network takes the bearer" in [the VoLTE guide](volte.md) follows the whole sequence in the capture.
 - The default bearer has no **Release**. It goes with the PDN connection, so the stub refuses to deactivate it and asks for a detach instead.
