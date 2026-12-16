@@ -89,8 +89,11 @@ const (
 	// SystemFailure is what TS 29.311 gives most status codes, 408 among
 	// them. The IP-SM-GW also reports it when no delivery report comes.
 	SystemFailure
-	// AbsentSubscriber is "Absent Subscriber SM", for a 480: the user is
-	// not registered.
+	// AbsentSubscriber is "Absent Subscriber SM", for a 480. A 480 says that
+	// the recipient cannot take the request now, not that the user is not
+	// registered: the S-CSCF also answers it for a registered user whose
+	// contact fails the Accept-Contact of the MESSAGE (a UE that did not
+	// register +g.3gpp.smsip), and a UE can answer it itself.
 	AbsentSubscriber
 	// UnidentifiedSubscriber is for a 404 or 604.
 	UnidentifiedSubscriber
