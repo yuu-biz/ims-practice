@@ -127,7 +127,7 @@ INVITE はまず AS に届き、AS が送り返すと S-CSCF に戻ってきま�
 P-Served-User: <sip:+12025550101@ims.mnc001.mcc001.3gppnetwork.org>;sescase=orig;regstate=reg
 ```
 
-ほかに、S-CSCF は自分の URI を入れた Record-Route も加えます。INVITE のようにダイアログを作る要求のときです。信頼ドメインの中の AS に送る要求を Record-Route するかを、TS 24.229 は事業者の方針に任せていて（5.4.3.2 の手順 13、5.4.3.3 の手順 13）、この S-CSCF はいつも加えます。そのため、このあとダイアログの中で送る要求も S-CSCF を通ります。Record-Route でダイアログの経路がどう決まるかは、[通話のトランザクション、ダイアログ、メディアの交渉](call-signaling.md#record-route-を付けるノードと通話のあいだ保持するもの) の章で見ます。
+ほかに、S-CSCF は自分の URI を入れた Record-Route も加えます。INVITE のようにダイアログを作る要求のときです。信頼ドメインの中の AS に送る要求を Record-Route するかを、TS 24.229 は運用者の方針に任せていて（5.4.3.2 の手順 13、5.4.3.3 の手順 13）、この S-CSCF はいつも加えます。そのため、このあとダイアログの中で送る要求も S-CSCF を通ります。Record-Route でダイアログの経路がどう決まるかは、[通話のトランザクション、ダイアログ、メディアの交渉](call-signaling.md#record-route-を付けるノードと通話のあいだ保持するもの) の章で見ます。
 
 Route と P-Served-User を作るコードと、AS が受け取った P-Served-User をどう読むかは、[iFC と MMTel AS の付加サービス](mmtel.md#as-は-p-served-user-で側を知る) の章にあります。
 
@@ -171,11 +171,11 @@ AS が新しい INVITE を作るたびに、ダイアログが分かれます。
 | 項目 | 標準 | この実装 |
 | --- | --- | --- |
 | iFC を照らし合わせる順と、AS への送り方 | TS 24.229 5.4.3.2（発信側）と 5.4.3.3（着信側）。優先度の順に照らし、Route に AS と ODI 付きの S-CSCF を入れる | そのとおり |
-| P-Served-User の `sescase` と `regstate` | 付けるかどうかは事業者が決める | S-CSCF がいつも付ける |
-| AS に送る要求の Record-Route | 信頼ドメインの中の AS なら、付けるかどうかは事業者が決める（TS 24.229 5.4.3.2 と 5.4.3.3 の手順 13） | ダイアログを作る要求に、S-CSCF がいつも付ける |
+| P-Served-User の `sescase` と `regstate` | 付けるかどうかは運用者が決める | S-CSCF がいつも付ける |
+| AS に送る要求の Record-Route | 信頼ドメインの中の AS なら、付けるかどうかは運用者が決める（TS 24.229 5.4.3.2 と 5.4.3.3 の手順 13） | ダイアログを作る要求に、S-CSCF がいつも付ける |
 | AS の動き方 | AS は UA、プロキシ、B2BUA のどれとしても動ける（TS 24.229 5.7） | MMTel AS はどのサービスでも B2BUA。IP-SM-GW は UA |
 | AS が読む設定 | TS 29.364 8.1 は、HSS から設定を読んだ AS に、その変更の通知の購読を勧める。購読の手順は Sh-Subs-Notif で、Diameter では SNR と SNA（TS 29.328 6.1.3） | 購読せず、通話ごとに読む。購読を省いた簡略化 |
-| 割り当て | 事業者が iFC を決める | どの加入者の INVITE も MMTel AS を通る |
+| 割り当て | 運用者が iFC を決める | どの加入者の INVITE も MMTel AS を通る |
 
 ## 試験で確かめていること
 

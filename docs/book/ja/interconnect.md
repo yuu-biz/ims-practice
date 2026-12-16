@@ -79,7 +79,7 @@ II-NNI を作るのは、Ici と Izi の 2 つです（TS 29.165 5.1）。Mx と
 
 ## 番号が相手網のものだと分かるまで
 
-UE A1 は、いつもの通話と同じように `tel:+12025550151` へ INVITE を送ります。INVITE は P-CSCF と S-CSCF を通り、発信側のフィルタ条件で MMTel AS を通ってから S-CSCF に戻ります。ここまでは、番号が別の網のものだと誰も知りません。
+UE A1 は、いつもの通話と同じように `tel:+12025550151` へ INVITE を送ります。INVITE は P-CSCF と S-CSCF を通り、発信側の iFC で MMTel AS を通ってから S-CSCF に戻ります。ここまでは、番号が別の網のものだと誰も知りません。
 
 ![S-CSCF-A が DNS-A に 1.5.1.0.5.5.5.2.0.2.1.e164.arpa の NAPTR を問い合わせ、網 B のドメインの SIP URI を受け取る](figures/10-interconnect.exit.enum.svg)
 
@@ -408,7 +408,7 @@ TS 29.338 5.3.1.1.2 は、MSISDN から利用者の網の MCC と MNC しか得�
 	return route{s6c: o.S6c, header: diameter.Header{DestinationRealm: network.Realm()}, throughDEA: o.SGd}, true
 ```
 
-`routeTo` は、1 回の配達の試みで使う経路を決めます。どの範囲にも入らない番号には経路を返さず、SC はショートメッセージを断ります。自網の範囲なら、SRR は自網の HSS へ行きます。ほかの範囲なら、SRR は `epc.mnc002.mcc001.3gppnetwork.org` を付けて自網の DEA へ行きます。SC がサービングノードに直接送れない TFR も、その DEA を通ります（`throughDEA`）。`Realm` は MNC を 3 桁で書くので、`02` は `mnc002` になります。
+`routeTo` は、1 回の配達の試みで使う経路を決めます。どの範囲にも入らない番号には経路を返さず、SC はショートメッセージを断ります。自網の範囲なら、SRR は自網の HSS へ行きます。ほかの範囲なら、SRR は `epc.mnc002.mcc001.3gppnetwork.org` を付けて自網の DEA へ行きます。SC が serving node に直接送れない TFR も、その DEA を通ります（`throughDEA`）。`Realm` は MNC を 3 桁で書くので、`02` は `mnc002` になります。
 
 ![DEA-A が SC-A の SRR に SC-A の Route-Record を追加して realm で DEA-B に中継し、DEA-B が HSS-B に中継する](figures/10-interconnect.sms.relay.svg)
 
@@ -456,7 +456,7 @@ TS 29.338 5.3.1.1.3 は、HSS が Diameter のプロキシとして、利用者�
 	}
 ```
 
-問い合わせを送ったのは、それが届いた相手で、CER の Origin-Host で分かります。ここでは IP-SM-GW ではなく DEA-B なので、HSS は問い合わせを回します。IP-SM-GW は登録で UE B1 を知っているので、サービングノードとして自分の名前を、User-Name に IMSI の代わりの MT Correlation ID を入れて応答します（TS 23.204 6.4 の手順 3c）。TS 23.040 3.2.7a は、これで IMSI が送信者の網に渡らないと述べています。
+問い合わせを送ったのは、それが届いた相手で、CER の Origin-Host で分かります。ここでは IP-SM-GW ではなく DEA-B なので、HSS は問い合わせを回します。IP-SM-GW は登録で UE B1 を知っているので、serving node として自分の名前を、User-Name に IMSI の代わりの MT Correlation ID を入れて応答します（TS 23.204 6.4 の手順 3c）。TS 23.040 3.2.7a は、これで IMSI が送信者の網に渡らないと述べています。
 
 応答は、要求が通った HSS、DEA-B、DEA-A を逆にたどって SC まで戻ります。戻りの経路を決めるのは Route-Record ではありません。要求を中継したノードは、次の相手へ送るときに付けた Hop-by-Hop Identifier で、その要求を待ち受けの記録に残しています。応答が届くと、そのノードは応答の Hop-by-Hop Identifier で記録を引き、要求を受け取ったときの Hop-by-Hop Identifier に戻して、要求を送ってきた相手に返します（RFC 6733 6.2.1、6.2.2）。Route-Record は、各ノードが要求を受け取った相手の名前を 1 ホップごとに追加したもので、ループを見つけるのに使います（6.1.3、6.1.9）。そのため、途中のノードが待ち受けの記録を失えば、応答に Route-Record があっても、そのノードから先へは戻れません。
 

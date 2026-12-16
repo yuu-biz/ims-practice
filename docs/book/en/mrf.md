@@ -37,7 +37,7 @@ The MRF is the node of the IMS that makes media of its own (TS 23.228 4.7). It h
 | Mp | the MRFC and the MRFP | H.248 in the standard (TS 29.333). Here a small HTTP API on port 8080, with one operation per H.248 command. |
 | Cr | the AS and the MRFC | Prompts and media control commands. Not built: the MRFP plays the WAV files it has. |
 
-The operations of Mp are to add a termination, to modify one (its mode, its peer address, what it plays), to subtract one, and a Notify that a play has ended. The AS asks for media, not the S-CSCF (TS 23.218). The MRFP is the relay of the P-CSCF's media gateway (the IMS-AGW) with announcements and mixing added. RTP between a UE and the MRFP goes through the IMS-AGW.
+The operations of Mp are to add a termination, to modify one (its mode, its peer address, what it plays), to subtract one, and a Notify that a play has ended. The AS asks for media, not the S-CSCF (TS 23.218). The MRFP is the same relay as the media relay that the P-CSCF controls (the IMS-AGW), with announcements and mixing added. RTP between a UE and the MRFP goes through the IMS-AGW.
 
 ## The AS asks with a Request-URI
 
@@ -336,7 +336,7 @@ The AS tells them apart by whether there is a P-Served-User. This decision is at
 		}
 ```
 
-What brings an INVITE to the focus is DNS, not a filter criterion, so an INVITE for the focus has no P-Served-User. When `served.SessionCase` is empty and the Request-URI is a conference URI, it goes to `joinConference`. With a P-Served-User, it is an INVITE for the user's services, and the AS, as a B2BUA, sends it back to the same URI.
+The first INVITE is the one that the S-CSCF hands to the AS by the originating iFC, and it carries a P-Served-User with `sescase=orig`. The second is the one that the AS sent back and that the S-CSCF takes to the focus by DNS. It was not handed to the AS by an iFC, so the S-CSCF removes P-Served-User before it sends it, and an INVITE for the focus has no P-Served-User. When `served.SessionCase` is empty and the Request-URI is a conference URI, it goes to `joinConference`. With a P-Served-User, it is an INVITE for the user's services, and the AS, as a B2BUA, sends it back to the same URI.
 
 The focus takes the party in as it takes the creator (TS 24.147 5.3.2.4.1). It asks the MRFC for a new termination with the party's offer, and answers with a 200 whose Contact has `isfocus`. The NOTIFYs list the party as `connected` again, with the joining-method `dialed-in`, not `dialed-out`.
 
