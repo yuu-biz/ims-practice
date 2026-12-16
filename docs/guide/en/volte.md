@@ -398,7 +398,7 @@ The 200 OK goes to the UE before this AAA comes back, so a call can reach a UE t
 
 ### The media of a call
 
-The P-CSCF of each side sends an AAR when it has the SDP answer of the call (TS 29.214 A.1): the callee's P-CSCF when the 183 comes from volte12, the caller's when the 183 reaches it on the way to volte10. The AAR of the callee's side in the run above (#1036):
+The P-CSCF of each side sends an AAR when it has the SDP answer of the call (TS 29.214 A.1): the callee's P-CSCF when the 183 comes from volte12, the caller's when the 183 reaches it on the way to volte10. The AAR of the callee's side in the run above (#1036) is as follows. The sequence under [Preconditions](#preconditions) shows where it falls in the call (#1036 there):
 
 | AVP | Value | Meaning |
 | --- | --- | --- |

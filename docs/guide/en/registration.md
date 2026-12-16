@@ -435,7 +435,7 @@ The body may also carry these fields.
 - For IMS-AKA, `"aka": {"k": "...", "opc": "...", "amf": "...", "sqn": "..."}` in hexadecimal goes with the password or in its place.
 - `"ut_password": "..."` lets the user change the supplementary services over Ut; the HSS keeps only H(A1) of it, as Sh repository data.
 - `"mmtel_services": "<MMTelServices ...>"` gives the first supplementary service document; without it the subscription gets the one of the hss key `mmtel_services`.
-- `"test_user": true` marks a subscription that the operator keeps for trying features out, and `"service_profile": "..."` names the service profile the subscription gets; both choose which filter criteria reach the S-CSCF, as [Follow a short message through the IMS](sms.md) shows.
+- `"test_user": true` marks a subscription that the operator keeps for trying features out, and `"service_profile": "..."` names the service profile the subscription gets; both choose which filter criteria reach the S-CSCF, as [the filter criteria](sms.md#the-filter-criteria) in the SMS guide show.
 
 A profile that the hss key `service_profiles` does not define is refused with 400.
 

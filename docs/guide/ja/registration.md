@@ -471,7 +471,7 @@ HSS には HTTP で加入を登録、削除する API（プロビジョニング
 - IMS-AKA を使う加入には、16 進数で書いた `"aka": {"k": "...", "opc": "...", "amf": "...", "sqn": "..."}` を、password と一緒に、または password の代わりに付けます。
 - `"ut_password": "..."` を付けると、利用者が Ut で付加サービスを設定できます。HSS はその H(A1) だけを Sh の Repository Data として持ちます。
 - `"mmtel_services": "<MMTelServices ...>"` は付加サービスの最初の文書で、省くと hss のキー `mmtel_services` の文書が入ります。
-- `"test_user": true` を付けると、運用者が機能を試すために使う加入という印が付きます。`"service_profile": "..."` はその加入が受け取るサービスプロファイルの名前で、どちらも S-CSCF に渡るフィルタ条件を決めます（[SMS の流れを追う](sms.md)）。
+- `"test_user": true` を付けると、運用者が機能を試すために使う加入という印が付きます。`"service_profile": "..."` はその加入が受け取るサービスプロファイルの名前で、どちらも S-CSCF に渡るフィルタ条件を決めます（[SMS の手順書のフィルタ条件](sms.md#フィルタ条件)）。
 
 hss のキー `service_profiles` に無い名前は 400 で断ります。
 
