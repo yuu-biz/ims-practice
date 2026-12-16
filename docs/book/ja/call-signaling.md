@@ -122,7 +122,50 @@ MMTel AS は、TS 24.229 5.7.5 の routeing B2BUA です。受けた INVITE（�
 
 ## アンサーを運ぶ 183 は PRACK で確かめる
 
-暫定応答（1xx）は、ふつうは届いたかを確かめません。UE 2 の 183 にはアンサーの SDP が入るので、失われると UE 1 がメディアを決められません。そこで RFC 3262 は、信頼性のある暫定応答を定めています。UE 1 の INVITE の Supported に `100rel` があるので、UE 2 は 183 に `Require: 100rel` と RSeq を付けます。UE 1 は、RAck（183 の RSeq と INVITE の CSeq）を付けた PRACK で受け取ったことを伝えます（RFC 3262 3、4）。
+暫定応答（1xx）は、ふつうは届いたかを確かめません。UE 2 の 183 にはアンサーの SDP が入るので、失われると UE 1 がメディアを決められません。そこで RFC 3262 は、信頼性のある暫定応答を定めています。この手順で使うヘッダは、Supported、Require、RSeq、RAck の 4 つです。次の 3 つの抜き出しは、記録の UE 1 が送った INVITE、UE 2 が送った 183、UE 1 が送った PRACK から、それぞれ引きました。まず、UE 1 は INVITE の Supported に `100rel` を入れます。
+
+[internal/ue/testdata/messages/softphone.txt](../../../internal/ue/testdata/messages/softphone.txt)
+
+```text
+INVITE tel:+12025550102 SIP/2.0
+…
+CSeq: 1 INVITE
+…
+Supported: 100rel, timer, 199, precondition, replaces
+```
+
+Supported の `100rel` は、UE 1 が信頼性のある暫定応答を受けられることを示します。UE 1 は Require には `100rel` を入れないので、暫定応答を信頼性のあるものにするかどうかは、UE 2 が決めます（RFC 3262 3）。UE 2 は 183 を信頼性のある暫定応答にします。
+
+[internal/ue/testdata/messages/softphone.txt](../../../internal/ue/testdata/messages/softphone.txt)
+
+```text
+SIP/2.0 183 Session Progress
+…
+CSeq: 1 INVITE
+…
+Require: precondition
+Content-Type: application/sdp
+Require: 100rel
+RSeq: 1960728177
+```
+
+同じ `100rel` でも、載るヘッダで意味が変わります。INVITE の Supported では UE 1 が受けられることを、183 の Require ではこの応答に PRACK での確認が要ることを示します。信頼性のある暫定応答は、Require に `100rel` を入れ、RSeq を付けなければなりません（RFC 3262 3）。RSeq はその応答の番号です。UAS はトランザクションで最初の値を 1 から 2^31−1 のあいだから選び、次の信頼性のある暫定応答では 1 つ増やします（RFC 3262 3、7.1）。RFC 3262 3 は最初の値を範囲の中から一様に選ぶよう勧めているので、RSeq の値は実行するたびに変わります。`Require: precondition` はプリコンディションのヘッダで、[VoLTE の章](volte.md#リソースがそろうまで鳴らさない)で読みます。
+
+UE 1 は PRACK の RAck で、受け取った 183 を指します。
+
+[internal/ue/testdata/messages/softphone.txt](../../../internal/ue/testdata/messages/softphone.txt)
+
+```text
+PRACK sip:ab6af11f-a43e-860e-9064-207615ae1f12@172.28.0.101:5060 SIP/2.0
+…
+CSeq: 2 PRACK
+…
+RAck: 1960728177 1 INVITE
+```
+
+RAck には値が 3 つあります。1 つ目の 1960728177 は 183 の RSeq で、2 つ目の 1 と 3 つ目の INVITE は 183 の CSeq（`1 INVITE`）の番号とメソッドです（RFC 3262 7.2）。PRACK 自身の CSeq は `2 PRACK` で、RAck の 2 つ目の値とは別のものです。UE 2 は、183 と同じダイアログで、RAck の 3 つの値が 183 の RSeq と CSeq に合う PRACK を受けると、その 183 を送り直すのをやめます（RFC 3262 3）。RSeq だけでは足りないのは、RSeq の番号が INVITE ごとに別々に振られるためです。
+
+この記録を採る試験の網には MMTel AS が無いので、UE 1 が受けた 183 は UE 2 が送った 183 で、RSeq と RAck が同じ値になっています。この章の構成では、AS がダイアログごとに 183 を作り直し、RSeq をそのダイアログの自分の番号にします。RSeq と RAck は、各ダイアログの UA が自分で書くヘッダだからです。そのため、UE 1 の RAck が指すのは、ダイアログ 1 で AS が送った 183 の RSeq です。
 
 PRACK が届くまで、UE 2 は 183 を送り直します。
 
@@ -148,7 +191,7 @@ PRACK が届くまで、UE 2 は 183 を送り直します。
 
 PRACK はダイアログの中の要求なので、トランザクションの経路ではなくルートセットに沿います。前の図のとおり、PRACK は UE 1 から P-CSCF と S-CSCF を通って、ダイアログ 1 の相手である発信者の側の AS で終わります。AS はすぐに 200 を返し、ダイアログ 2 で自分の PRACK を送ります。3 つのダイアログに、PRACK と 200 が 1 組ずつあります。ダイアログ 3 の PRACK が届くと、UE 2 は 183 を送り直すのをやめます。
 
-180 Ringing も信頼性のある暫定応答なので、180 にも PRACK が返ります。この構成の UE はどちらもリソースを持っているので、UE 2 は 183 の PRACK が届くとすぐ 180 を送り、利用者を呼び出します。リソースがまだ無い着信側は、リソースがそろうまで 180 を送りません（RFC 3312 6、IR.92 2.4.1）。
+180 Ringing も信頼性のある暫定応答なので、180 にも PRACK が返ります。同じ INVITE への 2 つ目の信頼性のある暫定応答なので、記録の 180 の RSeq は、183 より 1 つ大きい 1960728178 です。この構成の UE はどちらもリソースを持っているので、UE 2 は 183 の PRACK が届くとすぐ 180 を送り、利用者を呼び出します。リソースがまだ無い着信側は、リソースがそろうまで 180 を送りません（RFC 3312 6、IR.92 2.4.1）。
 
 ## オファーは INVITE で、アンサーは信頼性のある 183 で送る
 

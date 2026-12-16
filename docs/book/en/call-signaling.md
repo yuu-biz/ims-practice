@@ -122,7 +122,50 @@ The MMTel AS is a routeing B2BUA of TS 24.229 5.7.5. It answers the INVITE it go
 
 ## A PRACK confirms the 183 that carries the answer
 
-A provisional response (1xx) is not normally confirmed. UE 2's 183 carries the SDP of the answer, so if it got lost, UE 1 could not settle the media. That is why RFC 3262 defines reliable provisional responses. UE 1's INVITE has `100rel` in Supported, so UE 2 adds `Require: 100rel` and an RSeq to the 183. UE 1 confirms that it got it with a PRACK that has a RAck: the RSeq of the 183 and the CSeq of the INVITE (RFC 3262 3, 4).
+A provisional response (1xx) is not normally confirmed. UE 2's 183 carries the SDP of the answer, so if it got lost, UE 1 could not settle the media. That is why RFC 3262 defines reliable provisional responses. The procedure uses four header fields: Supported, Require, RSeq and RAck. The next three excerpts come from the record, from the INVITE that UE 1 sent, the 183 that UE 2 sent and the PRACK that UE 1 sent. First, UE 1 puts `100rel` in the Supported of the INVITE.
+
+[internal/ue/testdata/messages/softphone.txt](../../../internal/ue/testdata/messages/softphone.txt)
+
+```text
+INVITE tel:+12025550102 SIP/2.0
+…
+CSeq: 1 INVITE
+…
+Supported: 100rel, timer, 199, precondition, replaces
+```
+
+`100rel` in Supported tells that UE 1 can take reliable provisional responses. UE 1 does not put `100rel` in Require, so whether a provisional response is sent reliably is UE 2's choice (RFC 3262 3). UE 2 sends the 183 as a reliable provisional response.
+
+[internal/ue/testdata/messages/softphone.txt](../../../internal/ue/testdata/messages/softphone.txt)
+
+```text
+SIP/2.0 183 Session Progress
+…
+CSeq: 1 INVITE
+…
+Require: precondition
+Content-Type: application/sdp
+Require: 100rel
+RSeq: 1960728177
+```
+
+The same `100rel` means different things in different header fields. In the Supported of the INVITE it tells that UE 1 can take such responses; in the Require of the 183 it tells that this response needs a PRACK. A reliable provisional response must have `100rel` in Require and an RSeq (RFC 3262 3). The RSeq is the number of the response. The UAS picks the first value of the transaction from 1 to 2^31−1, and adds one for each later reliable provisional response (RFC 3262 3, 7.1). RFC 3262 3 recommends picking the first value uniformly from that range, so the RSeq changes from run to run. `Require: precondition` belongs to preconditions, which [the VoLTE chapter](volte.md#no-ringing-until-the-resources-are-there) reads.
+
+UE 1 points at the 183 it got with the RAck of the PRACK.
+
+[internal/ue/testdata/messages/softphone.txt](../../../internal/ue/testdata/messages/softphone.txt)
+
+```text
+PRACK sip:ab6af11f-a43e-860e-9064-207615ae1f12@172.28.0.101:5060 SIP/2.0
+…
+CSeq: 2 PRACK
+…
+RAck: 1960728177 1 INVITE
+```
+
+The RAck has three values. The first, 1960728177, is the RSeq of the 183; the second, 1, and the third, INVITE, are the number and the method of the 183's CSeq, `1 INVITE` (RFC 3262 7.2). The PRACK's own CSeq is `2 PRACK`, which is not the second value of the RAck. Once UE 2 gets a PRACK in the dialog of the 183 whose three RAck values match the RSeq and the CSeq of the 183, it stops sending that 183 again (RFC 3262 3). The RSeq alone is not enough, because RSeq numbers are counted for each INVITE apart.
+
+The test network that takes this record has no MMTel AS, so the 183 that UE 1 got is the 183 that UE 2 sent, and the RSeq and the RAck hold the same value. In the setup of this chapter, the AS makes the 183 again for each dialog and gives it its own RSeq number in that dialog, because the UA of each dialog writes RSeq and RAck itself. So UE 1's RAck points at the RSeq of the 183 that the AS sent in dialog 1.
 
 Until the PRACK arrives, UE 2 sends the 183 again.
 
@@ -148,7 +191,7 @@ Until the PRACK arrives, UE 2 sends the 183 again.
 
 A PRACK is a request within a dialog, so it follows the route set, not the way of the transaction. As the figure above shows, a PRACK from UE 1 passes the P-CSCF and the S-CSCF, and ends at the AS on the caller's side, the far end of dialog 1. The AS answers 200 at once, and sends a PRACK of its own in dialog 2. Each of the three dialogs has one pair of PRACK and 200. Once the PRACK of dialog 3 arrives, UE 2 stops sending the 183 again.
 
-180 Ringing is a reliable provisional response too, so a PRACK comes back for the 180 as well. Both UEs of this setup have their resources, so UE 2 sends the 180 and alerts its user as soon as the PRACK of the 183 arrives. A callee without resources yet sends no 180 until they are there (RFC 3312 6, IR.92 2.4.1).
+180 Ringing is a reliable provisional response too, so a PRACK comes back for the 180 as well. It is the second reliable provisional response to the same INVITE, so the RSeq of the 180 in the record is one more than that of the 183: 1960728178. Both UEs of this setup have their resources, so UE 2 sends the 180 and alerts its user as soon as the PRACK of the 183 arrives. A callee without resources yet sends no 180 until they are there (RFC 3312 6, IR.92 2.4.1).
 
 ## The offer goes in the INVITE, the answer in a reliable 183
 

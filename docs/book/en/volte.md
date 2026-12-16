@@ -366,7 +366,7 @@ In a call to ue2, which did not attach, the side of ue2 has no Rx session for it
 
 ### No ringing until the resources are there
 
-If the callee rings before the voice has a path, the user who answers hears nothing. Preconditions (RFC 3312) have each side show the state of its resources in the SDP, and the callee alert only once the mandatory ones are met. IR.92 2.4.1 asks for them, with UPDATE for the update of the status. The INVITE only lists `precondition` in Supported, not in Require (TS 24.229 5.1.3.1).
+If the callee rings before the voice has a path, the user who answers hears nothing. Preconditions (RFC 3312) have each side show the state of its resources in the SDP, and the callee alert only once the mandatory ones are met. IR.92 2.4.1 asks for them, with UPDATE for the update of the status.
 
 | SDP | Sent by | `curr` local | `curr` remote | `des` strength (local, remote) | `conf` |
 | --- | --- | --- | --- | --- | --- |
@@ -375,7 +375,100 @@ If the callee rings before the voice has a path, the user who answers hears noth
 | UPDATE | volte10 | sendrecv | none | mandatory, mandatory | |
 | 200 to the UPDATE | volte12 | sendrecv | sendrecv | mandatory, mandatory | |
 
-The values are those of the side that sent the SDP. Each phone uses the segmented status type, which reserves its own segment only (TS 24.229 6.1.2). In the 183 the callee raises the strength of the caller's segment to mandatory, and asks with `conf:qos remote sendrecv` to be told once the caller's resources are there (RFC 3312 clause 7). Once the caller has its voice bearer, it waits for the 200 to its PRACK and sends an UPDATE with `curr:qos local sendrecv`. Seen from the callee, local and remote are both met when that UPDATE comes.
+The values are those of the side that sent the SDP. Each phone uses the segmented status type, which reserves its own segment only (TS 24.229 6.1.2).
+
+The values of the table can be followed in the record that the tests compare with the messages the UEs send and receive. In the record, UE 1 is volte10 and UE 2 is volte12. Lines not read here are left out with `…`. First comes the INVITE that volte10 sent.
+
+[internal/ue/testdata/messages/volte.txt](../../../internal/ue/testdata/messages/volte.txt)
+
+```text
+INVITE tel:+12025550112 SIP/2.0
+…
+Supported: 100rel, timer, 199, precondition, replaces
+…
+a=curr:qos local none
+a=curr:qos remote none
+a=des:qos mandatory local sendrecv
+a=des:qos optional remote sendrecv
+```
+
+volte10 has not reserved its own segment (local) yet, so it writes `none`, and makes that segment `mandatory`. volte12's segment (remote) is `optional`. volte12 returns the answer to this offer in the 183.
+
+[internal/ue/testdata/messages/volte.txt](../../../internal/ue/testdata/messages/volte.txt)
+
+```text
+SIP/2.0 183 Session Progress
+…
+Require: precondition
+Content-Type: application/sdp
+Require: 100rel
+RSeq: 154347424
+…
+a=curr:qos local none
+a=curr:qos remote none
+a=des:qos mandatory local sendrecv
+a=des:qos mandatory remote sendrecv
+a=conf:qos remote sendrecv
+```
+
+`local` and `remote` in an SDP name the segments as seen from the side that wrote it (RFC 3312 4). Between an offer and its answer, the same segment takes the opposite name (RFC 3312 5.2). So `remote` in volte12's 183 is volte10's segment. volte12 raises the strength of that segment from `optional` to `mandatory`: an answer may raise a strength, and must not lower one (RFC 3312 5.2). The last line, `a=conf:qos remote sendrecv`, asks to be told once the resources of volte10's segment are there in both directions, sending and receiving (RFC 3312 7). A terminating phone asks for this confirmation when it answers an offer whose originating side showed its own segment as not met (TS 24.229 6.1.3). volte10's INVITE had `a=curr:qos local none`, so volte12 adds the `conf`.
+
+Once volte10 gets its voice bearer, it takes its own segment as met. After the 200 to the PRACK of the 183 comes back, volte10 sends an UPDATE.
+
+[internal/ue/testdata/messages/volte.txt](../../../internal/ue/testdata/messages/volte.txt)
+
+```text
+UPDATE sip:6935c182-21cf-85c6-ac40-ce069ac5613a@172.28.0.121:5062 SIP/2.0
+…
+CSeq: 3 UPDATE
+…
+Require: precondition
+…
+a=curr:qos local sendrecv
+a=curr:qos remote none
+a=des:qos mandatory local sendrecv
+a=des:qos mandatory remote sendrecv
+```
+
+The segment that volte12 called `remote` in the 183 is `local` as seen from volte10. So what volte12 asked to be told is the line `a=curr:qos local sendrecv` of the UPDATE. The side that reaches the asked state must report the current state in a new offer (RFC 3312 7). The answer to the offer of the INVITE came in a reliable 183, so volte10 can send the new offer in an UPDATE even before the INVITE transaction ends (RFC 3311 5.1). `a=curr:qos remote none` repeats the state that volte12 showed for its own segment in the 183.
+
+![volte10 gets its dedicated bearer, sets local in its table to sendrecv, and sends an UPDATE with curr:qos local sendrecv through the P-CSCF to volte12](figures/09-volte.precondition.update.svg)
+
+volte12 returns the answer in the 200 OK to the UPDATE.
+
+[internal/ue/testdata/messages/volte.txt](../../../internal/ue/testdata/messages/volte.txt)
+
+```text
+SIP/2.0 200 OK
+…
+CSeq: 3 UPDATE
+…
+Require: precondition
+…
+a=curr:qos local sendrecv
+a=curr:qos remote sendrecv
+a=des:qos mandatory local sendrecv
+a=des:qos mandatory remote sendrecv
+```
+
+In this answer too `local` and `remote` swap, and volte12's `remote` is volte10's segment, which the UPDATE reported as `sendrecv`. `local` is volte12's own segment, and in the 200 of the record it is `sendrecv` as well. Both `a=des` lines are `mandatory`, so, seen from volte12, every mandatory row is met, and volte12 may alert its user (RFC 3312 6).
+
+The option tag `precondition` goes in different header fields in different messages. volte10's INVITE puts it in Supported only; volte12's 183, volte10's UPDATE and volte12's 200 to the UPDATE carry `Require: precondition`. RFC 3312 11 asks a side that sends an offer with a `mandatory` strength to put the tag in Require. volte10's INVITE has `a=des:qos mandatory local sendrecv`, so under RFC 3312 alone it would go in Require. TS 24.229 5.1.3.1, on the other hand, has an IMS phone show preconditions in the Supported of the initial INVITE and keep them out of Require. When an INVITE has `precondition` in Supported or Require and the terminating phone uses preconditions, the phone puts `Require: precondition` in the responses with SDP to that INVITE, and in the responses to requests with SDP that it gets in the same dialog (TS 24.229 5.1.4.1). The 183 and the 200 to the UPDATE are of this kind. When a response with SDP has `Require: precondition`, the originating phone puts it in the requests with SDP that it sends in the same dialog (TS 24.229 5.1.3.1). The UPDATE is of this kind.
+
+A call between softphones uses preconditions too. But the callee's 183 has no `conf` line, and the caller sends no UPDATE: the softphone's INVITE already has `a=curr:qos local sendrecv` in the offer, so there is nothing to wait for. Here is the 183 that UE 2 sent, from the record of the softphones.
+
+[internal/ue/testdata/messages/softphone.txt](../../../internal/ue/testdata/messages/softphone.txt)
+
+```text
+SIP/2.0 183 Session Progress
+…
+a=curr:qos local sendrecv
+a=curr:qos remote sendrecv
+a=des:qos mandatory local sendrecv
+a=des:qos mandatory remote sendrecv
+```
+
+The caller showed its own segment as met, so the callee asks for no confirmation, and every mandatory row is met when it sends the 183. The callee returns the 180 as soon as the PRACK of the 183 arrives.
 
 ![With the 200 to the UPDATE both segments are met; the callee finds every mandatory precondition met and returns 180](figures/09-volte.precondition.alert.svg)
 
@@ -400,7 +493,7 @@ The 200 (INVITE) has no SDP: the answer came in the reliable 183.
 
 ### Speaking AMR-WB
 
-The offer of a VoLTE phone lists AMR-WB first and AMR next, each in the two payload formats of RFC 4867. Here is the offer that volte10 puts in the INVITE. It comes from the record that the tests compare with the messages the UEs send and receive; in the record, UE 1 is volte10 and UE 2 is volte12. The port of `m=` changes from run to run.
+The offer of a VoLTE phone lists AMR-WB first and AMR next, each in the two payload formats of RFC 4867. Here is the offer that volte10 puts in the INVITE, from the same record as in the previous section. The port of `m=` changes from run to run.
 
 [internal/ue/testdata/messages/volte.txt](../../../internal/ue/testdata/messages/volte.txt)
 

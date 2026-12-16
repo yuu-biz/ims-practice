@@ -366,7 +366,7 @@ attach していない ue2 にかけた場合は、ue2 の側には、信号の�
 
 ### リソースがそろうまで鳴らさない
 
-音声の経路ができる前に着信側が鳴ると、出ても何も聞こえません。プリコンディション（RFC 3312）は、両側が SDP で自分のリソースの状態を示し、着信側が必須のものがそろってから呼び出しを始めるしくみです。IR.92 2.4.1 はこのしくみと、状態の更新に UPDATE を使うことを求めています。INVITE は Supported に `precondition` を挙げるだけで、Require には入れません（TS 24.229 5.1.3.1）。
+音声の経路ができる前に着信側が鳴ると、出ても何も聞こえません。プリコンディション（RFC 3312）は、両側が SDP で自分のリソースの状態を示し、着信側が必須のものがそろってから呼び出しを始めるしくみです。IR.92 2.4.1 はこのしくみと、状態の更新に UPDATE を使うことを求めています。
 
 | SDP | 送った側 | `curr` local | `curr` remote | `des` の強さ（local、remote） | `conf` |
 | --- | --- | --- | --- | --- | --- |
@@ -375,7 +375,100 @@ attach していない ue2 にかけた場合は、ue2 の側には、信号の�
 | UPDATE | volte10 | sendrecv | none | mandatory、mandatory | |
 | UPDATE への 200 | volte12 | sendrecv | sendrecv | mandatory、mandatory | |
 
-値は、その SDP を送った側から見たものです。端末は自分の区間だけを確保する segmented status type を使います（TS 24.229 6.1.2）。着信側は 183 で、発信側の区間の強さを mandatory に上げ、`conf:qos remote sendrecv` で、発信側のリソースがそろったら知らせるよう求めます（RFC 3312 7 章）。発信側は音声のベアラを受け取ると、PRACK への 200 を待ってから、`curr:qos local sendrecv` の UPDATE を送ります。着信側から見て local と remote の両方がそろうのは、その UPDATE を受けたときです。
+値は、その SDP を送った側から見たものです。端末は自分の区間だけを確保する segmented status type を使います（TS 24.229 6.1.2）。
+
+表の値を、UE が送受信するメッセージと試験が照らし合わせている記録で追います。記録の UE 1 が volte10、UE 2 が volte12 です。ここで読まない行は `…` で省きました。まず、volte10 が送った INVITE です。
+
+[internal/ue/testdata/messages/volte.txt](../../../internal/ue/testdata/messages/volte.txt)
+
+```text
+INVITE tel:+12025550112 SIP/2.0
+…
+Supported: 100rel, timer, 199, precondition, replaces
+…
+a=curr:qos local none
+a=curr:qos remote none
+a=des:qos mandatory local sendrecv
+a=des:qos optional remote sendrecv
+```
+
+volte10 は、自分の区間（local）をまだ確保していないので `none` と書き、その区間を `mandatory` にします。volte12 の区間（remote）は `optional` です。volte12 は、このオファーへのアンサーを 183 に入れて返します。
+
+[internal/ue/testdata/messages/volte.txt](../../../internal/ue/testdata/messages/volte.txt)
+
+```text
+SIP/2.0 183 Session Progress
+…
+Require: precondition
+Content-Type: application/sdp
+Require: 100rel
+RSeq: 154347424
+…
+a=curr:qos local none
+a=curr:qos remote none
+a=des:qos mandatory local sendrecv
+a=des:qos mandatory remote sendrecv
+a=conf:qos remote sendrecv
+```
+
+SDP の `local` と `remote` は、その SDP を書いた側から見た区間です（RFC 3312 4）。オファーとアンサーでは、同じ区間が逆の名前になります（RFC 3312 5.2）。そのため、volte12 の 183 の `remote` は volte10 の区間です。volte12 はその区間の強さを `optional` から `mandatory` に上げます。アンサーは強さを上げてよく、下げてはなりません（RFC 3312 5.2）。最後の `a=conf:qos remote sendrecv` は、volte10 の区間のリソースが送りと受けの両方でそろったら知らせるよう求める行です（RFC 3312 7）。着信側の端末は、発信側が自分の区間をそろっていないと示したオファーに答えるとき、この確認を求めます（TS 24.229 6.1.3）。volte10 の INVITE が `a=curr:qos local none` だったので、volte12 は `conf` を付けます。
+
+volte10 は音声のベアラを受け取ると、自分の区間がそろったと判断します。183 の PRACK に 200 が返ってから、volte10 は UPDATE を送ります。
+
+[internal/ue/testdata/messages/volte.txt](../../../internal/ue/testdata/messages/volte.txt)
+
+```text
+UPDATE sip:6935c182-21cf-85c6-ac40-ce069ac5613a@172.28.0.121:5062 SIP/2.0
+…
+CSeq: 3 UPDATE
+…
+Require: precondition
+…
+a=curr:qos local sendrecv
+a=curr:qos remote none
+a=des:qos mandatory local sendrecv
+a=des:qos mandatory remote sendrecv
+```
+
+volte12 が 183 で `remote` と書いた区間は、volte10 から見ると `local` です。そのため、volte12 が求めた知らせは、UPDATE の `a=curr:qos local sendrecv` の行になります。求められた状態に達した側は、新しいオファーで今の状態を伝えなければなりません（RFC 3312 7）。INVITE のオファーへのアンサーは信頼性のある 183 で届いているので、volte10 は、INVITE のトランザクションが終わる前でも、新しいオファーを UPDATE で送れます（RFC 3311 5.1）。`a=curr:qos remote none` は、volte12 が 183 で示した自分の区間の状態を、そのまま書いたものです。
+
+![volte10 が専用ベアラを受け取って自分の区間の local を sendrecv にし、curr:qos local sendrecv の UPDATE を P-CSCF を通して volte12 へ送る](figures/09-volte.precondition.update.svg)
+
+volte12 は、UPDATE への 200 OK にアンサーを入れて返します。
+
+[internal/ue/testdata/messages/volte.txt](../../../internal/ue/testdata/messages/volte.txt)
+
+```text
+SIP/2.0 200 OK
+…
+CSeq: 3 UPDATE
+…
+Require: precondition
+…
+a=curr:qos local sendrecv
+a=curr:qos remote sendrecv
+a=des:qos mandatory local sendrecv
+a=des:qos mandatory remote sendrecv
+```
+
+このアンサーでも `local` と `remote` は入れ替わり、volte12 の `remote` は、UPDATE で `sendrecv` と知らされた volte10 の区間です。`local` は volte12 自身の区間で、記録の 200 では、こちらも `sendrecv` になっています。`a=des` の 2 つの行はどちらも `mandatory` なので、volte12 から見て必須の行がすべてそろい、volte12 は呼び出しを始められます（RFC 3312 6）。
+
+`precondition` のオプションタグは、メッセージによって載るヘッダが違います。volte10 の INVITE は Supported だけに入れ、volte12 の 183、volte10 の UPDATE、volte12 の UPDATE への 200 は、`Require: precondition` を持ちます。RFC 3312 11 は、`mandatory` の強さを含むオファーを送る側に、Require に入れるよう求めています。volte10 の INVITE には `a=des:qos mandatory local sendrecv` があるので、RFC 3312 だけに従えば Require に入れることになります。一方、TS 24.229 5.1.3.1 は、IMS の端末が最初の INVITE でプリコンディションを Supported で示し、Require には入れないと決めています。着信側の端末は、INVITE の Supported か Require に `precondition` があってプリコンディションを使うとき、その INVITE への SDP の入った応答と、同じダイアログで受けた SDP の入った要求への応答に、`Require: precondition` を入れます（TS 24.229 5.1.4.1）。183 と UPDATE への 200 が、これに当たります。発信側の端末は、SDP の入った応答に `Require: precondition` があれば、同じダイアログで送る SDP の入った要求に入れます（TS 24.229 5.1.3.1）。UPDATE が、これに当たります。
+
+ソフトフォンどうしの通話でも、UE はプリコンディションを使います。ただし、着信側の 183 には `conf` の行が無く、発信側は UPDATE を送りません。ソフトフォンの INVITE は、オファーの時点で `a=curr:qos local sendrecv` を持っていて、待つものが無いためです。次は、ソフトフォンの記録で UE 2 が送った 183 です。
+
+[internal/ue/testdata/messages/softphone.txt](../../../internal/ue/testdata/messages/softphone.txt)
+
+```text
+SIP/2.0 183 Session Progress
+…
+a=curr:qos local sendrecv
+a=curr:qos remote sendrecv
+a=des:qos mandatory local sendrecv
+a=des:qos mandatory remote sendrecv
+```
+
+発信側が自分の区間をそろっていると示したので、着信側は確認を求めず、183 を送る時点で必須の行がすべてそろっています。着信側は 183 の PRACK を受けるとすぐ 180 を返します。
 
 ![UPDATE への 200 で両方の区間がそろい、着信側が必須のプリコンディションがすべて満たされたと判断して 180 を返す](figures/09-volte.precondition.alert.svg)
 
@@ -400,7 +493,7 @@ func (t *Table) Met() bool {
 
 ### AMR-WB で話す
 
-VoLTE の端末のオファーは、AMR-WB を先に、次に AMR を、それぞれ RFC 4867 の 2 つのペイロード形式で並べます。次は、volte10 が INVITE に入れたオファーです。UE が送受信するメッセージと試験が照らし合わせている記録から引きました。記録の UE 1 が volte10、UE 2 が volte12 です。`m=` のポートは、実行するたびに変わります。
+VoLTE の端末のオファーは、AMR-WB を先に、次に AMR を、それぞれ RFC 4867 の 2 つのペイロード形式で並べます。次は、volte10 が INVITE に入れたオファーです。前の節と同じ記録から引きました。`m=` のポートは、実行するたびに変わります。
 
 [internal/ue/testdata/messages/volte.txt](../../../internal/ue/testdata/messages/volte.txt)
 

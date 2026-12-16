@@ -943,7 +943,7 @@ units:
       - internal/pcscf/latch_test.go:TestOfferThatMovesTheUEAsksTheAccessTerminationToLatchAgain
       - internal/pcscf/latch_test.go:TestOfferThatLeavesTheUEWhereItIsAsksForNoRelatch
     standards:
-      - RFC 3262 3, 4, 5
+      - RFC 3262 3, 4, 5, 7.1, 7.2
       - RFC 3264 5.1, 6.1
       - RFC 8866 5.7, 5.14, 6.6, 6.7.2
       - RFC 4733
@@ -1120,13 +1120,14 @@ units:
     standards:
       - TS 29.214 V20.0.0 4.4.1, 4.4.4, 4.4.5, 4.4.6.1, 4.4.6.2, A.1, A.4
       - TS 29.213 V19.3.0 6.2
-      - TS 24.229 V20.1.0 5.1.3.1, 5.2.8.1.1, 5.2.8.1.2, 6.1.2, L.2.2.5.1B
+      - TS 24.229 V20.1.0 5.1.3.1, 5.1.4.1, 5.2.8.1.1, 5.2.8.1.2, 6.1.2, 6.1.3, L.2.2.5.1B
       - TS 24.229 V18.11.0 5.2.6.4.3, 6.1.1, 6.1.3
       - TS 24.301 V20.1.0 6.4.4.2
       - RFC 3264 5.1, 6.1
       - RFC 8866 6.6, 6.15
       - RFC 4867 8.2, 8.3.1
-      - RFC 3312 6, 7
+      - RFC 3312 4, 5.2, 6, 7, 11
+      - RFC 3311 5.1
       - GSMA IR.92 v24.0 2.4.1, 2.4.2.3, 2.4.3.1, 2.4.3.2, 3.2.4, 3.2.5
     evidence: [code, test]
     verified: fe15775ea0822186d0b240b49dd5b2ae40961227
