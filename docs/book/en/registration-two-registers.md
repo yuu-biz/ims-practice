@@ -16,7 +16,39 @@ This chapter cites TS 24.229 V18.11.0, TS 29.228 V18.0.0 and TS 29.229 V18.1.0. 
 
 From the UE, the exchange is four messages: REGISTER, 401, REGISTER and 200 OK. Inside the network, the HSS is asked four times: two UARs from the I-CSCF, and one MAR and one SAR from the S-CSCF. Both REGISTERs pass the P-CSCF and the I-CSCF to reach the S-CSCF. The 401 and the 200 OK take the same path back to the UE.
 
-The two REGISTERs differ in three headers.
+The two REGISTERs differ in three headers: Authorization, Call-ID and CSeq. These are lines of the first REGISTER that the softphone UE 1 (`ue` of Compose) sent, of the 401 that reached UE 1, and of the second REGISTER that UE 1 sent. They come from the record that a test compares with the messages that the UEs send and receive, and `…` leaves out the lines, and the parts of lines, that are not read here. The nonce, `response`, `cnonce` and Call-ID change from one run to the next; these are the values of the run that took the record.
+
+[internal/ue/testdata/messages/softphone.txt](../../../internal/ue/testdata/messages/softphone.txt)
+
+```text
+REGISTER sip:ims.mnc001.mcc001.3gppnetwork.org SIP/2.0
+…
+Call-ID: 67GBTOJJC7SWDSN7IBLTZPGEYP
+CSeq: 1 REGISTER
+…
+Authorization: Digest username="001010000000001@ims.mnc001.mcc001.3gppnetwork.org", … nonce="", … response=""
+```
+
+[internal/ue/testdata/messages/softphone.txt](../../../internal/ue/testdata/messages/softphone.txt)
+
+```text
+SIP/2.0 401 Unauthorized
+…
+WWW-Authenticate: Digest realm="ims.mnc001.mcc001.3gppnetwork.org", nonce="D5QPMNLETTJYWJRK3NNCEHSEG4", algorithm=MD5, qop="auth"
+```
+
+[internal/ue/testdata/messages/softphone.txt](../../../internal/ue/testdata/messages/softphone.txt)
+
+```text
+REGISTER sip:ims.mnc001.mcc001.3gppnetwork.org SIP/2.0
+…
+Call-ID: 67GBTOJJC7SWDSN7IBLTZPGEYP
+CSeq: 2 REGISTER
+…
+Authorization: Digest username="001010000000001@ims.mnc001.mcc001.3gppnetwork.org", … nonce="D5QPMNLETTJYWJRK3NNCEHSEG4", … response="0cef25cbd0467775d747b768d3cbe0e5", algorithm=MD5, cnonce="WT7LVQLX62YSZL5B", qop=auth, nc=00000001
+```
+
+The first Authorization leaves `nonce` and `response` empty (TS 24.229 5.1.1.2.3). The `nonce` of the 401, `D5QPMNLETTJYWJRK3NNCEHSEG4`, is a value the S-CSCF made (RFC 7616 3.3), and the same value is in the `nonce` of the second Authorization. The UE stores the nonce of the 401 and puts the answer made with it in a REGISTER with the Call-ID of the 401 (TS 24.229 5.1.1.5.4). The table sums up how the three headers differ.
 
 | Header | First | Second |
 | --- | --- | --- |
@@ -24,7 +56,7 @@ The two REGISTERs differ in three headers.
 | Call-ID | A value the UE chose | The same as the first |
 | CSeq | 1 | One higher, 2 |
 
-The three parameters of the second Authorization are those of RFC 7616 3.4. `cnonce` is a random value the UE chooses; it goes into the computation of `response` together with the S-CSCF's nonce. `nc` (nonce count) is the number, in hexadecimal, of requests the UE has sent with that nonce. This is the first use of the nonce from the 401, so it is `00000001`. `qop` (quality of protection) names the protection; `auth` means authentication only, with no integrity protection of the body.
+The three parameters of the second Authorization are those of RFC 7616 3.4. `cnonce` is a random value the UE chooses; it goes into the computation of `response` together with the S-CSCF's nonce. `response` is not the password itself but a hash computed from the password, the nonce, `cnonce`, `nc`, `qop` and more (RFC 7616 3.4.1). `nc` (nonce count) is the number, in hexadecimal, of requests the UE has sent with that nonce. This is the first use of the nonce from the 401, so it is `00000001`. `qop` (quality of protection) names the protection; `auth` means authentication only, with no integrity protection of the body.
 
 The first Authorization is not empty. It gives the network the private identity used for the authentication before any challenge comes. The S-CSCF asks the HSS for the authentication data with this identity.
 
@@ -73,7 +105,7 @@ The MAA carries H(A1), not the password itself. H(A1) is a hash computed from th
 
 ![The S-CSCF copies its nonce into the pending challenge. N1 denotes the generated value in this example](figures/04-registration.challenge.store.svg)
 
-The S-CSCF answers 401 Unauthorized. TS 24.229 5.4.1.2.1B asks for one WWW-Authenticate for each digest algorithm the S-CSCF supports, the most preferred first. Each carries the realm, the nonce, the algorithm and the qop. The digest rules are those of RFC 7616 and RFC 8760 (5.4.1.2.2A), where MD5 is kept only for backward compatibility. This S-CSCF offers MD5 alone. The HSS stub hands out only the MD5 H(A1), so this is a simplification. Its one WWW-Authenticate carries the realm, the nonce, `algorithm=MD5` and `qop="auth"`. In this procedure, the 401 means that things go as planned. The response code 401 does not always mean success, but a 401 to the first REGISTER is a fixed step: it asks the user for an answer before the registration is accepted.
+The S-CSCF answers 401 Unauthorized. TS 24.229 5.4.1.2.1B asks for one WWW-Authenticate for each digest algorithm the S-CSCF supports, the most preferred first. Each carries the realm, the nonce, the algorithm and the qop. The digest rules are those of RFC 7616 and RFC 8760 (5.4.1.2.2A), where MD5 is kept only for backward compatibility. This S-CSCF offers MD5 alone. The HSS stub hands out only the MD5 H(A1), so this is a simplification. As the line of the 401 in [The whole exchange](#the-whole-exchange) shows, its one WWW-Authenticate carries the realm, the nonce, `algorithm=MD5` and `qop="auth"`. `N1` in the figure is a value made up for the explanation; in the 401 of the record it is `D5QPMNLETTJYWJRK3NNCEHSEG4`. In this procedure, the 401 means that things go as planned. The response code 401 does not always mean success, but a 401 to the first REGISTER is a fixed step: it asks the user for an answer before the registration is accepted.
 
 ## Why the second REGISTER reaches the same S-CSCF
 

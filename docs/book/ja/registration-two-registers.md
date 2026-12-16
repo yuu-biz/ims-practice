@@ -16,7 +16,39 @@ SIP Digest 認証で初回登録するとき、UE は自分の識別子を Autho
 
 UE から見ると、やり取りは REGISTER、401、REGISTER、200 OK の 4 つです。網の中では HSS への問い合わせが 4 回あります。I-CSCF が送る UAR が 2 回、S-CSCF が送る MAR と SAR が 1 回ずつです。2 つの REGISTER はどちらも P-CSCF と I-CSCF を経由して S-CSCF に届き、401 と 200 OK は同じ経路を逆にたどって UE に戻ります。
 
-2 つの REGISTER の違いは、次の 3 つのヘッダに現れます。
+2 つの REGISTER の違いは、Authorization、Call-ID、CSeq の 3 つのヘッダに現れます。次は、ソフトフォン型の UE 1（Compose の `ue`）が送った 1 回目の REGISTER、UE 1 に届いた 401、UE 1 が送った 2 回目の REGISTER の行です。UE が送受信するメッセージと試験が照らし合わせている記録から引き、ここで読まない行と、行の中で読まない所を `…` で省きました。nonce、`response`、`cnonce`、Call-ID は実行のたびに変わり、ここにあるのは記録を採ったときの値です。
+
+[internal/ue/testdata/messages/softphone.txt](../../../internal/ue/testdata/messages/softphone.txt)
+
+```text
+REGISTER sip:ims.mnc001.mcc001.3gppnetwork.org SIP/2.0
+…
+Call-ID: 67GBTOJJC7SWDSN7IBLTZPGEYP
+CSeq: 1 REGISTER
+…
+Authorization: Digest username="001010000000001@ims.mnc001.mcc001.3gppnetwork.org", … nonce="", … response=""
+```
+
+[internal/ue/testdata/messages/softphone.txt](../../../internal/ue/testdata/messages/softphone.txt)
+
+```text
+SIP/2.0 401 Unauthorized
+…
+WWW-Authenticate: Digest realm="ims.mnc001.mcc001.3gppnetwork.org", nonce="D5QPMNLETTJYWJRK3NNCEHSEG4", algorithm=MD5, qop="auth"
+```
+
+[internal/ue/testdata/messages/softphone.txt](../../../internal/ue/testdata/messages/softphone.txt)
+
+```text
+REGISTER sip:ims.mnc001.mcc001.3gppnetwork.org SIP/2.0
+…
+Call-ID: 67GBTOJJC7SWDSN7IBLTZPGEYP
+CSeq: 2 REGISTER
+…
+Authorization: Digest username="001010000000001@ims.mnc001.mcc001.3gppnetwork.org", … nonce="D5QPMNLETTJYWJRK3NNCEHSEG4", … response="0cef25cbd0467775d747b768d3cbe0e5", algorithm=MD5, cnonce="WT7LVQLX62YSZL5B", qop=auth, nc=00000001
+```
+
+1 回目の Authorization は、`nonce` と `response` を空にしています（TS 24.229 5.1.1.2.3）。401 の `nonce` の値 `D5QPMNLETTJYWJRK3NNCEHSEG4` は S-CSCF が作ったもので（RFC 7616 3.3）、2 回目の Authorization の `nonce` に同じ値が入っています。UE は 401 の nonce を保存し、その nonce で作った認証応答を、401 と同じ Call-ID の REGISTER に入れます（TS 24.229 5.1.1.5.4）。3 つのヘッダの違いをまとめると、次の表になります。
 
 | ヘッダ | 1 回目 | 2 回目 |
 | --- | --- | --- |
@@ -24,7 +56,7 @@ UE から見ると、やり取りは REGISTER、401、REGISTER、200 OK の 4 �
 | Call-ID | UE が選んだ値 | 1 回目と同じ |
 | CSeq | 1 | 1 つ増えて 2 |
 
-2 回目の Authorization にある 3 つのパラメータは、RFC 7616 3.4 が定めるものです。`cnonce` は UE が選ぶ乱数で、S-CSCF の nonce と一緒に `response` の計算に入ります。`nc`（nonce count）は、UE がその nonce を使って送った要求の数を 16 進数で数えた値です。401 で受け取った nonce を初めて使うので `00000001` になります。`qop`（quality of protection）は保護の方式で、`auth` は認証だけで、本文の完全性は守らないことを表します。
+2 回目の Authorization にある 3 つのパラメータは、RFC 7616 3.4 が定めるものです。`cnonce` は UE が選ぶ乱数で、S-CSCF の nonce と一緒に `response` の計算に入ります。`response` はパスワードそのものではなく、パスワード、nonce、`cnonce`、`nc`、`qop` などから計算したハッシュです（RFC 7616 3.4.1）。`nc`（nonce count）は、UE がその nonce を使って送った要求の数を 16 進数で数えた値です。401 で受け取った nonce を初めて使うので `00000001` になります。`qop`（quality of protection）は保護の方式で、`auth` は認証だけで、本文の完全性は守らないことを表します。
 
 1 回目の Authorization ヘッダは空ではありません。認証に使うプライベートユーザ識別子を、チャレンジを受け取る前に網へ伝えています。S-CSCF はこの識別子で HSS に認証情報を要求します。
 
@@ -73,7 +105,7 @@ MAA に含まれるのはパスワードそのものではなく H(A1) です。
 
 ![S-CSCF は自分で生成した nonce を認証待ちの記録に保存する。図の N1 はこの nonce を表す例示値](figures/04-registration.challenge.store.svg)
 
-S-CSCF は 401 Unauthorized を返します。TS 24.229 5.4.1.2.1B は、S-CSCF が使える Digest のアルゴリズムごとに WWW-Authenticate を 1 つずつ入れ、最も優先するアルゴリズムを先に並べるよう求めています。それぞれに realm、nonce、algorithm、qop が入ります。Digest の規定は RFC 7616 と RFC 8760 によるもので（5.4.1.2.2A）、MD5 は以前の版との互換のためだけに残っています。この S-CSCF が提示するのは MD5 だけです。HSS のスタブが MD5 の H(A1) しか渡さないためで、これは簡略化です。そのため WWW-Authenticate は 1 つで、realm、nonce、`algorithm=MD5`、`qop="auth"` が入ります。401 という応答コードが常に正常な処理を表すわけではありませんが、初回の REGISTER に対する 401 は、登録を受け付ける前に認証応答を求めるための、手順どおりの応答です。
+S-CSCF は 401 Unauthorized を返します。TS 24.229 5.4.1.2.1B は、S-CSCF が使える Digest のアルゴリズムごとに WWW-Authenticate を 1 つずつ入れ、最も優先するアルゴリズムを先に並べるよう求めています。それぞれに realm、nonce、algorithm、qop が入ります。Digest の規定は RFC 7616 と RFC 8760 によるもので（5.4.1.2.2A）、MD5 は以前の版との互換のためだけに残っています。この S-CSCF が提示するのは MD5 だけです。HSS のスタブが MD5 の H(A1) しか渡さないためで、これは簡略化です。そのため、[往復の全体像](#往復の全体像) に載せた 401 の行のとおり、WWW-Authenticate は 1 つで、realm、nonce、`algorithm=MD5`、`qop="auth"` が入ります。図の `N1` は説明のための例の値で、記録の 401 では `D5QPMNLETTJYWJRK3NNCEHSEG4` にあたります。401 という応答コードが常に正常な処理を表すわけではありませんが、初回の REGISTER に対する 401 は、登録を受け付ける前に認証応答を求めるための、手順どおりの応答です。
 
 ## 2 回目の REGISTER が同じ S-CSCF に届く理由
 

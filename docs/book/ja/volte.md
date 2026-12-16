@@ -163,7 +163,31 @@ func (p *PCSCF) challenged(st *sip.ServerTransaction, final *sip.Message, a *sec
 
 P-CSCF は 401 の WWW-Authenticate を 1 つずつ読み、`ik` と `ck` があれば取り出して、その 2 つを外した値に書き直します。鍵が端末まで運ばれることはありません。端末は同じ鍵を自分の K と RAND から計算できるので、送る必要がないためです。TS 24.229 5.2.2.2 の 2 は、`ck` と `ik` を外したときにだけ、P-CSCF が 401 を端末に送るよう定めています。そのため、鍵の無い 401 は端末に届きません。代わりに何を返すかは、この条項には書かれていません。この実装は、端末とアソシエーションを作れないので、500 を返します。
 
-この先で、P-CSCF は自分の SPI（セキュリティアソシエーションを見分ける番号）と保護ポートを決め、`Security-Server` に書いて 401 に追加します。保護サーバーポートは 5064 番です。同時に、IK と CK を持つ一時的なアソシエーションを SA の表に置き、期限を認証応答を待つ時間に合わせます（TS 33.203 7.2）。端末に届く 401 は、行きの REGISTER と同じく 5060 番どうしの組です。
+次は、記録の UE 1（volte10）に届いた 401 の WWW-Authenticate の 2 行です。UE が送受信するメッセージと試験が照らし合わせている記録から引き、ここで読まない行を `…` で省きました。nonce は実行のたびに変わり、ここにあるのは記録を採ったときの値です。
+
+[internal/ue/testdata/messages/volte.txt](../../../internal/ue/testdata/messages/volte.txt)
+
+```text
+SIP/2.0 401 Unauthorized
+…
+WWW-Authenticate: Digest realm="scscf.ims.mnc001.mcc001.3gppnetwork.org", nonce="3EZGSdlMsNc+wB3ysIt6lJZWOsJoOQAAmLRjc4E/Vac=", algorithm=AKAv2-SHA-256, qop="auth"
+WWW-Authenticate: Digest realm="scscf.ims.mnc001.mcc001.3gppnetwork.org", nonce="3EZGSdlMsNc+wB3ysIt6lJZWOsJoOQAAmLRjc4E/Vac=", algorithm=AKAv1-MD5, qop="auth"
+```
+
+2 行で違うのは `algorithm` だけで、`realm` と `nonce` は同じです。IMS-AKA の realm は S-CSCF の名前です（TS 24.229 5.4.1.2.1A）。先頭の行が、S-CSCF が優先する `AKAv2-SHA-256` です。端末がどちらを選ぶかは [端末が網を認証して認証応答を返す](#端末が網を認証して認証応答を返す) で説明します。どちらの行にも `ik` と `ck` はありません。端末に届くのは、P-CSCF が鍵を外したあとの 401 だからです。
+
+この nonce を base64 で戻すと 32 オクテットになり、前の節で説明した並びのとおりに分かれます（RFC 3310 3.2）。
+
+| 部分 | オクテット | 値（16 進数） |
+| --- | --- | --- |
+| RAND | 1〜16 | `dc464649d94cb0d73ec01df2b08b7a94` |
+| AUTN の SQN ⊕ AK | 17〜22 | `96563ac26839` |
+| AUTN の AMF | 23〜24 | `0000` |
+| AUTN の MAC | 25〜32 | `98b46373813f55a7` |
+
+試験の volte10 は、Compose の構成と同じ K と OPc（TS 35.208 4.3.1 のテストセット 1 の値）を持ちます。この鍵で RAND から f1 と f5 を計算し直すと、MAC は表の値と一致します。SQN ⊕ AK から戻した SQN は、SEQ が 1、IND が 1 です。HSS が、0 から始まる SQN_HE の SEQ と IND を 1 つずつ進めた値で、この加入者の最初の認証ベクトルであることを示します。
+
+`challenged` の続きで、P-CSCF は自分の SPI（セキュリティアソシエーションを見分ける番号）と保護ポートを決め、`Security-Server` に書いて 401 に追加します。保護サーバーポートは 5064 番です。同時に、IK と CK を持つ一時的なアソシエーションを SA の表に置き、期限を認証応答を待つ時間に合わせます（TS 33.203 7.2）。端末に届く 401 は、行きの REGISTER と同じく 5060 番どうしの組です。
 
 ### 端末が網を認証して認証応答を返す
 
