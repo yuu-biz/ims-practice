@@ -73,6 +73,12 @@ type Media struct {
 	cname string
 	ssrc  uint32
 
+	// receiving is held while a packet that arrived is filed and written
+	// to the stream of StreamReceivedTo, so that Received and
+	// ReceivedFrames never report a packet the stream has not had yet.
+	// It is taken before mu.
+	receiving sync.Mutex
+
 	mu     sync.Mutex
 	stream *Stream
 	flow   Flow
@@ -281,7 +287,9 @@ func (m *Media) OnDigit(f func(rune)) {
 // The write happens on the goroutine that reads RTP, so a w that
 // blocks keeps the call from reading its packets, and the socket drops
 // what arrives meanwhile: a listener that can be slower than the call
-// needs a queue of its own, as the player of "ue -play" has.
+// needs a queue of its own, as the player of "ue -play" has. Received
+// and ReceivedFrames wait for a write that is under way, so that what
+// they return has already reached w.
 //
 // The call goes on when a write fails, which is what a listener that
 // has gone looks like; StreamError tells what happened.
@@ -300,10 +308,10 @@ func (m *Media) StreamError() error {
 }
 
 // streamReceived writes what has arrived since the last packet to the
-// stream of StreamReceivedTo. The write is made without the lock, so
-// that a listener holds up nothing that needs it: the sending of RTP,
-// RTCP, and the call's own view of what it has received. It still holds
-// up the reading of the next packet, which is the listener's to avoid
+// stream of StreamReceivedTo. The write is made without mu, so that a
+// listener holds up nothing that needs it: the sending of RTP, RTCP,
+// and Stats. It still holds up the reading of the next packet, and
+// Received and ReceivedFrames, which is the listener's to avoid
 // (StreamReceivedTo).
 func (m *Media) streamReceived() {
 	m.mu.Lock()
@@ -612,8 +620,10 @@ func (m *Media) receiveRTP() {
 		if err != nil {
 			continue
 		}
+		m.receiving.Lock()
 		digit, isDigit := m.receivedPacket(p, time.Now())
 		m.streamReceived()
+		m.receiving.Unlock()
 		if isDigit {
 			m.mu.Lock()
 			onDigit := m.onDigit
@@ -669,8 +679,11 @@ func (m *Media) receivedPacket(p rtp.Packet, arrival time.Time) (rune, bool) {
 }
 
 // Received returns the PCMU payloads received so far and the number of
-// speech packets they came in.
+// speech packets they came in. The stream of StreamReceivedTo already
+// has them, so it waits for a write to the stream that is under way.
 func (m *Media) Received() ([]byte, int) {
+	m.receiving.Lock()
+	defer m.receiving.Unlock()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return append([]byte(nil), m.pcmuReceived...), m.stats.PacketsReceived
@@ -684,8 +697,11 @@ func (m *Media) Sent() []byte {
 }
 
 // ReceivedFrames returns the AMR or AMR-WB frames received so far, each
-// in its place in time (amr.Recorder).
+// in its place in time (amr.Recorder). Like Received, it waits for a
+// write to the stream of StreamReceivedTo that is under way.
 func (m *Media) ReceivedFrames() []amr.Frame {
+	m.receiving.Lock()
+	defer m.receiving.Unlock()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.recorder == nil {
