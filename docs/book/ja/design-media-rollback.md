@@ -403,7 +403,7 @@ func (p *PCSCF) noteOffer(d Dialog, o RequestOffer, log *slog.Logger) {
 }
 ```
 
-記録は要求を CSeq の番号と向きで示します。当事者はそれぞれ自分の要求に番号を付けるためです（RFC 3261 12.2.1.1）。[オファーの無い re-INVITE](#オファーの無い-re-invite) も、同じようにそのようなターミネーションに触れません。IBCF は要求を呼の `offering` に持ち、`rollBack` が、ほかの要求のオファーに従って送っているターミネーションを除きます（`internal/pcscf/interleave_test.go` と `internal/ibcf/interleave_internal_test.go` の `TestUPDATEAnsweredAfterTheErrorOfItsReINVITE`）。`answers` は、`agreed` にアンサーを入れるのと同じロックの中で、それを消します。同じ側からの 2 つめのオファーは呼まで届きません。その側のダイアログが 500 で断るためです（RFC 3311 5.2）。
+記録は要求を CSeq の番号と向きで示します。当事者はそれぞれ自分の要求に番号を付けるためです（RFC 3261 12.2.1.1）。[オファーの無い re-INVITE](#オファーの無い-re-invite) も、同じようにそのようなターミネーションに触れません。IBCF は要求を呼の `offering` に持ち、`rollBack` が、ほかの要求のオファーに従って送っているターミネーションを除きます（`internal/pcscf/interleave_test.go` と `internal/ibcf/interleave_internal_test.go` の `TestUPDATEAnsweredAfterTheErrorOfItsReINVITE`）。`answers` は、`agreed` にアンサーを入れるのと同じロックの中で、それを消します。同じ側からの 2 つ目のオファーは呼まで届きません。その側のダイアログが 500 で断るためです（RFC 3311 5.2）。
 
 ### 中継ノード自身がオファーを断ったとき
 
@@ -745,7 +745,7 @@ PCRF がオファーとアンサーを受け取るのは、PRACK が通るとき
 	}
 ```
 
-このアンサーは、中継ノードを通らずに UE へ届いた相手のオファーに対して、UE のメディアを示しています。この SDP を PRACK 自身のオファーとみなして `renegotiate` に渡すと、アクセス側のターミネーションが UE へラッチし直し、相手には コア側のターミネーションのアドレスが届きます。中継ノードを通らなかったオファーに、中継ノードを指すアンサーを返すことになります。そのため PRACK は、オファーを中継ノードが受け取らなかった 2xx への ACK と同じく、届いたまま相手へ渡り、相手が 200 を返します（RFC 3262 3）。このオファーとアンサーについて PCRF は何も受け取らず、BYE は 2xx への ACK が通ったあとに送ります。
+このアンサーは、中継ノードを通らずに UE へ届いた相手のオファーに対して、UE のメディアを示しています。この SDP を PRACK 自身のオファーとみなして `renegotiate` に渡すと、アクセス側のターミネーションが UE へラッチし直し、相手にはコア側のターミネーションのアドレスが届きます。中継ノードを通らなかったオファーに、中継ノードを指すアンサーを返すことになります。そのため PRACK は、オファーを中継ノードが受け取らなかった 2xx への ACK と同じく、届いたまま相手へ渡り、相手が 200 を返します（RFC 3262 3）。このオファーとアンサーについて PCRF は何も受け取らず、BYE は 2xx への ACK が通ったあとに送ります。
 
 2xx のオファーも ACK のアンサーも、誰も断れません。前者は要求の最終応答で、後者は応答を返せない ACK だからです。そのため、オファーの無い re-INVITE では、どちらの手順で中継ノードが失敗しても、P-CSCF には呼を終える道しか残りません。要求のオファーを 500 で断って呼を続ける方法に当たるものは、ここにはありません。信頼性のある 183 のオファーでも同じです。アンサーの入った PRACK には 500 で応答できますが、呼はそこで終わります。
 
@@ -849,7 +849,7 @@ P-CSCF と違うところは 2 つです。
 - `internal/pcscf/interleave_test.go` と `internal/ibcf/interleave_internal_test.go` の `TestReINVITEAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt`。上のプリコンディションのある場合と同じですが、580 の前に、どちらかの側の UPDATE が re-INVITE の中でオファーとアンサーを済ませています。両側を動かす UPDATE（re-INVITE と 183 にプリコンディションが無い場合も含む）、re-INVITE が動かさなかった側だけを動かす UPDATE、UE または発信者がプリコンディションを満たしたことを伝える UPDATE の場合です。580 のあと、各ターミネーションが INVITE のメディアへ戻ること、ダイアログの記録と呼がそのアドレスを持つこと、PCRF が UPDATE のメディアではなく INVITE のメディアをもう一度受け取ることを確かめています。
 - `internal/pcscf/interleave_test.go` と `internal/ibcf/interleave_internal_test.go` の `TestUPDATEAnsweredAfterTheErrorOfItsReINVITE`。上と同じで、プリコンディションの有無を問わず、または PRACK がオファーに答えたオファーの無い re-INVITE のあとで、どちらかの当事者の UPDATE がまだ最終応答を待っているうちに 580 が通ります。580 は、UPDATE を送った側に面したターミネーションに何も伝えず、もう一方のターミネーション、ダイアログの記録または呼の `agreed`、P-CSCF では PCRF を、INVITE のものに戻します。そのあと UPDATE に 200 が返ると、両方のターミネーション、記録、PCRF が UPDATE のオファーとアンサーになります。488 が返ると、そのターミネーションも INVITE のものに戻り、PCRF は何も受け取りません。
 - `internal/pcscf/interleave_test.go` の `TestReINVITEThatFailsAfterAnUPDATEWhose2xxHadNoAnswerGoesBack`。相手がオファーのある UPDATE を送り、UE がアンサーの無い 200 でそれを終えます。そのあと UE が re-INVITE でオファーし、相手は信頼性のある 183 で答えてから 580 で終えます。200 で UPDATE は終わったので、記録はオファーがアンサーを待っている要求を示しておらず、両方のターミネーションが INVITE のアドレスに戻ります。
-- 同じファイルの `TestSecondOfferOfTheUEWhileItsUPDATEWaitsLeavesThatUPDATEOnItsWay`。信頼性のある 183 で答えた re-INVITE の中で、UE の UPDATE が最終応答を待っているうちに、UE が同じオファーで 2 つめの UPDATE を送り、相手は 500 で答えます。記録は最初の UPDATE を示したままなので、re-INVITE の 580 はアクセス側のターミネーションをそのオファーが示す先のままにし、そのあと最初の UPDATE の 200 がオファーとアンサーを成立させます。
+- 同じファイルの `TestSecondOfferOfTheUEWhileItsUPDATEWaitsLeavesThatUPDATEOnItsWay`。信頼性のある 183 で答えた re-INVITE の中で、UE の UPDATE が最終応答を待っているうちに、UE が同じオファーで 2 つ目の UPDATE を送り、相手は 500 で答えます。記録は最初の UPDATE を示したままなので、re-INVITE の 580 はアクセス側のターミネーションをそのオファーが示す先のままにし、そのあと最初の UPDATE の 200 がオファーとアンサーを成立させます。
 - `internal/pcscf/interleave_test.go` の `TestReINVITEOfTheFarEndAnsweredInAReliable183ThatFailsAfterAnUPDATEGoesBackToBeforeIt`。上と同じですが、re-INVITE を送るのは相手で、その UAC はコア側のターミネーションに面しています。UE を INVITE のアドレスへ戻す UPDATE のあと、UE の 580 でコア側のターミネーションが戻り、アクセス側のターミネーションには何も伝えないことを確かめています。
 - 同じファイルの `TestReINVITEAnsweredInAReliable183ThatFailsAfterTheStoreMissedItsAnswerGoesBack`。プリコンディションの有無によらず、信頼性のある 183 が通るあいだだけ保存先が失敗するので、中継ノードは re-INVITE と 183 が示した先へ送るのに、記録は INVITE のアドレスのままです。580 のあと、両方のターミネーションが INVITE のアドレスへ戻ること、保存先が残した相手の UPDATE のあとでも同じであること、記録と PCRF が INVITE のメディアで終わることを確かめています。
 - 同じファイルの `TestReINVITEAnsweredInAReliable183ThatFailsWhileTheStoreFailsGoesBackFromItsOwnAddresses`。相手の UPDATE がコア側のターミネーションだけを動かしたあと、580 が届いたときに保存先が失敗します。アクセス側のターミネーションが re-INVITE のオファーから戻ること、コア側のターミネーションが UPDATE の示した先へ送り続けること、記録が UPDATE のオファーとアンサーのままであること、PCRF が INVITE のメディアを受け取ることを確かめています。
@@ -861,7 +861,7 @@ P-CSCF と違うところは 2 つです。
 - 同じファイルの `TestRefusedOfferInThe2xxReleasesTheDialog` と `TestRefusedOfferInThe2xxAfterAPreviewReleasesTheDialog`。中継ノードが 2xx のオファーを受け取らないと、その前に 183 があってもなくても、2xx が渡り、その ACK のあとに BYE が届き、PCRF が何も受け取らないことを確かめています。
 - 同じファイルの `TestRefusedOfferOfA183ToAReINVITEWithoutAnOfferThatFailsIsReleasedAtOnce` と `TestRefusedOfferOfA183ToAReINVITEWithoutAnOfferThatSucceedsIsReleasedAfterTheACK`。中継ノードが 183 のオファーを受け取らず、そのあと re-INVITE が 486 か取り消しの 487 で終わるか、最終応答の来ないまま終わると、その応答を渡したところで両方へ BYE が届き、コンテキストと PCRF のセッションが解放されることを確かめています。183 に信頼性があってもなくても同じです。re-INVITE が代わりに 2xx を得たときは、BYE はその ACK を待ちます。
 - 同じファイルの `TestPRACKOfARefusedOfferInAReliable183GoesOnAsItCame`。中継ノードが信頼性のある 183 のオファーを受け取らないと、アンサーの入った PRACK が、UE の送ったときと同じ SDP、`Content-Type`、`RAck` のまま相手に届くことを確かめています。アクセス側のターミネーションは動かず、ラッチし直しも求められず、PCRF は何も受け取らず、2xx への ACK のあとに両方へ BYE が届きます。
-- 同じファイルの `TestOfferInAReliable183AndTheAnswerInThePRACKAreRelayedAndAuthorised`。相手が信頼性のある 183 でオファーし、UE が PRACK を返します。オファーが コア側のターミネーションを、アンサーが アクセス側のターミネーションを動かし、ダイアログの記録が両方のアドレスを持ち、PRACK が通ったところで PCRF がオファーとアンサーを受け取ることを確かめています。オファーを繰り返す 2xx と、アンサーの無いその ACK は何も変えず、PCRF にも届きません。
+- 同じファイルの `TestOfferInAReliable183AndTheAnswerInThePRACKAreRelayedAndAuthorised`。相手が信頼性のある 183 でオファーし、UE が PRACK を返します。オファーがコア側のターミネーションを、アンサーがアクセス側のターミネーションを動かし、ダイアログの記録が両方のアドレスを持ち、PRACK が通ったところで PCRF がオファーとアンサーを受け取ることを確かめています。オファーを繰り返す 2xx と、アンサーの無いその ACK は何も変えず、PCRF にも届きません。
 - 同じファイルの `TestPRACKWithTheAnswerSentAgainReachesThePCRFOnce`。同じ 183 に送り直された PRACK は何も動かさず、ラッチし直しも求めず、PCRF にも届かないことを確かめています。
 - 同じファイルの `TestRefusedAnswerInThePRACKReleasesTheDialog`。中継ノードが PRACK のアンサーを受け取らないと、PRACK は 500 を受けて先へ進まず、両方に BYE が届き、PCRF が何も受け取らないことを確かめています。
 - 同じファイルの `TestRefusedAnswerInTheACKReleasesTheDialog`。中継ノードが ACK のアンサーを受け取らないと、相手には ACK が届かず BYE が届き、UE にも BYE が届き、PCRF が何も受け取らないことを確かめています。

@@ -106,7 +106,7 @@ I-CSCF は、着信者を担当する S-CSCF を知りません。そこで、�
 
 ![I-CSCF は LIR で着信者の S-CSCF を尋ね、HSS は LIA で Server-Name を返す](figures/05-call.entry.lia.svg)
 
-LIA の Server-Name に入っているのは、UE 2 の登録を担当した S-CSCF の名前です。この時点で I-CSCF が知りたいのは、端末の IP アドレスより一つ手前の、この INVITE をどの S-CSCF に渡せばよいかです。I-CSCF は応答の S-CSCF を Route の一番上に入れて、INVITE を転送します。I-CSCF は Record-Route を付けません。そのため、このあとのダイアログ内の要求（PRACK、ACK、BYE）は I-CSCF を通りません。I-CSCF は、着信者の S-CSCF を探すためだけに、最初の INVITE の経路に入ります。
+LIA の Server-Name に入っているのは、UE 2 の登録を担当した S-CSCF の名前です。この時点で I-CSCF が知りたいのは、端末の IP アドレスより 1 つ手前の、この INVITE をどの S-CSCF に渡せばよいかです。I-CSCF は応答の S-CSCF を Route の一番上に入れて、INVITE を転送します。I-CSCF は Record-Route を付けません。そのため、このあとのダイアログ内の要求（PRACK、ACK、BYE）は I-CSCF を通りません。I-CSCF は、着信者の S-CSCF を探すためだけに、最初の INVITE の経路に入ります。
 
 この構成では、届く先は同じ S-CSCF です。キャプチャでは、INVITE が S-CSCF から I-CSCF へ出て、また同じ S-CSCF に戻ってくるように見えます。
 
@@ -203,4 +203,4 @@ UE 1 の利用者が電話を切ると、UE 1 はダイアログの中で BYE �
 
 実際のキャプチャで同じ通話を見たいときは、手順書の [発信する](../../guide/ja/call.md#発信する) と [キャプチャを開く](../../guide/ja/call.md#キャプチャを開く) に手順があり、[シーケンス](../../guide/ja/call.md#シーケンス) に番号 1 から 13 のシーケンス図の全体があります。スライドでは [通話のデッキ](../../../slides/decks/ja/05-call.md) の「全体の流れ」から「通話を切る」までのシーンが、この章と同じ順に 1 区間ずつ進みます。
 
-次の章では、この通話で MMTel AS を呼んだ iFC が、どんなサービスを加えるかを見ます。SMS も、同じ登録と、I-CSCF が S-CSCF を探すしくみを使い、iFC がショートメッセージを IP-SM-GW に届けます。[アプリケーションサーバーが加えるサービス](services.md)
+次の章では、この通話で MMTel AS を呼んだ iFC が、どんなサービスを加えるかを見ます。SMS も、同じ登録と、I-CSCF が S-CSCF を探す仕組みを使い、iFC がショートメッセージを IP-SM-GW に届けます。[アプリケーションサーバーが加えるサービス](services.md)
