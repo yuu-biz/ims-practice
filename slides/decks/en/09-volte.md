@@ -375,8 +375,9 @@ events:
     to: pcscf.sdp
     proto: SIP
     fields:
-      - Require: "`100rel`, `precondition`"
-      - SDP: "the answer: `m=audio 60734 RTP/AVP 96 100` and `b=AS:41`"
+      - Require: "`precondition`"
+      - Require: "`100rel`"
+      - SDP: "the answer: `m=audio 36010 RTP/AVP 96 100` and `b=AS:41`. The port changes with every run"
       - "conf:qos": "`remote sendrecv`: tell me when the caller has its resources"
       - "des:qos": raises the caller's segment to mandatory too
   - id: pc-offer-as
@@ -1537,7 +1538,7 @@ volte10 <-- P-CSCF <-- volte12: 180 // only now
 volte10 <-- P-CSCF <-- volte12: 200 (INVITE), then the ACK
 ```
 
-- The INVITE has `Supported: 100rel, timer, 199, precondition`, not Require. The 183 has `Require: 100rel, precondition`. The UPDATE goes once the PRACK has its 200.
+- The INVITE has `Supported: 100rel, timer, 199, precondition`, not Require. The 183 has two lines, `Require: precondition` and `Require: 100rel`. The UPDATE goes once the PRACK has its 200.
 - At the caller the 180 may come before the 200 to the UPDATE: the P-CSCF holds that 200 for the AAR of the new answer. Filters: `sip.Require contains "precondition"`, and `sdp.media_attr contains "qos"` for every precondition line.
 
 > Guide: ["Preconditions"](../../../docs/guide/en/volte.md#preconditions). RFC 3312. IR.92 2.4.1. TS 24.229 5.1.3.1. The full ladder and the frame numbers are in the guide.
@@ -1825,7 +1826,7 @@ func (t *Table) Met() bool {
 ## The offer and the answer of the codecs
 
 ```text
-m=audio 53946 RTP/AVP 96 97 98 99 0 100 101
+m=audio 46524 RTP/AVP 96 97 98 99 0 100 101
 b=AS:80
 b=RS:0
 b=RR:4000
@@ -1837,7 +1838,7 @@ a=fmtp:97 mode-change-capability=2; max-red=0; octet-align=1
 
 - 96 and 98 are bandwidth-efficient, 97 and 99 octet-aligned; the caller prefers the former (IR.92 3.2.5). No mode-set (IR.92 2.4.3.2).
 - PCMU stays last, so that a VoLTE UE can talk to a softphone that knows PCMU only. b=AS:80 is the value for PCMU, and the uplink bandwidth takes it too.
-- volte12 answers `m=audio 60734 RTP/AVP 96 100` with `b=AS:41`. ue2, which knows PCMU only, answers `RTP/AVP 0 101`, and the VoLTE UE then speaks PCMU. ue2 did not attach, so only volte10's side has an AAR for the call.
+- volte12 answers `m=audio 36010 RTP/AVP 96 100` with `b=AS:41`. The port in `m=` changes with every run. ue2, which knows PCMU only, answers `RTP/AVP 0 101`, and the VoLTE UE then speaks PCMU. ue2 did not attach, so only volte10's side has an AAR for the call.
 - b=RS:0 and b=RR:4000 are the RTCP bandwidth of senders and of receivers in bit/s (RFC 3556 2); the UE computes its report interval from them (RFC 3550 6.3.1), never below 5 seconds.
 
 > Guide: ["The offer and the answer"](../../../docs/guide/en/volte.md#the-offer-and-the-answer). The whole offer is in the guide: AMR as 98 and 99, PCMU as 0, telephone-event as 100 and 101 at the clock rate of each speech codec (TS 26.114 Annex G), ptime 20, maxptime 240. RFC 4867.
