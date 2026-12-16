@@ -400,7 +400,58 @@ func (t *Table) Met() bool {
 
 ### AMR-WB で話す
 
-VoLTE の端末のオファーは、AMR-WB を先に、次に AMR を、それぞれ RFC 4867 の 2 つのペイロード形式で並べます。bandwidth-efficient（96、98）を octet-aligned（97、99）より先に置くのは、IR.92 3.2.5 が発信側にそれを優先させるためです。mode-set は付けないので、すべてのモードを使えます（IR.92 2.4.3.2）。最後に PCMU を残しているのは、PCMU しか知らないソフトフォンとも話せるようにするためです。そのため b=AS は PCMU に合わせた 80 になります。TS 29.213 6.2 の表 6.2.1 は、端末から網へ送る SDP の b=AS を下りの帯域に、網から端末へ送る SDP の b=AS を上りの帯域にします。この 80 は、発信側の AAR では下りの帯域に、着信側の AAR では上りの帯域になります。volte12 は `m=audio 60734 RTP/AVP 96 100` と `b=AS:41` を返します。bandwidth-efficient の AMR-WB と、16000 Hz の telephone-event です。
+VoLTE の端末のオファーは、AMR-WB を先に、次に AMR を、それぞれ RFC 4867 の 2 つのペイロード形式で並べます。次は、volte10 が INVITE に入れたオファーです。UE が送受信するメッセージと試験が照らし合わせている記録から引きました。記録の UE 1 が volte10、UE 2 が volte12 です。`m=` のポートは、実行するたびに変わります。
+
+[internal/ue/testdata/messages/volte.txt](../../../internal/ue/testdata/messages/volte.txt)
+
+```text
+INVITE tel:+12025550112 SIP/2.0
+…
+m=audio 46524 RTP/AVP 96 97 98 99 0 100 101
+b=AS:80
+…
+a=rtpmap:96 AMR-WB/16000/1
+a=fmtp:96 mode-change-capability=2; max-red=0
+a=rtpmap:97 AMR-WB/16000/1
+a=fmtp:97 mode-change-capability=2; max-red=0; octet-align=1
+a=rtpmap:98 AMR/8000/1
+a=fmtp:98 mode-change-capability=2; max-red=0
+a=rtpmap:99 AMR/8000/1
+a=fmtp:99 mode-change-capability=2; max-red=0; octet-align=1
+a=rtpmap:0 PCMU/8000
+a=rtpmap:100 telephone-event/16000
+a=fmtp:100 0-15
+a=rtpmap:101 telephone-event/8000
+a=fmtp:101 0-15
+```
+
+`m=` の番号は、優先する順に並びます（RFC 3264 5.1）。番号ごとに、`a=rtpmap` が符号化の名前とクロックレートを、`a=fmtp` がその形式のパラメータを示します（RFC 8866 6.6、6.15）。96 と 97 はどちらも AMR-WB で、違いは `octet-align=1` の有無だけです。`octet-align` の無い 96 は bandwidth-efficient で、97 は octet-aligned です（RFC 4867 8.2）。AMR の 98 と 99 も同じ組です。bandwidth-efficient を octet-aligned より先に置くのは、IR.92 3.2.5 が発信側にそれを優先させるためです。mode-set は付けないので、すべてのモードを使えます（IR.92 2.4.3.2）。PCMU（0）を残しているのは、PCMU しか知らないソフトフォンとも話せるようにするためです。telephone-event は、音声のコーデックのクロックレートごとに 1 つあります。16000 Hz の 100 と、8000 Hz の 101 です（TS 24.229 6.1.1）。
+
+PCMU を残すので、b=AS は PCMU に合わせた 80 になります。TS 29.213 6.2 の表 6.2.1 は、端末から網へ送る SDP の b=AS を下りの帯域に、網から端末へ送る SDP の b=AS を上りの帯域にします。この 80 は、発信側の AAR では下りの帯域に、着信側の AAR では上りの帯域になります。
+
+volte12 は、183 に次のアンサーを入れて返します。
+
+[internal/ue/testdata/messages/volte.txt](../../../internal/ue/testdata/messages/volte.txt)
+
+```text
+SIP/2.0 183 Session Progress
+…
+m=audio 36010 RTP/AVP 96 100
+b=AS:41
+…
+a=rtpmap:96 AMR-WB/16000/1
+a=fmtp:96 mode-change-capability=2; max-red=0
+a=rtpmap:100 telephone-event/16000
+a=fmtp:100 0-15
+```
+
+7 つの番号のうち、アンサーに残るのは 96 と 100 の 2 つです。
+
+![volte10 のオファーの 7 つの番号のうち、volte12 のアンサーには、bandwidth-efficient の AMR-WB の 96 と、16000 Hz の telephone-event の 100 が同じ番号で残る](illustrations/volte-codec-answer.svg)
+
+- 96: volte12 は、オファーの順に見て最初に使える音声のコーデックを選び、オファーと同じ番号で返します（RFC 3264 6.1）。着信側の端末は、メディアの行ごとに音声のコーデックを 1 つだけ選びます（TS 24.229 6.1.3）。
+- 96 の `a=fmtp`: `octet-align` はオファーから変えずに返すので、アンサーの 96 も bandwidth-efficient です（RFC 4867 8.3.1）。b=AS も、AMR-WB に合わせた 41 になります。
+- 100: TS 24.229 6.1.3 は、選んだコーデックに帯域内の DTMF のコーデックを加えることを認めています。この端末は、選んだ AMR-WB と同じ 16000 Hz の 100 を残します。8000 Hz の 101 は、8000 Hz の AMR と PCMU と一緒に外れます。
 
 この UE は AMR を符号化も復号もしません。RFC 4867 5 章の格納形式で用意したフレームを、1 パケットに 20 ms のフレーム 1 つずつ送ります。そのため、受ける側が送る側に求める符号化のモード（CMR）に従えません。これも簡略化の 1 つです。RTCP は RTP の 1 つ上のポートで送り（RFC 3550 11、IR.92 3.2.4）、DTMF は telephone-event で送ります（RFC 4733）。
 
