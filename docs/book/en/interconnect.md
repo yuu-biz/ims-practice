@@ -270,7 +270,7 @@ The values that carry a message inside one network do not go into the dialog wit
 | The link | Addresses and host names of the nodes inside either network, identities made from the IMSIs of network A, and Record-Route (but the one that comes with the Contact of a conference focus) |
 | Network B | Addresses of 172.28.0.0/24, host names of the nodes of network A, and identities made from the IMSIs of network A |
 
-The e2e script of the interconnection looks for those addresses in the IP headers and in the whole of each frame, and for names of nodes in front of the peer's domain. If it finds one, the script fails.
+The e2e script of the interconnection, `scripts/e2e-interconnect.sh`, makes calls, sends short messages and holds a conference across two joined networks in turn, and checks their signals and results in the three captures. The steps to run it are in ["Run it"](../../guide/en/interconnect.md#run-it) of the guide. The script looks for those addresses in the IP headers and in the whole of each frame, and for names of nodes in front of the peer's domain. If it finds one, the script fails.
 
 Some names of the home network may show to the other network: the domain itself, in the identity `sip:+12025550101@ims.mnc001.mcc001.3gppnetwork.org` of From and P-Asserted-Identity. The other network needs the user's number to call back, and the number and the domain tell nothing of the nodes inside or of the IMSI. Some Contacts cross as they came, too: those of a GRUU and of a conference focus, which the section on the conference shows.
 

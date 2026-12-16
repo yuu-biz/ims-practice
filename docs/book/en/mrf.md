@@ -189,7 +189,7 @@ On the BYE, the AS answers 603 with `Reason: SIP;cause=603;text="Decline"`. The 
 #915  P-CSCF -> UE 1   C1 603      Reason: SIP;cause=603;text="Decline"
 ```
 
-These lines are copied from the capture of one run of the script in the guide. The frame numbers change from run to run.
+These lines are copied from the capture of one run of `scripts/e2e-mrf.sh`. This e2e script makes the calls of the announcement, the alerting tone, the waiting call and the conference in turn, and checks their signals and the audio that UE 1 received in the capture. The steps to run it are in ["Run it"](../../guide/en/mrf.md#run-it) of the guide. The frame numbers change from run to run.
 
 ## Who asks for the tone the callee chose, when, and how does it reach the caller
 
