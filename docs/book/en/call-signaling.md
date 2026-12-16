@@ -16,7 +16,7 @@ This chapter builds on [From a number to the other phone](call.md). It ties the 
 
 ## The setup and the legs of this chapter
 
-As in the previous chapter, the example is the `deploy/compose` setup, where UE 1 calls UE 2 by number. One P-CSCF and one S-CSCF serve both UEs, and the MMTel AS joins once on the caller's side and once on the callee's.
+As in [From a number to the other phone](call.md#the-setup-of-this-chapter), the example is the `deploy/compose` setup, where UE 1 calls UE 2 by number. One P-CSCF and one S-CSCF serve both UEs, and the MMTel AS joins once on the caller's side and once on the callee's.
 
 The three dialogs are these.
 
@@ -276,7 +276,7 @@ When a call fails, which node makes the response, and on what condition, differs
 
 A call can also fail because a Request-URI or a Contact does not read, or because the Request-URI is of a scheme that the CSCFs do not route. Those cases are in [URIs that do not read, and URIs of other schemes](#uris-that-do-not-read-and-uris-of-other-schemes).
 
-For ENUM, the part of `routeOriginating` seen in the previous chapter answers 404. A callee that the HSS does not know and one that is not registered are told apart by this part of the I-CSCF.
+For ENUM, the part of `routeOriginating` quoted in [The number becomes a SIP URI (ENUM)](call.md#the-number-becomes-a-sip-uri-enum) answers 404 when `ENUM` returns an error. A callee that the HSS does not know and one that is not registered are told apart by this part of the I-CSCF.
 
 [internal/icscf/session.go](../../../internal/icscf/session.go)
 

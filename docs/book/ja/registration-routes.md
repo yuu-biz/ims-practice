@@ -88,7 +88,7 @@ S-CSCF も同じ考え方で、TS 24.229 の 5.4.3.1 に従います。Service-R
 	}
 ```
 
-`top` と `popped` は P-CSCF と同じく `PopOwnRoute` の結果で、`returned` は、取り除いた Route に `odi` のパラメータがあったかどうかです。ダイアログの外の要求には、向きを決める前に、P-Charging-Vector があればその orig-ioi をこの網のものに付け替えます（`chargeRequest`）。`switch` は上から順に条件を見ます。ダイアログの中の要求（To にタグがある要求）だけは、一番上の Route を見る前に分けます（`ims.IsInDialog`）。その経路は、登録ではなくダイアログで決まっているからです。
+`top` と `popped` は P-CSCF と同じく `PopOwnRoute` の結果で、`returned` は、取り除いた Route に `odi` のパラメータがあったかどうかです。ダイアログの外の要求に P-Charging-Vector があれば、向きを決める前に `chargeRequest` がその IOI を書き換えます。P-Charging-Vector は、各ノードの課金の記録を突き合わせるための値を運ぶヘッダです。その orig-ioi は、要求を送った事業者の網を示す識別子です（TS 24.229 4.5.4）。S-CSCF は、この要求を AS か着信者の側へ送り出す網のノードになります。そのため、届いた IOI を取り除き、orig-ioi にこの網のホームドメインを入れます。`switch` は上から順に条件を見ます。ダイアログの中の要求（To にタグがある要求）だけは、一番上の Route を見る前に分けます（`ims.IsInDialog`）。その経路は、登録ではなくダイアログで決まっているからです。
 
 | 届いた要求 | S-CSCF の判断 |
 | --- | --- |
@@ -141,6 +141,8 @@ Path と Service-Route は、行き先を示すだけでなく、届いた要求
 `reg.Contact` は UE が登録した宛先で、最終的な宛先になります。`reg.Path` は途中の経由地で、保存した順のまま Route の先頭に入ります。後ろから `Prepend` するのは、並びを崩さないためです。RFC 3327 5.4 も、ホームのプロキシが Request-URI を登録した Contact に書き換え、保存した Path を Route にすると定めています。
 
 ![着信の INVITE は、S-CSCF から、保存した Path の P-CSCF を通って UE に届く](figures/04-registration.routes.path.svg)
+
+次の表の Request-URI は、試験 `TestTerminatingCallFollowsThePath` が登録する試験用の Contact です。`deploy/compose` の構成で UE 2 に着信するときは、UE 2 が登録した Contact が Request-URI になります。[登録で決まる 3 つのこと](registration.md) で見たとおり、この構成の UE の Contact はユーザー部に UUID が入り、UE 2 では `sip:...@172.28.0.101:5060` です。
 
 | ヘッダ | 値 | 役目 |
 | --- | --- | --- |
