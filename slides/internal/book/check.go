@@ -92,7 +92,7 @@ func checkExcerpts(c *Chapter, root string) []error {
 		if lines == nil {
 			continue // a link to a file that does not exist is reported with the links
 		}
-		if !deck.ContainsRun(lines, e.Code) {
+		if !deck.Quotes(lines, e.Code) {
 			problems = append(problems, fmt.Errorf("%s:%d: the excerpt that starts %q is not in %s, line for line", c.Path, e.Line, firstLine(e.Code), e.File))
 		}
 	}

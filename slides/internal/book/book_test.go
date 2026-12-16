@@ -202,6 +202,39 @@ func TestCheckReportsWhatIsWrong(t *testing.T) {
 			reports(t, got, "nowhere.md does not exist")
 		})
 	}
+	// An excerpt of a record of messages may leave lines out with "…",
+	// within one message and in the order of the file.
+	recorded := "=== UE 1 sends\nINVITE tel:+12025550102 SIP/2.0\nCSeq: 1 INVITE\nContent-Length: 0\n\n" +
+		"=== UE 1 receives\nSIP/2.0 180 Ringing\nCSeq: 1 INVITE\n"
+	for _, c := range []struct {
+		name, excerpt string
+		ok            bool
+	}{
+		{"an excerpt that leaves lines out of one message", "INVITE tel:+12025550102 SIP/2.0\n…\nContent-Length: 0", true},
+		{"an excerpt whose omission crosses two messages", "INVITE tel:+12025550102 SIP/2.0\n…\nSIP/2.0 180 Ringing", false},
+		{"an excerpt out of the order of its file", "Content-Length: 0\n…\nINVITE tel:+12025550102 SIP/2.0", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			root := repository(t)
+			write(t, root, "internal/x/testdata/messages.txt", recorded)
+			for _, lang := range Languages {
+				name := filepath.Join("docs", "book", lang, "two.md")
+				write(t, root, name, read(t, filepath.Join(root, name))+
+					"\n[internal/x/testdata/messages.txt](../../../internal/x/testdata/messages.txt)\n\n```text\n"+c.excerpt+"\n```\n")
+			}
+			got := problems(t, root)
+			if c.ok {
+				if len(got) > 0 {
+					t.Errorf("problems = %q, want none", got)
+				}
+				return
+			}
+			if len(got) != len(Languages) {
+				t.Fatalf("problems = %q, want one in each language", got)
+			}
+			reports(t, got, filepath.Join(ja, "two.md")+":", "not in internal/x/testdata/messages.txt")
+		})
+	}
 	t.Run("a figure file that differs from its drawing", func(t *testing.T) {
 		root := repository(t)
 		write(t, root, filepath.Join(ja, "figures", "demo.flow.send.svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\"/>\n")
