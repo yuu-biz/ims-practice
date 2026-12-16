@@ -151,7 +151,7 @@ K and OPc are those of MILENAGE test set 1. OPc is derived from the operator's O
 11. **The 200 OK (#783).** It goes back over the associations, which now become established; their lifetime follows the registration (5.2.2.2). From now on the UE sends every request to port 5064, with that port in the P-CSCF URI of its Route, and the P-CSCF sends to the UE at 5062; the Path that the P-CSCF added names its protected port.
 12. **The signalling path (#786).** Once the UE is registered, the P-CSCF asks the PCRF to tell it when the UE loses its signalling bearer (TS 29.214 A.4). It does so after the initial registration has succeeded, as the flow of TS 29.213 B.1 shows, so a UE that fails to authenticate opens no Rx session. The 200 OK and this AAR leave the P-CSCF in either order.
 
-A refresh and the deregistration go over the associations without a new challenge (TS 24.229 5.1.1.4.2, 5.1.1.6.2).
+A refresh and the deregistration go over the associations without a new challenge (TS 24.229 5.1.1.4.2, 5.1.1.6.2). After the 200 OK of the deregistration the P-CSCF keeps the associations for 32 seconds more (64×T1), so that the NOTIFY that reports the deregistration reaches the UE over them, with the protected port 5064 in its Record-Route (TS 24.229 5.2.5.1 item 2, 5.2.5.2, 5.2.6.4.5).
 
 ### When the network ends the registration
 

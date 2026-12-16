@@ -346,11 +346,12 @@ type Store interface {
 	SecurityAssociations(ctx context.Context, ue netip.AddrPort) (SecurityAssociations, bool, error)
 	PutSecurityAssociations(ctx context.Context, sas SecurityAssociations) error
 	DeleteSecurityAssociations(ctx context.Context, ue netip.AddrPort) error
-	// DeleteSecurityAssociationsOf removes the entry of the SA table for
-	// ue only while it holds the set of security associations that spis
-	// name. An entry that a later authentication has replaced holds
-	// another set, and stays.
-	DeleteSecurityAssociationsOf(ctx context.Context, ue netip.AddrPort, spis SPIs) error
+	// ShortenSecurityAssociationsOf brings the Expires of the entry of
+	// the SA table for ue forward to until, if it is later, only while the
+	// entry holds the set of security associations that spis name. An
+	// entry that a later authentication has replaced holds another set,
+	// and stays as it is.
+	ShortenSecurityAssociationsOf(ctx context.Context, ue netip.AddrPort, spis SPIs, until time.Time) error
 }
 
 // MemoryStore is a Store in the memory of one process. Two P-CSCFs
@@ -705,14 +706,15 @@ func (s *MemoryStore) Done(_ context.Context, e Expiry) error {
 	return nil
 }
 
-// DeleteSecurityAssociationsOf removes the entry of ue while it holds
-// the set that spis name. The lock of the SA table stands for the
-// compare and delete that a store outside the process needs.
-func (t *saTable) DeleteSecurityAssociationsOf(_ context.Context, ue netip.AddrPort, spis SPIs) error {
+// ShortenSecurityAssociationsOf ends the entry of ue at until while it
+// holds the set that spis name. The lock of the SA table stands for the
+// compare and write that a store outside the process needs.
+func (t *saTable) ShortenSecurityAssociationsOf(_ context.Context, ue netip.AddrPort, spis SPIs, until time.Time) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if sas, ok := t.m[ue]; ok && sas.SPIs() == spis {
-		delete(t.m, ue)
+	if sas, ok := t.m[ue]; ok && sas.SPIs() == spis && until.Before(sas.Expires) {
+		sas.Expires = until
+		t.m[ue] = sas
 	}
 	return nil
 }
@@ -1230,29 +1232,34 @@ func addOptionTag(m *sip.Message, header, tag string) {
 	m.Add(header, tag)
 }
 
-// associationGrace is how long an IP association that has ended still
-// carries requests to the UE: 64*T1, the longest a non-INVITE
-// transaction lasts over UDP (RFC 3261 17.1.2.2, 17.2.2). TS 24.229
-// 5.2.5.1 item 2 deletes the association once the server transaction of
-// the deregistration has terminated, and 5.2.5.2 NOTE 2 keeps it until
-// the NOTIFY that reports the deregistration has reached the UE.
+// associationGrace is how long an IP association, and the security
+// associations of the UE, that have ended still carry requests to the
+// UE: 64*T1, the longest a non-INVITE transaction lasts over UDP (RFC
+// 3261 17.1.2.2, 17.2.2). TS 24.229 5.2.5.1 items 2 and 2A delete them
+// only after the server transaction of the deregistration has
+// terminated, and once all the public user identities of the UE are
+// deregistered, by the UE or by the network, 5.2.5.2 shortens the
+// security associations to a value that lets the NOTIFY that reports
+// the deregistration reach the UE (NOTE 2). Over TCP the transaction
+// terminates with its final response, so the grace is for the NOTIFY.
 var associationGrace = 64 * sip.DefaultTimers().T1
 
 // endAssociation ends the IP association of a UE whose registration has
 // ended. The P-CSCF takes no more requests from the UE at once, but
 // still passes requests to it for associationGrace, until the Store
-// forgets the association at its KeepUntil. The watch on the signalling
+// forgets the association at its KeepUntil, and the security
+// associations of the contact last as long. The watch on the signalling
 // path ends at once (TS 29.214 A.4).
 func (p *PCSCF) endAssociation(a Association, log *slog.Logger) error {
 	ctx := context.Background()
 	p.unwatchSignallingPath(&a, log)
 	a.Expires = time.Now()
 	a.KeepUntil = a.Expires.Add(associationGrace)
-	// The association ends before the security associations go, so that
-	// a write that fails in between leaves security associations without
-	// an association, whose requests are dropped, rather than an
-	// association still in force without them, whose unprotected
-	// requests would be taken.
+	// The association ends before the security associations are
+	// shortened, so that a write that fails in between leaves security
+	// associations without an association, whose requests are dropped,
+	// rather than an association still in force without them, whose
+	// unprotected requests would be taken.
 	if err := p.store.PutAssociation(ctx, a); err != nil {
 		return err
 	}
@@ -1262,7 +1269,7 @@ func (p *PCSCF) endAssociation(a Association, log *slog.Logger) error {
 	// contact from the same address and port over a set of its own, which
 	// has replaced this one, and the NOTIFY that ends the old contact can
 	// come before the association names the new contact.
-	return p.deleteSecurityAssociationsOf(ctx, a.Source.Addr, a.SPIs)
+	return p.shortenSecurityAssociationsOf(ctx, a.Source.Addr, a.SPIs, a.KeepUntil)
 }
 
 // associationOfContact is the association of a contact, for a request

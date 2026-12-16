@@ -110,11 +110,11 @@ func (s *failingStore) DeleteSecurityAssociations(ctx context.Context, ue netip.
 	return s.Store.DeleteSecurityAssociations(ctx, ue)
 }
 
-func (s *failingStore) DeleteSecurityAssociationsOf(ctx context.Context, ue netip.AddrPort, spis SPIs) error {
+func (s *failingStore) ShortenSecurityAssociationsOf(ctx context.Context, ue netip.AddrPort, spis SPIs, until time.Time) error {
 	if s.down.Load() {
 		return errUnreachable
 	}
-	return s.Store.DeleteSecurityAssociationsOf(ctx, ue, spis)
+	return s.Store.ShortenSecurityAssociationsOf(ctx, ue, spis, until)
 }
 
 // TestRegisterWhenTheStoreFails: a REGISTER whose IP association the
