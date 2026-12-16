@@ -152,7 +152,51 @@ PRACK はダイアログの中の要求なので、トランザクションの�
 
 ## オファーは INVITE で、アンサーは信頼性のある 183 で送る
 
-2 台の UE は、RFC 3264 のオファーとアンサーでメディアを決めます。UE 1 が INVITE にオファーを入れ、UE 2 が 183 にアンサーを入れます（RFC 3264 5.1、6.1）。オファーには UE 1 のアドレスと RTP のポート、PCMU と telephone-event があり、アンサーには UE 2 が選んだ 1 つのコーデックと UE 2 のアドレスがあります。UE 1 はアンサーから、どのコーデックで、どのアドレスに音声を送るかを知ります。
+2 台の UE は、RFC 3264 のオファーとアンサーでメディアを決めます。UE 1 が INVITE にオファーを入れ、UE 2 が 183 にアンサーを入れます（RFC 3264 5.1、6.1）。次は、UE 1 が送った INVITE のオファーです。UE が送受信するメッセージと試験が照らし合わせている記録から引き、ここで読まない行を `…` で省きました。
+
+[internal/ue/testdata/messages/softphone.txt](../../../internal/ue/testdata/messages/softphone.txt)
+
+```text
+INVITE tel:+12025550102 SIP/2.0
+…
+Content-Type: application/sdp
+…
+c=IN IP4 172.28.0.100
+…
+m=audio 46382 RTP/AVP 0 101
+…
+a=rtpmap:0 PCMU/8000
+a=rtpmap:101 telephone-event/8000
+…
+a=sendrecv
+```
+
+UE 2 は、このオファーへのアンサーを 183 に入れて返します。
+
+[internal/ue/testdata/messages/softphone.txt](../../../internal/ue/testdata/messages/softphone.txt)
+
+```text
+SIP/2.0 183 Session Progress
+…
+Content-Type: application/sdp
+…
+c=IN IP4 172.28.0.101
+…
+m=audio 42158 RTP/AVP 0 101
+…
+a=rtpmap:0 PCMU/8000
+a=rtpmap:101 telephone-event/8000
+…
+a=sendrecv
+```
+
+2 つの SDP で読む行は 3 つです。
+
+- `c=` と `m=` のポート: その SDP を送った側が音声を受け取るアドレスとポートです（RFC 8866 5.7、5.14）。オファーの値は UE 1 が受け取る場所で、アンサーの値は UE 2 が受け取る場所です。アンサーには、オファーの値ではなく UE 2 の場所を書きます（RFC 3264 5.1、6.1）。UE は通話のたびに空いているポートを受け取るので、ポートの値は実行するたびに変わります。
+- `m=` の `0 101` と `a=rtpmap`: `m=` の末尾は RTP のペイロード番号の並びで、`a=rtpmap` が番号ごとに符号化の名前とクロックレートを示します（RFC 8866 5.14、6.6）。0 は PCMU、101 は押したボタンの番号を運ぶ telephone-event です（RFC 4733）。TS 24.229 6.1.1 は、帯域内の DTMF に対応する端末に、音声のコーデックのクロックレートごとに telephone-event の番号を加えることを求めています。アンサーの番号は、オファーの中から UE 2 が選んだもので、オファーと同じ番号です（RFC 3264 6.1）。音声のコーデックは PCMU の 1 つで、telephone-event が加わります。TS 24.229 6.1.3 は、着信側の端末がメディアの行ごとにコーデックを 1 つだけ選び、帯域内の DTMF のコーデックを加えてよいとしています。
+- `a=sendrecv`: 送りも受けもする向きです（RFC 8866 6.7.2）。オファーが `sendrecv` なら、アンサーは `sendrecv`、`sendonly`、`recvonly`、`inactive` のどれでも選べます（RFC 3264 6.1）。UE 2 は `sendrecv` を返します。
+
+UE 1 はアンサーから、どのコーデックで、どのアドレスに音声を送るかを知ります。ただし、ここに載せたのは UE が送ったときの行です。SDP が P-CSCF を通るたびに、P-CSCF が `c=` と `m=` のポートを中継ノードのものに書き換えるので、相手の UE に届く値はこれと違います。どう書き換えるかは次の節で見ます。
 
 信頼性のある 183 に入れた SDP がアンサーです。RFC 3262 5 は、UAS がアンサーを信頼性のある暫定応答に入れることを認めています。アンサーはそこで決まるので、この UE は 200 OK に SDP を入れません。200 OK に SDP を入れないのは標準が求めることではなく、この UE の動きです。UE は次のように決めます。
 

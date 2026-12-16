@@ -400,7 +400,58 @@ The 200 (INVITE) has no SDP: the answer came in the reliable 183.
 
 ### Speaking AMR-WB
 
-The offer of a VoLTE phone lists AMR-WB first and AMR next, each in the two payload formats of RFC 4867. Bandwidth-efficient (96, 98) goes before octet-aligned (97, 99) because IR.92 3.2.5 has the caller prefer it. There is no mode-set, so every mode may be used (IR.92 2.4.3.2). PCMU stays last, so that the phone can talk to a softphone that knows PCMU only. That makes b=AS the value for PCMU, 80. TS 29.213 6.2, Table 6.2.1, takes the b=AS of an SDP that goes from the phone to the network for the downlink, and that of an SDP that goes from the network to the phone for the uplink. So this 80 is the downlink bandwidth in the caller's AAR and the uplink bandwidth in the callee's AAR. volte12 answers `m=audio 60734 RTP/AVP 96 100` with `b=AS:41`: AMR-WB in bandwidth-efficient mode, and telephone-event at 16000 Hz.
+The offer of a VoLTE phone lists AMR-WB first and AMR next, each in the two payload formats of RFC 4867. Here is the offer that volte10 puts in the INVITE. It comes from the record that the tests compare with the messages the UEs send and receive; in the record, UE 1 is volte10 and UE 2 is volte12. The port of `m=` changes from run to run.
+
+[internal/ue/testdata/messages/volte.txt](../../../internal/ue/testdata/messages/volte.txt)
+
+```text
+INVITE tel:+12025550112 SIP/2.0
+…
+m=audio 46524 RTP/AVP 96 97 98 99 0 100 101
+b=AS:80
+…
+a=rtpmap:96 AMR-WB/16000/1
+a=fmtp:96 mode-change-capability=2; max-red=0
+a=rtpmap:97 AMR-WB/16000/1
+a=fmtp:97 mode-change-capability=2; max-red=0; octet-align=1
+a=rtpmap:98 AMR/8000/1
+a=fmtp:98 mode-change-capability=2; max-red=0
+a=rtpmap:99 AMR/8000/1
+a=fmtp:99 mode-change-capability=2; max-red=0; octet-align=1
+a=rtpmap:0 PCMU/8000
+a=rtpmap:100 telephone-event/16000
+a=fmtp:100 0-15
+a=rtpmap:101 telephone-event/8000
+a=fmtp:101 0-15
+```
+
+The numbers of `m=` come in order of preference (RFC 3264 5.1). For each number, `a=rtpmap` gives the encoding name and clock rate, and `a=fmtp` the parameters of that format (RFC 8866 6.6, 6.15). 96 and 97 are both AMR-WB, and differ only in `octet-align=1`: 96, without `octet-align`, is bandwidth-efficient, and 97 is octet-aligned (RFC 4867 8.2). 98 and 99 are the same pair for AMR. Bandwidth-efficient goes before octet-aligned because IR.92 3.2.5 has the caller prefer it. There is no mode-set, so every mode may be used (IR.92 2.4.3.2). PCMU (0) stays, so that the phone can talk to a softphone that knows PCMU only. There is one telephone-event for each clock rate of the voice codecs: 100 at 16000 Hz and 101 at 8000 Hz (TS 24.229 6.1.1).
+
+Keeping PCMU makes b=AS the value for PCMU, 80. TS 29.213 6.2, Table 6.2.1, takes the b=AS of an SDP that goes from the phone to the network for the downlink, and that of an SDP that goes from the network to the phone for the uplink. So this 80 is the downlink bandwidth in the caller's AAR and the uplink bandwidth in the callee's AAR.
+
+volte12 puts this answer in the 183.
+
+[internal/ue/testdata/messages/volte.txt](../../../internal/ue/testdata/messages/volte.txt)
+
+```text
+SIP/2.0 183 Session Progress
+…
+m=audio 36010 RTP/AVP 96 100
+b=AS:41
+…
+a=rtpmap:96 AMR-WB/16000/1
+a=fmtp:96 mode-change-capability=2; max-red=0
+a=rtpmap:100 telephone-event/16000
+a=fmtp:100 0-15
+```
+
+Of the seven numbers, two stay in the answer: 96 and 100.
+
+![Of the seven numbers of volte10's offer, volte12's answer keeps two with the same numbers: 96, AMR-WB in bandwidth-efficient mode, and 100, telephone-event at 16000 Hz](illustrations/volte-codec-answer.svg)
+
+- 96: volte12 takes the first voice codec of the offer, in the offer's order, that it can use, and answers with the offer's number for it (RFC 3264 6.1). The terminating UE chooses exactly one voice codec for each media line (TS 24.229 6.1.3).
+- The `a=fmtp` of 96: `octet-align` goes back unmodified from the offer, so 96 in the answer is bandwidth-efficient too (RFC 4867 8.3.1). The b=AS becomes 41, the value for AMR-WB.
+- 100: TS 24.229 6.1.3 lets the UE add the in-band DTMF codec to the codec it chose. This phone keeps 100, at the 16000 Hz of the chosen AMR-WB. 101, at 8000 Hz, goes with AMR and PCMU at 8000 Hz.
 
 This UE neither encodes nor decodes AMR. It sends frames prepared in the storage format of RFC 4867 clause 5, one 20 ms frame per packet. So it cannot follow the CMR, in which the receiving side asks the sending side for a codec mode. That is one of the simplifications. RTCP goes on the port above RTP (RFC 3550 11, IR.92 3.2.4), and DTMF as telephone-events (RFC 4733).
 

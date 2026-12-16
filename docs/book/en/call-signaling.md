@@ -152,7 +152,51 @@ A PRACK is a request within a dialog, so it follows the route set, not the way o
 
 ## The offer goes in the INVITE, the answer in a reliable 183
 
-The two UEs settle the media with the offer and answer of RFC 3264. UE 1 puts an offer in the INVITE, and UE 2 an answer in the 183 (RFC 3264 5.1, 6.1). The offer has UE 1's address and RTP port, PCMU and telephone-event; the answer has the one codec that UE 2 chose and UE 2's address. From the answer UE 1 learns which codec to use and where to send the voice.
+The two UEs settle the media with the offer and answer of RFC 3264. UE 1 puts an offer in the INVITE, and UE 2 an answer in the 183 (RFC 3264 5.1, 6.1). Here is the offer in the INVITE that UE 1 sent. It comes from the record that the tests compare with the messages the UEs send and receive, with the lines not read here left out as `…`.
+
+[internal/ue/testdata/messages/softphone.txt](../../../internal/ue/testdata/messages/softphone.txt)
+
+```text
+INVITE tel:+12025550102 SIP/2.0
+…
+Content-Type: application/sdp
+…
+c=IN IP4 172.28.0.100
+…
+m=audio 46382 RTP/AVP 0 101
+…
+a=rtpmap:0 PCMU/8000
+a=rtpmap:101 telephone-event/8000
+…
+a=sendrecv
+```
+
+UE 2 puts its answer to this offer in the 183.
+
+[internal/ue/testdata/messages/softphone.txt](../../../internal/ue/testdata/messages/softphone.txt)
+
+```text
+SIP/2.0 183 Session Progress
+…
+Content-Type: application/sdp
+…
+c=IN IP4 172.28.0.101
+…
+m=audio 42158 RTP/AVP 0 101
+…
+a=rtpmap:0 PCMU/8000
+a=rtpmap:101 telephone-event/8000
+…
+a=sendrecv
+```
+
+Three lines of the two SDPs are worth reading.
+
+- `c=` and the port of `m=`: the address and port where the side that sent the SDP receives the voice (RFC 8866 5.7, 5.14). Those of the offer are where UE 1 receives, and those of the answer where UE 2 receives. The answer does not copy the offer's values; it gives UE 2's own place (RFC 3264 5.1, 6.1). The UE gets a free port for each call, so the port changes from run to run.
+- `0 101` of `m=`, and `a=rtpmap`: the end of `m=` is the list of RTP payload type numbers, and each `a=rtpmap` gives the encoding name and clock rate of one number (RFC 8866 5.14, 6.6). 0 is PCMU, and 101 is telephone-event, which carries the digits of the keys pressed (RFC 4733). TS 24.229 6.1.1 has a UE that supports in-band DTMF add a telephone-event number for each clock rate of its voice codecs. The numbers of the answer are those UE 2 chose from the offer, with the offer's numbering (RFC 3264 6.1): one voice codec, PCMU, and telephone-event with it. TS 24.229 6.1.3 has the terminating UE choose exactly one codec for each media line, and lets it add the in-band DTMF codec.
+- `a=sendrecv`: the stream both sends and receives (RFC 8866 6.7.2). When the offer is `sendrecv`, the answer may be any of `sendrecv`, `sendonly`, `recvonly` and `inactive` (RFC 3264 6.1). UE 2 answers `sendrecv`.
+
+From the answer UE 1 learns which codec to use and where to send the voice. These are the lines as the UE sent them, though. Each time an SDP passes the P-CSCF, the P-CSCF rewrites `c=` and the port of `m=` to the relay's, so the other UE gets other values. The next section shows how.
 
 The SDP in the reliable 183 is the answer: RFC 3262 5 lets the UAS put the answer in a reliable provisional response. The answer is settled there, so this UE sends the 200 OK without SDP. Leaving the 200 OK without SDP is not something the standard asks for; it is what this UE does. The UE decides it as follows.
 
