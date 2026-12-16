@@ -715,6 +715,7 @@ func (t *saTable) ShortenSecurityAssociationsOf(_ context.Context, ue netip.Addr
 	if sas, ok := t.m[ue]; ok && sas.SPIs() == spis && until.Before(sas.Expires) {
 		sas.Expires = until
 		t.m[ue] = sas
+		t.forgetAtExpires(sas)
 	}
 	return nil
 }
