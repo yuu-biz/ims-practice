@@ -195,9 +195,16 @@ func TestIMSAKAThroughTheWholeIMS(t *testing.T) {
 	// transaction of the deregistration has terminated, and keeps them
 	// for the NOTIFY that reports it (TS 24.229 5.2.5.1 item 2, 5.2.5.2):
 	// they end within 64*T1, the longest that a non-INVITE transaction
-	// lasts (RFC 3261 17.2.2).
-	if sas, ok, _ := n.pcscfStore.SecurityAssociations(context.Background(), protectedAddr); ok && time.Until(sas.Expires) > 64*sip.DefaultTimers().T1 {
-		t.Errorf("after the deregistration the P-CSCF keeps the security associations until %v", sas.Expires)
+	// lasts (RFC 3261 17.2.2). The P-CSCF writes the shortened entry
+	// before it sends the 200, so the entry is there once Deregister has
+	// returned.
+	deregistered := time.Now()
+	sas, ok, err := n.pcscfStore.SecurityAssociations(context.Background(), protectedAddr)
+	switch {
+	case err != nil || !ok:
+		t.Errorf("right after the deregistration the P-CSCF has no security associations (%v); want them kept for the NOTIFY", err)
+	case sas.Expires.After(deregistered.Add(64 * sip.DefaultTimers().T1)):
+		t.Errorf("after the deregistration the P-CSCF keeps the security associations until %v, more than 64*T1", sas.Expires)
 	}
 	if got := a.ue.Outbound(); got.Addr != n.pcscf {
 		t.Errorf("after the deregistration the UE sends to %s, want the unprotected port", got.Addr)
