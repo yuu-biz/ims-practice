@@ -25,7 +25,7 @@ VoLTE の端末は USIM の鍵を使う IMS-AKA で登録します。決まる 3
 
 ## 登録の往復の全体
 
-![UE から見ると REGISTER、401、REGISTER、200 OK の往復。網の中では I-CSCF が UAR を 2 回、S-CSCF が MAR と SAR を 1 回ずつ HSS に送る。図の下の表は、S-CSCF が返す 200 OK の主なヘッダ](figures/04-registration.overview.settled.svg)
+![UE から見ると REGISTER、401、REGISTER、200 OK の往復。網の中では I-CSCF が UAR を 2 回、S-CSCF が MAR と SAR を 1 回ずつ HSS に送る。図の下の表は、S-CSCF が返す 200 OK の主なヘッダで、Path、Service-Route、P-Associated-URI、Contact、Authentication-Info の行がある。Contact の行には `+g.3gpp.smsip` と expires=3600 がある](figures/04-registration.overview.settled.svg)
 
 UE から見ると、やり取りは REGISTER、401、REGISTER、200 OK の 4 つです。2 つの REGISTER はどちらも P-CSCF と I-CSCF を通って S-CSCF に届き、401 と 200 OK は同じ経路を逆にたどります。網の中では HSS への問い合わせが 4 回あります。I-CSCF が担当の S-CSCF を尋ねる UAR が 2 回、S-CSCF が認証の情報を求める MAR と、登録を知らせる SAR が 1 回ずつです。
 
@@ -41,7 +41,7 @@ UE から見ると、やり取りは REGISTER、401、REGISTER、200 OK の 4 �
 
 REGISTER の Request-URI は、サーバーではなくホーム網のドメイン `ims.mnc001.mcc001.3gppnetwork.org` です。どのサーバーが受け付けるかは網が決めます。P-CSCF が DNS でホーム網の入口の I-CSCF を探し、I-CSCF が HSS に尋ねて S-CSCF を決めます。
 
-この構成の UE の Contact は、ユーザー部に UUID の入った `sip:...@172.28.0.100:5060` です。S-CSCF は、この Contact を登録先（バインディング）として期限と一緒に保存します。UE は 600000 秒を求めますが、S-CSCF は設定の上限の 3600 秒まで短くし、200 OK の Contact の `expires` でその値を返します。UE は期限が切れる前に再登録します。この構成の 3600 秒の登録なら、期限の 600 秒前です（TS 24.229 5.1.1.4.1）。図の Contact にある `+g.3gpp.smsip` は、この登録先がショートメッセージを IMS で受けられることを示す機能タグです（TS 24.341 5.3.2.2）。この構成の UE は、これを Contact に付けて登録します。使われ方は [SMS の配達と報告](sms.md) で説明します。
+この構成の UE の Contact は、ユーザー部に UUID の入った `sip:...@172.28.0.100:5060` です。S-CSCF は、この Contact を登録先（バインディング）として期限と一緒に保存します。UE は 600000 秒を求めますが、S-CSCF は設定の上限の 3600 秒まで短くし、200 OK の Contact の `expires` でその値を返します。UE は期限が切れる前に再登録します。この構成の 3600 秒の登録なら、期限の 600 秒前です（TS 24.229 5.1.1.4.1）。図の下にある 200 OK の表で、Contact の行にある `+g.3gpp.smsip` は、この登録先がショートメッセージを IMS で受けられることを示す機能タグです（TS 24.341 5.3.2.2）。この構成の UE は、これを Contact に付けて登録します。使われ方は [SMS の配達と報告](sms.md) で説明します。
 
 ## 本人であること
 

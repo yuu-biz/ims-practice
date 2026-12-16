@@ -413,7 +413,7 @@ func (c *call) noReplyTimer(info simservs.CallInfo) time.Duration {
 
 For a call that no rule for no answer matches, it returns 0, and no timer runs. With such a rule, it takes the user's `NoReplyTimer`, and without one the operator's default (TS 24.604 4.8.1). In the `hss.yaml` of this setup, both the `NoReplyTimer` of the user's document and the operator's default are 20 seconds. The user can change it with `ue xcap noreply` to any value from 5 to 180 seconds (4.9.1.1A).
 
-So the time from the 180 to the CANCEL is that value itself: 5 s with `noreply 5`, and about 10 s after a change to `noreply 10`. The e2e script sets 5 seconds, and in the capture of the guide the CANCEL comes 5.0 s after the first 180. The 10 s example is derived from this function and the test; the author did not measure it in a capture.
+So the time from the 180 to the CANCEL is that value itself: 5 s with `noreply 5`, and about 10 s after a change to `noreply 10`. `scripts/e2e-mmtel.sh` is the e2e script: it makes the calls of each supplementary service in turn and checks their signals in the capture. The steps to run it are in ["Run it"](../../guide/en/mmtel.md#run-it) of the guide. The script sets the no reply timer to 5 seconds, and in the capture of the guide the CANCEL comes 5.0 s after the first 180. The 10 s example is derived from this function and the test; the author did not measure it in a capture.
 
 ![After the timer expires, UE 2's AS sends a 199 on C2, and UE 1's AS keeps its one early dialog by not passing it to UE 1](figures/07-mmtel.cfnr-divert.early.svg)
 

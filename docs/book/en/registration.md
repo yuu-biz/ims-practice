@@ -25,7 +25,7 @@ A VoLTE phone registers with IMS-AKA, which uses the keys of the USIM. The three
 
 ## The whole exchange
 
-![From the UE, the exchange is REGISTER, 401, REGISTER and 200 OK. Inside the network, the I-CSCF sends the HSS two UARs and the S-CSCF one MAR and one SAR. The table under the figure has the main headers of the 200 OK that the S-CSCF sends](figures/04-registration.overview.settled.svg)
+![From the UE, the exchange is REGISTER, 401, REGISTER and 200 OK. Inside the network, the I-CSCF sends the HSS two UARs and the S-CSCF one MAR and one SAR. The table under the figure has the main headers of the 200 OK that the S-CSCF sends, in rows for Path, Service-Route, P-Associated-URI, Contact and Authentication-Info. The Contact row has `+g.3gpp.smsip` and expires=3600](figures/04-registration.overview.settled.svg)
 
 From the UE, the exchange is four messages: REGISTER, 401, REGISTER and 200 OK. Both REGISTERs pass the P-CSCF and the I-CSCF to reach the S-CSCF, and the 401 and the 200 OK take the same path back. Inside the network, the HSS is asked four times: two UARs from the I-CSCF, which asks for the serving S-CSCF, and one MAR and one SAR from the S-CSCF, which asks for the authentication data and then reports the registration.
 
@@ -41,7 +41,7 @@ The table under the figure has the main headers of the 200 OK that the S-CSCF se
 
 The Request-URI of the REGISTER is the home network domain `ims.mnc001.mcc001.3gppnetwork.org`, not a server. The network decides which server accepts it. The P-CSCF finds the I-CSCF at the entry of the home network with DNS, and the I-CSCF asks the HSS to settle the S-CSCF.
 
-The Contact of the UE in this setup is `sip:...@172.28.0.100:5060`, with a UUID in the user part. The S-CSCF stores this Contact as the binding, together with its expiry. The UE asks for 600000 seconds, but the S-CSCF shortens it to the configured maximum of 3600 seconds and returns that value in the `expires` of the Contact of the 200 OK. The UE registers again before the expiry. For the 3600-second registration of this setup, that is 600 seconds before it (TS 24.229 5.1.1.4.1). The `+g.3gpp.smsip` on the Contact in the figure is a feature tag: it says that this contact can take short messages over IMS (TS 24.341 5.3.2.2). The UE in this setup registers with it on its Contact. [Delivering SMS and reporting on it](sms.md) explains how it is used.
+The Contact of the UE in this setup is `sip:...@172.28.0.100:5060`, with a UUID in the user part. The S-CSCF stores this Contact as the binding, together with its expiry. The UE asks for 600000 seconds, but the S-CSCF shortens it to the configured maximum of 3600 seconds and returns that value in the `expires` of the Contact of the 200 OK. The UE registers again before the expiry. For the 3600-second registration of this setup, that is 600 seconds before it (TS 24.229 5.1.1.4.1). The `+g.3gpp.smsip` in the Contact row of the 200 OK table under the figure is a feature tag: it says that this contact can take short messages over IMS (TS 24.341 5.3.2.2). The UE in this setup registers with it on its Contact. [Delivering SMS and reporting on it](sms.md) explains how it is used.
 
 ## That the user is who it claims to be
 
