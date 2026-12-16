@@ -14,7 +14,7 @@ The phone of the earlier chapters was a softphone with no SIM card. It was given
 | --- | --- | --- |
 | Access network | None; the P-CSCF is configured | Attaches to the EPC; the network names the P-CSCF |
 | Authentication | SIP Digest and a password | IMS AKA, and a security agreement with the P-CSCF; no password |
-| Resources | Not considered | The P-CSCF asks the PCRF for them over Rx |
+| Resources | There from the start; the preconditions are met with the INVITE and the 183 | The P-CSCF gets the PCRF's authorisation over Rx, and the network sets up a voice bearer for each phone |
 | Ringing | Right after the 183 | Once the bearers of both sides are there |
 | Voice | PCMU over RTP | AMR-WB, RTCP and telephone-event |
 | Release | Only by a phone's BYE | The P-CSCF ends the call when the network loses the bearer |
@@ -46,9 +46,9 @@ The standard protects this path with IPsec ESP. By default this setup agrees on 
 
 In a call, the P-CSCF works out from the SDP offer and answer between which addresses how much bandwidth is needed, and asks the PCRF for it over Rx. One end of a voice flow is in the SDP that the phone sent, and the other in the SDP that the phone received, so both ends are known only once the two are there. The P-CSCF is the application function (AF) of policy and charging control; the PCRF decides what the access network carries. Once the PCRF authorises it, the access network sets up a dedicated voice bearer for each phone. The division of work, in which the IMS knows what to carry and the packet core how to carry it, is explained in [A bearer is a path of a given quality](network-layers.md#a-bearer-is-a-path-of-a-given-quality).
 
-![The PCRF answers the AARs of the callee's and the caller's P-CSCF, and the stub sets up a voice bearer for each phone](figures/09-volte.media.forward.svg)
+![On the callee's side the AAR gets its AAA and then the stub sets up the callee's voice bearer; next, on the caller's side, the AAR gets its AAA and the stub sets up the caller's bearer. The P-CSCF passes the 183 on to the caller once the caller's AAA is back, without waiting for the bearer](figures/09-volte.media.forward.svg)
 
-The called phone does not start ringing until the bearers of both phones are there. This mechanism is called preconditions. The caller tells with an UPDATE that its bearer is there.
+The called phone does not start ringing until the bearers of both phones are there. This mechanism is called preconditions. The caller tells with an UPDATE that its bearer is there. Calls between softphones use the same mechanism. A softphone has its voice resources from the start, so the preconditions are met with the INVITE and the 183, and the caller sends no UPDATE.
 
 ### The network side may end a call
 

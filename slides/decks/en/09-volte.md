@@ -819,7 +819,7 @@ To begin: when you call from a mobile phone, what does the network prepare befor
 | --- | --- | --- |
 | Access network | None; the P-CSCF is configured | Attaches to the EPC, which names the P-CSCF |
 | Authentication | SIP Digest and a password | IMS AKA and sec-agree; no password |
-| Resources | Not considered | The P-CSCF asks the PCRF over Rx |
+| Resources | There from the start; the preconditions are met with the INVITE and the 183 | The P-CSCF gets the PCRF's authorisation over Rx; the network sets up a bearer for each phone |
 | Ringing | Right after the 183 | Once both sides have their bearers |
 | Speech | PCMU over RTP | AMR-WB, RTCP, telephone-events |
 | Release | Only the UE's BYE | The P-CSCF, when the network loses the bearer |
