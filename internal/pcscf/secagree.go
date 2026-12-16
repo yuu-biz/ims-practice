@@ -399,8 +399,9 @@ func (p *PCSCF) protectedClientPort() uint16 {
 	return ims.NewProtectedPort(uint16(p.cfg.ProtectedServerPort))
 }
 
-// saTable is the SA table of MemoryStore. Each entry is removed when it
-// is read after its Expires, or replaced.
+// saTable is the SA table of MemoryStore. Each entry is removed at its
+// Expires, as a store outside the process lets it go at its time to
+// live, unless a later write has changed it by then.
 type saTable struct {
 	mu sync.Mutex
 	m  map[netip.AddrPort]SecurityAssociations
@@ -425,7 +426,21 @@ func (t *saTable) PutSecurityAssociations(_ context.Context, sas SecurityAssocia
 	}
 	sas.Client, sas.Server = slices.Clone(sas.Client), slices.Clone(sas.Server)
 	t.m[sas.UE] = sas
+	t.forgetAtExpires(sas)
 	return nil
+}
+
+// forgetAtExpires removes the entry that sas has just been written as at
+// its Expires, unless another write has changed the set or its Expires
+// by then. t.mu is held.
+func (t *saTable) forgetAtExpires(sas SecurityAssociations) {
+	time.AfterFunc(time.Until(sas.Expires), func() {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		if current, ok := t.m[sas.UE]; ok && current.SPIs() == sas.SPIs() && current.Expires.Equal(sas.Expires) {
+			delete(t.m, sas.UE)
+		}
+	})
 }
 
 func (t *saTable) DeleteSecurityAssociations(_ context.Context, ue netip.AddrPort) error {

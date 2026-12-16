@@ -781,3 +781,65 @@ func TestSecAgreeWithoutAProtectedPort(t *testing.T) {
 		t.Errorf("got %d with Unsupported %v; want 420 with sec-agree, and nothing forwarded", r.StatusCode, r.GetAll("Unsupported"))
 	}
 }
+
+// The SA table of MemoryStore lets an entry go at its Expires even when
+// nothing reads it again: a UE that deregisters and does not come back,
+// or one that never answers the 401, would otherwise leave its entry in
+// the memory of the P-CSCF for good.
+func TestSATableForgetsExpiredEntriesUnread(t *testing.T) {
+	ue := netip.MustParseAddrPort("192.0.2.10:5062")
+	set := SecurityAssociations{UE: ue, PCSCFMechanism: ims.IPsec3GPP{SPIC: 1001, SPIS: 1002}}
+	for name, write := range map[string]func(s *MemoryStore) error{
+		"shortened by the deregistration": func(s *MemoryStore) error {
+			long := set
+			long.Expires = time.Now().Add(time.Hour)
+			if err := s.PutSecurityAssociations(context.Background(), long); err != nil {
+				return err
+			}
+			return s.ShortenSecurityAssociationsOf(context.Background(), ue, set.SPIs(), time.Now().Add(50*time.Millisecond))
+		},
+		"put with a short life": func(s *MemoryStore) error {
+			short := set
+			short.Expires = time.Now().Add(50 * time.Millisecond)
+			return s.PutSecurityAssociations(context.Background(), short)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := NewMemoryStore()
+			if err := write(s); err != nil {
+				t.Fatal(err)
+			}
+			held := func() bool {
+				s.saTable.mu.Lock()
+				defer s.saTable.mu.Unlock()
+				_, ok := s.saTable.m[ue]
+				return ok
+			}
+			deadline := time.Now().Add(5 * time.Second)
+			for held() {
+				if time.Now().After(deadline) {
+					t.Fatal("the entry was still in the SA table 5 s after its Expires, with nobody reading it")
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+		})
+	}
+}
+
+// A later write of the entry keeps it past the Expires of the earlier
+// one, as PutAssociation keeps a newer association.
+func TestSATableKeepsAReplacedEntry(t *testing.T) {
+	ue := netip.MustParseAddrPort("192.0.2.10:5062")
+	s := NewMemoryStore()
+	first := SecurityAssociations{UE: ue, PCSCFMechanism: ims.IPsec3GPP{SPIC: 1001, SPIS: 1002}, Expires: time.Now().Add(50 * time.Millisecond)}
+	second := SecurityAssociations{UE: ue, PCSCFMechanism: ims.IPsec3GPP{SPIC: 2001, SPIS: 2002}, Expires: time.Now().Add(time.Hour)}
+	for _, sas := range []SecurityAssociations{first, second} {
+		if err := s.PutSecurityAssociations(context.Background(), sas); err != nil {
+			t.Fatal(err)
+		}
+	}
+	time.Sleep(200 * time.Millisecond)
+	if got, ok, err := s.SecurityAssociations(context.Background(), ue); err != nil || !ok || got.SPIs() != second.SPIs() {
+		t.Fatalf("after the Expires of the replaced set the entry is %+v, %v, %v; want the second set", got, ok, err)
+	}
+}
