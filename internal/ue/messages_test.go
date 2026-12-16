@@ -42,7 +42,8 @@ import (
 // record has the addresses of Compose instead: those of the UEs on the
 // bridge, and the host names that the CSCFs write in Via there (cmd/ims
 // makes the sent-by of a CSCF its host). The test network has no MMTel
-// AS and no media relay, so nothing of theirs is in a record.
+// AS and no media relay, so nothing of theirs is in a record. Nor is a
+// 100 (Trying), which goes out only when a run is slow (see observe).
 var update = flag.Bool("update", false, "write the records under testdata/messages from this run")
 
 // The subscribers of deploy/compose/hss.yaml that the UEs of Compose
@@ -92,8 +93,8 @@ var (
 	composeICSCF          = composeNode{"icscf." + domain + ":5060", "172.28.0.20"}
 )
 
-// messageLog keeps every SIP message that the UEs of a record send and
-// receive, as it crossed the wire.
+// messageLog keeps the SIP messages that the UEs of a record send and
+// receive, as they crossed the wire: each once, and none of 100 (Trying).
 type messageLog struct {
 	mu       sync.Mutex
 	messages []recordedMessage
@@ -124,6 +125,14 @@ func (m recordedMessage) heading() string {
 func (l *messageLog) observe(ue string) sip.Observer {
 	return func(c sip.Capture) {
 		text := strings.ReplaceAll(string(c.Wire), "\r\n", "\n")
+		// An INVITE server transaction sends 100 (Trying) only when its
+		// TU has not answered within 200 ms (RFC 3261 17.2.1), and a
+		// proxy does not forward it (16.7 step 5): it is hop by hop, and
+		// whether it goes out depends on how fast the run is. A record
+		// leaves it out, so that a slow run and a fast one compare alike.
+		if strings.HasPrefix(text, "SIP/2.0 100 ") {
+			return
+		}
 		l.mu.Lock()
 		defer l.mu.Unlock()
 		// A retransmission repeats a message that the log has, maybe

@@ -193,6 +193,8 @@ A PRACK is a request within a dialog, so it follows the route set, not the way o
 
 180 Ringing is a reliable provisional response too, so a PRACK comes back for the 180 as well. It is the second reliable provisional response to the same INVITE, so the RSeq of the 180 in the record is one more than that of the 183: 1960728178. Both UEs of this setup have their resources, so UE 2 sends the 180 and alerts its user as soon as the PRACK of the 183 arrives. A callee without resources yet sends no 180 until they are there (RFC 3312 6, IR.92 2.4.1).
 
+The only provisional responses in the record are the 183 and the 180; there is no 100 Trying. A node that gets an INVITE sends 100 Trying itself only when it has sent no other response within 200 ms (RFC 3261 17.2.1), and a proxy does not pass on a 100 Trying that it gets (RFC 3261 16.7 step 5). A 100 Trying goes only between two neighbouring nodes, and whether it is sent depends on how fast a run is. The test that compares the messages with the record leaves 100 Trying out, so a fast run and a slow run pass against the same record.
+
 ## The offer goes in the INVITE, the answer in a reliable 183
 
 The two UEs settle the media with the offer and answer of RFC 3264. UE 1 puts an offer in the INVITE, and UE 2 an answer in the 183 (RFC 3264 5.1, 6.1). Here is the offer in the INVITE that UE 1 sent. It comes from the record that the tests compare with the messages the UEs send and receive, with the lines not read here left out as `…`.
