@@ -1,0 +1,920 @@
+=== UE 1 sends
+REGISTER sip:ims.mnc001.mcc001.3gppnetwork.org SIP/2.0
+Via: SIP/2.0/UDP 172.28.0.120:5060;branch=z9hG4bKLGGYHPYNY3CM6TSVFQTYK4KIRK;rport
+Max-Forwards: 70
+From: <sip:001010000000010@ims.mnc001.mcc001.3gppnetwork.org>;tag=PGF24MBODI
+To: <sip:001010000000010@ims.mnc001.mcc001.3gppnetwork.org>
+Call-ID: AYZXXAJAGUBCKJNUVCF74X7YWI
+CSeq: 1 REGISTER
+Contact: <sip:5b9891f7-4e43-88b8-b09b-fa2570c61d88@172.28.0.120:5062>;+g.3gpp.smsip;expires=600000
+Supported: path
+Authorization: Digest username="001010000000010@ims.mnc001.mcc001.3gppnetwork.org", realm="ims.mnc001.mcc001.3gppnetwork.org", nonce="", uri="sip:ims.mnc001.mcc001.3gppnetwork.org", response=""
+User-Agent: PRD-IR92/24 term-ims-practice/ue-simulator device-type/smart-phone mno-custom/none
+P-Access-Network-Info: 3GPP-E-UTRAN-FDD;utran-cell-id-3gpp=0010100010000101
+Require: sec-agree
+Proxy-Require: sec-agree
+Security-Client: ipsec-3gpp;alg=hmac-sha2-256-128;ealg=null;spi-c=854257901;spi-s=1573046956;port-c=51607;port-s=5062
+Content-Length: 0
+
+=== UE 1 receives
+SIP/2.0 401 Unauthorized
+Via: SIP/2.0/UDP 172.28.0.120:5060;branch=z9hG4bKLGGYHPYNY3CM6TSVFQTYK4KIRK;rport=5060;received=172.28.0.120
+From: <sip:001010000000010@ims.mnc001.mcc001.3gppnetwork.org>;tag=PGF24MBODI
+To: <sip:001010000000010@ims.mnc001.mcc001.3gppnetwork.org>;tag=L4XHHNIGQF
+Call-ID: AYZXXAJAGUBCKJNUVCF74X7YWI
+CSeq: 1 REGISTER
+Content-Length: 0
+WWW-Authenticate: Digest realm="scscf.ims.mnc001.mcc001.3gppnetwork.org", nonce="3EZGSdlMsNc+wB3ysIt6lJZWOsJoOQAAmLRjc4E/Vac=", algorithm=AKAv2-SHA-256, qop="auth"
+WWW-Authenticate: Digest realm="scscf.ims.mnc001.mcc001.3gppnetwork.org", nonce="3EZGSdlMsNc+wB3ysIt6lJZWOsJoOQAAmLRjc4E/Vac=", algorithm=AKAv1-MD5, qop="auth"
+Security-Server: ipsec-3gpp;q=0.1;alg=hmac-sha2-256-128;ealg=null;spi-c=2797298266;spi-s=1971845642;port-c=63959;port-s=5064
+
+=== UE 1 sends
+REGISTER sip:ims.mnc001.mcc001.3gppnetwork.org SIP/2.0
+Via: SIP/2.0/TCP 172.28.0.120:5062;branch=z9hG4bK77GJRFN3SQ2GQTCCVRWGXUXJWL;rport
+Max-Forwards: 70
+From: <sip:001010000000010@ims.mnc001.mcc001.3gppnetwork.org>;tag=BMF5WGKCZP
+To: <sip:001010000000010@ims.mnc001.mcc001.3gppnetwork.org>
+Call-ID: AYZXXAJAGUBCKJNUVCF74X7YWI
+CSeq: 2 REGISTER
+Contact: <sip:5b9891f7-4e43-88b8-b09b-fa2570c61d88@172.28.0.120:5062>;+g.3gpp.smsip;expires=600000
+Supported: path
+Authorization: Digest username="001010000000010@ims.mnc001.mcc001.3gppnetwork.org", realm="scscf.ims.mnc001.mcc001.3gppnetwork.org", nonce="3EZGSdlMsNc+wB3ysIt6lJZWOsJoOQAAmLRjc4E/Vac=", uri="sip:ims.mnc001.mcc001.3gppnetwork.org", response="31babb79b73b21ff0b06e03d6bf9effff97247f6e7a3df13cee97235121595f9", algorithm=AKAv2-SHA-256, cnonce="23RU3NAS3OV3EL7K", qop=auth, nc=00000001
+User-Agent: PRD-IR92/24 term-ims-practice/ue-simulator device-type/smart-phone mno-custom/none
+P-Access-Network-Info: 3GPP-E-UTRAN-FDD;utran-cell-id-3gpp=0010100010000101
+Require: sec-agree
+Proxy-Require: sec-agree
+Security-Client: ipsec-3gpp;alg=hmac-sha2-256-128;ealg=null;spi-c=854257901;spi-s=1573046956;port-c=51607;port-s=5062
+Security-Verify: ipsec-3gpp;q=0.1;alg=hmac-sha2-256-128;ealg=null;spi-c=2797298266;spi-s=1971845642;port-c=63959;port-s=5064
+Content-Length: 0
+
+=== UE 1 receives
+SIP/2.0 200 OK
+Via: SIP/2.0/TCP 172.28.0.120:5062;branch=z9hG4bK77GJRFN3SQ2GQTCCVRWGXUXJWL;rport=40013;received=172.28.0.120
+From: <sip:001010000000010@ims.mnc001.mcc001.3gppnetwork.org>;tag=BMF5WGKCZP
+To: <sip:001010000000010@ims.mnc001.mcc001.3gppnetwork.org>;tag=NILCY6QRZN
+Call-ID: AYZXXAJAGUBCKJNUVCF74X7YWI
+CSeq: 2 REGISTER
+Path: <sip:term@pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Service-Route: <sip:orig@scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+P-Associated-URI: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>
+P-Associated-URI: <tel:+12025550110>
+Contact: <sip:5b9891f7-4e43-88b8-b09b-fa2570c61d88@172.28.0.120:5062>;+g.3gpp.smsip;expires=3600
+Authentication-Info: qop=auth, rspauth="7ee23b539b0f7fafc351149d2bece1e1491d67877f54bf104a067c9d15a0b272", cnonce="23RU3NAS3OV3EL7K", nc=00000001
+Content-Length: 0
+
+=== UE 1 sends
+SUBSCRIBE sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org SIP/2.0
+Via: SIP/2.0/UDP 172.28.0.120:5062;branch=z9hG4bKZWZW4737OUQWLFECHTQINJNPC4;rport
+Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Route: <sip:orig@scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+Max-Forwards: 70
+From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=OI7ZZHBYEQ
+To: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>
+Call-ID: VNIJKWXJZTVJ5E6ZIXJTHUJCTH
+CSeq: 1 SUBSCRIBE
+Contact: <sip:5b9891f7-4e43-88b8-b09b-fa2570c61d88@172.28.0.120:5062>
+Event: reg
+Expires: 600000
+Content-Length: 0
+
+=== UE 1 receives
+SIP/2.0 200 OK
+Via: SIP/2.0/UDP 172.28.0.120:5062;branch=z9hG4bKZWZW4737OUQWLFECHTQINJNPC4;rport=5062;received=172.28.0.120
+From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=OI7ZZHBYEQ
+To: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=BDBIP6SNIU
+Call-ID: VNIJKWXJZTVJ5E6ZIXJTHUJCTH
+CSeq: 1 SUBSCRIBE
+Record-Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Contact: <sip:scscf.ims.mnc001.mcc001.3gppnetwork.org:5060>
+Expires: 600000
+Content-Length: 0
+
+=== UE 2 sends
+REGISTER sip:ims.mnc001.mcc001.3gppnetwork.org SIP/2.0
+Via: SIP/2.0/UDP 172.28.0.121:5060;branch=z9hG4bKW45RTIYZDM7DOWBNSHV43X5RQ2;rport
+Max-Forwards: 70
+From: <sip:001010000000012@ims.mnc001.mcc001.3gppnetwork.org>;tag=WGGT44D6GH
+To: <sip:001010000000012@ims.mnc001.mcc001.3gppnetwork.org>
+Call-ID: IQGD65CRM7R2LUYT5QRD3XYLI3
+CSeq: 1 REGISTER
+Contact: <sip:6935c182-21cf-85c6-ac40-ce069ac5613a@172.28.0.121:5062>;+g.3gpp.smsip;expires=600000
+Supported: path
+Authorization: Digest username="001010000000012@ims.mnc001.mcc001.3gppnetwork.org", realm="ims.mnc001.mcc001.3gppnetwork.org", nonce="", uri="sip:ims.mnc001.mcc001.3gppnetwork.org", response=""
+User-Agent: PRD-IR92/24 term-ims-practice/ue-simulator device-type/smart-phone mno-custom/none
+P-Access-Network-Info: 3GPP-E-UTRAN-FDD;utran-cell-id-3gpp=0010100010000101
+Require: sec-agree
+Proxy-Require: sec-agree
+Security-Client: ipsec-3gpp;alg=hmac-sha2-256-128;ealg=null;spi-c=2309114361;spi-s=3349792747;port-c=60409;port-s=5062
+Content-Length: 0
+
+=== UE 1 receives
+NOTIFY sip:5b9891f7-4e43-88b8-b09b-fa2570c61d88@172.28.0.120:5062 SIP/2.0
+Record-Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Via: SIP/2.0/TCP pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;branch=z9hG4bKIV2HHWPTZYOC2VKGRTGKX4N63Q;rport
+Via: SIP/2.0/TCP scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKDCYU6X3YKPXJGLUEIHBFNEN4VJ;rport=54811;received=172.28.0.30
+Max-Forwards: 69
+From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=BDBIP6SNIU
+To: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=OI7ZZHBYEQ
+Call-ID: VNIJKWXJZTVJ5E6ZIXJTHUJCTH
+CSeq: 1 NOTIFY
+Contact: <sip:scscf.ims.mnc001.mcc001.3gppnetwork.org:5060>
+Event: reg
+Subscription-State: active;expires=600000
+Content-Type: application/reginfo+xml
+Content-Length: 887
+
+<?xml version="1.0" encoding="UTF-8"?>
+<reginfo xmlns="urn:ietf:params:xml:ns:reginfo" version="0" state="full">
+  <registration aor="sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org" id="reg1" state="active">
+    <contact id="UDKNKXZAWB" state="active" event="registered" expires="3600" callid="AYZXXAJAGUBCKJNUVCF74X7YWI" cseq="2">
+      <uri>sip:5b9891f7-4e43-88b8-b09b-fa2570c61d88@172.28.0.120:5062</uri>
+      <unknown-param name="+g.3gpp.smsip"></unknown-param>
+    </contact>
+  </registration>
+  <registration aor="tel:+12025550110" id="reg2" state="active">
+    <contact id="UDKNKXZAWB" state="active" event="registered" expires="3600" callid="AYZXXAJAGUBCKJNUVCF74X7YWI" cseq="2">
+      <uri>sip:5b9891f7-4e43-88b8-b09b-fa2570c61d88@172.28.0.120:5062</uri>
+      <unknown-param name="+g.3gpp.smsip"></unknown-param>
+    </contact>
+  </registration>
+</reginfo>
+
+=== UE 2 receives
+SIP/2.0 401 Unauthorized
+Via: SIP/2.0/UDP 172.28.0.121:5060;branch=z9hG4bKW45RTIYZDM7DOWBNSHV43X5RQ2;rport=5060;received=172.28.0.121
+From: <sip:001010000000012@ims.mnc001.mcc001.3gppnetwork.org>;tag=WGGT44D6GH
+To: <sip:001010000000012@ims.mnc001.mcc001.3gppnetwork.org>;tag=3XWUHUNVQA
+Call-ID: IQGD65CRM7R2LUYT5QRD3XYLI3
+CSeq: 1 REGISTER
+Content-Length: 0
+WWW-Authenticate: Digest realm="scscf.ims.mnc001.mcc001.3gppnetwork.org", nonce="oBnp40iWR46z++uNQbC8A0OdQk57AQAAD0J0o+r2AIg=", algorithm=AKAv2-SHA-256, qop="auth"
+WWW-Authenticate: Digest realm="scscf.ims.mnc001.mcc001.3gppnetwork.org", nonce="oBnp40iWR46z++uNQbC8A0OdQk57AQAAD0J0o+r2AIg=", algorithm=AKAv1-MD5, qop="auth"
+Security-Server: ipsec-3gpp;q=0.1;alg=hmac-sha2-256-128;ealg=null;spi-c=4100997051;spi-s=3806722594;port-c=49748;port-s=5064
+
+=== UE 1 sends
+SIP/2.0 200 OK
+Via: SIP/2.0/TCP pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;branch=z9hG4bKIV2HHWPTZYOC2VKGRTGKX4N63Q;rport=58939;received=172.28.0.40
+Via: SIP/2.0/TCP scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKDCYU6X3YKPXJGLUEIHBFNEN4VJ;rport=54811;received=172.28.0.30
+From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=BDBIP6SNIU
+To: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=OI7ZZHBYEQ
+Call-ID: VNIJKWXJZTVJ5E6ZIXJTHUJCTH
+CSeq: 1 NOTIFY
+Content-Length: 0
+
+=== UE 2 sends
+REGISTER sip:ims.mnc001.mcc001.3gppnetwork.org SIP/2.0
+Via: SIP/2.0/TCP 172.28.0.121:5062;branch=z9hG4bKIWE2ZW6FXG5TWXLVVYDNLB6IAL;rport
+Max-Forwards: 70
+From: <sip:001010000000012@ims.mnc001.mcc001.3gppnetwork.org>;tag=3UPCT5R364
+To: <sip:001010000000012@ims.mnc001.mcc001.3gppnetwork.org>
+Call-ID: IQGD65CRM7R2LUYT5QRD3XYLI3
+CSeq: 2 REGISTER
+Contact: <sip:6935c182-21cf-85c6-ac40-ce069ac5613a@172.28.0.121:5062>;+g.3gpp.smsip;expires=600000
+Supported: path
+Authorization: Digest username="001010000000012@ims.mnc001.mcc001.3gppnetwork.org", realm="scscf.ims.mnc001.mcc001.3gppnetwork.org", nonce="oBnp40iWR46z++uNQbC8A0OdQk57AQAAD0J0o+r2AIg=", uri="sip:ims.mnc001.mcc001.3gppnetwork.org", response="006b8bafbfbf6041f6294396b11899a1945a59a6822a6f2b44763eb0e7f1579c", algorithm=AKAv2-SHA-256, cnonce="CCLJQLHWH3ZWSW2V", qop=auth, nc=00000001
+User-Agent: PRD-IR92/24 term-ims-practice/ue-simulator device-type/smart-phone mno-custom/none
+P-Access-Network-Info: 3GPP-E-UTRAN-FDD;utran-cell-id-3gpp=0010100010000101
+Require: sec-agree
+Proxy-Require: sec-agree
+Security-Client: ipsec-3gpp;alg=hmac-sha2-256-128;ealg=null;spi-c=2309114361;spi-s=3349792747;port-c=60409;port-s=5062
+Security-Verify: ipsec-3gpp;q=0.1;alg=hmac-sha2-256-128;ealg=null;spi-c=4100997051;spi-s=3806722594;port-c=49748;port-s=5064
+Content-Length: 0
+
+=== UE 2 receives
+SIP/2.0 200 OK
+Via: SIP/2.0/TCP 172.28.0.121:5062;branch=z9hG4bKIWE2ZW6FXG5TWXLVVYDNLB6IAL;rport=57985;received=172.28.0.121
+From: <sip:001010000000012@ims.mnc001.mcc001.3gppnetwork.org>;tag=3UPCT5R364
+To: <sip:001010000000012@ims.mnc001.mcc001.3gppnetwork.org>;tag=UV2UNXJRKW
+Call-ID: IQGD65CRM7R2LUYT5QRD3XYLI3
+CSeq: 2 REGISTER
+Path: <sip:term@pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Service-Route: <sip:orig@scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+P-Associated-URI: <sip:+12025550112@ims.mnc001.mcc001.3gppnetwork.org>
+P-Associated-URI: <tel:+12025550112>
+Contact: <sip:6935c182-21cf-85c6-ac40-ce069ac5613a@172.28.0.121:5062>;+g.3gpp.smsip;expires=3600
+Authentication-Info: qop=auth, rspauth="149c97f6c83a19215365390bd0b16d4813b71ae0a7d355a796021c81e5f7aece", cnonce="CCLJQLHWH3ZWSW2V", nc=00000001
+Content-Length: 0
+
+=== UE 2 sends
+SUBSCRIBE sip:+12025550112@ims.mnc001.mcc001.3gppnetwork.org SIP/2.0
+Via: SIP/2.0/UDP 172.28.0.121:5062;branch=z9hG4bKIV7OFZEKGY5AKH54LGWLDIATYN;rport
+Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Route: <sip:orig@scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+Max-Forwards: 70
+From: <sip:+12025550112@ims.mnc001.mcc001.3gppnetwork.org>;tag=2IWZVMHERO
+To: <sip:+12025550112@ims.mnc001.mcc001.3gppnetwork.org>
+Call-ID: TMYWN2R7I2MHMHVFNBJ26BOTYH
+CSeq: 1 SUBSCRIBE
+Contact: <sip:6935c182-21cf-85c6-ac40-ce069ac5613a@172.28.0.121:5062>
+Event: reg
+Expires: 600000
+Content-Length: 0
+
+=== UE 1 sends
+INVITE tel:+12025550112 SIP/2.0
+Via: SIP/2.0/TCP 172.28.0.120:5062;branch=z9hG4bKVWMOE6SDFXKHEO6C2RUCUHKTVV;rport
+Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Route: <sip:orig@scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+Max-Forwards: 70
+From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=W4FPYHIVZI
+To: <tel:+12025550112>
+Call-ID: SUOFBAF36GRZXHDX26DFY57X34
+CSeq: 1 INVITE
+Contact: <sip:5b9891f7-4e43-88b8-b09b-fa2570c61d88@172.28.0.120:5062>;+g.3gpp.icsi-ref="urn%3Aurn-7%3A3gpp-service.ims.icsi.mmtel";audio
+Allow: INVITE, ACK, CANCEL, BYE, PRACK, UPDATE, OPTIONS, NOTIFY
+Supported: 100rel, timer, 199, precondition, replaces
+Session-Expires: 1800
+User-Agent: PRD-IR92/24 term-ims-practice/ue-simulator device-type/smart-phone mno-custom/none
+P-Access-Network-Info: 3GPP-E-UTRAN-FDD;utran-cell-id-3gpp=0010100010000101
+Accept: application/sdp, application/3gpp-ims+xml
+P-Preferred-Service: urn:urn-7:3gpp-service.ims.icsi.mmtel
+Accept-Contact: *;+g.3gpp.icsi-ref="urn%3Aurn-7%3A3gpp-service.ims.icsi.mmtel"
+P-Early-Media: supported
+Content-Type: application/sdp
+Content-Length: 768
+
+v=0
+o=- 1797412223695978631 1 IN IP4 172.28.0.120
+s=-
+c=IN IP4 172.28.0.120
+t=0 0
+m=audio 46524 RTP/AVP 96 97 98 99 0 100 101
+b=AS:80
+b=RS:0
+b=RR:4000
+a=rtpmap:96 AMR-WB/16000/1
+a=fmtp:96 mode-change-capability=2; max-red=0
+a=rtpmap:97 AMR-WB/16000/1
+a=fmtp:97 mode-change-capability=2; max-red=0; octet-align=1
+a=rtpmap:98 AMR/8000/1
+a=fmtp:98 mode-change-capability=2; max-red=0
+a=rtpmap:99 AMR/8000/1
+a=fmtp:99 mode-change-capability=2; max-red=0; octet-align=1
+a=rtpmap:0 PCMU/8000
+a=rtpmap:100 telephone-event/16000
+a=fmtp:100 0-15
+a=rtpmap:101 telephone-event/8000
+a=fmtp:101 0-15
+a=ptime:20
+a=maxptime:240
+a=sendrecv
+a=curr:qos local none
+a=curr:qos remote none
+a=des:qos mandatory local sendrecv
+a=des:qos optional remote sendrecv
+
+=== UE 2 receives
+SIP/2.0 200 OK
+Via: SIP/2.0/UDP 172.28.0.121:5062;branch=z9hG4bKIV7OFZEKGY5AKH54LGWLDIATYN;rport=5062;received=172.28.0.121
+From: <sip:+12025550112@ims.mnc001.mcc001.3gppnetwork.org>;tag=2IWZVMHERO
+To: <sip:+12025550112@ims.mnc001.mcc001.3gppnetwork.org>;tag=GSFNE5DCC4
+Call-ID: TMYWN2R7I2MHMHVFNBJ26BOTYH
+CSeq: 1 SUBSCRIBE
+Record-Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Contact: <sip:scscf.ims.mnc001.mcc001.3gppnetwork.org:5060>
+Expires: 600000
+Content-Length: 0
+
+=== UE 2 receives
+NOTIFY sip:6935c182-21cf-85c6-ac40-ce069ac5613a@172.28.0.121:5062 SIP/2.0
+Record-Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Via: SIP/2.0/TCP pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;branch=z9hG4bKB4RE4WOWTZ3UEOTCOR2ZO2HFBD;rport
+Via: SIP/2.0/TCP scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKN3GOXFW4NGCI654VDWBEHWCQKE;rport=54811;received=172.28.0.30
+Max-Forwards: 69
+From: <sip:+12025550112@ims.mnc001.mcc001.3gppnetwork.org>;tag=GSFNE5DCC4
+To: <sip:+12025550112@ims.mnc001.mcc001.3gppnetwork.org>;tag=2IWZVMHERO
+Call-ID: TMYWN2R7I2MHMHVFNBJ26BOTYH
+CSeq: 1 NOTIFY
+Contact: <sip:scscf.ims.mnc001.mcc001.3gppnetwork.org:5060>
+Event: reg
+Subscription-State: active;expires=600000
+Content-Type: application/reginfo+xml
+Content-Length: 887
+
+<?xml version="1.0" encoding="UTF-8"?>
+<reginfo xmlns="urn:ietf:params:xml:ns:reginfo" version="0" state="full">
+  <registration aor="sip:+12025550112@ims.mnc001.mcc001.3gppnetwork.org" id="reg1" state="active">
+    <contact id="X53ALNP3H4" state="active" event="registered" expires="3600" callid="IQGD65CRM7R2LUYT5QRD3XYLI3" cseq="2">
+      <uri>sip:6935c182-21cf-85c6-ac40-ce069ac5613a@172.28.0.121:5062</uri>
+      <unknown-param name="+g.3gpp.smsip"></unknown-param>
+    </contact>
+  </registration>
+  <registration aor="tel:+12025550112" id="reg2" state="active">
+    <contact id="X53ALNP3H4" state="active" event="registered" expires="3600" callid="IQGD65CRM7R2LUYT5QRD3XYLI3" cseq="2">
+      <uri>sip:6935c182-21cf-85c6-ac40-ce069ac5613a@172.28.0.121:5062</uri>
+      <unknown-param name="+g.3gpp.smsip"></unknown-param>
+    </contact>
+  </registration>
+</reginfo>
+
+=== UE 2 receives
+INVITE sip:6935c182-21cf-85c6-ac40-ce069ac5613a@172.28.0.121:5062 SIP/2.0
+Record-Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Record-Route: <sip:scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+Record-Route: <sip:scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+Record-Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Via: SIP/2.0/TCP pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;branch=z9hG4bKIVF76VZHBUF34JYEDDOQQ7NOPW;rport
+Via: SIP/2.0/TCP scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKRJND7VEJVRKYRUWSIKRCA3HN5T;rport=54811;received=172.28.0.30
+Via: SIP/2.0/TCP icscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKGRGTMHBQH3R5WBN6E4SZAX2HNU;rport=44307;received=172.28.0.20
+Via: SIP/2.0/TCP scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKLZA2KAWWFSGIOAM73OCHE75ZDZ;rport=58505;received=172.28.0.30
+Via: SIP/2.0/TCP pcscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKMJN5UKC7N62AKWSODMAFTMVI3Y;rport=51137;received=172.28.0.40
+Via: SIP/2.0/TCP 172.28.0.120:5062;branch=z9hG4bKVWMOE6SDFXKHEO6C2RUCUHKTVV;rport=40013;received=172.28.0.120
+Max-Forwards: 65
+From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=W4FPYHIVZI
+To: <tel:+12025550112>
+Call-ID: SUOFBAF36GRZXHDX26DFY57X34
+CSeq: 1 INVITE
+Contact: <sip:5b9891f7-4e43-88b8-b09b-fa2570c61d88@172.28.0.120:5062>;+g.3gpp.icsi-ref="urn%3Aurn-7%3A3gpp-service.ims.icsi.mmtel";audio
+Allow: INVITE, ACK, CANCEL, BYE, PRACK, UPDATE, OPTIONS, NOTIFY
+Supported: 100rel, timer, 199, precondition, replaces
+Session-Expires: 1800
+User-Agent: PRD-IR92/24 term-ims-practice/ue-simulator device-type/smart-phone mno-custom/none
+Accept: application/sdp, application/3gpp-ims+xml
+Accept-Contact: *;+g.3gpp.icsi-ref="urn%3Aurn-7%3A3gpp-service.ims.icsi.mmtel"
+P-Early-Media: supported
+Content-Type: application/sdp
+Content-Length: 768
+P-Asserted-Identity: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>
+P-Asserted-Identity: <tel:+12025550110>
+P-Called-Party-ID: <sip:+12025550112@ims.mnc001.mcc001.3gppnetwork.org>
+
+v=0
+o=- 1797412223695978631 1 IN IP4 172.28.0.120
+s=-
+c=IN IP4 172.28.0.120
+t=0 0
+m=audio 46524 RTP/AVP 96 97 98 99 0 100 101
+b=AS:80
+b=RS:0
+b=RR:4000
+a=rtpmap:96 AMR-WB/16000/1
+a=fmtp:96 mode-change-capability=2; max-red=0
+a=rtpmap:97 AMR-WB/16000/1
+a=fmtp:97 mode-change-capability=2; max-red=0; octet-align=1
+a=rtpmap:98 AMR/8000/1
+a=fmtp:98 mode-change-capability=2; max-red=0
+a=rtpmap:99 AMR/8000/1
+a=fmtp:99 mode-change-capability=2; max-red=0; octet-align=1
+a=rtpmap:0 PCMU/8000
+a=rtpmap:100 telephone-event/16000
+a=fmtp:100 0-15
+a=rtpmap:101 telephone-event/8000
+a=fmtp:101 0-15
+a=ptime:20
+a=maxptime:240
+a=sendrecv
+a=curr:qos local none
+a=curr:qos remote none
+a=des:qos mandatory local sendrecv
+a=des:qos optional remote sendrecv
+
+=== UE 2 sends
+SIP/2.0 200 OK
+Via: SIP/2.0/TCP pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;branch=z9hG4bKB4RE4WOWTZ3UEOTCOR2ZO2HFBD;rport=55217;received=172.28.0.40
+Via: SIP/2.0/TCP scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKN3GOXFW4NGCI654VDWBEHWCQKE;rport=54811;received=172.28.0.30
+From: <sip:+12025550112@ims.mnc001.mcc001.3gppnetwork.org>;tag=GSFNE5DCC4
+To: <sip:+12025550112@ims.mnc001.mcc001.3gppnetwork.org>;tag=2IWZVMHERO
+Call-ID: TMYWN2R7I2MHMHVFNBJ26BOTYH
+CSeq: 1 NOTIFY
+Content-Length: 0
+
+=== UE 2 sends
+SIP/2.0 183 Session Progress
+Via: SIP/2.0/TCP pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;branch=z9hG4bKIVF76VZHBUF34JYEDDOQQ7NOPW;rport=55217;received=172.28.0.40
+Via: SIP/2.0/TCP scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKRJND7VEJVRKYRUWSIKRCA3HN5T;rport=54811;received=172.28.0.30
+Via: SIP/2.0/TCP icscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKGRGTMHBQH3R5WBN6E4SZAX2HNU;rport=44307;received=172.28.0.20
+Via: SIP/2.0/TCP scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKLZA2KAWWFSGIOAM73OCHE75ZDZ;rport=58505;received=172.28.0.30
+Via: SIP/2.0/TCP pcscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKMJN5UKC7N62AKWSODMAFTMVI3Y;rport=51137;received=172.28.0.40
+Via: SIP/2.0/TCP 172.28.0.120:5062;branch=z9hG4bKVWMOE6SDFXKHEO6C2RUCUHKTVV;rport=40013;received=172.28.0.120
+From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=W4FPYHIVZI
+To: <tel:+12025550112>;tag=RHLX6XBIBV
+Call-ID: SUOFBAF36GRZXHDX26DFY57X34
+CSeq: 1 INVITE
+Record-Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Record-Route: <sip:scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+Record-Route: <sip:scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+Record-Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Contact: <sip:6935c182-21cf-85c6-ac40-ce069ac5613a@172.28.0.121:5062>;+g.3gpp.icsi-ref="urn%3Aurn-7%3A3gpp-service.ims.icsi.mmtel";audio
+Server: PRD-IR92/24 term-ims-practice/ue-simulator device-type/smart-phone mno-custom/none
+P-Access-Network-Info: 3GPP-E-UTRAN-FDD;utran-cell-id-3gpp=0010100010000101
+Require: precondition
+Content-Type: application/sdp
+Require: 100rel
+RSeq: 154347424
+Content-Length: 461
+
+v=0
+o=- 1797412223703786586 1 IN IP4 172.28.0.121
+s=-
+c=IN IP4 172.28.0.121
+t=0 0
+m=audio 36010 RTP/AVP 96 100
+b=AS:41
+b=RS:0
+b=RR:4000
+a=rtpmap:96 AMR-WB/16000/1
+a=fmtp:96 mode-change-capability=2; max-red=0
+a=rtpmap:100 telephone-event/16000
+a=fmtp:100 0-15
+a=ptime:20
+a=maxptime:240
+a=sendrecv
+a=curr:qos local none
+a=curr:qos remote none
+a=des:qos mandatory local sendrecv
+a=des:qos mandatory remote sendrecv
+a=conf:qos remote sendrecv
+
+=== UE 1 receives
+SIP/2.0 183 Session Progress
+Via: SIP/2.0/TCP 172.28.0.120:5062;branch=z9hG4bKVWMOE6SDFXKHEO6C2RUCUHKTVV;rport=40013;received=172.28.0.120
+From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=W4FPYHIVZI
+To: <tel:+12025550112>;tag=RHLX6XBIBV
+Call-ID: SUOFBAF36GRZXHDX26DFY57X34
+CSeq: 1 INVITE
+Record-Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Record-Route: <sip:scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+Record-Route: <sip:scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+Record-Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Contact: <sip:6935c182-21cf-85c6-ac40-ce069ac5613a@172.28.0.121:5062>;+g.3gpp.icsi-ref="urn%3Aurn-7%3A3gpp-service.ims.icsi.mmtel";audio
+Server: PRD-IR92/24 term-ims-practice/ue-simulator device-type/smart-phone mno-custom/none
+Require: precondition
+Content-Type: application/sdp
+Require: 100rel
+RSeq: 154347424
+Content-Length: 461
+P-Asserted-Identity: <sip:+12025550112@ims.mnc001.mcc001.3gppnetwork.org>
+
+v=0
+o=- 1797412223703786586 1 IN IP4 172.28.0.121
+s=-
+c=IN IP4 172.28.0.121
+t=0 0
+m=audio 36010 RTP/AVP 96 100
+b=AS:41
+b=RS:0
+b=RR:4000
+a=rtpmap:96 AMR-WB/16000/1
+a=fmtp:96 mode-change-capability=2; max-red=0
+a=rtpmap:100 telephone-event/16000
+a=fmtp:100 0-15
+a=ptime:20
+a=maxptime:240
+a=sendrecv
+a=curr:qos local none
+a=curr:qos remote none
+a=des:qos mandatory local sendrecv
+a=des:qos mandatory remote sendrecv
+a=conf:qos remote sendrecv
+
+=== UE 1 sends
+PRACK sip:6935c182-21cf-85c6-ac40-ce069ac5613a@172.28.0.121:5062 SIP/2.0
+Via: SIP/2.0/UDP 172.28.0.120:5062;branch=z9hG4bKKTEYJOVZLZFMHPOT4MU43PFSKU;rport
+Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Route: <sip:scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+Route: <sip:scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Max-Forwards: 70
+From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=W4FPYHIVZI
+To: <tel:+12025550112>;tag=RHLX6XBIBV
+Call-ID: SUOFBAF36GRZXHDX26DFY57X34
+CSeq: 2 PRACK
+Supported: 100rel, timer, 199, precondition, replaces
+User-Agent: PRD-IR92/24 term-ims-practice/ue-simulator device-type/smart-phone mno-custom/none
+P-Access-Network-Info: 3GPP-E-UTRAN-FDD;utran-cell-id-3gpp=0010100010000101
+RAck: 154347424 1 INVITE
+Content-Length: 0
+
+=== UE 2 receives
+PRACK sip:6935c182-21cf-85c6-ac40-ce069ac5613a@172.28.0.121:5062 SIP/2.0
+Via: SIP/2.0/UDP pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;branch=z9hG4bKSPKEGTIWVYHQMQOKCFYST333KN;rport
+Via: SIP/2.0/UDP scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKNJPFLSPAMZYVPVZA4HFXCNNSCR;rport=5060;received=172.28.0.30
+Via: SIP/2.0/UDP scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKZ33FDUZBYEQAZR6S3KIJA3GSN5;rport=5060;received=172.28.0.30
+Via: SIP/2.0/UDP pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;branch=z9hG4bKYTSZOQFI44M6DZ25HOMXWYWUN6;rport=5064;received=172.28.0.40
+Via: SIP/2.0/UDP 172.28.0.120:5062;branch=z9hG4bKKTEYJOVZLZFMHPOT4MU43PFSKU;rport=5062;received=172.28.0.120
+Max-Forwards: 66
+From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=W4FPYHIVZI
+To: <tel:+12025550112>;tag=RHLX6XBIBV
+Call-ID: SUOFBAF36GRZXHDX26DFY57X34
+CSeq: 2 PRACK
+Supported: 100rel, timer, 199, precondition, replaces
+User-Agent: PRD-IR92/24 term-ims-practice/ue-simulator device-type/smart-phone mno-custom/none
+RAck: 154347424 1 INVITE
+Content-Length: 0
+
+=== UE 2 sends
+SIP/2.0 200 OK
+Via: SIP/2.0/UDP pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;branch=z9hG4bKSPKEGTIWVYHQMQOKCFYST333KN;rport=5064;received=172.28.0.40
+Via: SIP/2.0/UDP scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKNJPFLSPAMZYVPVZA4HFXCNNSCR;rport=5060;received=172.28.0.30
+Via: SIP/2.0/UDP scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKZ33FDUZBYEQAZR6S3KIJA3GSN5;rport=5060;received=172.28.0.30
+Via: SIP/2.0/UDP pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;branch=z9hG4bKYTSZOQFI44M6DZ25HOMXWYWUN6;rport=5064;received=172.28.0.40
+Via: SIP/2.0/UDP 172.28.0.120:5062;branch=z9hG4bKKTEYJOVZLZFMHPOT4MU43PFSKU;rport=5062;received=172.28.0.120
+From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=W4FPYHIVZI
+To: <tel:+12025550112>;tag=RHLX6XBIBV
+Call-ID: SUOFBAF36GRZXHDX26DFY57X34
+CSeq: 2 PRACK
+Server: PRD-IR92/24 term-ims-practice/ue-simulator device-type/smart-phone mno-custom/none
+P-Access-Network-Info: 3GPP-E-UTRAN-FDD;utran-cell-id-3gpp=0010100010000101
+Content-Length: 0
+
+=== UE 1 receives
+SIP/2.0 200 OK
+Via: SIP/2.0/UDP 172.28.0.120:5062;branch=z9hG4bKKTEYJOVZLZFMHPOT4MU43PFSKU;rport=5062;received=172.28.0.120
+From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=W4FPYHIVZI
+To: <tel:+12025550112>;tag=RHLX6XBIBV
+Call-ID: SUOFBAF36GRZXHDX26DFY57X34
+CSeq: 2 PRACK
+Server: PRD-IR92/24 term-ims-practice/ue-simulator device-type/smart-phone mno-custom/none
+Content-Length: 0
+
+=== UE 1 sends
+UPDATE sip:6935c182-21cf-85c6-ac40-ce069ac5613a@172.28.0.121:5062 SIP/2.0
+Via: SIP/2.0/TCP 172.28.0.120:5062;branch=z9hG4bKSOJKAJILA4KZWRIOKPD7YZEKEA;rport
+Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Route: <sip:scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+Route: <sip:scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Max-Forwards: 70
+From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=W4FPYHIVZI
+To: <tel:+12025550112>;tag=RHLX6XBIBV
+Call-ID: SUOFBAF36GRZXHDX26DFY57X34
+CSeq: 3 UPDATE
+Supported: 100rel, timer, 199, precondition, replaces
+User-Agent: PRD-IR92/24 term-ims-practice/ue-simulator device-type/smart-phone mno-custom/none
+P-Access-Network-Info: 3GPP-E-UTRAN-FDD;utran-cell-id-3gpp=0010100010000101
+Require: precondition
+Content-Type: application/sdp
+Contact: <sip:5b9891f7-4e43-88b8-b09b-fa2570c61d88@172.28.0.120:5062>;+g.3gpp.icsi-ref="urn%3Aurn-7%3A3gpp-service.ims.icsi.mmtel";audio
+Content-Length: 437
+
+v=0
+o=- 1797412223695978631 2 IN IP4 172.28.0.120
+s=-
+c=IN IP4 172.28.0.120
+t=0 0
+m=audio 46524 RTP/AVP 96 100
+b=AS:41
+b=RS:0
+b=RR:4000
+a=rtpmap:96 AMR-WB/16000/1
+a=fmtp:96 mode-change-capability=2; max-red=0
+a=rtpmap:100 telephone-event/16000
+a=fmtp:100 0-15
+a=ptime:20
+a=maxptime:240
+a=sendrecv
+a=curr:qos local sendrecv
+a=curr:qos remote none
+a=des:qos mandatory local sendrecv
+a=des:qos mandatory remote sendrecv
+
+=== UE 2 receives
+UPDATE sip:6935c182-21cf-85c6-ac40-ce069ac5613a@172.28.0.121:5062 SIP/2.0
+Record-Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Via: SIP/2.0/TCP pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;branch=z9hG4bKS2C65XMV2TIQVYDSMNHFAYSM2L;rport
+Via: SIP/2.0/TCP scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKEXRYKMLUM2RCANKDR7HJMWAFVV;rport=54811;received=172.28.0.30
+Via: SIP/2.0/TCP scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bK7M3535AVIZA7IAYERXRWDYVOCQ;rport=44679;received=172.28.0.30
+Via: SIP/2.0/TCP pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;branch=z9hG4bK44V5L7BTHJLOUNS2AUE4QTOS6Z;rport=48687;received=172.28.0.40
+Via: SIP/2.0/TCP 172.28.0.120:5062;branch=z9hG4bKSOJKAJILA4KZWRIOKPD7YZEKEA;rport=40013;received=172.28.0.120
+Max-Forwards: 66
+From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=W4FPYHIVZI
+To: <tel:+12025550112>;tag=RHLX6XBIBV
+Call-ID: SUOFBAF36GRZXHDX26DFY57X34
+CSeq: 3 UPDATE
+Supported: 100rel, timer, 199, precondition, replaces
+User-Agent: PRD-IR92/24 term-ims-practice/ue-simulator device-type/smart-phone mno-custom/none
+Require: precondition
+Content-Type: application/sdp
+Contact: <sip:5b9891f7-4e43-88b8-b09b-fa2570c61d88@172.28.0.120:5062>;+g.3gpp.icsi-ref="urn%3Aurn-7%3A3gpp-service.ims.icsi.mmtel";audio
+Content-Length: 437
+
+v=0
+o=- 1797412223695978631 2 IN IP4 172.28.0.120
+s=-
+c=IN IP4 172.28.0.120
+t=0 0
+m=audio 46524 RTP/AVP 96 100
+b=AS:41
+b=RS:0
+b=RR:4000
+a=rtpmap:96 AMR-WB/16000/1
+a=fmtp:96 mode-change-capability=2; max-red=0
+a=rtpmap:100 telephone-event/16000
+a=fmtp:100 0-15
+a=ptime:20
+a=maxptime:240
+a=sendrecv
+a=curr:qos local sendrecv
+a=curr:qos remote none
+a=des:qos mandatory local sendrecv
+a=des:qos mandatory remote sendrecv
+
+=== UE 2 sends
+SIP/2.0 200 OK
+Via: SIP/2.0/TCP pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;branch=z9hG4bKS2C65XMV2TIQVYDSMNHFAYSM2L;rport=55217;received=172.28.0.40
+Via: SIP/2.0/TCP scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKEXRYKMLUM2RCANKDR7HJMWAFVV;rport=54811;received=172.28.0.30
+Via: SIP/2.0/TCP scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bK7M3535AVIZA7IAYERXRWDYVOCQ;rport=44679;received=172.28.0.30
+Via: SIP/2.0/TCP pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;branch=z9hG4bK44V5L7BTHJLOUNS2AUE4QTOS6Z;rport=48687;received=172.28.0.40
+Via: SIP/2.0/TCP 172.28.0.120:5062;branch=z9hG4bKSOJKAJILA4KZWRIOKPD7YZEKEA;rport=40013;received=172.28.0.120
+From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=W4FPYHIVZI
+To: <tel:+12025550112>;tag=RHLX6XBIBV
+Call-ID: SUOFBAF36GRZXHDX26DFY57X34
+CSeq: 3 UPDATE
+Contact: <sip:6935c182-21cf-85c6-ac40-ce069ac5613a@172.28.0.121:5062>;+g.3gpp.icsi-ref="urn%3Aurn-7%3A3gpp-service.ims.icsi.mmtel";audio
+Server: PRD-IR92/24 term-ims-practice/ue-simulator device-type/smart-phone mno-custom/none
+P-Access-Network-Info: 3GPP-E-UTRAN-FDD;utran-cell-id-3gpp=0010100010000101
+Require: precondition
+Content-Type: application/sdp
+Content-Length: 441
+
+v=0
+o=- 1797412223703786586 2 IN IP4 172.28.0.121
+s=-
+c=IN IP4 172.28.0.121
+t=0 0
+m=audio 36010 RTP/AVP 96 100
+b=AS:41
+b=RS:0
+b=RR:4000
+a=rtpmap:96 AMR-WB/16000/1
+a=fmtp:96 mode-change-capability=2; max-red=0
+a=rtpmap:100 telephone-event/16000
+a=fmtp:100 0-15
+a=ptime:20
+a=maxptime:240
+a=sendrecv
+a=curr:qos local sendrecv
+a=curr:qos remote sendrecv
+a=des:qos mandatory local sendrecv
+a=des:qos mandatory remote sendrecv
+
+=== UE 1 receives
+SIP/2.0 200 OK
+Via: SIP/2.0/TCP 172.28.0.120:5062;branch=z9hG4bKSOJKAJILA4KZWRIOKPD7YZEKEA;rport=40013;received=172.28.0.120
+From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=W4FPYHIVZI
+To: <tel:+12025550112>;tag=RHLX6XBIBV
+Call-ID: SUOFBAF36GRZXHDX26DFY57X34
+CSeq: 3 UPDATE
+Contact: <sip:6935c182-21cf-85c6-ac40-ce069ac5613a@172.28.0.121:5062>;+g.3gpp.icsi-ref="urn%3Aurn-7%3A3gpp-service.ims.icsi.mmtel";audio
+Server: PRD-IR92/24 term-ims-practice/ue-simulator device-type/smart-phone mno-custom/none
+Require: precondition
+Content-Type: application/sdp
+Content-Length: 441
+
+v=0
+o=- 1797412223703786586 2 IN IP4 172.28.0.121
+s=-
+c=IN IP4 172.28.0.121
+t=0 0
+m=audio 36010 RTP/AVP 96 100
+b=AS:41
+b=RS:0
+b=RR:4000
+a=rtpmap:96 AMR-WB/16000/1
+a=fmtp:96 mode-change-capability=2; max-red=0
+a=rtpmap:100 telephone-event/16000
+a=fmtp:100 0-15
+a=ptime:20
+a=maxptime:240
+a=sendrecv
+a=curr:qos local sendrecv
+a=curr:qos remote sendrecv
+a=des:qos mandatory local sendrecv
+a=des:qos mandatory remote sendrecv
+
+=== UE 2 sends
+SIP/2.0 180 Ringing
+Via: SIP/2.0/TCP pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;branch=z9hG4bKIVF76VZHBUF34JYEDDOQQ7NOPW;rport=55217;received=172.28.0.40
+Via: SIP/2.0/TCP scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKRJND7VEJVRKYRUWSIKRCA3HN5T;rport=54811;received=172.28.0.30
+Via: SIP/2.0/TCP icscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKGRGTMHBQH3R5WBN6E4SZAX2HNU;rport=44307;received=172.28.0.20
+Via: SIP/2.0/TCP scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKLZA2KAWWFSGIOAM73OCHE75ZDZ;rport=58505;received=172.28.0.30
+Via: SIP/2.0/TCP pcscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKMJN5UKC7N62AKWSODMAFTMVI3Y;rport=51137;received=172.28.0.40
+Via: SIP/2.0/TCP 172.28.0.120:5062;branch=z9hG4bKVWMOE6SDFXKHEO6C2RUCUHKTVV;rport=40013;received=172.28.0.120
+From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=W4FPYHIVZI
+To: <tel:+12025550112>;tag=RHLX6XBIBV
+Call-ID: SUOFBAF36GRZXHDX26DFY57X34
+CSeq: 1 INVITE
+Record-Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Record-Route: <sip:scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+Record-Route: <sip:scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+Record-Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Contact: <sip:6935c182-21cf-85c6-ac40-ce069ac5613a@172.28.0.121:5062>;+g.3gpp.icsi-ref="urn%3Aurn-7%3A3gpp-service.ims.icsi.mmtel";audio
+Server: PRD-IR92/24 term-ims-practice/ue-simulator device-type/smart-phone mno-custom/none
+P-Access-Network-Info: 3GPP-E-UTRAN-FDD;utran-cell-id-3gpp=0010100010000101
+Require: 100rel
+RSeq: 154347425
+Content-Length: 0
+
+=== UE 1 receives
+SIP/2.0 180 Ringing
+Via: SIP/2.0/TCP 172.28.0.120:5062;branch=z9hG4bKVWMOE6SDFXKHEO6C2RUCUHKTVV;rport=40013;received=172.28.0.120
+From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=W4FPYHIVZI
+To: <tel:+12025550112>;tag=RHLX6XBIBV
+Call-ID: SUOFBAF36GRZXHDX26DFY57X34
+CSeq: 1 INVITE
+Record-Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Record-Route: <sip:scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+Record-Route: <sip:scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+Record-Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Contact: <sip:6935c182-21cf-85c6-ac40-ce069ac5613a@172.28.0.121:5062>;+g.3gpp.icsi-ref="urn%3Aurn-7%3A3gpp-service.ims.icsi.mmtel";audio
+Server: PRD-IR92/24 term-ims-practice/ue-simulator device-type/smart-phone mno-custom/none
+Require: 100rel
+RSeq: 154347425
+Content-Length: 0
+P-Asserted-Identity: <sip:+12025550112@ims.mnc001.mcc001.3gppnetwork.org>
+
+=== UE 1 sends
+PRACK sip:6935c182-21cf-85c6-ac40-ce069ac5613a@172.28.0.121:5062 SIP/2.0
+Via: SIP/2.0/UDP 172.28.0.120:5062;branch=z9hG4bK3UQUMJTYFEJX6JDNPOKNZMZX42;rport
+Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Route: <sip:scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+Route: <sip:scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Max-Forwards: 70
+From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=W4FPYHIVZI
+To: <tel:+12025550112>;tag=RHLX6XBIBV
+Call-ID: SUOFBAF36GRZXHDX26DFY57X34
+CSeq: 4 PRACK
+Supported: 100rel, timer, 199, precondition, replaces
+User-Agent: PRD-IR92/24 term-ims-practice/ue-simulator device-type/smart-phone mno-custom/none
+P-Access-Network-Info: 3GPP-E-UTRAN-FDD;utran-cell-id-3gpp=0010100010000101
+RAck: 154347425 1 INVITE
+Content-Length: 0
+
+=== UE 2 receives
+PRACK sip:6935c182-21cf-85c6-ac40-ce069ac5613a@172.28.0.121:5062 SIP/2.0
+Via: SIP/2.0/UDP pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;branch=z9hG4bKCXBVSUT4VFJS57L36DBX6DQU7Z;rport
+Via: SIP/2.0/UDP scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKZKGEBAE7ABJGE6XIJNNQN7774K;rport=5060;received=172.28.0.30
+Via: SIP/2.0/UDP scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKSTWPDGXNDCPKYGUJZTPJNKH7YY;rport=5060;received=172.28.0.30
+Via: SIP/2.0/UDP pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;branch=z9hG4bKAKM6HXW6KW3HFQTMCWFJUYZOWU;rport=5064;received=172.28.0.40
+Via: SIP/2.0/UDP 172.28.0.120:5062;branch=z9hG4bK3UQUMJTYFEJX6JDNPOKNZMZX42;rport=5062;received=172.28.0.120
+Max-Forwards: 66
+From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=W4FPYHIVZI
+To: <tel:+12025550112>;tag=RHLX6XBIBV
+Call-ID: SUOFBAF36GRZXHDX26DFY57X34
+CSeq: 4 PRACK
+Supported: 100rel, timer, 199, precondition, replaces
+User-Agent: PRD-IR92/24 term-ims-practice/ue-simulator device-type/smart-phone mno-custom/none
+RAck: 154347425 1 INVITE
+Content-Length: 0
+
+=== UE 2 sends
+SIP/2.0 200 OK
+Via: SIP/2.0/UDP pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;branch=z9hG4bKCXBVSUT4VFJS57L36DBX6DQU7Z;rport=5064;received=172.28.0.40
+Via: SIP/2.0/UDP scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKZKGEBAE7ABJGE6XIJNNQN7774K;rport=5060;received=172.28.0.30
+Via: SIP/2.0/UDP scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKSTWPDGXNDCPKYGUJZTPJNKH7YY;rport=5060;received=172.28.0.30
+Via: SIP/2.0/UDP pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;branch=z9hG4bKAKM6HXW6KW3HFQTMCWFJUYZOWU;rport=5064;received=172.28.0.40
+Via: SIP/2.0/UDP 172.28.0.120:5062;branch=z9hG4bK3UQUMJTYFEJX6JDNPOKNZMZX42;rport=5062;received=172.28.0.120
+From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=W4FPYHIVZI
+To: <tel:+12025550112>;tag=RHLX6XBIBV
+Call-ID: SUOFBAF36GRZXHDX26DFY57X34
+CSeq: 4 PRACK
+Server: PRD-IR92/24 term-ims-practice/ue-simulator device-type/smart-phone mno-custom/none
+P-Access-Network-Info: 3GPP-E-UTRAN-FDD;utran-cell-id-3gpp=0010100010000101
+Content-Length: 0
+
+=== UE 1 receives
+SIP/2.0 200 OK
+Via: SIP/2.0/UDP 172.28.0.120:5062;branch=z9hG4bK3UQUMJTYFEJX6JDNPOKNZMZX42;rport=5062;received=172.28.0.120
+From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=W4FPYHIVZI
+To: <tel:+12025550112>;tag=RHLX6XBIBV
+Call-ID: SUOFBAF36GRZXHDX26DFY57X34
+CSeq: 4 PRACK
+Server: PRD-IR92/24 term-ims-practice/ue-simulator device-type/smart-phone mno-custom/none
+Content-Length: 0
+
+=== UE 2 sends
+SIP/2.0 200 OK
+Via: SIP/2.0/TCP pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;branch=z9hG4bKIVF76VZHBUF34JYEDDOQQ7NOPW;rport=55217;received=172.28.0.40
+Via: SIP/2.0/TCP scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKRJND7VEJVRKYRUWSIKRCA3HN5T;rport=54811;received=172.28.0.30
+Via: SIP/2.0/TCP icscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKGRGTMHBQH3R5WBN6E4SZAX2HNU;rport=44307;received=172.28.0.20
+Via: SIP/2.0/TCP scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKLZA2KAWWFSGIOAM73OCHE75ZDZ;rport=58505;received=172.28.0.30
+Via: SIP/2.0/TCP pcscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKMJN5UKC7N62AKWSODMAFTMVI3Y;rport=51137;received=172.28.0.40
+Via: SIP/2.0/TCP 172.28.0.120:5062;branch=z9hG4bKVWMOE6SDFXKHEO6C2RUCUHKTVV;rport=40013;received=172.28.0.120
+From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=W4FPYHIVZI
+To: <tel:+12025550112>;tag=RHLX6XBIBV
+Call-ID: SUOFBAF36GRZXHDX26DFY57X34
+CSeq: 1 INVITE
+Record-Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Record-Route: <sip:scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+Record-Route: <sip:scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+Record-Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Contact: <sip:6935c182-21cf-85c6-ac40-ce069ac5613a@172.28.0.121:5062>;+g.3gpp.icsi-ref="urn%3Aurn-7%3A3gpp-service.ims.icsi.mmtel";audio
+Server: PRD-IR92/24 term-ims-practice/ue-simulator device-type/smart-phone mno-custom/none
+P-Access-Network-Info: 3GPP-E-UTRAN-FDD;utran-cell-id-3gpp=0010100010000101
+Allow: INVITE, ACK, CANCEL, BYE, PRACK, UPDATE, OPTIONS, NOTIFY
+Supported: 100rel, timer, 199, precondition, replaces
+Session-Expires: 1800;refresher=uac
+Require: timer
+Content-Length: 0
+
+=== UE 1 receives
+SIP/2.0 200 OK
+Via: SIP/2.0/TCP 172.28.0.120:5062;branch=z9hG4bKVWMOE6SDFXKHEO6C2RUCUHKTVV;rport=40013;received=172.28.0.120
+From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=W4FPYHIVZI
+To: <tel:+12025550112>;tag=RHLX6XBIBV
+Call-ID: SUOFBAF36GRZXHDX26DFY57X34
+CSeq: 1 INVITE
+Record-Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Record-Route: <sip:scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+Record-Route: <sip:scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+Record-Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Contact: <sip:6935c182-21cf-85c6-ac40-ce069ac5613a@172.28.0.121:5062>;+g.3gpp.icsi-ref="urn%3Aurn-7%3A3gpp-service.ims.icsi.mmtel";audio
+Server: PRD-IR92/24 term-ims-practice/ue-simulator device-type/smart-phone mno-custom/none
+Allow: INVITE, ACK, CANCEL, BYE, PRACK, UPDATE, OPTIONS, NOTIFY
+Supported: 100rel, timer, 199, precondition, replaces
+Session-Expires: 1800;refresher=uac
+Require: timer
+Content-Length: 0
+P-Asserted-Identity: <sip:+12025550112@ims.mnc001.mcc001.3gppnetwork.org>
+
+=== UE 1 sends
+ACK sip:6935c182-21cf-85c6-ac40-ce069ac5613a@172.28.0.121:5062 SIP/2.0
+Via: SIP/2.0/UDP 172.28.0.120:5062;branch=z9hG4bKRKSPRPZQBW4VIMNPZF55EVRHHS;rport
+Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Route: <sip:scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+Route: <sip:scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Max-Forwards: 70
+From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=W4FPYHIVZI
+To: <tel:+12025550112>;tag=RHLX6XBIBV
+Call-ID: SUOFBAF36GRZXHDX26DFY57X34
+CSeq: 1 ACK
+User-Agent: PRD-IR92/24 term-ims-practice/ue-simulator device-type/smart-phone mno-custom/none
+P-Access-Network-Info: 3GPP-E-UTRAN-FDD;utran-cell-id-3gpp=0010100010000101
+Content-Length: 0
+
+=== UE 2 receives
+ACK sip:6935c182-21cf-85c6-ac40-ce069ac5613a@172.28.0.121:5062 SIP/2.0
+Via: SIP/2.0/UDP pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;branch=z9hG4bKRIERTL6QXGYSISFAQJ5IIJAH3L;rport
+Via: SIP/2.0/UDP scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKZPBHP5MD3WVANRZILJ7QQIYMSI;rport=5060;received=172.28.0.30
+Via: SIP/2.0/UDP scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKJQFBKZZJARQOZYZYLHVBFBPRPB;rport=5060;received=172.28.0.30
+Via: SIP/2.0/UDP pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;branch=z9hG4bK4LGIWXIHBIDTY2YQ2XHFDJVYAX;rport=5064;received=172.28.0.40
+Via: SIP/2.0/UDP 172.28.0.120:5062;branch=z9hG4bKRKSPRPZQBW4VIMNPZF55EVRHHS;rport=5062;received=172.28.0.120
+Max-Forwards: 66
+From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=W4FPYHIVZI
+To: <tel:+12025550112>;tag=RHLX6XBIBV
+Call-ID: SUOFBAF36GRZXHDX26DFY57X34
+CSeq: 1 ACK
+User-Agent: PRD-IR92/24 term-ims-practice/ue-simulator device-type/smart-phone mno-custom/none
+Content-Length: 0
+
+=== UE 1 sends
+BYE sip:6935c182-21cf-85c6-ac40-ce069ac5613a@172.28.0.121:5062 SIP/2.0
+Via: SIP/2.0/UDP 172.28.0.120:5062;branch=z9hG4bKWB5JN7BH25OMQDFQRAKS3KGACI;rport
+Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Route: <sip:scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+Route: <sip:scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;lr>
+Max-Forwards: 70
+From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=W4FPYHIVZI
+To: <tel:+12025550112>;tag=RHLX6XBIBV
+Call-ID: SUOFBAF36GRZXHDX26DFY57X34
+CSeq: 5 BYE
+Supported: 100rel, timer, 199, precondition, replaces
+User-Agent: PRD-IR92/24 term-ims-practice/ue-simulator device-type/smart-phone mno-custom/none
+P-Access-Network-Info: 3GPP-E-UTRAN-FDD;utran-cell-id-3gpp=0010100010000101
+Reason: RELEASE_CAUSE;cause=1;text="User ends call"
+Content-Length: 0
+
+=== UE 2 receives
+BYE sip:6935c182-21cf-85c6-ac40-ce069ac5613a@172.28.0.121:5062 SIP/2.0
+Via: SIP/2.0/UDP pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;branch=z9hG4bKJMUKDF732V6TQGCE2ZEFJHSEKX;rport
+Via: SIP/2.0/UDP scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKGUQIWRBLDU5YCOANAZ267CSU24;rport=5060;received=172.28.0.30
+Via: SIP/2.0/UDP scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKO5NMZ5CNR4RFNJEA2E7YC77J7C;rport=5060;received=172.28.0.30
+Via: SIP/2.0/UDP pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;branch=z9hG4bKSZKGDG5TYCOI2BZFNQKJX5UZDB;rport=5064;received=172.28.0.40
+Via: SIP/2.0/UDP 172.28.0.120:5062;branch=z9hG4bKWB5JN7BH25OMQDFQRAKS3KGACI;rport=5062;received=172.28.0.120
+Max-Forwards: 66
+From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=W4FPYHIVZI
+To: <tel:+12025550112>;tag=RHLX6XBIBV
+Call-ID: SUOFBAF36GRZXHDX26DFY57X34
+CSeq: 5 BYE
+Supported: 100rel, timer, 199, precondition, replaces
+User-Agent: PRD-IR92/24 term-ims-practice/ue-simulator device-type/smart-phone mno-custom/none
+Reason: RELEASE_CAUSE;cause=1;text="User ends call"
+Content-Length: 0
+
+=== UE 2 sends
+SIP/2.0 200 OK
+Via: SIP/2.0/UDP pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;branch=z9hG4bKJMUKDF732V6TQGCE2ZEFJHSEKX;rport=5064;received=172.28.0.40
+Via: SIP/2.0/UDP scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKGUQIWRBLDU5YCOANAZ267CSU24;rport=5060;received=172.28.0.30
+Via: SIP/2.0/UDP scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;branch=z9hG4bKO5NMZ5CNR4RFNJEA2E7YC77J7C;rport=5060;received=172.28.0.30
+Via: SIP/2.0/UDP pcscf.ims.mnc001.mcc001.3gppnetwork.org:5064;branch=z9hG4bKSZKGDG5TYCOI2BZFNQKJX5UZDB;rport=5064;received=172.28.0.40
+Via: SIP/2.0/UDP 172.28.0.120:5062;branch=z9hG4bKWB5JN7BH25OMQDFQRAKS3KGACI;rport=5062;received=172.28.0.120
+From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=W4FPYHIVZI
+To: <tel:+12025550112>;tag=RHLX6XBIBV
+Call-ID: SUOFBAF36GRZXHDX26DFY57X34
+CSeq: 5 BYE
+Server: PRD-IR92/24 term-ims-practice/ue-simulator device-type/smart-phone mno-custom/none
+P-Access-Network-Info: 3GPP-E-UTRAN-FDD;utran-cell-id-3gpp=0010100010000101
+Content-Length: 0
+
+=== UE 1 receives
+SIP/2.0 200 OK
+Via: SIP/2.0/UDP 172.28.0.120:5062;branch=z9hG4bKWB5JN7BH25OMQDFQRAKS3KGACI;rport=5062;received=172.28.0.120
+From: <sip:+12025550110@ims.mnc001.mcc001.3gppnetwork.org>;tag=W4FPYHIVZI
+To: <tel:+12025550112>;tag=RHLX6XBIBV
+Call-ID: SUOFBAF36GRZXHDX26DFY57X34
+CSeq: 5 BYE
+Server: PRD-IR92/24 term-ims-practice/ue-simulator device-type/smart-phone mno-custom/none
+Content-Length: 0

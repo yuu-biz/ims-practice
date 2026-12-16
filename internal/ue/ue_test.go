@@ -114,6 +114,9 @@ func stack(t *testing.T, onRequest func(*sip.ServerTransaction)) *sip.Stack {
 type names struct {
 	mu    sync.Mutex
 	hosts map[string]netip.AddrPort
+	// enum is the ENUM tree: the SIP URI of each number, as the zone
+	// e164.arpa of deploy/compose/dns has them.
+	enum map[string]string
 }
 
 func (n *names) add(host string, addr netip.AddrPort) {
@@ -194,7 +197,10 @@ func (l *regEventLog) waitFor(t *testing.T, want map[string]string) {
 	t.Fatalf("no reg event line with %v", want)
 }
 
-func (n *names) ENUM(context.Context, string, string) (string, error) {
+func (n *names) ENUM(_ context.Context, number, _ string) (string, error) {
+	if uri, ok := n.enum[number]; ok {
+		return uri, nil
+	}
 	return "", sipdns.ErrNoENUMRecord
 }
 
@@ -263,12 +269,19 @@ type networkConfig struct {
 	// "default", for a test that moves a subscription from one profile
 	// to another.
 	serviceProfiles map[string]hss.ServiceProfile
+	// enum is the ENUM tree of the network; nil has no records.
+	enum map[string]string
 	// admission is the admission policy of the HSS; the empty one admits
 	// every subscriber.
 	admission hss.Admission
 	// epc starts the role epc, the EPC stub with its PCRF, which the
 	// P-CSCF asks over Rx.
 	epc bool
+	// epcAddresses are the subscribers of the EPC stub and their PDN
+	// addresses; nil means those of epcAddress.
+	epcAddresses map[string]netip.Addr
+	// epcCell is the cell of the EPC stub; nil means stubCell.
+	epcCell *epc.SystemInformation
 	// hssInstances is how many instances the HSS runs as, each with its
 	// own Origin-Host and all of them on one shared store. Zero means
 	// one instance, with the store in its own process.
@@ -320,10 +333,18 @@ func startEPC(t *testing.T, p *pcscf.PCSCF, pcscfAddr netip.Addr, cfg networkCon
 	pcrfID := diameter.Identity{OriginHost: "pcrf." + domain, OriginRealm: domain}
 	pcrfNode := diameter.NewNode(pcrfID, []uint32{diameter.ApplicationIDRx}, timers, quiet())
 	var subscribers []epc.Subscriber
-	for imsi, addr := range epcAddress {
+	addresses := cfg.epcAddresses
+	if addresses == nil {
+		addresses = epcAddress
+	}
+	for imsi, addr := range addresses {
 		subscribers = append(subscribers, epc.Subscriber{IMSI: imsi, Address: addr})
 	}
-	stub := epc.New(epc.Config{APN: ue.IMSAPN, PCSCFAddresses: []netip.Addr{pcscfAddr}, Subscribers: subscribers, Cell: stubCell},
+	cell := stubCell
+	if cfg.epcCell != nil {
+		cell = *cfg.epcCell
+	}
+	stub := epc.New(epc.Config{APN: ue.IMSAPN, PCSCFAddresses: []netip.Addr{pcscfAddr}, Subscribers: subscribers, Cell: cell},
 		epc.NewMemoryStore(), pcrfNode, quiet())
 	pcrfNode.Handle(stub.HandleRx)
 	server, err := pcrfNode.Listen("127.0.0.1:0")
@@ -400,7 +421,7 @@ func startNetwork(t *testing.T, cfg networkConfig) testNetwork {
 		}
 		return node, group
 	}
-	dns := &names{hosts: map[string]netip.AddrPort{}}
+	dns := &names{hosts: map[string]netip.AddrPort{}, enum: cfg.enum}
 
 	// The S-CSCF takes the HSS's RTRs, but it is made after its Cx peer.
 	var scscfRole atomic.Pointer[scscf.SCSCF]
