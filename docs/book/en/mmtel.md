@@ -476,7 +476,7 @@ IR.92 asks for call waiting to be done by the UE, not the network (2.3.4). Durin
 | 3 | PUT of one rule, a node selector after `~~`, `If-Match: "0"` | A PUR with `<SequenceNumber>1</SequenceNumber>`. After the PUA, 200 with `ETag: "1"`. |
 | 4 | GET | The document, printed as settings. |
 
-The AS sends the first 401 without reading anything about the user. The realm of the challenges is the home domain, the same for every user, so the 401 is the same whether or not the XUI names a real user (TS 24.623 5.3.2.2). The two challenges come SHA-256 first, then MD5 (RFC 7616 3.3), and the UE answers the first it supports, here SHA-256. The Authorization of the second GET reads `algorithm=SHA-256`. Only now does the AS read the repository data with the Service-Indication `Ut-Digest-Credential`, which holds HA1 values and not the password, and checks the answer.
+The AS sends the first 401 without reading anything about the user. The realm of the challenges is the home domain, the same for every user, so the 401 is the same whether or not the XUI names a real user (TS 24.623 5.3.2.2). The two challenges come SHA-256 first, then MD5 (RFC 7616 3.3), and the UE answers the first it supports, here SHA-256. The Authorization of the second GET reads `algorithm=SHA-256`. Only now does the AS read the repository data with the Service-Indication `Ut-Digest-Credential`, which holds H(A1) values and not the password, and checks the answer.
 
 The ETag is the Sequence Number of the repository data in the HSS. The AS sends the number it read, moved on by one, in the PUR, and the HSS stores the update only after checking that this number comes next after its own (TS 29.328 6.1.2.1).
 

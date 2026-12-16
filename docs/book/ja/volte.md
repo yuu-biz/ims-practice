@@ -243,7 +243,7 @@ USIM が `ErrMACFailure` を返すと、端末は response も auts も無い RE
 
 `protected` は、P-CSCF が書いた `integrity-protected` が `yes` かどうかです。`pending` は、この利用者に IMS-AKA のチャレンジを保存しているかどうかです。保護されていない REGISTER が保存中のチャレンジの nonce を名指ししていなければ、新しい初回登録として新しいチャレンジを返します（TS 24.229 5.4.1.2.3）。名指ししていれば、端末がチャレンジを受け入れなかったという知らせです（5.4.1.2.1）。S-CSCF は保存していたチャレンジを消し、auts があれば `resynchronise` が、保存していた RAND と AUTS を MAR で HSS に渡します。HSS が SQN_HE を合わせ直したベクトルで、S-CSCF はチャレンジし直します（5.4.1.2.3A、TS 33.203 6.1.3）。auts が無ければ、端末は AUTN の MAC で網を認証できなかったことになります（TS 33.203 6.1.2.2）。`authenticationFailed` が AUTHENTICATION_FAILURE の SAR を HSS に送り、403 を返します。
 
-保護されて届いた REGISTER では、同じ関数の続きが認証応答を確かめます。response か Call-ID が違えば 403 です（5.4.1.2.3A）。古いチャレンジへの応答（stale）なら、SIP Digest の手順（5.4.1.2.3B）にならって、新しいチャレンジを返します。IMS-AKA の手順（5.4.1.2.3A）は、この場合を決めていません。
+保護されて届いた REGISTER では、同じ関数の続きが認証応答を確かめます。response か Call-ID が違えば 403 です（5.4.1.2.3A）。response は正しくても、nonce が保存中のチャレンジのものでないか、nonce count が期待値の `00000001` でなければ、`check` は `stale` を返します。S-CSCF は SIP Digest の手順（5.4.1.2.3B）にならって、新しい nonce と `stale=true` を入れた 401 でチャレンジし直します。IMS-AKA の手順（5.4.1.2.3A）は、この場合を決めていません。
 
 P-CSCF は、REGISTER を S-CSCF へ転送する前に、`receiveSecAgree` で保護の申し出を確かめます。
 

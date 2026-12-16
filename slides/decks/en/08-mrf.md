@@ -429,7 +429,7 @@ events:
     at: focus
     fields:
       - Looks at: whether P-Served-User is there. Both have the same Request-URI
-      - When it is not: the INVITE is for the focus. No filter criterion brought it
+      - When it is not: the INVITE is for the focus. DNS brought it, not an iFC
   - id: rj-conf
     msg: INVITE
     from: focus

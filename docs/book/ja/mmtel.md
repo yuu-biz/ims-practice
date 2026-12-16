@@ -476,7 +476,7 @@ IR.92 は割込通話を網ではなく UE で行うよう求めています（2
 | 3 | 規則 1 つの PUT。`~~` のノードセレクタ、`If-Match: "0"` | PUR に `<SequenceNumber>1</SequenceNumber>`。PUA のあと 200 と `ETag: "1"`。 |
 | 4 | GET | 設定として表示する文書。 |
 
-最初の 401 は、AS が利用者について何も読まずに返します。チャレンジの realm はホームドメインで、どの利用者でも同じなので、XUI が実在の利用者を指していてもいなくても 401 は同じになります（TS 24.623 5.3.2.2）。2 つのチャレンジは SHA-256、MD5 の順で（RFC 7616 3.3）、UE はそのうち自分が使える最初のもの、ここでは SHA-256 に応答します。2 回目の GET の Authorization を読むと、`algorithm=SHA-256` になっています。AS はここで初めて、Service-Indication `Ut-Digest-Credential` の repository data から、パスワードそのものではなく HA1 の値を読み、応答を確かめます。
+最初の 401 は、AS が利用者について何も読まずに返します。チャレンジの realm はホームドメインで、どの利用者でも同じなので、XUI が実在の利用者を指していてもいなくても 401 は同じになります（TS 24.623 5.3.2.2）。2 つのチャレンジは SHA-256、MD5 の順で（RFC 7616 3.3）、UE はそのうち自分が使える最初のもの、ここでは SHA-256 に応答します。2 回目の GET の Authorization を読むと、`algorithm=SHA-256` になっています。AS はここで初めて、Service-Indication `Ut-Digest-Credential` の repository data から、パスワードそのものではなく H(A1) の値を読み、応答を確かめます。
 
 ETag は、HSS の repository data の Sequence Number です。AS は読んだ番号を 1 つ進めて PUR で送り、HSS は、それが今の番号の次であることを確かめてから保存します（TS 29.328 6.1.2.1）。
 

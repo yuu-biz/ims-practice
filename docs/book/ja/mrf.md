@@ -37,7 +37,7 @@ MRF は IMS の中で自分からメディアを作るノードです（TS 23.22
 | Mp | MRFC と MRFP | 標準では H.248（TS 29.333）。ここでは 8080 番ポートの小さな HTTP API で、H.248 のコマンドごとに操作が 1 つあります。 |
 | Cr | AS と MRFC | 流す音声の取得とメディア制御の命令。作っていません。MRFP は持っている WAV ファイルだけを流します。 |
 
-Mp の操作は、ターミネーションの追加、変更（モード、相手のアドレス、再生）、削除と、再生が終わったことを知らせる Notify です。メディアを頼むのは S-CSCF ではなく AS です（TS 23.218）。MRFP は P-CSCF のメディアゲートウェイ（IMS-AGW）と同じ中継の実装に、音声ガイダンスと混合を加えたものです。UE と MRFP の RTP は IMS-AGW を通ります。
+Mp の操作は、ターミネーションの追加、変更（モード、相手のアドレス、再生）、削除と、再生が終わったことを知らせる Notify です。メディアを頼むのは S-CSCF ではなく AS です（TS 23.218）。MRFP は、P-CSCF が制御するメディア中継ノード（IMS-AGW）と同じ中継の実装に、音声ガイダンスと混合を加えたものです。UE と MRFP の RTP は IMS-AGW を通ります。
 
 ## AS は Request-URI で頼む
 
@@ -336,7 +336,7 @@ AS は P-Served-User の有無で 2 つを見分けます。この判断は、AS
 		}
 ```
 
-フォーカスに INVITE を届けるのはフィルタ条件ではなく DNS なので、フォーカス宛ての INVITE には P-Served-User がありません。`served.SessionCase` が空で、Request-URI が会議の URI なら、`joinConference` に進みます。P-Served-User があれば、利用者のサービスのための INVITE として扱い、B2BUA として同じ URI に送り返します。
+1 回目の INVITE は、S-CSCF が発信側の iFC で AS に渡したもので、`sescase=orig` の P-Served-User が付いています。2 回目の INVITE は、AS が返したものを S-CSCF が DNS でフォーカスに届けたものです。iFC で AS に渡したものではないので、S-CSCF は P-Served-User を外して送り、フォーカス宛ての INVITE には P-Served-User がありません。`served.SessionCase` が空で、Request-URI が会議の URI なら、`joinConference` に進みます。P-Served-User があれば、利用者のサービスのための INVITE として扱い、B2BUA として同じ URI に送り返します。
 
 フォーカスは、作った人と同じやり方でその参加者を迎え入れます（TS 24.147 5.3.2.4.1）。参加者のオファーで MRFC に新しいターミネーションを頼み、`isfocus` の Contact を付けた 200 を返します。NOTIFY はその参加者を再び `connected` として並べ、joining-method は `dialed-out` ではなく `dialed-in` になります。
 

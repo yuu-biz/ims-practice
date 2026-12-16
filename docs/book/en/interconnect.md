@@ -79,7 +79,7 @@ Ici and Izi make up the II-NNI (TS 29.165 5.1). Mx and Ix are reference points i
 
 ## Until the number turns out to be another network's
 
-UE A1 sends an INVITE to `tel:+12025550151` as for any call. The INVITE goes through the P-CSCF and the S-CSCF, through the MMTel AS by the originating filter criteria, and back to the S-CSCF. Up to here, nobody knows that the number belongs to another network.
+UE A1 sends an INVITE to `tel:+12025550151` as for any call. The INVITE goes through the P-CSCF and the S-CSCF, through the MMTel AS by the originating iFC, and back to the S-CSCF. Up to here, nobody knows that the number belongs to another network.
 
 ![S-CSCF-A asks DNS-A for the NAPTR of 1.5.1.0.5.5.5.2.0.2.1.e164.arpa and gets a SIP URI of network B's domain](figures/10-interconnect.exit.enum.svg)
 

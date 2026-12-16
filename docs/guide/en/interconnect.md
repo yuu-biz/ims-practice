@@ -160,7 +160,7 @@ The call has four dialogs: UE A1 and the MMTel AS, the MMTel AS and IBCF-A, IBCF
 
 ### 1. UE A1 calls a number
 
-UE A1 sends the INVITE to `tel:+12025550151` as in any call. The P-CSCF passes it to the S-CSCF, which sends it to the MMTel AS by the filter criteria of the originating case, and the AS sends it back (see the MMTel guide). Nothing so far knows that the number is in another network.
+UE A1 sends the INVITE to `tel:+12025550151` as in any call. The P-CSCF passes it to the S-CSCF, which sends it to the MMTel AS by the iFC of the originating case, and the AS sends it back (see the MMTel guide). Nothing so far knows that the number is in another network.
 
 ### 2. ENUM finds network B
 

@@ -429,7 +429,7 @@ events:
     at: focus
     fields:
       - 見るもの: P-Served-User の有無。Request-URI はどちらも同じ
-      - 無いとき: フォーカス宛て。フィルタ条件で届いたものではない
+      - 無いとき: フォーカス宛て。iFC ではなく DNS で届いた
   - id: rj-conf
     msg: INVITE
     from: focus
