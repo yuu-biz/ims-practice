@@ -55,6 +55,14 @@ docker compose --profile ue --profile phones --profile volte --profile oss down 
 
 キャプチャのファイルは、削除するまで `captures/` に残ります。
 
+下の[冗長構成](#利用者の状態をノードの外の保存先に置く)や [H.248](#メディア中継ノードを-h248-で制御する) のように、`COMPOSE_FILE` でオーバーライド用のファイルを重ねて起動したときは、変数を設定したまま片付けます。`docker compose` は、起動したときと同じファイルを読んで、止めるコンテナと消すボリュームを決めるためです。片付けたら、変数を外します。
+
+```sh
+unset COMPOSE_FILE COMPOSE_PATH_SEPARATOR
+```
+
+変数が残ると、そのシェルで打つ次の手順書の `docker compose` も、同じオーバーライド用のファイルを読みます。
+
 ## Compose のプロジェクトが起動するもの
 
 `docker compose up` は次のサービスを起動します。IMS のノードはすべて同じイメージで動き、`deploy/compose/` にある各ノードの設定ファイルが役割を決めます。
@@ -142,12 +150,19 @@ docker compose up -d --build
 
 これで、手順書のどのコマンドもこの構成で動きます。この変数が無いシェルでは、`docker compose` のたびに `-f compose.yaml -f deploy/redundancy/redundancy.yaml` を付けます。ノードのアドレスも、設定も、やり取りするメッセージも変わらないので、キャプチャは手順書のとおりに読めます。変わるのは、各ノードが知ったことをどこに置くかです。
 
+UE を登録する前に、[最初のコマンド](#最初のコマンド)と同じく、I-CSCF と S-CSCF が HSS への Diameter の接続を開くまで待ちます。`docker compose logs icscf | grep I-Open` と `docker compose logs scscf | grep I-Open` が、それぞれ 1 行を表示すれば開いています。そのあとで、登録したままの UE をバックグラウンドで動かします。
+
 ```sh
 docker compose run -d --name registered-ue ue register
+```
+
+`-deregister-after` を付けない `ue register` は、止めるまで登録したままです。登録が終わる前に読むと、登録のキーがまだ無いことがあるので、UE のログに登録の終わりが出るまで待ちます。`docker logs registered-ue | grep '"msg":"registered"'` が 1 行を表示すれば、登録は終わっています。そのあとで、保存先のキーを読みます。
+
+```sh
 docker compose exec valkey valkey-cli --scan --pattern 'ims:*'
 ```
 
-`-deregister-after` を付けない `ue register` は、止めるまで登録したままです。そのため、キーを見ているあいだも登録は残っています。キーは、この構成の接頭辞、書いた役割、項目の種類、その項目を引くための名前を、この順に並べたものです。その中に、次の 3 つがあります。どれも加入者 1 のプライベートユーザ識別子で引くキーです。
+キーを見ているあいだも、登録は残っています。キーは、この構成の接頭辞、書いた役割、項目の種類、その項目を引くための名前を、この順に並べたものです。その中に、次の 3 つがあります。どれも加入者 1 のプライベートユーザ識別子で引くキーです。
 
 ```text
 ims:hss:subscriber:001010000000001@ims.mnc001.mcc001.3gppnetwork.org
@@ -167,9 +182,10 @@ docker compose exec valkey valkey-cli hget \
 ```sh
 docker rm registered-ue
 docker compose --profile ue down -v --remove-orphans
+unset COMPOSE_FILE COMPOSE_PATH_SEPARATOR
 ```
 
-`-v` を付けると、ノードと一緒に保存先のボリュームも消えます。次に起動したときは、何も入っていない保存先から始まります。
+`-v` を付けると、ノードと一緒に保存先のボリュームも消えます。次に起動したときは、何も入っていない保存先から始まります。保存先のボリュームは `deploy/redundancy/redundancy.yaml` が定めているので、変数は片付けたあとで外します。
 
 ### メディア中継ノードを H.248 で制御する
 
@@ -216,6 +232,13 @@ docker compose exec capture sh -c 'tshark -r "$(ls -t /captures/ims-*.pcap | hea
 - 通話が終わるときの `Subtract=*`。コンテキストの 2 つのターミネーションを一度に解放します。
 
 HTTP の API での同じ通話は[音声通話](call.md)にあります。2 つのキャプチャを並べて読むと、1 つの通話が 2 つのプロトコルで制御されるようすが見られます。こちらは `Add`、`Modify`、`Subtract` で、あちらは HTTP の API の要求です。
+
+終わったら、変数を設定したまま片付け、そのあとで変数を外します。
+
+```sh
+docker compose --profile ue down -v --remove-orphans
+unset COMPOSE_FILE COMPOSE_PATH_SEPARATOR
+```
 
 ## 構成全体の作り
 

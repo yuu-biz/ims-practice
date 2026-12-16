@@ -931,7 +931,23 @@ Wireshark では `sip.Status-Code == 503 && ip.src == 172.28.0.70` で IP-SM-GW 
      nc -w 5 127.0.0.1 8085'
    ```
 
-   ノードは待ち受けを再開し、IP-SM-GW は 30 秒以内の次の試みで接続します。`docker compose logs ipsmgw` を見ると、`sc.ims.mnc001.mcc001.3gppnetwork.org` への接続がまた `I-Open` になっています。ショートメッセージをもう一度送ると、submit report は RP-ACK になります。ここでは UE 2 を動かしていないので、配達そのものは[失敗するとき](#失敗するとき)のとおりに終わります。
+   ノードは待ち受けを再開し、IP-SM-GW は 30 秒以内の次の試みで接続します。
+
+4. IP-SM-GW がサービスセンタへの接続を開き直すまで待ちます。
+
+   ```sh
+   docker compose logs --no-color ipsmgw | grep '"peer":"sc.ims.mnc001.mcc001.3gppnetwork.org"' | grep '"to":"I-Open'
+   ```
+
+   lock を解く前より 1 行増えていれば、接続はまた `I-Open` になっています。その前に送ると、IP-SM-GW にはまだ送る先のサービスセンタが無く、手順 2 と同じく RP-Cause 41 が返ります。
+
+5. ショートメッセージをもう一度送ります。
+
+   ```sh
+   docker compose run --rm ue sms +12025550102 "Is the Service Centre back?"
+   ```
+
+   submit report は RP-ACK になります。ここでは UE 2 を動かしていないので、配達そのものは[失敗するとき](#失敗するとき)のとおりに終わります。
 
 Wireshark では `diameter.cmd.code == 282 && ip.src == 172.28.0.71` でサービスセンタの DPR が見られます。PUT の要求はコンテナのループバックを通るので、キャプチャには入りません。
 

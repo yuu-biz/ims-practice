@@ -968,7 +968,9 @@ An instance out of service could answer every new request `DIAMETER_TOO_BUSY` in
 - The P-CSCF moves a REGISTER on to the next I-CSCF when it gets a 480 (TS 24.229 5.2.2.1 item 7). The DNS zone of this network names one I-CSCF, so none is left, and the P-CSCF answers the UE **504 Server Time-out**.
 - In Wireshark, `sip.Status-Code == 480` shows the answer of the I-CSCF. No UAR goes out before it: the Cx connection is gone.
 
-3. Unlock the HSS with the same request and `UNLOCKED`:
+3. Before the unlock, read the lists of the alarms that are not cleared yet. The commands, and how to read what they print, are in [Read the alarms about the HSS](#read-the-alarms-about-the-hss). After the unlock each node clears its alarm on its next connection, so the lists with `cleared=false` no longer show it.
+
+4. Unlock the HSS with the same request and `UNLOCKED`:
 
    ```sh
    docker compose exec hss sh -c '
@@ -985,7 +987,7 @@ The administrative state belongs to the process of the node: a node that starts 
 
 ### Read the alarms about the HSS
 
-Each node keeps a list of the faults that it has found, the alarm list of TS 28.111. A role raises an alarm when it detects a fault and clears it when the condition is gone; an operator reads the list and acknowledges alarms, but cannot clear one (TS 28.111 6.8). The I-CSCF, the S-CSCF, the IP-SM-GW, the MMTel AS and the Service Centre each raise one alarm for each instance of the HSS that they cannot reach. While the HSS is out of service, read the list of the S-CSCF on its maintenance API:
+Each node keeps a list of the faults that it has found, the alarm list of TS 28.111. A role raises an alarm when it detects a fault and clears it when the condition is gone; an operator reads the list and acknowledges alarms, but cannot clear one (TS 28.111 6.8). The I-CSCF, the S-CSCF, the IP-SM-GW, the MMTel AS and the Service Centre each raise one alarm for each instance of the HSS that they cannot reach. While the HSS is out of service, before the unlock (step 3 of [Take the HSS out of service](#take-the-hss-out-of-service)), read the list of the S-CSCF on its maintenance API:
 
 ```sh
 docker compose exec scscf wget -qO- 'http://127.0.0.1:8085/maintenance/v1/alarms?cleared=false'
@@ -1014,7 +1016,7 @@ A DPR is the other way an alarm comes. A peer that ends the connection with a DP
 
 The CEA of the next connection clears the alarm: `perceived_severity` becomes `CLEARED`, and `alarm_cleared_time` says when. The record stays in the list until an operator acknowledges it with `PUT /maintenance/v1/alarms/{alarm_id}/ack-state`, so the list still tells afterwards what happened. When nobody does within an hour, the node acknowledges it itself, with `ack_user_id` `retention` ([The HTTP APIs](apis.md#what-the-maintenance-api-leaves-out)). A node that starts before the HSS listens may already hold such a cleared record from its first attempt.
 
-The OAM gathers the alarm lists of every node of its inventory:
+The OAM gathers the alarm lists of every node of its inventory. Read this list, too, before the unlock of the HSS:
 
 ```sh
 docker compose exec oam wget -qO - 'http://127.0.0.1:8080/oam/v1/alarms?cleared=false'

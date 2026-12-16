@@ -922,7 +922,23 @@ This network runs one instance of the SC, so whatever it holds while it is out o
      nc -w 5 127.0.0.1 8085'
    ```
 
-   The node listens again, and the IP-SM-GW connects at its next attempt, within 30 seconds: `docker compose logs ipsmgw` then shows its connection to `sc.ims.mnc001.mcc001.3gppnetwork.org` in `I-Open` again. Send the short message once more, and the submit report is an RP-ACK. UE 2 is not running here, so the delivery itself fails as in [When it fails](#when-it-fails).
+   The node listens again, and the IP-SM-GW connects at its next attempt, within 30 seconds.
+
+4. Wait until the IP-SM-GW has opened its connection to the SC again:
+
+   ```sh
+   docker compose logs --no-color ipsmgw | grep '"peer":"sc.ims.mnc001.mcc001.3gppnetwork.org"' | grep '"to":"I-Open'
+   ```
+
+   One line more than before the unlock means that the connection is in `I-Open` again. A short message sent before that finds no SC for the IP-SM-GW to send it to, and gets RP-Cause 41 as in step 2.
+
+5. Send the short message once more:
+
+   ```sh
+   docker compose run --rm ue sms +12025550102 "Is the Service Centre back?"
+   ```
+
+   The submit report is an RP-ACK. UE 2 is not running here, so the delivery itself fails as in [When it fails](#when-it-fails).
 
 In Wireshark, `diameter.cmd.code == 282 && ip.src == 172.28.0.71` shows the DPR of the SC. The PUT request travels over the loopback interface of the container, so the capture does not hold it.
 

@@ -55,6 +55,14 @@ docker compose --profile ue --profile phones --profile volte --profile oss down 
 
 The capture files stay in `captures/` until you delete them.
 
+When you started the project with override files through `COMPOSE_FILE`, as for [the redundancy deployment](#the-state-of-the-users-in-a-store-outside-the-nodes) and [H.248](#the-media-relay-controlled-over-h248) below, clean up with the variables still set: `docker compose` reads the same files as at the start to find the containers to stop and the volumes to delete. Once it is clean, remove the variables:
+
+```sh
+unset COMPOSE_FILE COMPOSE_PATH_SEPARATOR
+```
+
+Left set, they make every `docker compose` of the next guide in that shell read the same override files.
+
 ## What the Compose project starts
 
 `docker compose up` starts these services. Each IMS node runs the same image, and its configuration file in `deploy/compose/` selects its role.
@@ -142,12 +150,19 @@ docker compose up -d --build
 
 Every command of the guides then runs on that deployment. In a shell without the variable, pass `-f compose.yaml -f deploy/redundancy/redundancy.yaml` to each `docker compose` instead. The nodes keep their addresses, their configuration and their messages, so the capture reads as it does in the guides. What changes is where each node puts what it learns.
 
+Before a UE registers, wait until the I-CSCF and the S-CSCF have opened their Diameter connections to the HSS, as in [The first commands](#the-first-commands): `docker compose logs icscf | grep I-Open` and `docker compose logs scscf | grep I-Open` each print a line once they have. Then run a UE that stays registered, in the background:
+
 ```sh
 docker compose run -d --name registered-ue ue register
+```
+
+`ue register` with no `-deregister-after` stays registered until it is stopped. Read before the registration has finished, the store may not hold its key yet, so wait for the end of the registration in the log of the UE: `docker logs registered-ue | grep '"msg":"registered"'` prints a line once the UE is registered. Then read the keys of the store:
+
+```sh
 docker compose exec valkey valkey-cli --scan --pattern 'ims:*'
 ```
 
-`ue register` with no `-deregister-after` stays registered until it is stopped, so the keys of its registration are there while you look. Each key is the prefix of this deployment, the role that wrote it, the kind of item, and the name it is found by. Among them are these three, each found by the private identity of subscriber 1:
+The registration stays while you look. Each key is the prefix of this deployment, the role that wrote it, the kind of item, and the name it is found by. Among them are these three, each found by the private identity of subscriber 1:
 
 ```text
 ims:hss:subscriber:001010000000001@ims.mnc001.mcc001.3gppnetwork.org
@@ -167,9 +182,10 @@ That is the registration the S-CSCF would otherwise hold in its own memory: the 
 ```sh
 docker rm registered-ue
 docker compose --profile ue down -v --remove-orphans
+unset COMPOSE_FILE COMPOSE_PATH_SEPARATOR
 ```
 
-The `-v` deletes the volume of the store with the nodes, so the next start begins with nothing stored.
+The `-v` deletes the volume of the store with the nodes, so the next start begins with nothing stored. `deploy/redundancy/redundancy.yaml` defines that volume, so the variables go only after the clean-up.
 
 ### The media relay controlled over H.248
 
@@ -216,6 +232,13 @@ The output holds the whole life of the control between the two nodes:
 - `Subtract=*` when the call ends, which releases both terminations of the context at once.
 
 The same call over the HTTP API is in [a voice call](call.md). Reading the two captures side by side shows one call controlled in two protocols: `Add`, `Modify` and `Subtract` here, and the requests of the HTTP API there.
+
+When you are done, clean up with the variables still set, then remove them:
+
+```sh
+docker compose --profile ue down -v --remove-orphans
+unset COMPOSE_FILE COMPOSE_PATH_SEPARATOR
+```
 
 ## How the whole setup is built
 

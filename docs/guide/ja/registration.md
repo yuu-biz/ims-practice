@@ -1008,7 +1008,9 @@ HSS のノードも同じ保守用の API をポート 8085 で出していま�
 - P-CSCF は 480 を受けると REGISTER を次の I-CSCF へ送ります（TS 24.229 5.2.2.1 の 7 番目の項目）。この網の DNS のゾーンには I-CSCF が 1 つしかないので、次がありません。そこで P-CSCF は UE に **504 Server Time-out** を返します。
 - Wireshark では、`sip.Status-Code == 480` で I-CSCF の応答が見られます。その前に UAR は出ていません。Cx の接続が無いためです。
 
-3. 同じ要求に `UNLOCKED` を入れて、HSS の lock を解きます。
+3. lock を解く前に、まだ解除されていないアラームの一覧を読みます。コマンドと読み方は [HSS についてのアラームを読む](#hss-についてのアラームを読む) にあります。lock を解くと、各ノードは次の接続でアラームを解除するので、`cleared=false` の一覧にはもう出ません。
+
+4. 同じ要求に `UNLOCKED` を入れて、HSS の lock を解きます。
 
    ```sh
    docker compose exec hss sh -c '
@@ -1025,7 +1027,7 @@ lock を解くとき、ノードはポート 3868 をもう一度確保します
 
 ### HSS についてのアラームを読む
 
-各ノードは、見つけた障害を一覧にして持っています。TS 28.111 のアラームの一覧です。アラームは、役割が障害を見つけたときに上げ、その状態が無くなったときに解除します。運用者は一覧を読んでアラームを確認できますが、解除はできません（TS 28.111 6.8）。I-CSCF、S-CSCF、IP-SM-GW、MMTel AS、サービスセンタは、届かなくなった HSS のインスタンスごとに 1 つずつアラームを上げます。HSS を運用から外しているあいだに、S-CSCF の保守用の API で一覧を読みます。
+各ノードは、見つけた障害を一覧にして持っています。TS 28.111 のアラームの一覧です。アラームは、役割が障害を見つけたときに上げ、その状態が無くなったときに解除します。運用者は一覧を読んでアラームを確認できますが、解除はできません（TS 28.111 6.8）。I-CSCF、S-CSCF、IP-SM-GW、MMTel AS、サービスセンタは、届かなくなった HSS のインスタンスごとに 1 つずつアラームを上げます。HSS を運用から外しているあいだ、lock を解く前に（[HSS を運用から外す](#hss-を運用から外す)の手順 3）、S-CSCF の保守用の API で一覧を読みます。
 
 ```sh
 docker compose exec scscf wget -qO- 'http://127.0.0.1:8085/maintenance/v1/alarms?cleared=false'
@@ -1054,7 +1056,7 @@ docker compose exec scscf wget -qO- 'http://127.0.0.1:8085/maintenance/v1/alarms
 
 次の接続の CEA でアラームは解除されます。`perceived_severity` が `CLEARED` になり、`alarm_cleared_time` に解除した時刻が入ります。記録は、運用者が `PUT /maintenance/v1/alarms/{alarm_id}/ack-state` で確認するまで一覧に残ります。あとから一覧を見ても、何が起きたかがわかります。1 時間のうちに誰も確認しなければ、ノードが `ack_user_id` を `retention` にして自分で確認します（[HTTP の API](apis.md#保守の-api-で省いたこと)）。HSS が待ち受けを始める前に起動したノードは、最初の試行で上げて解除した記録を、すでに持っていることがあります。
 
-OAM は、インベントリにあるすべてのノードから、アラームの一覧を集めます。
+OAM は、インベントリにあるすべてのノードから、アラームの一覧を集めます。この一覧も、HSS の lock を解く前に読みます。
 
 ```sh
 docker compose exec oam wget -qO - 'http://127.0.0.1:8080/oam/v1/alarms?cleared=false'
