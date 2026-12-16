@@ -38,7 +38,7 @@ func PCSCF(t *testing.T, newPair func(t *testing.T) (pcscf.Store, pcscf.Store)) 
 		{"EachRegEventExpiryHasAnIndexOfItsOwn", pcscfExpiryOfEachKind},
 		{"AWriteMovesTheRegEventExpiries", pcscfWriteMovesExpiries},
 		{"SecurityAssociationsUntilTheyExpire", pcscfSecurityAssociations},
-		{"DeleteOnlyTheSetOfSecurityAssociationsNamed", pcscfDeleteSecurityAssociationsOf},
+		{"ShortenOnlyTheSetOfSecurityAssociationsNamed", pcscfShortenSecurityAssociationsOf},
 	})
 }
 
@@ -145,10 +145,10 @@ func deleteSecurityAssociations(t *testing.T, s pcscf.Store, ue netip.AddrPort) 
 	}
 }
 
-func deleteSecurityAssociationsOf(t *testing.T, s pcscf.Store, ue netip.AddrPort, spis pcscf.SPIs) {
+func shortenSecurityAssociationsOf(t *testing.T, s pcscf.Store, ue netip.AddrPort, spis pcscf.SPIs, until time.Time) {
 	t.Helper()
-	if err := s.DeleteSecurityAssociationsOf(context.Background(), ue, spis); err != nil {
-		t.Errorf("DeleteSecurityAssociationsOf(%s, %+v): %v", ue, spis, err)
+	if err := s.ShortenSecurityAssociationsOf(context.Background(), ue, spis, until); err != nil {
+		t.Errorf("ShortenSecurityAssociationsOf(%s, %+v, %v): %v", ue, spis, until, err)
 	}
 }
 
@@ -892,25 +892,34 @@ func pcscfSecurityAssociations(t *testing.T, a, b pcscf.Store) {
 	}
 }
 
-// pcscfDeleteSecurityAssociationsOf: the entry of a UE goes only for
-// the SPIs of the set it holds. A later authentication from the same
-// address and port puts a set with other SPIs in its place, which the
-// end of the earlier registration leaves alone.
-func pcscfDeleteSecurityAssociationsOf(t *testing.T, a, b pcscf.Store) {
+// pcscfShortenSecurityAssociationsOf: the entry of a UE ends earlier
+// only for the SPIs of the set it holds. A later authentication from the
+// same address and port puts a set with other SPIs in its place, which
+// the end of the earlier registration leaves alone. A shortened entry
+// stays until its new Expires, which a later end does not put off, and
+// goes then.
+func pcscfShortenSecurityAssociationsOf(t *testing.T, a, b pcscf.Store) {
 	ue := netip.MustParseAddrPort("192.0.2.10:5062")
-	earlier := pcscf.SecurityAssociations{UE: ue, PrivateIdentity: impi, Expires: time.Now().Add(time.Hour),
+	earlier := pcscf.SecurityAssociations{UE: ue, PrivateIdentity: impi, Expires: time.Now().Add(time.Hour).Round(time.Millisecond),
 		PCSCFMechanism: ims.IPsec3GPP{Transform: ims.Transform{Algorithm: "hmac-sha-1-96"}, SPIC: 3333, SPIS: 4444, PortC: 5065, PortS: 5064}}
 	later := earlier
 	later.PCSCFMechanism.SPIC, later.PCSCFMechanism.SPIS = 5555, 6666
 	putSecurityAssociations(t, a, later)
-	deleteSecurityAssociationsOf(t, b, ue, earlier.SPIs())
-	if got, ok := securityAssociations(t, a, ue); !ok || got.SPIs() != later.SPIs() {
-		t.Fatalf("after the removal of the earlier set the entry is %+v, %v; want the later set", got, ok)
+	until := time.Now().Add(short).Round(time.Millisecond)
+	shortenSecurityAssociationsOf(t, b, ue, earlier.SPIs(), until)
+	if got, ok := securityAssociations(t, a, ue); !ok || !sameJSON(t, got, later) {
+		t.Fatalf("after the end of the earlier set the entry is %+v, %v; want the later set as it was", got, ok)
 	}
-	deleteSecurityAssociationsOf(t, b, ue, later.SPIs())
+	shortenSecurityAssociationsOf(t, b, ue, later.SPIs(), until)
+	shortenSecurityAssociationsOf(t, b, ue, later.SPIs(), until.Add(time.Minute))
+	got, ok := securityAssociations(t, a, ue)
+	if !ok || got.SPIs() != later.SPIs() || !got.Expires.Equal(until) {
+		t.Fatalf("after the end of the set it held the entry is %+v, %v; want it until %v", got, ok, until)
+	}
+	waitOut()
 	if _, ok := securityAssociations(t, a, ue); ok {
-		t.Error("SecurityAssociations after the removal of the set they held")
+		t.Error("SecurityAssociations after the Expires they were shortened to")
 	}
-	// No entry is left to remove.
-	deleteSecurityAssociationsOf(t, b, ue, later.SPIs())
+	// No entry is left to shorten.
+	shortenSecurityAssociationsOf(t, b, ue, later.SPIs(), until)
 }

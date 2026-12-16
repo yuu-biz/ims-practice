@@ -603,11 +603,12 @@ func (s *Store) DeleteSecurityAssociations(ctx context.Context, ue netip.AddrPor
 	return s.c.Remove(ctx, s.saKey(ue))
 }
 
-// DeleteSecurityAssociationsOf is a read and a removal at the version
+// ShortenSecurityAssociationsOf is a read and a write at the version
 // read, again from a fresh read when another instance wrote the entry in
 // between: a write of the same set, as at the refresh of a
-// registration, still lets it go, and a write of another set keeps it.
-func (s *Store) DeleteSecurityAssociationsOf(ctx context.Context, ue netip.AddrPort, spis pcscf.SPIs) error {
+// registration, is still shortened, and a write of another set keeps
+// its own Expires. The time to live follows the new Expires.
+func (s *Store) ShortenSecurityAssociationsOf(ctx context.Context, ue netip.AddrPort, spis pcscf.SPIs, until time.Time) error {
 	key := s.saKey(ue)
 	for range maxAttempts {
 		var sas pcscf.SecurityAssociations
@@ -617,10 +618,11 @@ func (s *Store) DeleteSecurityAssociationsOf(ctx context.Context, ue netip.AddrP
 			return nil
 		case err != nil:
 			return err
-		case sas.SPIs() != spis:
+		case sas.SPIs() != spis || !until.Before(sas.Expires):
 			return nil
 		}
-		if err := s.c.RemoveIf(ctx, key, version); !errors.Is(err, kvstore.ErrConflict) {
+		sas.Expires = until
+		if _, err := kvjson.CompareAndSwap(ctx, s.c, key, version, sas, s.c.TTLUntil(until)); !errors.Is(err, kvstore.ErrConflict) {
 			return err
 		}
 	}

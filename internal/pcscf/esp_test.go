@@ -325,7 +325,9 @@ func TestESPTornDownAfterTheLastMessage(t *testing.T) {
 
 // TestESPLeavesTheOtherSetAlone: the set that a contact was registered
 // over goes with that contact, and another set at the same address
-// stays (TS 33.203 7.4.2a).
+// stays (TS 33.203 7.4.2a). The set that goes stays in the SA table
+// until the end it was shortened to (TS 24.229 5.2.5.1 item 2), and in
+// the kernel a teardown delay longer.
 func TestESPLeavesTheOtherSetAlone(t *testing.T) {
 	h := newESPHarness(t)
 	ctx := context.Background()
@@ -334,15 +336,21 @@ func TestESPLeavesTheOtherSetAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.forget()
-	if err := h.p.deleteSecurityAssociationsOf(ctx, sas.UE, SPIs{}); err != nil {
+	if err := h.p.shortenSecurityAssociationsOf(ctx, sas.UE, SPIs{}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	h.settled(t)
 	if h.count() != 0 {
 		t.Errorf("the kernel tore down the set of another contact:\n%s", h.printed())
 	}
-	if err := h.p.deleteSecurityAssociationsOf(ctx, sas.UE, sas.SPIs()); err != nil {
+	if err := h.p.shortenSecurityAssociationsOf(ctx, sas.UE, sas.SPIs(), time.Now().Add(teardownDelay)); err != nil {
 		t.Fatal(err)
+	}
+	if _, ok, err := h.p.store.SecurityAssociations(ctx, sas.UE); err != nil || !ok {
+		t.Errorf("the SA table let the set go before the end it was shortened to: %v, %v", ok, err)
+	}
+	if h.count() != 0 {
+		t.Errorf("the kernel let the set go before the end it was shortened to:\n%s", h.printed())
 	}
 	h.ran(t, 1)
 	holds(t, h.only(t), "ip xfrm state deleteall ")

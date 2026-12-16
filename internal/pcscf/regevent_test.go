@@ -948,6 +948,7 @@ func (s *beforeTheAssociation) PutAssociation(ctx context.Context, a Association
 // so the next protected REGISTER of the UE is not refused. Once the
 // network ends the new contact as well, its set goes.
 func TestTheEndOfAContactTakesOnlyItsOwnSecurityAssociations(t *testing.T) {
+	shortGrace(t)
 	between := make(chan func(Association), 1)
 	h := newAKAHarnessWith(t, true, quiet(), func(s *MemoryStore) Store {
 		return &beforeTheAssociation{Store: s, between: between}
@@ -1025,7 +1026,7 @@ func TestTheEndOfAContactTakesOnlyItsOwnSecurityAssociations(t *testing.T) {
 	if status, err := notify(ended); status != 200 {
 		t.Fatalf("the NOTIFY that ends the new contact was answered %d (%v)", status, err)
 	}
-	h.noSecurityAssociations("the network ended the new contact")
+	h.securityAssociationsEnd("the network ended the new contact")
 }
 
 // TestARegEventNotifyWhoseContactDoesNotReadGets400: the Contact of a

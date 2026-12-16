@@ -318,6 +318,34 @@ func (h *akaHarness) noSecurityAssociations(after string) {
 	}
 }
 
+// shortGrace makes associationGrace short enough for a test to wait
+// for the end of what the P-CSCF keeps after a registration has ended.
+func shortGrace(t *testing.T) {
+	grace := associationGrace
+	associationGrace = 300 * time.Millisecond
+	t.Cleanup(func() { associationGrace = grace })
+}
+
+// securityAssociationsEnd waits until the UE's entry has left the SA
+// table, which the end of its registration shortens to associationGrace
+// (TS 24.229 5.2.5.1 item 2, 5.2.5.2), and then checks
+// noSecurityAssociations.
+func (h *akaHarness) securityAssociationsEnd(after string) {
+	h.t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		_, ok, err := h.store.SecurityAssociations(context.Background(), h.ueKey())
+		if err == nil && !ok {
+			break
+		}
+		if time.Now().After(deadline) {
+			h.t.Fatalf("the security associations were still in the SA table 5 s after %s (%v)", after, err)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	h.noSecurityAssociations(after)
+}
+
 // challenge runs the first REGISTER and returns the Security-Server of
 // the 401, as the UE mirrors it in Security-Verify.
 func (h *akaHarness) challenge() []sip.HeaderField {
@@ -456,11 +484,68 @@ func TestIMSAKASecurityAgreement(t *testing.T) {
 	default:
 	}
 
-	// TS 33.203 7.4.2a: deregistration removes the entry.
+	// TS 33.203 7.4.2a: deregistration removes the entry, once the server
+	// transaction of the REGISTER has terminated (TS 24.229 5.2.5.1 item
+	// 2; TestFinalNotifyOverTheSecurityAssociations).
 	if r, _ := h.register(true, "6629fae49393a05397450978507c4ef1", "0", verify...); r.StatusCode != 200 {
 		t.Fatalf("deregistration got %d", r.StatusCode)
 	}
-	h.noSecurityAssociations("the deregistration")
+	sas, ok, _ = h.store.SecurityAssociations(context.Background(), h.ueKey())
+	if !ok || time.Until(sas.Expires) > associationGrace {
+		t.Errorf("after the deregistration the entry is %+v, %v; want it until the server transaction has terminated", sas, ok)
+	}
+}
+
+// TestFinalNotifyOverTheSecurityAssociations: the NOTIFY that reports a
+// deregistration of the UE comes after the 200 (OK) to the REGISTER. The
+// P-CSCF deletes the security associations only after the server
+// transaction of that REGISTER has terminated (TS 24.229 5.2.5.1 item
+// 2), which over TCP is at its final response, and shortens them so that
+// the NOTIFY still has them (5.2.5.2 NOTE 2). The NOTIFY reaches the UE
+// from the protected server port, which the P-CSCF names in Via and
+// Record-Route (5.2.6.4.5 items 1 and 3), whichever transport the
+// deregistration took. Then the associations are gone.
+func TestFinalNotifyOverTheSecurityAssociations(t *testing.T) {
+	for name, extra := range map[string][]sip.HeaderField{
+		"over UDP": nil,
+		"over TCP": {largerThanUDP},
+	} {
+		t.Run(name, func(t *testing.T) {
+			shortGrace(t)
+			h := newAKAHarness(t, true)
+			verify := h.registerOverUDP()
+			if r, got := h.register(true, "6629fae49393a05397450978507c4ef1", "0", append(verify, extra...)...); r.StatusCode != 200 || got == nil || overTCP(got) != (extra != nil) {
+				t.Fatalf("deregistration %s got %d", name, r.StatusCode)
+			}
+			ps := h.protected.LocalAddr().Port()
+			notify := &sip.Message{Method: sip.NOTIFY, RequestURI: h.contact}
+			notify.Add("Route", fmt.Sprintf("<sip:pcscf.%s:%d;lr>", domain, ps))
+			notify.Add("Max-Forwards", "70")
+			notify.Add("From", "<"+impu+">;tag=scscf")
+			notify.Add("To", "<"+impu+">;tag=ue")
+			notify.Add("Call-ID", sip.NewCallID())
+			notify.Add("CSeq", "2 NOTIFY")
+			notify.Add("Contact", "<sip:scscf."+domain+":5060>")
+			notify.Add("Event", "reg")
+			notify.Add("Subscription-State", "terminated;reason=noresource")
+			if r := h.send(h.home, h.protected, notify); r.StatusCode != 486 {
+				t.Fatalf("NOTIFY got %d, want the 486 of the UE", r.StatusCode)
+			}
+			var atUE *sip.Message
+			select {
+			case atUE = <-h.toUE:
+			case <-time.After(5 * time.Second):
+				t.Fatal("the NOTIFY did not reach the UE within 5 s")
+			}
+			if via, _ := sip.ParseVia(atUE.Get("Via")); via.SentBy() != h.protected.LocalAddr().String() {
+				t.Errorf("the NOTIFY reached the UE with Via %q, want the protected server port %s", atUE.Get("Via"), h.protected.LocalAddr())
+			}
+			if got, want := atUE.Get("Record-Route"), fmt.Sprintf("<sip:pcscf.%s:%d;lr>", domain, ps); got != want {
+				t.Errorf("Record-Route of the NOTIFY at the UE = %q, want %q", got, want)
+			}
+			h.securityAssociationsEnd("the deregistration")
+		})
+	}
 }
 
 // TS 24.229 5.2.2.2 item 3 a and RFC 3329 2.3.1: a protected answer whose
@@ -535,6 +620,7 @@ func (h *akaHarness) registerOverUDP() []sip.HeaderField {
 // sent-by of its Via, and the 200 ends it with the security
 // associations (TS 24.229 5.2.2.3, TS 33.203 7.4.2a).
 func TestDeregistrationOverTCP(t *testing.T) {
+	shortGrace(t)
 	h := newAKAHarness(t, true)
 	verify := h.registerOverUDP()
 	r, got := h.register(true, "6629fae49393a05397450978507c4ef1", "0", append(verify, largerThanUDP)...)
@@ -544,7 +630,7 @@ func TestDeregistrationOverTCP(t *testing.T) {
 	if a, ok, _ := h.store.Association(context.Background(), sip.Destination{Transport: sip.UDP, Addr: h.ueKey()}); ok && a.Expires.After(time.Now()) {
 		t.Errorf("the IP association of the UE lasts until %v after its deregistration", a.Expires)
 	}
-	h.noSecurityAssociations("the deregistration")
+	h.securityAssociationsEnd("the deregistration")
 }
 
 // A REGISTER without a Contact only fetches the bindings (RFC 3261

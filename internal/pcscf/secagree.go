@@ -118,8 +118,9 @@ type SecurityAssociations struct {
 	// 23.380), which this project does not have.
 	PCSCF           netip.Addr
 	PrivateIdentity string
-	// Expires ends the associations: reg-await-auth after the 401, and
-	// 30 s after the registration once they are established (5.2.2.2).
+	// Expires ends the associations: reg-await-auth after the 401, 30 s
+	// after the registration once they are established (5.2.2.2), and
+	// associationGrace after the deregistration (5.2.5.1 item 2).
 	Expires time.Time
 }
 
@@ -238,9 +239,10 @@ func (p *PCSCF) espExpired(ue netip.AddrPort, held *espSet) {
 	p.cfg.ESP.Kernel.Teardown(context.Background(), held.agreement, ipsec.PCSCFEnd)
 }
 
-// releaseESP has the kernel let the set of the UE at ue go once the
-// last message of the registration has had time to leave over it.
-func (p *PCSCF) releaseESP(ue netip.AddrPort) {
+// releaseESP has the kernel let the set of the UE at ue go once the SA
+// table has let it go, after left, and the last message of the
+// registration has had time to leave over it.
+func (p *PCSCF) releaseESP(ue netip.AddrPort, left time.Duration) {
 	delay := p.cfg.ESP.TeardownDelay
 	if delay == 0 {
 		delay = afterTheLastMessage
@@ -248,7 +250,7 @@ func (p *PCSCF) releaseESP(ue netip.AddrPort) {
 	p.esp.mu.Lock()
 	defer p.esp.mu.Unlock()
 	if held := p.esp.m[ue]; held != nil && held.timer != nil {
-		held.timer.Reset(delay)
+		held.timer.Reset(max(left, 0) + delay)
 	}
 }
 
@@ -270,10 +272,11 @@ func (p *PCSCF) stopESP() {
 // stay in the kernel after the SA table has let them go. TS 33.203
 // 7.4.2a has the P-CSCF delete them once the last message of the
 // registration has been processed, and the P-CSCF sends that message
-// over them: the 200 (OK) that answers a deregistration and the
-// response that refuses an authentication both leave after the set has
-// gone from the SA table, and the UE takes them only over the
-// associations it still holds.
+// over them: the response that refuses an authentication leaves after
+// the set has gone from the SA table, and the UE takes it only over the
+// associations it still holds. After a deregistration the last message
+// is the NOTIFY that reports it, which goes while the shortened set is
+// still in the SA table.
 const afterTheLastMessage = 2 * time.Second
 
 // agreement is the security agreement of sas, as the kernel needs it.
@@ -332,26 +335,34 @@ func (p *PCSCF) putSecurityAssociations(ctx context.Context, sas SecurityAssocia
 // SA table and out of the kernel (TS 33.203 7.4: deleting an SA means
 // deleting it from both the application and the IPsec layer).
 func (p *PCSCF) deleteSecurityAssociations(ctx context.Context, ue netip.AddrPort) error {
-	if err := p.tearDown(ctx, ue, nil); err != nil {
+	if err := p.tearDown(ctx, ue, nil, time.Now()); err != nil {
 		return err
 	}
 	return p.store.DeleteSecurityAssociations(ctx, ue)
 }
 
-// deleteSecurityAssociationsOf is deleteSecurityAssociations for the
-// set that spis name, which is the one a contact was registered over.
-func (p *PCSCF) deleteSecurityAssociationsOf(ctx context.Context, ue netip.AddrPort, spis SPIs) error {
-	if err := p.tearDown(ctx, ue, &spis); err != nil {
+// shortenSecurityAssociationsOf ends the set of the UE at ue that spis
+// name, which is the one a contact was registered over, at until in the
+// SA table, and a moment later in the kernel. TS 24.229 5.2.5.1 item 2
+// deletes them only after the server transaction of the deregistration
+// has terminated, and 5.2.5.2 shortens them once all the public user
+// identities of the UE are deregistered, so that the NOTIFY that reports
+// the deregistration still goes over them (NOTE 2): until then the
+// P-CSCF names its protected server port to the UE (5.2.6.4.5 items 1
+// and 3).
+func (p *PCSCF) shortenSecurityAssociationsOf(ctx context.Context, ue netip.AddrPort, spis SPIs, until time.Time) error {
+	if err := p.tearDown(ctx, ue, &spis, until); err != nil {
 		return err
 	}
-	return p.store.DeleteSecurityAssociationsOf(ctx, ue, spis)
+	return p.store.ShortenSecurityAssociationsOf(ctx, ue, spis, until)
 }
 
 // tearDown has the kernel let the security associations of the UE at ue
-// go, once the last message of the registration has had time to leave
-// over them. With spis it leaves another set alone, as the Store does.
-// It fails only when the SA table cannot be read.
-func (p *PCSCF) tearDown(ctx context.Context, ue netip.AddrPort, spis *SPIs) error {
+// go, once the SA table has let them go at until and the last message
+// of the registration has had time to leave over them. With spis it
+// leaves another set alone, as the Store does. It fails only when the
+// SA table cannot be read.
+func (p *PCSCF) tearDown(ctx context.Context, ue netip.AddrPort, spis *SPIs, until time.Time) error {
 	if p.cfg.ESP == nil {
 		return nil
 	}
@@ -362,7 +373,10 @@ func (p *PCSCF) tearDown(ctx context.Context, ue netip.AddrPort, spis *SPIs) err
 	case !ok || !p.ours(sas) || (spis != nil && sas.SPIs() != *spis):
 		return nil
 	}
-	p.releaseESP(ue)
+	if sas.Expires.Before(until) {
+		until = sas.Expires
+	}
+	p.releaseESP(ue, time.Until(until))
 	return nil
 }
 
@@ -785,8 +799,11 @@ func (p *PCSCF) answerSecAgree(st *sip.ServerTransaction, final *sip.Message, a 
 		interval := grantedInterval(final)
 		if interval == 0 {
 			// TS 33.203 7.4.2a: the associations go once the UE has no
-			// public user identity registered.
-			return final, p.deleteSecurityAssociations(ctx, a.ue)
+			// public user identity registered. TS 24.229 5.2.5.1 item 2 and
+			// 5.2.5.2 say when: after the server transaction of this
+			// REGISTER has terminated, and late enough for the NOTIFY that
+			// reports the deregistration to reach the UE over them.
+			return final, p.shortenSecurityAssociationsOf(ctx, a.ue, a.over.SPIs(), time.Now().Add(associationGrace))
 		}
 		// On a 200 (OK), items 1 and 2.
 		sas := *a.over

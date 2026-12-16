@@ -131,7 +131,10 @@ else
 	fail=1
 fi
 
-if wait_for 30 no_associations; then
+# The P-CSCF keeps the associations for 64*T1 after each deregistration,
+# so that the NOTIFY that reports it still goes over them (TS 24.229
+# 5.2.5.2), and the kernel 2 s longer.
+if wait_for 60 no_associations; then
 	echo "ok   the P-CSCF kept no security association after the deregistrations"
 else
 	echo "FAIL the P-CSCF still holds security associations:"
