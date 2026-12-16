@@ -90,12 +90,20 @@ func authorizedSubscriber(req *sip.Message, reg Registration) (string, bool) {
 
 ### NOTIFY が伝えること
 
-NOTIFY の本文は `application/reginfo+xml` の文書です。一緒に登録された識別子ごとに `registration` があり、その中に登録先ごとの `contact` があります。S-CSCF は毎回、状態のすべてを送ります（TS 24.229 5.4.2.1.2）。次は、最初の登録のあとに届く NOTIFY の本文の形です。手順書のキャプチャの例を短くしたもので、`...` は省いた値です。
+NOTIFY の本文は `application/reginfo+xml` の文書です。一緒に登録された識別子ごとに `registration` があり、その中に登録先ごとの `contact` があります。S-CSCF は毎回、状態のすべてを送ります（TS 24.229 5.4.2.1.2）。次は、UE 1 が最初の登録のあとに受け取る NOTIFY の本文です。UE 1 は SIP URI と tel URI を一緒に登録したので、`registration` が 2 つあります。UE が送受信するメッセージと試験が照らし合わせている記録から引き、実行ごとに変わる値を `…` で省きました。
+
+[internal/ue/testdata/messages/softphone.txt](../../../internal/ue/testdata/messages/softphone.txt)
 
 ```xml
 <reginfo xmlns="urn:ietf:params:xml:ns:reginfo" version="0" state="full">
   <registration aor="sip:+12025550101@ims.mnc001.mcc001.3gppnetwork.org" id="reg1" state="active">
-    <contact id="..." state="active" event="registered" expires="3600" callid="..." cseq="2">
+    <contact id="…" state="active" event="registered" expires="3600" callid="…" cseq="2">
+      <uri>sip:4218b61b-4e20-8e1c-872d-5b39fca1e64f@172.28.0.100:5060</uri>
+      <unknown-param name="+g.3gpp.smsip"></unknown-param>
+    </contact>
+  </registration>
+  <registration aor="tel:+12025550101" id="reg2" state="active">
+    <contact id="…" state="active" event="registered" expires="3600" callid="…" cseq="2">
       <uri>sip:4218b61b-4e20-8e1c-872d-5b39fca1e64f@172.28.0.100:5060</uri>
       <unknown-param name="+g.3gpp.smsip"></unknown-param>
     </contact>

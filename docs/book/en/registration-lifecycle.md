@@ -90,12 +90,20 @@ That the URI of another P-CSCF is refused matters. The Path of the registration 
 
 ### What a NOTIFY says
 
-The body of a NOTIFY is an `application/reginfo+xml` document. It has one `registration` for each identity registered together, and in it one `contact` for each binding. The S-CSCF sends the whole state every time (TS 24.229 5.4.2.1.2). This is the shape of the body of the NOTIFY after the initial registration. It is a shortened form of the capture in the guide, and `...` stands for values left out.
+The body of a NOTIFY is an `application/reginfo+xml` document. It has one `registration` for each identity registered together, and in it one `contact` for each binding. The S-CSCF sends the whole state every time (TS 24.229 5.4.2.1.2). This is the body of the NOTIFY that UE 1 receives after its initial registration. UE 1 registered a SIP URI and a tel URI together, so there are two `registration` elements. It comes from the record that a test compares with the messages that the UEs send and receive, and `…` leaves out the values that change from one run to the next.
+
+[internal/ue/testdata/messages/softphone.txt](../../../internal/ue/testdata/messages/softphone.txt)
 
 ```xml
 <reginfo xmlns="urn:ietf:params:xml:ns:reginfo" version="0" state="full">
   <registration aor="sip:+12025550101@ims.mnc001.mcc001.3gppnetwork.org" id="reg1" state="active">
-    <contact id="..." state="active" event="registered" expires="3600" callid="..." cseq="2">
+    <contact id="…" state="active" event="registered" expires="3600" callid="…" cseq="2">
+      <uri>sip:4218b61b-4e20-8e1c-872d-5b39fca1e64f@172.28.0.100:5060</uri>
+      <unknown-param name="+g.3gpp.smsip"></unknown-param>
+    </contact>
+  </registration>
+  <registration aor="tel:+12025550101" id="reg2" state="active">
+    <contact id="…" state="active" event="registered" expires="3600" callid="…" cseq="2">
       <uri>sip:4218b61b-4e20-8e1c-872d-5b39fca1e64f@172.28.0.100:5060</uri>
       <unknown-param name="+g.3gpp.smsip"></unknown-param>
     </contact>
