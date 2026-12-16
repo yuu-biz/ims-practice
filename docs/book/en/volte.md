@@ -347,7 +347,7 @@ The content of the AAR comes from the SDP (TS 29.213 6.2). In the callee's AAR, 
 
 The PCRF authorises the voice with QCI 1, and the EPC stub sets up a dedicated bearer. The order of the two is fixed.
 
-![The AARs of the callee's side and the caller's side get their AAAs, after which the stub sets up a voice bearer for each phone; the 183 reaches the caller after the AAA](figures/09-volte.media.forward.svg)
+![On the callee's side the AAR gets its AAA and then the stub sets up the callee's voice bearer; next, on the caller's side, the AAR gets its AAA and the stub sets up the caller's bearer. The P-CSCF passes the 183 on to the caller once the caller's AAA is back, without waiting for the bearer](figures/09-volte.media.forward.svg)
 
 [internal/epc/pcrf.go](../../../internal/epc/pcrf.go)
 

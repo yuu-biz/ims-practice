@@ -470,6 +470,7 @@
 | 簡略化していること | bearer を、Book と同じ「ベアラ」（デフォルトベアラ、専用ベアラ、EPS ベアラ）と書くように改めた。シーンの題と手順書の見出しもそれに合わせ、リンクのアンカーを付け替えた。意味は変えていない | 訂正 |  | `NAS の符号化、S1-AP、無線、GTP-U、Gx、attach の認証が無い。bearer は記録だけ。` |
 | 簡略化していること | bearer を、Book と同じ「ベアラ」（デフォルトベアラ、専用ベアラ、EPS ベアラ）と書くように改めた。シーンの題と手順書の見出しもそれに合わせ、リンクのアンカーを付け替えた。意味は変えていない | 訂正 |  | ``bearer を失うとすぐに解放する（通話ごとに音声の流れは 1 つだから）。BYE なしで終わったダイアログは `Store` に残る（UE ごとのダイアログの索引を持たず、複数の P-CSCF が同じ利用者を受け持てるようにするため）。`` |
 | ソフトフォンの通話から変わること | 表の行の名前の「資源」を、Book と同じ「リソース」に改めた。セルの意味は変えていない | 訂正 |  | `資源` |
+| ソフトフォンの通話から変わること | ソフトフォンのリソースを「考えない」としていたが、ソフトフォンもプリコンディションを使い（`--no-preconditions` の既定は false）、リソースは最初からあるとして INVITE と 183 で満たす（`internal/ue/session.go` の `CallConfig.Resources`）。VoLTE の列も、P-CSCF が PCRF の許可を得て網がベアラを作ると改めた | 訂正 |  | `考えない`、`P-CSCF が Rx で PCRF に求める` |
 | IMS-AKA の最初の REGISTER と 401（1〜6） | ヘッダを「足す」を、Book と同じ「追加する」に改めた。セルの意味は変えていない | 訂正 |  | `` `ik` と `ck` を外し、`Security-Server` を足す。 `` |
 | IMS-AKA で網を確かめて答える（7〜12） | Security-Server を「写す」を、Book と同じ「コピーする」に改めた。セルの意味は変えていない | 訂正 |  | `` `Security-Verify` に Security-Server を写す。RES で計算した response。 `` |
 | 通話のメディアの AAR | 表の語を、Book と手順書の日本語版でそろえた語に改めた（offer と answer をオファーとアンサーに）。スライドの中身は変えていない | 訂正 |  | `INITIAL_REQUEST。以後の offer と answer は UPDATE_REQUEST` `offer と answer の m= の行と属性` |
@@ -502,6 +503,7 @@
 | Next session | 後片付けのコマンドは、手順書の「後片付け」のものに任せた。手順書のものは `phones` のプロファイルも止め、イメージは残す | 訂正 | `docs/guide/en/volte.md#clean-up` | `docker compose --profile ue --profile volte down --rmi all -v --remove-orphans` |
 | The identities in the capture | キャプチャの 4 行と、IMSI がどの要求にも現れないことを確かめるフィルタは、識別子のシーンの詳しい説明に移した。S-CSCF が P-Associated-URI を並べること、端末が最初の URI を既定の識別子として覚えること、P-CSCF が P-Asserted-Identity を入れることは、シーンの段階とフィールドで見せる | 統合 | `slides/decks/en/09-volte.md#identity` | `P-Associated-URI`、`P-Preferred-Identity`、`frame contains "sip:001010000000010@ims"` |
 | Preconditions (no ringing until the resources are there) | 文字のシーケンス図で、PRACK とその 200 を volte10 と P-CSCF のあいだの行にしか書いていなかった。PRACK は着信側の端末まで届き、200 も同じ経路で戻るので、PRACK を volte12 まで届く行にした。スライドの高さに収めるため、INVITE の 2 行を 1 行にまとめ、各 S-CSCF と AS を通ることを注記に移した | 訂正 |  | `volte10 <-- P-CSCF: 183, then the PRACK and its 200`、`volte10 -> P-CSCF: INVITE // curr:qos local none`、`P-CSCF -> volte12: INVITE, through the S-CSCFs and the ASs` |
+| What changes from the softphone's call | ソフトフォンのリソースを「Not considered」としていたが、ソフトフォンもプリコンディションを使い（`--no-preconditions` の既定は false）、リソースは最初からあるとして INVITE と 183 で満たす（`internal/ue/session.go` の `CallConfig.Resources`）。VoLTE の列も、P-CSCF が PCRF の許可を得て網がベアラを作ると改めた | 訂正 |  | `Not considered`、`The P-CSCF asks the PCRF over Rx` |
 
 ## ja/10-interconnect.md
 

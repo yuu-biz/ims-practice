@@ -347,7 +347,7 @@ AAR の中身は SDP から作ります（TS 29.213 6.2）。着信側の AAR �
 
 PCRF は音声を QCI 1 で許可し、EPC スタブが専用ベアラを作ります。ここで順番が決まっています。
 
-![着信側と発信側の AAR に AAA が返り、そのあとでスタブが端末ごとに音声のベアラを作り、AAA が返ってから 183 が発信側に届く](figures/09-volte.media.forward.svg)
+![着信側で AAR に AAA が返ってからスタブが着信側の端末の音声のベアラを作り、続いて発信側で AAR に AAA が返ってから発信側の端末のベアラを作る。P-CSCF は発信側の AAA を受けてから 183 を発信側に渡し、ベアラができるのは待たない](figures/09-volte.media.forward.svg)
 
 [internal/epc/pcrf.go](../../../internal/epc/pcrf.go)
 

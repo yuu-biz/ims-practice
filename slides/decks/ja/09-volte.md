@@ -819,7 +819,7 @@ events:
 | --- | --- | --- |
 | アクセス網 | 無い。P-CSCF は設定で与える | EPC に attach する。P-CSCF は網が教える |
 | 認証 | SIP Digest とパスワード | IMS-AKA と sec-agree。パスワードは無い |
-| リソース | 考えない | P-CSCF が Rx で PCRF に求める |
+| リソース | 最初からある。プリコンディションは INVITE と 183 で満たされる | P-CSCF が Rx で PCRF の許可を得て、網が端末ごとにベアラを作る |
 | 呼び出し | 183 のあとすぐ | 両側のベアラがそろってから |
 | 音声 | PCMU の RTP | AMR-WB、RTCP、telephone-event |
 | 切断 | UE の BYE だけ | 網がベアラを失うと P-CSCF が切る |
