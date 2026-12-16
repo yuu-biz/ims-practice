@@ -10,9 +10,9 @@ I-CSCF          S-CSCF          HSS
    |               |------------>|
 ```
 
-Both messages appear in a capture on the bridge. But the MAR contains no copy of the REGISTER’s Call-ID. The MAR carries a Diameter Session-Id and has no field that identifies the REGISTER that prompted it. The ladder of the Lab still puts this MAR on the same ladder as the REGISTER. It looks for a REGISTER for the same subscriber that the S-CSCF received in the two seconds before sending the MAR, and links the two. If requests for that subscriber overlap within those two seconds, the Lab can associate the MAR with the wrong REGISTER.
+Both messages appear in a capture on the bridge of the Docker network that joins the nodes (a virtual switch inside the host that the packets between the nodes pass). But the MAR contains no copy of the REGISTER’s Call-ID. The MAR carries a Diameter Session-Id and has no field that identifies the REGISTER that prompted it. The ladder of the Lab still puts this MAR on the same ladder as the REGISTER. It looks for a REGISTER for the same subscriber that the S-CSCF received in the two seconds before sending the MAR, and links the two. If requests for that subscriber overlap within those two seconds, the Lab can associate the MAR with the wrong REGISTER.
 
-This chapter is about what a capture and the ladder of the Lab each observe, and what they infer. The content of a message, and what the identifiers written in it settle, are observed. Transactions and dialogs can be told apart from the identifiers in a capture alone, by the rules of RFC 3261. Which SIP request a Cx or Rx message was for, and which dialogs are one call, are written in no message. The Lab infers them, from the order of the procedures and from a value of P-Charging-Vector. For each condition, the chapter follows which function decides what, which state changes, and what the ladder shows.
+This chapter is about what a capture and the ladder of the Lab each observe, and what they infer. The content of a message, and what the identifiers written in it settle, are observed. Transactions and dialogs can be told apart from the identifiers in a capture alone, by the rules of RFC 3261. Which SIP request a Cx or Rx message was for, and which dialogs are one call, are written in no message. The Lab infers them, from the order of the procedures and from a value of P-Charging-Vector, the SIP header that carries the identifiers for charging. For each condition, the chapter follows which function decides what, which state changes, and what the ladder shows.
 
 The chapter builds on the nodes, the reference points and the three dialogs of a call in [What IMS does](overview.md), and on the registration and the call of [The first registration](first-registration.md) and [One call](first-call.md) in the introduction.
 
@@ -31,7 +31,7 @@ There are two sources of evidence. A capture is the packets themselves that cros
 | Which SIP request a Cx or Rx message was for | Written nowhere | Inferred: the rule of 2 seconds and the same user |
 | Which dialogs are one call | The icid-value of P-Charging-Vector can be observed | The Lab's reading of the icid-value |
 | RTP, HTTP, DNS | Observed | Not drawn |
-| The PPR and RTR that the HSS sends on its own | Observed | Not drawn |
+| The PPR (a notice of an updated user profile) and the RTR (a request to end a registration) that the HSS sends on its own | Observed | Not drawn |
 | The UE cards, the access network, the faults panel | Not concerned | Not from the copies: the state that the APIs of the UE simulator, the EPC stub and the fault agent return |
 
 The figures of the book are neither. They are schematics drawn from the guides and the code. To check a value, the capture is the ground.
@@ -102,7 +102,7 @@ type serverKey struct {
 }
 ```
 
-`clientKey` finds the transaction of a request sent, for a response (RFC 3261 17.1.3). A CANCEL uses the same branch as its INVITE, so without the method a 200 to the CANCEL would be taken for the 200 to the INVITE. `serverKey` tells a new request from one that belongs to a server transaction already there (17.2.3): a retransmission of a request, or the ACK to a final response that is not 2xx.
+`clientKey` finds the transaction of a request sent, for a response (RFC 3261 17.1.3). A CANCEL (the request that cancels an INVITE that has no final response yet; RFC 3261 9) uses the same branch as its INVITE, so without the method a 200 to the CANCEL would be taken for the 200 to the INVITE. `serverKey` tells a new request from one that belongs to a server transaction already there (17.2.3): a retransmission of a request, or the ACK to a final response that is not 2xx.
 
 A dialog is set by the Call-ID and two tags.
 
@@ -128,7 +128,7 @@ The ACK to a 2xx is another transaction, with a new branch (RFC 3261 17, 8.1.1.7
 
 ![The MMTel AS enters in two roles, on the originating side and on the terminating side, and makes the call from UE 1 to UE 2 three dialogs. The Lab joins them into one call by the icid-value](figures/03-captures.dialogs.icid.svg)
 
-A proxy makes no dialog, but the MMTel AS does. It is a routeing B2BUA (TS 24.229 5.7.5): it answers the INVITE it receives itself and sends a new INVITE with a Call-ID of its own. This setup has one MMTel AS, and it receives the INVITE in both roles, the originating and the terminating. So a call from UE 1 to UE 2 is three dialogs: UE 1 and the AS in its originating role, the originating role and the terminating role, and the AS in its terminating role and UE 2. A filter on the Call-ID keeps one of them.
+A proxy makes no dialog, but the MMTel AS does. It is a routeing B2BUA (TS 24.229 V18.11.0 5.7.5): it answers the INVITE it receives itself and sends a new INVITE with a Call-ID of its own. This setup has one MMTel AS, and it receives the INVITE in both roles, the originating and the terminating. So a call from UE 1 to UE 2 is three dialogs: UE 1 and the AS in its originating role, the originating role and the terminating role, and the AS in its terminating role and UE 2. A filter on the Call-ID keeps one of them.
 
 The identifiers settle each dialog, but showing the three dialogs as one call is the Lab's reading. What it goes by is the icid-value of P-Charging-Vector, which every dialog inside the network carries. The caller's P-CSCF puts it in and the AS keeps it in both roles (TS 24.229 5.2.6.3.3 step 7, 5.7.5.1). The value itself is observed; calling the dialogs with the same value one call is what the Lab decides.
 
@@ -311,7 +311,7 @@ One file holds all the signalling of the setup. A display filter of Wireshark ke
 
 The guides that the chapters of the book point to use the following filters. Each keeps the messages of its flow and hides what has nothing to do with it.
 
-Registration. It keeps SIP, the Cx messages (command codes 300 and above) and the NAPTR and SRV queries, and hides the watchdog of Diameter (DWR and DWA, command code 280).
+Registration. It keeps SIP, Diameter with command codes 300 and above, and the NAPTR and SRV queries. The command codes of Cx (300 to 305) are in that range, but so are those of Sh (306, 307) and of SGd and S6c (8388645 and above), so the messages of other flows in the same capture are kept too. The watchdog of Diameter (DWR and DWA, command code 280) and Rx (265 for the AAR, and others) are below 300, so they are hidden.
 
 ```text
 sip || diameter.cmd.code >= 300 || dns.qry.type == 35 || dns.qry.type == 33

@@ -39,7 +39,7 @@ There are two kinds of figure:
 - Figures drawn for a chapter. They compare ideas or moments, such as the jobs of a call, circuits and packets, the layers of the network, or the state before and after a registration.
 - Figures drawn from a step of a scene of the repository's slides ([slides/](../../../slides/README.md)). They show the nodes and signals of this configuration under the same names as the slides. In the HTML of the slides, the same scene can be stepped through.
 
-In figures drawn from the slides, the kind of line is the protocol: SIP is solid, Diameter dashed, DNS dotted, and HTTP and media have colours of their own. A box inside a node is a decision or step that the node takes. The table below a figure has the headers, AVPs and values of that step.
+In figures drawn from the slides, the kind of line is the protocol: SIP is solid, Diameter dashed, DNS dotted, and HTTP and media have colours of their own. A box inside a node is a decision or step that the node takes. The table below a figure has the headers, AVPs and values of that step. An AVP is an item of a Diameter message that pairs a name with a value (RFC 6733 4).
 
 The last line of every figure says what it was drawn from.
 
@@ -68,6 +68,6 @@ The list below uses terms that the introduction explains in turn, such as EPC, a
 
 ## Versions of the specifications
 
-A clause number in a chapter belongs to the version that the chapter names. The introduction was checked against the text of Release 18 versions (TS 23.002 V18.0.0, TS 23.228 V18.12.0, TS 23.401 V18.8.0, TS 33.203 V18.1.0, TS 24.229 V18.11.0), of GSMA IR.92 v24.0 and of the RFCs it names. An intermediate chapter uses the version of the guide it points to, and was checked against that text. Another version may number its clauses differently. How to find the documents and read their numbers is in [Who makes the standards](standards.md).
+A clause number in a chapter belongs to the version that the chapter names. The introduction was checked against the text of Release 18 versions (TS 23.002 V18.0.0, TS 23.228 V18.12.0, TS 23.401 V18.8.0, TS 23.501 V18.12.0, TS 33.203 V18.1.0, TS 24.229 V18.11.0), of GSMA IR.92 v24.0 and of the RFCs it names. An intermediate chapter uses the version of the guide it points to, and was checked against that text. Another version may number its clauses differently. How to find the documents and read their numbers is in [Who makes the standards](standards.md).
 
 The first chapter starts with the four jobs of a phone call. [What happens when you make a call](phone-call.md)

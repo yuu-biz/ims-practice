@@ -8,17 +8,17 @@ The four functions of a telephone network, and the different paths of the signal
 
 The example is the `deploy/compose` setup. One node for each role sits on one Docker network. The UE is a softphone without a SIM card: it registers with SIP Digest and calls with G.711. The UE of subscriber 1 (UE 1, `tel:+1-202-555-0101`) registers and calls the UE of subscriber 2 (UE 2, `tel:+1-202-555-0102`), which has registered in the same way.
 
-The clause numbers are those of TS 24.229 V18.11.0, as in the guides on registration and calls. TS 23.228 4.7, which sets the job of the MRF, is that of V20.1.0, as in the guide on the MRF.
+The clause numbers are those of TS 24.229 V18.11.0, as in the guides on registration and calls. TS 23.228 4.7, which sets the job of the MRF (the node that makes announcements and the audio of conferences inside the network), is that of V20.1.0, as in the guide on the MRF.
 
 ## The nodes and their jobs
 
-![A map of the IMS nodes on a grid. The P-CSCF, the I-CSCF, the S-CSCF and the HSS are drawn strong; the UE, the EPC stub, the media relay, the application servers, the SC and the MRF are drawn faint around them](figures/02-network.jobs.core.svg)
+![A map of the nodes of this setup on a grid. Besides the IMS nodes, it has the UE, the EPC stub and the SC, which are outside IMS. The P-CSCF, the I-CSCF, the S-CSCF and the HSS are drawn strong; the UE, the EPC stub, the media relay, the application servers, the SC and the MRF are drawn faint around them](figures/02-network.jobs.core.svg)
 
-The figure places the IMS nodes of this setup by their jobs. The four drawn strong take part in every registration and in every call inside this network.
+The figure places the IMS nodes of this setup, and the nodes around IMS that it works with (the UE, the EPC stub and the SC of the SMS network), by their jobs. The four drawn strong take part in every registration and in every call inside this network.
 
 | Node | Job | What it keeps |
 | --- | --- | --- |
-| P-CSCF | The first SIP hop seen from the phone. Every request of the phone enters here, and every request to the phone leaves from here | For each UE it serves, the IP association, the Service-Route and the subscription to the state of its registration |
+| P-CSCF | The first SIP hop seen from the phone. Every request of the phone enters here, and every request to the phone leaves from here | For each UE it serves, the IP association, the Service-Route and the subscription to the state of its registration, which it starts once the registration is complete (after the 200 OK to the first registration; TS 24.229 5.2.3) |
 | I-CSCF | The entry of the home network. It asks the HSS which S-CSCF serves the user, and sends the request there | No state of the users |
 | S-CSCF | Authenticates and keeps the registration. It evaluates the iFCs (initial filter criteria) and passes requests to the application servers | The registration: the Contact, the Path, the expiry and the user profile |
 | HSS | Holds the subscriber data | The identities, the keys for authentication, the iFCs, the settings of the services, the serving S-CSCF |
@@ -42,7 +42,7 @@ The only network address that the UE knows is that of its P-CSCF. A softphone ha
 | Node | What it does in the registration | What it keeps afterwards |
 | --- | --- | --- |
 | UE | Sends the REGISTER to the P-CSCF. On the challenge of the 401, sends a second REGISTER with its answer | The expiry of the registration and the route of its own requests (Service-Route) |
-| P-CSCF | Finds an I-CSCF of the home network by DNS, from the domain that the REGISTER is addressed to, and sends it there | For the UE, the IP association, the Service-Route and the subscription to the state of its registration |
+| P-CSCF | Finds an I-CSCF of the home network by DNS, from the domain that the REGISTER is addressed to, and sends it there | For the UE, the IP association, the Service-Route and the subscription to the state of its registration, started after the 200 OK |
 | I-CSCF | Asks the HSS with a UAR which S-CSCF serves the user. At the first registration there is none yet, and it picks an S-CSCF with the capabilities that the HSS returns. It asks again for the second REGISTER and sends it to the same S-CSCF | No lasting state per user |
 | S-CSCF | Asks the HSS for the data to authenticate with, in a MAR, and answers with a challenge in a 401. Checks the answer, tells the HSS of the registration with a SAR and receives the user profile. Stores the binding and answers 200 OK | The contact of the UE (Contact), the route of the requests to the UE (Path), the expiry and the user profile |
 | HSS | Answers the UAR, the MAR and the SAR | The serving S-CSCF |
@@ -57,7 +57,7 @@ All UE 1 knows is the number `tel:+1-202-555-0102`. The INVITE reaches UE 2 thro
 
 | Leg | Nodes | What decides where it goes |
 | --- | --- | --- |
-| The originating side | UE 1, the P-CSCF, the S-CSCF of UE 1, the MMTel AS | The P-CSCF sends it along the Service-Route received at registration, not through the I-CSCF. The S-CSCF passes it to the MMTel AS, as the iFCs of UE 1 say |
+| The originating side | UE 1, the P-CSCF, the S-CSCF of UE 1, the MMTel AS | UE 1 builds its Route from the Service-Route received at registration, with the S-CSCF after the P-CSCF (TS 24.229 5.1.2A.1.1). The P-CSCF checks that the rest of the Route matches the Service-Route of the registration and sends the request to the S-CSCF (5.2.6.3.3), not through the I-CSCF. The S-CSCF passes it to the MMTel AS, as the iFCs of UE 1 say |
 | The entry of the network | The S-CSCF, the DNS, the I-CSCF, the HSS | The S-CSCF turns the number into a SIP URI with ENUM in DNS and sends the INVITE to the I-CSCF. The I-CSCF asks the HSS with a LIR for the S-CSCF of the callee |
 | The terminating side | The S-CSCF of the callee, the MMTel AS, the P-CSCF of UE 2, UE 2 | The S-CSCF passes it to the MMTel AS again, as the iFCs of UE 2 say, and sends it along the Path stored at registration to the P-CSCF |
 
@@ -67,7 +67,7 @@ The MMTel AS answers the INVITE it receives itself and sends a new INVITE with a
 
 ## The nodes that the voice passes
 
-![RTP goes from UE 1 to the media relay, through two contexts inside the relay, and on to UE 2. It does not pass the CSCFs](figures/05-call.media.deliver.svg)
+![RTP goes from UE 1 to the media relay, through two contexts inside the relay in the order access 1, core 1, core 2, access 2, and on to UE 2. It does not pass the CSCFs](figures/05-call.media.deliver.svg)
 
 The SDP in the INVITE and in its answers decides where the RTP goes. In this setup the P-CSCF rewrites the address in the SDP to one of the media relay (IMS-AGW). So the RTP flows only between the UEs and the media relay, and passes neither the CSCFs nor the application servers. The P-CSCF of the caller and that of the callee each make a context (in this setup the same P-CSCF makes one in each of its two roles), so the RTP passes two contexts inside the relay. Each context has two terminations, where the RTP enters and leaves: the access side towards the UE, and the core side towards the rest of the network. "Access 1, core 1, core 2, access 2" in the figure is the order in which the RTP enters at the access side of context 1, crosses between the core sides of the two contexts, and leaves at the access side of context 2 for UE 2.
 
@@ -88,12 +88,12 @@ A single SIP proxy can already connect two phones. IMS splits that work and give
 | SIP | 5060 | Gm (the UE and the P-CSCF), Mw (between the CSCFs), ISC (the S-CSCF and the application servers), Mr' (an AS and the MRFC), Mx and Ici (the border). Registrations, calls, short messages, subscriptions |
 | Diameter | 3868 | Cx (the CSCFs and the HSS), Sh (the ASs and the HSS), SGd (the IP-SM-GW and the SC), S6c (the SC and the HSS, the IP-SM-GW and the HSS), Rx (the P-CSCF and the PCRF). Subscriber data, data for authentication, the serving node, the authorisation of media |
 | DNS | 53 | NAPTR, SRV and A to find a SIP server (RFC 3263), and ENUM to turn a number into a SIP URI (RFC 6116) |
-| RTP and RTCP | set by the SDP | The voice, between the UEs and the media relay or the MRFP. At the border, Izi between the TrGWs |
+| RTP and RTCP | set by the SDP | The voice (RTP) and the reports on how it is received (RTCP), between the UEs and the media relay or the MRFP. At the border, Izi between the TrGWs |
 | HTTP | 80 for Ut, 8080 for Mp and Iq | Ut (the UE and the MMTel AS: the UE reads and writes the settings of its services with XCAP, TS 24.623), Mp (the MRFC and the MRFP), Iq (the P-CSCF and the media relay) |
 
 SIP and Diameter behave differently. SIP carries a request onwards: a REGISTER or an INVITE goes from hop to hop, and its response comes back the same way. Diameter asks and waits for the answer: the UAR of Cx is one round trip from the I-CSCF to the HSS, and the HSS sends it nowhere else. One SIP message shows up several times in a capture because each hop is captured once.
 
-In the standard, Mp and Iq are H.248 (TS 29.333, TS 29.334). This setup uses a small HTTP API, one operation per command. And the Diameter connections run over TCP where Cx and Sh call for SCTP. The guides give the reason for each in "What this project simplifies".
+In the standard, Mp and Iq are H.248 (TS 29.333, TS 29.334). This setup uses a small HTTP API, one operation per command. And the Diameter connections run over TCP where Cx and Sh call for SCTP (a transport protocol that, like TCP, retransmits to deliver data reliably). The guides give the reason for each in "What this project simplifies".
 
 ## A role is chosen by configuration
 
