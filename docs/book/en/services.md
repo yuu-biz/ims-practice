@@ -72,7 +72,7 @@ A short message travels in the body of a SIP MESSAGE. But the node that stores a
 - A MESSAGE that the user sends reaches the IP-SM-GW by the originating criterion of priority 1. The IP-SM-GW takes the MESSAGE and ends it there, and passes the short message in it to the service centre.
 - A short message for the user comes from the service centre to the IP-SM-GW, which builds a MESSAGE of its own and sends it to the user.
 
-This book names only the role of the IP-SM-GW here. Reports, storing and sending again are in the chapter [Delivering SMS and reporting on it](sms.md).
+This chapter names only the role of the IP-SM-GW. Reports, storing and sending again are in the intermediate chapter [Delivering SMS and reporting on it](sms.md).
 
 ## The reference points of an AS
 

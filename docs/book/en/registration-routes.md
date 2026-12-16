@@ -88,7 +88,7 @@ The S-CSCF works the same way, by 5.4.3.1 of TS 24.229: a request that uses the 
 	}
 ```
 
-As at the P-CSCF, `top` and `popped` come from `PopOwnRoute`; `returned` says whether the removed Route has the `odi` parameter. Before it decides the direction of a request outside a dialog, the S-CSCF puts this network's orig-ioi in its P-Charging-Vector, if it has one (`chargeRequest`). The `switch` looks at its cases from the top. A request within a dialog (one with a tag in To) is the one case split off before the topmost Route is looked at (`ims.IsInDialog`): its route was set by the dialog, not by registration.
+As at the P-CSCF, `top` and `popped` come from `PopOwnRoute`; `returned` says whether the removed Route has the `odi` parameter. When a request outside a dialog has a P-Charging-Vector, `chargeRequest` rewrites its IOIs before the direction is decided. The P-Charging-Vector is the header that carries values with which the charging records of the nodes are matched up. Its orig-ioi identifies the operator network that sent the request (TS 24.229 4.5.4). The S-CSCF is the node of the network that sends this request on, to an AS or towards the callee. So it removes the IOIs that came, and puts this network's home domain in the orig-ioi. The `switch` looks at its cases from the top. A request within a dialog (one with a tag in To) is the one case split off before the topmost Route is looked at (`ims.IsInDialog`): its route was set by the dialog, not by registration.
 
 | The arriving request | What the S-CSCF decides |
 | --- | --- |
@@ -141,6 +141,8 @@ With the conditions met, the S-CSCF rewrites the Request-URI and the Route:
 `reg.Contact` is the address the UE registered, and becomes the final destination. `reg.Path` is the hops on the way, put at the top of Route in the order stored; prepending from the back keeps that order. RFC 3327 5.4 also has the home proxy rewrite the Request-URI to the registered Contact and make the stored Path its Route.
 
 ![A terminating INVITE goes from the S-CSCF through the P-CSCF of the stored Path to the UE](figures/04-registration.routes.path.svg)
+
+The Request-URI in the next table is the test Contact that the test `TestTerminatingCallFollowsThePath` registers. When a call comes to UE 2 in the `deploy/compose` setup, the Request-URI is the Contact that UE 2 registered. As [Three things that registration settles](registration.md) shows, the Contact of a UE in this setup has a UUID in the user part; for UE 2 it is `sip:...@172.28.0.101:5060`.
 
 | Header | Value | Its part |
 | --- | --- | --- |

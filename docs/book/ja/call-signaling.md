@@ -16,7 +16,7 @@ I-CSCF を通って 183 が戻ってきたのに、その 183 を確認する PR
 
 ## この章で扱う構成と区間
 
-前の章と同じく、`deploy/compose` の構成で、UE 1 が UE 2 に番号で発信する場合を例にします。1 台の P-CSCF と 1 台の S-CSCF が両方の UE を担当し、MMTel AS が発信者の側と着信者の側で 1 回ずつ加わります。
+[番号から相手の電話へ](call.md#この章で扱う構成) と同じく、`deploy/compose` の構成で、UE 1 が UE 2 に番号で発信する場合を例にします。1 台の P-CSCF と 1 台の S-CSCF が両方の UE を担当し、MMTel AS が発信者の側と着信者の側で 1 回ずつ加わります。
 
 3 つのダイアログは次のとおりです。
 
@@ -276,7 +276,7 @@ MMTel AS では、受けた側のダイアログが CANCEL で終わると、送
 
 Request-URI や Contact が読めないときや、CSCF が宛先を決めないスキームの Request-URI が来たときにも、通話は失敗します。これらの場合は [読めない URI と、ほかのスキームの URI](#読めない-uri-とほかのスキームの-uri) で扱います。
 
-ENUM の場合は、前の章で見た `routeOriginating` の部分が 404 を返します。HSS が知らない着信者と、未登録の着信者は、I-CSCF の次の部分が分けます。
+ENUM の場合は、[番号を SIP URI に変える（ENUM）](call.md#番号を-sip-uri-に変えるenum) に引いた `routeOriginating` の部分が、`ENUM` がエラーを返したときに 404 を返します。HSS が知らない着信者と、未登録の着信者は、I-CSCF の次の部分が分けます。
 
 [internal/icscf/session.go](../../../internal/icscf/session.go)
 

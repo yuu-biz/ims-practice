@@ -69,13 +69,13 @@ The S-CSCF sends requests to application servers as the iFCs (initial filter cri
 
 The S-CSCF puts the URI of the AS on top of the Route of the INVITE, and under it its own URI with an original dialog identifier (`odi`). In P-Served-User it puts `sescase=orig`, which says that this is the caller's side. It also puts itself in Record-Route of the INVITE to the AS. TS 24.229 leaves it to operator policy whether a request to an AS in the trust domain is record-routed (5.4.3.2 step 13, 5.4.3.3 step 13), and this implementation always does it. The AS reads the settings of the user's services from the HSS over Sh (UDR and UDA). With the default settings of this setup, nothing changes in the call. The AS makes a new INVITE, and sends it back to the rest of the Route it got: the S-CSCF with the `odi`.
 
-The top Route of the INVITE that comes back has the `odi`. By it the S-CSCF takes the second case of the `switch` above, and goes on after that iFC. On the callee's side the same happens at the same AS, with `sescase=term`.
+The top Route of the INVITE that comes back is the S-CSCF's own URI, with the `odi` parameter. By the `odi` the S-CSCF tells that the request came back from the AS, and goes on after that iFC. On the callee's side the same happens at the same AS, with `sescase=term`.
 
 The AS answers the INVITE it got itself, and sends a new INVITE with a Call-ID of its own. So one call has three dialogs, each with another Call-ID. This is the key to reading the signalling of a call. The ends of each dialog, and which dialogs each leg of a capture shows, are in [Transactions, dialogs and media negotiation in a call](call-signaling.md). [What application servers add](services.md) shows what services the AS adds.
 
 ## The number becomes a SIP URI (ENUM)
 
-The INVITE that comes back from the AS still has `tel:+1-202-555-0102` as its Request-URI. A number alone does not say which node of which network to send it to. When no iFC is left to apply, the S-CSCF turns the number into a SIP URI here.
+The INVITE that comes back from the AS still has `tel:+1-202-555-0102` as its Request-URI. A number alone does not say which node of which network to send it to. When no iFC is left to apply, the S-CSCF turns the number into a SIP URI in this part of `routeOriginating`, the function that routes on the caller's side.
 
 [internal/scscf/session.go](../../../internal/scscf/session.go)
 
@@ -114,7 +114,7 @@ Which response the I-CSCF and the S-CSCF give, by the result of the LIA, when th
 
 ## Along the Path to UE 2
 
-The top Route of the INVITE that comes back is the S-CSCF's URI that the I-CSCF put there, without `orig`. So the S-CSCF takes the last case of the `switch`, `terminating`, and acts as the node that serves the callee (TS 24.229 5.4.3.3). It finds UE 2's registration, and with the iFC of the callee's side it sends the INVITE to the MMTel AS once more. The S-CSCF points the INVITE that comes back from the AS at UE 2 as follows.
+The top Route of the INVITE that comes back is the S-CSCF's URI that the I-CSCF put there. This URI has neither the user part `orig` of the Service-Route nor the `odi` that marks a request back from an AS. So the S-CSCF treats the INVITE as a request on the side that serves the callee (TS 24.229 5.4.3.1, 5.4.3.3). The order of the conditions that the S-CSCF reads is in [The topmost Route decides the direction](registration-routes.md#the-topmost-route-decides-the-direction). The S-CSCF finds UE 2's registration, and with the iFC of the callee's side it sends the INVITE to the MMTel AS once more. The S-CSCF points the INVITE that comes back from the AS at UE 2 as follows.
 
 ![The S-CSCF that serves the callee makes UE 2's Contact the Request-URI, and puts UE 2's Path in the Route](figures/05-call.term.path.svg)
 

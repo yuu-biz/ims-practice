@@ -69,13 +69,13 @@ S-CSCF は、ユーザープロファイルにある iFC（initial filter criter
 
 S-CSCF は INVITE の Route の先頭に AS の URI を置き、その次に、オリジナルダイアログ識別子（`odi`）を付けた自分の URI を置きます。P-Served-User には、発信者の側であることを示す `sescase=orig` を入れます。AS に送る INVITE の Record-Route にも、自分を入れます。信頼ドメインの中の AS に送る要求を Record-Route するかを、TS 24.229 は運用者の方針に任せていて（5.4.3.2 の手順 13、5.4.3.3 の手順 13）、この実装はいつも入れます。AS は利用者のサービスの設定を Sh（UDR と UDA）で HSS から読みます。この構成の既定の設定では、通話は何も変わりません。AS は新しい INVITE を作り、受け取った Route の残り、つまり `odi` の付いた S-CSCF に送り返します。
 
-戻ってきた INVITE の一番上の Route には `odi` があります。S-CSCF はそれを見て、前の `switch` の 2 番目に進み、その iFC の次から処理を続けます。着信者の側でも、同じ AS に `sescase=term` で同じことが起きます。
+戻ってきた INVITE の一番上の Route は S-CSCF 自身の URI で、`odi` のパラメータが付いています。S-CSCF はこの `odi` で、AS から戻った要求だと見分け、その iFC の次から処理を続けます。着信者の側でも、同じ AS に `sescase=term` で同じことが起きます。
 
 AS は受けた INVITE に自分で応答し、自分の Call-ID で新しい INVITE を送ります。そのため、1 回の通話に、Call-ID の違うダイアログが 3 つできます。これが通話の信号を読むときの要になります。ダイアログごとの両端と、キャプチャの区間ごとに見えるダイアログは、[通話のトランザクション、ダイアログ、メディアの交渉](call-signaling.md) で見ます。AS がどんなサービスを加えるかは、[アプリケーションサーバーが加えるサービス](services.md) で見ます。
 
 ## 番号を SIP URI に変える（ENUM）
 
-AS から戻った INVITE の Request-URI は、まだ `tel:+1-202-555-0102` です。この番号のままでは、どの網のどのノードに送ればよいかが分かりません。適用する iFC が残っていなければ、S-CSCF は次の部分で番号を SIP URI に変えます。
+AS から戻った INVITE の Request-URI は、まだ `tel:+1-202-555-0102` です。この番号のままでは、どの網のどのノードに送ればよいかが分かりません。適用する iFC が残っていなければ、S-CSCF は発信者の側の経路を決める関数 `routeOriginating` の次の部分で、番号を SIP URI に変えます。
 
 [internal/scscf/session.go](../../../internal/scscf/session.go)
 
@@ -114,7 +114,7 @@ LIA の Server-Name に入っているのは、UE 2 の登録を担当した S-C
 
 ## Path に沿って UE 2 へ
 
-戻ってきた INVITE の一番上の Route は、I-CSCF が入れた S-CSCF の URI で、`orig` がありません。そのため S-CSCF は、`switch` の最後の `terminating` に進み、着信者を担当する側として動きます（TS 24.229 5.4.3.3）。UE 2 の登録を見つけ、着信者の側の iFC で、もう一度 MMTel AS に送ります。AS から戻った INVITE を、S-CSCF は次のように UE 2 に向けます。
+戻ってきた INVITE の一番上の Route は、I-CSCF が入れた S-CSCF の URI です。この URI には、Service-Route のユーザー部 `orig` も、AS から戻った印の `odi` もありません。そのため S-CSCF は、この INVITE を着信者を担当する側の要求として扱います（TS 24.229 5.4.3.1、5.4.3.3）。S-CSCF が見る条件の順は [向きは一番上の Route で決まる](registration-routes.md#向きは一番上の-route-で決まる) にあります。S-CSCF は UE 2 の登録を見つけ、着信者の側の iFC で、もう一度 MMTel AS に送ります。AS から戻った INVITE を、S-CSCF は次のように UE 2 に向けます。
 
 ![着信者を担当する S-CSCF は、Request-URI を UE 2 の Contact にし、UE 2 の Path を Route に入れる](figures/05-call.term.path.svg)
 
