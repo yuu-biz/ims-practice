@@ -163,7 +163,31 @@ func (p *PCSCF) challenged(st *sip.ServerTransaction, final *sip.Message, a *sec
 
 The P-CSCF reads each WWW-Authenticate of the 401, takes `ik` and `ck` out when they are there, and writes the value again without them. The keys never travel to the phone: it can compute the same keys from its own K and RAND, so there is no need to send them. TS 24.229 5.2.2.2 item 2 has the P-CSCF forward the 401 only if it has removed `ck` and `ik`, so a 401 without the keys does not reach the phone. The clause does not say what the P-CSCF sends instead. This implementation answers 500, because it could not set up associations with the phone.
 
-Further on, the P-CSCF chooses its SPIs (the numbers that name the security associations) and protected ports, and adds them to the 401 in `Security-Server`. The protected server port is 5064. At the same time it puts temporary associations with IK and CK into the SA table, with the time to wait for the answer as their expiry (TS 33.203 7.2). The 401 reaches the phone over the same pair of ports 5060 as the REGISTER that went out.
+These are the two WWW-Authenticate lines of the 401 that reached UE 1 of the record (volte10). They come from the record that a test compares with the messages that the UEs send and receive, and `…` leaves out the lines that are not read here. The nonce changes from one run to the next; this is the value of the run that took the record.
+
+[internal/ue/testdata/messages/volte.txt](../../../internal/ue/testdata/messages/volte.txt)
+
+```text
+SIP/2.0 401 Unauthorized
+…
+WWW-Authenticate: Digest realm="scscf.ims.mnc001.mcc001.3gppnetwork.org", nonce="3EZGSdlMsNc+wB3ysIt6lJZWOsJoOQAAmLRjc4E/Vac=", algorithm=AKAv2-SHA-256, qop="auth"
+WWW-Authenticate: Digest realm="scscf.ims.mnc001.mcc001.3gppnetwork.org", nonce="3EZGSdlMsNc+wB3ysIt6lJZWOsJoOQAAmLRjc4E/Vac=", algorithm=AKAv1-MD5, qop="auth"
+```
+
+The two lines differ only in `algorithm`; `realm` and `nonce` are the same. The realm of IMS AKA is the name of the S-CSCF (TS 24.229 5.4.1.2.1A). The top line is `AKAv2-SHA-256`, which the S-CSCF prefers. Which one the phone chooses is in [The phone checks the network and answers](#the-phone-checks-the-network-and-answers). Neither line has `ik` or `ck`, because what reaches the phone is the 401 after the P-CSCF has taken the keys out.
+
+Decoded from base64, this nonce is 32 octets, which split in the order that the previous section explained (RFC 3310 3.2).
+
+| Part | Octets | Value (hexadecimal) |
+| --- | --- | --- |
+| RAND | 1 to 16 | `dc464649d94cb0d73ec01df2b08b7a94` |
+| SQN ⊕ AK of AUTN | 17 to 22 | `96563ac26839` |
+| AMF of AUTN | 23 to 24 | `0000` |
+| MAC of AUTN | 25 to 32 | `98b46373813f55a7` |
+
+volte10 of the test has the K and OPc of the Compose setup (the values of test set 1, TS 35.208 4.3.1). Computing f1 and f5 from this RAND again with these keys gives a MAC equal to the one in the table. The SQN recovered from SQN ⊕ AK has SEQ 1 and IND 1. The HSS moved SEQ and IND of SQN_HE, which starts at 0, one step each, so this is the first authentication vector of this subscriber.
+
+In the rest of `challenged`, the P-CSCF chooses its SPIs (the numbers that name the security associations) and protected ports, and adds them to the 401 in `Security-Server`. The protected server port is 5064. At the same time it puts temporary associations with IK and CK into the SA table, with the time to wait for the answer as their expiry (TS 33.203 7.2). The 401 reaches the phone over the same pair of ports 5060 as the REGISTER that went out.
 
 ### The phone checks the network and answers
 

@@ -38,15 +38,16 @@ units:
       - internal/scscf/challenge_deadline_test.go:TestRegistrationRejectsExpiredChallengeBeforeSweep
       - internal/icscf/icscf_test.go:TestFirstRegistrationChoosesAnSCSCFByCapability
       - internal/ue/ue_test.go:TestRegisterRefreshAndDeregisterThroughTheWholeIMS
+      - internal/ue/messages_test.go:TestSoftphoneRecord
     standards:
-      - TS 24.229 V18.11.0 5.4.1.2.1, 5.4.1.2.1A, 5.4.1.2.1B, 5.4.1.2.2A, 5.4.1.2.3, 5.4.1.2.3B, 5.2.2.1, 5.2.2.3, Table 7.8.1
+      - TS 24.229 V18.11.0 5.1.1.2.3, 5.1.1.5.4, 5.4.1.2.1, 5.4.1.2.1A, 5.4.1.2.1B, 5.4.1.2.2A, 5.4.1.2.3, 5.4.1.2.3B, 5.2.2.1, 5.2.2.3, Table 7.8.1
       - TS 29.228 V18.0.0 6.1.1, 6.1.1.1, 6.3, 6.7
-      - RFC 7616 3.3, 3.4, 3.4.2, 3.5
+      - RFC 7616 3.3, 3.4, 3.4.1, 3.4.2, 3.5
       - RFC 8760 2.3
       - RFC 3310 3.2, 3.3
       - RFC 4169 2.1
     evidence: [code, test]
-    verified: 2ac0dbe4b15283f91604b7592c1f65a9e109b956
+    verified: dbbf95bb19b8e49a5e55e4572e208d282122820d
   - id: registration-routes
     question:
       ja: 登録が残した Path と Service-Route を、各ノードはどの条件で使うのか
@@ -109,13 +110,18 @@ units:
     scenes: [04-registration/overview]
     code:
       - internal/scscf/scscf.go:bindingResponse
+      - internal/ue/call.go:routeSet
     tests:
       - internal/scscf/scscf_test.go:TestRegistrationWithSIPDigest
       - internal/ue/ue_test.go:TestRegisterRefreshAndDeregisterThroughTheWholeIMS
+      - internal/ue/messages_test.go:TestSoftphoneRecord
     standards:
-      - TS 24.229 V18.11.0 5.1.1.4.1, 5.4.1.2.2F
+      - TS 24.229 V18.11.0 5.1.1.2.1, 5.1.1.4.1, 5.1.2A.1.1, 5.4.1.2.2F
+      - RFC 3327 5.3
+      - RFC 3608 6.1
+      - RFC 7315 4.1.2
     evidence: [code, test]
-    verified: 5791177f3c8ebf93f1850e43572096518f8ea5e5
+    verified: dbbf95bb19b8e49a5e55e4572e208d282122820d
   - id: registration-subscriptions
     question:
       ja: 誰が登録の状態を購読し、NOTIFY は何を伝えるのか
@@ -1066,6 +1072,7 @@ units:
       - internal/scscf/scscf.go:register
       - internal/scscf/aka.go:registerAKA
       - internal/scscf/aka.go:challengeAKA
+      - internal/aka/digest.go:Nonce
       - internal/aka/aka.go:NewAuthenticationVector
       - internal/aka/usim.go:Authenticate
       - internal/pcscf/secagree.go:receiveSecAgree
@@ -1080,12 +1087,14 @@ units:
       - internal/aka/aka_test.go:TestResynchronisation
       - internal/epc/epc_test.go:TestAttachGivesTheAddressAndTheP_CSCFs
       - internal/ue/aka_ims_test.go:TestIMSAKAThroughTheWholeIMS
+      - internal/ue/messages_test.go:TestVoLTERecord
     standards:
-      - TS 24.229 V20.1.0 5.1.1.1A, 5.1.1.4.2, 5.1.1.6.2, 5.2.2.2, 5.4.1.1, 5.4.1.2.1A, 5.4.1.2.2, 5.4.1.2.2F, L.2.2.1
+      - TS 24.229 V20.1.0 5.1.1.1A, 5.1.1.4.2, 5.1.1.5.1, 5.1.1.6.2, 5.2.2.2, 5.4.1.1, 5.4.1.2.1A, 5.4.1.2.2, 5.4.1.2.2F, L.2.2.1
       - TS 29.229 6.3.9
       - TS 24.229 V18.11.0 5.4.1.2.3A, 5.4.1.2.3B
       - TS 33.203 V20.0.0 6.1.1, 6.2, 6.3, 7.1, 7.2
       - TS 33.102 V19.1.0 6.3.2, 6.3.3, C.1.1.1, C.1.1.2, C.1.2, C.2, C.3.4
+      - TS 35.208 V19.0.0 4.3.1
       - TS 24.008 10.5.6.3
       - RFC 3310 3.1, 3.2, 3.3
       - RFC 4169 2.1
@@ -1093,7 +1102,7 @@ units:
       - RFC 3329
       - GSMA IR.92 v24.0 4.4.1, 4.5
     evidence: [code, test]
-    verified: fe15775ea0822186d0b240b49dd5b2ae40961227
+    verified: dbbf95bb19b8e49a5e55e4572e208d282122820d
   - id: volte-call
     question:
       ja: VoLTE の通話で、網は音声のリソースをいつ用意し、着信側はいつ鳴り、網はどう通話を終えるのか

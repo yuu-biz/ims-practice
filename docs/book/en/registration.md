@@ -29,7 +29,7 @@ A VoLTE phone registers with IMS-AKA, which uses the keys of the USIM. The three
 
 From the UE, the exchange is four messages: REGISTER, 401, REGISTER and 200 OK. Both REGISTERs pass the P-CSCF and the I-CSCF to reach the S-CSCF, and the 401 and the 200 OK take the same path back. Inside the network, the HSS is asked four times: two UARs from the I-CSCF, which asks for the serving S-CSCF, and one MAR and one SAR from the S-CSCF, which asks for the authentication data and then reports the registration.
 
-The table under the figure has the main headers of the 200 OK that the S-CSCF sends. What registration settled comes back to the UE as values of this 200 OK: the place in the Contact and its expiry, the routes in Path and Service-Route, and the identities registered together in P-Associated-URI. The `rspauth` in Authentication-Info proves that the network side is genuine too.
+The table under the figure has the main headers of the 200 OK that the S-CSCF sends. What registration settled comes back to the UE as values of this 200 OK: the place in the Contact and its expiry, the routes in Path and Service-Route, and the identities registered together in P-Associated-URI. The `rspauth` in Authentication-Info proves that the network side is genuine too. `nonce=N1` of the 401 in the figure is a value made up for the explanation. The real value of the record is in [Why a UE sends REGISTER twice](registration-two-registers.md#the-whole-exchange).
 
 | What is settled | What carries it | The node that decides | The node that stores it |
 | --- | --- | --- | --- |
@@ -55,12 +55,37 @@ What the HSS and the S-CSCF record during this exchange, what happens with a wro
 
 ## The routes of later requests
 
-Registration settles one route for each direction of the new requests that come later. Path is the route of requests to the UE, and Service-Route is the route of requests from the UE ([The first registration](first-registration.md) explains what they mean). In this setup they are these.
+Registration settles one route for each direction of the new requests that come later. Path is the route of requests to the UE, and Service-Route is the route of requests from the UE ([The first registration](first-registration.md) explains what they mean). These are lines of the 200 OK that reached the softphone UE 1 (`ue` of Compose). They come from the record that a test compares with the messages that the UEs send and receive, and `…` leaves out the lines that are not read here.
 
-| Route | Its value in this setup | The node that makes it | The node that stores it | The requests that use it |
-| --- | --- | --- | --- | --- |
-| Path | `<sip:term@pcscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>` | The P-CSCF puts it in the REGISTER | The S-CSCF stores it with the binding | An INVITE for this UE. The S-CSCF sets the Request-URI to the Contact, puts the Path in the Route, and sends it through the P-CSCF that the UE registered through |
-| Service-Route | `<sip:orig@scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>` | The S-CSCF puts it in the 200 OK | The UE (the P-CSCF records it too) | An outgoing INVITE or a SUBSCRIBE of the UE. The UE lists the Service-Route after the P-CSCF, and the request reaches the UE's own S-CSCF without passing the I-CSCF |
+[internal/ue/testdata/messages/softphone.txt](../../../internal/ue/testdata/messages/softphone.txt)
+
+```text
+SIP/2.0 200 OK
+…
+CSeq: 2 REGISTER
+Path: <sip:term@pcscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+Service-Route: <sip:orig@scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+P-Associated-URI: <sip:+12025550101@ims.mnc001.mcc001.3gppnetwork.org>
+P-Associated-URI: <tel:+12025550101>
+```
+
+The INVITE that UE 1 sent after registering has these two Routes.
+
+[internal/ue/testdata/messages/softphone.txt](../../../internal/ue/testdata/messages/softphone.txt)
+
+```text
+INVITE tel:+12025550102 SIP/2.0
+…
+Route: <sip:pcscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+Route: <sip:orig@scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
+```
+
+The Path of the 200 OK is the value that the P-CSCF put in the REGISTER, which the S-CSCF stored and copied into its answer (RFC 3327 5.3, TS 24.229 5.4.1.2.2F). The value of the Service-Route is the same as the second Route of the INVITE. The UE stores the Service-Route of the 200 OK (TS 24.229 5.1.1.2.1), and in the Route of a new request it lists that value after the URI of the P-CSCF (TS 24.229 5.1.2A.1.1, RFC 3608 6.1). The port of the P-CSCF in the first Route is 5060 because, with SIP Digest without TLS, the UE uses the unprotected server port of the P-CSCF that it registered through (5.1.2A.1.1). What the two routes do is this.
+
+| Route | The node that makes it | The node that stores it | The requests that use it |
+| --- | --- | --- | --- |
+| Path | The P-CSCF puts it in the REGISTER | The S-CSCF stores it with the binding | An INVITE for this UE. The S-CSCF sets the Request-URI to the Contact, puts the Path in the Route, and sends it through the P-CSCF that the UE registered through |
+| Service-Route | The S-CSCF puts it in the 200 OK | The UE (the P-CSCF records it too) | An outgoing INVITE or a SUBSCRIBE of the UE. The request reaches the UE's own S-CSCF without passing the I-CSCF |
 
 Neither is the way back of the answer to the REGISTER just sent (Via). The user parts `term` and `orig` are marks by which the receiver tells the direction of a request. Who makes which value, and which request uses it under which condition, is in [Which request follows Path and which follows Service-Route](registration-routes.md).
 
@@ -78,7 +103,7 @@ The S-CSCF gets the user profile from the HSS in the answer to the SAR (the SAA)
 		}
 ```
 
-`reg.NonBarredIdentities()` returns the identities of the set that are not barred, with the default identity first (TS 24.229 5.4.1.2.2F). A barred identity is not listed. The UE takes the first P-Associated-URI as its default identity and uses it in requests such as its subscription.
+`reg.NonBarredIdentities()` returns the identities of the set that are not barred, with the default identity first (TS 24.229 5.4.1.2.2F). A barred identity is not listed. The UE takes the first P-Associated-URI as its default identity and uses it in requests such as its subscription. The two P-Associated-URIs of the 200 OK in [The routes of later requests](#the-routes-of-later-requests) are this set. The first line is the SIP URI of the default identity, and the second the tel URI of the telephone number. P-Associated-URI is the header that lists the URIs associated with the identity registered (RFC 7315 4.1.2).
 
 ## What follows registration
 
@@ -103,8 +128,9 @@ These are in [Refresh, deregistration, subscription and removal by the network](
 
 - `TestRegistrationWithSIPDigest` in `internal/scscf/scscf_test.go`. The first REGISTER gets a 401, and the 200 OK to the REGISTER that answers carries the Service-Route, the P-Associated-URI, the Path, a Contact with `expires=3600` and the right `rspauth`. Then a deregistration with `ip-assoc-yes` gets a 200 OK without a new challenge, and the SARs that reach the HSS are `REGISTRATION` and USER_DEREGISTRATION.
 - `TestRegisterRefreshAndDeregisterThroughTheWholeIMS` in `internal/ue/ue_test.go`. It runs every node from the P-CSCF to the HSS in one process, and registration, re-registration and deregistration go through.
+- `TestSoftphoneRecord` in `internal/ue/messages_test.go`. Two softphones with the identities of Compose register through the whole IMS and one calls the other, and the messages that the UEs send and receive are compared with the record that this chapter quotes. The values that change from one run to the next are hidden before the comparison.
 
-Both pass as Go tests of this repository. The figure is a diagram of how this setup behaves, drawn from the guide. It is not a capture. The values of the table of routes are those of the `deploy/compose` configuration.
+All of them pass as Go tests of this repository. The figure is a diagram of how this setup behaves, drawn from the guide. It is not a capture.
 
 ## Seeing it in the guides and slides
 
