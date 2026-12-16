@@ -6,7 +6,7 @@ Go の入門書ではありません。抜き出しの意味を追うのに要�
 
 ## この付録で扱うもの
 
-Go の版は、リポジトリの `go.mod` にある 1.27.4 です。抜き出しは、どれもリポジトリにあるファイルの行そのままです。順に、コードの形（パッケージ、名前、試験のファイル）、毎ページで出会う書き方（構造体、インタフェース、エラー、context、goroutine、ロック、バイト列）、試験の読み方、仕様の形をしたパッケージのたどり方を扱います。
+Go の版は、リポジトリの `go.mod` にある 1.27.4 です。抜き出しは、どれもリポジトリにあるファイルの行そのままです。順に、コードの形（パッケージ、名前）、毎ページで出会う書き方（構造体、インタフェース、エラー、context、goroutine、ロック、ジェネリクス、バイト列）、試験のファイルの読み方、仕様の用語から型へのたどり方を扱います。
 
 ## ディレクトリ 1 つがパッケージ 1 つ
 
@@ -65,7 +65,7 @@ type Packet struct {
 func (r *DTMFReceiver) Report(timestamp uint32, e TelephoneEvent) (rune, bool) {
 ```
 
-`(r *DTMFReceiver)` はポインタの受け手です。メソッドは `r` が指す値、つまりそれまでに受け取った報告を変えます。後の節の `func (p Packet) Marshal() []byte` は値の受け手で、`p` のコピーの上で動きます。何も変えないので、コピーで足ります。
+`(r *DTMFReceiver)` はポインタの受け手です。メソッドは `r` が指す値、つまりそれまでに受け取った報告を変えます。「バイト列を組み立てる」の節の `func (p Packet) Marshal() []byte` は値の受け手で、`p` のコピーの上で動きます。何も変えないので、コピーで足ります。
 
 役割もメソッドで書きます。S-CSCF は `*SCSCF` 型の値で、SIP Digest の 401 を返すのは、そのメソッド `challenge` の最後の行です。
 
@@ -373,7 +373,7 @@ func TestRoundTrip(t *testing.T) {
 
 ### IMS 全体を 1 つのプロセスで動かす試験
 
-`internal/ue` の試験は、P-CSCF、I-CSCF、S-CSCF、HSS を 1 つのプロセスの中で動かし、UE シミュレータで登録と通話を確かめます。`internal/ue/ue_test.go` の `TestRegisterRefreshAndDeregisterThroughTheWholeIMS` は、登録、再登録、登録の解除を順に行います。`internal/ipsmgw` の試験は、同じ方法で SMS を確かめます。章の「この説明の根拠」に挙げる試験の多くは、この形か、1 つの役割を試験用の相手役と組み合わせた形です。
+`internal/ue` の試験は、P-CSCF、I-CSCF、S-CSCF、HSS を 1 つのプロセスの中で動かし、UE シミュレータで登録と通話を確かめます。`internal/ue/ue_test.go` の `TestRegisterRefreshAndDeregisterThroughTheWholeIMS` は、登録、再登録、登録の解除を順に行います。`internal/ipsmgw` の試験は、同じ方法で SMS を確かめます。章の「試験で確かめていること」に挙げる試験の多くは、この形か、1 つの役割を試験用の相手役と組み合わせた形です。
 
 ## 仕様の用語から型へ
 
