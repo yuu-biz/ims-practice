@@ -652,7 +652,7 @@ With preconditions, the offer and answer of the 183 only make the new parameters
 
 ## Run it
 
-`scripts/e2e-volte.sh` does everything in this guide and checks each message in the capture, in order. It leaves the capture in `captures/`, the frames of the registrations, the calls, Rx and the EPC stub's API in `e2e-out/volte-ladder.txt`, the AMR-WB recordings in `captures/volte-*.amr`, and the logs of the UEs, with what a UE on the host heard, in `e2e-out/`. It takes about two minutes.
+`scripts/e2e-volte.sh` does everything in this guide and checks each message in the capture, in order. It leaves the capture in `captures/`, the frames of the registrations, the calls, Rx and the EPC stub's API in `e2e-out/volte-ladder.txt`, the AMR-WB recordings in `captures/volte10-sent.amr` and `captures/volte12-received.amr`, and the logs of the UEs, with what a UE on the host heard, in `e2e-out/`. It takes about two minutes.
 
 `scripts/e2e-esp.sh` runs a registration and a call with IPsec ESP on the signalling between the UEs and the P-CSCF, and checks the security associations in the kernel as well as the capture. [The same agreement with ESP](#the-same-agreement-with-esp) says how to start that deployment by hand and how to read what it captures.
 

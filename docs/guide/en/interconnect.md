@@ -969,7 +969,7 @@ The TrGW reports nothing to the IBCF by itself, so a call whose TrGW context is 
 ## Clean up
 
 ```sh
-docker compose -f compose.yaml -f deploy/interconnect/compose.yaml --profile ue --profile phones --profile volte down -v --remove-orphans
+docker compose -f compose.yaml -f deploy/interconnect/compose.yaml --profile ue --profile phones --profile volte --profile oss down -v --remove-orphans
 ```
 
 This stops the nodes and the UEs of every profile and keeps the images, so the next guide starts without a new build. To delete the images as well, see [Stop the system](capture.md#stop-the-system).

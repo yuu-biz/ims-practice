@@ -652,7 +652,7 @@ UE -> peer  ACK
 
 ## 動かしてみる
 
-`scripts/e2e-volte.sh` は、この手順書のことをすべて行い、キャプチャで各メッセージを順に確かめます。キャプチャは `captures/` に、登録、通話、Rx、EPC スタブの API のフレームは `e2e-out/volte-ladder.txt` に、AMR-WB の録音は `captures/volte-*.amr` に、UE のログと、手元の機械の UE が聞いたものは `e2e-out/` に残ります。かかる時間は 2 分ほどです。
+`scripts/e2e-volte.sh` は、この手順書のことをすべて行い、キャプチャで各メッセージを順に確かめます。キャプチャは `captures/` に、登録、通話、Rx、EPC スタブの API のフレームは `e2e-out/volte-ladder.txt` に、AMR-WB の録音は `captures/volte10-sent.amr` と `captures/volte12-received.amr` に、UE のログと、手元の機械の UE が聞いたものは `e2e-out/` に残ります。かかる時間は 2 分ほどです。
 
 `scripts/e2e-esp.sh` は、UE と P-CSCF のあいだの信号に IPsec の ESP をかけて登録と通話を行い、キャプチャに加えてカーネルのセキュリティアソシエーションも確かめます。その構成を手で起動する方法と、取れたキャプチャの読み方は、[ESP をかけた sec-agree](#esp-をかけた-sec-agree)にあります。
 
