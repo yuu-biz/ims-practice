@@ -208,7 +208,7 @@ IP-SM-GW が Timer F（32 秒）のあいだに MESSAGE に応答しないか、
 | `PUT /sms-memory` に `{"full": true}` | 着信したショートメッセージを入れるメモリが無くなる。蓄えるはずのショートメッセージには、RP-Cause 22（メモリの容量を超えた）と TP-FCS `0xd3` を入れた RP-ERROR を返し、中身を残さない。status report は蓄えないので、そのまま届く。最初に断ったときから、UE は網へ知らせを送るべき状態になる。 |
 | `PUT /sms-memory` に `{"full": false}` | メモリが戻る。送るべき知らせがあれば、すぐに送る。蓄えられなかったショートメッセージを運んできた IP-SM-GW へ、RP-SMMA を MESSAGE で送る。IP-SM-GW のアドレスをまだ知らないときは、SC の PSI へ送る（TS 24.341 5.3.2.5）。続きは[メモリが戻ったことの知らせの行方](#メモリが戻ったことの知らせの行方)。 |
 | `POST /sms-memory/notify` | 送るべきものの有無にかかわらず、知らせをもう 1 つ送る。RP-MR はそれ専用のものになる（TS 24.011 6.3.3.1.3）。携帯電話が、応答の返らなかった知らせを送り直すときの動きで、網がすでに応答した知らせも、もう一度送れる。 |
-| `PUT /sms-availability` に `{"available": false}` | ショートメッセージを受け取らなくなる。ショートメッセージを運んできた MESSAGE には 480（Temporarily Unavailable、RFC 3261 21.4.18）で応答し、delivery report を送らない。この応答は、相手には届いたが、その要求を受けられない状態にあることを表す。続きは[受け取らない UE への配達を IP-SM-GW が SC に伝える](#受け取らない-ue-への配達を-ip-sm-gw-が-sc-に伝える)。 |
+| `PUT /sms-availability` に `{"available": false}` | ショートメッセージを受け取らなくなる。ショートメッセージを運んできた MESSAGE には 480（Temporarily Unavailable、RFC 3261 21.4.18）で応答し、delivery report を送らない。ここでは MESSAGE が UE 2 まで届き、UE 2 自身が 480 を返す。480 は受信者が今は要求を受けられないことを表し、有効な転送先を持たないプロキシも返すので、480 だけでは UE に届いたとは言えない。続きは[受け取らない UE への配達を IP-SM-GW が SC に伝える](#受け取らない-ue-への配達を-ip-sm-gw-が-sc-に伝える)。 |
 
 どの要求も、そのあとの状態を返します。たとえば `{"available": true, "memory_full": false, "memory_capacity_exceeded_notification": true}` です。最後の項目は、携帯電話が (U)SIM に持つ、メモリの容量を超えたことを知らせるためのフラグです（TS 23.040 10.3）。UE は、メモリ不足でショートメッセージを断ったときにこれを立て、知らせに応答が返ったときに下ろします。制御 API をポート 8091 に置いた UE なら、通話の手順書と同じ形で次のように送ります。
 
@@ -584,8 +584,8 @@ UE 2 の制御 API に `PUT /sms-availability` で `{"available": false}` を送
   |         |         |<------------------|         |  RDA
 ```
 
-- **A1 から A2.** 配達は上の手順 8 と同じで、UE 2 までは同じように進みます。UE 2 は **480（Temporarily Unavailable）** で応答します。相手には届いたが、その状態では要求を受けられないという意味です（TS 24.341 5.3.3.4.2）。delivery report は送りません。
-- **A3.** TS 29.311 6.1.4.4.1 は 480 を、不在の加入者を表す MAP のユーザーエラーに対応づけます。TS 29.338 7.3.3 はそれを TFA の **DIAMETER_ERROR_ABSENT_USER（5550）** で運びます。IMS での配達が失敗したことを知っているのはこのノードだけなので、IP-SM-GW は自分の UE-Not-Reachable-for-IP（UNRI）も立てます（TS 23.040 2.1.1）。
+- **A1 から A2.** 配達は上の手順 8 と同じで、MESSAGE は UE 2 まで届きます。受け取らない状態の UE 2 が **480（Temporarily Unavailable）** で応答します。delivery report は送りません。480 は受信者が今は要求を受けられないことを表す応答で、利用者を知っていても今は有効な転送先を持たないプロキシやリダイレクトサーバーも返します（RFC 3261 21.4.18）。上の手順 9 の S-CSCF も、`+g.3gpp.smsip` を登録していない UE には 480 を返します。この 480 を UE 2 が作ったことは、キャプチャで最初の 480 が UE 2 から P-CSCF への区間に現れることで分かります。
+- **A3.** IP-SM-GW は、MESSAGE で配達できなかったとき、TS 29.311 6.1.4.4.1 に従って SC に結果を返します（TS 24.341 5.3.3.4.2）。TS 29.311 6.1.4.4.1 は 480 を、不在の加入者を表す MAP のユーザーエラーに対応づけます。TS 29.338 7.3.3 はそれを TFA の **DIAMETER_ERROR_ABSENT_USER（5550）** で運びます。IMS での配達が失敗したことを知っているのはこのノードだけなので、IP-SM-GW は自分の UE-Not-Reachable-for-IP（UNRI）も立てます（TS 23.040 2.1.1）。
 - **A4.** TFA を返したあとで、IP-SM-GW は **Report-SM-Delivery-Status**（RDR、S6c のコマンド 8388649）で HSS に伝えます。`IP-SM-GW-SM-Delivery-Outcome` の `SM-Delivery-Cause` は ABSENT_USER です（TS 23.204 6.5a の手順 17、TS 29.338 5.2.3.3、5.3.3.19）。HSS は TFR の SC のアドレスを MWD に入れ、自分の UNRI を立てます（TS 23.040 3.2.6）。
 
   SC も SMS-GMSC として、同じ失敗を RDR で伝えます（TS 29.338 5.2.3.2、TS 23.040 3.2.8）。HSS はこれに 2001 で応答し、何も変えません。この報告の `IP-SM-GW-SM-Delivery-Outcome` が示すとおり IP-SM-GW を通った配達なので、HSS は SMS-GMSC の代わりに IP-SM-GW の報告を受けるからです（TS 23.204 6.5a の手順 19、5.3.2）。2 つの報告は、どちらが先に来ることもあります。

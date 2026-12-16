@@ -348,7 +348,7 @@ var failedMessageOutcomes = map[int]Outcome{
 | 受け取らない | MESSAGE に 480（Temporarily Unavailable） | DIAMETER_ERROR_ABSENT_USER（5550） | ABSENT_USER | UNRI |
 | メモリに空きが無い | MESSAGE に 200、続けて RP-Cause 22 の RP-ERROR | DIAMETER_ERROR_SM_DELIVERY_FAILURE（5555）と MEMORY_CAPACITY_EXCEEDED | UE_MEMORY_CAPACITY_EXCEEDED | MCEF |
 
-480 は「相手には届いたが、その状態では要求を受けられない」という意味です。IP-SM-GW はこれを不在の加入者として SC に伝え（TS 24.341 5.3.3.4.2、TS 29.311 6.1.4.4.1、TS 29.338 7.3.3）、自分の UNRI（UE-Not-Reachable-for-IP）も立てます。メモリに空きが無いときに HSS が立てる MCEF は、MobileStationMemoryCapacityExceededFlag（端末のメモリがいっぱいで配達できなかったという印）です（TS 23.040 3.2.6）。IMS での配達が失敗したことを知っているのは IP-SM-GW だけなので、UE が戻ったときに知らせるのも IP-SM-GW です。
+480 は、受信者が今は要求を受けられないことを表す応答です。返すのは UE だけではありません。利用者を知っていても今は有効な転送先を持たないプロキシやリダイレクトサーバーも 480 を返します（RFC 3261 21.4.18）。この章で前に見たとおり、`+g.3gpp.smsip` を登録していない UE への MESSAGE にも、S-CSCF が 480 を返します。そのため、キャプチャに 480 があるだけでは、MESSAGE が UE に届いたとは言えません。途中のプロキシは応答をそのまま中継するので、どのノードが 480 を作ったかは、その応答が最初に現れる区間で確かめます。このシナリオでは、MESSAGE は UE 2 まで届き、受け取らない状態にした UE 2 自身が 480 を返します（`internal/ue/sms.go` の `receiveRPData`）。IP-SM-GW は、480 をどのノードが返したかを区別せずに、不在の加入者として SC に伝え（TS 24.341 5.3.3.4.2、TS 29.311 6.1.4.4.1、TS 29.338 7.3.3）、自分の UNRI（UE-Not-Reachable-for-IP）も立てます。メモリに空きが無いときに HSS が立てる MCEF は、MobileStationMemoryCapacityExceededFlag（端末のメモリがいっぱいで配達できなかったという印）です（TS 23.040 3.2.6）。IMS での配達が失敗したことを知っているのは IP-SM-GW だけなので、UE が戻ったときに知らせるのも IP-SM-GW です。
 
 SC は、どちらの失敗も一時的なものとして扱い、ショートメッセージを預かったままにします。HSS に伝えるのは IP-SM-GW です。TFA を返したあとで、配達がどう終わったかを Report-SM-Delivery-Status（RDR、S6c）で報告します（TS 23.204 6.5a の手順 17、TS 29.338 5.2.3）。報告の `SM-Delivery-Cause` は、次の表で決まります。
 

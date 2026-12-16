@@ -2652,7 +2652,7 @@ steps:
     active: a2-ue2-p
     checkpoint: true
     text: |
-      By the way of step 8, without the LIR of the I-CSCF. A 480 means that UE 2 was reached, but its state does not allow the request.
+      By the way of step 8, without the LIR of the I-CSCF. The MESSAGE reaches UE 2, and UE 2 itself, set to take no short messages, answers 480. A proxy with no forwarding location answers 480 too, so the hop where it first appears shows the node that made it.
       No delivery report follows.
   - id: tfa
     title: The IP-SM-GW answers absent user (A3)
@@ -2710,7 +2710,7 @@ SC <-> HSS: RDR, RDA // A4, ignored by the HSS
 
 | Step | What to see |
 | --- | --- |
-| A2 | 480 (Temporarily Unavailable): UE 2 was reached, but its state does not allow the request. No delivery report follows. |
+| A2 | 480 (Temporarily Unavailable), sent by UE 2 itself. A proxy sends 480 too. No delivery report follows. |
 | A3 | DIAMETER_ERROR_ABSENT_USER (5550) in the TFA. The IP-SM-GW raises its own UNRI for UE 2. |
 | A4 | The IP-SM-GW reports after the TFA: `SM-Delivery-Cause` ABSENT_USER. The HSS puts the SC's address in the MWD and sets UNRI, and names no serving node in an SRA while UNRI is set. The SC's RDR gets 2001 and changes nothing. |
 
