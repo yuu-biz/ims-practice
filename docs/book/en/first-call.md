@@ -6,7 +6,7 @@ In this chapter, UE 1 (+1 202 555 0101) calls UE 2 (+1 202 555 0102) by number. 
 
 ## Signalling is made of requests and responses
 
-SIP, the signalling of IMS, is made of requests and responses. The party that receives a request returns progress in provisional responses, 1xx, and the outcome in a final response, 2xx or above. The main ones of a call are these:
+IMS carries its signalling in the messages of a protocol called SIP (Session Initiation Protocol). In this chapter, a session is one call. There are two kinds of message: one that asks for something is a request, and one returned to it is a response. The party that receives a request returns progress in provisional responses, 1xx, and the outcome in a final response, 2xx or above. The main ones of a call are these:
 
 | Message | Kind | Meaning |
 | --- | --- | --- |
@@ -23,7 +23,36 @@ One request and the responses to it make a transaction (RFC 3261 17). The relati
 
 ![A sequence diagram with three vertical lines, UE 1, IMS and UE 2. UE 1 sends an INVITE with the offer, IMS returns 100 Trying and delivers the INVITE to UE 2. UE 2's 180 Ringing comes back to UE 1, and when UE 2 answers a 200 OK with the answer comes back. When UE 1 sends the ACK, the voice flows both ways between the two phones. A BYE from UE 1 and UE 2's 200 OK end it. The voice lines do not go through the line of IMS](illustrations/call-sequence.svg)
 
-1. **INVITE.** UE 1 sends an INVITE addressed to the callee's number. In it are the IP address and port at which UE 1 receives voice, and the codecs it can use, written in a format called SDP in the body of the INVITE. This is the offer (RFC 3264 5).
+The figure draws the nodes inside IMS as one vertical line, and leaves out the provisional response 183 Session Progress and PRACK, the request that tells that a reliable provisional response arrived. In a call between this implementation's UEs, UE 2 returns a 183 before the 180 Ringing and puts the answer in that 183. UE 1 returns a PRACK to the 183 and another to the 180. [Transactions, dialogs and media negotiation in a call](call-signaling.md) explains the two that are left out. This chapter explains the form with fewer round trips, in which the answer goes in the 200 OK.
+
+The INVITE that UE 1 sends first is a message written in text. Below are only the lines this chapter looks at, taken from the record of the INVITE that this implementation's softphone-type UE 1 sends. `…` marks the lines left out. The addresses are those of the Compose configuration, and the port changes with each call.
+
+[internal/ue/testdata/messages/softphone.txt](../../../internal/ue/testdata/messages/softphone.txt)
+
+```text
+INVITE tel:+12025550102 SIP/2.0
+…
+Content-Type: application/sdp
+…
+
+…
+c=IN IP4 172.28.0.100
+…
+m=audio 46382 RTP/AVP 0 101
+…
+a=rtpmap:0 PCMU/8000
+a=rtpmap:101 telephone-event/8000
+```
+
+Above the empty line are the SIP headers, below it the body. `Content-Type` says that the body is in a format called SDP (Session Description Protocol).
+
+- **The first line**: the kind of request, INVITE, and where it goes. That is the number the user of UE 1 dialled, written from the country code.
+- **The `c=` line**: the IP address at which UE 1 receives voice (RFC 8866 5.7). It is the value as UE 1 sent it; in this configuration the P-CSCF rewrites it on the way (a later section explains this).
+- **The `m=` line**: the port 46382 at which UE 1 receives voice, and the numbers of the codecs it can use (RFC 8866 5.14). Number 0 is PCMU, as the `a=rtpmap` line says: the μ-law of G.711 from [What voice becomes inside the network](voice-as-data.md). Number 101 is not a voice codec but telephone-event, which carries the digits pressed during a call.
+
+From this INVITE to the start of the call, it goes in this order.
+
+1. **INVITE.** UE 1 sends an INVITE addressed to the callee's number. In the SDP of the body, it proposes to the other party the IP address and port at which it receives voice, and the codecs it can use. This is the offer (RFC 3264 5).
 2. **100 Trying.** Equipment that receives the INVITE returns 100 Trying at once, so that UE 1 does not resend the INVITE even if finding the callee takes time.
 3. **Finding the callee.** IMS carries the INVITE to UE 2. The next section looks at the way it goes.
 4. **180 Ringing.** When UE 2 starts ringing, a 180 Ringing comes back to UE 1, and the user of UE 1 hears ringing.
@@ -31,7 +60,7 @@ One request and the responses to it make a transaction (RFC 3261 17). The relati
 6. **ACK.** UE 1 sends an ACK to say the 200 OK arrived.
 7. **Voice.** Each phone starts sending RTP, in the chosen codec, to the address and port that the other wrote in its SDP.
 
-What decided where the voice goes was the offer and answer of steps 1 and 5. The `c=` line of SDP gives the address that receives (RFC 8866 5.7), the `m=` line the port and codecs (RFC 8866 5.14). "The signalling decides the path of the voice" means these two values.
+What decided where the voice goes was the offer of step 1 and the answer of step 5. UE 1 tells where it receives in the `c=` and `m=` lines of the INVITE, and UE 2 returns where it receives in the same two lines of the answer. "The signalling decides the path of the voice" means, concretely, that the two phones tell each other the values of these two lines.
 
 ## The way the INVITE goes
 
@@ -53,7 +82,7 @@ The INVITE went from CSCF to application server and on, but the voice does not t
 
 ![RTP goes from UE 1 to the media relay node, through two contexts inside the relay node, to UE 2; it does not go through any CSCF](figures/05-call.media.deliver.svg)
 
-In this configuration, the P-CSCF rewrites the address in the SDP of the INVITE and the 200 OK to that of a media relay node it controls. RTP therefore flows between the UEs and the media relay node, and through no CSCF. Each time an INVITE with an offer passes a P-CSCF, the P-CSCF makes one relay context in the relay node: a setting that joins a way in and out towards the phone with one towards the network. The INVITE passes a P-CSCF once on the caller's side and once on the callee's side, so the RTP in the figure goes through two contexts. In a network without a relay node, RTP flows directly between the two phones. Either way, the SDP decides the path of the voice and the CSCFs handle only signalling.
+In this configuration, the answer goes in the 183, not in the 200 OK. The P-CSCF rewrites the address in the SDP of the INVITE and the 183 to that of a media relay node it controls. RTP therefore flows between the UEs and the media relay node, and through no CSCF. Each time an INVITE with an offer passes a P-CSCF, the P-CSCF makes one relay context in the relay node: a setting that joins a way in and out towards the phone with one towards the network. The INVITE passes a P-CSCF once on the caller's side and once on the callee's side, so the RTP in the figure goes through two contexts. In a network without a relay node, RTP flows directly between the two phones. Either way, the SDP decides the path of the voice and the CSCFs handle only signalling.
 
 In a VoLTE network there is one more preparation. The P-CSCF reads the flow of voice from the SDP and makes the packet core set up a dedicated bearer for it ([The path from a phone to the other end](network-layers.md)). In a call between two VoLTE phones, the callee is not rung until these paths are in place on both sides, so that the voice does not break up after the ringing. 2.4.1 of GSMA IR.92 (v24.0) covers the SIP procedure for that, preconditions.
 

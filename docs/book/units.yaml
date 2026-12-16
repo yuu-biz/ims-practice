@@ -1468,6 +1468,7 @@ units:
       - internal/scscf/session.go:routeTerminating
     tests:
       - internal/ue/call_test.go:TestCallThroughTheWholeIMS
+      - internal/ue/messages_test.go:TestSoftphoneRecord
       - internal/icscf/icscf_test.go:TestCallToAnUnregisteredCalleeGets480
       - internal/scscf/session_test.go:TestTerminatingCallAfterTheExpiryDoesNotGoToTheContact
     standards:
@@ -1476,4 +1477,4 @@ units:
       - RFC 8866 5.7, 5.14
       - GSMA IR.92 v24.0 2.4.1
     evidence: [code, test, standard, illustration]
-    verified: 5791177f3c8ebf93f1850e43572096518f8ea5e5
+    verified: 8386365c203346d1ac29ea271a7eec604a2f7b3f
