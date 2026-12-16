@@ -51,7 +51,7 @@ func Zenn(b *Book, lang, out, repository string) ([]string, error) {
 			if err != nil {
 				return nil, fmt.Errorf("cannot read %s at %s: %w", e.File, commit, err)
 			}
-			if !deck.ContainsRun(deck.CodeLines(string(text)), e.Code) {
+			if !deck.Quotes(deck.CodeLines(string(text)), e.Code) {
 				problems = append(problems, fmt.Sprintf("%s:%d: the excerpt that starts %q is not in %s at %s", c.Path, e.Line, firstLine(e.Code), e.File, commit))
 			}
 		}

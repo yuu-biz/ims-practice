@@ -12,7 +12,8 @@
 //     it; the check fails when it is not the drawing of that step.
 //   - An excerpt is a code block right below a paragraph that is nothing
 //     but a link to a file, as in the decks: its lines have to be lines
-//     of that file, one after another.
+//     of that file, one after another, but for what it leaves out with
+//     "…" (deck.Quotes).
 //   - A link to another chapter is a link to its file.
 package book
 
