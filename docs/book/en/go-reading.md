@@ -6,7 +6,7 @@ It is not an introduction to Go. It explains only what is needed to follow the e
 
 ## What this appendix covers
 
-The version of Go is 1.27.4, as in the `go.mod` of the repository. Every excerpt is the lines of a file of the repository as they are. In order, the appendix takes the shape of the code (packages, names, test files), what you meet on every page (structs, interfaces, errors, context, goroutines, locks, bytes), how to read the tests, and how to follow a package shaped like its specification.
+The version of Go is 1.27.4, as in the `go.mod` of the repository. Every excerpt is the lines of a file of the repository as they are. In order, the appendix takes the shape of the code (packages, names), what you meet on every page (structs, interfaces, errors, context, goroutines, locks, generics, bytes), how to read the test files, and how to go from the term in the specification to the type.
 
 ## One directory, one package
 
@@ -65,7 +65,7 @@ type Packet struct {
 func (r *DTMFReceiver) Report(timestamp uint32, e TelephoneEvent) (rune, bool) {
 ```
 
-`(r *DTMFReceiver)` is a pointer receiver: the method changes what `r` points to, the reports received so far. `func (p Packet) Marshal() []byte`, in a later section, has a value receiver and works on a copy of `p`. It changes nothing, so a copy is enough.
+`(r *DTMFReceiver)` is a pointer receiver: the method changes what `r` points to, the reports received so far. `func (p Packet) Marshal() []byte`, in the section on building bytes, has a value receiver and works on a copy of `p`. It changes nothing, so a copy is enough.
 
 A role is written with methods too. The S-CSCF is a value of type `*SCSCF`, and the 401 of SIP Digest comes from the last lines of its method `challenge`.
 
@@ -373,7 +373,7 @@ The row for RP-SMMA, for example, is the line below. It is an example for the ex
 
 ### A test that runs the whole IMS in one process
 
-The tests of `internal/ue` run the P-CSCF, the I-CSCF, the S-CSCF and the HSS in one process, and check registration and calls with the UE simulator. `TestRegisterRefreshAndDeregisterThroughTheWholeIMS` in `internal/ue/ue_test.go` registers, re-registers and deregisters in turn. The tests of `internal/ipsmgw` check SMS in the same way. Many of the tests named under "What this explanation rests on" in the chapters take this form, or that of one role with a test peer.
+The tests of `internal/ue` run the P-CSCF, the I-CSCF, the S-CSCF and the HSS in one process, and check registration and calls with the UE simulator. `TestRegisterRefreshAndDeregisterThroughTheWholeIMS` in `internal/ue/ue_test.go` registers, re-registers and deregisters in turn. The tests of `internal/ipsmgw` check SMS in the same way. Many of the tests named under "What the tests check" in the chapters take this form, or that of one role with a test peer.
 
 ## From the term in the specification to the type
 
