@@ -475,6 +475,9 @@
 | IMS-AKA の最初の REGISTER と 401（1〜6） | ヘッダを「足す」を、Book と同じ「追加する」に改めた。セルの意味は変えていない | 訂正 |  | `` `ik` と `ck` を外し、`Security-Server` を足す。 `` |
 | IMS-AKA で網を確かめて答える（7〜12） | Security-Server を「写す」を、Book と同じ「コピーする」に改めた。セルの意味は変えていない | 訂正 |  | `` `Security-Verify` に Security-Server を写す。RES で計算した response。 `` |
 | 通話のメディアの AAR | 表の語を、Book と手順書の日本語版でそろえた語に改めた（offer と answer をオファーとアンサーに）。スライドの中身は変えていない | 訂正 |  | `INITIAL_REQUEST。以後の offer と answer は UPDATE_REQUEST` `offer と answer の m= の行と属性` |
+| ims-model | 183 のアンサーの `m=` のポートを、記録（`internal/ue/testdata/messages/volte.txt`）の 36010 に直した。前の 60734 は別の実行の値だった。ポートは実行のたびに変わるので、そう書き添えた | 訂正 |  | `m=audio 60734 RTP/AVP 96 100` |
+| プリコンディション（資源がそろうまで鳴らさない） | 183 の `Require: 100rel, precondition` を、記録のとおり `Require: precondition` と `Require: 100rel` の 2 行に直した。意味は同じで、行の形だけが記録と違っていた | 訂正 | `slides/decks/ja/09-volte.md#プリコンディションリソースがそろうまで鳴らさない` | `Require: 100rel, precondition` |
+| コーデックの offer と answer | オファーの `m=` のポートを 53946 から記録の 46524 に、アンサーのポートを 60734 から 36010 に直した。前の値は別の実行のもので、同じ通話のほかのスライドの値とも違っていた。ポートは実行のたびに変わるので、そう書き添えた | 訂正 | `slides/decks/ja/09-volte.md#コーデックのオファーとアンサー` | `m=audio 53946 RTP/AVP 96 97 98 99 0 100 101`、`m=audio 60734 RTP/AVP 96 100` |
 
 ## en/09-volte.md
 
@@ -506,6 +509,9 @@
 | The identities in the capture | キャプチャの 4 行と、IMSI がどの要求にも現れないことを確かめるフィルタは、識別子のシーンの詳しい説明に移した。S-CSCF が P-Associated-URI を並べること、端末が最初の URI を既定の識別子として覚えること、P-CSCF が P-Asserted-Identity を入れることは、シーンの段階とフィールドで見せる | 統合 | `slides/decks/en/09-volte.md#identity` | `P-Associated-URI`、`P-Preferred-Identity`、`frame contains "sip:001010000000010@ims"` |
 | Preconditions (no ringing until the resources are there) | 文字のシーケンス図で、PRACK とその 200 を volte10 と P-CSCF のあいだの行にしか書いていなかった。PRACK は着信側の端末まで届き、200 も同じ経路で戻るので、PRACK を volte12 まで届く行にした。スライドの高さに収めるため、INVITE の 2 行を 1 行にまとめ、各 S-CSCF と AS を通ることを注記に移した | 訂正 |  | `volte10 <-- P-CSCF: 183, then the PRACK and its 200`、`volte10 -> P-CSCF: INVITE // curr:qos local none`、`P-CSCF -> volte12: INVITE, through the S-CSCFs and the ASs` |
 | What changes from the softphone's call | ソフトフォンのリソースを「Not considered」としていたが、ソフトフォンもプリコンディションを使い（`--no-preconditions` の既定は false）、リソースは最初からあるとして INVITE と 183 で満たす（`internal/ue/session.go` の `CallConfig.Resources`）。VoLTE の列も、P-CSCF が PCRF の許可を得て網がベアラを作ると改めた | 訂正 |  | `Not considered`、`The P-CSCF asks the PCRF over Rx` |
+| ims-model | The `m=` port of the answer in the 183 went to 36010, as in the record (`internal/ue/testdata/messages/volte.txt`). The old 60734 came from another run. The port changes with every run, so the slide now says so | 訂正 |  | `m=audio 60734 RTP/AVP 96 100` |
+| Preconditions (no ringing until the resources are there) | The 183's `Require: 100rel, precondition` became two lines, `Require: precondition` and `Require: 100rel`, as in the record. The meaning is the same; only the form of the lines differed from the record | 訂正 | `slides/decks/en/09-volte.md#preconditions-no-ringing-until-the-resources-are-there` | `Require: 100rel, precondition` |
+| The offer and the answer of the codecs | The `m=` port of the offer went from 53946 to 46524 of the record, and that of the answer from 60734 to 36010. The old values came from another run and differed from the other slides of the same call. The port changes with every run, so the slide now says so | 訂正 | `slides/decks/en/09-volte.md#the-offer-and-the-answer-of-the-codecs` | `m=audio 53946 RTP/AVP 96 97 98 99 0 100 101`, `m=audio 60734 RTP/AVP 96 100` |
 
 ## ja/10-interconnect.md
 

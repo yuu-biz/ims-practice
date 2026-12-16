@@ -375,8 +375,9 @@ events:
     to: pcscf.sdp
     proto: SIP
     fields:
-      - Require: "`100rel`、`precondition`"
-      - SDP: "アンサー。`m=audio 60734 RTP/AVP 96 100` と `b=AS:41`"
+      - Require: "`precondition`"
+      - Require: "`100rel`"
+      - SDP: "アンサー。`m=audio 36010 RTP/AVP 96 100` と `b=AS:41`。ポートは実行のたびに変わる"
       - "conf:qos": "`remote sendrecv`。発信側のリソースがそろったら知らせてほしい"
       - "des:qos": 発信側の区間も mandatory に上げる
   - id: pc-offer-as
@@ -1537,7 +1538,7 @@ volte10 <-- P-CSCF <-- volte12: 180 // ここで初めて
 volte10 <-- P-CSCF <-- volte12: 200 (INVITE)。続いて ACK
 ```
 
-- INVITE は `Supported: 100rel, timer, 199, precondition` です。Require には入れません。183 は `Require: 100rel, precondition` です。UPDATE は、PRACK に 200 が返ってから送ります。
+- INVITE は `Supported: 100rel, timer, 199, precondition` です。Require には入れません。183 は `Require: precondition` と `Require: 100rel` の 2 行です。UPDATE は、PRACK に 200 が返ってから送ります。
 - 発信側では、UPDATE への 200 より先に 180 が来ることがあります。P-CSCF が新しいアンサーの AAR のために、その 200 を止めておくからです。フィルタは `sip.Require contains "precondition"`、プリコンディションの行をすべて探すなら `sdp.media_attr contains "qos"` です。
 
 > 手順書 [「プリコンディション」](../../../docs/guide/ja/volte.md#プリコンディション)。RFC 3312。IR.92 2.4.1。TS 24.229 5.1.3.1。シーケンス図の全体とフレームの番号は手順書にあります。
@@ -1825,7 +1826,7 @@ func (t *Table) Met() bool {
 ## コーデックのオファーとアンサー
 
 ```text
-m=audio 53946 RTP/AVP 96 97 98 99 0 100 101
+m=audio 46524 RTP/AVP 96 97 98 99 0 100 101
 b=AS:80
 b=RS:0
 b=RR:4000
@@ -1837,7 +1838,7 @@ a=fmtp:97 mode-change-capability=2; max-red=0; octet-align=1
 
 - 96 と 98 は bandwidth-efficient、97 と 99 は octet-aligned です。発信側は前者を優先します（IR.92 3.2.5）。mode-set は付けません（IR.92 2.4.3.2）。
 - PCMU を最後に残します。PCMU しか知らないソフトフォンとも話せるようにするためです。b=AS:80 は PCMU に合わせた値で、上りの帯域もこの値になります。
-- volte12 は `m=audio 60734 RTP/AVP 96 100` と `b=AS:41` のアンサーを返します。PCMU しか知らない ue2 は `RTP/AVP 0 101` を返し、VoLTE の UE は PCMU で話します。ue2 は attach していないので、通話の AAR は volte10 の側にだけあります。
+- volte12 は `m=audio 36010 RTP/AVP 96 100` と `b=AS:41` のアンサーを返します。`m=` のポートは実行のたびに変わります。PCMU しか知らない ue2 は `RTP/AVP 0 101` を返し、VoLTE の UE は PCMU で話します。ue2 は attach していないので、通話の AAR は volte10 の側にだけあります。
 - b=RS:0 と b=RR:4000 は、送信者と受信者の RTCP の帯域で、単位は bit/s です（RFC 3556 2）。UE はこれから報告の間隔を計算します（RFC 3550 6.3.1）。5 秒より短くはなりません。
 
 > 手順書 [「オファーとアンサー」](../../../docs/guide/ja/volte.md#オファーとアンサー)。オファーの全体は手順書にあります。AMR が 98 と 99、PCMU が 0、telephone-event が 100 と 101 で、telephone-event は音声のコーデックごとのクロックレートです（TS 26.114 Annex G）。ptime は 20、maxptime は 240 です。RFC 4867。
