@@ -112,7 +112,7 @@ QCI 1 は帯域を保証する会話音声の種類です（IR.92 4.4.2）。速
 | volte10 の USIM | K、OPc、SQN_MS | `ue` コマンドの `-k`、`-opc`、`-sqn`（`compose.yaml`） |
 | HSS | 同じ加入者の K、OPc、AMF、SQN_HE | `deploy/compose/hss.yaml` の加入者 10 の `aka:` |
 
-K と OPc は MILENAGE の試験データ 1 の値です。OPc は事業者の OP と K から作ります（TS 35.206 4.1）。SIPp のように OP を渡すときは、`-opc` の代わりに `-op` を使います。共有するのはこれだけで、ほかの値は網と UE がそれぞれ、これらの値とランダムな challenge から計算します。
+K と OPc は MILENAGE の試験データ 1 の値です。OPc は事業者の OP と K から作ります（TS 35.206 4.1）。SIPp のように OP を渡すときは、`-opc` の代わりに `-op` を使います。共有するのはこれだけで、ほかの値は網と UE がそれぞれ、これらの値とランダムなチャレンジから計算します。
 
 ### シーケンス図
 
@@ -138,20 +138,20 @@ K と OPc は MILENAGE の試験データ 1 の値です。OPc は事業者の O
 #793  PCRF -> P-CSCF               AAA 2001
 ```
 
-1. **保護されていない REGISTER（#698）**: UE は最初の REGISTER を、自分のポート 5060 から P-CSCF のポート 5060 に送ります。そこへ送る REGISTER はこれだけです（TS 24.229 5.1.1.2.2）。`Require: sec-agree` と `Proxy-Require: sec-agree` を付け、自分のセキュリティアソシエーションを `Security-Client: ipsec-3gpp;alg=hmac-sha2-256-128;ealg=null;spi-c=...;spi-s=...;port-c=52975;port-s=5062` で提示します（RFC 3329 2.3.1、TS 33.203 Annex H）。Authorization の username にはプライベートユーザ識別子を入れ、nonce と response は空にします。algorithm は入れず、challenge が示すものの中から UE が選びます。
+1. **保護されていない REGISTER（#698）**: UE は最初の REGISTER を、自分のポート 5060 から P-CSCF のポート 5060 に送ります。そこへ送る REGISTER はこれだけです（TS 24.229 5.1.1.2.2）。`Require: sec-agree` と `Proxy-Require: sec-agree` を付け、自分のセキュリティアソシエーションを `Security-Client: ipsec-3gpp;alg=hmac-sha2-256-128;ealg=null;spi-c=...;spi-s=...;port-c=52975;port-s=5062` で提示します（RFC 3329 2.3.1、TS 33.203 Annex H）。Authorization の username にはプライベートユーザ識別子を入れ、nonce と response は空にします。algorithm は入れず、チャレンジが示すものの中から UE が選びます。
 2. **P-CSCF が Security-Client を預かる（#709）**: P-CSCF は sec-agree を伴う Security-Client を見て、IMS-AKA を選びます（TS 24.229 5.2.2.1）。Security-Client を外して保存し、Authorization に `integrity-protected="no"` を入れます。この REGISTER はまだ何にも保護されていないからです（5.2.2.2）。
 3. **S-CSCF がベクトルを求める（#724）**: `integrity-protected="no"` は、IMS-AKA の最初の登録という意味です（5.4.1.1）。MAR は方式 `Digest-AKAv1-MD5` の項目を 1 つ求めます（TS 29.229 6.3.9）。この方式名は Digest AKA のどちらの版も指します。HSS が作るベクトルはどちらでも同じで、版で変わるのは、そのベクトルからパスワードを作る手順だけです（6.3.9 の NOTE 1）。
 4. **HSS がベクトルを作る（#726）**: HSS は SQN_HE を進め、RAND を作り、MILENAGE で XRES、CK、IK、AUTN を計算します（TS 33.102 6.3.2、TS 35.206）。SIP-Authenticate は RAND と AUTN を並べた 32 オクテット、SIP-Authorization は XRES、Confidentiality-Key と Integrity-Key は CK と IK です（TS 29.228 6.3）。
 5. **401（#727）**: S-CSCF は RAND と AUTN を base64 にして nonce に入れ（RFC 3310 3.2）、IK と CK を P-CSCF 向けに `ik` と `ck` のパラメータに入れます（TS 24.229 5.4.1.2.1A）。WWW-Authenticate は示す algorithm ごとに 1 つ入れ、優先する順に並べます。先に `algorithm=AKAv2-SHA-256`、次に後方互換のために残されている `algorithm=AKAv1-MD5` です（TS 33.203 6.1.1）。どちらも 1 つの認証ベクトルを指すので、nonce は同じです。Authorization でどちらかの algorithm を指定してきた REGISTER には、その 1 つだけを返します。AKAv1-MD5 しか話さない独立したユーザーエージェントは、この形で登録します（5.4.1.2.1A の項目 1 c）。UE の認証応答を確かめるために、RAND、XRES、IK、CK を取っておきます。
 6. **P-CSCF が一時的なアソシエーションを作る（#737）**: P-CSCF は 401 から `ik` と `ck` を外します。鍵が UE まで運ばれることはありません。そのうえで自分のアソシエーションを `Security-Server: ipsec-3gpp;q=0.1;alg=hmac-sha2-256-128;ealg=null;spi-c=...;spi-s=...;port-c=50711;port-s=5064` で提示します（5.2.2.2、TS 33.203 7.2）。
 7. **UE が網を確かめる（#740）**: USIM は AUTN の MAC を計算し、AUTN の中の MAC と比べます。一致すれば、網が K を知っていると分かります。SQN が新しいことも確かめ（TS 33.102 6.3.3、C.2）、RES、CK、IK を計算します。
-8. **アソシエーションを通る REGISTER（#740）**: UE は保護サーバーポート 5062 から、P-CSCF の保護サーバーポート 5064 に認証応答を送ります（TS 33.203 7.1）。UE が要求を保護サーバーポートから送るのは、ESP をかけない既定の構成での動きです。ESP をかけた構成では、要求は UE の保護クライアントポートから出ます（[ESP を使わない sec-agree](#esp-を使わない-sec-agree)）。Security-Client をもう一度入れ、Security-Server を `Security-Verify` にコピーします。途中で誰かがもっと強い提案を消していないかを、P-CSCF が確かめられるようにするためです（RFC 3329）。UE は、自分が対応する algorithm のうち 401 で最初に並んでいる challenge を選び、その algorithm を Authorization に書きます（TS 24.229 5.1.1.5.1）。ここでは `AKAv2-SHA-256` です。AKAv2-SHA-256 のパスワードは、`RES || IK || CK` を鍵にして文字列 `http-digest-akav2-password` の HMAC-SHA-256 を取り、base64 にした値です。Digest は SHA-256 なので、response は 16 進で 64 桁になり、UE が RES だけでなくセッション鍵も持っていることを示します（RFC 4169 2.1）。`AKAv1-MD5` では、パスワードは RES そのもので、Digest は MD5 です（RFC 3310 3.3）。
+8. **アソシエーションを通る REGISTER（#740）**: UE は保護サーバーポート 5062 から、P-CSCF の保護サーバーポート 5064 に認証応答を送ります（TS 33.203 7.1）。UE が要求を保護サーバーポートから送るのは、ESP をかけない既定の構成での動きです。ESP をかけた構成では、要求は UE の保護クライアントポートから出ます（[ESP を使わない sec-agree](#esp-を使わない-sec-agree)）。Security-Client をもう一度入れ、Security-Server を `Security-Verify` にコピーします。途中で誰かがもっと強い提案を消していないかを、P-CSCF が確かめられるようにするためです（RFC 3329）。UE は、自分が対応する algorithm のうち 401 で最初に並んでいるチャレンジを選び、その algorithm を Authorization に書きます（TS 24.229 5.1.1.5.1）。ここでは `AKAv2-SHA-256` です。AKAv2-SHA-256 のパスワードは、`RES || IK || CK` を鍵にして文字列 `http-digest-akav2-password` の HMAC-SHA-256 を取り、base64 にした値です。Digest は SHA-256 なので、response は 16 進で 64 桁になり、UE が RES だけでなくセッション鍵も持っていることを示します（RFC 4169 2.1）。`AKAv1-MD5` では、パスワードは RES そのもので、Digest は MD5 です（RFC 3310 3.3）。
 9. **P-CSCF が取り決めを確かめる（#749）**: REGISTER は UE のアドレスとポートから保護ポートに届き、Security-Verify は P-CSCF が送ったものと一致します。1300 バイトを超える REGISTER は TCP で別のポートから届きます。そのときは、P-CSCF は UE のポートを Via から取ります。P-CSCF は Authorization に `integrity-protected="yes"` を入れます。
 10. **S-CSCF が RES を確かめる（#760、#764）**: S-CSCF は、UE が書いた algorithm のパスワードを認証ベクトルから作り、その Digest を計算して比べます。401 で示していない algorithm の response は、403 で断ります（TS 24.229 5.4.1.2.2、5.4.1.2.3A）。一致したので、SAR を送って UE を登録します。
 11. **200 OK（#783）**: 200 はアソシエーションを通って戻り、アソシエーションはこれで確立します。寿命は登録に合わせて決まります（5.2.2.2）。これ以降、UE はすべての要求をポート 5064 に送り、Route の P-CSCF の URI にもそのポートを書きます。P-CSCF は UE の 5062 番に送ります。P-CSCF が追加した Path も保護ポートを指します。
 12. **信号の経路（#786）**: UE が登録されると、P-CSCF は、UE が信号用のベアラを失ったら知らせるように PCRF に頼みます（TS 29.214 A.4）。TS 29.213 B.1 の流れのとおり、頼むのは最初の登録が成功したあとなので、認証に失敗した UE のために Rx のセッションを開くことはありません。200 OK とこの AAR は、どちらが先に P-CSCF を出るかが決まっていません。
 
-再登録と登録の解除は、新しい challenge なしにアソシエーションを通ります（TS 24.229 5.1.1.4.2、5.1.1.6.2）。
+再登録と登録の解除は、新しいチャレンジなしにアソシエーションを通ります（TS 24.229 5.1.1.4.2、5.1.1.6.2）。
 
 ### 網が登録を終わらせたとき
 
@@ -178,7 +178,7 @@ S-CSCF は、自分から登録を終わらせることがあります。その�
  |--------------------------->|------------------------->|
 ```
 
-最初の REGISTER は保護されておらず、Authorization の nonce と response は空です。IMS-AKA の初期登録は、いつもこの形です（5.1.1.2.2）。S-CSCF は新しいベクトルで challenge を返し、P-CSCF は新しいアソシエーションを Security-Server で提示します。UE はそのアソシエーションを通して認証応答を返し、Security-Verify にその Security-Server をコピーします。REGISTER は、上のシーケンス図と同じく I-CSCF を通ります。200 OK のあと、UE は自分の登録状態をもう一度購読します（5.1.1.3）。
+最初の REGISTER は保護されておらず、Authorization の nonce と response は空です。IMS-AKA の初期登録は、いつもこの形です（5.1.1.2.2）。S-CSCF は新しいベクトルでチャレンジを返し、P-CSCF は新しいアソシエーションを Security-Server で提示します。UE はそのアソシエーションを通して認証応答を返し、Security-Verify にその Security-Server をコピーします。REGISTER は、上のシーケンス図と同じく I-CSCF を通ります。200 OK のあと、UE は自分の登録状態をもう一度購読します（5.1.1.3）。
 
 ### 認証ベクトルを手で確かめる
 
@@ -347,7 +347,7 @@ Wireshark は 1 つのパケットを、アドレスと SPI が合う最初の�
 
 ### SIPp
 
-SIPp は `images/softphone/sipp/register-aka.xml` のシナリオで、IMS-AKA で登録します。SIPp はすべてを 1 つのポート 5060 から送るので、そのポートが保護サーバーポートにもなります。SIPp 3.7 は K と OP を文字列のバイトとして受け取るので、加入者 11 の鍵は印字できる文字列の `ims-practice-K01` と `ims-practice-OP1` にしました。hss.yaml にはその 16 進と、その OP から MILENAGE で作った OPc を書いています。SIPp は RES と Digest を自分で計算するので、S-CSCF の計算をほかの人が書いたコードと照らし合わせられます。SIPp が話すのは AKAv1-MD5 だけです。最初の REGISTER でその algorithm を指定するので、challenge もその 1 つになります。volte10 と volte12 は algorithm を指定せず、AKAv2-SHA-256 で認証応答を返します。
+SIPp は `images/softphone/sipp/register-aka.xml` のシナリオで、IMS-AKA で登録します。SIPp はすべてを 1 つのポート 5060 から送るので、そのポートが保護サーバーポートにもなります。SIPp 3.7 は K と OP を文字列のバイトとして受け取るので、加入者 11 の鍵は印字できる文字列の `ims-practice-K01` と `ims-practice-OP1` にしました。hss.yaml にはその 16 進と、その OP から MILENAGE で作った OPc を書いています。SIPp は RES と Digest を自分で計算するので、S-CSCF の計算をほかの人が書いたコードと照らし合わせられます。SIPp が話すのは AKAv1-MD5 だけです。最初の REGISTER でその algorithm を指定するので、チャレンジもその 1 つになります。volte10 と volte12 は algorithm を指定せず、AKAv2-SHA-256 で認証応答を返します。
 
 ## ISIM の無い端末の識別子
 
@@ -367,7 +367,7 @@ volte10 と volte12 のカードには USIM があり、ISIM はありません�
 2. **登録のときの S-CSCF**: プロファイルの識別子のうち、規制されていない最初のものが既定のパブリックユーザ識別子です（TS 29.228 6.5.1.1）。200 OK の P-Associated-URI には規制されていない識別子だけを、既定の識別子を先頭にして並べます（TS 24.229 5.4.1.2.2F）。reg イベントでも、それらだけを知らせます（5.4.2.1.2）。AS への第三者 REGISTER の To には、既定の識別子を入れます（5.4.1.7）。
 3. **UE**: P-Associated-URI の最初の URI を、既定のパブリックユーザ識別子として保持します。登録した識別子はこの一覧に無いので、規制されたものとして扱います（5.1.1.2.1）。INVITE と MESSAGE の From には既定の識別子を書き、reg イベントもこの識別子で購読します（5.1.1.3）。端末の状態にも既定の識別子を表示します。登録を終えるまでは、識別子を何も表示しません。規制された一時的な識別子は、UE がだれにも見せないためです（5.1.1.1A）。それまでは、Ut の要求も断ります。Ut の要求には、既定の識別子を XUI として使うためです。
 4. **P-CSCF**: UE の P-Preferred-Identity が P-Associated-URI のどれかを指していれば、その識別子を、そうでなければ既定の識別子を P-Asserted-Identity に入れます（5.2.6.3.1）。UE シミュレータは P-Preferred-Identity を送らないので、P-Asserted-Identity は既定の識別子になります。
-5. **ほかのリクエストでの S-CSCF**: 規制された識別子が利用者（served user）として発信するリクエストには 403 を（5.4.3.2 の手順 1）、規制された識別子あてのリクエストには 404 を返します（5.4.3.3 の手順 1）。番号の識別子を Sh で HSS に問い合わせた AS にも、規制された識別子は返りません（TS 29.328 7.6.2）。
+5. **ほかの要求での S-CSCF**: 規制された識別子が利用者（served user）として発信する要求には 403 を（5.4.3.2 の手順 1）、規制された識別子あての要求には 404 を返します（5.4.3.3 の手順 1）。番号の識別子を Sh で HSS に問い合わせた AS にも、規制された識別子は返りません（TS 29.328 7.6.2）。
 
 VoLTE の通話のキャプチャでは次のようになります。
 
@@ -390,7 +390,7 @@ P-CSCF はポリシーと課金の制御のアプリケーション機能（AF�
 
 ### 信号の経路
 
-登録のすぐあとの AAR（#786）には Media-Component-Description が 1 つあります。Media-Component-Number は 0、Flow-Number も 0 で、`Flow-Usage` は AF_SIGNALLING です。`Specific-Action` は INDICATION_OF_LOSS_OF_BEARER（2）と INDICATION_OF_RELEASE_OF_BEARER（4）の 2 つで、`Framed-IP-Address` は 172.28.0.120 です（TS 29.214 4.4.5）。PCRF はこのアドレスで UE の IP-CAN セッションと結びつけ、2001 で応答します。
+登録のすぐあとの AAR（#786）には Media-Component-Description が 1 つあります。Media-Component-Number は 0、Flow-Number も 0 で、`Flow-Usage` は AF_SIGNALLING です。`Specific-Action` は INDICATION_OF_LOSS_OF_BEARER（2）と INDICATION_OF_RELEASE_OF_BEARER（4）の 2 つで、`Framed-IP-Address` は 172.28.0.120 です（TS 29.214 4.4.5）。PCRF はこのアドレスで UE の IP-CAN セッションと結び付け、2001 で応答します。
 
 ue2 や pjsua のように attach していない UE では、PCRF は IP-CAN セッションを見つけられず、Experimental-Result-Code の IP-CAN_SESSION_NOT_AVAILABLE（5065）で応答します。P-CSCF はその UE をポリシー制御なしで扱い、通話の AAR も送りません。そのため、ソフトフォンの登録でも、この AAR と 5065 がキャプチャに出ます。
 
@@ -623,7 +623,7 @@ re-INVITE は MMTel AS をそのまま通り（TS 24.610 4.5.2.1）、新しい�
 
 ### 保留のアンサーが信頼性のある 183 で届くとき
 
-re-INVITE は、ダイアログの中で送るほかの要求と同じく Supported に `100rel` を入れるので、相手は保留へのアンサーを 200 ではなく信頼性のある暫定応答で返すことがあります（RFC 3262 5）。UE は 183 に本文の無い PRACK を返し、183 が届くとすぐにそのアンサーを受け取ります。re-INVITE を終える 200 には SDP が無く、あっても数えません（RFC 3261 13.2.1）。
+re-INVITE は、ダイアログの中で送るほかの要求と同じく Supported に `100rel` を入れるので、相手は保留へのアンサーを 200 ではなく信頼性のある暫定応答で返すことがあります（RFC 3262 5）。UE は 183 にボディの無い PRACK を返し、183 が届くとすぐにそのアンサーを受け取ります。re-INVITE を終える 200 には SDP が無く、あっても数えません（RFC 3261 13.2.1）。
 
 ```text
 UE -> peer  re-INVITE      a=sendonly: on hold
@@ -745,12 +745,12 @@ docker compose run --rm --entrypoint sipp softphone -sf /etc/sipp/register-aka.x
 
 | パッケージかファイル | 中身 |
 | --- | --- |
-| `internal/accessapi` | アクセス網のスタブ（EPC と 5GC）が、UE の側で共通に使う部分。JSON のリクエスト、UE へのイベントの流れ、UE が使うクライアント。 |
+| `internal/accessapi` | アクセス網のスタブ（EPC と 5GC）が、UE の側で共通に使う部分。JSON の要求、UE へのイベントの流れ、UE が使うクライアント。 |
 | `internal/epc` | EPC スタブと PCRF。網が始める手順の経路（`http.go`）、メッセージ（`api.go`）、PDN 接続とベアラ（`network.go`）、Rx（`pcrf.go`）。 |
 | `internal/ue/access.go`、`access_epc.go` | UE の `AccessNetwork` と、スタブの API のクライアント。 |
 | `internal/milenage`、`internal/aka` | MILENAGE（TS 35.206）、認証ベクトル、USIM の確認、再同期、RFC 3310 の Digest。 |
 | `internal/hss`、`internal/cx` | 加入者の AKA の情報、MAR と MAA。 |
-| `internal/scscf/aka.go` | S-CSCF の IMS-AKA の challenge と確認。 |
+| `internal/scscf/aka.go` | S-CSCF の IMS-AKA のチャレンジと確認。 |
 | `internal/pcscf/secagree.go` | P-CSCF の sec-agree と SA の表。 |
 | `internal/ue/aka.go` | UE の USIM と、UE 側の sec-agree。 |
 | `internal/policy`、`internal/rx` | P-CSCF のポリシー制御の境界、TS 29.213 の SDP から Rx への対応、Rx のメッセージとクライアント。 |
@@ -760,7 +760,7 @@ docker compose run --rm --entrypoint sipp softphone -sf /etc/sipp/register-aka.x
 | `internal/amr`、`internal/rtcp`、`internal/rtp` | RFC 4867 のペイロード形式と格納形式、RTCP、telephone-event。 |
 | `internal/ue/session.go`、`call.go`、`media.go` | UE の VoLTE の通話。オファーとアンサー、プリコンディション、保留、DTMF、AMR、RTCP。 |
 | `internal/sip` | UPDATE、re-INVITE、セッションタイマー、199、Reason と、MMTel AS が使う B2BUA の部品。 |
-| `internal/lab/epc.go`、`causes.go` | ラボによるスタブのパスの取り次ぎと、Rx のセッションと通話との結びつけ。 |
+| `internal/lab/epc.go`、`causes.go` | ラボによるスタブのパスの取り次ぎと、Rx のセッションと通話との結び付け。 |
 | `internal/ue/volte_epc_test.go`、`volte_aka_test.go` | 1 つのプロセスの中で IMS 全体を通る VoLTE の通話。 |
 
 ## このプロジェクトで簡略化していること
@@ -815,7 +815,7 @@ docker compose run --rm --entrypoint sipp softphone -sf /etc/sipp/register-aka.x
 | SDP、RFC 8866 5.7 | c= には IPv4 のユニキャストのアドレスだけを受け付ける。 | この網のノードはどれも IPv4 を使う。 |
 | SDP、TS 26.114 5.2.1.1 | NR のアクセスで使うオファー（`sdp.VoNRCodecs`）に EVS を入れない。そのため超広帯域の音声もオファーしない。LTE と同じオファーになる。 | UE には EVS のコーデックが無い。EVS のペイロードタイプをオファーすると、UE が送れない EVS Primary のビットレートを示すことになる。 |
 | UA、RFC 3261 12.2.1.2 | PRACK の失敗などで early dialog を失っても、ログに書くだけ。 | INVITE への最終応答がどのみち通話を終わらせる。 |
-| UA、RFC 3261 13.2.2.4 | 2xx にオファーがあったダイアログを BYE で終えるときは、すべてのストリームを断るアンサーを入れた ACK を先に送る。UA が読めない SDP のオファーには、本文の無い ACK を送る。 | そのとき UA は自分のセッションを持たず、読めないオファーのどのストリームを断ればよいか分からない。 |
+| UA、RFC 3261 13.2.2.4 | 2xx にオファーがあったダイアログを BYE で終えるときは、すべてのストリームを断るアンサーを入れた ACK を先に送る。UA が読めない SDP のオファーには、ボディの無い ACK を送る。 | そのとき UA は自分のセッションを持たず、読めないオファーのどのストリームを断ればよいか分からない。 |
 | UA、RFC 4028 7.1、10 | timer を Supported に入れるのは INVITE とそのダイアログの要求だけ。更新に失敗してもログに書くだけで、期限切れでセッションが終わる。 | セッションタイマーは通話のダイアログのもので、ダイアログの中の要求に認証を求めるノードは無い。 |
 
 ## 後片付け
