@@ -60,7 +60,7 @@ Each role has two states. The administrative state is set by the operator, and t
 | `SHUTTINGDOWN` | May serve only the users it has | Refuse new work, and carry on the work they have | On a shut down, while users are left |
 | `LOCKED` | Serves no one | Refuse new work. The HSS and the SC close their connections and cut the work left; the SIP roles and the media relay carry on the same work as when `SHUTTINGDOWN`, and, when a lock or the deadline brought them here, the counted work left as well | On a lock; when a `SHUTTINGDOWN` role has no user left; when the deadline of a shut down has passed |
 
-![A role that gets a shut down refuses new work, and becomes `LOCKED` once no user is left or the deadline passes](illustrations/design-maintenance.svg)
+![A role that gets a shut down refuses new work, and becomes locked once no user is left or the deadline passes](illustrations/design-maintenance.svg)
 
 The operational state is `ENABLED` or `DISABLED`. The S-CSCF and the I-CSCF, for example, are `DISABLED` while no instance of the HSS takes their Cx requests.
 

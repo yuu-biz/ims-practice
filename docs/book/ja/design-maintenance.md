@@ -60,7 +60,7 @@ Compose の各ノードは、保守用の API をポート 8085 で出してい�
 | `SHUTTINGDOWN` | 今いる利用者にだけ仕えてよい | 新しい仕事を断り、今ある仕事を続ける | shut down を受け、利用者が残っているとき |
 | `LOCKED` | 誰にも仕えない | 新しい仕事を断る。HSS と SC は接続を閉じ、残っていた仕事を切る。SIP の役割とメディア中継ノードは、`SHUTTINGDOWN` のときと同じ仕事を続ける。lock か期限で入ったときは、残っていた数えた仕事も続ける | lock を受けたとき。`SHUTTINGDOWN` で利用者が 0 になったとき。shut down の期限が過ぎたとき |
 
-![shut down を受けた役割は新しい仕事を断り、利用者が 0 になるか期限が来ると `LOCKED` になる](illustrations/design-maintenance.svg)
+![shut down を受けた役割は新しい仕事を断り、利用者が 0 になるか期限が来ると locked の状態になる](illustrations/design-maintenance.svg)
 
 動作の状態は `ENABLED` か `DISABLED` です。たとえば S-CSCF と I-CSCF は、Cx の要求を受ける HSS が 1 台も無いあいだ `DISABLED` になります。
 
@@ -123,11 +123,11 @@ S-CSCF の `LOCKED` は、処理中のトランザクションが無いことを
 | S-CSCF | ダイアログの外の要求（REGISTER と新しい INVITE） | ダイアログの中の要求、AS がオリジナルダイアログ識別子（ODI）を付けて送り返した要求 | 503、Retry-After 30 秒 |
 | HSS | 新しい接続（待ち受けをやめる） | `SHUTTINGDOWN` のあいだは今の接続の要求。`LOCKED` で接続を閉じる | `LOCKED` になるときの DPR（Disconnect-Cause は `REBOOTING`） |
 | MMTel AS | 新しい呼の INVITE、会議を作る INVITE、新しい Ut の要求 | ダイアログの中の要求、通話中の呼の転送、自分がフォーカスの会議への参加 | 503、Retry-After 30 秒 |
-| IP-SM-GW | 第三者 REGISTER、UE からのショートメッセージ、SGd の TFR と HSS が転送する SRR | delivery report、reg event の NOTIFY、SC から渡された配達、前に受けた TFR のコピー | SIP では 503、Retry-After 30 秒。TFR と SRR は Destination-Host でこの台を指すので、DIAMETER_TOO_BUSY（RFC 6733 7.1.3） |
+| IP-SM-GW | 第三者 REGISTER、UE からのショートメッセージ、SGd の TFR と HSS が転送する SRR | delivery report、reg イベントの NOTIFY、SC から渡された配達、前に受けた TFR のコピー | SIP では 503、Retry-After 30 秒。TFR と SRR は Destination-Host でこの台を指すので、DIAMETER_TOO_BUSY（RFC 6733 7.1.3） |
 | SC | 新しい接続（待ち受けをやめる）、自分から始める配達 | 今の接続に届く OFR と ALR、手元の配達の試み | `LOCKED` になるときの DPR |
 | メディア中継ノード | コンテキストを作る `Add` | 今あるコンテキストへの `Modify`、`Subtract` など | 制御の API で 503（H.248 ではエラー 502） |
 
-続ける仕事は、どの経緯で `LOCKED` になったかで変わります。SIP の役割とメディア中継ノードは、表の「続ける仕事」を `SHUTTINGDOWN` でも `LOCKED` でも続けます。要求ごとに見るのは `UNLOCKED` かどうかだけだからです。shut down で利用者が 0 になって `LOCKED` になったときは、数えた仕事はもう残っていません。それでも、始めた仕事の続きとしてあとから届く要求は扱います。S-CSCF のダイアログの中の要求、I-CSCF のどのトランザクションにも合わない CANCEL、IP-SM-GW の delivery report と reg event の NOTIFY です。数えた仕事を持ったまま `LOCKED` になるのは、lock を受けたときと、shut down の期限が過ぎたときだけです。そのときも、これらの役割は残った呼、配達、コンテキストを切らずに続けます。HSS と SC は違います。`LOCKED` になると接続を閉じるので、表の「続ける仕事」を続けるのは `SHUTTINGDOWN` のあいだだけです。
+続ける仕事は、どの経緯で `LOCKED` になったかで変わります。SIP の役割とメディア中継ノードは、表の「続ける仕事」を `SHUTTINGDOWN` でも `LOCKED` でも続けます。要求ごとに見るのは `UNLOCKED` かどうかだけだからです。shut down で利用者が 0 になって `LOCKED` になったときは、数えた仕事はもう残っていません。それでも、始めた仕事の続きとしてあとから届く要求は扱います。S-CSCF のダイアログの中の要求、I-CSCF のどのトランザクションにも合わない CANCEL、IP-SM-GW の delivery report と reg イベントの NOTIFY です。数えた仕事を持ったまま `LOCKED` になるのは、lock を受けたときと、shut down の期限が過ぎたときだけです。そのときも、これらの役割は残った呼、配達、コンテキストを切らずに続けます。HSS と SC は違います。`LOCKED` になると接続を閉じるので、表の「続ける仕事」を続けるのは `SHUTTINGDOWN` のあいだだけです。
 
 S-CSCF の判断は、要求を受けた入口の数行です。
 
@@ -172,7 +172,7 @@ P-CSCF が断るのは REGISTER だけで、その中でも登録の解除は通
 	}
 ```
 
-UE は、すべての要求を、自分が登録に使った P-CSCF へ送ります。そのため、P-CSCF の利用者はひとりでにはほかの台へ移りません。外した P-CSCF は、登録を始める REGISTER と更新する REGISTER を 503 で断り、UE がほかの P-CSCF で登録し直すのを待ちます。Retry-After を UE の Timer F（TS 24.229 の表 7.7.1 が UE に与える 2 秒の T1 の 64 倍で 128 秒）より長い 300 秒にしているのは、TS 24.229 5.1.1.2.1 が、それより長い Retry-After の 503 を受けた UE に、その P-CSCF を使えないものとして扱わせるからです。300 秒という値は仕様にはなく、この実装の選択です。
+UE は、すべての要求を、自分が登録に使った P-CSCF へ送ります。そのため、P-CSCF の利用者はひとりでにはほかの台へ移りません。外した P-CSCF は、登録を始める REGISTER と更新する REGISTER を 503 で断り、UE がほかの P-CSCF で登録し直すのを待ちます。Retry-After を UE の Timer F（TS 24.229 Table 7.7.1 が UE に与える 2 秒の T1 の 64 倍で 128 秒）より長い 300 秒にしているのは、TS 24.229 5.1.1.2.1 が、それより長い Retry-After の 503 を受けた UE に、その P-CSCF を使えないものとして扱わせるからです。300 秒という値は仕様にはなく、この実装の選択です。
 
 HSS は、SIP のように応答で断れません。CSCF とアプリケーションサーバーは Diameter の接続を通して HSS に届くので、HSS は接続のほうを扱います。
 
@@ -263,7 +263,7 @@ func stopNode(work, stacks []func(), stopDiameter func()) {
 }
 ```
 
-`work` は、役割が自分から行う仕事です。期限を処理する掃除と、SC の配達です。掃除は、S-CSCF では登録の期限を、P-CSCF では reg イベントの購読の期限を、IP-SM-GW では delivery report を待つ時間が切れた配達を処理します。まずこれらを止め、すべてが止まるのを待ちます。掃除は新しい期限を取らず、取った期限を処理し終えます。S-CSCF なら、その NOTIFY と SAR を送り終えます。このあと時刻の来る期限は、ほかの台のものになります。SC は試みを打ち切ります。次に SIP のスタックを閉じます。実行中のトランザクションは終わり、役割はそれを相手の応答が無かったものとして扱います。最後に Diameter の接続を閉じます。SIP で届いた要求が、それまで Diameter を使っているかもしれないからです。
+`work` は、役割が自分から行う仕事です。期限を処理する見回りと、SC の配達です。見回りは、S-CSCF では登録の期限を、P-CSCF では reg イベントの購読の期限を、IP-SM-GW では delivery report を待つ時間が切れた配達を処理します。まずこれらを止め、すべてが止まるのを待ちます。見回りは新しい期限を取らず、取った期限を処理し終えます。S-CSCF なら、その NOTIFY と SAR を送り終えます。このあと時刻の来る期限は、ほかの台のものになります。SC は試みを打ち切ります。次に SIP のスタックを閉じます。実行中のトランザクションは終わり、役割はそれを相手の応答が無かったものとして扱います。最後に Diameter の接続を閉じます。SIP で届いた要求が、それまで Diameter を使っているかもしれないからです。
 
 この順は、台が共有する状態を壊さないための順です。しかし、仕事を最後まで続ける順ではありません。正常な停止は新しい仕事を断らず、通話中の呼を待ちません。仕事を終えてから止めたいときは、まず shut down を送り、`LOCKED` になるのを待ってから止めます。
 

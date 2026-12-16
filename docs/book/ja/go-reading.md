@@ -1,6 +1,6 @@
 # コードを読むための Go
 
-同じ S-CSCF に届いた二つの要求が、一方はロックを待ち、もう一方はそのまま進むことがあります。コードでは、ロックを取るときに渡す `privateID` に理由が表れています。この付録は、こうした抜粋を自分でも読みたいときに、その箇所で使われている Go の書き方を引くためのものです。各章の信号や結果は、その章の図と本文で追えます。
+同じ S-CSCF に届いた 2 つの要求が、一方はロックを待ち、もう一方はそのまま進むことがあります。コードでは、ロックを取るときに渡す `privateID` に理由が表れています。この付録は、こうした抜き出しを自分でも読みたいときに、その箇所で使われている Go の書き方を引くためのものです。各章の信号や結果は、その章の図と本文で追えます。
 
 Go の入門書ではありません。抜き出しの意味を追うのに要るところまでを説明します。Go そのものを学ぶなら、公式の [A Tour of Go](https://go.dev/tour/) と [Effective Go](https://go.dev/doc/effective_go) が入口です。
 
@@ -192,7 +192,7 @@ func (p *Peer) Request(ctx context.Context, request *diam.Message) (*diam.Messag
 	}
 ```
 
-`Request` は Diameter の応答を待つ時間に上限を付け、`defer cancel()` で関数を抜けるときに後始末をします。`select` は、先に準備ができた channel を 1 つ選びます。ここでは「ピアの goroutine に要求を渡せた」「ピアが終わった」「時間切れ」の 3 つです。時間切れでは、まだ何も送っていないので、そのことを `errNotSent` で伝えます。`answerTimeout` はノードの Answer のタイマーを返し、呼んだ側が `ctx` に別の待ち時間を値として入れていれば、そちらを返します。
+`Request` は Diameter の応答を待つ時間に上限を付け、`defer cancel()` で関数を抜けるときに後始末をします。`select` は、先に準備ができた channel を 1 つ選びます。ここでは「ピアの goroutine に要求を渡せた」「ピアが終わった」「時間切れ」の 3 つです。時間切れでは、まだ何も送っていないので、そのことを `errNotSent` で伝えます。`answerTimeout` はノードの Answer timer を返し、呼んだ側が `ctx` に別の待ち時間を値として入れていれば、そちらを返します。
 
 context は主に取り消しと期限に使い、値として運ぶのは、待ち時間を上書きする `WithAnswerTimeout` だけです。`cmd/ims/main.go` は `signal.NotifyContext` で、SIGTERM を受けたらノード全体の context を取り消します。
 
@@ -263,7 +263,7 @@ type DueIndex[M comparable] struct {
 }
 ```
 
-`[M comparable]` は型の引数です。要素の型だけが違う索引を、1 つの定義で作ります。S-CSCF は期限の来る項目を自分の構造体で、IP-SM-GW は報告を待つ配送を Call-ID の文字列で並べます。
+`[M comparable]` は型の引数です。要素の型だけが違う索引を、1 つの定義で作ります。S-CSCF は期限の来る項目を自分の構造体で、IP-SM-GW は報告を待つ配達を Call-ID の文字列で並べます。
 
 [internal/scscf/store.go](../../../internal/scscf/store.go)
 
@@ -415,7 +415,7 @@ func (m RPAck) Marshal() ([]byte, error) {
 		m = RPAck{Direction: directionOf(mti), MessageReference: mr, UserData: d.nonImperativePart(true)}
 ```
 
-`Marshal` は TS 24.011 の表 7.7 の順に、メッセージの種類（Message Type Indicator）、RP-MR、必要なら RP-User-Data を並べます。`ParseRP` の `case` は、同じ並びを読み、向きをメッセージの種類から決めます。試験の表の 1 行が、その両方を確かめます。
+`Marshal` は TS 24.011 Table 7.7 の順に、メッセージの種類（Message Type Indicator）、RP-MR、必要なら RP-User-Data を並べます。`ParseRP` の `case` は、同じ並びを読み、向きをメッセージの種類から決めます。試験の表の 1 行が、その両方を確かめます。
 
 [internal/sms/rp_test.go](../../../internal/sms/rp_test.go)
 
