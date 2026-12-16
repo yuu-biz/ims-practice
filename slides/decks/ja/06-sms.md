@@ -2651,7 +2651,7 @@ steps:
     active: a2-ue2-p
     checkpoint: true
     text: |
-      経路は手順 8 と同じです（I-CSCF の LIR は省きます）。480 は「届いたが、その状態では要求を受けられない」という意味です。
+      経路は手順 8 と同じです（I-CSCF の LIR は省きます）。MESSAGE は UE 2 まで届き、受け取らない状態の UE 2 自身が 480 を返します。480 は転送先を持たないプロキシも返すので、作ったノードは最初に現れる区間で見ます。
       delivery report は来ません。
   - id: tfa
     title: IP-SM-GW が不在の加入者として応答する（A3）
@@ -2709,7 +2709,7 @@ SC <-> HSS: RDR, RDA // A4、HSS は無視する
 
 | 手順 | 見どころ |
 | --- | --- |
-| A2 | 480（Temporarily Unavailable）。UE 2 には届いたが、その状態では要求を受けられない。delivery report は来ない。 |
+| A2 | 480（Temporarily Unavailable）を UE 2 自身が返す。プロキシも 480 を返す。delivery report は来ない。 |
 | A3 | TFA に DIAMETER_ERROR_ABSENT_USER（5550）。IP-SM-GW は UE 2 について自分の UNRI を立てる。 |
 | A4 | TFA のあとの IP-SM-GW の RDR。`SM-Delivery-Cause` は ABSENT_USER。HSS は SC のアドレスを MWD に入れて UNRI を立て、そのあいだは SRA に serving node を入れない。SC の RDR は 2001 を受け、何も変えない。 |
 
