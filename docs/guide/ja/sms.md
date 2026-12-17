@@ -6,7 +6,7 @@
 
 この手順書では UE 1 から UE 2 へ IMS でショートメッセージ（SMS）を 1 通送り、キャプチャに記録されたメッセージを順に読んでいきます。次のことが分かります。
 
-- 利用者がショートメッセージを受けられることを IP-SM-GW が知るしくみ。
+- 利用者がショートメッセージを受けられることを IP-SM-GW が知る仕組み。
 - S-CSCF がショートメッセージを IP-SM-GW に渡す方法。
 - メッセージがもう一方の UE に届くまでの流れ。
 - 送った側と受けた側が、メッセージがどうなったかを知る方法。
@@ -17,7 +17,7 @@
 
 ## 始める前に
 
-- [UE が IMS に登録する流れを追う](registration.md) と [音声通話の流れを追う](call.md) を読んでおくこと。ショートメッセージはそこで説明した登録、Path と Service-Route、I-CSCF が利用者の S-CSCF を見つけるしくみをそのまま使います。
+- [UE が IMS に登録する流れを追う](registration.md) と [音声通話の流れを追う](call.md) を読んでおくこと。ショートメッセージはそこで説明した登録、Path と Service-Route、I-CSCF が利用者の S-CSCF を見つける仕組みをそのまま使います。
 - 略語の説明は [用語集](../../glossary.md) にあります。
 
 ## SMS over IP の位置づけ
@@ -34,7 +34,7 @@
 | S-CSCF | 172.28.0.30 | 両方の UE を担当する。初期フィルタ条件（iFC）に従って、登録とショートメッセージを IP-SM-GW へ送る。 |
 | I-CSCF | 172.28.0.20 | IP-SM-GW が送る MESSAGE が入ってくるホーム網の入口。利用者がどこにいるかを HSS に問い合わせる（LIR）。 |
 | IP-SM-GW | 172.28.0.70 | SMS over IP のアプリケーションサーバー（AS）（TS 24.341 5.3.3）。MESSAGE を SC 向けのショートメッセージに変え、逆の向きにも変える。担当する利用者についての SC の問い合わせには、HSS に代わって応答する。 |
-| SC | 172.28.0.71 | サービスセンタ。ショートメッセージを受け取り、配達できるか有効期間が切れるまで預かり、配達する（TS 23.040 6.1）。IP-SM-GW は UE が送ったショートメッセージを SGd で SC に渡し、SC は UE 宛のものを同じ経路で IP-SM-GW に渡す。 |
+| SC | 172.28.0.71 | サービスセンタ。ショートメッセージを受け取り、配達できるか有効期間が切れるまで預かり、配達する（TS 23.040 6.1）。IP-SM-GW は UE が送ったショートメッセージを SGd で SC に渡し、SC は UE 宛てのものを同じ経路で IP-SM-GW に渡す。 |
 | HSS | 172.28.0.10 | iFC を持つ（Cx）。ほかの AS と同じく、IP-SM-GW の問い合わせには Sh で応答する。利用者がまたショートメッセージを受け取れるようになったという IP-SM-GW の知らせは、S6c で受ける。続きは[HSS が SC に応答すること](#hss-が-sc-に応答すること)。 |
 | DNS | 172.28.0.2 | iFC に書いた AS の名前 `ipsmgw.ims.mnc001.mcc001.3gppnetwork.org` のアドレスを返す。 |
 
@@ -42,19 +42,19 @@
 
 ### HSS が SC に応答すること
 
-SC には S6c で応答します。どのサービスセンタがその利用者宛のショートメッセージを抱えているか、そしてその利用者がまた受け取れるようになったことを伝えます。宛先をどのノードが担当しているかという問い合わせは、宛先に登録された IP-SM-GW に回し、IP-SM-GW が応答します。
+SC には S6c で応答します。どのサービスセンタがその利用者宛てのショートメッセージを抱えているか、そしてその利用者がまた受け取れるようになったことを伝えます。宛先をどのノードが担当しているかという問い合わせは、宛先に登録された IP-SM-GW に回し、IP-SM-GW が応答します。
 
 ### AS が要る理由と SC の役割
 
-CSCF は SIP を中継するだけです。ショートメッセージには、SIP と SMS の網の両方と話せるノードが要ります。SMS の網では、SC が各メッセージを蓄積して転送します（TS 23.040）。このノードが IP-SM-GW です。UE が送ったショートメッセージは SMS-IWMSC を通して SC に渡し、UE 宛のものは SMS-GMSC を通して受け取ります。その経路は MAP か Diameter です（TS 23.204 5.2.4）。ここでは Diameter で、TS 29.338 の SGd を使います。TS 23.040 4.1 は、SMS-SC、SMS-IWMSC、SMS-GMSC を 1 つのノードにまとめてよいとしており、`sc` のノードはこの 3 つを兼ねています。
+CSCF は SIP を中継するだけです。ショートメッセージには、SIP と SMS の網の両方と話せるノードが要ります。SMS の網では、SC が各メッセージを蓄積して転送します（TS 23.040）。このノードが IP-SM-GW です。UE が送ったショートメッセージは SMS-IWMSC を通して SC に渡し、UE 宛てのものは SMS-GMSC を通して受け取ります。その経路は MAP か Diameter です（TS 23.204 5.2.4）。ここでは Diameter で、TS 29.338 の SGd を使います。TS 23.040 4.1 は、SMS-SC、SMS-IWMSC、SMS-GMSC を 1 つのノードにまとめてよいとしており、`sc` のノードはこの 3 つを兼ねています。
 
 IP-SM-GW は `internal/ipsmgw/servicecentre.go` の `ServiceCentre` インタフェースを通して SC を呼びます。このインタフェースの後ろにあるのは、この網では SGd のクライアントです。Diameter の相手にサービスセンタを書いていない IP-SM-GW では、代わりに `internal/sc` のスタブが入ります。スタブは何も預かりません。ショートメッセージをすぐに次へ渡し、そのとき配達できないものは捨てます。このプロジェクトの構成はどれもスタブを使いません。使うのは、IMS を 1 つのプロセスの中で動かす試験です。ほかの網の利用者へのショートメッセージは、この SC から、両方の網の Diameter Edge Agent を通って、その網の HSS と IP-SM-GW に届きます（[網をまたぐショートメッセージ](interconnect.md#網をまたぐショートメッセージ)）。
 
 IP-SM-GW は Sh（TS 29.328、TS 29.329）で HSS とやり取りします。どの IP-SM-GW が利用者を担当するかを Profile-Update-Request（PUR）で書き込み、利用者の IMSI を User-Data-Request（UDR）で読みます。いつ書き込むかを知るために、IP-SM-GW は P-CSCF と同じように、利用者ごとに登録の状態を購読します。S6c では、HSS が回してくる受信者についての問い合わせに応答し、配達がどう終わったかをそのたびに HSS に報告し、利用者がまたショートメッセージを受け取れるようになったことを Ready-For-SM で HSS に伝えます。このコマンドはこのプロジェクトが独自に決めたものです。実際の網はこの知らせを MAP で運びますが、このプロジェクトは MAP を作っていません（[UE が受け取れないとき](#ue-が受け取れないとき預かる知らせる送り直す)）。
 
-SC は S6c（TS 29.338 5）で HSS とやり取りします。宛先をどのノードが担当しているかを Send-Routing-Info-for-SM（SRR）で問い合わせます。HSS はこの問い合わせを宛先の IP-SM-GW に回します。配達できなかったときは Report-SM-Delivery-Status（RDR）で伝えます。HSS はこの報告に応答しますが、中身は無視します（TS 23.204 6.5 の手順 8）。配達がどう終わったかは IP-SM-GW が自分の RDR で報告し、SC のアドレスを利用者の message waiting data（MWD）に入れるのも、消すのも、その報告です。利用者がまたショートメッセージを受け取れるようになったことは、Alert-Service-Centre（ALR）で知らされます。SGd では、IP-SM-GW からショートメッセージを MO-Forward-Short-Message（OFR）で受け取り、UE 宛のものを MT-Forward-Short-Message（TFR）で届けます。
+SC は S6c（TS 29.338 5）で HSS とやり取りします。宛先をどのノードが担当しているかを Send-Routing-Info-for-SM（SRR）で問い合わせます。HSS はこの問い合わせを宛先の IP-SM-GW に回します。配達できなかったときは Report-SM-Delivery-Status（RDR）で伝えます。HSS はこの報告に応答しますが、中身は無視します（TS 23.204 6.5 の手順 8）。配達がどう終わったかは IP-SM-GW が自分の RDR で報告し、SC のアドレスを利用者の message waiting data（MWD）に入れるのも、消すのも、その報告です。利用者がまたショートメッセージを受け取れるようになったことは、Alert-Service-Centre（ALR）で知らされます。SGd では、IP-SM-GW からショートメッセージを MO-Forward-Short-Message（OFR）で受け取り、UE 宛てのものを MT-Forward-Short-Message（TFR）で届けます。
 
-## S-CSCF が IP-SM-GW を選ぶしくみ
+## S-CSCF が IP-SM-GW を選ぶ仕組み
 
 ### フィルタ条件
 
@@ -112,7 +112,7 @@ SAA では、これが User-Data の AVP に TS 29.228 Annex E のスキーマ�
 | `TriggerPoint` | | 条件の本体。トリガーポイントの無い条件は、すべての要求に一致する。 |
 | `ConditionTypeCNF` | `true` | サービスポイントトリガー（SPT）を連言標準形で並べる。同じ `Group` の SPT は OR で結び、グループどうしは AND で結ぶ（TS 29.228 B.2.3）。 |
 | `Method` の `SPT` | `REGISTER`、`MESSAGE` | SIP のメソッドを調べる。 |
-| `SIPHeader` の `SPT` | `Content-Type` が `application/vnd.3gpp.sms` | ヘッダの名前と内容を正規表現で調べる。テキストのチャットなど、ほかのボディの MESSAGE は IP-SM-GW へ行かない。続きは[SIPHeader の SPT が名前と内容を照合するしくみ](#sipheader-の-spt-が名前と内容を照合するしくみ)。 |
+| `SIPHeader` の `SPT` | `Content-Type` が `application/vnd.3gpp.sms` | ヘッダの名前と内容を正規表現で調べる。テキストのチャットなど、ほかのボディの MESSAGE は IP-SM-GW へ行かない。続きは[SIPHeader の SPT が名前と内容を照合する仕組み](#sipheader-の-spt-が名前と内容を照合する仕組み)。 |
 | `SessionCase` の `SPT` | `0`（ORIGINATING_REGISTERED） | 登録済みの利用者が送る要求にだけ一致する。 |
 | `ConditionNegated` | `false` | SPT ごとに否定にできる。このプロファイルの条件は、どちらも否定を使わない。 |
 | `ApplicationServer` と `ServerName` | `sip:ipsmgw...:5060` | 要求を送る AS。S-CSCF はそのアドレスを DNS で引く。 |
@@ -123,7 +123,7 @@ SAA では、これが User-Data の AVP に TS 29.228 Annex E のスキーマ�
 
 利用者に宛てた MESSAGE（着信側の SessionCase）の条件はありません。IP-SM-GW は自分で利用者に MESSAGE を送るので、それに一致する条件があると、送った MESSAGE がすべて IP-SM-GW に戻ってしまいます（TS 23.218 5.2.3 NOTE 5）。ほかの IMS 網からこの網の利用者に届くショートメッセージは、MESSAGE ではなく SGd で IP-SM-GW に届きます（[網をまたぐショートメッセージ](interconnect.md#網をまたぐショートメッセージ)）。
 
-#### SIPHeader の SPT が名前と内容を照合するしくみ
+#### SIPHeader の SPT が名前と内容を照合する仕組み
 
 SIP のヘッダ名は大文字と小文字を区別しない（RFC 3261 7.3.1）ので、名前の照合でも区別せず、`content-type` も一致します。内容は書かれたとおりに照合します。メディアタイプにも大文字と小文字の区別はない（RFC 2045 5.1）ので、パターンでは各文字を両方の形で書きます。`;` のあとのパラメータも許します。
 
@@ -218,7 +218,7 @@ curl -X PUT -H 'Content-Type: application/json' localhost:8091/sms-memory -d '{"
 
 #### メモリが戻ったことの知らせの行方
 
-IP-SM-GW はこの知らせを HSS へ渡します。HSS は利用者のメモリ不足の印を落とし、その利用者宛のショートメッセージを抱えているサービスセンタに知らせます。UE に応答するのはそのあとです（TS 23.204 6.6、TS 23.040 3.2.6 の 2f）。その知らせへの RP-ACK で知らせは終わり、送るべきものは無くなります。
+IP-SM-GW はこの知らせを HSS へ渡します。HSS は利用者のメモリ不足の印を落とし、その利用者宛てのショートメッセージを抱えているサービスセンタに知らせます。UE に応答するのはそのあとです（TS 23.204 6.6、TS 23.040 3.2.6 の 2f）。その知らせへの RP-ACK で知らせは終わり、送るべきものは無くなります。
 
 #### 受け取らない UE への配達を IP-SM-GW が SC に伝える
 
@@ -531,7 +531,7 @@ UE 1 は SMS-SUBMIT の TP-SRR で status report を頼んだので、delivery r
   |<--------|<--------|<-------------------|           |
 ```
 
-13. 手順 12 の TFA が届くとすぐに、SC は `+12025550101` 宛の SMS-STATUS-REPORT をその番号の待ち行列に入れ、ふつうのショートメッセージと同じように配達します。送信者についての SRR を出し、HSS がそれを UE 1 を担当する IP-SM-GW に回し、その IP-SM-GW が UE 1 の MT Correlation ID で応答します。SC はその IP-SM-GW へ TFR を送ります。キャプチャでは、この SRR が手順 12 の 202 より先に来ることがあります。status report の TFA のあとで、IP-SM-GW は手順 12 のあとと同じくその配達を HSS に報告します。
+13. 手順 12 の TFA が届くとすぐに、SC は `+12025550101` 宛ての SMS-STATUS-REPORT をその番号の待ち行列に入れ、ふつうのショートメッセージと同じように配達します。送信者についての SRR を出し、HSS がそれを UE 1 を担当する IP-SM-GW に回し、その IP-SM-GW が UE 1 の MT Correlation ID で応答します。SC はその IP-SM-GW へ TFR を送ります。キャプチャでは、この SRR が手順 12 の 202 より先に来ることがあります。status report の TFA のあとで、IP-SM-GW は手順 12 のあとと同じくその配達を HSS に報告します。
 14. IP-SM-GW は status report をショートメッセージと同じように送ります（TS 24.341 5.3.3.4.4）。宛先は UE 1 の tel URI で、Accept-Contact と `Request-Disposition: no-fork` を付け、中に SMS-STATUS-REPORT の入った RP-DATA を入れます。SMS-SUBMIT の TP-MR に加えて、受信者を TP-RA に、SC がメッセージを受け取った時刻を TP-SCTS に入れて繰り返します。TP-MR は 8 ビットで一周するので、UE 1 は 3 つが一致したメッセージにだけ報告を記録します。遅れて届いた古い報告が、同じ TP-MR の新しいメッセージの結果として表示されないようにするためです。TP-ST の 0x00 は、受信者がメッセージを受け取ったことを示します（TS 23.040 9.2.3.15）。
 15. UE 1 は 200 を返し、手順 11 の UE 2 と同じように、delivery report で status report を受け取ったことを伝えます（TS 24.341 5.3.1.3）。
 
@@ -625,7 +625,7 @@ UE 2 の制御 API に `PUT /sms-availability` で `{"available": false}` を送
 - **C1.** UE 2 は、登録の期限が切れる前に登録し直します。UE は本来これを自分で行い、`POST /register` はそれをすぐに行わせます。登録先には、前と同じく `+g.3gpp.smsip` が付いています。
 - **C2.** S-CSCF は、ほかの再登録と同じく、IP-SM-GW に第三者 REGISTER を送ります。IP-SM-GW が購読を更新する SUBSCRIBE と、S-CSCF の NOTIFY は、シーケンス図では省いています（[再登録と登録の解除](#再登録と登録の解除)）。どれも状態が変わらないので、PUR は送られません（TS 24.341 5.3.3.2）。
 - **C3.** 登録は、UE がそこにいることを示します（TS 23.204 6.5b の手順 2a）。IP-SM-GW は、A3 で立てた UE 2 の UNRI をまだ持っているので、それを落として、A6 と同じ知らせを HSS に送ります。MAP の READY_FOR_SM の代わりにこのプロジェクトが決めたコマンド、Ready-For-SM です。
-- **C4.** HSS は自分の UNRI を落とし、A7 と同じく SC に知らせます（TS 23.040 3.2.6 の 2c）。C3 の知らせが無ければ、UE 2 が登録し直すだけのあいだ、UNRI を落とすものはありません。SC の SRR には毎回 DIAMETER_ERROR_ABSENT_USER が返り、UE 2 宛の新しいショートメッセージの SRR にも同じものが返ります。
+- **C4.** HSS は自分の UNRI を落とし、A7 と同じく SC に知らせます（TS 23.040 3.2.6 の 2c）。C3 の知らせが無ければ、UE 2 が登録し直すだけのあいだ、UNRI を落とすものはありません。SC の SRR には毎回 DIAMETER_ERROR_ABSENT_USER が返り、UE 2 宛ての新しいショートメッセージの SRR にも同じものが返ります。
 
 送り直しは A8 と A9 と同じです。
 
@@ -664,7 +664,7 @@ UE 2 の制御 API に `PUT /sms-availability` で `{"available": false}` を送
 - **B1 から B2.** UE 2 は MESSAGE に **200** で応答します。ショートメッセージはそこまで届いています。そのあと delivery report を送り、その **RP-ERROR の RP-Cause は 22**（memory capacity exceeded）、中の SMS-DELIVER-REPORT の TP-FCS は `0xD3` です（TS 24.011 Table 8.4 part 2、TS 23.040 9.2.3.22）。ショートメッセージの中身は残さず、網へ知らせを送るべき状態になります。
 - **B3.** IP-SM-GW は TFA に **DIAMETER_ERROR_SM_DELIVERY_FAILURE（5555）** と、`SM-Enumerated-Delivery-Failure-Cause` の MEMORY_CAPACITY_EXCEEDED を入れて返します（TS 29.338 7.3.8、Table 6.2.2.1/2）。
 - **B4.** IP-SM-GW は `SM-Delivery-Cause` に UE_MEMORY_CAPACITY_EXCEEDED を入れた RDR で伝えます（TS 23.204 6.5a の手順 17）。HSS は SC のアドレスを MWD に入れ、利用者のメモリ不足の印（MCEF）を立てます（TS 23.040 3.2.6 の 1e）。UNRI は立てません。UE には届いており、入れる場所が無いだけだからです。SC の RDR は、A4 と同じく何も変えません。
-- **B5.** `{"full": false}` で、UE は送るべき知らせを送ります。IP-SM-GW 宛の MESSAGE に入れた **RP-SMMA** です（TS 24.011 7.3.2、TS 24.341 5.3.2.5）。
+- **B5.** `{"full": false}` で、UE は送るべき知らせを送ります。IP-SM-GW 宛ての MESSAGE に入れた **RP-SMMA** です（TS 24.011 7.3.2、TS 24.341 5.3.2.5）。
 - **B6 から B7.** IP-SM-GW はこの知らせを、A6 と同じく、このプロジェクト独自のコマンド Ready-For-SM で HSS に渡します。MAP なら alert reason が memoryAvailable の READY_FOR_SM にあたるもので、`Alert-Reason` は UE_MEMORY_AVAILABLE です（TS 23.204 6.6 の手順 3、TS 24.341 5.3.3.4.1）。HSS は MCEF と UNRI を落とし、MWD のサービスセンタに知らせます（TS 23.040 3.2.6 の 2f）。
 - **B8.** IP-SM-GW は、B5 の MESSAGE には、知らせを HSS に渡す前にすぐ 202 で応答しています。UE からのどの MESSAGE にも同じように応答します。RP-ACK は別の MESSAGE で送ります。それを UE に送るのは、HSS が知らせを受け取ったあとです。そのため、知らせが届いていないのに届いたと UE に伝えることはありません。届かなかった知らせには、RP-ACK の代わりに RP-ERROR を返します。原因は、HSS の誤りごとに TS 23.040 11.2 が決める値です。HSS の知らない番号には RP-Cause 30（unknown subscriber）、Ready-For-SM を持たない HSS には 69（requested facility not implemented）、応答しなかった HSS と、知らせを受け取れなかった HSS には 38（network out of order）を返します。どの場合も、UE は知らせを送るべきものとして持ち続けます。
 
