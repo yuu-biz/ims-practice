@@ -8,7 +8,7 @@
 
 この手順書では、マルチメディア電話（MMTel）の付加サービスが IMS の中でどう働くかを追います。次のことが分かります。
 
-- S-CSCF がすべての通話を MMTel AS に渡すしくみ。
+- S-CSCF がすべての通話を MMTel AS に渡す仕組み。
 - AS が B2BUA として通話をどう扱うか。
 - 利用者が Ut の XCAP でサービスを設定する方法。
 - サービスごとの通話の流れ: 識別子の通知と非通知、着信転送（CFU、CFB、CFNR、CFNL）、規制を、キャプチャで 1 つずつ読みます。
@@ -43,7 +43,7 @@ IR.92 が網の対応を任意としている MWI と ECT（2.3.5、2.3.11）は
 | MMTel AS | 172.28.0.75 | 役割 `mmtel`。SIP は `mmtel.ims.mnc001.mcc001.3gppnetwork.org`、Ut は `xcap.ims.mnc001.mcc001.3gppnetwork.org`。 |
 | HSS | 172.28.0.10 | iFC を持つ（Cx）。利用者ごとの `MMTelServices` の文書と Ut のパスワードを、Sh の repository data として持つ。 |
 
-## S-CSCF が MMTel AS を選ぶしくみ
+## S-CSCF が MMTel AS を選ぶ仕組み
 
 ### 4 つのフィルタ条件
 
