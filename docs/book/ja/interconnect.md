@@ -153,7 +153,7 @@ number_format: sip
 codecs: [AMR-WB, AMR, PCMU, telephone-event]
 ```
 
-TS 29.165 Annex C は、こうした選択を、2 つの事業者が埋める選択項目として並べています。`domain` は、番号を SIP URI にして送るときのホストです。`trusted` は、相手が信頼ドメインに入るかを決めます。`methods` は、TS 29.165 Table 6.1 で取り決めが要る任意のメソッドのうち、認めるものです。ショートメッセージを運ぶ MESSAGE はその 1 つです（Table 6.1.3.1 の項目 29）。`option_tags` は option tag ごとに通すか、外すか、断るかを、`number_format` は番号の形を、`codecs` は相手網が受けるペイロードの形式を決めます。網 B の側には、網 A との取り決め `network-a.yaml` があり、IBCF-B はそれを当てます。
+TS 29.165 Annex C は、こうした選択を、2 つの事業者が埋める選択項目として並べています。`domain` は、番号を SIP URI にして送るときのホストです。`trusted` は、相手が信頼ドメインに入るかを決めます。`methods` は、TS 29.165 Table 6.1 で取り決めが要る任意のメソッドのうち、認めるものです。ショートメッセージを運ぶ MESSAGE はその 1 つです（Table 6.1.3.1 の項目 29）。`option_tags` はオプションタグごとに通すか、外すか、断るかを、`number_format` は番号の形を、`codecs` は相手網が受けるペイロードの形式を決めます。網 B の側には、網 A との取り決め `network-a.yaml` があり、IBCF-B はそれを当てます。
 
 取り決めは双方向の約束ですが、2 つのファイルは別々の事業者が持ちます。そのため、片方だけを変えると食い違いが起きます。それは後の節で見ます。
 
@@ -185,7 +185,7 @@ func (b Border) ExitRequest(req *sip.Message) error {
 
 ```
 
-1. `screenRequest` が、メソッドと option tag を調べます（TS 24.229 5.10.6）。取り決めに無い任意のメソッドなら、ここで断ります。
+1. `screenRequest` が、メソッドとオプションタグを調べます（TS 24.229 5.10.6）。取り決めに無い任意のメソッドなら、ここで断ります。
 2. `RemoveNotApplicable` が、II-NNI で使わないヘッダを消します。P-Charging-Function-Addresses もその 1 つで、どの相手にも越えません（5.10.2.2 の手順 9）。
 3. `ApplyTrustDomain` が、信頼ドメインの外に出してはいけないヘッダを消します（TS 24.229 4.4）。2 つの事業者には取り決めがあるので、この構成では互いに信頼ドメインに入り（`trusted: true`、4.4.1）、P-Asserted-Identity は境界を越えます。
 4. `RemoveReceivedRealm`、`ApplyPrivacy`、`ApplyHeaderRules` が、Via の received-realm のパラメータを外し、利用者が求めた秘匿と、事業者が決めたヘッダの規則（5.10.6.2）を当てます。この構成の規則は、網 A のソフトウェアの名前を出さないように User-Agent と Server を消します。
@@ -480,7 +480,7 @@ DEA はトポロジーを秘匿しません。リレーは Origin-Host を変え
 
 ## 境界を越える会議
 
-IBCF は Contact をいつも替えるわけではありません。TS 24.229 5.10.5 は、GRUU の Contact と、その URI で相手が何をできるかを示す feature tag の付いた Contact を、届いたまま渡すよう求めています。例に挙がっているのが、会議のフォーカスを示す `isfocus` です。
+IBCF は Contact をいつも替えるわけではありません。TS 24.229 5.10.5 は、GRUU の Contact と、その URI で相手が何をできるかを示す機能タグの付いた Contact を、届いたまま渡すよう求めています。例に挙がっているのが、会議のフォーカスを示す `isfocus` です。
 
 ![会議のフォーカスが UE B1 を招く INVITE の isfocus の付いた Contact が、届いたまま境界を越え、IBCF-B が Record-Route に自分の内側の名前を入れる](figures/10-interconnect.conference.record-route.svg)
 
@@ -549,7 +549,7 @@ func (b *IBCF) ReleaseLeftovers(records []CallRecord) {
 | 送信元がどの相手網の `sources` にも無い | IBCF の SIP のスタック（`IBCF.Screen`） | トランザクションを作らず、何も保持しない。捨てた要求として数える | 何も応答しない。再送も同じ | この実装の選択 |
 | Request-URI が `user=phone` の SIP URI で、番号が `+` で始まり、GRUU でない | I-CSCF（`telURIOf`） | 変わらない | tel URI に置き換えてから LIR | TS 24.229 5.3.2.1 の手順 1 の b |
 | TrGW がある SDP を受け取らなかった | IBCF | 変わらない | その SDP を境界の向こうへ渡さない | TS 24.229 6.7.1.4.1 |
-| Contact が GRUU か、会議のフォーカスを示す `isfocus` のような feature tag を持つ | IBCF | Record-Route に IBCF が入る | Contact を届いたまま渡す | TS 24.229 5.10.5 |
+| Contact が GRUU か、会議のフォーカスを示す `isfocus` のような機能タグを持つ | IBCF | Record-Route に IBCF が入る | Contact を届いたまま渡す | TS 24.229 5.10.5 |
 | 会議の URI に宛てた、ダイアログの外の SUBSCRIBE | IBCF-B | 変わらない | 403。参加者はダイアログの中で購読し直す | 局所的な方針で、簡略化。購読し直すのは TS 24.147 5.3.1.2 |
 | 受信者の番号が、ほかの網が持つ番号の範囲にある | SC（`routeTo`） | 変わらない | Destination-Host の無い realm の SRR を自網の DEA へ送る。TFR も DEA を通す | TS 29.338 5.3.1.1.2、TS 23.003 19.2 |
 | 受信者の番号が、どの範囲にも入らない | SC（`routeTo`） | 変わらない | ショートメッセージを断る | 番号の範囲は簡略化 |
