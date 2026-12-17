@@ -155,7 +155,7 @@
 | 2 | `2` | このデッキで分かること / What this deck covers | 保持 |  |
 | 3 | `layers` | SMS over IP の位置づけ | 調整。TP、RP、SIP で包む値と包まれる値を示す。 |  |
 | 4 | `nodes` | 登場するノード | 保持 |  |
-| 5 | `ifc` | S-CSCF が IP-SM-GW を選ぶしくみ | 保持 | [sms](../../docs/book/ja/sms.md) |
+| 5 | `ifc` | S-CSCF が IP-SM-GW を選ぶ仕組み | 保持 | [sms](../../docs/book/ja/sms.md) |
 | 6 | `overview` | 全体の流れ（MESSAGE は 6 通） | 保持 | [design-sms-duplicates](../../docs/book/ja/design-sms-duplicates.md)、[sms](../../docs/book/ja/sms.md) |
 | 7 | `register` | IP-SM-GW が利用者の登録を知る（R1〜R5） | 保持 | [sms](../../docs/book/ja/sms.md) |
 | 8 | `submit` | UE 1 がショートメッセージを送る（1〜4） | 保持 |  |
