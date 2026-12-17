@@ -258,7 +258,9 @@ holds() {
 	n="$(count "$2" 2>/dev/null)" && [ "$n" -ge "$1" ]
 }
 
-# none checks that no frame passes the filter.
+# none checks that no frame passes the filter. The capture is not kept
+# after a CI run, so a failure lists the first 20 frames, with the
+# expert information that made each one match, for the reader of the log.
 none() {
 	local label="$1" filter="$2" n
 	n="$(count "$filter")" || exit 2
@@ -266,6 +268,9 @@ none() {
 		echo "ok   $label: none"
 	else
 		echo "FAIL $label: $n, want none"
+		echo "     frame|time|src|dst|protocol|severity|message"
+		tshark_fields "$filter" frame.number frame.time_relative ip.src ip.dst _ws.col.protocol \
+			_ws.expert.severity _ws.expert.message | head -n 20 | sed 's/^/     /' || true
 		fail=1
 	fi
 }
