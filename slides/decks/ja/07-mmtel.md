@@ -897,7 +897,7 @@ events:
 最初の問い。着信を転送している電話にかけると、別の電話が鳴ります。それを決めているのは、どのノードでしょうか。決めているのは着信者の MMTel AS です。S-CSCF は iFC で INVITE を AS に渡すだけで、転送先を決めるのは、HSS にある利用者の設定を読んだ AS です。
 
 - 付加サービスとは何か。どのノードで動くか。
-- S-CSCF が通話を AS に渡すしくみ。iFC、P-Served-User、ODI。
+- S-CSCF が通話を AS に渡す仕組み。iFC、P-Served-User、ODI。
 - AS が B2BUA として通話を 3 つのダイアログに分けること。
 - 利用者の設定がどこにあり、UE が Ut の XCAP でそれをどう変えるか。
 - サービスごとに、キャプチャで何を見るか。識別子、着信転送、規制。
@@ -1448,7 +1448,7 @@ steps:
 フィルタは `sip.Privacy` と `sip.from.addr == "sip:anonymous@anonymous.invalid"` です。
 
 - 網の中では、識別子は確かめられたまま残ります。隠すのは、信頼の範囲の外にある UE に対してだけです。OIR は一時モードなので、UE は `Privacy: none` で 1 回だけ番号を通知できます。
-- TIR は同じしくみの逆向きです。UE 2 の AS が応答の Privacy に `id` を入れ、UE 1 の P-CSCF が P-Asserted-Identity を取り除きます（TS 24.608 4.5.2.9、RFC 3325 7）。
+- TIR は同じ仕組みの逆向きです。UE 2 の AS が応答の Privacy に `id` を入れ、UE 1 の P-CSCF が P-Asserted-Identity を取り除きます（TS 24.608 4.5.2.9、RFC 3325 7）。
 
 > 手順書 [「OIR（発信者が識別子を隠す）」](../../../docs/guide/ja/mmtel.md#oir発信者が識別子を隠す)。TS 24.607 4.5.2.4、4.5.2.9。RFC 3323 4.1.1.3。TS 24.229 5.4.3.3 step 12、4.4.2。RFC 3325。
 

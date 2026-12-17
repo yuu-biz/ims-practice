@@ -386,7 +386,7 @@ events:
     at: scscf
     fields:
       - 保存するもの: "Contact と Path の `sip:term@pcscf...`"
-      - 使うとき: この UE あての要求を送るとき
+      - 使うとき: この UE 宛ての要求を送るとき
   - id: route-sr-store
     do: Service-Route = S-CSCF
     at: ue
@@ -1753,7 +1753,7 @@ steps:
     zoom: [ue, pcscf, scscf]
     detail: [mt-s-p]
     text: |
-      UE あての INVITE が S-CSCF に届くと、Request-URI を登録した Contact にし、保存した Path を Route に入れます。
+      UE 宛ての INVITE が S-CSCF に届くと、Request-URI を登録した Contact にし、保存した Path を Route に入れます。
       次の行き先は、UE が登録に使った P-CSCF です。
   - id: path
     title: Path は UE に届く要求の経路
