@@ -55,7 +55,7 @@ I-CSCF は 1 回の登録で HSS に 2 回尋ねます。1 回目の応答は DI
 
 ## このあとの要求の経路
 
-登録は、このあとに出る新しい要求の経路を向きごとに 1 つずつ決めます。Path は UE あての要求の経路で、Service-Route は UE が出す要求の経路です（意味は [初回登録](first-registration.md) で説明しました）。次は、ソフトフォン型の UE 1（Compose の `ue`）に届いた 200 OK の行です。UE が送受信するメッセージと試験が照らし合わせている記録から引き、ここで読まない行を `…` で省きました。
+登録は、このあとに出る新しい要求の経路を向きごとに 1 つずつ決めます。Path は UE 宛ての要求の経路で、Service-Route は UE が出す要求の経路です（意味は [初回登録](first-registration.md) で説明しました）。次は、ソフトフォン型の UE 1（Compose の `ue`）に届いた 200 OK の行です。UE が送受信するメッセージと試験が照らし合わせている記録から引き、ここで読まない行を `…` で省きました。
 
 [internal/ue/testdata/messages/softphone.txt](../../../internal/ue/testdata/messages/softphone.txt)
 
@@ -84,7 +84,7 @@ Route: <sip:orig@scscf.ims.mnc001.mcc001.3gppnetwork.org:5060;lr>
 
 | 経路 | 作るノード | 保存するノード | 使う要求 |
 | --- | --- | --- | --- |
-| Path | P-CSCF が REGISTER に入れる | S-CSCF が登録先と一緒に保存する | この UE あての INVITE。S-CSCF は Request-URI を Contact にし、Path を Route に入れて、UE が登録に使った P-CSCF を通して送る |
+| Path | P-CSCF が REGISTER に入れる | S-CSCF が登録先と一緒に保存する | この UE 宛ての INVITE。S-CSCF は Request-URI を Contact にし、Path を Route に入れて、UE が登録に使った P-CSCF を通して送る |
 | Service-Route | S-CSCF が 200 OK に入れる | UE（P-CSCF も記録する） | UE の発信の INVITE や SUBSCRIBE。要求は I-CSCF を通らずに自分の S-CSCF に届く |
 
 どちらも、いま送った REGISTER への応答が戻る経路（Via）とは別のものです。ユーザー部の `term` と `orig` は、要求の向きを受け手が見分けるための印です。誰がどの値を作り、どの条件のときにどの要求で使うかは、[Path と Service-Route の使い分け](registration-routes.md) で見ます。

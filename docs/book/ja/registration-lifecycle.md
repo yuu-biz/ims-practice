@@ -90,7 +90,7 @@ func authorizedSubscriber(req *sip.Message, reg Registration) (string, bool) {
 
 ### NOTIFY が伝えること
 
-NOTIFY の本文は `application/reginfo+xml` の文書です。一緒に登録された識別子ごとに `registration` があり、その中に登録先ごとの `contact` があります。S-CSCF は毎回、状態のすべてを送ります（TS 24.229 5.4.2.1.2）。次は、UE 1 が最初の登録のあとに受け取る NOTIFY の本文です。UE 1 は SIP URI と tel URI を一緒に登録したので、`registration` が 2 つあります。UE が送受信するメッセージと試験が照らし合わせている記録から引き、実行ごとに変わる値を `…` で省きました。
+NOTIFY のボディは `application/reginfo+xml` の文書です。一緒に登録された識別子ごとに `registration` があり、その中に登録先ごとの `contact` があります。S-CSCF は毎回、状態のすべてを送ります（TS 24.229 5.4.2.1.2）。次は、UE 1 が最初の登録のあとに受け取る NOTIFY のボディです。UE 1 は SIP URI と tel URI を一緒に登録したので、`registration` が 2 つあります。UE が送受信するメッセージと試験が照らし合わせている記録から引き、実行ごとに変わる値を `…` で省きました。
 
 [internal/ue/testdata/messages/softphone.txt](../../../internal/ue/testdata/messages/softphone.txt)
 
@@ -186,7 +186,7 @@ func removedByTheNetwork(r reginfo.Registration, c reginfo.Contact) bool {
 }
 ```
 
-識別子の `registration` が `terminated` なら、終わりです。そうでなくても、`contact` が `terminated` で、その理由が `unregistered`、`rejected`、`deactivated` のどれかなら、その登録先は網の側で消えています。どちらの場合も、P-CSCF はその Contact の IP の対応付けを終え、UE から届く要求を受け付けなくなります。ただし、最後の NOTIFY がまだ UE に届くように、終えた対応付けをしばらく残し、そのあいだは UE あての要求を通します。
+識別子の `registration` が `terminated` なら、終わりです。そうでなくても、`contact` が `terminated` で、その理由が `unregistered`、`rejected`、`deactivated` のどれかなら、その登録先は網の側で消えています。どちらの場合も、P-CSCF はその Contact の IP の対応付けを終え、UE から届く要求を受け付けなくなります。ただし、最後の NOTIFY がまだ UE に届くように、終えた対応付けをしばらく残し、そのあいだは UE 宛ての要求を通します。
 
 ## アプリケーションサーバーはどうやって登録を知るのか
 
@@ -216,9 +216,9 @@ func (s *SCSCF) notifyApplicationServers(req *sip.Message, reg Registration, exp
 
 S-CSCF がこの関数を呼ぶのは、登録を受け付けたとき、UE が解除したとき（Expires 0）、網が登録を取り消したときです。期限切れでは呼びません。TS 24.229 5.4.1.7 が第三者 REGISTER を送る場面に期限切れは入っておらず、アプリケーションサーバーは第三者 REGISTER の Expires で期限を知っているからです（TS 23.218 6.3）。
 
-![S-CSCF が IP-SM-GW に第三者 REGISTER を送る。From と Contact は S-CSCF、To は利用者、本文に利用者の電話番号（MSISDN）が入る](figures/04-registration.third-party.register.svg)
+![S-CSCF が IP-SM-GW に第三者 REGISTER を送る。From と Contact は S-CSCF、To は利用者、ボディに利用者の電話番号（MSISDN）が入る](figures/04-registration.third-party.register.svg)
 
-第三者 REGISTER の Request-URI は iFC の ServerName、From と Contact は S-CSCF、To は利用者の既定の識別子、Expires は UE に返したのと同じ 3600 です。本文は `application/3gpp-ims+xml` で、iFC の ServiceInfo の MSISDN `12025550101` が入ります（TS 24.229 5.4.1.7A）。
+第三者 REGISTER の Request-URI は iFC の ServerName、From と Contact は S-CSCF、To は利用者の既定の識別子、Expires は UE に返したのと同じ 3600 です。ボディは `application/3gpp-ims+xml` で、iFC の ServiceInfo の MSISDN `12025550101` が入ります（TS 24.229 5.4.1.7A）。
 
 IP-SM-GW が応答しないときは、iFC の DefaultHandling に従います。この構成では SESSION_CONTINUED なので、登録はそのまま残ります。SESSION_TERMINATED の iFC なら、S-CSCF は利用者の登録を解除し、UE に `rejected` の NOTIFY を送ります（TS 24.229 5.4.1.5）。
 
@@ -431,7 +431,7 @@ UE が期限までに再登録しないと、登録の期限が切れます。S-
 
 登録を探すのが 1 秒ごとなので、この 2 つのメッセージは期限そのものより 1 秒ほど遅れることがあります。そのあいだに届く要求は、次のように扱います。
 
-- **利用者あての要求**: S-CSCF は期限の過ぎた登録先へは送りません。
+- **利用者宛ての要求**: S-CSCF は期限の過ぎた登録先へは送りません。
 - **REGISTER**: 登録先は見つかりません。S-CSCF はその REGISTER を最初の登録として扱うので、SAR には RE_REGISTRATION ではなく `REGISTRATION` が入り、新しい登録を知らせる NOTIFY の contact の id も新しくなります。そうして登録し直したあとで期限を処理すると、読み直した登録の期限は先にあるので、期限切れの NOTIFY も SAR も送られません。
 - **IMS-AKA の保護された REGISTER**: 登録があるあいだは新しいチャレンジが要りませんが、ここでは 500 を受けます（TS 24.229 5.4.1.2.3A）。UE はそこで最初の登録をやり直します。
 - **解除の REGISTER**: 登録が無いので 481 を受けます（[UE が登録を解除する](#ue-が登録を解除する)）。
@@ -525,7 +525,7 @@ UE は `event` を見て、次の動きを決めます。`ue serve` では次の
 | 購読者が利用者、Path の P-CSCF、iFC の AS のどれでもない | `authorizedSubscriber` | 無い | 403 | TS 24.229 5.4.2.1.1 の手順 1 |
 | 購読を受け付けた | S-CSCF の `subscribe` | 購読を保存する | 200 OK と、状態のすべての NOTIFY | TS 24.229 5.4.2.1.2 |
 | 登録が終わった | `endRegistration` | 購読を消す | `terminated;reason=noresource` の最後の NOTIFY | TS 24.229 5.4.2.1.2 |
-| NOTIFY の registration か contact が網の側で終わった | `removedByTheNetwork` | P-CSCF の IP の対応付けを終える | UE からの要求を受け付けない。しばらく UE あての要求は通す | TS 24.229 5.2.5.2 |
+| NOTIFY の registration か contact が網の側で終わった | `removedByTheNetwork` | P-CSCF の IP の対応付けを終える | UE からの要求を受け付けない。しばらく UE 宛ての要求は通す | TS 24.229 5.2.5.2 |
 | REGISTER が iFC に一致する | `notifyApplicationServers` | 無い | AS への第三者 REGISTER | TS 24.229 5.4.1.7 |
 | 第三者 REGISTER の失敗で、iFC が SESSION_TERMINATED | S-CSCF | 登録を消す | `rejected` の NOTIFY | TS 24.229 5.4.1.5 |
 | NOTIFY の active の contact に `+g.3gpp.smsip` がある | `takesShortMessages` | HSS の SMSRegistrationInfo | PUR | TS 24.341 5.3.2.2、TS 29.328 6.1.2 |
@@ -591,8 +591,8 @@ UE は自分を登録するので、REGISTER の From と To は同じ識別子�
 - `internal/scscf/registration_deadline_test.go` の `TestRegisterAfterTheBindingExpiredStartsAfresh`、`TestDeregisterAfterTheBindingExpiredGets481`、`TestProtectedRegisterAfterTheBindingExpiredIsRefused`、`TestTheExpiryOfAReplacedBindingLeavesTheNewRegistration`。見回りを 1 時間に 1 回にして、期限が切れたあとの REGISTER が `REGISTRATION` の SAR と新しい id の contact で 200 OK を受けること、解除が 481 を受けること、IMS-AKA の保護された REGISTER が 500 を受けることを確かめています。新しい登録のあとで処理した期限は、その登録を残し、SAR を送りません。
 - `internal/scscf/scscf_test.go` の `TestTheSAROfATimeoutDeregistrationIsSentAgain` と `TestARegistrationWhoseExpiryTheHSSHasNotHeardIsNoBinding`。期限の SAR が失われると送り直され、そのあいだ登録は保存先に残っても登録先にはならず、HSS が応答すると登録が消えて利用者が Not Registered になることを確かめています。
 - `internal/scscf/registration_deadline_test.go` の `TestAnExpiryHandledAgainLeavesANewRegistration` と `TestTheLastAttemptOfAnExpiryRemovesTheRegistration`、`internal/scscf/scscf_test.go` の `TestTheSAROfATimeoutDeregistrationStopsAtTheKeepUntil`。送り直しの前に利用者が登録し直せば TIMEOUT_DEREGISTRATION の SAR は送らず新しい登録が残ること、HSS が応答しないままでも送り直しは `KeepUntil` で止まり、最後の試みが登録を消すことを確かめています。
-- `internal/pcscf/regevent_test.go` の `TestPCSCFSubscribesToTheRegEventAndEndsTheAssociation`。P-CSCF の SUBSCRIBE のヘッダ、再登録で購読し直さないこと、最後の NOTIFY のあと対応付けをしばらく残して UE あての要求を通し、UE からの要求は捨てることを確かめています。同じファイルの `TestRemovedByTheNetwork` は、上に引いた関数の場合分けの試験です。
-- `internal/scscf/services_test.go` の `TestThirdPartyRegister`。第三者 REGISTER の To、Contact、Expires、本文の MSISDN と、解除での Expires 0 の第三者 REGISTER を確かめています。
+- `internal/pcscf/regevent_test.go` の `TestPCSCFSubscribesToTheRegEventAndEndsTheAssociation`。P-CSCF の SUBSCRIBE のヘッダ、再登録で購読し直さないこと、最後の NOTIFY のあと対応付けをしばらく残して UE 宛ての要求を通し、UE からの要求は捨てることを確かめています。同じファイルの `TestRemovedByTheNetwork` は、上に引いた関数の場合分けの試験です。
+- `internal/scscf/services_test.go` の `TestThirdPartyRegister`。第三者 REGISTER の To、Contact、Expires、ボディの MSISDN と、解除での Expires 0 の第三者 REGISTER を確かめています。
 - `internal/ipsmgw/regevent_test.go` の `TestThirdPartyRegisterSubscribesToTheRegistrationState`。IP-SM-GW の SUBSCRIBE のヘッダ、最初の NOTIFY のあとの PUR、同じ状態の NOTIFY では PUR を送らないこと、最後の NOTIFY で登録を取り消す PUR を送ることを確かめています。同じファイルの `TestContactWithoutTheFeatureTag` は、`+g.3gpp.smsip` の無い登録先では PUR を送らないことの試験です。
 - `internal/scscf/scscf_test.go` の `TestRegistrationWithSIPDigest`。`ip-assoc-yes` の解除がチャレンジし直されずに `expires=0` の 200 OK を受け、SAR が `REGISTRATION` と USER_DEREGISTRATION であることを確かめています。同じファイルの `TestDeregisteringAnUnregisteredUserGets481` と `TestDeregistrationWithoutAnSAA` は、登録の無い解除が 481 を、SAA の無い解除が 500 を受ける試験です。同じファイルの `TestAnotherSCSCFTookTheUserOver` は、HSS が別の S-CSCF で利用者を登録していると応答しても、解除と期限切れのどちらでもこの S-CSCF の登録が消え、解除した UE は 200 OK を受けることを確かめています。
 - `internal/scscf/regevent_test.go` の `TestRegistrationTerminationByTheHSS` と `TestRegistrationTerminationReasons`。PERMANENT_TERMINATION の RTR で `rejected`、SERVER_CHANGE で `deactivated` の NOTIFY になること、RTA が DIAMETER_SUCCESS で SAR を送らないこと、扱わない Reason-Code に DIAMETER_UNABLE_TO_COMPLY を返すことを確かめています。登録が残っているあいだは、`ip-assoc-yes` の無い解除の要求が 401 を受けることも、この試験が確かめています。
@@ -603,7 +603,7 @@ UE は自分を登録するので、REGISTER の From と To は同じ識別子�
 - `internal/scscf/scscf_test.go` の `TestRegisterWithAContactThatIsNoSIPURIGets400` と `TestRegisterWithALaterContactThatDoesNotReadGets400`。SIP URI として読めない Contact、name-addr でない 2 つ目以降の Contact、ほかの Contact と並ぶ `*` の REGISTER が、最初の登録、再登録、解除のどれでも 400 を受け、HSS に何も送らず、登録先を変えないことを確かめています。`internal/ue/registercontact_test.go` の `TestARegisterWhoseContactIsNoSIPURIChangesNoRegistration` は IMS 全体を動かし、この 400 のあとも、登録していない利用者は HSS で Not Registered のままで、登録していた利用者にはもとの登録先へ要求が届くことを確かめています。
 - `internal/lab/registrations_test.go` の `TestRegistration` と `TestThirdPartyRegisterIsNoRegistrationOfTheUE`。ラボが 200 OK と NOTIFY から識別子ごとの行を作ることと、第三者 REGISTER が行を変えないことを確かめています。
 
-期限切れで第三者 REGISTER を送らないことは、`registrationExpired` のコードで確かめたもので、それを直接確かめる試験はありません。NOTIFY の本文の例は手順書のキャプチャの値で、図はこの構成の動きを手順書から描いた模式図です。どちらもこの章のための例で、試験の値ではありません。
+期限切れで第三者 REGISTER を送らないことは、`registrationExpired` のコードで確かめたもので、それを直接確かめる試験はありません。NOTIFY のボディの例は手順書のキャプチャの値で、図はこの構成の動きを手順書から描いた模式図です。どちらもこの章のための例で、試験の値ではありません。
 
 ## 手順書とスライドで見る
 

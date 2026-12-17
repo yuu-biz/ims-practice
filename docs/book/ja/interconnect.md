@@ -196,7 +196,7 @@ func (b Border) ExitRequest(req *sip.Message) error {
 
 ![網のあいだを通る INVITE の Via は IBCF-A の外側の名前 1 つだけで、Call-ID は IBCF-A が作ったもの、CSeq は 1、Contact は IBCF-A の外側の名前](figures/10-interconnect.exit.send.svg)
 
-新しい INVITE の Call-ID と From の tag は IBCF-A が作ったもので、CSeq は 1 です。Via と Contact は IBCF-A の外側の名前 `ibcf.nni.mnc001.example.net` です。Route には、取り決めにある相手網の入口 IBCF-B が入ります（5.10.2.2 NOTE 3）。Record-Route に自分は入れません（手順 2B）。呼のあとの要求は、それぞれのダイアログの相手として IBCF に届くからです。Max-Forwards は、プロキシと同じく 1 つ減らします（RFC 3261 16.6 の手順 3）。2 つの網が要求を回し合っても、いつかは終わるようにするためです。
+新しい INVITE の Call-ID と From のタグは IBCF-A が作ったもので、CSeq は 1 です。Via と Contact は IBCF-A の外側の名前 `ibcf.nni.mnc001.example.net` です。Route には、取り決めにある相手網の入口 IBCF-B が入ります（5.10.2.2 NOTE 3）。Record-Route に自分は入れません（手順 2B）。呼のあとの要求は、それぞれのダイアログの相手として IBCF に届くからです。Max-Forwards は、プロキシと同じく 1 つ減らします（RFC 3261 16.6 の手順 3）。2 つの網が要求を回し合っても、いつかは終わるようにするためです。
 
 ## 網 B に入って UE B1 に届くまで
 
@@ -262,7 +262,7 @@ UE A1 の相手は 172.28.0.50、UE B1 の相手は 172.28.1.91 で、どちら�
 
 ## 相手網に見えるもの
 
-一方の網の中でメッセージを運ぶための値は、相手網とのダイアログに入りません。網 A のノードの Via、Route、Record-Route、Contact と、網 A の Call-ID と tag は、網 B に届きません。B2BUA は、こうして自網の構成を隠します。TS 24.229 5.10.4 には、要求をプロキシとして通す IBCF のための別のやり方があります。そうした値を暗号化したトークンに封じるやり方です。B2BUA には封じるものがありません。
+一方の網の中でメッセージを運ぶための値は、相手網とのダイアログに入りません。網 A のノードの Via、Route、Record-Route、Contact と、網 A の Call-ID とタグは、網 B に届きません。B2BUA は、こうして自網の構成を隠します。TS 24.229 5.10.4 には、要求をプロキシとして通す IBCF のための別のやり方があります。そうした値を暗号化したトークンに封じるやり方です。B2BUA には封じるものがありません。
 
 | キャプチャ | 出てこないもの |
 | --- | --- |
