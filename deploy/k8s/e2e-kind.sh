@@ -459,7 +459,16 @@ answer() {
 none() {
 	local label="$1" filter="$2" n
 	n="$(tshark_fields "$filter" | grep -c . || true)"
-	if [ "$n" -eq 0 ]; then ok "$label: none"; else bad "$label: $n, want none"; fi
+	if [ "$n" -eq 0 ]; then
+		ok "$label: none"
+		return
+	fi
+	bad "$label: $n, want none"
+	# The workflow does not keep the capture, so the log has to say which
+	# frames matched and why.
+	echo "     frame|time|src|dst|protocol|severity|message"
+	tshark_fields "$filter" frame.number frame.time_relative ip.src ip.dst _ws.col.protocol \
+		_ws.expert.severity _ws.expert.message | head -n 20 | sed 's/^/     /' || true
 }
 
 register='sip.Method == "REGISTER"'
