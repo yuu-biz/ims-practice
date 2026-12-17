@@ -38,7 +38,7 @@ package main
 func ParseRP(b []byte) (RPMessage, error) {
 ```
 
-`ParseRP` は、Content-Type が `application/vnd.3gpp.sms` である SIP の MESSAGE の本文を読み、RP のメッセージの型のうち、どれかを返します。どの型だったかは、呼んだ側が型の switch で調べます（後の節で見ます）。コメントは英語で、仕様の参照を含みます。英語と日本語の手順書の読者が、同じコードを読むためです。
+`ParseRP` は、Content-Type が `application/vnd.3gpp.sms` である SIP の MESSAGE のボディを読み、RP のメッセージの型のうち、どれかを返します。どの型だったかは、呼んだ側が型の switch で調べます（後の節で見ます）。コメントは英語で、仕様の参照を含みます。英語と日本語の手順書の読者が、同じコードを読むためです。
 
 ## 構造体とメソッド
 

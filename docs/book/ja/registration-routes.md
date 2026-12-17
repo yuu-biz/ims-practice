@@ -1,6 +1,6 @@
 # Path と Service-Route の使い分け
 
-登録のあと、この UE あての INVITE が S-CSCF に届いたとします。S-CSCF は、UE と直接やり取りしたことがありません。REGISTER は P-CSCF と I-CSCF を経て届いたからです。それでも S-CSCF は、UE が登録に使った P-CSCF を通して、INVITE を UE へ届けます。反対に、UE が発信すると、INVITE は I-CSCF に寄らずに、UE を担当する S-CSCF へまっすぐ届きます。
+登録のあと、この UE 宛ての INVITE が S-CSCF に届いたとします。S-CSCF は、UE と直接やり取りしたことがありません。REGISTER は P-CSCF と I-CSCF を経て届いたからです。それでも S-CSCF は、UE が登録に使った P-CSCF を通して、INVITE を UE へ届けます。反対に、UE が発信すると、INVITE は I-CSCF に寄らずに、UE を担当する S-CSCF へまっすぐ届きます。
 
 どちらも、登録の 200 OK までに、向きごとに 1 つずつ経路が残されたからです。網から UE への経路が Path、UE から網への経路が Service-Route です。ただし、経路が残っているだけでは、要求は正しく届きません。届いた要求がどちら向きのものかを各ノードが見分け、登録がいまも有効かを確かめ、UE が入れた経路が登録のものと同じかを照らし合わせて、初めて経路が使われます。この章は、その条件ごとに、判断、状態、結果がどう変わるかを、TS 24.229（V18.11.0）の条項とこの実装の関数で追います。
 
@@ -34,7 +34,7 @@ func (s *SCSCF) bindingResponse(reg Registration, expires time.Duration, c sip.C
 | --- | --- | --- |
 | 値を作るノード | P-CSCF が REGISTER に入れる | S-CSCF が 200 OK に入れる |
 | 保存するノード | S-CSCF（登録の一部として） | UE。P-CSCF も記録する |
-| 使う要求 | 登録した UE あての新しい要求 | UE が出す新しい要求 |
+| 使う要求 | 登録した UE 宛ての新しい要求 | UE が出す新しい要求 |
 | 向きの印 | ユーザー部の `term` | ユーザー部の `orig` |
 
 ## 向きは一番上の Route で決まる
@@ -226,7 +226,7 @@ TS 24.229 の 5.4.1.2.2F の c) A) は、Service-Route の S-CSCF の URI に、
 | 経路 | 決まるとき | 使う要求 |
 | --- | --- | --- |
 | Via | 要求を転送するたび | その要求への応答 |
-| Path | 登録 | 登録した UE あての新しい要求 |
+| Path | 登録 | 登録した UE 宛ての新しい要求 |
 | Service-Route | 登録 | UE が出す新しい要求 |
 | Record-Route | ダイアログを作る要求 | そのダイアログの中の要求 |
 
