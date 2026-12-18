@@ -34,7 +34,7 @@ A 3GPP document is named TS (Technical Specification) or TR (Technical Report), 
 
 ## Versions and clauses
 
-3GPP specifications are revised in generations called Releases. A chapter of this book cites a document with its version and clause, like this:
+3GPP specifications come out in sets called Releases, and revision continues within a Release (TR 21.900 V18.2.0 4.0B, 4.10.3.1). A Release is not a generation of mobile phones such as 3G, 4G or 5G. Release 18 contains both TS 23.401, for the packet core of LTE, and TS 23.501, for the 5G system. A chapter of this book cites a document with its version and clause, like this:
 
 `TS 24.229 V18.11.0 5.4.1.2.2F`
 
