@@ -46,8 +46,8 @@ The rules, of which the first that matches a path applies:
               testdata by a path relative to itself. A testdata file
               that a file of the package may embed is code instead.
   documents   .md, docs/, the licence files: the tests of the slide
-              generator, which read the book, the decks and the files
-              they link to. Some guides also start the test of
+              generator, which read the decks and the files they link
+              to. Some guides also start the test of
               deploy/compose or the end-to-end jobs that run their
               filters.
   web/lab/    the web-lab job, and e2e-lab, the scenario that reads the
@@ -66,10 +66,9 @@ The rules, of which the first that matches a path applies:
   anything else, such as cmd/, internal/, go.mod, compose.yaml, the
               Dockerfile, scripts/ or .github/: every job.
 
-Last, a path that the book or a deck names, such as a test that a unit
-of docs/book/units.yaml rests on or a file that a chapter quotes, also
-runs the tests of the slide generator, which check that what they name
-is still there.
+Last, a path that a deck names, such as a file whose code a slide
+quotes, also runs the tests of the slide generator, which check that
+what they name is still there.
 
 The --explain forms are for the one who makes the change. They take
 the same decision, and print what it means: the jobs of ci.yml that
@@ -108,7 +107,7 @@ COMPOSE_GUIDES = re.compile(r"^docs/guide/(en|ja)/(capture|README)\.md$")
 SCENARIO_GUIDES = re.compile(r"^docs/guide/en/(capture|interconnect|mmtel|mrf|oss|sms|trace|volte)\.md$")
 # What the tests of the slide generator read and check that the paths it
 # names exist.
-CITING = ("docs/book", "slides/decks")
+CITING = ("slides/decks",)
 
 OUTPUTS = ("go_packages", "slides", "compose_docs", "guides", "scenarios", "web_lab", "web_oam", "cloud", "kustomize")
 ALL_PACKAGES = "./..."
@@ -236,7 +235,7 @@ def decide(paths, root=Path(".")):
         kind, reason = classify(path, root, selection)
         if path in text:
             selection.flags.add("slides")
-            reason += "; the book or a deck names it: the tests of the slide generator"
+            reason += "; a deck names it: the tests of the slide generator"
         decisions.append((path, kind, reason))
     return selection.outputs(), decisions
 

@@ -11,8 +11,7 @@ FENCE = re.compile(r"^(```|~~~).*?^\1[ \t]*$", re.DOTALL | re.MULTILINE)
 # Inline code shows text as it is too: a record that quotes the Markdown
 # of a link in backticks, such as "`[a](b)`", does not link to b.
 CODE = re.compile(r"(`+)(?!`).*?(?<!`)\1(?!`)")
-# dist/ holds what the generators write, such as the book for Zenn,
-# whose links point where the book is published.
+# dist/ holds what the generators write.
 SKIP_DIRS = {".git", ".claude", "node_modules", "dist"}
 
 

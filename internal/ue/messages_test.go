@@ -109,9 +109,7 @@ type recordedMessage struct {
 	at   time.Time
 }
 
-// recordHeading starts the line before each message of a record. The
-// check of the book reads it too: an excerpt that leaves lines out may
-// not leave out the end of one message and the start of the next.
+// recordHeading starts the line before each message of a record.
 const recordHeading = "=== "
 
 func (m recordedMessage) heading() string {

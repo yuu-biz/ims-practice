@@ -576,3 +576,26 @@ func TestEventHeadingCarriesTheNote(t *testing.T) {
 		}
 	}
 }
+
+// shapeNames are the names of the shapes of a page, those inside its
+// groups included.
+func shapeNames(elements []Element) map[string]bool {
+	names := map[string]bool{}
+	var walk func([]Element)
+	walk = func(list []Element) {
+		for _, e := range list {
+			switch e := e.(type) {
+			case *Group:
+				walk(e.Elements)
+			case *TextBox:
+				names[e.Name] = true
+			case *Line:
+				names[e.Name] = true
+			case *Rect:
+				names[e.Name] = true
+			}
+		}
+	}
+	walk(elements)
+	return names
+}

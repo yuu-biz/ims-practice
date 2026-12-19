@@ -51,9 +51,7 @@ TREE = {
     "web/oam/src/main.ts": "export {};\n",
     "deploy/cloud/aws/network.tf": "",
     "deploy/k8s/base/pcscf.yaml": "",
-    "docs/book/units.yaml": "units:\n  - tests:\n      - internal/scscf/scscf_test.go:TestRegistrationWithSIPDigest\n",
-    "docs/book/en/observing.md": "[web/lab/src/ladder.ts](../../../web/lab/src/ladder.ts)\n",
-    "slides/decks/en/01-overview.md": "# Overview\n",
+    "slides/decks/en/01-overview.md": "# Overview\n\n[internal/scscf/scscf_test.go](../../../internal/scscf/scscf_test.go)\n[web/lab/src/ladder.ts](../../../web/lab/src/ladder.ts)\n",
 }
 
 
@@ -93,7 +91,7 @@ class ChoosesTheJobsOfAChange(Tree):
         out = self.select("internal/oam/nodes_test.go", "internal/sip/message_test.go")
         self.assertEqual(out["go_packages"], "./internal/oam ./internal/sip")
 
-    def test_a_test_that_the_book_rests_on(self):
+    def test_a_test_that_a_deck_names(self):
         self.assertEqual(self.jobs("internal/scscf/scscf_test.go"), {"go", "slide-tests"})
         self.assertEqual(self.select("internal/scscf/scscf_test.go")["go_packages"], "./internal/scscf")
 
@@ -124,7 +122,7 @@ class ChoosesTheJobsOfAChange(Tree):
     def test_the_lab_ui(self):
         self.assertEqual(self.jobs("web/lab/src/main.ts"), {"web-lab", "e2e-lab"})
 
-    def test_a_file_of_the_lab_ui_that_the_book_quotes(self):
+    def test_a_file_of_the_lab_ui_that_a_deck_quotes(self):
         self.assertEqual(self.jobs("web/lab/src/ladder.ts"), {"web-lab", "e2e-lab", "slide-tests"})
 
     def test_the_oam_screen(self):
@@ -400,9 +398,9 @@ class ExplainsAChange(unittest.TestCase):
         self.assertIn("e2e-mrf", captures)
         self.assertNotIn("e2e-sms", captures)
 
-    def test_the_book(self):
-        plan = explained("docs/book/en/README.md")
-        self.assertSameDecision(plan, "docs/book/en/README.md")
+    def test_a_document(self):
+        plan = explained("docs/guide/en/call.md")
+        self.assertSameDecision(plan, "docs/guide/en/call.md")
         self.assertEqual(set(plan["start"]) - ALWAYS, {"slide-tests"})
         self.assertIn("(cd slides && GOTOOLCHAIN=auto go run ./cmd/slides check)", plan["here"])
         self.assertEqual(plan["docker"], [])
@@ -475,7 +473,7 @@ class TheWorkflowsOfTheirOwnPaths(unittest.TestCase):
         self.assertTrue(ci_changes.triggered("kind", ["internal/sip/README.md", "deploy/k8s/base/pcscf.yaml"]))
 
     def test_slides(self):
-        self.assertTrue(ci_changes.triggered("slides", ["docs/book/en/README.md"]))
+        self.assertTrue(ci_changes.triggered("slides", ["slides/decks/en/01-overview.md"]))
         self.assertFalse(ci_changes.triggered("slides", ["internal/sip/message.go"]))
 
 
@@ -491,9 +489,9 @@ class TheRepository(unittest.TestCase):
         self.assertEqual(out["go_packages"], "./internal/oam")
         self.assertEqual(started(out) - ALWAYS, {"go"})
 
-    def test_a_test_that_a_unit_of_the_book_names(self):
-        units = (REPOSITORY / "docs/book/units.yaml").read_text(encoding="utf-8")
-        test = re.search(r"^      - ([\w/.-]+_test\.go):\w+$", units, re.M).group(1)
+    def test_a_test_that_a_deck_names(self):
+        decks = "\n".join(p.read_text(encoding="utf-8") for p in sorted((REPOSITORY / "slides/decks").rglob("*.md")))
+        test = re.search(r"\(\.\./\.\./\.\./(internal/[\w/.-]+_test\.go)\)", decks).group(1)
         out = ci_changes.select([test], root=REPOSITORY)
         self.assertEqual(out["slides"], "true")
         self.assertIn("slide-tests", started(out))
