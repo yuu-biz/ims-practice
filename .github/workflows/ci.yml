@@ -23,8 +23,8 @@ jobs:
   # - A change of Go tests alone (_test.go files, testdata) runs the go
   #   job for those packages only, and no job that builds an image.
   # - A change of documents or of slides/ runs the slide-tests job, since
-  #   the slide generator reads the book, the decks and the files that
-  #   they link to; so does any file that the book or a deck names.
+  #   the slide generator reads the decks and the files that they link
+  #   to; so does any file that a deck names.
   # - web/lab and web/oam run their own job and the scenario that reads
   #   their page; deploy/cloud and deploy/k8s run the cloud or the
   #   kustomize job and the go job, whose tests read them.
@@ -85,8 +85,6 @@ jobs:
         run: python scripts/check_wording.py
       - name: the display filters of a guide are the same in both languages, and a scenario runs them
         run: python scripts/guide_filters.py --check
-      - name: what the decks had at the baseline of the book is in the decks or where the record says it went
-        run: python scripts/check_deck_content.py docs/design/book-migration.md
       - name: the tests of the scripts
         run: python -m unittest discover -s scripts -p "*_test.py"
       # The commits of the pull request itself, not the merge commit that

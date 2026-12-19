@@ -138,8 +138,8 @@ func TestRollback(t *testing.T) {
 }
 
 // TestFailures follows the failures of a request within a dialog that
-// the Book's chapter on putting the media relay back lists, each row
-// named after the failure. A row says whether the request carries an
+// make the node put the media relay back, each row named after the
+// failure. A row says whether the request carries an
 // offer, which responses the relay took the session description of, and
 // how the request ends: with no 2xx, when Rollback says what goes back,
 // or with the relay not taking the session description of a response,
