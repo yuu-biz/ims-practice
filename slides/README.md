@@ -2,7 +2,7 @@
 
 [日本語](README.ja.md)
 
-Slides that show how the IMS works in diagrams and steps. The explanation is in the Book ([docs/book/en/](../docs/book/en/README.md)); the slides show the same questions one step at a time, on the map of the network and on ladder diagrams. Each deck is a text file in a small Markdown-like format. A generator of this repository, [cmd/slides](cmd/slides/main.go), lays out every slide and writes two files of it: a pptx to edit in PowerPoint, and an HTML page to read through on your own. The same generator also draws the figures of the Book from the scenes of the decks.
+Slides that show how the IMS works in diagrams and steps. They are part of the manual of this repository, with the guides ([docs/guide/](../docs/guide/)), and show the flows one step at a time, on the map of the network and on ladder diagrams. Each deck is a text file in a small Markdown-like format. A generator of this repository, [cmd/slides](cmd/slides/main.go), lays out every slide and writes two files of it: a pptx to edit in PowerPoint, and an HTML page to read through on your own.
 
 A slide is either a page of text, tables and code, or a scene: a diagram of the network or of the code that the reader steps through. A scene follows a signal one hop at a time, moves in on the node that handles it, opens that node to show the values it received, what it computes and where it keeps them, and draws the next signal that follows from it. The HTML steps through a scene; the pptx keeps the states of it that a still page can explain, with the text of the steps written out beside the diagram.
 
@@ -34,16 +34,16 @@ Decks 1 to 10 go from the map of the code, the map of the network and the two wa
 
 Deck 0 comes before the other numbered decks: it explains the Go that a reader of this repository meets, with excerpts of the code, for those who have not read Go before.
 
-## The order of reading, and the Book
+## The order of reading
 
-The numbers are the recommended order. The table of contents of the Book ([docs/book/en/README.md](../docs/book/en/README.md)) gives an order of reading: the introduction, the part that follows the flows in this implementation, intermediate and advanced. In the introduction, the paths of signalling and voice and the three layers use figures drawn from the scenes of the deck on the map of a phone call, and the first registration uses figures drawn from the registration deck. Ideas that make no scene of a deck, such as packets of voice, circuits and packets, and the time from attaching to registering, are explained with figures of the chapters' own. The chapters that show this implementation's signals use figures drawn from the scenes of the decks. Read the chapter and then step through the scenes, or see the scenes first and read the reasons in the chapter; either works.
+The numbers are the recommended order.
 
 - Read the deck on the map of a phone call first. The other decks take for granted that signalling and voice go separate ways, and that the P-CSCF is the entry to IMS.
 - Read the map of the network and the deck on captures and the Lab before registration. Every deck from there on reads a part of that map in a capture.
 - Read the decks on registration and the call before those on SMS, the supplementary services, the MRF, VoLTE and the interconnect. The later decks do not explain again how to read Path, Service-Route, the LIR, INVITE, PRACK, ACK and an iFC.
 - The MRF deck comes after the supplementary services, and the VoLTE deck after that. The MMTel AS is what drives the MRFC, and every VoLTE call goes through the MMTel AS.
 - The deck on two networks comes last. It runs the flows of the call, SMS and the conference from the decks before it across the border.
-- Deck 0, on Go, is optional. It helps those who have not read Go before to read the excerpts of the code in the decks and the Book.
+- Deck 0, on Go, is optional. It helps those who have not read Go before to read the excerpts of the code in the decks.
 
 The clause numbers are those of the editions that the guides name. Another edition may number them differently.
 
@@ -72,35 +72,6 @@ The links to the guides are relative, so they work in the files that are opened 
 ```sh
 go run ./cmd/slides -repo-url https://github.com/<owner>/<repository>/blob/<commit> build
 ```
-
-## Book
-
-The text of the Book is plain Markdown in [docs/book/](../docs/book/en/README.md), which the repository host shows as it is. The generator reads three shapes in the text:
-
-- An image that points to `figures/<deck>.<scene>.<step>.svg` is a figure. It draws the scene and step from the deck in the same language. Maps normally show the network. On a map without groups, opening a node frames its parts and the endpoints of every visible signal. A ladder diagram shows its first visible row through its last. Below the diagram go the table of the fields that the step shows in `detail`, and below that the legend of the line styles and the basis of the diagram (the behaviour of this implementation, the structure of its code, a procedure of the specification, or an example for the explanation). The SVG uses no CSS and no script, so it opens on its own as an image.
-- A code block right below a paragraph that is only a link to a file is an excerpt of that file. As in the decks, it must equal consecutive lines of the file, but for what it leaves out with `…`.
-- A link to a chapter file in the same directory is a link to a chapter.
-
-The order of the chapters is in [docs/book/book.yaml](../docs/book/book.yaml), and the `README.md` of each language is the table of contents. [docs/book/units.yaml](../docs/book/units.yaml) lists, for each unit of study, the question, the setup, the chapter, the scenes, the names of the code and the tests that the explanation cites, the clauses, and the commit of the code that was checked.
-
-```sh
-GOTOOLCHAIN=auto go run ./cmd/slides figures   # redraw the figures of the text from the decks, and delete those that no chapter uses
-GOTOOLCHAIN=auto go run ./cmd/slides check     # check the text along with the decks
-```
-
-`check` reports these in the text: a link to a file or heading that does not exist, an excerpt that is no longer in its file, a figure that differs by even one byte from what the current deck draws, a figure file that no chapter uses, a figure whose scene or step does not exist, a chapter that the table of contents does not link, a chapter file that is not in `book.yaml`, a chapter whose figures or excerpts differ between Japanese and English, and a function, type, test or scene that a unit of study names but that no longer exists. It also lists a unit as "to read again" when its code or tests have changed since its `verified` commit. That only lists it and does not fail. Read the chapter again, and if it is still right, move `verified` forward.
-
-### Make a Zenn draft
-
-This writes the Book in the shape of a Zenn book and previews it locally. What it writes is an unpublished draft (`published: false`), and it sends nothing anywhere.
-
-```sh
-GOTOOLCHAIN=auto go run ./cmd/slides -repo-url https://github.com/yuu-biz/ims-practice/blob/$(git rev-parse HEAD) zenn
-node book-images.js dist/zenn
-cd dist/zenn && npx zenn-cli@0.5.14 preview
-```
-
-`zenn` writes `config.yaml` and the chapter files to `dist/zenn/books/ims-practice-book/`, and the SVG of the figures to `dist/zenn/images/ims-practice-book/`. The title of a chapter moves into its front matter. A link to a chapter becomes a link to that chapter in the book, and a link to any other file becomes its GitHub address at the commit of `-repo-url`. Each excerpt is also checked against the file at that commit, and if it differs, nothing is written. With `-lang en`, it writes the English text to `books/ims-practice-book-en/`. Zenn does not accept SVG images, so `book-images.js` turns each figure into a PNG at twice the size with Chromium, and also draws the cover `cover.png` (500 × 700). It needs Playwright and its Chromium. The images of the preview load lazily, so scroll before you look at them.
 
 ## What is in the pptx
 
@@ -189,7 +160,7 @@ The text of a scene goes through the same checks as the text of a slide: the lea
 
 For each deck it names the slides whose text was made smaller to fit, and by how much. To read the flags of `ue`, the check builds `./cmd/ue` at the root of the repository and runs it, so a check takes longer while Go builds it.
 
-`go test ./...` at the root of the repository runs the same checks on the decks and the Book (the tests `TestDecks` and `TestBook` in `cmd/slides`), so the CI fails on them too.
+`go test ./...` at the root of the repository runs the same checks on the decks (the test `TestDecks` in `cmd/slides`), so the CI fails on them too.
 
 The tests of `internal/pptx` build every deck as well and check each part of the package: that every part has a content type and every relationship a part, and that each element the writer makes has its children in the order, and the children and attributes, that the schemas of ECMA-376 give its type.
 
@@ -403,7 +374,7 @@ How to choose and split the scenes:
 - A step about what a node decides is a `do` event at that node, with its inputs and its result as fields. A step about what a node holds or computes, and where the value goes next, opens the node: the message that brings the value in ends at the part that takes it, the value appears there, a flow moves it to the part that keeps or uses it, and the next message leaves from the part that built it. Close the node again and come back to the whole map once the result has moved on, so that the learner sees where it happened.
 - Where many events gather on a map, start a step with `only` to clear what the learner no longer needs.
 - Mark a checkpoint where a still page can explain what happened since the one before. A checkpoint whose text and fields do not fit on a page fails the check: mark an earlier step as a checkpoint.
-- Keep everything of the old slide that the steps do not say, in the longer explanation or in the text of the Book. For anything moved to another file, write where it went in the table of the migration. Nothing that a reader needs is left out, and nothing goes into speaker notes.
+- Keep everything of the old slide that the steps do not say, in the longer explanation. For anything moved to another file, write where it went in your report. Nothing that a reader needs is left out, and nothing goes into speaker notes.
 
 ### Add a deck
 
@@ -417,16 +388,15 @@ How to choose and split the scenes:
 
 The fonts, type sizes and page dimensions are shared by every theme. [Layout settings](internal/layout/theme.go)
 
-The default `editorial` palette has warm paper and a clay accent. `forest` pairs pale green with pine ink. `graphite` uses a charcoal background and light signals. To render the same source with another palette, run these commands in `slides/`.
+The default `editorial` palette has warm paper and a clay accent. `forest` pairs pale green with pine ink. `graphite` uses a charcoal background and light signals. To render the same source with another palette, run this command in `slides/`.
 
 ```sh
 go run ./cmd/slides -theme forest -out dist/forest build
-go run ./cmd/slides -theme forest figures
 ```
 
-The first command writes HTML and editable PowerPoint files to `dist/forest/{ja,en}/`. The second writes the Book’s generated SVGs to `dist/book/forest/{ja,en}/figures/`. Running `figures` with the default theme updates the Book’s checked-in figures.
+The command writes HTML and editable PowerPoint files to `dist/forest/{ja,en}/`.
 
-To add a palette, copy [editorial.json](internal/layout/themes/editorial.json) to another JSON file in the same directory. Its filename without the extension becomes the value of `-theme`. Choose `light` or `dark` for the browser controls under `scheme`. In `primitive`, name each pigment and give six hexadecimal digits for red, green and blue. In `semantic`, assign a pigment to each role. For example, the Editorial theme binds `sip` to `ultramarine`. Keep the role names so HTML arrows, editable lines in PowerPoint and Book legends follow the same choice. Components use the shared [token bindings](internal/layout/colors.go). Scene sources and motion use event IDs.
+To add a palette, copy [editorial.json](internal/layout/themes/editorial.json) to another JSON file in the same directory. Its filename without the extension becomes the value of `-theme`. Choose `light` or `dark` for the browser controls under `scheme`. In `primitive`, name each pigment and give six hexadecimal digits for red, green and blue. In `semantic`, assign a pigment to each role. For example, the Editorial theme binds `sip` to `ultramarine`. Keep the role names so HTML arrows, editable lines in PowerPoint follow the same choice. Components use the shared [token bindings](internal/layout/colors.go). Scene sources and motion use event IDs.
 
 Run `go test -timeout 500s ./internal/layout -run TestThemeContrast`. Build the new palette and open the same scene at a wide and a narrow width. Check the active and earlier messages, their labels, and the legend.
 

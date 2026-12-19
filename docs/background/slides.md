@@ -314,7 +314,7 @@ Marp は幅の広いコードブロックを縮めますが、縦に長いスラ
 
 ## CI
 
-自作の生成器にしたので、ビルドに Node と Chromium は要りません。ジョブは `.github/workflows/slides.yml` にあります。Go を入れて `go run ./cmd/slides -repo-url ... build` を実行し、そのあとで Node と Playwright の Chromium を入れ、実際のフォントで描いたはみ出しを `check-html.js` で確かめ、`slides/dist/` を成果物 `slides` にします。デッキの確認は `go` のジョブの `go test ./...` でも走ります。このジョブは、`slides/`、`docs/book/`、`docs/guide/` など、関係するファイルが変わったときだけ動きます。
+自作の生成器にしたので、ビルドに Node と Chromium は要りません。ジョブは `.github/workflows/slides.yml` にあります。Go を入れて `go run ./cmd/slides -repo-url ... build` を実行し、そのあとで Node と Playwright の Chromium を入れ、実際のフォントで描いたはみ出しを `check-html.js` で確かめ、`slides/dist/` を成果物 `slides` にします。デッキの確認は `go` のジョブの `go test ./...` でも走ります。このジョブは、`slides/`、`docs/guide/` など、関係するファイルが変わったときだけ動きます。
 
 Marp を使う案では、次のジョブを考えていました（記録として残します）。
 

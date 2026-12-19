@@ -1,6 +1,6 @@
 # 代表場面の画面と操作
 
-基準は `work` の `49b6b8c7`。変更前の原稿・生成器を別のディレクトリに取り出し、変更後と同じ Chromium 156.0.8078.79、1280 × 720 で撮影した。旧版には中継先の復旧を扱うスライドがないため、比較の左下には当時の Book の SVG を元の寸法で開いた画面を載せた。[変更前後](comparison.png)
+基準は `work` の `49b6b8c7`。変更前の原稿・生成器を別のディレクトリに取り出し、変更後と同じ Chromium 156.0.8078.79、1280 × 720 で撮影した。旧版には中継先の復旧を扱うスライドがないため、比較の左下には当時の図を元の寸法で開いた画面を載せた。[変更前後](comparison.png)
 
 |場面|試作で見つけたことと修正|停止位置を順に読む|
 |---|---|---|
@@ -12,15 +12,15 @@
 
 ## テーマを見比べる
 
-同じ三場面を同じ大きさでビルドした。Editorial を既定に選んだ。生成した N1 と保存した N1 が紙面の黄土色の面として浮き、Path の青い信号線と黒いノード名を別々に追える。本文や Book の余白にも明るい背景が続く。Graphite は暗い背景で強調線がよく立ち、小さいシーケンス図では先行した行より現在の行が目に入りやすい。Forest は淡緑の地に赤褐色の SIP が映える。正常状態と注目対象はともに緑系なので、ラベル、枠、線幅で区別できることも確認した。[三テーマの同一場面](themes.png)
+同じ三場面を同じ大きさでビルドした。Editorial を既定に選んだ。生成した N1 と保存した N1 が紙面の黄土色の面として浮き、Path の青い信号線と黒いノード名を別々に追える。Graphite は暗い背景で強調線がよく立ち、小さいシーケンス図では先行した行より現在の行が目に入りやすい。Forest は淡緑の地に赤褐色の SIP が映える。正常状態と注目対象はともに緑系なので、ラベル、枠、線幅で区別できることも確認した。[三テーマの同一場面](themes.png)
 
-|テーマ|N1|経路|復旧|Book の幅 390 / 720|
-|---|---|---|---|---|
-|Editorial|[日英と四画面幅](editorial/nonce-sizes.png)|[経路](editorial/routes-sizes.png)|[復旧](editorial/rollback-sizes.png)|[日英の SVG](editorial/book-sizes.png)|
-|Graphite|[日英と四画面幅](graphite/nonce-sizes.png)|[経路](graphite/routes-sizes.png)|[復旧](graphite/rollback-sizes.png)|[日英の SVG](graphite/book-sizes.png)|
-|Forest|[日英と四画面幅](forest/nonce-sizes.png)|[経路](forest/routes-sizes.png)|[復旧](forest/rollback-sizes.png)|[日英の SVG](forest/book-sizes.png)|
+|テーマ|N1|経路|復旧|
+|---|---|---|---|
+|Editorial|[日英と四画面幅](editorial/nonce-sizes.png)|[経路](editorial/routes-sizes.png)|[復旧](editorial/rollback-sizes.png)|
+|Graphite|[日英と四画面幅](graphite/nonce-sizes.png)|[経路](graphite/routes-sizes.png)|[復旧](graphite/rollback-sizes.png)|
+|Forest|[日英と四画面幅](forest/nonce-sizes.png)|[経路](forest/routes-sizes.png)|[復旧](forest/rollback-sizes.png)|
 
-各画像の元の表示領域は 1920 × 1080、1280 × 720、640 × 360、390 × 844。横向きの小画面では、N1 の保存先、P-CSCF を挟んだ向き、488 を受けたあとの復旧確認を最初の画面で追える。補足はスクロールして読む。Book の図は本文への埋め込みを想定して幅に合わせて描画し、図の前後関係と見出しを確認した。390 ピクセルで細かい AVP や各行を精読するには拡大が要る。本文の具体値と図のキャプションも併せて参照できる。
+各画像の元の表示領域は 1920 × 1080、1280 × 720、640 × 360、390 × 844。横向きの小画面では、N1 の保存先、P-CSCF を挟んだ向き、488 を受けたあとの復旧確認を最初の画面で追える。補足はスクロールして読む。390 ピクセルで細かい AVP や各行を精読するには拡大が要る。図のキャプションに具体値がある。
 
 ### 文字と線のコントラスト
 
@@ -41,10 +41,10 @@
 - Xorg の仮想ディスプレイで通常の Chromium を起動し、MAA の転送中に再生を有効にして別タブを開いた。元のタブの可視性は hidden になり、再生ボタンが停止に戻り、途中の表示が消えた。タブに戻ると同じ `#challenge/maa` に止まっていた。
 - 検証はローカル HTTP で行った。この環境の Chromium は file URL への直接移動を制限する。Safari、Firefox、実機のタッチ操作、スクリーンリーダーは今回の試験範囲外。
 
-次の例は生成済みの HTML を描画し、同じ停止位置の検査を繰り返す。Python の Playwright と Pillow を使う。Book の代替テーマを表示する場合は、そのテーマを書き出した Book ディレクトリを `--book` に渡す。
+次の例は生成済みの HTML を描画し、同じ停止位置の検査を繰り返す。Python の Playwright と Pillow を使う。
 
 ```sh
 cd slides
 python review/capture.py dist /tmp/ims-editorial-review \
-  --browser /usr/bin/chromium --matrix --storyboards --book ../docs/book
+  --browser /usr/bin/chromium --matrix --storyboards
 ```
