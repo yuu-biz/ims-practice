@@ -4,7 +4,7 @@
 
 ims-practice is a learning implementation of the 3GPP IP Multimedia Subsystem (IMS). You run it on your own machine and follow each call and SMS from the first SIP message to the last, in Wireshark and in the Lab, a web page where you try things on the IMS and watch what happens.
 
-[Read the illustrated book](docs/book/en/README.md) · [Follow the signals in the slides](slides/README.md) · [Start the local lab](docs/guide/en/README.md#the-first-commands)
+[Follow the signals in the slides](slides/README.md) · [Start the local lab](docs/guide/en/README.md#the-first-commands)
 
 ## What you can learn from it
 
@@ -14,7 +14,7 @@ The project is teaching material for engineers who are new to telecom core netwo
 - Where the 3GPP specifications define each of those messages.
 - How the code implements what the specification says.
 
-To learn by reading, without running anything, start with [the book](docs/book/en/README.md). Its introduction starts from making a phone call and needs no knowledge of mobile networks; it goes on to follow the same flows in this implementation, and then to intermediate and advanced chapters, with figures and short excerpts of code.
+To learn by reading, without running anything, start with [the slides](slides/README.md). They show the nodes and the messages of registration, calls, SMS and the other flows in figures and steps, and most decks point to the guide that reproduces the same flow.
 
 ## Status
 
@@ -77,8 +77,7 @@ docker compose run --rm ue register -deregister-after 5s
 
 ## Documentation
 
-- [Book](docs/book/en/README.md): the explanation to read, of how IMS works and of the design decisions: an introduction from the phone call to the first registration and call, the flows in this implementation, intermediate and advanced.
-- [Slides](slides/README.md): the same questions shown with figures and steps.
+- [Slides](slides/README.md): the nodes and the messages of each flow, shown with figures and steps. Each flow has a guide.
 - [Guides](docs/guide/en/README.md): the order to read them in, the first commands, cleanup, the profiles, and the subscribers of each UE.
 - [Glossary](docs/glossary.md). Abbreviations used in IMS, in English and Japanese.
 - [Contribution rules](CONTRIBUTING.md), in Japanese, with the list of the development records.

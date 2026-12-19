@@ -4,7 +4,7 @@
 
 ims-practice は 3GPP の IMS（IP Multimedia Subsystem）を学習用に実装するプロジェクトです。手元のマシンで起動して、電話や SMS の最初の SIP メッセージから最後のメッセージまでを、Wireshark とラボで追えるようにします。ラボは、IMS を試しながらその動きを観察するための Web の画面です。
 
-[図とコードを読む](docs/book/ja/README.md) · [信号の流れをスライドで見る](slides/README.ja.md) · [手元で起動する](docs/guide/ja/README.md#最初のコマンド)
+[信号の流れをスライドで見る](slides/README.ja.md) · [手元で起動する](docs/guide/ja/README.md#最初のコマンド)
 
 ## 学べること
 
@@ -14,7 +14,7 @@ ims-practice は 3GPP の IMS（IP Multimedia Subsystem）を学習用に実装�
 - それぞれのメッセージが 3GPP 仕様のどこで規定されているか。
 - 仕様の記述をコードでどう実装しているか。
 
-動かさずに読むだけで学ぶには、[本](docs/book/ja/README.md)から始めます。入門は電話をかける体験から始まり、携帯網の知識を前提にしません。そのあと同じ流れをこの実装で追い、中級、上級へ進みます。図と短いコードで説明します。
+動かさずに読むだけで学ぶには、[スライド](slides/README.ja.md)から始めます。登録、通話、SMS などの流れで、ノードとメッセージを図と段階で見せます。デッキの多くは、同じ流れを再現する手順書へ案内します。
 
 ## 現在の状態
 
@@ -77,8 +77,7 @@ docker compose run --rm ue register -deregister-after 5s
 
 ## ドキュメント
 
-- [本](docs/book/ja/README.md): 読むだけで仕組みと設計の判断が分かるように書いた本文です。入門（電話の体験から最初の登録と通話まで）、この実装で流れを追う部、中級、上級の順に読みます。
-- [スライド](slides/README.ja.md): 本と同じ問いを、図と段階で見せます。
+- [スライド](slides/README.ja.md): 流れごとのノードとメッセージを、図と段階で見せます。流れごとに対応する手順書があります。
 - [手順書](docs/guide/ja/README.md): 読む順、最初のコマンド、後片付け、プロファイル、UE ごとの加入者。
 - [用語集](docs/glossary.md): IMS で使う略語の、英語と日本語の説明。
 - [開発の進め方](CONTRIBUTING.md): コミットのルールと、開発の記録の一覧。

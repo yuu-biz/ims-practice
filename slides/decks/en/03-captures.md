@@ -286,9 +286,8 @@ To begin: both tools show the same signaling. Why open a capture at all, when th
 
 How a display filter is put together and where the filter of each guide is written down, how to get a ladder out of Wireshark and how to hear the audio, and the list of the panels of the Lab are in the reference part at the end.
 
-> Book: [Watching the signalling](../../../docs/book/en/observing.md)
 > Guides: [Capture signaling and open it in Wireshark](../../../docs/guide/en/capture.md) (`docs/guide/en/capture.md`) and [Watch the IMS in the Lab](../../../docs/guide/en/lab.md) (`docs/guide/en/lab.md`)
-> No part of the IMS is explained here. The other decks and the chapters of the book all read a capture, and most of them use the ladder of the Lab as well.
+> No part of the IMS is explained here. The other decks all read a capture, and most of them use the ladder of the Lab as well.
 
 ---
 
@@ -571,8 +570,6 @@ steps:
 - The branches, the Call-ID and the tags of the figure are long values written short, as an example. That a branch starts with `z9hG4bK` is as in real messages (RFC 3261 8.1.1.7). The 100 Trying, the 183, the PRACK and the 180 are left out of the picture.
 - The transaction of each leg is in RFC 3261 17, the Via that a proxy adds in 16.6 step 8, the Via it takes off a response in 16.7 step 3, the match of a response to its transaction in 17.1.3, and the dialog ID in 12.
 - In a capture, `sip.Call-ID == "<Call-ID>"` keeps one dialog, and `sip.CSeq.method` a method. Beyond the MMTel AS is another dialog, which the AS starts with a new Call-ID.
-
-> Book: [Watching the signalling](../../../docs/book/en/observing.md)
 
 ---
 

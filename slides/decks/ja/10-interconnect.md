@@ -803,7 +803,6 @@ events:
 
 > 手順書 [IMS 網どうしを相互接続する](../../../docs/guide/ja/interconnect.md)（`docs/guide/ja/interconnect.md`）
 > 仕様の版は手順書の冒頭にあります。TS 24.229 V20.1.0、TS 29.165 V20.0.0、TS 23.204 V19.1.0、TS 24.341 V19.0.0、TS 23.040 V20.0.0、TS 29.338 V19.3.0、TS 23.003 V20.1.0、GSMA IR.88 v28.0、TS 32.409 V19.0.0、TS 24.147 V19.0.0、RFC 3261、RFC 3312、RFC 3966、RFC 6733 などです。
-> 本 [網間接続](../../../docs/book/ja/interconnect.md)、[携帯のアクセスと、別の事業者の網](../../../docs/book/ja/access-and-borders.md)
 
 ---
 
@@ -2031,6 +2030,5 @@ steps:
 | 文書 | 場所 |
 | --- | --- |
 | プロジェクトの説明と動かし方 | [README.ja.md](../../../README.ja.md) |
-| 本 | [docs/book/ja/](../../../docs/book/ja/README.md) |
 | 用語集 | [docs/glossary.md](../../../docs/glossary.md) |
 | 手順書 | [docs/guide/ja/](../../../docs/guide/ja/) |

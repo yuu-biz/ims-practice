@@ -2,7 +2,7 @@
 
 [日本語](../ja/capture.md)
 
-> An INVITE appears both as SIP on the bridge and inside a HEP message addressed to the Lab. The latter is a copy for the Lab. For how the capture relates to the ladder, see [Watching the signalling](../../book/en/observing.md).
+> An INVITE appears both as SIP on the bridge and inside a HEP message addressed to the Lab. The latter is a copy for the Lab.
 
 Every node in this project talks over one Docker network. A capture container records all traffic on that network, so one file holds the whole conversation between the nodes.
 

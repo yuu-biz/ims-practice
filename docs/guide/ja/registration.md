@@ -3,8 +3,6 @@
 [English](../en/registration.md)
 
 > 最初のシーケンス図では、登録が成立したところまでを UE の列で追えます。
->
-> 関連する章　[登録で決まる 3 つのこと](../../book/ja/registration.md)、[REGISTER が 2 回送られる理由](../../book/ja/registration-two-registers.md)、[Path と Service-Route の使い分け](../../book/ja/registration-routes.md)、[遅れて届いた登録の解除が、新しい登録を消さない理由](../../book/ja/registration-stale-deregistration.md)、[登録の更新、解除、購読、網からの取り消し](../../book/ja/registration-lifecycle.md)
 
 IMS で電話をかけたり SMS を送ったりする前に、端末は登録をします。登録で、端末がどこにいるかをホーム網に知らせ、利用者が本人であることを証明し、後の要求が通る経路を決めます。この手順書では登録を 1 回実行し、キャプチャに記録されたメッセージを順に読んでいきます。
 

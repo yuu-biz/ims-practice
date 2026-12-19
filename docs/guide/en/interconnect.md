@@ -2,7 +2,7 @@
 
 [日本語](../ja/interconnect.md)
 
-> In the example call from network A to network B, the INVITE on the interconnect runs from one IBCF to the other. The audio from the same call crosses between the two TrGWs. To follow the call inside each network, see [Interconnection between networks](../../book/en/interconnect.md).
+> In the example call from network A to network B, the INVITE on the interconnect runs from one IBCF to the other. The audio from the same call crosses between the two TrGWs.
 
 This guide joins two IMS networks of two operators and follows a call, a call back and short messages in both directions between them. On the border of each network sit an IBCF, which handles the SIP, a TrGW, which relays the media, and a Diameter Edge Agent (DEA), which relays the Diameter that the short messages take between the networks. The guide shows what each of them changes in the messages, what each network sees of the other in its capture, and what happens when the agreements of the two operators do not match.
 

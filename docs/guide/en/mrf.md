@@ -2,7 +2,7 @@
 
 [日本語](../ja/mrf.md)
 
-> In the barred-call example the caller hears the announcement before the rejection arrives. The signalling trace shows the AS requesting the announcement and the MRFC controlling playback. For the MRFP that sends the audio, see [Announcements, ringback tones and conferences of the MRF](../../book/en/mrf.md).
+> In the barred-call example the caller hears the announcement before the rejection arrives. The signalling trace shows the AS requesting the announcement and the MRFC controlling playback.
 
 This guide follows the media that the network itself plays and mixes: an announcement before a barred call is rejected, the customized alerting tone (CAT) that a called user chooses for its callers, a call that waits while the user is on another one, and a conference of three. The MMTel AS decides what is played; the MRF, a controller (MRFC) and a media processor (MRFP), plays it. Every step shows up in the capture.
 

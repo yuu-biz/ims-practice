@@ -955,7 +955,6 @@ events:
 - 200 OK のどのヘッダを、あとの通話と SMS で使うか。通話のデッキは、ここで決まる Path、Service-Route、IP の対応付けを使います。
 - 登録のあとに続くこと。登録の状態の購読、第三者 REGISTER、解除、期限切れ、網からの取り消し。
 
-> 本 [初回登録](../../../docs/book/ja/first-registration.md)、[登録で決まる 3 つのこと](../../../docs/book/ja/registration.md)、[登録の更新、解除、購読、網からの取り消し](../../../docs/book/ja/registration-lifecycle.md)
 > 手順書 [UE が IMS に登録する流れを追う](../../../docs/guide/ja/registration.md)（`docs/guide/ja/registration.md`）
 > 仕様の版は Release 18 です。TS 24.229 V18.11.0、TS 29.228 V18.0.0、TS 29.229 V18.1.0。
 
@@ -1009,8 +1008,6 @@ steps:
 ```
 
 この図は仕様の手順を描いた模式図です。IMS-AKA で、再同期が無く、1 回で成功する初回登録の場合です。
-
-> 本 [初回登録](../../../docs/book/ja/first-registration.md)
 
 ---
 
@@ -1203,7 +1200,6 @@ steps:
 
 - この構成では、SIM カードの無いソフトフォンは IMS-AKA ではなく SIP Digest 認証で登録します。次のスライドから、その手順を 1 区間ずつ見ます。IMS-AKA の信号をキャプチャで読むのは VoLTE のデッキです。
 
-> 本 [初回登録](../../../docs/book/ja/first-registration.md)
 > 手順書 [VoLTE の呼の流れ「シーケンス図」](../../../docs/guide/ja/volte.md#シーケンス図)。TS 33.203 V18.1.0 6.1.0、6.1.1。TS 23.228 V18.12.0 5.2.2.3。
 
 ---
@@ -1338,8 +1334,6 @@ I-CSCF -> S-CSCF: REGISTER
 S-CSCF <-> HSS: SAR, SAA // 9
 UE <-- P-CSCF <-- I-CSCF <-- S-CSCF: 200 OK // 10
 ```
-
-> 本 [登録で決まる 3 つのこと](../../../docs/book/ja/registration.md)、[REGISTER が 2 回送られる理由](../../../docs/book/ja/registration-two-registers.md)
 
 ---
 
@@ -1792,7 +1786,6 @@ steps:
 - UE は発信するときに Service-Route を使います。Path は着信のときに使います。どちらも、登録への応答が戻る Via の一覧とは別のものです。Via はいま送った要求への応答が戻る経路で、Path と Service-Route はこのあとの新しい要求の経路です。
 - 着信と発信の INVITE の全体は、通話のデッキでもう一度出てきます。
 
-> 本 [Path と Service-Route の使い分け](../../../docs/book/ja/registration-routes.md)
 > 手順書 [10](../../../docs/guide/ja/registration.md#10-s-cscf-が登録を受け付ける200-ok)。RFC 3327、RFC 3608。
 
 ---
@@ -1848,7 +1841,6 @@ steps:
 
 フィルタは `sip.CSeq.method == "SUBSCRIBE" || sip.CSeq.method == "NOTIFY" || diameter.cmd.code == 302` です。
 
-> 本 [登録の更新、解除、購読、網からの取り消し](../../../docs/book/ja/registration-lifecycle.md)
 > 手順書 [「登録の状態を購読する」](../../../docs/guide/ja/registration.md#登録の状態を購読する)。TS 24.229 5.2.3、5.4.2.1.1、5.4.2.1.2。RFC 3680、RFC 6665。TS 29.228 6.1.4。
 
 ---
@@ -1946,7 +1938,6 @@ steps:
 
 フィルタは `diameter.cmd.code == 307` です。
 
-> 本 [登録の更新、解除、購読、網からの取り消し](../../../docs/book/ja/registration-lifecycle.md)
 > 手順書 [「アプリケーションサーバーにも登録する（第三者 REGISTER）」](../../../docs/guide/ja/registration.md#アプリケーションサーバーにも登録する第三者-register)。TS 24.229 5.4.1.7、5.4.1.7A。TS 24.341 5.3.3.2。TS 29.328 6.1.2。
 
 ---
@@ -2002,7 +1993,6 @@ steps:
 
 - 更新されない登録も同じように終わります。`event="expired"` と、TIMEOUT_DEREGISTRATION の SAR です。手順書の同じ節にあります。
 
-> 本 [登録の更新、解除、購読、網からの取り消し](../../../docs/book/ja/registration-lifecycle.md)
 > 手順書 [「登録の解除」](../../../docs/guide/ja/registration.md#登録の解除)。TS 24.229 5.1.1.6.1、5.4.1.4.1、5.4.2.1.2。
 
 ---
@@ -2057,7 +2047,7 @@ steps:
 - 比べる規則は RFC 3261 10.3 の手順 7 です。Call-ID が同じなら、CSeq が保存した値より大きいときだけ登録先を変え、そうでなければ要求は失敗します。規則は応答のコードを定めていません。この実装は、同じ手順がバインディングの更新を確定できなかったときのコードとして挙げる 500 を返します。
 - S-CSCF は、認証応答を検証したあと、HSS へ SAR を送る前に比べます。解除の要求は、IP の対応付けがあれば認証を求め直さずに比べます。どちらでも、断った要求は HSS にも登録先にも何も残しません。
 
-> 本 [遅れて届いた登録の解除が、新しい登録を消さない理由](../../../docs/book/ja/registration-stale-deregistration.md)。手順書 [7](../../../docs/guide/ja/registration.md#7-ue-がチャレンジに認証応答を返す)。
+> 手順書 [7](../../../docs/guide/ja/registration.md#7-ue-がチャレンジに認証応答を返す)。
 
 ---
 
@@ -2119,7 +2109,6 @@ steps:
 - RTR と RTA のフィルタは `diameter.cmd.code == 304` です。
 - HSS の加入者管理の API でも加入を削除できます。API の表は手順書にあります。
 
-> 本 [登録の更新、解除、購読、網からの取り消し](../../../docs/book/ja/registration-lifecycle.md)、[REGISTER が 2 回送られる理由](../../../docs/book/ja/registration-two-registers.md)
 > 手順書 [「パスワードが誤っているとき」](../../../docs/guide/ja/registration.md#パスワードが誤っているとき) と [「加入を削除する（HSS からの登録解除）」](../../../docs/guide/ja/registration.md#加入を削除するhss-からの登録解除)、ラボの手順書 [「網が登録を取り消す」](../../../docs/guide/ja/lab.md#網が登録を取り消す)。TS 24.229 5.4.1.2.3B。TS 29.228 6.1.2.1、6.1.3。
 
 ---
@@ -2146,7 +2135,6 @@ steps:
 | Wireshark | すべてのパケット。DNS、TCP、AVP の中身まで。 |
 | ラボ | 1 つの登録や通話を、すぐに図で見る。 |
 
-> 本 [登録の更新、解除、購読、網からの取り消し](../../../docs/book/ja/registration-lifecycle.md)
 > 手順書 [ラボで IMS を見る「各パネルの内容」](../../../docs/guide/ja/lab.md#各パネルの内容) と [「シーケンス図の組み立て方」](../../../docs/guide/ja/lab.md#シーケンス図の組み立て方)
 
 ---

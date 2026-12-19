@@ -207,7 +207,6 @@ The paths of signalling and voice, and the three layers from a phone to the othe
 - How far the signalling and the voice share a path, and where they part. How a default bearer differs from a dedicated bearer.
 - What this implementation runs.
 
-> Book: [What happens when you make a call](../../../docs/book/en/phone-call.md), [The path from a phone to the other end](../../../docs/book/en/network-layers.md)
 > The nodes and reference points of this implementation's configuration are in deck 2, the map of the network. The abbreviations are in the [glossary](../../../docs/glossary.md).
 
 ---
@@ -288,8 +287,6 @@ The figure is an example made up to explain the idea; the names of its nodes are
 
 - When SIP really sets up a call, the caller sends an ACK after the 200 OK, and a BYE ends the call. The figure leaves those two out to show how the paths of signalling and voice differ.
 - IMS carries signalling in SIP and voice in RTP (TS 23.228 V18.12.0 4.0).
-
-> Book: [What happens when you make a call](../../../docs/book/en/phone-call.md), [One call](../../../docs/book/en/first-call.md)
 
 ---
 
@@ -386,5 +383,4 @@ The figure is a schematic of the architecture in the specifications, drawn with 
 - The caller's signalling goes from the P-CSCF to the caller's own S-CSCF by the Service-Route received at registration, so it does not pass an I-CSCF. The I-CSCF and the HSS are used when the callee's network looks for the S-CSCF that serves the callee.
 - The packet core of this implementation is a stub of the EPC that plays the MME, S-GW, PDN GW and PCRF in one. The phone attaches over an HTTP API and receives its IP address and the address of the P-CSCF. The packets themselves do not go through any bearer; they flow directly over the Docker network.
 
-> Book: [The path from a phone to the other end](../../../docs/book/en/network-layers.md), [Connecting and registering](../../../docs/book/en/connect-then-register.md)
 > Guide: [The VoLTE call flow](../../../docs/guide/en/volte.md)

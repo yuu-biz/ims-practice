@@ -902,7 +902,6 @@ events:
 - 利用者の設定がどこにあり、UE が Ut の XCAP でそれをどう変えるか。
 - サービスごとに、キャプチャで何を見るか。識別子、着信転送、規制。
 
-> 本 [アプリケーションサーバーが加えるサービス](../../../docs/book/ja/services.md)、[iFC と MMTel AS の付加サービス](../../../docs/book/ja/mmtel.md)
 > 手順書 [MMTel AS の付加サービス](../../../docs/guide/ja/mmtel.md)（`docs/guide/ja/mmtel.md`）
 > 仕様の版は手順書の冒頭にあります。TS 24.229 V20.1.0、TS 24.604 V19.0.0、TS 24.607 V19.1.0、TS 24.611 V19.0.0、TS 24.623 V19.0.0、TS 29.364 V19.1.0、GSMA IR.92 v24.0 などです。
 
@@ -1909,7 +1908,7 @@ func (n nonces) challenge(h http.Header, realm string, offered []Algorithm, stal
 - 判断を読むなら、`internal/scscf/services.go` の `invokeApplicationServers`（iFC を順に照らす）、`internal/mmtel/sessioncase.go` の `terminating`（サービスの順）、`internal/xcap/handler.go` の `change`（If-Match と 412）です。
 - `internal/mmtel/network_test.go` は、すべてのサービスを IMS 全体を通して 1 つのプロセスで動かします。cause の値は `internal/mmtel/diversion.go` の定数で、CFU はキャプチャの `cause=302` になります。
 
-> 本 [iFC と MMTel AS の付加サービス](../../../docs/book/ja/mmtel.md)。手順書 [「コードの場所」](../../../docs/guide/ja/mmtel.md#コードの場所)
+> 手順書 [「コードの場所」](../../../docs/guide/ja/mmtel.md#コードの場所)
 
 ---
 

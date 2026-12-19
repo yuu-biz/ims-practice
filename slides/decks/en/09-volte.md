@@ -810,7 +810,6 @@ To begin: when you call from a mobile phone, what does the network prepare befor
 
 > Guide: [The VoLTE call flow](../../../docs/guide/en/volte.md) (`docs/guide/en/volte.md`)
 > The editions are named at the top of the guide, among them TS 24.229 V20.1.0, TS 29.214 V20.0.0, TS 24.301 V20.1.0, TS 33.203, TS 33.102, TS 35.206, TS 35.208, RFC 3310, RFC 3329, RFC 3312, RFC 4867 and GSMA IR.92 v24.0.
-> Book: [Registration and calls over VoLTE](../../../docs/book/en/volte.md), [Mobile access and other operators' networks](../../../docs/book/en/access-and-borders.md)
 
 ---
 

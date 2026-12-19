@@ -1842,7 +1842,6 @@ No single node: the SC, the HSS, the IP-SM-GW and the CSCFs each do a part, with
 
 > Guide: [Follow a short message through the IMS](../../../docs/guide/en/sms.md) (`docs/guide/en/sms.md`)
 > The editions are named at the top of the guide, among them TS 24.341 V19.0.0, TS 23.204 V19.1.0, TS 24.011 V20.0.0 and TS 23.040 V20.0.0.
-> Book: [Delivering SMS and reporting on it](../../../docs/book/en/sms.md)
 
 ---
 
@@ -3143,7 +3142,6 @@ steps:
 - The 202 and the 200 say that a MESSAGE arrived, an RP-ACK that the short message was taken on, and the status report that it reached the recipient.
 - When the recipient cannot take it, the SC holds it, and the HSS writes the SC into the MWD and sets UNRI or MCEF. The news that the UE is back has it sent again, or the retry of the SC when no news comes, and the end of the validity period drops it.
 
-> Book: [Delivering SMS and reporting on it](../../../docs/book/en/sms.md)
 > The supplementary services are in the guide [Supplementary services with the MMTel AS](../../../docs/guide/en/mmtel.md), and the VoLTE call, which builds on them, in [The VoLTE call flow](../../../docs/guide/en/volte.md).
 
 ---
