@@ -2,7 +2,7 @@
 
 Pass a generated DIST directory and an OUTPUT directory. --matrix also
 captures bilingual compositions at four sizes, a signal in flight and the
-result of interrupting it. See --help for the baseline Book illustration.
+result of interrupting it.
 """
 
 import argparse
@@ -12,7 +12,6 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
 from pathlib import Path
 from threading import Thread
-from urllib.parse import quote
 
 from PIL import Image, ImageDraw
 from playwright.sync_api import expect, sync_playwright
@@ -97,22 +96,6 @@ def capture_storyboards(page, origin, output):
     sheet(cells, 3, output / "other-scenes.png", 500, 281)
 
 
-def capture_book(page, book, output):
-    files = ["04-registration.challenge.store.svg", "04-registration.routes.path.svg",
-             "05-call.rollback.forwarded.svg"]
-    with serve(book) as origin:
-        cells = []
-        for filename in files:
-            for language, width in [("ja", 390), ("en", 390), ("ja", 720), ("en", 720)]:
-                page.set_viewport_size({"width": width, "height": 900})
-                url = f"{origin}/{language}/figures/{filename}"
-                page.set_content(f'<style>body{{margin:0}}img{{width:100%;display:block}}</style><img src="{url}">')
-                image = page.locator("img")
-                assert image.evaluate("async el => {await el.decode(); return el.naturalWidth > 0}")
-                cells.append((f"{filename}  /  {language}  {width}", image.screenshot()))
-        sheet(cells, 4, output / "book-sizes.png", 330, 285)
-
-
 def stopped_state(page):
     # A compositor can rasterize glyph edges differently after a transition.
     # Compare the content, geometry and final emphasis actually visible.
@@ -195,9 +178,6 @@ def main():
     parser.add_argument("--browser")
     parser.add_argument("--matrix", action="store_true")
     parser.add_argument("--storyboards", action="store_true")
-    parser.add_argument("--book", type=Path, help="root of generated ja/en figure directories")
-    parser.add_argument("--rollback-book", type=Path,
-                        help="use the earlier Book SVG in a build predating the rollback scene")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
 
@@ -205,17 +185,10 @@ def main():
         browser = playwright.chromium.launch(executable_path=args.browser)
         page = browser.new_page(viewport={"width": 1280, "height": 720})
         for name, deck, anchor in SCENES:
-            if name == "rollback" and args.rollback_book:
-                with serve(args.rollback_book.parent) as book_origin:
-                    page.goto(f"{book_origin}/{quote(args.rollback_book.name)}")
-                    page.evaluate("document.fonts.ready")
-            else:
-                open_stop(page, f"{origin}/ja/{deck}.html", anchor)
+            open_stop(page, f"{origin}/ja/{deck}.html", anchor)
             page.screenshot(path=args.output / f"{name}.png")
         if args.storyboards:
             capture_storyboards(page, origin, args.output)
-        if args.book:
-            capture_book(page, args.book, args.output)
         if args.matrix:
             inspect_sizes(page, origin, args.output)
             inspect_controls(browser, origin, args.output)
