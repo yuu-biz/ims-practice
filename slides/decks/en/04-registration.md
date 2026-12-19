@@ -956,7 +956,6 @@ Between switching a phone on and its first call, the phone registers with the IM
 - Which headers of the 200 OK the later calls and short messages use. The call deck uses the Path, the Service-Route and the IP association that are set up here.
 - What follows registration: the subscriptions to the registration state, the third-party REGISTER, deregistration, expiry, and removal by the network.
 
-> Book: [The first registration](../../../docs/book/en/first-registration.md), [Three things that registration settles](../../../docs/book/en/registration.md), [Refresh, deregistration, subscription and removal by the network](../../../docs/book/en/registration-lifecycle.md)
 > Guide: [Follow a UE registering with the IMS](../../../docs/guide/en/registration.md) (`docs/guide/en/registration.md`)
 > The editions are those of Release 18: TS 24.229 V18.11.0, TS 29.228 V18.0.0, TS 29.229 V18.1.0.
 
@@ -1010,8 +1009,6 @@ steps:
 ```
 
 The figure is a schematic of the procedure of the specifications: a first registration with IMS AKA that succeeds at once, with no resynchronisation.
-
-> Book: [The first registration](../../../docs/book/en/first-registration.md)
 
 ---
 
@@ -1204,7 +1201,6 @@ The figure is a schematic of the procedure of the specifications: a first regist
 
 - The softphone of this configuration, which has no SIM card, registers with SIP Digest authentication instead; the following slides go through it hop by hop. The VoLTE deck reads IMS AKA in a capture.
 
-> Book: [The first registration](../../../docs/book/en/first-registration.md)
 > Guide: [The VoLTE call flow, "The ladder"](../../../docs/guide/en/volte.md#the-ladder). TS 33.203 V18.1.0 6.1.0, 6.1.1. TS 23.228 V18.12.0 5.2.2.3.
 
 ---
@@ -1339,8 +1335,6 @@ I-CSCF -> S-CSCF: REGISTER
 S-CSCF <-> HSS: SAR, SAA // 9
 UE <-- P-CSCF <-- I-CSCF <-- S-CSCF: 200 OK // 10
 ```
-
-> Book: [Three things that registration settles](../../../docs/book/en/registration.md), [Why a UE sends REGISTER twice](../../../docs/book/en/registration-two-registers.md)
 
 ---
 
@@ -1793,7 +1787,6 @@ steps:
 - The UE uses Service-Route when it calls. Path is used when it is called. Neither is the list of Via that the answer to the REGISTER goes back along: Via is the way back of the answer to the request just sent, and Path and Service-Route are the routes of the new requests that come after it.
 - The call deck shows the whole incoming and outgoing INVITE again.
 
-> Book: [Which request follows Path and which follows Service-Route](../../../docs/book/en/registration-routes.md)
 > Guide: [10](../../../docs/guide/en/registration.md#10-the-s-cscf-accepts-200-ok). RFC 3327, RFC 3608.
 
 ---
@@ -1849,7 +1842,6 @@ steps:
 
 The filter is `sip.CSeq.method == "SUBSCRIBE" || sip.CSeq.method == "NOTIFY" || diameter.cmd.code == 302`.
 
-> Book: [Refresh, deregistration, subscription and removal by the network](../../../docs/book/en/registration-lifecycle.md)
 > Guide: ["Subscribe to the registration state"](../../../docs/guide/en/registration.md#subscribe-to-the-registration-state). TS 24.229 5.2.3, 5.4.2.1.1, 5.4.2.1.2. RFC 3680, RFC 6665. TS 29.228 6.1.4.
 
 ---
@@ -1947,7 +1939,6 @@ steps:
 
 The filter is `diameter.cmd.code == 307`.
 
-> Book: [Refresh, deregistration, subscription and removal by the network](../../../docs/book/en/registration-lifecycle.md)
 > Guide: ["Register the user at the application server (third-party REGISTER)"](../../../docs/guide/en/registration.md#register-the-user-at-the-application-server-third-party-register). TS 24.229 5.4.1.7, 5.4.1.7A. TS 24.341 5.3.3.2. TS 29.328 6.1.2.
 
 ---
@@ -2003,7 +1994,6 @@ steps:
 
 - A registration that is not refreshed expires the same way: `event="expired"`, and a SAR with TIMEOUT_DEREGISTRATION. The same section of the guide has it.
 
-> Book: [Refresh, deregistration, subscription and removal by the network](../../../docs/book/en/registration-lifecycle.md)
 > Guide: ["Deregistration"](../../../docs/guide/en/registration.md#deregistration). TS 24.229 5.1.1.6.1, 5.4.1.4.1, 5.4.2.1.2.
 
 ---
@@ -2058,7 +2048,7 @@ steps:
 - The rule is step 7 of RFC 3261 10.3. With the same Call-ID, the binding changes only with a CSeq higher than the stored one; otherwise the request fails. The rule names no status code. This implementation answers 500, the code that the same step names for binding updates that cannot be committed.
 - The S-CSCF compares after it has checked the answer to the challenge, and before it sends an SAR to the HSS. A deregistration is compared without a new challenge when there is an IP association. Either way, a refused request leaves nothing behind, at the HSS or in the binding.
 
-> Book: [Why a late deregistration does not remove a newer registration](../../../docs/book/en/registration-stale-deregistration.md). Guide: [7](../../../docs/guide/en/registration.md#7-the-ue-answers-the-challenge).
+> Guide: [7](../../../docs/guide/en/registration.md#7-the-ue-answers-the-challenge).
 
 ---
 
@@ -2120,7 +2110,6 @@ steps:
 - The filter for RTR and RTA is `diameter.cmd.code == 304`.
 - The provisioning API of the HSS removes a subscription too; the guide has its table.
 
-> Book: [Refresh, deregistration, subscription and removal by the network](../../../docs/book/en/registration-lifecycle.md), [Why a UE sends REGISTER twice](../../../docs/book/en/registration-two-registers.md)
 > Guide: ["A wrong password"](../../../docs/guide/en/registration.md#a-wrong-password) and ["Remove a subscription (deregistration by the HSS)"](../../../docs/guide/en/registration.md#remove-a-subscription-deregistration-by-the-hss), and in the Lab guide ["The network cancels a registration"](../../../docs/guide/en/lab.md#the-network-cancels-a-registration). TS 24.229 5.4.1.2.3B. TS 29.228 6.1.2.1, 6.1.3.
 
 ---
@@ -2147,7 +2136,6 @@ How the Lab shows it, the code of the steps, and how to run it yourself.
 | Wireshark | Every packet: DNS, TCP, the inside of each AVP. |
 | Lab | One registration or call as a diagram, at once. |
 
-> Book: [Refresh, deregistration, subscription and removal by the network](../../../docs/book/en/registration-lifecycle.md)
 > Guide: [Watch the IMS in the Lab, "What each panel shows"](../../../docs/guide/en/lab.md#what-each-panel-shows) and ["How the ladder is built"](../../../docs/guide/en/lab.md#how-the-ladder-is-built)
 
 ---

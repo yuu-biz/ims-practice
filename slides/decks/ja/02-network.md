@@ -55,7 +55,7 @@ events:
 
 # この IMS の地図
 
-（ノード、ノードの間の参照点、地図のどこをどの章が開くか）
+（ノード、ノードの間の参照点、地図のどこをどのデッキが開くか）
 
 ---
 
@@ -66,12 +66,11 @@ events:
 - IMS がどのノードでできていて、それぞれが何のためにあるか。
 - どのインタフェースが、どのノードとどのノードをつなぎ、何のプロトコルを運ぶか。
 - SIP はどこまでで、Diameter、HTTP、H.248、RTP はどこから始まるか。
-- 地図のどの部分を、本のどの章とどの手順書が開くか。
+- 地図のどの部分を、どのデッキとどの手順書が開くか。
 
 ノードのアドレスの表、この地図に無いもの、地図がリポジトリのどこにあるかは、最後の参照の部にあります。
 
-> このデッキはキャプチャを読みません。ほかのデッキと本の章がたどる地図を描きます。
-> 本 [IMS が受け持つ仕事](../../../docs/book/ja/overview.md)
+> このデッキはキャプチャを読みません。ほかのデッキがたどる地図を描きます。
 > 手順書は [docs/guide/ja/](../../../docs/guide/ja/) に、略語は [用語集](../../../docs/glossary.md) にあります。
 
 ---
@@ -348,73 +347,70 @@ steps:
 ```ims-scene
 id: reading-map
 nodes: [ue, pcscf, icscf, scscf, hss, ipsmgw, sc, mmtel, mrfc, mrfp, agw, epc, ibcf, trgw, peer-ibcf, peer-trgw]
-lead: ほかのデッキと本の章は、この地図の一部ずつをキャプチャで開いて読みます。
+lead: ほかのデッキは、この地図の一部ずつをキャプチャで開いて読みます。
 steps:
   - id: registration
     title: 登録は Gm、Mw、Cx を通る
     only: [gm, mw-p-i, mw-i-s, cx-i, cx-s]
     active: ''
     focus: [ue, pcscf, icscf, scscf, hss]
-    text: 登録のデッキと、本の「登録で決まる 3 つのこと」で読みます。
+    text: 登録のデッキと手順書で読みます。
   - id: call
     title: 通話のメディアはメディア中継ノードを通る
     only: [gm, mw-p-i, mw-i-s, iq]
     active: ''
     focus: [ue, pcscf, scscf, agw]
-    text: ENUM、メディア中継ノード、1 つの通話の両側を、通話のデッキと本の「番号から相手の電話へ」で読みます。
+    text: ENUM、メディア中継ノード、1 つの通話の両側を、通話のデッキと手順書で読みます。
   - id: sms
     title: SMS は ISC、Sh、SGd、S6c を通る
     only: [isc-ipsmgw, sh-ipsmgw, sgd, s6c, s6c-ipsmgw]
     active: ''
     focus: [scscf, ipsmgw, sc, hss]
-    text: SMS のデッキと、本の「SMS の配達と報告」で読みます。
+    text: SMS のデッキと手順書で読みます。
   - id: services
     title: 付加サービスは Ut と MMTel AS
     only: [ut, isc-mmtel, sh-mmtel]
     active: ''
     focus: [ue, scscf, mmtel, hss]
-    text: 付加サービスのデッキと、本の「iFC と MMTel AS の付加サービス」で読みます。
+    text: 付加サービスのデッキと手順書で読みます。
   - id: volte
     title: VoLTE は Rx と EPC スタブ
     only: [rx, gm]
     active: ''
     focus: [ue, pcscf, epc]
-    text: IMS-AKA もあわせて、VoLTE のデッキと本の「VoLTE の登録と通話」で読みます。
+    text: IMS-AKA もあわせて、VoLTE のデッキと手順書で読みます。
   - id: mrf
     title: MRF は Mr' と Mp
     only: [mr, mp]
     active: ''
     focus: [mmtel, mrfc, mrfp]
-    text: MRF のデッキと、本の「MRF の音声ガイダンス、呼び出し音、会議」で読みます。
+    text: MRF のデッキと手順書で読みます。
   - id: border
     title: 網の境界は Mx、Ici、Izi
     only: [mx, ici, izi]
     active: ''
     focus: [scscf, ibcf, trgw, peer-ibcf, peer-trgw]
     checkpoint: true
-    text: 網間接続のデッキと、本の「網間接続」で読みます。
+    text: 網間接続のデッキと手順書で読みます。
   - id: whole
-    title: 入門の章は地図の全体を先に通す
+    title: 地図の全体と、地図の外の HEP とラボ
     only: [gm, mw-p-i, mw-i-s, isc-mmtel, isc-ipsmgw, mr, mx, ici, cx-i, cx-s, sh-ipsmgw, sh-mmtel, sgd, s6c, s6c-ipsmgw, rx, ut, mp, iq, izi]
     active: ''
     whole: true
     text: |
-      本の入門の章は、この地図の全体を登録と通話の 1 つずつの例で先に通します。
-      HEP とラボは地図の外にあり、キャプチャとラボのデッキと本の「信号を観測する」で読みます。
+      HEP とラボは地図の外にあり、キャプチャとラボのデッキと手順書で読みます。
 ```
 
 | 地図の部分 | どこで読むか |
 | --- | --- |
-| Gm、Mw、Cx と、CSCF および HSS | 登録のデッキ。本の「登録で決まる 3 つのこと」 |
-| ENUM、メディア中継ノード、1 つの通話の両側 | 通話のデッキ。本の「番号から相手の電話へ」 |
-| ISC、Sh、SGd、S6c と、IP-SM-GW および SC | SMS のデッキ。本の「SMS の配達と報告」 |
-| Ut と MMTel AS | 付加サービスのデッキ。本の「iFC と MMTel AS の付加サービス」 |
-| Rx、EPC スタブ、IMS-AKA | VoLTE のデッキ。本の「VoLTE の登録と通話」 |
-| Mr'、Mp、MRF | MRF のデッキ。本の「MRF の音声ガイダンス、呼び出し音、会議」 |
-| Mx、Ici、Izi、境界 | 網間接続のデッキ。本の「網間接続」 |
-| HEP とラボ | キャプチャとラボのデッキ。本の「信号を観測する」 |
-
-- 本の入門の章（[目次](../../../docs/book/ja/README.md)）は、この地図の全体を、登録と通話の 1 つずつの例で先に通します。
+| Gm、Mw、Cx と、CSCF および HSS | 登録のデッキと手順書 |
+| ENUM、メディア中継ノード、1 つの通話の両側 | 通話のデッキと手順書 |
+| ISC、Sh、SGd、S6c と、IP-SM-GW および SC | SMS のデッキと手順書 |
+| Ut と MMTel AS | 付加サービスのデッキと手順書 |
+| Rx、EPC スタブ、IMS-AKA | VoLTE のデッキと手順書 |
+| Mr'、Mp、MRF | MRF のデッキと手順書 |
+| Mx、Ici、Izi、境界 | 網間接続のデッキと手順書 |
+| HEP とラボ | キャプチャとラボのデッキと手順書 |
 
 > 手順書 [手順書の入口「読む順」](../../../docs/guide/ja/README.md#読む順)
 

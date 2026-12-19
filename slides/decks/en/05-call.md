@@ -1106,7 +1106,6 @@ To begin: does UE 1 know the IP address of UE 2? It does not. It knows a telepho
 > Guide: [Follow a voice call through the IMS](../../../docs/guide/en/call.md) (`docs/guide/en/call.md`)
 > The editions are those of Release 18, TS 24.229 V18.11.0 and TS 29.228 V18.0.0, and the RFCs named in each step.
 > Transaction, dialog, SDP, PRACK and precondition are in the [glossary](../../../docs/glossary.md).
-> Book: [From a number to the other phone](../../../docs/book/en/call.md), [Transactions, dialogs and media negotiation in a call](../../../docs/book/en/call-signaling.md)
 
 ---
 
@@ -1605,8 +1604,6 @@ steps:
 - The 183 answers the INVITE, so it goes back the way of the INVITE's transaction: along the Via. That is why it passes the I-CSCF, which adds no Record-Route.
 - A PRACK is a request within a dialog and follows the route set built from Record-Route. The I-CSCF is in no route set, so it gets no PRACK.
 - Messages of different dialogs go their own ways, so their order among each other is not fixed. The order of the rows is one example.
-
-> Book: [Transactions, dialogs and media negotiation in a call](../../../docs/book/en/call-signaling.md)
 
 ---
 
@@ -2240,9 +2237,9 @@ steps:
     text: UE 1 can stop listening on B. Its incoming audio already goes to A.
 ```
 
-The figure follows the access side of the P-CSCF. It omits the hops to the peer. After an answer in a reliable provisional response, the error puts both terminations back too. A failed restore can release the call. The Book also covers preconditions, 408, 481 and timeout.
+The figure follows the access side of the P-CSCF. It omits the hops to the peer. After an answer in a reliable provisional response, the error puts both terminations back too. A failed restore can release the call.
 
-> Book: [When a media renegotiation fails](../../../docs/book/en/design-media-rollback.md). RFC 3261 14.1, RFC 6141 3.1.
+> RFC 3261 14.1, RFC 6141 3.1.
 
 ---
 
@@ -2270,7 +2267,7 @@ Where the code is, and how to run it yourself.
 | 12. Relaying and latching | `internal/agw/relay.go` | `Add` makes the context |
 | Dialogs and route sets | `internal/sip/dialog.go` | `NewUACDialog` makes the route set |
 
-> Book: [From a number to the other phone](../../../docs/book/en/call.md) and [Transactions, dialogs and media negotiation in a call](../../../docs/book/en/call-signaling.md) quote and explain these functions. Guide: ["What this project simplifies"](../../../docs/guide/en/call.md#what-this-project-simplifies)
+> Guide: ["What this project simplifies"](../../../docs/guide/en/call.md#what-this-project-simplifies)
 
 ---
 

@@ -2,7 +2,7 @@
 
 [日本語](../ja/sms.md)
 
-> When the sending UE receives the first 202, it still has no evidence that the SMS reached the other UE. Acceptance and delivery have separate reports. For who sends and receives each report, see [Delivering SMS and reporting on it](../../book/en/sms.md).
+> When the sending UE receives the first 202, it still has no evidence that the SMS reached the other UE. Acceptance and delivery have separate reports.
 
 This guide sends one short message (SMS) from UE 1 to UE 2 over the IMS and walks through every message in the capture: how the IP-SM-GW learns that a user can take short messages, how the S-CSCF hands a short message to it, how the message reaches the other UE and how each side learns what became of it. It ends by reading the body of one MESSAGE octet by octet.
 

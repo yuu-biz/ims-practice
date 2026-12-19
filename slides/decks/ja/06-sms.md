@@ -1842,7 +1842,6 @@ events:
 
 > 手順書 [SMS の流れを追う](../../../docs/guide/ja/sms.md)（`docs/guide/ja/sms.md`）
 > 仕様の版は手順書の冒頭にあります。TS 24.341 V19.0.0、TS 23.204 V19.1.0、TS 24.011 V20.0.0、TS 23.040 V20.0.0 などです。
-> 本 [SMS の配達と報告](../../../docs/book/ja/sms.md)
 
 ---
 
@@ -3142,7 +3141,6 @@ steps:
 - 202 と 200 は MESSAGE が届いたこと、RP-ACK はショートメッセージを引き受けたこと、status report は受信者に届いたことを伝えます。
 - 受け取れないとき、SC は預かり、HSS は MWD に SC を書いて UNRI か MCEF を立てます。UE が戻ったという知らせで、知らせが無ければ SC の再送で送り直し、有効期間が切れれば捨てます。
 
-> 本 [SMS の配達と報告](../../../docs/book/ja/sms.md)
 > 付加サービスは手順書の [MMTel AS の付加サービス](../../../docs/guide/ja/mmtel.md) に、付加サービスの上に立つ VoLTE の通話は [VoLTE の呼の流れ](../../../docs/guide/ja/volte.md) にあります。
 
 ---

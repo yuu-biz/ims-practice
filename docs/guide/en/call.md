@@ -2,7 +2,7 @@
 
 [日本語](../ja/call.md)
 
-> Both the 180 while the phone rings and the 200 OK when it is answered travel back to the caller. In this call the audio destination is agreed earlier, in the 183. For the route and SDP negotiation, see [From a number to the other phone](../../book/en/call.md), [Transactions, dialogs and media negotiation in a call](../../book/en/call-signaling.md).
+> Both the 180 while the phone rings and the 200 OK when it is answered travel back to the caller. In this call the audio destination is agreed earlier, in the 183.
 
 This guide makes one call from UE 1 to UE 2 by telephone number and walks through every message in the capture: how the number becomes a SIP address, how each CSCF finds the next one, how the two UEs agree on the media, and how the voice flows through the media relay.
 

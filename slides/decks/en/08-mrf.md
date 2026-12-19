@@ -473,7 +473,6 @@ To begin: a caller hears a tune while the callee's phone rings, and the callee c
 - What to look at for an announcement, for the tone the callee chose, and for a waiting call.
 - How a conference of three is made, and who mixes it.
 
-> Book: [Announcements, ringback tones and conferences of the MRF](../../../docs/book/en/mrf.md)
 > Guide: [Announcements, alerting tones and conferences with the MRF](../../../docs/guide/en/mrf.md) (`docs/guide/en/mrf.md`)
 > The editions are named at the top of the guide, among them TS 23.228 V20.1.0, TS 24.229 V20.1.0, TS 24.182 V19.0.0, TS 24.628 V19.0.0, TS 24.615 V19.0.0, TS 24.147 V19.0.0, TS 23.333 V19.0.0, RFC 4240, RFC 4575 and GSMA IR.92 v24.0.
 
@@ -1164,7 +1163,7 @@ The filter is `sip.Event contains "conference"`.
 - The decisions are in `reserveMedia` of `internal/mmtel/mrf.go` (the INVITE without SDP), `announce` of `internal/mmtel/announcement.go` (the order of the 183, the ACK and the BYE) and `serve` of `internal/mmtel/call.go` (with or without P-Served-User).
 - `mrf_network_test.go` and `conference_network_test.go` in `internal/mmtel` run the same flows through the whole IMS in one process.
 
-> Book: [Announcements, ringback tones and conferences of the MRF](../../../docs/book/en/mrf.md). Guide: ["Where the code is"](../../../docs/guide/en/mrf.md#where-the-code-is)
+> Guide: ["Where the code is"](../../../docs/guide/en/mrf.md#where-the-code-is)
 
 ---
 

@@ -2,7 +2,7 @@
 
 [日本語](../ja/README.md)
 
-> Start with [the registration ladder](registration.md#the-sequence). The 401 and the later 200 OK in the UE column show what happens between the first REGISTER and successful registration. The guides include commands for reproducing the examples. For the reasoning behind them, see [the book](../../book/en/README.md).
+> Start with [the registration ladder](registration.md#the-sequence). The 401 and the later 200 OK in the UE column show what happens between the first REGISTER and successful registration. The guides include commands for reproducing the examples.
 
 These guides run the IMS on your machine and follow its messages in a capture, one procedure at a time. Start here: this page gives the order to read them in, the first commands, how to clean up, and what the Docker Compose project starts.
 

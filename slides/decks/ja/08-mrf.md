@@ -473,7 +473,6 @@ MRF（MRFC と MRFP、音声ガイダンス、着信側が選ぶ呼び出し音�
 - 音声ガイダンス、着信側が選んだ呼び出し音、2 つ目の着信を、キャプチャのどこで見るか。
 - 3 人の会議の作り方と、音声を混ぜるノード。
 
-> 本 [MRF の音声ガイダンス、呼び出し音、会議](../../../docs/book/ja/mrf.md)
 > 手順書 [MRF による音声ガイダンス、呼び出し音、会議](../../../docs/guide/ja/mrf.md)（`docs/guide/ja/mrf.md`）
 > 仕様の版は手順書の冒頭にあります。TS 23.228 V20.1.0、TS 24.229 V20.1.0、TS 24.182 V19.0.0、TS 24.628 V19.0.0、TS 24.615 V19.0.0、TS 24.147 V19.0.0、TS 23.333 V19.0.0、RFC 4240、RFC 4575、GSMA IR.92 v24.0 などです。
 
@@ -1164,7 +1163,7 @@ steps:
 - 判断を読むなら、`internal/mmtel/mrf.go` の `reserveMedia`（SDP の無い INVITE）、`internal/mmtel/announcement.go` の `announce`（183、ACK、BYE の順）、`internal/mmtel/call.go` の `serve`（P-Served-User の有無）です。
 - `internal/mmtel` の `mrf_network_test.go` と `conference_network_test.go` は、IMS 全体を 1 つのプロセスの中で動かして、同じ流れを確かめます。
 
-> 本 [MRF の音声ガイダンス、呼び出し音、会議](../../../docs/book/ja/mrf.md)。手順書 [「コードの場所」](../../../docs/guide/ja/mrf.md#コードの場所)
+> 手順書 [「コードの場所」](../../../docs/guide/ja/mrf.md#コードの場所)
 
 ---
 

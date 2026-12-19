@@ -207,7 +207,6 @@ events:
 - 信号と音声がどこまで同じ経路を通り、どこで分かれるか。デフォルトベアラと専用ベアラの違い。
 - この実装が動かす範囲。
 
-> 本 [電話をかけると網の中で何が起きるのか](../../../docs/book/ja/phone-call.md)、[端末から着信先までの経路](../../../docs/book/ja/network-layers.md)
 > この実装が動かすノードと参照点は、2. 網の地図のデッキにあります。略語は [用語集](../../../docs/glossary.md) にあります。
 
 ---
@@ -288,8 +287,6 @@ steps:
 
 - 実際の SIP で呼を確立するときは、200 OK のあとに発信側が ACK を返し、通話の終わりには BYE を送ります。この図は信号と音声の経路の違いを見せるために、その 2 つを省いています。
 - IMS は信号を SIP で、音声を RTP で運びます（TS 23.228 V18.12.0 4.0）。
-
-> 本 [電話をかけると網の中で何が起きるのか](../../../docs/book/ja/phone-call.md)、[通話の確立から終了まで](../../../docs/book/ja/first-call.md)
 
 ---
 
@@ -386,5 +383,4 @@ steps:
 - 発信側の信号は登録で受け取った Service-Route に従って P-CSCF から自分の S-CSCF へ進むので、I-CSCF を通りません。I-CSCF と HSS は着信者のいる網で担当の S-CSCF を探すときに使われます。
 - この実装のパケットコアは MME、S-GW、PDN GW、PCRF の役割を 1 つにまとめた EPC のスタブです。端末は HTTP の API で接続し、IP アドレスと P-CSCF のアドレスを受け取ります。パケット自体はベアラを通らず、Docker のネットワークを直接流れます。
 
-> 本 [端末から着信先までの経路](../../../docs/book/ja/network-layers.md)、[網への接続と IMS への登録](../../../docs/book/ja/connect-then-register.md)
 > 手順書 [VoLTE の呼の流れ](../../../docs/guide/ja/volte.md)

@@ -55,7 +55,7 @@ events:
 
 # The map of this IMS
 
-(the nodes, the reference points between them, and which chapter opens each part)
+(the nodes, the reference points between them, and which deck opens each part)
 
 ---
 
@@ -66,12 +66,11 @@ events:
 - Which nodes an IMS is made of, and what each one is for.
 - Which interface joins two nodes, and which protocol runs on it.
 - Where SIP ends and Diameter, HTTP, H.248 and RTP begin.
-- Which chapter of the book and which guide opens each part of the map.
+- Which deck and which guide opens each part of the map.
 
 The tables of the nodes and their addresses, what this map leaves out and where the map is in the repository are in the reference part at the end.
 
-> This deck reads no capture. It draws the map that the other decks and the chapters of the book follow.
-> Book: [What IMS does](../../../docs/book/en/overview.md)
+> This deck reads no capture. It draws the map that the other decks follow.
 > The guides are in [docs/guide/en/](../../../docs/guide/en/), the abbreviations in the [glossary](../../../docs/glossary.md).
 
 ---
@@ -348,73 +347,70 @@ steps:
 ```ims-scene
 id: reading-map
 nodes: [ue, pcscf, icscf, scscf, hss, ipsmgw, sc, mmtel, mrfc, mrfp, agw, epc, ibcf, trgw, peer-ibcf, peer-trgw]
-lead: The other decks and the chapters of the book each open one part of this map, and read it in a capture.
+lead: The other decks each open one part of this map, and read it in a capture.
 steps:
   - id: registration
     title: Registration goes over Gm, Mw and Cx
     only: [gm, mw-p-i, mw-i-s, cx-i, cx-s]
     active: ''
     focus: [ue, pcscf, icscf, scscf, hss]
-    text: Read it in the deck on registration, and in the book in "Three things that registration settles".
+    text: Read it in the deck on registration and in its guide.
   - id: call
     title: The media of a call goes through the media relay
     only: [gm, mw-p-i, mw-i-s, iq]
     active: ''
     focus: [ue, pcscf, scscf, agw]
-    text: ENUM, the media relay and both sides of one call are in the deck on the call, and in the book in "From a number to the other phone".
+    text: ENUM, the media relay and both sides of one call are in the deck on the call and in its guide.
   - id: sms
     title: SMS goes over ISC, Sh, SGd and S6c
     only: [isc-ipsmgw, sh-ipsmgw, sgd, s6c, s6c-ipsmgw]
     active: ''
     focus: [scscf, ipsmgw, sc, hss]
-    text: Read it in the deck on SMS, and in the book in "Delivering SMS and reporting on it".
+    text: Read it in the deck on SMS and in its guide.
   - id: services
     title: The supplementary services are Ut and the MMTel AS
     only: [ut, isc-mmtel, sh-mmtel]
     active: ''
     focus: [ue, scscf, mmtel, hss]
-    text: Read them in the deck on the supplementary services, and in the book in "iFC and the supplementary services of the MMTel AS".
+    text: Read them in the deck on the supplementary services and in its guide.
   - id: volte
     title: VoLTE is Rx and the EPC stub
     only: [rx, gm]
     active: ''
     focus: [ue, pcscf, epc]
-    text: With IMS AKA, read it in the deck on VoLTE, and in the book in "Registration and calls over VoLTE".
+    text: With IMS AKA, read it in the deck on VoLTE and in its guide.
   - id: mrf
     title: The MRF is Mr' and Mp
     only: [mr, mp]
     active: ''
     focus: [mmtel, mrfc, mrfp]
-    text: Read it in the deck on the MRF, and in the book in "Announcements, ringback tones and conferences of the MRF".
+    text: Read it in the deck on the MRF and in its guide.
   - id: border
     title: The border is Mx, Ici and Izi
     only: [mx, ici, izi]
     active: ''
     focus: [scscf, ibcf, trgw, peer-ibcf, peer-trgw]
     checkpoint: true
-    text: Read it in the deck on interconnection, and in the book in "Interconnection between networks".
+    text: Read it in the deck on interconnection and in its guide.
   - id: whole
-    title: The introduction goes through the whole map first
+    title: The whole map, and HEP and the Lab outside it
     only: [gm, mw-p-i, mw-i-s, isc-mmtel, isc-ipsmgw, mr, mx, ici, cx-i, cx-s, sh-ipsmgw, sh-mmtel, sgd, s6c, s6c-ipsmgw, rx, ut, mp, iq, izi]
     active: ''
     whole: true
     text: |
-      The introduction of the book first goes through the whole of this map with one registration and one call.
-      HEP and the Lab are off the map; read them in the deck on captures and the Lab, and in the book in "Watching the signalling".
+      HEP and the Lab are off the map; read them in the deck on captures and the Lab and in their guides.
 ```
 
 | Part of the map | Where to read it |
 | --- | --- |
-| Gm, Mw, Cx, and the CSCFs with the HSS | the deck on registration; in the book, "Three things that registration settles" |
-| ENUM, the media relay, both sides of one call | the deck on the call; in the book, "From a number to the other phone" |
-| ISC, Sh, SGd and S6c, the IP-SM-GW and the SC | the deck on SMS; in the book, "Delivering SMS and reporting on it" |
-| Ut and the MMTel AS | the deck on the supplementary services; in the book, "iFC and the supplementary services of the MMTel AS" |
-| Rx, the EPC stub, IMS AKA | the deck on VoLTE; in the book, "Registration and calls over VoLTE" |
-| Mr', Mp and the MRF | the deck on the MRF; in the book, "Announcements, ringback tones and conferences of the MRF" |
-| Mx, Ici, Izi and the border | the deck on interconnection; in the book, "Interconnection between networks" |
-| HEP and the Lab | the deck on captures and the Lab; in the book, "Watching the signalling" |
-
-- The introduction of the book ([contents](../../../docs/book/en/README.md)) first goes through the whole map with one registration and one call.
+| Gm, Mw, Cx, and the CSCFs with the HSS | the deck on registration and its guide |
+| ENUM, the media relay, both sides of one call | the deck on the call and its guide |
+| ISC, Sh, SGd and S6c, the IP-SM-GW and the SC | the deck on SMS and its guide |
+| Ut and the MMTel AS | the deck on the supplementary services and its guide |
+| Rx, the EPC stub, IMS AKA | the deck on VoLTE and its guide |
+| Mr', Mp and the MRF | the deck on the MRF and its guide |
+| Mx, Ici, Izi and the border | the deck on interconnection and its guide |
+| HEP and the Lab | the deck on captures and the Lab, and their guides |
 
 > Guide: [Guides, "The order to read them in"](../../../docs/guide/en/README.md#the-order-to-read-them-in)
 

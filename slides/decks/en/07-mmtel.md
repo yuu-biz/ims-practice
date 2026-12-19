@@ -902,7 +902,6 @@ To begin: you call a phone that forwards its calls, and another phone rings. Whi
 - Where a user's settings are, and how the UE changes them over Ut with XCAP.
 - What to look at in the capture for each service: identities, forwarding, barring.
 
-> Book: [What application servers add](../../../docs/book/en/services.md), [iFC and the supplementary services of the MMTel AS](../../../docs/book/en/mmtel.md)
 > Guide: [Supplementary services with the MMTel AS](../../../docs/guide/en/mmtel.md) (`docs/guide/en/mmtel.md`)
 > The editions are named at the top of the guide, among them TS 24.229 V20.1.0, TS 24.604 V19.0.0, TS 24.607 V19.1.0, TS 24.611 V19.0.0, TS 24.623 V19.0.0, TS 29.364 V19.1.0 and GSMA IR.92 v24.0.
 
@@ -1909,7 +1908,7 @@ func (n nonces) challenge(h http.Header, realm string, offered []Algorithm, stal
 - The decisions are in `invokeApplicationServers` of `internal/scscf/services.go` (the iFCs in turn), `terminating` of `internal/mmtel/sessioncase.go` (the order of the services) and `change` of `internal/xcap/handler.go` (If-Match and 412).
 - `internal/mmtel/network_test.go` runs every service through the whole IMS in one process. The cause values are constants in `internal/mmtel/diversion.go`; CFU gives the `cause=302` of the capture.
 
-> Book: [iFC and the supplementary services of the MMTel AS](../../../docs/book/en/mmtel.md). Guide: ["Where the code is"](../../../docs/guide/en/mmtel.md#where-the-code-is)
+> Guide: ["Where the code is"](../../../docs/guide/en/mmtel.md#where-the-code-is)
 
 ---
 

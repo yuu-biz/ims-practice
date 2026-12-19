@@ -803,7 +803,6 @@ To begin: a call leaves for another operator's network. What does that operator 
 
 > Guide: [Connect two IMS networks](../../../docs/guide/en/interconnect.md) (`docs/guide/en/interconnect.md`)
 > The editions are named at the top of the guide, among them TS 24.229 V20.1.0, TS 29.165 V20.0.0, TS 23.204 V19.1.0, TS 24.341 V19.0.0, TS 23.040 V20.0.0, TS 29.338 V19.3.0, TS 23.003 V20.1.0, GSMA IR.88 v28.0, TS 32.409 V19.0.0, TS 24.147 V19.0.0, RFC 3261, RFC 3312, RFC 3966 and RFC 6733.
-> Book: [Interconnection between networks](../../../docs/book/en/interconnect.md), [Mobile access and other operators' networks](../../../docs/book/en/access-and-borders.md)
 
 ---
 
@@ -2031,6 +2030,5 @@ You need not run anything to read this deck. To see the same call and short mess
 | Document | Place |
 | --- | --- |
 | What the project is, and how to run it | [README.md](../../../README.md) |
-| Book | [docs/book/en/](../../../docs/book/en/README.md) |
 | Glossary | [docs/glossary.md](../../../docs/glossary.md) |
 | Guides | [docs/guide/en/](../../../docs/guide/en/) |

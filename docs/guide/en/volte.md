@@ -2,7 +2,7 @@
 
 [日本語](../ja/volte.md)
 
-> In this call the terminating UE returns 180 once both ends have their voice bearers. For how the states in SDP determine when the phone starts ringing, see [Registration and calls over VoLTE](../../book/en/volte.md).
+> In this call the terminating UE returns 180 once both ends have their voice bearers.
 
 This guide follows what a VoLTE phone adds to the softphone of [Follow a UE registering with the IMS](registration.md) and [Follow a voice call through the IMS](call.md): the access network, IMS AKA with the security agreement, policy control over Rx, and a voice call the way a VoLTE phone makes it. Two UE simulators attach to a stub of the EPC, register with IMS AKA, and call each other in AMR-WB with preconditions; the PCRF sets up a voice bearer for each of them. Then the network takes one of the bearers away and the P-CSCF ends the call.
 

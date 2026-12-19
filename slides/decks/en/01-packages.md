@@ -122,8 +122,7 @@ events:
 
 The lists of packages, the addresses of the nodes and the handles for reading the code are in the reference part at the end.
 
-> The signaling is read in the decks on registration and calls and in the chapters of the book. This deck shows where the files to open then are.
-> Book: [What IMS does](../../../docs/book/en/overview.md)
+> The signaling is read in the decks on registration and calls. This deck shows where the files to open then are.
 > The overview is in [README.md](../../../README.md), the abbreviations in the [glossary](../../../docs/glossary.md).
 
 ---

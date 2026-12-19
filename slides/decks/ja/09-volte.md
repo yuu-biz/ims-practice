@@ -810,7 +810,6 @@ events:
 
 > 手順書 [VoLTE の呼の流れ](../../../docs/guide/ja/volte.md)（`docs/guide/ja/volte.md`）
 > 仕様の版は手順書の冒頭にあります。TS 24.229 V20.1.0、TS 29.214 V20.0.0、TS 24.301 V20.1.0、TS 33.203、TS 33.102、TS 35.206、TS 35.208、RFC 3310、RFC 3329、RFC 3312、RFC 4867、GSMA IR.92 v24.0 などです。
-> 本 [VoLTE の登録と通話](../../../docs/book/ja/volte.md)、[携帯のアクセスと、別の事業者の網](../../../docs/book/ja/access-and-borders.md)
 
 ---
 
