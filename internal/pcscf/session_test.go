@@ -501,6 +501,14 @@ type fakeRelay struct {
 	strays []string
 	// adds are the terminations that each Add asked for, in order.
 	adds [][]agw.TerminationRequest
+	// audits counts the Audits, and movedTo, when valid, is the address
+	// at which every later Audit finds the contexts, as with a relay that
+	// opened them again from its store at another address (moveTo).
+	audits  int
+	movedTo netip.Addr
+	// auditFails, when set, is what every Audit returns, as from a relay
+	// that does not answer.
+	auditFails error
 }
 
 type termination struct {
@@ -592,6 +600,58 @@ func (f *fakeRelay) Subtract(ctx context.Context, id string) error {
 	}
 	delete(f.contexts, id)
 	return nil
+}
+
+func (f *fakeRelay) Audit(ctx context.Context, id string) (agw.Context, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.audits++
+	if f.auditFails != nil {
+		return agw.Context{}, f.auditFails
+	}
+	if !f.contexts[id] {
+		return agw.Context{}, fmt.Errorf("%w: %s", agw.ErrNoContext, id)
+	}
+	access, core := netip.MustParseAddrPort("127.0.0.1:42000"), netip.MustParseAddrPort("127.0.0.1:42002")
+	if f.movedTo.IsValid() {
+		access, core = netip.AddrPortFrom(f.movedTo, access.Port()), netip.AddrPortFrom(f.movedTo, core.Port())
+	}
+	return agw.Context{ID: id, Terminations: map[agw.TerminationID]*agw.Termination{
+		agw.Access: {ID: agw.Access, Local: access},
+		agw.Core:   {ID: agw.Core, Local: core},
+	}}, nil
+}
+
+// lose makes the relay forget every context it holds, as a relay does
+// that restarted without a store.
+func (f *fakeRelay) lose() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	clear(f.contexts)
+}
+
+// moveTo makes every later Audit find the contexts at addr, as with a
+// relay that came back at another address with the contexts of its
+// store.
+func (f *fakeRelay) moveTo(addr netip.Addr) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.movedTo = addr
+}
+
+// failAudits makes every later Audit fail with err, or answer again
+// when err is nil.
+func (f *fakeRelay) failAudits(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.auditFails = err
+}
+
+// audited is how many Audits the relay has answered.
+func (f *fakeRelay) audited() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.audits
 }
 
 // refuseModify makes the relay turn down every later Modify of the

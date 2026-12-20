@@ -57,6 +57,10 @@ type Config struct {
 	// the operator's policy, as TS 24.229 5.2.7.2 leaves it for the 500
 	// of a session that the IP-CAN has no resources for.
 	RelayFailureRetryAfter int
+	// RelayAuditInterval is how often an answered call asks the media
+	// relay whether it still has the context of the call (watchRelay);
+	// zero means relayAuditInterval. Tests shorten it.
+	RelayAuditInterval time.Duration
 	// SweepInterval is how often this instance claims the expiries that
 	// are due, and so how late one may be handled; zero means
 	// ims.SweepInterval. Tests shorten it.
@@ -773,6 +777,14 @@ type PCSCF struct {
 	// stopSweep ends the sweep of this instance and waits for the
 	// handlers it started.
 	stopSweep func()
+	// closing is closed by Close, which ends the audits of the relay
+	// contexts that this instance watches (watchRelay).
+	closing   chan struct{}
+	closeOnce sync.Once
+	// watches are the audits of relay contexts that this instance runs,
+	// by watchName. The lock is held only to read or change the map.
+	watchesMu sync.Mutex
+	watches   map[string]*relayWatch
 
 	// subscriptionWait is how long the P-CSCF waits for the PCRF's answer
 	// to a subscription to the signalling path (watchSignallingPath).
@@ -811,7 +823,8 @@ func New(cfg Config, locator Locator, store Store, relays []MediaRelay, log *slo
 	}
 	p := &PCSCF{cfg: cfg, locator: locator, relays: relays, log: log, measurements: measured, setups: map[DialogKey]*setup{},
 		regEventRefresh: ims.RefreshAfter, notifyWait: 64 * sip.DefaultTimers().T1,
-		ackWait: 64 * sip.DefaultTimers().T1, releasedKeep: sip.DefaultTimerC, subscriptionWait: subscriptionWait}
+		ackWait: 64 * sip.DefaultTimers().T1, releasedKeep: sip.DefaultTimerC, subscriptionWait: subscriptionWait,
+		closing: make(chan struct{}), watches: map[string]*relayWatch{}}
 	p.admissions = newAdmissions(p.associationGone)
 	p.store = indexedStore{Store: store, admissions: p.admissions}
 	if err := p.startRecorder(); err != nil {
@@ -830,6 +843,7 @@ func New(cfg Config, locator Locator, store Store, relays []MediaRelay, log *slo
 // security associations of ESP, which leaves them in the kernel
 // (stopESP).
 func (p *PCSCF) Close() {
+	p.closeOnce.Do(func() { close(p.closing) })
 	p.stopSweep()
 	if p.recorder != nil {
 		p.recorder.Close()

@@ -38,6 +38,13 @@ type Relay interface {
 	// Subtract is Release AGW Termination (TS 29.334 5.17.2.5) for both
 	// terminations of the context.
 	Subtract(ctx context.Context, id string) error
+	// Audit is Audit Value of the terminations of the context id (TS
+	// 29.334 5.17.3.10), which tells whether the relay still has it: a
+	// relay that does not answers with an error that errors.Is matches
+	// with agw.ErrNoContext. The context it returns may have no
+	// terminations, as over Iq, where an empty Audit descriptor asks for
+	// none of their values.
+	Audit(ctx context.Context, id string) (agw.Context, error)
 }
 
 // MediaRelay is a media relay that the P-CSCF can use. Name is how a
@@ -1622,6 +1629,7 @@ func (p *PCSCF) free(d Dialog, log *slog.Logger) {
 }
 
 func (p *PCSCF) subtract(rc RelayContext, log *slog.Logger) {
+	p.unwatchRelay(rc)
 	relay, err := p.relayOf(rc)
 	if err != nil {
 		log.Warn("the relay context stays", "context", rc.ID, "error", err.Error())
@@ -1632,6 +1640,12 @@ func (p *PCSCF) subtract(rc RelayContext, log *slog.Logger) {
 		err := relay.Subtract(ctx, rc.ID)
 		cancel()
 		if err == nil {
+			return
+		}
+		if errors.Is(err, agw.ErrNoContext) {
+			// A relay that lost the context, as when the P-CSCF releases
+			// the call for that (watchRelay), has nothing to subtract.
+			log.Info("the relay context is gone already", "relay", rc.Relay, "context", rc.ID)
 			return
 		}
 		if attempt == subtractAttempts {

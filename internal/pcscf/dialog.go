@@ -171,6 +171,11 @@ const (
 	// SDP of a request within the dialog (notRelayed), or an offer that got
 	// no 2xx and that the relay did not go back from (goBack).
 	SDPNotRelayed ReleaseCause = "sdp-not-relayed"
+	// RelayContextLost is a release for a relay context that the media
+	// relay no longer has, or has at another address than the SDP shows:
+	// the relay restarted, and the media of the call is gone (watchRelay,
+	// TS 23.334 6.1.5.1).
+	RelayContextLost ReleaseCause = "relay-context-lost"
 )
 
 // err is the cause as setup and proxyInvite tell it: errResources or

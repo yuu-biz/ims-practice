@@ -221,6 +221,11 @@ func (p *PCSCF) proxyInvite(st *sip.ServerTransaction, out *sip.Message, targets
 					// and the dialog is then released (5.2.8.1.2).
 					go p.release(call.key, ResourcesLost, false, call.log)
 				}
+				if call.stored && call.relay != nil {
+					// The relay may lose the media of the call from now on
+					// (watchRelay).
+					p.watchRelay(call.key, *call.relay, call.log)
+				}
 			default:
 				final = resp
 			}

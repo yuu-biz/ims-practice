@@ -108,6 +108,13 @@ func newRawCallBeforeACK(t *testing.T, farHoldsBYE <-chan struct{}) *rawCall {
 // relays, and the other party answering with its media at farMedia.
 func newRawCallThrough(t *testing.T, relays []MediaRelay, farMedia netip.AddrPort, farHoldsBYE <-chan struct{}) *rawCall {
 	t.Helper()
+	return newRawCallConfigured(t, relays, farMedia, farHoldsBYE, func(*Config) {})
+}
+
+// newRawCallConfigured is newRawCallThrough with configure changing the
+// Config before the P-CSCF starts.
+func newRawCallConfigured(t *testing.T, relays []MediaRelay, farMedia netip.AddrPort, farHoldsBYE <-chan struct{}, configure func(*Config)) *rawCall {
+	t.Helper()
 	c := &rawCall{t: t, pcrf: &fakePolicy{}, store: NewMemoryStore()}
 	c.far, c.toFar = answering(t, "callee", farMedia, farHoldsBYE)
 	c.ue, c.toUE = answering(t, "ue", ueMedia, nil)
@@ -116,7 +123,9 @@ func newRawCallThrough(t *testing.T, relays []MediaRelay, farMedia netip.AddrPor
 	locate := locatorFunc(func(string) []sip.Destination {
 		return []sip.Destination{{Transport: sip.UDP, Addr: c.far.LocalAddr()}}
 	})
-	c.p = newPCSCF(t, Config{Host: "pcscf." + domain, Port: 5060, VisitedNetworkID: domain}, locate, c.store, relays, quiet())
+	cfg := Config{Host: "pcscf." + domain, Port: 5060, VisitedNetworkID: domain}
+	configure(&cfg)
+	c.p = newPCSCF(t, cfg, locate, c.store, relays, quiet())
 	c.p.SetPolicyControl(c.pcrf)
 	c.p.store.PutAssociation(context.Background(), Association{
 		Source: sip.Destination{Transport: sip.UDP, Addr: c.ue.LocalAddr()}, SentBy: c.ue.LocalAddr().String(), Contact: c.ueContact,
