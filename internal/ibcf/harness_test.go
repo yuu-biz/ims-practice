@@ -240,6 +240,9 @@ type fakeTrGW struct {
 	// refusedRemotes, when set, are the errors with which Modify turns
 	// down a change to send to an address, changing nothing.
 	refusedRemotes map[netip.AddrPort]error
+	// unanswered, when set, is the error of every Audit: a TrGW that
+	// does not answer.
+	unanswered error
 }
 
 // refuseRemote has Modify fail with err, and change nothing, for a
@@ -350,6 +353,32 @@ func (f *fakeTrGW) Modify(_ context.Context, id string, termination agw.Terminat
 	}
 	c.remote[side] = change.Remote
 	return nil
+}
+
+func (f *fakeTrGW) Audit(_ context.Context, id string) (agw.Context, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.unanswered != nil {
+		return agw.Context{}, f.unanswered
+	}
+	if _, ok := f.contexts[id]; !ok {
+		return agw.Context{}, agw.ErrNoContext
+	}
+	return agw.Context{ID: id}, nil
+}
+
+// answerAudits has every Audit fail with err, or answer again for nil.
+func (f *fakeTrGW) answerAudits(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.unanswered = err
+}
+
+// lose drops every context, as a TrGW that restarted without them.
+func (f *fakeTrGW) lose() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	clear(f.contexts)
 }
 
 func (f *fakeTrGW) Subtract(_ context.Context, id string) error {
@@ -811,6 +840,10 @@ func (n *network) startIBCF(t *testing.T, i int) {
 	}
 }
 
+// testTrGWAuditInterval is how often the calls of the tests audit their
+// TrGW contexts.
+const testTrGWAuditInterval = 100 * time.Millisecond
+
 // listenIBCF makes instance i and has it listen on its transports. It
 // returns the error of Listen, and leaves the transports open then.
 func (n *network) listenIBCF(t *testing.T, i int) error {
@@ -829,6 +862,7 @@ func (n *network) listenIBCF(t *testing.T, i int) error {
 		External:     sip.URI{Scheme: "sip", Host: in.externalHost, Port: int(in.external.Port())},
 		InternalPool: n.ibcfInternal.Host, ExternalPool: n.ibcfExternal.Host,
 		HomeDomain: n.domain, ICSCF: icscf, InternalTimers: testTimers, ExternalTimers: testTimers, Metrics: registry,
+		TrGWAuditInterval: testTrGWAuditInterval,
 	}
 	if n.trgw.oneAddress {
 		// The SDP of each side shows the TrGW's address in that

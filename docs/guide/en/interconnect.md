@@ -939,7 +939,7 @@ Each item has a `SIMPLIFIED:` comment in the code; `grep -rn "SIMPLIFIED:" inter
 
 | Where | What is left out | Why |
 | --- | --- | --- |
-| IBCF, TS 24.229 5.10.2.4, 5.10.3.4 | The IBCF ends a call by itself only when one of its two dialogs fails, when the TrGW does not take an SDP of the call, and when it takes the place of an earlier process of its instance. See [A call whose TrGW context is lost](#a-call-whose-trgw-context-is-lost). | The TrGW of this project reports no failures to the IBCF, and the instances of this project keep their names when they start again. |
+| IBCF, TS 24.229 5.10.2.4, 5.10.3.4 | The IBCF ends a call by itself only when one of its two dialogs fails, when the TrGW does not take an SDP of the call, when an audit finds that the TrGW does not have the context of the call, and when it takes the place of an earlier process of its instance. See [A call whose TrGW context is lost](#a-call-whose-trgw-context-is-lost). | The TrGW of this project reports no failures to the IBCF, and the instances of this project keep their names when they start again. |
 | IBCF, TS 24.229 5.10.5 | The Contact of a 3xx does not cross, so a redirection from the other network reaches the caller without its targets. | The Contact of a 3xx names where to try next, not a dialog, and no node of this project answers with a 3xx. |
 | IBCF, RFC 3891 3 | A Replaces that names an early dialog goes on as it came, so the UA at the far end does not find that dialog. | The IBCF writes the dialogs of a call in its record once both are confirmed, and no node of this project replaces an early dialog. |
 | IBCF, RFC 3515 2.1 | A Refer-To that holds a Replaces goes on as it came. When a user transfers one user of the other network to another user there, the user that gets the INVITE with that Replaces would find no dialog of its own. | This project has no call transfer (TS 24.629). A UE that merges its calls into a conference sends its REFERs to the focus of its own network. |
@@ -964,7 +964,22 @@ Each item has a `SIMPLIFIED:` comment in the code; `grep -rn "SIMPLIFIED:" inter
 
 ### A call whose TrGW context is lost
 
-The TrGW reports nothing to the IBCF by itself, so a call whose TrGW context is lost goes on without media until a party hangs up, or until the next SDP of the call finds the context gone. The records of an instance that never starts again stay in the Store, with their TrGW contexts.
+A TrGW that keeps its contexts in its process loses them when it restarts. The parties of such a call do not know, and go on sending to ports that the TrGW gives to new calls. The TrGW reports nothing to the IBCF by itself over the HTTP control API, so every 5 seconds the IBCF asks the TrGW for the context of each answered call: an Audit Value of the terminations of the context (TS 29.334 5.17.3.10 on Iq), `GET /contexts/{id}` on the API. A TrGW that answers that it does not have the context has lost the media of the call, and the IBCF releases the call with a BYE to each side, as for an SDP that finds the context gone (TS 24.229 5.10.2.4 and 5.10.3.4). This is what the IMS-ALG does with the calls of terminations that its gateway lost (TS 23.334 6.1.5.1): a gateway that restarts tells its controller over H.248, which may then take all its contexts as gone (RFC 3525 7.2.8). The IBCF of the other network ends its own dialogs and its context as for any BYE, and its TrGW stops sending to the lost ports. A TrGW that does not answer the audit, or answers with another error, may still have the context, as one that keeps its contexts in a store and comes back with them, so the call goes on and the next audit asks again.
+
+```text
+ UE A1         IBCF-A          TrGW-A          IBCF-B          UE B1
+ |              | GET /contexts/{id} (every 5 s)   |               |
+ |              |---------------->|                |               |
+ |              |  404 no_context |                |               |  TrGW-A restarted without it
+ |              |<----------------|                |               |
+ |  BYE         |                 |                |               |
+ |<-------------|  BYE            |                |               |
+ |              |=================================>|  BYE          |
+ |              |                 |                |-------------->|
+ |              |                 |                |               |  IBCF-B releases TrGW-B's context
+```
+
+The test `TestTheIBCFReleasesACallWhoseTrGWLostTheContext` of `internal/ibcf` shows this flow. The records of an instance that never starts again stay in the Store, with their TrGW contexts.
 
 ## Clean up
 

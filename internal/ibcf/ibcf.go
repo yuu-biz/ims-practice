@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/yuu-biz/ims-practice/internal/ims"
 	"github.com/yuu-biz/ims-practice/internal/interconnect"
@@ -61,6 +62,10 @@ type Config struct {
 	// Metrics is where the IBCF registers its counters (metrics.go).
 	// Nil gives it a registry of its own, which nothing serves.
 	Metrics *metrics.Registry
+	// TrGWAuditInterval is how often an answered call asks the TrGW
+	// whether it still has the context of the call (watchTrGW); zero
+	// means trgwAuditInterval. Tests shorten it.
+	TrGWAuditInterval time.Duration
 }
 
 // IBCF is the role at the border of the home network (TS 24.229 5.10).

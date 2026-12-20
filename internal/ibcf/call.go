@@ -189,7 +189,9 @@ func (c *call) run() {
 		case code < 200:
 			c.legs.RelayProvisional(out, resp)
 		case code < 300:
+			stop := c.watchTrGW()
 			c.legs.Answer(out, resp)
+			stop()
 			return
 		default:
 			final = resp
