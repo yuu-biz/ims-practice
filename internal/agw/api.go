@@ -20,6 +20,7 @@ import (
 //	DELETE /contexts/{id}/terminations/{tid}       Subtract one termination
 //	DELETE /contexts/{id}                          Subtract every termination
 //	GET    /contexts                               the contexts, as AuditValue would read them
+//	GET    /contexts/{id}                          AuditValue of the terminations of context id
 //	GET    /announcements/{name}                   a provisioned announcement, as AuditCapabilities would read it
 //	POST   <Events.Notify>                         Notify, from the node to the controller
 //
@@ -140,6 +141,10 @@ func Handler(r *Relay) http.Handler {
 	mux.HandleFunc("GET /contexts", func(w http.ResponseWriter, _ *http.Request) {
 		reply(w, r.Contexts(), nil)
 	})
+	mux.HandleFunc("GET /contexts/{id}", func(w http.ResponseWriter, req *http.Request) {
+		c, err := r.Audit(req.PathValue("id"))
+		reply(w, c, err)
+	})
 	mux.HandleFunc("GET /announcements/{name}", func(w http.ResponseWriter, req *http.Request) {
 		name := req.PathValue("name")
 		a, ok := r.Announcement(name)
@@ -234,6 +239,13 @@ func (c *Client) SubtractTermination(ctx context.Context, id string, tid Termina
 // 5.7.7.2).
 func (c *Client) Subtract(ctx context.Context, id string) error {
 	return c.do(ctx, http.MethodDelete, "/contexts/"+id, nil, nil)
+}
+
+// Audit reads the context id, as AuditValue of its terminations does.
+// ErrNoContext tells that the node does not have it.
+func (c *Client) Audit(ctx context.Context, id string) (Context, error) {
+	var out Context
+	return out, c.do(ctx, http.MethodGet, "/contexts/"+id, nil, &out)
 }
 
 // Announcement tells whether the node has the announcement name.

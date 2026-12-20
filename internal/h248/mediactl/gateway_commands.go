@@ -336,11 +336,27 @@ func (g *Gateway) contextCommand(ctx context.Context, gc *gatewayContext, c h248
 		return []h248.CommandReply{g.modify(ctx, gc, c)}
 	case h248.Subtract:
 		return g.subtract(ctx, gc, c)
+	case h248.AuditValue:
+		return []h248.CommandReply{auditContext(c)}
 	}
-	// SIMPLIFIED: TS 29.334 5.17.3.10 also lets the controller audit
-	// the terminations of a context. The controllers of this project
-	// audit ROOT only.
 	return []h248.CommandReply{failed(c, 501, fmt.Sprintf("%s on a termination of a context", c.Command))}
+}
+
+// auditContext answers Audit Value on every termination of a context
+// that the gateway has (TS 29.334 5.17.3.10), with an empty Audit
+// descriptor, which a controller sends to find out whether the gateway
+// still has the context. A context that the gateway does not have gets
+// 411 before it comes here (action).
+//
+// SIMPLIFIED: TS 29.334 5.17.3.10. The descriptors of the terminations
+// are not audited, and neither is one termination on its own. The
+// controllers of this project only ask whether the context is there.
+func auditContext(c h248.CommandRequest) h248.CommandReply {
+	a := c.Audit
+	if c.TerminationID != h248.TerminationAll || a == nil || len(a.AuditToken) > 0 || len(a.AuditPropertyToken) > 0 {
+		return failed(c, 501, "Audit Value other than an empty audit of every termination of a context")
+	}
+	return h248.CommandReply{Command: h248.AuditValue, TerminationID: c.TerminationID}
 }
 
 // termination finds the side of a context that a command names. It
