@@ -23,7 +23,8 @@ go doc ./internal/h248/mediactl
 | `IndAuditParameter`、H.248.1 Annex B.2（indAudterminationAudit） | LocalControl、Events、Signals、Statistics、Packages の各記述子の項目を、1 つずつ監査すること。1 つずつ監査できるのは、TerminationState 記述子の項目だけです。 | Iq と Ix はどれも監査せず、Mp が監査するのは LocalControl の任意の性質 1 つだけです（TS 29.333 5.8.5）。記述子をまるごと監査することは、`AuditToken` でできます。 |
 | `Endpoint`、TS 29.334 5.12、TS 29.238 5.12、TS 29.333 5.12 | SCTP。Endpoint は H.248 を UDP でしか運ばないので、SCTP のときに Annex D.1 の一部に代わる H.248.4 の部分もありません。 | Go の標準ライブラリに SCTP が無いためです。3 つのプロファイルは、どれも UDP を選べるようにしています。 |
 | `Timers`、H.248.1 Annex E.2.1 | `ROOT` の終端への Modify で、4 つのタイマーを変えること。Endpoint は作ったときの値を使い続けます。 | 値を変える Modify には、その Modify を扱う側が新しい Endpoint を作る必要があります。 |
-| `Controller`、TS 23.334 6.2.4、TS 29.334 5.14.3.4 | IMS-AGW に Remote Source Address Filtering（gm/saf）を求めること。P-CSCF が絞り込みを求めた終端も、Iq の先ではすべての送信元のパケットを通します。 | gm のパッケージが Endpoint のパッケージに入っていないためです。 |
+| `Controller`、TS 23.334 6.2.4、TS 29.334 5.14.3.4 | Remote Source Address Filtering のアドレスの指定、つまり Remote の記述子の代わりに絞り込みが通すアドレス。NAT の内側の UE に向いた終端のようにそれを求める終端は、Iq の先では絞り込まれず、どの送信元にもラッチします。 | Iq が運ぶのは Remote の記述子のアドレスの範囲（gm/sam）で、別のアドレスではないためです。 |
+| `Packages`、TS 29.334 5.14.3.4 | gm のパッケージのプロパティ gm/sam、gm/spf、gm/spr。エラー 450 で断ります。gm/saf は実装しています。 | このパッケージの Controller はどれも求めないためです。 |
 | `Controller`、TS 29.334 5.17.2.6 | `TerminationHeartbeat` が nil のときに、P-CSCF が見失ったコンテキストを解放すること。すべてのコンテキストを使用中とみなすので、ゲートウェイに残ります。 | どのコンテキストを今も使っているかは、コントローラを呼ぶ側しか知らないためです。 |
 | `Controller`、TS 29.334 5.17.3.19 | ContextID が `ALL` か、終端がワイルドカードの報告で、サービスを外れた終端のコンテキストを片付けること。Mp でワイルドカードの場合も同じです。コントローラは、報告が名指ししたコンテキストは片付けますが、これらでは何も片付けません。 | コントローラは、ゲートウェイのコンテキストと終端の一覧を持っていないためです。 |
 | `Controller`、H.248.1 7.2.8 | Disconnected の ServiceChange のあとに、ゲートウェイを監査すること。 | この条項は監査してよいとしているだけで、求めてはいません。 |
