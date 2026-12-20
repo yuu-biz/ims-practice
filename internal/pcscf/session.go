@@ -280,7 +280,7 @@ func (p *PCSCF) initial(st *sip.ServerTransaction, out *sip.Message, l leg, log 
 	call := p.newSetup(st, l, ue, icid, log)
 	if err := call.offer(out); err != nil {
 		log.Warn("the SDP of the INVITE is not pointed at the media relay", "error", err.Error())
-		st.Respond(refusalOf(req, err, sip.NewTag()))
+		st.Respond(p.refusalOf(req, err, sip.NewTag()))
 		// The 500 ends the call, so a context already added goes too.
 		call.end()
 		return
@@ -1318,7 +1318,7 @@ func (p *PCSCF) goBack(rc *RelayContext, side agw.TerminationID, offered netip.A
 //     though the answer never reached the UAS, and the P-CSCF has no
 //     answer of its own with the relay's address to send it instead.
 func (p *PCSCF) notRelayed(st *sip.ServerTransaction, d Dialog, err error, log *slog.Logger) {
-	resp := refusalOf(st.Request, err, "")
+	resp := p.refusalOf(st.Request, err, "")
 	keep := errors.Is(err, errBody) || agw.MediaAsBefore(err)
 	if keep && st.Request.Method != sip.PRACK {
 		log.Warn("the SDP of the request is not pointed at the media relay: the request goes no further", "status", resp.StatusCode, "error", err.Error())

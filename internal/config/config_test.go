@@ -1171,6 +1171,33 @@ func TestParsePCSCFMediaRelays(t *testing.T) {
 	}
 }
 
+// The Retry-After of the 500 for a relay that failed is off unless the
+// operator sets it, and needs a relay and a number of seconds.
+func TestParsePCSCFRelayFailureRetryAfter(t *testing.T) {
+	const visited = "  visited_network_id: ims.mnc001.mcc001.3gppnetwork.org\n"
+	with := func(lines string) string {
+		return strings.Replace(combinedYAML, visited, visited+lines, 1)
+	}
+	cfg, err := Parse(strings.NewReader(with("  media_relays: [http://agw:8080]\n  relay_failure_retry_after: 2\n")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.PCSCF.RelayFailureRetryAfter != 2 {
+		t.Errorf("relay_failure_retry_after = %d, want 2", cfg.PCSCF.RelayFailureRetryAfter)
+	}
+	if cfg, _ := Parse(strings.NewReader(with("  media_relays: [http://agw:8080]\n"))); cfg.PCSCF.RelayFailureRetryAfter != 0 {
+		t.Errorf("without relay_failure_retry_after it is %d, want 0", cfg.PCSCF.RelayFailureRetryAfter)
+	}
+	for lines, want := range map[string]string{
+		"  media_relays: [http://agw:8080]\n  relay_failure_retry_after: -1\n": "relay_failure_retry_after: -1 is not a number of seconds",
+		"  relay_failure_retry_after: 2\n":                                     "relay_failure_retry_after: the P-CSCF has no media relay",
+	} {
+		if _, err := Parse(strings.NewReader(with(lines))); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: err = %v, want it to mention %q", lines, err, want)
+		}
+	}
+}
+
 // TestParseRefusesTwoListenersOnOneAddress: the HTTP and Diameter
 // listeners of the roles combined in one node take addresses of their
 // own, as their SIP listeners do, so that such a node does not fail to

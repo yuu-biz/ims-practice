@@ -7,6 +7,7 @@ import (
 	"io"
 	"mime"
 	"mime/multipart"
+	"strconv"
 	"strings"
 
 	"github.com/yuu-biz/ims-practice/internal/sip"
@@ -158,6 +159,27 @@ func withoutOffer(m *sip.Message, rc *RelayContext) bool {
 // in a multipart body, as a node that does not read multipart bodies
 // answers (RFC 5621 4.2), and 500 (RFC 3261 21.5.1) when the relay
 // failed.
+//
+// A relay that does not answer may be back in a moment, as one that is
+// created again after it stopped, and a client may retry a request
+// after a 500 (RFC 3261 21.5.1). With RelayFailureRetryAfter in its
+// Config, the P-CSCF says when in Retry-After (RFC 3261 20.33). The P-CSCF
+// does not know when the relay is back, so the value is one that the
+// operator sets. It is a 500 and not a 503: a UE that gets a 503 to a
+// request from its registered contact, without Retry-After or with one
+// longer than Timer B, takes the P-CSCF as unavailable and may register
+// again through another one (TS 24.229 5.1.2A.1.6), though only a relay
+// failed.
+func (p *PCSCF) refusalOf(req *sip.Message, err error, toTag string) *sip.Message {
+	resp := refusalOf(req, err, toTag)
+	if resp.StatusCode == 500 && p.cfg.RelayFailureRetryAfter > 0 {
+		resp.Set("Retry-After", strconv.Itoa(p.cfg.RelayFailureRetryAfter))
+	}
+	return resp
+}
+
+// refusalOf is the response of PCSCF.refusalOf without what the Config
+// of the P-CSCF adds to it.
 func refusalOf(req *sip.Message, err error, toTag string) *sip.Message {
 	switch {
 	case errors.Is(err, errMalformedSDP):

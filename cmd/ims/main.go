@@ -369,7 +369,7 @@ func run(configPath string, log *slog.Logger, level *slog.LevelVar) error {
 	}
 	if c := cfg.PCSCF; c != nil {
 		pc := pcscf.Config{Host: c.SIP.Host, Port: int(c.SIP.Listen.Port()), ProtectedServerPort: int(c.ProtectedServerPort),
-			VisitedNetworkID: c.VisitedNetworkID, Metrics: registry}
+			VisitedNetworkID: c.VisitedNetworkID, RelayFailureRetryAfter: c.RelayFailureRetryAfter, Metrics: registry}
 		if port := c.ProtectedClientPort; port != 0 {
 			// TS 33.203 6.3: IPsec ESP protects the signalling of the UEs
 			// that register with IMS AKA. config has made sure that
@@ -1457,13 +1457,15 @@ type serviceProfileView struct {
 }
 
 type pcscfView struct {
-	SIP              sipView         `json:"sip"`
-	VisitedNetworkID string          `json:"visited_network_id"`
-	MediaRelays      []string        `json:"media_relays,omitempty"`
-	H248             *h248View       `json:"h248,omitempty"`
-	HostAccess       *hostAccessView `json:"host_access,omitempty"`
-	SecAgree         *secAgreeView   `json:"sec_agree,omitempty"`
-	Trace            *traceView      `json:"trace,omitempty"`
+	SIP              sipView   `json:"sip"`
+	VisitedNetworkID string    `json:"visited_network_id"`
+	MediaRelays      []string  `json:"media_relays,omitempty"`
+	H248             *h248View `json:"h248,omitempty"`
+	// RelayFailureRetryAfter is in seconds; zero adds no Retry-After.
+	RelayFailureRetryAfter int             `json:"relay_failure_retry_after,omitempty"`
+	HostAccess             *hostAccessView `json:"host_access,omitempty"`
+	SecAgree               *secAgreeView   `json:"sec_agree,omitempty"`
+	Trace                  *traceView      `json:"trace,omitempty"`
 }
 
 // traceView is the trace section of a role: the account of the TCE.
@@ -1612,7 +1614,8 @@ func newConfigurationView(cfg config.Config) configurationView {
 		}
 	}
 	if c := cfg.PCSCF; c != nil {
-		v.PCSCF = &pcscfView{SIP: newSIPView(c.SIP), VisitedNetworkID: c.VisitedNetworkID, MediaRelays: c.MediaRelays}
+		v.PCSCF = &pcscfView{SIP: newSIPView(c.SIP), VisitedNetworkID: c.VisitedNetworkID, MediaRelays: c.MediaRelays,
+			RelayFailureRetryAfter: c.RelayFailureRetryAfter}
 		if m := c.MediaController; m != nil {
 			v.PCSCF.H248 = &h248View{Listen: m.Listen.String()}
 		}

@@ -51,6 +51,12 @@ type Config struct {
 	// HostAccess, when set, gives UEs behind the host's NAT the
 	// published address of the relay.
 	HostAccess *HostAccess
+	// RelayFailureRetryAfter, when above zero, is the Retry-After in
+	// seconds of the 500 with which the P-CSCF answers a request whose
+	// SDP the media relay did not take (refusalOf). Whether to add one is
+	// the operator's policy, as TS 24.229 5.2.7.2 leaves it for the 500
+	// of a session that the IP-CAN has no resources for.
+	RelayFailureRetryAfter int
 	// SweepInterval is how often this instance claims the expiries that
 	// are due, and so how late one may be handled; zero means
 	// ims.SweepInterval. Tests shorten it.
