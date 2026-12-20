@@ -256,6 +256,9 @@ components:
         remote_source_address:
           description: The address specification of the filter (TS 23.334 6.2.4), an IP address such as 192.0.2.10, which the filter passes instead of the address of remote. It goes with remote_source_address_filtering.
           type: string
+        remote_source_port_filtering:
+          description: Remote Source Port Filtering (TS 23.334 6.2.4). The termination passes only the packets whose source port is the port that it sends to, that of remote or the one it latched onto, and discards the others, all of them while it has no address to send to. While a latching waits for its packet, any port passes and may be latched onto. It goes with remote_source_address_filtering or without it. An Add without it filters no port; a Modify without it keeps what the termination does.
+          type: boolean
         signals:
           $ref: '#/components/schemas/Signals'
         events:
@@ -295,7 +298,7 @@ components:
     Termination:
       description: One end of a context, a pair of local UDP ports for RTP and RTCP (RFC 3550 11).
       type: object
-      required: [id, mode, local, latched, packets, packets_sent, rtcp_local, rtcp_latched, rtcp_packets, remote_source_address_filtering, discarded, other_sources]
+      required: [id, mode, local, latched, packets, packets_sent, rtcp_local, rtcp_latched, rtcp_packets, remote_source_address_filtering, remote_source_port_filtering, discarded, other_sources]
       properties:
         id:
           type: string
@@ -330,8 +333,11 @@ components:
         remote_source_address:
           description: The address that the filter passes when it is not that of remote.
           type: string
+        remote_source_port_filtering:
+          description: The termination discards what comes from another port than the one it sends to, once it has one and no latching waits.
+          type: boolean
         discarded:
-          description: RTP and RTCP packets that the filter discarded.
+          description: RTP and RTCP packets that the address or the port filter discarded.
           type: integer
           minimum: 0
         other_sources:

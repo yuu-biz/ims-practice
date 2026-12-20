@@ -151,9 +151,8 @@ type TerminationRequest struct {
 	// nothing, and a Modify without it keeps what the termination does.
 	//
 	// SIMPLIFIED: TS 23.334 6.2.4. The Remote Source Address Mask, with
-	// which a controller names a range of addresses, and Remote Source
-	// Port Filtering are not supported; the filter is one address. The
-	// P-CSCF asks for nothing more.
+	// which a controller names a range of addresses, is not supported;
+	// the filter is one address. The P-CSCF asks for nothing more.
 	RemoteSourceAddressFiltering *bool `json:"remote_source_address_filtering,omitempty"`
 	// RemoteSourceAddress is the address specification of the filter
 	// (TS 23.334 6.2.4): the address that it passes instead of Remote's,
@@ -161,6 +160,21 @@ type TerminationRequest struct {
 	// with RemoteSourceAddressFiltering, and is the zero address for the
 	// address of Remote.
 	RemoteSourceAddress netip.Addr `json:"remote_source_address,omitzero"`
+	// RemoteSourcePortFiltering asks the termination to pass only the
+	// packets whose source port is the port that it sends to, and to
+	// discard the others (TS 23.334 6.2.4, Remote Source Port
+	// Filtering): the port of Remote, or the port that the termination
+	// latched onto. While a latching waits for its packet, the port is
+	// what the latching is to learn, so a packet from any port passes
+	// the port filter and may be latched onto (H.248.37 (06/2008)
+	// 6.6.2); afterwards only that port does, as H.248.37 has the
+	// packets of other sources discarded after a latch. Until the
+	// termination has an address to send to, it discards every packet.
+	// It goes with Remote Source Address Filtering or without it: a
+	// party may send from another address than its SDP names, and still
+	// from the port that it names. An Add without it filters no port,
+	// and a Modify without it keeps what the termination does.
+	RemoteSourcePortFiltering *bool `json:"remote_source_port_filtering,omitempty"`
 	// Signals, when not nil, replaces what the termination plays.
 	Signals *Signals `json:"signals,omitempty"`
 	// Events, when not nil, replaces the events that the termination
@@ -225,6 +239,10 @@ type Termination struct {
 	RemoteSourceAddressFiltering bool       `json:"remote_source_address_filtering"`
 	RemoteSourceAddress          netip.Addr `json:"remote_source_address,omitzero"`
 	Discarded                    uint64     `json:"discarded"`
+	// RemoteSourcePortFiltering tells that the termination discards what
+	// comes from another port than the one it sends to, once it knows
+	// that port (TerminationRequest). Discarded counts those packets too.
+	RemoteSourcePortFiltering bool `json:"remote_source_port_filtering"`
 	// OtherSources counts the RTP and RTCP packets that a termination
 	// without filter and without latching passed from another address
 	// than Remote's.
