@@ -36,8 +36,20 @@ import (
 // The party of the home network changes within a call too, as when the
 // MMTel AS ends a customized alerting tone and gives the peer the SDP of
 // the callee, and a latched address would keep the media on the MRFP.
+//
+// The termination towards the home network gets Remote Source Address
+// Filtering (TS 29.238 Table 5.14.3.4.1, TS 23.334 6.2.4): its party is
+// a media node of the home network, as the relay of a P-CSCF or an
+// MRFP, which sends from the address of its SDP, so a packet from any
+// other address, as one of a UE whose call a restarted relay lost,
+// reaches nobody in this call. The termination towards the peer does not
+// filter: a peer's TrGW need not send from the address of its SDP. The
+// relay counts what such a termination passes from another address
+// (agw.Termination OtherSources).
 func (b *IBCF) reserveMedia(ctx context.Context) (MediaContext, error) {
-	c, err := b.trgw.Add(ctx, agw.TerminationRequest{ID: terminations[PeerSide], Latch: agw.NAPTOff}, agw.TerminationRequest{ID: terminations[CoreSide], Latch: agw.NAPTOff})
+	filter := true
+	c, err := b.trgw.Add(ctx, agw.TerminationRequest{ID: terminations[PeerSide], Latch: agw.NAPTOff},
+		agw.TerminationRequest{ID: terminations[CoreSide], Latch: agw.NAPTOff, RemoteSourceAddressFiltering: &filter})
 	if err != nil {
 		return MediaContext{}, err
 	}

@@ -77,9 +77,9 @@ H.248 の範囲は、3GPP のプロファイルが使うものに限ります。
 
   - IBCF は、SDP が宛先を移すたびに、新しいアドレスを持つ `Modify` を TrGW に送ります。相手網が SDP でポートを移すと、TrGW はその `Modify` から新しいポートへ送ります。P-CSCF の `relatch` に当たる判断は、IBCF には要りません。
   - 中継ノードは、`off` のターミネーションでは自分でラッチせず、Remote の宛先へ送ります。
-  - 中継ノードは、どのターミネーションでも送信元でパケットを絞り込みません。IBCF も絞り込みを求めず、HTTP の API にはそのための項目がありません（`internal/agw/media.go` の `SIMPLIFIED:`）。
+  - 中継ノードは、制御する側が求めたターミネーションだけ、送信元のアドレスでパケットを絞り込みます。HTTP の API では `remote_source_address_filtering` で、Iq では gm/saf で求めます。IBCF は、TrGW の自分の網に向いたターミネーションに絞り込みを求め、別の網に向いたターミネーションには求めません。別の網に向いたターミネーションは、SDP と違うアドレスからのパケットを通して数えます（`internal/ibcf/media.go` の `reserveMedia`、`internal/agw/media.go` の `SIMPLIFIED:`）。ポートでの絞り込み（gm/spf）は作っていません。
 
-  調べた範囲: TS 29.238 V19.0.0、TS 29.162 V19.0.0、TS 29.235 V19.0.0、TS 29.334 V19.0.0、TS 23.334 V19.0.0、TS 29.165 V20.0.0、TS 23.228 V20.1.0 の全文で、「latch」と「NAT」を探しました。TS 29.238、TS 29.162、TS 29.235、TS 29.165、TS 23.228 には、「latch」の語がありません。送信元の絞り込みは、TS 29.162 の 10.2.0 と 10.2.2、TS 29.235 の A.7.1.2.2.3、TS 29.238 の Table 5.14.1.1、Table 5.14.3.4.1、Table 5.17.2.2.1、Table 5.17.2.3.1、Table 5.17.2.4.1 を読み、TS 29.238 の全文で「Source Address Filtering」と「Source Port Filtering」を探しました。H.248.43 は読んでいません。
+  調べた範囲: TS 29.238 V19.0.0、TS 29.162 V19.0.0、TS 29.235 V19.0.0、TS 29.334 V19.0.0、TS 23.334 V19.0.0、TS 29.165 V20.0.0、TS 23.228 V20.1.0 の全文で、「latch」と「NAT」を探しました。TS 29.238、TS 29.162、TS 29.235、TS 29.165、TS 23.228 には、「latch」の語がありません。送信元の絞り込みは、TS 29.162 の 10.2.0 と 10.2.2、TS 29.235 の A.7.1.2.2.3、TS 29.238 の Table 5.14.1.1、Table 5.14.3.4.1、Table 5.17.2.2.1、Table 5.17.2.3.1、Table 5.17.2.4.1 を読み、TS 29.238 の全文で「Source Address Filtering」と「Source Port Filtering」を探しました。H.248.43（06/2008）は、7 章の gm のパッケージの版と、Appendix I の I.1.1.1（gm/saf）だけを読みました。
 
   MRFC は `Latch` を決めないので、中継ノードはラッチします。中継ノードは `off` のターミネーションを保存先に残し、作り直したあとも `off` で開き直します。
 - コーデックと帯域（m= 行の形式と b=AS）は、`agw.TerminationRequest` の `LocalMedia` と `RemoteMedia` に入れます。中継ノードはトランスコードしないので、HTTP の API はこれを運びません。Controller は Local と Remote の記述子に書きます。

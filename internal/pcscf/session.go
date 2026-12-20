@@ -1261,7 +1261,7 @@ func (p *PCSCF) goBack(rc *RelayContext, side agw.TerminationID, offered netip.A
 	relay, err := p.relayOf(*rc)
 	if err == nil {
 		ctx, cancel := relayContext()
-		err = relay.Modify(ctx, rc.ID, side, agw.TerminationRequest{Remote: agreed, Latch: relatching(side, offered, agreed),
+		err = relay.Modify(ctx, rc.ID, side, agw.TerminationRequest{Remote: agreed, Latch: relatching(rc, side, offered, agreed),
 			RemoteSourceAddressFiltering: filtering(rc, side, agreed)})
 		cancel()
 	}
@@ -1528,7 +1528,7 @@ func (p *PCSCF) relaySDP(m *sip.Message, rc *RelayContext, toUE bool) (sender ne
 	ctx, cancel := relayContext()
 	defer cancel()
 	side := facingSender(toUE)
-	change := agw.TerminationRequest{Remote: sender, Latch: relatching(side, rc.agreed(side), sender),
+	change := agw.TerminationRequest{Remote: sender, Latch: relatching(rc, side, rc.agreed(side), sender),
 		RemoteSourceAddressFiltering: filtering(rc, side, sender)}
 	if err := relay.Modify(ctx, rc.ID, side, change); err != nil {
 		return netip.AddrPort{}, err
