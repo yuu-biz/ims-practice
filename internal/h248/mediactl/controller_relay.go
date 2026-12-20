@@ -82,11 +82,17 @@ func (c *Controller) iqAdd(ctx context.Context, terminations []agw.TerminationRe
 // latchSignals. An Add carries the Local descriptor; a request with a
 // remote address carries the Remote descriptor too.
 //
-// SIMPLIFIED: TS 23.334 6.2.4 and TS 29.334 5.14.3.4. The Remote Source
-// Address Filtering that t asks for is not sent: the gm package, whose
-// property gm/saf carries it, is not among Packages, so the IMS-AGW
-// behind Iq passes the packets of every source, as one without the
-// filter does.
+// The Remote Source Address Filtering that t asks for is the property
+// gm/saf of the LocalControl descriptor (TS 29.334 Table 5.14.3.4.1),
+// which filters on the address of the Remote descriptor.
+//
+// SIMPLIFIED: TS 23.334 6.2.4 and TS 29.334 5.14.3.4. The address
+// specification of a filter, the address it passes instead of the
+// Remote descriptor's, is not sent: Iq carries a range of addresses
+// around that of the Remote descriptor (gm/sam), not another address. A
+// termination that asks for one, as the P-CSCF does towards a UE behind
+// NAT, gets no filter over Iq, and latches onto any source as one
+// without it does.
 func (c *Controller) iqCommand(command h248.Command, id h248.TerminationID, t agw.TerminationRequest) (h248.CommandRequest, error) {
 	if t.Signals != nil || t.Events != nil {
 		return h248.CommandRequest{}, errors.New("mediactl: a termination of Iq plays no signal and reports the events of the profile only")
@@ -100,6 +106,13 @@ func (c *Controller) iqCommand(command h248.Command, id h248.TerminationID, t ag
 		return h248.CommandRequest{}, fmt.Errorf("mediactl: no mode %q", t.Mode)
 	}
 	parms := &h248.StreamParms{LocalControl: &h248.LocalControlDescriptor{StreamMode: m}}
+	if f := t.RemoteSourceAddressFiltering; f != nil && !t.RemoteSourceAddress.IsValid() {
+		value := "OFF"
+		if *f {
+			value = "ON"
+		}
+		parms.LocalControl.PropertyParms = []h248.PropertyParm{{Name: propertyFilter, Value: h248.Value{Text: value}}}
+	}
 	cmd := h248.CommandRequest{Command: command, TerminationID: id, Media: &h248.MediaDescriptor{OneStream: parms}, Events: c.terminationEvents()}
 	switch {
 	case command == h248.Add:

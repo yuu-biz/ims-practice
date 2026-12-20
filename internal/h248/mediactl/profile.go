@@ -38,12 +38,21 @@ const ProtocolVersion = 2
 //   - hangterm (H.248.36 (03/2013) 5): the event hangterm/thb,
 //     termination heartbeat.
 //   - ipnapt (H.248.37 (06/2008) 6): the signal ipnapt/latch.
+//   - gm (H.248.43 (06/2008) 7, Appendix I; version 2 as TS 29.334
+//     Table 5.14.1.1 lists it): the property gm/saf, Remote Source
+//     Address Filtering.
+//
+// SIMPLIFIED: TS 29.334 5.14.3.4. Of gm, only gm/saf is realized: the
+// mask gm/sam and the port filter gm/spf and gm/spr, mandatory in Table
+// 5.14.3.4.1 too, are refused with error 450. The controller of this
+// package asks for none of them.
 var Packages = h248.PackagesDescriptor{
 	{PackageName: "g", PackageVersion: 1},
 	{PackageName: "root", PackageVersion: 2},
 	{PackageName: "it", PackageVersion: 1},
 	{PackageName: "hangterm", PackageVersion: 1},
 	{PackageName: "ipnapt", PackageVersion: 1},
+	{PackageName: "gm", PackageVersion: 2},
 }
 
 // profile is what tells apart the profiles that this package speaks:
@@ -66,6 +75,9 @@ const (
 	eventInactivityTimeout h248.PkgdName = "it/ito"
 	eventHeartbeat         h248.PkgdName = "hangterm/thb"
 	signalLatch            h248.PkgdName = "ipnapt/latch"
+	// propertyFilter (gm/saf) turns Remote Source Address Filtering on
+	// or off (TS 29.334 Table 5.14.3.4.1).
+	propertyFilter h248.PkgdName = "gm/saf"
 
 	statPacketsSent     h248.PkgdName = "rtp/ps"
 	statPacketsReceived h248.PkgdName = "rtp/pr"

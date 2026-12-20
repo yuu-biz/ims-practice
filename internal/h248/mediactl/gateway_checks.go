@@ -24,6 +24,10 @@ type stream struct {
 	// mode is the stream mode that the LocalControl descriptor sets, or
 	// empty when it sets none.
 	mode h248.StreamMode
+	// filter is what the property gm/saf of the LocalControl descriptor
+	// asks of Remote Source Address Filtering, or nil when it is not
+	// there.
+	filter *bool
 }
 
 // checkStream reads the Media descriptor of an Add (add is true) or a
@@ -58,6 +62,12 @@ func readStream(m *h248.MediaDescriptor, add bool, localControl func(lc *h248.Lo
 	}
 	if parms.LocalControl != nil {
 		s.mode = parms.LocalControl.StreamMode
+		for _, p := range parms.LocalControl.PropertyParms {
+			if p.Name == propertyFilter {
+				on := strings.EqualFold(p.Value.Text, "ON")
+				s.filter = &on
+			}
+		}
 	}
 	if parms.Local != nil {
 		local, e := checkSessionDescription(parms.Local.SDP)
@@ -89,6 +99,9 @@ func readStream(m *h248.MediaDescriptor, add bool, localControl func(lc *h248.Lo
 // descriptor sets it (H.248.1 (05/2002) 7.1.7), so an Add needs one.
 // ReserveValue and ReserveGroup are accepted: the relay reserves the
 // same ports whatever formats are offered.
+// The one property it takes is gm/saf, Remote Source Address Filtering
+// (TS 29.334 Table 5.14.3.4.1), which filters on the address of the
+// Remote descriptor.
 func checkLocalControl(lc *h248.LocalControlDescriptor, add bool) *h248.ErrorDescriptor {
 	mode := h248.StreamMode("")
 	if lc != nil {
@@ -103,7 +116,13 @@ func checkLocalControl(lc *h248.LocalControlDescriptor, add bool) *h248.ErrorDes
 	}
 	if lc != nil {
 		for _, p := range lc.PropertyParms {
-			return unsupportedItem(Packages, p.Name, 450)
+			if p.Name != propertyFilter {
+				return unsupportedItem(Packages, p.Name, 450)
+			}
+			// H.248.43 (06/2008) I.1.1.1: a Boolean, ON or OFF.
+			if v := p.Value.Text; len(p.Sublist) > 0 || !strings.EqualFold(v, "ON") && !strings.EqualFold(v, "OFF") {
+				return errorDescriptor(449, string(p.Name)+" "+v)
+			}
 		}
 	}
 	return nil
