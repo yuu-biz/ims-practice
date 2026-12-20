@@ -662,6 +662,37 @@ func TestRelayThatStallsFailsTheCall(t *testing.T) {
 	}
 }
 
+// TestRelayFailureRetryAfter: the 500 of a call that no relay took
+// carries a Retry-After only when the operator sets one (RFC 3261 20.33,
+// 21.5.1), and a request whose SDP the P-CSCF cannot read gets none, as
+// it would fail the same way again.
+func TestRelayFailureRetryAfter(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		retryAfter int
+		want       string
+	}{
+		{"by default", 0, ""},
+		{"set by the operator", 2, "2"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			relay := newFakeRelay()
+			relay.failAdd = errors.New("connection refused")
+			h := newSessionHarnessWith(t, only(relay))
+			h.p.cfg.RelayFailureRetryAfter = tt.retryAfter
+			responses := h.send(h.ue, invite("sip:001010000000002@"+domain, "<sip:pcscf."+domain+":5060;lr>"))
+			r := final(t, responses, 3*time.Second)
+			if r.StatusCode != 500 || r.Get("Retry-After") != tt.want {
+				t.Errorf("got %d with Retry-After %q, want 500 with %q", r.StatusCode, r.Get("Retry-After"), tt.want)
+			}
+			malformed := invite("sip:001010000000002@"+domain, "<sip:pcscf."+domain+":5060;lr>")
+			if got := h.p.refusalOf(malformed, errMalformedSDP, "tag"); got.StatusCode != 400 || got.Get("Retry-After") != "" {
+				t.Errorf("a malformed SDP gets %d with Retry-After %q, want 400 without one", got.StatusCode, got.Get("Retry-After"))
+			}
+		})
+	}
+}
+
 func TestRefusedModifySubtractsTheContext(t *testing.T) {
 	relay := newFakeRelay()
 	relay.failModify = true

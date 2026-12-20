@@ -66,6 +66,10 @@ type PCSCF struct {
 	// MediaController, when set in place of MediaRelays, has the P-CSCF
 	// drive over H.248 the media gateways that register with it.
 	MediaController *MediaController
+	// RelayFailureRetryAfter is the Retry-After, in seconds, of the 500
+	// with which the P-CSCF answers a request whose SDP no media relay
+	// took (RFC 3261 20.33, 21.5.1). Zero, the default, adds none.
+	RelayFailureRetryAfter int
 	// HostAccess, when set, tells UEs that come through the NAT of the
 	// container host (from Gateway) to send RTP to Address, where the
 	// relay's ports are published.
@@ -409,7 +413,9 @@ type rawPCSCF struct {
 	VisitedNetworkID string              `yaml:"visited_network_id"`
 	MediaRelays      []string            `yaml:"media_relays"`
 	H248             *rawMediaController `yaml:"h248"`
-	HostAccess       *struct {
+	// RelayFailureRetryAfter is PCSCF.RelayFailureRetryAfter.
+	RelayFailureRetryAfter int `yaml:"relay_failure_retry_after"`
+	HostAccess             *struct {
 		Gateway string `yaml:"gateway"`
 		Address string `yaml:"address"`
 	} `yaml:"host_access"`
@@ -559,6 +565,14 @@ func (raw *rawPCSCF) validate() (PCSCF, error) {
 		return PCSCF{}, errors.New("visited_network_id: required")
 	}
 	c := PCSCF{SIP: sip, VisitedNetworkID: raw.VisitedNetworkID, MediaRelays: raw.MediaRelays}
+	if raw.RelayFailureRetryAfter < 0 {
+		// RFC 3261 25.1: delta-seconds is a number of seconds, 0 or more.
+		return PCSCF{}, fmt.Errorf("relay_failure_retry_after: %d is not a number of seconds", raw.RelayFailureRetryAfter)
+	}
+	if raw.RelayFailureRetryAfter > 0 && len(raw.MediaRelays) == 0 && raw.H248 == nil {
+		return PCSCF{}, errors.New("relay_failure_retry_after: the P-CSCF has no media relay, neither media_relays nor h248")
+	}
+	c.RelayFailureRetryAfter = raw.RelayFailureRetryAfter
 	if raw.H248 != nil {
 		if len(raw.MediaRelays) > 0 {
 			return PCSCF{}, errors.New("h248: the P-CSCF drives its media relays either over H.248 or over the control APIs of media_relays, not both")
