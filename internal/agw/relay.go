@@ -264,10 +264,13 @@ type Relay struct {
 	nextID atomic.Uint64
 
 	// held are the pairs of ports that the relay holds back from new
-	// terminations (holdback.go), and stopped tells that the relay has
-	// closed and holds back no more. heldMu guards both.
+	// terminations (holdback.go), unbound the pairs that it could not
+	// bind to hold back and keeps out of the range until it can, and
+	// stopped tells that the relay has closed and holds back no more.
+	// heldMu guards all three.
 	heldMu  sync.Mutex
 	held    map[uint16]*heldPair
+	unbound map[uint16]bool
 	stopped bool
 	guards  guardCounts
 }
@@ -287,7 +290,7 @@ func NewRelay(address netip.Addr, minPort, maxPort uint16, announcements Announc
 	r := &Relay{
 		address: address, ports: newPortPool(minPort, maxPort), announcements: announcements,
 		notifier: &http.Client{Timeout: RequestTimeout}, store: store, log: log, contexts: map[string]*relayContext{},
-		held: map[uint16]*heldPair{},
+		held: map[uint16]*heldPair{}, unbound: map[uint16]bool{},
 	}
 	// A context ID from before a restart must not name a new context,
 	// or a controller that still holds the old ID would change a

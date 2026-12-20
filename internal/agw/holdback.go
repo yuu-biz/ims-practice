@@ -65,11 +65,15 @@ type GuardCounts struct {
 	// termination without filter and without latching passed from
 	// another address than the one of its SDP.
 	OtherSourcePackets uint64
+	// UnboundPorts counts the times that a pair which the relay was to
+	// hold back could not be bound and stayed out of the range
+	// (holdUnbound).
+	UnboundPorts uint64
 }
 
 // guardCounts are the counts of a relay.
 type guardCounts struct {
-	strayPorts, strayPackets, foreignLatches, filteredPackets, otherSourcePackets atomic.Uint64
+	strayPorts, strayPackets, foreignLatches, filteredPackets, otherSourcePackets, unboundPorts atomic.Uint64
 }
 
 // GuardCounts reads the counts of the guards of the relay.
@@ -80,6 +84,7 @@ func (r *Relay) GuardCounts() GuardCounts {
 		ForeignLatches:     r.guards.foreignLatches.Load(),
 		FilteredPackets:    r.guards.filteredPackets.Load(),
 		OtherSourcePackets: r.guards.otherSourcePackets.Load(),
+		UnboundPorts:       r.guards.unboundPorts.Load(),
 	}
 }
 
@@ -104,13 +109,12 @@ func (r *Relay) releasePort(port uint16) {
 // holdPort binds the pair of port and gives it back to the range once
 // its RTP port has been quiet for wait, or for portCooldown after the
 // last packet that arrived. decided is called once: when the pair goes
-// back, or when the first packet arrives. A pair that something else
-// on the host holds goes back to the range at once, where open tries
-// it again later.
+// back, when the first packet arrives, or when the pair cannot be bound
+// (holdUnbound).
 func (r *Relay) holdPort(port uint16, wait time.Duration, decided func()) {
 	rtp, rtcp, err := r.listenPair(port)
 	if err != nil {
-		r.ports.give(port)
+		r.holdUnbound(port, err)
 		decided()
 		return
 	}
@@ -124,8 +128,45 @@ func (r *Relay) holdPort(port uint16, wait time.Duration, decided func()) {
 		return
 	}
 	r.held[port] = p
+	again := r.unbound[port]
+	delete(r.unbound, port)
 	r.heldMu.Unlock()
+	if again {
+		r.log.Info("the relay holds back a port it could not bind before", "port", port,
+			"quiet_for", wait.String())
+	}
 	go r.hold(port, p, wait, sync.OnceFunc(decided))
+}
+
+// holdUnbound keeps a pair out of the range when the relay cannot bind
+// it to hold it back: another process on the host has one of its
+// ports, or the relay has run out of file descriptors. A pair that is
+// not bound cannot be listened on, so the relay does not know whether a
+// party still sends to it, and it is not free. The relay tries to bind
+// it again every portCooldown, and from then on holds it back as it
+// holds the pair of a closed termination, for a full portCooldown.
+func (r *Relay) holdUnbound(port uint16, err error) {
+	r.heldMu.Lock()
+	if r.stopped {
+		r.heldMu.Unlock()
+		return
+	}
+	first := !r.unbound[port]
+	r.unbound[port] = true
+	r.heldMu.Unlock()
+	if first {
+		r.guards.unboundPorts.Add(1)
+		r.log.Warn("the relay cannot bind a port to hold it back: it goes to no new call until the relay can",
+			"port", port, "error", err.Error(), "retry_every", portCooldown.String())
+	}
+	time.AfterFunc(portCooldown, func() {
+		r.heldMu.Lock()
+		stopped := r.stopped
+		r.heldMu.Unlock()
+		if !stopped {
+			r.holdPort(port, portCooldown, func() {})
+		}
+	})
 }
 
 // hold reads the pair until its RTP port has been quiet long enough.
