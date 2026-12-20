@@ -30,6 +30,11 @@ type SavedTermination struct {
 	// termination receives and sends (relayTermination).
 	ReceivePT uint8 `json:",omitempty"`
 	SendPT    uint8 `json:",omitempty"`
+	// Filtering tells that the termination discards what comes from
+	// another address than Remote's (TerminationRequest), so that a
+	// relay created again does not pass, on the ports it opens again,
+	// the packets of a party that the call has no more.
+	Filtering bool `json:",omitempty"`
 }
 
 // ContextStore keeps the contexts of one relay. The relay's name is in

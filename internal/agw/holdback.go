@@ -47,10 +47,10 @@ const (
 // heldPair is a pair of ports that the relay holds back.
 type heldPair struct{ rtp, rtcp *net.UDPConn }
 
-// HoldBackCounts are the events of the guards that keep the media of
-// one call out of another: what an operator would count and raise an
-// alarm on.
-type HoldBackCounts struct {
+// GuardCounts are the events of the guards that keep the media of one
+// call out of another: what an operator would count and raise an alarm
+// on.
+type GuardCounts struct {
 	// StrayPorts counts the pairs that were sent to while the relay held
 	// them back, and StrayPackets the RTP and RTCP packets that arrived
 	// on them then, which the relay passed on to nobody.
@@ -58,19 +58,23 @@ type HoldBackCounts struct {
 	// ForeignLatches counts the latches onto a source whose address is
 	// not the one of the SDP (read).
 	ForeignLatches uint64
+	// FilteredPackets counts the RTP and RTCP packets that the filter of
+	// a termination discarded (TerminationRequest).
+	FilteredPackets uint64
 }
 
-// holdBackCounts are the counts of a relay.
-type holdBackCounts struct {
-	strayPorts, strayPackets, foreignLatches atomic.Uint64
+// guardCounts are the counts of a relay.
+type guardCounts struct {
+	strayPorts, strayPackets, foreignLatches, filteredPackets atomic.Uint64
 }
 
-// HoldBackCounts reads the counts of the guards of the relay.
-func (r *Relay) HoldBackCounts() HoldBackCounts {
-	return HoldBackCounts{
-		StrayPorts:     r.holdBack.strayPorts.Load(),
-		StrayPackets:   r.holdBack.strayPackets.Load(),
-		ForeignLatches: r.holdBack.foreignLatches.Load(),
+// GuardCounts reads the counts of the guards of the relay.
+func (r *Relay) GuardCounts() GuardCounts {
+	return GuardCounts{
+		StrayPorts:      r.guards.strayPorts.Load(),
+		StrayPackets:    r.guards.strayPackets.Load(),
+		ForeignLatches:  r.guards.foreignLatches.Load(),
+		FilteredPackets: r.guards.filteredPackets.Load(),
 	}
 }
 
@@ -153,7 +157,7 @@ func (r *Relay) hold(port uint16, p *heldPair, wait time.Duration, decided func(
 		packets.Add(1)
 		if !first.IsValid() {
 			first = netip.AddrPortFrom(src.Addr().Unmap(), src.Port())
-			r.holdBack.strayPorts.Add(1)
+			r.guards.strayPorts.Add(1)
 			r.log.Warn("stray RTP on a port the relay holds back: it goes to no new call until it is quiet",
 				"port", port, "source", first.String(), "quiet_for", portCooldown.String())
 			decided()
@@ -172,7 +176,7 @@ func (r *Relay) hold(port uint16, p *heldPair, wait time.Duration, decided func(
 	decided()
 	if first.IsValid() {
 		n := packets.Load()
-		r.holdBack.strayPackets.Add(n)
+		r.guards.strayPackets.Add(n)
 		r.log.Info("a port the relay held back is quiet again", "port", port, "source", first.String(),
 			"stray_packets", n, "held_for", time.Since(since).Round(time.Millisecond).String())
 	}

@@ -250,6 +250,9 @@ components:
           description: The latching of H.248.37 (06/2008) 6.6. An Add without one gives latch; a Modify without one keeps it.
           type: string
           enum: [off, latch, relatch, stop]
+        remote_source_address_filtering:
+          description: Remote Source Address Filtering (TS 23.334 6.2.4) without an address specification. The termination passes only the packets whose source address is that of remote, and discards the others, all of them while it has no remote address. An Add without it filters nothing; a Modify without it keeps what the termination does.
+          type: boolean
         signals:
           $ref: '#/components/schemas/Signals'
         events:
@@ -289,7 +292,7 @@ components:
     Termination:
       description: One end of a context, a pair of local UDP ports for RTP and RTCP (RFC 3550 11).
       type: object
-      required: [id, mode, local, latched, packets, packets_sent, rtcp_local, rtcp_latched, rtcp_packets]
+      required: [id, mode, local, latched, packets, packets_sent, rtcp_local, rtcp_latched, rtcp_packets, remote_source_address_filtering, discarded]
       properties:
         id:
           type: string
@@ -316,6 +319,13 @@ components:
         rtcp_latched:
           type: boolean
         rtcp_packets:
+          type: integer
+          minimum: 0
+        remote_source_address_filtering:
+          description: The termination discards what comes from another address than that of remote.
+          type: boolean
+        discarded:
+          description: RTP and RTCP packets that the filter discarded.
           type: integer
           minimum: 0
         signals:

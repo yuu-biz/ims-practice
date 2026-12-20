@@ -143,6 +143,18 @@ type TerminationRequest struct {
 	// H.248 would leave latching off (H.248.37 (06/2008) 6.6.1); a
 	// Modify without one keeps it.
 	Latch Latch `json:"latch,omitempty"`
+	// RemoteSourceAddressFiltering asks the termination to pass only the
+	// packets whose source address is that of Remote, and to discard the
+	// others (TS 23.334 6.2.4): Remote Source Address Filtering, without
+	// an address specification. Until the termination has a remote
+	// address, it discards every packet. An Add without it filters
+	// nothing, and a Modify without it keeps what the termination does.
+	//
+	// SIMPLIFIED: TS 23.334 6.2.4. The Remote Source Address Mask, with
+	// which a controller names a range of addresses, and Remote Source
+	// Port Filtering are not supported; the filter is the address of
+	// Remote alone. The P-CSCF asks for nothing more.
+	RemoteSourceAddressFiltering *bool `json:"remote_source_address_filtering,omitempty"`
 	// Signals, when not nil, replaces what the termination plays.
 	Signals *Signals `json:"signals,omitempty"`
 	// Events, when not nil, replaces the events that the termination
@@ -201,6 +213,11 @@ type Termination struct {
 	RTCPRemote  netip.AddrPort `json:"rtcp_remote,omitzero"`
 	RTCPLatched bool           `json:"rtcp_latched"`
 	RTCPPackets uint64         `json:"rtcp_packets"`
+	// RemoteSourceAddressFiltering tells that the termination discards
+	// what comes from another address than Remote's, and Discarded counts
+	// the RTP and RTCP packets that it discarded so.
+	RemoteSourceAddressFiltering bool   `json:"remote_source_address_filtering"`
+	Discarded                    uint64 `json:"discarded"`
 	// Signals is what the termination plays now, and Events what it
 	// reports.
 	Signals *Signals `json:"signals,omitempty"`
@@ -238,10 +255,10 @@ type Relay struct {
 	// held are the pairs of ports that the relay holds back from new
 	// terminations (holdback.go), and stopped tells that the relay has
 	// closed and holds back no more. heldMu guards both.
-	heldMu   sync.Mutex
-	held     map[uint16]*heldPair
-	stopped  bool
-	holdBack holdBackCounts
+	heldMu  sync.Mutex
+	held    map[uint16]*heldPair
+	stopped bool
+	guards  guardCounts
 }
 
 // NewRelay relays on address, with RTP ports taken from [minPort,
@@ -761,7 +778,7 @@ func (c Context) summary() map[TerminationID]string {
 func (c Context) counts() map[TerminationID]string {
 	out := make(map[TerminationID]string, len(c.Terminations))
 	for id, t := range c.Terminations {
-		out[id] = fmt.Sprintf("rtp in %d out %d, rtcp in %d", t.Packets, t.PacketsSent, t.RTCPPackets)
+		out[id] = fmt.Sprintf("rtp in %d out %d, rtcp in %d, discarded %d", t.Packets, t.PacketsSent, t.RTCPPackets, t.Discarded)
 	}
 	return out
 }

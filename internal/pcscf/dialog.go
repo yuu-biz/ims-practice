@@ -262,6 +262,10 @@ type RelayContext struct {
 	// 4), so each termination has at most one (offering).
 	AccessOffer *RequestOffer
 	CoreOffer   *RequestOffer
+	// UE is the address that the signalling of the UE comes from, when
+	// the termination towards the UE filters the source of what it
+	// receives (addContext, filtering), and invalid otherwise.
+	UE netip.Addr
 }
 
 // RequestOffer is a request within the dialog with an offer of its own,

@@ -321,9 +321,10 @@ func TestDialogOfAnOriginatingCall(t *testing.T) {
 		Caller: Party{NameAddr: out.Request.Get("From"), Target: h.ueContact, CSeq: 2},
 		Callee: Party{NameAddr: ok200.Get("To"), Target: h.coreContact},
 		// The relay sends to the UE where its offer said, and to the callee
-		// where the answer said.
+		// where the answer said. The UE is not behind NAT, so the
+		// termination towards it filters against its address.
 		Relay: &RelayContext{Relay: testRelay, ID: "1", Access: netip.MustParseAddrPort("127.0.0.1:42000"), Core: netip.MustParseAddrPort("127.0.0.1:42002"),
-			AccessRemote: ueMedia, CoreRemote: coreMedia},
+			AccessRemote: ueMedia, CoreRemote: coreMedia, UE: netip.MustParseAddr("127.0.0.1")},
 		// The icid-value that the P-CSCF wrote in the INVITE.
 		ICID: vector.ICID,
 	}
