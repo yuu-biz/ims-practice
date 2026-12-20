@@ -71,6 +71,14 @@ func newSessionHarness(t *testing.T) *sessionHarness {
 // relays instead.
 func newSessionHarnessWith(t *testing.T, relays []MediaRelay) *sessionHarness {
 	t.Helper()
+	return newSessionHarnessConfigured(t, relays, func(*Config) {})
+}
+
+// newSessionHarnessConfigured lets a test change the Config before the
+// P-CSCF starts. Changing it afterwards races with the goroutines of the
+// stack, as the request that reads it arrives over a socket.
+func newSessionHarnessConfigured(t *testing.T, relays []MediaRelay, configure func(*Config)) *sessionHarness {
+	t.Helper()
 	h := &sessionHarness{t: t, store: NewMemoryStore(), metrics: metrics.NewRegistry(),
 		release: make(chan struct{}), byeAnswers: make(chan int, 4)}
 
@@ -100,8 +108,9 @@ func newSessionHarnessWith(t *testing.T, relays []MediaRelay) *sessionHarness {
 	locate := locatorFunc(func(host string) []sip.Destination {
 		return []sip.Destination{{Transport: sip.UDP, Addr: scscf.LocalAddr()}}
 	})
-	p := newPCSCF(t, Config{Host: "pcscf." + domain, Port: 5060, VisitedNetworkID: domain, Metrics: h.metrics},
-		locate, h.store, relays, quiet())
+	cfg := Config{Host: "pcscf." + domain, Port: 5060, VisitedNetworkID: domain, Metrics: h.metrics}
+	configure(&cfg)
+	p := newPCSCF(t, cfg, locate, h.store, relays, quiet())
 	h.p = p
 	h.pcscf = newPCSCFStack(t, p)
 	p.SetStack(h.pcscf)
@@ -678,8 +687,7 @@ func TestRelayFailureRetryAfter(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			relay := newFakeRelay()
 			relay.failAdd = errors.New("connection refused")
-			h := newSessionHarnessWith(t, only(relay))
-			h.p.cfg.RelayFailureRetryAfter = tt.retryAfter
+			h := newSessionHarnessConfigured(t, only(relay), func(cfg *Config) { cfg.RelayFailureRetryAfter = tt.retryAfter })
 			responses := h.send(h.ue, invite("sip:001010000000002@"+domain, "<sip:pcscf."+domain+":5060;lr>"))
 			r := final(t, responses, 3*time.Second)
 			if r.StatusCode != 500 || r.Get("Retry-After") != tt.want {
