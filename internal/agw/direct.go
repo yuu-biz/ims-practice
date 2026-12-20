@@ -41,3 +41,8 @@ func (d *Direct) Subtract(_ context.Context, id string) error {
 	_, err := d.relay.Subtract(id)
 	return err
 }
+
+// Audit tells whether the relay has the context id, as Client does.
+func (d *Direct) Audit(_ context.Context, id string) (Context, error) {
+	return d.relay.Audit(id)
+}

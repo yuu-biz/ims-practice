@@ -32,6 +32,10 @@ func (exampleRelay) Modify(ctx context.Context, id string, termination agw.Termi
 	return nil
 }
 
+func (exampleRelay) Audit(ctx context.Context, id string) (agw.Context, error) {
+	return agw.Context{ID: id}, nil
+}
+
 func (exampleRelay) Subtract(ctx context.Context, id string) error {
 	fmt.Printf("relay: subtract %s\n", id)
 	return nil

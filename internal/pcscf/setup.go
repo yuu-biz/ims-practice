@@ -207,13 +207,14 @@ func (s *setup) throughRelay(out *sip.Message) error {
 // a call that comes to a relay that has gone waits for that Add to fail
 // before it goes on to the next. A context that a relay added though its
 // answer was lost stays in that relay, since the P-CSCF never learnt
-// its ID. The calls whose contexts a relay held
-// when it went keep their signalling, without media, until a UE hangs
-// up; the P-CSCF neither ends them nor moves their media to another
-// relay. A relay that comes back at its own address opens its contexts
-// again, and their media goes on, so ending the calls would cut ones
-// that recover. Moving the media would take an offer from the P-CSCF to
-// each party, which a proxy does not send.
+// its ID. The calls whose contexts a relay held when it went keep their
+// signalling while the relay does not answer, and the P-CSCF does not
+// move their media to another relay: that would take an offer from the
+// P-CSCF to each party, which a proxy does not send. A relay that comes
+// back at its own address with the contexts of its store opens them
+// again, and their media goes on. A relay that comes back without the
+// context of an answered call, or with it at another address, has lost
+// its media, and the audit of the call (watchRelay) releases it.
 func (p *PCSCF) addContext(callID string, ue Association, log *slog.Logger) (MediaRelay, agw.Context, error) {
 	h := fnv.New32a()
 	h.Write([]byte(callID))

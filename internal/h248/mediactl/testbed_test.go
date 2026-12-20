@@ -97,6 +97,23 @@ func (r *fakeRelay) Modify(ctx context.Context, id string, termination agw.Termi
 	return nil
 }
 
+func (r *fakeRelay) Audit(ctx context.Context, id string) (agw.Context, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.fail != nil {
+		return agw.Context{}, r.fail
+	}
+	c, ok := r.contexts[id]
+	if !ok {
+		return agw.Context{}, agw.ErrNoContext
+	}
+	out := agw.Context{ID: id, Terminations: map[agw.TerminationID]*agw.Termination{}}
+	for tid, local := range c.local {
+		out.Terminations[tid] = &agw.Termination{ID: tid, Local: local}
+	}
+	return out, nil
+}
+
 func (r *fakeRelay) Subtract(ctx context.Context, id string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()

@@ -18,6 +18,7 @@ type Relay interface {
 	Add(ctx context.Context, terminations ...agw.TerminationRequest) (agw.Context, error)
 	Modify(ctx context.Context, id string, termination agw.TerminationID, change agw.TerminationRequest) error
 	Subtract(ctx context.Context, id string) error
+	Audit(ctx context.Context, id string) (agw.Context, error)
 }
 
 // ErrUnavailable means that Controller has no media gateway to send the
