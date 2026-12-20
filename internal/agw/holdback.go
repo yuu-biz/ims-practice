@@ -61,20 +61,25 @@ type GuardCounts struct {
 	// FilteredPackets counts the RTP and RTCP packets that the filter of
 	// a termination discarded (TerminationRequest).
 	FilteredPackets uint64
+	// OtherSourcePackets counts the RTP and RTCP packets that a
+	// termination without filter and without latching passed from
+	// another address than the one of its SDP.
+	OtherSourcePackets uint64
 }
 
 // guardCounts are the counts of a relay.
 type guardCounts struct {
-	strayPorts, strayPackets, foreignLatches, filteredPackets atomic.Uint64
+	strayPorts, strayPackets, foreignLatches, filteredPackets, otherSourcePackets atomic.Uint64
 }
 
 // GuardCounts reads the counts of the guards of the relay.
 func (r *Relay) GuardCounts() GuardCounts {
 	return GuardCounts{
-		StrayPorts:      r.guards.strayPorts.Load(),
-		StrayPackets:    r.guards.strayPackets.Load(),
-		ForeignLatches:  r.guards.foreignLatches.Load(),
-		FilteredPackets: r.guards.filteredPackets.Load(),
+		StrayPorts:         r.guards.strayPorts.Load(),
+		StrayPackets:       r.guards.strayPackets.Load(),
+		ForeignLatches:     r.guards.foreignLatches.Load(),
+		FilteredPackets:    r.guards.filteredPackets.Load(),
+		OtherSourcePackets: r.guards.otherSourcePackets.Load(),
 	}
 }
 
