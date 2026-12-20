@@ -249,8 +249,8 @@ func TestTrGWPeerGoesBackWhenTheMoveOfThePeerFails(t *testing.T) {
 // goes through it, and is created again on the same ports and the same
 // store. The termination towards the peer sends where the last SDP of
 // the peer said before the restart, and still does not latch: a packet
-// from another source does not move it, and the next SDP of the peer
-// does.
+// from another source does not move it, nor does it pass the filter on
+// the port of the SDP, and the next SDP of the peer moves it.
 func TestTrGWPeerFollowsTheSDPAfterARestart(t *testing.T) {
 	minPort, maxPort := rtptest.PortRange(t, 4)
 	store := agw.NewMemoryContextStore()
@@ -286,9 +286,10 @@ func TestTrGWPeerFollowsTheSDPAfterARestart(t *testing.T) {
 	defer server.Close()
 	b.trgw = agw.NewClient(server.URL)
 	defer b.releaseMedia(c, slog.New(slog.DiscardHandler))
-	sendRTP(t, after, c.Peer, []byte("first"))
+	sendRTP(t, after, c.Peer, []byte("from another port"))
+	sendRTP(t, before, c.Peer, []byte("first"))
 	if got := rtptest.Next(t, home, 2*time.Second, "the first packet after the restart in the home network"); !bytes.Equal(got.Payload, []byte("first")) {
-		t.Fatalf("the home network got %q", got.Payload)
+		t.Fatalf("the home network got %q, want only the packet from the port of the peer's SDP", got.Payload)
 	}
 	sendRTP(t, home, c.Core, []byte("saved"))
 	if got := rtptest.Next(t, before, 2*time.Second, "the home network's voice at the port of the peer's SDP"); !bytes.Equal(got.Payload, []byte("saved")) {
@@ -361,10 +362,14 @@ func TestTrGWKeepsTheOtherStreamsOfTheOffer(t *testing.T) {
 
 // TestTrGWPassesAPeerThatSendsFromAnotherAddress: the TrGW of a peer
 // network need not send from the address of its SDP, so the termination
-// towards the peer passes its media and counts it, and the call goes on
-// both ways. The termination towards the home network passes only the
-// address of the home network's SDP: a packet from another address, as
-// one of a UE whose call a restarted relay lost, reaches nobody.
+// towards the peer passes its media from the port of its SDP and counts
+// it, and the call goes on both ways. A packet from another port, as one
+// that the peer still sends for a call that a restarted TrGW lost,
+// reaches nobody. The termination towards the home network passes only
+// the address and the port of the home network's SDP: a packet from
+// another address, as one of a UE whose call a restarted relay lost, or
+// from another port of the same relay, as one of another of its
+// contexts, reaches nobody.
 func TestTrGWPassesAPeerThatSendsFromAnotherAddress(t *testing.T) {
 	minPort, maxPort := rtptest.PortRange(t, 4)
 	relay, err := agw.NewRelay(netip.MustParseAddr("127.0.0.1"), minPort, maxPort, nil, nil, slog.New(slog.DiscardHandler))
@@ -380,9 +385,11 @@ func TestTrGWPassesAPeerThatSendsFromAnotherAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer b.releaseMedia(c, slog.New(slog.DiscardHandler))
-	// The peer receives on one address and sends from another.
-	peerReceives, home := mediaSocket(t), mediaSocket(t)
-	peerSends, stale := otherAddress(t), otherAddress(t)
+	// The peer receives on one address and sends from another, from the
+	// port of its SDP.
+	peerSends, stale, lostCall := otherAddress(t), otherAddress(t), otherAddress(t)
+	home, otherContext := mediaSocket(t), mediaSocket(t)
+	peerReceives := sameAddress(t, socketAddr(home).Addr(), socketAddr(peerSends).Port())
 	cross := func(d interconnect.Direction, media netip.AddrPort) {
 		t.Helper()
 		m := &sip.Message{Method: sip.UPDATE, Body: sdp.Offer("1", media).Bytes()}
@@ -402,17 +409,37 @@ func TestTrGWPassesAPeerThatSendsFromAnotherAddress(t *testing.T) {
 		t.Fatalf("the peer got %q", got.Payload)
 	}
 	sendRTP(t, stale, c.Core, []byte("a stale UE"))
+	sendRTP(t, otherContext, c.Core, []byte("another context of the relay"))
 	peerReceives.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
 	if n, _, err := peerReceives.ReadFromUDPAddrPort(make([]byte, 1500)); err == nil {
-		t.Errorf("the peer got a packet of %d bytes from another address than the home network's SDP", n)
+		t.Errorf("the peer got a packet of %d bytes from another source than the home network's SDP", n)
+	}
+	sendRTP(t, lostCall, c.Peer, []byte("the peer, for a lost call"))
+	home.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+	if n, _, err := home.ReadFromUDPAddrPort(make([]byte, 1500)); err == nil {
+		t.Errorf("the home network got a packet of %d bytes from another port than the peer's SDP", n)
 	}
 	terms := relay.Contexts()[0].Terminations
-	if peer := terms[agw.Access]; peer.OtherSources != 1 || peer.Discarded != 0 {
-		t.Errorf("the termination towards the peer counts %d packets from other sources and discarded %d, want 1 and 0", peer.OtherSources, peer.Discarded)
+	if peer := terms[agw.Access]; !peer.RemoteSourcePortFiltering || peer.RemoteSourceAddressFiltering || peer.OtherSources != 1 || peer.Discarded != 1 {
+		t.Errorf("the termination towards the peer filters ports %v and addresses %v, counts %d packets from other addresses and discarded %d, want a port filter only, 1 and 1",
+			peer.RemoteSourcePortFiltering, peer.RemoteSourceAddressFiltering, peer.OtherSources, peer.Discarded)
 	}
-	if home := terms[agw.Core]; !home.RemoteSourceAddressFiltering || home.Discarded != 1 {
-		t.Errorf("the termination towards the home network filters %v and discarded %d, want a filter and 1", home.RemoteSourceAddressFiltering, home.Discarded)
+	if home := terms[agw.Core]; !home.RemoteSourceAddressFiltering || !home.RemoteSourcePortFiltering || home.Discarded != 2 {
+		t.Errorf("the termination towards the home network filters addresses %v and ports %v and discarded %d, want both filters and 2",
+			home.RemoteSourceAddressFiltering, home.RemoteSourcePortFiltering, home.Discarded)
 	}
+}
+
+// sameAddress is a socket on address with port, skipping the test when
+// that port is taken there.
+func sameAddress(t *testing.T, address netip.Addr, port uint16) *net.UDPConn {
+	t.Helper()
+	c, err := net.ListenUDP("udp4", net.UDPAddrFromAddrPort(netip.AddrPortFrom(address, port)))
+	if err != nil {
+		t.Skipf("port %d is taken on %s: %v", port, address, err)
+	}
+	t.Cleanup(func() { c.Close() })
+	return c
 }
 
 // otherAddress is a socket on 127.0.0.2, a source whose address differs

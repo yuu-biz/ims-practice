@@ -189,10 +189,17 @@ func (s *setup) throughRelay(out *sip.Message) error {
 //     port that the NAT gives the media. A NAT is to give the media of a
 //     host the outside address of its signalling (RFC 4787 4.1, REQ-2).
 //     A source that the filter does not pass cannot take the latch.
+//     Once the termination has latched, it also passes only the port
+//     that it latched onto (Remote Source Port Filtering, TS 23.334
+//     6.2.4): other UEs behind the same NAT come from the same outside
+//     address, and a packet from another source after the latch is not
+//     the UE's (H.248.37 (06/2008) 6.6.2).
 //   - The termination towards the network passes the packets from the
-//     address of the SDP of the other side. That side is a media node of
-//     the same network, as another relay, the TrGW of an IBCF or an
-//     MRFP, which sends from the address of its SDP.
+//     address and the port of the SDP of the other side. That side is a
+//     media node of the same network, as another relay, the TrGW of an
+//     IBCF or an MRFP, which sends from the address and the port of its
+//     SDP. Every call has the same few nodes there, so the address alone
+//     does not tell a call from another.
 //
 // SIMPLIFIED: TS 23.334 6.1.2 and 6.1.3. The P-CSCF does not keep track
 // of which relays are unavailable, and does not audit them to find out
@@ -219,8 +226,9 @@ func (p *PCSCF) addContext(callID string, ue Association, log *slog.Logger) (Med
 		access := agw.TerminationRequest{ID: agw.Access, RemoteSourceAddressFiltering: &filter}
 		if behindNAT(ue) {
 			access.RemoteSourceAddress = ue.Source.Addr.Addr().Unmap()
+			access.RemoteSourcePortFiltering = &filter
 		}
-		core := agw.TerminationRequest{ID: agw.Core, Latch: agw.NAPTOff, RemoteSourceAddressFiltering: &filter}
+		core := agw.TerminationRequest{ID: agw.Core, Latch: agw.NAPTOff, RemoteSourceAddressFiltering: &filter, RemoteSourcePortFiltering: &filter}
 		c, err := relay.Control.Add(ctx, access, core)
 		cancel()
 		if err == nil {
