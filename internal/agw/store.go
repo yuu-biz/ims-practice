@@ -38,6 +38,11 @@ type SavedTermination struct {
 	// SourceAddress is the address that the filter passes, when it is
 	// not Remote's.
 	SourceAddress netip.Addr `json:",omitzero"`
+	// PortFiltering tells that the termination discards what comes from
+	// another port than the one it sends to (TerminationRequest). A
+	// termination that latched latches again when it is opened again,
+	// and filters on the port that it then latches onto.
+	PortFiltering bool `json:",omitempty"`
 }
 
 // ContextStore keeps the contexts of one relay. The relay's name is in
