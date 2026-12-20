@@ -32,6 +32,7 @@ func TestTheMediaRelayAsTheTrGW(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer relay.Close()
 	server := httptest.NewServer(openapitest.Load(t, "../agw/openapi.yaml").Handler(t, agw.Handler(relay)))
 	defer server.Close()
 	core, peer := netip.MustParseAddr("192.0.2.50"), netip.MustParseAddr("198.51.100.50")

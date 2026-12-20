@@ -59,6 +59,7 @@ func newMRFP(t *testing.T, n int, announcements Announcements) *Relay {
 		for _, c := range r.Contexts() {
 			r.Subtract(c.ID)
 		}
+		r.Close()
 	})
 	return r
 }
@@ -140,6 +141,9 @@ func TestRelayLatchesAndForwards(t *testing.T) {
 	if access := contexts[0].Terminations[Access]; access.Packets != 1 || access.PacketsSent != 1 {
 		t.Errorf("the access termination counts %+v, want one packet each way", access)
 	}
+	if got := r.HoldBackCounts().ForeignLatches; got != 1 {
+		t.Errorf("the relay counts %d latches onto a source that is not the address of the SDP, want 1", got)
+	}
 	if err := client.Subtract(t.Context(), c.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -183,9 +187,12 @@ func TestRelayRunsOutOfPorts(t *testing.T) {
 	if _, err := r.Subtract(c.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.Add(pair...); err != nil {
-		t.Errorf("ports were not given back: %v", err)
+	// The ports of the call wait before they serve another
+	// (holdback.go).
+	if _, err := r.Add(pair...); !errors.Is(err, ErrNoPort) {
+		t.Fatalf("an Add right after the Subtract got %v, want ErrNoPort", err)
 	}
+	waitForAdd(t, r, portCooldown+time.Second, pair...)
 }
 
 // TestAPortThatWasHeldIsTriedAgain: a pair whose RTP or RTCP port

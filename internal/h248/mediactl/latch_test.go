@@ -183,6 +183,7 @@ func TestIqGatewayLatchesOnlyWhenAsked(t *testing.T) {
 		for _, c := range relay.Contexts() {
 			relay.Subtract(c.ID)
 		}
+		relay.Close()
 	})
 	b := newTestbed(t, ControllerConfig{}, func(c *GatewayConfig) { c.Relay = agw.NewClient(api.URL) })
 	b.waitRegistered(t)

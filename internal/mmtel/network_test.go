@@ -165,6 +165,7 @@ func startMRF(t *testing.T, dns *names, host string) (*agw.Relay, *mpRequests, [
 		for _, c := range relay.Contexts() {
 			relay.Subtract(c.ID)
 		}
+		relay.Close()
 	})
 	mp := &mpRequests{}
 	control := agw.Handler(relay)

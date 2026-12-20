@@ -197,7 +197,7 @@ func (rc *relayContext) reopen(saved SavedTermination) error {
 func (rc *relayContext) remove(t *relayTermination) {
 	delete(rc.terms, t.id)
 	rc.mix.Leave(string(t.id))
-	t.close()
+	t.giveUp()
 }
 
 // terminationID checks the ID that a controller asks for, or chooses
@@ -322,9 +322,11 @@ func (t *relayTermination) setLatch(l Latch) {
 // filtering, which the IBCF asks for on a termination when it requires
 // it (TS 29.235 A.7.1.2.2.3, TS 29.238 Table 5.14.3.4.1); the HTTP API
 // has no field for it. The filter guards a termination against packets
-// that another source injects into the call, which a lab network has
-// none of: every packet that reaches a termination comes from the party
-// it faces.
+// that another source sends into the call. On a lab network the only
+// such source is a UE that still sends to a port after its call has
+// left the relay, and the relay keeps that port from a new termination
+// until the UE stops (holdback.go). A latch onto a source whose address
+// is not that of the SDP is logged and counted.
 func (t *relayTermination) read(kind string, in *channel) {
 	log := t.ctx.relay.log
 	// A read gives a datagram only as far as the buffer goes, and drops
@@ -339,8 +341,17 @@ func (t *relayTermination) read(kind string, in *channel) {
 			return
 		}
 		src = netip.AddrPortFrom(src.Addr().Unmap(), src.Port())
-		if before, latched := in.latch(src); latched && before != src {
+		if before, sdp, latched := in.latch(src); latched && before != src {
 			log.Info("latched", "context", t.ctx.id, "termination", string(t.id), "channel", kind, "before", before.String(), "source", src.String())
+			// A UE behind NAT sends from another address than its SDP
+			// names, which is what latching is for, so such a latch is
+			// not refused. On a network without NAT it is the sign of a
+			// packet that came from another party, and it is counted.
+			if sdp.IsValid() && sdp.Addr() != src.Addr() {
+				t.ctx.relay.holdBack.foreignLatches.Add(1)
+				log.Warn("latched onto a source whose address is not the one of the SDP", "context", t.ctx.id,
+					"termination", string(t.id), "channel", kind, "sdp", sdp.String(), "source", src.String())
+			}
 		}
 		t.ctx.receive(t, kind, in, buf[:n])
 	}
@@ -619,17 +630,17 @@ func (c *channel) setLatch(l Latch) {
 // latch takes src as the address to send to, if the latching that
 // waits asks for it: NAPTLatch for any packet, NAPTRelatch for one from
 // another source than the address the channel sends to. That latching
-// is then done. latch tells where the channel sent before, and whether
-// it latched.
-func (c *channel) latch(src netip.AddrPort) (before netip.AddrPort, latched bool) {
+// is then done. latch tells where the channel sent before, the address
+// of the SDP, and whether it latched.
+func (c *channel) latch(src netip.AddrPort) (before, sdp netip.AddrPort, latched bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	before = c.destination()
 	if c.latching == NAPTLatch || (c.latching == NAPTRelatch && src != before) {
 		c.latched, c.latching = src, ""
-		return before, true
+		return before, c.remote, true
 	}
-	return before, false
+	return before, c.remote, false
 }
 
 // destination is where the channel sends: the address it latched, or
@@ -684,7 +695,17 @@ func (rc *relayContext) mixTick(now uint64) []outgoing {
 	return packets
 }
 
+// close closes the sockets of a termination whose ports a party may
+// still send to, and holds them back (holdback.go).
 func (t *relayTermination) close() {
+	t.rtp.conn.Close()
+	t.rtcp.conn.Close()
+	t.ctx.relay.releasePort(t.rtp.local.Port())
+}
+
+// giveUp closes the sockets of a termination that its controller never
+// heard of, which nobody sends to, and gives its ports back at once.
+func (t *relayTermination) giveUp() {
 	t.rtp.conn.Close()
 	t.rtcp.conn.Close()
 	t.ctx.relay.ports.give(t.rtp.local.Port())
@@ -693,6 +714,12 @@ func (t *relayTermination) close() {
 func (rc *relayContext) close() {
 	for _, t := range rc.terms {
 		t.close()
+	}
+}
+
+func (rc *relayContext) giveUp() {
+	for _, t := range rc.terms {
+		t.giveUp()
 	}
 }
 

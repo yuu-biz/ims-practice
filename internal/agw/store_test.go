@@ -375,10 +375,11 @@ func TestARecreatedRelayGivesUpAContextWhosePortsAreTaken(t *testing.T) {
 	}
 	// The ports of the context given up, the one that was held among
 	// them, serve new contexts once they are free.
+	// The UE of the call given up may still send to the port that was
+	// opened again, so that one waits as the ports of a call that has
+	// ended do (holdback.go).
 	held.Close()
-	if _, err := again.Add(TerminationRequest{ID: Access}, TerminationRequest{ID: Core}); err != nil {
-		t.Errorf("a context on the ports of the one given up: %v", err)
-	}
+	waitForAdd(t, again, portCooldown+time.Second, TerminationRequest{ID: Access}, TerminationRequest{ID: Core})
 }
 
 // TestARelayWhoseStoreCannotBeReadDoesNotStart: without its contexts a
