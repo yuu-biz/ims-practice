@@ -55,6 +55,8 @@ func TestOpenAPI(t *testing.T) {
 	send("PUT", "/contexts/"+c.ID+"/terminations/access", `{"mode": "loud"}`, 400)
 	send("PUT", "/contexts/"+c.ID+"/terminations/trunk", `{"mode": "sendonly"}`, 404)
 	send("GET", "/contexts", "", 200)
+	send("GET", "/contexts/"+c.ID, "", 200)
+	send("GET", "/contexts/no-such-context", "", 404)
 	send("GET", "/announcements/ramp", "", 200)
 	send("GET", "/announcements/fanfare", "", 404)
 	send("DELETE", "/contexts/"+c.ID+"/terminations/core", "", 200)

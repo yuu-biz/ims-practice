@@ -695,6 +695,23 @@ func (r *Relay) Close() {
 	}
 }
 
+// Audit returns the context id as it is now, as AuditValue on its
+// terminations reads it (RFC 3525 7.2.5). A controller asks
+// it to find out whether the relay still has a context: a relay that
+// lost its contexts with its process answers ErrNoContext.
+func (r *Relay) Audit(id string) (Context, error) {
+	rc, ok := r.context(id)
+	if !ok {
+		return Context{}, ErrNoContext
+	}
+	rc.mu.Lock()
+	defer rc.mu.Unlock()
+	if rc.closed {
+		return Context{}, ErrNoContext
+	}
+	return rc.view(), nil
+}
+
 // Contexts lists the contexts, for learners and the Lab.
 func (r *Relay) Contexts() []Context {
 	r.mu.Lock()

@@ -237,6 +237,33 @@ func (c *Controller) iqModify(ctx context.Context, id string, side agw.Terminati
 // for both terminations of the context at once, with the wildcard "*".
 // The reply carries no statistics: Iq reports none on Subtract (TS
 // 29.334 5.7.7, Table 5.7.7.2).
+// Audit asks the gateway whether it still has the context id: Audit
+// Value on every termination of the context, with an empty Audit
+// descriptor (TS 29.334 5.17.3.10). A gateway that does not have the
+// context answers 411 (H.248.8 (03/2013) 4.2.7), which errors.Is
+// matches with agw.ErrNoContext. The reply carries nothing of the
+// context, so the Context returned has its ID only.
+func (c *Controller) Audit(ctx context.Context, id string) (agw.Context, error) {
+	if c.profile.mp() {
+		return agw.Context{}, errNotIq
+	}
+	a, contextID, err := c.lookup(id)
+	if err != nil {
+		return agw.Context{}, err
+	}
+	reply, err := c.request(ctx, a, []h248.ActionRequest{{
+		ContextID: contextID,
+		Commands:  []h248.CommandRequest{{Command: h248.AuditValue, TerminationID: h248.TerminationAll, Audit: &h248.AuditDescriptor{}}},
+	}})
+	if err != nil {
+		return agw.Context{}, err
+	}
+	if err := rejection(reply); err != nil {
+		return agw.Context{}, err
+	}
+	return agw.Context{ID: id}, nil
+}
+
 func (c *Controller) Subtract(ctx context.Context, id string) error {
 	if c.profile.mp() {
 		return errNotIq

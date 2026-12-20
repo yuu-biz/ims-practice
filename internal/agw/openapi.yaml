@@ -67,6 +67,18 @@ paths:
         '503':
           $ref: '#/components/responses/Error'
   /contexts/{id}:
+    get:
+      operationId: auditContext
+      summary: Read one context, as AuditValue of its terminations reads it.
+      parameters:
+        - $ref: '#/components/parameters/id'
+      responses:
+        '200':
+          $ref: '#/components/responses/Context'
+        '404':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
     delete:
       operationId: subtractContext
       summary: Subtract every termination of a context.

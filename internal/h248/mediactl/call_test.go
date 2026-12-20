@@ -2,6 +2,7 @@ package mediactl
 
 import (
 	"context"
+	"errors"
 	"net/netip"
 	"reflect"
 	"slices"
@@ -257,5 +258,28 @@ func TestSubtractReplyCarriesNoStatistics(t *testing.T) {
 		if strings.Contains(string(d.Payload), "Statistics") {
 			t.Errorf("a Statistics descriptor on the wire:\n%s", d.Payload)
 		}
+	}
+}
+
+// TestIqAudit: the controller asks whether the gateway still has a
+// context with an empty Audit Value on every termination of it (TS
+// 29.334 5.17.3.10). The gateway answers it while it has the context,
+// and 411 once it has not, which errors.Is matches with agw.ErrNoContext.
+func TestIqAudit(t *testing.T) {
+	b := newTestbed(t, ControllerConfig{})
+	b.waitRegistered(t)
+	ctx := context.Background()
+	r, err := b.controller.Add(ctx, agw.TerminationRequest{ID: agw.Access}, agw.TerminationRequest{ID: agw.Core})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, err := b.controller.Audit(ctx, r.ID); err != nil || c.ID != r.ID {
+		t.Fatalf("Audit of a context that the gateway has = %+v, %v", c, err)
+	}
+	if err := b.controller.Subtract(ctx, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.controller.Audit(ctx, r.ID); !errors.Is(err, agw.ErrNoContext) {
+		t.Errorf("Audit of a context that the gateway released = %v, want agw.ErrNoContext", err)
 	}
 }
