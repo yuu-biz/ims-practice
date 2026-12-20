@@ -207,7 +207,7 @@ func (g *Gateway) reserve(t *transaction, a h248.ActionRequest) (h248.ActionRepl
 	for _, add := range adds {
 		mode, _ := modeOf(add.stream.mode)
 		request := agw.TerminationRequest{ID: add.side, Mode: mode, LocalMedia: add.stream.local.media, Latch: add.latch,
-			RemoteSourceAddressFiltering: add.stream.filter}
+			RemoteSourceAddressFiltering: add.stream.filter, RemoteSourcePortFiltering: add.stream.portFilter}
 		if add.stream.remote != nil {
 			request.Remote, request.RemoteMedia = add.stream.remote.address, add.stream.remote.media
 		}
@@ -395,8 +395,8 @@ func (g *Gateway) modify(ctx context.Context, gc *gatewayContext, c h248.Command
 	if e != nil {
 		return h248.CommandReply{Command: c.Command, TerminationID: c.TerminationID, Error: e}
 	}
-	if s.remote != nil || latch != "" || s.filter != nil {
-		change := agw.TerminationRequest{Latch: latch, RemoteSourceAddressFiltering: s.filter}
+	if s.remote != nil || latch != "" || s.filter != nil || s.portFilter != nil {
+		change := agw.TerminationRequest{Latch: latch, RemoteSourceAddressFiltering: s.filter, RemoteSourcePortFiltering: s.portFilter}
 		log := []any{"context", gc.id.String(), "side", side}
 		if s.remote != nil {
 			change.Remote, change.RemoteMedia = s.remote.address, s.remote.media
@@ -407,6 +407,9 @@ func (g *Gateway) modify(ctx context.Context, gc *gatewayContext, c h248.Command
 		}
 		if s.filter != nil {
 			log = append(log, "filter", *s.filter)
+		}
+		if s.portFilter != nil {
+			log = append(log, "port_filter", *s.portFilter)
 		}
 		if err := g.relay.Modify(ctx, gc.relayID, side, change); err != nil {
 			g.log.Warn("mediactl: the relay could not configure a termination", "context", gc.id.String(), "side", side, "error", err)
