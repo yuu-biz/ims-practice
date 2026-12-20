@@ -100,11 +100,20 @@ func TestMediaNodeTakesItsCommandsOverH248(t *testing.T) {
 	if err := controller.Subtract(ctx, c.ID); err != nil {
 		t.Fatal(err)
 	}
-	// The relay gave its ports back: another context fits in the same
-	// four ports.
-	again, err := controller.Add(ctx, agw.TerminationRequest{ID: agw.Access}, agw.TerminationRequest{ID: agw.Core})
-	if err != nil {
-		t.Fatalf("a context after the Subtract: %v", err)
+	// The relay holds the ports of the call back for a while, in case a
+	// party still sends to them, and then another context fits in the
+	// same four ports.
+	var again agw.Context
+	heldUntil := time.Now().Add(4 * time.Second)
+	for {
+		again, err = controller.Add(ctx, agw.TerminationRequest{ID: agw.Access}, agw.TerminationRequest{ID: agw.Core})
+		if err == nil {
+			break
+		}
+		if time.Now().After(heldUntil) {
+			t.Fatalf("a context after the Subtract: %v", err)
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 	if err := controller.Subtract(ctx, again.ID); err != nil {
 		t.Error(err)

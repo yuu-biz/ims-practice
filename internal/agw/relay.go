@@ -234,6 +234,14 @@ type Relay struct {
 	// that a count under mu sees each context once (countContexts).
 	adding atomic.Int64
 	nextID atomic.Uint64
+
+	// held are the pairs of ports that the relay holds back from new
+	// terminations (holdback.go), and stopped tells that the relay has
+	// closed and holds back no more. heldMu guards both.
+	heldMu   sync.Mutex
+	held     map[uint16]*heldPair
+	stopped  bool
+	holdBack holdBackCounts
 }
 
 // NewRelay relays on address, with RTP ports taken from [minPort,
@@ -251,6 +259,7 @@ func NewRelay(address netip.Addr, minPort, maxPort uint16, announcements Announc
 	r := &Relay{
 		address: address, ports: newPortPool(minPort, maxPort), announcements: announcements,
 		notifier: &http.Client{Timeout: RequestTimeout}, store: store, log: log, contexts: map[string]*relayContext{},
+		held: map[uint16]*heldPair{},
 	}
 	// A context ID from before a restart must not name a new context,
 	// or a controller that still holds the old ID would change a
@@ -260,6 +269,7 @@ func NewRelay(address netip.Addr, minPort, maxPort uint16, announcements Announc
 	if err := r.restore(); err != nil {
 		return nil, err
 	}
+	r.probePorts()
 	return r, nil
 }
 
@@ -378,7 +388,7 @@ func (r *Relay) Add(terminations ...TerminationRequest) (_ Context, err error) {
 		if _, err := rc.add(req); err != nil {
 			rc.closed = true
 			rc.mu.Unlock()
-			rc.close()
+			rc.giveUp()
 			return Context{}, err
 		}
 	}
@@ -390,7 +400,7 @@ func (r *Relay) Add(terminations ...TerminationRequest) (_ Context, err error) {
 		rc.mu.Lock()
 		rc.closed = true
 		rc.mu.Unlock()
-		rc.close()
+		rc.giveUp()
 		// The write may have landed all the same, or left the entry
 		// that the store writes before the context itself, so the
 		// context the controller is told it never got is removed.
@@ -620,6 +630,7 @@ func (r *Relay) Subtract(id string) (Context, error) {
 // created again under the same name opens their ports again. It is not
 // a Subtract, which is what gives a context up.
 func (r *Relay) Close() {
+	r.stopHolding()
 	r.mu.Lock()
 	all := make([]*relayContext, 0, len(r.contexts))
 	for _, rc := range r.contexts {
@@ -798,6 +809,15 @@ func (p *portPool) takePort(port uint16) bool {
 	}
 	p.free = slices.Delete(p.free, at, at+1)
 	return true
+}
+
+// takeAll takes every port that the pool has free.
+func (p *portPool) takeAll() []uint16 {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	all := p.free
+	p.free = nil
+	return all
 }
 
 func (p *portPool) give(port uint16) {

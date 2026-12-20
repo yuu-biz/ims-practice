@@ -84,6 +84,7 @@ func startMRFP(t *testing.T) testMRFP {
 		for _, c := range relay.Contexts() {
 			relay.Subtract(c.ID)
 		}
+		relay.Close()
 	})
 	api := httptest.NewServer(openapitest.Load(t, "../agw/openapi.yaml").Handler(t, agw.Handler(relay)))
 	t.Cleanup(api.Close)

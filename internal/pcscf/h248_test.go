@@ -25,7 +25,7 @@ import (
 // deployment uses the standard port 2944 on each node (h248.DefaultPort).
 func iqOverUDP(t *testing.T) (*agw.Relay, *mediactl.Controller) {
 	t.Helper()
-	minPort, maxPort := rtptest.PortRange(t, 4)
+	minPort, maxPort := rtptest.PortRange(t, 8)
 	relay, err := agw.NewRelay(netip.MustParseAddr("127.0.0.1"), minPort, maxPort, nil, nil, quiet())
 	if err != nil {
 		t.Fatal(err)
