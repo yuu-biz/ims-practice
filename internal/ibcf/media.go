@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/netip"
+	"time"
 
 	"github.com/yuu-biz/ims-practice/internal/agw"
 	"github.com/yuu-biz/ims-practice/internal/interconnect"
@@ -162,4 +163,79 @@ func hasAudio(m *sip.Message) (bool, error) {
 	}
 	_, _, err = description.Audio()
 	return err == nil, nil
+}
+
+// trgwAuditInterval is how often an answered call asks the TrGW whether
+// it still has the context of the call (watchTrGW): a lost call is
+// released within that time of the TrGW answering again, and each call
+// costs the TrGW one request in that time.
+const trgwAuditInterval = 5 * time.Second
+
+// watchTrGW audits the TrGW context of the answered call every
+// Config.TrGWAuditInterval until stop is called, and releases the call when
+// the TrGW answers that it does not have the context: a BYE to each
+// side (TS 24.229 5.10.2.4 and 5.10.3.4).
+//
+// A TrGW that restarted without the contexts that it kept in its
+// process has lost the media of the call, and tells nobody over the
+// HTTP API. The parties of the call do not know, and go on talking into
+// ports that the TrGW gives to new calls. A media gateway that restarts
+// tells its controller so over H.248, after which the controller may
+// take every context of the gateway as gone (RFC 3525 7.2.8); the IMS-
+// ALG releases the calls whose terminations it lost (TS 23.334
+// 6.1.5.1). Over the HTTP API the IBCF finds out by Audit Value of the
+// context of each call (TS 29.334 5.17.3.10, on Iq). A TrGW that does not
+// answer, or answers with another error, may still have the context, as
+// one that keeps its contexts in a store and comes back with them, so
+// the call goes on, and the next audit asks again.
+func (c *call) watchTrGW() (stop func()) {
+	done := make(chan struct{})
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		interval := c.b.cfg.TrGWAuditInterval
+		if interval <= 0 {
+			interval = trgwAuditInterval
+		}
+		tick := time.NewTicker(interval)
+		defer tick.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-tick.C:
+			}
+			if c.lostTrGW() {
+				c.log.Warn("the TrGW does not have the context of the call: the IBCF releases the call")
+				c.legs.Release()
+				return
+			}
+		}
+	}()
+	return func() {
+		close(done)
+		<-stopped
+	}
+}
+
+// lostTrGW audits the TrGW context of the call, and reports whether the
+// TrGW answered that it does not have it.
+func (c *call) lostTrGW() bool {
+	c.mediaMu.Lock()
+	media, ended := c.media, c.ended
+	c.mediaMu.Unlock()
+	if media == nil || ended {
+		return false
+	}
+	ctx, cancel := trgwContext()
+	defer cancel()
+	_, err := c.b.trgw.Audit(ctx, media.ID)
+	if err == nil {
+		return false
+	}
+	if !errors.Is(err, agw.ErrNoContext) {
+		c.log.Info("the TrGW did not answer the audit of the context", "context", media.ID, "error", err.Error())
+		return false
+	}
+	return true
 }

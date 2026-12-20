@@ -1,6 +1,7 @@
 package ibcf_test
 
 import (
+	"errors"
 	"net"
 	"net/netip"
 	"slices"
@@ -653,6 +654,45 @@ func TestFailedLegEndsTheOtherLeg(t *testing.T) {
 		t.Errorf("the re-INVITE to a UE that forgot the call got %d", resp.StatusCode)
 	}
 	waitDone(t, "the caller's call after the callee's leg failed", call.Done())
+	if reservedA, reservedB := p.waitReleased(t); reservedA != 1 || reservedB != 1 {
+		t.Errorf("TrGW contexts reserved: A %d, B %d; want one each", reservedA, reservedB)
+	}
+}
+
+// A TrGW that restarted without the context of an answered call has
+// lost its media, and tells nobody. The IBCF finds out by auditing the
+// context, and releases the call with a BYE to each side (TS 23.334
+// 6.1.5.1, TS 24.229 5.10.2.4). The call stays up while the TrGW has the
+// context, and while the TrGW does not answer the audit, since a TrGW
+// that keeps its contexts in a store comes back with them: network B's
+// TrGW keeps the context, and network B's IBCF releases it only when the
+// BYE of network A comes.
+func TestTheIBCFReleasesACallWhoseTrGWLostTheContext(t *testing.T) {
+	p := newPair(t, nil)
+	call := p.a.invite(t, p.b.sipURI(), p.a.offer(t, sdp.VoLTECodecs(), 1, ""), nil)
+	in := p.b.nextCall(t)
+	go in.Accept(p.b.answer(t, in.Request))
+	if resp := final(t, call); resp.StatusCode != 200 {
+		t.Fatalf("the call got %d", resp.StatusCode)
+	}
+	select {
+	case <-call.Done():
+		t.Fatal("the call ended while the TrGWs had its contexts")
+	case <-time.After(5 * testTrGWAuditInterval):
+	}
+	p.a.trgw.answerAudits(errors.New("connection refused"))
+	select {
+	case <-call.Done():
+		t.Fatal("the call ended while network A's TrGW did not answer")
+	case <-time.After(5 * testTrGWAuditInterval):
+	}
+	p.a.trgw.lose()
+	p.a.trgw.answerAudits(nil)
+	waitDone(t, "the caller's call after network A's TrGW lost the context", call.Done())
+	waitDone(t, "the callee's call after network A's TrGW lost the context", in.Done())
+	if got := p.a.rec.requests("ibcf1-internal", sip.BYE); len(got) != 0 {
+		t.Errorf("network A's IBCF received %d BYEs from its own network, want none: it sends them", len(got))
+	}
 	if reservedA, reservedB := p.waitReleased(t); reservedA != 1 || reservedB != 1 {
 		t.Errorf("TrGW contexts reserved: A %d, B %d; want one each", reservedA, reservedB)
 	}

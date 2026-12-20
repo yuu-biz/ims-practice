@@ -58,6 +58,10 @@ func (r *recordingTrGW) Modify(_ context.Context, _ string, t agw.TerminationID,
 
 func (r *recordingTrGW) Subtract(context.Context, string) error { return nil }
 
+func (r *recordingTrGW) Audit(_ context.Context, id string) (agw.Context, error) {
+	return agw.Context{ID: id}, nil
+}
+
 // sends is where each side's termination was last told to send.
 func (r *recordingTrGW) sends() map[Side]netip.AddrPort {
 	r.mu.Lock()

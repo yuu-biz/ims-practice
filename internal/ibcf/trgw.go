@@ -59,6 +59,10 @@ type TrGW interface {
 	// Subtract is Release TrGW Termination, for both terminations of
 	// the context.
 	Subtract(ctx context.Context, id string) error
+	// Audit is Audit Value of the terminations of the context id, which
+	// tells whether the TrGW still has it: a TrGW that does not answers
+	// with an error that errors.Is matches with agw.ErrNoContext.
+	Audit(ctx context.Context, id string) (agw.Context, error)
 }
 
 // terminations names the termination of a TrGW context that faces each

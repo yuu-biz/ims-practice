@@ -795,6 +795,13 @@ func (c *Call) unanswered(r *sip.InDialogRequest, d Direction, reject func()) {
 	}
 }
 
+// Release ends the call from the B2BUA as release does, for a role that
+// finds by itself that the call cannot go on, outside any message that
+// the Call relays: a BYE to each side once the call is answered.
+func (c *Call) Release() {
+	c.release()
+}
+
 // release ends the call from the B2BUA, for a role that cannot let it
 // go on (Refusal.Release, Hooks).
 //
