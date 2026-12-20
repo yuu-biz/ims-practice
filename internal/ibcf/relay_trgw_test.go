@@ -358,3 +358,72 @@ func TestTrGWKeepsTheOtherStreamsOfTheOffer(t *testing.T) {
 		t.Errorf("the video stream goes to %s, want %s", got, want)
 	}
 }
+
+// TestTrGWPassesAPeerThatSendsFromAnotherAddress: the TrGW of a peer
+// network need not send from the address of its SDP, so the termination
+// towards the peer passes its media and counts it, and the call goes on
+// both ways. The termination towards the home network passes only the
+// address of the home network's SDP: a packet from another address, as
+// one of a UE whose call a restarted relay lost, reaches nobody.
+func TestTrGWPassesAPeerThatSendsFromAnotherAddress(t *testing.T) {
+	minPort, maxPort := rtptest.PortRange(t, 4)
+	relay, err := agw.NewRelay(netip.MustParseAddr("127.0.0.1"), minPort, maxPort, nil, nil, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer relay.Close()
+	server := httptest.NewServer(openapitest.Load(t, "../agw/openapi.yaml").Handler(t, agw.Handler(relay)))
+	defer server.Close()
+	b := &IBCF{trgw: agw.NewClient(server.URL)}
+	c, err := b.reserveMedia(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.releaseMedia(c, slog.New(slog.DiscardHandler))
+	// The peer receives on one address and sends from another.
+	peerReceives, home := mediaSocket(t), mediaSocket(t)
+	peerSends, stale := otherAddress(t), otherAddress(t)
+	cross := func(d interconnect.Direction, media netip.AddrPort) {
+		t.Helper()
+		m := &sip.Message{Method: sip.UPDATE, Body: sdp.Offer("1", media).Bytes()}
+		if _, err := b.throughTrGW(m, c, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cross(interconnect.Entry, socketAddr(peerReceives))
+	cross(interconnect.Exit, socketAddr(home))
+
+	sendRTP(t, peerSends, c.Peer, []byte("from the peer"))
+	if got := rtptest.Next(t, home, 2*time.Second, "the peer's voice at home"); !bytes.Equal(got.Payload, []byte("from the peer")) {
+		t.Fatalf("the home network got %q", got.Payload)
+	}
+	sendRTP(t, home, c.Core, []byte("to the peer"))
+	if got := rtptest.Next(t, peerReceives, 2*time.Second, "the home voice at the peer"); !bytes.Equal(got.Payload, []byte("to the peer")) {
+		t.Fatalf("the peer got %q", got.Payload)
+	}
+	sendRTP(t, stale, c.Core, []byte("a stale UE"))
+	peerReceives.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+	if n, _, err := peerReceives.ReadFromUDPAddrPort(make([]byte, 1500)); err == nil {
+		t.Errorf("the peer got a packet of %d bytes from another address than the home network's SDP", n)
+	}
+	terms := relay.Contexts()[0].Terminations
+	if peer := terms[agw.Access]; peer.OtherSources != 1 || peer.Discarded != 0 {
+		t.Errorf("the termination towards the peer counts %d packets from other sources and discarded %d, want 1 and 0", peer.OtherSources, peer.Discarded)
+	}
+	if home := terms[agw.Core]; !home.RemoteSourceAddressFiltering || home.Discarded != 1 {
+		t.Errorf("the termination towards the home network filters %v and discarded %d, want a filter and 1", home.RemoteSourceAddressFiltering, home.Discarded)
+	}
+}
+
+// otherAddress is a socket on 127.0.0.2, a source whose address differs
+// from that of the sockets on 127.0.0.1. A system that routes only
+// 127.0.0.1 to the loopback interface skips the test.
+func otherAddress(t *testing.T) *net.UDPConn {
+	t.Helper()
+	c, err := net.ListenUDP("udp4", net.UDPAddrFromAddrPort(netip.MustParseAddrPort("127.0.0.2:0")))
+	if err != nil {
+		t.Skipf("no second loopback address: %v", err)
+	}
+	t.Cleanup(func() { c.Close() })
+	return c
+}
