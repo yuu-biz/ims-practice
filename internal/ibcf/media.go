@@ -43,13 +43,24 @@ import (
 // MRFP, which sends from the address of its SDP, so a packet from any
 // other address, as one of a UE whose call a restarted relay lost,
 // reaches nobody in this call. The termination towards the peer does not
-// filter: a peer's TrGW need not send from the address of its SDP. The
-// relay counts what such a termination passes from another address
-// (agw.Termination OtherSources).
+// filter on the address: a peer's TrGW need not send from the address
+// of its SDP. The relay counts what such a termination passes from
+// another address (agw.Termination OtherSources).
+//
+// Both terminations also get Remote Source Port Filtering (TS 29.238
+// Table 5.14.3.4.1, TS 23.334 6.2.4), on the port of the SDP of their
+// side. On each side every call has the same party, the relay of the
+// P-CSCF or the peer's TrGW, so the address does not tell the calls
+// apart, and the port does: a TrGW that restarted without its contexts
+// gives the port of a call it lost to a new one, and the party of the
+// lost call, which goes on sending there, sends from the port of its
+// own context, not from that of the new call. A peer is taken to send
+// from the port of its SDP (symmetric RTP, RFC 4961), whatever its
+// address.
 func (b *IBCF) reserveMedia(ctx context.Context) (MediaContext, error) {
 	filter := true
-	c, err := b.trgw.Add(ctx, agw.TerminationRequest{ID: terminations[PeerSide], Latch: agw.NAPTOff},
-		agw.TerminationRequest{ID: terminations[CoreSide], Latch: agw.NAPTOff, RemoteSourceAddressFiltering: &filter})
+	c, err := b.trgw.Add(ctx, agw.TerminationRequest{ID: terminations[PeerSide], Latch: agw.NAPTOff, RemoteSourcePortFiltering: &filter},
+		agw.TerminationRequest{ID: terminations[CoreSide], Latch: agw.NAPTOff, RemoteSourceAddressFiltering: &filter, RemoteSourcePortFiltering: &filter})
 	if err != nil {
 		return MediaContext{}, err
 	}
