@@ -138,8 +138,10 @@ func (s *setup) throughRelay(out *sip.Message) error {
 		return err
 	}
 	s.relay = &RelayContext{Relay: relay.Name, ID: c.ID, Access: s.p.advertise(c, agw.Access, s.ue), Core: c.Terminations[agw.Core].Local}
-	if !behindNAT(s.ue) {
-		s.relay.UE = s.ue.Source.Addr.Addr()
+	if behindNAT(s.ue) {
+		s.relay.NAT = s.ue.Source.Addr.Addr().Unmap()
+	} else {
+		s.relay.UE = s.ue.Source.Addr.Addr().Unmap()
 	}
 	sender, err := s.p.relaySDP(out, s.relay, s.toUE())
 	if err != nil {
@@ -170,15 +172,27 @@ func (s *setup) throughRelay(out *sip.Message) error {
 // one tried. Each pass of a call through the P-CSCF has a dialog of its
 // own, which names the relay of its context.
 //
-// The termination towards a UE that is not behind NAT gets Remote Source
-// Address Filtering (TS 23.334 6.2.4): it passes the packets from the
-// address of the UE's SDP only, and none until the P-CSCF has given it
-// that address. A packet that another party sends to the port, such as
-// one of a UE whose call the relay lost when it restarted, then reaches
-// nobody in this call. The filter needs no address of its own: the SDP
-// of a UE that is not behind NAT names the address it sends from. A UE
-// behind NAT sends from an address its SDP cannot name, and gets no
-// filter, as the latching of its termination has to find that address.
+// Both terminations get Remote Source Address Filtering (TS 23.334
+// 6.2.4), so that a packet that another party sends to the port, such as
+// one of a UE whose call the relay lost when it restarted, reaches
+// nobody in this call:
+//
+//   - The termination towards a UE that is not behind NAT passes the
+//     packets from the address of the UE's SDP only, and none until the
+//     P-CSCF has given it that address. Once the SDP has named it, the
+//     termination latches no more (relatching): without NAT the UE is
+//     reached at the address of its SDP (TS 23.334 5.4), and no packet
+//     that comes first decides where the media goes.
+//   - The termination towards a UE behind NAT passes the packets from the
+//     address that the UE's signalling comes from, the outside address
+//     of its NAT, and latches onto the first of them, which finds the
+//     port that the NAT gives the media. A NAT is to give the media of a
+//     host the outside address of its signalling (RFC 4787 4.1, REQ-2).
+//     A source that the filter does not pass cannot take the latch.
+//   - The termination towards the network passes the packets from the
+//     address of the SDP of the other side. That side is a media node of
+//     the same network, as another relay, the TrGW of an IBCF or an
+//     MRFP, which sends from the address of its SDP.
 //
 // SIMPLIFIED: TS 23.334 6.1.2 and 6.1.3. The P-CSCF does not keep track
 // of which relays are unavailable, and does not audit them to find out
@@ -201,9 +215,13 @@ func (p *PCSCF) addContext(callID string, ue Association, log *slog.Logger) (Med
 	for i := range p.relays {
 		relay := p.relays[(first+i)%len(p.relays)]
 		ctx, cancel := relayContext()
-		filter := !behindNAT(ue)
+		filter := true
 		access := agw.TerminationRequest{ID: agw.Access, RemoteSourceAddressFiltering: &filter}
-		c, err := relay.Control.Add(ctx, access, agw.TerminationRequest{ID: agw.Core, Latch: agw.NAPTOff})
+		if behindNAT(ue) {
+			access.RemoteSourceAddress = ue.Source.Addr.Addr().Unmap()
+		}
+		core := agw.TerminationRequest{ID: agw.Core, Latch: agw.NAPTOff, RemoteSourceAddressFiltering: &filter}
+		c, err := relay.Control.Add(ctx, access, core)
 		cancel()
 		if err == nil {
 			return relay, c, nil
@@ -215,14 +233,15 @@ func (p *PCSCF) addContext(callID string, ue Association, log *slog.Logger) (Med
 }
 
 // filtering is what the P-CSCF asks of the filter of the termination
-// side of rc when it points it at remote: towards a UE whose signalling
-// comes from rc.UE, to pass only what comes from remote, as long as
-// remote has that address. An SDP that names another address shows a UE
-// whose media leaves by another address than its signalling, as behind
-// a NAT for its media only, whose packets the filter would discard, so
-// the filter goes off; the latching of the termination finds where they
-// come from. nil leaves the filter as it is: the termination towards the
-// network has none, nor one towards a UE behind NAT.
+// side of rc when it points it at remote: towards a UE that is not
+// behind NAT, whose signalling comes from rc.UE, to pass only what comes
+// from remote, as long as remote has that address. An SDP that names
+// another address shows a UE whose media leaves by another address than
+// its signalling, whose packets the filter would discard, so the filter
+// goes off, and the termination sends where the SDP says. nil leaves the
+// filter as it is: the termination towards the network follows the
+// address of each new SDP, and the one towards a UE behind NAT keeps the
+// address of the NAT.
 func filtering(rc *RelayContext, side agw.TerminationID, remote netip.AddrPort) *bool {
 	if side != agw.Access || !rc.UE.IsValid() || !remote.IsValid() {
 		return nil

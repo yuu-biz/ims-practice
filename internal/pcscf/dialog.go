@@ -262,10 +262,12 @@ type RelayContext struct {
 	// 4), so each termination has at most one (offering).
 	AccessOffer *RequestOffer
 	CoreOffer   *RequestOffer
-	// UE is the address that the signalling of the UE comes from, when
-	// the termination towards the UE filters the source of what it
-	// receives (addContext, filtering), and invalid otherwise.
-	UE netip.Addr
+	// UE is the address that the signalling of a UE that is not behind
+	// NAT comes from, and NAT the one of a UE behind NAT, the outside
+	// address of its NAT: the termination towards the UE filters on it
+	// (addContext, filtering). The other one is invalid.
+	UE  netip.Addr
+	NAT netip.Addr `json:",omitzero"`
 }
 
 // RequestOffer is a request within the dialog with an offer of its own,
@@ -369,9 +371,10 @@ func facingSender(toUE bool) agw.TerminationID {
 // was told before, from: the Latching Requirement of Configure AGW
 // Connection Point (TS 23.334 8.4, Table 8.4.1), or none.
 //
-// Only the access termination latches (addContext), and for it the
-// address of the SDP is not the one that works: a UE behind a NAT that
-// its SDP does not show takes its media where the NAT sends it from,
+// Only the access termination towards a UE behind NAT latches
+// (addContext), and for it the address of the SDP is not the one that
+// works: a UE behind a NAT that its SDP does not show takes its media
+// where the NAT sends it from,
 // and a termination that has latched goes on sending there whatever a
 // later Remote descriptor says (H.248.37 (06/2008) 6.6.2, 6.6.4). So
 // when the UE moves its media, the P-CSCF asks the termination to latch
@@ -386,9 +389,25 @@ func facingSender(toUE bool) agw.TerminationID {
 // latched, which is where the UE listened until it moved.
 //
 // The core termination does not latch, and sends where the SDP says, so
-// its Modify carries no latching.
-func relatching(side agw.TerminationID, from, to netip.AddrPort) agw.Latch {
-	if side != agw.Access || !from.IsValid() || !to.IsValid() || from == to {
+// its Modify carries no latching. Nor does the access termination
+// towards a UE that is not behind NAT, which reaches the UE at the
+// address of its SDP (TS 23.334 5.4), as long as that SDP names the
+// address that the UE signals from (filtering): the first such SDP
+// turns the latching of the Add off. Until then the filter, which has
+// no address yet, passes nothing, so no packet can take the latch. An
+// SDP that names another address shows a UE whose media leaves by
+// another address than its signalling, and the termination latches as
+// for one behind NAT until an SDP names the address of the signalling
+// again.
+func relatching(rc *RelayContext, side agw.TerminationID, from, to netip.AddrPort) agw.Latch {
+	if side != agw.Access || !to.IsValid() || from == to {
+		return ""
+	}
+	atUE := func(a netip.AddrPort) bool { return rc.UE.IsValid() && a.Addr().Unmap() == rc.UE.Unmap() }
+	switch {
+	case atUE(to) && (!from.IsValid() || !atUE(from)):
+		return agw.NAPTOff
+	case atUE(to), !from.IsValid():
 		return ""
 	}
 	return agw.NAPTRelatch
