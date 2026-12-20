@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"log/slog"
+	"net"
 	"net/netip"
 	"sync"
 	"time"
@@ -132,11 +133,14 @@ func (s *setup) throughRelay(out *sip.Message) error {
 	if err != nil {
 		return nil
 	}
-	relay, c, err := s.p.addContext(s.invite.Get("Call-ID"), s.log)
+	relay, c, err := s.p.addContext(s.invite.Get("Call-ID"), s.ue, s.log)
 	if err != nil {
 		return err
 	}
 	s.relay = &RelayContext{Relay: relay.Name, ID: c.ID, Access: s.p.advertise(c, agw.Access, s.ue), Core: c.Terminations[agw.Core].Local}
+	if !behindNAT(s.ue) {
+		s.relay.UE = s.ue.Source.Addr.Addr()
+	}
 	sender, err := s.p.relaySDP(out, s.relay, s.toUE())
 	if err != nil {
 		return err
@@ -166,6 +170,16 @@ func (s *setup) throughRelay(out *sip.Message) error {
 // one tried. Each pass of a call through the P-CSCF has a dialog of its
 // own, which names the relay of its context.
 //
+// The termination towards a UE that is not behind NAT gets Remote Source
+// Address Filtering (TS 23.334 6.2.4): it passes the packets from the
+// address of the UE's SDP only, and none until the P-CSCF has given it
+// that address. A packet that another party sends to the port, such as
+// one of a UE whose call the relay lost when it restarted, then reaches
+// nobody in this call. The filter needs no address of its own: the SDP
+// of a UE that is not behind NAT names the address it sends from. A UE
+// behind NAT sends from an address its SDP cannot name, and gets no
+// filter, as the latching of its termination has to find that address.
+//
 // SIMPLIFIED: TS 23.334 6.1.2 and 6.1.3. The P-CSCF does not keep track
 // of which relays are unavailable, and does not audit them to find out
 // when one is back: each new call tries the relay its Call-ID picks, and
@@ -179,7 +193,7 @@ func (s *setup) throughRelay(out *sip.Message) error {
 // again, and their media goes on, so ending the calls would cut ones
 // that recover. Moving the media would take an offer from the P-CSCF to
 // each party, which a proxy does not send.
-func (p *PCSCF) addContext(callID string, log *slog.Logger) (MediaRelay, agw.Context, error) {
+func (p *PCSCF) addContext(callID string, ue Association, log *slog.Logger) (MediaRelay, agw.Context, error) {
 	h := fnv.New32a()
 	h.Write([]byte(callID))
 	first := int(h.Sum32() % uint32(len(p.relays)))
@@ -187,7 +201,9 @@ func (p *PCSCF) addContext(callID string, log *slog.Logger) (MediaRelay, agw.Con
 	for i := range p.relays {
 		relay := p.relays[(first+i)%len(p.relays)]
 		ctx, cancel := relayContext()
-		c, err := relay.Control.Add(ctx, agw.TerminationRequest{ID: agw.Access}, agw.TerminationRequest{ID: agw.Core, Latch: agw.NAPTOff})
+		filter := !behindNAT(ue)
+		access := agw.TerminationRequest{ID: agw.Access, RemoteSourceAddressFiltering: &filter}
+		c, err := relay.Control.Add(ctx, access, agw.TerminationRequest{ID: agw.Core, Latch: agw.NAPTOff})
 		cancel()
 		if err == nil {
 			return relay, c, nil
@@ -196,6 +212,38 @@ func (p *PCSCF) addContext(callID string, log *slog.Logger) (MediaRelay, agw.Con
 		last = err
 	}
 	return MediaRelay{}, agw.Context{}, last
+}
+
+// filtering is what the P-CSCF asks of the filter of the termination
+// side of rc when it points it at remote: towards a UE whose signalling
+// comes from rc.UE, to pass only what comes from remote, as long as
+// remote has that address. An SDP that names another address shows a UE
+// whose media leaves by another address than its signalling, as behind
+// a NAT for its media only, whose packets the filter would discard, so
+// the filter goes off; the latching of the termination finds where they
+// come from. nil leaves the filter as it is: the termination towards the
+// network has none, nor one towards a UE behind NAT.
+func filtering(rc *RelayContext, side agw.TerminationID, remote netip.AddrPort) *bool {
+	if side != agw.Access || !rc.UE.IsValid() || !remote.IsValid() {
+		return nil
+	}
+	on := remote.Addr().Unmap() == rc.UE.Unmap()
+	return &on
+}
+
+// behindNAT tells that a UE reaches the P-CSCF through NAT: the host of
+// the sent-by of the Via of its REGISTER is not the address the request
+// came from, which is when a server adds the received parameter to the
+// Via (RFC 3261 18.2.1). A sent-by that names a host rather than an
+// address cannot be compared, and counts as NAT, so that the filter of
+// the relay never shuts out a UE that it cannot tell.
+func behindNAT(ue Association) bool {
+	host := ue.SentBy
+	if h, _, err := net.SplitHostPort(ue.SentBy); err == nil {
+		host = h
+	}
+	addr, err := netip.ParseAddr(host)
+	return err != nil || addr.Unmap() != ue.Source.Addr.Addr().Unmap()
 }
 
 // ueSide picks, of an SDP body before and after the P-CSCF pointed it

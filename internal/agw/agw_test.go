@@ -141,7 +141,7 @@ func TestRelayLatchesAndForwards(t *testing.T) {
 	if access := contexts[0].Terminations[Access]; access.Packets != 1 || access.PacketsSent != 1 {
 		t.Errorf("the access termination counts %+v, want one packet each way", access)
 	}
-	if got := r.HoldBackCounts().ForeignLatches; got != 1 {
+	if got := r.GuardCounts().ForeignLatches; got != 1 {
 		t.Errorf("the relay counts %d latches onto a source that is not the address of the SDP, want 1", got)
 	}
 	if err := client.Subtract(t.Context(), c.ID); err != nil {

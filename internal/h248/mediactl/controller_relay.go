@@ -81,6 +81,12 @@ func (c *Controller) iqAdd(ctx context.Context, terminations []agw.TerminationRe
 // that of terminationEvents, and the Signals descriptor that of
 // latchSignals. An Add carries the Local descriptor; a request with a
 // remote address carries the Remote descriptor too.
+//
+// SIMPLIFIED: TS 23.334 6.2.4 and TS 29.334 5.14.3.4. The Remote Source
+// Address Filtering that t asks for is not sent: the gm package, whose
+// property gm/saf carries it, is not among Packages, so the IMS-AGW
+// behind Iq passes the packets of every source, as one without the
+// filter does.
 func (c *Controller) iqCommand(command h248.Command, id h248.TerminationID, t agw.TerminationRequest) (h248.CommandRequest, error) {
 	if t.Signals != nil || t.Events != nil {
 		return h248.CommandRequest{}, errors.New("mediactl: a termination of Iq plays no signal and reports the events of the profile only")

@@ -38,7 +38,12 @@ type staleUE struct {
 
 func sendStale(t *testing.T, to netip.AddrPort) *staleUE {
 	t.Helper()
-	s := &staleUE{conn: udp(t), stop: make(chan struct{})}
+	return sendStaleFrom(t, udp(t), to)
+}
+
+func sendStaleFrom(t *testing.T, conn *net.UDPConn, to netip.AddrPort) *staleUE {
+	t.Helper()
+	s := &staleUE{conn: conn, stop: make(chan struct{})}
 	s.done.Add(1)
 	go func() {
 		defer s.done.Done()
@@ -112,7 +117,7 @@ func TestARecreatedRelayKeepsAStaleUEOutOfANewCall(t *testing.T) {
 	if heard(network, 200*time.Millisecond) {
 		t.Error("what the stale UE sends reached the network side of the new call")
 	}
-	counts := again.HoldBackCounts()
+	counts := again.GuardCounts()
 	if counts.StrayPorts != 1 || counts.ForeignLatches != 0 {
 		t.Errorf("counts %+v, want one stray port and no latch onto a foreign source", counts)
 	}
@@ -138,7 +143,131 @@ func TestAPortStaysHeldWhileItIsSentTo(t *testing.T) {
 	}
 	stale.halt()
 	waitForAdd(t, r, portCooldown+time.Second, pair...)
-	if counts := r.HoldBackCounts(); counts.StrayPorts != 1 || counts.StrayPackets == 0 {
+	if counts := r.GuardCounts(); counts.StrayPorts != 1 || counts.StrayPackets == 0 {
 		t.Errorf("counts %+v, want one stray port and its packets", counts)
+	}
+}
+
+// otherHost is a socket on 127.0.0.2, a source whose address differs
+// from that of the sockets on 127.0.0.1. A system that routes only
+// 127.0.0.1 to the loopback interface skips the test.
+func otherHost(t *testing.T) *net.UDPConn {
+	t.Helper()
+	c, err := net.ListenUDP("udp4", net.UDPAddrFromAddrPort(netip.MustParseAddrPort("127.0.0.2:0")))
+	if err != nil {
+		t.Skipf("no second loopback address: %v", err)
+	}
+	t.Cleanup(func() { c.Close() })
+	return c
+}
+
+func filtering(on bool) *bool { return &on }
+
+// TestTheFilterPassesTheAddressOfTheSDPOnly: a termination with Remote
+// Source Address Filtering (TS 23.334 6.2.4) discards every packet until
+// it has a remote address, and then those from any other address, which
+// it neither latches onto nor passes on. The packets of its party pass
+// both ways.
+func TestTheFilterPassesTheAddressOfTheSDPOnly(t *testing.T) {
+	r := newRelay(t, 4)
+	ue, network := udp(t), udp(t)
+	c, err := r.Add(TerminationRequest{ID: Access, RemoteSourceAddressFiltering: filtering(true)}, TerminationRequest{ID: Core, Remote: addr(network)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	access, core := c.Terminations[Access].Local, c.Terminations[Core].Local
+	if !c.Terminations[Access].RemoteSourceAddressFiltering || c.Terminations[Core].RemoteSourceAddressFiltering {
+		t.Errorf("filtering access %v, core %v; want the access termination only",
+			c.Terminations[Access].RemoteSourceAddressFiltering, c.Terminations[Core].RemoteSourceAddressFiltering)
+	}
+
+	ue.WriteToUDPAddrPort([]byte("before the SDP"), access)
+	if heard(network, 200*time.Millisecond) {
+		t.Error("a packet passed before the termination had a remote address")
+	}
+	// An SDP that names another address than the one the UE sends from.
+	if _, err := r.Modify(c.ID, Access, TerminationRequest{Remote: netip.MustParseAddrPort("192.0.2.10:4000")}); err != nil {
+		t.Fatal(err)
+	}
+	ue.WriteToUDPAddrPort([]byte("from another address"), access)
+	if heard(network, 200*time.Millisecond) {
+		t.Error("a packet from another address than the SDP's passed")
+	}
+	if v := viewOf(t, r, c.ID, Access); v.Latched || v.Discarded != 2 {
+		t.Errorf("the access termination latched %v and discarded %d, want no latch and 2", v.Latched, v.Discarded)
+	}
+
+	if _, err := r.Modify(c.ID, Access, TerminationRequest{Remote: addr(ue)}); err != nil {
+		t.Fatal(err)
+	}
+	ue.WriteToUDPAddrPort([]byte("from the UE"), access)
+	if got, _ := read(t, network); string(got) != "from the UE" {
+		t.Errorf("the network got %q", got)
+	}
+	network.WriteToUDPAddrPort([]byte("to the UE"), core)
+	if got, _ := read(t, ue); string(got) != "to the UE" {
+		t.Errorf("the UE got %q", got)
+	}
+	if got := r.GuardCounts().FilteredPackets; got != 2 {
+		t.Errorf("the relay counts %d packets that a filter discarded, want 2", got)
+	}
+
+	// A Modify that turns it off lets every source through again.
+	if _, err := r.Modify(c.ID, Access, TerminationRequest{Remote: netip.MustParseAddrPort("192.0.2.10:4000"), RemoteSourceAddressFiltering: filtering(false)}); err != nil {
+		t.Fatal(err)
+	}
+	ue.WriteToUDPAddrPort([]byte("without the filter"), access)
+	if got, _ := read(t, network); string(got) != "without the filter" {
+		t.Errorf("the network got %q", got)
+	}
+}
+
+func viewOf(t *testing.T, r *Relay, id string, tid TerminationID) Termination {
+	t.Helper()
+	for _, c := range r.Contexts() {
+		if c.ID == id {
+			return *c.Terminations[tid]
+		}
+	}
+	t.Fatalf("no context %s", id)
+	return Termination{}
+}
+
+// TestTheFilterKeepsAStaleUEOutOfANewCall: the UE of a call that a
+// relay lost with its process was silent while the relay created again
+// listened on its range, so the hold-back did not keep the port of its
+// termination from a new call. Once that UE talks again, its packets come
+// to the termination of the new call. The filter of that termination discards them: they
+// reach nobody, the termination does not latch onto them, and the
+// audio of the new call does not reach the stale UE.
+func TestTheFilterKeepsAStaleUEOutOfANewCall(t *testing.T) {
+	stale := otherHost(t)
+	r := newRelay(t, 4)
+	ue, network := udp(t), udp(t)
+	call, err := r.Add(TerminationRequest{ID: Access, Remote: addr(ue), RemoteSourceAddressFiltering: filtering(true)},
+		TerminationRequest{ID: Core, Remote: addr(network)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	staleUE := sendStaleFrom(t, stale, call.Terminations[Access].Local)
+	time.Sleep(100 * time.Millisecond)
+
+	ue.WriteToUDPAddrPort([]byte("audio of the new call"), call.Terminations[Access].Local)
+	for {
+		got, _ := read(t, network)
+		if string(got) == "audio of the new call" {
+			break
+		}
+		t.Fatalf("the network side of the new call got %q", got)
+	}
+	network.WriteToUDPAddrPort([]byte("to the UE of the new call"), call.Terminations[Core].Local)
+	if got, _ := read(t, ue); string(got) != "to the UE of the new call" {
+		t.Errorf("the UE of the new call got %q", got)
+	}
+	if heard(staleUE.conn, 200*time.Millisecond) {
+		t.Error("the stale UE got audio of the new call")
+	}
+	if counts := r.GuardCounts(); counts.FilteredPackets == 0 || counts.ForeignLatches != 0 {
+		t.Errorf("counts %+v, want discarded packets and no latch onto a foreign source", counts)
 	}
 }

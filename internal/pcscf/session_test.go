@@ -490,6 +490,8 @@ type fakeRelay struct {
 	// strays are the IDs that a Modify or a Subtract named, of contexts
 	// that this relay does not hold.
 	strays []string
+	// adds are the terminations that each Add asked for, in order.
+	adds [][]agw.TerminationRequest
 }
 
 type termination struct {
@@ -518,7 +520,7 @@ func (f *fakeRelay) remote(id string, side agw.TerminationID) netip.AddrPort {
 	return taken[len(taken)-1].Remote
 }
 
-func (f *fakeRelay) Add(ctx context.Context, _ ...agw.TerminationRequest) (agw.Context, error) {
+func (f *fakeRelay) Add(ctx context.Context, terminations ...agw.TerminationRequest) (agw.Context, error) {
 	if f.stall != nil {
 		select {
 		case <-ctx.Done():
@@ -532,6 +534,7 @@ func (f *fakeRelay) Add(ctx context.Context, _ ...agw.TerminationRequest) (agw.C
 	if f.failAdd != nil {
 		return agw.Context{}, f.failAdd
 	}
+	f.adds = append(f.adds, terminations)
 	f.next++
 	id := f.prefix + strconv.Itoa(f.next)
 	f.contexts[id] = true
