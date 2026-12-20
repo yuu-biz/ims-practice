@@ -84,15 +84,17 @@ func (c *Controller) iqAdd(ctx context.Context, terminations []agw.TerminationRe
 //
 // The Remote Source Address Filtering that t asks for is the property
 // gm/saf of the LocalControl descriptor (TS 29.334 Table 5.14.3.4.1),
-// which filters on the address of the Remote descriptor.
+// which filters on the address of the Remote descriptor, and the Remote
+// Source Port Filtering is the property gm/spf.
 //
 // SIMPLIFIED: TS 23.334 6.2.4 and TS 29.334 5.14.3.4. The address
 // specification of a filter, the address it passes instead of the
 // Remote descriptor's, is not sent: Iq carries a range of addresses
 // around that of the Remote descriptor (gm/sam), not another address. A
 // termination that asks for one, as the P-CSCF does towards a UE behind
-// NAT, gets no filter over Iq, and latches onto any source as one
-// without it does.
+// NAT, gets no address filter over Iq, and latches onto any source as
+// one without it does. Its port filter is sent, and keeps every other
+// port out once the termination has latched.
 func (c *Controller) iqCommand(command h248.Command, id h248.TerminationID, t agw.TerminationRequest) (h248.CommandRequest, error) {
 	if t.Signals != nil || t.Events != nil {
 		return h248.CommandRequest{}, errors.New("mediactl: a termination of Iq plays no signal and reports the events of the profile only")
@@ -107,11 +109,10 @@ func (c *Controller) iqCommand(command h248.Command, id h248.TerminationID, t ag
 	}
 	parms := &h248.StreamParms{LocalControl: &h248.LocalControlDescriptor{StreamMode: m}}
 	if f := t.RemoteSourceAddressFiltering; f != nil && !t.RemoteSourceAddress.IsValid() {
-		value := "OFF"
-		if *f {
-			value = "ON"
-		}
-		parms.LocalControl.PropertyParms = []h248.PropertyParm{{Name: propertyFilter, Value: h248.Value{Text: value}}}
+		parms.LocalControl.PropertyParms = []h248.PropertyParm{{Name: propertyFilter, Value: onOff(*f)}}
+	}
+	if f := t.RemoteSourcePortFiltering; f != nil {
+		parms.LocalControl.PropertyParms = append(parms.LocalControl.PropertyParms, h248.PropertyParm{Name: propertyPortFilter, Value: onOff(*f)})
 	}
 	cmd := h248.CommandRequest{Command: command, TerminationID: id, Media: &h248.MediaDescriptor{OneStream: parms}, Events: c.terminationEvents()}
 	switch {
@@ -256,4 +257,13 @@ func (c *Controller) Subtract(ctx context.Context, id string) error {
 	}
 	c.log.Info("mediactl: context released", "context", id)
 	return nil
+}
+
+// onOff is the value of gm/saf, a Boolean (H.248.43 (06/2008) I.1.1.1),
+// and of gm/spf, which the gateway reads the same way: ON or OFF.
+func onOff(on bool) h248.Value {
+	if on {
+		return h248.Value{Text: "ON"}
+	}
+	return h248.Value{Text: "OFF"}
 }

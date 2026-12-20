@@ -39,13 +39,13 @@ const ProtocolVersion = 2
 //     termination heartbeat.
 //   - ipnapt (H.248.37 (06/2008) 6): the signal ipnapt/latch.
 //   - gm (H.248.43 (06/2008) 7, Appendix I; version 2 as TS 29.334
-//     Table 5.14.1.1 lists it): the property gm/saf, Remote Source
-//     Address Filtering.
+//     Table 5.14.1.1 lists it): the properties gm/saf, Remote Source
+//     Address Filtering, and gm/spf, Remote Source Port Filtering.
 //
-// SIMPLIFIED: TS 29.334 5.14.3.4. Of gm, only gm/saf is realized: the
-// mask gm/sam and the port filter gm/spf and gm/spr, mandatory in Table
-// 5.14.3.4.1 too, are refused with error 450. The controller of this
-// package asks for none of them.
+// SIMPLIFIED: TS 29.334 5.14.3.4. Of gm, only gm/saf and gm/spf are
+// realized: the mask gm/sam and the port range gm/spr, mandatory in
+// Table 5.14.3.4.1 too, are refused with error 450. The controller of
+// this package asks for neither of them.
 var Packages = h248.PackagesDescriptor{
 	{PackageName: "g", PackageVersion: 1},
 	{PackageName: "root", PackageVersion: 2},
@@ -78,6 +78,10 @@ const (
 	// propertyFilter (gm/saf) turns Remote Source Address Filtering on
 	// or off (TS 29.334 Table 5.14.3.4.1).
 	propertyFilter h248.PkgdName = "gm/saf"
+	// propertyPortFilter (gm/spf) turns Remote Source Port Filtering on
+	// or off (TS 29.334 Table 5.14.3.4.1), on the port of the Remote
+	// descriptor, or on the one that the termination latched onto.
+	propertyPortFilter h248.PkgdName = "gm/spf"
 
 	statPacketsSent     h248.PkgdName = "rtp/ps"
 	statPacketsReceived h248.PkgdName = "rtp/pr"
