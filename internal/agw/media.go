@@ -94,11 +94,14 @@ type channel struct {
 	remote, latched netip.AddrPort
 	latching        Latch
 	// filtering tells that the channel passes only the packets whose
-	// source address is that of remote (TS 23.334 6.2.4).
+	// source address is source, or that of remote while source is the
+	// zero address (TS 23.334 6.2.4).
 	filtering bool
-	// received and sent count packets, and discarded those that the
-	// filter discarded.
-	received, sent, discarded atomic.Uint64
+	source    netip.Addr
+	// received and sent count packets, discarded those that the filter
+	// discarded, and otherSources those that a channel without filter
+	// and without latching passed from another address than remote's.
+	received, sent, discarded, otherSources atomic.Uint64
 }
 
 // The channels in logs.
@@ -158,7 +161,7 @@ func (rc *relayContext) add(req TerminationRequest) (*relayTermination, error) {
 	t.setLatch(latch)
 	t.latchOff = latch == NAPTOff || latch == StopLatching
 	if f := req.RemoteSourceAddressFiltering; f != nil {
-		t.setFiltering(*f)
+		t.setFiltering(*f, req.RemoteSourceAddress)
 	}
 	rc.terms[id] = t
 	rc.mix.Join(string(id))
@@ -192,7 +195,7 @@ func (rc *relayContext) reopen(saved SavedTermination) error {
 	} else {
 		t.setLatch(NAPTLatch)
 	}
-	t.setFiltering(saved.Filtering)
+	t.setFiltering(saved.Filtering, saved.SourceAddress)
 	rc.terms[saved.ID] = t
 	rc.mix.Join(string(saved.ID))
 	go t.read(rtpChannel, t.rtp)
@@ -262,7 +265,7 @@ func (t *relayTermination) modify(req TerminationRequest) error {
 	t.setRemote(req.Remote)
 	t.setLatch(req.Latch)
 	if f := req.RemoteSourceAddressFiltering; f != nil {
-		t.setFiltering(*f)
+		t.setFiltering(*f, req.RemoteSourceAddress)
 	}
 	switch req.Latch {
 	case NAPTOff, StopLatching:
@@ -320,11 +323,16 @@ func (t *relayTermination) setLatch(l Latch) {
 	t.rtcp.setLatch(l)
 }
 
-// setFiltering turns the filter of RTP and RTCP on or off alike.
-func (t *relayTermination) setFiltering(on bool) {
+// setFiltering turns the filter of RTP and RTCP on or off alike, with
+// the address that it passes: source, or that of the Remote descriptor
+// when source is the zero address.
+func (t *relayTermination) setFiltering(on bool, source netip.Addr) {
+	if source.IsValid() {
+		source = source.Unmap()
+	}
 	for _, c := range []*channel{t.rtp, t.rtcp} {
 		c.mu.Lock()
-		c.filtering = on
+		c.filtering, c.source = on, source
 		c.mu.Unlock()
 	}
 }
@@ -336,19 +344,19 @@ func (t *relayTermination) setFiltering(on bool) {
 // SIMPLIFIED: H.248.37 (06/2008) 6.6.7.1, TS 29.162 10.2.0 and 10.2.2.
 // A packet is discarded for its source only by a termination whose
 // controller asked for Remote Source Address Filtering (TS 23.334
-// 6.2.4), as the P-CSCF does for the termination towards a UE that is
-// not behind NAT. Without that filter, the packets of other sources pass
-// after a latch as well, where H.248.37 has them discarded (6.6.2,
-// 6.6.3). A termination that does not latch, as the one towards the
-// network on the relay of a P-CSCF and both terminations of a TrGW,
-// passes them too. A TrGW is to support remote source address and port
-// filtering, which the IBCF asks for on a termination when it requires
-// it (TS 29.235 A.7.1.2.2.3, TS 29.238 Table 5.14.3.4.1); the IBCF of
-// this project does not ask for it. On a lab network the source that
-// such a filter keeps out is a UE that still sends to a port after its
-// call has left the relay, and the relay also keeps that port from a
-// new termination until the UE stops (holdback.go). A latch onto a
-// source whose address is not that of the SDP is logged and counted.
+// 6.2.4). The P-CSCF asks for it on both of its terminations, and the
+// IBCF on the termination of the TrGW towards its own network. Without
+// that filter, the packets of other sources pass after a latch as well,
+// where H.248.37 has them discarded (6.6.2, 6.6.3); the filter of a
+// latching termination, as the one towards a UE behind NAT, decides
+// which sources it may latch onto at all. A termination without filter
+// and without latching, as the one of a TrGW towards another network,
+// passes every source and counts the packets from an address other than
+// that of the SDP. On a lab network the source that a filter keeps out
+// is a UE that still sends to a port after its call has left the relay,
+// and the relay also keeps that port from a new termination until the
+// UE stops (holdback.go). A latch onto a source whose address is not
+// that of the SDP is logged and counted.
 func (t *relayTermination) read(kind string, in *channel) {
 	log := t.ctx.relay.log
 	// A read gives a datagram only as far as the buffer goes, and drops
@@ -365,7 +373,8 @@ func (t *relayTermination) read(kind string, in *channel) {
 		src = netip.AddrPortFrom(src.Addr().Unmap(), src.Port())
 		// A packet that the filter discards is neither latched onto nor
 		// passed on (TS 23.334 6.2.4).
-		if sdp, passes := in.passes(src); !passes {
+		sdp, passes, other := in.passes(src)
+		if !passes {
 			t.ctx.relay.guards.filteredPackets.Add(1)
 			// The first one is logged; the count of the termination
 			// tells the rest.
@@ -374,6 +383,17 @@ func (t *relayTermination) read(kind string, in *channel) {
 					"termination", string(t.id), "channel", kind, "sdp", sdp.String(), "source", src.String())
 			}
 			continue
+		}
+		// Packets that come to a termination without filter from another
+		// address than its SDP names are counted, and pass: the party, as
+		// one in another network, may send from another address than the
+		// one it receives on.
+		if other {
+			t.ctx.relay.guards.otherSourcePackets.Add(1)
+			if in.otherSources.Add(1) == 1 {
+				log.Info("passed a packet whose source address is not the one of the SDP", "context", t.ctx.id,
+					"termination", string(t.id), "channel", kind, "sdp", sdp.String(), "source", src.String())
+			}
 		}
 		if before, sdp, latched := in.latch(src); latched && before != src {
 			log.Info("latched", "context", t.ctx.id, "termination", string(t.id), "channel", kind, "before", before.String(), "source", src.String())
@@ -663,15 +683,22 @@ func (c *channel) setLatch(l Latch) {
 
 // passes tells whether the filter of the channel lets a packet from src
 // through, and gives the address of the SDP: without a filter every
-// packet passes, and with one only those from the address of the SDP,
-// none while the channel has no remote address yet.
-func (c *channel) passes(src netip.AddrPort) (sdp netip.AddrPort, passes bool) {
+// packet passes, and with one only those from the address that the
+// filter names, or from the address of the SDP when it names none, which
+// is none while the channel has no remote address yet. other tells that
+// a channel without filter, which neither latched nor waits to, passed
+// a packet whose source address is not that of the SDP.
+func (c *channel) passes(src netip.AddrPort) (sdp netip.AddrPort, passes, other bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.filtering {
-		return c.remote, true
+		other = c.remote.IsValid() && c.remote.Addr() != src.Addr() && !c.latched.IsValid() && c.latching == ""
+		return c.remote, true, other
 	}
-	return c.remote, c.remote.IsValid() && c.remote.Addr() == src.Addr()
+	if c.source.IsValid() {
+		return c.remote, c.source == src.Addr(), false
+	}
+	return c.remote, c.remote.IsValid() && c.remote.Addr() == src.Addr(), false
 }
 
 // latch takes src as the address to send to, if the latching that
@@ -796,7 +823,7 @@ func (rc *relayContext) saved() SavedContext {
 		if t.latchOff {
 			saved.Latch = NAPTOff
 		}
-		saved.Filtering = t.rtp.filters()
+		saved.Filtering, saved.SourceAddress = t.rtp.filters()
 		c.Terminations = append(c.Terminations, saved)
 	}
 	slices.SortFunc(c.Terminations, func(a, b SavedTermination) int { return strings.Compare(string(a.ID), string(b.ID)) })
@@ -808,15 +835,16 @@ func (t *relayTermination) view() Termination {
 	v := Termination{ID: t.id, Mode: t.mode, Signals: t.signals, Events: t.events}
 	v.Local, v.Remote, v.Latched, v.Packets, v.PacketsSent = t.rtp.view()
 	v.RTCPLocal, v.RTCPRemote, v.RTCPLatched, v.RTCPPackets, _ = t.rtcp.view()
-	v.RemoteSourceAddressFiltering = t.rtp.filters()
+	v.RemoteSourceAddressFiltering, v.RemoteSourceAddress = t.rtp.filters()
 	v.Discarded = t.rtp.discarded.Load() + t.rtcp.discarded.Load()
+	v.OtherSources = t.rtp.otherSources.Load() + t.rtcp.otherSources.Load()
 	return v
 }
 
-func (c *channel) filters() bool {
+func (c *channel) filters() (bool, netip.Addr) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.filtering
+	return c.filtering, c.source
 }
 
 func (c *channel) view() (local, remote netip.AddrPort, latched bool, received, sent uint64) {

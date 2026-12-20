@@ -152,9 +152,15 @@ type TerminationRequest struct {
 	//
 	// SIMPLIFIED: TS 23.334 6.2.4. The Remote Source Address Mask, with
 	// which a controller names a range of addresses, and Remote Source
-	// Port Filtering are not supported; the filter is the address of
-	// Remote alone. The P-CSCF asks for nothing more.
+	// Port Filtering are not supported; the filter is one address. The
+	// P-CSCF asks for nothing more.
 	RemoteSourceAddressFiltering *bool `json:"remote_source_address_filtering,omitempty"`
+	// RemoteSourceAddress is the address specification of the filter
+	// (TS 23.334 6.2.4): the address that it passes instead of Remote's,
+	// as the address of the NAT that a UE behind it sends from. It goes
+	// with RemoteSourceAddressFiltering, and is the zero address for the
+	// address of Remote.
+	RemoteSourceAddress netip.Addr `json:"remote_source_address,omitzero"`
 	// Signals, when not nil, replaces what the termination plays.
 	Signals *Signals `json:"signals,omitempty"`
 	// Events, when not nil, replaces the events that the termination
@@ -216,8 +222,13 @@ type Termination struct {
 	// RemoteSourceAddressFiltering tells that the termination discards
 	// what comes from another address than Remote's, and Discarded counts
 	// the RTP and RTCP packets that it discarded so.
-	RemoteSourceAddressFiltering bool   `json:"remote_source_address_filtering"`
-	Discarded                    uint64 `json:"discarded"`
+	RemoteSourceAddressFiltering bool       `json:"remote_source_address_filtering"`
+	RemoteSourceAddress          netip.Addr `json:"remote_source_address,omitzero"`
+	Discarded                    uint64     `json:"discarded"`
+	// OtherSources counts the RTP and RTCP packets that a termination
+	// without filter and without latching passed from another address
+	// than Remote's.
+	OtherSources uint64 `json:"other_sources"`
 	// Signals is what the termination plays now, and Events what it
 	// reports.
 	Signals *Signals `json:"signals,omitempty"`

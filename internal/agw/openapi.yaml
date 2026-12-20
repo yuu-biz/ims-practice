@@ -251,8 +251,11 @@ components:
           type: string
           enum: [off, latch, relatch, stop]
         remote_source_address_filtering:
-          description: Remote Source Address Filtering (TS 23.334 6.2.4) without an address specification. The termination passes only the packets whose source address is that of remote, and discards the others, all of them while it has no remote address. An Add without it filters nothing; a Modify without it keeps what the termination does.
+          description: Remote Source Address Filtering (TS 23.334 6.2.4). The termination passes only the packets whose source address is remote_source_address, or that of remote without one, and discards the others, all of them while it has no address to pass. An Add without it filters nothing; a Modify without it keeps what the termination does.
           type: boolean
+        remote_source_address:
+          description: The address specification of the filter (TS 23.334 6.2.4), an IP address such as 192.0.2.10, which the filter passes instead of the address of remote. It goes with remote_source_address_filtering.
+          type: string
         signals:
           $ref: '#/components/schemas/Signals'
         events:
@@ -292,7 +295,7 @@ components:
     Termination:
       description: One end of a context, a pair of local UDP ports for RTP and RTCP (RFC 3550 11).
       type: object
-      required: [id, mode, local, latched, packets, packets_sent, rtcp_local, rtcp_latched, rtcp_packets, remote_source_address_filtering, discarded]
+      required: [id, mode, local, latched, packets, packets_sent, rtcp_local, rtcp_latched, rtcp_packets, remote_source_address_filtering, discarded, other_sources]
       properties:
         id:
           type: string
@@ -322,10 +325,17 @@ components:
           type: integer
           minimum: 0
         remote_source_address_filtering:
-          description: The termination discards what comes from another address than that of remote.
+          description: The termination discards what comes from another address than that of remote, or than remote_source_address.
           type: boolean
+        remote_source_address:
+          description: The address that the filter passes when it is not that of remote.
+          type: string
         discarded:
           description: RTP and RTCP packets that the filter discarded.
+          type: integer
+          minimum: 0
+        other_sources:
+          description: RTP and RTCP packets that the termination, without filter and without latching, passed from another address than that of remote.
           type: integer
           minimum: 0
         signals:

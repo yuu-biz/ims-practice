@@ -35,6 +35,9 @@ type SavedTermination struct {
 	// relay created again does not pass, on the ports it opens again,
 	// the packets of a party that the call has no more.
 	Filtering bool `json:",omitempty"`
+	// SourceAddress is the address that the filter passes, when it is
+	// not Remote's.
+	SourceAddress netip.Addr `json:",omitzero"`
 }
 
 // ContextStore keeps the contexts of one relay. The relay's name is in

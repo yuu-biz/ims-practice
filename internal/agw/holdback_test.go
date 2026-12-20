@@ -271,3 +271,77 @@ func TestTheFilterKeepsAStaleUEOutOfANewCall(t *testing.T) {
 		t.Errorf("counts %+v, want discarded packets and no latch onto a foreign source", counts)
 	}
 }
+
+// TestTheFilterOfAUEBehindNATDecidesWhatItLatchesOnto: a termination
+// towards a UE behind NAT filters on the address that the controller
+// names, the outside address of the NAT, rather than on the address of
+// the SDP, which is the UE's address inside it (TS 23.334 6.2.4). It
+// latches onto the first packet that the filter passes, so a stale UE of
+// another address that sends first takes neither the latch nor the call.
+func TestTheFilterOfAUEBehindNATDecidesWhatItLatchesOnto(t *testing.T) {
+	stale := otherHost(t)
+	r := newRelay(t, 4)
+	ue, network := udp(t), udp(t)
+	nat := addr(ue).Addr()
+	inside := netip.MustParseAddrPort("10.0.0.5:4000")
+	call, err := r.Add(TerminationRequest{ID: Access, Remote: inside, Latch: NAPTLatch, RemoteSourceAddressFiltering: filtering(true), RemoteSourceAddress: nat},
+		TerminationRequest{ID: Core, Remote: addr(network), Latch: NAPTOff})
+	if err != nil {
+		t.Fatal(err)
+	}
+	access, core := call.Terminations[Access].Local, call.Terminations[Core].Local
+	if v := call.Terminations[Access]; !v.RemoteSourceAddressFiltering || v.RemoteSourceAddress != nat {
+		t.Errorf("the access termination filters %v on %v, want on %v", v.RemoteSourceAddressFiltering, v.RemoteSourceAddress, nat)
+	}
+
+	stale.WriteToUDPAddrPort([]byte("a stale UE"), access)
+	if heard(network, 200*time.Millisecond) {
+		t.Error("a packet from another address than the NAT's passed")
+	}
+	ue.WriteToUDPAddrPort([]byte("from the NAT"), access)
+	if got, _ := read(t, network); string(got) != "from the NAT" {
+		t.Errorf("the network got %q", got)
+	}
+	network.WriteToUDPAddrPort([]byte("to the UE"), core)
+	if got, _ := read(t, ue); string(got) != "to the UE" {
+		t.Errorf("the UE behind NAT got %q", got)
+	}
+	if heard(stale, 200*time.Millisecond) {
+		t.Error("the stale UE got the audio of the call")
+	}
+	if v := viewOf(t, r, call.ID, Access); !v.Latched || v.Discarded != 1 {
+		t.Errorf("the access termination latched %v and discarded %d, want a latch and 1", v.Latched, v.Discarded)
+	}
+	if counts := r.GuardCounts(); counts.ForeignLatches != 1 {
+		t.Errorf("counts %+v, want the one latch onto the NAT, whose address is not the SDP's", counts)
+	}
+}
+
+// TestATerminationWithoutFilterCountsOtherSources: a termination that
+// neither filters nor latches, as the one of a TrGW towards another
+// network, passes a packet from another address than that of its SDP,
+// since the peer need not send from where it receives, and counts it.
+func TestATerminationWithoutFilterCountsOtherSources(t *testing.T) {
+	peer := otherHost(t)
+	r := newRelay(t, 4)
+	home, sdp := udp(t), udp(t)
+	call, err := r.Add(TerminationRequest{ID: Access, Remote: addr(sdp), Latch: NAPTOff},
+		TerminationRequest{ID: Core, Remote: addr(home), Latch: NAPTOff})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sdp.WriteToUDPAddrPort([]byte("from the address of the SDP"), call.Terminations[Access].Local)
+	if got, _ := read(t, home); string(got) != "from the address of the SDP" {
+		t.Errorf("the home side got %q", got)
+	}
+	peer.WriteToUDPAddrPort([]byte("from another address"), call.Terminations[Access].Local)
+	if got, _ := read(t, home); string(got) != "from another address" {
+		t.Errorf("the home side got %q", got)
+	}
+	if v := viewOf(t, r, call.ID, Access); v.OtherSources != 1 || v.Discarded != 0 {
+		t.Errorf("the termination counts %d packets from other sources and discarded %d, want 1 and 0", v.OtherSources, v.Discarded)
+	}
+	if got := r.GuardCounts().OtherSourcePackets; got != 1 {
+		t.Errorf("the relay counts %d packets from other sources, want 1", got)
+	}
+}
