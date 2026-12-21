@@ -69,11 +69,15 @@ type GuardCounts struct {
 	// hold back could not be bound and stayed out of the range
 	// (holdUnbound).
 	UnboundPorts uint64
+	// UnconfirmedPackets counts the RTP and RTCP packets that waited for
+	// a latching which took another source, and went on to nobody
+	// (channel.latch).
+	UnconfirmedPackets uint64
 }
 
 // guardCounts are the counts of a relay.
 type guardCounts struct {
-	strayPorts, strayPackets, foreignLatches, filteredPackets, otherSourcePackets, unboundPorts atomic.Uint64
+	strayPorts, strayPackets, foreignLatches, filteredPackets, otherSourcePackets, unboundPorts, unconfirmedPackets atomic.Uint64
 }
 
 // GuardCounts reads the counts of the guards of the relay.
@@ -85,6 +89,7 @@ func (r *Relay) GuardCounts() GuardCounts {
 		FilteredPackets:    r.guards.filteredPackets.Load(),
 		OtherSourcePackets: r.guards.otherSourcePackets.Load(),
 		UnboundPorts:       r.guards.unboundPorts.Load(),
+		UnconfirmedPackets: r.guards.unconfirmedPackets.Load(),
 	}
 }
 

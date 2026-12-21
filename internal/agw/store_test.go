@@ -66,7 +66,7 @@ func TestMemoryContextStore(t *testing.T) {
 // relay recreated under the same name is.
 func relayOn(t *testing.T, minPort, maxPort uint16, store ContextStore) *Relay {
 	t.Helper()
-	r, err := NewRelay(netip.MustParseAddr("127.0.0.1"), minPort, maxPort, nil, store, quiet())
+	r, err := NewRelay(netip.MustParseAddr("127.0.0.1"), minPort, maxPort, nil, store, 0, quiet())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -390,7 +390,7 @@ func TestARecreatedRelayGivesUpAContextWhosePortsAreTaken(t *testing.T) {
 // ports.
 func TestARelayWhoseStoreCannotBeReadDoesNotStart(t *testing.T) {
 	minPort, maxPort := rtptest.PortRange(t, 4)
-	_, err := NewRelay(netip.MustParseAddr("127.0.0.1"), minPort, maxPort, nil, unreadableStore{}, quiet())
+	_, err := NewRelay(netip.MustParseAddr("127.0.0.1"), minPort, maxPort, nil, unreadableStore{}, 0, quiet())
 	if !errors.Is(err, errBroken) {
 		t.Fatalf("NewRelay on a store that cannot be read: %v, want the error of the store", err)
 	}

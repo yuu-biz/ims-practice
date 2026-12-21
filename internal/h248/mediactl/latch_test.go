@@ -173,7 +173,7 @@ func TestMpNeverLatches(t *testing.T) {
 // source (6.6.2, 6.6.4) and then follows that source.
 func TestIqGatewayLatchesOnlyWhenAsked(t *testing.T) {
 	minPort, maxPort := rtptest.PortRange(t, 20)
-	relay, err := agw.NewRelay(netip.MustParseAddr("127.0.0.1"), minPort, maxPort, nil, nil, slog.New(slog.DiscardHandler))
+	relay, err := agw.NewRelay(netip.MustParseAddr("127.0.0.1"), minPort, maxPort, nil, nil, 0, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}

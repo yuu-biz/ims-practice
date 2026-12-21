@@ -22,7 +22,7 @@ func unboundPorts(r *Relay) int {
 // closes it at the end of the test.
 func newRelayOn(t *testing.T, minPort, maxPort uint16) *Relay {
 	t.Helper()
-	r, err := NewRelay(netip.MustParseAddr("127.0.0.1"), minPort, maxPort, nil, nil, quiet())
+	r, err := NewRelay(netip.MustParseAddr("127.0.0.1"), minPort, maxPort, nil, nil, 0, quiet())
 	if err != nil {
 		t.Fatal(err)
 	}

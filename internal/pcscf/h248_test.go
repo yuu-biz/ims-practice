@@ -26,7 +26,7 @@ import (
 func iqOverUDP(t *testing.T) (*agw.Relay, *mediactl.Controller) {
 	t.Helper()
 	minPort, maxPort := rtptest.PortRange(t, 8)
-	relay, err := agw.NewRelay(netip.MustParseAddr("127.0.0.1"), minPort, maxPort, nil, nil, quiet())
+	relay, err := agw.NewRelay(netip.MustParseAddr("127.0.0.1"), minPort, maxPort, nil, nil, 0, quiet())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1159,7 +1159,7 @@ var roleApplications = map[config.Role][]uint32{
 // service, and the function that stops the control API and the relay
 // and leaves its contexts in the store for the next process.
 func startMediaNode(c config.AGW, announcements agw.Announcements, store agw.ContextStore, log *slog.Logger, cancel context.CancelFunc) (*agw.Relay, func(), error) {
-	relay, err := agw.NewRelay(c.RTPAddress, c.MinPort, c.MaxPort, announcements, store, log)
+	relay, err := agw.NewRelay(c.RTPAddress, c.MinPort, c.MaxPort, announcements, store, c.LatchConfirmation, log)
 	if err != nil {
 		return nil, nil, err
 	}
