@@ -66,7 +66,13 @@ const relayAuditInterval = 2 * time.Second
 // no more, and a call whose relay then loses the context stays without
 // media until a party ends it. The early dialogs are not audited: a
 // relay that loses the context of one fails the Modify of its answer,
-// and the INVITE ends with a 500 (refusalOf).
+// and the INVITE ends with a 500 (refusalOf). Over Iq the audit tells
+// only whether the context is there: the Controller sends an empty Audit
+// descriptor, which asks for no descriptor of the terminations, so a
+// context at another address than the SDP shows is not found. A media
+// gateway of Iq keeps no context across processes (the configuration
+// refuses it a shared store), so one that restarted has lost every
+// context, answers the audit 411, and its calls are released.
 func (p *PCSCF) watchRelay(key DialogKey, rc RelayContext, log *slog.Logger) {
 	relay, err := p.relayOf(rc)
 	if err != nil {
