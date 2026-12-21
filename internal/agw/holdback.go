@@ -69,9 +69,11 @@ type GuardCounts struct {
 	// hold back could not be bound and stayed out of the range
 	// (holdUnbound).
 	UnboundPorts uint64
-	// UnconfirmedPackets counts the RTP and RTCP packets that waited for
-	// a latching which took another source, and went on to nobody
-	// (channel.latch).
+	// UnconfirmedPackets counts the RTP and RTCP packets that a latching
+	// held and that went on to nobody: those of the sources it did not
+	// take, those of the candidates it let go for want of room, those
+	// that did not fit (channel.latch), and those that a controller's
+	// change of the latching dropped (channel.setLatch).
 	UnconfirmedPackets uint64
 }
 
