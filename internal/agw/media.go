@@ -99,9 +99,14 @@ type channel struct {
 	// waits takes it, and candidates holds the packets of each source
 	// that has sent fewer, unsent, while the latching waits. Below 2 the
 	// latching takes the first packet, as H.248.37 (06/2008) 6.6.2 says
-	// (Relay.latchConfirmation).
+	// (Relay.latchConfirmation). heldBytes is the size of all the held
+	// packets, arrivals counts the packets that came to be held, and
+	// evicted tells that the latching that waits has let a candidate go.
 	confirm    int
-	candidates map[netip.AddrPort][][]byte
+	candidates map[netip.AddrPort]*candidate
+	heldBytes  int
+	arrivals   uint64
+	evicted    bool
 	// ssrc is the SSRC of the RTP packet that an RTP channel latched on,
 	// while hasSSRC tells that it latched on one since the latching was
 	// last asked for. The RTCP channel of the termination takes the
@@ -345,8 +350,8 @@ func (t *relayTermination) setRemote(remote netip.AddrPort) {
 // setLatch sets the latching of RTP and RTCP alike. An empty l keeps
 // it.
 func (t *relayTermination) setLatch(l Latch) {
-	t.rtp.setLatch(l)
-	t.rtcp.setLatch(l)
+	dropped := t.rtp.setLatch(l) + t.rtcp.setLatch(l)
+	t.ctx.relay.guards.unconfirmedPackets.Add(uint64(dropped))
 }
 
 // setPortFiltering turns the port filter of RTP and RTCP on or off
@@ -444,8 +449,13 @@ func (t *relayTermination) read(kind string, in *channel) {
 		}
 		l := in.latch(src, buf[:n], partner, hasPartner)
 		t.ctx.relay.guards.unconfirmedPackets.Add(uint64(l.dropped))
-		// A latch logs what it dropped, once; a packet dropped for want
-		// of room is only counted.
+		// A latch logs what it dropped, once, and a latching that waits
+		// logs the first candidate that it lets go for want of room; the
+		// rest is counted.
+		if len(l.evicted) > 0 {
+			log.Warn("let a source go whose packets the latching held, for want of room", "context", t.ctx.id,
+				"termination", string(t.id), "channel", kind, "sources", fmt.Sprint(l.evicted), "source", src.String())
+		}
 		if l.latched && l.dropped > 0 {
 			log.Warn("dropped the packets of sources that the latching did not take", "context", t.ctx.id,
 				"termination", string(t.id), "channel", kind, "packets", l.dropped, "sources", fmt.Sprint(l.others), "source", src.String())
@@ -731,8 +741,9 @@ func (c *channel) setRemote(remote netip.AddrPort) {
 
 // setLatch carries out what l asks. An empty l changes nothing. The
 // packets that wait for a latching that l ends or asks again are
-// dropped, as they would be had they come after it.
-func (c *channel) setLatch(l Latch) {
+// dropped, as they would be had they come after it; setLatch tells how
+// many, which count as packets that the latching did not take.
+func (c *channel) setLatch(l Latch) (dropped int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	switch l {
@@ -743,12 +754,22 @@ func (c *channel) setLatch(l Latch) {
 	case StopLatching:
 		c.latching = ""
 	default:
-		return
+		return 0
 	}
-	c.candidates = nil
+	for _, held := range c.candidates {
+		dropped += len(held.packets)
+	}
+	c.forgetCandidates()
 	if l != StopLatching {
 		c.hasSSRC = false
 	}
+	return dropped
+}
+
+// forgetCandidates drops every packet that a latching holds. c.mu is
+// held.
+func (c *channel) forgetCandidates() {
+	c.candidates, c.heldBytes, c.evicted = nil, 0, false
 }
 
 // passes tells whether the filter of the channel lets a packet from src
@@ -780,9 +801,32 @@ func (c *channel) passes(src netip.AddrPort) (sdp netip.AddrPort, passes, other 
 }
 
 // maxCandidates bounds the sources whose packets a latching that
-// waits for its confirmation holds. The packets of a source beyond them
-// are dropped until one of them is taken.
+// waits for its confirmation holds. A new source beyond them takes the
+// place of the one that was heard from least recently, whose packets
+// are dropped: a source that sent once and stopped, as a phone of a call
+// already released does, cannot keep the party of the call out.
 const maxCandidates = 4
+
+// maxHeldBytes bounds the size of the packets that a latching of one
+// channel holds, whatever their sources. The packets of a party are of
+// the sizes of RTP and RTCP: at the largest packet time that the SDP of
+// this network lets a party use (sdp.MaxPtime), a PCMU packet is under
+// 2 KB, so the most packets that a party sends before the latch takes
+// it fit many times over. Without this bound a channel would hold up to
+// 64 KB, the largest datagram, for each packet of each candidate. A
+// packet that does not fit makes room by dropping the candidates heard
+// from least recently; one that does not fit with the packets of its
+// own source alone is dropped.
+const maxHeldBytes = 64 << 10
+
+// candidate is a source whose packets a latching holds until it has
+// sent enough of them. heard is the arrival of its latest packet, in the
+// count of the channel.
+type candidate struct {
+	packets [][]byte
+	bytes   int
+	heard   uint64
+}
 
 // latching is what latch did with a packet. before is where the channel
 // sent before, and sdp the address of the SDP. latched tells that it
@@ -791,8 +835,10 @@ const maxCandidates = 4
 // this one. held tells that the packet waits for the latching or was
 // dropped by it, and is not to go on now. dropped counts the packets
 // that never go on: those that others, the sources not taken, sent
-// while the latching waited, or this one, when the latching already
-// holds the packets of as many sources as it may.
+// while the latching waited, those of the candidates that this packet
+// took the place of, or this one, when it does not fit with the packets
+// of its source. evicted names the candidates that this packet took the
+// place of, the first time the latching lets one go.
 type latching struct {
 	before, sdp netip.AddrPort
 	latched     bool
@@ -800,6 +846,7 @@ type latching struct {
 	held        bool
 	dropped     int
 	others      []netip.AddrPort
+	evicted     []netip.AddrPort
 }
 
 // latch takes src as the address to send to, if the latching that
@@ -827,7 +874,11 @@ func (c *channel) latch(src netip.AddrPort, packet []byte, partner uint32, hasPa
 		return l
 	}
 	held := c.candidates[src]
-	confirmed := c.confirm < 2 || len(held)+1 >= c.confirm
+	var earlier [][]byte
+	if held != nil {
+		earlier = held.packets
+	}
+	confirmed := c.confirm < 2 || len(earlier)+1 >= c.confirm
 	if hasPartner {
 		if ssrc, ok := rtcpSSRC(packet); ok && ssrc == partner {
 			confirmed = true
@@ -835,26 +886,61 @@ func (c *channel) latch(src netip.AddrPort, packet []byte, partner uint32, hasPa
 	}
 	if !confirmed {
 		l.held = true
-		if held == nil && len(c.candidates) >= maxCandidates {
-			l.dropped = 1
-			return l
-		}
-		if c.candidates == nil {
-			c.candidates = map[netip.AddrPort][][]byte{}
-		}
-		c.candidates[src] = append(held, bytes.Clone(packet))
+		c.hold(src, held, packet, &l)
 		return l
 	}
 	for other, packets := range c.candidates {
 		if other != src {
-			l.dropped += len(packets)
+			l.dropped += len(packets.packets)
 			l.others = append(l.others, other)
 		}
 	}
-	c.latched, c.latching, c.candidates = src, "", nil
+	c.latched, c.latching = src, ""
+	c.forgetCandidates()
 	c.ssrc, c.hasSSRC = rtpSSRC(packet)
-	l.latched, l.earlier = true, held
+	l.latched, l.earlier = true, earlier
 	return l
+}
+
+// hold keeps a copy of packet with the packets of src, held, which is
+// nil for a new source, and makes room for it as maxCandidates and
+// maxHeldBytes ask. c.mu is held.
+func (c *channel) hold(src netip.AddrPort, held *candidate, packet []byte, l *latching) {
+	size := len(packet)
+	if held != nil && held.bytes+size > maxHeldBytes || held == nil && size > maxHeldBytes {
+		l.dropped++
+		return
+	}
+	for held == nil && len(c.candidates) >= maxCandidates || c.heldBytes+size > maxHeldBytes {
+		var oldest netip.AddrPort
+		for a, cand := range c.candidates {
+			if a != src && (!oldest.IsValid() || cand.heard < c.candidates[oldest].heard) {
+				oldest = a
+			}
+		}
+		gone := c.candidates[oldest]
+		delete(c.candidates, oldest)
+		c.heldBytes -= gone.bytes
+		l.dropped += len(gone.packets)
+		if !c.evicted {
+			l.evicted = append(l.evicted, oldest)
+		}
+	}
+	if len(l.evicted) > 0 {
+		c.evicted = true
+	}
+	if held == nil {
+		if c.candidates == nil {
+			c.candidates = map[netip.AddrPort]*candidate{}
+		}
+		held = &candidate{}
+		c.candidates[src] = held
+	}
+	c.arrivals++
+	held.packets = append(held.packets, bytes.Clone(packet))
+	held.bytes += size
+	held.heard = c.arrivals
+	c.heldBytes += size
 }
 
 // latchedSSRC is the SSRC of the RTP packet that the channel latched

@@ -240,32 +240,114 @@ func TestARecreatedRelayConfirmsItsLatches(t *testing.T) {
 	}
 }
 
-// TestALatchHoldsTheSourcesItHasRoomFor: a latching that waits holds
-// the packets of up to maxCandidates sources, and drops, without
-// holding, those of any other source; when it takes one, the packets of
-// the others are dropped as well.
+func sourceAt(i int) netip.AddrPort {
+	return netip.AddrPortFrom(netip.MustParseAddr("192.0.2.1"), uint16(4000+i))
+}
+
+// TestANewSourceTakesThePlaceOfTheOneHeardLeastRecently: a latching
+// that waits holds the packets of up to maxCandidates sources. When as
+// many stale sources have each sent once, the party of the call, which
+// comes after them, takes the place of the one heard from least
+// recently, goes on being held, and is latched onto once it has sent
+// enough; every stale packet is dropped and counted.
+func TestANewSourceTakesThePlaceOfTheOneHeardLeastRecently(t *testing.T) {
+	c := &channel{confirm: 3}
+	c.setLatch(NAPTLatch)
+	for i := range maxCandidates {
+		if l := c.latch(sourceAt(i), rtpFrom(uint32(i), 0), 0, false); !l.held || l.dropped != 0 {
+			t.Fatalf("stale source %d: %+v, want its packet held", i, l)
+		}
+	}
+	party := sourceAt(100)
+	l := c.latch(party, rtpFrom(7, 0), 0, false)
+	if !l.held || l.dropped != 1 || len(l.evicted) != 1 || l.evicted[0] != sourceAt(0) {
+		t.Fatalf("the first packet of the party: %+v, want it held in the place of the source heard from least recently, %v", l, sourceAt(0))
+	}
+	// A stale source sends again, so the next one let go is another.
+	c.latch(sourceAt(1), rtpFrom(1, 1), 0, false)
+	l = c.latch(party, rtpFrom(7, 1), 0, false)
+	if !l.held || l.dropped != 0 || len(l.evicted) != 0 {
+		t.Fatalf("the second packet of the party: %+v, want it held beside the others", l)
+	}
+	l = c.latch(party, rtpFrom(7, 2), 0, false)
+	if !l.latched || len(l.earlier) != 2 {
+		t.Fatalf("the third packet of the party: %+v, want the latch and its two earlier packets", l)
+	}
+	if want := maxCandidates; l.dropped != want {
+		t.Errorf("the latch dropped %d packets, want the %d that the stale sources still had held", l.dropped, want)
+	}
+}
+
+// TestALatchHoldsNoMoreThanMaxHeldBytes: the packets that a latching
+// holds stay within maxHeldBytes. A large packet makes room by letting
+// the other candidates go, and one that does not fit with the packets
+// of its own source is dropped.
+func TestALatchHoldsNoMoreThanMaxHeldBytes(t *testing.T) {
+	c := &channel{confirm: 10}
+	c.setLatch(NAPTLatch)
+	big := make([]byte, maxHeldBytes/2)
+	big[0] = 2 << 6
+	c.latch(sourceAt(0), big, 0, false)
+	c.latch(sourceAt(1), big, 0, false)
+	l := c.latch(sourceAt(2), rtpFrom(2, 0), 0, false)
+	if !l.held || l.dropped != 1 || len(l.evicted) != 1 || l.evicted[0] != sourceAt(0) {
+		t.Fatalf("a small packet with the room full: %+v, want the source heard from least recently let go", l)
+	}
+	if c.heldBytes > maxHeldBytes {
+		t.Fatalf("the latching holds %d bytes, more than %d", c.heldBytes, maxHeldBytes)
+	}
+	l = c.latch(sourceAt(1), big, 0, false)
+	if !l.held || l.dropped != 1 || len(l.evicted) != 0 {
+		t.Errorf("a packet that does not fit with those of its source: %+v, want it dropped", l)
+	}
+	if c.heldBytes > maxHeldBytes {
+		t.Errorf("the latching holds %d bytes, more than %d", c.heldBytes, maxHeldBytes)
+	}
+}
+
+// TestAChangeOfTheLatchingCountsWhatItDrops: the packets that a latching
+// held when its controller stops it or asks for it again go on to nobody,
+// and the relay counts them.
+func TestAChangeOfTheLatchingCountsWhatItDrops(t *testing.T) {
+	minPort, maxPort := rtptest.PortRange(t, 8)
+	r := confirmingRelay(t, minPort, maxPort, nil, 3)
+	stale, network := udp(t), udp(t)
+	c, err := r.Add(
+		TerminationRequest{ID: Access, Remote: netip.MustParseAddrPort("192.0.2.10:4000")},
+		TerminationRequest{ID: Core, Remote: addr(network), Latch: NAPTOff})
+	if err != nil {
+		t.Fatal(err)
+	}
+	access := c.Terminations[Access].Local
+	stale.WriteToUDPAddrPort(rtpFrom(1, 0), access)
+	stale.WriteToUDPAddrPort(rtpFrom(1, 1), access)
+	nothingFor(t, network, "a packet that the latching holds went on")
+	if _, err := r.Modify(c.ID, Access, TerminationRequest{Latch: NAPTLatch}); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.GuardCounts().UnconfirmedPackets; got != 2 {
+		t.Errorf("UnconfirmedPackets = %d, want the two packets that the latching held", got)
+	}
+}
+
+// TestALatchHoldsTheSourcesItHasRoomFor: when a latching takes one of
+// the sources it holds, the packets of the others are dropped.
 func TestALatchHoldsTheSourcesItHasRoomFor(t *testing.T) {
 	c := &channel{confirm: 2}
 	c.setLatch(NAPTLatch)
-	source := func(i int) netip.AddrPort {
-		return netip.AddrPortFrom(netip.MustParseAddr("192.0.2.1"), uint16(4000+i))
-	}
 	for i := range maxCandidates {
-		if l := c.latch(source(i), rtpFrom(uint32(i), 0), 0, false); !l.held || l.dropped != 0 {
+		if l := c.latch(sourceAt(i), rtpFrom(uint32(i), 0), 0, false); !l.held || l.dropped != 0 {
 			t.Fatalf("source %d: %+v, want its packet held", i, l)
 		}
 	}
-	if l := c.latch(source(maxCandidates), rtpFrom(9, 0), 0, false); !l.held || l.dropped != 1 {
-		t.Fatalf("a source beyond the room: %+v, want its packet dropped", l)
-	}
-	l := c.latch(source(0), rtpFrom(0, 1), 0, false)
+	l := c.latch(sourceAt(0), rtpFrom(0, 1), 0, false)
 	if !l.latched || l.held || len(l.earlier) != 1 || l.dropped != maxCandidates-1 || len(l.others) != maxCandidates-1 {
 		t.Fatalf("the second packet of source 0: %+v, want the latch, its first packet, and the %d others dropped", l, maxCandidates-1)
 	}
 	if ssrc, ok := c.latchedSSRC(); !ok || ssrc != 0 {
 		t.Errorf("latchedSSRC = %d, %v, want the SSRC 0 of source 0", ssrc, ok)
 	}
-	if l := c.latch(source(1), rtpFrom(1, 1), 0, false); l.latched || l.held {
+	if l := c.latch(sourceAt(1), rtpFrom(1, 1), 0, false); l.latched || l.held {
 		t.Errorf("a packet after the latch: %+v, want it to pass without a latch", l)
 	}
 }

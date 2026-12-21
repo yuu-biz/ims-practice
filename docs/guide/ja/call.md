@@ -806,6 +806,8 @@ agw:
 
 - **ラッチは数がそろうまで待ちます。** ラッチ、またはラッチし直しを待つターミネーションは、どれか 1 つの送り元から `latch_confirmation` 個のパケットが届くまで、送り元ごとにパケットを送らずに持っておきます。数がそろうと、その送り元にラッチし、持っておいたその送り元のパケットを古い順にすぐ送ります。相手の音声は欠けませんが、パケットは 20 ms ごとに届くので、数を 3 にすると最初のパケットは最大 40 ms 遅れて送られます。
 - **ほかの送り元のパケットは通りません。** ラッチを待つあいだにほかの送り元が送ったパケットは、どこにも送りません。中継ノードは警告 `dropped the packets of sources that the latching did not take` をログに出し、その数を数えます。上の動き出した電話機のように、1 回送って止まる電話機は、ポートを取れません。
+- **持っておくパケットには上限があります。** ターミネーションは、RTP と RTCP のポートごとに、4 つまでの送り元のパケットを、合わせて 64 キロバイト まで持ちます。新しい送り元のパケットが入りきらないときは、最後に届いてから一番時間がたった送り元を外し、持っていたそのパケットを捨てて数えます。ラッチを待つあいだに最初に外したときは、警告 `let a source go whose packets the latching held, for want of room` をログに出します。呼の相手は 20 ms ごとに送るので、外れるのは 1 回送って止まった送り元のほうで、相手はラッチを取れます。この網の SDP で使える最も長いパケット時間でも、パケットは 2 キロバイト 未満なので、相手のパケットは十分に入ります。同じ送り元が持っているパケットと合わせて入りきらないパケットは捨てます。
+- **ラッチを求め直すと、持っていたパケットは捨てます。** P-CSCF がラッチを止める、またはラッチし直すことを求めたときは、ラッチが持っていたパケットを捨てて数えます。
 - **ラッチし直すターミネーションの動きは変わりません。** 新しい送り元の数がそろうのを待つあいだも、今の送り先のアドレスからのパケットはこれまでどおり通します。
 - **RTCP は RTP のラッチを待ちます。** ターミネーションの RTCP のポートは、RTP とは別にラッチします。RTP のポートがラッチしたあとは、その RTP と同じ SSRC のレポートが最初に届いたときに、RTCP もすぐにラッチします。SSRC は、RTP とそのレポートの送り元を同じ値で示すためです（RFC 3550 6.1）。保留中の相手のように RTP を送らない相手の RTCP は、同じ数のレポートが届いてからラッチします。レポートは 5 秒に 1 回なので、数を 3 にすると 10 秒以上かかります。
 - **ノードのうち、ラッチするターミネーションのすべてに効きます。** 起動し直したあとに保存先から開き直し、ラッチし直すターミネーションと、MRFP のターミネーションも含みます。P-CSCF の網の側や TrGW の両側のように、ラッチングをしないターミネーションは、これまでどおり SDP に従います。
@@ -813,7 +815,7 @@ agw:
 
 この設定でも止められないのは、BYE が届かないために、網が解放した呼のパケットを送り続ける電話機です。この電話機は 20 ms ごとにパケットを送るので、新しい呼の相手より先に送り始めると、先に数がそろいます。止めるには、その電話機の呼を終えるしかありません。
 
-`internal/agw` の試験 `TestAConfirmingRelayIgnoresASingleStalePacket`、`TestRTCPLatchesOnTheSSRCOfTheLatchedRTP`、`TestRTCPWithoutRTPLatchesAfterTheCount`、`TestRelatchConfirmsTheNewSourceToo`、`TestARecreatedRelayConfirmsItsLatches` が、これらの流れを動かします。
+`internal/agw` の試験 `TestAConfirmingRelayIgnoresASingleStalePacket`、`TestRTCPLatchesOnTheSSRCOfTheLatchedRTP`、`TestRTCPWithoutRTPLatchesAfterTheCount`、`TestRelatchConfirmsTheNewSourceToo`、`TestARecreatedRelayConfirmsItsLatches`、`TestANewSourceTakesThePlaceOfTheOneHeardLeastRecently`、`TestALatchHoldsNoMoreThanMaxHeldBytes`、`TestAChangeOfTheLatchingCountsWhatItDrops` が、これらの流れを動かします。
 
 ## このプロジェクトで簡略化していること
 
