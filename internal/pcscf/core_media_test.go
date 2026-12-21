@@ -48,7 +48,7 @@ func TestCoreTerminationSendsToTheNewPartyOfTheNetwork(t *testing.T) {
 	}{
 		{"HTTP API", func(t *testing.T) (*agw.Relay, Relay) {
 			minPort, maxPort := rtptest.PortRange(t, 4)
-			relay, err := agw.NewRelay(netip.MustParseAddr("127.0.0.1"), minPort, maxPort, nil, nil, quiet())
+			relay, err := agw.NewRelay(netip.MustParseAddr("127.0.0.1"), minPort, maxPort, nil, nil, 0, quiet())
 			if err != nil {
 				t.Fatal(err)
 			}

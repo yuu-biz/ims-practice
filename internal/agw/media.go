@@ -1,6 +1,8 @@
 package agw
 
 import (
+	"bytes"
+	"encoding/binary"
 	"fmt"
 	"net"
 	"net/netip"
@@ -93,6 +95,19 @@ type channel struct {
 	// or NAPTRelatch while it waits for its packet, and empty otherwise.
 	remote, latched netip.AddrPort
 	latching        Latch
+	// confirm is how many packets a source sends before a latching that
+	// waits takes it, and candidates holds the packets of each source
+	// that has sent fewer, unsent, while the latching waits. Below 2 the
+	// latching takes the first packet, as H.248.37 (06/2008) 6.6.2 says
+	// (Relay.latchConfirmation).
+	confirm    int
+	candidates map[netip.AddrPort][][]byte
+	// ssrc is the SSRC of the RTP packet that an RTP channel latched on,
+	// while hasSSRC tells that it latched on one since the latching was
+	// last asked for. The RTCP channel of the termination takes the
+	// source whose reports carry that SSRC at once (RFC 3550 6.1).
+	ssrc    uint32
+	hasSSRC bool
 	// filtering tells that the channel passes only the packets whose
 	// source address is source, or that of remote while source is the
 	// zero address (TS 23.334 6.2.4).
@@ -422,8 +437,25 @@ func (t *relayTermination) read(kind string, in *channel) {
 					"termination", string(t.id), "channel", kind, "sdp", sdp.String(), "source", src.String())
 			}
 		}
-		if before, sdp, latched := in.latch(src); latched && before != src {
-			log.Info("latched", "context", t.ctx.id, "termination", string(t.id), "channel", kind, "before", before.String(), "source", src.String())
+		var partner uint32
+		var hasPartner bool
+		if in == t.rtcp {
+			partner, hasPartner = t.rtp.latchedSSRC()
+		}
+		l := in.latch(src, buf[:n], partner, hasPartner)
+		t.ctx.relay.guards.unconfirmedPackets.Add(uint64(l.dropped))
+		// A latch logs what it dropped, once; a packet dropped for want
+		// of room is only counted.
+		if l.latched && l.dropped > 0 {
+			log.Warn("dropped the packets of sources that the latching did not take", "context", t.ctx.id,
+				"termination", string(t.id), "channel", kind, "packets", l.dropped, "sources", fmt.Sprint(l.others), "source", src.String())
+		}
+		if l.held {
+			continue
+		}
+		if before, sdp := l.before, l.sdp; l.latched && before != src {
+			log.Info("latched", "context", t.ctx.id, "termination", string(t.id), "channel", kind, "before", before.String(), "source", src.String(),
+				"confirmed_after", len(l.earlier)+1)
 			// A UE behind NAT sends from another address than its SDP
 			// names, which is what latching is for, so such a latch is
 			// not refused. On a network without NAT it is the sign of a
@@ -433,6 +465,9 @@ func (t *relayTermination) read(kind string, in *channel) {
 				log.Warn("latched onto a source whose address is not the one of the SDP", "context", t.ctx.id,
 					"termination", string(t.id), "channel", kind, "sdp", sdp.String(), "source", src.String())
 			}
+		}
+		for _, p := range l.earlier {
+			t.ctx.receive(t, kind, in, p)
 		}
 		t.ctx.receive(t, kind, in, buf[:n])
 	}
@@ -694,7 +729,9 @@ func (c *channel) setRemote(remote netip.AddrPort) {
 	c.remote = remote
 }
 
-// setLatch carries out what l asks. An empty l changes nothing.
+// setLatch carries out what l asks. An empty l changes nothing. The
+// packets that wait for a latching that l ends or asks again are
+// dropped, as they would be had they come after it.
 func (c *channel) setLatch(l Latch) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -705,6 +742,12 @@ func (c *channel) setLatch(l Latch) {
 		c.latching = l
 	case StopLatching:
 		c.latching = ""
+	default:
+		return
+	}
+	c.candidates = nil
+	if l != StopLatching {
+		c.hasSSRC = false
 	}
 }
 
@@ -736,20 +779,108 @@ func (c *channel) passes(src netip.AddrPort) (sdp netip.AddrPort, passes, other 
 	return c.remote, c.remote.IsValid() && c.remote.Addr() == src.Addr(), false
 }
 
+// maxCandidates bounds the sources whose packets a latching that
+// waits for its confirmation holds. The packets of a source beyond them
+// are dropped until one of them is taken.
+const maxCandidates = 4
+
+// latching is what latch did with a packet. before is where the channel
+// sent before, and sdp the address of the SDP. latched tells that it
+// latched onto the source of the packet, and earlier holds the packets
+// of that source which waited for it, oldest first, to go on ahead of
+// this one. held tells that the packet waits for the latching or was
+// dropped by it, and is not to go on now. dropped counts the packets
+// that never go on: those that others, the sources not taken, sent
+// while the latching waited, or this one, when the latching already
+// holds the packets of as many sources as it may.
+type latching struct {
+	before, sdp netip.AddrPort
+	latched     bool
+	earlier     [][]byte
+	held        bool
+	dropped     int
+	others      []netip.AddrPort
+}
+
 // latch takes src as the address to send to, if the latching that
 // waits asks for it: NAPTLatch for any packet, NAPTRelatch for one from
 // another source than the address the channel sends to. That latching
-// is then done. latch tells where the channel sent before, the address
-// of the SDP, and whether it latched.
-func (c *channel) latch(src netip.AddrPort) (before, sdp netip.AddrPort, latched bool) {
+// is then done.
+//
+// SIMPLIFIED: H.248.37 (06/2008) 6.6.2. A channel whose relay confirms
+// latches (Relay.latchConfirmation) takes a source only after confirm
+// packets from it, rather than on the first packet, and holds those
+// packets meanwhile; they go on at once when it latches, and the
+// packets of the sources it did not take never go on. An RTCP channel
+// takes at once the source whose report carries the SSRC of the RTP
+// that its termination latched onto, which partner gives when known.
+// The first packet is the one H.248.37 latches on. A node confirms only
+// when its configuration asks it to: a party that sends a single packet
+// before it stops, such as a phone that the network has released and
+// that wakes up from a freeze and sends once before it handles the
+// BYE, then cannot take the port of a new call to the same address.
+func (c *channel) latch(src netip.AddrPort, packet []byte, partner uint32, hasPartner bool) latching {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	before = c.destination()
-	if c.latching == NAPTLatch || (c.latching == NAPTRelatch && src != before) {
-		c.latched, c.latching = src, ""
-		return before, c.remote, true
+	l := latching{before: c.destination(), sdp: c.remote}
+	if c.latching != NAPTLatch && (c.latching != NAPTRelatch || src == l.before) {
+		return l
 	}
-	return before, c.remote, false
+	held := c.candidates[src]
+	confirmed := c.confirm < 2 || len(held)+1 >= c.confirm
+	if hasPartner {
+		if ssrc, ok := rtcpSSRC(packet); ok && ssrc == partner {
+			confirmed = true
+		}
+	}
+	if !confirmed {
+		l.held = true
+		if held == nil && len(c.candidates) >= maxCandidates {
+			l.dropped = 1
+			return l
+		}
+		if c.candidates == nil {
+			c.candidates = map[netip.AddrPort][][]byte{}
+		}
+		c.candidates[src] = append(held, bytes.Clone(packet))
+		return l
+	}
+	for other, packets := range c.candidates {
+		if other != src {
+			l.dropped += len(packets)
+			l.others = append(l.others, other)
+		}
+	}
+	c.latched, c.latching, c.candidates = src, "", nil
+	c.ssrc, c.hasSSRC = rtpSSRC(packet)
+	l.latched, l.earlier = true, held
+	return l
+}
+
+// latchedSSRC is the SSRC of the RTP packet that the channel latched
+// on, if it latched on one since its latching was last asked for.
+func (c *channel) latchedSSRC() (uint32, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.ssrc, c.hasSSRC
+}
+
+// rtpSSRC reads the SSRC of an RTP packet of version 2 (RFC 3550 5.1).
+func rtpSSRC(b []byte) (uint32, bool) {
+	if len(b) < 12 || b[0]>>6 != 2 {
+		return 0, false
+	}
+	return binary.BigEndian.Uint32(b[8:12]), true
+}
+
+// rtcpSSRC reads the SSRC of the sender of the first report of an RTCP
+// packet of version 2, a sender or a receiver report (RFC 3550 6.4).
+// A compound RTCP packet starts with one of them (RFC 3550 6.1).
+func rtcpSSRC(b []byte) (uint32, bool) {
+	if len(b) < 8 || b[0]>>6 != 2 || (b[1] != 200 && b[1] != 201) {
+		return 0, false
+	}
+	return binary.BigEndian.Uint32(b[4:8]), true
 }
 
 // destination is where the channel sends: the address it latched, or

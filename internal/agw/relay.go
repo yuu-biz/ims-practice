@@ -268,6 +268,10 @@ type Relay struct {
 	notifier      *http.Client
 	store         ContextStore
 	log           *slog.Logger
+	// latchConfirmation is how many packets a source sends before a
+	// termination that waits to latch takes it (channel.latch). Below 2
+	// a termination latches on the first packet.
+	latchConfirmation int
 
 	// managed is the administrative state that the maintenance API of
 	// the node keeps for this relay (maintenance.go).
@@ -297,8 +301,12 @@ type Relay struct {
 // maxPort]. announcements are what it can play; the IMS-AGW has none.
 // store is where the relay keeps its contexts, so that a relay created
 // again under the same name finds them; nil keeps them in the memory of
-// this process, which they go with.
-func NewRelay(address netip.Addr, minPort, maxPort uint16, announcements Announcements, store ContextStore, log *slog.Logger) (*Relay, error) {
+// this process, which they go with. latchConfirmation is how many
+// packets a source sends before a termination that waits to latch takes
+// it; below 2 a termination latches on the first packet, as H.248.37
+// says (channel.latch). The terminations of the stored contexts latch
+// so too.
+func NewRelay(address netip.Addr, minPort, maxPort uint16, announcements Announcements, store ContextStore, latchConfirmation int, log *slog.Logger) (*Relay, error) {
 	if minPort == 0 || maxPort < minPort {
 		return nil, fmt.Errorf("agw: port range %d-%d", minPort, maxPort)
 	}
@@ -307,7 +315,7 @@ func NewRelay(address netip.Addr, minPort, maxPort uint16, announcements Announc
 	}
 	r := &Relay{
 		address: address, ports: newPortPool(minPort, maxPort), announcements: announcements,
-		notifier: &http.Client{Timeout: RequestTimeout}, store: store, log: log, contexts: map[string]*relayContext{},
+		notifier: &http.Client{Timeout: RequestTimeout}, store: store, latchConfirmation: latchConfirmation, log: log, contexts: map[string]*relayContext{},
 		held: map[uint16]*heldPair{}, unbound: map[uint16]bool{},
 	}
 	// A context ID from before a restart must not name a new context,
@@ -811,7 +819,7 @@ func (r *Relay) listen(port uint16) (*channel, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &channel{conn: conn, local: netip.AddrPortFrom(r.address, port)}, nil
+	return &channel{conn: conn, local: netip.AddrPortFrom(r.address, port), confirm: r.latchConfirmation}, nil
 }
 
 // summary is the local RTP address of each termination, and counts

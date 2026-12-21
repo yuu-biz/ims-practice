@@ -184,7 +184,16 @@ type AGW struct {
 	// MinPort and MaxPort bound the RTP ports. A fixed range lets the
 	// ports be published from a container to the host.
 	MinPort, MaxPort uint16
+	// LatchConfirmation is how many packets a source sends before a
+	// termination that waits to latch takes it. Zero, the default,
+	// latches on the first packet, as H.248.37 (06/2008) 6.6.2 says.
+	LatchConfirmation int
 }
+
+// maxLatchConfirmation bounds LatchConfirmation: ten packets are 200 ms
+// of audio at the 20 ms of a packet that the relay holds back from the
+// party until it latches.
+const maxLatchConfirmation = 10
 
 // MediaGateway is the media gateway side of H.248 in front of a media
 // relay: the IMS-AGW of Iq (TS 29.334).
@@ -213,6 +222,7 @@ type rawAGW struct {
 		Min uint16 `yaml:"min"`
 		Max uint16 `yaml:"max"`
 	} `yaml:"rtp_ports"`
+	LatchConfirmation int `yaml:"latch_confirmation"`
 }
 
 type rawMediaGateway struct {
@@ -257,7 +267,10 @@ func (raw *rawAGW) validate(allowH248 bool) (AGW, error) {
 	if raw.RTPPorts.Min == 0 || raw.RTPPorts.Max < raw.RTPPorts.Min+3 {
 		return AGW{}, fmt.Errorf("rtp_ports: %d-%d must hold at least two even ports", raw.RTPPorts.Min, raw.RTPPorts.Max)
 	}
-	c.RTPAddress, c.MinPort, c.MaxPort = addr, raw.RTPPorts.Min, raw.RTPPorts.Max
+	if n := raw.LatchConfirmation; n == 1 || n < 0 || n > maxLatchConfirmation {
+		return AGW{}, fmt.Errorf("latch_confirmation: %d must be 0, which latches on the first packet, or from 2 to %d packets", n, maxLatchConfirmation)
+	}
+	c.RTPAddress, c.MinPort, c.MaxPort, c.LatchConfirmation = addr, raw.RTPPorts.Min, raw.RTPPorts.Max, raw.LatchConfirmation
 	return c, nil
 }
 

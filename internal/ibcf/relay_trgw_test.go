@@ -28,7 +28,7 @@ import (
 // relay chose.
 func TestTheMediaRelayAsTheTrGW(t *testing.T) {
 	minPort, maxPort := rtptest.PortRange(t, 8)
-	relay, err := agw.NewRelay(netip.MustParseAddr("127.0.0.1"), minPort, maxPort, nil, nil, slog.New(slog.DiscardHandler))
+	relay, err := agw.NewRelay(netip.MustParseAddr("127.0.0.1"), minPort, maxPort, nil, nil, 0, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestTheMediaRelayAsTheTrGW(t *testing.T) {
 // address of the new SDP, also after it has received from the MRFP.
 func TestTrGWCoreSendsToTheNewPartyOfTheHomeNetwork(t *testing.T) {
 	minPort, maxPort := rtptest.PortRange(t, 4)
-	relay, err := agw.NewRelay(netip.MustParseAddr("127.0.0.1"), minPort, maxPort, nil, nil, slog.New(slog.DiscardHandler))
+	relay, err := agw.NewRelay(netip.MustParseAddr("127.0.0.1"), minPort, maxPort, nil, nil, 0, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func TestTrGWCoreSendsToTheNewPartyOfTheHomeNetwork(t *testing.T) {
 // the new port, though the last packet came from the old one.
 func TestTrGWPeerSendsToTheNewAddressOfThePeer(t *testing.T) {
 	minPort, maxPort := rtptest.PortRange(t, 4)
-	relay, err := agw.NewRelay(netip.MustParseAddr("127.0.0.1"), minPort, maxPort, nil, nil, slog.New(slog.DiscardHandler))
+	relay, err := agw.NewRelay(netip.MustParseAddr("127.0.0.1"), minPort, maxPort, nil, nil, 0, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +193,7 @@ func TestTrGWPeerSendsToTheNewAddressOfThePeer(t *testing.T) {
 // the peer came from the new one.
 func TestTrGWPeerGoesBackWhenTheMoveOfThePeerFails(t *testing.T) {
 	minPort, maxPort := rtptest.PortRange(t, 4)
-	relay, err := agw.NewRelay(netip.MustParseAddr("127.0.0.1"), minPort, maxPort, nil, nil, slog.New(slog.DiscardHandler))
+	relay, err := agw.NewRelay(netip.MustParseAddr("127.0.0.1"), minPort, maxPort, nil, nil, 0, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +256,7 @@ func TestTrGWPeerFollowsTheSDPAfterARestart(t *testing.T) {
 	store := agw.NewMemoryContextStore()
 	serve := func() (*agw.Relay, *httptest.Server) {
 		t.Helper()
-		relay, err := agw.NewRelay(netip.MustParseAddr("127.0.0.1"), minPort, maxPort, nil, store, slog.New(slog.DiscardHandler))
+		relay, err := agw.NewRelay(netip.MustParseAddr("127.0.0.1"), minPort, maxPort, nil, store, 0, slog.New(slog.DiscardHandler))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -329,7 +329,7 @@ func sendRTP(t *testing.T, from *net.UDPConn, to netip.AddrPort, payload []byte)
 // the address that the peer offered.
 func TestTrGWKeepsTheOtherStreamsOfTheOffer(t *testing.T) {
 	minPort, maxPort := rtptest.PortRange(t, 4)
-	relay, err := agw.NewRelay(netip.MustParseAddr("127.0.0.1"), minPort, maxPort, nil, nil, slog.New(slog.DiscardHandler))
+	relay, err := agw.NewRelay(netip.MustParseAddr("127.0.0.1"), minPort, maxPort, nil, nil, 0, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -372,7 +372,7 @@ func TestTrGWKeepsTheOtherStreamsOfTheOffer(t *testing.T) {
 // contexts, reaches nobody.
 func TestTrGWPassesAPeerThatSendsFromAnotherAddress(t *testing.T) {
 	minPort, maxPort := rtptest.PortRange(t, 4)
-	relay, err := agw.NewRelay(netip.MustParseAddr("127.0.0.1"), minPort, maxPort, nil, nil, slog.New(slog.DiscardHandler))
+	relay, err := agw.NewRelay(netip.MustParseAddr("127.0.0.1"), minPort, maxPort, nil, nil, 0, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}

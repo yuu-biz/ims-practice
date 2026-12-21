@@ -566,6 +566,18 @@ agw:
 	if _, err := Parse(strings.NewReader(bad)); err == nil {
 		t.Error("an unspecified rtp_address was accepted")
 	}
+	if cfg.AGW.LatchConfirmation != 0 {
+		t.Errorf("latch_confirmation left out = %d, want 0, which latches on the first packet", cfg.AGW.LatchConfirmation)
+	}
+	confirming, err := Parse(strings.NewReader(yaml + "  latch_confirmation: 3\n"))
+	if err != nil || confirming.AGW.LatchConfirmation != 3 {
+		t.Errorf("latch_confirmation: 3 gave %+v, %v", confirming.AGW, err)
+	}
+	for _, n := range []string{"1", "-1", "11"} {
+		if _, err := Parse(strings.NewReader(yaml + "  latch_confirmation: " + n + "\n")); err == nil || !strings.Contains(err.Error(), "latch_confirmation") {
+			t.Errorf("latch_confirmation: %s: err = %v", n, err)
+		}
+	}
 }
 
 // TestParseMRFP: the mrfp role is a media node as for agw, with
