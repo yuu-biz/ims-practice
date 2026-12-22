@@ -41,6 +41,8 @@ AI エージェント（Claude Code、Codex、Cursor など）がこのリポジ
 
 冗長構成は、CI の 2 つのジョブが並んで確かめます。どちらも `deploy/redundancy/` のオーバーライド用のファイルを重ねた構成です。`e2e-redundancy-registration-sms` は登録と SMS のスクリプトを実行し、S-CSCF が登録を保存先に置いていることを読みます。`e2e-redundancy-call-mrf` は通話と MRF のスクリプトを実行し、MRFC と MRFP が会議とコンテキストを保存先に置いていることを読みます。保存先を読む確認は `scripts/redundancy-scscf-store.sh` と `scripts/redundancy-mrf-store.sh` にあり、手元でも同じものを実行できます。
 
+検証用のプロファイル（`deploy/verification/`。メディア中継ノードの `latch_confirmation` を 5 にした構成）は、CI の `e2e-verification` が `scripts/e2e-call.sh` で確かめます。このスクリプトの UE は NAT の内側にいないので、確かめるのは構成が起動して通話できることだけです。
+
 ある変更でどのスクリプトを実行し、どの pcap を読めばよいかは、`python3 scripts/ci_changes.py --explain` が表示します（下の「Docker が使えない環境」）。
 
 ## ビルドと試験のコマンド
