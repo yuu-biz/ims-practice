@@ -1,0 +1,29 @@
+# The media relay latches only onto a source that has sent 5 packets, for
+# checking that the media of one call never reaches another. This file
+# goes on top of compose.yaml, from the root of the repository:
+#
+#   docker compose -f compose.yaml -f deploy/verification/verification.yaml up -d --build
+#
+# or, so that every later "docker compose" of the same shell takes both
+# files:
+#
+#   export COMPOSE_FILE=compose.yaml:deploy/verification/verification.yaml COMPOSE_PATH_SEPARATOR=:
+#
+# It gives the media relay its file from deploy/verification in place of
+# the one from deploy/compose: the same configuration with
+# latch_confirmation set. compose.yaml alone keeps the latch on the first
+# packet of H.248.37 (06/2008) 6.6.2.
+#
+# Only the calls of a UE behind NAT change, since the relay latches
+# towards such a UE only. deploy/verification/agw.yaml says what those
+# calls lose, and for which media the value is meant: PCMU with a ptime
+# of 20 ms, and not AMR-WB with DTX.
+#
+# deploy/redundancy and deploy/h248 give the relay a file of their own
+# too. On top of one of them, the file named last would take the place of
+# the other, so use this one with compose.yaml alone.
+
+services:
+  agw:
+    volumes:
+      - ./deploy/verification/agw.yaml:/etc/ims/node.yaml:ro

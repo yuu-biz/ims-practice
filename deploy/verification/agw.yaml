@@ -1,0 +1,47 @@
+# The media relay that waits for several packets of one source before it
+# latches. It is the file of the same name in deploy/compose with
+# latch_confirmation added, which deploy/verification/verification.yaml
+# mounts in that file's place.
+# Media relay in the IMS-AGW role (TS 23.334). The P-CSCF controls
+# it over a small HTTP API, and RTP flows through it.
+node: agw
+roles: [agw]
+home_domain: ims.mnc001.mcc001.3gppnetwork.org
+agw:
+  control: 0.0.0.0:8080
+  rtp_address: 172.28.0.50
+  # compose.yaml publishes this range on the host, port for port, so
+  # that a softphone on the host can reach it.
+  rtp_ports:
+    min: 40000
+    max: 40039
+  # Latch onto a source once it has sent 5 packets, rather than on the
+  # first packet as H.248.37 (06/2008) 6.6.2 says. A phone of a call
+  # already released that sends up to 4 packets, from the address of a
+  # new party behind the same NAT, then does not take the latch of the
+  # new call; one that sends 5 or more before that party does takes it.
+  #
+  # The value is meant for UEs that send PCMU with a ptime of 20 ms, and
+  # it costs the calls of a UE behind NAT some audio:
+  #
+  # - What the UE sends reaches the other party up to (5 - 1) x ptime
+  #   late, 80 ms at 20 ms. The ue of this project has no jitter buffer,
+  #   so its player stays that late until the call ends. At a ptime of
+  #   60 ms it is 240 ms, and at 240 ms almost a second.
+  # - What the other party sends before the latch goes to the address in
+  #   the SDP of the UE, which is behind the NAT, and is lost: about the
+  #   first 80 ms of the call at 20 ms.
+  #
+  # Do not use it with AMR-WB and DTX. A UE that is silent sends one
+  # packet every 160 ms, so the count takes several times as long.
+  latch_confirmation: 5
+
+# The maintenance listener: the maintenance API under /maintenance/v1/,
+# through which an operator takes this media relay out of service, and
+# /metrics for Prometheus to scrape. The relay counts no measurement of
+# its own, so that page is empty, and the target shows as up. No
+# specification gives a port for the listener; 8085 is this project's
+# choice. The API asks for no password, so the port is not published
+# outside the network of the IMS nodes.
+maintenance:
+  listen: 0.0.0.0:8085
