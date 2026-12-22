@@ -804,7 +804,7 @@ agw:
 
 値は 2 から 10 までのパケットの数です。書かないか 0 にすると、ノードは最初のパケットにラッチします。設定すると、次のことが変わります。
 
-- **ラッチは数がそろうまで待ちます。** ラッチ、またはラッチし直しを待つターミネーションは、どれか 1 つの送り元から `latch_confirmation` 個のパケットが届くまで、送り元ごとにパケットを送らずに持っておきます。数がそろうと、その送り元にラッチし、持っておいたその送り元のパケットを古い順にすぐ送ります。相手の音声は欠けませんが、パケットは 20 ms ごとに届くので、数を 3 にすると最初のパケットは最大 40 ms 遅れて送られます。
+- **ラッチは数がそろうまで待ちます。** ラッチ、またはラッチし直しを待つターミネーションは、どれか 1 つの送り元から `latch_confirmation` 個のパケットが届くまで、送り元ごとにパケットを送らずに持っておきます。数がそろうと、その送り元にラッチし、持っておいたその送り元のパケットを古い順にすぐ送ります。相手が送る音声は欠けませんが、パケットは 20 ms ごとに届くので、数を 3 にすると最初のパケットは最大 40 ms 遅れて送られます。
 - **ほかの送り元のパケットは通りません。** ラッチを待つあいだにほかの送り元が送ったパケットは、どこにも送りません。中継ノードは警告 `dropped the packets of sources that the latching did not take` をログに出し、その数を数えます。上の動き出した電話機のように、1 回送って止まる電話機は、ポートを取れません。
 - **持っておくパケットには上限があります。** ターミネーションは、RTP と RTCP のポートごとに、4 つまでの送り元のパケットを、合わせて 64 キロバイト まで持ちます。新しい送り元のパケットが入りきらないときは、最後に届いてから一番時間がたった送り元を外し、持っていたそのパケットを捨てて数えます。ラッチを待つあいだに最初に外したときは、警告 `let a source go whose packets the latching held, for want of room` をログに出します。呼の相手は 20 ms ごとに送るので、外れるのは 1 回送って止まった送り元のほうで、相手はラッチを取れます。この網の SDP で使える最も長いパケット時間でも、パケットは 2 キロバイト 未満なので、相手のパケットは十分に入ります。同じ送り元が持っているパケットと合わせて入りきらないパケットは捨てます。
 - **ラッチを求め直すと、持っていたパケットは捨てます。** P-CSCF がラッチを止める、またはラッチし直すことを求めたときは、ラッチが持っていたパケットを捨てて数えます。
@@ -814,6 +814,28 @@ agw:
 - **SDP のポートは使いません。** 中継ノードは送り元ごとにパケットを数えるので、ポートを書き換える NAT の内側の UE も、これまでどおりラッチされます。
 
 この設定でも止められないのは、BYE が届かないために、網が解放した呼のパケットを送り続ける電話機です。この電話機は 20 ms ごとにパケットを送るので、新しい呼の相手より先に送り始めると、先に数がそろいます。止めるには、その電話機の呼を終えるしかありません。
+
+### 検証用のプロファイルで有効にする
+
+`compose.yaml` の中継ノードは、最初のパケットにラッチします。`deploy/verification/verification.yaml` は、同じ設定に `latch_confirmation: 5` の 1 行だけを追加したファイルを中継ノードに渡します。複数の UE が同じ NAT の内側にいるときに、ある呼のメディアが別の呼に届かないことを確かめるために使います。
+
+```sh
+export COMPOSE_FILE=compose.yaml:deploy/verification/verification.yaml COMPOSE_PATH_SEPARATOR=:
+docker compose up -d --build
+```
+
+変数を設定したまま片付け、そのあとで変数を外します。
+
+```sh
+docker compose --profile ue down -v --remove-orphans
+unset COMPOSE_FILE COMPOSE_PATH_SEPARATOR
+```
+
+このプロファイルは、UE シミュレータのように ptime 20 ms の PCMU を送る UE を前提にしています。中継ノードがラッチするのは NAT の内側の UE に向いた側だけなので、変わるのは NAT の内側の UE の呼だけです。数を N とすると、次のように変わります。
+
+- **NAT の内側の UE へ向かう音声は、冒頭が欠けます。** 中継ノードは、ラッチするまで、この音声を UE の SDP のアドレスへ送ります。そのアドレスは NAT の内側にあるので、音声は遅れるのではなく失われます。N = 5 で ptime が 20 ms のとき、呼の冒頭の約 80 ms が欠けます。アーリーメディアのように、呼の最初の音を確かめるときには、このプロファイルを使いません。
+- **NAT の内側の UE からの音声は、呼の終わりまで遅れます。** 最初のパケットは、残りのパケットがそろうまで最大 (N - 1) × ptime 待ちます。N = 5 で ptime が 20 ms なら 80 ms です。受け取る UE シミュレータにはジッタバッファが無いので、届いた順に鳴らすプレーヤーは遅れを取り戻せません。遅れは ptime に比例し、N = 5 では、ptime が 60 ms なら 240 ms、240 ms なら 960 ms です。
+- **DTX を使う AMR-WB とは、一緒に使いません。** 無音のあいだ、UE は 160 ms ごとに 1 パケットしか送りません。呼が無音で始まると、数がそろうまでに何倍もの時間がかかり、音声の遅れもさらに大きくなります。
 
 `internal/agw` の試験 `TestAConfirmingRelayIgnoresASingleStalePacket`、`TestRTCPLatchesOnTheSSRCOfTheLatchedRTP`、`TestRTCPWithoutRTPLatchesAfterTheCount`、`TestRelatchConfirmsTheNewSourceToo`、`TestARecreatedRelayConfirmsItsLatches`、`TestANewSourceTakesThePlaceOfTheOneHeardLeastRecently`、`TestALatchHoldsNoMoreThanMaxHeldBytes`、`TestAChangeOfTheLatchingCountsWhatItDrops` が、これらの流れを動かします。
 

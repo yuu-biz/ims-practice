@@ -785,7 +785,7 @@ agw:
 
 The value is a number of packets from 2 to 10. Left out, or 0, the node latches on the first packet. Setting it changes the following:
 
-- **A latch waits for the count.** A termination that waits to latch, or to latch again, holds the packets of each source, unsent, until one source has sent `latch_confirmation` packets. It then latches onto that source, and passes the held packets of it on at once, oldest first. Nothing of the party is lost, but the first of its packets go on up to 40 ms later with a count of 3, since packets come every 20 ms.
+- **A latch waits for the count.** A termination that waits to latch, or to latch again, holds the packets of each source, unsent, until one source has sent `latch_confirmation` packets. It then latches onto that source, and passes the held packets of it on at once, oldest first. Nothing that the party sends is lost, but the first of its packets go on up to 40 ms later with a count of 3, since packets come every 20 ms.
 - **The other sources get nothing through.** The packets that other sources sent while the latch waited are never passed on. The relay logs a warning, `dropped the packets of sources that the latching did not take`, and counts them. A phone that sends once and stops, as the woken phone above does, so never takes the port.
 - **The held packets have bounds.** A termination holds the packets of up to 4 sources, and up to 64 kilobytes of packets in all, for each of its RTP and RTCP ports. When a packet of a new source finds no room, the relay lets go of the source that it heard from least recently, drops its held packets, and counts them; it logs a warning, `let a source go whose packets the latching held, for want of room`, the first time it does so while the latch waits. The party of the call sends every 20 ms, so the sources that sent once and stopped are the ones let go, and the party still gets the latch. The packets of the largest packet time of an SDP of this network are under 2 kilobytes, so the party's packets fit many times over. A packet that does not fit with the held packets of its own source is dropped.
 - **A new request for latching drops what is held.** When the P-CSCF asks the termination to stop latching or to latch again, the packets that the latch held are dropped and counted.
@@ -795,6 +795,28 @@ The value is a number of packets from 2 to 10. Left out, or 0, the node latches 
 - **The port of the SDP plays no part.** The relay counts packets by their source, so a UE behind a NAT that changes the port gets its latch as before.
 
 What it does not stop is a phone that goes on sending for a call that the network has released, because the BYE never reaches it. Such a phone sends a packet every 20 ms, so if it starts before the party of a new call, it reaches the count first. Only the end of its own call stops it.
+
+### Turn it on with the verification profile
+
+The relay of `compose.yaml` latches on the first packet. `deploy/verification/verification.yaml` gives it the same configuration with one line added, `latch_confirmation: 5`. Use it to check that the media of one call never reaches another when several UEs share a NAT:
+
+```sh
+export COMPOSE_FILE=compose.yaml:deploy/verification/verification.yaml COMPOSE_PATH_SEPARATOR=:
+docker compose up -d --build
+```
+
+Clean up with the variables still set, then unset them:
+
+```sh
+docker compose --profile ue down -v --remove-orphans
+unset COMPOSE_FILE COMPOSE_PATH_SEPARATOR
+```
+
+The profile is for UEs that send PCMU with a ptime of 20 ms, as the UE simulator does. Only the calls of a UE behind NAT change, since the relay latches towards such a UE only. With a count of N, they change as follows:
+
+- **The voice towards the UE behind NAT loses its start.** Until the relay latches, it sends that voice to the address in the SDP of the UE, which is behind the NAT, so the voice is lost, not late. With N = 5 and a ptime of 20 ms, about the first 80 ms of the call are missing. Do not use the profile to check the first sound of a call, such as early media.
+- **The voice from the UE behind NAT stays late until the call ends.** The first packet waits for the others, up to (N - 1) × ptime: 80 ms with N = 5 and a ptime of 20 ms. The UE simulator that receives them has no jitter buffer, so a player that plays the packets in the order they came never catches up. The delay grows with the ptime: with N = 5 it is 240 ms at 60 ms, and 960 ms at 240 ms.
+- **AMR-WB with DTX does not fit the profile.** In silence, such a UE sends one packet every 160 ms, so when a call starts with silence, the count takes several times as long, and the voice stays later still.
 
 The tests `TestAConfirmingRelayIgnoresASingleStalePacket`, `TestRTCPLatchesOnTheSSRCOfTheLatchedRTP`, `TestRTCPWithoutRTPLatchesAfterTheCount`, `TestRelatchConfirmsTheNewSourceToo`, `TestARecreatedRelayConfirmsItsLatches`, `TestANewSourceTakesThePlaceOfTheOneHeardLeastRecently`, `TestALatchHoldsNoMoreThanMaxHeldBytes` and `TestAChangeOfTheLatchingCountsWhatItDrops` of `internal/agw` run these flows.
 
