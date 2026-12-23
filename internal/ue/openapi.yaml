@@ -445,7 +445,7 @@ components:
       type: object
       properties:
         reject_status:
-          description: The status that turns a ringing call down; 603 without it.
+          description: The status that turns a ringing call down; 486 (Busy Here) without it.
           type: integer
           minimum: 400
           maximum: 699

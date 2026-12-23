@@ -2100,7 +2100,7 @@ steps:
 - 未登録の利用者にも、MMTel AS を呼ぶ iFC があります。LIA は DIAMETER_UNREGISTERED_SERVICE（2003）になります。I-CSCF が選んだ S-CSCF は、AS が INVITE を送り返したところで 480 を返します。
 - 存在しない番号には ENUM のレコードがありません。このプロジェクトには BGCF が無いので、S-CSCF が 404 で応答します。
 - 応答を作ったノードは、その応答を運ぶ最初のパケットの送信元で分かります。AS は受け取った応答を自分のダイアログにコピーするので、AS より先を探します。
-- 応答の前に発信者が切ると、UE 1 は CANCEL を送ります。CANCEL は INVITE と同じノードを 1 区間ずつ進み、各区間の INVITE は 487 Request Terminated で終わります。鳴っている間に着信側の利用者が切ると、UE 2 は 603 Decline で断ります。
+- 応答の前に発信者が切ると、UE 1 は CANCEL を送ります。CANCEL は INVITE と同じノードを 1 区間ずつ進み、各区間の INVITE は 487 Request Terminated で終わります。鳴っている間に着信側の利用者が切ると、UE 2 は 486 Busy Here で断ります（IR.92 2.2.4）。
 
 > 手順書 [「発信する」](../../../docs/guide/ja/call.md#発信する)、[3](../../../docs/guide/ja/call.md#3-s-cscf-が番号を-sip-uri-に変える)、[5](../../../docs/guide/ja/call.md#5-i-cscf-が着信者の所在を-hss-に問い合わせるlir-と-lia)。TS 29.228 6.1.4.1。TS 24.229 5.4.3.3。
 

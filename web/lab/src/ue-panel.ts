@@ -128,11 +128,12 @@ function describeStatus(status: number): string {
 
 // What the hang-up button sends, by RFC 3261: CANCEL for an outgoing
 // call that is not answered (9.1), a final response for an incoming call
-// that rings, BYE for an answered call (15.1.1).
+// that rings, BYE for an answered call (15.1.1). The final response is
+// 486 (Busy Here), for a user who turns the call down (IR.92 2.2.4).
 export function hangUpEffect(call: UECall): string {
   if (call.state === "active") return "sends BYE";
   if (call.direction === "outgoing") return "sends CANCEL";
-  return "declines with 603";
+  return "declines with 486";
 }
 
 export function describeCall(call: UECall | null): string {

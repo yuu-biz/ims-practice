@@ -34,7 +34,7 @@ import (
 //	                      other goes on hold (TS 24.615 4.5.5.3.3)
 //	POST /hangup          {"reject_status": n, "call_id": id}: end the
 //	                      call in the foreground, or the call with that
-//	                      Call-ID; reject_status is 603 when left out
+//	                      Call-ID; reject_status is 486 when left out
 //	PUT  /answer-policy   {"mode": "auto"|"reject"|"manual",
 //	                       "ring_seconds": n, "reject_status": n}
 //	GET  /events          the Status on each change, short messages
@@ -274,9 +274,11 @@ func (p *Phone) postHangUp(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	// RFC 3261 21.6.2: 603 (Decline) says that the user does not wish to
-	// take the call.
-	reject := 603
+	// A user who turns a ringing call down sets User Determined User Busy
+	// (TS 22.030 6.4.2.3), for which the UE sends 486 (Busy Here) (IR.92
+	// 2.2.4). The 486 also has the MMTel AS divert the call when CFB is
+	// active (TS 24.604 4.5.2.6.3), which 603 (Decline) would not.
+	reject := 486
 	if req.RejectStatus != 0 {
 		if !isRejectStatus(req.RejectStatus) {
 			writeError(w, http.StatusBadRequest, fmt.Errorf("reject_status %d is not a status from 400 to 699", req.RejectStatus))

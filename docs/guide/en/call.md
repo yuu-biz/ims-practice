@@ -316,7 +316,7 @@ The call test of `scripts/e2e-call.sh` ends with a call over this path, wherever
    curl -X POST -H 'Content-Type: application/json' localhost:8090/hangup
    ```
 
-   A hang-up sends a BYE once the call is answered, and a CANCEL while it rings. On the callee's side, a hang-up while the call rings turns it down with 603 (Decline), or with the `reject_status` in the body.
+   A hang-up sends a BYE once the call is answered, and a CANCEL while it rings. On the callee's side, a hang-up while the call rings turns it down with 486 (Busy Here), or with the `reject_status` in the body. A user who turns a call down sets User Determined User Busy (UDUB), for which IR.92 2.2.4 has the UE send 486.
 
    A call that rings for more than a minute gets a 180 (Ringing) every minute, so that no proxy gives up on the INVITE (RFC 3261 13.3.1.1). A UE that stops while a call rings turns it down with 480 (Temporarily Unavailable).
 

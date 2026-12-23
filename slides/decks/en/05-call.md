@@ -2101,7 +2101,7 @@ steps:
 - An unregistered user still has an iFC that calls the MMTel AS. The LIA says DIAMETER_UNREGISTERED_SERVICE (2003). The S-CSCF that the I-CSCF picks answers 480 once the AS sends the INVITE back.
 - An unknown number has no ENUM record. This project has no BGCF, so the S-CSCF answers 404.
 - Which node made a response: the source address of the first packet that carries it. The AS copies each response onto its own dialog, so look beyond the AS.
-- When the caller hangs up before the answer, UE 1 sends CANCEL. The CANCEL goes hop by hop over the nodes of the INVITE, and the INVITE of each hop ends with 487 Request Terminated. When the callee's user hangs up while it rings, UE 2 declines with 603 Decline.
+- When the caller hangs up before the answer, UE 1 sends CANCEL. The CANCEL goes hop by hop over the nodes of the INVITE, and the INVITE of each hop ends with 487 Request Terminated. When the callee's user hangs up while it rings, UE 2 turns the call down with 486 Busy Here (IR.92 2.2.4).
 
 > Guide: ["Make a call"](../../../docs/guide/en/call.md#make-a-call), [3](../../../docs/guide/en/call.md#3-the-s-cscf-turns-the-number-into-a-sip-uri), [5](../../../docs/guide/en/call.md#5-the-i-cscf-asks-the-hss-where-the-callee-is-lir-and-lia). TS 29.228 6.1.4.1. TS 24.229 5.4.3.3.
 
