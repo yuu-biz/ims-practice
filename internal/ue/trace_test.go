@@ -493,6 +493,9 @@ func TestTheCSCFsRecordTheSignallingOfTheirTargets(t *testing.T) {
 	at := g.stack.LocalAddr()
 	ipsmgw.Store(&at)
 	core.mu.Lock()
+	// An earlier run of the test in this process (-count) left the
+	// addresses of its nodes, whose ports a UE of this run may have now.
+	clear(core.nodes)
 	n.dns.mu.Lock()
 	for name, at := range n.dns.hosts {
 		if !strings.HasPrefix(name, "pcscf") {
@@ -631,7 +634,7 @@ func (n tracer) check(t *testing.T, want []recording, got []tracefile.File) {
 			}
 			s := r.held[i]
 			if iface, _ := n.recorded(s); m.Interface != iface || !bytes.Equal(m.Raw, zeroed(s.wire)) || m.Time.Sub(s.time).Abs() >= time.Millisecond {
-				t.Errorf("message %d of the file of the %s of %s for %s is %s %s at %s, want %s", i+1, n.sender, r.ref, r.start, m.Interface, name, m.Time, s)
+				t.Errorf("message %d of the file of the %s of %s for %s is %s %s at %s, want %s %s", i+1, n.sender, r.ref, r.start, m.Interface, name, m.Time, iface, s)
 			}
 			sawKeys = sawKeys || bytes.Contains(m.Raw, []byte(`ck="000000`))
 			sawStamped = sawStamped || s.stamped
