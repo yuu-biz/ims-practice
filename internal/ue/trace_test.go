@@ -95,7 +95,12 @@ type wire struct {
 
 func (w *wire) observe(c sip.Capture) {
 	m := c.Message
-	s := seen{sent: c.Sent, time: c.Time, wire: bytes.Clone(c.Wire), callID: m.Get("Call-ID"), request: m.IsRequest(),
+	// The recorder orders the messages by the wall clock, which is all
+	// that its store and the file hold. Compare would take the monotonic
+	// clock of c.Time, which time.Now reads after the wall clock: when two
+	// goroutines each take a message at the same moment, the two clocks
+	// may order the messages differently. Round(0) leaves the wall clock.
+	s := seen{sent: c.Sent, time: c.Time.Round(0), wire: bytes.Clone(c.Wire), callID: m.Get("Call-ID"), request: m.IsRequest(),
 		status: m.StatusCode, to: m.Get("To"), called: m.Get("P-Called-Party-ID"), transport: c.Transport,
 		stamped: !c.Sent && m.IsRequest() && !bytes.Equal(c.Wire, m.Bytes())}
 	s.cseq, _ = sip.ParseCSeq(m.Get("CSeq"))
@@ -232,7 +237,7 @@ func (n tracer) expected(all []seen, targets map[string]tracefile.TraceReference
 	}
 	var recordings []recording
 	for _, call := range byCall {
-		slices.SortFunc(call, func(a, b seen) int { return a.time.Compare(b.time) })
+		slices.SortStableFunc(call, func(a, b seen) int { return a.time.Compare(b.time) })
 		started := map[string]bool{}
 		for _, s := range call {
 			if !s.starts() {
@@ -612,6 +617,7 @@ func (n tracer) check(t *testing.T, want []recording, got []tracefile.File) {
 			continue
 		}
 		delete(byKey, r.key())
+		orderTies(r.held, f.Session.Messages)
 		var described, expect []string
 		for _, s := range r.held {
 			iface, _ := n.recorded(s)
@@ -643,6 +649,42 @@ func (n tracer) check(t *testing.T, want []recording, got []tracefile.File) {
 	}
 	if !sawStamped {
 		t.Errorf("no file of the %s holds a request whose wire differs from the message", n.sender)
+	}
+}
+
+// orderTies puts the messages of held that the node took at the very
+// same time in the order in which the file holds them: nothing tells
+// which of them crossed the wire first. The others keep their places.
+func orderTies(held []seen, file []tracefile.Message) {
+	for i := 0; i < min(len(held), len(file)); i++ {
+		for j := i; j < len(held) && held[j].time.Equal(held[i].time); j++ {
+			if held[j].sent == (file[i].Initiator.Type != "") && bytes.Equal(file[i].Raw, zeroed(held[j].wire)) {
+				held[i], held[j] = held[j], held[i]
+				break
+			}
+		}
+	}
+}
+
+// TestOrderTiesMovesOnlyMessagesOfOneTime: two messages of the same time
+// follow the file, and two of different times stay in the order of time,
+// so that a file that swaps those still fails the comparison.
+func TestOrderTiesMovesOnlyMessagesOfOneTime(t *testing.T) {
+	at := time.Now().Round(0)
+	file := []tracefile.Message{{Raw: []byte("200")}, {Raw: []byte("CANCEL")}}
+	for _, tc := range []struct {
+		name  string
+		apart time.Duration
+		first string
+	}{
+		{"the same time", 0, "200"},
+		{"a nanosecond apart", time.Nanosecond, "CANCEL"},
+	} {
+		held := []seen{{time: at, wire: []byte("CANCEL")}, {time: at.Add(tc.apart), wire: []byte("200")}}
+		orderTies(held, file)
+		if got := string(held[0].wire); got != tc.first {
+			t.Errorf("%s: %s comes first, want %s", tc.name, got, tc.first)
+		}
 	}
 }
 
