@@ -335,7 +335,7 @@ P-CSCF はブリッジのゲートウェイ 172.28.0.1 から来た UE を見分
    curl -X POST -H 'Content-Type: application/json' localhost:8090/hangup
    ```
 
-   切断すると、応答の後なら BYE を、鳴っている間なら CANCEL を送ります。着信側で鳴っている間に切断すると、603（Decline）で断ります。要求の本文に `reject_status` を書くと、その応答コードで断ります。
+   切断すると、応答の後なら BYE を、鳴っている間なら CANCEL を送ります。着信側で鳴っている間に切断すると、486（Busy Here）で断ります。要求の本文に `reject_status` を書くと、その応答コードで断ります。利用者が着信を断る操作は User Determined User Busy（UDUB）に当たり、IR.92 2.2.4 はこのとき 486 を返すことを UE に求めています。
 
    1 分より長く鳴り続ける通話では、UE が 1 分ごとに 180（Ringing）を送り、プロキシが INVITE を打ち切らないようにします（RFC 3261 13.3.1.1）。鳴っている間に UE を止めると、UE は 480（Temporarily Unavailable）で着信を断ります。
 

@@ -615,6 +615,28 @@ func TestCFBThroughTheIMS(t *testing.T) {
 	diverted(t, readAll(t, out), ic, "486")
 }
 
+// TestCFBWhenTheUserTurnsTheCallDown: the user of the served UE hangs up
+// while the call rings, which sets User Determined User Busy and so
+// invokes CFB (TS 22.030 6.4.2.3, IR.92 2.2.4).
+func TestCFBWhenTheUserTurnsTheCallDown(t *testing.T) {
+	n := startNetwork(t, nil)
+	caller, target := n.subscriber(1, true), n.subscriber(3, true)
+	n.subscriber(2, false).set(ue.CFB, target.tel)
+	served, party := n.phone(2, 440)
+	served.SetAnswerPolicy(ue.AnswerPolicy{Mode: ue.AnswerManual})
+	out := caller.invite(party.tel)
+	awaitStatus(t, served, "ringing", func(s ue.Status) bool { return s.Call != nil && s.Call.State == ue.CallRinging })
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest(http.MethodPost, "/hangup", nil)
+	r.Header.Set("Content-Type", "application/json")
+	served.Handler().ServeHTTP(w, r)
+	if w.Code/100 != 2 {
+		t.Fatalf("POST /hangup got %d: %s", w.Code, w.Body)
+	}
+	ic := target.answer()
+	diverted(t, readAll(t, out), ic, "486")
+}
+
 func TestCFNRThroughTheIMS(t *testing.T) {
 	// The no reply timer fires at once; the test does not wait the 20 s.
 	n := startNetwork(t, func(_ time.Duration, f func()) func() bool { return time.AfterFunc(10*time.Millisecond, f).Stop })

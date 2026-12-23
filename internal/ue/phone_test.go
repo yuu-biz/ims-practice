@@ -515,13 +515,16 @@ func wantFinal(t *testing.T, status <-chan int, want int) {
 	}
 }
 
-func TestServeDeclinesARingingCall(t *testing.T) {
+// TestServeTurnsARingingCallDownAsBusy: the user who hangs up while the
+// call rings sets User Determined User Busy, and the UE sends 486 (IR.92
+// 2.2.4).
+func TestServeTurnsARingingCallDownAsBusy(t *testing.T) {
 	addr := network(t, time.Second)
 	callee := newPhone(t, addr, impi2, impu2, password2, ue.AnswerPolicy{Mode: ue.AnswerManual})
 	status := callAndFail(t, addr)
 	callee.waitCall("incoming ringing")
 	callee.must(http.MethodPost, "/hangup", "")
-	wantFinal(t, status, 603)
+	wantFinal(t, status, 486)
 	callee.waitCall("none")
 }
 

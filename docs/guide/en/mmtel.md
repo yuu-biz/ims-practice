@@ -366,6 +366,8 @@ The AS limits a call to 5 diversions, the operator value in hss.yaml, by the ent
 
 UE 2 answers the INVITE of dialog C3 with **486 Busy Here**. UE 2's AS acknowledges it, sends UE 1 the 181, and diverts with `cause=486`; the entry of UE 2 in History-Info gets the Reason of the response, `Reason=SIP%3Bcause%3D486...` (TS 24.604 4.5.2.6.2.2 b, 4.5.2.6.3).
 
+The 486 may come from a UE whose line is full, or from a user who turns the ringing call down: that user sets User Determined User Busy (UDUB), and the UE sends 486 (IR.92 2.2.4). CFB diverts the call in both cases (TS 22.030 6.4.2.3, TS 24.604 4.9.1.3). It does not divert a call that the callee turns down with another status, such as 603 (Decline).
+
 ## CFNR: nobody answers
 
 UE 2 sets CFNR to UE 3 and its no reply timer to 5 seconds, and rings without answering. This is the ladder of one run, the frames of the dialogs numbered C1 to C6 in the order they appear:
