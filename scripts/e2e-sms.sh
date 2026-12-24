@@ -501,6 +501,11 @@ expect "CER IP-SM-GW -> SC advertising SGd" "diameter.cmd.code == 257 && $req &&
 expect "CEA 2001 SC -> IP-SM-GW" "diameter.cmd.code == 257 && $ans && ip.src == $sc && ip.dst == $ipsmgw && diameter.Result-Code == 2001"
 
 echo "UE 2 registers at the IP-SM-GW too (TS 24.229 5.4.1.7, TS 24.341 5.3.3.2)"
+# UE 1 registers at the same moment, and each user's messages come in
+# their own order, so those of the two may alternate in any way. Every
+# check here therefore names UE 2, or the Call-ID or Session-Id of a
+# message that does: one that took a message of UE 1 for UE 2's would
+# move on to a frame that UE 2's next message may precede.
 last=0
 expect "200 OK S-CSCF -> I-CSCF to UE 2's REGISTER" "sip.Status-Code == 200 && sip.CSeq.method == \"REGISTER\" && ip.src == $scscf && ip.dst == $icscf && sip.Service-Route && sip.To contains \"+12025550102\""
 ue2_registered="$last"
@@ -515,15 +520,17 @@ answered="sip.Method == \"REGISTER\" && ip.src == $icscf && ip.dst == $scscf && 
 last=0
 expect "REGISTER I-CSCF -> S-CSCF that the 200 answers" "$answered"
 expect "third-party REGISTER S-CSCF -> IP-SM-GW with the MSISDN in service-info" "sip.Method == \"REGISTER\" && ip.src == $scscf && ip.dst == $ipsmgw && sip.Content-Type == \"application/3gpp-ims+xml\" && sip.msg_body contains \"<service-info>12025550102</service-info>\" && sip.Expires == 3600"
-expect "200 OK IP-SM-GW -> S-CSCF with the binding" "sip.Status-Code == 200 && sip.CSeq.method == \"REGISTER\" && ip.src == $ipsmgw && sip.Contact contains \"expires=3600\" && sip.P-Charging-Vector contains \"term-ioi=\""
+expect "200 OK IP-SM-GW -> S-CSCF with the binding" "sip.Status-Code == 200 && sip.CSeq.method == \"REGISTER\" && ip.src == $ipsmgw && ip.dst == $scscf && sip.Call-ID == \"$(field sip.Call-ID)\" && sip.Contact contains \"expires=3600\" && sip.P-Charging-Vector contains \"term-ioi=\""
 expect "SUBSCRIBE IP-SM-GW -> I-CSCF to UE 2's registration state, with the entry point in Route" "sip.Method == \"SUBSCRIBE\" && sip.Event == \"reg\" && ip.src == $ipsmgw && ip.dst == $icscf && sip.Route contains \"<sip:ims.mnc001.mcc001.3gppnetwork.org;lr>\" && sip.r-uri.user == \"+12025550102\" && sip.P-Asserted-Identity contains \"ipsmgw\" && sip.Expires == 3761 && sip.P-Charging-Vector contains \"orig-ioi=\""
 subscribed="$last"
-expect "SUBSCRIBE I-CSCF -> S-CSCF" "sip.Method == \"SUBSCRIBE\" && sip.Event == \"reg\" && ip.src == $icscf && ip.dst == $scscf && sip.P-Asserted-Identity contains \"ipsmgw\""
-expect "NOTIFY S-CSCF -> IP-SM-GW: a contact with +g.3gpp.smsip" "sip.Method == \"NOTIFY\" && ip.src == $scscf && ip.dst == $ipsmgw && sip.Subscription-State contains \"active\" && sip.msg_body contains \"+12025550102\" && sip.msg_body contains \"+g.3gpp.smsip\""
+subscription="$(field sip.Call-ID)"
+expect "SUBSCRIBE I-CSCF -> S-CSCF" "sip.Method == \"SUBSCRIBE\" && sip.Call-ID == \"$subscription\" && sip.Event == \"reg\" && ip.src == $icscf && ip.dst == $scscf && sip.P-Asserted-Identity contains \"ipsmgw\""
+expect "NOTIFY S-CSCF -> IP-SM-GW: a contact with +g.3gpp.smsip" "sip.Method == \"NOTIFY\" && sip.Call-ID == \"$subscription\" && ip.src == $scscf && ip.dst == $ipsmgw && sip.Subscription-State contains \"active\" && sip.msg_body contains \"+12025550102\" && sip.msg_body contains \"+g.3gpp.smsip\""
 notified="$last"
 # The IP-SM-GW reads UE 2's IMSI first (TS 29.328 7.6.24): a short
-# message over SGd names its recipient by IMSI.
-expect "UDR IP-SM-GW -> HSS: IMSI of UE 2" "diameter.cmd.code == 306 && $req && ip.src == $ipsmgw && diameter.Data-Reference == 32"
+# message over SGd names its recipient by IMSI. The UDR names the user
+# by the public user identity.
+expect "UDR IP-SM-GW -> HSS: IMSI of UE 2" "diameter.cmd.code == 306 && $req && ip.src == $ipsmgw && diameter.Data-Reference == 32 && diameter.Public-Identity == \"sip:+12025550102@ims.mnc001.mcc001.3gppnetwork.org\""
 expect "UDA 2001" "$(answer_to) && diameter.Result-Code == 2001"
 expect "PUR IP-SM-GW -> HSS: SMSRegistrationInfo with the IP-SM-GW's number, reachable over S6c" "diameter.cmd.code == 307 && $req && ip.src == $ipsmgw && diameter.Data-Reference == 24 && e164.msisdn == \"12025550102\" && diameter.Sh-User-Data contains \"<IP-SM-GW-Number>12025550199<\" && diameter.Sh-User-Data contains \"<IP-SM-GW-S6cSupportIndication>1<\""
 expect "PUA 2001" "$(answer_to) && diameter.Result-Code == 2001"
@@ -531,9 +538,9 @@ expect "PUA 2001" "$(answer_to) && diameter.Result-Code == 2001"
 # after the NOTIFY, which the S-CSCF sends straight to the IP-SM-GW. The
 # IP-SM-GW answers the NOTIFY and sends the Sh requests together.
 last="$subscribed"
-expect "200 OK to the SUBSCRIBE, I-CSCF -> IP-SM-GW" "sip.Status-Code == 200 && sip.CSeq.method == \"SUBSCRIBE\" && ip.src == $icscf && ip.dst == $ipsmgw"
+expect "200 OK to the SUBSCRIBE, I-CSCF -> IP-SM-GW" "sip.Status-Code == 200 && sip.CSeq.method == \"SUBSCRIBE\" && sip.Call-ID == \"$subscription\" && ip.src == $icscf && ip.dst == $ipsmgw"
 last="$notified"
-expect "200 OK to the NOTIFY, IP-SM-GW -> S-CSCF" "sip.Status-Code == 200 && sip.CSeq.method == \"NOTIFY\" && ip.src == $ipsmgw && ip.dst == $scscf"
+expect "200 OK to the NOTIFY, IP-SM-GW -> S-CSCF" "sip.Status-Code == 200 && sip.CSeq.method == \"NOTIFY\" && sip.Call-ID == \"$subscription\" && ip.src == $ipsmgw && ip.dst == $scscf"
 
 echo "a) a short message from UE 1 to UE 2, GSM 7 bit, with a status report (TS 24.341 B.5, B.6)"
 # UE 1 sends once UE 2 has said it is registered, which is after the
