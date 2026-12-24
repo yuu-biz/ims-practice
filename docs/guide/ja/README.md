@@ -148,7 +148,7 @@ export COMPOSE_FILE=compose.yaml:deploy/redundancy/redundancy.yaml COMPOSE_PATH_
 docker compose up -d --build
 ```
 
-手順書のコマンドは、どれもこの構成でそのまま使えます。この変数が無いシェルでは、`docker compose` のたびに `-f compose.yaml -f deploy/redundancy/redundancy.yaml` を付けます。ノードのアドレスも、設定も、やり取りするメッセージも変わらないので、キャプチャは手順書のとおりに読めます。変わるのは、各ノードが状態を保存する場所です。
+手順書のコマンドは、どれもこの構成でそのまま使えます。この変数が無いシェルでは、`docker compose` のたびに `-f compose.yaml -f deploy/redundancy/redundancy.yaml` を付けます。ノードのアドレスも、`store` の節を除く設定も、やり取りするメッセージも変わらないので、キャプチャは手順書のとおりに読めます。変わるのは、各ノードが状態を保存する場所です。
 
 UE を登録する前に、[最初のコマンド](#最初のコマンド)と同じく、I-CSCF と S-CSCF が HSS との Diameter の接続を確立するまで待ちます。`docker compose logs icscf | grep I-Open` と `docker compose logs scscf | grep I-Open` が、それぞれ 1 行を表示すれば、接続は確立しています。そのあとで、登録したままの UE をバックグラウンドで動かします。
 

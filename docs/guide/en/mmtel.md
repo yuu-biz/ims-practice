@@ -90,7 +90,7 @@ P-Served-User: <sip:+12025550102@ims.mnc001.mcc001.3gppnetwork.org>;orig-cdiv;re
 The AS determines the served user from it (TS 24.229 5.7.1.3A) and runs the services of that case in a fixed order (`internal/mmtel/sessioncase.go`):
 
 - **orig**: outgoing barring (OCB) first, then OIR, then TIP for the responses.
-- **term**: incoming barring (ICB) and anonymous communication rejection (ACR) first, then CFU and CFNL, then OIP and TIR, then the leg to the user; on how it ends, CFB or CFNR.
+- **term**: incoming barring (ICB) and anonymous communication rejection (ACR) first, then CFU and CFNL, then OIP and TIR, then the leg to the user; on how it ends, CFB, CFNR or CFNRc.
 - **orig-cdiv**: the OCB of the diverting user.
 
 An INVITE without P-Served-User did not come from the S-CSCF, and the AS answers 403. The S-CSCF removes P-Served-User before a request leaves the network (5.4.3.2 step 14A, 5.4.3.3 step 13A).
@@ -288,7 +288,7 @@ It shows the calls, Ut, the Sh reads and updates of the AS, and the LIRs and SAR
 
 ## A plain call through the AS
 
-The first call of the script, with every service off. The frames are from one run of the script:
+The first call of the script, with every diversion and barring off and no identity withheld. The frames are from one run of the script:
 
 ```text
 #468  UE 1   -> P-CSCF  C1 INVITE tel:+12025550102
