@@ -392,9 +392,9 @@ func sameFrame(a, b amr.Frame) bool {
 	return a.Type == b.Type && a.Quality == b.Quality && bytes.Equal(a.Data, b.Data)
 }
 
-// A listener of StreamReceivedTo hears the call while it runs: the
-// frames reach the writer before the call ends, and what it has at the
-// end is the file that -received-out would write.
+// A listener of StreamReceivedTo hears the call while it runs: what is
+// received reaches the writer before the call ends, and what it has at
+// the end is what the file of -received-out would hold.
 func TestMediaStreamsWhatItReceivesWhileTheCallRuns(t *testing.T) {
 	for _, codec := range []sdp.Codec{amrWB, pcmu} {
 		a, b := between(t, codec, nil)
@@ -413,23 +413,145 @@ func TestMediaStreamsWhatItReceivesWhileTheCallRuns(t *testing.T) {
 		default:
 		}
 		played(t, a, b)
+		b.Stop()
+		received, _ := b.Received()
+		frames := b.ReceivedFrames()
 		if err := b.StreamError(); err != nil {
 			t.Errorf("%s: %v", codec.Name, err)
 		}
-		var want bytes.Buffer
 		if codec.Name == sdp.NamePCMU {
-			received, _ := b.Received()
-			want.Write(received)
-		} else if err := amr.WriteStorage(&want, amr.AMRWB, b.ReceivedFrames()); err != nil {
-			t.Fatal(err)
-		}
-		if got := heard.bytes(); !bytes.Equal(got, want.Bytes()) {
-			t.Errorf("%s: the stream holds %d bytes, the file of the same call %d", codec.Name, len(got), want.Len())
+			if got := heard.bytes(); !bytes.Equal(got, received) {
+				t.Errorf("the stream holds %d bytes, the file of the same call %d", len(got), len(received))
+			}
+		} else {
+			c, got, err := amr.ReadStorage(bytes.NewReader(heard.bytes()))
+			if err != nil || c != amr.AMRWB {
+				t.Fatalf("the stream does not read back as AMR-WB: %s, %v", c, err)
+			}
+			// The stream also has NO_DATA for the time that nothing came,
+			// after the tone or on a machine too busy to be on time.
+			got = slices.DeleteFunc(got, func(f amr.Frame) bool { return f.Type == amr.NoData })
+			if !slices.EqualFunc(got, frames, sameFrame) {
+				t.Errorf("the stream holds %d frames of speech, the file of the same call %d", len(got), len(frames))
+			}
 		}
 		if heard.len() <= early {
 			t.Errorf("%s: the stream stopped growing after %d bytes", codec.Name, early)
 		}
 	}
+}
+
+// TestMediaStreamsTheSilenceOfDTXWhileItLasts: in the silence of DTX a
+// SID frame comes every 160 ms, and the packets of the frames between do
+// not (TS 26.093 5.1.2.1). The stream has NO_DATA for them while the
+// silence lasts. If it came with the next packet instead, all at once, a
+// player of the stream would run out of frames in the silence and play
+// all that follows late.
+func TestMediaStreamsTheSilenceOfDTXWhileItLasts(t *testing.T) {
+	for _, codec := range []sdp.Codec{amrWB, sdp.VoLTECodecs()[2]} {
+		t.Run(codec.Name, func(t *testing.T) {
+			t.Parallel()
+			a, b := between(t, codec, nil)
+			var heard timedWriter
+			b.StreamReceivedTo(&heard)
+			format, err := codec.AMRFormat()
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := format.Codec
+			speech := ue.ToneSpeech(200 * time.Millisecond)
+			tone := speech.AMRWB
+			if c == amr.AMR {
+				tone = speech.AMR
+			}
+			var frames []amr.Frame
+			for range 4 {
+				frames = append(frames, tone...)
+				for i := range 24 {
+					f := amr.Frame{Type: amr.NoData, Quality: true}
+					if i%8 == 0 {
+						f = amr.Frame{Type: c.SID(), Quality: true, Data: make([]byte, 5)}
+					}
+					frames = append(frames, f)
+				}
+			}
+			frames = append(frames, tone...)
+			if err := a.Start(ue.Speech{AMR: frames, AMRWB: frames}); err != nil {
+				t.Fatal(err)
+			}
+			played(t, a, b)
+			b.Stop()
+			if got := b.ReceivedFrames(); !slices.EqualFunc(got, frames, sameFrame) {
+				t.Errorf("received %d frames, want the %d sent, with NO_DATA where no packet went", len(got), len(frames))
+			}
+
+			// For each talkspurt after a silence, how many frames came in
+			// the write that starts it. A busy machine may hold one up.
+			fewest, late := len(frames), time.Duration(0)
+			writes := heard.writes(t)
+			playing := writes[0].at // a player that takes one frame every 20 ms
+			silent := false
+			for _, w := range writes {
+				if w.at.After(playing) {
+					late += w.at.Sub(playing)
+					playing = w.at
+				}
+				playing = playing.Add(time.Duration(len(w.frames)) * 20 * time.Millisecond)
+				for _, f := range w.frames {
+					if c.IsSpeech(f.Type) && silent {
+						fewest = min(fewest, len(w.frames))
+					}
+					silent = !c.IsSpeech(f.Type)
+				}
+			}
+			t.Logf("a player of the stream ends the call %v later than it began it", late.Round(time.Millisecond))
+			if fewest > 3 {
+				t.Errorf("%d or more frames came at once at the end of each silence: the stream stood still while it lasted", fewest)
+			}
+		})
+	}
+}
+
+// timedWriter keeps each write of the stream, and when it came.
+type timedWriter struct {
+	mu  sync.Mutex
+	at  []time.Time
+	got [][]byte
+}
+
+func (w *timedWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.at, w.got = append(w.at, time.Now()), append(w.got, bytes.Clone(p))
+	return len(p), nil
+}
+
+type timedFrames struct {
+	at     time.Time
+	frames []amr.Frame
+}
+
+func (w *timedWriter) writes(t *testing.T) []timedFrames {
+	t.Helper()
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if len(w.got) == 0 {
+		t.Fatal("the stream is empty")
+	}
+	var out []timedFrames
+	// Only the first write has the magic number, which names the codec.
+	magic := w.got[0][:bytes.IndexByte(w.got[0], '\n')+1]
+	for i, b := range w.got {
+		if i > 0 {
+			b = slices.Concat(magic, b)
+		}
+		_, frames, err := amr.ReadStorage(bytes.NewReader(b))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, timedFrames{w.at[i], frames})
+	}
+	return out
 }
 
 // A listener that stops reading ends the stream, not the call.
@@ -440,6 +562,8 @@ func TestMediaKeepsTheCallWhenTheListenerFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	played(t, a, b)
+	b.Stop()
+	b.ReceivedFrames()
 	if b.StreamError() == nil {
 		t.Error("the failed stream is not reported")
 	}

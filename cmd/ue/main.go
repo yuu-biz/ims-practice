@@ -259,9 +259,8 @@ func recordingFlags(o *options, flags *flag.FlagSet) {
 }
 
 // standardOutput is the name that stands for standard output in
-// -received-out. The UE writes the stream there as the packets arrive,
-// so a player at the other end of the pipe plays the call as it
-// happens.
+// -received-out. The UE writes the stream there while the call runs, so
+// a player at the other end of the pipe plays the call as it happens.
 const standardOutput = "-"
 
 // logWriter keeps the JSON log out of a recording that goes to standard
@@ -989,6 +988,8 @@ func (o options) speech() (ue.Speech, error) {
 // listening afterwards: the payloads of PCMU, or the frames of AMR and
 // AMR-WB in their storage format (RFC 4867 5).
 func (s *session) save() error {
+	// The end of the media has the last frames go out to the listeners.
+	s.media.Stop()
 	stream, ok := s.media.Stream()
 	stats := s.media.Stats()
 	attrs := []any{"packets_sent", stats.PacketsSent, "packets_received", stats.PacketsReceived,
@@ -1012,8 +1013,8 @@ func (s *session) save() error {
 		"payload_format", info.PayloadFormat, "telephone_event", info.TelephoneEvent}, attrs...)...)
 	write := func(name string, frames []amr.Frame, pcmu []byte) error {
 		if name == "" || name == standardOutput {
-			// The stream of StreamReceivedTo already went out, packet by
-			// packet, while the call ran.
+			// The stream of StreamReceivedTo already went out while the
+			// call ran.
 			return nil
 		}
 		if !amrCall {
