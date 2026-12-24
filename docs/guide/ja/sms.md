@@ -46,7 +46,7 @@ SC には S6c で応答します。HSS は、利用者宛てのショートメ�
 
 ### AS が必要な理由と SC の役割
 
-CSCF が扱うのは SIP だけです。ショートメッセージを運ぶには、SIP と SMS の網のプロトコルの両方に対応したノードが必要です。SMS の網では、SC が各メッセージを蓄積して転送します (TS 23.040)。このノードが IP-SM-GW です。UE が送ったショートメッセージは SMS-IWMSC を通して SC に渡し、UE 宛てのショートメッセージは SMS-GMSC を通して受け取ります。その区間のプロトコルは MAP か Diameter です (TS 23.204 5.2.4)。ここでは Diameter で、TS 29.338 の SGd を使います。TS 23.040 4.1 は、SMS-SC、SMS-IWMSC、SMS-GMSC を 1 つのノードにまとめてよいとしており、`sc` のノードはこの 3 つを兼ねています。
+CSCF は SIP を中継するだけです。ショートメッセージを運ぶには、SIP と SMS の網のプロトコルの両方に対応したノードが必要です。SMS の網では、SC が各メッセージを蓄積して転送します (TS 23.040)。このノードが IP-SM-GW です。UE が送ったショートメッセージは SMS-IWMSC を通して SC に渡し、UE 宛てのショートメッセージは SMS-GMSC を通して受け取ります。その区間のプロトコルは MAP か Diameter です (TS 23.204 5.2.4)。ここでは Diameter で、TS 29.338 の SGd を使います。TS 23.040 4.1 は、SMS-SC、SMS-IWMSC、SMS-GMSC を 1 つのノードにまとめてよいとしており、`sc` のノードはこの 3 つを兼ねています。
 
 IP-SM-GW は `internal/ipsmgw/servicecentre.go` の `ServiceCentre` インタフェースを通して SC を呼びます。この網での実装は SGd のクライアントです。Diameter のピアにサービスセンタを書いていない IP-SM-GW では、代わりに `internal/sc` のスタブが入ります。スタブはショートメッセージを保持しません。すぐに配達を試み、配達できなければ破棄します。このプロジェクトの構成はどれもスタブを使いません。使うのは、IMS を 1 つのプロセスの中で動かす試験です。ほかの網の利用者へのショートメッセージは、この SC から、両方の網の Diameter Edge Agent を通って、その網の HSS と IP-SM-GW に届きます ([網をまたぐショートメッセージ](interconnect.md#網をまたぐショートメッセージ))。
 
@@ -206,8 +206,8 @@ IP-SM-GW が Timer F (32 秒) のあいだに MESSAGE に応答しないか、40
 | 要求 | UE の動き |
 | --- | --- |
 | `PUT /sms-memory` に `{"full": true}` | 着信したショートメッセージを保存するメモリの空きが無い状態になる。保存が必要なショートメッセージには、RP-Cause 22 (メモリの容量を超えた) と、転送層で失敗の理由を示す TP-FCS `0xd3` を入れた RP-ERROR を返し、内容を保存しない。status report は保存しないので、通常どおり受け付ける。最初に拒否したときから、UE は、メモリに空きができたら網へ通知する必要がある状態になる。 |
-| `PUT /sms-memory` に `{"full": false}` | メモリに空きができた状態になる。未送信の通知があれば、すぐに送る。保存できなかったショートメッセージを送ってきた IP-SM-GW へ、メモリに空きができたことを伝える中継層のメッセージ RP-SMMA を、MESSAGE で送る (TS 24.011 7.3.2)。IP-SM-GW のアドレスをまだ受け取っていないときは、SC の PSI へ送る (TS 24.341 5.3.2.5)。続きは[メモリに空きができたことの通知を HSS へ渡す](#メモリに空きができたことの通知を-hss-へ渡す)。 |
-| `POST /sms-memory/notify` | 未送信の通知の有無にかかわらず、通知をもう 1 つ送る。RP-MR には新しい値を使う (TS 24.011 6.3.3.1.3)。応答の返らなかった通知を携帯電話が再送するときの動作にあたり、網がすでに応答した通知も、もう一度送れる。RP-MR は中継層のメッセージの参照番号で、応答の RP-ACK と RP-ERROR が同じ値を持つ。 |
+| `PUT /sms-memory` に `{"full": false}` | メモリに空きができた状態になる。未完了の通知 (RP-ACK をまだ受け取っていない通知) があれば、すぐに送る。保存できなかったショートメッセージを送ってきた IP-SM-GW へ、メモリに空きができたことを伝える中継層のメッセージ RP-SMMA を、MESSAGE で送る (TS 24.011 7.3.2)。IP-SM-GW のアドレスをまだ受け取っていないときは、SC の PSI へ送る (TS 24.341 5.3.2.5)。続きは[メモリに空きができたことの通知を HSS へ渡す](#メモリに空きができたことの通知を-hss-へ渡す)。 |
+| `POST /sms-memory/notify` | 未完了の通知の有無にかかわらず、通知をもう 1 つ送る。RP-MR には新しい値を使う (TS 24.011 6.3.3.1.3)。応答の返らなかった通知を携帯電話が再送するときの動作にあたり、網がすでに応答した通知も、もう一度送れる。RP-MR は中継層のメッセージの参照番号で、応答の RP-ACK と RP-ERROR が同じ値を持つ。 |
 | `PUT /sms-availability` に `{"available": false}` | ショートメッセージを受け付けない状態になる。ショートメッセージの入った MESSAGE には 480 (Temporarily Unavailable、RFC 3261 21.4.18) で応答し、delivery report を送らない。ここでは MESSAGE が UE 2 まで届き、UE 2 自身が 480 を返す。480 は受信者が今は要求を受けられないことを表し、有効な転送先が無いプロキシも返すので、480 だけでは UE に届いたとは言えない。続きは[UE が受け付けなかったことを IP-SM-GW が SC に伝える](#ue-が受け付けなかったことを-ip-sm-gw-が-sc-に伝える)。 |
 
 どの要求も、そのあとの状態を返します。たとえば `{"available": true, "memory_full": false, "memory_capacity_exceeded_notification": true}` です。最後の項目は、携帯電話が (U)SIM に保存する、メモリの容量を超えたことを示すフラグです (TS 23.040 10.3)。UE は、メモリ不足でショートメッセージを拒否したときにこのフラグを立て、通知に RP-ACK が返ったときにクリアします。制御 API をポート 8091 に置いた UE なら、通話の手順書と同じ形で次のように送ります。
@@ -218,7 +218,7 @@ curl -X PUT -H 'Content-Type: application/json' localhost:8091/sms-memory -d '{"
 
 #### メモリに空きができたことの通知を HSS へ渡す
 
-IP-SM-GW はこの通知を HSS へ渡します。HSS は利用者のメモリ不足のフラグをクリアし、その利用者宛てのショートメッセージを保持しているサービスセンタに通知します。IP-SM-GW が UE に RP-ACK を返すのはそのあとです (TS 23.204 6.6、TS 23.040 3.2.6 の 2f)。UE が RP-ACK を受け取ると通知は完了し、未送信の通知は無くなります。
+IP-SM-GW はこの通知を HSS へ渡します。HSS は利用者のメモリ不足のフラグをクリアし、その利用者宛てのショートメッセージを保持しているサービスセンタに通知します。IP-SM-GW が UE に RP-ACK を返すのはそのあとです (TS 23.204 6.6、TS 23.040 3.2.6 の 2f)。UE が RP-ACK を受け取ると通知は完了し、未完了の通知は無くなります。
 
 #### UE が受け付けなかったことを IP-SM-GW が SC に伝える
 
@@ -313,7 +313,7 @@ IP-SM-GW が PUR を送るのは、そのような登録先があるかどうか
 
 ### 再登録と登録の解除
 
-再登録のたびに、第三者 REGISTER がまた届きます。IP-SM-GW はそのたびに、購読のダイアログの中で S-CSCF へ直接 SUBSCRIBE を送って購読を更新するので、更新のためのタイマーは必要ありません。状態が変わらない NOTIFY では PUR を送りません。再登録は、UE に到達できることも示します。前にショートメッセージの配達が失敗していたときは、IP-SM-GW はこれをきっかけに HSS へ通知します。[UE 2 が再登録だけをするとき](#ue-2-が再登録だけをするとき)を見てください。
+再登録のたびに、第三者 REGISTER がまた届きます。IP-SM-GW はそのたびに、購読のダイアログの中で S-CSCF へ直接 SUBSCRIBE を送って購読を更新するので、更新のためのタイマーは必要ありません。状態が変わらない NOTIFY では PUR を送りません。再登録は、UE に到達できることも示します。前に UE に到達できず、ショートメッセージの配達が失敗していたときは、IP-SM-GW はこれをきっかけに HSS へ通知します。[UE 2 が再登録だけをするとき](#ue-2-が再登録だけをするとき)を見てください。
 
 S-CSCF が受け付けた SUBSCRIBE には、最初の SUBSCRIBE でも更新の SUBSCRIBE でも、Timer N が切れる前に NOTIFY が続かなければなりません。Timer N は 64*T1、つまり 32 秒です (RFC 6665 4.1.2.4)。NOTIFY は IP-SM-GW のどのインスタンスに届いてもよく、届いたインスタンスが、NOTIFY を受信したことを保存先に書き込みます。SUBSCRIBE を送ったインスタンスは、Timer N が切れたときに保存先を見ます。NOTIFY が来ていなければ、購読は失敗したことになります。更新のあとなら、購読は終了したものとして扱います (RFC 6665 4.1.2.2)。IP-SM-GW はその購読の状態を削除します。その利用者のために HSS に自分を登録していたなら、`<IP-SM-GW-Number>` を空にした PUR で取り消します。次の第三者 REGISTER で、改めて購読します。
 
@@ -406,7 +406,7 @@ IP-SM-GW は **202 Accepted** を返します (TS 24.341 5.3.3.4.1)。要求の 
 
 IP-SM-GW は SMS-SUBMIT を **MO-Forward-Short-Message** (OFR、SGd のコマンド 8388645) で SC に送ります。TS 23.204 6.3 の手順 6 と TS 29.338 6.2.1 の手順です。見どころは次のとおりです。
 
-- **SC-Address.** `12025550100` で、UE が RP-DA に書いた番号です。SMS-IWMSC は、この番号の SC が登録されているかを確かめます (TS 29.338 6.2.1.3)。
+- **SC-Address.** `12025550100` で、UE が RP-DA に書いた番号です。SMS-IWMSC は、この番号の SC を知っているかを確かめます (TS 29.338 6.2.1.3)。
 - **User-Identifier.** 送信者の MSISDN `12025550101` が入ります。これが SMS-DELIVER の TP-OA になります。
 - **`SM-RP-UI`.** UE 1 が書いた SMS-SUBMIT が、変更されずに入ります。
 - **Destination-Realm.** `ims.mnc001.mcc001.3gppnetwork.org` です。Destination-Host は入れません。SC のどのインスタンスが応答しても構わないからです (TS 29.338 6.3.1.1)。
@@ -500,9 +500,9 @@ delivery report は、UE 2 が発信する要求で、SMS のボディを持つ 
 
 IP-SM-GW は、ここで手順 8 の TFR に応答します。Result-Code 2001 を入れた **TFA** が、ショートメッセージが届いたことを SC に伝えます (TS 23.204 6.4 NOTE 4)。SC はそのメッセージをキューから削除し、送信者が要求していれば status report を送ります。つまり、TFR への応答は配達が終わるまで返らず、ここでは最長で 66 秒かかります (66 秒の内訳は 2 つあとの段落にあります)。そのため、SC が TFA を待つ時間は 66 秒より長くしてあります。TS 23.204 6.5a の NOTE 1 は、SMS-GMSC のタイマーが serving node の処理に必要な時間より短いなら、そのタイマーを延ばすとしています。
 
-TFA を返したあとで、IP-SM-GW は配達を HSS に報告します。UE 2 の MSISDN と TFR の SC-Address を入れ、`IP-SM-GW-SM-Delivery-Outcome` の `SM-Delivery-Cause` を SUCCESSFUL_TRANSFER にした **Report-SM-Delivery-Status** (RDR) です (TS 23.204 6.5 の手順 7、TS 29.338 5.2.3)。HSS は IP-SM-GW からの報告を受けます (TS 23.204 5.3.2)。UE 2 に到達できないことやメモリ不足を示すフラグをクリアし、UE 2 への配達を待っているほかのサービスセンタに通知します ([メモリに空きができた通知が失われたとき](#メモリに空きができた通知が失われたとき))。HSS にどのフラグが立っているかは IP-SM-GW には分からないので、配達に成功するたびに報告します。配達できなかったときは、IP-SM-GW と SC の両方が RDR を送ります。HSS は IP-SM-GW の報告の結果を message waiting data に反映し、SC の報告には応答するだけで、何も変更しません (TS 23.204 6.5a の手順 17 と 19)。流れは[UE 2 がショートメッセージを受け付けない](#ue-2-がショートメッセージを受け付けない)にあります。
+TFA を返したあとで、IP-SM-GW は配達を HSS に報告します。UE 2 の MSISDN と TFR の SC-Address を入れ、`IP-SM-GW-SM-Delivery-Outcome` の `SM-Delivery-Cause` を SUCCESSFUL_TRANSFER にした **Report-SM-Delivery-Status** (RDR) です (TS 23.204 6.5 の手順 7、TS 29.338 5.2.3)。HSS は IP-SM-GW からの報告を受けます (TS 23.204 5.3.2)。UE 2 に到達できないことやメモリ不足を示すフラグをクリアし、この SC のアドレスを message waiting data から削除し、UE 2 への配達を待っているほかのサービスセンタに通知します ([メモリに空きができた通知が失われたとき](#メモリに空きができた通知が失われたとき))。HSS にどのフラグが立っているかは IP-SM-GW には分からないので、配達に成功するたびに報告します。配達できなかったときは、IP-SM-GW と SC の両方が RDR を送ります。HSS は IP-SM-GW の報告の結果を message waiting data に反映し、SC の報告には応答するだけで、何も変更しません (TS 23.204 6.5a の手順 17 と 19)。流れは[UE 2 がショートメッセージを受け付けない](#ue-2-がショートメッセージを受け付けない)にあります。
 
-TS 23.204 6.5 の手順 3 は、delivery report がショートメッセージを送った IP-SM-GW に届くことを求めています。ここでは DNS がほかの IP-SM-GW のノードのアドレスを返すこともあります。そこで、IP-SM-GW のノードは配達の状態を 1 つの共有の `Store` に保存し、delivery report を受けたノードが配達を終わらせます (`internal/ipsmgw/network_test.go` の `TestDeliveryReportThroughAnotherIPSMGW`)。delivery report を待つ 64 秒の期限も、配達の状態と一緒に保存します。どのノードも 1 秒ごとに期限の過ぎた配達を探し、見つけた配達を「確認できなかった」として SC に伝えます。そのため、メッセージを送ったノードが止まっても、配達の結果は必ず SC に伝わります。TFR を受けたノードは、この 64 秒に、配達を探す間隔の 1 秒と、1 回の探索で `Store` を読み書きする余裕の 1 秒を加えた 66 秒まで、配達の結果を待ちます (`internal/ipsmgw/sgd.go` の `outcomeWait`)。
+TS 23.204 6.5 の手順 3 は、delivery report がショートメッセージを送った IP-SM-GW に届くことを求めています。ここでは DNS がほかの IP-SM-GW のノードのアドレスを返すこともあります。そこで、IP-SM-GW のノードは配達の状態を 1 つの共有の `Store` に保存し、delivery report を受けたノードが配達を終わらせます (`internal/ipsmgw/network_test.go` の `TestDeliveryReportThroughAnotherIPSMGW`)。delivery report を待つ 64 秒の期限も、配達の状態と一緒に保存します。どのノードも 1 秒ごとに期限の過ぎた配達を探し、見つけた配達を「確認できなかった」として SC に伝えます。そのため、メッセージを送ったノードが止まっても、配達の結果が決まらないままにはなりません。TFR を受けたノードは、この 64 秒に、配達を探す間隔の 1 秒と、1 回の探索で `Store` を読み書きする余裕の 1 秒を加えた 66 秒まで、配達の結果を待ちます (`internal/ipsmgw/sgd.go` の `outcomeWait`)。
 
 ## status report
 
@@ -664,9 +664,9 @@ UE 2 の制御 API に `PUT /sms-availability` で `{"available": false}` を送
 - **B1 から B2.** UE 2 は MESSAGE に **200** で応答します。ショートメッセージは UE 2 に届いています。そのあと delivery report を送り、その **RP-ERROR の RP-Cause は 22** (memory capacity exceeded)、中の SMS-DELIVER-REPORT の TP-FCS は `0xD3` です (TS 24.011 Table 8.4 part 2、TS 23.040 9.2.3.22)。UE 2 はショートメッセージの内容を保存せず、メモリに空きができたら網へ通知する必要がある状態になります。
 - **B3.** IP-SM-GW は TFA に **DIAMETER_ERROR_SM_DELIVERY_FAILURE (5555)** と、`SM-Enumerated-Delivery-Failure-Cause` の MEMORY_CAPACITY_EXCEEDED を入れて返します (TS 29.338 7.3.8、Table 6.2.2.1/2)。
 - **B4.** IP-SM-GW は `SM-Delivery-Cause` に UE_MEMORY_CAPACITY_EXCEEDED を入れた RDR で伝えます (TS 23.204 6.5a の手順 17)。HSS は SC のアドレスを MWD に入れ、利用者のメモリ不足を示すフラグ (MCEF) を立てます (TS 23.040 3.2.6 の 1e)。UNRI は立てません。UE には到達できていて、メモリの空きが無いだけだからです。SC の RDR では、A4 と同じく HSS の状態は変わりません。
-- **B5.** `{"full": false}` で、UE は未送信の通知を送ります。IP-SM-GW 宛ての MESSAGE に入れた **RP-SMMA** です (TS 24.011 7.3.2、TS 24.341 5.3.2.5)。
+- **B5.** `{"full": false}` で、UE は未完了の通知を送ります。IP-SM-GW 宛ての MESSAGE に入れた **RP-SMMA** です (TS 24.011 7.3.2、TS 24.341 5.3.2.5)。
 - **B6 から B7.** IP-SM-GW はこの通知を、A6 と同じく、このプロジェクト独自のコマンド Ready-For-SM で HSS に渡します。MAP なら alert reason が memoryAvailable の READY_FOR_SM にあたるもので、`Alert-Reason` は UE_MEMORY_AVAILABLE です (TS 23.204 6.6 の手順 3、TS 24.341 5.3.3.4.1)。HSS は MCEF と UNRI をクリアし、MWD のサービスセンタに通知します (TS 23.040 3.2.6 の 2f)。
-- **B8.** IP-SM-GW は、B5 の MESSAGE には、通知を HSS に渡す前にすぐ 202 で応答しています。UE からのどの MESSAGE にも同じように応答します。RP-ACK は別の MESSAGE で送ります。RP-ACK を UE に送るのは、HSS が通知を受け付けたあとです。そのため、通知が HSS に届いていないのに、届いたと UE に伝えることはありません。HSS が通知を受け付けなかったときは、RP-ACK の代わりに RP-ERROR を返します。原因は、HSS のエラーごとに TS 23.040 11.2 が決める値です。番号が HSS に無いときは RP-Cause 30 (unknown subscriber)、HSS が Ready-For-SM に対応していないときは 69 (requested facility not implemented)、HSS が応答しないときと通知を処理できないときは 38 (network out of order) を返します。どの場合も、UE は通知を未送信のまま保持します。
+- **B8.** IP-SM-GW は、B5 の MESSAGE には、通知を HSS に渡す前にすぐ 202 で応答しています。UE からのどの MESSAGE にも同じように応答します。RP-ACK は別の MESSAGE で送ります。RP-ACK を UE に送るのは、HSS が通知を受け付けたあとです。そのため、通知が HSS に届いていないのに、届いたと UE に伝えることはありません。HSS が通知を受け付けなかったときは、RP-ACK の代わりに RP-ERROR を返します。原因は、HSS のエラーごとに TS 23.040 11.2 が決める値です。番号が HSS に無いときは RP-Cause 30 (unknown subscriber)、HSS が Ready-For-SM に対応していないときは 69 (requested facility not implemented)、HSS が応答しないときと通知を処理できないときは 38 (network out of order) を返します。どの場合も、UE は通知を未完了のまま保持します。
 
 そのあとの配達は A8 と A9 と同じです。HSS が IP-SM-GW に転送する SRR、SC が保持していたショートメッセージの TFR、配達を完了させる delivery report、IP-SM-GW の報告が続きます。
 
@@ -712,7 +712,7 @@ D3 が無いと、MCEF は立ったままです。あとで UE 2 に一度到達
 | 受信者に届かない、またはメモリに空きが無い | 上の[UE が受け取れないとき (保持、通知、再送)](#ue-が受け取れないとき-保持通知再送)のとおり。 | まだ何も返らず、HSS の通知を受けた配達が終わったあとに status report が返る。 |
 | 経路の問い合わせへの応答のあと、TFR の前に受信者が登録を解除した | TFR には、IP-SM-GW が利用者に払い出した MT Correlation ID が入っている。利用者は IP-SM-GW に登録されていたので IP-SM-GW は DIAMETER_ERROR_USER_UNKNOWN ではなく DIAMETER_ERROR_ABSENT_USER で応答する (TS 29.338 6.2.2.2、TS 23.204 6.5b)。続きは[TFR の前に受信者が登録を解除したとき](#tfr-の前に受信者が登録を解除したとき)。 | まだ何も返らない。受信者が再び登録したときに、HSS の通知を受けて配達する。 |
 | RP-DATA をデコードできない | IP-SM-GW は 202 を返してから拒否する。 | RP-Cause 96 (invalid mandatory information) の RP-ERROR (TS 24.341 5.3.3.4.1、TS 24.011 9.3.4)。 |
-| RP-DA がこの IP-SM-GW の SC の番号でない | IP-SM-GW は 202 を返してから、SC に渡さずに拒否する。SC の番号には E.164 の番号計画を使うと定められているので (TS 23.040 9.1.2.5)、ほかの番号計画の RP-DA も拒否する。TS 24.011 には、網に登録されていない SC であることを示す理由が無いので、この IP-SM-GW は転送を拒否したことを示す理由を返す。 | 番号が違うときは RP-Cause 21 (short message transfer rejected) の RP-ERROR、番号計画が違うときは RP-Cause 96 (invalid mandatory information) の RP-ERROR (TS 24.341 5.3.3.4.1、TS 24.011 Table 8.4)。 |
+| RP-DA がこの IP-SM-GW の SC の番号でない | IP-SM-GW は 202 を返してから、SC に渡さずに拒否する。SC の番号には E.164 の番号計画を使うと定められているので (TS 23.040 9.1.2.5)、ほかの番号計画の RP-DA も拒否する。TS 24.011 には、網が知らない SC であることを示す理由が無いので、この IP-SM-GW は転送を拒否したことを示す理由を返す。 | 番号が違うときは RP-Cause 21 (short message transfer rejected) の RP-ERROR、番号計画が違うときは RP-Cause 96 (invalid mandatory information) の RP-ERROR (TS 24.341 5.3.3.4.1、TS 24.011 Table 8.4)。 |
 | P-Asserted-Identity に tel URI が無い | IP-SM-GW は 202 を返してから、SC に渡さずに拒否する。SC に伝える送信者の E.164 番号が無く (TS 24.341 5.3.1.2 NOTE 2)、その利用者はショートメッセージに加入していないものとして扱う。 | RP-Cause 50 (requested facility not subscribed) の RP-ERROR (TS 24.011 Table 8.4)。 |
 | delivery report の `In-Reply-To` が、IP-SM-GW が送ったどの MESSAGE の Call-ID とも一致しない | IP-SM-GW が送っていないショートメッセージか、配達がすでに終わったショートメッセージへの報告とみなし、IP-SM-GW は拒否する。 | UE 1 ではなく、報告を送った UE が 488 Not Acceptable Here を受け取る (TS 24.341 5.3.3.4.1)。 |
 
@@ -1063,7 +1063,7 @@ octet 2: lowest 2 bits of 'l' (00), then rest of 'e' (110010) = 0011 0010 = 32
 | `internal/ue/sms.go` | SM-over-IP sender と receiver としての UE。 |
 | `internal/lab/sms.go` | ラボが詳細の表示のためにショートメッセージをデコードするところ。 |
 | `internal/ipsmgw/network_test.go`、`internal/ue/sms_ims_test.go` | 流れの全体を 1 つのプロセスで動かす試験。上の失敗の場合も含む。 |
-| `internal/ipsmgw/chain_test.go` | IP-SM-GW、サービスセンタ、HSS を 1 つのプロセスで、実際の Diameter の接続でつないで動かす試験。すぐに成功する配達、保持したあと HSS の通知を受けて成功する配達、通知が失われたときの再送を確かめる。UE に再び到達できるようになったことは、ショートメッセージ、再登録、メモリに空きができた通知のそれぞれで伝える。 |
+| `internal/ipsmgw/chain_test.go` | IP-SM-GW、サービスセンタ、HSS を 1 つのプロセスで、実際の Diameter の接続でつないで動かす試験。すぐに成功する配達、保持したあと HSS の通知を受けて成功する配達、メモリに空きができた通知が失われたときの再送を確かめる。UE に再び到達できるようになったことは、ショートメッセージ、再登録、メモリに空きができた通知のそれぞれで伝える。 |
 
 ## このプロジェクトで簡略化していること
 
@@ -1096,10 +1096,10 @@ octet 2: lowest 2 bits of 'l' (00), then rest of 'e' (110010) = 0011 0010 = 32
 | SMS、TS 23.040 9.2.3.12.2 と 9.2.3.12.3 | 「有効期間なし」と相対形式だけを読み書きし、絶対形式と拡張形式は拒否する。TS 23.040 9.2.3.3 はこれを認めている。 | このプロジェクトの UE は有効期間を指定しないので、サービスセンタはどのショートメッセージも、既定の 72 時間を上限として保持する。 |
 | SMS、TS 23.040 9.2.3.24.1 | 連結 SMS は扱わない。1 通に収まらない本文は拒否する。 | このプロジェクトはショートメッセージを 1 通ずつ送る。 |
 | SMS、TS 23.040 9.2.3.24 と TS 23.042 | 各国語の文字表 (TS 23.038 6.2.1.2) などの User-Data-Header と、圧縮した本文はデコードしない。 | このプロジェクトではどれも送らない。 |
-| UE、TS 24.011 6.3.3.1 | UE は、メモリに空きができたことの通知 (RP-SMMA) を 1 度だけ送る。RP-ACK を待つタイマー TR1M も、満了すると携帯電話が新しい RP-MR で通知を再送するタイマー TRAM も起動しない。そのため、応答が返らなかった通知は、UE に未送信のまま残る。続きは[UE が未送信の通知を消す条件](#ue-が未送信の通知を消す条件)。 | 次の通知は、制御 API の `POST /sms-memory/notify` で送る。これが、タイマーの満了による再送の代わりになる。 |
+| UE、TS 24.011 6.3.3.1 | UE は、メモリに空きができたことの通知 (RP-SMMA) を 1 度だけ送る。RP-ACK を待つタイマー TR1M も、満了すると携帯電話が新しい RP-MR で通知を再送するタイマー TRAM も起動しない。そのため、応答が返らなかった通知は、UE に未完了のまま残る。続きは[UE が未完了の通知を消す条件](#ue-が未完了の通知を消す条件)。 | 次の通知は、制御 API の `POST /sms-memory/notify` で送る。これが、タイマーの満了による再送の代わりになる。 |
 | UE、RFC 3428 7 | ショートメッセージだけを受け付け、text/plain を含むほかのボディの MESSAGE には 415 (Unsupported Media Type) を返す。 | シミュレータは SMS over IP の UE で、インスタントメッセージのクライアントではない。 |
 | UE、TS 23.040 9.2.3.12 と 9.2.3.24 | SMS-SUBMIT では有効期間を指定せず、User-Data-Header の無い 1 通のショートメッセージだけを送る。 | サービスセンタは既定の有効期間である 72 時間を上限として保持する。 |
-| UE、TS 24.011 9.3.2 | RP-MR が RP-DATA と違う報告は破棄する。端末なら送る cause 81 の RP-ERROR は送らない。 | IP で運ぶ場合は、それを送る RP の接続が無い。 |
+| UE、TS 24.011 9.3.2 | RP-MR が RP-DATA と違う報告は破棄する。端末なら送る cause 81 の RP-ERROR は送らない。 | IP で運ぶ場合は、それを送る接続が無い。 |
 | UE、TS 23.040 9.2.3.14 | status report の TP-RA が国際形式のときだけ、送ったショートメッセージと照らし合わせる。ほかの形式の TP-RA は、別の受信者のものとして扱う。 | UE には、国際番号に直すための国番号が設定されていない。この網の SC は、受け取った TP-DA をそのまま TP-RA に入れる。 |
 | Sh、TS 29.328 6.1.3 と 6.1.4 | 通知の購読 (SNR/SNA、PNR/PNA、コマンド 308 と 309) は無い。 | IP-SM-GW が Sh を使うのは、自分を登録するときと利用者を調べるときだけである。MMTel AS は初期の要求ごとに Repository Data を読み、コピーを保持しない。TS 29.364 8.1 はそのような AS に購読を推奨している。 |
 | Sh、TS 29.328 7.1.3 | External-Identifier は無い。 | マシン型の通信に使うもので、このプロジェクトでは扱わない。 |
@@ -1127,9 +1127,9 @@ octet 2: lowest 2 bits of 'l' (00), then rest of 'e' (110010) = 0011 0010 = 32
 | S-CSCF、RFC 3841 7.2.4 と 9.1、TS 24.229 5.4.3.3 の手順 10 a | 宛先の候補は、プライベートユーザ識別子ごとに保つ 1 つの登録先だけなので、照合で決まるのは、その登録先に送るかどうかだけである。Qa と q 値は計算せず、Request-Disposition にも従わない。 | 登録先が 1 つなら、どの指示でも同じ登録先に届く。 |
 | S-CSCF、RFC 3841 8 | 機能タグの否定の値 (`!x`) と数値 (`#>=4`) は、通常のトークンとして比較する。 | SMS over IP と TS 24.229 7.9 のタグは、どちらも使わない。 |
 
-### UE が未送信の通知を消す条件
+### UE が未完了の通知を消す条件
 
-UE が未送信の通知を消すのは、RP-ACK を受けたときだけです。仕様では、RP-ERROR の原因が恒久的なときも携帯電話は通知を消しますが (TS 23.040 10.3)、この UE は恒久的な原因と一時的な原因を区別しないので、どの RP-ERROR でも未送信の通知が残ります。
+UE が未完了の通知を消すのは、RP-ACK を受けたときだけです。仕様では、RP-ERROR の原因が恒久的なときも携帯電話は通知を消しますが (TS 23.040 10.3)、この UE は恒久的な原因と一時的な原因を区別しないので、どの RP-ERROR でも未完了の通知が残ります。
 
 ### Ready-For-SM が利用者と理由を示す方法
 

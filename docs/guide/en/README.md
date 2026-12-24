@@ -92,7 +92,7 @@ The UEs are in profiles, so `docker compose up` does not start them.
 
 | Profile | Services | How they run |
 | --- | --- | --- |
-| `ue` | `ue`, `ue2`, `ue3`, `softphone` | One command each, with `docker compose run --rm ue register` and the like. `softphone` holds pjsua and SIPp, softphones written by others. |
+| `ue` | `ue`, `ue2`, `ue3`, `softphone` | One command each, with `docker compose run --rm ue register` and the like. `softphone` holds pjsua, a softphone, and SIPp, a SIP test tool, both written by others. |
 | `phones` | `phone1`, `phone2`, `phone3` | They stay up and do what the Lab asks. `docker compose --profile phones up -d`. |
 | `volte` | `volte10`, `volte12` | VoLTE UEs that stay up, like those of `phones`. `docker compose --profile volte up -d`. |
 | `oss` | `oss` | A stand-in for the OSS, which takes the alarm notifications of the OAM and sends its requests. `docker compose --profile oss up -d`. |
@@ -148,7 +148,7 @@ export COMPOSE_FILE=compose.yaml:deploy/redundancy/redundancy.yaml COMPOSE_PATH_
 docker compose up -d --build
 ```
 
-Every command of the guides then runs on that deployment. In a shell without the variable, pass `-f compose.yaml -f deploy/redundancy/redundancy.yaml` to each `docker compose` instead. The nodes keep their addresses, their configuration and their messages, so the capture reads as it does in the guides. What changes is where each node puts what it learns.
+Every command of the guides then runs on that deployment. In a shell without the variable, pass `-f compose.yaml -f deploy/redundancy/redundancy.yaml` to each `docker compose` instead. The nodes keep their addresses, their configuration apart from the `store` section, and their messages, so the capture reads as it does in the guides. What changes is where each node puts what it learns.
 
 Before a UE registers, wait until the I-CSCF and the S-CSCF have opened their Diameter connections to the HSS, as in [The first commands](#the-first-commands): `docker compose logs icscf | grep I-Open` and `docker compose logs scscf | grep I-Open` each print a line once they have. Then run a UE that stays registered, in the background:
 
