@@ -1,5 +1,15 @@
 # キャプチャと音声の出力
-captures/
+# captures/ とその下のマウント先は、空の .gitkeep で Git に入れておく。Compose の
+# マウント先が無いと Docker が root の持ち物として作り、中のファイルを利用者が
+# 消せなくなる。
+captures/*
+!captures/.gitkeep
+!captures/b/
+captures/b/*
+!captures/b/.gitkeep
+!captures/nni/
+captures/nni/*
+!captures/nni/.gitkeep
 *.pcap
 *.pcapng
 recordings/
