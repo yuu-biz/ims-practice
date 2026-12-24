@@ -610,7 +610,14 @@ func (m *Media) recordSent(ts uint32, payload []byte) {
 }
 
 func (m *Media) receiveRTP() {
-	buf := make([]byte, 1500)
+	// A read gives a datagram only as far as the buffer goes, and drops
+	// the rest of it unseen. The a=maxptime of the UE's SDP
+	// (sdp.MaxPtime) lets the peer send 240 ms of PCMU in a packet: 1932
+	// octets with the fixed RTP header, more than an Ethernet frame
+	// carries. IP fragments such a datagram and puts it together again
+	// before UDP has it (RFC 1122 3.3.2), so the buffer takes the largest
+	// datagram that UDP has room for.
+	buf := make([]byte, 65535)
 	for {
 		n, _, err := m.rtpConn.ReadFromUDPAddrPort(buf)
 		if err != nil {

@@ -3,6 +3,7 @@ package ue_test
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"net"
 	"net/netip"
 	"slices"
@@ -138,6 +139,92 @@ func TestMediaCarriesPCMU(t *testing.T) {
 	if packets != 10 || !bytes.Equal(got, a.Sent()) {
 		t.Errorf("received %d packets, %d bytes; want the 10 packets and %d bytes sent", packets, len(got), len(a.Sent()))
 	}
+}
+
+// TestMediaReceivesThePacketsOfEveryPtime: the peer chooses how much
+// audio it puts in a packet, up to the a=maxptime of the UE's SDP (RFC
+// 8866 6.5), and the UE receives all of it: the PCMU octets, or the
+// frames of the codec's largest mode, as they were sent. From 200 ms on,
+// a PCMU packet is longer than an Ethernet frame.
+func TestMediaReceivesThePacketsOfEveryPtime(t *testing.T) {
+	const packets = 5
+	codecs := sdp.VoLTECodecs()
+	for _, codec := range codecs[:5] { // the speech codecs, both AMR formats of each
+		step := sdp.Ptime // one frame
+		if codec.Name == sdp.NamePCMU {
+			step = 10
+		}
+		for ptime := step; ptime <= sdp.MaxPtime; ptime += step {
+			name := fmt.Sprintf("%s PT %d ptime %d", codec.Name, codec.PayloadType, ptime)
+			peer, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			b := listenMedia(t)
+			if err := b.SetStream(ue.Stream{Remote: peer.LocalAddr().(*net.UDPAddr).AddrPort(), Codec: codec}); err != nil {
+				t.Fatal(err)
+			}
+			b.SetFlow(ue.Flow{Receive: true})
+
+			samples := codec.ClockRate / 1000 * ptime
+			perPacket := ptime / sdp.Ptime
+			var octets []byte
+			var frames []amr.Frame
+			for i := range packets {
+				var payload []byte
+				if codec.Name == sdp.NamePCMU {
+					// Every packet has octets of its own, so that a lost or a
+					// repeated part shows.
+					for n := range samples {
+						payload = append(payload, byte((i*samples+n)%251))
+					}
+					octets = append(octets, payload...)
+				} else {
+					format, err := codec.AMRFormat()
+					if err != nil {
+						t.Fatal(err)
+					}
+					var packed []amr.Frame
+					for n := range perPacket {
+						packed = append(packed, largestFrame(t, format.Codec, byte(i*perPacket+n)))
+					}
+					if payload, err = format.Marshal(amr.Payload{CMR: amr.NoModeRequest, Frames: packed}); err != nil {
+						t.Fatal(err)
+					}
+					frames = append(frames, packed...)
+				}
+				pkt := rtp.Packet{PayloadType: uint8(codec.PayloadType), SequenceNumber: uint16(i),
+					Timestamp: uint32(i * samples), SSRC: 1, Payload: payload}
+				if _, err := peer.WriteToUDPAddrPort(pkt.Marshal(), loopback(b.Port())); err != nil {
+					t.Fatal(err)
+				}
+			}
+			waitFor(t, name+": every packet to arrive", func() bool { return b.Stats().PacketsReceived == packets })
+			peer.Close()
+			if got, _ := b.Received(); !bytes.Equal(got, octets) {
+				t.Errorf("%s: received %d octets, want the %d sent, as they were sent", name, len(got), len(octets))
+			}
+			if got := b.ReceivedFrames(); !slices.EqualFunc(got, frames, sameFrame) {
+				t.Errorf("%s: received %d frames, want the %d sent, as they were sent", name, len(got), len(frames))
+			}
+		}
+	}
+}
+
+// largestFrame is a frame of the highest mode of c, with fill as its
+// bits as far as they go.
+func largestFrame(t *testing.T, c amr.Codec, fill byte) amr.Frame {
+	t.Helper()
+	mode := amr.FrameType(c.Modes() - 1)
+	bits, err := c.FrameBits(mode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := bytes.Repeat([]byte{fill}, (bits+7)/8)
+	if spare := 8*len(data) - bits; spare > 0 {
+		data[len(data)-1] &= 0xff << spare // padded with zero bits
+	}
+	return amr.Frame{Type: mode, Quality: true, Data: data}
 }
 
 // Encoding names are case-insensitive (RFC 4855 3), so a peer that
