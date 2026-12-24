@@ -144,7 +144,7 @@ K と OPc は MILENAGE のテストセット 1 の値です。OPc は事業者�
 4. **HSS がベクトルを作る (#726)**: HSS は SQN_HE を進め、RAND を作り、MILENAGE で XRES、CK、IK、AUTN を計算します (TS 33.102 6.3.2、TS 35.206)。SIP-Authenticate は RAND と AUTN を並べた 32 オクテット、SIP-Authorization は XRES、Confidentiality-Key と Integrity-Key は CK と IK です (TS 29.228 6.3)。
 5. **401 (#727)**: S-CSCF は RAND と AUTN を base64 にして nonce に入れ (RFC 3310 3.2)、IK と CK を P-CSCF 向けに `ik` と `ck` のパラメータに入れます (TS 24.229 5.4.1.2.1A)。WWW-Authenticate は提示する algorithm ごとに 1 つ入れ、優先する順に並べます。先に `algorithm=AKAv2-SHA-256`、次に後方互換のために残されている `algorithm=AKAv1-MD5` です (TS 33.203 6.1.1)。どちらも 1 つの認証ベクトルを指すので、nonce は同じです。Authorization でどちらかの algorithm を指定してきた REGISTER には、その 1 つだけを返します。AKAv1-MD5 にしか対応しない外部のユーザーエージェントは、この形で登録します (5.4.1.2.1A の項目 1 c)。UE の認証応答を確かめるために、RAND、XRES、IK、CK を保存します。
 6. **P-CSCF が一時的なアソシエーションを作る (#737)**: P-CSCF は 401 から `ik` と `ck` を外します。鍵が UE まで運ばれることはありません。そのうえで自分のアソシエーションを `Security-Server: ipsec-3gpp;q=0.1;alg=hmac-sha2-256-128;ealg=null;spi-c=...;spi-s=...;port-c=50711;port-s=5064` で提示します (5.2.2.2、TS 33.203 7.2)。
-7. **UE が網を確かめる (#740)**: USIM は AUTN の MAC を計算し、AUTN の中の MAC と比べます。一致すれば、網が K を持っていると分かります。SQN が使用済みでないことも確かめ (TS 33.102 6.3.3、C.2)、RES、CK、IK を計算します。
+7. **UE が網を確かめる (#740)**: USIM は AUTN の MAC を計算し、AUTN の中の MAC と比べます。一致すれば、網が K を持っていると分かります。SQN が、受け入れ済みの値より新しいことも確かめ (TS 33.102 6.3.3、C.2)、RES、CK、IK を計算します。
 8. **アソシエーションを通る REGISTER (#740)**: UE は保護サーバーポート 5062 から、P-CSCF の保護サーバーポート 5064 に認証応答を送ります (TS 33.203 7.1)。UE が要求を保護サーバーポートから送るのは、ESP をかけない既定の構成での動作です。ESP をかけた構成では、要求は UE の保護クライアントポートから出ます ([ESP を使わない sec-agree](#esp-を使わない-sec-agree))。Security-Client をもう一度入れ、Security-Server を `Security-Verify` にコピーします。途中で強いアルゴリズムの提案が削除されていないか (ダウングレード攻撃) を、P-CSCF が確かめられるようにするためです (RFC 3329)。UE は、自分が対応する algorithm のうち 401 で最初に並んでいるチャレンジを選び、その algorithm を Authorization に書きます (TS 24.229 5.1.1.5.1)。ここでは `AKAv2-SHA-256` です。AKAv2-SHA-256 のパスワードは、`RES || IK || CK` を鍵にして文字列 `http-digest-akav2-password` の HMAC-SHA-256 を取り、base64 にした値です。Digest は SHA-256 なので、response は 16 進で 64 桁になり、UE が RES だけでなくセッション鍵も持っていることを示します (RFC 4169 2.1)。`AKAv1-MD5` では、パスワードは RES そのもので、Digest は MD5 です (RFC 3310 3.3)。
 9. **P-CSCF がネゴシエーションの結果を確かめる (#749)**: REGISTER は UE のアドレスとポートから保護ポートに届き、Security-Verify は P-CSCF が送ったものと一致します。1300 バイトを超える REGISTER は TCP で別のポートから届きます。そのときは、P-CSCF は UE のポートを Via から取ります。P-CSCF は Authorization に `integrity-protected="yes"` を入れます。
 10. **S-CSCF が RES を確かめる (#760、#764)**: S-CSCF は、UE が書いた algorithm のパスワードを認証ベクトルから作り、その Digest を計算して比べます。401 で提示していない algorithm の response は、403 で拒否します (TS 24.229 5.4.1.2.2、5.4.1.2.3A)。一致したので、SAR を送って UE を登録します。
@@ -450,7 +450,7 @@ curl -X DELETE http://localhost:8080/api/epc/network-initiated/ues/0010100000000
 
 ## プリコンディション
 
-VoLTE では、音声を流せる準備が整う前に相手の端末が呼び出しを始めないようにする必要があります。プリコンディションの仕組み (RFC 3312) では、両側が SDP で自分のリソースを確保したかを示し、着信側は必須のプリコンディションがすべて満たされてから呼び出しを始めます。IR.92 2.4.1 はこの仕組みを求め、状態の更新に UPDATE を使うよう求めています。INVITE は `Supported: 100rel, timer, 199, precondition` で、Require には入れません (TS 24.229 5.1.3.1)。
+VoLTE では、音声を流せる準備が整う前に相手の端末が呼び出しを始めないようにします。プリコンディションの仕組み (RFC 3312) では、両側が SDP で自分のリソースを確保したかを示し、着信側は必須のプリコンディションがすべて満たされてから呼び出しを始めます。IR.92 2.4.1 はこの仕組みを求め、状態の更新に UPDATE を使うよう求めています。INVITE は `Supported: 100rel, timer, 199, precondition` で、Require には入れません (TS 24.229 5.1.3.1)。
 
 ```text
 #871  volte10 -> P-CSCF  INVITE       offer, curr:qos local none

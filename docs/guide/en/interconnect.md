@@ -101,7 +101,7 @@ The two dialogs of a call live in the IBCF process that took the INVITE. Each IB
    docker compose -f compose.yaml -f deploy/interconnect/compose.yaml run --rm ue call tel:+12025550151
    ```
 
-   UE A1 logs `183`, `180` and `200`, then `"msg":"call answered"` with the media relay of network A, `172.28.0.50`, as the far end. UE B1 logs `"msg":"media negotiated"` with TrGW-B, `172.28.1.91`, as the far end. Neither UE learns anything of the other network.
+   UE A1 logs `183`, `180` and `200`, then `"msg":"call answered"` with the media relay of network A, `172.28.0.50`, as the far end. UE B1 logs `"msg":"media negotiated"` with TrGW-B, `172.28.1.91`, as the far end. Neither UE learns an address of the other network.
 
 4. To call back, let UE A2 wait (`run --rm ue2 answer -impi 001010000000002@... -impu sip:+12025550102@... -password test-password-2`) and call `tel:+12025550102` from UE B1 with the flags of step 2.
 
