@@ -69,6 +69,8 @@ class FindsTheReplacedTerms(unittest.TestCase):
     def test_an_alternative_in_brackets_reads_matawa(self):
         self.assertEqual(len(problems("プロバイダー `aws`（か `azure`）を選びます。\n")), 1)
         self.assertEqual(problems("プロバイダー `aws`（または `azure`）を選びます。\n"), [])
+        self.assertEqual(len(problems("プロバイダー `aws` (か `azure`) を選びます。\n")), 1)
+        self.assertEqual(problems("プロバイダー `aws` (または `azure`) を選びます。\n"), [])
         self.assertEqual(problems("両方の条件（かつ、その順序）を満たします。\n"), [])
 
     def test_the_line_of_a_finding(self):

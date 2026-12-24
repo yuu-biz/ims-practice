@@ -10,7 +10,7 @@ no judgment of sense to find:
 - a word that leaves its sense to the reader, such as 適切に, where the
   text names the value, the condition or the object;
 - あなた, since the documents do not address the reader;
-- 「（か 」, which reads 「（または 」;
+- 「(か 」, which reads 「(または 」, with brackets of either width;
 - a list item whose leading bold text, link or code is followed by 「。」,
   where a label takes a colon.
 
@@ -44,7 +44,7 @@ CLEANED = (
     r"docs/(guide/ja|background|design)/.*\.md",
 )
 
-# A match right after 「 names the word: 「資源」 or 「（か X）」.
+# A match right after 「 names the word: 「資源」 or 「(か X)」.
 NAMED = r"(?<!「)"
 REPLACED = [
     (re.compile(NAMED + pattern), term, advice)
@@ -67,7 +67,7 @@ REPLACED = [
         (r"しっかり", "しっかり", "write the condition"),
         (r"効果的に", "効果的に", "write the effect"),
         (r"あなた", "あなた", "drop the subject, or write 自分で or 利用者"),
-        (r"（か ", "（か", "write （または"),
+        (r"[（(]か ", "(か", "write (または"),
     ]
 ]
 # Listed for the writer to decide; they do not fail.
