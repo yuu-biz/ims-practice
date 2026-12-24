@@ -2,6 +2,7 @@ import contextlib
 import io
 import os
 import pathlib
+import re
 import sys
 import tempfile
 import unittest
@@ -136,7 +137,66 @@ class FindsAListLabelThatEndsTheSentence(unittest.TestCase):
                 self.assertEqual(problems(text), [])
 
 
+class FindsAWordThatStandsForATerm(unittest.TestCase):
+    GUIDE = "docs/guide/ja/call.md"
+
+    def terms(self, text, path=GUIDE):
+        return check_wording.terms(path, text)
+
+    def test_each_word_names_the_term_to_write(self):
+        for text, term in [
+            ("PCRF はベアラを手放します。\n", "解放する"),
+            ("要求を局所的な方針で拒否します。\n", "ローカルポリシー"),
+            ("HSS は SQN を合わせ直します。\n", "再同期する"),
+            ("UE は信頼の範囲の外にあります。\n", "信頼ドメイン"),
+            ("UE は信頼のドメインの外にあります。\n", "信頼ドメイン"),
+            ("P-CSCF は Record-Route に自分を入れます。\n", "自分の URI"),
+            ("起動し直したノードは `UNLOCKED` です。\n", "再起動する"),
+            ("OAM は各ノードを見張ります。\n", "監視する"),
+            ("OSS は故障の監視に使います。\n", "障害監視"),
+            ("静かな雑音を流します。\n", "コンフォートノイズ"),
+            ("待たされる通話を知らせます。\n", "割込通話"),
+            ("登録（REGISTER）を送ります。\n", "write ( or )"),
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(len(self.terms(text)), 1)
+                self.assertIn(term, self.terms(text)[0][1])
+
+    def test_another_word_a_named_word_and_code(self):
+        for text in [
+            "リゾルバーは TCP で問い合わせ直します。\n",
+            "「手放す」ではなく解放すると書きます。\n",
+            "`（` は全角です。\n",
+            "登録 (REGISTER) を送ります。\n",
+            "```text\nメディア中継（IMS-AGW）\n```\n",
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(self.terms(text), [])
+
+    def test_a_document_that_was_not_reworded_is_not_read(self):
+        for path in ["slides/decks/ja/05-call.md", "docs/guide/en/call.md"]:
+            with self.subTest(path=path):
+                self.assertEqual(self.terms("ベアラを手放します（後述）。\n", path), [])
+
+    def test_the_glossary_is_read_in_its_last_column(self):
+        row = "| AUTS | Token | English（text） | %s |\n"
+        self.assertEqual(self.terms(row % "SQN を再同期する値。", "docs/glossary.md"), [])
+        self.assertEqual([n for n, _ in self.terms("\n" + row % "SQN を合わせ直す値。", "docs/glossary.md")], [2])
+
+
 class TheDocumentsItReads(unittest.TestCase):
+    def test_each_entry_of_terms_cleaned_is_read_by_default(self):
+        # An entry with a typo, or outside CLEANED, would go unread.
+        cwd = os.getcwd()
+        os.chdir(ROOT)
+        try:
+            paths = check_wording.cleaned()
+        finally:
+            os.chdir(cwd)
+        for entry in check_wording.TERMS_CLEANED:
+            with self.subTest(entry=entry):
+                self.assertTrue([p for p in paths if re.fullmatch(entry, p)])
+
     def test_each_entry_of_cleaned_names_a_tracked_document(self):
         # An entry with a typo would leave its document unread.
         cwd = os.getcwd()
