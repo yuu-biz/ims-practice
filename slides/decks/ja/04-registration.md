@@ -1460,7 +1460,7 @@ steps:
 - 間違えやすい点。Result-Code の 2001 は DIAMETER_SUCCESS です。Experimental-Result の中では DIAMETER_FIRST_REGISTRATION です。
 - I-CSCF が S-CSCF を自分で保持しないのはなぜでしょうか。状態を持たない入口だからです。記録するのは HSS です。
 
-> 手順書 [3](../../../docs/guide/ja/registration.md#3-i-cscf-が-hss-に問い合わせるuar-と-uaa) と [4](../../../docs/guide/ja/registration.md#4-i-cscf-が-register-を-s-cscf-へ転送する)。TS 24.229 5.3.1.2。TS 29.228 6.1.1、6.7。TS 29.229 6.2.1.1。
+> 手順書 [3](../../../docs/guide/ja/registration.md#3-i-cscf-が-hss-に問い合わせる-uar-と-uaa) と [4](../../../docs/guide/ja/registration.md#4-i-cscf-が-register-を-s-cscf-へ転送する)。TS 24.229 5.3.1.2。TS 29.228 6.1.1、6.7。TS 29.229 6.2.1.1。
 
 ---
 
@@ -1544,7 +1544,7 @@ steps:
 - HSS はパスワードを送りません。送るのは H(A1) です。
 - S-CSCF は 401 と一緒にタイマー reg-await-auth（4 分）を始めます（手順書の 6）。
 
-> 手順書 [5](../../../docs/guide/ja/registration.md#5-s-cscf-が認証の情報を求めるmar-と-maa) と [6](../../../docs/guide/ja/registration.md#6-s-cscf-が-ue-に認証を求める401)。TS 24.229 5.4.1.1、5.4.1.2.1、5.4.1.2.1B。TS 29.228 6.3。RFC 7616。
+> 手順書 [5](../../../docs/guide/ja/registration.md#5-s-cscf-が認証の情報を求める-mar-と-maa) と [6](../../../docs/guide/ja/registration.md#6-s-cscf-が-ue-に認証を求める-401)。TS 24.229 5.4.1.1、5.4.1.2.1、5.4.1.2.1B。TS 29.228 6.3。RFC 7616。
 
 ---
 
@@ -1716,7 +1716,7 @@ steps:
 
 フィルタは `diameter.cmd.code == 301` です。Wireshark では User-Data が `Cx-User-Data` という名前で出ます。
 
-> 手順書 [9](../../../docs/guide/ja/registration.md#9-s-cscf-が認証応答を検証して-hss-に通知するsar-と-saa) と [10](../../../docs/guide/ja/registration.md#10-s-cscf-が登録を受け付ける200-ok)。TS 24.229 5.4.1.2.2A、5.4.1.2.2F。TS 29.228 Annex E。RFC 3608。
+> 手順書 [9](../../../docs/guide/ja/registration.md#9-s-cscf-が認証応答を検証して-hss-に通知する-sar-と-saa) と [10](../../../docs/guide/ja/registration.md#10-s-cscf-が登録を受け付ける-200-ok)。TS 24.229 5.4.1.2.2A、5.4.1.2.2F。TS 29.228 Annex E。RFC 3608。
 
 - iFC は要求にどのアプリケーションサーバーを加えるかを決めるものです。SAA の User-Data で S-CSCF に届きます。
 
@@ -1786,7 +1786,7 @@ steps:
 - UE は発信するときに Service-Route を使います。Path は着信のときに使います。どちらも、登録への応答が戻る Via の一覧とは別のものです。Via はいま送った要求への応答が戻る経路で、Path と Service-Route はこのあとの新しい要求の経路です。
 - 着信と発信の INVITE の全体は、通話のデッキでもう一度出てきます。
 
-> 手順書 [10](../../../docs/guide/ja/registration.md#10-s-cscf-が登録を受け付ける200-ok)。RFC 3327、RFC 3608。
+> 手順書 [10](../../../docs/guide/ja/registration.md#10-s-cscf-が登録を受け付ける-200-ok)。RFC 3327、RFC 3608。
 
 ---
 
@@ -1883,7 +1883,7 @@ steps:
 | UE の SUBSCRIBE | Service-Route に沿って進み、I-CSCF を通らない。 |
 | NOTIFY の本文 | P-CSCF に届くものと同じ形の reginfo。 |
 
-> 手順書 [13](../../../docs/guide/ja/registration.md#13-ue-が購読するsubscribe) と [14](../../../docs/guide/ja/registration.md#14-notify-が-p-cscf-を通って-ue-に届く)。TS 24.229 5.1.1.3、5.2.6.4.5。RFC 6665 4.4.1。
+> 手順書 [13](../../../docs/guide/ja/registration.md#13-ue-が購読する-subscribe) と [14](../../../docs/guide/ja/registration.md#14-notify-が-p-cscf-を通って-ue-に届く)。TS 24.229 5.1.1.3、5.2.6.4.5。RFC 6665 4.4.1。
 
 ---
 
@@ -1938,7 +1938,7 @@ steps:
 
 フィルタは `diameter.cmd.code == 307` です。
 
-> 手順書 [「アプリケーションサーバーにも登録する（第三者 REGISTER）」](../../../docs/guide/ja/registration.md#アプリケーションサーバーにも登録する第三者-register)。TS 24.229 5.4.1.7、5.4.1.7A。TS 24.341 5.3.3.2。TS 29.328 6.1.2。
+> 手順書 [「アプリケーションサーバーにも登録する（第三者 REGISTER）」](../../../docs/guide/ja/registration.md#アプリケーションサーバーにも登録する-第三者-register)。TS 24.229 5.4.1.7、5.4.1.7A。TS 24.341 5.3.3.2。TS 29.328 6.1.2。
 
 ---
 
@@ -2109,7 +2109,7 @@ steps:
 - RTR と RTA のフィルタは `diameter.cmd.code == 304` です。
 - HSS の加入者管理の API でも加入を削除できます。API の表は手順書にあります。
 
-> 手順書 [「パスワードが誤っているとき」](../../../docs/guide/ja/registration.md#パスワードが誤っているとき) と [「加入を削除する（HSS からの登録解除）」](../../../docs/guide/ja/registration.md#加入を削除するhss-からの登録解除)、ラボの手順書 [「網が登録を取り消す」](../../../docs/guide/ja/lab.md#網が登録を取り消す)。TS 24.229 5.4.1.2.3B。TS 29.228 6.1.2.1、6.1.3。
+> 手順書 [「パスワードが誤っているとき」](../../../docs/guide/ja/registration.md#パスワードが誤っているとき) と [「加入を削除する（HSS からの登録解除）」](../../../docs/guide/ja/registration.md#加入を削除する-hss-からの登録解除)、ラボの手順書 [「網が登録を取り消す」](../../../docs/guide/ja/lab.md#網が登録を取り消す)。TS 24.229 5.4.1.2.3B。TS 29.228 6.1.2.1、6.1.3。
 
 ---
 

@@ -191,7 +191,7 @@ printf "DELETE /oam/v1/subscriptions/001010000000005@ims.mnc001.mcc001.3gppnetwo
   nc -w 5 127.0.0.1 8080'
 ```
 
-その行が Subscribers パネルから消え、登録も Registrations パネルから消えます。HSS が S-CSCF に Registration-Termination-Request（RTR）を送り（TS 29.228 6.1.3）、S-CSCF は RTA で応答して、reg イベントの NOTIFY で UE に知らせるためです。`docker logs lab-subscriber-ue` の最後に、網から登録を解除されたことが出ます。この UE は登録し直しません。流れの全体は [登録の手順書](registration.md#加入を削除するhss-からの登録解除) の「加入を削除する（HSS からの登録解除）」にあります。RTR と RTA はキャプチャには現れますが、シーケンス図には描かれません。理由は上の PPR と同じです。HSS は SIP の要求を受けて RTR を送るわけではないので、ラボは RTR をどの通話や登録にも結び付けません。
+その行が Subscribers パネルから消え、登録も Registrations パネルから消えます。HSS が S-CSCF に Registration-Termination-Request（RTR）を送り（TS 29.228 6.1.3）、S-CSCF は RTA で応答して、reg イベントの NOTIFY で UE に知らせるためです。`docker logs lab-subscriber-ue` の最後に、網から登録を解除されたことが出ます。この UE は登録し直しません。流れの全体は [登録の手順書](registration.md#加入を削除する-hss-からの登録解除) の「加入を削除する（HSS からの登録解除）」にあります。RTR と RTA はキャプチャには現れますが、シーケンス図には描かれません。理由は上の PPR と同じです。HSS は SIP の要求を受けて RTR を送るわけではないので、ラボは RTR をどの通話や登録にも結び付けません。
 
 終わったら、UE のコンテナを片付けます。
 

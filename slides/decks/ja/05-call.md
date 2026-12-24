@@ -1184,7 +1184,7 @@ steps:
 - HSS（172.28.0.10）は、I-CSCF からの所在の問い合わせに Cx で、MMTel AS からのサービス設定の問い合わせに Sh で応答します。
 - 通話は登録で決まった Service-Route、Path、IP の対応付けを使います。通話の前に、2 台の UE が登録のデッキのとおりに登録します。キャプチャの最初にその REGISTER があります。
 
-> 手順書 [「登場するノード」](../../../docs/guide/ja/call.md#登場するノード)、[登録の「10. S-CSCF が登録を受け付ける（200 OK）」](../../../docs/guide/ja/registration.md#10-s-cscf-が登録を受け付ける200-ok)
+> 手順書 [「登場するノード」](../../../docs/guide/ja/call.md#登場するノード)、[登録の「10. S-CSCF が登録を受け付ける（200 OK）」](../../../docs/guide/ja/registration.md#10-s-cscf-が登録を受け付ける-200-ok)
 
 ---
 
