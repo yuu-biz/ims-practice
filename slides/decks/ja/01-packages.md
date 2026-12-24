@@ -271,7 +271,7 @@ steps:
 - `Store` の後ろに共有の保存先を置けば、役割を複数台で動かせます。
 - S-CSCF が登録をただの map に入れないのはなぜでしょうか。2 台目の S-CSCF が同じ登録を見られなくなるからです。IMS が PBX と違うのはここです。
 
-> 手順書 [SMS の流れを追う「12. delivery report が UE 2 の条件で IP-SM-GW に届く」](../../../docs/guide/ja/sms.md#12-delivery-report-が-ue-2-の条件で-ip-sm-gw-に届く)
+> 手順書 [SMS の流れを追う「12. delivery report が UE 2 の iFC に従って IP-SM-GW に届く」](../../../docs/guide/ja/sms.md#12-delivery-report-が-ue-2-の-ifc-に従って-ip-sm-gw-に届く)
 
 ---
 
