@@ -11,7 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yuu-biz/ims-practice/internal/amr"
 	"github.com/yuu-biz/ims-practice/internal/sdp"
+	"github.com/yuu-biz/ims-practice/internal/ue"
 )
 
 // standIn writes a program that takes the place of the player, so that
@@ -140,6 +142,41 @@ func TestPlaybackFeedsThePlayerWhileTheCallRuns(t *testing.T) {
 		if !strings.Contains(logs.String(), "playing the call") || strings.Contains(logs.String(), "WARN") {
 			t.Errorf("%s: the log says %s", tc.codec.Name, logs.String())
 		}
+	}
+}
+
+// FFmpeg's decoders give no sound for a SID frame, nor for the NO_DATA of
+// AMR, so the player gets a silent frame that they decode in the place of
+// each. The speech goes to it as it came.
+func TestPlaybackGivesThePlayerFramesItDecodes(t *testing.T) {
+	speech := ue.ToneSpeech(40 * time.Millisecond)
+	noData := amr.Frame{Type: amr.NoData, Quality: true}
+	for _, tc := range []struct {
+		codec  sdp.Codec
+		c      amr.Codec
+		tone   []amr.Frame
+		silent amr.Frame
+	}{
+		{sdp.VoLTECodecs()[0], amr.AMRWB, speech.AMRWB, noData},
+		{sdp.VoLTECodecs()[2], amr.AMR, speech.AMR, amr.Frame{Type: 0, Quality: true, Data: make([]byte, 12)}},
+	} {
+		player, _, heard := standIn(t, "exec cat > HEARD")
+		var logs safeBuffer
+		p := &playback{path: player, log: logTo(&logs), codec: func() (sdp.Codec, bool) { return tc.codec, true }}
+		sid := amr.Frame{Type: tc.c.SID(), Quality: true, Data: make([]byte, 5)}
+		stream := amr.NewStreamWriter(p, tc.c)
+		for _, frames := range [][]amr.Frame{{tc.tone[0]}, {sid}, {noData, noData}, {noData, tc.tone[1]}} {
+			if err := stream.Write(frames); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var want bytes.Buffer
+		s := tc.silent
+		if err := amr.WriteStorage(&want, tc.c, []amr.Frame{tc.tone[0], s, s, s, s, tc.tone[1]}); err != nil {
+			t.Fatal(err)
+		}
+		until(t, heard, want.String())
+		p.close()
 	}
 }
 

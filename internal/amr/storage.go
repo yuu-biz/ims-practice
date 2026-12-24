@@ -45,8 +45,8 @@ func appendFrames(b *bytes.Buffer, c Codec, frames []Frame) error {
 // A StreamWriter writes the same storage format while the call is still
 // running: the magic number before the first frame, then the frames in
 // the order they are handed over. Each Write is one write on w, so a
-// listener reading the other end of a pipe hears the frames as they
-// arrive instead of waiting for the end of the call.
+// listener reading the other end of a pipe hears the frames while the
+// call runs instead of waiting for its end.
 //
 // The stream holds what a listener can still hear. A frame that arrives
 // after its place has gone out is left out, where the file of the whole
@@ -102,23 +102,38 @@ func ReadStorage(r io.Reader) (Codec, []Frame, error) {
 	if err != nil {
 		return 0, nil, err
 	}
+	frames, err := c.readFrames(br)
+	if err != nil {
+		return 0, nil, err
+	}
+	return c, frames, nil
+}
+
+// ReadFrames reads frames of the storage format without the magic
+// number before them, as every write of a StreamWriter after its first
+// one has them.
+func (c Codec) ReadFrames(b []byte) ([]Frame, error) {
+	return c.readFrames(bufio.NewReader(bytes.NewReader(b)))
+}
+
+func (c Codec) readFrames(br *bufio.Reader) ([]Frame, error) {
 	var frames []Frame
 	for {
 		h, err := br.ReadByte()
 		if err == io.EOF {
-			return c, frames, nil
+			return frames, nil
 		}
 		if err != nil {
-			return 0, nil, err
+			return nil, err
 		}
 		f := Frame{Type: FrameType(h >> 3 & 0x0f), Quality: h>>2&1 == 1}
 		bits, err := c.FrameBits(f.Type)
 		if err != nil {
-			return 0, nil, fmt.Errorf("frame %d: %w", len(frames)+1, err)
+			return nil, fmt.Errorf("frame %d: %w", len(frames)+1, err)
 		}
 		f.Data = make([]byte, (bits+7)/8)
 		if _, err := io.ReadFull(br, f.Data); err != nil {
-			return 0, nil, fmt.Errorf("amr: frame %d is cut short: %w", len(frames)+1, err)
+			return nil, fmt.Errorf("amr: frame %d is cut short: %w", len(frames)+1, err)
 		}
 		frames = append(frames, f)
 	}
