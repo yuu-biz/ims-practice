@@ -11,8 +11,8 @@
 1. [信号をキャプチャして Wireshark で開く](capture.md): システムを起動してキャプチャを開き、Diameter の接続が確立する様子を見ます。
 2. [UE が IMS に登録する流れを追う](registration.md): P-CSCF、I-CSCF、S-CSCF を通る REGISTER と、SIP Digest、Cx。加入のプロビジョニング、登録中の利用者へ新しいサービスプロファイルを送る手順、試験用の利用者だけを収容する設定も扱います。
 3. [音声通話の流れを追う](call.md): 電話番号で別の UE に発信する INVITE と、ENUM、メディア中継
-4. [SMS の流れを追う](sms.md): IP-SM-GW を通る SMS over IP と、その報告（submit report、delivery report）
-5. [MMTel AS の付加サービス](mmtel.md): 発信者番号などの識別子の通知、着信転送、規制と、Ut での設定。MMTel AS は業界では TAS（Telephony Application Server）や T-AS とも呼ばれます。
+4. [SMS の流れを追う](sms.md): IP-SM-GW を通る SMS over IP と、その報告 (submit report、delivery report)
+5. [MMTel AS の付加サービス](mmtel.md): 発信者番号などの識別子の通知、着信転送、規制と、Ut での設定。MMTel AS は業界では TAS (Telephony Application Server) や T-AS とも呼ばれます。
 6. [MRF による音声ガイダンス、呼び出し音、会議](mrf.md): 規制した通話を拒否する前の音声ガイダンス、CAT、割込通話、3 者会議
 7. [VoLTE の呼の流れ](volte.md): EPC スタブ、IMS-AKA、Rx でのポリシー制御と、プリコンディションを使った AMR-WB の通話
 8. [IMS 網どうしを相互接続する](interconnect.md): 境界の IBCF と TrGW、トポロジーの秘匿、相互接続プロファイル、Diameter Edge Agent を通して網のあいだで送るショートメッセージ
@@ -37,7 +37,7 @@ docker compose up -d --build
 docker compose run --rm ue register -deregister-after 5s
 ```
 
-1 つ目のコマンドで、ノードとキャプチャが起動します。2 つ目を実行する前に、I-CSCF と S-CSCF が HSS との Diameter の接続を確立するまで待ちます。HSS が接続を受け付ける前に起動したノードは、30 秒後（Tc、RFC 6733 2.1）に再接続を試みるので、最長で 1 分ほどかかります。接続が確立すると、`docker compose logs scscf | grep I-Open` が 1 行を表示します。2 つ目のコマンドは、加入者 1 を登録し、5 秒後に登録を解除します。そのあと、`captures/` の最新のファイルを Wireshark で開きます。開き方は[信号をキャプチャして Wireshark で開く](capture.md)にあります。
+1 つ目のコマンドで、ノードとキャプチャが起動します。2 つ目を実行する前に、I-CSCF と S-CSCF が HSS との Diameter の接続を確立するまで待ちます。HSS が接続を受け付ける前に起動したノードは、30 秒後 (Tc、RFC 6733 2.1) に再接続を試みるので、最長で 1 分ほどかかります。接続が確立すると、`docker compose logs scscf | grep I-Open` が 1 行を表示します。2 つ目のコマンドは、加入者 1 を登録し、5 秒後に登録を解除します。そのあと、`captures/` の最新のファイルを Wireshark で開きます。開き方は[信号をキャプチャして Wireshark で開く](capture.md)にあります。
 
 ## 片付け
 
@@ -77,7 +77,7 @@ unset COMPOSE_FILE COMPOSE_PATH_SEPARATOR
 | `agw` | 172.28.0.50 | IMS-AGW の役割のメディア中継ノード。P-CSCF が制御します。 |
 | `lab` | 172.28.0.60 | http://localhost:8080 のラボと、HEP の収集先。 |
 | `oam` | 172.28.0.65 | OAM のサーバー。ノードを保守用の API で、加入者を HSS のプロビジョニング API で操作します。 |
-| `tce` | 172.28.0.67 | TCE（Trace Collection Entity）。TS 32.423 のトレースのファイルを FTP で受信し、Trace Reference ごとに保存します。 |
+| `tce` | 172.28.0.67 | TCE (Trace Collection Entity)。TS 32.423 のトレースのファイルを FTP で受信し、Trace Reference ごとに保存します。 |
 | `ipsmgw` | 172.28.0.70 | IP-SM-GW。SMS over IP のアプリケーションサーバーです。 |
 | `sc` | 172.28.0.71 | SMS のサービスセンタ。ショートメッセージを保存し、配達します。 |
 | `mmtel` | 172.28.0.75 | MMTel AS。付加サービスのアプリケーションサーバーです。 |
@@ -103,14 +103,14 @@ UE のサービスにはプロファイルを指定してあるので、`docker 
 
 この網の試験用の加入者は `deploy/compose/hss.yaml` に、網間接続の手順書で使う網 B の加入者は `deploy/interconnect/b/hss.yaml` にあります。手順書では、加入者 1 の UE を UE 1 と呼ぶように、使っている加入者の番号で UE を呼びます。コマンドやラボのカードの説明で必要なときは、サービスの名前をそのまま書きます。2 つの網を扱うときは、網の文字を先に付けます。UE A1 は網 A の UE 1 で、UE B1 は網 B の 1 人目の加入者の UE です。網 B のサービスの名前は `scscf-b` のように `-b` で終わり、UE の名前の数字は加入者の番号です。
 
-| 加入者 | IMPI（private identity） | 番号 | サービス | 手順書での呼び名 |
+| 加入者 | IMPI (private identity) | 番号 | サービス | 手順書での呼び名 |
 | --- | --- | --- | --- | --- |
 | 1 | `001010000000001@ims.mnc001.mcc001.3gppnetwork.org` | +1-202-555-0101 | `ue`、`phone1` | UE 1、網間接続の手順書では UE A1 |
 | 2 | `001010000000002@ims.mnc001.mcc001.3gppnetwork.org` | +1-202-555-0102 | `ue2`、`phone2` | UE 2、網間接続の手順書では UE A2 |
 | 3 | `001010000000003@ims.mnc001.mcc001.3gppnetwork.org` | +1-202-555-0103 | `ue3`、`phone3` | UE 3 |
-| 4 | `+12025550104@ims.mnc001.mcc001.3gppnetwork.org` | +1-202-555-0104 | `softphone`（pjsua） | pjsua |
+| 4 | `+12025550104@ims.mnc001.mcc001.3gppnetwork.org` | +1-202-555-0104 | `softphone` (pjsua) | pjsua |
 | 10 | `001010000000010@ims.mnc001.mcc001.3gppnetwork.org` | +1-202-555-0110 | `volte10` | `volte10` |
-| 11 | `001010000000011@ims.mnc001.mcc001.3gppnetwork.org` | +1-202-555-0111 | `softphone`（SIPp） | SIPp |
+| 11 | `001010000000011@ims.mnc001.mcc001.3gppnetwork.org` | +1-202-555-0111 | `softphone` (SIPp) | SIPp |
 | 12 | `001010000000012@ims.mnc001.mcc001.3gppnetwork.org` | +1-202-555-0112 | `volte12` | `volte12` |
 | 網 B の 1 | `001020000000001@ims.mnc002.mcc001.3gppnetwork.org` | +1-202-555-0151 | `ue-b1` | UE B1 |
 | 網 B の 2 | `001020000000002@ims.mnc002.mcc001.3gppnetwork.org` | +1-202-555-0152 | `ue-b2` | UE B2 |
@@ -122,7 +122,7 @@ UE のサービスにはプロファイルを指定してあるので、`docker 
 | パッケージ | 何か |
 | --- | --- |
 | `fivegc`、`n5`、`nhss`、`sbi` | 5GS 側の実装です。5GC のスタブ、PCF の N5 のポリシー API、HSS のサービスベースのインタフェース、それらの API の共通部分が入っています。 |
-| `nas` | IMS を通らない SMS です。UE と MME（5GS では AMF）のあいだでショートメッセージを運ぶ NAS のメッセージです。 |
+| `nas` | IMS を通らない SMS です。UE と MME (5GS では AMF) のあいだでショートメッセージを運ぶ NAS のメッセージです。 |
 | `h248/h248test`、`kvstore/storetest`、`openapitest`、`rtptest` | 試験だけが使うヘルパーです。 |
 | `yamledit` | 設定ファイルのテキストを、コメントを残したまま直接書き換えます。`deploy/compose` のコピーを `deploy/k8s` と `deploy/interconnect` に書き出すジェネレーターが使います。 |
 
@@ -141,7 +141,7 @@ UE のサービスにはプロファイルを指定してあるので、`docker 
 
 ### 利用者の状態をノードの外の保存先に置く
 
-`deploy/redundancy/redundancy.yaml` は、プロジェクトに Valkey のサーバーを追加し、利用者の状態を管理するノードの設定に、その保存先を指定する `store` の節を追加します。対象は HSS、S-CSCF、P-CSCF、IP-SM-GW、SMS のサービスセンタ、MMTel AS、MRFC と、2 つのメディア中継ノード（IMS-AGW と MRFP）です。`compose.yaml` にこのファイルを重ねて起動します。
+`deploy/redundancy/redundancy.yaml` は、プロジェクトに Valkey のサーバーを追加し、利用者の状態を管理するノードの設定に、その保存先を指定する `store` の節を追加します。対象は HSS、S-CSCF、P-CSCF、IP-SM-GW、SMS のサービスセンタ、MMTel AS、MRFC と、2 つのメディア中継ノード (IMS-AGW と MRFP) です。`compose.yaml` にこのファイルを重ねて起動します。
 
 ```sh
 export COMPOSE_FILE=compose.yaml:deploy/redundancy/redundancy.yaml COMPOSE_PATH_SEPARATOR=:
@@ -189,7 +189,7 @@ unset COMPOSE_FILE COMPOSE_PATH_SEPARATOR
 
 ### メディア中継ノードを H.248 で制御する
 
-メディア中継ノードは、呼を扱うノードが外から制御するメディアゲートウェイです。既定の構成では、P-CSCF が、このプロジェクト独自の HTTP の制御 API を使って制御します。`deploy/h248/h248.yaml` を使うと、制御のプロトコルを H.248（ITU-T H.248.1）に切り替えられます。H.248 はメディアゲートウェイの制御の標準のプロトコルで、3GPP は、この参照点 Iq での使い方をプロファイルとして規定しています（TS 29.334）。制御の手順は同じなので、変わるのは 2 つのノード間の制御のメッセージだけで、通話のほかの部分は変わりません。このファイルを `compose.yaml` の上に重ねて起動します。
+メディア中継ノードは、呼を扱うノードが外から制御するメディアゲートウェイです。既定の構成では、P-CSCF が、このプロジェクト独自の HTTP の制御 API を使って制御します。`deploy/h248/h248.yaml` を使うと、制御のプロトコルを H.248 (ITU-T H.248.1) に切り替えられます。H.248 はメディアゲートウェイの制御の標準のプロトコルで、3GPP は、この参照点 Iq での使い方をプロファイルとして規定しています (TS 29.334)。制御の手順は同じなので、変わるのは 2 つのノード間の制御のメッセージだけで、通話のほかの部分は変わりません。このファイルを `compose.yaml` の上に重ねて起動します。
 
 ```sh
 export COMPOSE_FILE=compose.yaml:deploy/h248/h248.yaml COMPOSE_PATH_SEPARATOR=:
@@ -249,9 +249,9 @@ unset COMPOSE_FILE COMPOSE_PATH_SEPARATOR
 - **役割は設定で決まります。** IMS のすべての役割を 1 つのイメージで動かします。P-CSCF、I-CSCF、S-CSCF、アプリケーションサーバーなどのどれになるかは、ノードの設定ファイルが決めます。1 つのノードが複数の役割を兼ねることもできます。
 - **1 つの役割を複数台で動かせます。** 商用網は役割ごとに多くのノードを動かします。この実装の役割も、複数台で動かせるように作っています。Compose のプロジェクトでは、メッセージを追うのに十分な、役割ごとに 1 台の構成にしています。
 
-  Cx か Sh で HSS に接続するノードの設定では、`peers` に HSS のインスタンスを複数書けます。インスタンスごとに別の `origin_host` と、`kind: hss` を指定します。`kind` は、同じノードの P-CSCF が Rx で接続する `kind: pcrf` のピアと区別するための設定です。どのインスタンスもすべての加入者を扱うので、ノードは、接続が確立しているインスタンスのうち、設定で先に書いたものへ要求を送ります。そのインスタンスが応答しないとき、接続が閉じたとき、DIAMETER_TOO_BUSY を返したときは、次のインスタンスへ同じ要求を再送します。再送する要求では、Diameter のヘッダの T ビットを 1 にします。受け取ったインスタンスは、T ビットから、最初のインスタンスがまだ処理している要求の重複かもしれないと判断できます（RFC 6733 5.5.4）。
+  Cx か Sh で HSS に接続するノードの設定では、`peers` に HSS のインスタンスを複数書けます。インスタンスごとに別の `origin_host` と、`kind: hss` を指定します。`kind` は、同じノードの P-CSCF が Rx で接続する `kind: pcrf` のピアと区別するための設定です。どのインスタンスもすべての加入者を扱うので、ノードは、接続が確立しているインスタンスのうち、設定で先に書いたものへ要求を送ります。そのインスタンスが応答しないとき、接続が閉じたとき、DIAMETER_TOO_BUSY を返したときは、次のインスタンスへ同じ要求を再送します。再送する要求では、Diameter のヘッダの T ビットを 1 にします。受け取ったインスタンスは、T ビットから、最初のインスタンスがまだ処理している要求の重複かもしれないと判断できます (RFC 6733 5.5.4)。
 
-  S-CSCF は、利用者を担当する HSS のインスタンスが分かると、その登録についての要求の Destination-Host に、そのインスタンスの名前を入れます（TS 29.229 5.5）。Destination-Host を指定した要求はそのインスタンスにだけ届き、ほかのインスタンスは代わりに応答できません。そのため、開始した登録の処理は、最初に応答したインスタンスで続きます。そのインスタンスが停止すると、利用者は登録をやり直す必要があります。やり直した登録の処理は、そのとき応答したインスタンスで始まります。
+  S-CSCF は、利用者を担当する HSS のインスタンスが分かると、その登録についての要求の Destination-Host に、そのインスタンスの名前を入れます (TS 29.229 5.5)。Destination-Host を指定した要求はそのインスタンスにだけ届き、ほかのインスタンスは代わりに応答できません。そのため、開始した登録の処理は、最初に応答したインスタンスで続きます。そのインスタンスが停止すると、利用者は登録をやり直す必要があります。やり直した登録の処理は、そのとき応答したインスタンスで始まります。
 - **利用者の状態の保存先は設定で決まります。** 利用者の状態を管理する役割は、`Store` のインタフェースを通して状態を保存します。役割ごとに保存する状態は次のとおりです。
 
   | 役割 | `Store` に保存する状態 |
@@ -260,7 +260,7 @@ unset COMPOSE_FILE COMPOSE_PATH_SEPARATOR
   | P-CSCF | UE ごとの IP アソシエーションと、その UE の登録の状態への購読。 |
   | HSS | 加入者のデータと、保守用の API で変更する設定。 |
   | IP-SM-GW | 配達中のショートメッセージ。 |
-  | SMS のサービスセンタ | 配達待ちのショートメッセージ（宛先ごと）。 |
+  | SMS のサービスセンタ | 配達待ちのショートメッセージ (宛先ごと)。 |
   | MMTel AS | 呼と、フォーカスとして管理する会議。会議には参加者と購読も含む。 |
   | IBCF | 呼。 |
   | MRFC | 会議ごとの、ミキシングをする MRFP とコンテキスト。 |
