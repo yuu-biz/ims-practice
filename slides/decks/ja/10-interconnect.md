@@ -922,7 +922,7 @@ steps:
 - 一方の網の中でメッセージを運ぶための値は、相手網とのダイアログに入りません。B2BUA は、こうして自網の構成を隠します。
 - TrGW は、ここでも役割 `agw` のメディア中継ノードです。ターミネーション `core` は自網を、`access` は相手網の TrGW を向きます。
 
-> 手順書 [「IBCF と TrGW の仕事」](../../../docs/guide/ja/interconnect.md#ibcf-と-trgw-の仕事)
+> 手順書 [「IBCF と TrGW の役割」](../../../docs/guide/ja/interconnect.md#ibcf-と-trgw-の役割)
 
 ---
 
@@ -972,7 +972,7 @@ steps:
 - Ici と Izi が II-NNI です（TS 29.165 5.1）。Mx と Ix は 1 つの網の中にあります（TS 29.165 3.2）。
 - 網の地図のデッキが、この 4 つを地図の上に描いています。このデッキは、そこを流れるものを見ます。
 
-> 手順書 [「IBCF と TrGW の仕事」](../../../docs/guide/ja/interconnect.md#ibcf-と-trgw-の仕事)
+> 手順書 [「IBCF と TrGW の役割」](../../../docs/guide/ja/interconnect.md#ibcf-と-trgw-の役割)
 
 ---
 
@@ -1146,7 +1146,7 @@ steps:
 - 2 つの事業者には取り決めがあるので、互いに相手の信頼ドメインに入っています（`trusted: true`、TS 24.229 4.4.1）。P-Asserted-Identity は境界を越え、UE B1 には誰からの着信かが分かります（4.4.2）。
 - P-Charging-Function-Addresses は越えません（5.10.2.2 step 9）。`trusted: false` にすると、UE B1 には発信者の番号が付かないまま着信します。
 
-> 手順書 [2](../../../docs/guide/ja/interconnect.md#2-enum-で網-b-が分かる)、[3](../../../docs/guide/ja/interconnect.md#3-s-cscf-が-ibcf-a-に送る)、[4](../../../docs/guide/ja/interconnect.md#4-ibcf-a-が出口として働く)、[「信頼ドメイン」](../../../docs/guide/ja/interconnect.md#信頼ドメイン)
+> 手順書 [2](../../../docs/guide/ja/interconnect.md#2-enum-で網-b-が分かる)、[3](../../../docs/guide/ja/interconnect.md#3-s-cscf-が-ibcf-a-に送る)、[4](../../../docs/guide/ja/interconnect.md#4-ibcf-a-が出口の処理をする)、[「信頼ドメイン」](../../../docs/guide/ja/interconnect.md#信頼ドメイン)
 
 ---
 
@@ -1217,7 +1217,7 @@ steps:
 - 網 B の HSS は UE B1 を tel URI で知っていて、`user=phone` の付いた SIP URI では知りません。そこで I-CSCF は、LIR を送る前に Request-URI を `tel:+12025550151` に置き換えます（TS 24.229 5.3.2.1 の手順 1 の b）。
 - 網 B の S-CSCF には tel URI が届き、あとはいつもの着信と同じように、網 B の P-CSCF を通って UE B1 に届きます。
 
-> 手順書 [5](../../../docs/guide/ja/interconnect.md#5-ibcf-b-が入口として働く)、[6](../../../docs/guide/ja/interconnect.md#6-網-b-の-i-cscf-が着信者を探す)、[7](../../../docs/guide/ja/interconnect.md#7-応答が戻る)
+> 手順書 [5](../../../docs/guide/ja/interconnect.md#5-ibcf-b-が入口の処理をする)、[6](../../../docs/guide/ja/interconnect.md#6-網-b-の-i-cscf-が着信者を探す)、[7](../../../docs/guide/ja/interconnect.md#7-応答が戻る)
 
 ---
 
@@ -1804,7 +1804,7 @@ steps:
 - 網 A の SC も同じ失敗を DEA を通して報告します。HSS はそれに応答しますが、中身は使いません（TS 23.204 6.5a の手順 19）。
 - UE B1 が登録し直すと、HSS は DEA-B が開いた接続で DEA-B に ALR を送り、DEA-A は SC が開いた接続でそれを SC に届けます。
 
-> 手順書 [「受信者がショートメッセージを受けないとき」](../../../docs/guide/ja/interconnect.md#受信者がショートメッセージを受けないとき)
+> 手順書 [「受信者がショートメッセージを受け付けないとき」](../../../docs/guide/ja/interconnect.md#受信者がショートメッセージを受け付けないとき)
 
 ---
 
@@ -1906,7 +1906,7 @@ steps:
 - ほかのデッキのフィルタは、どのファイルでもそのまま使えます。`sip.Method == "INVITE" && count(sip.Via) == 1` は、網のあいだから IBCF の INVITE を選び出します。
 - 網のあいだのキャプチャで開く **Statistics > Flow Graph** は、2 つの IBCF のあいだのシーケンス図になります。
 
-> 手順書 [「各キャプチャに見えるもの」](../../../docs/guide/ja/interconnect.md#各キャプチャに見えるもの)
+> 手順書 [「各キャプチャに現れる情報」](../../../docs/guide/ja/interconnect.md#各キャプチャに現れる情報)
 
 ---
 
@@ -1923,7 +1923,7 @@ steps:
 - 自網の名前のうち、相手網に出てよいものもあります。ドメインそのものです。From と P-Asserted-Identity の識別子に入っています。相手網は、折り返し電話をかけるために利用者の番号が要ります。
 - 番号とドメインからは、中のノードのことも IMSI のことも分かりません。
 
-> 手順書 [「各キャプチャに見えるもの」](../../../docs/guide/ja/interconnect.md#各キャプチャに見えるもの)
+> 手順書 [「各キャプチャに現れる情報」](../../../docs/guide/ja/interconnect.md#各キャプチャに現れる情報)
 
 ---
 
@@ -1954,7 +1954,7 @@ steps:
 - 設定に kind が `valkey` の `store` があるノードは、この記録をそのサーバーに置きます。コンテナを作り直しても、そこから読み出せます。
 - この 2 つの網にある IBCF に `store` はありません。通話中に IBCF-A を作り直すと、その呼を終わらせるものがありません。通話の一方からの BYE には新しいプロセスが 481 を返し、TrGW-A はその呼のコンテキストを確保したままになります。
 
-> 手順書 [「IBCF の台が起動し直したとき」](../../../docs/guide/ja/interconnect.md#ibcf-の台が起動し直したとき)
+> 手順書 [「IBCF のインスタンスが再起動したとき」](../../../docs/guide/ja/interconnect.md#ibcf-のインスタンスが再起動したとき)
 
 ---
 
