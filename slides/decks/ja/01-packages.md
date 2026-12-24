@@ -433,7 +433,7 @@ steps:
 - 表に無いものは、ラボと VoLTE の UE（`phone1` から `phone3`、`volte10`、`volte12`）、`softphone`、`oss`、`capture` です。障害注入のエージェントは、`deploy/chaos/` に自分の Compose のファイルがあります。
 - IBCF ともう 1 つの網は、別の Compose のプロジェクト `deploy/interconnect/compose.yaml` にあります。
 
-> 手順書 [信号をキャプチャして Wireshark で開く「ノードを起動すると見えるもの」](../../../docs/guide/ja/capture.md#ノードを起動すると見えるもの)
+> 手順書 [信号をキャプチャして Wireshark で開く「ノードの起動時に見えるメッセージ」](../../../docs/guide/ja/capture.md#ノードの起動時に見えるメッセージ)
 
 ---
 
