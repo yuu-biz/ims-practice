@@ -49,26 +49,26 @@ docker compose up -d --build
 | I-CSCF | `icscf` | 172.28.0.20 | |
 | S-CSCF | `scscf` | 172.28.0.30 | |
 | P-CSCF | `pcscf` | 172.28.0.40 | |
-| メディア中継ノード（IMS-AGW） | `agw` | 172.28.0.50 | |
+| メディア中継ノード (IMS-AGW) | `agw` | 172.28.0.50 | |
 | ラボ | `lab` | 172.28.0.60 | |
 | OAM のサーバー | `oam` | 172.28.0.65 | |
 | OSS のスタブ | `oss` | 172.28.0.66 | `oss` |
-| TCE（Trace Collection Entity） | `tce` | 172.28.0.67 | |
+| TCE (Trace Collection Entity) | `tce` | 172.28.0.67 | |
 | IP-SM-GW | `ipsmgw` | 172.28.0.70 | |
 | SMS のサービスセンタ | `sc` | 172.28.0.71 | |
 | MMTel AS | `mmtel` | 172.28.0.75 | |
-| EPC スタブ（PCRF スタブを含む） | `epc` | 172.28.0.80 | |
+| EPC スタブ (PCRF スタブを含む) | `epc` | 172.28.0.80 | |
 | MRFC | `mrfc` | 172.28.0.85 | |
 | MRFP | `mrfp` | 172.28.0.86 | |
-| UE シミュレータ（加入者 1） | `ue` | 172.28.0.100 | `ue` |
-| UE シミュレータ（加入者 2） | `ue2` | 172.28.0.101 | `ue` |
+| UE シミュレータ (加入者 1) | `ue` | 172.28.0.100 | `ue` |
+| UE シミュレータ (加入者 2) | `ue2` | 172.28.0.101 | `ue` |
 | pjsua と SIPp | `softphone` | 172.28.0.102 | `ue` |
-| UE シミュレータ（加入者 3） | `ue3` | 172.28.0.103 | `ue` |
-| ラボが操作する UE シミュレータ（加入者 1） | `phone1` | 172.28.0.110 | `phones` |
-| ラボが操作する UE シミュレータ（加入者 2） | `phone2` | 172.28.0.111 | `phones` |
-| ラボが操作する UE シミュレータ（加入者 3） | `phone3` | 172.28.0.112 | `phones` |
-| VoLTE の UE（加入者 10） | `volte10` | 172.28.0.120 | `volte` |
-| VoLTE の UE（加入者 12） | `volte12` | 172.28.0.121 | `volte` |
+| UE シミュレータ (加入者 3) | `ue3` | 172.28.0.103 | `ue` |
+| ラボが操作する UE シミュレータ (加入者 1) | `phone1` | 172.28.0.110 | `phones` |
+| ラボが操作する UE シミュレータ (加入者 2) | `phone2` | 172.28.0.111 | `phones` |
+| ラボが操作する UE シミュレータ (加入者 3) | `phone3` | 172.28.0.112 | `phones` |
+| VoLTE の UE (加入者 10) | `volte10` | 172.28.0.120 | `volte` |
+| VoLTE の UE (加入者 12) | `volte12` | 172.28.0.121 | `volte` |
 
 `capture` サービスにはアドレスがありません。ホストのネットワークをそのまま使い、ブリッジ `ims0` のパケットを記録します。
 
@@ -88,10 +88,10 @@ PCRF スタブは `epc` ノードの中にあります。P-CSCF の Rx の接続
 
 | メッセージ | 送信元 | 意味 |
 | --- | --- | --- |
-| Capabilities-Exchange Request（CER） | I-CSCF、S-CSCF、IP-SM-GW、SC、MMTel AS、P-CSCF | 接続を開始した側が、自分の識別子（Origin-Host など）と、対応するアプリケーションを通知する。I-CSCF と S-CSCF は Cx、IP-SM-GW は Sh と S6c と SGd、SC は S6c と SGd、MMTel AS は Sh、P-CSCF は Rx。 |
-| Capabilities-Exchange Answer（CEA） | HSS、SC、EPC スタブ | 接続を受けた側が Result-Code 2001（DIAMETER_SUCCESS）で応答し、対応するアプリケーションを示す。HSS は Cx と、AS が使う Sh と、ショートメッセージの SC と IP-SM-GW が使う S6c（TS 29.338）を示す。SC は IP-SM-GW に応答し、S6c と SGd を示す。PCRF スタブは Rx を示す。 |
-| Device-Watchdog Request と Answer（DWR、DWA） | どちらの側からも | 約 30 秒間なにも受け取らなかった側が、相手が動作しているかを確かめる。30 秒は監視タイマーの既定値で（RFC 3539 3.4.1 [1]）、タイマーごとに最大 2 秒早まったり遅れたりする。 |
-| Disconnect-Peer Request と Answer（DPR、DPA） | 停止するノード | 接続を閉じる前に、切断することを相手に通知する。 |
+| Capabilities-Exchange Request (CER) | I-CSCF、S-CSCF、IP-SM-GW、SC、MMTel AS、P-CSCF | 接続を開始した側が、自分の識別子 (Origin-Host など) と、対応するアプリケーションを通知する。I-CSCF と S-CSCF は Cx、IP-SM-GW は Sh と S6c と SGd、SC は S6c と SGd、MMTel AS は Sh、P-CSCF は Rx。 |
+| Capabilities-Exchange Answer (CEA) | HSS、SC、EPC スタブ | 接続を受けた側が Result-Code 2001 (DIAMETER_SUCCESS) で応答し、対応するアプリケーションを示す。HSS は Cx と、AS が使う Sh と、ショートメッセージの SC と IP-SM-GW が使う S6c (TS 29.338) を示す。SC は IP-SM-GW に応答し、S6c と SGd を示す。PCRF スタブは Rx を示す。 |
+| Device-Watchdog Request と Answer (DWR、DWA) | どちらの側からも | 約 30 秒間なにも受け取らなかった側が、相手が動作しているかを確かめる。30 秒は監視タイマーの既定値で (RFC 3539 3.4.1 [1])、タイマーごとに最大 2 秒早まったり遅れたりする。 |
+| Disconnect-Peer Request と Answer (DPR、DPA) | 停止するノード | 接続を閉じる前に、切断することを相手に通知する。 |
 
 S-CSCF の停止時には S-CSCF が Disconnect-Cause `REBOOTING` を付けた DPR を送り、HSS が DPA で応答します。再起動後、最初に見えるのは新しい接続の CER と CEA です。
 
@@ -103,7 +103,7 @@ docker compose stop scscf
 
 続いて `docker compose start scscf` で S-CSCF を再び起動します。
 
-これらのメッセージは RFC 6733（Diameter の基本プロトコル）で規定されています。ウォッチドッグは RFC 3539 に従っています。
+これらのメッセージは RFC 6733 (Diameter の基本プロトコル) で規定されています。ウォッチドッグは RFC 3539 に従っています。
 
 Diameter の接続では、仕様の次の部分を省いています。
 
@@ -114,7 +114,7 @@ Diameter の接続では、仕様の次の部分を省いています。
 
 ## SMS over IP の表示フィルタ
 
-SMS は SIP の MESSAGE のボディに入れて運びます。ボディのメディアタイプは `application/vnd.3gpp.sms` です。Wireshark はこのボディを設定なしでデコードします。RP 層（TS 24.011）は `GSM A-I/F RP` のディセクタが、その中の TPDU（TS 23.040）とテキストは `GSM SMS` のディセクタが表示します。
+SMS は SIP の MESSAGE のボディに入れて運びます。ボディのメディアタイプは `application/vnd.3gpp.sms` です。Wireshark はこのボディを設定なしでデコードします。RP 層 (TS 24.011) は `GSM A-I/F RP` のディセクタが、その中の TPDU (TS 23.040) とテキストは `GSM SMS` のディセクタが表示します。
 
 | フィルタ | 表示されるもの |
 | --- | --- |
@@ -124,7 +124,7 @@ SMS は SIP の MESSAGE のボディに入れて運びます。ボディのメ�
 | `gsm_sms.sms_text contains "Hello"` | そのテキストを含む SMS。GSM 7 ビットのアルファベットでも UCS2 でも使える。 |
 | `gsm_sms.tp-da == "12025550102"` | その番号宛ての SMS。 |
 | `sip.In-Reply-To` | submit report と delivery report。どちらも、その報告の元になった MESSAGE を示す。 |
-| `diameter.cmd.code == 306 \|\| diameter.cmd.code == 307` | Sh のメッセージ（アプリケーション 16777217）。UDR と UDA、PUR と PUA。 |
+| `diameter.cmd.code == 306 \|\| diameter.cmd.code == 307` | Sh のメッセージ (アプリケーション 16777217)。UDR と UDA、PUR と PUA。 |
 
 `scripts/e2e-sms.sh` は、この表のフィルタをすべて、SMS のシナリオのキャプチャに適用します。フレームが 1 つも見つからないフィルタがあれば、試験は失敗します。送った SMS のフレームの一覧は `e2e-out/sms-ladder.txt` に書き出します。
 
@@ -132,13 +132,13 @@ SMS は SIP の MESSAGE のボディに入れて運びます。ボディのメ�
 
 VoLTE の UE と P-CSCF のあいだの信号は、IPsec の ESP で保護できます。[VoLTE の呼の流れ](volte.md#esp-をかけた-sec-agree)の構成で ESP を有効にします。ペイロードは暗号化されていないので、SIP は平文のまま入っていますが、Wireshark に ESP のペイロードをデコードさせる設定が 1 つ必要です。設定するまで、これらのパケットは `ESP (SPI=0x...)` としか表示されず、`sip` の表示フィルタにも一致しません。
 
-**Edit > Preferences > Protocols > ESP** で **Attempt to detect/decode NULL encrypted ESP payloads** にチェックを入れます。Wireshark はアルゴリズムが使う完全性チェック値の長さ（12、16、24、32 オクテット）を順に試してペイロードの終わりを判定し、中のメッセージをデコードします。VoLTE の手順書には、別の方法もあります。長さを Wireshark に判定させる代わりに、完全性のアルゴリズムを **ESP SAs** の行で指定し、保護ポートを TCP の SIP としてデコードさせるオプションを使う方法です。
+**Edit > Preferences > Protocols > ESP** で **Attempt to detect/decode NULL encrypted ESP payloads** にチェックを入れます。Wireshark はアルゴリズムが使う完全性チェック値の長さ (12、16、24、32 オクテット) を順に試してペイロードの終わりを判定し、中のメッセージをデコードします。VoLTE の手順書には、別の方法もあります。長さを Wireshark に判定させる代わりに、完全性のアルゴリズムを **ESP SAs** の行で指定し、保護ポートを TCP の SIP としてデコードさせるオプションを使う方法です。
 
 同じ構成で、信号を暗号化することもできます。[秘匿までかけた ESP](volte.md#秘匿までかけた-esp)で有効にします。暗号化すると、上のどちらの方法でも SIP は表示されません。完全性チェック値の長さが合っていても、ペイロードが暗号文だからです。その構成の P-CSCF は、鍵をキャプチャと同じディレクトリのファイルに書き出します。鍵を Wireshark に設定する方法は、その節にあります。
 
-## ラボに送るコピー（HEP）
+## ラボに送るコピー (HEP)
 
-ノードは送受信した SIP と Diameter のメッセージのコピーを、UDP のポート 9060 で受信するラボにも送れます。コピーの形式は HEP（Homer Encapsulation Protocol）のバージョン 3 です。ノードの設定に `hep: {collector: lab:9060}` のような `hep` の項目があると、ノードはコピーを送ります。UE シミュレータは `-hep lab:9060` を指定すると送ります。どちらも無ければ、何も送りません。
+ノードは送受信した SIP と Diameter のメッセージのコピーを、UDP のポート 9060 で受信するラボにも送れます。コピーの形式は HEP (Homer Encapsulation Protocol) のバージョン 3 です。ノードの設定に `hep: {collector: lab:9060}` のような `hep` の項目があると、ノードはコピーを送ります。UE シミュレータは `-hep lab:9060` を指定すると送ります。どちらも無ければ、何も送りません。
 
 ラボは呼の信号の経路上に無いので、ラボがまだ起動していないなどの理由で `collector` の名前を解決できなくても、ノードは起動します。ノードは警告をログに出し、そのあいだのコピーは破棄します。コピーを送れないあいだは、最短でも 5 秒の間隔を空けて、名前解決を再試行します。そのため、あとから起動したラボにもコピーが届きます。
 
@@ -150,10 +150,10 @@ HEP の符号化では仕様の次の部分を省いています。
 
 | 場所 | 省いたこと | 理由 |
 | --- | --- | --- |
-| HEP3 rev. 37 の Generic chunk types | IPv6 のアドレス（チャンク 0x0005 と 0x0006）。 | このプロジェクトのノードはすべて IPv4 のアドレスを使うため。 |
+| HEP3 rev. 37 の Generic chunk types | IPv6 のアドレス (チャンク 0x0005 と 0x0006)。 | このプロジェクトのノードはすべて IPv4 のアドレスを使うため。 |
 | HEP のリポジトリの docs/HEP3-extended-packet-length.md | 65535 オクテットを超えるパケット用の 32 ビットの長さ。 | このプロジェクトの SIP と Diameter のメッセージは、この大きさよりはるかに小さいため。 |
 
-## TCE に送るトレースのファイル（FTP）
+## TCE に送るトレースのファイル (FTP)
 
 OAM のトレースのジョブが動いているあいだ、S-CSCF と P-CSCF はトレース対象の加入者の記録を 1 件ずつファイルにして、172.28.0.67 の TCE に平文の FTP で送ります。FTP のコマンドは、ポート 21 へのコントロールコネクションで送ります。ファイルは、TCE が指定する 30000 から 30009 のどれかのポートへの、データコネクションで送ります。Wireshark はどちらも設定なしで解析し、`ftp || ftp-data` のフィルタで表示できます。トレースの起動からファイルの送信までの流れは [1 人の加入者の信号をトレースする](trace.md) で追います。
 
