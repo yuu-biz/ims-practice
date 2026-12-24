@@ -1616,7 +1616,7 @@ P-CSCF -> volte12: BYE。S-CSCF と MMTel AS を通ったあと
 volte12 <- EPC と PCRF: DEACTIVATE EPS BEARER CONTEXT REQUEST
 ```
 
-> 手順書 [「網がベアラを落とす」](../../../docs/guide/ja/volte.md#網がベアラを落とす)。TS 29.214 4.4.6.1、4.4.6.2。TS 24.229 5.2.8.1.2。IR.92 2.4.2.3。
+> 手順書 [「網がベアラを解放する」](../../../docs/guide/ja/volte.md#網がベアラを解放する)。TS 29.214 4.4.6.1、4.4.6.2。TS 24.229 5.2.8.1.2。IR.92 2.4.2.3。
 
 ---
 
