@@ -111,7 +111,7 @@ MMTel AS を通る通話は、1 つのダイアログではありません。AS 
 | I-CSCF から HSS への LIR | I-CSCF: `no file` | HSS: `no file` |
 | S-CSCF から P-CSCF への、UE 2 側のレグの INVITE | S-CSCF: `no file` | P-CSCF: `no file` |
 
-通話のコピー 210 個のうち、55 個が 3 つのファイルにありました。P-CSCF の通話のファイルと、S-CSCF の 2 つのファイルです。S-CSCF のファイルは UE 1 側のレグのファイルと、UE 1 の MMTel AS が自分の Call-ID を付けて送り返すレグのファイルです ([1 つの呼が TCE に残すもの](trace.md#1-つの呼が-tce-に残すもの))。S-CSCF が MMTel AS とやり取りした ISC のコピーは、どのファイルにもありません。UE 2 側のレグは、S-CSCF と P-CSCF が UE 2 のために処理するので、そのコピーもファイルにありません。I-CSCF と HSS の Cx のメッセージもファイルにはありません。ファイルのメッセージのうち、シーケンス図に無いものはありませんでした。UE 1 が関わらない、UE 2 から UE 3 への通話では、`No trace file of the TCE covers this ladder yet.` と表示されました。
+通話のコピー 210 個のうち、55 個が 3 つのファイルにありました。P-CSCF の通話のファイルと、S-CSCF の 2 つのファイルです。S-CSCF のファイルは UE 1 側のレグのファイルと、UE 1 の MMTel AS が自分の Call-ID を付けて送り返すレグのファイルです ([1 つの呼で TCE に保存されるファイル](trace.md#1-つの呼で-tce-に保存されるファイル))。S-CSCF が MMTel AS とやり取りした ISC のコピーは、どのファイルにもありません。UE 2 側のレグは、S-CSCF と P-CSCF が UE 2 のために処理するので、そのコピーもファイルにありません。I-CSCF と HSS の Cx のメッセージもファイルにはありません。ファイルのメッセージのうち、シーケンス図に無いものはありませんでした。UE 1 が関わらない、UE 2 から UE 3 への通話では、`No trace file of the TCE covers this ladder yet.` と表示されました。
 
 ### ラボがファイルの中のコピーを見つける方法
 
