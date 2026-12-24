@@ -151,7 +151,7 @@ P-CSCF は複数のメディア中継ノードを使えます。一覧は `deplo
 
 ### 3. S-CSCF が番号を SIP URI に変える
 
-一番上の Route に `orig` があるので、S-CSCF は発信者を担当する側として動きます (TS 24.229 5.4.3.1)。担当する利用者は P-Asserted-Identity の利用者です。網の中のノードが利用者の代わりに要求を送るときは、P-Served-User の利用者です (TS 24.229 5.4.3.2 の手順 1)。S-CSCF は、その利用者が登録済みであることを確かめます。(アプリケーションサーバーが利用者の代わりや、自分が担当する PSI の代わりに要求を送るときは、`orig` を S-CSCF の URI のパラメータとして付けます。会議の URI のように登録の無い利用者なら、S-CSCF は HSS からプロファイルを受け取ります。[フォーカスが相手を招く方法](mrf.md#フォーカスが相手を招く方法) を参照してください。) 次に、P-Asserted-Identity の SIP URI の別名である UE 1 の tel URI を、2 つ目の P-Asserted-Identity として加えます (TS 24.229 5.4.3.2 の手順 9)。
+一番上の Route に `orig` があるので、S-CSCF は発信者を担当する側として動きます (TS 24.229 5.4.3.1)。担当する利用者は P-Asserted-Identity の利用者です。網の中のノードが利用者の代わりに要求を送るときは、P-Served-User の利用者です (TS 24.229 5.4.3.2 の手順 1)。S-CSCF は、その利用者が登録済みであることを確かめます。(アプリケーションサーバーが利用者の代わりや、自分が担当する PSI の代わりに要求を送るときは、`orig` を S-CSCF の URI のパラメータとして付けます。会議の URI のように登録の無い利用者なら、S-CSCF は HSS からプロファイルを受け取ります。[フォーカスが相手を招待する方法](mrf.md#フォーカスが相手を招待する方法) を参照してください。) 次に、P-Asserted-Identity の SIP URI の別名である UE 1 の tel URI を、2 つ目の P-Asserted-Identity として加えます (TS 24.229 5.4.3.2 の手順 9)。
 
 UE 1 の INVITE には MMTel の ICSI を入れた **P-Preferred-Service** があります。S-CSCF は、その INVITE が音声か映像を含む通話であることを確かめます。このプロジェクトの事業者のデータでは、そうした通話を MMTel とみなします。そのうえで ICSI を **P-Asserted-Service** に入れ、P-Preferred-Service を取り除きます (TS 24.229 5.4.3.2 の手順 4C、RFC 6050)。UE 2 の P-CSCF はあとでこのサービスを PCRF に伝えます。
 

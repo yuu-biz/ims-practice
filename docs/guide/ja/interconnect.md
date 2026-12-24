@@ -278,7 +278,7 @@ UE B1 に届く INVITE の Contact は、IBCF-B の内側の名前 `sip:ibcf.ims
 
 IBCF が Contact を書き換えない場合もあります。TS 24.229 5.10.5 は、GRUU の Contact と、その URI の能力を示す機能タグの付いた Contact を、変更せずに渡すよう IBCF に求めています。例に挙がっているのは、会議のフォーカスのタグ `isfocus` です。その Contact の URI は会議の URI です。参加者はこの URI を保持して会議の状態を購読し (TS 24.147 5.3.1.3.2)、この URI で会議に再び参加します (5.10.5 の NOTE)。こうした Contact を渡すとき、IBCF は Record-Route に自分の URI を入れます。相手が会議の URI に送る要求が、IBCF を通るようにするためです。
 
-それでも IBCF は B2BUA のままです。網 A のフォーカスが網 B の利用者を招待する場合で説明します。フォーカスは、自分が担当する PSI (会議の URI) を発信者として、`orig` を付けて網 A の S-CSCF へ INVITE を送ります。S-CSCF は、HSS から受け取った PSI ユーザーのプロファイルに従って、この PSI の発信側の処理をし、UE A1 の発信と同じように INVITE の送信先を決めます。ENUM で番号が網 B の SIP URI になるので、INVITE は IBCF-A から出ていきます ([フォーカスが相手を招く方法](mrf.md#フォーカスが相手を招く方法))。
+それでも IBCF は B2BUA のままです。網 A のフォーカスが網 B の利用者を招待する場合で説明します。フォーカスは、自分が担当する PSI (会議の URI) を発信者として、`orig` を付けて網 A の S-CSCF へ INVITE を送ります。S-CSCF は、HSS から受け取った PSI ユーザーのプロファイルに従って、この PSI の発信側の処理をし、UE A1 の発信と同じように INVITE の送信先を決めます。ENUM で番号が網 B の SIP URI になるので、INVITE は IBCF-A から出ていきます ([フォーカスが相手を招待する方法](mrf.md#フォーカスが相手を招待する方法))。
 
 ```text
 フォーカス (MMTel AS)   S-CSCF-A   IBCF-A ║ IBCF-B   UE B1
@@ -326,7 +326,7 @@ UE A1     フォーカス (MMTel AS)  S-CSCF-A   IBCF-A ║ IBCF-B    UE B1
 - **網のあいだのキャプチャ**: IBCF-A から IBCF-B への INVITE があります。Replaces の Call-ID は、同じ呼の網のあいだのダイアログの Call-ID に書き換わっています。ダイアログ 3 です。
 - **網 B のキャプチャ**: UE B1 に届く INVITE があります。Replaces の Call-ID は、UE B1 自身の呼の Call-ID です。ダイアログ 4 です。UE B1 はこれに 200 を返し、古い呼は BYE で終わります。
 
-網 B の利用者は会議の URI に INVITE を送って会議に参加します (TS 24.147 5.3.1.4.1)。会議から退出した参加者が再び参加するときも同じです。スクリプトでは、呼をまとめたあとで UE B1 が会議から退出し、会議の URI に発信して再び参加します。スクリプトは会議の URI を UE A1 から読み取り (`ue ctl conference`)、UE B1 に渡します。この INVITE はどのダイアログにも属さない要求で、新しい呼です。ほかの呼と同じく、網 B の P-CSCF と S-CSCF、IBCF-B を通って網のあいだに出て、IBCF-A から網 A に入ります。IBCF-A はこれを網 A の I-CSCF に送ります。URI が公開サービス識別子のサブドメインにあるので、I-CSCF は HSS に問い合わせず、`conf.ims.mnc001.mcc001.3gppnetwork.org` の NAPTR と SRV のレコードを引いて (RFC 3263)、そこに書かれた MMTel AS へ INVITE を送ります (TS 24.229 5.3.2.1 の手順 3)。フォーカスは自網の利用者と同じように UE B1 の参加を受け付け ([会議に戻る](mrf.md#会議に戻る))、`isfocus` を付けた会議の URI を Contact に入れて応答します。
+網 B の利用者は会議の URI に INVITE を送って会議に参加します (TS 24.147 5.3.1.4.1)。会議から退出した参加者が再び参加するときも同じです。スクリプトでは、呼をまとめたあとで UE B1 が会議から退出し、会議の URI に発信して再び参加します。スクリプトは会議の URI を UE A1 から読み取り (`ue ctl conference`)、UE B1 に渡します。この INVITE はどのダイアログにも属さない要求で、新しい呼です。ほかの呼と同じく、網 B の P-CSCF と S-CSCF、IBCF-B を通って網のあいだに出て、IBCF-A から網 A に入ります。IBCF-A はこれを網 A の I-CSCF に送ります。URI が公開サービス識別子のサブドメインにあるので、I-CSCF は HSS に問い合わせず、`conf.ims.mnc001.mcc001.3gppnetwork.org` の NAPTR と SRV のレコードを引いて (RFC 3263)、そこに書かれた MMTel AS へ INVITE を送ります (TS 24.229 5.3.2.1 の手順 3)。フォーカスは自網の利用者と同じように UE B1 の参加を受け付け ([会議に再び参加する](mrf.md#会議に再び参加する))、`isfocus` を付けた会議の URI を Contact に入れて応答します。
 
 ```text
 UE B1   P-CSCF-B  S-CSCF-B  IBCF-B ║ IBCF-A   I-CSCF-A   DNS    MMTel AS (フォーカス)

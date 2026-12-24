@@ -960,7 +960,7 @@ steps:
 - S-CSCF と AS を結ぶ SIP の参照点を ISC と呼びます。`mmtel` の役割は、AS として SIP の 5060 番、XCAP のサーバーとして HTTP の 80 番で待ちます。
 - IR.92 が網には任意としている MWI と ECT は作っていません。音声ガイダンスを流すのも会議の音声を混ぜるのも MRF です。Compose では `mrfc` と `mrfp` として動かしています。
 
-> 手順書 [「MMTel と、AS が要る理由」](../../../docs/guide/ja/mmtel.md#mmtel-とas-が要る理由)
+> 手順書 [「MMTel と、AS が必要な理由」](../../../docs/guide/ja/mmtel.md#mmtel-とas-が必要な理由)
 
 ---
 
@@ -1449,7 +1449,7 @@ steps:
 - 網の中では、識別子は確かめられたまま残ります。隠すのは、信頼の範囲の外にある UE に対してだけです。OIR は一時モードなので、UE は `Privacy: none` で 1 回だけ番号を通知できます。
 - TIR は同じ仕組みの逆向きです。UE 2 の AS が応答の Privacy に `id` を入れ、UE 1 の P-CSCF が P-Asserted-Identity を取り除きます（TS 24.608 4.5.2.9、RFC 3325 7）。
 
-> 手順書 [「OIR（発信者が識別子を隠す）」](../../../docs/guide/ja/mmtel.md#oir発信者が識別子を隠す)。TS 24.607 4.5.2.4、4.5.2.9。RFC 3323 4.1.1.3。TS 24.229 5.4.3.3 step 12、4.4.2。RFC 3325。
+> 手順書 [「OIR（発信者の識別子を非通知にする）」](../../../docs/guide/ja/mmtel.md#oir発信者の識別子を非通知にする)。TS 24.607 4.5.2.4、4.5.2.9。RFC 3323 4.1.1.3。TS 24.229 5.4.3.3 step 12、4.4.2。RFC 3325。
 
 ---
 
@@ -1583,7 +1583,7 @@ steps:
     text: UE 2 への区間がここで終わります。180 から CANCEL までの時間がタイマーの長さです。
 ```
 
-> 手順書 [「CFNR」](../../../docs/guide/ja/mmtel.md#cfnr誰も応答しない)。TS 24.604 4.5.2.6.3 item 2、4.8.1。RFC 3326 2。
+> 手順書 [「CFNR」](../../../docs/guide/ja/mmtel.md#cfnr着信者が応答しない)。TS 24.604 4.5.2.6.3 item 2、4.8.1。RFC 3326 2。
 
 ---
 
@@ -1621,7 +1621,7 @@ steps:
 - NoReplyTimer が無ければ、事業者の既定の 20 秒になります。どちらでも、180 から CANCEL までの時間がタイマーの長さです。`noreply 10` にすれば 10 秒、`noreply 5` なら 5 秒です。
 - UE 1 の AS は UE 1 との early dialog を 1 つのまま保つので、UE 1 は 181 と UE 3 の応答を同じ early dialog で受けます。
 
-> 手順書 [「CFNR」](../../../docs/guide/ja/mmtel.md#cfnr誰も応答しない)。TS 24.604 4.5.2.6.3 item 2、4.8.1。RFC 3326 2。RFC 6228。
+> 手順書 [「CFNR」](../../../docs/guide/ja/mmtel.md#cfnr着信者が応答しない)。TS 24.604 4.5.2.6.3 item 2、4.8.1。RFC 3326 2。RFC 6228。
 
 ---
 
@@ -1872,7 +1872,7 @@ func (n nonces) challenge(h http.Header, realm string, offered []Algorithm, stal
 
 - このプロジェクトは、3GPP の共通の部分に従います。国ごとの違い（日本では TTC）は網どうしの接続にかかわるので、接続する相手の網ごとのプロファイルに置きます。網間接続の手順書で扱います。
 
-> 手順書 [「MMTel と、AS が要る理由」](../../../docs/guide/ja/mmtel.md#mmtel-とas-が要る理由) と [「このプロジェクトで簡略化していること」](../../../docs/guide/ja/mmtel.md#このプロジェクトで簡略化していること)
+> 手順書 [「MMTel と、AS が必要な理由」](../../../docs/guide/ja/mmtel.md#mmtel-とas-が必要な理由) と [「このプロジェクトで簡略化していること」](../../../docs/guide/ja/mmtel.md#このプロジェクトで簡略化していること)
 
 ---
 

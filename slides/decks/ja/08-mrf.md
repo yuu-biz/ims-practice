@@ -584,7 +584,7 @@ steps:
 
 フィルタは `sip.P-Early-Media` です。
 
-> 手順書 [「RFC 4240 で AS が MRF に頼む」](../../../docs/guide/ja/mrf.md#rfc-4240-で-as-が-mrf-に頼む)
+> 手順書 [「RFC 4240 で AS が MRF にサービスを要求する」](../../../docs/guide/ja/mrf.md#rfc-4240-で-as-が-mrf-にサービスを要求する)
 
 ---
 
@@ -653,7 +653,7 @@ UE 1 <-- P-CSCF <-- MMTel AS: 603、Reason cause=603
 - AS は PRACK を待ってから ACK を送ります。UE 1 が SDP を受け取る前に、音声ガイダンスのフレームが失われないようにするためです。
 - 手順書のキャプチャでは、ACK から BYE までが 1.11 秒です。`notice` の WAV ファイルの長さは 1.08 秒で、再生が終わると MRFC が BYE を送るからです。
 
-> 手順書 [「通話を断る前の音声ガイダンス」](../../../docs/guide/ja/mrf.md#通話を断る前の音声ガイダンス)
+> 手順書 [「通話を拒否する前の音声ガイダンス」](../../../docs/guide/ja/mrf.md#通話を拒否する前の音声ガイダンス)
 
 ---
 
@@ -791,7 +791,7 @@ steps:
 | 4 | 相手ごとの REFER。Refer-To には、phone1 とその相手の通話を置き換える Replaces が入ります。 |
 | 5 | フォーカスは、その Replaces と MRFP の新しいオファーを付けて相手に INVITE します。相手は置き換えられた通話を BYE で終えます。 |
 
-> 手順書 [「3 人の会議」](../../../docs/guide/ja/mrf.md#3-人の会議)
+> 手順書 [「3 者会議」](../../../docs/guide/ja/mrf.md#3-者会議)
 
 ---
 
@@ -832,7 +832,7 @@ steps:
 
 フィルタは `dns.qry.name contains "conf."` と `sip.Contact contains "isfocus"` です。
 
-> 手順書 [「3 人の会議」](../../../docs/guide/ja/mrf.md#3-人の会議)
+> 手順書 [「3 者会議」](../../../docs/guide/ja/mrf.md#3-者会議)
 
 ---
 
@@ -889,7 +889,7 @@ steps:
 
 フィルタは `sip.Refer-To contains "Replaces"` と `sip.Replaces` です。
 
-> 手順書 [「3 人の会議」](../../../docs/guide/ja/mrf.md#3-人の会議)
+> 手順書 [「3 者会議」](../../../docs/guide/ja/mrf.md#3-者会議)
 
 ---
 
@@ -950,7 +950,7 @@ steps:
 - キャプチャでは、MRFP から agw への 3 つのストリームと、その逆の 3 つが見えます。ある参加者が受け取る混合した音声は、どの参加者 1 人のトーンよりも大きくなります。
 - 会議は作った人が抜けると終わります（TS 24.147 5.3.2.7）。phone1 が切ると、AS は phone2 と phone3 に BYE を送り、参加者ごとの MRFC とのダイアログにも BYE を送ります。
 
-> 手順書 [「3 人の会議」](../../../docs/guide/ja/mrf.md#3-人の会議)
+> 手順書 [「3 者会議」](../../../docs/guide/ja/mrf.md#3-者会議)
 
 ---
 
@@ -999,7 +999,7 @@ steps:
 - フォーカスは、作った人と同じやり方でその参加者を迎え入れます（5.3.2.4.1）。NOTIFY はその参加者を再び `connected` として並べ、joining-method は `dialed-out` ではなく `dialed-in` になります。
 - どの会議にも使われていない会議の URI への INVITE には、404 を返します。作った人が戻ろうとしても同じです。作った人が抜けた時点で会議は終わり、その URI も手放しているためです（5.3.2.7）。
 
-> 手順書 [「会議に戻る」](../../../docs/guide/ja/mrf.md#会議に戻る)。e2e のスクリプトは動かしません。`internal/mmtel` の `TestRejoinWithTheConferenceURI` が 1 つのプロセスで動かします。
+> 手順書 [「会議に再び参加する」](../../../docs/guide/ja/mrf.md#会議に再び参加する)。e2e のスクリプトは動かしません。`internal/mmtel` の `TestRejoinWithTheConferenceURI` が 1 つのプロセスで動かします。
 
 ---
 
@@ -1054,7 +1054,7 @@ steps:
 
 フィルタは `sip.r-uri contains "annc@"` と `sip.r-uri contains "conf="` です。
 
-> 手順書 [「RFC 4240 で AS が MRF に頼む」](../../../docs/guide/ja/mrf.md#rfc-4240-で-as-が-mrf-に頼む)。RFC 4240 3、5。
+> 手順書 [「RFC 4240 で AS が MRF にサービスを要求する」](../../../docs/guide/ja/mrf.md#rfc-4240-で-as-が-mrf-にサービスを要求する)。RFC 4240 3、5。
 
 ---
 
@@ -1108,7 +1108,7 @@ steps:
 
 フィルタは `sip.Event contains "conference"` です。
 
-> 手順書 [「3 人の会議」](../../../docs/guide/ja/mrf.md#3-人の会議)
+> 手順書 [「3 者会議」](../../../docs/guide/ja/mrf.md#3-者会議)
 
 ---
 
