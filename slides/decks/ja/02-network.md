@@ -467,7 +467,7 @@ steps:
 - CSCF は経路を決めるだけです。通話を変えるのはアプリケーションサーバー、自分でメディアを作るのは MRF です（TS 23.228 4.7）。
 - SC は IMS ではなく SMS の網のノードです。IP-SM-GW は Diameter で SC とつながります。
 
-> 手順書 [SMS の流れを追う「AS が要る理由と SC の役割」](../../../docs/guide/ja/sms.md#as-が要る理由と-sc-の役割)と [MRF による音声ガイダンス、呼び出し音、会議「MRF とは」](../../../docs/guide/ja/mrf.md#mrf-とは)
+> 手順書 [SMS の流れを追う「AS が必要な理由と SC の役割」](../../../docs/guide/ja/sms.md#as-が必要な理由と-sc-の役割)と [MRF による音声ガイダンス、呼び出し音、会議「MRF とは」](../../../docs/guide/ja/mrf.md#mrf-とは)
 
 ---
 
