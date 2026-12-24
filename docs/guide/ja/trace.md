@@ -328,7 +328,7 @@ INVITE の記録は、ノードが送るか受ける BYE への最初の最終�
 | `tcp.dstport == 8085 && tcp contains "/trace-sessions/"` | OAM が S-CSCF と P-CSCF に保守用の API で送る起動と停止。ポート 8085 を HTTP として解析しない Wireshark もあるので、バイト列を検索する。 |
 | `ftp` | S-CSCF と P-CSCF から TCE のポート 21 への、FTP のコントロールコネクション。 |
 | `ftp.request.command == "PASS"` | TCE のアカウントのパスワード。平文で流れる。 |
-| `ftp.response.code == 229` | `EPSV` への応答。データコネクションのポートを 30000 から 30009 のあいだで示す。 |
+| `ftp.response.code == 229` | `EPSV` への応答。データコネクションのポート (30000 から 30009 のどれか) を示す。 |
 | `ftp.request.command == "STOR"` | ノードが送る各ファイルの名前。 |
 | `ftp.response.code == 226` | TCE がファイルを受け取った。 |
 | `ftp-data` | データコネクション。各ファイルの XML を転送する。 |

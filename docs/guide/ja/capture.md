@@ -90,8 +90,8 @@ PCRF スタブは `epc` ノードの中にあります。P-CSCF の Rx の接続
 | --- | --- | --- |
 | Capabilities-Exchange Request (CER) | I-CSCF、S-CSCF、IP-SM-GW、SC、MMTel AS、P-CSCF | 接続を開始した側が、自分の識別子 (Origin-Host など) と、対応するアプリケーションを通知する。I-CSCF と S-CSCF は Cx、IP-SM-GW は Sh と S6c と SGd、SC は S6c と SGd、MMTel AS は Sh、P-CSCF は Rx。 |
 | Capabilities-Exchange Answer (CEA) | HSS、SC、EPC スタブ | 接続を受けた側が Result-Code 2001 (DIAMETER_SUCCESS) で応答し、対応するアプリケーションを示す。HSS は Cx と、AS が使う Sh と、ショートメッセージの SC と IP-SM-GW が使う S6c (TS 29.338) を示す。SC は IP-SM-GW に応答し、S6c と SGd を示す。PCRF スタブは Rx を示す。 |
-| Device-Watchdog Request と Answer (DWR、DWA) | どちらの側からも | 約 30 秒間なにも受け取らなかった側が、相手が動作しているかを確かめる。30 秒は監視タイマーの既定値で (RFC 3539 3.4.1 [1])、タイマーごとに最大 2 秒早まったり遅れたりする。 |
-| Disconnect-Peer Request と Answer (DPR、DPA) | 停止するノード | 接続を閉じる前に、切断することを相手に通知する。 |
+| Device-Watchdog Request と Answer (DWR、DWA) | どちらの側からも | 約 30 秒間なにも受け取らなかった側が、ピアが動作しているかを確かめる。30 秒は監視タイマーの既定値で (RFC 3539 3.4.1 [1])、タイマーごとに最大 2 秒早まったり遅れたりする。 |
+| Disconnect-Peer Request と Answer (DPR、DPA) | 停止するノード | 接続を閉じる前に、切断することをピアに通知する。 |
 
 S-CSCF の停止時には S-CSCF が Disconnect-Cause `REBOOTING` を付けた DPR を送り、HSS が DPA で応答します。再起動後、最初に見えるのは新しい接続の CER と CEA です。
 
@@ -110,7 +110,7 @@ Diameter の接続では、仕様の次の部分を省いています。
 | 場所 | 省いたこと | 理由 |
 | --- | --- | --- |
 | Diameter、TS 29.229 5.4 と TS 29.329 5 | 規定では Cx と Sh のトランスポートは SCTP だが、どの接続も TCP を使う。Rx も TCP を使うが、TS 29.214 5.2 は Rx のトランスポートを基本プロトコルの規定に任せているので、Rx については省略に当たらない。 | RFC 6733 2.1 では、基本プロトコルのトランスポートに TCP と SCTP のどちらも使える。また、SCTP と違って、TCP は、このプロジェクトのコンテナを動かすどのマシンでも使えるため。 |
-| Diameter、RFC 6733 5.4.3 | Disconnect-Cause が `BUSY` か `DO_NOT_WANT_TO_TALK_TO_YOU` の DPR を受けたノードは、相手が再び接続を受け付けられるようになっても、自分が再起動するまでその相手に再接続しない。 | この条項は、再接続しないことを求めているが、いつから再接続してよいかを規定していないため。このプロジェクトのノードが送るのは `REBOOTING` だけなので、この動作になるのは、相手が別の実装のときだけである。 |
+| Diameter、RFC 6733 5.4.3 | Disconnect-Cause が `BUSY` か `DO_NOT_WANT_TO_TALK_TO_YOU` の DPR を受けたノードは、ピアが再び接続を受け付けられるようになっても、自分が再起動するまでそのピアに再接続しない。 | この条項は、再接続しないことを求めているが、いつから再接続してよいかを規定していないため。このプロジェクトのノードが送るのは `REBOOTING` だけなので、この動作になるのは、ピアが別の実装のときだけである。 |
 
 ## SMS over IP の表示フィルタ
 

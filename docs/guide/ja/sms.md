@@ -48,7 +48,7 @@ SC には S6c で応答します。HSS は、利用者宛てのショートメ�
 
 CSCF が扱うのは SIP だけです。ショートメッセージを運ぶには、SIP と SMS の網のプロトコルの両方に対応したノードが必要です。SMS の網では、SC が各メッセージを蓄積して転送します (TS 23.040)。このノードが IP-SM-GW です。UE が送ったショートメッセージは SMS-IWMSC を通して SC に渡し、UE 宛てのショートメッセージは SMS-GMSC を通して受け取ります。その区間のプロトコルは MAP か Diameter です (TS 23.204 5.2.4)。ここでは Diameter で、TS 29.338 の SGd を使います。TS 23.040 4.1 は、SMS-SC、SMS-IWMSC、SMS-GMSC を 1 つのノードにまとめてよいとしており、`sc` のノードはこの 3 つを兼ねています。
 
-IP-SM-GW は `internal/ipsmgw/servicecentre.go` の `ServiceCentre` インタフェースを通して SC を呼びます。この網での実装は SGd のクライアントです。Diameter の相手にサービスセンタを書いていない IP-SM-GW では、代わりに `internal/sc` のスタブが入ります。スタブはショートメッセージを保持しません。すぐに配達を試み、配達できなければ破棄します。このプロジェクトの構成はどれもスタブを使いません。使うのは、IMS を 1 つのプロセスの中で動かす試験です。ほかの網の利用者へのショートメッセージは、この SC から、両方の網の Diameter Edge Agent を通って、その網の HSS と IP-SM-GW に届きます ([網をまたぐショートメッセージ](interconnect.md#網をまたぐショートメッセージ))。
+IP-SM-GW は `internal/ipsmgw/servicecentre.go` の `ServiceCentre` インタフェースを通して SC を呼びます。この網での実装は SGd のクライアントです。Diameter のピアにサービスセンタを書いていない IP-SM-GW では、代わりに `internal/sc` のスタブが入ります。スタブはショートメッセージを保持しません。すぐに配達を試み、配達できなければ破棄します。このプロジェクトの構成はどれもスタブを使いません。使うのは、IMS を 1 つのプロセスの中で動かす試験です。ほかの網の利用者へのショートメッセージは、この SC から、両方の網の Diameter Edge Agent を通って、その網の HSS と IP-SM-GW に届きます ([網をまたぐショートメッセージ](interconnect.md#網をまたぐショートメッセージ))。
 
 IP-SM-GW は Sh (TS 29.328、TS 29.329) で HSS とやり取りします。どの IP-SM-GW が利用者を担当するかを Profile-Update-Request (PUR) で書き込み、利用者の IMSI を User-Data-Request (UDR) で読みます。いつ書き込むかを判断するために、IP-SM-GW は P-CSCF と同じように、利用者ごとに登録の状態を購読します。S6c では、HSS が転送してくる受信者についての問い合わせに応答し、配達のたびに結果を HSS に報告し、利用者がショートメッセージを再び受け取れるようになったことを Ready-For-SM で HSS に伝えます。このコマンドはこのプロジェクトが独自に決めたものです。実際の網はこの通知を MAP で運びますが、このプロジェクトは MAP を実装していません ([UE が受け取れないとき](#ue-が受け取れないとき-保持通知再送))。
 
@@ -276,7 +276,7 @@ REGISTER (第三者 REGISTER を含む)、MESSAGE とその応答、reg イベ�
 
 ### R2. S-CSCF が第三者 REGISTER を送る
 
-200 OK を返した直後に、S-CSCF は前に説明した第三者 REGISTER を IP-SM-GW へ送ります (TS 24.229 5.4.1.7、5.4.1.7A)。`<service-info>` には利用者の MSISDN が入っています。IP-SM-GW は 現在の登録を Contact に入れた 200 OK を返します (TS 24.341 5.3.3.2、RFC 3261 10.3。TS 24.341 の表 B.3-2 の例も同じです)。MSISDN は R3 の購読と一緒に保存し、R5 の PUR で利用者を示すのに使います。200 OK は REGISTER が来た TCP の接続で返り、第三者 REGISTER は 1300 バイトより小さいので UDP で出ます。そのため、キャプチャでは第三者 REGISTER が 200 OK より先に見えることがあります。
+200 OK を返した直後に、S-CSCF は前に説明した第三者 REGISTER を IP-SM-GW へ送ります (TS 24.229 5.4.1.7、5.4.1.7A)。`<service-info>` には利用者の MSISDN が入っています。IP-SM-GW は現在の登録を Contact に入れた 200 OK を返します (TS 24.341 5.3.3.2、RFC 3261 10.3。TS 24.341 の表 B.3-2 の例も同じです)。MSISDN は R3 の購読と一緒に保存し、R5 の PUR で利用者を示すのに使います。200 OK は REGISTER が来た TCP の接続で返り、第三者 REGISTER は 1300 バイトより小さいので UDP で出ます。そのため、キャプチャでは第三者 REGISTER が 200 OK より先に見えることがあります。
 
 IP-SM-GW のほかの応答と同じく、この 200 OK は要求の P-Charging-Vector の値をそのまま入れ、term-ioi を追加します (TS 24.229 5.7.2)。
 
@@ -449,7 +449,7 @@ SC は SMS-SUBMIT から SMS-DELIVER を作ります。送信者の番号を TP-
 次に、SC はもう一度 HSS に問い合わせます。これは SMS-GMSC としての SRR です (TS 23.040 8.1.1)。1 つ目の SRR は SMS-IWMSC がメッセージを受け付けるときのもので、2 つ目は SMS-GMSC が配達するときのものです。2 つの SRR のあいだに、利用者を担当するノードが変わったり、利用者に到達できなくなったりすることがあるため、もう一度問い合わせます。HSS は、手順 5 と同じく、この SRR を UE 2 の IP-SM-GW に転送します。HSS が転送する SRR では、次の点を見てください。
 
 - **Origin-Host.** SC の名前のまま変わりません。End-to-End Identifier も SC の SRR と同じです。プロキシは受け取った要求を転送し、新しい要求は作りません (RFC 6733 6.1.9)。
-- **Route-Record.** SC の名前です。HSS は、SRR を受け取った相手の名前をここに入れます (RFC 6733 6.1.9、6.7.1)。ここに自分の名前を見つけた HSS はループと判断し、DIAMETER_LOOP_DETECTED を返します (RFC 6733 6.1.3)。
+- **Route-Record.** SC の名前です。HSS は、SRR を送ってきたピアの名前をここに入れます (RFC 6733 6.1.9、6.7.1)。ここに自分の名前を見つけた HSS はループと判断し、DIAMETER_LOOP_DETECTED を返します (RFC 6733 6.1.3)。
 - **Destination-Host.** IP-SM-GW の Diameter の名前です。HSS は登録のときに保存しています (TS 29.338 5.3.1.1.3)。
 
 HSS は、IP-SM-GW が HSS に対して開いた接続で SRR を送ります。登録した IP-SM-GW がその HSS のインスタンスに接続していないか、DIAMETER_TOO_BUSY で応答したときは、接続している同じ realm のほかの IP-SM-GW に転送します。転送先になるのは、CER で Sh と S6c の両方に対応すると示したピアです。別のインスタンスに転送してよいのは、転送する要求の宛先は HSS が決めるもので、IP-SM-GW のインスタンスは利用者の状態を 1 つの保存先で共有していて、どのインスタンスでも応答できるためです。どれも応答できなければ、HSS は DIAMETER_UNABLE_TO_DELIVER を返します。IP-SM-GW が送った SRR には HSS 自身が応答し、転送しません (TS 23.204 6.4 の NOTE 1)。
