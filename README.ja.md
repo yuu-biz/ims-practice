@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-ims-practice は 3GPP の IMS（IP Multimedia Subsystem）を学習用に実装するプロジェクトです。手元のマシンで起動して、電話や SMS の最初の SIP メッセージから最後のメッセージまでを、Wireshark とラボで順に確認できるようにします。ラボは、IMS を操作しながら信号の流れを見るための Web の画面です。
+ims-practice は 3GPP の IMS (IP Multimedia Subsystem) を学習用に実装するプロジェクトです。手元のマシンで起動して、電話や SMS の最初の SIP メッセージから最後のメッセージまでを、Wireshark とラボで順に確認できるようにします。ラボは、IMS を操作しながら信号の流れを見るための Web の画面です。
 
 [信号の流れをスライドで見る](slides/README.ja.md) · [手元で起動する](docs/guide/ja/README.md#最初のコマンド)
 
@@ -30,13 +30,13 @@ ims-practice は 3GPP の IMS（IP Multimedia Subsystem）を学習用に実装�
  UE シミュレータまたはソフトフォン
       │ SIP            │ RTP
       ▼                ▼
-   P-CSCF ──────────► メディア中継（IMS-AGW の役割）
+   P-CSCF ──────────► メディア中継 (IMS-AGW の役割)
       │    制御
       ▼
-   I-CSCF ──► S-CSCF ──► アプリケーションサーバー（IP-SM-GW、MMTel AS）
+   I-CSCF ──► S-CSCF ──► アプリケーションサーバー (IP-SM-GW、MMTel AS)
       │          │             │    │
       │          │         SGd │    ▼
-      │          │             │  MRF（MRFC、MRFP）
+      │          │             │  MRF (MRFC、MRFP)
       │          │             ▼
       │          │     SMS のサービスセンタ
       │          │             │ S6c
@@ -44,8 +44,8 @@ ims-practice は 3GPP の IMS（IP Multimedia Subsystem）を学習用に実装�
 ```
 
 - CSCF のすべての役割を 1 つのコンテナイメージで動かします。設定で役割を選ぶので、1 つのノードは P-CSCF、I-CSCF、S-CSCF のどれにもなれ、複数の役割を兼ねることもできます。
-- HSS とアクセス網（EPC と PCRF）はスタブです。IMS からは Diameter の Cx、Sh、Rx などの実際の網と同じインタフェースで通信できるので、IMS を変えずに本格的な実装と入れ替えられます。
-- S-CSCF は iFC に従ってアプリケーションサーバーを呼び出します。SMS には IP-SM-GW を、着信転送や規制などの付加サービスには MMTel AS を呼び出します。IP-SM-GW は、SMS 用の Diameter インタフェース（SGd と S6c）で、各メッセージをサービスセンタに渡します。サービスセンタは配達できるまでショートメッセージを保存します。
+- HSS とアクセス網 (EPC と PCRF) はスタブです。IMS からは Diameter の Cx、Sh、Rx などの実際の網と同じインタフェースで通信できるので、IMS を変えずに本格的な実装と入れ替えられます。
+- S-CSCF は iFC に従ってアプリケーションサーバーを呼び出します。SMS には IP-SM-GW を、着信転送や規制などの付加サービスには MMTel AS を呼び出します。IP-SM-GW は、SMS 用の Diameter インタフェース (SGd と S6c) で、各メッセージをサービスセンタに渡します。サービスセンタは配達できるまでショートメッセージを保存します。
 - ほかの IMS 網との境界では、IBCF と TrGW がトポロジーを秘匿し、メディアを中継します。
 - 既定の設定では信号を暗号化しません。Wireshark が追加の設定なしで、すべてのメッセージをデコードできます。
 
@@ -58,11 +58,11 @@ ims-practice は 3GPP の IMS（IP Multimedia Subsystem）を学習用に実装�
   export MSYS_NO_PATHCONV=1
   ```
 
-  この設定が無いと、Git Bash は `/captures/ue2-heard.wav` のように `/` で始まる引数を、Git のインストール先の下にあるパス（`C:/Program Files/Git/captures/ue2-heard.wav`）に書き換えます。書き換えたパスはコンテナの中に無いので、コンテナはそのファイルを開けません。`scripts/` の e2e のスクリプトには、この設定が入っています。
+  この設定が無いと、Git Bash は `/captures/ue2-heard.wav` のように `/` で始まる引数を、Git のインストール先の下にあるパス (`C:/Program Files/Git/captures/ue2-heard.wav`) に書き換えます。書き換えたパスはコンテナの中に無いので、コンテナはそのファイルを開けません。`scripts/` の e2e のスクリプトには、この設定が入っています。
 - Wireshark: キャプチャを読むのに使います。
 - ホストの空いているポート: `docker compose up` は、P-CSCF の 5060/udp、ラボの 8080/tcp、メディア中継の 40000-40039/udp を、ホストのループバックアドレス 127.0.0.1 に公開します。
 - 空いているアドレスの範囲: コンテナは 172.28.0.0/24 を使い、網間接続の手順書の 2 つの網は 172.28.1.0/24 と 172.28.2.0/24 を使います。これらの範囲が LAN、VPN、ほかの Docker のネットワークと重ならないようにしてください。
-- 最初のビルドで使うインターネット接続: ビルドは Alpine、Go、Node.js のベースイメージを Docker Hub から、ラボのパッケージを npm のレジストリから、Go のモジュールを Go のモジュールプロキシ（`proxy.golang.org`）から、SIPp、pjsua、tcpdump、tshark を Alpine のパッケージミラーから取得します。
+- 最初のビルドで使うインターネット接続: ビルドは Alpine、Go、Node.js のベースイメージを Docker Hub から、ラボのパッケージを npm のレジストリから、Go のモジュールを Go のモジュールプロキシ (`proxy.golang.org`) から、SIPp、pjsua、tcpdump、tshark を Alpine のパッケージミラーから取得します。
 
 ## 始め方
 
