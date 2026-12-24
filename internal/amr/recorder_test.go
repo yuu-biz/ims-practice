@@ -29,3 +29,23 @@ func TestRecorder(t *testing.T) {
 		}
 	}
 }
+
+// The timestamps of another source start anywhere, and its frames go on
+// from the place that Restart gives, or from the end of what is filed.
+func TestRecorderRestart(t *testing.T) {
+	r := NewRecorder(AMR)
+	f, step := frame(t, AMR, 7, 1), AMR.SamplesPerFrame()
+	r.Add(5000, Payload{Frames: []Frame{f, f}})
+	r.Restart(0xffffffff, 4)
+	if place := r.Add(0xffffffff, Payload{Frames: []Frame{f}}); place != 4 {
+		t.Errorf("the first frame of the second source is at place %d, want 4", place)
+	}
+	r.Add(0xffffffff-step, Payload{Frames: []Frame{f}}) // before its start: dropped
+	r.Restart(0, 1)                                     // the places up to 4 are taken
+	if place := r.Add(step, Payload{Frames: []Frame{f}}); place != 6 {
+		t.Errorf("the second frame of the third source is at place %d, want 6", place)
+	}
+	if types := frameTypes(r.Frames()); !equalTypes(types, []FrameType{7, 7, NoData, NoData, 7, NoData, 7}) {
+		t.Errorf("the recording holds the frame types %v", types)
+	}
+}

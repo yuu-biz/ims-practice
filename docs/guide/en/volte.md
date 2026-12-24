@@ -554,9 +554,13 @@ docker run --rm -v "$PWD:/src" -w /src -e GOOS=darwin -e GOARCH=arm64 \
   golang:1.27.4-alpine go build -o ue ./cmd/ue
 ```
 
-volte12 answers in AMR-WB and plays its tone, and you hear it. The UE starts `ffplay` itself, with the options the codec of the call needs, and writes the frames to it packet by packet. `-player /path/to/ffplay` names the program when the `PATH` does not reach it; it has to be `ffplay`, or a program that takes ffplay's options. With no player at all, the UE says so once and the call runs on as before, and so it does when the player stops or falls behind the call.
+volte12 answers in AMR-WB and plays its tone, and you hear it. The UE starts `ffplay` itself, with the options the codec of the call needs, and writes the frames to it while the call runs. `-player /path/to/ffplay` names the program when the `PATH` does not reach it; it has to be `ffplay`, or a program that takes ffplay's options. With no player at all, the UE says so once and the call runs on as before, and so it does when the player stops or falls behind the call.
 
-**From a container.** A UE in a container has no audio device: the speakers are on your machine. `-received-out -` writes the stream to standard output as the packets arrive, so your own player can read it through a pipe. The UEs of the profile hold the addresses, so stop them first:
+The UE writes the AMR and AMR-WB frames by the clock, not as the packets arrive. It holds the first frame for 60 ms and then writes one frame every 20 ms, each in the place that its RTP timestamp gives (TS 26.114 8.2). With DTX a sender in silence sends a SID frame every 160 ms and no packet in between, while the timestamp goes on counting the time (RFC 3550 5.1), so the UE writes a NO_DATA frame whenever the time of a place comes and no frame has arrived for it. Speech after a silence therefore plays as long after it was sent as the speech before it.
+
+A frame that arrives after its time goes out late, unless a newer frame has gone out already; the UE makes up for the delay by leaving out NO_DATA frames in the next silence.
+
+**From a container.** A UE in a container has no audio device: the speakers are on your machine. `-received-out -` writes the stream to standard output while the call runs, so your own player can read it through a pipe. The UEs of the profile hold the addresses, so stop them first:
 
 ```sh
 docker compose --profile volte rm -sf volte10 volte12
@@ -591,7 +595,7 @@ ffplay captures/volte12-received.amr
 ffmpeg -i captures/volte12-received.amr captures/volte12-received.wav
 ```
 
-What comes out is the tone the other UE played, or the file it was given with `-amr-in`. A call that received nothing leaves a file of the magic number alone, and an empty stream, since the magic number goes out with the first frame. A pause in the call, such as a hold or a call that outlasts the tone, is stored as NO_DATA frames, which keep the timing of the recording (RFC 4867 5.3). The AMR-WB decoder turns them into silence. The narrowband AMR decoder of FFmpeg skips them instead, so an AMR call with pauses in it comes out shorter than the call. A frame that arrives after its place has gone to the player is not in what you hear, while the file of the whole call still has it in its place.
+What comes out is the tone the other UE played, or the file it was given with `-amr-in`. A call that received nothing leaves a file of the magic number alone, and an empty stream, since the magic number goes out with the first frame. A pause in the call, such as a hold or a call that outlasts the tone, is stored as NO_DATA frames, which keep the timing of the recording (RFC 4867 5.3). The AMR-WB decoder turns them into silence. The narrowband AMR decoder of FFmpeg skips them instead, so an AMR call with pauses in it comes out shorter than the call. A frame that arrives after a newer one has gone to the player is not in what you hear, while the file of the whole call still has it in its place. When another sender takes over in the call, with another SSRC, its timestamps start at a value of their own (RFC 3550 5.1), and its frames are stored from the time its first packet arrived.
 
 Wireshark shows the frames of the capture, and its RTP player plays only the codecs its own build can decode (**Help > About Wireshark > Plugins** lists them).
 
@@ -797,6 +801,7 @@ Each item has a `SIMPLIFIED:` comment in the code; `grep -rn "SIMPLIFIED:" inter
 | UE, TS 24.301, TS 36.331 | The UE's packets go straight onto the Docker network. | No radio and no tunnel. |
 | UE, TS 24.229 7.2A.4.3 | The access type is always `3GPP-E-UTRAN-FDD`. | The stub says nothing of the duplex mode of its cell. |
 | UE, TS 24.229 L.2.2.5.1B | The voice bearer counts as the resources of every call, without matching its TFT. | IR.92 4.4.2 has one voice bearer for all calls. |
+| UE, TS 26.114 8.2.2 | The jitter buffer for AMR and AMR-WB has a fixed delay of 60 ms, where a terminal adapts it to the jitter it measures. A sender whose clock runs faster than that of the UE is not caught up with. | A call of the simulator is too short for frames to pile up, and a frame that arrives more than 60 ms late still plays. |
 | UE, TS 24.229 L.2.2.1 | The UE receives the list of P-CSCF addresses in the PCO but uses only the first. When a registration fails in a way that TS 24.229 5.1.1.2.1 and 5.1.2A.1.6 answer with another P-CSCF of the list, the UE registers through the same one again. | The EPC stub of each deployment of this project gives one address. |
 | UE, TS 24.301 5.5.2.3.4, IR.92 2.4.2.1 | After the network detaches it with "re-attach not required" and no EMM cause, the UE should attach again once T3402 expires, 12 minutes by default (TS 24.301 5.2.2.3.3), and register anew. After the event stream of the access network ends, it should set its PDN connection up again. The UE simulator stops with an error instead, and sends no deregistration, which could no longer reach the IMS. | One run of the simulator holds one attach: its SIP transport, its contact and the media resources of its calls are set up once, for the PDN address of that attach. |
 | UE, TS 24.229 6.1.1 | A bearer lost before the answer only changes the precondition table; the network ends the call. | The P-CSCF releases it (5.2.8.1.1). |

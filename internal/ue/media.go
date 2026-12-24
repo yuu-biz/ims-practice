@@ -73,10 +73,10 @@ type Media struct {
 	cname string
 	ssrc  uint32
 
-	// receiving is held while a packet that arrived is filed and written
-	// to the stream of StreamReceivedTo, so that Received and
-	// ReceivedFrames never report a packet the stream has not had yet.
-	// It is taken before mu.
+	// receiving is held while a packet that arrived is filed and, in a
+	// PCMU call, written to the stream of StreamReceivedTo, so that
+	// Received never reports a packet the stream has not had yet. It is
+	// taken before mu.
 	receiving sync.Mutex
 
 	mu     sync.Mutex
@@ -119,20 +119,22 @@ type Media struct {
 	pcmuSent, pcmuReceived []byte
 	sentFrames             []amr.Frame
 	firstSentTS            uint32
-	recorder               *amr.Recorder
+	playout                *playout // of an AMR or AMR-WB stream
 	stats                  MediaStats
 	receivedDTMF           []rune
 	dtmfReceiver           rtp.DTMFReceiver
 	onDigit                func(rune)
 
 	// Where what arrives also goes while the call runs
-	// (StreamReceivedTo), how much of the recording has gone there, and
-	// the first error of writing to it.
-	live       io.Writer
-	liveFrames *amr.StreamWriter
-	liveFiled  int // frames of the recording written
-	liveBytes  int // PCMU payload bytes written
-	liveErr    error
+	// (StreamReceivedTo), how much of the PCMU payloads has gone there,
+	// and the first error of writing to it. The frames of AMR and AMR-WB
+	// go there from a goroutine of their own (playOut), which playing
+	// tells is started and playedOut that it has ended.
+	live      io.Writer
+	liveBytes int
+	liveErr   error
+	playing   bool
+	playedOut chan struct{}
 
 	// RTCP (RFC 3550 6).
 	receiver       *rtcp.Receiver
@@ -171,7 +173,7 @@ func ListenMedia(addr string) (*Media, error) {
 		ssrc: uint32(ssrc[0])<<24 | uint32(ssrc[1])<<16 | uint32(ssrc[2])<<8 | uint32(ssrc[3]),
 		// RFC 3550 5.1: random initial sequence number and timestamp.
 		seq: uint16(mathrand.Uint32()), ts: mathrand.Uint32(),
-		played: make(chan struct{}),
+		played: make(chan struct{}), playedOut: make(chan struct{}),
 	}
 	go m.receiveRTP()
 	go m.receiveRTCP()
@@ -257,8 +259,8 @@ func (m *Media) SetStream(s Stream) error {
 		m.dtmf, m.reports = nil, nil
 	}
 	m.stream, m.format, m.modeSet, m.receiveFormat = &s, format, modeSet, receiveFormat
-	if isAMR(s.ReceiveCodec) && m.recorder == nil {
-		m.recorder = amr.NewRecorder(receiveFormat.Codec)
+	if isAMR(s.ReceiveCodec) && m.playout == nil {
+		m.playout = newPlayout(receiveFormat.Codec)
 	}
 	return nil
 }
@@ -280,16 +282,23 @@ func (m *Media) OnDigit(f func(rune)) {
 }
 
 // StreamReceivedTo also writes what the call receives to w while the
-// call runs, so that a player reading w hears the call as it happens:
-// the AMR or AMR-WB frames in the storage format of RFC 4867 5, or the
-// PCMU payloads as they are. w gets one write per packet.
+// call runs, so that a player reading w hears the call as it happens.
 //
-// The write happens on the goroutine that reads RTP, so a w that
-// blocks keeps the call from reading its packets, and the socket drops
-// what arrives meanwhile: a listener that can be slower than the call
-// needs a queue of its own, as the player of "ue -play" has. Received
-// and ReceivedFrames wait for a write that is under way, so that what
-// they return has already reached w.
+// The AMR or AMR-WB frames go in the storage format of RFC 4867 5, one
+// every 20 ms from playoutDelay after the first packet until Stop, which
+// writes the frames that still wait. Where no frame arrived, as in the
+// silence of DTX, a NO_DATA frame goes in its place at its time
+// (playout), so that a player of the stream stays at the pace of the
+// sender. A w that blocks holds up these writes only, and gets what it
+// missed when it returns.
+//
+// The PCMU payloads go as they are, one write per packet. That write
+// happens on the goroutine that reads RTP, so a w that blocks keeps the
+// call from reading its packets, and the socket drops what arrives
+// meanwhile: a listener that can be slower than the call needs a queue
+// of its own, as the player of "ue -play" has. Received waits for a
+// write that is under way, so that what it returns has already reached
+// w.
 //
 // The call goes on when a write fails, which is what a listener that
 // has gone looks like; StreamError tells what happened.
@@ -307,47 +316,61 @@ func (m *Media) StreamError() error {
 	return m.liveErr
 }
 
-// streamReceived writes what has arrived since the last packet to the
-// stream of StreamReceivedTo. The write is made without mu, so that a
-// listener holds up nothing that needs it: the sending of RTP, RTCP,
-// and Stats. It still holds up the reading of the next packet, and
-// Received and ReceivedFrames, which is the listener's to avoid
+// streamPCMU writes the PCMU payloads that have arrived since the last
+// packet to the stream of StreamReceivedTo. The write is made without
+// mu, so that a listener holds up nothing that needs it: the sending of
+// RTP, RTCP, and Stats. It still holds up the reading of the next
+// packet, and Received, which is the listener's to avoid
 // (StreamReceivedTo).
-func (m *Media) streamReceived() {
+func (m *Media) streamPCMU() {
 	m.mu.Lock()
-	var (
-		frames []amr.Frame
-		pcmu   []byte
-	)
-	switch {
-	case m.live == nil || m.liveErr != nil:
+	if m.live == nil || m.liveErr != nil || m.playout != nil {
 		m.mu.Unlock()
 		return
-	case m.recorder != nil:
-		if m.liveFrames == nil {
-			m.liveFrames = amr.NewStreamWriter(m.live, m.receiveFormat.Codec)
-		}
-		filed := m.recorder.Frames()
-		frames = append(frames, filed[m.liveFiled:]...)
-		m.liveFiled = len(filed)
-	default:
-		pcmu = append(pcmu, m.pcmuReceived[m.liveBytes:]...)
-		m.liveBytes = len(m.pcmuReceived)
 	}
-	w, stream := m.live, m.liveFrames
+	pcmu := append([]byte(nil), m.pcmuReceived[m.liveBytes:]...)
+	m.liveBytes = len(m.pcmuReceived)
+	w := m.live
 	m.mu.Unlock()
-
-	var err error
-	switch {
-	case len(frames) > 0:
-		err = stream.Write(frames)
-	case len(pcmu) > 0:
-		_, err = w.Write(pcmu)
+	if len(pcmu) == 0 {
+		return
 	}
-	if err != nil {
+	if _, err := w.Write(pcmu); err != nil {
+		m.streamFailed(err)
+	}
+}
+
+func (m *Media) streamFailed(err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.liveErr = err
+}
+
+// playOut writes the AMR or AMR-WB frames to the stream of
+// StreamReceivedTo, each when its time comes, until the media stops. The
+// first packet starts it. Like streamPCMU, it writes without mu.
+func (m *Media) playOut() {
+	defer close(m.playedOut)
+	m.mu.Lock()
+	stream, next := amr.NewStreamWriter(m.live, m.receiveFormat.Codec), m.playout.nextAt()
+	m.mu.Unlock()
+	for ended := false; !ended; {
+		select {
+		case <-time.After(time.Until(next)):
+		case <-m.stopped:
+			ended = true
+		}
 		m.mu.Lock()
-		m.liveErr = err
+		frames := m.playout.due(time.Now())
+		if ended {
+			frames = append(frames, m.playout.rest()...)
+		}
+		next = m.playout.nextAt()
 		m.mu.Unlock()
+		if err := stream.Write(frames); err != nil {
+			m.streamFailed(err)
+			return
+		}
 	}
 }
 
@@ -428,11 +451,9 @@ func (m *Media) Played() <-chan struct{} { return m.played }
 // Stop stops sending, with an RTCP BYE if RTCP runs (RFC 3550 6.6).
 func (m *Media) Stop() {
 	m.mu.Lock()
-	select {
-	case <-m.stopped:
+	if m.isStopped() {
 		m.mu.Unlock()
 		return
-	default:
 	}
 	close(m.stopped)
 	// The BYE takes its share of the RTCP bandwidth like any RTCP packet
@@ -446,6 +467,17 @@ func (m *Media) Stop() {
 	}
 	m.mu.Unlock()
 	m.senders.Wait()
+}
+
+// isStopped tells that Stop was called. Only a caller that holds m.mu
+// can rely on it: Stop closes the channel under it.
+func (m *Media) isStopped() bool {
+	select {
+	case <-m.stopped:
+		return true
+	default:
+		return false
+	}
 }
 
 // ErrNoTelephoneEvent means the call has no telephone-event to send DTMF
@@ -622,7 +654,7 @@ func (m *Media) receiveRTP() {
 		}
 		m.receiving.Lock()
 		digit, isDigit := m.receivedPacket(p, time.Now())
-		m.streamReceived()
+		m.streamPCMU()
 		m.receiving.Unlock()
 		if isDigit {
 			m.mu.Lock()
@@ -663,7 +695,11 @@ func (m *Media) receivedPacket(p rtp.Packet, arrival time.Time) (rune, bool) {
 		if err != nil {
 			return 0, false
 		}
-		m.recorder.Add(p.Timestamp, payload)
+		m.playout.add(p, payload, arrival)
+		if m.live != nil && !m.playing && !m.isStopped() {
+			m.playing = true
+			go m.playOut()
+		}
 		m.stats.FramesReceived += len(payload.Frames)
 	case s.ReceiveEvents != nil && int(p.PayloadType) == s.ReceiveEvents.PayloadType:
 		e, err := rtp.UnmarshalTelephoneEvent(p.Payload)
@@ -697,17 +733,21 @@ func (m *Media) Sent() []byte {
 }
 
 // ReceivedFrames returns the AMR or AMR-WB frames received so far, each
-// in its place in time (amr.Recorder). Like Received, it waits for a
-// write to the stream of StreamReceivedTo that is under way.
+// in its place in time (amr.Recorder). After Stop, it waits for the
+// frames that Stop has go out to the stream of StreamReceivedTo.
 func (m *Media) ReceivedFrames() []amr.Frame {
-	m.receiving.Lock()
-	defer m.receiving.Unlock()
+	m.mu.Lock()
+	ending := m.playing && m.isStopped()
+	m.mu.Unlock()
+	if ending {
+		<-m.playedOut
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.recorder == nil {
+	if m.playout == nil {
 		return nil
 	}
-	return append([]amr.Frame(nil), m.recorder.Frames()...)
+	return append([]amr.Frame(nil), m.playout.recorder.Frames()...)
 }
 
 // SentFrames returns the AMR or AMR-WB frames sent so far, in the same

@@ -9,19 +9,29 @@ package amr
 type Recorder struct {
 	codec   Codec
 	started bool
-	base    uint32 // the timestamp of the first frame
+	base    uint32 // the timestamp of the first place
+	from    int    // the first place of the source that base belongs to
 	frames  []Frame
 }
 
 func NewRecorder(c Codec) *Recorder { return &Recorder{codec: c} }
 
+// Restart has the timestamps from now on be those of another source of
+// RTP, which start at a value of its own (RFC 3550 5.1): timestamp is at
+// place, or right after what is filed when that goes further.
+func (r *Recorder) Restart(timestamp uint32, place int) {
+	r.from = max(place, len(r.frames))
+	r.started, r.base = true, timestamp-uint32(r.from)*r.codec.SamplesPerFrame()
+}
+
 // Add files the frames of a payload whose RTP packet has timestamp:
 // the first frame is at timestamp, the next 20 ms later (RFC 4867 4.1).
+// It returns the place of the first one in Frames.
 //
 // SIMPLIFIED: IR.92 3.2.5. Frames from before the first packet that
 // arrived, which only a reordered start of the stream would bring, are
 // dropped rather than moving the start of the recording.
-func (r *Recorder) Add(timestamp uint32, p Payload) {
+func (r *Recorder) Add(timestamp uint32, p Payload) int {
 	if !r.started {
 		r.started, r.base = true, timestamp
 	}
@@ -29,7 +39,7 @@ func (r *Recorder) Add(timestamp uint32, p Payload) {
 	first := int(int32(timestamp-r.base)) / int(r.codec.SamplesPerFrame())
 	for i, f := range p.Frames {
 		n := first + i
-		if n < 0 {
+		if n < r.from {
 			continue
 		}
 		for len(r.frames) <= n {
@@ -39,6 +49,7 @@ func (r *Recorder) Add(timestamp uint32, p Payload) {
 			r.frames[n] = f
 		}
 	}
+	return first
 }
 
 // better tells that f should replace the frame already filed: data
