@@ -260,7 +260,7 @@ UE シミュレータを起動するまで、カードには接続できない�
 
 ## ベアラを解放し、UE を detach する
 
-**Access network (EPC)** のパネルには、EPC のスタブにattach した UE が並びます。`volte` プロファイルの `volte10` と `volte12` です。行には IMSI、スタブが割り当てたアドレス、アクセスポイント名、UE の EPS ベアラ、その UE のために P-CSCF が持つ Rx セッションの Session-Id を表示します。
+**Access network (EPC)** のパネルには、EPC のスタブに attach した UE が並びます。`volte` プロファイルの `volte10` と `volte12` です。行には IMSI、スタブが割り当てたアドレス、アクセスポイント名、UE の EPS ベアラ、その UE のために P-CSCF が持つ Rx セッションの Session-Id を表示します。
 
 attach した UE には、SIP の信号を運ぶデフォルトベアラ (EBI 5、QCI 5) があります (IR.92 4.4.1)。EBI (EPS bearer identity) は UE のベアラを識別する番号で、パネルとスタブの API はこの番号でベアラを指定します。通話を組み立てる間は、その隣に音声の専用ベアラ (QCI 1) が表示されます (4.4.2)。
 

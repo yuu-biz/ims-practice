@@ -185,7 +185,7 @@ SIP URI として読めない Request-URI、たとえば角括弧の中のホス
 
 CSCF が宛先を決めないスキームの Request-URI、たとえば `mailto:` や `http:` には、同じ CSCF が 416 (Unsupported URI Scheme) を返します。RFC 3261 16.3 の 2 は、プロキシは理解しないスキームの Request-URI に 416 を返すべき (`SHOULD`) としています。CSCF が宛先を決めるのは、SIP URI、SIPS URI、tel URI だけです。パブリックユーザ識別子は SIP URI か tel URI です (TS 23.003 13.4)。TS 24.229 は、S-CSCF が pres: と im: の URI を DNS で転送すること (5.4.3.2 の手順 10) と、I-CSCF がそれをパブリックユーザ識別子に変換すること (5.3.2.1) も決めています。このプロジェクトはどちらもせず、これらにも 416 を返します ([このプロジェクトで簡略化していること](#このプロジェクトで簡略化していること))。
 
-発信側の S-CSCF がいつスキームを確かめるかは、この実装の選択です。RFC 3261 16.3 は、プロキシが要求を転送する前にスキームを確かめるとしています。TS 24.229 は、S-CSCF がRequest-URI をもとに宛先を決めるのを、どの AS にも要求を送らなかったときだけとし (5.4.3.2 の手順 5、手順 10 と NOTE 11)、スキームの確認は挙げていません。この S-CSCF はその時点、つまり iFC を適用したあとでスキームを確かめます。S-CSCF が宛先を決めないスキームの要求を、AS が受け取れるようにするためです。そのため UE 1 の `mailto:` への INVITE はまず MMTel AS に届き、AS は S-CSCF の 416 を UE 1 へ返します。
+発信側の S-CSCF がいつスキームを確かめるかは、この実装の選択です。RFC 3261 16.3 は、プロキシが要求を転送する前にスキームを確かめるとしています。TS 24.229 は、S-CSCF が Request-URI をもとに宛先を決めるのを、どの AS にも要求を送らなかったときだけとし (5.4.3.2 の手順 5、手順 10 と NOTE 11)、スキームの確認は挙げていません。この S-CSCF はその時点、つまり iFC を適用したあとでスキームを確かめます。S-CSCF が宛先を決めないスキームの要求を、AS が受け取れるようにするためです。そのため UE 1 の `mailto:` への INVITE はまず MMTel AS に届き、AS は S-CSCF の 416 を UE 1 へ返します。
 
 未登録でも、未登録の状態のサービスを持つ利用者には、HSS は代わりに能力 (Server-Capabilities) を付けた DIAMETER_UNREGISTERED_SERVICE (2003) で応答します (TS 29.228 6.1.4.1)。未登録の状態のサービスとは、MMTel AS の着信転送 ([MMTel AS の付加サービス](mmtel.md)) のように、session case が TERMINATING_UNREGISTERED の iFC です。I-CSCF は初回の登録と同じように S-CSCF を選び、その S-CSCF が UNREGISTERED_USER の SAR で利用者のプロファイルを取得し、そのサービスを実行します (TS 24.229 5.4.3.3)。どのサービスも呼をほかの宛先へ送らなければ、S-CSCF が 480 を返します。`deploy/compose/hss.yaml` の試験用の加入者には、どれもそのようなサービスがあります。TERMINATING_UNREGISTERED の場合に MMTel AS を呼ぶ iFC です。着信転送を設定していなければ、AS は INVITE をそのまま送り返し、S-CSCF が 480 を返します。
 
@@ -335,11 +335,11 @@ P-CSCF はブリッジのゲートウェイ 172.28.0.1 から来た UE を識別
    curl -X POST -H 'Content-Type: application/json' localhost:8090/hangup
    ```
 
-   切断すると、応答の後なら BYE を、呼び出し中なら CANCEL を送ります。着信側で呼び出し中に切断すると、486 (Busy Here) で拒否します。要求の本文に `reject_status` を書くと、その応答コードで拒否します。利用者が着信を拒否する操作は User Determined User Busy (UDUB) に当たり、IR.92 2.2.4 はこのとき 486 を返すことを UE に求めています。
+   切断すると、応答の後なら BYE を、呼び出し中なら CANCEL を送ります。着信側で呼び出し中に切断すると、486 (Busy Here) で拒否します。要求のボディに `reject_status` を書くと、その応答コードで拒否します。利用者が着信を拒否する操作は User Determined User Busy (UDUB) に当たり、IR.92 2.2.4 はこのとき 486 を返すことを UE に求めています。
 
    呼び出しが 1 分より長く続く通話では、UE が 1 分ごとに 180 (Ringing) を送り、プロキシが INVITE を打ち切らないようにします (RFC 3261 13.3.1.1)。呼び出し中に UE を止めると、UE は 480 (Temporarily Unavailable) で着信を拒否します。
 
-通話中に `curl -X POST -H 'Content-Type: application/json' localhost:8090/hold` を送ると、UE 1 は `a=sendonly` を提示する re-INVITE で通話を保留にします。`/resume` で保留を解き、`curl -X POST -H 'Content-Type: application/json' localhost:8090/dtmf -d '{"digits": "123"}'` で DTMF を telephone-event として送ります。状態の `session` にはコーデック、メディアの方向、プリコンディション、受け取った数字が出ます。`POST` と `PUT` には、本文が無くても `Content-Type: application/json` を付けます。API はそれ以外に 415 を返します。ブラウザで開いたほかのサイトのページに、preflight なしで UE を操作させないためです。preflight は、ほかのサイトへその種類の要求を送る前に、ブラウザが `OPTIONS` 要求でサーバーに許可を問い合わせることです ([ラボを開く](lab.md#ラボを開く)に説明があります)。
+通話中に `curl -X POST -H 'Content-Type: application/json' localhost:8090/hold` を送ると、UE 1 は `a=sendonly` を提示する re-INVITE で通話を保留にします。`/resume` で保留を解き、`curl -X POST -H 'Content-Type: application/json' localhost:8090/dtmf -d '{"digits": "123"}'` で DTMF を telephone-event として送ります。状態の `session` にはコーデック、メディアの方向、プリコンディション、受け取った数字が出ます。`POST` と `PUT` には、ボディが無くても `Content-Type: application/json` を付けます。API はそれ以外に 415 を返します。ブラウザで開いたほかのサイトのページに、preflight なしで UE を操作させないためです。preflight は、ほかのサイトへその種類の要求を送る前に、ブラウザが `OPTIONS` 要求でサーバーに許可を問い合わせることです ([ラボを開く](lab.md#ラボを開く)に説明があります)。
 
 UE 1 はトーンを 1 回流したあと、どちらかが切断するまで通話を続けます。`curl -N localhost:8091/events` を使うと、状態が変わるたびに新しい状態を受け取れます。応答の方針には、2 秒呼び出してから応答する `{"mode": "auto", "ring_seconds": 2}` と、すべて拒否する `{"mode": "reject", "reject_status": 486}` もあります。UE の回線は 1 つで、通話を 2 本まで持てます。2 本目を発信するには、先に 1 本目を保留にします (`POST /hold`)。保留にしないうちは、API が 409 (Conflict) を返します。通話中に INVITE が届くと、UE はその着信を待たせ、`Alert-Info: <urn:alert:service:call-waiting>` を付けて呼び出すだけで自分からは応答しません。`POST /answer` を送ると、1 本目を保留にしてから待っている着信に応答します (TS 24.615 4.5.5.3)。3 本目の INVITE には 486 (Busy Here) を返します。これらの要求は、シェルから `ue ctl` でも送れます。要求の一覧は `internal/ue/phone_http.go` の `Phone.Handler` のコメントにあります。
 
@@ -397,7 +397,7 @@ UE 1 はトーンを 1 回流したあと、どちらかが切断するまで通
 続けるのは次の処理です。
 
 - **既存のコンテキストへの操作すべて**: 着信側が応答したあとや re-INVITE のあとに、制御する側がターミネーションの送り先を設定する `Modify` と、呼が終わったときにターミネーションやコンテキスト全体を解放する `Subtract` です。これを拒否すると、ドレイン中の中継ノードでポートが解放されません。
-- **既存のコンテキストへのターミネーションの `Add`**: この中継ノードが音声を混合している会議に、参加者が加わるときに使います。混合しているのはこのノードだけなので、拒否すると、続いている会議に参加者が入れなくなります。コンテキストも増えません。中継ノードが数えるのはコンテキストで、shut down のあいだ、その数は減るだけです。
+- **既存のコンテキストへのターミネーションの `Add`**: この中継ノードが音声をミキシングしている会議に、参加者が加わるときに使います。ミキシングしているのはこのノードだけなので、拒否すると、続いている会議に参加者が入れなくなります。コンテキストも増えません。中継ノードが数えるのはコンテキストで、shut down のあいだ、その数は減るだけです。
 - **制御する側へのイベントの通知**と、コンテキストと音声ガイダンスを読む Audit: どちらもノードの今の状態を伝える処理で、ドレイン中もノードは動いているためです。
 
 503 を返すのは、新しいコンテキストを作る `Add` です。新しい呼や会議を始める操作はこれだけです。
