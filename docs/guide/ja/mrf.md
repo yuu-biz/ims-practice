@@ -138,7 +138,7 @@ UE 1 は `ue xcap set baoc on` で発信を規制し、UE 2 に発信します�
 - **応答のとき**、AS は MRFC とのダイアログを終了し、200 の前に、UPDATE で UE 1 のメディアの相手を UE 2 に切り替えます。TS 24.628 Annex G のゲートウェイのモデルです。P-CSCF は、中継ノードにある UE 1 のコンテキストで、コア側のターミネーションに、この UPDATE のアドレスを設定します。このターミネーションはラッチしないので、UE 1 の音声は、この時点から UE 2 に送られ、呼び出し音を送っていた MRFP には送られません ([音声通話の流れを追う](call.md))。スクリプトは、応答のあとにそれぞれの UE が相手の送ったものを受け取ったかを確かめます。
 - **UE 1 のログ**には `"msg":"ringback before the answer","ringback":"network"` が出ます。スクリプトは、UE 1 が受け取った最初の 1 秒を、`deploy/announcements/cat1.wav` を G.711 μ-law で符号化したものと比べます。両者は全バイトが一致します。
 
-続いてスクリプトはCAT を無効にし (`"active": false`)、もう一度発信します。UE 2 の 180 は P-Early-Media なしで UE 1 に届き、MRFC への INVITE も MRFP からの RTP もありません。UE 1 のログには `"ringback":"local"` が出て、UE 1 は自分の呼び出し音を流します (TS 24.628 4.7.2.1)。
+続いてスクリプトは CAT を無効にし (`"active": false`)、もう一度発信します。UE 2 の 180 は P-Early-Media なしで UE 1 に届き、MRFC への INVITE も MRFP からの RTP もありません。UE 1 のログには `"ringback":"local"` が出て、UE 1 は自分の呼び出し音を流します (TS 24.628 4.7.2.1)。
 
 ## 割込通話と保留
 
@@ -157,13 +157,13 @@ phone1 が phone2 に発信し、そのあと phone3 が phone1 に発信しま�
 #7885 38.011 phone1   -> P-CSCF A1 INVITE   Swap: phone2 back, a=sendrecv
 ```
 
-- **phone1 は、call-waiting の Alert-Info を付けて180 を返します** (TS 24.615 4.5.5.3.2、RFC 7462)。自動では応答しません。
+- **phone1 は、call-waiting の Alert-Info を付けて 180 を返します** (TS 24.615 4.5.5.3.2、RFC 7462)。自動では応答しません。
 - **phone1 の AS は、phone3 への 180 から Alert-Info を削除します。** `deploy/compose/hss.yaml` の CW の事業者の設定が、割込通話であることを発信者に通知しない設定になっているためです (TS 24.615 4.5.5.2.3)。通知する設定なら、AS は Alert-Info をそのまま中継し、音声ガイダンスを設定してあれば、応答を待っている発信者に 1 回流します。
 - **割込の着信に応答すると、先の通話は保留になります。** オファーを `sendonly` にした re-INVITE を送ります (TS 24.615 4.5.5.3.3、TS 24.610)。**Swap** は一方の通話を保留にし、もう一方の保留を解除します。
 
 ## 3 者会議
 
-phone1 は確立した通話が 2 つある状態で、**Merge** を押します。phone1 は会議ファクトリの URI にINVITE を送って会議を作り、フォーカスである MMTel AS に、相手ごとに REFER を送ります。REFER の Refer-To には、phone1 とその相手の通話を置き換える Replaces が入っています (TS 24.147 5.3.1.3.3 の option 2b。IR.92 2.3.3 が求める方法です)。
+phone1 は確立した通話が 2 つある状態で、**Merge** を押します。phone1 は会議ファクトリの URI に INVITE を送って会議を作り、フォーカスである MMTel AS に、相手ごとに REFER を送ります。REFER の Refer-To には、phone1 とその相手の通話を置き換える Replaces が入っています (TS 24.147 5.3.1.3.3 の option 2b。IR.92 2.3.3 が求める方法です)。
 
 ```text
 #8090 40.809 phone1   -> P-CSCF F  INVITE sip:mmtel@conf-factory.ims.mnc001.mcc001.3gppnetwork.org

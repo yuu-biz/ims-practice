@@ -276,7 +276,7 @@ REGISTER (第三者 REGISTER を含む)、MESSAGE とその応答、reg イベ�
 
 ### R2. S-CSCF が第三者 REGISTER を送る
 
-200 OK を返した直後に、S-CSCF は前に説明した第三者 REGISTER を IP-SM-GW へ送ります (TS 24.229 5.4.1.7、5.4.1.7A)。`<service-info>` には利用者の MSISDN が入っています。IP-SM-GW は 現在の登録を Contact に入れた 200 OK を返します (TS 24.341 5.3.3.2、RFC 3261 10.3。TS 24.341 の表 B.3-2 の例も同じです)。MSISDN は R3 の購読と一緒に保存し、R5 の PUR で利用者を示すのに使います。200 OK は REGISTER が来た TCP の接続で返り、第三者 REGISTER は 1300 バイトより小さいので UDP で出ます。そのため、キャプチャでは第三者 REGISTER が 200 OK より先に見えることがあります。
+200 OK を返した直後に、S-CSCF は前に説明した第三者 REGISTER を IP-SM-GW へ送ります (TS 24.229 5.4.1.7、5.4.1.7A)。`<service-info>` には利用者の MSISDN が入っています。IP-SM-GW は現在の登録を Contact に入れた 200 OK を返します (TS 24.341 5.3.3.2、RFC 3261 10.3。TS 24.341 の表 B.3-2 の例も同じです)。MSISDN は R3 の購読と一緒に保存し、R5 の PUR で利用者を示すのに使います。200 OK は REGISTER が来た TCP の接続で返り、第三者 REGISTER は 1300 バイトより小さいので UDP で出ます。そのため、キャプチャでは第三者 REGISTER が 200 OK より先に見えることがあります。
 
 IP-SM-GW のほかの応答と同じく、この 200 OK は要求の P-Charging-Vector の値をそのまま入れ、term-ioi を追加します (TS 24.229 5.7.2)。
 
