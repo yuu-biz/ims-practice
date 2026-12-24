@@ -2245,7 +2245,7 @@ steps:
 - 通話の INVITE と同じもの。Route と P-Asserted-Identity。違うもの。Record-Route が無く、メディア中継ノードも通りません。
 - 200 ではなく 202 なのは、まだ何も届けていないからです。AS が要求を送り返せば、`odi` で S-CSCF が次の iFC に進めます。IP-SM-GW は送り返しません。
 
-> 手順書 [1](../../../docs/guide/ja/sms.md#1-ue-1-がショートメッセージを送る) から [4](../../../docs/guide/ja/sms.md#4-ip-sm-gw-が受け付ける202) と [「オリジナルダイアログ識別子」](../../../docs/guide/ja/sms.md#オリジナルダイアログ識別子)。TS 24.341 5.3.1.2、5.3.3.4.1。TS 24.229 5.2.6.3.7、5.4.3.2、5.4.3.4。RFC 3428 7。
+> 手順書 [1](../../../docs/guide/ja/sms.md#1-ue-1-がショートメッセージを送る) から [4](../../../docs/guide/ja/sms.md#4-ip-sm-gw-が受け付ける-202) と [「オリジナルダイアログ識別子」](../../../docs/guide/ja/sms.md#オリジナルダイアログ識別子)。TS 24.341 5.3.1.2、5.3.3.4.1。TS 24.229 5.2.6.3.7、5.4.3.2、5.4.3.4。RFC 3428 7。
 
 ---
 
@@ -2314,7 +2314,7 @@ steps:
 - IP-SM-GW は 202 を送るとすぐに SC へ渡します。そのため、キャプチャでは OFR が 202 より先に来ることがあります。
 - どの加入者も持たない番号には、SRA で DIAMETER_ERROR_USER_UNKNOWN が返ります。送信者は status report を待たずに、その場で知ります（「失敗するとき」）。
 
-> 手順書 [4](../../../docs/guide/ja/sms.md#4-ip-sm-gw-が受け付ける202) と [5](../../../docs/guide/ja/sms.md#5-ip-sm-gw-が-sc-にショートメッセージを渡すofrsrrofa)。TS 23.204 6.3。TS 29.338 6.2.1。TS 23.040 8.2.2、6.1。
+> 手順書 [4](../../../docs/guide/ja/sms.md#4-ip-sm-gw-が受け付ける-202) と [5](../../../docs/guide/ja/sms.md#5-ip-sm-gw-が-sc-にショートメッセージを渡す-ofrsrrofa)。TS 23.204 6.3。TS 29.338 6.2.1。TS 23.040 8.2.2、6.1。
 
 ---
 
@@ -2439,7 +2439,7 @@ steps:
 - TFR は宛先のノードを必ず Destination-Host に書きます。SRA が返した IP-SM-GW です。
 - SC は UE 2 の IMSI を知りません。MT Correlation ID がその代わりです（TS 23.040 3.2.7a）。
 
-> 手順書 [8](../../../docs/guide/ja/sms.md#8-sc-がメッセージを転送しip-sm-gw-が配達するtfr-と-sms-deliver)。TS 23.040 8.1.1、3.2.7a。TS 29.338 5.3.1.1.3、6.2.2、6.3.1.2。TS 24.341 5.3.3.3。TS 23.204 6.4。
+> 手順書 [8](../../../docs/guide/ja/sms.md#8-sc-がメッセージを転送しip-sm-gw-が配達する-tfr-と-sms-deliver)。TS 23.040 8.1.1、3.2.7a。TS 29.338 5.3.1.1.3、6.2.2、6.3.1.2。TS 24.341 5.3.3.3。TS 23.204 6.4。
 
 ---
 
@@ -2491,7 +2491,7 @@ steps:
 
 - `+g.3gpp.smsip` を登録していない UE には届かず、S-CSCF が 480 を返します。登録した機能タグをここで使います。
 
-> 手順書 [8](../../../docs/guide/ja/sms.md#8-sc-がメッセージを転送しip-sm-gw-が配達するtfr-と-sms-deliver) から [10](../../../docs/guide/ja/sms.md#10-ue-2-が-200-を返す)、[9](../../../docs/guide/ja/sms.md#9-s-cscf-が-accept-contact-で登録先を選ぶ) に S-CSCF の照らし合わせ。TS 24.341 5.3.3.4.2、5.3.2.3。TS 24.229 5.4.3.3。RFC 3841 7.2.4、9.1。
+> 手順書 [8](../../../docs/guide/ja/sms.md#8-sc-がメッセージを転送しip-sm-gw-が配達する-tfr-と-sms-deliver) から [10](../../../docs/guide/ja/sms.md#10-ue-2-が-200-を返す)、[9](../../../docs/guide/ja/sms.md#9-s-cscf-が-accept-contact-で登録先を選ぶ) に S-CSCF の照らし合わせ。TS 24.341 5.3.3.4.2、5.3.2.3。TS 24.229 5.4.3.3。RFC 3841 7.2.4、9.1。
 
 ---
 
@@ -3169,7 +3169,7 @@ steps:
 - `21 20 55 05 01 f0` は、各オクテットの 2 桁を入れ替えると 12 02 55 50 10 0f です。最後の `f` は埋め草なので、SC の 12025550100 になります。Wireshark の「GSM A-I/F RP」の木にも同じ値が出ます。
 - ラボでは、MESSAGE の詳しい表示の **Body (hex)** に同じオクテットが出ます。
 
-> 手順書 [「中継層（RP）」](../../../docs/guide/ja/sms.md#中継層rp)。全部のフィールドの表は手順書にあります。TS 24.011 7.3.1.2、8.2。
+> 手順書 [「中継層（RP）」](../../../docs/guide/ja/sms.md#中継層-rp)。全部のフィールドの表は手順書にあります。TS 24.011 7.3.1.2、8.2。
 
 ---
 
@@ -3186,7 +3186,7 @@ steps:
 - TP-MTI の 01 は、端末からなら SMS-SUBMIT、網からなら SMS-SUBMIT-REPORT です。
 - 最初の 2 文字の H（100 1000）と e（110 0101）は、下位のビットから詰めると `c8` と `32` になります。日本語は UCS2 で、TP-DCS は `08`、TP-UDL はオクテットの数です。手順書の例の `こんにちは、UE-A さん` では、TP-UDL が `1a`（26 オクテット）です。
 
-> 手順書 [「転送層（TP）の SMS-SUBMIT」](../../../docs/guide/ja/sms.md#転送層tpの-sms-submit) と [「GSM 7 ビットの詰め方と UCS2」](../../../docs/guide/ja/sms.md#gsm-7-ビットの詰め方と-ucs2)。TS 23.040 9.2.2.2、9.2.3。TS 23.038 6.1.2.1.1。
+> 手順書 [「転送層（TP）の SMS-SUBMIT」](../../../docs/guide/ja/sms.md#転送層-tp-の-sms-submit) と [「GSM 7 ビットの詰め方と UCS2」](../../../docs/guide/ja/sms.md#gsm-7-ビットの詰め方と-ucs2)。TS 23.040 9.2.2.2、9.2.3。TS 23.038 6.1.2.1.1。
 
 ---
 
@@ -3238,6 +3238,6 @@ steps:
 
 - 送る。[「ショートメッセージを送る」](../../../docs/guide/ja/sms.md#ショートメッセージを送る)。UE 2 を登録したままにし、UE 1 から status report を頼んで送ります。同じ操作を、`scripts/` にある SMS の e2e のスクリプトが行います。
 - 受け取れない状態を作る。[「配達が失敗する状態に UE を置く」](../../../docs/guide/ja/sms.md#配達が失敗する状態に-ue-を置く)。
-- キャプチャを開く。[「キャプチャを開く」](../../../docs/guide/ja/sms.md#キャプチャを開く)。Wireshark は MESSAGE のボディを自分でデコードします。シーケンス図の全体は [「送信と配達」](../../../docs/guide/ja/sms.md#送信と配達hello-ue-b-this-is-ue-a) にあります。
+- キャプチャを開く。[「キャプチャを開く」](../../../docs/guide/ja/sms.md#キャプチャを開く)。Wireshark は MESSAGE のボディを自分でデコードします。シーケンス図の全体は [「送信と配達」](../../../docs/guide/ja/sms.md#送信と配達-hello-ue-b-this-is-ue-a) にあります。
 - ラボで送る。[ラボで IMS を見る「UE シミュレータを操作する」](../../../docs/guide/ja/lab.md#ue-シミュレータを操作する)。ラボは Call-ID ごとにシーケンス図を描くので、6 通の MESSAGE は 6 つのシーケンス図になります。
 - 後片付け。[「後片付け」](../../../docs/guide/ja/sms.md#後片付け)。
