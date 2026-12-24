@@ -1729,7 +1729,7 @@ UE A1 <- IP-SM-GW-A: TP-ST 0 の status report を載せた MESSAGE
 - DEA-B は、Destination-Host が自分に接続している要求を、そのままその相手に送ります（RFC 6733 6.1.5）。
 - 逆の向き、UE B1 から UE A1 へのショートメッセージも、網を入れ替えた同じ手順で届きます。網 B の SC は、DEA-B と DEA-A を通して、網 A の realm に SRR を送ります。
 
-> 手順書 [「網をまたぐショートメッセージ」](../../../docs/guide/ja/interconnect.md#網をまたぐショートメッセージ)と [「逆の向き（網 B から網 A へ）」](../../../docs/guide/ja/interconnect.md#逆の向き網-b-から網-a-へ)
+> 手順書 [「網をまたぐショートメッセージ」](../../../docs/guide/ja/interconnect.md#網をまたぐショートメッセージ)と [「逆の向き（網 B から網 A へ）」](../../../docs/guide/ja/interconnect.md#逆の向き-網-b-から網-a-へ)
 
 ---
 
