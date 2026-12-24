@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yuu-biz/ims-practice/internal/amr"
 	"github.com/yuu-biz/ims-practice/internal/sdp"
 )
 
@@ -29,10 +30,10 @@ const playerInstall = "https://ffmpeg.org/download.html"
 // for the player to play out what it still holds. A test shortens it.
 var playerWaitLimit = 10 * time.Second
 
-// playerQueue is how many packets may wait for the player: a second of
-// speech, at one 20 ms frame a packet. A player that falls further
-// behind loses the packets that no longer fit, because a call runs to
-// the clock of the network and waits for no listener.
+// playerQueue is how many writes may wait for the player: a second of
+// speech, at 20 ms a write. A player that falls further behind loses
+// what no longer fits, because a call runs to the clock of the network
+// and waits for no listener.
 const playerQueue = 50
 
 // A playback writes what the call receives to the player, which it
@@ -48,6 +49,9 @@ type playback struct {
 	path  string
 	codec func() (sdp.Codec, bool)
 	log   *slog.Logger
+	// decodable rewrites the frames of an AMR or AMR-WB call, and is nil
+	// for PCMU. Only Write uses it.
+	decodable *decodable
 
 	// What the player's own goroutines use: the packets waiting for it,
 	// the end of the feeding, and the player's exit.
@@ -104,8 +108,12 @@ func (p *playback) Write(b []byte) (int, error) {
 	if stopped {
 		return len(b), nil
 	}
+	played := bytes.Clone(b)
+	if p.decodable != nil {
+		played = p.decodable.rewrite(b)
+	}
 	select {
-	case frames <- bytes.Clone(b):
+	case frames <- played:
 	default:
 		p.fellBehind()
 	}
@@ -128,6 +136,9 @@ func (p *playback) start() error {
 	codec, ok := p.codec()
 	if !ok {
 		return errors.New("the call has no audio stream")
+	}
+	if f, err := codec.AMRFormat(); err == nil {
+		p.decodable = newDecodable(f.Codec)
 	}
 	cmd := exec.Command(p.path, playerArgs(codec)...)
 	// Whatever the player says goes to standard error: standard output
@@ -213,6 +224,65 @@ func playerArgs(codec sdp.Codec) []string {
 		args = append(args, "-f", "mulaw", "-ar", strconv.Itoa(codec.ClockRate), "-ac", "1")
 	}
 	return append(args, "-i", "-")
+}
+
+// A decodable rewrites the stream of an AMR or AMR-WB call into frames
+// that the decoders of FFmpeg turn into 20 ms of sound each. They have
+// no comfort noise: neither gives any sound for a SID frame, and the one
+// for AMR gives none for NO_DATA either. Without the rewriting, the
+// silence of DTX would come out short, or not at all, and what follows
+// would play too early.
+//
+// The learner hears silence where a terminal makes comfort noise. What
+// the call received is as it came in the stream of -received-out.
+type decodable struct {
+	codec   amr.Codec
+	started bool // the magic number has gone by
+	out     bytes.Buffer
+	stream  *amr.StreamWriter // into out
+}
+
+func newDecodable(c amr.Codec) *decodable {
+	d := &decodable{codec: c}
+	d.stream = amr.NewStreamWriter(&d.out, c)
+	return d
+}
+
+// rewrite is one write of the stream (amr.StreamWriter) with a silent
+// frame for each one that is no speech.
+func (d *decodable) rewrite(b []byte) []byte {
+	var frames []amr.Frame
+	var err error
+	if d.started {
+		frames, err = d.codec.ReadFrames(b)
+	} else {
+		_, frames, err = amr.ReadStorage(bytes.NewReader(b))
+	}
+	if err != nil {
+		return bytes.Clone(b) // for the player to make of it what it can
+	}
+	for i, f := range frames {
+		if !d.codec.IsSpeech(f.Type) {
+			frames[i] = d.silent()
+		}
+	}
+	d.out.Reset()
+	if err := d.stream.Write(frames); err != nil {
+		return bytes.Clone(b)
+	}
+	d.started = true
+	return bytes.Clone(d.out.Bytes())
+}
+
+// silent is a frame that FFmpeg decodes to 20 ms of silence: NO_DATA for
+// AMR-WB, and for AMR a speech frame of the lowest mode, 4.75 kbit/s,
+// with all its bits 0. That one has the lowest gains of the mode, so
+// that the speech before it dies away within the frame.
+func (d *decodable) silent() amr.Frame {
+	if d.codec == amr.AMRWB {
+		return amr.Frame{Type: amr.NoData, Quality: true}
+	}
+	return amr.Frame{Type: 0, Quality: true, Data: make([]byte, 12)} // 95 bits
 }
 
 // close ends the player's input and waits for it to play out what it

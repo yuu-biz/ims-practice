@@ -560,6 +560,8 @@ The UE writes the AMR and AMR-WB frames by the clock, not as the packets arrive.
 
 A frame that arrives after its time goes out late, unless a newer frame has gone out already; the UE makes up for the delay by leaving out NO_DATA frames in the next silence.
 
+FFmpeg's decoders give no sound for a SID frame, so `-play` hands the player a silent frame in its place, and you hear silence where a terminal would make comfort noise.
+
 **From a container.** A UE in a container has no audio device: the speakers are on your machine. `-received-out -` writes the stream to standard output while the call runs, so your own player can read it through a pipe. The UEs of the profile hold the addresses, so stop them first:
 
 ```sh
@@ -586,7 +588,7 @@ docker compose run --rm --no-deps volte10 call -epc http://172.28.0.80:8080 \
   -tone 3s tel:+12025550112
 ```
 
-`-T` keeps Docker from giving the command a terminal, which would change the bytes of the stream, and the UE's JSON log moves to standard error, so that the pipe carries nothing but the audio. The player first works out what the stream is, which takes about a second with ffplay, so what you hear stays that far behind the call. Closing the player ends the audio and not the call. In a PCMU call the stream is the payloads as they are, which `ffplay -f mulaw -ar 8000 -ac 1 -i -` plays; any player of the storage format of RFC 4867 5 does for AMR and AMR-WB.
+`-T` keeps Docker from giving the command a terminal, which would change the bytes of the stream, and the UE's JSON log moves to standard error, so that the pipe carries nothing but the audio. The player first works out what the stream is, which takes about a second with ffplay, so what you hear stays that far behind the call. Closing the player ends the audio and not the call. In a PCMU call the stream is the payloads as they are, which `ffplay -f mulaw -ar 8000 -ac 1 -i -` plays; any player of the storage format of RFC 4867 5 does for AMR and AMR-WB. This stream has the SID frames as they came, so a call with DTX plays in time only in a player that decodes them; ffplay skips them, and `-play` is the way to hear such a call with it.
 
 **After the call.** With a path instead of `-`, the UE writes the whole recording when the call ends. `scripts/e2e-volte.sh` leaves what volte10 sent and what volte12 received in `captures/`:
 
@@ -595,7 +597,7 @@ ffplay captures/volte12-received.amr
 ffmpeg -i captures/volte12-received.amr captures/volte12-received.wav
 ```
 
-What comes out is the tone the other UE played, or the file it was given with `-amr-in`. A call that received nothing leaves a file of the magic number alone, and an empty stream, since the magic number goes out with the first frame. A pause in the call, such as a hold or a call that outlasts the tone, is stored as NO_DATA frames, which keep the timing of the recording (RFC 4867 5.3). The AMR-WB decoder turns them into silence. The narrowband AMR decoder of FFmpeg skips them instead, so an AMR call with pauses in it comes out shorter than the call. A frame that arrives after a newer one has gone to the player is not in what you hear, while the file of the whole call still has it in its place. When another sender takes over in the call, with another SSRC, its timestamps start at a value of their own (RFC 3550 5.1), and its frames are stored from the time its first packet arrived.
+What comes out is the tone the other UE played, or the file it was given with `-amr-in`. A call that received nothing leaves a file of the magic number alone, and an empty stream, since the magic number goes out with the first frame. A pause in the call, such as a hold or a call that outlasts the tone, is stored as NO_DATA frames, which keep the timing of the recording (RFC 4867 5.3). The AMR-WB decoder turns them into silence. The narrowband AMR decoder of FFmpeg skips them instead, and both decoders skip SID frames, so the file of an AMR call with pauses in it, or of any call with DTX, plays shorter than the call. A frame that arrives after a newer one has gone to the player is not in what you hear, while the file of the whole call still has it in its place. When another sender takes over in the call, with another SSRC, its timestamps start at a value of their own (RFC 3550 5.1), and its frames are stored from the time its first packet arrived.
 
 Wireshark shows the frames of the capture, and its RTP player plays only the codecs its own build can decode (**Help > About Wireshark > Plugins** lists them).
 
