@@ -83,6 +83,24 @@ renew_node() {
 	nodes_at_start="$now"
 }
 
+# recreate_pcscf replaces the container of the P-CSCF, under the same
+# name and address, and waits for the new process: for its Rx connection
+# to the PCRF, and for its maintenance listener, which starts after the
+# SIP ones. Call it after remember_nodes.
+recreate_pcscf() {
+	docker compose up -d --no-deps --force-recreate pcscf
+	if ! wait_for 120 pcscf_ready; then
+		echo "FAIL the recreated P-CSCF was not ready within 120 s" >&2
+		docker compose logs --no-color pcscf | tail -n 20 >&2
+		exit 1
+	fi
+	renew_node pcscf
+}
+pcscf_ready() {
+	grep -q '"to":"I-Open (OKAY)"' <<<"$(docker compose logs --no-color pcscf 2>/dev/null)" &&
+		docker compose exec -T pcscf wget -qO- http://127.0.0.1:8085/metrics >/dev/null 2>&1
+}
+
 # same_nodes checks that every node remembered still runs in the same
 # container, never started again. After renew_node, that is the
 # container the renewed service got then. The services given as arguments are

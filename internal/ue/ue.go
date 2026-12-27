@@ -394,6 +394,13 @@ func (u *UE) transact(ctx context.Context, expires time.Duration, authorization 
 
 // newREGISTER is a REGISTER of the UE with the header fields of TS 24.229
 // 5.1.1.2.1.
+//
+// SIMPLIFIED: TS 24.229 5.1.1.2.1 and F.2.1.2.2, RFC 6223. The Via of
+// the REGISTER carries no "keep" parameter, which the UE includes unless
+// it is configured not to or its access network has no NAT, and the UE
+// sends no keep-alives. The UEs of the guides reach the P-CSCF without
+// NAT. Behind one, the UE gets no calls once no signalling has passed
+// for longer than the timer of the router.
 func (u *UE) newREGISTER(expires time.Duration, authorization string) *sip.Message {
 	u.cseq++
 	m := &sip.Message{Method: sip.REGISTER, RequestURI: "sip:" + u.cfg.HomeDomain}
