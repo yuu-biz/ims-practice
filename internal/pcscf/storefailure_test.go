@@ -89,6 +89,13 @@ func (s *failingStore) DialogOfPolicySession(ctx context.Context, session policy
 	return s.Store.DialogOfPolicySession(ctx, session)
 }
 
+func (s *failingStore) AnsweredSessions(ctx context.Context, instance string) (int, error) {
+	if s.down.Load() {
+		return 0, errUnreachable
+	}
+	return s.Store.AnsweredSessions(ctx, instance)
+}
+
 func (s *failingStore) SecurityAssociations(ctx context.Context, ue netip.AddrPort) (SecurityAssociations, bool, error) {
 	if s.down.Load() {
 		return SecurityAssociations{}, false, errUnreachable

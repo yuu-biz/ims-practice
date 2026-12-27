@@ -34,7 +34,9 @@ type Locator interface {
 }
 
 type Config struct {
-	// Host and Port name the P-CSCF in Path.
+	// Host and Port name the P-CSCF in Path. Host is also the name of
+	// this instance among those that share its Store: each has its own,
+	// and keeps it when it is recreated (Dialog.Instance).
 	Host string
 	Port int
 	// ProtectedServerPort is port_ps, the port where UEs that register
@@ -298,6 +300,11 @@ type Store interface {
 	// DialogOfPolicySession finds the dialog whose PolicySession is
 	// session, for an event that the PCRF reports about that session.
 	DialogOfPolicySession(ctx context.Context, session policy.SessionID) (Dialog, bool, error)
+	// AnsweredSessions is how many dialogs have instance as their
+	// AnsweredAt. The Store keeps the number up with the dialogs, so that
+	// it outlives the process of the instance, and reading it walks no
+	// dialogs.
+	AnsweredSessions(ctx context.Context, instance string) (int, error)
 	// CreateRegSubscription keeps sub until its Expires, but only while
 	// its private identity has no subscription that is still live. It
 	// reports whether it wrote: false means that another instance
@@ -373,6 +380,8 @@ type MemoryStore struct {
 	mu           sync.Mutex
 	associations map[sip.Destination]Association
 	dialogs      map[DialogKey]Dialog
+	// answered counts the dialogs by their AnsweredAt.
+	answered map[string]int
 	// dialogOfSession, associationOfSession and associationOfContact are
 	// the indexes of the dialogs and the associations by policy session,
 	// and of the associations by contact.
@@ -391,7 +400,7 @@ type MemoryStore struct {
 }
 
 func NewMemoryStore() *MemoryStore {
-	return &MemoryStore{associations: map[sip.Destination]Association{}, dialogs: map[DialogKey]Dialog{},
+	return &MemoryStore{associations: map[sip.Destination]Association{}, dialogs: map[DialogKey]Dialog{}, answered: map[string]int{},
 		dialogOfSession: map[policy.SessionID]DialogKey{}, associationOfSession: map[policy.SessionID]sip.Destination{},
 		associationOfContact: map[contactKey]sip.Destination{},
 		regSubscriptions:     map[string]RegSubscription{}, regSubscriptionOfDialog: map[string]string{},
@@ -440,6 +449,8 @@ func (s *MemoryStore) putDialog(d Dialog) {
 		delete(s.dialogOfSession, old.PolicySession)
 	}
 	s.dialogs[d.Key] = d
+	s.countAnswered(old, -1)
+	s.countAnswered(d, 1)
 	if d.PolicySession != "" {
 		s.dialogOfSession[d.PolicySession] = d.Key
 	}
@@ -451,11 +462,26 @@ func (s *MemoryStore) putDialog(d Dialog) {
 		defer s.mu.Unlock()
 		if current, ok := s.dialogs[d.Key]; ok && current.KeepUntil.Equal(d.KeepUntil) {
 			delete(s.dialogs, d.Key)
+			s.countAnswered(current, -1)
 			if s.dialogOfSession[current.PolicySession] == d.Key {
 				delete(s.dialogOfSession, current.PolicySession)
 			}
 		}
 	})
+}
+
+// countAnswered adds sign, 1 or -1, to the answered sessions that d
+// counts among. The lock is held.
+func (s *MemoryStore) countAnswered(d Dialog, sign int) {
+	if at := d.AnsweredAt(); at != "" {
+		s.answered[at] += sign
+	}
+}
+
+func (s *MemoryStore) AnsweredSessions(_ context.Context, instance string) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.answered[instance], nil
 }
 
 func (s *MemoryStore) UpdateDialog(_ context.Context, key DialogKey, change func(*Dialog)) (Dialog, bool, error) {
@@ -475,6 +501,7 @@ func (s *MemoryStore) TakeDialog(_ context.Context, key DialogKey) (Dialog, bool
 	defer s.mu.Unlock()
 	d, ok := s.dialogs[key]
 	delete(s.dialogs, key)
+	s.countAnswered(d, -1)
 	if ok && s.dialogOfSession[d.PolicySession] == key {
 		delete(s.dialogOfSession, d.PolicySession)
 	}
@@ -827,6 +854,9 @@ func New(cfg Config, locator Locator, store Store, relays []MediaRelay, log *slo
 		closing: make(chan struct{}), watches: map[string]*relayWatch{}}
 	p.admissions = newAdmissions(p.associationGone)
 	p.store = indexedStore{Store: store, admissions: p.admissions}
+	if err := p.registerAnsweredSessions(cfg.Metrics); err != nil {
+		return nil, err
+	}
 	if err := p.startRecorder(); err != nil {
 		return nil, err
 	}

@@ -326,3 +326,84 @@ func TestTheAnswerOfThePCSCFItselfEndsTheProcedure(t *testing.T) {
 		`ims_registration_failures_total{role="pcscf",type="initial",status="504"}`: 1,
 	})
 }
+
+const answeredSessions = `ims_answered_sessions{role="pcscf"}`
+
+// awaitAnswered waits for the answered sessions of reg to become want.
+func awaitAnswered(t *testing.T, reg *metrics.Registry, want float64) {
+	t.Helper()
+	if !came(3*time.Second, func() bool { return scraped(t, reg, answeredSessions) == want }) {
+		t.Fatalf("%s = %v, want %v", answeredSessions, scraped(t, reg, answeredSessions), want)
+	}
+}
+
+// TS 32.409 4.1.2.5 and 4.1.2.7 sample the sessions between the 200 (OK)
+// and the BYE. A P-CSCF recreated under the same name in the middle of a
+// call has that call among them, and none once it has ended: the process
+// that counts the session out is not the one that counted it in.
+func TestARecreatedPCSCFGoesOnFromTheAnsweredSessionsItLeft(t *testing.T) {
+	h := newCallHarness(t, harnessConfig{})
+	out, in := h.call()
+	go in.Accept(answerTo(t, in.Request, coreMedia))
+	answered(t, out, 200)
+	awaitAnswered(t, h.metrics, 1)
+
+	reg := metrics.NewRegistry()
+	_, stack := h.instanceNamed("pcscf."+domain, reg)
+	h.sendTo(stack)
+	awaitAnswered(t, reg, 1)
+	if err := out.Bye(); err != nil {
+		t.Fatal(err)
+	}
+	awaitAnswered(t, reg, 0)
+}
+
+// A call that ends at another instance than the one it began at leaves
+// the answered sessions of the first, so that no instance goes below
+// zero and the sum over the instances is the number of the calls that go
+// on, here one of two.
+func TestTheAnsweredSessionsOfTheInstancesAddUp(t *testing.T) {
+	h := newCallHarness(t, harnessConfig{})
+	reg := metrics.NewRegistry()
+	_, second := h.instanceNamed("pcscf-2."+domain, reg)
+
+	out, in := h.call()
+	go in.Accept(answerTo(t, in.Request, coreMedia))
+	answered(t, out, 200)
+	h.sendTo(second)
+	other, otherIn := h.call()
+	go otherIn.Accept(answerTo(t, otherIn.Request, coreMedia))
+	answered(t, other, 200)
+	awaitAnswered(t, h.metrics, 1)
+	awaitAnswered(t, reg, 1)
+
+	if err := out.Bye(); err != nil {
+		t.Fatal(err)
+	}
+	awaitAnswered(t, h.metrics, 0)
+	awaitAnswered(t, reg, 1)
+}
+
+// A store that cannot be read gives no sample: a zero would say that no
+// call is up.
+func TestAnsweredSessionsOfAStoreThatFailsAreNotServed(t *testing.T) {
+	var failing *failingStore
+	h := newCallHarness(t, harnessConfig{wrap: func(s *MemoryStore) Store {
+		failing = &failingStore{Store: s}
+		return failing
+	}})
+	has := func() bool {
+		var text bytes.Buffer
+		if err := h.metrics.WriteText(&text); err != nil {
+			t.Fatal(err)
+		}
+		return strings.Contains(text.String(), "\n"+answeredSessions+" ")
+	}
+	if !has() {
+		t.Errorf("no sample of %s before any call, want 0", answeredSessions)
+	}
+	failing.down.Store(true)
+	if has() {
+		t.Errorf("a sample of %s from a store that fails", answeredSessions)
+	}
+}

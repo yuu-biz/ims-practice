@@ -113,6 +113,9 @@ type Store interface {
 	// first member, and a limit below one returns nothing. Fewer than
 	// limit members mean that the index ends there.
 	MembersAfter(ctx context.Context, index, after string, limit int) ([]string, error)
+	// IndexSize returns how many members the sorted index has. The
+	// store keeps that number, so reading it walks no members.
+	IndexSize(ctx context.Context, index string) (int, error)
 }
 
 // Claim is the right of one caller to act on one member of a time index

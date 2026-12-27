@@ -214,6 +214,12 @@ func (s *MemoryStore) MembersAfter(_ context.Context, index, after string, limit
 	return slices.Clone(members[start:end]), nil
 }
 
+func (s *MemoryStore) IndexSize(_ context.Context, index string) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.sorted[index]), nil
+}
+
 // index returns the time index of name, made on first use. The lock is
 // held.
 func (s *MemoryStore) index(name string) *timeIndex {

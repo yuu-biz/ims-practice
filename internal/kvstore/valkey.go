@@ -262,6 +262,18 @@ func (v *Valkey) MembersAfter(ctx context.Context, index, after string, limit in
 	return members, nil
 }
 
+func (v *Valkey) IndexSize(ctx context.Context, index string) (int, error) {
+	reply, err := v.c.do(ctx, "ZCARD", index)
+	if err != nil {
+		return 0, err
+	}
+	n, ok := reply.(int64)
+	if !ok {
+		return 0, unexpected("ZCARD", reply)
+	}
+	return int(n), nil
+}
+
 // eval runs a script on one key and returns its integer reply.
 //
 // The script goes with every call (EVAL). EVALSHA would send only its

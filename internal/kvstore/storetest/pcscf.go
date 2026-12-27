@@ -26,6 +26,7 @@ func PCSCF(t *testing.T, newPair func(t *testing.T) (pcscf.Store, pcscf.Store)) 
 		{"Dialog", pcscfDialog},
 		{"DialogUntilItsKeepUntil", pcscfDialogKeptUntil},
 		{"DialogOfPolicySession", pcscfDialogOfPolicySession},
+		{"AnsweredSessions", pcscfAnsweredSessions},
 		{"ConcurrentUpdatesOfOneDialog", pcscfConcurrentUpdates},
 		{"OnlyOneTakesADialog", pcscfOnlyOneTakes},
 		{"RegSubscription", pcscfRegSubscription},
@@ -370,6 +371,47 @@ func pcscfDialogOfPolicySession(t *testing.T, a, b pcscf.Store) {
 	if _, ok := dialogOfPolicySession(t, b, "pcscf;2;media"); ok {
 		t.Error("DialogOfPolicySession after TakeDialog")
 	}
+}
+
+// pcscfAnsweredSessions: a dialog counts at the instance it names from
+// the 2xx until it is released or taken, by either instance, and a
+// change that comes twice counts once.
+func pcscfAnsweredSessions(t *testing.T, a, b pcscf.Store) {
+	const first, second = "pcscf-1.example", "pcscf-2.example"
+	want := func(when string, atFirst, atSecond int) {
+		t.Helper()
+		for instance, n := range map[string]int{first: atFirst, second: atSecond} {
+			if got, err := b.AnsweredSessions(context.Background(), instance); err != nil || got != n {
+				t.Errorf("%s: AnsweredSessions(%s) = %d, %v; want %d", when, instance, got, err, n)
+			}
+		}
+	}
+	confirm := func(d *pcscf.Dialog) { d.Confirmed = true }
+	early := dialog()
+	early.Instance = first
+	putDialog(t, a, early)
+	want("an early dialog", 0, 0)
+	updateDialog(t, a, early.Key, confirm)
+	updateDialog(t, b, early.Key, confirm)
+	want("a dialog confirmed twice", 1, 0)
+
+	// The 2xx may be the first response that creates the dialog.
+	confirmed := dialog()
+	confirmed.Key.CallID, confirmed.PolicySession = "call:2@192.0.2.10", "pcscf;2;media"
+	confirmed.Instance, confirmed.Confirmed = second, true
+	putDialog(t, b, confirmed)
+	putDialog(t, b, confirmed)
+	want("a dialog of each instance", 1, 1)
+
+	takeDialog(t, b, early.Key)
+	takeDialog(t, a, early.Key)
+	want("the first dialog taken by the other instance", 0, 1)
+	updateDialog(t, a, confirmed.Key, func(d *pcscf.Dialog) {
+		d.Released, d.KeepUntil = true, time.Now().Add(time.Minute)
+	})
+	want("the second dialog released", 0, 0)
+	takeDialog(t, a, confirmed.Key)
+	want("the released dialog taken", 0, 0)
 }
 
 // pcscfConcurrentUpdates has two instances count requests of one

@@ -11,6 +11,7 @@
 //	association-of-session:<policy session>       index: the source of the association
 //	dialog:<Call-ID>:<UE tag>                     Dialog, time to live until its KeepUntil, if it has one
 //	dialog-of-session:<policy session>            index: the key of the dialog, time to live that of the dialog
+//	answered:<instance>                           sorted index: the keys of the dialogs that count as answered sessions of the instance
 //	reg-subscription:<IMPI>                       RegSubscription, time to live until its Expires
 //	reg-subscription-of-dialog:<Call-ID>          index: the private identity of the subscription
 //	sa:<address>                                  SecurityAssociations, time to live until Expires
@@ -230,11 +231,56 @@ func (s *Store) PutDialog(ctx context.Context, d pcscf.Dialog) error {
 			return err
 		}
 	}
+	at := d.AnsweredAt()
+	if at != "" {
+		if err := s.countIn(ctx, d.Key, at); err != nil {
+			return err
+		}
+	}
 	if err := kvjson.Write(ctx, s.c, s.dialogKey(d.Key), d, s.c.TTLUntil(d.KeepUntil)); err != nil {
+		s.dropAnswered(ctx, d.Key, at, old.AnsweredAt())
 		return err
 	}
+	s.dropAnswered(ctx, d.Key, old.AnsweredAt(), at)
 	s.dropSession(ctx, d.Key, old.PolicySession, d.PolicySession)
 	return nil
+}
+
+// The answered sessions of an instance are the members of a sorted
+// index, not a number that goes up and down: a dialog that is added or
+// removed twice counts once, and no order of the instances' writes takes
+// the size of the index below zero.
+//
+// A dialog is a member before it is written as answered, and TakeDialog
+// removes the member before the dialog. An instance that stops in
+// between leaves a member whose dialog is still in the store, and
+// whichever instance takes the dialog removes it. Only an instance that
+// stops while it stores a dialog that is new with the 2xx leaves a
+// member without a dialog.
+func (s *Store) answeredIndex(instance string) string {
+	return "answered:" + kvjson.Member(instance)
+}
+
+func (s *Store) countIn(ctx context.Context, key pcscf.DialogKey, instance string) error {
+	return s.c.AddToIndex(ctx, s.answeredIndex(instance), kvjson.Member(key.CallID, key.UETag))
+}
+
+func (s *Store) countOut(ctx context.Context, key pcscf.DialogKey, instance string) error {
+	return s.c.RemoveFromIndex(ctx, s.answeredIndex(instance), kvjson.Member(key.CallID, key.UETag))
+}
+
+// dropAnswered counts the dialog of key out of the answered sessions of
+// the instance was, if it is no longer among them. A failure leaves the
+// member to TakeDialog.
+func (s *Store) dropAnswered(ctx context.Context, key pcscf.DialogKey, was, is string) {
+	if was != "" && was != is {
+		_ = s.countOut(ctx, key, was)
+	}
+}
+
+// AnsweredSessions is the size of the index of the instance.
+func (s *Store) AnsweredSessions(ctx context.Context, instance string) (int, error) {
+	return s.c.IndexSize(ctx, s.answeredIndex(instance))
 }
 
 // dropSession removes the index item of the policy session was if the
@@ -251,31 +297,59 @@ func (s *Store) dropSession(ctx context.Context, key pcscf.DialogKey, was, is po
 // pcscf only set fields of the dialog). A policy session that change
 // gives the dialog gets its index item before the dialog is written, and
 // so does one whose dialog change gives another KeepUntil, so that the
-// index item goes with the dialog.
+// index item goes with the dialog. A dialog that change makes an
+// answered session is counted before it is written, too, and counted out
+// again when it turns out not to be one: another instance took or
+// released it first.
 func (s *Store) UpdateDialog(ctx context.Context, key pcscf.DialogKey, change func(*pcscf.Dialog)) (pcscf.Dialog, bool, error) {
 	var before policy.SessionID
+	var answeredAt string
 	d, err := kvjson.Modify(ctx, s.c, s.dialogKey(key), func(d pcscf.Dialog) time.Duration { return s.c.TTLUntil(d.KeepUntil) }, func(d *pcscf.Dialog) error {
 		before = d.PolicySession
 		keptUntil := d.KeepUntil
+		was := d.AnsweredAt()
+		if was != "" {
+			answeredAt = was
+		}
 		change(d)
+		if at := d.AnsweredAt(); at != "" && at != was {
+			answeredAt = at
+			if err := s.countIn(ctx, key, at); err != nil {
+				return err
+			}
+		}
 		if d.PolicySession != "" && (d.PolicySession != before || !d.KeepUntil.Equal(keptUntil)) {
 			return s.c.WriteIndex(ctx, s.sessionKey(d.PolicySession), kvjson.Member(key.CallID, key.UETag), s.c.TTLUntil(d.KeepUntil))
 		}
 		return nil
 	})
 	if errors.Is(err, kvstore.ErrNotFound) {
+		s.dropAnswered(ctx, key, answeredAt, "")
 		return pcscf.Dialog{}, false, nil
 	}
 	if err != nil {
 		return pcscf.Dialog{}, false, err
 	}
+	s.dropAnswered(ctx, key, answeredAt, d.AnsweredAt())
 	s.dropSession(ctx, key, before, d.PolicySession)
 	return d, true, nil
 }
 
 // TakeDialog is a read and a compare and delete: of the instances that
-// take one dialog, one gets it (kvjson.ReadAndRemove).
+// take one dialog, one gets it (kvjson.ReadAndRemove). Before that it
+// counts the dialog out of the answered sessions, answered or not: the
+// session has ended, and with the dialog gone nothing would name the
+// member any more.
 func (s *Store) TakeDialog(ctx context.Context, key pcscf.DialogKey) (pcscf.Dialog, bool, error) {
+	var known pcscf.Dialog
+	if ok, err := read(ctx, s.c, s.dialogKey(key), &known); err != nil || !ok {
+		return pcscf.Dialog{}, false, err
+	}
+	if known.Instance != "" {
+		if err := s.countOut(ctx, key, known.Instance); err != nil {
+			return pcscf.Dialog{}, false, err
+		}
+	}
 	d, err := kvjson.ReadAndRemove[pcscf.Dialog](ctx, s.c, s.dialogKey(key))
 	if errors.Is(err, kvstore.ErrNotFound) {
 		return pcscf.Dialog{}, false, nil
@@ -283,6 +357,8 @@ func (s *Store) TakeDialog(ctx context.Context, key pcscf.DialogKey) (pcscf.Dial
 	if err != nil {
 		return pcscf.Dialog{}, false, err
 	}
+	// Another instance may have confirmed the dialog since the read.
+	s.dropAnswered(ctx, key, d.AnsweredAt(), known.AnsweredAt())
 	s.dropSession(ctx, key, d.PolicySession, "")
 	return d, true, nil
 }
