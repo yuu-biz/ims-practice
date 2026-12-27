@@ -76,6 +76,15 @@ import (
 //     registers again writes its policies over the old ones and takes
 //     the states of its new SPIs; the states of the run before keep
 //     their place, with no policy to send anything over them.
+//
+// SIMPLIFIED: TS 33.203 6.3. A P-CSCF whose container is recreated has
+// a kernel without security associations, and does not put them back from
+// the SA table of a shared Store: a request to a UE leaves without ESP,
+// and the UE drops it until it registers again. The table has the keys
+// but not the sequence numbers of the anti-replay service that 6.3 has
+// both ends enable, which only the kernel counts. With the keys alone the
+// P-CSCF would count from 1 again, the UE would drop its packets as
+// replayed, and the P-CSCF would accept replayed ones.
 
 // SecurityAssociations are the two pairs of security associations that
 // one IMS AKA authentication sets up between the P-CSCF and a UE: one
