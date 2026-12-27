@@ -1085,6 +1085,8 @@ P-CSCF が扱うのは、自分を通って登録した UE だけです。対応
 
 `scripts/pcscf-recreated-without-store.sh` は 1 行目の場合を、`scripts/redundancy-pcscf-recreated.sh` は 2 行目の場合を実行します。2 行目の場合は、SIP Digest で登録した UE と IMS-AKA で登録した UE の両方で確かめます。IMS-AKA の信号には、既定どおり IPsec の ESP をかけません。そのキャプチャでは、着信側の UE の登録から通話の終わりまでのあいだに、その UE の REGISTER はありません。
 
+信号に IPsec の ESP をかける構成 (`deploy/esp`) では、状態を外の保存先に置いても、IMS-AKA で登録した UE への着信は、UE が登録し直すまで失敗します。保存先には SA の表が残りますが、P-CSCF のカーネルにあったセキュリティアソシエーションは、コンテナと一緒に失われるためです。作り直した P-CSCF は INVITE を ESP 無しで送り、UE はそれを破棄します。発信側には、P-CSCF の Timer B が切れる 32 秒後に **504 Server Time-out** が返ります。P-CSCF がアソシエーションを復元しない理由は、[ESP をかけた sec-agree](volte.md#esp-をかけた-sec-agree)で説明します。
+
 ## 信頼ドメインの境界
 
 1 つの事業者のノードどうしはいくつかのヘッダを互いに信頼して受け渡します。網が保証する識別子、課金の情報、サービスを受ける利用者などです。UE はこの信頼ドメインの外にあり、P-CSCF が UE との境界になります (TS 24.229 4.4.1)。境界を越える要求と応答は、REGISTER とその 401 と 200 も含めて、すべて `internal/pcscf/boundary.go` の 1 つの表を通ります。

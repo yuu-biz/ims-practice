@@ -1047,6 +1047,8 @@ With the default, the calls fail until the UE refreshes its registration, unless
 
 `scripts/pcscf-recreated-without-store.sh` runs the first case, and `scripts/redundancy-pcscf-recreated.sh` the second, with a UE registered with SIP Digest and one registered with IMS AKA, whose signalling has no IPsec ESP by default. In the capture of the second, no REGISTER of the called UE stands between its registration and the end of the call.
 
+With IPsec ESP on the signalling (`deploy/esp`), the shared store is not enough: a call to a UE registered with IMS AKA fails until the UE registers again. The store holds the SA table, but the kernel of the P-CSCF loses the security associations with the container. The recreated P-CSCF sends the INVITE without ESP, the UE discards it, and the caller gets **504 Server Time-out** after 32 seconds, when Timer B of the P-CSCF fires. [The same agreement with ESP](volte.md#the-same-agreement-with-esp) tells why the P-CSCF does not put the associations back.
+
 ## The edge of the trust domain
 
 The nodes of one operator trust each other with some header fields: the identity that the network asserts, the charging information, the served user. The UE is outside this trust domain, and the P-CSCF is its edge towards the UE (TS 24.229 4.4.1). Every request and response that crosses the edge, REGISTER and its 401 and 200 included, passes one table in `internal/pcscf/boundary.go`:
