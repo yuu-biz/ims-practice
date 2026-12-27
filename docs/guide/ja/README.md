@@ -177,7 +177,9 @@ docker compose exec valkey valkey-cli hget \
   ims:scscf:registration:001010000000001@ims.mnc001.mcc001.3gppnetwork.org value
 ```
 
-これは、保存先を設定しなければ、S-CSCF が自分のメモリに保持する登録の情報です。UE の Contact、登録の期限、HSS が Cx で送った利用者のプロファイルが入っています。`docker stop registered-ue` を実行すると UE は登録を解除し、次に `--scan` を実行したときには、登録のキーが無くなっています。HSS の加入者のキーはそのまま残ります。終わったら、変数を設定したまま、手順書と同じように片付けます。
+これは、保存先を設定しなければ、S-CSCF が自分のメモリに保持する登録の情報です。UE の Contact、登録の期限、HSS が Cx で送った利用者のプロファイルが入っています。`docker stop registered-ue` を実行すると UE は登録を解除し、次に `--scan` を実行したときには、登録のキーが無くなっています。HSS の加入者のキーはそのまま残ります。
+
+同じ名前とアドレスで作り直したノードは、保存先の状態から処理を続けます。既定の構成との違いは [P-CSCF を作り直したあとの着信](registration.md#p-cscf-を作り直したあとの着信)で説明します。終わったら、変数を設定したまま、手順書と同じように片付けます。
 
 ```sh
 docker rm registered-ue

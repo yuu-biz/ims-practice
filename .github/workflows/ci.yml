@@ -278,6 +278,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-call.sh
+      - name: a recreated P-CSCF without a store has lost the registrations
+        run: scripts/pcscf-recreated-without-store.sh
       - name: clean up
         if: always()
         run: docker compose --profile ue down --rmi all -v --remove-orphans

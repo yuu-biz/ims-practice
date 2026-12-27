@@ -177,7 +177,9 @@ docker compose exec valkey valkey-cli hget \
   ims:scscf:registration:001010000000001@ims.mnc001.mcc001.3gppnetwork.org value
 ```
 
-That is the registration the S-CSCF would otherwise hold in its own memory: the contact of the UE, when the registration expires, and the user profile that the HSS sent over Cx. `docker stop registered-ue` deregisters the UE, and the next scan finds the registration gone, while the subscriber of the HSS stays. Afterwards, clean up as the guides do, with the variable still set:
+That is the registration the S-CSCF would otherwise hold in its own memory: the contact of the UE, when the registration expires, and the user profile that the HSS sent over Cx. `docker stop registered-ue` deregisters the UE, and the next scan finds the registration gone, while the subscriber of the HSS stays.
+
+A node recreated under the same name and address goes on from the store. [Calls to a UE after the P-CSCF is recreated](registration.md#calls-to-a-ue-after-the-p-cscf-is-recreated) compares that with the default deployment. Afterwards, clean up as the guides do, with the variable still set:
 
 ```sh
 docker rm registered-ue

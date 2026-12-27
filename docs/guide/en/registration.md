@@ -1034,6 +1034,19 @@ The registration test of `scripts/e2e-registration.sh` sends such a request at i
 
 Requests from the network to the UE need no IP association: they come from the S-CSCF, not from a UE.
 
+## Calls to a UE after the P-CSCF is recreated
+
+A UE that only waits for calls sends nothing, so nothing tells it that its P-CSCF has been recreated under the same name and address. Whether a call still reaches it depends on where the P-CSCF keeps its state:
+
+| Where the P-CSCF keeps its state | A call to a UE that registered before the P-CSCF was recreated |
+| --- | --- |
+| In its process, the default of `compose.yaml` | Fails with **480 Temporarily Unavailable** until the UE registers again. The S-CSCF still has the registration and sends the INVITE to the P-CSCF. The P-CSCF has lost the address of the UE with its process, so it answers 480 and sends nothing to the UE. |
+| In a store outside the node, [`deploy/redundancy`](README.md#the-state-of-the-users-in-a-store-outside-the-nodes) | Goes through at once, without a REGISTER from the UE. The new process reads the address of the UE from the store. |
+
+With the default, the calls fail until the UE refreshes its registration, unless something makes it register sooner. The UE refreshes 600 seconds before a registration of more than 1200 seconds expires (TS 24.229 5.1.1.4.1), so with the 3600 seconds that the S-CSCF grants here, that is 3000 seconds after it registered. A `ue serve` that sends a request of its own before then gets no answer, and registers again when Timer B or Timer F fires, as in [A request without an IP association](#a-request-without-an-ip-association).
+
+`scripts/pcscf-recreated-without-store.sh` runs the first case, and `scripts/redundancy-pcscf-recreated.sh` the second, with a UE registered with SIP Digest and one registered with IMS AKA, whose signalling has no IPsec ESP by default. In the capture of the second, no REGISTER of the called UE stands between its registration and the end of the call.
+
 ## The edge of the trust domain
 
 The nodes of one operator trust each other with some header fields: the identity that the network asserts, the charging information, the served user. The UE is outside this trust domain, and the P-CSCF is its edge towards the UE (TS 24.229 4.4.1). Every request and response that crosses the edge, REGISTER and its 401 and 200 included, passes one table in `internal/pcscf/boundary.go`:
@@ -1072,6 +1085,10 @@ In the capture, the REGISTER arrives at the P-CSCF from the bridge gateway, 172.
 
 The registration test of `scripts/e2e-registration.sh` ends with such a UE, wherever the machine can run the simulator of the container image, and reads its whole registration out of the capture: the REGISTER from the gateway, the `received` and `rport` that the P-CSCF wrote into the UE's Via, the 401 and the 200 OK, and the NOTIFY of the UE's own subscription, which finds its way back through the NAT as well.
 
+A NAT router keeps the mapping between the inner and the outer port of the UE only while packets use it. RFC 4787 4.3 has a UDP mapping last at least 2 minutes without traffic, and recommends 5 minutes or more. When no signalling has passed between the UE and the P-CSCF for longer than the timer of the router, the mapping is gone and calls no longer reach the UE. The registration is still there and the P-CSCF still sends the INVITE to the outer port, but the router has nowhere to pass it on and may answer with an ICMP port unreachable. Behind a Linux router with a timer of 120 seconds, a call reached a UE that had been silent for 20 seconds, and did not reach one that had been silent for 130 seconds.
+
+This happens without any restart of the P-CSCF, and a store outside the node does not prevent it. It lasts until the UE sends something again. If the router then gives the UE another outer port, the P-CSCF learns it only from a new registration. The standard prevents it with keep-alives (RFC 6223), which this UE does not send; see the simplifications below.
+
 ## What this project simplifies
 
 These parts of the specifications are left out or shortened. Each has a `SIMPLIFIED:` comment in the code; `grep -rn "SIMPLIFIED:" internal cmd` lists them all.
@@ -1091,6 +1108,7 @@ These parts of the specifications are left out or shortened. Each has a `SIMPLIF
 | UE, TS 24.229 5.1.2A.1.6 | After a request that got no response, the UE registers again through the same P-CSCF at once. It does not mark the P-CSCF as unavailable or look for another one. | The UE uses one P-CSCF address: the configured one, or the first of the list that the PCO gives. Finding the P-CSCFs again would give the same one. |
 | UE, TS 24.229 5.1.1.2.1 and 5.1.1.4.1 | When Timer F fires for a REGISTER, or a 503 comes with a Retry-After longer than Timer F, the UE waits and registers through the same P-CSCF. It does not mark the P-CSCF as unavailable or look for another one. After a failed refresh it always makes an initial registration, also where a short Retry-After of a 503 would let it refresh. | The UE uses one P-CSCF address: the configured one, or the first of the list that the PCO gives. Finding the P-CSCFs again would give the same one. See [Why no 503 with a short Retry-After reaches the UE](#why-no-503-with-a-short-retry-after-reaches-the-ue). |
 | UE, TS 24.229 5.1.1.2.1 | max-time and base-time of the retry delay are always the defaults of RFC 5626 4.5. | The network can provide them only through a management object of TS 24.167, which the UE does not have. |
+| UE, TS 24.229 5.1.1.2.1 and F.2.1.2.2, RFC 6223 | The UE puts no `keep` parameter in the Via of its REGISTER and sends no keep-alives. The standard has it include the parameter unless it is configured not to, or its access network has no NAT. | The UEs of the guides reach the P-CSCF without NAT. A UE behind a NAT stops getting calls once it has been silent for longer than the timer of the router; see [Register from your own machine through NAT](#register-from-your-own-machine-through-nat). |
 | HSS, TS 29.228 6.1.1.1 and 6.1.2.1 | One registration state per subscription, not per public identity. Some Server-Assignment-Type values are not handled. | Each test subscription is one implicit registration set, and the S-CSCF never sends the other values. |
 | HSS, TS 29.228 6.1.2.1 and 6.1.3.1 | When a `PUT` gives a registered user another default identity, the HSS does not hold back the SARs of the user between writing the user Not Registered and the RTA. A re-registration whose SAR it answers in that moment has the user Registered again, and the RTR then ends that registration at the S-CSCF, so the HSS has the user Registered while the S-CSCF has no registration. | With SERVER_CHANGE the UE registers again at once, and that registration puts the two in step. See [The gap while a PUT changes the default identity](#the-gap-while-a-put-changes-the-default-identity). |
 | HSS, TS 29.228 6.2.2.1 | A PPA that reports an error leaves the registration state as it is: the HSS neither sets a user that the S-CSCF does not know to not registered nor deregisters the user with SERVER_CHANGE. | A push that failed does not take the user's registration away. The S-CSCF reads the profile again at the next registration, and asks the HSS anew for a user it does not know. |
