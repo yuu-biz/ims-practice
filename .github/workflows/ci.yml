@@ -563,6 +563,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: scripts/e2e-call.sh
+      - name: a recreated P-CSCF goes on from the store
+        run: scripts/redundancy-pcscf-recreated.sh
       # As in e2e-redundancy-registration-sms: the image of the call
       # stays, and the MRF must build nothing.
       - name: the next scenario builds nothing
