@@ -566,7 +566,7 @@ func (s *setup) remember(resp *sip.Message, sent netip.AddrPort) error {
 		s.storedSession = s.session
 		return nil
 	}
-	d := Dialog{Instance: s.p.cfg.Host, Originating: s.leg == originating, Relay: s.relay, ICID: s.icid}
+	d := Dialog{Instance: s.p.cfg.Host, Originating: s.leg == originating, Relay: s.relay, ICID: s.icid, UEContact: s.ue.Contact}
 	d.Key = DialogKey{CallID: s.invite.Get("Call-ID"), UETag: calleeTag}
 	if d.Originating {
 		d.Key.UETag = tagOf(s.invite.Get("From"))

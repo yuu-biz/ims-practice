@@ -177,6 +177,23 @@ wait_log() {
 }
 logged() { grep -q "$2" <<<"$(docker logs "$1" 2>/dev/null)"; }
 
+# answered_sessions prints the gauge of the P-CSCF, or nothing while the
+# P-CSCF does not answer.
+answered_sessions() {
+	docker compose exec -T pcscf wget -qO- http://127.0.0.1:8085/metrics 2>/dev/null |
+		tr -d '\r' | sed -n 's/^ims_answered_sessions{role="pcscf"} //p' || true
+}
+sessions_are() { [ "$(answered_sessions)" = "$1" ]; }
+# want_sessions N WHEN checks that the gauge comes to N within 15 s.
+want_sessions() {
+	if wait_for 15 sessions_are "$1"; then
+		echo "ok   ims_answered_sessions of the P-CSCF is $1 $2"
+	else
+		echo "FAIL ims_answered_sessions of the P-CSCF is \"$(answered_sessions)\" $2, want $1"
+		fail=1
+	fi
+}
+
 # ended NAME waits for the container to end, keeps its log in e2e-out/,
 # removes it, and prints its exit status, or "timeout". docker logs and
 # docker rm fail on a container that is gone already, which is no error

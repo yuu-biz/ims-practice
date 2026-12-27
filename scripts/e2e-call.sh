@@ -112,6 +112,7 @@ pjsua_registered() {
 	done
 	return 1
 }
+pjsua_disconnected() { grep -q "is DISCONNECTED" <<<"$(docker logs ims-practice-pjsua-answer 2>&1)"; }
 since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 docker compose run --no-deps -d -T --name ims-practice-pjsua-answer softphone "${pjsua[@]}" --auto-answer 200 >/dev/null
 if ! pjsua_registered "$since"; then
@@ -124,6 +125,16 @@ else
 	grep -E '"msg":"(call progress|ue failed)"' <<<"$out" | tail -n 3
 	fail=1
 fi
+# The Contact in the 200 (OK) of pjsua is not the one it registered. The
+# BYE of UE 1 reaches pjsua all the same, and nothing of the call stays at
+# the P-CSCF.
+if wait_for 15 pjsua_disconnected; then
+	echo "ok   the BYE of UE 1 ended the call at pjsua"
+else
+	echo "FAIL pjsua did not see the end of the call within 15 s"
+	fail=1
+fi
+want_sessions 0 "after the call to pjsua"
 docker rm -f ims-practice-pjsua-answer >/dev/null
 
 docker compose run --no-deps -d --name ims-practice-ue2-pjsua ue2 answer "${ue2[@]}" --ring 500ms --tone 4s >/dev/null
@@ -178,6 +189,7 @@ last=0
 
 ue1=172.28.0.100
 ue2ip=172.28.0.101
+pjsuaip=172.28.0.102
 # The gateway of the compose bridge, from which a UE on the host arrives.
 gateway=172.28.0.1
 pcscf=172.28.0.40
@@ -278,6 +290,21 @@ expect "486 to UE 1" "sip.Status-Code == 486 && ip.dst == $ue1"
 expect "CANCEL from UE 1" "sip.Method == \"CANCEL\" && ip.src == $ue1"
 expect "487 to UE 1" "sip.Status-Code == 487 && ip.dst == $ue1"
 expect "480 to UE 1" "sip.Status-Code == 480 && ip.dst == $ue1"
+
+echo "a call to pjsua, whose 200 (OK) names another Contact than its REGISTER"
+expect "REGISTER from pjsua" "sip.Method == \"REGISTER\" && ip.src == $pjsuaip"
+registered_contact="$(field sip.contact.uri)"
+expect "200 OK to the INVITE from pjsua" "sip.Status-Code == 200 && sip.CSeq.method == \"INVITE\" && ip.src == $pjsuaip"
+dialog_contact="$(field sip.contact.uri)"
+if [ -n "$dialog_contact" ] && [ "$dialog_contact" != "$registered_contact" ]; then
+	echo "ok   pjsua registered $registered_contact and answered with $dialog_contact"
+else
+	echo "FAIL pjsua registered \"$registered_contact\" and answered with \"$dialog_contact\", want two Contacts"
+	fail=1
+fi
+expect "ACK P-CSCF -> pjsua to the Contact of the 200" "sip.Method == \"ACK\" && ip.src == $pcscf && ip.dst == $pjsuaip && sip.r-uri == \"$dialog_contact\""
+expect "BYE P-CSCF -> pjsua to the Contact of the 200" "sip.Method == \"BYE\" && ip.src == $pcscf && ip.dst == $pjsuaip && sip.r-uri == \"$dialog_contact\""
+expect "200 OK to the BYE from pjsua" "sip.Status-Code == 200 && sip.CSeq.method == \"BYE\" && ip.src == $pjsuaip && ip.dst == $pcscf"
 
 # The UE on the host called last of all, so these frames are the last of
 # the capture too.

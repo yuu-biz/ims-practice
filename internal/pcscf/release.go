@@ -276,8 +276,8 @@ func (p *PCSCF) releaseMarked(d Dialog, log *slog.Logger) {
 // or a timeout of its BYE (RFC 3261 15.1.1), so nothing would delete it
 // later.
 func (p *PCSCF) sendBYEs(d Dialog, log *slog.Logger) {
-	toRemote := p.sendBYE(releaseBYE(d, d.remote(), d.ue()), "the other party", log)
-	toUE := p.sendBYE(releaseBYE(d, d.ue(), d.remote()), "the served UE", log)
+	toRemote := p.sendBYE(releaseBYE(d, d.remote(), d.ue()), "", "the other party", log)
+	toUE := p.sendBYE(releaseBYE(d, d.ue(), d.remote()), d.UEContact, "the served UE", log)
 	go func() {
 		logAnswer(toRemote, "the other party", log)
 		logAnswer(toUE, "the served UE", log)
@@ -286,10 +286,11 @@ func (p *PCSCF) sendBYEs(d Dialog, log *slog.Logger) {
 }
 
 // sendBYE sends bye, a BYE of TS 24.229 5.2.8.1.2 to the party that
-// what names. It returns the client transaction of the BYE, or nil when
-// the BYE could not go out.
-func (p *PCSCF) sendBYE(bye *sip.Message, what string, log *slog.Logger) *sip.ClientTransaction {
-	targets, _, err := p.nextHop(bye)
+// what names. ueContact is the registered contact of that party when it
+// is the served UE, and empty otherwise. It returns the client
+// transaction of the BYE, or nil when the BYE could not go out.
+func (p *PCSCF) sendBYE(bye *sip.Message, ueContact, what string, log *slog.Logger) *sip.ClientTransaction {
+	targets, err := p.nextHopTo(bye, ueContact)
 	var ref *ims.StackRef
 	if err == nil {
 		ref, err = p.stackToward(targets[0])
@@ -307,6 +308,18 @@ func (p *PCSCF) sendBYE(bye *sip.Message, what string, log *slog.Logger) *sip.Cl
 	}
 	log.Warn("could not send the BYE", "to", what, "error", err.Error())
 	return nil
+}
+
+// nextHopTo is nextHop for a request that the P-CSCF sends itself. It
+// takes ueContact rather than reading the Dialog, which may have ended.
+func (p *PCSCF) nextHopTo(m *sip.Message, ueContact string) ([]sip.Destination, error) {
+	targets, _, err := p.nextHopOr(m, func() (Association, bool, error) {
+		if ueContact == "" {
+			return Association{}, false, nil
+		}
+		return p.associationOfContact(ueContact)
+	})
+	return targets, err
 }
 
 // crossedCancel is RFC 3261 9.1 for a 2xx that crossed the CANCEL of an
@@ -336,7 +349,11 @@ func (s *setup) crossedCancel(resp *sip.Message, first bool, why string) bool {
 	d.Callee = Party{NameAddr: resp.Get("To"), Target: contactOf(resp), Route: toCallee}
 
 	ack := inDialogRequest(sip.ACK, inviteSeq, d, &d.Callee, &d.Caller)
-	targets, _, err := s.p.nextHop(ack)
+	ueContact := ""
+	if s.toUE() {
+		ueContact = s.ue.Contact
+	}
+	targets, err := s.p.nextHopTo(ack, ueContact)
 	var ref *ims.StackRef
 	if err == nil {
 		ref, err = s.p.stackToward(targets[0])
@@ -358,7 +375,7 @@ func (s *setup) crossedCancel(resp *sip.Message, first bool, why string) bool {
 		// such as a PRACK or an UPDATE in the early dialog (RFC 3261
 		// 12.2.1.1).
 		d.Caller.CSeq = max(inviteSeq, s.lastCallerSeq())
-		go logAnswer(s.p.sendBYE(releaseBYE(d, &d.Callee, &d.Caller), "the callee", s.log), "the callee", s.log)
+		go logAnswer(s.p.sendBYE(releaseBYE(d, &d.Callee, &d.Caller), ueContact, "the callee", s.log), "the callee", s.log)
 	}
 	return true
 }

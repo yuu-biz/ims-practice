@@ -20,8 +20,8 @@ import (
 // fails with sip.ErrUnreadableTarget. The CSCFs pass the two along the
 // route set, by its Route values, up to the last proxy, the callee's
 // P-CSCF. There the Route is used up, and a request from the network
-// is let in only for a contact of a UE that the P-CSCF serves: that URI
-// names none, so the P-CSCF discards the ACK and the BYE without a
+// is let in only when its Request-URI reads and leads to a UE that the
+// P-CSCF serves: that URI does not read, so the P-CSCF discards the ACK and the BYE without a
 // response, as it does any request that maps to no IP association. The
 // callee, which never gets its ACK, ends the session itself after 64*T1
 // with a BYE (13.3.1.4), which the caller, whose dialog is over, answers

@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/yuu-biz/ims-practice/internal/ims"
 	"github.com/yuu-biz/ims-practice/internal/sip"
 )
 
@@ -38,8 +39,9 @@ import (
 // on different interfaces. Here both come to the same address and port,
 // so a request is taken to come from the network when it is addressed
 // the way only the network addresses the P-CSCF: to the URI that the
-// P-CSCF put in Path, to the P-CSCF's own contact, or to the contact of
-// a UE it serves. What a request in that form carries to a UE is
+// P-CSCF put in Path, to the P-CSCF's own contact, to the contact of a
+// UE it serves, or, within a dialog of such a UE, to the UE (toUEInDialog).
+// What a request in that form carries to a UE is
 // described at ueBoundary.
 func (p *PCSCF) screen(req *sip.Message, source sip.Destination) bool {
 	ue, sentBy := p.ueSourceOf(req, source)
@@ -48,7 +50,7 @@ func (p *PCSCF) screen(req *sip.Message, source sip.Destination) bool {
 		return true
 	}
 	p.lookUpAssociation(ue, req.RequestURI)
-	if known() {
+	if known() || p.toUEInDialog(req) {
 		return true
 	}
 	p.log.Info("discarded a request that does not map to an IP association",
@@ -72,6 +74,27 @@ func (p *PCSCF) fromNetwork(req *sip.Message) bool {
 		return false
 	}
 	return p.admissions.servesContact(target)
+}
+
+// toUEInDialog reports whether req goes to a UE within a dialog that the
+// P-CSCF keeps. Its Request-URI is the Contact that the UE gave in the
+// dialog, which admissions does not have when the UE registered another
+// one. The Store has the dialog, so screen asks this last. A lookup that
+// fails discards the request, as in lookUpAssociation. So does a
+// Request-URI that does not read, which names no UE here as in
+// fromNetwork.
+func (p *PCSCF) toUEInDialog(req *sip.Message) bool {
+	if _, err := sip.ParseURI(req.RequestURI); err != nil || !ims.IsInDialog(req) {
+		return false
+	}
+	m := req.Clone()
+	sip.PopOwnRoute(m, p.ownURIs()...)
+	_, ok, err := p.associationInDialog(m)
+	if err != nil {
+		p.log.Warn("could not look up the dialog of a request: the store failed", "method", string(req.Method),
+			"call_id", req.Get("Call-ID"), "error", err.Error())
+	}
+	return ok
 }
 
 // lookUpAssociation reads the Store for the association of a UE at
