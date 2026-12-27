@@ -39,6 +39,8 @@ type callHarness struct {
 	// instance starts another instance of the P-CSCF, set up as the
 	// first, on the same Store, as the instances of a role share one.
 	instance func() (*PCSCF, *sip.Stack)
+	// instanceNamed is instance under the name host, counting in counted.
+	instanceNamed func(host string, counted *metrics.Registry) (*PCSCF, *sip.Stack)
 }
 
 // sendTo has both user agents send their requests to the P-CSCF
@@ -98,8 +100,8 @@ func newCallHarness(t *testing.T, cfg harnessConfig) *callHarness {
 	if cfg.wrap != nil {
 		store = cfg.wrap(h.store)
 	}
-	newInstance := func(counted *metrics.Registry) (*PCSCF, *sip.Stack) {
-		p := newPCSCF(t, Config{Host: "pcscf." + domain, Port: 5060, VisitedNetworkID: domain, Metrics: counted},
+	newInstance := func(host string, counted *metrics.Registry) (*PCSCF, *sip.Stack) {
+		p := newPCSCF(t, Config{Host: host, Port: 5060, VisitedNetworkID: domain, Metrics: counted},
 			locate, store, only(cfg.relay), quiet())
 		if cfg.configure != nil {
 			cfg.configure(p)
@@ -116,9 +118,10 @@ func newCallHarness(t *testing.T, cfg harnessConfig) *callHarness {
 		p.SetStack(stack)
 		return p, stack
 	}
-	h.p, h.pcscf = newInstance(h.metrics)
+	h.p, h.pcscf = newInstance("pcscf."+domain, h.metrics)
 	h.sendTo(h.pcscf)
-	h.instance = func() (*PCSCF, *sip.Stack) { return newInstance(nil) }
+	h.instance = func() (*PCSCF, *sip.Stack) { return newInstance("pcscf."+domain, nil) }
+	h.instanceNamed = newInstance
 
 	ueAddr := h.ue.Stack().LocalAddr()
 	a := Association{
@@ -317,7 +320,7 @@ func TestDialogOfAnOriginatingCall(t *testing.T) {
 	d, _ := h.dialog(key)
 	vector, _ := sip.ChargingVectorOf(in.Request)
 	want := Dialog{
-		Key: key, Originating: true, Confirmed: true, Acknowledged: true,
+		Key: key, Instance: "pcscf." + domain, Originating: true, Confirmed: true, Acknowledged: true,
 		Caller: Party{NameAddr: out.Request.Get("From"), Target: h.ueContact, CSeq: 2},
 		Callee: Party{NameAddr: ok200.Get("To"), Target: h.coreContact},
 		// The relay sends to the UE where its offer said, and to the callee
@@ -358,7 +361,7 @@ func TestDialogOfATerminatingCall(t *testing.T) {
 		t.Fatalf("no dialog under %+v", key)
 	}
 	want := Dialog{
-		Key: key, Confirmed: true, Acknowledged: true,
+		Key: key, Instance: "pcscf." + domain, Confirmed: true, Acknowledged: true,
 		Caller: Party{NameAddr: out.Request.Get("From"), Target: h.coreContact, CSeq: 1},
 		Callee: Party{NameAddr: ok200.Get("To"), Target: h.ueContact},
 	}

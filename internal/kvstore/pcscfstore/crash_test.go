@@ -3,6 +3,7 @@ package pcscfstore_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/netip"
 	"strings"
 	"sync"
@@ -258,6 +259,78 @@ func TestATakeThatStopsReturnsTheDialog(t *testing.T) {
 				t.Errorf("a second TakeDialog = %v, %v; want none", ok, err)
 			}
 		})
+	}
+}
+
+// TestAnsweredSessionsAfterAnInstanceStops stops an instance at each
+// write of the 2xx and of the BYE of a call. Once another instance has
+// taken the dialog, no session counts, whatever the first one left.
+func TestAnsweredSessionsAfterAnInstanceStops(t *testing.T) {
+	ctx := context.Background()
+	const host = "pcscf.example"
+	confirm := func(d *pcscf.Dialog) { d.Confirmed = true }
+	for _, backend := range storetest.Backends() {
+		for writes := range 3 {
+			t.Run(fmt.Sprintf("%s/%d writes", backend.Name, writes), func(t *testing.T) {
+				kv, cfg := backend.New(t), kvjson.Config{Prefix: storetest.Prefix()}
+				other := pcscfstore.New(kv, cfg)
+				d := dialog()
+				d.PolicySession, d.Instance = "", host
+				none := func(when string) {
+					t.Helper()
+					if _, _, err := other.TakeDialog(ctx, d.Key); err != nil {
+						t.Fatal(err)
+					}
+					if n, err := other.AnsweredSessions(ctx, host); err != nil || n != 0 {
+						t.Errorf("AnsweredSessions after %s that stopped = %d, %v; want 0", when, n, err)
+					}
+				}
+				if err := other.PutDialog(ctx, d); err != nil {
+					t.Fatal(err)
+				}
+				pcscfstore.New(storetest.StopAfter(kv, writes), cfg).UpdateDialog(ctx, d.Key, confirm)
+				none("a 2xx")
+
+				d.Confirmed = true
+				if err := other.PutDialog(ctx, d); err != nil {
+					t.Fatal(err)
+				}
+				pcscfstore.New(storetest.StopAfter(kv, writes), cfg).TakeDialog(ctx, d.Key)
+				none("a BYE")
+			})
+		}
+	}
+}
+
+// TestADialogTakenDuringIts2xxIsNoAnsweredSession: another instance
+// takes the early dialog between the count and the write of the 2xx. The
+// dialog is gone, and so is the member that the 2xx added.
+func TestADialogTakenDuringIts2xxIsNoAnsweredSession(t *testing.T) {
+	ctx := context.Background()
+	const host = "pcscf.example"
+	for _, backend := range storetest.Backends() {
+		for write := 1; write <= 2; write++ {
+			t.Run(fmt.Sprintf("%s/before write %d", backend.Name, write), func(t *testing.T) {
+				kv, cfg := backend.New(t), kvjson.Config{Prefix: storetest.Prefix()}
+				other := pcscfstore.New(kv, cfg)
+				d := dialog()
+				d.Instance = host
+				if err := other.PutDialog(ctx, d); err != nil {
+					t.Fatal(err)
+				}
+				overtaken := storetest.BeforeWrite(kv, write, func() {
+					if _, ok, err := other.TakeDialog(ctx, d.Key); err != nil || !ok {
+						t.Errorf("TakeDialog = %v, %v", ok, err)
+					}
+				})
+				if _, ok, err := pcscfstore.New(overtaken, cfg).UpdateDialog(ctx, d.Key, func(d *pcscf.Dialog) { d.Confirmed = true }); err != nil || ok {
+					t.Errorf("UpdateDialog of the dialog that was taken = %v, %v; want false", ok, err)
+				}
+				if n, err := other.AnsweredSessions(ctx, host); err != nil || n != 0 {
+					t.Errorf("AnsweredSessions = %d, %v; want 0", n, err)
+				}
+			})
+		}
 	}
 }
 

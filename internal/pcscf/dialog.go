@@ -27,7 +27,7 @@ import (
 // an index of the dialogs by user, and the P-CSCF asks for no session
 // timer (RFC 4028) to notice a session that hangs. Such a dialog, once
 // answered, also stays in the answered sessions that the P-CSCF counts
-// (TS 32.409 4.1.2.5) until the instance that counted it starts again.
+// (TS 32.409 4.1.2.5) for as long as the Store holds it.
 //
 // SIMPLIFIED: TS 29.214 A.3. The early dialogs of a forked INVITE are
 // not told apart: the dialog of the calling UE follows the To tag of
@@ -37,6 +37,10 @@ import (
 // this project does not fork.
 type Dialog struct {
 	Key DialogKey
+	// Instance is the P-CSCF instance that forwarded the INVITE, by its
+	// Config.Host. The session counts as one of that instance, whichever
+	// instance ends it (AnsweredAt).
+	Instance string `json:",omitempty"`
 	// Originating is true when the served UE is the caller, and false
 	// when it is the callee (TS 24.229 5.2.6.3, 5.2.6.4).
 	Originating bool
@@ -95,6 +99,17 @@ type Dialog struct {
 	// 9). The later requests of the dialog and their responses carry it
 	// (chargeRequest, chargeResponse). Empty when the INVITE had none.
 	ICID string
+}
+
+// AnsweredAt is the instance among whose answered sessions the dialog
+// counts (Store.AnsweredSessions), or empty when it does not count: from
+// the 2xx to the INVITE until the BYE (TS 32.409 4.1.2.7), or until the
+// P-CSCF releases the session itself.
+func (d *Dialog) AnsweredAt() string {
+	if !d.Confirmed || d.Released {
+		return ""
+	}
+	return d.Instance
 }
 
 // AuthorizedMedia is an offer and answer as the PCRF got them, with the

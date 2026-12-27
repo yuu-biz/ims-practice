@@ -1603,13 +1603,9 @@ const (
 // P-CSCF does.
 func (p *PCSCF) endDialog(key DialogKey, known Dialog, log *slog.Logger) {
 	d, ok, err := p.store.TakeDialog(context.Background(), key)
-	switch {
-	case err != nil:
+	if err != nil {
 		log.Warn("the dialog stays in the store: the store failed", "call_id", key.CallID, "error", err.Error())
 		d, ok = known, true
-	case ok && d.Confirmed:
-		// The session that the 2xx set up has ended (remember).
-		p.measurements.sessions.Ended(role)
 	}
 	if ok && !d.Released {
 		p.free(d, log)

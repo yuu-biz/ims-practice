@@ -374,3 +374,11 @@ func (c *Client) MembersAfter(ctx context.Context, index, after string, limit in
 	defer cancel()
 	return c.kv.MembersAfter(ctx, c.Index(index), after, limit)
 }
+
+// IndexSize returns how many members the sorted index has; see
+// kvstore.Store.IndexSize.
+func (c *Client) IndexSize(ctx context.Context, index string) (int, error) {
+	ctx, cancel := c.within(ctx)
+	defer cancel()
+	return c.kv.IndexSize(ctx, c.Index(index))
+}

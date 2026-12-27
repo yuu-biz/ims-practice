@@ -1,6 +1,7 @@
 package pcscf
 
 import (
+	"context"
 	"sync"
 	"time"
 
@@ -68,6 +69,30 @@ func newMeasurements(reg *metrics.Registry) (*measurements, error) {
 		return nil, err
 	}
 	return &measurements{registrations: registrations, registrationSetup: setup, sessions: sessions, withoutCalledParty: withoutCalledParty}, nil
+}
+
+// registerAnsweredSessions registers the gauge of the sessions that TS
+// 32.409 4.1.2.5 and 4.1.2.7 sample: those between the 200 (OK) to the
+// initial INVITE and the BYE. The Store keeps their number by the
+// instance that forwarded the INVITE (Dialog.Instance), and the scrape
+// reads that of this one. So an instance that is recreated goes on from
+// the calls it left, a call that ends at another instance leaves the
+// number of the first, and the numbers of the instances add up to the
+// sessions of the role.
+//
+// A Store that cannot be read gives no sample, so that Prometheus shows
+// the gap rather than a number that the P-CSCF does not have.
+func (p *PCSCF) registerAnsweredSessions(reg *metrics.Registry) error {
+	return reg.NewGaugeFunc("ims_answered_sessions",
+		"Sessions that a 200 (OK) to the initial INVITE has set up through this instance and that have not ended; max_over_time and avg_over_time give TS 32.409 SC.NbrSimulAnsSessionMax and SC.NbrSimulAnsSessionMean.",
+		func(emit func(value float64, labelValues ...string)) {
+			n, err := p.store.AnsweredSessions(context.Background(), p.cfg.Host)
+			if err != nil {
+				p.log.Warn("cannot read the number of the answered sessions", "error", err.Error())
+				return
+			}
+			emit(float64(n), role)
+		}, metrics.Label{Name: "role", Values: []string{role}})
 }
 
 // sessionSucceeded counts a successful session establishment when resp,

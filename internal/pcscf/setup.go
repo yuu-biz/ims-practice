@@ -529,17 +529,13 @@ func (s *setup) remember(resp *sip.Message, sent netip.AddrPort) error {
 		s.log.Warn("response without the Record-Route of the P-CSCF", "record_route", resp.GetAll("Record-Route"))
 		toCaller = s.invite.GetAll("Record-Route")
 	}
-	// confirmed is true when the 2xx confirms the dialog that was early,
-	// which sets up the session (TS 32.409 4.1.2.7); endDialog counts it
-	// out again.
-	confirmed, released := false, false
+	released := false
 	var cause ReleaseCause
 	update := func(d *Dialog) {
-		confirmed, released, cause = false, d.Released, d.ReleaseCause
+		released, cause = d.Released, d.ReleaseCause
 		if released {
 			return
 		}
-		confirmed = !d.Confirmed && resp.StatusCode >= 200
 		d.Confirmed = d.Confirmed || resp.StatusCode >= 200
 		d.PolicySession = s.session
 		if s.session != "" && s.authorized != nil {
@@ -566,13 +562,11 @@ func (s *setup) remember(resp *sip.Message, sent netip.AddrPort) error {
 		case released:
 			s.foundReleased = true
 			return releasedFor(cause)
-		case confirmed:
-			s.p.measurements.sessions.SetUp(role)
 		}
 		s.storedSession = s.session
 		return nil
 	}
-	d := Dialog{Originating: s.leg == originating, Relay: s.relay, ICID: s.icid}
+	d := Dialog{Instance: s.p.cfg.Host, Originating: s.leg == originating, Relay: s.relay, ICID: s.icid}
 	d.Key = DialogKey{CallID: s.invite.Get("Call-ID"), UETag: calleeTag}
 	if d.Originating {
 		d.Key.UETag = tagOf(s.invite.Get("From"))
@@ -586,9 +580,6 @@ func (s *setup) remember(resp *sip.Message, sent netip.AddrPort) error {
 		return err
 	}
 	s.storedSession = s.session
-	if confirmed {
-		s.p.measurements.sessions.SetUp(role)
-	}
 	s.key, s.stored = d.Key, true
 	s.p.setupsMu.Lock()
 	s.p.setups[s.key] = s

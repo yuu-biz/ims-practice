@@ -147,14 +147,12 @@ var (
 )
 
 // Sessions are the session establishment measurements of TS 32.409
-// 4.1.2: the initial INVITEs, how they ended, and the sessions that
-// they set up and that have not ended yet.
+// 4.1.2 that count events: the initial INVITEs and how they ended.
 type Sessions struct {
 	attempts  *metrics.Counter
 	successes *metrics.Counter
 	answers   *metrics.Counter
 	failures  *metrics.Counter
-	answered  *metrics.Gauge
 }
 
 // NewSessions registers the session measurements in reg, or finds them
@@ -180,11 +178,6 @@ func NewSessions(reg *metrics.Registry) (*Sessions, error) {
 	if m.failures, err = reg.NewCounter("ims_session_failures_total",
 		"Final responses other than 2xx sent to an initial INVITE, by direction and status code (TS 32.409 SC.FailSession.Cause).",
 		sessionRoles, sessionDirections, sessionStatuses); err != nil {
-		return nil, err
-	}
-	if m.answered, err = reg.NewGauge("ims_answered_sessions",
-		"Sessions that a 200 (OK) to the initial INVITE has set up and that have not ended; max_over_time and avg_over_time give TS 32.409 SC.NbrSimulAnsSessionMax and SC.NbrSimulAnsSessionMean.",
-		sessionRoles); err != nil {
 		return nil, err
 	}
 	return m, nil
@@ -224,12 +217,3 @@ func (m *Sessions) Answered(role string, d SessionDirection) {
 func (m *Sessions) Failed(role string, d SessionDirection, status int) {
 	m.failures.Inc(role, string(d), strconv.Itoa(status))
 }
-
-// SetUp and Ended count a session in and out of the answered sessions
-// that TS 32.409 4.1.2.5 and 4.1.2.7 sample: from the 200 (OK) to the
-// initial INVITE to the end of the session. They need not be called in
-// the same process: the gauges of a role's instances add up to the
-// sessions of the network.
-func (m *Sessions) SetUp(role string) { m.answered.Inc(role) }
-
-func (m *Sessions) Ended(role string) { m.answered.Dec(role) }

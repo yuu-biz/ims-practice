@@ -503,6 +503,16 @@ func testSortedIndex(t *testing.T, h harness) {
 	if got := members(t, h.b, ix, "", 0); len(got) != 0 {
 		t.Errorf("a limit below one = %v", got)
 	}
+	size := func(want int) {
+		t.Helper()
+		if n, err := h.b.IndexSize(ctx, ix); err != nil || n != want {
+			t.Errorf("IndexSize = %d, %v, want %d", n, err, want)
+		}
+	}
+	size(3)
+	if n, err := h.a.IndexSize(ctx, h.key("nothing")); err != nil || n != 0 {
+		t.Errorf("IndexSize of an index that holds nothing = %d, %v", n, err)
+	}
 	if err := h.b.RemoveFromIndex(ctx, ix, "bob"); err != nil {
 		t.Fatal(err)
 	}
@@ -512,6 +522,7 @@ func testSortedIndex(t *testing.T, h harness) {
 	if got := members(t, h.a, ix, "", 10); !slices.Equal(got, []string{"alice", "charlie"}) {
 		t.Errorf("after RemoveFromIndex = %v", got)
 	}
+	size(2)
 }
 
 // A page goes on from where the one before it ended, even when that
