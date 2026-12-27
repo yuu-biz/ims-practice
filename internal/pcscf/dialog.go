@@ -68,6 +68,11 @@ type Dialog struct {
 	ReleaseCause ReleaseCause
 	Caller       Party
 	Callee       Party
+	// UEContact is the contact that the served UE registered, by which
+	// the P-CSCF finds the IP association of the UE. The Contact that the
+	// UE gives in the dialog, the Target of its Party, may be another URI:
+	// RFC 3261 12.1.1 asks only that the UE can be reached there.
+	UEContact string `json:",omitempty"`
 	// Relay is the context of the dialog in the media relay, or nil when
 	// its media does not go through the relay.
 	Relay *RelayContext

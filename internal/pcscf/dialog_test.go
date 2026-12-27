@@ -329,7 +329,7 @@ func TestDialogOfAnOriginatingCall(t *testing.T) {
 		Relay: &RelayContext{Relay: testRelay, ID: "1", Access: netip.MustParseAddrPort("127.0.0.1:42000"), Core: netip.MustParseAddrPort("127.0.0.1:42002"),
 			AccessRemote: ueMedia, CoreRemote: coreMedia, UE: netip.MustParseAddr("127.0.0.1")},
 		// The icid-value that the P-CSCF wrote in the INVITE.
-		ICID: vector.ICID,
+		ICID: vector.ICID, UEContact: h.ueContact,
 	}
 	if !reflect.DeepEqual(d, want) {
 		t.Errorf("dialog = %+v\nwant     %+v", d, want)
@@ -363,7 +363,7 @@ func TestDialogOfATerminatingCall(t *testing.T) {
 	want := Dialog{
 		Key: key, Instance: "pcscf." + domain, Confirmed: true, Acknowledged: true,
 		Caller: Party{NameAddr: out.Request.Get("From"), Target: h.coreContact, CSeq: 1},
-		Callee: Party{NameAddr: ok200.Get("To"), Target: h.ueContact},
+		Callee: Party{NameAddr: ok200.Get("To"), Target: h.ueContact}, UEContact: h.ueContact,
 	}
 	if !reflect.DeepEqual(d, want) {
 		t.Errorf("dialog = %+v\nwant     %+v", d, want)

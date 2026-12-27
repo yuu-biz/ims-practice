@@ -1367,14 +1367,23 @@ func unroutable(m *sip.Message, err error, code int) int {
 }
 
 // nextHop gives the targets of the top Route or the Request-URI, except
-// that a UE's contact is reached at the address its REGISTER came from;
-// toUE reports that case.
+// that a UE is reached at the address its REGISTER came from; toUE
+// reports that case. The Request-URI is then the contact that the UE
+// registered, or m belongs to a dialog of the UE (associationInDialog).
 func (p *PCSCF) nextHop(m *sip.Message) (targets []sip.Destination, toUE bool, err error) {
+	return p.nextHopOr(m, func() (Association, bool, error) { return p.associationInDialog(m) })
+}
+
+// nextHopOr is nextHop with ofDialog in place of associationInDialog.
+func (p *PCSCF) nextHopOr(m *sip.Message, ofDialog func() (Association, bool, error)) (targets []sip.Destination, toUE bool, err error) {
 	u, err := sip.NextHop(m)
 	if err != nil {
 		return nil, false, err
 	}
 	a, ok, err := p.associationOfContact(u.String())
+	if err == nil && !ok {
+		a, ok, err = ofDialog()
+	}
 	if err != nil {
 		return nil, false, storeError(err)
 	}
@@ -1383,6 +1392,24 @@ func (p *PCSCF) nextHop(m *sip.Message) (targets []sip.Destination, toUE bool, e
 	}
 	targets, err = ims.Targets(context.Background(), p.locator, u)
 	return targets, false, err
+}
+
+// associationInDialog is the association of the UE that m, a message
+// within a dialog with the P-CSCF's own Route taken off, goes to. The
+// Request-URI of m is the Contact that the UE gave in the dialog (RFC
+// 3261 12.2.1.1), which need not be the one it registered, so the UE is
+// found by the Dialog: its key has the tag of the UE, which a request to
+// the UE has in To. A Route that is left leads to another node first.
+func (p *PCSCF) associationInDialog(m *sip.Message) (Association, bool, error) {
+	key := subsequentKey(m, true)
+	if m.Get("Route") != "" || key.UETag == "" {
+		return Association{}, false, nil
+	}
+	d, ok, err := p.store.UpdateDialog(context.Background(), key, func(*Dialog) {})
+	if err != nil || !ok || d.UEContact == "" {
+		return Association{}, false, err
+	}
+	return p.associationOfContact(d.UEContact)
 }
 
 // isTargetRefresh reports the target refresh requests of this project:
